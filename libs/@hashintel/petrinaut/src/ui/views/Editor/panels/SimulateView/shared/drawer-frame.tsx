@@ -45,6 +45,7 @@ export {
 export { Fold } from "./drawer-frame/fold";
 export { FrameCard, type FrameCardMore } from "./drawer-frame/frame-card";
 export { FrameColumns } from "./drawer-frame/frame-columns";
+export { FrameRow } from "./drawer-frame/frame-row";
 export {
   FrameStat,
   type FrameStatShort,

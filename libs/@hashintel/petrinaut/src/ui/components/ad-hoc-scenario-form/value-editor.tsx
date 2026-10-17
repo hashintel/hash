@@ -525,7 +525,10 @@ export const ValueEditor: React.FC<ValueEditorProps> = ({
   const showTriggerError = error !== undefined && !open;
 
   const [focused, setFocused] = useState(false);
-  const sourceExpression = readOnly ? expressionFor(target) : undefined;
+  // The expression a materialized value came from, when the host knows
+  // one: shown read-only, and on an editable count copied from a scenario
+  // so the user sees what they are about to move away from.
+  const sourceExpression = expressionFor(target);
   const showSource = focused && sourceExpression && sourceExpression !== text;
   const sourceId = `${editorId}-source`;
   const trigger = (

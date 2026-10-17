@@ -23,8 +23,12 @@ const columnsStyle = css({
   alignItems: "start",
   gridTemplateColumns: "minmax(0, 1fr)",
   gridTemplateAreas: '"secondary" "primary" "after"',
+  // Stacked, the surface leads at every width and the cards follow it.
+  "&[data-stacked=true]": {
+    gridTemplateAreas: '"primary" "secondary" "after"',
+  },
   "@container drawer-frame-body (min-width: 960px)": {
-    "&[data-primary=true]": {
+    "&[data-primary=true]:not([data-stacked=true])": {
       gridTemplateColumns: "minmax(0, 3fr) minmax(656px, 5fr)",
       gridTemplateAreas: '"primary secondary" "after after"',
     },
@@ -42,9 +46,12 @@ export const FrameColumns = ({
   primary,
   secondary,
   after,
+  stacked = false,
 }: {
   /** The surface card; absent, the secondary column takes the width. */
   primary?: ReactNode | null;
+  /** Lays the areas out in one column at every width: surface, then cards, then `after`. */
+  stacked?: boolean;
   /** The metric cards grid. */
   secondary?: ReactNode | null;
   /** Full width beneath both columns: a steps table. */
@@ -54,6 +61,7 @@ export const FrameColumns = ({
     className={columnsStyle}
     data-frame-columns
     data-primary={primary != null}
+    data-stacked={stacked || undefined}
   >
     {primary == null ? null : (
       <div className={areaStyle} style={{ gridArea: "primary" }}>

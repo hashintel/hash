@@ -22,8 +22,10 @@ import {
 import { css, cx } from "@hashintel/ds-helpers/css";
 import {
   EMPTY_AD_HOC_STATE,
+  generatePetrinautId,
   isWebGpuAvailable,
   synthesizeAdHocOptimization,
+  synthesizeAdHocScenario,
 } from "@hashintel/petrinaut-core";
 import { isConnectedOptimization } from "@hashintel/petrinaut-core/optimization";
 
@@ -34,6 +36,7 @@ import {
   type ExperimentParameterAxis,
   type ExperimentParameterInput,
 } from "../../../../../../react/experiments/parameter-grid";
+import { usePetrinautMutations } from "../../../../../../react/hooks/use-petrinaut-mutations";
 import { useStableCallback } from "../../../../../../react/hooks/use-stable-callback";
 import { LanguageClientContext } from "../../../../../../react/lsp/context";
 import { PetrinautOptimizationContext } from "../../../../../../react/optimization-context";
@@ -96,7 +99,8 @@ import {
 import {
   ExperimentInitialStates,
   ExperimentScenarioRun,
-  type InitialCountRanges,
+  type InitialPlaceOverrides,
+  placeCountRange,
 } from "./experiment-scenario-run";
 import {
   ExperimentSetupsContext,
@@ -605,6 +609,40 @@ const ExperimentMetricLspSession = ({
   return null;
 };
 
+// The scenario picker's row: the Select fills what the icon buttons leave.
+const scenarioRowStyle = css({
+  display: "flex",
+  alignItems: "center",
+  gap: "2",
+});
+
+const scenarioSelectStyle = css({
+  flex: "[1]",
+  minWidth: "[0]",
+  "& > div > div": {
+    minWidth: "[0]",
+  },
+});
+
+const scenarioActionsStyle = css({
+  display: "flex",
+  alignItems: "center",
+  flexShrink: "0",
+});
+
+/** True when nothing has been entered under "No scenario" yet. */
+const adHocStateIsEmpty = (state: AdHocScenarioState): boolean =>
+  state.variables.length === 0 &&
+  state.netParameters.every(
+    (parameter) => parameter.expression.trim() === "",
+  ) &&
+  Object.values(state.places).every((place) =>
+    place.kind === "coloured"
+      ? place.rows.length === 0 && place.variables.length === 0
+      : place.count.optimize === null &&
+        ["", "0"].includes(place.count.expression.trim()),
+  );
+
 const ExperimentExpressionMetricEditor = ({
   code,
   metricSessionId,
@@ -630,7 +668,8 @@ const ExperimentExpressionMetricEditor = ({
         path={codeUri}
         value={code}
         onChange={(value) => onChange(value ?? "")}
-        height="260px"
+        height="120px"
+        autoHeight
         options={{
           readOnly,
           tabFocusMode: true,
@@ -943,7 +982,9 @@ export const CreateExperimentDrawer = ({
   const { diagnosticsByUri, requestConstraint } = use(LanguageClientContext);
   const optimizationSource = use(PetrinautOptimizationContext);
   const scenarios = petriNetDefinition.scenarios ?? EMPTY_SCENARIOS;
-  const { simulateDrawer } = use(EditorContext);
+  const { simulateDrawer, navigateTo, setLeftSidebarOpen } = use(EditorContext);
+  const { setLeftSidebarEditTab } = use(UserSettingsContext);
+  const { addScenario } = usePetrinautMutations();
   const { setups, recordSetup } = use(ExperimentSetupsContext);
   // "Modify and rerun" on a finished experiment opens this drawer filled in
   // from that experiment's set-up; the drawer mounts afresh each time it
@@ -971,11 +1012,12 @@ export const CreateExperimentDrawer = ({
   const [adHocState, setAdHocState] = useState<AdHocScenarioState | null>(
     rerun?.adHocState ?? null,
   );
-  // PROTOTYPE: the ranges ticked on a saved scenario's initial counts. They
-  // feed the sweep summary and the footer; the created experiment does not
-  // vary the counts yet.
-  const [initialCountRanges, setInitialCountRanges] =
-    useState<InitialCountRanges>(rerun?.initialCountRanges ?? {});
+  // PROTOTYPE: the places of a saved scenario's initial state the set-up
+  // has moved (counts edited, switched between Static and Dynamic, or
+  // ranged). They feed the sweep summary and the footer; the created
+  // experiment does not start from them yet.
+  const [initialPlaceOverrides, setInitialPlaceOverrides] =
+    useState<InitialPlaceOverrides>(rerun?.initialPlaceOverrides ?? {});
   const [runCount, setRunCount] = useState(
     rerun?.runCount ?? DEFAULT_RUN_COUNT,
   );
@@ -1035,6 +1077,109 @@ export const CreateExperimentDrawer = ({
     types: extensions.colors ? petriNetDefinition.types : [],
   };
   const adHocSweeping = effectiveSelectedScenarioId === NO_SCENARIO_VALUE;
+
+  // "Open scenario" leaves the drawer for the scenario's own panel in the
+  // edit view, the way the Specification list opens it.
+  const openSelectedScenario = () => {
+    if (!selectedScenario) {
+      return;
+    }
+    navigateTo({
+      globalMode: "edit",
+      simulateDrawer: { type: "closed" },
+      selection: new Map([
+        [selectedScenario.id, { type: "scenario", id: selectedScenario.id }],
+      ]),
+    });
+  };
+
+  // "Create scenario" swaps this overlay for the scenario creation panel,
+  // as the simulation settings' plus button does.
+  const createScenario = () => {
+    navigateTo({ simulateDrawer: { type: "create-scenario" } });
+  };
+
+  // "Manage scenarios" lands on the edit view's Specification tab, where
+  // the net's scenarios are listed.
+  const manageScenarios = () => {
+    setLeftSidebarEditTab("specification");
+    setLeftSidebarOpen(true);
+    navigateTo({ globalMode: "edit", simulateDrawer: { type: "closed" } });
+  };
+
+  // Saving as a scenario only makes sense once the set-up differs from
+  // what it copied: a value or range away from a saved scenario's defaults
+  // (or a moved initial count), or anything entered under "No scenario".
+  const deviatesFromScenario = selectedScenario
+    ? Object.keys(initialPlaceOverrides).length > 0 ||
+      selectedScenario.scenarioParameters.some((parameter) => {
+        const input = paramInputs[parameter.identifier];
+        return (
+          input !== undefined &&
+          (input.mode === "range" || input.value !== String(parameter.default))
+        );
+      })
+    : adHocState !== null && !adHocStateIsEmpty(adHocState);
+
+  /**
+   * Saves the set-up's starting point as a scenario of the net and selects
+   * it, so the experiment now copies from it. From a saved scenario the copy
+   * keeps its definition with the fixed values entered here as the new
+   * defaults (ranges keep the old default); from "No scenario" the ad-hoc
+   * form is synthesised the way the scenario editor saves it.
+   */
+  const saveAsScenario = () => {
+    const taken = new Set(scenarios.map((scenario) => scenario.name));
+    const base = `${name.trim() || DEFAULT_EXPERIMENT_NAME} scenario`;
+    let scenarioName = base;
+    for (let n = 2; taken.has(scenarioName); n++) {
+      scenarioName = `${base} ${n}`;
+    }
+    const id = generatePetrinautId();
+
+    let scenario: Scenario;
+    if (selectedScenario) {
+      scenario = {
+        ...selectedScenario,
+        id,
+        name: scenarioName,
+        description: `Saved from the experiment set-up as a copy of "${selectedScenario.name}".`,
+        scenarioParameters: selectedScenario.scenarioParameters.map(
+          (parameter) => {
+            const input = paramInputs[parameter.identifier];
+            if (input?.mode !== "fixed" || input.value.trim() === "") {
+              return parameter;
+            }
+            const value = Number(input.value);
+            return Number.isFinite(value)
+              ? { ...parameter, default: value }
+              : parameter;
+          },
+        ),
+      };
+    } else {
+      const state = adHocState ?? EMPTY_AD_HOC_STATE;
+      const synthesized = synthesizeAdHocScenario(state, adHocFormContext);
+      if (!synthesized.ok) {
+        setError(
+          synthesized.errors[0]?.message ??
+            "The initial state cannot be saved as a scenario yet",
+        );
+        return;
+      }
+      scenario = {
+        id,
+        name: scenarioName,
+        description: "Saved from the experiment set-up.",
+        scenarioParameters: synthesized.scenario.scenarioParameters,
+        parameterOverrides: synthesized.scenario.parameterOverrides,
+        initialState: { type: "adhoc", content: state },
+      };
+    }
+    addScenario(scenario);
+    setSelectedScenarioId(id);
+    setError(null);
+  };
   const optimizerConnected =
     optimizationSource !== null && isConnectedOptimization(optimizationSource);
 
@@ -1061,10 +1206,11 @@ export const CreateExperimentDrawer = ({
       axes.push(outcome.axis);
     }
     if (selectedScenario && experimentMode !== "standard") {
-      // A ticked initial count ranges like an integer parameter.
-      for (const [placeId, range] of Object.entries(initialCountRanges)) {
+      // A ranged initial count ranges like an integer parameter.
+      for (const [placeId, override] of Object.entries(initialPlaceOverrides)) {
         const place = petriNetDefinition.places.find((p) => p.id === placeId);
-        if (!place) {
+        const range = placeCountRange(override);
+        if (!place || range === null) {
           continue;
         }
         const label = `${place.name} count`;
@@ -1211,7 +1357,7 @@ export const CreateExperimentDrawer = ({
     setName(DEFAULT_EXPERIMENT_NAME);
     setSelectedScenarioId(null);
     setParamInputs({});
-    setInitialCountRanges({});
+    setInitialPlaceOverrides({});
     setAdHocState(null);
     setRunCount(DEFAULT_RUN_COUNT);
     setSeed(DEFAULT_SEED);
@@ -1239,7 +1385,7 @@ export const CreateExperimentDrawer = ({
   const handleScenarioChange = (scenarioId: string) => {
     setSelectedScenarioId(scenarioId);
     setParamInputs({});
-    setInitialCountRanges({});
+    setInitialPlaceOverrides({});
     // The rows type-checked against the previous scenario's parameters.
     setConstraintDrafts(EMPTY_CONSTRAINT_DRAFTS);
     setError(null);
@@ -1386,7 +1532,7 @@ export const CreateExperimentDrawer = ({
             : effectiveSelectedScenarioId,
         paramInputs,
         adHocState,
-        initialCountRanges,
+        initialPlaceOverrides,
         runCount,
         seed,
         dt,
@@ -1563,40 +1709,86 @@ export const CreateExperimentDrawer = ({
                 {/* The experiment copies the chosen scenario's Variables; the
                     values edited below belong to the experiment, not to the
                     saved scenario. */}
-                <Section title="Copy from scenario" collapsible defaultOpen>
-                  <FocusControls>
-                    <div className={fieldStyle}>
-                      <Select
-                        required
-                        aria-label="Copy from scenario"
-                        value={effectiveSelectedScenarioId}
-                        onChange={handleScenarioChange}
-                        items={scenarioOptions}
-                        size="sm"
-                        renderItem={(value) => {
-                          const option = scenarioOptions.find(
-                            (opt) => opt.value === value,
-                          );
-                          return (
-                            <span
-                              style={{
-                                display: "flex",
-                                alignItems: "center",
-                                gap: 6,
-                              }}
-                            >
-                              {value === NO_SCENARIO_VALUE && (
-                                <Icon
-                                  name="dash"
-                                  size="xs"
-                                  className={css({ opacity: "[0.4]" })}
-                                />
-                              )}
-                              {option?.text}
-                            </span>
-                          );
-                        }}
-                      />
+                <Section title="Scenario" collapsible defaultOpen>
+                  <FocusControls axis="horizontal">
+                    <div className={scenarioRowStyle}>
+                      <div className={scenarioSelectStyle}>
+                        <Select
+                          required
+                          aria-label="Scenario"
+                          value={effectiveSelectedScenarioId}
+                          onChange={handleScenarioChange}
+                          items={scenarioOptions}
+                          size="sm"
+                          renderItem={(value) => {
+                            const option = scenarioOptions.find(
+                              (opt) => opt.value === value,
+                            );
+                            return (
+                              <span
+                                style={{
+                                  display: "flex",
+                                  alignItems: "center",
+                                  gap: 6,
+                                }}
+                              >
+                                {value === NO_SCENARIO_VALUE && (
+                                  <Icon
+                                    name="dash"
+                                    size="xs"
+                                    className={css({ opacity: "[0.4]" })}
+                                  />
+                                )}
+                                {option?.text}
+                              </span>
+                            );
+                          }}
+                        />
+                      </div>
+                      {/* The same pencil / plus / list trio as the simulation
+                          settings' Scenario picker, plus a save for a set-up
+                          that has moved away from the scenario it copied. */}
+                      <div className={scenarioActionsStyle}>
+                        {selectedScenario ? (
+                          <Button
+                            size="xs"
+                            variant="ghost"
+                            aria-label="Edit scenario"
+                            tooltip="Edit scenario"
+                            iconName="pencil"
+                            onClick={openSelectedScenario}
+                          />
+                        ) : null}
+                        <Button
+                          size="xs"
+                          variant="ghost"
+                          aria-label="Create scenario"
+                          tooltip="Create scenario"
+                          iconName="plus"
+                          onClick={createScenario}
+                        />
+                        <Button
+                          size="xs"
+                          variant="ghost"
+                          aria-label="Manage scenarios"
+                          tooltip="Manage scenarios"
+                          iconName="list"
+                          onClick={manageScenarios}
+                        />
+                        <Button
+                          size="xs"
+                          variant="ghost"
+                          aria-label="Save as scenario"
+                          tooltip={
+                            deviatesFromScenario
+                              ? "Save the starting point below as a scenario of the net and copy from it"
+                              : "Change a value below to save the set-up as a new scenario"
+                          }
+                          iconName="fileLines"
+                          disabled={isSubmitting || !deviatesFromScenario}
+                          onClick={saveAsScenario}
+                        />
+                      </div>
                     </div>
                   </FocusControls>
 
@@ -1677,8 +1869,8 @@ export const CreateExperimentDrawer = ({
                         context={adHocFormContext}
                         inputs={paramInputs}
                         selection={experimentModeSelection(experimentMode)}
-                        countRanges={initialCountRanges}
-                        onCountRangesChange={setInitialCountRanges}
+                        placeOverrides={initialPlaceOverrides}
+                        onPlaceOverridesChange={setInitialPlaceOverrides}
                       />
                     </FocusControls>
                   </Section>

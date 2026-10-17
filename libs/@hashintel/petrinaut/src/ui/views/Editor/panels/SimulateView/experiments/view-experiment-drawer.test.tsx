@@ -35,15 +35,14 @@ import {
   fakeStudyInput,
   fakeStudyTrials,
   makeImportance,
-  makeOptimizationInput,
   makeOptimizationRecord,
   makeOptimizationsContextValue,
-  makeTrials,
 } from "./study-fixtures";
 import { ViewExperimentDrawer } from "./view-experiment-drawer";
 
 import type { ExperimentRecord } from "../../../../../../react/experiments/context";
 import type { SweepOptimizer } from "./sweep-optimizer";
+import type { Scenario } from "@hashintel/petrinaut-core";
 import type { PetrinautConnectedOptimization } from "@hashintel/petrinaut-core/optimization";
 
 /** The optimizer the drawer's Parameters card reads; idle unless a test sets it. */
@@ -58,6 +57,15 @@ const idleOptimizer: SweepOptimizer = {
   stop: () => {},
   discard: () => {},
 };
+
+// Saving the best trial as a scenario needs the mutations of a Petrinaut
+// instance; the test records the calls instead.
+const mutations = vi.hoisted(() => ({
+  addScenario: vi.fn(),
+}));
+vi.mock("../../../../../../react/hooks/use-petrinaut-mutations", () => ({
+  usePetrinautMutations: () => mutations,
+}));
 
 // A test that exercises the Stop control alone sets a fake; otherwise the
 // real hook reads the host's study through its contexts.
@@ -242,6 +250,17 @@ const sweepIn = (status: ExperimentRecord["status"]): ExperimentRecord => ({
       ? sweep.progress
       : { ...sweep.progress!, activeRuns: 0, allFinished: true },
 });
+
+/** The chart card titled `title`, with its subtitle. */
+const cardTitled = (title: string) => {
+  const card = screen
+    .getByText(title, { selector: "[data-chart-card] span" })
+    .closest<HTMLElement>("[data-chart-card]")!;
+  return {
+    card,
+    subtitle: card.querySelector("[data-chart-card-subtitle]")?.textContent,
+  };
+};
 
 describe("ViewExperimentDrawer in the frame", () => {
   it("renders inline results with the same status and no dialog", () => {
@@ -457,7 +476,7 @@ describe("ViewExperimentDrawer in the frame", () => {
     ).toBe(true);
   });
 
-  it("keeps the settled outcome and offers another optimizer start", () => {
+  it("keeps the settled outcome, with no second optimizer start", () => {
     renderDrawerWithStudy(
       {
         ...sweep,
@@ -469,7 +488,8 @@ describe("ViewExperimentDrawer in the frame", () => {
 
     expect(screen.getByText("Ready")).toBeTruthy();
     expect(document.querySelector("[data-sweep-optimizing]")).toBeNull();
-    expect(screen.getByRole("button", { name: /Optimize$/u })).toBeTruthy();
+    // Optimize is the sweep's own control; an optimisation's frame has none.
+    expect(screen.queryByRole("button", { name: /Optimize$/u })).toBeNull();
     expect(screen.queryByRole("button", { name: /Stop$/u })).toBeNull();
     expect(
       screen
@@ -480,14 +500,15 @@ describe("ViewExperimentDrawer in the frame", () => {
     expect(document.querySelector("[data-study-header]")).toBeNull();
   });
 
-  it("shows no objective strip for a sweep created without a study", () => {
+  it("shows no objective or best-trial card for a sweep created without a study", () => {
     renderDrawer(sweep);
 
-    expect(document.querySelector("[data-sweep-objective]")).toBeNull();
-    expect(screen.queryByRole("button", { name: /^Optimizer/u })).toBeNull();
+    expect(screen.queryByText("Objective by trial")).toBeNull();
+    expect(screen.queryByText("Best trial so far")).toBeNull();
+    expect(document.querySelector("[data-frame-row]")).toBeNull();
   });
 
-  it("reads the strip's row as 0 steps, without a metric, when the sweep's only study failed before its first step", () => {
+  it("reads the objective card as 0 trials, without a metric, when the sweep's only study failed before its first step", () => {
     renderDrawerWithStudies(
       { ...sweep, status: "idle" },
       sweepStudy(sweep, {
@@ -499,16 +520,16 @@ describe("ViewExperimentDrawer in the frame", () => {
       }),
     );
 
-    const row = screen.getByRole("button", { name: /^Optimizer/u });
-    expect(row.textContent).toMatch(/Optimizer0 trials$/u);
-    // Nothing is coming: the fold says so instead of waiting for a step.
+    expect(cardTitled("Objective by trial").subtitle).toBe("0 trials");
+    // Nothing is coming: the card says so instead of waiting for a step.
     expect(screen.getByTestId("objective-history").dataset.emptyLabel).toBe(
       "No trials run",
     );
+    expect(cardTitled("Best trial so far").subtitle).toBe("");
     expect(screen.getByText("No best result found")).toBeTruthy();
   });
 
-  it("waits for the first step in the strip's fold while the driving study has drawn none yet", () => {
+  it("waits for the first step in the objective card while the driving study has drawn none yet", () => {
     renderDrawerWithStudies(
       { ...sweep, status: "idle" },
       sweepStudy(sweep, {
@@ -527,52 +548,39 @@ describe("ViewExperimentDrawer in the frame", () => {
     expect(screen.queryByRole("button", { name: "View best" })).toBeNull();
   });
 
-  it("draws the study's objective under the sliders while it drives the sweep and once it settles, at one layout", () => {
+  it("draws the study's objective in its own card beside the parameters while it drives the sweep and once it settles, at one layout", () => {
     const signatures = (["running", "cancelled"] as const).map((status) => {
       const view = renderDrawerWithStudy({ ...sweep, status: "idle" }, status);
-      const row = screen.getByRole("button", { name: /^Optimizer/u });
-      expect(row.textContent).toMatch(/ · 4 trials · best 650\.500$/u);
-      expect(row.getAttribute("aria-expanded")).toBe("true");
-      expect(document.querySelector("[data-sweep-objective]")).toBeTruthy();
+      const objective = cardTitled("Objective by trial");
+      expect(objective.subtitle).toMatch(/ · 4 trials · best 650\.500$/u);
+      // The chart is never shorter than a metric card's plot; in a layout
+      // with no height to measure it stays there.
       expect(screen.getByTestId("objective-history").style.height).toBe(
-        "120px",
+        "220px",
       );
-      // The dot is there either way; it only breathes while driving.
+      // The two cards share the row under the best trial, the surface beneath.
+      const row = document.querySelector<HTMLElement>("[data-frame-row]")!;
       expect(
-        row.querySelector("[data-driving]")?.getAttribute("data-driving"),
-      ).toBe(String(status === "running"));
+        [...row.querySelectorAll("[data-chart-card]")].map(
+          (card) => card.querySelector("span")?.textContent,
+        ),
+      ).toEqual(["Objective by trial", "Parameters"]);
+      expect(
+        row.compareDocumentPosition(cardTitled("Best trial so far").card),
+      ).toBe(Node.DOCUMENT_POSITION_PRECEDING);
+      expect(
+        row.compareDocumentPosition(screen.getByTestId("sweep-surface")),
+      ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      // Driving, the cards wear the optimizing tone.
+      expect(objective.card.dataset.tone).toBe(
+        status === "running" ? "optimizing" : "default",
+      );
       const signature = frameLayoutSignature(view.container);
       view.unmount();
       return signature;
     });
 
     expect(signatures[1]).toEqual(signatures[0]);
-  });
-
-  it("folds the objective chart away from its row and brings it back, the chart staying mounted", () => {
-    renderDrawerWithStudy(
-      {
-        ...sweep,
-        status: "idle",
-        sweep: { ...sweep.sweep!, computing: false },
-      },
-      "cancelled",
-    );
-    const row = screen.getByRole("button", { name: /^Optimizer/u });
-    const clip = document.querySelector<HTMLElement>("[data-sweep-objective]")!;
-    expect(row.getAttribute("aria-controls")).toBe(clip.id);
-    expect(clip.hasAttribute("inert")).toBe(false);
-
-    fireEvent.click(row);
-
-    expect(row.getAttribute("aria-expanded")).toBe("false");
-    expect(clip.hasAttribute("inert")).toBe(true);
-    expect(screen.getByTestId("objective-history")).toBeTruthy();
-
-    fireEvent.click(row);
-
-    expect(row.getAttribute("aria-expanded")).toBe("true");
-    expect(clip.hasAttribute("inert")).toBe(false);
   });
 
   it("shows a plain experiment's metric cards alone, with no parameters and no surface", () => {
@@ -605,28 +613,78 @@ describe("best trial cards", () => {
     "keeps best values after a %s search while the selection is elsewhere",
     (status) => {
       renderDrawerWithStudies(sweep, sweepStudy(sweep, { status, best }));
-      const panel = within(
-        screen.getByRole("region", { name: "Best trial so far" }),
+      const cells = within(
+        document.querySelector<HTMLElement>("[data-best-trial-cells]")!,
       );
-      expect(panel.getByText("Trial 3: best trial so far")).toBeTruthy();
-      expect(panel.getByText("650.500")).toBeTruthy();
-      expect(panel.getByText("Transmission rate")).toBeTruthy();
-      expect(panel.getByText("0.356")).toBeTruthy();
-      expect(panel.getByText("Recovery days")).toBeTruthy();
-      expect(panel.getByText("10")).toBeTruthy();
+      expect(cells.getAllByRole("listitem")[0]!.textContent).toBe("Trial3");
+      expect(cells.getByText("650.500")).toBeTruthy();
+      expect(cells.getByText("Transmission rate")).toBeTruthy();
+      expect(cells.getByText("0.356")).toBeTruthy();
+      expect(cells.getByText("Recovery days")).toBeTruthy();
+      expect(cells.getByText("10")).toBeTruthy();
       expect(
-        (panel.getByRole("button", { name: "View best" }) as HTMLButtonElement)
+        (screen.getByRole("button", { name: "View best" }) as HTMLButtonElement)
           .disabled,
       ).toBe(false);
     },
   );
+
+  it("saves the best trial's values as a scenario once the search has finished", () => {
+    mutations.addScenario.mockClear();
+    renderDrawerWithStudies(
+      sweep,
+      sweepStudy(sweep, { status: "complete", best }),
+    );
+    const save = screen.getByRole("button", {
+      name: /Save as scenario$/,
+    }) as HTMLButtonElement;
+    expect(save.disabled).toBe(false);
+
+    fireEvent.click(save);
+
+    expect(mutations.addScenario).toHaveBeenCalledTimes(1);
+    const saved = mutations.addScenario.mock.calls[0]![0] as Scenario;
+    expect(saved.id).not.toBe(sweep.scenario!.id);
+    expect(saved.name).toBe(`Best of ${sweep.name}`);
+    expect(saved.description).toContain("trial 3");
+    expect(saved.scenarioParameters).toEqual([
+      { identifier: "transmission_rate", type: "real", default: 0.356 },
+      { identifier: "recovery_days", type: "integer", default: 10 },
+    ]);
+    expect(saved.initialState).toEqual(sweep.scenario!.initialState);
+    expect(
+      (
+        screen.getByRole("button", {
+          name: /Saved as scenario$/,
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+  });
+
+  it("keeps Save as scenario disabled while the optimizer still runs", () => {
+    renderDrawerWithStudies(
+      sweep,
+      sweepStudy(sweep, { status: "running", best }),
+    );
+    expect(
+      (
+        screen.getByRole("button", {
+          name: /Save as scenario$/,
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+  });
 
   it("shows best so far without letting navigation interrupt the optimizer", () => {
     renderDrawerWithStudies(
       sweep,
       sweepStudy(sweep, { status: "running", best }),
     );
-    expect(screen.getByText("Trial 3: best trial so far")).toBeTruthy();
+    expect(
+      within(
+        document.querySelector<HTMLElement>("[data-best-trial-cells]")!,
+      ).getAllByRole("listitem")[0]!.textContent,
+    ).toBe("Trial3");
     expect(
       (screen.getByRole("button", { name: "View best" }) as HTMLButtonElement)
         .disabled,
@@ -651,13 +709,13 @@ describe("best trial cards", () => {
         },
       }),
     );
-    const panel = within(
-      screen.getByRole("region", { name: "Best trial so far" }),
+    const cells = within(
+      document.querySelector<HTMLElement>("[data-best-trial-cells]")!,
     );
-    expect(panel.getByText("0.356")).toBeTruthy();
-    expect(panel.getByText("98")).toBeTruthy();
-    expect(panel.queryByText("0.359")).toBeNull();
-    expect(panel.queryByText("99")).toBeNull();
+    expect(cells.getByText("0.356")).toBeTruthy();
+    expect(cells.getByText("98")).toBeTruthy();
+    expect(cells.queryByText("0.359")).toBeNull();
+    expect(cells.queryByText("99")).toBeNull();
   });
 
   it.each([
@@ -692,11 +750,8 @@ describe("best trial cards", () => {
         { ...sweep, sweep: { ...sweep.sweep!, selectionKey } },
         sweepStudy(sweep, { status, best }),
       );
-      const panel = within(
-        screen.getByRole("region", { name: "Best trial so far" }),
-      );
       expect(
-        (panel.getByRole("button", { name: label }) as HTMLButtonElement)
+        (screen.getByRole("button", { name: label }) as HTMLButtonElement)
           .disabled,
       ).toBe(disabled);
     },
@@ -743,8 +798,9 @@ describe("the Stop control", () => {
       { cancelOptimization },
     );
 
-    const row = screen.getByRole("button", { name: /^Optimizer/u });
-    expect(row.textContent).toMatch(/ · 3 trials · best 700\.250$/u);
+    expect(cardTitled("Objective by trial").subtitle).toMatch(
+      / · 3 trials · best 700\.250$/u,
+    );
     expect(screen.getByTestId("objective-history").dataset.xMax).toBe("30");
     expect(screen.getByText(/^Testing trial 4/u)).toBeTruthy();
 
@@ -773,7 +829,7 @@ describe("ViewExperimentDrawer with a study", () => {
     expect(document.querySelector("[data-study-header]")).toBeNull();
     expect(screen.getByText("Optimization trials")).toBeTruthy();
     expect(screen.getByText("4 / 30 trials")).toBeTruthy();
-    expect(screen.queryByText("Best trial so far")).toBeNull();
+    expect(screen.getByText("Best trial so far")).toBeTruthy();
     expect(screen.getByText("Sensitivity analysis")).toBeTruthy();
     expect(screen.getByRole("table")).toBeTruthy();
     expect(screen.getAllByRole("row")).toHaveLength(5);
@@ -781,6 +837,8 @@ describe("ViewExperimentDrawer with a study", () => {
     // Every card, tile and study alike, is one row of the grid.
     const cards = frameLayoutSignature(document).cards;
     expect(cards.map(([title]) => title)).toEqual([
+      "Best trial so far",
+      "Objective by trial",
       "Parameters",
       "Surface",
       "Infected",
@@ -904,12 +962,16 @@ describe("ViewExperimentDrawer with a constrained study", () => {
 describe("ViewExperimentDrawer's Sensitivity analysis card", () => {
   const idleSweep: ExperimentRecord = { ...sweep, status: "idle" };
 
-  const importanceCard = () =>
+  const sensitivityCard = () =>
     screen
       .getByText("Sensitivity analysis")
       .closest<HTMLElement>("[data-chart-card]")!;
+  const order = (card: HTMLElement) =>
+    [...card.querySelectorAll<HTMLElement>("[data-importance-row]")].map(
+      (row) => row.dataset.importanceRow,
+    );
 
-  it("lists the optimized parameters by importance with a share bar each above the floor, the count in the subtitle and the correlations", () => {
+  it("draws one bar per optimized parameter, by importance, with the count in the subtitle, above the floor", () => {
     renderDrawerWithStudies(
       idleSweep,
       sweepStudy(idleSweep, {
@@ -924,28 +986,24 @@ describe("ViewExperimentDrawer's Sensitivity analysis card", () => {
       }),
     );
 
-    const card = importanceCard();
+    const card = sensitivityCard();
     expect(card.getAttribute("data-tone")).toBe("default");
     expect(
       card.querySelector("[data-chart-card-subtitle]")?.textContent,
     ).toMatch(/^Based on \d+ completed trials/u);
-    expect(card.textContent).not.toContain("floor");
-    const rows = card.querySelectorAll<HTMLElement>("[data-importance-row]");
-    expect([...rows].map((row) => row.dataset.importanceRow)).toEqual([
+    expect(order(card)).toEqual([
       "production_rate",
       "selling_price",
       "marketing_spend",
     ]);
-    // Bars are absolute shares on a 0–1 axis: they sum to the whole axis and
-    // the first (most important) row is the longest.
+    // Bars are absolute shares on a 0–1 axis: the first (most important)
+    // row is the longest.
     const widths = [
-      ...card.querySelectorAll<HTMLElement>("[data-importance-bar]"),
-    ].map((bar) => Number.parseFloat(bar.style.width));
+      ...card.querySelectorAll<SVGRectElement>("[data-importance-row] rect"),
+    ].map((bar) => Number(bar.getAttribute("width")));
+    expect(widths).toHaveLength(3);
     expect(widths[0]).toBe(Math.max(...widths));
-    expect(widths.every((width) => width > 0 && width < 100)).toBe(true);
-    expect(widths.reduce((sum, width) => sum + width, 0)).toBeCloseTo(100, 0);
-    expect(card.textContent).toContain("Correlation");
-    expect(card.textContent).toMatch(/[+−]\d\.\d\d/u);
+    expect(card.textContent).toContain("Parameter importance");
   });
 
   it("re-orders the rows alphabetically from the A → Z toggle and back by importance", () => {
@@ -963,23 +1021,19 @@ describe("ViewExperimentDrawer's Sensitivity analysis card", () => {
       }),
     );
 
-    const card = importanceCard();
-    const order = () =>
-      [...card.querySelectorAll<HTMLElement>("[data-importance-row]")].map(
-        (row) => row.dataset.importanceRow,
-      );
-    const byImportance = order();
+    const card = sensitivityCard();
+    const byImportance = order(card);
     fireEvent.click(within(card).getByText("A → Z"));
-    expect(order()).toEqual(
+    expect(order(card)).toEqual(
       [...byImportance].sort((left, right) =>
         (left ?? "").localeCompare(right ?? ""),
       ),
     );
     fireEvent.click(within(card).getByText("Importance"));
-    expect(order()).toEqual(byImportance);
+    expect(order(card)).toEqual(byImportance);
   });
 
-  it("mutes the card and fades the bars below the floor, and says so in the subtitle", () => {
+  it("mutes the card below the floor and says so in the subtitle, bars still drawn", () => {
     renderDrawerWithStudies(
       idleSweep,
       sweepStudy(idleSweep, {
@@ -994,24 +1048,19 @@ describe("ViewExperimentDrawer's Sensitivity analysis card", () => {
       }),
     );
 
-    const card = importanceCard();
+    const card = sensitivityCard();
     expect(card.getAttribute("data-tone")).toBe("muted");
     expect(
       card.querySelector("[data-chart-card-subtitle]")?.textContent,
     ).toContain("Preliminary");
     expect(
-      card
-        .querySelector("[data-importance-panel]")
-        ?.getAttribute("data-below-floor"),
+      card.querySelector<HTMLElement>("[data-sensitivity-analysis]")?.dataset
+        .belowFloor,
     ).toBe("true");
-    // The bars keep their raw shares; the fade comes from the panel's below-floor state.
-    const widths = [
-      ...card.querySelectorAll<HTMLElement>("[data-importance-bar]"),
-    ].map((bar) => Number.parseFloat(bar.style.width));
-    expect(Math.max(...widths)).toBeLessThan(100);
+    expect(order(card).length).toBeGreaterThan(0);
   });
 
-  it("shows dashed rows and the correlations while no estimate has arrived", () => {
+  it("shows the dashboard's waiting note while no estimate has arrived", () => {
     renderDrawerWithStudies(
       idleSweep,
       sweepStudy(idleSweep, {
@@ -1022,46 +1071,12 @@ describe("ViewExperimentDrawer's Sensitivity analysis card", () => {
       }),
     );
 
-    const card = importanceCard();
-    const rows = card.querySelectorAll<HTMLElement>("[data-importance-row]");
-    expect(rows).toHaveLength(2);
-    expect([...rows].every((row) => row.dataset.estimated === "false")).toBe(
-      true,
-    );
-    expect(card.textContent).toMatch(/[+−]\d\.\d\d/u);
-  });
-
-  it("tells a one-parameter study that PED-ANOVA ranks two or more parameters, unmuted, with the correlation column", () => {
-    const singleParameterInput = makeOptimizationInput({
-      production_rate: {
-        kind: "optimize",
-        domain: {
-          kind: "continuous",
-          minimum: 50,
-          maximum: 400,
-          scale: "linear",
-        },
-      },
-    });
-    const singleParameter = makeTrials(singleParameterInput, 30);
-    renderDrawerWithStudies(
-      idleSweep,
-      sweepStudy(idleSweep, {
-        status: "complete",
-        input: singleParameterInput,
-        trials: singleParameter.trials,
-        best: singleParameter.best,
-      }),
-    );
-
-    const card = importanceCard();
-    expect(card.getAttribute("data-tone")).toBe("default");
+    const card = sensitivityCard();
     expect(
       card.querySelector("[data-chart-card-subtitle]")?.textContent,
-    ).toMatch(/^Correlation only · one parameter$/u);
-    expect(card.textContent).not.toContain("floor");
-    expect(card.querySelectorAll("[data-importance-row]")).toHaveLength(1);
-    expect(card.textContent).toMatch(/[+−]\d\.\d\d/u);
+    ).toMatch(/^No estimate yet/u);
+    expect(order(card)).toEqual([]);
+    expect(card.textContent).toContain("No importance estimate yet");
   });
 });
 
@@ -1092,6 +1107,8 @@ describe("ViewExperimentDrawer holds every box still across a study's states", (
     expect(signatures[0]!.note).toBe("20px");
     expect(signatures[0]!.steps).toBe("320px");
     expect(signatures[0]!.cards.map(([title]) => title)).toEqual([
+      "Best trial so far",
+      "Objective by trial",
       "Parameters",
       "Surface",
       "Infected",

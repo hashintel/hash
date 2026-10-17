@@ -31,7 +31,15 @@ export type BottomPanelTab =
   | "simulation-timeline"
   | "simulation-tokens";
 
-export type TimelineChartType = "run" | "stacked";
+/** The left sidebar's tab in edit mode. */
+export type LeftSidebarEditTab = "nodes" | "declarations" | "specification";
+
+/**
+ * How the timeline draws its series: every line on one chart, the lines
+ * stacked into bands, or each series in its own lane grouped by places and
+ * transitions.
+ */
+export type TimelineChartType = "run" | "stacked" | "split";
 
 export type SimulateViewMode =
   | "scenarios"

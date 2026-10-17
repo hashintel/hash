@@ -1,6 +1,5 @@
 import { use, useEffect, useRef } from "react";
 
-import { Icon } from "@hashintel/ds-components";
 import { css, cva } from "@hashintel/ds-helpers/css";
 import { refractive } from "@hashintel/refractive";
 
@@ -118,8 +117,13 @@ export const BottomBar: React.FC<BottomBarProps> = ({
 
   // Only error-severity diagnostics block simulation — warnings and hints
   // (e.g. HIR semantic lints) are informational.
-  const { errorDiagnosticsCount } = use(LanguageClientContext);
+  const { errorDiagnosticsCount, totalDiagnosticsCount } = use(
+    LanguageClientContext,
+  );
   const hasDiagnostics = errorDiagnosticsCount > 0;
+  // The indicator earns its place only when there is something to report:
+  // amber (warnings) or red (errors). A clean net shows no tick.
+  const hasAnyDiagnostics = totalDiagnosticsCount > 0;
   const { activeSubnetId } = use(ActiveNetContext);
   const isInSubnet = activeSubnetId !== null;
   const isReadOnly = useIsReadOnly();
@@ -234,25 +238,17 @@ export const BottomBar: React.FC<BottomBarProps> = ({
             }}
           >
             <div className={toolbarContainerStyle}>
-              <ToolbarButton
-                tooltip={isBottomPanelOpen ? "Hide Panel" : "Show Panel"}
-                onClick={() => setBottomPanelOpen(!isBottomPanelOpen)}
-                ariaLabel={isBottomPanelOpen ? "Hide panel" : "Show panel"}
-                ariaExpanded={isBottomPanelOpen}
-              >
-                {isBottomPanelOpen ? (
-                  <Icon name="chevronDown" size="sm" />
-                ) : (
-                  <Icon name="chevronUp" size="sm" />
-                )}
-              </ToolbarButton>
               {!isActualMode && (
                 <>
-                  <DiagnosticsIndicator
-                    onClick={showDiagnostics}
-                    isExpanded={isBottomPanelOpen}
-                  />
-                  <ToolbarDivider />
+                  {hasAnyDiagnostics && (
+                    <CollapsibleGroup animateEntry>
+                      <DiagnosticsIndicator
+                        onClick={showDiagnostics}
+                        isExpanded={isBottomPanelOpen}
+                      />
+                      <ToolbarDivider />
+                    </CollapsibleGroup>
+                  )}
                   <SimulationControls
                     disabled={hasDiagnostics}
                     inSubnet={isInSubnet}

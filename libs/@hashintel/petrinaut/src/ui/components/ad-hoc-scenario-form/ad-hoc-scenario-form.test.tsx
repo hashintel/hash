@@ -289,7 +289,9 @@ describe("AdHocScenarioForm", () => {
     expect(
       screen.queryByRole("button", { name: "Pumps › item 0 › count" }),
     ).toBeNull();
-    expect(screen.getByText("One row per token")).toBeTruthy();
+    expect(document.querySelector("[data-static-count]")?.textContent).toBe(
+      "2",
+    );
 
     // Dynamic: the rows collapse into one `i` row counted by their number,
     // the count editor appears, and the phantom row goes.
@@ -1001,10 +1003,17 @@ describe("AdHocScenarioForm", () => {
     const placeHeader = screen.getByRole("button", { name: "Pumps place" });
     expect(document.activeElement).toBe(placeHeader);
 
-    // Left collapses the place to a one-line summary; the content stays
-    // mounted (the collapse animates and turns inert). Right restores it.
+    // Left collapses the place to a one-line header carrying the Count
+    // line (a static place reads its total in the count cell); the content
+    // stays mounted (the collapse animates and turns inert). Right restores
+    // it.
     fireEvent.keyDown(placeHeader, { key: "ArrowLeft" });
-    expect(screen.getByText("1 row · 1 tokens")).toBeTruthy();
+    const headerCount = document.querySelector("[data-count-line]");
+    expect(headerCount).toBeTruthy();
+    expect(headerCount!.querySelector("[data-static-count]")?.textContent).toBe(
+      "1",
+    );
+    expect(screen.queryByText("1 row · 1 tokens")).toBeNull();
     expect(placeHeader.getAttribute("aria-expanded")).toBe("false");
     fireEvent.keyDown(placeHeader, { key: "ArrowRight" });
     expect(placeHeader.getAttribute("aria-expanded")).toBe("true");
@@ -1896,13 +1905,27 @@ describe.each([
     fireEvent.click(
       screen.getByRole("button", { name: "Add a token row (pressure)" }),
     );
-    // Static mode has no count, so no tick box either.
-    expect(screen.queryByRole("checkbox", { name: /Pumps count$/ })).toBe(null);
-
-    fireEvent.click(screen.getByRole("radio", { name: "Dynamic" }));
+    // Static mode shows the row total and an unticked box; ticking it
+    // turns the place dynamic and ranges the count.
+    expect(document.querySelector("[data-static-count]")?.textContent).toBe(
+      "1",
+    );
+    const staticBox = screen.getByRole("checkbox", {
+      name: `${runWord} Pumps count`,
+    });
+    expect(staticBox).toHaveProperty("checked", false);
+    fireEvent.click(staticBox);
+    expect(await screen.findByLabelText("Min of Pumps count")).toBeTruthy();
+    expect(
+      (screen.getByRole("radio", { name: "Dynamic" }) as HTMLInputElement)
+        .checked,
+    ).toBe(true);
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: `${runWord} Pumps count` }),
+    );
     expect(
       await screen.findByRole("checkbox", { name: `${runWord} Pumps count` }),
-    ).toBeTruthy();
+    ).toHaveProperty("checked", false);
     expect(
       screen.queryByRole("checkbox", {
         name: `${runWord === "Sweep" ? "Optimise" : "Sweep"} Pumps count`,

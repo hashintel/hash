@@ -18,7 +18,7 @@ import type {
   ExperimentMode,
 } from "./create-experiment-drawer";
 import type { ConstraintDraftsState } from "./create-experiment-drawer/constraint-drafts";
-import type { InitialCountRanges } from "./experiment-scenario-run";
+import type { InitialPlaceOverrides } from "./experiment-scenario-run";
 import type { SweepObjectiveDraft } from "./shared/sweep-objective";
 import type { AdHocScenarioState } from "@hashintel/petrinaut-core";
 import type { ReactNode } from "react";
@@ -30,7 +30,7 @@ export type ExperimentSetup = {
   scenarioId: string | null;
   paramInputs: Record<string, ExperimentParameterInput>;
   adHocState: AdHocScenarioState | null;
-  initialCountRanges: InitialCountRanges;
+  initialPlaceOverrides: InitialPlaceOverrides;
   runCount: string;
   seed: string;
   dt: string;

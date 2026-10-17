@@ -11,7 +11,10 @@ import {
   isExperimentActive,
   type SweepBatchStatus,
 } from "../../../../../../react/experiments/context";
-import { sweepPointFor } from "../../../../../../react/experiments/parameter-grid";
+import {
+  type SweepSelection,
+  sweepPointFor,
+} from "../../../../../../react/experiments/parameter-grid";
 import { sweepSelectionKey } from "../../../../../../react/experiments/sweep-session";
 import {
   constraintAlpha,
@@ -35,23 +38,35 @@ import {
   ExperimentDetails,
   type ExperimentDetail,
 } from "./experiment-results/experiment-details";
-import { ParameterImportancePanel } from "./experiment-results/parameter-importance-panel";
+import { SensitivityAnalysisCard } from "./experiment-results/sensitivity-analysis-card";
 import { StudyHeader } from "./experiment-results/study-header";
 import { StudySteps } from "./experiment-results/study-steps";
 import { SweepOptimizeControl } from "./experiment-results/sweep-optimize-control";
 import { ExperimentSetupsContext } from "./experiment-setups";
+import {
+  type BestScenarioSave,
+  SaveBestAsScenarioButton,
+  useSaveBestAsScenario,
+} from "./shared/save-best-as-scenario";
 import { SweepNavigator } from "./sweep-navigator";
-import { SweepObjectiveStrip } from "./sweep-objective-strip";
 import {
   type SweepOptimizer,
   type SweepStepProgress,
   useSweepOptimizer,
 } from "./sweep-optimizer";
+import { BestTrialCards } from "./sweep-study/best-trial-cards";
+import { ObjectiveByTrial } from "./sweep-study/objective-by-trial";
+import { OptimizedParametersTable } from "./sweep-study/optimized-parameters-table";
+import {
+  buildSweepObjectiveHistory,
+  describeHistory,
+} from "./sweep-study/sweep-objective-history";
 import { SweepSurface } from "./sweep-surface";
 
 import type { ChartCardTone } from "../shared/chart-card";
 import type { ComputeBatch } from "../shared/drawer-frame";
 import type {
+  ResultsBand,
   ResultsModel,
   ResultsStat,
   ResultsStatus,
@@ -80,6 +95,29 @@ const WIDEST_STATUS = Object.values(STATUS_DISPLAY)
 
 const PARAMETERS_HELP =
   "Move a slider to choose a parameter value. Results update as you move. During optimization, the sliders follow the values being tested.";
+
+const OBJECTIVE_HELP =
+  "The objective the study measured at each trial, with the best found so far as a line.";
+
+const BEST_TRIAL_HELP =
+  "The trial with the best objective so far, and the parameter values it tested. View best moves the sliders to them; Save as scenario keeps them as a scenario of the net once the optimization finishes.";
+
+// The best-trial card's header actions, side by side where a sweep's
+// Optimize control sits.
+const bestTrialActionsStyle = css({
+  display: "flex",
+  alignItems: "center",
+  gap: "2",
+  flexShrink: "0",
+});
+
+// The parameters table above the navigator's status line, apart from it.
+const parametersContentStyle = css({
+  display: "flex",
+  flexDirection: "column",
+  gap: "3",
+  minWidth: "[0]",
+});
 
 // The ds Button has no purple tone; the optimizer's Stop wears the
 // optimizing purple over the subtle variant.
@@ -254,6 +292,8 @@ export type ExperimentResultsDependencies = {
   onClose: () => void;
   /** What a finished experiment offers next: keep, chart, or run again. */
   workflow: ExperimentWorkflow;
+  /** Saving the study's best configuration as a scenario of the net. */
+  saveBest: BestScenarioSave;
 };
 
 /**
@@ -278,6 +318,7 @@ export const experimentResultsModel = (
     optimizer,
     onClose,
     workflow,
+    saveBest,
   }: ExperimentResultsDependencies,
 ): ResultsModel => {
   const { sweep } = experiment;
@@ -366,6 +407,101 @@ export const experimentResultsModel = (
       : []),
   ];
 
+  const history = study === null ? null : buildSweepObjectiveHistory(study);
+  const onViewBest =
+    locked || viewingBest || bestSelection === null
+      ? null
+      : () => actions.setSweepSelection(experiment.id, bestSelection);
+  const onSelectionChange = (selection: SweepSelection) =>
+    actions.setSweepSelection(experiment.id, selection);
+
+  // The parameter controls: across the body for a sweep on its own, beside
+  // the objective chart once the sweep has a study. With a study the sliders
+  // sit in the parameters table with their min, max and best values, and the
+  // navigator keeps only the status line.
+  const parametersCard: ResultsBand | null =
+    sweep === null
+      ? null
+      : {
+          id: `parameters-${experiment.id}`,
+          title: "Parameters",
+          subtitle: "",
+          help: PARAMETERS_HELP,
+          // Stop comes and goes inside the card header's fixed height. The
+          // Optimize control belongs to a sweep on its own: once a study
+          // exists the frame is an optimisation's, and shows no second start.
+          trailing: following ? (
+            <Button
+              className={stopButtonStyle}
+              variant="subtle"
+              tone="neutral"
+              size="xs"
+              iconName="stop"
+              tooltip="Stop optimization"
+              data-sweep-optimizing
+              disabled={experiment.requestActive}
+              onClick={optimizer.stop}
+            >
+              Stop
+            </Button>
+          ) : study === null && optimizer.start !== null && !locked ? (
+            <SweepOptimizeControl
+              key={experiment.id}
+              experiment={experiment}
+              onStart={optimizer.start}
+            />
+          ) : null,
+          content: (
+            <div key={experiment.id} className={parametersContentStyle}>
+              {study === null ? null : (
+                <OptimizedParametersTable
+                  axes={experiment.parameterAxes}
+                  selection={sweep.selection}
+                  best={study.best}
+                  disabled={locked}
+                  onSelectionChange={onSelectionChange}
+                />
+              )}
+              <SweepNavigator
+                axes={experiment.parameterAxes}
+                selection={sweep.selection}
+                status={{
+                  computing: sweep.computing,
+                  following: following
+                    ? { kind: "following", ...following }
+                    : study === null
+                      ? null
+                      : {
+                          kind: "settled",
+                          summary:
+                            study.status === "complete"
+                              ? "Optimization complete"
+                              : study.status === "cancelled"
+                                ? "Optimization stopped"
+                                : study.status === "error"
+                                  ? "Optimization failed"
+                                  : "Starting optimization",
+                        },
+                  runsCompleted: sweep.runsCompleted,
+                  runsSampled: sweep.runsSampled,
+                  runTarget: sweep.runTarget,
+                  runCount: experiment.runCount,
+                }}
+                disabled={locked}
+                showSliders={study === null}
+                onSelectionChange={onSelectionChange}
+              />
+            </div>
+          ),
+          // The constraints the experiment carries, from creation on; a
+          // property of the experiment, not of any study.
+          more:
+            experiment.constraints.length > 0
+              ? constraintsFold(experiment)
+              : null,
+          tone,
+        };
+
   return {
     header: {
       title: experiment.name,
@@ -397,106 +533,70 @@ export const experimentResultsModel = (
             ? { content: study.error, tone: "error" }
             : null,
     },
-    bands: sweep
-      ? [
-          {
-            id: `parameters-${experiment.id}`,
-            title: "Parameters",
-            subtitle: "",
-            help: PARAMETERS_HELP,
-            // Stop comes and goes inside the card header's fixed height.
-            trailing: following ? (
-              <Button
-                className={stopButtonStyle}
-                variant="subtle"
-                tone="neutral"
-                size="xs"
-                iconName="stop"
-                tooltip="Stop optimization"
-                data-sweep-optimizing
-                disabled={experiment.requestActive}
-                onClick={optimizer.stop}
-              >
-                Stop
-              </Button>
-            ) : optimizer.start !== null && !locked ? (
-              <SweepOptimizeControl
-                key={experiment.id}
-                experiment={experiment}
-                onStart={optimizer.start}
-              />
-            ) : null,
-            content: (
-              <SweepNavigator
-                axes={experiment.parameterAxes}
-                selection={sweep.selection}
-                status={{
-                  computing: sweep.computing,
-                  following: following
-                    ? { kind: "following", ...following }
-                    : study === null
-                      ? null
-                      : {
-                          kind: "settled",
-                          summary:
-                            study.status === "complete"
-                              ? "Optimization complete"
-                              : study.status === "cancelled"
-                                ? "Optimization stopped"
-                                : study.status === "error"
-                                  ? "Optimization failed"
-                                  : "Starting optimization",
-                        },
-                  runsCompleted: sweep.runsCompleted,
-                  runsSampled: sweep.runsSampled,
-                  runTarget: sweep.runTarget,
-                  runCount: experiment.runCount,
-                }}
-                disabled={locked}
-                // With a study the sliders sit in the strip's parameters table.
-                showSliders={study === null}
-                onSelectionChange={(selection) =>
-                  actions.setSweepSelection(experiment.id, selection)
-                }
-              />
-            ),
-            // The study under the status line: the parameters with their
-            // best values and the objective history, beside the best trial.
-            // A sweep created without a study keeps the card as without.
-            below:
-              study === null ? null : (
-                <SweepObjectiveStrip
-                  key={experiment.id}
-                  study={study}
-                  driving={following !== null}
-                  axes={experiment.parameterAxes}
-                  selection={sweep.selection}
-                  disabled={locked}
-                  onSelectionChange={(selection) =>
-                    actions.setSweepSelection(experiment.id, selection)
-                  }
-                  viewingBest={viewingBest}
-                  onViewBest={
-                    locked || viewingBest || bestSelection === null
-                      ? null
-                      : () =>
-                          actions.setSweepSelection(
-                            experiment.id,
-                            bestSelection,
-                          )
-                  }
-                />
+    bands:
+      parametersCard === null
+        ? []
+        : study === null || history === null
+          ? [parametersCard]
+          : [
+              {
+                id: `best-trial-${experiment.id}`,
+                title: "Best trial so far",
+                subtitle:
+                  study.best === null
+                    ? ""
+                    : describeHistory(
+                        history.metricName,
+                        history.points.length,
+                        null,
+                      ),
+                help: BEST_TRIAL_HELP,
+                trailing:
+                  study.best === null ? null : (
+                    <div className={bestTrialActionsStyle}>
+                      <SaveBestAsScenarioButton save={saveBest} />
+                      <Button
+                        variant="subtle"
+                        size="xs"
+                        disabled={onViewBest === null}
+                        onClick={() => onViewBest?.()}
+                      >
+                        {viewingBest ? "Viewing best" : "View best"}
+                      </Button>
+                    </div>
+                  ),
+                content: (
+                  <BestTrialCards
+                    key={study.id}
+                    study={study}
+                    axes={experiment.parameterAxes}
+                  />
+                ),
+                more: null,
+                tone,
+              },
+            ],
+    // The objective's chart beside the parameters, the surface beneath.
+    row:
+      parametersCard !== null && study !== null && history !== null
+        ? [
+            {
+              id: `objective-${experiment.id}`,
+              title: "Objective by trial",
+              subtitle: describeHistory(
+                history.metricName,
+                history.points.length,
+                history.best,
               ),
-            // The constraints the experiment carries, from creation on; a
-            // property of the experiment, not of any study.
-            more:
-              experiment.constraints.length > 0
-                ? constraintsFold(experiment)
-                : null,
-            tone,
-          },
-        ]
-      : [],
+              help: OBJECTIVE_HELP,
+              trailing: null,
+              content: <ObjectiveByTrial key={study.id} study={study} />,
+              more: null,
+              tone,
+            },
+            parametersCard,
+          ]
+        : [],
     surface:
       sweep && experiment.parameterAxes.length >= 2 ? (
         // Keyed so the axis and metric pickers never carry one experiment's
@@ -525,7 +625,7 @@ export const experimentResultsModel = (
             plotHeight: METRIC_PLOT_HEIGHT,
             tone: "default",
             // Keyed on the study, so the cards start afresh when the drawer
-            // swaps records in place. The Sensitivity card decides its own
+            // swaps records in place. The sensitivity card decides its own
             // tone from the study's step floor.
             cards:
               study === null ? null : (
@@ -538,7 +638,8 @@ export const experimentResultsModel = (
                       tone={tone}
                     />
                   )}
-                  <ParameterImportancePanel
+                  <SensitivityAnalysisCard
+                    experiment={experiment}
                     optimization={study}
                     plotHeight={METRIC_PLOT_HEIGHT}
                   />
@@ -553,6 +654,9 @@ export const experimentResultsModel = (
           bestTrial={study.best?.trial ?? null}
         />
       ),
+    // An optimisation's frame reads top to bottom; a sweep keeps the surface
+    // beside its cards where the width allows.
+    stackColumns: study !== null,
     footer: (
       <>
         {finished ? (
@@ -683,11 +787,13 @@ export const useExperimentResultsModel = (
   const optimizer = useSweepOptimizer(experiment);
   const tiles = useExperimentMetricTiles(experiment);
   const workflow = useExperimentWorkflow(experiment);
+  const saveBest = useSaveBestAsScenario(experiment, optimizer.study);
   return experimentResultsModel(experiment, {
     tiles,
     actions,
     optimizer,
     onClose,
     workflow,
+    saveBest,
   });
 };

@@ -38,6 +38,7 @@ import type { ExperimentParameterInput } from "../../../../../../react/experimen
 import type { ScenarioRunInput } from "./experiment-scenario-inputs";
 import type {
   AdHocOptimizeSettings,
+  AdHocPlaceState,
   AdHocScenarioState,
   AdHocSynthesisContext,
   AdHocVariable,
@@ -240,66 +241,61 @@ const EMPTY_STATE: AdHocScenarioState = {
 };
 
 /**
- * The ranges an experiment puts on a saved scenario's initial counts, keyed
- * by place id. Only uncoloured places range: a coloured place's materialized
- * rows are literal tokens with no count to range over.
+ * The places of a saved scenario's initial state an experiment has moved
+ * away from the scenario, keyed by place id, each the place's whole form
+ * state: an uncoloured count edited or ranged, a coloured place switched
+ * between Static and Dynamic or its dynamic count edited or ranged. The
+ * tokens themselves stay the scenario's.
  *
  * PROTOTYPE: the drawer keeps these for the summary and the footer; the
- * experiment it creates does not yet vary the counts.
+ * experiment it creates does not yet start from the moved counts.
  */
-export type InitialCountRanges = Readonly<
-  Record<string, AdHocOptimizeSettings>
->;
+export type InitialPlaceOverrides = Readonly<Record<string, AdHocPlaceState>>;
+
+/** The range a place's count carries, if any: an uncoloured count's, or a dynamic coloured place's. */
+export const placeCountRange = (
+  place: AdHocPlaceState,
+): AdHocOptimizeSettings | null =>
+  place.kind === "uncoloured"
+    ? place.count.optimize
+    : (place.rows.find((row) => row.kind === "template")?.count.optimize ??
+      null);
 
 /**
- * The materialized places with the experiment's count ranges laid over
- * them, so a ranged count renders ticked with its bounds. A place the
- * marking leaves empty is absent from `places`; the form shows it from its
- * default state, which is what the range lays over here.
+ * The materialized places with the experiment's overrides laid over them.
+ * A place the marking leaves empty is absent from `places`; the form shows
+ * it from its default state, which is what an override replaces here.
  */
-const withCountRanges = (
+const withPlaceOverrides = (
   state: AdHocScenarioState,
-  context: AdHocSynthesisContext,
-  ranges: InitialCountRanges,
-): AdHocScenarioState["places"] => {
-  const places = { ...state.places };
-  for (const [placeId, range] of Object.entries(ranges)) {
-    const place = adHocPlaceStateFor(state, context, placeId);
-    if (place.kind === "uncoloured") {
-      places[placeId] = {
-        ...place,
-        count: { ...place.count, optimize: range },
-      };
-    }
-  }
-  return places;
-};
+  overrides: InitialPlaceOverrides,
+): AdHocScenarioState["places"] => ({ ...state.places, ...overrides });
+
+const samePlace = (left: AdHocPlaceState, right: AdHocPlaceState): boolean =>
+  JSON.stringify(left) === JSON.stringify(right);
 
 /**
- * The count ranges the form's places now carry, or null when they equal the
- * ranges the form was rendered from (every other edit the run-mode form
- * cannot make).
+ * The overrides the form's places now amount to, or null when they equal
+ * the ones the form was rendered from. A place edited back to what the
+ * scenario materializes drops out of the overrides.
  */
-const countRangesOf = (
+const placeOverridesOf = (
   places: AdHocScenarioState["places"],
-  previous: InitialCountRanges,
-): InitialCountRanges | null => {
-  const next: Record<string, AdHocOptimizeSettings> = {};
+  base: AdHocScenarioState,
+  context: AdHocSynthesisContext,
+  previous: InitialPlaceOverrides,
+): InitialPlaceOverrides | null => {
+  const next: Record<string, AdHocPlaceState> = {};
   for (const [placeId, place] of Object.entries(places)) {
-    if (place.kind === "uncoloured" && place.count.optimize) {
-      next[placeId] = place.count.optimize;
+    if (!samePlace(place, adHocPlaceStateFor(base, context, placeId))) {
+      next[placeId] = place;
     }
   }
   const same =
     Object.keys(next).length === Object.keys(previous).length &&
-    Object.entries(next).every(([placeId, range]) => {
+    Object.entries(next).every(([placeId, place]) => {
       const before = previous[placeId];
-      return (
-        before !== undefined &&
-        before.min === range.min &&
-        before.max === range.max &&
-        before.scale === range.scale
-      );
+      return before !== undefined && samePlace(before, place);
     });
   return same ? null : next;
 };
@@ -308,23 +304,25 @@ const countRangesOf = (
  * The drawer's "Initial states" section body: the initial marking every run
  * starts from, as the scenario defines it with the experiment's Variable
  * values applied. The tokens are read-only — edits belong in the scenario —
- * but under a Parameter sweep or Optimisation an uncoloured place's count
- * can be ticked to range over, which the drawer keeps in `countRanges`.
+ * but the counts take edits as the experiment's own: an uncoloured count,
+ * a coloured place's Static / Dynamic switch and dynamic count, and under a
+ * Parameter sweep or Optimisation a count's range. The drawer keeps the
+ * moved places in `placeOverrides`.
  */
 export const ExperimentInitialStates: React.FC<{
   scenario: Scenario;
   context: AdHocSynthesisContext;
   inputs: Readonly<Record<string, ExperimentParameterInput>>;
   selection: "none" | "optimize" | "sweep";
-  countRanges: InitialCountRanges;
-  onCountRangesChange: (ranges: InitialCountRanges) => void;
+  placeOverrides: InitialPlaceOverrides;
+  onPlaceOverridesChange: (overrides: InitialPlaceOverrides) => void;
 }> = ({
   scenario,
   context,
   inputs,
   selection,
-  countRanges,
-  onCountRangesChange,
+  placeOverrides,
+  onPlaceOverridesChange,
 }) => {
   const computed = useMaterializedScenario(scenario, context, inputs, {
     enabled: true,
@@ -341,17 +339,23 @@ export const ExperimentInitialStates: React.FC<{
         <AdHocScenarioForm
           state={{
             ...formState,
-            places: withCountRanges(formState, context, countRanges),
+            places: withPlaceOverrides(formState, placeOverrides),
           }}
           onChange={(next) => {
-            const ranges = countRangesOf(next.places, countRanges);
-            if (ranges !== null) {
-              onCountRangesChange(ranges);
+            const overrides = placeOverridesOf(
+              next.places,
+              formState,
+              context,
+              placeOverrides,
+            );
+            if (overrides !== null) {
+              onPlaceOverridesChange(overrides);
             }
           }}
           context={context}
           selection={selection}
           mode="run"
+          countsEditable
           expressionFor={scenarioExpressions(scenario, context)}
           renderLayout={({ places, placesVisibilityControl }) => (
             <FormLayoutColumn>

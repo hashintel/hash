@@ -11,7 +11,9 @@
  */
 import {
   BLUES_STOPS,
+  divergingRange,
   rampLut,
+  type RampStop,
   rasterizeNormalized,
 } from "../../shared/color-ramp";
 import {
@@ -54,7 +56,28 @@ const FIELD_MIN_SAMPLES = 3;
 
 const ISO_LINE_COUNT = 10;
 
-const BLUES_LUT = rampLut(BLUES_STOPS);
+/**
+ * How values map to colour: a sequential ramp over the sampled range (the
+ * default, Blues), or a diverging one whose middle stop sits on `center`
+ * and whose ends reach equally far either side of it.
+ */
+export type ContourSurfaceRamp = {
+  stops: readonly RampStop[];
+  center?: number;
+};
+
+export const SEQUENTIAL_RAMP: ContourSurfaceRamp = { stops: BLUES_STOPS };
+
+// One table per stops array, so a re-render with the same ramp costs no LUT.
+const luts = new WeakMap<readonly RampStop[], Uint8ClampedArray>();
+const lutFor = (stops: readonly RampStop[]): Uint8ClampedArray => {
+  let lut = luts.get(stops);
+  if (lut === undefined) {
+    lut = rampLut(stops);
+    luts.set(stops, lut);
+  }
+  return lut;
+};
 
 type RetainedField = {
   image: HTMLCanvasElement;
@@ -68,8 +91,15 @@ export type PaintState = {
   contentKey: string | undefined;
   accumulator: IdwAccumulator | null;
   accumulatorSize: string;
-  /** The field of one accumulator version and value range. */
-  field: (RetainedField & { version: number; min: number; max: number }) | null;
+  /** The field of one accumulator version, value range and ramp. */
+  field:
+    | (RetainedField & {
+        version: number;
+        min: number;
+        max: number;
+        ramp: ContourSurfaceRamp;
+      })
+    | null;
   /** The last complete-enough field, shown dimmed across restarts. */
   ghost: RetainedField | null;
 };
@@ -184,6 +214,7 @@ const updateField = (
   samples: readonly ContourSample[],
   nx: number,
   ny: number,
+  ramp: ContourSurfaceRamp,
 ): RetainedField => {
   const rasterWidth = Math.max(2, (nx - 1) * RASTER_SUBDIVISION + 1);
   const rasterHeight = Math.max(2, (ny - 1) * RASTER_SUBDIVISION + 1);
@@ -212,7 +243,8 @@ const updateField = (
     state.field !== null &&
     state.field.version === accumulator.version &&
     state.field.min === min &&
-    state.field.max === max
+    state.field.max === max &&
+    state.field.ramp === ramp
   ) {
     return state.field;
   }
@@ -223,8 +255,10 @@ const updateField = (
   const pixels = rasterizeNormalized(
     raster,
     { columns, rows, sourceStride: rasterWidth },
-    BLUES_LUT,
-    { min, max },
+    lutFor(ramp.stops),
+    ramp.center === undefined
+      ? { min, max }
+      : divergingRange(min, max, ramp.center),
   );
   const image = state.field?.image ?? document.createElement("canvas");
   image.width = columns;
@@ -244,6 +278,7 @@ const updateField = (
     version: accumulator.version,
     min,
     max,
+    ramp,
     image,
     segments,
     rasterWidth,
@@ -273,6 +308,7 @@ export const paintField = (options: {
   sampleMarks: ContourSurfaceSampleMarks;
   /** Identity of the plotted quantity; a change drops the ghost. */
   contentKey: string | undefined;
+  ramp?: ContourSurfaceRamp;
 }): void => {
   const {
     canvas,
@@ -285,6 +321,7 @@ export const paintField = (options: {
     markers,
     sampleMarks,
     contentKey,
+    ramp = SEQUENTIAL_RAMP,
   } = options;
   if (state.contentKey !== contentKey) {
     state.contentKey = contentKey;
@@ -317,7 +354,12 @@ export const paintField = (options: {
   ];
 
   if (samples.length >= FIELD_MIN_SAMPLES) {
-    drawField(context, updateField(state, samples, nx, ny), width, height);
+    drawField(
+      context,
+      updateField(state, samples, nx, ny, ramp),
+      width,
+      height,
+    );
   } else if (state.ghost !== null) {
     context.globalAlpha = 0.45;
     drawField(context, state.ghost, width, height);

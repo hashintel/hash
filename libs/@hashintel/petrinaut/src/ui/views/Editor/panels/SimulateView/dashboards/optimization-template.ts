@@ -17,7 +17,7 @@ export const OPTIMIZATION_VIEW_LABELS: Record<
 > = {
   bestConfiguration: "Best configuration found",
   objectiveDistribution: "Objective distribution: Baseline vs best trial",
-  parameterImportance: "Parameter importance",
+  parameterImportance: "Sensitivity analysis: parameter importance",
   objectiveSurface: "Objective surface",
   constraintMarginSurface: "Constraint margin surface",
 };

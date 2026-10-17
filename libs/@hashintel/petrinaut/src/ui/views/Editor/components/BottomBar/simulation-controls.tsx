@@ -11,8 +11,8 @@ import {
   useExperimentalIconPackEnabled,
 } from "../../../../experimental-icons";
 import { usePetrinautPresentation } from "../../../shared/presentation-context";
+import { RunSettingsContext } from "../../run-settings-panel";
 import { CollapsibleGroup } from "./collapsible-group";
-import { PlaybackSettingsMenu } from "./playback-settings-menu";
 import { PlaybackSpeedMenu } from "./playback-speed-menu";
 import { formatPlaybackTimes, playbackTimes } from "./playback-time";
 import { ToolbarButton } from "./toolbar-button";
@@ -138,6 +138,7 @@ export const SimulationControls: React.FC<SimulationControlsProps> = ({
   } = use(PlaybackContext);
 
   const { setBottomPanelOpen, setActiveBottomPanelTab } = use(EditorContext);
+  const runSettings = use(RunSettingsContext);
 
   const isDisabled = disabled;
 
@@ -258,9 +259,9 @@ export const SimulationControls: React.FC<SimulationControlsProps> = ({
         )}
       </ToolbarButton>
 
-      {/* Frame controls - only visible when simulation exists - and the
-          playback settings, which the bar hides first when it runs short of
-          room: the scrubber is the widest thing on it. */}
+      {/* Frame controls - only visible when simulation exists - the speed
+          and the Simulation run settings button, which the bar hides first when it runs
+          short of room: the scrubber is the widest thing on it. */}
       <CollapsibleGroup>
         {hasSimulation && (
           <>
@@ -295,7 +296,16 @@ export const SimulationControls: React.FC<SimulationControlsProps> = ({
         )}
 
         <PlaybackSpeedMenu allowedSpeeds={allowedPlaybackSpeeds} />
-        <PlaybackSettingsMenu />
+        <ToolbarButton
+          tooltip="Simulation run settings"
+          ariaLabel="Simulation run settings"
+          ariaExpanded={runSettings.open}
+          isSelected={runSettings.open}
+          data-state={runSettings.open ? "open" : "closed"}
+          onClick={() => runSettings.setOpen(!runSettings.open)}
+        >
+          <Icon name="sliders" />
+        </ToolbarButton>
       </CollapsibleGroup>
     </>
   );

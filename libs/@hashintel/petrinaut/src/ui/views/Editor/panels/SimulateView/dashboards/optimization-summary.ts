@@ -79,15 +79,33 @@ export const summarizeOptimization = (
     id: constraint.id,
     name: constraint.name ?? constraint.id,
   }));
-  const parameters = experiment.parameterAxes
-    .filter((axis) => axis.identifier in optimized)
-    .map((axis) => ({
-      identifier: axis.identifier,
-      name: axisDisplayName(axis),
-      min: axis.min,
-      max: axis.max,
-      integer: axis.integer,
-    }));
+  // Every parameter the optimizer moves, read from the experiment's axis
+  // where there is one and from the study's own domain otherwise, so a
+  // study optimising a parameter the sweep never swept still reports it.
+  const parameters = Object.entries(optimized).map(
+    ([identifier, binding]): DashboardOptimizationParameter => {
+      const axis = experiment.parameterAxes.find(
+        (candidate) => candidate.identifier === identifier,
+      );
+      if (axis !== undefined) {
+        return {
+          identifier,
+          name: axisDisplayName(axis),
+          min: axis.min,
+          max: axis.max,
+          integer: axis.integer,
+        };
+      }
+      const { domain } = binding;
+      return {
+        identifier,
+        name: identifier,
+        min: domain.kind === "boolean" ? 0 : domain.minimum,
+        max: domain.kind === "boolean" ? 1 : domain.maximum,
+        integer: domain.kind !== "continuous",
+      };
+    },
+  );
   const trials = study.trials.map((event): DashboardOptimizationTrial => {
     const results = event.constraints;
     const violatedShare: Record<string, number> = {};

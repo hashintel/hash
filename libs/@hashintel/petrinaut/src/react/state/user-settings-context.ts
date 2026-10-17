@@ -13,6 +13,7 @@ import type {
 import type {
   BottomPanelTab,
   CursorMode,
+  LeftSidebarEditTab,
   TimelineChartType,
 } from "./editor-context";
 
@@ -39,6 +40,8 @@ export type UserSettings = {
   arcRendering: ArcRendering;
   cursorMode: CursorMode;
   isLeftSidebarOpen: boolean;
+  /** The sidebar's tab in edit mode, so a shortcut can land on one. */
+  leftSidebarEditTab: LeftSidebarEditTab;
   leftSidebarWidth: number;
   propertiesPanelWidth: number;
   isBottomPanelOpen: boolean;
@@ -77,6 +80,7 @@ export type UserSettingsActions = {
   setEnableAutomaticArcConnections: (value: boolean) => void;
   setArcRendering: (value: ArcRendering) => void;
   setIsLeftSidebarOpen: (value: boolean) => void;
+  setLeftSidebarEditTab: (value: LeftSidebarEditTab) => void;
   setLeftSidebarWidth: (value: number) => void;
   setPropertiesPanelWidth: (value: number) => void;
   setIsBottomPanelOpen: (value: boolean) => void;
@@ -110,6 +114,7 @@ export const defaultUserSettings: UserSettings = {
   arcRendering: "custom",
   cursorMode: "pan",
   isLeftSidebarOpen: true,
+  leftSidebarEditTab: "nodes",
   leftSidebarWidth: DEFAULT_LEFT_SIDEBAR_WIDTH,
   propertiesPanelWidth: DEFAULT_PROPERTIES_PANEL_WIDTH,
   isBottomPanelOpen: false,
@@ -140,6 +145,7 @@ export const defaultUserSettingsContextValue: UserSettingsContextValue = {
   setEnableAutomaticArcConnections: () => {},
   setArcRendering: () => {},
   setIsLeftSidebarOpen: () => {},
+  setLeftSidebarEditTab: () => {},
   setLeftSidebarWidth: () => {},
   setPropertiesPanelWidth: () => {},
   setIsBottomPanelOpen: () => {},

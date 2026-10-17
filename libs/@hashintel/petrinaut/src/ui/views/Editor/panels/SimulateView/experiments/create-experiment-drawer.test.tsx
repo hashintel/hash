@@ -47,7 +47,10 @@ import type {
 } from "../../../../../../react/experiments/context";
 import type { LanguageClientContextValue } from "../../../../../../react/lsp/context";
 import type { OptimizationsContextValue } from "../../../../../../react/optimizations/context";
-import type { SimulateDrawerState } from "../../../../../../react/state/editor-context";
+import type {
+  EditorContextValue,
+  SimulateDrawerState,
+} from "../../../../../../react/state/editor-context";
 import type { SDCPNContextValue } from "../../../../../../react/state/sdcpn-context";
 import type { UserSettingsContextValue } from "../../../../../../react/state/user-settings-context";
 import type {
@@ -63,6 +66,15 @@ import type {
 } from "@hashintel/petrinaut-core/optimization";
 import type { ConstraintSessionParams } from "@hashintel/petrinaut-core/workers/lsp";
 import type { ReactNode } from "react";
+
+// The drawer saves scenarios through the mutations hook, which needs the
+// Petrinaut instance; the test records the calls instead.
+const mutations = vi.hoisted(() => ({
+  addScenario: vi.fn(),
+}));
+vi.mock("../../../../../../react/hooks/use-petrinaut-mutations", () => ({
+  usePetrinautMutations: () => mutations,
+}));
 
 vi.mock("../../../../../monaco/code-editor", () => ({
   CodeEditor: ({
@@ -275,13 +287,22 @@ const TestProviders = ({
   languageClient,
   optimizationSource = null,
   simulateDrawer,
+  navigateTo,
+  setLeftSidebarOpen,
   setups,
+  userSettings,
 }: {
   sdcpnContextValue?: SDCPNContextValue;
   /** The drawer state that opened the drawer; closed by default. */
   simulateDrawer?: SimulateDrawerState;
+  /** Records where the drawer's shortcuts navigate. */
+  navigateTo?: EditorContextValue["navigateTo"];
+  /** Records the drawer opening the left sidebar. */
+  setLeftSidebarOpen?: EditorContextValue["setLeftSidebarOpen"];
   /** The session's experiment set-ups and saved flags. */
   setups?: Partial<ExperimentSetupsValue>;
+  /** Records the user-settings actions the drawer's shortcuts call. */
+  userSettings?: Partial<UserSettingsContextValue>;
   createExperiment?: (
     input: CreateExperimentInput,
   ) => Promise<ExperimentRecord>;
@@ -311,6 +332,7 @@ const TestProviders = ({
     setArcRendering: () => {},
     setCursorMode: () => {},
     setIsLeftSidebarOpen: () => {},
+    setLeftSidebarEditTab: () => {},
     setLeftSidebarWidth: () => {},
     setPropertiesPanelWidth: () => {},
     setIsBottomPanelOpen: () => {},
@@ -326,6 +348,7 @@ const TestProviders = ({
     setCanvasViewport: () => {},
     setPluginEnabled: () => {},
     updateSubViewSection: () => {},
+    ...userSettings,
   };
 
   return (
@@ -357,6 +380,9 @@ const TestProviders = ({
                     value={{
                       ...editor,
                       simulateDrawer: simulateDrawer ?? editor.simulateDrawer,
+                      navigateTo: navigateTo ?? editor.navigateTo,
+                      setLeftSidebarOpen:
+                        setLeftSidebarOpen ?? editor.setLeftSidebarOpen,
                     }}
                   >
                     <ExperimentSetupsContext value={setupsValue}>
@@ -763,6 +789,119 @@ const adHocContextValue: SDCPNContextValue = {
     ],
   },
 };
+
+describe("CreateExperimentDrawer scenario shortcuts", () => {
+  beforeEach(() => {
+    mutations.addScenario.mockClear();
+  });
+
+  it("opens the copied scenario in the edit view and closes the drawer", async () => {
+    const navigateTo = vi.fn();
+    render(
+      <TestProviders
+        sdcpnContextValue={sweptContextValue}
+        navigateTo={navigateTo}
+      />,
+    );
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Edit scenario/ }),
+    );
+
+    expect(navigateTo).toHaveBeenCalledTimes(1);
+    const target = navigateTo.mock.calls[0]![0] as {
+      globalMode: string;
+      simulateDrawer: { type: string };
+      selection: Map<string, { type: string; id: string }>;
+    };
+    expect(target.globalMode).toBe("edit");
+    expect(target.simulateDrawer).toEqual({ type: "closed" });
+    expect([...target.selection.values()]).toEqual([
+      { type: "scenario", id: "scenario-swept" },
+    ]);
+  });
+
+  it("enables Save as scenario once the set-up deviates, and saves a copy of the selected scenario", async () => {
+    render(<TestProviders sdcpnContextValue={sweptContextValue} />);
+
+    const save = await screen.findByRole("button", {
+      name: /Save as scenario/,
+    });
+    expect((save as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(save);
+    expect(mutations.addScenario).not.toHaveBeenCalled();
+
+    // A range on a scenario parameter is a deviation from its defaults.
+    chooseMode("Parameter sweep");
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: "Sweep transmission_rate" }),
+    );
+    await waitFor(() => {
+      expect((save as HTMLButtonElement).disabled).toBe(false);
+    });
+    fireEvent.click(save);
+
+    expect(mutations.addScenario).toHaveBeenCalledTimes(1);
+    const saved = mutations.addScenario.mock.calls[0]![0] as Scenario;
+    expect(saved.id).not.toBe("scenario-swept");
+    expect(saved.name).toBe("Experiment scenario");
+    expect(saved.description).toContain('copy of "Swept"');
+    expect(saved.scenarioParameters).toEqual(sweptScenario.scenarioParameters);
+    expect(saved.initialState).toEqual(sweptScenario.initialState);
+  });
+
+  it("offers no Edit scenario shortcut for No scenario", async () => {
+    render(<TestProviders sdcpnContextValue={adHocContextValue} />);
+
+    expect(
+      await screen.findByRole("button", { name: /Save as scenario/ }),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Edit scenario/ })).toBeNull();
+  });
+
+  it("lands Manage scenarios on the edit view's Specification tab", async () => {
+    const navigateTo = vi.fn();
+    const setLeftSidebarEditTab = vi.fn();
+    const setLeftSidebarOpen = vi.fn();
+    render(
+      <TestProviders
+        sdcpnContextValue={sweptContextValue}
+        navigateTo={navigateTo}
+        setLeftSidebarOpen={setLeftSidebarOpen}
+        userSettings={{ setLeftSidebarEditTab }}
+      />,
+    );
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Manage scenarios/ }),
+    );
+
+    expect(setLeftSidebarEditTab).toHaveBeenCalledWith("specification");
+    expect(setLeftSidebarOpen).toHaveBeenCalledWith(true);
+    expect(navigateTo).toHaveBeenCalledWith({
+      globalMode: "edit",
+      simulateDrawer: { type: "closed" },
+    });
+  });
+
+  it("swaps the drawer for scenario creation from Create scenario", async () => {
+    const navigateTo = vi.fn();
+    render(
+      <TestProviders
+        sdcpnContextValue={sweptContextValue}
+        navigateTo={navigateTo}
+      />,
+    );
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Create scenario/ }),
+    );
+
+    expect(navigateTo).toHaveBeenCalledWith({
+      simulateDrawer: { type: "create-scenario" },
+    });
+  });
+});
 
 describe("CreateExperimentDrawer ad-hoc sweeps", () => {
   it("offers a Sweep toggle on the ad-hoc form's values by default", async () => {
@@ -1928,7 +2067,7 @@ describe("CreateExperimentDrawer rerun", () => {
       transmission_rate: { mode: "range", min: 0.15, max: 0.45 },
     },
     adHocState: null,
-    initialCountRanges: {},
+    initialPlaceOverrides: {},
     runCount: "250",
     seed: "7",
     dt: "0.5",

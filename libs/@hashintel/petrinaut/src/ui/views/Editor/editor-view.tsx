@@ -64,6 +64,11 @@ import {
   SimulateView,
   SimulateViewTabs,
 } from "./panels/SimulateView/simulate-view";
+import {
+  PrototypeSpecificationPanel,
+  PrototypeSpecificationProvider,
+} from "./prototype-specification-panel";
+import { RunSettingsPanel, RunSettingsProvider } from "./run-settings-panel";
 import { SimulationWorkspace } from "./shared/simulation-workspace";
 import { SimulationCreationDrawer } from "./simulation-creation-drawer";
 import { SpecificationPanel } from "./specification-panel";
@@ -549,114 +554,121 @@ const EditorViewContent = ({
           the session and the toolbar segment that controls it. */}
       <VoiceSessionProvider>
         <ExperimentSetupsProvider>
-          <Stack direction="row" className={rowContainerStyle}>
-            {globalMode === "simulate" && <SimulateViewTabs />}
-            <SimulationWorkspace>
-              {globalMode === "simulate" ? (
-                <SimulateView />
-              ) : (
-                <div className={workspaceStyle}>
-                  {globalMode === "edit" && <EditViewSelector />}
+          <RunSettingsProvider>
+            <PrototypeSpecificationProvider>
+              <Stack direction="row" className={rowContainerStyle}>
+                {globalMode === "simulate" && <SimulateViewTabs />}
+                <SimulationWorkspace>
+                  {globalMode === "simulate" ? (
+                    <SimulateView />
+                  ) : (
+                    <div className={workspaceStyle}>
+                      {globalMode === "edit" && <EditViewSelector />}
+                      <Activity
+                        mode={
+                          globalMode === "actual" || editViewMode === "canvas"
+                            ? "visible"
+                            : "hidden"
+                        }
+                      >
+                        <Box className={canvasContainerStyle}>
+                          {/* Left Sidebar - Tools and content panels */}
+                          <LeftSideBar />
+
+                          {/* Properties Panel - Right Side */}
+                          <PropertiesPanel />
+
+                          {/* SDCPN Visualization */}
+                          <SDCPNView onControllerChange={registerController} />
+
+                          {showEmptyAiHero && (
+                            <AiCtaModal
+                              bottomClearance={
+                                isBottomPanelOpen ? bottomPanelHeight : 0
+                              }
+                              onDismiss={() => setIsAiCtaDismissed(true)}
+                              onStartVoiceMode={() => {
+                                setPendingAiInteractionMode("voice");
+                                setAiAssistantOpen(true);
+                              }}
+                              onSubmit={(message) => {
+                                setPendingAiAssistantMessage(message);
+                                setPendingAiInteractionMode("text");
+                                setAiAssistantOpen(true);
+                              }}
+                              voiceModeAvailable={
+                                aiAssistant.renderVoiceMode !== undefined
+                              }
+                            />
+                          )}
+
+                          {/* Bottom Panel */}
+                          <BottomPanel />
+                        </Box>
+                      </Activity>
+                      <Activity
+                        mode={
+                          globalMode === "edit" &&
+                          editViewMode === "definitions"
+                            ? "visible"
+                            : "hidden"
+                        }
+                      >
+                        <NotebookView
+                          key={petriNetId ?? "no-net"}
+                          toolbarStart={
+                            <div
+                              aria-hidden
+                              className={editViewSelectorSpaceStyle}
+                            />
+                          }
+                        />
+                      </Activity>
+                    </div>
+                  )}
                   <Activity
                     mode={
-                      globalMode === "actual" || editViewMode === "canvas"
+                      globalMode === "actual" ||
+                      (globalMode === "edit" && editViewMode === "canvas")
                         ? "visible"
                         : "hidden"
                     }
                   >
-                    <Box className={canvasContainerStyle}>
-                      {/* Left Sidebar - Tools and content panels */}
-                      <LeftSideBar />
-
-                      {/* Properties Panel - Right Side */}
-                      <PropertiesPanel />
-
-                      {/* SDCPN Visualization */}
-                      <SDCPNView onControllerChange={registerController} />
-
-                      {showEmptyAiHero && (
-                        <AiCtaModal
-                          bottomClearance={
-                            isBottomPanelOpen ? bottomPanelHeight : 0
-                          }
-                          onDismiss={() => setIsAiCtaDismissed(true)}
-                          onStartVoiceMode={() => {
-                            setPendingAiInteractionMode("voice");
-                            setAiAssistantOpen(true);
-                          }}
-                          onSubmit={(message) => {
-                            setPendingAiAssistantMessage(message);
-                            setPendingAiInteractionMode("text");
-                            setAiAssistantOpen(true);
-                          }}
-                          voiceModeAvailable={
-                            aiAssistant.renderVoiceMode !== undefined
-                          }
-                        />
-                      )}
-
-                      {/* Bottom Panel */}
-                      <BottomPanel />
-                    </Box>
-                  </Activity>
-                  <Activity
-                    mode={
-                      globalMode === "edit" && editViewMode === "definitions"
-                        ? "visible"
-                        : "hidden"
-                    }
-                  >
-                    <NotebookView
-                      key={petriNetId ?? "no-net"}
-                      toolbarStart={
-                        <div
-                          aria-hidden
-                          className={editViewSelectorSpaceStyle}
-                        />
-                      }
+                    <BottomBar
+                      mode={globalMode}
+                      editionMode={editionMode}
+                      onEditionModeChange={setEditionMode}
+                      cursorMode={cursorMode}
+                      onCursorModeChange={setCursorMode}
+                      hasAiAssistant={aiAssistant !== undefined}
                     />
                   </Activity>
-                </div>
-              )}
-              <Activity
-                mode={
-                  globalMode === "actual" ||
-                  (globalMode === "edit" && editViewMode === "canvas")
-                    ? "visible"
-                    : "hidden"
-                }
-              >
-                <BottomBar
-                  mode={globalMode}
-                  editionMode={editionMode}
-                  onEditionModeChange={setEditionMode}
-                  cursorMode={cursorMode}
-                  onCursorModeChange={setCursorMode}
-                  hasAiAssistant={aiAssistant !== undefined}
-                />
-              </Activity>
-              <SimulationCreationDrawer />
-              <SpecificationPanel />
-            </SimulationWorkspace>
-            {aiAssistant && (
-              <AiAssistantPanel
-                /** Reset state (e.g. initial messages) when the active net changes */
-                key={`ai-assistant-${petriNetId ?? "no-net"}`}
-                aiAssistant={aiAssistant}
-                applyAutoLayoutAndFrame={runAutoLayoutAndFrame}
-                focusRequest={aiAssistantFocusRequest}
-                frameSceneAfterRender={frameSceneAfterRender}
-                initialMessage={pendingAiAssistantMessage}
-                initialInteractionMode={pendingAiInteractionMode}
-                onInitialMessageConsumed={() =>
-                  setPendingAiAssistantMessage(null)
-                }
-                onInitialInteractionModeConsumed={() =>
-                  setPendingAiInteractionMode(null)
-                }
-              />
-            )}
-          </Stack>
+                  <SimulationCreationDrawer />
+                  <SpecificationPanel />
+                  <PrototypeSpecificationPanel />
+                  <RunSettingsPanel />
+                </SimulationWorkspace>
+                {aiAssistant && (
+                  <AiAssistantPanel
+                    /** Reset state (e.g. initial messages) when the active net changes */
+                    key={`ai-assistant-${petriNetId ?? "no-net"}`}
+                    aiAssistant={aiAssistant}
+                    applyAutoLayoutAndFrame={runAutoLayoutAndFrame}
+                    focusRequest={aiAssistantFocusRequest}
+                    frameSceneAfterRender={frameSceneAfterRender}
+                    initialMessage={pendingAiAssistantMessage}
+                    initialInteractionMode={pendingAiInteractionMode}
+                    onInitialMessageConsumed={() =>
+                      setPendingAiAssistantMessage(null)
+                    }
+                    onInitialInteractionModeConsumed={() =>
+                      setPendingAiInteractionMode(null)
+                    }
+                  />
+                )}
+              </Stack>
+            </PrototypeSpecificationProvider>
+          </RunSettingsProvider>
         </ExperimentSetupsProvider>
       </VoiceSessionProvider>
     </ExperimentalIconProvider>

@@ -11,6 +11,7 @@ import type { CanvasViewport } from "./canvas-viewport-context";
 import type {
   BottomPanelTab,
   CursorMode,
+  LeftSidebarEditTab,
   TimelineChartType,
 } from "./editor-context";
 import type {
@@ -116,6 +117,8 @@ const OwnedUserSettingsProvider: React.FC<React.PropsWithChildren> = ({
       setState((prev) => ({ ...prev, cursorMode: value })),
     setIsLeftSidebarOpen: (value: boolean) =>
       setState((prev) => ({ ...prev, isLeftSidebarOpen: value })),
+    setLeftSidebarEditTab: (value: LeftSidebarEditTab) =>
+      setState((prev) => ({ ...prev, leftSidebarEditTab: value })),
     setLeftSidebarWidth: (value: number) =>
       setState((prev) => ({ ...prev, leftSidebarWidth: value })),
     setPropertiesPanelWidth: (value: number) =>

@@ -25,6 +25,33 @@ export const BLUES_STOPS: readonly RampStop[] = [
 ];
 
 /**
+ * ColorBrewer RdYlGn without the yellow: deep red at 0 through near-white at
+ * 0.5 to deep green at 1. For a quantity with a meaningful zero painted so
+ * that negative is red and positive green, darker the further from zero.
+ */
+export const RED_GREEN_STOPS: readonly RampStop[] = [
+  [0, 165, 0, 38],
+  [0.25, 244, 109, 67],
+  [0.5, 247, 247, 247],
+  [0.75, 102, 189, 99],
+  [1, 0, 104, 55],
+];
+
+/**
+ * The range a diverging ramp is painted over: symmetric about `center` and
+ * just wide enough for every value, so `center` lands on the ramp's middle
+ * stop whichever side the data leans to.
+ */
+export const divergingRange = (
+  min: number,
+  max: number,
+  center: number,
+): { min: number; max: number } => {
+  const reach = Math.max(Math.abs(min - center), Math.abs(max - center));
+  return { min: center - reach, max: center + reach };
+};
+
+/**
  * A 256-entry RGBA table over `stops`, alpha from `alphaAt(position)`
  * (opaque by default).
  */

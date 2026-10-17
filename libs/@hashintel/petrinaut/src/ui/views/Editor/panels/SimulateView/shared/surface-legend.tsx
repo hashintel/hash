@@ -6,9 +6,16 @@
  */
 import { css } from "@hashintel/ds-helpers/css";
 
-import { BLUES_STOPS, type RampStop } from "../../../../../shared/color-ramp";
+import {
+  BLUES_STOPS,
+  divergingRange,
+  type RampStop,
+} from "../../../../../shared/color-ramp";
 
-import type { ContourSurfaceValues } from "../../../../../components/contour-surface";
+import type {
+  ContourSurfaceRamp,
+  ContourSurfaceValues,
+} from "../../../../../components/contour-surface";
 import type { PetrinautOptimizationDirection } from "@hashintel/petrinaut-core/optimization";
 
 /** A row holding the plot and, to its right, the legend. */
@@ -164,6 +171,7 @@ export const SurfaceLegend = ({
   metricLabel,
   direction = null,
   height,
+  ramp,
 }: {
   /** The values the surface is painted from. */
   values: ContourSurfaceValues;
@@ -173,11 +181,22 @@ export const SurfaceLegend = ({
   direction?: PetrinautOptimizationDirection | null;
   /** The plot's height in pixels, which the bar matches. */
   height: number;
+  /**
+   * The ramp the surface is painted with, as the plot received it; the
+   * sequential Blues ramp by default. A diverging ramp's bar spans the
+   * symmetric range the plot paints over, with `center` at its middle.
+   */
+  ramp?: ContourSurfaceRamp;
 }) => {
-  const range = surfaceValueRange(values);
-  if (range === null) {
+  const sampled = surfaceValueRange(values);
+  if (sampled === null) {
     return null;
   }
+  const stops = ramp?.stops ?? BLUES_STOPS;
+  const range =
+    ramp?.center === undefined
+      ? sampled
+      : divergingRange(sampled.min, sampled.max, ramp.center);
   const flat = range.min === range.max;
   const ticks = legendTicks(range.min, range.max);
   const fractionFromTop = (value: number): number =>
@@ -190,13 +209,15 @@ export const SurfaceLegend = ({
       aria-label={
         flat
           ? `${metricLabel} colour scale: every sampled point is ${formatLegendValue(range.min)}`
-          : `${metricLabel} colour scale: light is ${formatLegendValue(range.min)}, dark is ${formatLegendValue(range.max)}${betterEnd(direction)}`
+          : ramp?.center === undefined
+            ? `${metricLabel} colour scale: light is ${formatLegendValue(range.min)}, dark is ${formatLegendValue(range.max)}${betterEnd(direction)}`
+            : `${metricLabel} colour scale: red below ${formatLegendValue(ramp.center)} down to ${formatLegendValue(range.min)}, green above it up to ${formatLegendValue(range.max)}, darker further from ${formatLegendValue(ramp.center)}${betterEnd(direction)}`
       }
       data-surface-legend
     >
       <span
         className={barStyle}
-        style={{ background: rampGradient(BLUES_STOPS, "0deg") }}
+        style={{ background: rampGradient(stops, "0deg") }}
       />
       <div className={ticksStyle}>
         {ticks.map((tick) => (

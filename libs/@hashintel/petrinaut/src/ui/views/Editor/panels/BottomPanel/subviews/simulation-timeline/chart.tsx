@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import uPlot from "uplot";
 
 import { useElementSize } from "../../../../../../../react/hooks/use-element-size";
@@ -168,7 +168,7 @@ function positionTooltip(tooltip: TooltipNodes, u: uPlot, hit: HoverHit): void {
   t.root.style.top = `${top}px`;
 }
 
-function drawPlayhead(u: uPlot, frameIdx: number): void {
+function drawPlayhead(u: uPlot, frameIdx: number, withHead: boolean): void {
   const times = u.data[0]!;
   if (times.length === 0) {
     return;
@@ -193,35 +193,124 @@ function drawPlayhead(u: uPlot, frameIdx: number): void {
 
   ctx.save();
 
-  ctx.fillStyle = "#1e293b";
-  ctx.beginPath();
-  ctx.moveTo(leftX, topY + radius);
-  ctx.arcTo(leftX, topY, leftX + radius, topY, radius);
-  ctx.lineTo(rightX - radius, topY);
-  ctx.arcTo(rightX, topY, rightX, topY + radius, radius);
-  ctx.lineTo(rightX, baseY);
-  ctx.lineTo(cx, tipY);
-  ctx.lineTo(leftX, baseY);
-  ctx.closePath();
-  ctx.fill();
-  ctx.strokeStyle = "#fff";
-  ctx.lineWidth = 1 * dpr;
-  ctx.stroke();
+  if (withHead) {
+    ctx.fillStyle = "#1e293b";
+    ctx.beginPath();
+    ctx.moveTo(leftX, topY + radius);
+    ctx.arcTo(leftX, topY, leftX + radius, topY, radius);
+    ctx.lineTo(rightX - radius, topY);
+    ctx.arcTo(rightX, topY, rightX, topY + radius, radius);
+    ctx.lineTo(rightX, baseY);
+    ctx.lineTo(cx, tipY);
+    ctx.lineTo(leftX, baseY);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = "#fff";
+    ctx.lineWidth = 1 * dpr;
+    ctx.stroke();
+  }
 
   ctx.strokeStyle = "#1e293b";
   ctx.lineWidth = 1.5 * dpr;
   ctx.beginPath();
-  ctx.moveTo(cx, tipY - 4 * dpr);
+  ctx.moveTo(cx, withHead ? tipY - 4 * dpr : tipY);
   ctx.lineTo(cx, tipY + plotHeight);
   ctx.stroke();
 
   ctx.restore();
 }
 
+/** Width of one firing tick, in CSS pixels. */
+const TICK_WIDTH = 1.5;
+/** Ticks closer than this (CSS pixels) would overlap, so the stretch is shaded. */
+const TICK_MERGE_GAP = 3;
+/** Fewest ticks that are shaded as one stretch rather than drawn one by one. */
+const TICK_MERGE_MIN = 3;
+
+/**
+ * Draws a series of per-frame event counts as one vertical tick per frame
+ * with a count above 0. Where firings come so close that the ticks would
+ * overlap, the stretch is shaded instead of drawn as a wall of lines.
+ */
+function drawEventTicks(u: uPlot, seriesIdx: number, color: string): void {
+  const times = u.data[0]!;
+  const values = u.data[seriesIdx];
+  if (!values || times.length === 0) {
+    return;
+  }
+
+  const dpr = devicePixelRatio;
+  const ctx = u.ctx;
+  const inset = 4 * dpr;
+  const top = u.bbox.top + inset;
+  const height = u.bbox.height - inset * 2;
+  const tickW = TICK_WIDTH * dpr;
+  const mergeGap = TICK_MERGE_GAP * dpr;
+
+  // A run of ticks that would overlap; flushed as ticks or as one shaded box.
+  const run: number[] = [];
+  const flush = () => {
+    if (run.length === 0) {
+      return;
+    }
+    if (run.length >= TICK_MERGE_MIN) {
+      // Shade the stretch and mark where it starts and ends, so a burst of
+      // firings keeps a firm edge on either side.
+      const first = run[0]!;
+      const last = run[run.length - 1]!;
+      ctx.globalAlpha = 0.35;
+      ctx.fillRect(first - tickW / 2, top, last - first + tickW, height);
+      ctx.globalAlpha = 1;
+      ctx.fillRect(first - tickW / 2, top, tickW, height);
+      ctx.fillRect(last - tickW / 2, top, tickW, height);
+    } else {
+      for (const x of run) {
+        ctx.fillRect(x - tickW / 2, top, tickW, height);
+      }
+    }
+    run.length = 0;
+  };
+
+  ctx.save();
+  ctx.fillStyle = color;
+  for (let i = 0; i < times.length; i++) {
+    const value = values[i];
+    if (value == null || !(value > 0)) {
+      continue;
+    }
+    const x = u.valToPos(times[i]!, "x", true);
+    if (run.length > 0 && x - run[run.length - 1]! < mergeGap) {
+      run.push(x);
+    } else {
+      flush();
+      run.push(x);
+    }
+  }
+  flush();
+  ctx.restore();
+}
+
+/**
+ * `full` is the one-chart timeline with both axes. `lane` is one row of the
+ * split timeline: a single series, no value axis, the time axis only when
+ * asked for, so stacked lanes line up and read as one chart.
+ */
+export type ChartVariant = "full" | "lane";
+
+/**
+ * How a lane draws its series: `line` for a quantity over time (a token
+ * count), `ticks` for events (one tick per frame in which a transition
+ * fired). The one-chart variant always draws lines.
+ */
+export type LanePlot = "line" | "ticks";
+
 interface ChartOptions {
   store: StreamingStore;
   storeRef: RefObject<StreamingStore>;
   chartType: TimelineChartType;
+  variant: ChartVariant;
+  lanePlot: LanePlot;
+  showTimeAxis: boolean;
   hiddenSeries: Set<string>;
   size: { width: number; height: number };
   onScrub: (frameIndex: number) => void;
@@ -234,12 +323,17 @@ function buildUPlotOptions(opts: ChartOptions): uPlot.Options {
     store,
     storeRef,
     chartType,
+    variant,
+    lanePlot,
+    showTimeAxis,
     hiddenSeries,
     size,
     onScrub,
     getPlayheadFrame,
     tooltip: t,
   } = opts;
+  const lane = variant === "lane";
+  const ticks = lane && lanePlot === "ticks";
 
   let focused = -1;
 
@@ -284,8 +378,14 @@ function buildUPlotOptions(opts: ChartOptions): uPlot.Options {
       series.push({
         label: p.seriesName,
         stroke: p.color,
+        fill:
+          lane && !ticks
+            ? `color-mix(in srgb, ${p.color} 18%, transparent)`
+            : undefined,
         width: 2,
         show: !hiddenSeries.has(p.seriesId),
+        // Ticks are drawn by hand in the draw hook; uPlot draws no path.
+        ...(ticks ? { paths: () => null, points: { show: false } } : {}),
       });
     }
   }
@@ -296,7 +396,7 @@ function buildUPlotOptions(opts: ChartOptions): uPlot.Options {
     series,
     bands,
     pxAlign: false,
-    padding: [0, 8, 4, null],
+    padding: lane ? [showTimeAxis ? 0 : 6, 8, 2, 8] : [0, 8, 4, null],
     cursor: {
       lock: false,
       drag: { x: false, y: false, setScale: false },
@@ -322,7 +422,7 @@ function buildUPlotOptions(opts: ChartOptions): uPlot.Options {
     focus: { alpha: chartType === "stacked" ? 1 : 0.3 },
     axes: [
       {
-        show: true,
+        show: showTimeAxis,
         side: 0,
         size: 26,
         font: "10px system-ui",
@@ -332,7 +432,7 @@ function buildUPlotOptions(opts: ChartOptions): uPlot.Options {
         values: (_u, vals) => vals.map((v) => `${v}s`),
       },
       {
-        show: true,
+        show: !lane,
         size: 54,
         font: "10px system-ui",
         stroke: "#999",
@@ -342,10 +442,15 @@ function buildUPlotOptions(opts: ChartOptions): uPlot.Options {
     ],
     scales: {
       x: { time: false, range: (_u, min, max) => [min, max] },
-      y: {
-        auto: true,
-        range: (_u, min, max) => [Math.min(0, min), Math.max(1, max * 1.05)],
-      },
+      y: ticks
+        ? { auto: false, range: [0, 1] }
+        : {
+            auto: true,
+            range: (_u, min, max) => [
+              Math.min(0, min),
+              Math.max(1, max * 1.05),
+            ],
+          },
     },
     hooks: {
       drawClear: [
@@ -370,7 +475,20 @@ function buildUPlotOptions(opts: ChartOptions): uPlot.Options {
         },
       ],
       setCursor: [(u) => updateTooltip(u)],
-      draw: [(u) => drawPlayhead(u, getPlayheadFrame())],
+      draw: [
+        (u) => {
+          if (ticks) {
+            // Series i is store series i - 1; take its colour from the store.
+            for (let i = 1; i < u.series.length; i++) {
+              const meta = storeRef.current.series[i - 1];
+              if (u.series[i]!.show !== false && meta) {
+                drawEventTicks(u, i, meta.color);
+              }
+            }
+          }
+          drawPlayhead(u, getPlayheadFrame(), showTimeAxis);
+        },
+      ],
     },
   };
 }
@@ -439,17 +557,45 @@ export const UPlotChart: FC<{
    * applied together when it resumes, so an off-screen chart costs nothing.
    */
   paused?: boolean;
+  variant?: ChartVariant;
+  /** Lanes only: plot this one series and treat every other as hidden. */
+  onlySeriesId?: string;
+  /** Lanes only: draw the time axis (and the playhead's head) above the plot. */
+  showTimeAxis?: boolean;
+  /** Lanes only: a line over time (default) or one tick per event frame. */
+  lanePlot?: LanePlot;
 }> = ({
   store,
-  chartType,
-  hiddenSeries,
+  chartType: requestedChartType,
+  hiddenSeries: requestedHiddenSeries,
   totalFrames,
   currentFrameIndex,
   onScrub,
   className,
   paused = false,
+  variant = "full",
+  onlySeriesId,
+  showTimeAxis: requestedShowTimeAxis,
+  lanePlot = "line",
 }) => {
   "use no memo";
+
+  const showTimeAxis = requestedShowTimeAxis ?? variant === "full";
+
+  // A lane is always a plain line chart of one series.
+  const chartType: TimelineChartType =
+    variant === "lane" ? "run" : requestedChartType;
+  const hiddenSeries = useMemo(
+    () =>
+      onlySeriesId === undefined
+        ? requestedHiddenSeries
+        : new Set(
+            store.series
+              .map((series) => series.seriesId)
+              .filter((seriesId) => seriesId !== onlySeriesId),
+          ),
+    [onlySeriesId, requestedHiddenSeries, store.series],
+  );
 
   const wrapperRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<uPlot | null>(null);
@@ -490,6 +636,9 @@ export const UPlotChart: FC<{
       store,
       storeRef,
       chartType,
+      variant,
+      lanePlot,
+      showTimeAxis,
       hiddenSeries,
       size: initialSize,
       onScrub: onScrubFrame,
@@ -522,6 +671,9 @@ export const UPlotChart: FC<{
     storeRef,
     hasSize,
     onScrubFrame,
+    variant,
+    lanePlot,
+    showTimeAxis,
   ]);
 
   useEffect(() => {

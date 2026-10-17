@@ -82,6 +82,13 @@ export interface AdHocFormServices {
   mode: AdHocFormMode;
   /** Whether the host shows a Variables section; false hides the Parameters rows' Variable tick boxes. */
   withVariables: boolean;
+  /**
+   * In run mode, whether the places' counts (an uncoloured place's count, a
+   * coloured place's Static / Dynamic switch and dynamic count) still take
+   * edits. An experiment copies a scenario's initial state and may move its
+   * counts; the tokens themselves stay the scenario's.
+   */
+  countsEditable: boolean;
   expressionFor: (target: AdHocValueTarget) => string | undefined;
   /** The whole form state, as currently edited. */
   formState: AdHocScenarioState;
@@ -154,6 +161,7 @@ export interface AdHocFormServices {
 export const AdHocFormContext = createContext<AdHocFormServices>({
   mode: "author",
   withVariables: true,
+  countsEditable: false,
   expressionFor: () => undefined,
   formState: { variables: [], netParameters: [], places: {} },
   dispatch: () => {},

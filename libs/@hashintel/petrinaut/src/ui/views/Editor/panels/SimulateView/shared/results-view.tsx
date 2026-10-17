@@ -1,12 +1,13 @@
 /**
  * @layerRoot ui.views.editor.results
- * @role The one results surface the experiment panel renders from a view-model: the header stats, the parameter card, the surface, the metric cards and the footer in the shared frame, with the study's headline, columns, cards and steps filled in once a sweep has one
+ * @role The one results surface the experiment panel renders from a view-model: the header stats, the parameter card, the surface, the metric cards and the footer in the shared frame, with the study's headline, best trial, objective and parameter cards, columns, cards and steps filled in once a sweep has one
  *
  * The view renders a `ResultsModel` and nothing else: it reads no record and
  * no provider. The adapter that builds the model lives beside the record it
- * reads; the members only a sweep with a study has (the headline, its
- * step columns, the Constraints and Sensitivity cards, the steps table)
- * arrive filled in or empty, and the view lays them out the same way.
+ * reads; the members only a sweep with a study has (the headline, its step
+ * columns, the row of cards, the Constraints and Sensitivity cards, the
+ * steps table) arrive filled in or empty, and the view lays them out the
+ * same way.
  */
 import { Tooltip } from "@hashintel/ds-components";
 
@@ -17,12 +18,18 @@ import {
   type DrawerFrameProps,
   FrameCard,
   FrameColumns,
+  FrameRow,
   FrameStat,
   FrameStatusPill,
 } from "./drawer-frame";
 import { MetricTiles } from "./metric-tiles";
 
-import type { ResultsHeader, ResultsModel, ResultsStat } from "./results-model";
+import type {
+  ResultsBand,
+  ResultsHeader,
+  ResultsModel,
+  ResultsStat,
+} from "./results-model";
 
 const StatValue = ({ value }: { value: ResultsStat["value"] }) =>
   value.tooltip === undefined ? (
@@ -67,8 +74,31 @@ export const ResultsView = ({
   /** Given, the view renders in the workspace panel; otherwise it fills its section. */
   panel?: DrawerFrameProps["panel"];
 }) => {
-  const { header, bands, surface, metrics, after, footer, footerSecondary } =
-    model;
+  const {
+    header,
+    bands,
+    row,
+    surface,
+    metrics,
+    after,
+    stackColumns,
+    footer,
+    footerSecondary,
+  } = model;
+
+  const card = (band: ResultsBand) => (
+    <FrameCard
+      key={band.id}
+      title={band.title}
+      subtitle={band.subtitle}
+      help={band.help}
+      trailing={band.trailing}
+      more={band.more}
+      tone={band.tone}
+    >
+      {band.content}
+    </FrameCard>
+  );
 
   return (
     <DrawerFrame
@@ -86,20 +116,8 @@ export const ResultsView = ({
       footer={footer}
       footerSecondary={footerSecondary}
     >
-      {bands.map((band) => (
-        <FrameCard
-          key={band.id}
-          title={band.title}
-          subtitle={band.subtitle}
-          help={band.help}
-          trailing={band.trailing}
-          more={band.more}
-          tone={band.tone}
-        >
-          {band.content}
-          {band.below}
-        </FrameCard>
-      ))}
+      {bands.map(card)}
+      {row.length === 0 ? null : <FrameRow>{row.map(card)}</FrameRow>}
       <FrameColumns
         primary={surface}
         secondary={
@@ -117,6 +135,7 @@ export const ResultsView = ({
           )
         }
         after={after}
+        stacked={stackColumns}
       />
     </DrawerFrame>
   );

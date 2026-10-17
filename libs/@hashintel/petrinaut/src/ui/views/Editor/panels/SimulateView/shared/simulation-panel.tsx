@@ -2,6 +2,7 @@ import {
   createContext,
   use,
   useEffect,
+  useId,
   useRef,
   useState,
   type ReactNode,
@@ -14,7 +15,10 @@ import { css, cx } from "@hashintel/ds-helpers/css";
 
 import { usePetrinautNavigation } from "../../../../../../react/navigation";
 import { UserSettingsContext } from "../../../../../../react/state/user-settings-context";
-import { useSimulationWorkspaceContainer } from "../../../shared/simulation-workspace";
+import {
+  SimulationPanelWidthContext,
+  useSimulationWorkspaceContainer,
+} from "../../../shared/simulation-workspace";
 import { simulationHeaderStyle } from "./simulation-header";
 import { usePrefersReducedMotion } from "./use-prefers-reduced-motion";
 
@@ -57,6 +61,11 @@ interface SimulationPanelProps {
   onClose: () => void;
   closeDisabled?: boolean;
   layer?: "resource" | "creation";
+  /**
+   * `properties` sizes the panel like edit mode's right (properties) panel
+   * and shares its width setting; `default` is the wide simulation width.
+   */
+  width?: "default" | "properties";
   initialFocusRef?: RefObject<HTMLElement | null>;
   children: ReactNode;
 }
@@ -73,11 +82,14 @@ const PanelContent = ({
   onClose,
   closeDisabled,
   layer = "resource",
+  width = "default",
   initialFocusRef,
   children,
 }: SimulationPanelProps) => {
   const { state } = usePetrinautNavigation();
   const closing = use(PanelExitingContext);
+  const registerPropertiesWidth = use(SimulationPanelWidthContext);
+  const panelId = useId();
   const { showAnimations } = use(UserSettingsContext);
   const panelRef = useRef<HTMLElement>(null);
   const hidden =
@@ -86,6 +98,13 @@ const PanelContent = ({
       state.overlay?.type === "create-experiment");
   const fullscreen =
     state.mode === "simulate" && state.simulatePresentation === "fullscreen";
+
+  useEffect(() => {
+    if (width !== "properties" || hidden || closing) {
+      return;
+    }
+    return registerPropertiesWidth(panelId);
+  }, [width, hidden, closing, registerPropertiesWidth, panelId]);
 
   useEffect(() => {
     if (hidden || closing) {
@@ -128,6 +147,7 @@ const PanelContent = ({
         aria-label={title}
         data-simulation-panel
         data-panel-layer={layer}
+        data-panel-width={width}
         data-closing={closing}
         data-animate={showAnimations}
         inert={closing}

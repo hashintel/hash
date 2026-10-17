@@ -14,6 +14,7 @@ import { ViewMetricDrawer } from "../../../SimulateView/metrics/view-metric-draw
 const CHART_TYPE_OPTIONS = [
   { value: "run", label: "Run" },
   { value: "stacked", label: "Stacked" },
+  { value: "split", label: "Split" },
 ];
 
 const headerActionsStyle = css({

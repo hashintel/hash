@@ -65,8 +65,8 @@ export type ResultsHeader = {
 };
 
 /**
- * A titled card across the body, above the columns: the parameter controls.
- * `more` is a part the card keeps folded away behind a footer button, the
+ * A titled card in the body above the columns: across it in `bands`, or
+ * beside another in `row`. `more` is a part the card keeps folded away behind a footer button, the
  * parameters held fixed; null gives the card no footer.
  */
 export type ResultsBand = {
@@ -79,8 +79,6 @@ export type ResultsBand = {
   /** The header's right side: a state line, a switch. */
   trailing: ReactNode | null;
   content: ReactNode;
-  /** Under the controls, spanning the body: a sweep's objective by step. Null gives the card nothing there. */
-  below: ReactNode | null;
   more: FrameCardMore | null;
   /** The card's look: `optimizing` while an optimizer drives its controls. */
   tone: ChartCardTone;
@@ -107,14 +105,22 @@ export type ResultsMetrics = {
 
 export type ResultsModel = {
   header: ResultsHeader;
-  /** Cards across the body, above the columns, in order. */
+  /** Cards across the body, above the columns, in order: the parameter controls, or a study's best trial. */
   bands: readonly ResultsBand[];
+  /** Cards side by side under the bands, in order: a study's objective by trial beside its parameters. */
+  row: readonly ResultsBand[];
   /** The surface card, in the primary column; null gives the cards the width. */
   surface: ReactNode | null;
   /** The metric cards grid, in the secondary column. */
   metrics: ResultsMetrics | null;
   /** Full width beneath the columns: a study's steps table. */
   after: ReactNode | null;
+  /**
+   * Lays the surface above the metric cards at every width instead of
+   * beside them: a study's frame reads top to bottom — best trial, objective
+   * and parameters, surface, then the metric and constraint cards.
+   */
+  stackColumns: boolean;
   /** The footer's actions, pinned right. */
   footer: ReactNode;
   /** The footer's left side: the controls that stay whatever the status; null leaves it empty. */

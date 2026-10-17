@@ -9,8 +9,10 @@
  * an interval selection, a Sweep / Optimise tick box that swaps the editor
  * for a min / max / scale range editor. A footer line names the place and
  * its token total. Collapsing animates with a grid-track transition and makes the
- * content inert; collapsed, the card is its header plus a summary of rows
- * and tokens. An uncoloured place is a one-line card: name and count cell,
+ * content inert. The header always carries the Count line's controls
+ * (switch, count cell or range, tick box), so a collapsed coloured
+ * place reads and edits like an uncoloured one. An uncoloured place is a
+ * one-line card: name and count cell,
  * plus — under an interval selection — a Sweep / Optimise tick box that
  * swaps the count cell for a min / max / scale range editor.
  */
@@ -171,20 +173,6 @@ const colourDotStyle = css({
   flexShrink: "0",
 });
 
-const summaryStyle = css({
-  flexShrink: "0",
-  fontFamily: "mono",
-  fontSize: "[10px]",
-  color: "neutral.s80",
-  whiteSpace: "nowrap",
-});
-
-// A place that actually holds tokens must be pickable out of the list at a
-// glance: its summary reads in full ink, empty places stay quiet.
-const summaryFilledStyle = css({
-  color: "neutral.s110",
-});
-
 // Collapse with pure CSS: the wrapper is a one-row grid whose track
 // animates 1fr -> 0fr; the inner clips. `inert` removes the collapsed
 // content from focus and the accessibility tree, so the keyboard walk
@@ -205,20 +193,10 @@ const collapseInnerStyle = css({
   flexDirection: "column",
 });
 
-const placeNameStyle = css({
-  display: "flex",
-  alignItems: "center",
-  gap: "1",
-  padding: "[2px 0]",
-  fontSize: "xs",
-  fontWeight: "medium",
-  color: "neutral.s120",
-});
-
 // An uncoloured place is a one-line card: the title, then the count cell
-// in the same bordered shell as the spreadsheets, right-aligned at a fixed
-// width so every uncoloured place's count starts at the same x. A long
-// name fades out under a mask instead of pushing the cell.
+// in the same bordered shell as the spreadsheets, right-aligned at the
+// coloured header's count width so every place's count starts at the same
+// x. A long name fades out under a mask instead of pushing the cell.
 const uncolouredRowStyle = css({
   display: "flex",
   flexDirection: "row",
@@ -236,20 +214,33 @@ const uncolouredCountTriggerStyle = css({
   minHeight: "[24px!]",
 });
 
+// The same type and spacing as the coloured header's name button, so the
+// two kinds of card read as one list.
 const uncolouredTitleStyle = css({
+  display: "flex",
+  alignItems: "center",
+  gap: "1",
   flex: "1",
   minWidth: "[0]",
+  padding: "[2px 0]",
   fontSize: "sm",
   fontWeight: "semibold",
+  color: "neutral.s120",
   overflow: "hidden",
   whiteSpace: "nowrap",
   maskImage:
     "[linear-gradient(to right, black calc(100% - 14px), transparent)]",
 });
 
+// Stands in for the coloured header's chevron, so the dots line up.
+const chevronSpacerStyle = css({
+  width: "[12px]",
+  flexShrink: "0",
+});
+
 const countBoxStyle = css({
   display: "flex",
-  width: "[160px]",
+  width: "[120px]",
   flexShrink: "0",
   marginLeft: "auto",
 });
@@ -270,9 +261,9 @@ const typeChipStyle = css({
   flexShrink: "0",
 });
 
-// The Count line above a coloured place's table: a label, the Static /
-// Dynamic switch, then — dynamic only — the count editor (or its range) and
-// the interval tick box.
+// The Count line in a coloured place's header: the Static / Dynamic
+// switch, then the count cell (dynamic: editable, or its range; static: the
+// row total read-only) and, under a sweep or optimisation, the tick box.
 const countLineStyle = css({
   display: "flex",
   alignItems: "center",
@@ -281,33 +272,25 @@ const countLineStyle = css({
   minWidth: "[0]",
 });
 
-const countLabelStyle = css({
-  fontSize: "xs",
-  fontWeight: "medium",
-  color: "neutral.s120",
-  flexShrink: "0",
-  width: "[48px]",
-});
-
-const countHintStyle = css({
-  fontSize: "xs",
-  color: "neutral.s80",
-  overflow: "hidden",
-  whiteSpace: "nowrap",
-  textOverflow: "ellipsis",
-  minWidth: "[0]",
-});
-
-const colouredCountBoxStyle = css({
+// The count cell takes the same fixed width as an uncoloured place's, so
+// every count in the list starts at the same x.
+const headerCountBoxStyle = css({
   display: "flex",
-  flex: "1",
-  minWidth: "[0]",
-  maxWidth: "[260px]",
+  width: "[120px]",
+  flexShrink: "0",
 });
 
-const colouredCountToggleStyle = css({
-  marginLeft: "auto",
-  flexShrink: "0",
+// A static place's count is its row total: shown read-only in the same
+// shell, so the header still reads as a count.
+const headerCountTextStyle = css({
+  display: "flex",
+  alignItems: "center",
+  height: "[24px]",
+  paddingX: "2",
+  fontFamily: "mono",
+  fontSize: "xs",
+  color: "neutral.s110",
+  whiteSpace: "nowrap",
 });
 
 const TOKEN_MODE_ITEMS: { value: AdHocTokenMode; label: string }[] = [
@@ -316,17 +299,28 @@ const TOKEN_MODE_ITEMS: { value: AdHocTokenMode; label: string }[] = [
 ];
 
 /**
- * The Count line of a coloured place. Static hides the count (the rows are
- * the tokens); dynamic edits the single `i` row's count here, in place of
- * the strip the table used to carry, so count and mode read as one setting.
+ * The Count line of a coloured place, in its header. Static shows the row
+ * total read-only (the rows are the tokens); dynamic edits the single `i`
+ * row's count here, in place of the strip the table used to carry, so
+ * count and mode read as one setting. Under a sweep or optimisation the
+ * tick box ranges the count; ticking a static place first turns it dynamic,
+ * since only a dynamic count can range.
  */
 const CountLine: React.FC<{
   place: Place;
   state: AdHocColouredPlace;
-}> = ({ place, state }) => {
-  const { mode, selection, errorFor, setFocusedValue, dispatch } =
-    use(AdHocFormContext);
-  const readOnly = mode === "run";
+  /** The place's token total as text, for the static reading. */
+  totalText: string;
+}> = ({ place, state, totalText }) => {
+  const {
+    mode,
+    countsEditable,
+    selection,
+    errorFor,
+    setFocusedValue,
+    dispatch,
+  } = use(AdHocFormContext);
+  const readOnly = mode === "run" && !countsEditable;
   const tokenMode = adHocTokenModeOf(state.rows);
   const rowIndex = state.rows.findIndex((row) => row.kind === "template");
   const row = state.rows[rowIndex];
@@ -339,8 +333,7 @@ const CountLine: React.FC<{
   const countName = `${place.name} count`;
 
   return (
-    <div className={countLineStyle}>
-      <span className={countLabelStyle}>Count</span>
+    <div className={countLineStyle} data-count-line>
       <SegmentedControl
         size="xs"
         aria-label={`${place.name} tokens`}
@@ -389,7 +382,7 @@ const CountLine: React.FC<{
               }
             />
           ) : (
-            <div className={cx(tableContainerStyle, colouredCountBoxStyle)}>
+            <div className={cx(tableContainerStyle, headerCountBoxStyle)}>
               <ValueEditor
                 value={row.count}
                 target={countTarget}
@@ -405,7 +398,7 @@ const CountLine: React.FC<{
               selection={selection}
               name={countName}
               value={row.count.optimize !== null}
-              className={colouredCountToggleStyle}
+              className={countToggleStyle}
               onFocus={() => setFocusedValue(countTarget)}
               onBlur={() => setFocusedValue(null)}
               onChange={(on) =>
@@ -415,7 +408,42 @@ const CountLine: React.FC<{
           ) : null}
         </>
       ) : (
-        <span className={countHintStyle}>One row per token</span>
+        <>
+          <div className={cx(tableContainerStyle, headerCountBoxStyle)}>
+            <span className={headerCountTextStyle} data-static-count>
+              {totalText}
+            </span>
+          </div>
+          {withToggle ? (
+            // Ticking turns the place dynamic (its rows fold into one `i`
+            // row counted by their number) and ranges that count; the
+            // template row is the first row after the fold.
+            <SelectionCheckbox
+              selection={selection}
+              name={countName}
+              value={false}
+              disabled={readOnly}
+              className={countToggleStyle}
+              onChange={(on) => {
+                if (!on) {
+                  return;
+                }
+                dispatch([
+                  {
+                    type: "setTokenMode",
+                    placeId: place.id,
+                    tokenMode: "dynamic",
+                  },
+                  {
+                    type: "toggleSelection",
+                    target: { ...countTarget, row: 0 },
+                    on: true,
+                  },
+                ]);
+              }}
+            />
+          ) : null}
+        </>
       )}
     </div>
   );
@@ -469,7 +497,6 @@ const PlaceBlockContents: React.FC<ColouredPlaceBlockProps> = ({
           variables={state.variables}
         />
       )}
-      <CountLine place={place} state={state} />
       <TokenTable place={place} colour={colour} state={state} />
     </>
   );
@@ -538,19 +565,9 @@ export const ColouredPlaceBlock: React.FC<ColouredPlaceBlockProps> = ({
         </Chip>
         <div className={headerActionsStyle}>
           <span aria-hidden="true" className={headerDividerStyle} />
-          <span
-            className={cx(
-              summaryStyle,
-              (state.rows.length > 0 || (total.resolved && total.total > 0)) &&
-                summaryFilledStyle,
-            )}
-          >
-            {dynamic
-              ? `Dynamic · ${totalText} tokens`
-              : `${state.rows.length} row${
-                  state.rows.length === 1 ? "" : "s"
-                } · ${totalText} tokens`}
-          </span>
+          {/* The header carries the Count line, expanded or not, so the
+              card reads and edits like an uncoloured place's one-liner. */}
+          <CountLine place={place} state={state} totalText={totalText} />
           {onRemove ? (
             <RemovePlaceButton place={place} onRemove={onRemove} />
           ) : null}
@@ -596,8 +613,15 @@ export const UncolouredPlaceBlock: React.FC<UncolouredPlaceBlockProps> = ({
   state,
   onRemove,
 }) => {
-  const { mode, selection, errorFor, setFocusedValue, dispatch } =
-    use(AdHocFormContext);
+  const {
+    mode,
+    countsEditable,
+    selection,
+    errorFor,
+    setFocusedValue,
+    dispatch,
+  } = use(AdHocFormContext);
+  const readOnly = mode === "run" && !countsEditable;
   const target = { kind: "count" as const, placeId: place.id, row: null };
   // The count cell is a single-element member: vertical arrows leave to the
   // neighbouring member, horizontal ones cross into a sibling column.
@@ -614,7 +638,8 @@ export const UncolouredPlaceBlock: React.FC<UncolouredPlaceBlockProps> = ({
       data-place-id={place.id}
       aria-label={`${place.name} initial state`}
     >
-      <span className={cx(placeNameStyle, uncolouredTitleStyle)}>
+      <span className={uncolouredTitleStyle}>
+        <span aria-hidden="true" className={chevronSpacerStyle} />
         <span
           aria-hidden="true"
           className={colourDotStyle}
@@ -650,7 +675,7 @@ export const UncolouredPlaceBlock: React.FC<UncolouredPlaceBlockProps> = ({
             value={state.count}
             target={target}
             kind="count"
-            readOnly={mode === "run"}
+            readOnly={readOnly}
             placeholder="0 tokens"
             className={uncolouredCountTriggerStyle}
             triggerRef={attachTrigger}

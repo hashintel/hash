@@ -25,11 +25,11 @@ import { SDCPNContext } from "../../../../../../react/state/sdcpn-context";
 import {
   AdHocScenarioForm,
   FormLayoutColumn,
-  FormSectionHeader,
 } from "../../../../../components/ad-hoc-scenario-form/ad-hoc-scenario-form";
 import { referencedScenarioVariableNamesInScenario } from "../../../../../components/ad-hoc-scenario-form/dependency-highlight";
 import { OverlayScrollArea } from "../../../../../components/overlay-scroll-area";
 import { PointerHelpTooltip } from "../../../../../components/pointer-help-tooltip";
+import { Section } from "../../../../../components/section";
 import { StackedSections } from "../../../../../components/stacked-sections";
 import { FocusControls } from "../../../../../worksheet/focus-controls";
 import { FocusRoot, FocusStack } from "../../../../../worksheet/focus-stack";
@@ -45,19 +45,16 @@ import type { AdHocScenarioState } from "@hashintel/petrinaut-core";
 
 // -- Styles -------------------------------------------------------------------
 
-// The subview opts out of the tab content's uniform 16px padding (noPadding)
-// and owns its insets instead: a tighter top, no bottom padding at all so the
-// form's columns can scroll through the panel's full height.
+// The content owns its insets: the run-settings panel's horizontal padding,
+// a tighter top, no bottom padding at all so the form can scroll through the
+// panel's full height.
 const rootStyle = css({
-  "--form-heading-case": "uppercase",
-  "--form-heading-size": "10px",
-  "--form-heading-spacing": "0.5px",
   display: "flex",
   flexDirection: "column",
   height: "full",
   minHeight: "[0]",
-  paddingTop: "2",
-  paddingX: "4",
+  paddingTop: "3",
+  paddingX: "[var(--panel-horizontal-padding, 16px)]",
 });
 
 const scenarioRowStyle = css({
@@ -65,40 +62,43 @@ const scenarioRowStyle = css({
   alignItems: "center",
   gap: "2",
   flexShrink: 0,
-  // Small right inset so the row's controls don't hug the panel edge,
-  // matching the form's columns below.
-  paddingRight: "2",
-  marginBottom: "1.5",
 });
 
-// The picker reads as one control, not a full-panel bar; the Time Step
-// control fills the row's right edge.
+// Time step and Max time stacked under the scenario, each label over a
+// full-width input, as the properties panel lays out its fields.
+const runRowStyle = css({
+  display: "flex",
+  flexDirection: "column",
+  gap: "3",
+  flexShrink: 0,
+});
+
+// The Scenario and Run sections sit above the scrolling form and share its
+// section style (title, chevron, hairline under the content).
+const topSectionsStyle = css({
+  flexShrink: 0,
+});
+
+const runFieldStyle = css({
+  display: "flex",
+  flexDirection: "column",
+  gap: "1",
+  minWidth: "[0]",
+});
+
+const runHintStyle = css({
+  fontSize: "[10px]",
+  color: "neutral.s85",
+  marginTop: "[-8px]",
+});
+
+// The picker reads as one control that fills the row.
 const scenarioPickerGroupStyle = css({
   display: "flex",
   alignItems: "center",
   gap: "2",
   flex: "[1]",
   minWidth: "[0]",
-  maxWidth: "[420px]",
-});
-
-// Time Step sits inline on the picker row, pushed to the right edge — the
-// columns below keep the full panel width to themselves.
-const timeStepInlineStyle = css({
-  display: "flex",
-  alignItems: "center",
-  gap: "1.5",
-  marginLeft: "auto",
-  flexShrink: 0,
-});
-
-const scenarioLabelStyle = css({
-  fontSize: "[10px]",
-  fontWeight: "semibold",
-  textTransform: "uppercase",
-  color: "neutral.a100",
-  letterSpacing: "[0.5px]",
-  flexShrink: 0,
 });
 
 // Sized like the Timeline metric picker: fill the remaining row width, and
@@ -112,17 +112,23 @@ const scenarioSelectWrapperStyle = css({
   },
 });
 
-// The form's two columns: Parameters (no scenario) or Variables (scenario)
-// on the left, the wider Initial state on the right. The scenario picker and Time Step sit above
-// the grid, so the columns keep the full panel width and their headers
-// align.
+// One column in the run-settings panel: Parameters (no scenario) or
+// Variables (scenario) first, the Initial state below, scrolling together.
 const containerStyle = css({
-  display: "grid",
-  gridTemplateColumns: "[minmax(0, 1fr) minmax(0, 1.4fr)]",
-  gap: "3",
+  display: "flex",
+  flexDirection: "column",
+  gap: "4",
   minWidth: "[0]",
   flex: "[1]",
   minHeight: "[0]",
+});
+
+const sectionsScrollStyle = css({
+  overflowY: "auto",
+  flex: "[1]",
+  minHeight: "[0]",
+  minWidth: "[0]",
+  paddingBottom: "4",
 });
 
 // The left column stacks two titled blocks in one scroll area; the gap
@@ -152,7 +158,7 @@ const labelStyle = css({
   alignItems: "center",
   gap: "1",
   whiteSpace: "nowrap",
-  fontSize: "xs",
+  fontSize: "sm",
   fontWeight: "medium",
   color: "neutral.fg.body",
 });
@@ -160,14 +166,6 @@ const labelStyle = css({
 const smallLabelStyle = css({
   fontSize: "[10px]",
   fontWeight: "normal",
-});
-
-const parametersListStyle = css({
-  overflowY: "auto",
-  flex: "[1]",
-  minHeight: "[0]",
-  minWidth: "[0]",
-  paddingBottom: "4",
 });
 
 // The Clear affordance stays quiet until pointed at: it wipes the whole
@@ -178,6 +176,12 @@ const quietClearButtonStyle = css({
   _hover: { opacity: "[1]" },
   _focusVisible: { opacity: "[1]" },
   _disabled: { opacity: "[0.3]" },
+});
+
+// The place cards sit a step in from the section title in this panel; the
+// experiment drawer's list aligns with its neighbouring sections instead.
+const placesIndentStyle = css({
+  paddingLeft: "[24px]",
 });
 
 const emptyMessageStyle = css({
@@ -226,22 +230,23 @@ const scenarioMessagesStyle = css({
 
 // -- Component ----------------------------------------------------------------
 
+// A titled block of the column; the column as a whole scrolls.
 const ParametersScrollArea: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => (
-  <OverlayScrollArea viewportClassName={parametersListStyle}>
+  <div className={css({ flexShrink: 0 })}>
     <StackedSections>{children}</StackedSections>
-  </OverlayScrollArea>
+  </div>
 );
 
 const NO_SCENARIO = "__none__";
 
 /**
- * SimulationSettingsContent displays simulation settings in the BottomPanel:
- * a scenario picker, the Time Step, and the scenario form — editable with no
- * scenario selected, in run mode for a saved scenario.
+ * The run's set-up, shown in the Simulation run settings panel: a scenario picker, the
+ * Time step and Max time, and the scenario form — editable with no scenario
+ * selected, in run mode for a saved scenario.
  */
-const SimulationSettingsContent: React.FC = () => {
+export const SimulationSettingsContent: React.FC = () => {
   const { navigateTo, setSimulateDrawer } = use(EditorContext);
   const {
     extensions,
@@ -252,6 +257,8 @@ const SimulationSettingsContent: React.FC = () => {
     state: simulationState,
     dt,
     setDt,
+    maxTime,
+    setMaxTime,
     selectedScenarioId: contextScenarioId,
     setSelectedScenarioId: setContextScenarioId,
     scenarioParameterValues,
@@ -268,6 +275,8 @@ const SimulationSettingsContent: React.FC = () => {
 
   const isSimulationActive =
     simulationState === "Running" || simulationState === "Paused";
+  // The stop time is fixed once a run exists; Reset to change it.
+  const hasSimulation = simulationState !== "NotRun";
 
   const selectedScenario = scenarios?.find((s) => s.id === selectedScenarioId);
 
@@ -516,30 +525,62 @@ const SimulationSettingsContent: React.FC = () => {
     { value: NO_SCENARIO, text: "No scenario" },
   ];
 
-  const timeStepControl = (
-    <div className={timeStepInlineStyle}>
-      <label htmlFor="time-step-input" className={labelStyle}>
-        <span>
-          Time Step <span className={smallLabelStyle}>(sec/frame)</span>
-        </span>
-        <PointerHelpTooltip content="Controls the resolution of the ODE solver. Smaller steps yield finer approximations but take longer to compute." />
-      </label>
-      <NumberInput
-        htmlForId="time-step-input"
-        size="xs"
-        width="xs"
-        min={0.001}
-        step={0.001}
-        hideStepper
-        value={dt}
-        onChange={(nextDt) => {
-          if (nextDt !== null && nextDt > 0) {
-            setDt(nextDt);
-          }
-        }}
-        disabled={isSimulationActive}
-      />
-    </div>
+  const runControls = (
+    <>
+      <div className={runRowStyle}>
+        <div className={runFieldStyle}>
+          <label htmlFor="time-step-input" className={labelStyle}>
+            <span>
+              Time step <span className={smallLabelStyle}>(s/frame)</span>
+            </span>
+            <PointerHelpTooltip content="Controls the resolution of the ODE solver. Smaller steps yield finer approximations but take longer to compute." />
+          </label>
+          <NumberInput
+            htmlForId="time-step-input"
+            size="sm"
+            min={0.001}
+            step={0.001}
+            hideStepper
+            value={dt}
+            onChange={(nextDt) => {
+              if (nextDt !== null && nextDt > 0) {
+                setDt(nextDt);
+              }
+            }}
+            disabled={isSimulationActive}
+          />
+        </div>
+        <div className={runFieldStyle}>
+          <label htmlFor="max-time-input" className={labelStyle}>
+            <span>
+              Max time <span className={smallLabelStyle}>(s)</span>
+            </span>
+            <PointerHelpTooltip content="When the run stops. Leave empty to run until you stop it. Reset the simulation to change it." />
+          </label>
+          <NumberInput
+            htmlForId="max-time-input"
+            aria-label="Max time (seconds)"
+            size="sm"
+            min={0.1}
+            step="any"
+            hideStepper
+            placeholder="∞"
+            value={maxTime}
+            onChange={(nextMaxTime) => {
+              if (nextMaxTime === null) {
+                setMaxTime(null);
+              } else if (nextMaxTime > 0) {
+                setMaxTime(nextMaxTime);
+              }
+            }}
+            disabled={hasSimulation}
+          />
+        </div>
+      </div>
+      <p className={runHintStyle}>
+        {maxTime === null ? "Runs until stopped." : `Stops at ${maxTime} s.`}
+      </p>
+    </>
   );
 
   return (
@@ -552,106 +593,117 @@ const SimulationSettingsContent: React.FC = () => {
             scenario={selectedScenario}
           />
 
-          {/* The scenario picker and Time Step share the top row, so the form's
-          two columns below keep the full panel width and their headers
-          start at the same height. */}
-          <FocusControls axis="horizontal">
-            <div className={scenarioRowStyle}>
-              <div className={scenarioPickerGroupStyle}>
-                <span className={scenarioLabelStyle}>Scenario</span>
-                <div className={scenarioSelectWrapperStyle}>
-                  <Select
-                    required
-                    aria-label="Scenario"
-                    value={selectedScenarioId}
-                    onChange={(scenarioId) =>
-                      setContextScenarioId(
-                        scenarioId === NO_SCENARIO ? null : scenarioId,
-                      )
-                    }
-                    items={scenarioOptions}
-                    size="xs"
-                    disabled={isSimulationActive}
-                    renderItem={(value) => {
-                      const option = scenarioOptions.find(
-                        (opt) => opt.value === value,
-                      );
-                      return (
-                        <span
-                          style={{
-                            display: "flex",
-                            alignItems: "center",
-                            gap: 6,
-                            minWidth: 0,
-                          }}
-                        >
-                          {value === NO_SCENARIO && (
-                            <Icon
-                              name="dash"
-                              size="xs"
-                              className={css({ opacity: "[0.4]" })}
-                            />
-                          )}
-                          <span
-                            style={{
-                              overflow: "hidden",
-                              textOverflow: "ellipsis",
-                              whiteSpace: "nowrap",
-                            }}
-                          >
-                            {option?.text}
-                          </span>
-                        </span>
-                      );
-                    }}
-                  />
+          <StackedSections className={topSectionsStyle}>
+            <Section
+              stacked
+              collapsible
+              title="Scenario"
+              tooltip="The saved scenario this run starts from, or none to set parameters and the initial state here."
+            >
+              <FocusControls axis="horizontal">
+                <div className={scenarioRowStyle}>
+                  <div className={scenarioPickerGroupStyle}>
+                    <div className={scenarioSelectWrapperStyle}>
+                      <Select
+                        required
+                        aria-label="Scenario"
+                        value={selectedScenarioId}
+                        onChange={(scenarioId) =>
+                          setContextScenarioId(
+                            scenarioId === NO_SCENARIO ? null : scenarioId,
+                          )
+                        }
+                        items={scenarioOptions}
+                        size="xs"
+                        disabled={isSimulationActive}
+                        renderItem={(value) => {
+                          const option = scenarioOptions.find(
+                            (opt) => opt.value === value,
+                          );
+                          return (
+                            <span
+                              style={{
+                                display: "flex",
+                                alignItems: "center",
+                                gap: 6,
+                                minWidth: 0,
+                              }}
+                            >
+                              {value === NO_SCENARIO && (
+                                <Icon
+                                  name="dash"
+                                  size="xs"
+                                  className={css({ opacity: "[0.4]" })}
+                                />
+                              )}
+                              <span
+                                style={{
+                                  overflow: "hidden",
+                                  textOverflow: "ellipsis",
+                                  whiteSpace: "nowrap",
+                                }}
+                              >
+                                {option?.text}
+                              </span>
+                            </span>
+                          );
+                        }}
+                      />
+                    </div>
+                    <div style={{ display: "flex" }}>
+                      {selectedScenario && (
+                        <Button
+                          size="xs"
+                          variant="ghost"
+                          aria-label="Edit scenario"
+                          tooltip="Edit Scenario"
+                          iconName="pencil"
+                          onClick={() => setIsViewScenarioOpen(true)}
+                        />
+                      )}
+                      <Button
+                        size="xs"
+                        variant="ghost"
+                        aria-label="Create scenario"
+                        tooltip="Create Scenario"
+                        iconName="plus"
+                        onClick={() =>
+                          setSimulateDrawer({ type: "create-scenario" })
+                        }
+                      />
+                      <Button
+                        size="xs"
+                        variant="ghost"
+                        aria-label="Manage scenarios"
+                        tooltip="Manage Scenarios"
+                        iconName="list"
+                        onClick={() =>
+                          navigateTo({
+                            globalMode: "simulate",
+                            simulateViewMode: "scenarios",
+                          })
+                        }
+                      />
+                    </div>
+                  </div>
                 </div>
-                <div style={{ display: "flex" }}>
-                  {selectedScenario && (
-                    <Button
-                      size="xs"
-                      variant="ghost"
-                      aria-label="Edit scenario"
-                      tooltip="Edit Scenario"
-                      iconName="pencil"
-                      onClick={() => setIsViewScenarioOpen(true)}
-                    />
-                  )}
-                  <Button
-                    size="xs"
-                    variant="ghost"
-                    aria-label="Create scenario"
-                    tooltip="Create Scenario"
-                    iconName="plus"
-                    onClick={() =>
-                      setSimulateDrawer({ type: "create-scenario" })
-                    }
-                  />
-                  <Button
-                    size="xs"
-                    variant="ghost"
-                    aria-label="Manage scenarios"
-                    tooltip="Manage Scenarios"
-                    iconName="list"
-                    onClick={() =>
-                      navigateTo({
-                        globalMode: "simulate",
-                        simulateViewMode: "scenarios",
-                      })
-                    }
-                  />
-                </div>
-              </div>
-              {timeStepControl}
-            </div>
-          </FocusControls>
+              </FocusControls>
+            </Section>
+            <Section
+              stacked
+              collapsible
+              title="Run"
+              tooltip="How the run is computed and when it stops."
+            >
+              <FocusControls axis="horizontal">{runControls}</FocusControls>
+            </Section>
+          </StackedSections>
 
           {adHocActive ? (
-            /* No scenario: Variables and Parameters share the left panel
-           column, Initial state fills the right one, laid out through
-           renderLayout — the form's keyboard handling wraps the whole grid,
-           and each visual column is one FormLayoutColumn in the keyboard
-           flow. This embedding offers no Optimize/expose toggles. */
+            /* No scenario: Parameters above, Initial state below, laid out
+           through renderLayout — the form's keyboard handling wraps both,
+           and each block is one FormLayoutColumn in the keyboard flow. This
+           embedding offers no Optimize/expose toggles. */
             <AdHocScenarioForm
               state={adHocScenario ?? seededAdHocState}
               onChange={setAdHocScenario}
@@ -667,62 +719,73 @@ const SimulationSettingsContent: React.FC = () => {
                 /* No Variables group here: a quick run has no scenario to
                    expose them through, so the form offers Parameters and the
                    Initial state only. */
-                <div className={containerStyle}>
-                  <FormLayoutColumn>
-                    <ParametersScrollArea>
-                      <div
-                        inert={isSimulationActive}
-                        className={cx(
-                          leftColumnSectionsStyle,
-                          isSimulationActive && lockedFormStyle,
-                        )}
-                      >
-                        <div>
-                          <FormSectionHeader
+                <OverlayScrollArea viewportClassName={sectionsScrollStyle}>
+                  <div className={containerStyle}>
+                    <FormLayoutColumn>
+                      <ParametersScrollArea>
+                        <div
+                          inert={isSimulationActive}
+                          className={cx(
+                            leftColumnSectionsStyle,
+                            isSimulationActive && lockedFormStyle,
+                          )}
+                        >
+                          <Section
+                            stacked
+                            collapsible
                             title="Parameters"
                             tooltip="Override a parameter for this run. Empty keeps its default."
-                          />
-                          {parameterRows ?? (
-                            <div className={emptyMessageStyle}>
-                              No parameters defined
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    </ParametersScrollArea>
-                  </FormLayoutColumn>
-                  <FormLayoutColumn>
-                    <ParametersScrollArea>
-                      <FormSectionHeader
-                        title="Initial state"
-                        tooltip="Token counts and values for this run."
-                        titleAction={placesVisibilityControl}
-                      >
-                        <FocusControls axis="horizontal">
-                          <Button
-                            size="xs"
-                            variant="ghost"
-                            tone="neutral"
-                            iconName="rotateLeft"
-                            className={quietClearButtonStyle}
-                            disabled={
-                              adHocScenario === null || isSimulationActive
-                            }
-                            onClick={() => setAdHocScenario(null)}
                           >
-                            Clear
-                          </Button>
-                        </FocusControls>
-                      </FormSectionHeader>
-                      <div
-                        inert={isSimulationActive}
-                        className={cx(isSimulationActive && lockedFormStyle)}
-                      >
-                        {placesList}
-                      </div>
-                    </ParametersScrollArea>
-                  </FormLayoutColumn>
-                </div>
+                            {parameterRows ?? (
+                              <div className={emptyMessageStyle}>
+                                No parameters defined
+                              </div>
+                            )}
+                          </Section>
+                        </div>
+                      </ParametersScrollArea>
+                    </FormLayoutColumn>
+                    <FormLayoutColumn>
+                      <ParametersScrollArea>
+                        <Section
+                          stacked
+                          collapsible
+                          title="Initial state"
+                          tooltip="Token counts and values for this run."
+                          titleAction={placesVisibilityControl}
+                          renderHeaderAction={() => (
+                            <FocusControls axis="horizontal">
+                              <Button
+                                size="xs"
+                                variant="ghost"
+                                tone="neutral"
+                                iconName="rotateLeft"
+                                className={quietClearButtonStyle}
+                                disabled={
+                                  adHocScenario === null || isSimulationActive
+                                }
+                                onClick={() => setAdHocScenario(null)}
+                              >
+                                Clear
+                              </Button>
+                            </FocusControls>
+                          )}
+                        >
+                          <div
+                            inert={isSimulationActive}
+                            className={cx(
+                              isSimulationActive && lockedFormStyle,
+                            )}
+                          >
+                            <div className={placesIndentStyle}>
+                              {placesList}
+                            </div>
+                          </div>
+                        </Section>
+                      </ParametersScrollArea>
+                    </FormLayoutColumn>
+                  </div>
+                </OverlayScrollArea>
               )}
             />
           ) : scenarioRunView ? (
@@ -752,44 +815,53 @@ const SimulationSettingsContent: React.FC = () => {
                 places: placesList,
                 placesVisibilityControl,
               }) => (
-                /* Variables on the left; the scenario's computed Initial
-                   state on the right, read-only, recomputed as the
-                   Variables change. */
-                <div className={containerStyle}>
-                  <FormLayoutColumn>
-                    <ParametersScrollArea>
-                      <FormSectionHeader
-                        title="Variables"
-                        tooltip="Change a value for this run without changing the saved scenario."
-                      />
-                      <div
-                        inert={isSimulationActive}
-                        className={cx(isSimulationActive && lockedFormStyle)}
-                      >
-                        {variables ?? (
-                          <div className={emptyMessageStyle}>
-                            This scenario exposes no variables
+                /* Variables above; the scenario's computed Initial state
+                   below, read-only, recomputed as the Variables change. */
+                <OverlayScrollArea viewportClassName={sectionsScrollStyle}>
+                  <div className={containerStyle}>
+                    <FormLayoutColumn>
+                      <ParametersScrollArea>
+                        <Section
+                          stacked
+                          collapsible
+                          title="Variables"
+                          tooltip="Change a value for this run without changing the saved scenario."
+                        >
+                          <div
+                            inert={isSimulationActive}
+                            className={cx(
+                              isSimulationActive && lockedFormStyle,
+                            )}
+                          >
+                            {variables ?? (
+                              <div className={emptyMessageStyle}>
+                                This scenario exposes no variables
+                              </div>
+                            )}
                           </div>
-                        )}
-                      </div>
-                    </ParametersScrollArea>
-                  </FormLayoutColumn>
-                  <FormLayoutColumn>
-                    <ParametersScrollArea>
-                      <FormSectionHeader
-                        title="Initial state"
-                        tooltip="The tokens each place starts with under this scenario and the Variables above. Edit the scenario to change how they are computed."
-                        titleAction={placesVisibilityControl}
-                      />
-                      {scenarioRunView.notice ? (
-                        <p className={previewNoticeStyle}>
-                          {scenarioRunView.notice}
-                        </p>
-                      ) : null}
-                      {placesList}
-                    </ParametersScrollArea>
-                  </FormLayoutColumn>
-                </div>
+                        </Section>
+                      </ParametersScrollArea>
+                    </FormLayoutColumn>
+                    <FormLayoutColumn>
+                      <ParametersScrollArea>
+                        <Section
+                          stacked
+                          collapsible
+                          title="Initial state"
+                          tooltip="The tokens each place starts with under this scenario and the Variables above. Edit the scenario to change how they are computed."
+                          titleAction={placesVisibilityControl}
+                        >
+                          {scenarioRunView.notice ? (
+                            <p className={previewNoticeStyle}>
+                              {scenarioRunView.notice}
+                            </p>
+                          ) : null}
+                          <div className={placesIndentStyle}>{placesList}</div>
+                        </Section>
+                      </ParametersScrollArea>
+                    </FormLayoutColumn>
+                  </div>
+                </OverlayScrollArea>
               )}
             />
           ) : null}
@@ -823,7 +895,8 @@ const SimulationSettingsContent: React.FC = () => {
 };
 
 /**
- * SubView definition for Simulation Settings tab.
+ * SubView definition kept for the stories and tests; the bottom panel no
+ * longer lists it — the content lives in the Simulation run settings panel.
  */
 export const simulationSettingsSubView: SubView = {
   id: "simulation-settings",

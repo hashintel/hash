@@ -17,7 +17,10 @@ import { fingerprintHirCompilationInput } from "@hashintel/petrinaut-core/hir-ru
 
 import { useSimulationParameters } from "../../../../../../../react/hooks/use-simulation";
 import { LanguageClientContext } from "../../../../../../../react/lsp/context";
-import { EditorContext } from "../../../../../../../react/state/editor-context";
+import {
+  EditorContext,
+  type TimelineView,
+} from "../../../../../../../react/state/editor-context";
 import { SDCPNContext } from "../../../../../../../react/state/sdcpn-context";
 import { buildTimelineSeriesConfig } from "./series-config";
 
@@ -262,6 +265,16 @@ export function useStreamingData(
      * that arrived meanwhile in one batch.
      */
     paused?: boolean;
+    /**
+     * The view to stream instead of the editor's current timeline view. The
+     * split chart streams one store per section this way.
+     */
+    view?: TimelineView;
+    /**
+     * Stream for the split timeline's lanes: type-or-grey place colours and
+     * raw firings per frame for transitions (see `buildTimelineSeriesConfig`).
+     */
+    lanes?: boolean;
   },
 ): {
   store: StreamingStore;
@@ -273,7 +286,9 @@ export function useStreamingData(
     petriNetDefinition: { places, types, transitions, metrics },
   } = use(SDCPNContext);
   const colorsEnabled = extensions.colors;
-  const { timelineView } = use(EditorContext);
+  const { timelineView: editorTimelineView } = use(EditorContext);
+  const timelineView = options?.view ?? editorTimelineView;
+  const lanes = options?.lanes ?? false;
 
   const selectedMetric =
     timelineView.kind === "metric"
@@ -296,6 +311,7 @@ export function useStreamingData(
     transitions,
     selectedMetric,
     evaluateMetric,
+    lanes,
   });
 
   const [storeController] = useState(() => createStreamingStoreController([]));

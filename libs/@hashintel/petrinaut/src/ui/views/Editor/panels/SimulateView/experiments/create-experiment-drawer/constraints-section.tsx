@@ -237,7 +237,6 @@ const ConstraintRow = ({
   const errorMessage = getConstraintErrorMessage(diagnosticsByUri, row.id);
   const multiline = row.space === "state";
   const rowRef = useRef<HTMLDivElement>(null);
-  const [editorHeight, setEditorHeight] = useState(30);
 
   return (
     <div
@@ -303,7 +302,8 @@ const ConstraintRow = ({
           singleLine={!multiline}
           hasError={errorMessage !== undefined}
           value={row.code}
-          height={multiline ? `${editorHeight}px` : undefined}
+          height={multiline ? "30px" : undefined}
+          autoHeight={multiline}
           placeholder={placeholder}
           expandable={multiline}
           expandTitle={label}
@@ -334,14 +334,6 @@ const ConstraintRow = ({
           onChange={(code) => onCodeChange(code ?? "")}
           onMount={(instance) => {
             onEditorMount(instance);
-            if (multiline) {
-              const resize = () =>
-                setEditorHeight(
-                  Math.min(142, Math.max(30, instance.getContentHeight() + 2)),
-                );
-              resize();
-              instance.onDidContentSizeChange(resize);
-            }
             if (focusOnMount) {
               instance.focus();
             }

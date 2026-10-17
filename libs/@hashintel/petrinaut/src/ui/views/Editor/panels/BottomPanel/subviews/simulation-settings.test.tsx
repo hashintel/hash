@@ -207,8 +207,8 @@ describe("SimulationSettings", () => {
     // The icon slot adds a zero-width space to the button's name.
     expect(screen.getByRole("button", { name: /Clear/ })).toBeTruthy();
     // The net parameter is an expression override in the form, not a
-    // numeric input row: the only spinbutton left is the Time Step.
-    expect(screen.getAllByRole("spinbutton")).toHaveLength(1);
+    // numeric input row: the only spinbuttons are Time step and Max time.
+    expect(screen.getAllByRole("spinbutton")).toHaveLength(2);
     expect(screen.queryByRole("slider")).toBe(null);
   });
 

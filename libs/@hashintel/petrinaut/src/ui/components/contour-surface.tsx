@@ -20,6 +20,7 @@ import { css } from "@hashintel/ds-helpers/css";
 import { useElementSize } from "../../react/hooks/use-element-size";
 import {
   type ContourSurfaceMarker,
+  type ContourSurfaceRamp,
   type ContourSurfaceSampleMarks,
   type ContourSurfaceValues,
   createPaintState,
@@ -34,6 +35,7 @@ import {
 
 export type {
   ContourSurfaceMarker,
+  ContourSurfaceRamp,
   ContourSurfaceSampleMarks,
   ContourSurfaceValues,
 } from "./contour-surface/paint-field";
@@ -75,6 +77,7 @@ export const ContourSurface = ({
   onPickFraction,
   onPreviewFraction,
   readOnly = false,
+  ramp,
   "aria-label": ariaLabel,
 }: {
   /** Grid extent in index space: value keys lie in [0, nx-1] × [0, ny-1]. */
@@ -105,6 +108,8 @@ export const ContourSurface = ({
    * where a plot without `onPickFraction` merely displays.
    */
   readOnly?: boolean;
+  /** The colour ramp; the sequential Blues ramp over the sampled range by default. */
+  ramp?: ContourSurfaceRamp;
   "aria-label"?: string;
 }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -137,10 +142,11 @@ export const ContourSurface = ({
         markers,
         sampleMarks,
         contentKey,
+        ramp,
       });
     });
     return () => cancelAnimationFrame(frame);
-  }, [contentKey, height, markers, nx, ny, sampleMarks, size, values]);
+  }, [contentKey, height, markers, nx, ny, ramp, sampleMarks, size, values]);
 
   return (
     <div ref={frameRef} className={frameStyle}>

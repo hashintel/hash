@@ -1,11 +1,12 @@
 /**
- * The objective history of the study a sweep ran: what the strip under the
- * sliders draws and what its row says.
+ * The objective history of the study a sweep ran: what the Objective by
+ * trial card draws and what its subtitle says.
  */
 import {
   isOptimizationActive,
   type OptimizationRecord,
 } from "../../../../../../../react/optimizations/context";
+import { formatNumber } from "../../shared/format-value";
 import {
   buildObjectiveHistory,
   type ObjectiveHistoryPoint,
@@ -56,3 +57,15 @@ export const buildSweepObjectiveHistory = (
     best: study.best?.objective ?? null,
   };
 };
+
+/** `Infected peak · 47 trials · best 650.500`; without a metric name, `0 trials`. */
+export const describeHistory = (
+  metricName: string,
+  trials: number,
+  best: number | null,
+): string =>
+  [
+    ...(metricName === "" ? [] : [metricName]),
+    `${trials} ${trials === 1 ? "trial" : "trials"}`,
+    ...(best === null ? [] : [`best ${formatNumber(best)}`]),
+  ].join(" · ");

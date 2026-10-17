@@ -6,13 +6,12 @@ import {
   type PlayMode,
 } from "../../../../../react/playback/context";
 import { SimulationContext } from "../../../../../react/simulation/context";
-import { PlaybackSettingsMenu } from "./playback-settings-menu";
 import { PlaybackSpeedMenu } from "./playback-speed-menu";
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
 
 const meta = {
-  title: "BottomBar / PlaybackSettingsMenu",
+  title: "BottomBar / PlaybackSpeedMenu",
   parameters: {
     layout: "centered",
   },
@@ -24,9 +23,9 @@ type Story = StoryObj<typeof meta>;
 
 /**
  * Interactive wrapper that provides mock context values
- * so the speed button and the options menu are fully functional in stories.
+ * so the speed menu is fully functional in stories.
  */
-const PlaybackSettingsMenuStory = ({
+const PlaybackSpeedMenuStory = ({
   simulationState = "NotRun",
   initialMaxTime = null,
   initialSpeed = 1 as PlaybackSpeed,
@@ -99,10 +98,7 @@ const PlaybackSettingsMenuStory = ({
           setPlayMode,
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
-          <PlaybackSpeedMenu />
-          <PlaybackSettingsMenu />
-        </div>
+        <PlaybackSpeedMenu />
       </PlaybackContext>
     </SimulationContext>
   );
@@ -110,23 +106,23 @@ const PlaybackSettingsMenuStory = ({
 
 export const Default: Story = {
   name: "Default (not run)",
-  render: () => <PlaybackSettingsMenuStory />,
+  render: () => <PlaybackSpeedMenuStory />,
 };
 
 export const WithFixedTime: Story = {
   name: "Fixed stopping time",
-  render: () => <PlaybackSettingsMenuStory initialMaxTime={10} />,
+  render: () => <PlaybackSpeedMenuStory initialMaxTime={10} />,
 };
 
 export const FastSpeed: Story = {
   name: "Fast playback speed",
-  render: () => <PlaybackSettingsMenuStory initialSpeed={30} />,
+  render: () => <PlaybackSpeedMenuStory initialSpeed={30} />,
 };
 
 export const SimulationRunning: Story = {
   name: "Simulation running",
   render: () => (
-    <PlaybackSettingsMenuStory
+    <PlaybackSpeedMenuStory
       simulationState="Running"
       isViewOnlyAvailable
       isComputeAvailable
@@ -138,7 +134,7 @@ export const SimulationRunning: Story = {
 export const SimulationComplete: Story = {
   name: "Simulation complete",
   render: () => (
-    <PlaybackSettingsMenuStory
+    <PlaybackSpeedMenuStory
       simulationState="Complete"
       isViewOnlyAvailable
       isComputeAvailable={false}

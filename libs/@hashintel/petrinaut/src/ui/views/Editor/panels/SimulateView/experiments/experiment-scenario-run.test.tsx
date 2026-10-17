@@ -19,6 +19,8 @@ import {
 import {
   ExperimentInitialStates,
   ExperimentScenarioRun,
+  type InitialPlaceOverrides,
+  placeCountRange,
 } from "./experiment-scenario-run";
 
 import type {
@@ -105,8 +107,8 @@ describe("ExperimentScenarioRun", () => {
           context={context}
           inputs={{ rate: { mode: "fixed", value: "7" } }}
           selection="none"
-          countRanges={{}}
-          onCountRangesChange={() => {}}
+          placeOverrides={{}}
+          onPlaceOverridesChange={() => {}}
         />
       </LanguageClientContext>,
     );
@@ -130,7 +132,7 @@ describe("ExperimentScenarioRun", () => {
   });
 
   it("ticks a place's count to range over it under an optimisation", async () => {
-    const onCountRangesChange = vi.fn();
+    const onPlaceOverridesChange = vi.fn();
     const { rerender } = render(
       <LanguageClientContext value={languageClient}>
         <ExperimentInitialStates
@@ -138,22 +140,26 @@ describe("ExperimentScenarioRun", () => {
           context={context}
           inputs={{}}
           selection="optimize"
-          countRanges={{}}
-          onCountRangesChange={onCountRangesChange}
+          placeOverrides={{}}
+          onPlaceOverridesChange={onPlaceOverridesChange}
         />
       </LanguageClientContext>,
     );
 
-    // The count itself stays read-only; the tick box beside it is live.
+    // The count and the tick box beside it are both live.
     await screen.findByLabelText("Place 1 › count");
     expect(screen.queryByLabelText("Min of Place 1 count")).toBeNull();
     fireEvent.click(
       screen.getByRole("checkbox", { name: "Optimise Place 1 count" }),
     );
     await waitFor(() =>
-      expect(onCountRangesChange).toHaveBeenCalledWith({
-        "place-1": { min: "0", max: "10", scale: "linear" },
-      }),
+      expect(
+        placeCountRange(
+          (onPlaceOverridesChange.mock.lastCall![0] as InitialPlaceOverrides)[
+            "place-1"
+          ]!,
+        ),
+      ).toEqual({ min: "0", max: "10", scale: "linear" }),
     );
 
     // Rendered from the kept range, the row shows min / max / scale in place
@@ -165,8 +171,16 @@ describe("ExperimentScenarioRun", () => {
           context={context}
           inputs={{}}
           selection="optimize"
-          countRanges={{ "place-1": { min: "0", max: "10", scale: "linear" } }}
-          onCountRangesChange={onCountRangesChange}
+          placeOverrides={{
+            "place-1": {
+              kind: "uncoloured",
+              count: {
+                expression: "4",
+                optimize: { min: "0", max: "10", scale: "linear" },
+              },
+            },
+          }}
+          onPlaceOverridesChange={onPlaceOverridesChange}
         />
       </LanguageClientContext>,
     );
@@ -174,9 +188,13 @@ describe("ExperimentScenarioRun", () => {
     expect(screen.queryByLabelText("Place 1 › count")).toBeNull();
     fireEvent.change(max, { target: { value: "25" } });
     await waitFor(() =>
-      expect(onCountRangesChange).toHaveBeenLastCalledWith({
-        "place-1": { min: "0", max: "25", scale: "linear" },
-      }),
+      expect(
+        placeCountRange(
+          (onPlaceOverridesChange.mock.lastCall![0] as InitialPlaceOverrides)[
+            "place-1"
+          ]!,
+        ),
+      ).toEqual({ min: "0", max: "25", scale: "linear" }),
     );
     expect(
       screen.getByRole("checkbox", { name: "Optimise Place 1 count" }),
@@ -193,8 +211,8 @@ describe("ExperimentScenarioRun", () => {
           context={context}
           inputs={{}}
           selection="none"
-          countRanges={{}}
-          onCountRangesChange={() => {}}
+          placeOverrides={{}}
+          onPlaceOverridesChange={() => {}}
         />
       </LanguageClientContext>,
     );
@@ -295,8 +313,8 @@ describe("ExperimentScenarioRun", () => {
             context={context}
             inputs={{ rate: { mode: "range", min: 20, max: 30 } }}
             selection={selection}
-            countRanges={{}}
-            onCountRangesChange={() => {}}
+            placeOverrides={{}}
+            onPlaceOverridesChange={() => {}}
           />
         </LanguageClientContext>,
       );

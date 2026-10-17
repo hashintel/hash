@@ -6,7 +6,8 @@
  * properties panel. Metrics read the net and open their drawer in Simulate
  * mode. Constraints and Policy levers are PROTOTYPE rows: the net format has
  * no such objects yet, so a fixed list stands in for them (shapes taken from
- * the DES-227 controller prototype) and their rows do nothing when clicked.
+ * the DES-227 controller prototype); their rows and Add buttons open the
+ * prototype specification panel, which saves nothing.
  */
 
 import { use } from "react";
@@ -18,8 +19,13 @@ import { EditorContext } from "../../../../../../react/state/editor-context";
 import { SDCPNContext } from "../../../../../../react/state/sdcpn-context";
 import { useIsReadOnly } from "../../../../../../react/state/use-is-read-only";
 import { PROTOTYPE_CONSTRAINTS } from "../../../../../constants/prototype-constraints";
+import {
+  PROTOTYPE_LEVER_KIND_LABELS,
+  PROTOTYPE_LEVERS,
+} from "../../../../../constants/prototype-levers";
 import { UI_MESSAGES } from "../../../../../constants/ui-messages";
 import { usePetrinautPresentation } from "../../../../shared/presentation-context";
+import { PrototypeSpecificationContext } from "../../../prototype-specification-panel";
 import { createFilterableListSubView } from "./filterable-list-sub-view";
 
 import type { SubView } from "../../../../../components/sub-view/types";
@@ -86,38 +92,16 @@ const PROTOTYPE_CONSTRAINT_ITEMS: SpecificationItem[] =
     icon: ConstraintIcon,
   }));
 
-const PROTOTYPE_LEVERS: SpecificationItem[] = [
-  {
-    id: "proto-lever-production-rate",
-    name: "Start production batch",
-    subtitle: "Rate · Scheduler",
-  },
-  {
-    id: "proto-lever-maintenance-rate",
-    name: "Preventive maintenance",
-    subtitle: "Rate · Scheduler",
-  },
-  {
-    id: "proto-lever-production-mix",
-    name: "Start production batch",
-    subtitle: "Token field · Scheduler",
-  },
-  {
-    id: "proto-lever-supplier-a",
-    name: "Order from reliable supplier A",
-    subtitle: "Rate · Purchasing",
-  },
-  {
-    id: "proto-lever-supplier-b",
-    name: "Order from low-cost supplier B",
-    subtitle: "Rate · Purchasing",
-  },
-].map((item) => ({
-  ...item,
-  kind: "lever",
-  icon: LeverIcon,
-  subtitleMono: false,
-}));
+const PROTOTYPE_LEVER_ITEMS: SpecificationItem[] = PROTOTYPE_LEVERS.map(
+  (item) => ({
+    id: item.id,
+    name: item.name,
+    subtitle: `${PROTOTYPE_LEVER_KIND_LABELS[item.kind]} · ${item.owner}`,
+    kind: "lever",
+    icon: LeverIcon,
+    subtitleMono: false,
+  }),
+);
 
 const AddScenarioAction: React.FC = () => {
   const { navigateTo } = use(EditorContext);
@@ -161,21 +145,25 @@ const AddMetricAction: React.FC = () => {
   );
 };
 
+/** Opens the prototype panel on a new, blank constraint or lever. */
 const prototypeAddAction =
-  (label: string): React.FC =>
-  () => (
-    <Button
-      aria-label={label}
-      size="xs"
-      variant="ghost"
-      iconName="plus"
-      disabled
-      tooltip={`${label} — prototype, not wired yet`}
-    />
-  );
+  (kind: "constraint" | "lever", label: string): React.FC =>
+  () => {
+    const { open } = use(PrototypeSpecificationContext);
+    return (
+      <Button
+        aria-label={label}
+        size="xs"
+        variant="ghost"
+        iconName="plus"
+        tooltip={`${label} (prototype)`}
+        onClick={() => open({ kind, id: null })}
+      />
+    );
+  };
 
-const AddConstraintAction = prototypeAddAction("Add constraint");
-const AddLeverAction = prototypeAddAction("Add policy lever");
+const AddConstraintAction = prototypeAddAction("constraint", "Add constraint");
+const AddLeverAction = prototypeAddAction("lever", "Add policy lever");
 
 function useSpecificationItems(): SpecificationItem[] {
   const {
@@ -225,16 +213,18 @@ function useSpecificationItems(): SpecificationItem[] {
       name: "Policy levers",
       emptyGroupMessage: "No policy levers",
       renderGroupAction: addAction(AddLeverAction),
-      children: PROTOTYPE_LEVERS,
+      children: PROTOTYPE_LEVER_ITEMS,
     },
   ];
 }
 
 /**
  * Scenario and metric rows join the selection and open in the properties
- * panel; the prototype groups do nothing.
+ * panel; the prototype constraint and lever rows open the prototype panel
+ * instead and stay out of the selection.
  */
 function useActivateSpecificationItem(): (item: SpecificationItem) => boolean {
+  const { open } = use(PrototypeSpecificationContext);
   return (item) => {
     switch (item.kind) {
       case "scenario":
@@ -242,6 +232,8 @@ function useActivateSpecificationItem(): (item: SpecificationItem) => boolean {
         return false;
       case "constraint":
       case "lever":
+        open({ kind: item.kind, id: item.id });
+        return true;
       case undefined:
         return true;
     }

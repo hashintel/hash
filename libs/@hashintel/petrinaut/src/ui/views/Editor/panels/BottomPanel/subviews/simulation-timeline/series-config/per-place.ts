@@ -8,12 +8,18 @@ import type { Color, Place } from "@hashintel/petrinaut-core";
  *
  * Each place becomes one series, colored from its token type when available,
  * and each frame contributes the current token count for that place.
+ *
+ * Without a token type the place takes the next palette colour, so the lines
+ * of the one-chart views stay apart; a split lane passes `fallbackColor` to
+ * draw such places in neutral grey instead, since the lane's colour then
+ * means "token type" and nothing else.
  */
 export function buildPerPlaceSeriesConfig(args: {
   places: Place[];
   types: Color[];
+  fallbackColor?: string;
 }): TimelineSeriesConfig {
-  const { places, types } = args;
+  const { places, types, fallbackColor } = args;
   const placeIds = places.map((place) => place.id);
 
   return {
@@ -25,6 +31,7 @@ export function buildPerPlaceSeriesConfig(args: {
         seriesName: place.name,
         color:
           tokenType?.displayColor ??
+          fallbackColor ??
           DEFAULT_COLORS[index % DEFAULT_COLORS.length]!,
       };
     }),

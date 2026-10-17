@@ -149,6 +149,8 @@ export interface AdHocScenarioFormProps {
    * everything else is read-only yet keyboard-navigable and selectable.
    */
   mode?: AdHocFormMode;
+  /** See {@link AdHocFormServices.countsEditable}; default false. */
+  countsEditable?: boolean;
   /**
    * Whether the host shows a Variables section (default). A host without
    * one, such as the quick-simulation panel, has nowhere for a Variable to
@@ -240,6 +242,7 @@ export const AdHocScenarioForm: React.FC<AdHocScenarioFormProps> = ({
   context,
   selection,
   mode = "author",
+  countsEditable = false,
   variables: withVariables = true,
   expressionFor = () => undefined,
   referencedVariableNames,
@@ -392,6 +395,7 @@ export const AdHocScenarioForm: React.FC<AdHocScenarioFormProps> = ({
     formatExpression: requestFormatExpression,
     mode,
     withVariables,
+    countsEditable,
     expressionFor,
     dense: renderLayout !== undefined,
     overlayKeyDown: { capture: handleKeyDown, bubble: stopDeleteKeys },
@@ -657,13 +661,7 @@ export const AdHocScenarioForm: React.FC<AdHocScenarioFormProps> = ({
       </FocusControls>
     ) : null;
   const placesList = (
-    <div
-      ref={placesListRef}
-      className={cx(
-        placesListStyle,
-        renderLayout && css({ paddingLeft: "[24px]" }),
-      )}
-    >
+    <div ref={placesListRef} className={placesListStyle}>
       {pickingFromCanvas ? (
         <p className={pickingHintStyle} role="status">
           <Icon name="cursor" size="xs" />

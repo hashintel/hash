@@ -5,31 +5,28 @@ import { useElementOnScreen } from "../../../../../../../react/hooks/use-element
 import { EditorContext } from "../../../../../../../react/state/editor-context";
 import { UPlotChart } from "./chart";
 import { TimelineLegend } from "./legend";
+import { SplitTimeline } from "./split";
 import { chartAreaStyle, containerStyle } from "./styles";
 import { useStreamingData } from "./use-streaming-data";
 
-export const SimulationTimeline: React.FC<{
-  showLegend?: boolean;
-}> = ({ showLegend = true }) => {
+import type { TimelineChartType } from "../../../../../../../react/state/editor-context";
+
+/** The one-chart timeline: every series of the picked view on one plot. */
+const SingleTimeline: React.FC<{
+  chartType: Exclude<TimelineChartType, "split">;
+  showLegend: boolean;
+  paused: boolean;
+}> = ({ chartType, showLegend, paused }) => {
   const {
     hiddenTimelineSeriesIds: hiddenSeries,
     setHiddenTimelineSeriesIds: setHiddenSeries,
-    timelineChartType: chartType,
   } = use(EditorContext);
   const source = use(ExecutionFrameSourceContext);
 
-  // A closed bottom panel is moved off the viewport rather than unmounted, so
-  // without this the timeline would go on reading frames and repainting a
-  // chart nobody can see for as long as the run lasts.
-  const containerRef = useRef<HTMLDivElement>(null);
-  const onScreen = useElementOnScreen(containerRef);
-
-  const { store, metricError } = useStreamingData(source, {
-    paused: !onScreen,
-  });
+  const { store, metricError } = useStreamingData(source, { paused });
 
   return (
-    <div className={containerStyle} ref={containerRef}>
+    <>
       {metricError ? (
         <span style={{ fontSize: 12, color: "#b91c1c" }}>{metricError}</span>
       ) : store.length === 0 || source.totalFrames === 0 ? (
@@ -46,7 +43,7 @@ export const SimulationTimeline: React.FC<{
             totalFrames={source.totalFrames}
             currentFrameIndex={source.currentFrameIndex}
             onScrub={source.scrubToFrame}
-            paused={!onScreen}
+            paused={paused}
           />
           {showLegend && store.series.length > 1 && (
             <TimelineLegend
@@ -56,6 +53,32 @@ export const SimulationTimeline: React.FC<{
             />
           )}
         </>
+      )}
+    </>
+  );
+};
+
+export const SimulationTimeline: React.FC<{
+  showLegend?: boolean;
+}> = ({ showLegend = true }) => {
+  const { timelineChartType: chartType } = use(EditorContext);
+
+  // A closed bottom panel is moved off the viewport rather than unmounted, so
+  // without this the timeline would go on reading frames and repainting a
+  // chart nobody can see for as long as the run lasts.
+  const containerRef = useRef<HTMLDivElement>(null);
+  const onScreen = useElementOnScreen(containerRef);
+
+  return (
+    <div className={containerStyle} ref={containerRef}>
+      {chartType === "split" ? (
+        <SplitTimeline paused={!onScreen} />
+      ) : (
+        <SingleTimeline
+          chartType={chartType}
+          showLegend={showLegend}
+          paused={!onScreen}
+        />
       )}
     </div>
   );

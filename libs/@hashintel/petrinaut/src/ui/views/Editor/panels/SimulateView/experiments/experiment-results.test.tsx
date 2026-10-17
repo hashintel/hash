@@ -38,14 +38,19 @@ vi.mock("./experiment-metric-timeline", () => ({
   MetricViewMenu: () => null,
 }));
 
-// The strip draws through uPlot; the model hands it the study and no more.
-vi.mock("./sweep-objective-strip", () => ({
-  SweepObjectiveStrip: () => null,
+// The objective card draws through uPlot; the model hands it the study and no more.
+vi.mock("./sweep-study/objective-by-trial", () => ({
+  ObjectiveByTrial: () => null,
 }));
 
 // The pass-rate chart draws through uPlot too.
 vi.mock("./experiment-results/constraint-pass-rate-chart", () => ({
   ConstraintPassRateChart: () => null,
+}));
+
+// Saving the best trial as a scenario needs a Petrinaut instance's mutations.
+vi.mock("../../../../../../react/hooks/use-petrinaut-mutations", () => ({
+  usePetrinautMutations: () => ({ addScenario: vi.fn() }),
 }));
 
 const idleOptimizer: ExperimentResultsDependencies["optimizer"] = {
@@ -69,6 +74,11 @@ const dependencies: Omit<ExperimentResultsDependencies, "tiles"> = {
     saveResults: vi.fn(),
     saveAndCreateDashboard: vi.fn(),
     modifyAndRerun: vi.fn(),
+  },
+  saveBest: {
+    save: null,
+    reason: "No optimization to save from",
+    savedName: null,
   },
 };
 
@@ -104,12 +114,27 @@ const statTexts = (experiment: ExperimentRecord) =>
     ]),
   );
 
-/** The navigator's props inside the Parameters card. */
+/** The Parameters card: across the body for a sweep on its own, in the row once it has a study. */
+const parametersOf = (result: ReturnType<typeof model>) =>
+  [...result.bands, ...result.row].find((band) => band.title === "Parameters")!;
+
+/** The Best trial so far card, across the body once the sweep has a study. */
+const bestTrialOf = (result: ReturnType<typeof model>) =>
+  result.bands.find((band) => band.title === "Best trial so far")!;
+
+/** The View best button: the last of the best-trial card's header actions. */
+const viewBestOf = (result: ReturnType<typeof model>) =>
+  propsOf<{ children: ReactNode[] }>(bestTrialOf(result).trailing).children[1];
+
+/** The navigator's props inside the Parameters card: the last of its content. */
 const navigatorOf = (result: ReturnType<typeof model>) =>
   propsOf<{
     status: { following: unknown; computing: boolean };
     disabled: boolean;
-  }>(result.bands[0]!.content);
+  }>(
+    propsOf<{ children: ReactNode[] }>(parametersOf(result).content)
+      .children[1],
+  );
 
 /** The surface's props. */
 const surfaceOf = (result: ReturnType<typeof model>) =>
@@ -126,14 +151,16 @@ const shapeOf = (result: ReturnType<typeof model>) => ({
   title: result.header.title,
   headline: isValidElement(result.header.headline),
   stats: result.header.stats.map((stat) => stat.label),
-  bands: result.bands.map(
-    ({ more: _more, content, trailing, below, ...band }) => ({
-      ...band,
-      content: isValidElement(content),
-      trailing: isValidElement(trailing),
-      below: isValidElement(below),
-    }),
-  ),
+  bands: result.bands.map(({ more: _more, content, trailing, ...band }) => ({
+    ...band,
+    content: isValidElement(content),
+    trailing: isValidElement(trailing),
+  })),
+  row: result.row.map(({ more: _more, content, trailing, ...band }) => ({
+    ...band,
+    content: isValidElement(content),
+    trailing: isValidElement(trailing),
+  })),
   surface: isValidElement(result.surface),
   metrics: result.metrics && {
     ...result.metrics,
@@ -216,13 +243,13 @@ describe("experimentResultsModel for a running sweep", () => {
 
   it("lays the Parameters card, the surface and one tile per metric out, with no steps", () => {
     expect(result.bands.map((band) => band.title)).toEqual(["Parameters"]);
+    expect(result.row).toEqual([]);
     expect(result.bands[0]).toMatchObject({
       subtitle: "",
       trailing: null,
       more: null,
       tone: "default",
     });
-    expect(result.bands[0]!.below).toBeNull();
     expect(isValidElement(result.surface)).toBe(true);
     expect(result.metrics).toMatchObject({
       key: sweep.id,
@@ -431,16 +458,27 @@ describe("experimentResultsModel with the optimizer", () => {
     const optimizer = { ...idleOptimizer, start };
     expect(
       propsOf<{ onStart: unknown }>(
-        model(idleSweep, { optimizer }).bands[0]!.trailing,
+        parametersOf(model(idleSweep, { optimizer })).trailing,
       ).onStart,
     ).toBe(start);
     expect(
-      model({ ...idleSweep, requestActive: true }, { optimizer }).bands[0]!
+      parametersOf(model({ ...idleSweep, requestActive: true }, { optimizer }))
         .trailing,
     ).toBeNull();
     expect(
-      model({ ...idleSweep, status: "cancelled" }, { optimizer }).bands[0]!
+      parametersOf(model({ ...idleSweep, status: "cancelled" }, { optimizer }))
         .trailing,
+    ).toBeNull();
+    // An optimisation experiment (a sweep with a study) offers no second start.
+    expect(
+      parametersOf(
+        model(idleSweep, {
+          optimizer: {
+            ...withStudy({ ...sweepStudy("running"), status: "complete" }),
+            start,
+          },
+        }),
+      ).trailing,
     ).toBeNull();
   });
   /** The record between two steps: the session idles until the next point. */
@@ -449,26 +487,34 @@ describe("experimentResultsModel with the optimizer", () => {
   });
 
   it("puts Stop on the Parameters card only while the study drives the sweep", () => {
-    expect(model(sweep).bands[0]!.trailing).toBeNull();
+    expect(parametersOf(model(sweep)).trailing).toBeNull();
     const stop = vi.fn();
-    const drivingCard = model(sweep, {
-      optimizer: { ...withStudy(study, driving), stop },
-    }).bands[0]!;
+    const drivingCard = parametersOf(
+      model(sweep, {
+        optimizer: { ...withStudy(study, driving), stop },
+      }),
+    );
     expect(
       propsOf<{ children: string; onClick: () => void }>(drivingCard.trailing),
     ).toMatchObject({ children: "Stop", "data-sweep-optimizing": true });
     propsOf<{ onClick: () => void }>(drivingCard.trailing).onClick();
     expect(stop).toHaveBeenCalledOnce();
     expect(
-      model(idleSweep, {
-        optimizer: withStudy({ ...study, status: "complete" }),
-      }).bands[0]!.trailing,
+      parametersOf(
+        model(idleSweep, {
+          optimizer: withStudy({ ...study, status: "complete" }),
+        }),
+      ).trailing,
     ).toBeNull();
   });
 
-  it("turns the Parameters card and the surface purple while a study drives the sweep", () => {
+  it("turns the cards and the surface purple while a study drives the sweep", () => {
     const result = model(sweep, { optimizer: withStudy(study, driving) });
-    expect(result.bands[0]!.tone).toBe("optimizing");
+    expect([...result.bands, ...result.row].map((band) => band.tone)).toEqual([
+      "optimizing",
+      "optimizing",
+      "optimizing",
+    ]);
     expect(surfaceOf(result)).toMatchObject({
       following: true,
       disabled: true,
@@ -509,20 +555,38 @@ describe("experimentResultsModel with the optimizer", () => {
     });
   });
 
-  it("puts the objective strip under the sliders whenever the sweep has a study, driving or settled", () => {
-    expect(model(sweep).bands[0]!.below).toBeNull();
-    const strip = propsOf<{ study: unknown; driving: boolean }>(
-      betweenSteps.bands[0]!.below,
-    );
-    expect(isValidElement(betweenSteps.bands[0]!.below)).toBe(true);
-    expect(strip.study).toBe(study);
-    expect(strip.driving).toBe(true);
-    const settled = { ...study, status: "complete" as const };
+  it("puts the best trial across the body and the objective chart beside the parameters whenever the sweep has a study, driving or settled", () => {
+    expect(model(sweep).row).toEqual([]);
+    // A sweep alone keeps the surface beside its cards; a study stacks them.
+    expect(model(sweep).stackColumns).toBe(false);
+    for (const result of [
+      betweenSteps,
+      model(idleSweep, {
+        optimizer: withStudy({ ...study, status: "complete" as const }),
+      }),
+    ]) {
+      expect(result.bands.map((band) => band.title)).toEqual([
+        "Best trial so far",
+      ]);
+      expect(result.row.map((band) => band.title)).toEqual([
+        "Objective by trial",
+        "Parameters",
+      ]);
+      expect(isValidElement(result.row[0]!.content)).toBe(true);
+      expect(result.stackColumns).toBe(true);
+      // The sliders sit in the parameters table, above the status line.
+      const [table] = propsOf<{ children: ReactNode[] }>(
+        parametersOf(result).content,
+      ).children;
+      expect(propsOf<{ best: unknown }>(table).best).toBe(study.best);
+    }
     expect(
-      propsOf<{ driving: boolean }>(
-        model(idleSweep, { optimizer: withStudy(settled) }).bands[0]!.below,
-      ).driving,
-    ).toBe(false);
+      propsOf<{ study: unknown }>(betweenSteps.row[0]!.content).study,
+    ).toBe(study);
+    expect(bestTrialOf(betweenSteps).subtitle).toBe(
+      "Adjusted profit · 4 trials",
+    );
+    expect(bestTrialOf(betweenSteps).tone).toBe("optimizing");
   });
 
   it("restores all best parameter values together on the sweep grid", () => {
@@ -540,9 +604,12 @@ describe("experimentResultsModel with the optimizer", () => {
       actions: { ...dependencies.actions, setSweepSelection },
       optimizer: withStudy(finished),
     });
-    const strip = propsOf<{ onViewBest: () => void }>(result.bands[0]!.below);
+    const viewBest = propsOf<{ onClick: () => void; disabled: boolean }>(
+      viewBestOf(result),
+    );
+    expect(viewBest.disabled).toBe(false);
     expect(setSweepSelection).not.toHaveBeenCalled();
-    strip.onViewBest();
+    viewBest.onClick();
     expect(setSweepSelection).toHaveBeenCalledExactlyOnceWith(idleSweep.id, {
       transmission_rate: { from: 32, to: 32 },
       recovery_days: { from: 8, to: 8 },
@@ -573,9 +640,9 @@ describe("experimentResultsModel with the optimizer", () => {
         }),
       }),
     ]) {
-      expect(
-        propsOf<{ onViewBest: unknown }>(result.bands[0]!.below).onViewBest,
-      ).toBeNull();
+      expect(propsOf<{ disabled: boolean }>(viewBestOf(result)).disabled).toBe(
+        true,
+      );
     }
   });
 
@@ -657,7 +724,7 @@ describe("experimentResultsModel with the optimizer", () => {
     };
     const result = model(idleSweep, { optimizer: withStudy(finished) });
     expect(result.header.status.label).toBe("Ready");
-    expect(result.bands[0]!.tone).toBe("default");
+    expect(parametersOf(result).tone).toBe("default");
     expect(navigatorOf(result)).toMatchObject({
       status: {
         following: {
@@ -693,21 +760,23 @@ describe("experimentResultsModel with constraints", () => {
   const constrained = makeConstrainedSweepExperiment();
 
   it("gives the Parameters card no fold without constraints", () => {
-    expect(model(sweep).bands[0]!.more).toBeNull();
+    expect(parametersOf(model(sweep)).more).toBeNull();
   });
 
   it("folds the constraints behind the Parameters card's footer from creation on", () => {
-    const more = model(constrained).bands[0]!.more;
+    const more = parametersOf(model(constrained)).more;
     expect(more).toMatchObject({
       show: "Show 2 constraints",
       hide: "Hide constraints",
     });
     expect(isValidElement(more!.content)).toBe(true);
     expect(
-      model({
-        ...constrained,
-        constraints: constrained.constraints.slice(0, 1),
-      }).bands[0]!.more?.show,
+      parametersOf(
+        model({
+          ...constrained,
+          constraints: constrained.constraints.slice(0, 1),
+        }),
+      ).more?.show,
     ).toBe("Show 1 constraint");
   });
 
@@ -762,9 +831,12 @@ describe("experimentResultsModel with a study", () => {
     ).toMatchObject({ bestTrial: 2, optimization: { id: "study" } });
   });
 
-  it("keeps the objective strip under the sliders beside the study's cards", () => {
-    expect(isValidElement(running.bands[0]!.below)).toBe(true);
-    expect(propsOf<{ study: unknown }>(running.bands[0]!.below).study).toBe(
+  it("hands the objective card the study", () => {
+    expect(running.row[0]!.title).toBe("Objective by trial");
+    expect(running.row[0]!.subtitle).toBe(
+      "Adjusted profit · 4 trials · best 650.500",
+    );
+    expect(propsOf<{ study: unknown }>(running.row[0]!.content).study).toBe(
       runningStudy,
     );
   });
@@ -818,10 +890,15 @@ describe("experimentResultsModel with a study", () => {
           error: status === "error" ? "worker crashed" : null,
         }),
       });
-      expect(settled.bands[0]!.tone).toBe("default");
+      expect(parametersOf(settled).tone).toBe("default");
+      // The best trial keeps its View best button; Stop leaves the Parameters card.
       expect(shapeOf(settled)).toEqual({
         ...runningShape,
         bands: runningShape.bands.map((band) => ({
+          ...band,
+          tone: "default",
+        })),
+        row: runningShape.row.map((band) => ({
           ...band,
           tone: "default",
           trailing: false,

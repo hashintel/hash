@@ -1,7 +1,7 @@
 import { use } from "react";
 
 import { Button } from "@hashintel/ds-components";
-import { css, cva } from "@hashintel/ds-helpers/css";
+import { css, cva, cx } from "@hashintel/ds-helpers/css";
 
 import { usePetrinautNavigation } from "../../../../react/navigation";
 import { EditorContext } from "../../../../react/state/editor-context";
@@ -12,10 +12,12 @@ import { useCanvasInsets } from "../../../hooks/use-canvas-insets";
 import { PluginToolbarItems } from "../../../plugins/plugin-outlets";
 import { usePetrinautPresentation } from "../../shared/presentation-context";
 import { useCanvasController } from "../canvas-renderer";
-import { MagnifyingDock } from "./magnifying-dock";
 
 const containerStyle = css({
   position: "absolute",
+  display: "flex",
+  flexDirection: "column",
+  gap: "[2px]",
   zIndex: "[900]",
 });
 
@@ -32,6 +34,18 @@ const animatingStyle = cva({
 
 const blurredBackground = css({ backdropFilter: "[blur(10px)]" });
 
+/**
+ * 25 px square: between the design system's xs (24) and sm (28) buttons, and
+ * under the 32 px play bar buttons so this column stays the quieter one.
+ */
+const viewportButtonStyle = css({
+  width: "[25px]",
+  minWidth: "[25px]",
+  height: "[25px]",
+  paddingX: "[0]",
+  paddingY: "[0]",
+});
+
 export const ViewportControls: React.FC = () => {
   const presentation = usePetrinautPresentation();
   const navigation = usePetrinautNavigation();
@@ -39,9 +53,10 @@ export const ViewportControls: React.FC = () => {
   const isSettingsOpen =
     navigation.state.overlay?.type === "user-settings" ||
     navigation.state.overlay?.type === "viewport-settings";
-  const chromeBackground = presentation.blurredChrome
-    ? blurredBackground
-    : undefined;
+  const chromeBackground = cx(
+    viewportButtonStyle,
+    presentation.blurredChrome ? blurredBackground : undefined,
+  );
   // Fit view goes through the canvas controller like the zooms: these
   // controls sit above the renderer contract and must not reach for a
   // renderer's own API.
@@ -53,18 +68,15 @@ export const ViewportControls: React.FC = () => {
   const rightOffset = VIEWPORT_CONTROLS_OFFSET + insets.right;
   const bottomOffset = VIEWPORT_CONTROLS_OFFSET + insets.bottom;
 
-  // The buttons magnify under the pointer like the macOS Dock; each one is
-  // a dock item of its own, so the group below is spread rather than
-  // wrapped in a fragment.
   return (
-    <MagnifyingDock
+    <div
       className={`${containerStyle} ${animatingStyle({
         animating: isPanelAnimating,
       })}`}
       style={{ right: rightOffset, bottom: bottomOffset }}
     >
       <Button
-        size="xs"
+        size="sm"
         variant="subtle"
         aria-label="Zoom in"
         tooltip="Zoom in"
@@ -74,7 +86,7 @@ export const ViewportControls: React.FC = () => {
         onClick={zoomIn}
       />
       <Button
-        size="xs"
+        size="sm"
         variant="subtle"
         aria-label="Zoom out"
         tooltip="Zoom out"
@@ -84,7 +96,7 @@ export const ViewportControls: React.FC = () => {
         onClick={zoomOut}
       />
       <Button
-        size="xs"
+        size="sm"
         variant="subtle"
         aria-label="Fit view"
         tooltip="Fit view"
@@ -97,7 +109,7 @@ export const ViewportControls: React.FC = () => {
       />
       {presentation.showViewportSettings ? (
         <Button
-          size="xs"
+          size="sm"
           variant="subtle"
           aria-label="Fullscreen"
           tooltip="Fullscreen"
@@ -109,7 +121,7 @@ export const ViewportControls: React.FC = () => {
       ) : null}
       {presentation.showViewportSettings ? (
         <Button
-          size="xs"
+          size="sm"
           variant="subtle"
           aria-label="Lock view"
           tooltip="Lock view"
@@ -123,7 +135,7 @@ export const ViewportControls: React.FC = () => {
       ) : null}
       {presentation.showViewportSettings ? (
         <Button
-          size="xs"
+          size="sm"
           variant="subtle"
           aria-label="Viewport settings"
           tooltip="Viewport settings"
@@ -132,7 +144,7 @@ export const ViewportControls: React.FC = () => {
             ? {
                 prefix: (
                   <SettingsIcon
-                    size={12}
+                    size={14}
                     open={isSettingsOpen}
                     duration={240}
                   />
@@ -152,6 +164,6 @@ export const ViewportControls: React.FC = () => {
         place="viewport-controls"
         buttonClassName={chromeBackground}
       />
-    </MagnifyingDock>
+    </div>
   );
 };

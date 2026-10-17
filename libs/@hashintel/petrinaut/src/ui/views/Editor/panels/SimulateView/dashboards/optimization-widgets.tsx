@@ -5,17 +5,23 @@
  * interpolated surfaces over a pair of optimised parameters with a colour
  * bar. Each reads one experiment source's optimisation summary.
  */
-import { useState } from "react";
+import { use, useState } from "react";
 
-import {
-  Button,
-  Chip,
-  SegmentedControl,
-  Select,
-} from "@hashintel/ds-components";
+import { Chip, SegmentedControl, Select } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 
-import { ContourSurface } from "../../../../../components/contour-surface";
+import { ExperimentsContext } from "../../../../../../react/experiments/context";
+import { OptimizationsContext } from "../../../../../../react/optimizations/context";
+import {
+  ContourSurface,
+  type ContourSurfaceRamp,
+} from "../../../../../components/contour-surface";
+import { RED_GREEN_STOPS } from "../../../../../shared/color-ramp";
+import {
+  type BestScenarioSave,
+  SaveBestAsScenarioButton,
+  useSaveBestAsScenario,
+} from "../experiments/shared/save-best-as-scenario";
 import {
   SurfaceLegend,
   surfacePlotStyle,
@@ -41,6 +47,8 @@ import {
 } from "./optimization-widget-data";
 
 import type { DashboardOptimizationWidget } from "../../../../../../react/dashboards/context";
+import type { ExperimentRecord } from "../../../../../../react/experiments/context";
+import type { OptimizationRecord } from "../../../../../../react/optimizations/context";
 import type {
   DashboardOptimizationSummary,
   DashboardOptimizationTrial,
@@ -243,6 +251,47 @@ const formatValue = (value: number, integer: boolean): string =>
       ? String(Math.round(value))
       : formatNumber(value, 2);
 
+const SAMPLE_SAVE: BestScenarioSave = {
+  save: null,
+  reason: "A sample experiment has no scenario to save",
+  savedName: null,
+};
+
+const ExperimentBestSave = ({
+  experiment,
+  study,
+}: {
+  experiment: ExperimentRecord;
+  study: OptimizationRecord | null;
+}) => {
+  const save = useSaveBestAsScenario(experiment, study);
+  return <SaveBestAsScenarioButton variant="solid" save={save} />;
+};
+
+/**
+ * Save as scenario over the dashboard's best configuration: the session's
+ * experiment record and study behind the source, when the source is one of
+ * them rather than a built-in sample.
+ */
+const BestConfigurationSave = ({
+  source,
+}: {
+  source: DashboardExperimentSource;
+}) => {
+  const { experiments } = use(ExperimentsContext);
+  const { optimizations } = use(OptimizationsContext);
+  const experiment =
+    experiments.find((candidate) => candidate.id === source.id) ?? null;
+  if (experiment === null) {
+    return <SaveBestAsScenarioButton variant="solid" save={SAMPLE_SAVE} />;
+  }
+  const study =
+    optimizations.find(
+      (candidate) => candidate.origin.experimentId === experiment.id,
+    ) ?? null;
+  return <ExperimentBestSave experiment={experiment} study={study} />;
+};
+
 const BestConfigurationView = ({
   source,
   summary,
@@ -267,25 +316,7 @@ const BestConfigurationView = ({
       <div className={bestHeadingRowStyle}>
         <h3>Trial {best.trial + 1}</h3>
         <div>
-          <Button
-            size="xs"
-            variant="solid"
-            tone="neutral"
-            disabled
-            tooltip="Not available in this prototype"
-          >
-            Save as scenario
-          </Button>
-          <Button
-            size="xs"
-            variant="subtle"
-            tone="neutral"
-            iconName="play"
-            disabled
-            tooltip="Not available in this prototype"
-          >
-            Replay
-          </Button>
+          <BestConfigurationSave source={source} />
         </div>
       </div>
       <dl className={statGridStyle}>
@@ -518,7 +549,12 @@ const ObjectiveDistributionView = ({
 
 // -- Parameter importance -------------------------------------------------------------
 
-const ParameterImportanceView = ({
+/**
+ * The "Sensitivity analysis: parameter importance" view, one bar per
+ * optimised parameter. Also the body of the live results' Sensitivity
+ * analysis card, so the two read the same.
+ */
+export const ParameterImportanceView = ({
   summary,
   size,
 }: {
@@ -623,6 +659,14 @@ const ParameterImportanceView = ({
 
 // -- Surfaces -----------------------------------------------------------------------
 
+/**
+ * The constraint-margin surface's colours: a margin below zero is a violated
+ * constraint and paints red, above zero a satisfied one and paints green,
+ * each darker the larger the margin. Zero sits at the ramp's near-white
+ * middle whichever side the sampled margins lean to.
+ */
+const MARGIN_RAMP: ContourSurfaceRamp = { stops: RED_GREEN_STOPS, center: 0 };
+
 const SurfaceView = ({
   summary,
   size,
@@ -721,6 +765,7 @@ const SurfaceView = ({
                 values={field.values}
                 markers={field.markers}
                 sampleMarks="none"
+                ramp={kind === "constraintMargin" ? MARGIN_RAMP : undefined}
                 aria-label={`${zLabel} surface`}
               />
             </div>
@@ -728,6 +773,7 @@ const SurfaceView = ({
               values={field.values}
               height={chartSize.height}
               metricLabel={zLabel}
+              ramp={kind === "constraintMargin" ? MARGIN_RAMP : undefined}
               direction={
                 kind === "objective"
                   ? summary.direction

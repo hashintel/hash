@@ -1,4 +1,4 @@
-import { use, useMemo, useState } from "react";
+import { use, useMemo } from "react";
 
 import { Button } from "@hashintel/ds-components";
 import { css, cva, cx } from "@hashintel/ds-helpers/css";
@@ -163,9 +163,12 @@ export const LeftSideBar: React.FC = () => {
   } = use(EditorContext);
   const { extensions } = use(SDCPNContext);
 
-  const { keepPanelsMounted, enableNetComponents } = use(UserSettingsContext);
-
-  const [editTabId, setEditTabId] = useState<LeftSidebarEditTabId>("nodes");
+  const {
+    keepPanelsMounted,
+    enableNetComponents,
+    leftSidebarEditTab: editTabId,
+    setLeftSidebarEditTab: setEditTabId,
+  } = use(UserSettingsContext);
 
   // The sidebar is visible when explicitly opened OR when search is active
   const isVisible = isOpen || isSearchOpen;
@@ -239,11 +242,14 @@ export const LeftSideBar: React.FC = () => {
                 </div>
               </div>
               <div className={tabContentStyle} data-left-sidebar-edit>
-                {/* Keyed so each tab keeps its own section state. */}
+                {/* Keyed so each tab keeps its own section state. Flow
+                    layout so a second section (Nets) follows the list
+                    directly instead of sitting at the bottom. */}
                 <VerticalSubViewsContainer
                   key={editTab.id}
                   name={`left-sidebar-${editTab.id}`}
                   subViews={editTabSubViews}
+                  layout="flow"
                 />
               </div>
             </>

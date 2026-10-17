@@ -228,6 +228,12 @@ export type CodeEditorProps = Omit<EditorProps, "theme"> & {
   expandable?: boolean;
   /** Title of the expanded dialog; defaults to "Code". */
   expandTitle?: string;
+  /**
+   * Size the editor to its code plus one empty line, growing and shrinking
+   * as the code changes. `height` is then only the height before the editor
+   * mounts. Multi-line editors only.
+   */
+  autoHeight?: boolean;
 };
 
 // -- Inner component ----------------------------------------------------------
@@ -247,6 +253,7 @@ const CodeEditorInner: React.FC<CodeEditorProps> = ({
   formatOnBlur = false,
   expandable: _expandable,
   expandTitle: _expandTitle,
+  autoHeight: _autoHeight,
   ...props
 }) => {
   const { Editor } = use(use(MonacoContext));
@@ -493,11 +500,40 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
   frameless = false,
   expandable = false,
   expandTitle = "Code",
+  autoHeight = false,
+  onMount,
   ...props
 }) => {
   const isReadOnly = options?.readOnly === true;
   const [expanded, setExpanded] = useState(false);
   const canExpand = expandable && !singleLine;
+  const sizesToContent = autoHeight && !singleLine;
+
+  // The code's height plus one empty line, so there is always a line to
+  // click into below the last one; null until the editor has mounted.
+  const [contentHeight, setContentHeight] = useState<number | null>(null);
+  const handleMount: NonNullable<CodeEditorProps["onMount"]> = (
+    instance,
+    monacoInstance,
+  ) => {
+    if (sizesToContent) {
+      const resize = () => {
+        // `Monaco` from @monaco-editor/react is untyped for the linter, so
+        // the enum comes from monaco-editor's own typings.
+        const lineHeight = instance.getOption(
+          (monacoInstance as typeof import("monaco-editor")).editor.EditorOption
+            .lineHeight,
+        );
+        // + 2 for the frame's borders, which the content height excludes.
+        setContentHeight(instance.getContentHeight() + lineHeight + 2);
+      };
+      resize();
+      instance.onDidContentSizeChange(resize);
+    }
+    onMount?.(instance, monacoInstance);
+  };
+  const frameHeight =
+    sizesToContent && contentHeight !== null ? `${contentHeight}px` : height;
 
   const containerClass = singleLine
     ? singleLineContainerStyle({ isReadOnly, hasError, frameless })
@@ -512,15 +548,16 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
   const editorElement = (
     <div
       className={containerClass}
-      style={singleLine ? undefined : { height }}
+      style={singleLine ? undefined : { height: frameHeight }}
       data-code-editor={canExpand ? "" : undefined}
     >
       <Suspense fallback={fallback}>
         <CodeEditorInner
           options={options}
-          height={height}
+          height={frameHeight}
           singleLine={singleLine}
           loading={fallback}
+          onMount={handleMount}
           {...props}
         />
       </Suspense>
@@ -556,6 +593,7 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
           <div className={expandedEditorStyle}>
             <CodeEditor
               {...expandedProps}
+              onMount={onMount}
               options={options}
               height="100%"
               hasError={hasError}

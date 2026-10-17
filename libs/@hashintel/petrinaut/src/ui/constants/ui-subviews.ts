@@ -8,7 +8,6 @@
 import { actualEventsSubView } from "../views/Editor/panels/BottomPanel/subviews/actual-events";
 import { compilationSubView } from "../views/Editor/panels/BottomPanel/subviews/compilation";
 import { diagnosticsSubView } from "../views/Editor/panels/BottomPanel/subviews/diagnostics";
-import { simulationSettingsSubView } from "../views/Editor/panels/BottomPanel/subviews/simulation-settings";
 import { actualTimelineSubView } from "../views/Editor/panels/BottomPanel/subviews/simulation-timeline/actual";
 import { simulationTimelineSubView } from "../views/Editor/panels/BottomPanel/subviews/simulation-timeline/main";
 import { simulationTokensSubView } from "../views/Editor/panels/BottomPanel/subviews/simulation-tokens/main";
@@ -20,6 +19,7 @@ import {
 import { netsListSubView } from "../views/Editor/panels/LeftSideBar/subviews/nets-list";
 import { specificationSubView } from "../views/Editor/panels/LeftSideBar/subviews/specification-list";
 
+import type { LeftSidebarEditTab } from "../../react/state/editor-context";
 import type { HorizontalTabView } from "../components/sub-view/horizontal/horizontal-tabs-container";
 import type { SubView } from "../components/sub-view/types";
 
@@ -28,7 +28,7 @@ export const LEFT_SIDEBAR_SUBVIEWS = [
   netsListSubView,
 ] as const satisfies SubView[];
 
-export type LeftSidebarEditTabId = "nodes" | "declarations" | "specification";
+export type LeftSidebarEditTabId = LeftSidebarEditTab;
 
 /**
  * Edit mode splits the left sidebar into tabs, each a vertical stack of sub
@@ -55,10 +55,11 @@ export const LEFT_SIDEBAR_EDIT_TABS = [
   subViews: SubView[];
 })[];
 
-// Base subviews always visible in the bottom panel
+// Base subviews always visible in the bottom panel. The run's set-up
+// (scenario, time step, max time, initial state) is in the Simulation run settings
+// panel on the right, opened from the bottom bar.
 export const BOTTOM_PANEL_SUBVIEWS = [
   diagnosticsSubView,
-  simulationSettingsSubView,
 ] as const satisfies SubView[];
 
 // Bottom panel subviews visible in Actual mode.
