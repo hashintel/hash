@@ -44,6 +44,36 @@ const tabButtonStyle = cva({
         },
         _hover: { backgroundColor: "neutral.bg.subtle" },
       },
+      /* Text tabs with a 2px underline under the selected one (the
+         design-system "Tabs" pattern); the strip sets the height. */
+      underline: {
+        display: "inline-flex",
+        alignItems: "center",
+        height: "full",
+        padding: "0",
+        flexShrink: 0,
+        borderRadius: "[0]",
+        borderBottomWidth: "[2px]",
+        borderBottomStyle: "solid",
+        borderBottomColor: "[transparent]",
+        color: "neutral.s90",
+        /* 13px: the design's 14px with 3 tab names does not fit the default
+           280px sidebar beside the search button. */
+        fontSize: "[13px]",
+        lineHeight: "none",
+        textTransform: "none",
+        transition: "[color 120ms ease-out, border-color 120ms ease-out]",
+        "& > span": {
+          paddingRight: "0",
+          overflow: "visible",
+          maskImage: "[none]",
+        },
+        "&[aria-selected=true]": {
+          color: "neutral.s120",
+          borderBottomColor: "neutral.s65",
+        },
+        _hover: { color: "neutral.s120" },
+      },
     },
     active: {
       true: {},
@@ -129,6 +159,8 @@ const liveRegionStyle = css({
   border: "0",
 });
 
+export type TabsStyleVariant = "default" | "pill" | "underline";
+
 export type HorizontalTabView = Pick<SubView, "id" | "title" | "tooltip"> & {
   mark?: React.ReactNode;
   attention?: { count?: number; marker?: boolean };
@@ -155,7 +187,7 @@ interface TabButtonProps {
   subView: HorizontalTabView;
   isActive: boolean;
   onClick: () => void;
-  styleVariant: "default" | "pill";
+  styleVariant: TabsStyleVariant;
 }
 
 const TabButton: React.FC<TabButtonProps> = ({
@@ -216,7 +248,7 @@ export const HorizontalTabsHeader: React.FC<{
   activeTabId: string;
   onTabChange: (tabId: string) => void;
   announcement?: string;
-  styleVariant?: "default" | "pill";
+  styleVariant?: TabsStyleVariant;
 }> = ({
   subViews,
   activeTabId,

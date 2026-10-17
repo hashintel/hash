@@ -19,7 +19,7 @@ vi.mock("@hashintel/ds-components", async (importOriginal) => {
 afterEach(cleanup);
 
 const stepsInput = () =>
-  screen.getByLabelText("Optimization steps") as HTMLInputElement;
+  screen.getByLabelText("Optimization trials") as HTMLInputElement;
 
 describe("OptimizationBudget", () => {
   it("shows the steps and search description", () => {
@@ -29,7 +29,7 @@ describe("OptimizationBudget", () => {
     expect(
       screen
         .getByText(
-          "30 steps · 8 runs each — the best point then refines to your run budget",
+          "30 trials · 8 runs each — the best point then refines to your run budget",
         )
         .getAttribute("data-tone"),
     ).toBeNull();
@@ -39,13 +39,13 @@ describe("OptimizationBudget", () => {
     render(
       <OptimizationBudget
         steps={1_001}
-        error="Ask for 1 to 1,000 steps"
+        error="Ask for 1 to 1,000 trials"
         onChange={() => {}}
       />,
     );
 
     expect(
-      screen.getByText("Ask for 1 to 1,000 steps").getAttribute("data-tone"),
+      screen.getByText("Ask for 1 to 1,000 trials").getAttribute("data-tone"),
     ).toBe("error");
     expect(screen.queryByText(/runs each/)).toBeNull();
   });

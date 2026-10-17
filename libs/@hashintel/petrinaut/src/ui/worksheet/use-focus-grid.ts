@@ -201,8 +201,13 @@ export function useFocusGrid(): FocusGrid {
     (row: number, column: number): React.KeyboardEventHandler =>
     (event) => {
       const target = event.target as HTMLElement;
+      // A tick box is an input with no caret, so its horizontal arrows are
+      // the grid's to move on, as a button's are.
       const inTextField =
-        target.tagName === "INPUT" || target.tagName === "TEXTAREA";
+        target.tagName === "TEXTAREA" ||
+        (target instanceof HTMLInputElement &&
+          target.type !== "checkbox" &&
+          target.type !== "radio");
       const direction: FocusDirection | null =
         event.key === "ArrowDown"
           ? "down"

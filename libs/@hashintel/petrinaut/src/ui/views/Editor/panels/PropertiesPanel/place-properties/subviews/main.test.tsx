@@ -103,7 +103,7 @@ const Harness = ({
 };
 
 describe("Place properties", () => {
-  it.each(["Component port", "Token capacity", "Default starting place"])(
+  it.each(["Component port", "Token capacity", "Require initial values"])(
     "toggles %s by clicking its visible label",
     async (label) => {
       render(<Harness />);
@@ -127,7 +127,7 @@ describe("Place properties", () => {
     for (const label of [
       "Component port",
       "Token capacity",
-      "Default starting place",
+      "Require initial values",
     ]) {
       const input = screen.getByRole<HTMLInputElement>("checkbox", {
         name: label,

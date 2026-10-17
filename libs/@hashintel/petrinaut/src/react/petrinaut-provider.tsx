@@ -1,3 +1,4 @@
+import { DashboardsProvider } from "./dashboards/provider";
 import { ExperimentHostProvider } from "./experiment-host/provider";
 import { ExperimentsProvider } from "./experiments/provider";
 import { LanguageClientProvider } from "./lsp/provider";
@@ -87,9 +88,11 @@ export const PetrinautProvider: React.FC<PetrinautProviderProps> = ({
               <ExperimentsProvider workerFactory={monteCarloWorkerFactory}>
                 <OptimizationsProvider>
                   <ExperimentHostProvider>
-                    <PetrinautCanvasProvider>
-                      {children}
-                    </PetrinautCanvasProvider>
+                    <DashboardsProvider>
+                      <PetrinautCanvasProvider>
+                        {children}
+                      </PetrinautCanvasProvider>
+                    </DashboardsProvider>
                   </ExperimentHostProvider>
                 </OptimizationsProvider>
               </ExperimentsProvider>

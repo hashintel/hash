@@ -4,6 +4,7 @@ import { useRef } from "react";
 import { Icon } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 
+import { isIconName } from "../../../../../components/icon-field";
 import { withLabelWrapPoints } from "../../../../../lib/label-wrap-points";
 import { useTransitionFrame } from "../../../canvas-frame-store";
 import { useFiringDelta } from "../../../hooks/use-firing-delta";
@@ -116,7 +117,10 @@ export const ClassicTransitionNode: React.FC<NodeProps<TransitionNodeType>> = ({
         className={`${nodeSurfaceStyle} ${nodeFocusStyle({ focus })} ${transitionSurfaceStyle} ${classicNodeBoxStyle} ${transitionBoxStyle}`}
       >
         <div className={transitionIconStyle}>
-          <Icon name="squareFilled" size="lg" />
+          <Icon
+            name={isIconName(data.icon) ? data.icon : "squareFilled"}
+            size="lg"
+          />
           {data.lambdaType === "stochastic" ? (
             <div className={`${iconBadgeStyle} ${stochasticIconStyle}`}>
               <Icon name="lambda" size="xs" />

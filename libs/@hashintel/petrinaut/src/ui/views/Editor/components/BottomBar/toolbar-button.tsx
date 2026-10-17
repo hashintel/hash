@@ -1,4 +1,4 @@
-import { cva } from "@hashintel/ds-helpers/css";
+import { cva, cx } from "@hashintel/ds-helpers/css";
 
 import { ShortcutTooltip } from "../../../../keyboard-shortcut";
 
@@ -53,6 +53,8 @@ interface ToolbarButtonProps {
   /** Button content (icons, text, etc.) */
   children: ReactNode;
   style?: CSSProperties;
+  /** Composed after the toolbar style, so it can override width or type size */
+  className?: string;
   /** Whether the button is in a selected state */
   isSelected?: boolean;
   /** Whether the button appears disabled (lower opacity, but still clickable) */
@@ -85,6 +87,7 @@ export const ToolbarButton: React.FC<ToolbarButtonProps> = ({
   onClick,
   children,
   style,
+  className,
   isSelected = false,
   disabled = false,
   ariaLabel,
@@ -108,7 +111,10 @@ export const ToolbarButton: React.FC<ToolbarButtonProps> = ({
         type="button"
         onClick={onClick}
         onKeyDown={handleKeyDown}
-        className={buttonStyle({ isSelected, isDisabled: disabled })}
+        className={cx(
+          buttonStyle({ isSelected, isDisabled: disabled }),
+          className,
+        )}
         style={style}
         aria-label={ariaLabel}
         aria-expanded={ariaExpanded}

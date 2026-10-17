@@ -10,8 +10,10 @@
 
 import { useState } from "react";
 
+import { Button } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 import {
+  adHocPlaceStateFor,
   classicRunVariables,
   classicScenarioRunState,
   compileScenario,
@@ -24,15 +26,18 @@ import {
   FormLayoutColumn,
   FormSectionHeader,
 } from "../../../../../components/ad-hoc-scenario-form/ad-hoc-scenario-form";
+import { referencedScenarioVariableNamesInScenario } from "../../../../../components/ad-hoc-scenario-form/dependency-highlight";
 import { OverlayScrollArea } from "../../../../../components/overlay-scroll-area";
 import { Section } from "../../../../../components/section";
 import { StackedSections } from "../../../../../components/stacked-sections";
+import { FocusControls } from "../../../../../worksheet/focus-controls";
 import { scenarioExpressions } from "../../../../shared/scenario-expressions";
 import { scenarioRunInputs } from "./experiment-scenario-inputs";
 
 import type { ExperimentParameterInput } from "../../../../../../react/experiments/parameter-grid";
 import type { ScenarioRunInput } from "./experiment-scenario-inputs";
 import type {
+  AdHocOptimizeSettings,
   AdHocScenarioState,
   AdHocSynthesisContext,
   AdHocVariable,
@@ -45,6 +50,12 @@ const emptyMessageStyle = css({
 });
 
 const groupStyle = css({ display: "contents" });
+
+const variablesGroupStyle = css({
+  display: "flex",
+  flexDirection: "column",
+  gap: "1",
+});
 
 const computedStatePreviewStyle = css({
   display: "flex",
@@ -98,6 +109,268 @@ const seedRunVariables = (
   });
 };
 
+type MaterializedScenario =
+  | { ready: false; notice: string }
+  | {
+      ready: true;
+      notice: string | null;
+      places: AdHocScenarioState["places"];
+      netParameters: AdHocScenarioState["netParameters"];
+    };
+
+/**
+ * The exact parameter values and initial tokens each run starts with,
+ * computed from the scenario with the experiment's inputs applied: lowering,
+ * compiling, and converting the marking to literal rows. `enabled: false`
+ * skips the work and returns null. "Computed parameters" are the RESOLVED
+ * values compilation produces (defaults, overrides, and ad-hoc entries
+ * applied), not the raw override expressions.
+ */
+export const useMaterializedScenario = (
+  scenario: Scenario,
+  context: AdHocSynthesisContext,
+  inputs: Readonly<Record<string, ExperimentParameterInput>>,
+  { enabled }: { enabled: boolean },
+): MaterializedScenario | null => {
+  const hirState = useScenarioHir(scenario, { adHocContext: context });
+  if (!enabled) {
+    return null;
+  }
+  if (hirState.error !== null) {
+    return {
+      ready: false,
+      notice: `The state preview could not be compiled: ${hirState.error}`,
+    };
+  }
+  if (hirState.hir === null) {
+    return { ready: false, notice: "Computing the state preview…" };
+  }
+  // A fixed input previews as given. A swept one previews at the start of
+  // its range — the first combination the sweep runs — and the notice
+  // says so, since the panel promises the exact state each run starts
+  // with and a swept parameter has one per combination.
+  const previewValues = createUserKeyedRecord<string>();
+  const sweptAtStart: string[] = [];
+  for (const [identifier, input] of Object.entries(inputs)) {
+    if (input.mode === "fixed") {
+      previewValues[identifier] = input.value;
+    } else {
+      previewValues[identifier] = String(input.min);
+      sweptAtStart.push(`${identifier} = ${input.min}`);
+    }
+  }
+  const numericValues = createUserKeyedRecord<number>();
+  for (const [identifier, value] of Object.entries(previewValues)) {
+    const parsed = Number(value);
+    if (Number.isFinite(parsed)) {
+      numericValues[identifier] = parsed;
+    }
+  }
+  const outcome = compileScenario(
+    scenario,
+    hirState.hir,
+    context.netParameters,
+    context.places,
+    context.types,
+    { scenarioParameterValues: numericValues },
+  );
+  if (!outcome.ok) {
+    return {
+      ready: false,
+      notice: `The state preview could not be computed: ${outcome.errors
+        .map((error) => error.message)
+        .join(" · ")}`,
+    };
+  }
+  const materialized = classicScenarioRunState(
+    scenario,
+    outcome.result.initialState,
+    { places: context.places, types: context.types },
+    previewValues,
+  );
+  const notices = [
+    sweptAtStart.length > 0
+      ? `Swept parameters shown at the start of their ranges: ${sweptAtStart.join(", ")}`
+      : null,
+    materialized.truncated.length > 0
+      ? `Preview truncated: ${materialized.truncated
+          .map(
+            (cut) => `${cut.placeName} shows ${cut.shown} of ${cut.total} rows`,
+          )
+          .join(" · ")}`
+      : null,
+  ].filter((notice) => notice !== null);
+  return {
+    ready: true,
+    notice: notices.length > 0 ? notices.join(" · ") : null,
+    places: materialized.state.places,
+    netParameters: context.netParameters.flatMap((parameter) => {
+      const resolved = outcome.result.parameterValues[parameter.variableName];
+      return resolved === undefined
+        ? []
+        : [
+            {
+              parameterId: parameter.id,
+              expression: resolved,
+              optimize: null,
+            },
+          ];
+    }),
+  };
+};
+
+const initialStatesHeaderStyle = css({
+  display: "flex",
+  justifyContent: "flex-end",
+  minHeight: "[20px]",
+});
+
+// A net with many places — or one coloured place with many token rows —
+// would otherwise push Metrics and the drawer's footer out of view.
+const initialStatesListStyle = css({
+  display: "flex",
+  flexDirection: "column",
+  maxHeight: "[320px]",
+});
+
+const EMPTY_STATE: AdHocScenarioState = {
+  variables: [],
+  netParameters: [],
+  places: {},
+};
+
+/**
+ * The ranges an experiment puts on a saved scenario's initial counts, keyed
+ * by place id. Only uncoloured places range: a coloured place's materialized
+ * rows are literal tokens with no count to range over.
+ *
+ * PROTOTYPE: the drawer keeps these for the summary and the footer; the
+ * experiment it creates does not yet vary the counts.
+ */
+export type InitialCountRanges = Readonly<
+  Record<string, AdHocOptimizeSettings>
+>;
+
+/**
+ * The materialized places with the experiment's count ranges laid over
+ * them, so a ranged count renders ticked with its bounds. A place the
+ * marking leaves empty is absent from `places`; the form shows it from its
+ * default state, which is what the range lays over here.
+ */
+const withCountRanges = (
+  state: AdHocScenarioState,
+  context: AdHocSynthesisContext,
+  ranges: InitialCountRanges,
+): AdHocScenarioState["places"] => {
+  const places = { ...state.places };
+  for (const [placeId, range] of Object.entries(ranges)) {
+    const place = adHocPlaceStateFor(state, context, placeId);
+    if (place.kind === "uncoloured") {
+      places[placeId] = {
+        ...place,
+        count: { ...place.count, optimize: range },
+      };
+    }
+  }
+  return places;
+};
+
+/**
+ * The count ranges the form's places now carry, or null when they equal the
+ * ranges the form was rendered from (every other edit the run-mode form
+ * cannot make).
+ */
+const countRangesOf = (
+  places: AdHocScenarioState["places"],
+  previous: InitialCountRanges,
+): InitialCountRanges | null => {
+  const next: Record<string, AdHocOptimizeSettings> = {};
+  for (const [placeId, place] of Object.entries(places)) {
+    if (place.kind === "uncoloured" && place.count.optimize) {
+      next[placeId] = place.count.optimize;
+    }
+  }
+  const same =
+    Object.keys(next).length === Object.keys(previous).length &&
+    Object.entries(next).every(([placeId, range]) => {
+      const before = previous[placeId];
+      return (
+        before !== undefined &&
+        before.min === range.min &&
+        before.max === range.max &&
+        before.scale === range.scale
+      );
+    });
+  return same ? null : next;
+};
+
+/**
+ * The drawer's "Initial states" section body: the initial marking every run
+ * starts from, as the scenario defines it with the experiment's Variable
+ * values applied. The tokens are read-only — edits belong in the scenario —
+ * but under a Parameter sweep or Optimisation an uncoloured place's count
+ * can be ticked to range over, which the drawer keeps in `countRanges`.
+ */
+export const ExperimentInitialStates: React.FC<{
+  scenario: Scenario;
+  context: AdHocSynthesisContext;
+  inputs: Readonly<Record<string, ExperimentParameterInput>>;
+  selection: "none" | "optimize" | "sweep";
+  countRanges: InitialCountRanges;
+  onCountRangesChange: (ranges: InitialCountRanges) => void;
+}> = ({
+  scenario,
+  context,
+  inputs,
+  selection,
+  countRanges,
+  onCountRangesChange,
+}) => {
+  const computed = useMaterializedScenario(scenario, context, inputs, {
+    enabled: true,
+  });
+  const formState: AdHocScenarioState | null = computed?.ready
+    ? { ...EMPTY_STATE, places: computed.places }
+    : null;
+  return (
+    <>
+      {computed === null || computed.notice === null ? null : (
+        <div className={noticeStyle}>{computed.notice}</div>
+      )}
+      {formState ? (
+        <AdHocScenarioForm
+          state={{
+            ...formState,
+            places: withCountRanges(formState, context, countRanges),
+          }}
+          onChange={(next) => {
+            const ranges = countRangesOf(next.places, countRanges);
+            if (ranges !== null) {
+              onCountRangesChange(ranges);
+            }
+          }}
+          context={context}
+          selection={selection}
+          mode="run"
+          expressionFor={scenarioExpressions(scenario, context)}
+          renderLayout={({ places, placesVisibilityControl }) => (
+            <FormLayoutColumn>
+              {placesVisibilityControl ? (
+                <div className={initialStatesHeaderStyle}>
+                  {placesVisibilityControl}
+                </div>
+              ) : null}
+              <OverlayScrollArea className={initialStatesListStyle}>
+                {places}
+              </OverlayScrollArea>
+            </FormLayoutColumn>
+          )}
+        />
+      ) : null}
+    </>
+  );
+};
+
 export interface ExperimentScenarioRunProps {
   scenario: Scenario;
   /** The net the scenario compiles and renders against. */
@@ -113,6 +386,8 @@ export interface ExperimentScenarioRunProps {
    */
   selection: "none" | "optimize" | "sweep";
   onInputsChange: (updates: ScenarioRunInput[]) => void;
+  /** Rendered between the Variables table and the Computed state: the Variable rules. */
+  afterVariables?: React.ReactNode;
 }
 
 export const ExperimentScenarioRun: React.FC<ExperimentScenarioRunProps> = ({
@@ -121,8 +396,8 @@ export const ExperimentScenarioRun: React.FC<ExperimentScenarioRunProps> = ({
   inputs,
   selection,
   onInputsChange,
+  afterVariables,
 }) => {
-  const hirState = useScenarioHir(scenario, { adHocContext: context });
   const [computedOpen, setComputedOpen] = useState(false);
   // `seededFrom` is the persisted scenario definition the variables came
   // from, by content: saving an edit to it changes the content, so the
@@ -155,102 +430,43 @@ export const ExperimentScenarioRun: React.FC<ExperimentScenarioRunProps> = ({
     }
   };
 
-  // The materialized preview, computed only while its sub-section is open.
-  // "Computed parameters" are the RESOLVED values compilation produces
-  // (defaults, overrides, and ad-hoc entries applied), not the raw override
-  // expressions — every net parameter shows the concrete value the runs use.
-  const computed = (() => {
-    if (!computedOpen) {
-      return null;
-    }
-    if (hirState.error !== null) {
-      return {
-        ready: false as const,
-        notice: `The state preview could not be compiled: ${hirState.error}`,
-      };
-    }
-    if (hirState.hir === null) {
-      return { ready: false as const, notice: "Computing the state preview…" };
-    }
-    // A fixed input previews as given. A swept one previews at the start of
-    // its range — the first combination the sweep runs — and the notice
-    // says so, since the panel promises the exact state each run starts
-    // with and a swept parameter has one per combination.
-    const previewValues = createUserKeyedRecord<string>();
-    const sweptAtStart: string[] = [];
-    for (const [identifier, input] of Object.entries(inputs)) {
-      if (input.mode === "fixed") {
-        previewValues[identifier] = input.value;
-      } else {
-        previewValues[identifier] = String(input.min);
-        sweptAtStart.push(`${identifier} = ${input.min}`);
-      }
-    }
-    const numericValues = createUserKeyedRecord<number>();
-    for (const [identifier, value] of Object.entries(previewValues)) {
-      const parsed = Number(value);
-      if (Number.isFinite(parsed)) {
-        numericValues[identifier] = parsed;
-      }
-    }
-    const outcome = compileScenario(
-      scenario,
-      hirState.hir,
-      context.netParameters,
-      context.places,
-      context.types,
-      { scenarioParameterValues: numericValues },
+  // An input differs from the scenario once the experiment has one for a
+  // parameter that is a range or a value other than the saved default.
+  const editedFromScenario = scenario.scenarioParameters.some((parameter) => {
+    const input = inputs[parameter.identifier];
+    return (
+      input !== undefined &&
+      (input.mode === "range" || input.value !== String(parameter.default))
     );
-    if (!outcome.ok) {
-      return {
-        ready: false as const,
-        notice: `The state preview could not be computed: ${outcome.errors
-          .map((error) => error.message)
-          .join(" · ")}`,
-      };
-    }
-    const materialized = classicScenarioRunState(
-      scenario,
-      outcome.result.initialState,
-      { places: context.places, types: context.types },
-      previewValues,
+  });
+
+  // Back to the saved scenario: every parameter at its default, no range.
+  // The reseed remounts the form so the rows show the defaults.
+  const resetToScenario = () => {
+    onInputsChange(
+      scenario.scenarioParameters.map((parameter) => ({
+        identifier: parameter.identifier,
+        input: { mode: "fixed", value: String(parameter.default) },
+      })),
     );
-    const notices = [
-      sweptAtStart.length > 0
-        ? `Swept parameters shown at the start of their ranges: ${sweptAtStart.join(", ")}`
-        : null,
-      materialized.truncated.length > 0
-        ? `Preview truncated: ${materialized.truncated
-            .map(
-              (cut) =>
-                `${cut.placeName} shows ${cut.shown} of ${cut.total} rows`,
-            )
-            .join(" · ")}`
-        : null,
-    ].filter((notice) => notice !== null);
-    return {
-      ready: true as const,
-      notice: notices.length > 0 ? notices.join(" · ") : null,
-      places: materialized.state.places,
-      netParameters: context.netParameters.flatMap((parameter) => {
-        const resolved = outcome.result.parameterValues[parameter.variableName];
-        return resolved === undefined
-          ? []
-          : [
-              {
-                parameterId: parameter.id,
-                expression: resolved,
-                optimize: null,
-              },
-            ];
-      }),
-    };
-  })();
+    setRun(
+      (current) =>
+        current && {
+          ...current,
+          seed: current.seed + 1,
+          variables: seedRunVariables(scenario, {}),
+        },
+    );
+  };
+
+  const computed = useMaterializedScenario(scenario, context, inputs, {
+    enabled: computedOpen,
+  });
 
   const renderState: AdHocScenarioState = {
     variables: run?.variables ?? [],
     netParameters: computed?.ready ? computed.netParameters : [],
-    places: computed?.ready ? computed.places : {},
+    places: {},
   };
   // The run form's rows render only the exposed Variables, so a scenario
   // exposing none leaves the group empty rather than absent.
@@ -267,23 +483,44 @@ export const ExperimentScenarioRun: React.FC<ExperimentScenarioRunProps> = ({
       selection={selection}
       mode="run"
       expressionFor={scenarioExpressions(scenario, context)}
-      renderLayout={({
-        variables,
-        parameters,
-        places,
-        placesVisibilityControl,
-      }) => (
+      referencedVariableNames={referencedScenarioVariableNamesInScenario(
+        scenario,
+      )}
+      renderLayout={({ variables, parameters }) => (
         <FormLayoutColumn>
-          {exposesParameters ? (
-            variables
-          ) : (
-            <div className={emptyMessageStyle}>
-              This scenario exposes no parameters
-            </div>
-          )}
+          <div className={variablesGroupStyle}>
+            <FormSectionHeader
+              title="Variables"
+              tooltip="The scenario's parameters, written scenario.<name> in its expressions. Set a value for this experiment, or tick one to range over it."
+              titleAction={
+                exposesParameters ? (
+                  <FocusControls axis="horizontal">
+                    <Button
+                      size="xxs"
+                      variant="subtle"
+                      tone="neutral"
+                      disabled={!editedFromScenario}
+                      tooltip="Put every value back to what the scenario defines"
+                      onClick={resetToScenario}
+                    >
+                      Reset to scenario
+                    </Button>
+                  </FocusControls>
+                ) : null
+              }
+            />
+            {exposesParameters ? (
+              variables
+            ) : (
+              <div className={emptyMessageStyle}>
+                This scenario exposes no parameters
+              </div>
+            )}
+          </div>
+          {afterVariables}
           <Section
-            title="Computed state"
-            tooltip="The exact parameter values and initial tokens each run starts with, computed from the scenario with the values above. A swept parameter shows at the start of its range."
+            title="Computed parameters"
+            tooltip="The exact parameter values each run starts with, computed from the scenario with the values above. A swept parameter shows at the start of its range."
             collapsible
             defaultOpen={false}
             onOpenChange={setComputedOpen}
@@ -303,14 +540,6 @@ export const ExperimentScenarioRun: React.FC<ExperimentScenarioRunProps> = ({
                     {parameters ?? (
                       <div className={emptyMessageStyle}>No parameters</div>
                     )}
-                  </div>
-                  <div className={groupStyle}>
-                    <FormSectionHeader
-                      title="Initial state"
-                      spaceBefore
-                      titleAction={placesVisibilityControl}
-                    />
-                    {places}
                   </div>
                 </StackedSections>
               </OverlayScrollArea>

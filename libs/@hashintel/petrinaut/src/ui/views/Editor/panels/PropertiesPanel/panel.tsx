@@ -13,6 +13,7 @@ import {
   MIN_PROPERTIES_PANEL_WIDTH,
   PANEL_MARGIN,
 } from "../../../../constants/ui";
+import { isSpecificationTarget } from "../../specification-panel";
 import { SelectedItemProperties } from "./selected-item-properties";
 
 const glassPanelStyle = css({
@@ -60,13 +61,20 @@ export const PropertiesPanel: React.FC = () => {
     isBottomPanelOpen,
     bottomPanelHeight,
     isPanelAnimating,
+    initialStatePicking,
   } = use(EditorContext);
 
   const { petriNetId } = use(SDCPNContext);
   const { activeSubnetId } = use(ActiveNetContext);
   const panelTarget = usePanelTarget();
 
-  const isOpen = panelTarget.kind !== "none";
+  // A selected scenario or metric opens in the specification panel instead.
+  // While an Initial state editor is picking places on the canvas, a click
+  // feeds that editor and opens nothing here.
+  const isOpen =
+    panelTarget.kind !== "none" &&
+    !isSpecificationTarget(panelTarget) &&
+    initialStatePicking === null;
 
   // Calculate bottom offset based on bottom panel visibility
   // Gap between PropertiesPanel and BottomPanel matches gap between LeftSideBar and BottomPanel

@@ -11,35 +11,36 @@ import { DrawerErrorDisplay } from "../drawer-error-display";
 import {
   MetricFormBody,
   type MetricFormInstance,
-  type MetricFormState,
   useMetricForm,
   useMetricLspSession,
 } from "./metric-form";
+import { metricFormDefaultsFor } from "./metric-form-defaults";
 import { summarizeMetricLspErrors, validateMetricCompiles } from "./metric-lsp";
 import { buildMetricFromFormState } from "./metric-mapping";
 
-// -- Defaults -----------------------------------------------------------------
-
-function buildDefaultsFromMetric(metric: Metric): MetricFormState {
-  return {
-    name: metric.name,
-    description: metric.description ?? "",
-    code: metric.code,
-  };
-}
-
 // -- Footer -------------------------------------------------------------------
 
-const ViewMetricFooter = ({
+/**
+ * The footer's shell: the drawer's own footer here, the simulation panel's
+ * when the form opens in the properties panel. Both take the same actions.
+ */
+export type ViewMetricFooterShell = React.ComponentType<{
+  actions: React.ReactElement;
+  secondaryActions: React.ReactElement;
+}>;
+
+export const ViewMetricFooter = ({
   form,
   metricSessionId,
   onDelete,
   onClose,
+  Shell = Drawer.Footer,
 }: {
   form: MetricFormInstance;
   metricSessionId: string;
   onDelete: () => void;
   onClose: () => void;
+  Shell?: ViewMetricFooterShell;
 }) => {
   const canSubmit = useStore(form.store, (state) => state.canSubmit);
   const isSubmitting = useStore(form.store, (state) => state.isSubmitting);
@@ -60,7 +61,7 @@ const ViewMetricFooter = ({
   const canSave = canSubmit && !hasErrors && !isSubmitting && !isDefaultValue;
 
   return (
-    <Drawer.Footer
+    <Shell
       secondaryActions={
         <DrawerErrorDisplay count={totalErrorCount} firstMessage={firstError} />
       }
@@ -97,15 +98,15 @@ const ViewMetricFooter = ({
   );
 };
 
-// -- Inner content (remounts when metric changes via `key`) ------------------
+// -- Form set-up shared by the drawer and the properties panel ----------------
 
-const ViewMetricContent = ({
-  metric,
-  onClose,
-}: {
-  metric: Metric;
-  onClose: () => void;
-}) => {
+/**
+ * The edit form for a saved metric: seeded from the metric, validated against
+ * the other metrics' names and the HIR, saved through `updateMetric`, and
+ * closed by `onClose` after a save or a delete. Mount under a `key` of the
+ * metric's id so a different metric reseeds it.
+ */
+export const useViewMetric = (metric: Metric, onClose: () => void) => {
   const { extensions, petriNetDefinition } = use(SDCPNContext);
   const { requestHirArtifacts } = use(LanguageClientContext);
   const { updateMetric, removeMetric } = usePetrinautMutations();
@@ -119,7 +120,7 @@ const ViewMetricContent = ({
   );
 
   const form = useMetricForm(
-    buildDefaultsFromMetric(metric),
+    metricFormDefaultsFor(metric),
     (value) => {
       const updated = buildMetricFromFormState(value, metric.id);
       const result = metricSchema.safeParse(updated);
@@ -160,6 +161,23 @@ const ViewMetricContent = ({
     removeMetric({ metricId: metric.id });
     onClose();
   };
+
+  return { form, metricSessionId, handleDelete };
+};
+
+// -- Inner content (remounts when metric changes via `key`) ------------------
+
+const ViewMetricContent = ({
+  metric,
+  onClose,
+}: {
+  metric: Metric;
+  onClose: () => void;
+}) => {
+  const { form, metricSessionId, handleDelete } = useViewMetric(
+    metric,
+    onClose,
+  );
 
   return (
     <Drawer showBackdrop={false} onClose={onClose} swapKey="metric">

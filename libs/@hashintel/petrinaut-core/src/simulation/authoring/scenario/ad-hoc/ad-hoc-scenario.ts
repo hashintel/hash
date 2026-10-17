@@ -615,6 +615,56 @@ export function setAdHocRowKind(row: AdHocRow, kind: AdHocRowKind): AdHocRow {
 }
 
 /**
+ * How a coloured place lists its tokens: "static" is one fixed row per
+ * token; "dynamic" is a single row whose cells are formulas of `i`, repeated
+ * `count` times. A place with any dynamic row reads as dynamic.
+ */
+export type AdHocTokenMode = "static" | "dynamic";
+
+export function adHocTokenModeOf(rows: readonly AdHocRow[]): AdHocTokenMode {
+  return rows.some((row) => row.kind === "template") ? "dynamic" : "static";
+}
+
+/**
+ * Switches a place's rows between the two token modes. To dynamic: the
+ * first dynamic row, or the first fixed row turned dynamic (its count is
+ * the number of rows it replaces, or a retained count), or a fresh row with
+ * the given default cells, becomes the only row. To static: every dynamic
+ * row becomes a fixed one, its count retained for the way back.
+ */
+export function setAdHocTokenMode(
+  rows: readonly AdHocRow[],
+  mode: AdHocTokenMode,
+  defaultCells: AdHocValue[],
+): AdHocRow[] {
+  if (adHocTokenModeOf(rows) === mode) {
+    return [...rows];
+  }
+  if (mode === "static") {
+    return rows.map((row) => setAdHocRowKind(row, "fixed"));
+  }
+  const first = rows[0];
+  if (!first) {
+    return [
+      {
+        kind: "template",
+        count: { expression: "1", optimize: null },
+        cells: defaultCells,
+      },
+    ];
+  }
+  const dynamic = setAdHocRowKind(first, "dynamic");
+  if (dynamic.kind !== "template") {
+    return [...rows];
+  }
+  const count: AdHocValue =
+    first.kind === "fixed" && !first.retainedCount && rows.length > 1
+      ? { expression: String(rows.length), optimize: null }
+      : dynamic.count;
+  return [{ ...dynamic, count }];
+}
+
+/**
  * Shares a column: one expression supersedes every cell of `field`. The
  * initial shared value is the most recently un-shared one, then the first
  * row's cell (a best guess at intent), then an empty expression. Cells are
@@ -876,22 +926,15 @@ function withNeutralAdHocExpressions(
 const NUMERIC_LITERAL_PATTERN = /^\s*-?(?:(?:0|[1-9]\d*)(?:\.\d*)?|\.\d+)\s*$/;
 
 /**
- * Resolves the token totals of one form state's places: the sum of every
- * row's count (1 per fixed row). A total resolves to a number unless a
- * count is optimized or depends on something that is; then the unresolved
- * parts are printed as they are, joined onto whatever did resolve.
- *
- * The normalization, parameter defaults, constant Variables, and optimized
- * names are computed once and shared by every place asked for: a form asks
- * for every place's total on every render, and recomputing them per place
- * made that quadratic in the number of places. A count that is a plain
- * number literal resolves without the sandbox — building a function per
- * literal cost more than everything else in a large form.
+ * The shared set-up of every count-level evaluation over one form state:
+ * the neutral-filled normalization, parameter defaults, constant Variables,
+ * the optimized names a count may not resolve through, and the count
+ * resolver itself.
  */
-export function createAdHocPlaceTotalResolver(
+function adHocCountEnvironment(
   state: AdHocScenarioState,
   context: AdHocSynthesisContext,
-): (placeId: string) => AdHocPlaceTotal {
+) {
   // Empty expressions read as their neutral here too, so an emptied count
   // never leaks "" into the printed total.
   const normalized = withNeutralAdHocExpressions(state, context, true);
@@ -953,6 +996,48 @@ export function createAdHocPlaceTotalResolver(
     return count.expression;
   };
 
+  const inlineCountFor = (
+    placeState: AdHocColouredPlace,
+    placeId: string,
+  ): ((expression: string) => string) => {
+    const placeProductions = placeVariableProductions(
+      placeState,
+      adHocPlaceKey(context.places, placeId),
+      true,
+    );
+    return (expression: string): string =>
+      inlinePlaceVariables(
+        expression,
+        placeProductions,
+        (parameterName) => `(scenario[${JSON.stringify(parameterName)}])`,
+      );
+  };
+
+  return { normalized, parameters, constants, resolveCount, inlineCountFor };
+}
+
+/**
+ * Resolves the token totals of one form state's places: the sum of every
+ * row's count (1 per fixed row). A total resolves to a number unless a
+ * count is optimized or depends on something that is; then the unresolved
+ * parts are printed as they are, joined onto whatever did resolve.
+ *
+ * The normalization, parameter defaults, constant Variables, and optimized
+ * names are computed once and shared by every place asked for: a form asks
+ * for every place's total on every render, and recomputing them per place
+ * made that quadratic in the number of places. A count that is a plain
+ * number literal resolves without the sandbox — building a function per
+ * literal cost more than everything else in a large form.
+ */
+export function createAdHocPlaceTotalResolver(
+  state: AdHocScenarioState,
+  context: AdHocSynthesisContext,
+): (placeId: string) => AdHocPlaceTotal {
+  const { normalized, resolveCount, inlineCountFor } = adHocCountEnvironment(
+    state,
+    context,
+  );
+
   return (placeId) => {
     const placeState = normalized.places[placeId];
     if (!placeState) {
@@ -980,19 +1065,7 @@ export function createAdHocPlaceTotalResolver(
         resolvedSum += 1;
         continue;
       }
-      inlineCount ??= (() => {
-        const placeProductions = placeVariableProductions(
-          placeState,
-          adHocPlaceKey(context.places, placeId),
-          true,
-        );
-        return (expression: string): string =>
-          inlinePlaceVariables(
-            expression,
-            placeProductions,
-            (parameterName) => `(scenario[${JSON.stringify(parameterName)}])`,
-          );
-      })();
+      inlineCount ??= inlineCountFor(placeState, placeId);
       const term = resolveCount(row.count, inlineCount);
       if (typeof term === "number") {
         resolvedSum += term;
@@ -1006,6 +1079,232 @@ export function createAdHocPlaceTotalResolver(
     }
     const parts = resolvedSum > 0 ? [String(resolvedSum)] : [];
     return { resolved: false, text: [...parts, ...unresolved].join(" + ") };
+  };
+}
+
+// -- Per-token preview --------------------------------------------------------------
+
+/** One cell of the per-token preview: the value a token gets, or why not. */
+export type AdHocTokenPreviewCell =
+  | { kind: "value"; text: string }
+  | { kind: "interval"; text: string }
+  | { kind: "error"; text: string };
+
+/** One token of the per-token preview, with the row it expands from. */
+export interface AdHocTokenPreviewRow {
+  /** The `i` the row's expressions see for this token (0-based, as synthesis binds it). */
+  i: number;
+  /** The index of the form row this token expands from. */
+  rowIndex: number;
+  cells: AdHocTokenPreviewCell[];
+}
+
+/**
+ * The per-token view of a coloured place: one row per token, each cell
+ * printing the value its expression evaluates to with `i` and `count`
+ * bound as synthesis binds them. Unavailable when a row's count has no
+ * value yet (optimized, or reading something unresolved).
+ */
+export type AdHocTokenPreview =
+  | { available: true; total: number; tokens: AdHocTokenPreviewRow[] }
+  | { available: false; reason: string };
+
+const PREVIEW_DIGITS = 4;
+
+function formatPreviewValue(value: unknown): string {
+  if (typeof value === "number") {
+    if (!Number.isFinite(value)) {
+      return String(value);
+    }
+    const rounded = Number(value.toFixed(PREVIEW_DIGITS));
+    return String(rounded);
+  }
+  if (typeof value === "string") {
+    return value;
+  }
+  if (typeof value === "boolean" || value === null || value === undefined) {
+    return String(value);
+  }
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return Object.prototype.toString.call(value);
+  }
+}
+
+/**
+ * Builds the per-token preview of every coloured place in one form state;
+ * see {@link AdHocTokenPreview}. Each row's cells are evaluated in one
+ * sandboxed function per row, called once per token, so a place with many
+ * tokens costs one compilation per row rather than one per cell. `limit`
+ * caps the tokens evaluated for a row (the form shows a window, not every
+ * token of a large place); the total still reports every token.
+ */
+export function createAdHocTokenPreviewer(
+  state: AdHocScenarioState,
+  context: AdHocSynthesisContext,
+  limit = 100,
+): (placeId: string) => AdHocTokenPreview {
+  const { normalized, parameters, constants, resolveCount, inlineCountFor } =
+    adHocCountEnvironment(state, context);
+  const typeById = new Map(context.types.map((type) => [type.id, type]));
+  const placeById = new Map(context.places.map((place) => [place.id, place]));
+
+  return (placeId) => {
+    const placeState = normalized.places[placeId];
+    const place = placeById.get(placeId);
+    if (!placeState || placeState.kind !== "coloured" || !place) {
+      return { available: false, reason: "Not a coloured place." };
+    }
+    const elements = place.colorId
+      ? (typeById.get(place.colorId)?.elements ?? [])
+      : [];
+
+    // Every row's count first: one unresolved count and there is no table
+    // to draw, whatever the other rows say.
+    const counts: number[] = [];
+    let inlineCount: ((expression: string) => string) | undefined;
+    for (const row of placeState.rows) {
+      if (row.kind === "fixed") {
+        counts.push(1);
+        continue;
+      }
+      if (row.count.optimize) {
+        return {
+          available: false,
+          reason:
+            "A count is optimized, so the number of tokens is not known yet.",
+        };
+      }
+      inlineCount ??= inlineCountFor(placeState, placeId);
+      const term = resolveCount(row.count, inlineCount);
+      if (typeof term !== "number") {
+        return {
+          available: false,
+          reason: `The count "${term}" has no value yet.`,
+        };
+      }
+      counts.push(term);
+    }
+
+    const total = counts.reduce((sum, count) => sum + count, 0);
+    const tokens: AdHocTokenPreviewRow[] = [];
+
+    const topLevelAssignments = constants
+      .map(
+        ({ name, expression }) =>
+          `__adhocVars[${JSON.stringify(name)}] = (${expression});`,
+      )
+      .join("\n");
+    const variableDeclarations = placeState.variables.map((variable) =>
+      variable.optimize
+        ? `const ${variable.name} = undefined;`
+        : `const ${variable.name} = (${variable.expression});`,
+    );
+
+    placeState.rows.forEach((row, rowIndex) => {
+      const count = counts[rowIndex] ?? 0;
+      if (count === 0 || tokens.length >= limit) {
+        return;
+      }
+      const width = Math.max(row.cells.length, elements.length);
+      const cellSources = Array.from({ length: width }, (_, columnIndex) => {
+        const element = elements[columnIndex];
+        const name = element ? element.name : `__column${columnIndex}`;
+        const shared = placeState.sharedColumns[name];
+        const value = shared ?? row.cells[columnIndex];
+        if (!value) {
+          return {
+            interval: null,
+            source: adHocNeutralExpression(element ? element.type : "real"),
+          };
+        }
+        if (value.optimize) {
+          return {
+            interval: `${value.optimize.min} … ${value.optimize.max}`,
+            source: "undefined",
+          };
+        }
+        return { interval: null, source: value.expression };
+      });
+      const cellProbes = cellSources.map(
+        ({ source: cellSource }) =>
+          `(() => { try { return [true, (${cellSource})]; } catch (error) { return [false, String(error && error.message || error)]; } })()`,
+      );
+      const body = [
+        `"use strict"; var ${SHADOWED_GLOBALS};`,
+        `const __adhocVars = {};`,
+        `{`,
+        `  const scenario = __adhocVars;`,
+        topLevelAssignments,
+        `}`,
+        `return (function (scenario, i, count) {`,
+        ...variableDeclarations.map((declaration) => `  ${declaration}`),
+        `  return [${cellProbes.join(", ")}];`,
+        `})(__adhocVars, __adhocI, __adhocCount);`,
+      ].join("\n");
+
+      let evaluate: ((i: number, count: number) => unknown) | null = null;
+      let compileError: string | null = null;
+      try {
+        // eslint-disable-next-line no-new-func,typescript-eslint/no-implied-eval -- intentional: user-authored expressions in the shared hardened sandbox (see sandbox.ts)
+        const fn = new Function(
+          "parameters",
+          "scenario",
+          "__adhocI",
+          "__adhocCount",
+          ...HELPER_NAMES,
+          body,
+        ) as (...args: unknown[]) => unknown;
+        evaluate = (i, countValue) =>
+          runSandboxed(() =>
+            fn(freeze(parameters), freeze({}), i, countValue, ...HELPER_VALUES),
+          );
+      } catch (error) {
+        compileError = error instanceof Error ? error.message : String(error);
+      }
+
+      const indices =
+        row.kind === "fixed"
+          ? [rowIndex]
+          : Array.from({ length: count }, (_, i) => i);
+      for (const i of indices) {
+        if (tokens.length >= limit) {
+          break;
+        }
+        let probes: unknown = null;
+        let rowError: string | null = compileError;
+        if (evaluate && !rowError) {
+          try {
+            probes = evaluate(i, row.kind === "fixed" ? 1 : count);
+          } catch (error) {
+            rowError = error instanceof Error ? error.message : String(error);
+          }
+        }
+        const cells = cellSources.map(({ interval }, columnIndex) => {
+          if (interval !== null) {
+            return { kind: "interval" as const, text: interval };
+          }
+          if (rowError !== null) {
+            return { kind: "error" as const, text: rowError };
+          }
+          const probe: unknown = Array.isArray(probes)
+            ? (probes as unknown[])[columnIndex]
+            : null;
+          if (!Array.isArray(probe)) {
+            return { kind: "error" as const, text: "No value" };
+          }
+          const ok = probe[0] === true;
+          const value: unknown = probe[1];
+          return ok
+            ? { kind: "value" as const, text: formatPreviewValue(value) }
+            : { kind: "error" as const, text: formatPreviewValue(value) };
+        });
+        tokens.push({ i, rowIndex, cells });
+      }
+    });
+
+    return { available: true, total, tokens };
   };
 }
 

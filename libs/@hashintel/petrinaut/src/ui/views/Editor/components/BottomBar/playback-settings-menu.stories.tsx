@@ -7,6 +7,7 @@ import {
 } from "../../../../../react/playback/context";
 import { SimulationContext } from "../../../../../react/simulation/context";
 import { PlaybackSettingsMenu } from "./playback-settings-menu";
+import { PlaybackSpeedMenu } from "./playback-speed-menu";
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
 
@@ -23,7 +24,7 @@ type Story = StoryObj<typeof meta>;
 
 /**
  * Interactive wrapper that provides mock context values
- * so the PlaybackSettingsMenu is fully functional in stories.
+ * so the speed button and the options menu are fully functional in stories.
  */
 const PlaybackSettingsMenuStory = ({
   simulationState = "NotRun",
@@ -98,7 +99,10 @@ const PlaybackSettingsMenuStory = ({
           setPlayMode,
         }}
       >
-        <PlaybackSettingsMenu />
+        <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+          <PlaybackSpeedMenu />
+          <PlaybackSettingsMenu />
+        </div>
       </PlaybackContext>
     </SimulationContext>
   );

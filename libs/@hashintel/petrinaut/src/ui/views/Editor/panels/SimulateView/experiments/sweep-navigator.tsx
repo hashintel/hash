@@ -141,7 +141,7 @@ const SamplingStatus = ({
       ) : null}
       {following?.kind === "following" ? (
         <span>
-          Testing step {following.step}
+          Testing trial {following.step}
           {sampling}
         </span>
       ) : following?.kind === "settled" && !status.computing ? (
@@ -171,6 +171,7 @@ export const SweepNavigator = ({
   selection,
   status,
   disabled,
+  showSliders = true,
   onSelectionChange,
 }: {
   axes: readonly ExperimentParameterAxis[];
@@ -178,54 +179,61 @@ export const SweepNavigator = ({
   status: SweepNavigatorStatus;
   /** The controls only show the selection: a study drives it, or the experiment is over. */
   disabled: boolean;
+  /**
+   * Whether the sliders render here. A sweep with a study moves them into
+   * the optimizer strip's parameters table and keeps only the status line.
+   */
+  showSliders?: boolean;
   onSelectionChange: (selection: SweepSelection) => void;
 }) => {
   const points = pointSweepSelection(axes, selection);
 
   return (
     <div className={navigatorStyle}>
-      <div className={controlsStyle}>
-        {axes.map((axis) => {
-          const position =
-            points[axis.identifier]?.from ?? Math.round(axis.stepCount / 2);
-          return (
-            <div
-              className={rowStyle}
-              key={axis.identifier}
-              title={axis.identifier}
-            >
-              <Slider
-                className={sliderStyle}
-                variant="plain"
-                label={parameterLabel(axis)}
-                min={0}
-                max={axis.stepCount}
-                step={1}
-                value={position}
-                disabled={disabled}
-                onChange={(nextPosition) => {
-                  if (!disabled) {
-                    onSelectionChange({
-                      ...points,
-                      [axis.identifier]: {
-                        from: nextPosition,
-                        to: nextPosition,
-                      },
-                    });
-                  }
-                }}
-              />
-              <span className={readoutStyle}>
-                {formatAxisValue(axisValueAt(axis, position), axisStep(axis))}
-              </span>
-              <div className={boundsStyle}>
-                <span>{formatAxisValue(axis.min, axisStep(axis))}</span>
-                <span>{formatAxisValue(axis.max, axisStep(axis))}</span>
+      {showSliders ? (
+        <div className={controlsStyle}>
+          {axes.map((axis) => {
+            const position =
+              points[axis.identifier]?.from ?? Math.round(axis.stepCount / 2);
+            return (
+              <div
+                className={rowStyle}
+                key={axis.identifier}
+                title={axis.identifier}
+              >
+                <Slider
+                  className={sliderStyle}
+                  variant="plain"
+                  label={parameterLabel(axis)}
+                  min={0}
+                  max={axis.stepCount}
+                  step={1}
+                  value={position}
+                  disabled={disabled}
+                  onChange={(nextPosition) => {
+                    if (!disabled) {
+                      onSelectionChange({
+                        ...points,
+                        [axis.identifier]: {
+                          from: nextPosition,
+                          to: nextPosition,
+                        },
+                      });
+                    }
+                  }}
+                />
+                <span className={readoutStyle}>
+                  {formatAxisValue(axisValueAt(axis, position), axisStep(axis))}
+                </span>
+                <div className={boundsStyle}>
+                  <span>{formatAxisValue(axis.min, axisStep(axis))}</span>
+                  <span>{formatAxisValue(axis.max, axisStep(axis))}</span>
+                </div>
               </div>
-            </div>
-          );
-        })}
-      </div>
+            );
+          })}
+        </div>
+      ) : null}
       <SamplingStatus selection={selection} status={status} />
     </div>
   );

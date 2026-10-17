@@ -89,20 +89,20 @@ describe("lowerConstraintDrafts", () => {
       {
         space: "parameters",
         id: "p1",
-        name: "Parameter constraint 1",
+        name: "Variable rule 1",
         code: "scenario.a < 1",
       },
       {
         space: "state",
         id: "s2",
-        name: "State constraint 2",
+        name: "Metric constraint 2",
         code: "return state.places.I.count < 9;",
       },
     ]);
     expect(vi.mocked(requestConstraint).mock.calls[0]?.[1]).toBe(context);
     expect(constraints.map((constraint) => constraint.name)).toEqual([
-      "Parameter constraint 1",
-      "State constraint 2",
+      "Variable rule 1",
+      "Metric constraint 2",
     ]);
     expect(constraints[0]).toMatchObject({
       space: "parameters",
@@ -137,7 +137,7 @@ describe("lowerConstraintDrafts", () => {
     await expect(
       lowerConstraintDrafts({ drafts, requestConstraint, context }),
     ).rejects.toThrow(
-      "Parameter constraint 1: Type 'number' is not assignable to type 'boolean'.",
+      "Variable rule 1: Type 'number' is not assignable to type 'boolean'.",
     );
   });
 
@@ -151,7 +151,7 @@ describe("lowerConstraintDrafts", () => {
       );
     await expect(
       lowerConstraintDrafts({ drafts, requestConstraint, context }),
-    ).rejects.toThrow("Parameter constraint 1: does not compile");
+    ).rejects.toThrow("Variable rule 1: does not compile");
   });
 
   it("lowers nothing for an empty section", async () => {
@@ -173,7 +173,7 @@ describe("stateConstraintGateSpecs", () => {
       {
         kind: "placeTokenCountMean",
         id: "s2",
-        label: "State constraint 2",
+        label: "Metric constraint 2",
         placeId: "place__infected",
         aggregateTime: "min",
       },

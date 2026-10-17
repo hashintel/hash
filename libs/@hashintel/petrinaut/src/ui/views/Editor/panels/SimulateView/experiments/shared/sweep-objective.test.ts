@@ -59,7 +59,7 @@ describe("sweepObjectiveError", () => {
   });
 
   it("asks for 1 to 1,000 steps for a blank, zero or over-cap count", () => {
-    const message = "Ask for 1 to 1,000 steps";
+    const message = "Ask for 1 to 1,000 trials";
     expect(sweepObjectiveError(draft(null), "peak", execution)).toBe(message);
     expect(sweepObjectiveError(draft(0), "peak", execution)).toBe(message);
     expect(sweepObjectiveError(draft(1_001), "peak", execution)).toBe(message);
@@ -84,7 +84,7 @@ describe("sweepObjectiveError", () => {
         runsPerStep: 8,
       }),
     ).toBe(
-      "1,000 steps × 8 runs × 10,000 simulation steps is over the optimizer's 5,000,000 budget",
+      "1,000 trials × 8 runs × 10,000 simulation steps is over the optimizer's 5,000,000 budget",
     );
   });
 
@@ -142,10 +142,10 @@ describe("sweepObjectiveFor", () => {
 describe("describeSweepObjective", () => {
   it("counts the steps and the runs each computes", () => {
     expect(describeSweepObjective(30, 8)).toBe(
-      "30 steps · 8 runs each — the best point then refines to your run budget",
+      "30 trials · 8 runs each — the best point then refines to your run budget",
     );
     expect(describeSweepObjective(1, 8)).toBe(
-      "1 step · 8 runs each — the best point then refines to your run budget",
+      "1 trial · 8 runs each — the best point then refines to your run budget",
     );
   });
 });

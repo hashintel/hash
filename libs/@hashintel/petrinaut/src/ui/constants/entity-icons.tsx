@@ -24,7 +24,7 @@ const sizeToIconSize = (size: number): IconSize => {
   return "lg";
 };
 
-const makeIcon =
+export const makeIcon =
   (name: IconName) =>
   ({ size }: { size: number }) => (
     <Icon name={name} size={sizeToIconSize(size)} />
@@ -36,6 +36,8 @@ export const TransitionIcon = makeIcon("squareFilled");
 export const ParameterIcon = makeIcon("sliders");
 export const TokenTypeIcon = makeIcon("threeCircles");
 export const DifferentialEquationIcon = makeIcon("function");
+export const ScenarioIcon = makeIcon("fileLines");
+export const MetricIcon = makeIcon("chartLine");
 
 /** Filled icons — used in list item rows */
 export const PlaceFilledIcon = makeIcon("circleFilled");

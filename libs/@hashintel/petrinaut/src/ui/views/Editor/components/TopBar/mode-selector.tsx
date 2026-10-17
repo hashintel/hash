@@ -18,7 +18,7 @@ const getOptions = (
     iconName: "shapes",
   },
   {
-    label: "Simulate",
+    label: "Experiments",
     value: "simulate",
     iconName: "play",
   },

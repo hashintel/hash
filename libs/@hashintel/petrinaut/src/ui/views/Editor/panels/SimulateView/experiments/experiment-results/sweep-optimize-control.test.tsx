@@ -54,7 +54,7 @@ describe("SweepOptimizeControl", () => {
       target: { value: "peak" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Minimize" }));
-    fireEvent.change(screen.getByLabelText("Optimization steps"), {
+    fireEvent.change(screen.getByLabelText("Optimization trials"), {
       target: { value: "12" },
     });
     fireEvent.click(startButton());
@@ -79,12 +79,12 @@ describe("SweepOptimizeControl", () => {
       />,
     );
     open();
-    fireEvent.change(screen.getByLabelText("Optimization steps"), {
+    fireEvent.change(screen.getByLabelText("Optimization trials"), {
       target: { value: "1001" },
     });
-    expect(screen.getByRole("alert").textContent).toMatch(/1 to 1,000 steps/);
+    expect(screen.getByRole("alert").textContent).toMatch(/1 to 1,000 trials/);
     expect(startButton().disabled).toBe(true);
-    fireEvent.change(screen.getByLabelText("Optimization steps"), {
+    fireEvent.change(screen.getByLabelText("Optimization trials"), {
       target: { value: "1000" },
     });
     expect(screen.getByRole("alert").textContent).toMatch(

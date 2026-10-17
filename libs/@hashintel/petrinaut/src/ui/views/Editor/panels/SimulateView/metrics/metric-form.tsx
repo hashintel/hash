@@ -1,27 +1,57 @@
 import { useForm, useStore } from "@tanstack/react-form";
 import { use, useEffect, useRef, useState } from "react";
 
-import { Form, TextArea, TextInput } from "@hashintel/ds-components";
+import {
+  Form,
+  Icon,
+  Select,
+  type SelectItem,
+  TextArea,
+  TextInput,
+} from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 
 import { LanguageClientContext } from "../../../../../../react/lsp/context";
+import { SDCPNContext } from "../../../../../../react/state/sdcpn-context";
 import { Section, SectionList } from "../../../../../components/section";
 import { CodeEditor } from "../../../../../monaco/code-editor";
 import { getMetricDocumentUri } from "../../../../../monaco/editor-paths";
+import { generateMetricCode, type MetricSourceKind } from "./metric-mapping";
+import { getMetricKindIcon } from "./metric-picker-options";
 
 import type { ExperimentComputeBackend } from "../../../../../../react/experiments/context";
+import type { MetricSource, SDCPN } from "@hashintel/petrinaut-core";
 
 // -- Form state ---------------------------------------------------------------
+
+export type MetricTransitionMode = Extract<
+  MetricSource,
+  { kind: "transitionFiringCount" }
+>["mode"];
 
 export interface MetricFormState {
   name: string;
   description: string;
+  /** What produces `code`: a built-in selection or hand-written code. */
+  sourceKind: MetricSourceKind;
+  placeId: string;
+  transitionId: string;
+  transitionMode: MetricTransitionMode;
   code: string;
 }
+
+/** The selection fields a built-in source is generated from. */
+export type MetricSourceSelection = Partial<
+  Pick<
+    MetricFormState,
+    "sourceKind" | "placeId" | "transitionId" | "transitionMode"
+  >
+>;
 
 export interface MetricFormCallbacks {
   onNameChange: (value: string) => void;
   onDescriptionChange: (value: string) => void;
+  onSourceChange: (patch: MetricSourceSelection) => void;
   onCodeChange: (value: string) => void;
 }
 
@@ -48,6 +78,20 @@ function validateMetricName(
 function validateMetricCode(code: string): string | undefined {
   if (code.trim() === "") {
     return "Metric code is required.";
+  }
+  return undefined;
+}
+
+/** A built-in source must point at an element of the net. */
+function validateMetricSource(state: MetricFormState): string | undefined {
+  if (state.sourceKind === "placeTokenCount" && state.placeId === "") {
+    return "Choose a place.";
+  }
+  if (
+    state.sourceKind === "transitionFiringCount" &&
+    state.transitionId === ""
+  ) {
+    return "Choose a transition.";
   }
   return undefined;
 }
@@ -103,9 +147,11 @@ export function useMetricForm(
     validators: {
       onChange: ({ value }) =>
         validateMetricName(value.name, existingNames) ??
+        validateMetricSource(value) ??
         validateMetricCode(value.code),
       onSubmit: ({ value }) =>
         validateMetricName(value.name, existingNames) ??
+        validateMetricSource(value) ??
         validateMetricCode(value.code),
       onSubmitAsync: options.validateOnSubmit
         ? async ({ value }) => await options.validateOnSubmit!(value)
@@ -166,9 +212,53 @@ const codeFieldDescriptionStyle = css({
   },
 });
 
+const sourceKindItemStyle = css({
+  display: "flex",
+  alignItems: "center",
+  gap: "1.5",
+});
+
+const sourceFieldsStyle = css({
+  display: "grid",
+  gridTemplateColumns: "[minmax(0, 1fr) minmax(0, 1fr)]",
+  gap: "3",
+});
+
+const generatedCodeNoteStyle = css({
+  fontSize: "xs",
+  color: "neutral.s80",
+  lineHeight: "[1.4]",
+  marginBottom: "2",
+});
+
+const sourceKindItems: SelectItem<MetricSourceKind>[] = [
+  { value: "placeTokenCount", text: "Place tokens" },
+  { value: "transitionFiringCount", text: "Transition firing" },
+  { value: "expression", text: "Custom code" },
+];
+
+const transitionModeItems: SelectItem<MetricTransitionMode>[] = [
+  { value: "firedInThisFrame", text: "Per frame" },
+  { value: "cumulative", text: "Cumulative" },
+];
+
+const sourceKindIconName = (kind: MetricSourceKind) =>
+  getMetricKindIcon(kind === "placeTokenCount" ? "placeTokenCountMean" : kind);
+
+const SourceKindItem = ({ kind }: { kind: MetricSourceKind }) => {
+  const icon = sourceKindIconName(kind);
+  return (
+    <span className={sourceKindItemStyle}>
+      {icon ? <Icon name={icon} size="xs" /> : null}
+      {sourceKindItems.find((item) => item.value === kind)?.text ?? kind}
+    </span>
+  );
+};
+
 interface MetricFormSectionsProps {
   state: MetricFormState;
   callbacks: MetricFormCallbacks;
+  sdcpn: Pick<SDCPN, "places" | "transitions">;
   /** LSP session ID for metric body type-checking */
   metricSessionId?: string;
 }
@@ -176,13 +266,23 @@ interface MetricFormSectionsProps {
 const MetricFormSections = ({
   state,
   callbacks,
+  sdcpn,
   metricSessionId,
 }: MetricFormSectionsProps) => {
   const nameHasError = state.name.trim() === "";
+  const isCustomCode = state.sourceKind === "expression";
 
   const codeUri = metricSessionId
     ? getMetricDocumentUri(metricSessionId)
     : undefined;
+
+  const placeItems: SelectItem<string>[] = sdcpn.places.map((place) => ({
+    value: place.id,
+    text: place.name,
+  }));
+  const transitionItems: SelectItem<string>[] = sdcpn.transitions.map(
+    (transition) => ({ value: transition.id, text: transition.name }),
+  );
 
   return (
     <SectionList>
@@ -215,30 +315,110 @@ const MetricFormSections = ({
         </Form.Field>
       </Section>
 
-      {/* -- Code ----------------------------------------------------- */}
-      <Section title="Code" collapsible defaultOpen>
-        <Form.Field
-          label="Code"
-          hideLabel
-          size="sm"
-          className={codeFieldDescriptionStyle}
-          description={
-            <>
-              Function body invoked with{" "}
-              <code>state.places.&lt;Place&nbsp;Name&gt;</code> providing{" "}
-              <code>count</code> and (for colored places) <code>tokens</code>.
-              Must <code>return</code> a finite number.
-            </>
-          }
-        >
-          <CodeEditor
-            language="typescript"
-            path={codeUri}
-            value={state.code}
-            onChange={(v) => callbacks.onCodeChange(v ?? "")}
-            height="300px"
+      {/* -- Source --------------------------------------------------- */}
+      <Section title="Source" collapsible defaultOpen>
+        <Form.Field label="Metric type" size="sm">
+          <Select
+            required
+            aria-label="Metric type"
+            size="sm"
+            value={state.sourceKind}
+            items={sourceKindItems}
+            onChange={(sourceKind) => callbacks.onSourceChange({ sourceKind })}
+            renderSelectedItem={(kind) => <SourceKindItem kind={kind} />}
+            renderItem={(kind) => <SourceKindItem kind={kind} />}
           />
         </Form.Field>
+
+        {state.sourceKind === "placeTokenCount" ? (
+          <Form.Field label="Place" size="sm">
+            <Select
+              required
+              aria-label="Place"
+              size="sm"
+              value={state.placeId}
+              items={placeItems}
+              placeholder="Choose a place"
+              onChange={(placeId) => callbacks.onSourceChange({ placeId })}
+            />
+          </Form.Field>
+        ) : null}
+
+        {state.sourceKind === "transitionFiringCount" ? (
+          <div className={sourceFieldsStyle}>
+            <Form.Field label="Transition" size="sm">
+              <Select
+                required
+                aria-label="Transition"
+                size="sm"
+                value={state.transitionId}
+                items={transitionItems}
+                placeholder="Choose a transition"
+                onChange={(transitionId) =>
+                  callbacks.onSourceChange({ transitionId })
+                }
+              />
+            </Form.Field>
+            <Form.Field label="Count" size="sm">
+              <Select
+                required
+                aria-label="Count mode"
+                size="sm"
+                value={state.transitionMode}
+                items={transitionModeItems}
+                onChange={(transitionMode) =>
+                  callbacks.onSourceChange({ transitionMode })
+                }
+              />
+            </Form.Field>
+          </div>
+        ) : null}
+      </Section>
+
+      {/* -- Code ----------------------------------------------------- */}
+      <Section title="Code" collapsible defaultOpen>
+        {isCustomCode ? (
+          <Form.Field
+            label="Code"
+            hideLabel
+            size="sm"
+            className={codeFieldDescriptionStyle}
+            description={
+              <>
+                Function body invoked with{" "}
+                <code>state.places.&lt;Place&nbsp;Name&gt;</code> providing{" "}
+                <code>count</code> and (for colored places) <code>tokens</code>.
+                Must <code>return</code> a finite number.
+              </>
+            }
+          >
+            <CodeEditor
+              language="typescript"
+              path={codeUri}
+              value={state.code}
+              onChange={(v) => callbacks.onCodeChange(v ?? "")}
+              height="300px"
+              expandable
+              expandTitle="Metric code"
+            />
+          </Form.Field>
+        ) : (
+          <>
+            <p className={generatedCodeNoteStyle}>
+              Generated from the source above. Switch the metric type to Custom
+              code to edit it.
+            </p>
+            <CodeEditor
+              language="typescript"
+              path={codeUri}
+              value={state.code}
+              options={{ readOnly: true }}
+              height="120px"
+              expandable
+              expandTitle="Generated metric code"
+            />
+          </>
+        )}
       </Section>
     </SectionList>
   );
@@ -260,6 +440,41 @@ export const MetricFormBody = ({
   metricSessionId,
 }: MetricFormBodyProps) => {
   const values = useStore(form.store, (state) => state.values);
+  const { petriNetDefinition } = use(SDCPNContext);
+
+  // A built-in source owns the code: every change to the selection rewrites
+  // it. Switching to custom code keeps the generated body as a starting point.
+  const handleSourceChange = (patch: MetricSourceSelection) => {
+    const current = form.state.values;
+    const next: MetricFormState = { ...current, ...patch };
+    if (
+      next.sourceKind === "placeTokenCount" &&
+      !petriNetDefinition.places.some((place) => place.id === next.placeId)
+    ) {
+      next.placeId = petriNetDefinition.places[0]?.id ?? "";
+    }
+    if (
+      next.sourceKind === "transitionFiringCount" &&
+      !petriNetDefinition.transitions.some(
+        (transition) => transition.id === next.transitionId,
+      )
+    ) {
+      next.transitionId = petriNetDefinition.transitions[0]?.id ?? "";
+    }
+    for (const key of [
+      "sourceKind",
+      "placeId",
+      "transitionId",
+      "transitionMode",
+    ] as const) {
+      if (next[key] !== current[key]) {
+        form.setFieldValue(key, next[key]);
+      }
+    }
+    if (next.sourceKind !== "expression") {
+      form.setFieldValue("code", generateMetricCode(next, petriNetDefinition));
+    }
+  };
 
   return (
     <MetricFormSections
@@ -268,8 +483,10 @@ export const MetricFormBody = ({
         onNameChange: (value) => form.setFieldValue("name", value),
         onDescriptionChange: (value) =>
           form.setFieldValue("description", value),
+        onSourceChange: handleSourceChange,
         onCodeChange: (value) => form.setFieldValue("code", value),
       }}
+      sdcpn={petriNetDefinition}
       metricSessionId={metricSessionId}
     />
   );

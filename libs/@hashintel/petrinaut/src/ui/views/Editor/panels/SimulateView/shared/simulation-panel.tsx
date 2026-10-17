@@ -276,6 +276,7 @@ export const SimulationPanelTitle = ({ title }: { title: string }) => {
             scenarios: "Scenarios",
             experiments: "Experiments",
             metrics: "Metrics",
+            dashboards: "Dashboard",
           }[state.simulateView];
   return (
     <span

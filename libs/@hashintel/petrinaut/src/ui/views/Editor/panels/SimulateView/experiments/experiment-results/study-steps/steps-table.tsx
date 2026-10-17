@@ -131,11 +131,11 @@ const stepColumns = (
   return [
     {
       id: "trial",
-      header: "Step",
+      header: "Trial",
       width: 70,
       render: (trial) =>
         trial.trial === bestTrial ? (
-          <span className={stepNumberStyle} title="Best step">
+          <span className={stepNumberStyle} title="Best trial">
             <Icon name="star" size="xxs" />
             {trial.trial + 1}
           </span>
@@ -213,13 +213,13 @@ export const StepsTable = ({
       {/* The hint's row is reserved, so the 201st step moves nothing. */}
       <span className={stepHintStyle} data-steps-hint>
         {optimization.trials.length > DISPLAYED_STEPS
-          ? `Showing the latest ${DISPLAYED_STEPS} of ${optimization.trials.length} received steps.`
+          ? `Showing the latest ${DISPLAYED_STEPS} of ${optimization.trials.length} received trials.`
           : ""}
       </span>
       <div className={className} style={{ height }} data-steps-table>
         <Table
           columns={stepColumns(optimization.input, bestTrial)}
-          emptyLabel="No steps completed yet"
+          emptyLabel="No trials completed yet"
           getRowId={(trial) => String(trial.trial)}
           rows={displayedSteps}
           selectedRowId={bestTrial === null ? undefined : String(bestTrial)}

@@ -234,7 +234,7 @@ describe("the card's copy", () => {
         belowFloor: false,
         barScale: 0.5,
       }),
-    ).toBe("Based on 54 completed steps");
+    ).toBe("Based on 54 completed trials");
     expect(
       describeImportance({
         rows,
@@ -245,7 +245,7 @@ describe("the card's copy", () => {
         belowFloor: true,
         barScale: 1,
       }),
-    ).toBe("Preliminary · 27 completed steps");
+    ).toBe("Preliminary · 27 completed trials");
     expect(
       describeImportance({
         rows,
@@ -256,7 +256,7 @@ describe("the card's copy", () => {
         belowFloor: true,
         barScale: 1,
       }),
-    ).toContain("Preliminary · 1 completed step");
+    ).toContain("Preliminary · 1 completed trial");
     expect(
       describeImportance({
         rows,
@@ -267,7 +267,7 @@ describe("the card's copy", () => {
         belowFloor: true,
         barScale: 1,
       }),
-    ).toMatch(/^No estimate yet · 12 completed steps/u);
+    ).toMatch(/^No estimate yet · 12 completed trials/u);
   });
 
   it("prints a share as a whole percentage and a correlation with its sign", () => {

@@ -45,6 +45,8 @@ type CanvasNodeBase = {
   width: number;
   height: number;
   label: string;
+  /** Icon chosen for the node, named from the design system's icon set. */
+  icon?: string;
   dragging: boolean;
   selected: boolean;
   hovered: boolean;
@@ -62,6 +64,11 @@ export type CanvasPlaceNode = CanvasNodeBase & {
   visualizerPinned: boolean;
   /** Display colour of the place's token type, when it has one. */
   typeColor: string | undefined;
+  /**
+   * Whether an Initial state editor picking places on the canvas lists this
+   * place, so the canvas can mark it as picked.
+   */
+  initialStatePicked: boolean;
 };
 
 export type CanvasTransitionNode = CanvasNodeBase & {
@@ -126,7 +133,14 @@ export type CanvasSceneInput = {
   focus: CanvasFocus;
   /** Places whose state visualizer is pinned open. */
   pinnedVisualizerIds: ReadonlySet<string>;
+  /**
+   * Places listed by an Initial state editor that is picking from the
+   * canvas; empty when no editor is picking.
+   */
+  initialStatePickedIds?: ReadonlySet<string>;
 };
+
+const EMPTY_IDS: ReadonlySet<string> = new Set();
 
 const positionOf = (
   item: { id: string; x: number; y: number },
@@ -148,6 +162,7 @@ export const buildCanvasScene = ({
   hoveredId,
   focus,
   pinnedVisualizerIds,
+  initialStatePickedIds = EMPTY_IDS,
 }: CanvasSceneInput): CanvasScene => {
   const interaction = (id: string) => ({
     selected: isSelected(id),
@@ -168,6 +183,7 @@ export const buildCanvasScene = ({
       kind: "place",
       id: place.id,
       label: place.name,
+      icon: place.icon,
       ...dimensions.place,
       ...positionOf(place, draggingStateByNodeId),
       ...interaction(place.id),
@@ -176,6 +192,7 @@ export const buildCanvasScene = ({
       hasColorType: (placeType?.elements.length ?? 0) > 0,
       hasVisualizer: !!place.visualizerCode,
       visualizerPinned: pinnedVisualizerIds.has(place.id),
+      initialStatePicked: initialStatePickedIds.has(place.id),
       typeColor: placeType?.displayColor,
     });
   }
@@ -191,6 +208,7 @@ export const buildCanvasScene = ({
       kind: "transition",
       id: transition.id,
       label: transition.name,
+      icon: transition.icon,
       ...dimensions.transition,
       ...positionOf(transition, draggingStateByNodeId),
       ...interaction(transition.id),

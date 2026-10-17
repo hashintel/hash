@@ -10,10 +10,14 @@ import {
   ObjectiveHistoryChart,
   type ObjectiveHistoryStyle,
 } from "../shared/objective-history-chart";
-import { BestParameters } from "./sweep-objective-strip/best-parameters";
+import { BestTrialCards } from "./sweep-objective-strip/best-trial-cards";
+import { OptimizedParametersTable } from "./sweep-objective-strip/optimized-parameters-table";
 import { buildSweepObjectiveHistory } from "./sweep-objective-strip/sweep-objective-history";
 
-import type { ExperimentParameterAxis } from "../../../../../../react/experiments/parameter-grid";
+import type {
+  ExperimentParameterAxis,
+  SweepSelection,
+} from "../../../../../../react/experiments/parameter-grid";
 import type { OptimizationRecord } from "../../../../../../react/optimizations/context";
 
 /** The chart's height in pixels, x axis included. */
@@ -119,14 +123,23 @@ const summaryStyle = css({
   color: "purple.s100",
 });
 
+// The parameters above the objective chart on the left, the best trial's
+// cards on the right; one column when the strip is narrow.
 const contentStyle = css({
   display: "grid",
-  gridTemplateColumns: "minmax(0, 3fr) minmax(200px, 2fr)",
-  gap: "4",
+  gridTemplateColumns: "minmax(0, 3fr) minmax(220px, 2fr)",
+  gap: "5",
   paddingTop: "3",
-  "@container (max-width: 519px)": {
+  "@container (max-width: 559px)": {
     gridTemplateColumns: "minmax(0, 1fr)",
   },
+});
+
+const leftStyle = css({
+  display: "flex",
+  flexDirection: "column",
+  gap: "4",
+  minWidth: "[0]",
 });
 
 const chartWrapStyle = css({
@@ -148,7 +161,7 @@ const describeHistory = (
 ): string =>
   [
     ...(metricName === "" ? [] : [metricName]),
-    `${steps} ${steps === 1 ? "step" : "steps"}`,
+    `${steps} ${steps === 1 ? "trial" : "trials"}`,
     ...(best === null ? [] : [`best ${formatNumber(best)}`]),
   ].join(" · ");
 
@@ -156,6 +169,9 @@ export const SweepObjectiveStrip = ({
   study,
   driving,
   axes,
+  selection,
+  disabled,
+  onSelectionChange,
   viewingBest,
   onViewBest,
 }: {
@@ -164,6 +180,11 @@ export const SweepObjectiveStrip = ({
   /** Whether the study drives the sweep now: the row's dot breathes. */
   driving: boolean;
   axes: readonly ExperimentParameterAxis[];
+  /** The sweep point the results follow; the parameter sliders show and move it. */
+  selection: SweepSelection;
+  /** The sliders only show the selection: the study drives it, or the experiment is over. */
+  disabled: boolean;
+  onSelectionChange: (selection: SweepSelection) => void;
   viewingBest: boolean;
   onViewBest: (() => void) | null;
 }) => {
@@ -195,23 +216,32 @@ export const SweepObjectiveStrip = ({
       </button>
       <Fold open={expanded} id={foldId} data-sweep-objective>
         <div className={contentStyle}>
-          <div className={chartWrapStyle}>
-            <div className={chartTitleStyle}>Objective by step</div>
-            <ObjectiveHistoryChart
-              points={history.points}
-              plotHeight={SWEEP_OBJECTIVE_PLOT_HEIGHT}
-              style={sweepObjectiveStyle}
-              xMax={history.xMax}
-              // A study about to draw its first step is waited for; one that
-              // ended without a step, failed at start, has run none.
-              emptyLabel={
-                isOptimizationActive(study)
-                  ? "Waiting for the first step"
-                  : "No steps run"
-              }
+          <div className={leftStyle}>
+            <OptimizedParametersTable
+              axes={axes}
+              selection={selection}
+              best={study.best}
+              disabled={disabled}
+              onSelectionChange={onSelectionChange}
             />
+            <div className={chartWrapStyle}>
+              <div className={chartTitleStyle}>Objective by trial</div>
+              <ObjectiveHistoryChart
+                points={history.points}
+                plotHeight={SWEEP_OBJECTIVE_PLOT_HEIGHT}
+                style={sweepObjectiveStyle}
+                xMax={history.xMax}
+                // A study about to draw its first step is waited for; one that
+                // ended without a step, failed at start, has run none.
+                emptyLabel={
+                  isOptimizationActive(study)
+                    ? "Waiting for the first trial"
+                    : "No trials run"
+                }
+              />
+            </div>
           </div>
-          <BestParameters
+          <BestTrialCards
             study={study}
             axes={axes}
             viewingBest={viewingBest}

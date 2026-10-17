@@ -3,13 +3,14 @@
  * top-level Variable — a static name, a static type, and the one thing a
  * run may change, the value. No gutter, no phantom line, no rename: the
  * scenario's structure belongs to its author, values belong to the run.
- * With an interval selection each numeric row also carries its toggle —
- * Optimize or Sweep — so an experiment can range the parameter instead of
- * fixing it.
+ * With an interval selection each numeric row also carries a tick box —
+ * Sweep or Optimise — and a ticked row edits a range in place, `from … →
+ * …`, instead of a fixed value.
  */
 
 import { use } from "react";
 
+import { Icon, Tooltip } from "@hashintel/ds-components";
 import { css, cx } from "@hashintel/ds-helpers/css";
 
 import { useFocusGrid } from "../../worksheet/use-focus-grid";
@@ -18,25 +19,52 @@ import {
   AdHocFormContext,
   adHocIntervalSelection,
   adHocSelectionApplies,
-  adHocSelectionText,
 } from "./form-context";
 import { FormSpreadsheet } from "./spreadsheet/form-spreadsheet";
 import {
   cellStyle,
   dependencyHighlightStyle as highlightStyle,
+  fieldCellStyle,
   staticNameCellStyle,
   staticTypeCellStyle,
 } from "./spreadsheet/form-table";
-import { OptimizeToggle } from "./spreadsheet/optimize-toggle";
+import {
+  RangeEditor,
+  rangeErrorFor,
+  SelectionCheckbox,
+} from "./spreadsheet/range-editor";
 import { ValueEditor } from "./value-editor";
 
 import type { AdHocVariable } from "@hashintel/petrinaut-core";
 
 const toggleCellStyle = css({
-  width: "[92px]",
-  paddingX: "1",
-  textAlign: "center",
+  width: "[96px]",
+  paddingX: "2",
 });
+
+const UNREFERENCED_MESSAGE =
+  "Not referenced anywhere in the scenario: changing it changes nothing.";
+
+/** The exclamation mark beside a Variable nothing in the scenario reads. */
+const unreferencedFlagStyle = css({
+  display: "inline-flex",
+  alignItems: "center",
+  marginLeft: "1.5",
+  color: "orange.s90",
+  flexShrink: "0",
+});
+
+export const UnreferencedFlag: React.FC<{ name: string }> = ({ name }) => (
+  <Tooltip content={UNREFERENCED_MESSAGE}>
+    <span
+      role="img"
+      aria-label={`${name} is not referenced anywhere in the scenario`}
+      className={unreferencedFlagStyle}
+    >
+      <Icon name="error" size="xs" />
+    </span>
+  </Tooltip>
+);
 
 export interface ScenarioParameterRowsProps {
   /**
@@ -50,8 +78,14 @@ export interface ScenarioParameterRowsProps {
 export const ScenarioParameterRows: React.FC<ScenarioParameterRowsProps> = ({
   variables,
 }) => {
-  const { highlight, selection, setFocusedValue, dispatch } =
-    use(AdHocFormContext);
+  const {
+    errorFor,
+    highlight,
+    referencedVariableNames: referenced,
+    selection,
+    setFocusedValue,
+    dispatch,
+  } = use(AdHocFormContext);
   const { register, onKeyDown, attach } = useFocusGrid();
   const withToggles = adHocIntervalSelection(selection);
 
@@ -63,7 +97,11 @@ export const ScenarioParameterRows: React.FC<ScenarioParameterRowsProps> = ({
   }
 
   return (
-    <FormSpreadsheet attach={attach} ariaLabel="Scenario parameters">
+    <FormSpreadsheet
+      attach={attach}
+      ariaLabel="Scenario parameters"
+      layout="fields"
+    >
       <tbody>
         {exposed.map(({ variable, index }, rowIndex) => {
           const target = {
@@ -75,40 +113,74 @@ export const ScenarioParameterRows: React.FC<ScenarioParameterRowsProps> = ({
             adHocVariableKey(null, variable.name),
           );
           const rowHighlight = highlighted && highlightStyle;
+          const ranged = withToggles && variable.optimize !== null;
           return (
             <tr key={index} data-highlighted={highlighted || undefined}>
               <td
                 className={cx(cellStyle, rowHighlight)}
                 style={{ width: 170 }}
               >
-                <div className={staticNameCellStyle}>{variable.name}</div>
+                <div className={staticNameCellStyle}>
+                  {variable.name}
+                  {referenced.has(variable.name) ? null : (
+                    <UnreferencedFlag name={variable.name} />
+                  )}
+                </div>
               </td>
               <td className={cx(cellStyle, rowHighlight)} style={{ width: 84 }}>
                 <div className={staticTypeCellStyle}>{variable.type}</div>
               </td>
-              <td className={cx(cellStyle, rowHighlight)}>
-                <ValueEditor
-                  value={variable}
-                  target={target}
-                  kind={variable.type}
-                  triggerRef={register(rowIndex, 0)}
-                  onTriggerKeyDown={onKeyDown(rowIndex, 0)}
-                />
+              {/* A ticked row's two number inputs are boxes of their own. */}
+              <td
+                className={cx(
+                  cellStyle,
+                  !ranged && fieldCellStyle,
+                  rowHighlight,
+                )}
+              >
+                {ranged && variable.optimize ? (
+                  <RangeEditor
+                    selection={selection}
+                    name={variable.name}
+                    integer={variable.type === "integer"}
+                    min={variable.optimize.min}
+                    max={variable.optimize.max}
+                    scale={variable.optimize.scale}
+                    error={rangeErrorFor(errorFor, target)}
+                    onBoundChange={(field, value) =>
+                      dispatch({ type: "setDomainField", target, field, value })
+                    }
+                    onScaleChange={(scale) =>
+                      dispatch({
+                        type: "setDomainField",
+                        target,
+                        field: "scale",
+                        value: scale,
+                      })
+                    }
+                  />
+                ) : (
+                  <ValueEditor
+                    value={variable}
+                    target={target}
+                    kind={variable.type}
+                    triggerRef={register(rowIndex, 0)}
+                    onTriggerKeyDown={onKeyDown(rowIndex, 0)}
+                  />
+                )}
               </td>
               {withToggles ? (
                 <td
                   className={cx(cellStyle, toggleCellStyle, rowHighlight)}
-                  style={{ width: 92 }}
+                  style={{ width: 96 }}
                   onFocus={() => setFocusedValue(target)}
                   onBlur={() => setFocusedValue(null)}
                 >
                   {adHocSelectionApplies(selection, variable.type) ? (
-                    <OptimizeToggle
-                      text={adHocSelectionText(selection)}
-                      label={`${adHocSelectionText(selection)} ${variable.name}`}
+                    <SelectionCheckbox
+                      selection={selection}
+                      name={variable.name}
                       value={variable.optimize !== null}
-                      buttonRef={register(rowIndex, 1)}
-                      onKeyDown={onKeyDown(rowIndex, 1)}
                       onChange={(on) =>
                         dispatch({ type: "toggleSelection", target, on })
                       }

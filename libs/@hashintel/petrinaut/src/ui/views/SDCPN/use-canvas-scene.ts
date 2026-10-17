@@ -29,6 +29,7 @@ export const useCanvasScene = (
     selection,
     hoveredItem,
     pinnedVisualizerPlaceIds,
+    initialStatePicking,
   } = use(EditorContext);
   const { compactNodes, highlightOnHover } = use(UserSettingsContext);
 
@@ -75,5 +76,6 @@ export const useCanvasScene = (
       selectedIds: new Set(selection.keys()),
     }),
     pinnedVisualizerIds: pinnedVisualizerPlaceIds,
+    initialStatePickedIds: initialStatePicking ?? undefined,
   });
 };

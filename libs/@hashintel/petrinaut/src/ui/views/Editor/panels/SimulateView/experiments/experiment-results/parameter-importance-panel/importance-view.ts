@@ -148,7 +148,7 @@ export const describeImportance = (view: ImportanceView): string => {
   if (!view.rankable) {
     return "Correlation only · one parameter";
   }
-  const steps = `${view.effectiveCount} completed ${view.effectiveCount === 1 ? "step" : "steps"}`;
+  const steps = `${view.effectiveCount} completed ${view.effectiveCount === 1 ? "trial" : "trials"}`;
   if (!view.estimated) {
     return `No estimate yet · ${steps}`;
   }

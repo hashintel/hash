@@ -49,6 +49,7 @@ export const DifferentialEquationProperties: React.FC<
           key={differentialEquation.id}
           name="diff-eq-properties"
           subViews={subViews}
+          layout="flow"
         />
       </DiffEqPropertiesContext>
     </div>

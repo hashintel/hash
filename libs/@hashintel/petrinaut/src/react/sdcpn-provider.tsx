@@ -92,6 +92,20 @@ export const SDCPNProvider: React.FC<{ children: ReactNode }> = ({
         return "componentInstance";
       }
 
+      if (
+        (petriNetDefinition.scenarios ?? []).some(
+          (scenario) => scenario.id === id,
+        )
+      ) {
+        return "scenario";
+      }
+
+      if (
+        (petriNetDefinition.metrics ?? []).some((metric) => metric.id === id)
+      ) {
+        return "metric";
+      }
+
       return null;
     },
   };

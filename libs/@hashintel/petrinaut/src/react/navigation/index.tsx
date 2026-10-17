@@ -41,7 +41,11 @@ export type PetrinautNavigationOverlay =
   | { type: "viewport-settings" }
   | { type: "create-scenario" }
   | { type: "create-metric" }
-  | { type: "create-experiment" }
+  /**
+   * `scenarioId` preselects the scenario to copy from; `rerunOf` names the
+   * experiment whose set-up the new experiment starts from.
+   */
+  | { type: "create-experiment"; scenarioId?: string; rerunOf?: string }
   | null;
 
 /**
@@ -193,6 +197,10 @@ export const petrinautNavigationStatesMatch = (
   left.expandedSubView?.container === right.expandedSubView?.container &&
   left.expandedSubView?.id === right.expandedSubView?.id &&
   left.overlay?.type === right.overlay?.type &&
+  (left.overlay?.type !== "create-experiment" ||
+    right.overlay?.type !== "create-experiment" ||
+    (left.overlay.scenarioId === right.overlay.scenarioId &&
+      left.overlay.rerunOf === right.overlay.rerunOf)) &&
   (left.overlay?.type !== "user-settings" ||
     right.overlay?.type !== "user-settings" ||
     (left.overlay.section ?? "general") ===
@@ -440,8 +448,13 @@ export const simulateDrawerToNavigationOverlay = (
   switch (drawer.type) {
     case "create-scenario":
     case "create-metric":
-    case "create-experiment":
       return { type: drawer.type };
+    case "create-experiment":
+      return {
+        type: drawer.type,
+        scenarioId: drawer.scenarioId,
+        rerunOf: drawer.rerunOf,
+      };
     case "closed":
     case "view-scenario":
     case "view-metric":
@@ -457,8 +470,13 @@ export const navigationResourceToSimulateDrawer = (
   switch (overlay?.type) {
     case "create-scenario":
     case "create-metric":
-    case "create-experiment":
       return { type: overlay.type };
+    case "create-experiment":
+      return {
+        type: overlay.type,
+        scenarioId: overlay.scenarioId,
+        rerunOf: overlay.rerunOf,
+      };
     case "viewport-settings":
     case "user-settings":
     case undefined:

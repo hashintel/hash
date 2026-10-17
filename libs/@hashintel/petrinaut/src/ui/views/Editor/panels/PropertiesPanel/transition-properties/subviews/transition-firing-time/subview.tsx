@@ -17,6 +17,7 @@ import { EditorContext } from "../../../../../../../../react/state/editor-contex
 import { UI_MESSAGES } from "../../../../../../../constants/ui-messages";
 import { CodeEditor } from "../../../../../../../monaco/code-editor";
 import { getDocumentUri } from "../../../../../../../monaco/editor-paths";
+import { formatDocumentAtPath } from "../../../../../../../monaco/format-code";
 import { useTransitionPropertiesContext } from "../../context";
 
 import type { SubView } from "../../../../../../../components/sub-view/types";
@@ -92,6 +93,15 @@ const FiringTimeHeaderAction: React.FC = () => {
                 lambdaCode: generateDefaultLambdaCode(lambdaType),
               },
             });
+          },
+        },
+        {
+          id: "format-code",
+          text: "Format code",
+          onClick: () => {
+            void formatDocumentAtPath(
+              getDocumentUri("transition-lambda", transition.id),
+            );
           },
         },
         {
@@ -171,6 +181,7 @@ const TransitionFiringTimeContent: React.FC = () => {
 
       <CodeEditor
         path={getDocumentUri("transition-lambda", transition.id)}
+        formatOnBlur
         language="typescript"
         value={lambdaCode}
         height="100%"

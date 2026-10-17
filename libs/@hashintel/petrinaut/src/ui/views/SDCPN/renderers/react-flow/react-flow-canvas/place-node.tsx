@@ -1,8 +1,12 @@
 import { Icon } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 
+import { isIconName } from "../../../../../components/icon-field";
 import { usePlaceTokenCount } from "../../../canvas-frame-store";
-import { nodeFocusStyle } from "../../../styles/focus";
+import {
+  initialStatePickedCardStyle,
+  nodeFocusStyle,
+} from "../../../styles/focus";
 import { placeBorderColor, placeFillColor } from "../../../styles/type-colors";
 import {
   iconBadgeStyle,
@@ -83,13 +87,15 @@ export const PlaceNode: React.FC<NodeProps<PlaceNodeType>> = ({
         cardStyle={{
           borderColor: typeColorBorder,
           backgroundColor: placeBackgroundColor,
+          ...(data.initialStatePicked ? initialStatePickedCardStyle : {}),
         }}
+        picked={data.initialStatePicked}
         iconContainer={
           <div
             className={`${iconContainerBaseStyle} ${placeIconContainerStyle}`}
             style={{ color: typeColorBorder }}
           >
-            <Icon name="circleFilled" />
+            <Icon name={isIconName(data.icon) ? data.icon : "circleFilled"} />
             {data.dynamicsEnabled && (
               <div className={`${iconBadgeStyle} ${dynamicsBadgeStyle}`}>
                 <Icon name="function" size="xs" />

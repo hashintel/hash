@@ -288,11 +288,6 @@ describe("ViewScenarioDrawer", () => {
     renderDrawer(adHocScenario);
 
     expect(screen.getByText("baseLoad")).toBeTruthy();
-    expect(
-      screen
-        .getByRole("button", { name: "Scenario Parameter baseLoad" })
-        .getAttribute("aria-pressed"),
-    ).toBe("true");
     expect(screen.queryByText(perPlaceMigrationNote)).toBe(null);
     expect(screen.queryByLabelText("Code")).toBe(null);
   });
@@ -313,11 +308,7 @@ describe("ViewScenarioDrawer", () => {
     renderDrawer(perPlaceScenario, onClose);
 
     expect(screen.getByText(perPlaceMigrationNote)).toBeTruthy();
-    expect(
-      screen
-        .getByRole("button", { name: "Scenario Parameter rate" })
-        .getAttribute("aria-pressed"),
-    ).toBe("true");
+    expect(screen.getByText("rate")).toBeTruthy();
     expect(saveButton().disabled).toBe(false);
 
     fireEvent.click(saveButton());

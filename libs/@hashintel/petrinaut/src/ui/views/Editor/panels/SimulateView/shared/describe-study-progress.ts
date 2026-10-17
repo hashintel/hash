@@ -13,11 +13,11 @@ import { formatNumber } from "./format-value";
 
 const bestPart = (best: OptimizationRecord["best"]): string =>
   best
-    ? `best step so far: step ${best.trial + 1} (${formatNumber(best.objective)})`
-    : "no best step yet";
+    ? `best trial so far: trial ${best.trial + 1} (${formatNumber(best.objective)})`
+    : "no best trial yet";
 
 /**
- * "Step 17 of 30 · best step so far: step 12 (650.5)" while live;
+ * "Trial 17 of 30 · best trial so far: trial 12 (650.5)" while live;
  * "Stopped after 17 of 30 steps · best step so far: step 12 (650.5)" once
  * Stop ended it; "Finished 30 steps · …" and "Failed after … " likewise.
  */
@@ -39,15 +39,15 @@ export const describeStudyProgress = (
     case "initializing":
       return `Starting · ${best}`;
     case "running":
-      return `Step ${currentTrialNumber(optimization)} of ${requested} · ${best}`;
+      return `Trial ${currentTrialNumber(optimization)} of ${requested} · ${best}`;
     case "complete":
       return finished === requested
-        ? `Finished ${requested} steps · ${best}`
-        : `Finished ${finished} of ${requested} steps · ${best}`;
+        ? `Finished ${requested} trials · ${best}`
+        : `Finished ${finished} of ${requested} trials · ${best}`;
     case "cancelled":
-      return `Stopped after ${finished} of ${requested} steps · ${best}`;
+      return `Stopped after ${finished} of ${requested} trials · ${best}`;
     case "error":
-      return `Failed after ${finished} of ${requested} steps · ${best}`;
+      return `Failed after ${finished} of ${requested} trials · ${best}`;
   }
 };
 

@@ -20,7 +20,7 @@ const settled = {
   trials: trials.slice(0, 4),
   best: { trial: 2, parameters: {}, objective: 650.5 },
 };
-const best = `best step so far: step 3 (${formatNumber(650.5)})`;
+const best = `best trial so far: trial 3 (${formatNumber(650.5)})`;
 
 describe("describeStudyProgress", () => {
   it("names the step in flight and the best step so far while running", () => {
@@ -28,7 +28,7 @@ describe("describeStudyProgress", () => {
       describeStudyProgress(
         makeOptimizationRecord({ ...settled, status: "running" }),
       ),
-    ).toBe(`Step 5 of 30 · ${best}`);
+    ).toBe(`Trial 5 of 30 · ${best}`);
   });
 
   it("says how the study ended once settled: stopped, failed or finished", () => {
@@ -36,24 +36,24 @@ describe("describeStudyProgress", () => {
       describeStudyProgress(
         makeOptimizationRecord({ ...settled, status: "cancelled" }),
       ),
-    ).toBe(`Stopped after 4 of 30 steps · ${best}`);
+    ).toBe(`Stopped after 4 of 30 trials · ${best}`);
     expect(
       describeStudyProgress(
         makeOptimizationRecord({ ...settled, status: "error" }),
       ),
-    ).toBe(`Failed after 4 of 30 steps · ${best}`);
+    ).toBe(`Failed after 4 of 30 trials · ${best}`);
     expect(
       describeStudyProgress(
         makeOptimizationRecord({ ...settled, trials, status: "complete" }),
       ),
-    ).toBe(`Finished 12 of 30 steps · ${best}`);
+    ).toBe(`Finished 12 of 30 trials · ${best}`);
     expect(
       describeStudyProgress({
         ...makeOptimizationRecord({ ...settled, status: "complete" }),
         completedTrials: 30,
         prunedTrials: 0,
       }),
-    ).toBe(`Finished 30 steps · ${best}`);
+    ).toBe(`Finished 30 trials · ${best}`);
   });
 
   it("admits there is no best step yet", () => {
@@ -61,7 +61,7 @@ describe("describeStudyProgress", () => {
       describeStudyProgress(
         makeOptimizationRecord({ input, status: "initializing" }),
       ),
-    ).toBe("Starting · no best step yet");
+    ).toBe("Starting · no best trial yet");
   });
 });
 

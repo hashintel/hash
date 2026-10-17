@@ -7,11 +7,12 @@ import {
   useState,
 } from "react";
 
-import { Tooltip } from "@hashintel/ds-components";
+import { Button, Dialog, Tooltip } from "@hashintel/ds-components";
 import { css, cva } from "@hashintel/ds-helpers/css";
 
 import { CODE_FONT_FAMILY } from "../constants/ui";
 import { MonacoContext } from "./context";
+import { formatEditorDocument, registerFormattableEditor } from "./format-code";
 
 import type { EditorProps, Monaco } from "@monaco-editor/react";
 import type { editor } from "monaco-editor";
@@ -151,6 +152,27 @@ const singleLineLoadingStyle = css({
   opacity: "[0.3]",
 });
 
+// The Expand button sits in the editor's top-right corner, above Monaco,
+// and only shows while the pointer or focus is inside the editor so it does
+// not cover code at rest.
+const expandButtonStyle = css({
+  position: "absolute",
+  top: "1",
+  right: "1",
+  zIndex: "[2]",
+  opacity: "[0]",
+  transition: "[opacity 0.15s ease]",
+  backgroundColor: "neutral.s00",
+  "[data-code-editor]:hover &": { opacity: "[1]" },
+  "[data-code-editor]:focus-within &": { opacity: "[1]" },
+  _focusVisible: { opacity: "[1]" },
+});
+
+const expandedEditorStyle = css({
+  height: "[70vh]",
+  minHeight: "[320px]",
+});
+
 const placeholderStyle = css({
   position: "absolute",
   top: "[6px]",
@@ -193,6 +215,19 @@ export type CodeEditorProps = Omit<EditorProps, "theme"> & {
    * value sync (the pre-existing behaviour).
    */
   mountSelection?: "all" | "end";
+  /**
+   * Re-format the whole document with Prettier when the editor loses focus,
+   * breaking long objects, argument lists, and chains to the editor's width.
+   * Skipped while the code does not parse. Multi-line editors only.
+   */
+  formatOnBlur?: boolean;
+  /**
+   * Offer an Expand button that opens the same code in a large dialog, for
+   * editors boxed into a narrow panel. Multi-line editors only.
+   */
+  expandable?: boolean;
+  /** Title of the expanded dialog; defaults to "Code". */
+  expandTitle?: string;
 };
 
 // -- Inner component ----------------------------------------------------------
@@ -209,6 +244,9 @@ const CodeEditorInner: React.FC<CodeEditorProps> = ({
   value,
   onChange,
   mountSelection,
+  formatOnBlur = false,
+  expandable: _expandable,
+  expandTitle: _expandTitle,
   ...props
 }) => {
   const { Editor } = use(use(MonacoContext));
@@ -222,6 +260,15 @@ const CodeEditorInner: React.FC<CodeEditorProps> = ({
   // Until Monaco mounts, its `loading` label sits where the placeholder
   // would, so the placeholder waits for the mount rather than overlapping it.
   const [editorMounted, setEditorMounted] = useState(false);
+  // Lets panel menus find this editor by path ("Format code"); cleared on unmount.
+  const unregisterFormattableRef = useRef<(() => void) | null>(null);
+  useEffect(
+    () => () => {
+      unregisterFormattableRef.current?.();
+      unregisterFormattableRef.current = null;
+    },
+    [],
+  );
 
   useEffect(() => {
     if (!onEscape) {
@@ -319,14 +366,32 @@ const CodeEditorInner: React.FC<CodeEditorProps> = ({
       });
     }
 
+    // Format on blur only after the user edited during this focus session, so
+    // clicking into and out of an editor never rewrites untouched code.
+    let editedSinceFocus = false;
+    editorInstance.onDidChangeModelContent(() => {
+      editedSinceFocus = true;
+    });
     editorInstance.onDidFocusEditorText(() => {
+      editedSinceFocus = false;
       setEditorFocused(true);
       onEditorFocus?.();
     });
     editorInstance.onDidBlurEditorText(() => {
       setEditorFocused(false);
       onEditorBlur?.();
+      if (formatOnBlur && !singleLine && editedSinceFocus) {
+        void formatEditorDocument(editorInstance);
+      }
     });
+
+    if (!singleLine && typeof props.path === "string") {
+      unregisterFormattableRef.current?.();
+      unregisterFormattableRef.current = registerFormattableEditor(
+        props.path,
+        editorInstance,
+      );
+    }
 
     onMount?.(editorInstance, monacoInstance);
   };
@@ -388,6 +453,12 @@ const CodeEditorInner: React.FC<CodeEditorProps> = ({
         padding: { top: 8, bottom: 8 },
         fixedOverflowWidgets: true,
         editContext: false,
+        // Wrap at the editor's width so no code trails off the panel; the
+        // editor re-wraps as the panel is resized.
+        wordWrap: "on",
+        wrappingIndent: "indent",
+        wrappingStrategy: "advanced",
+        scrollbar: { horizontal: "hidden" },
         ...options,
       };
 
@@ -420,9 +491,13 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
   singleLine = false,
   hasError = false,
   frameless = false,
+  expandable = false,
+  expandTitle = "Code",
   ...props
 }) => {
   const isReadOnly = options?.readOnly === true;
+  const [expanded, setExpanded] = useState(false);
+  const canExpand = expandable && !singleLine;
 
   const containerClass = singleLine
     ? singleLineContainerStyle({ isReadOnly, hasError, frameless })
@@ -435,7 +510,11 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
   );
 
   const editorElement = (
-    <div className={containerClass} style={singleLine ? undefined : { height }}>
+    <div
+      className={containerClass}
+      style={singleLine ? undefined : { height }}
+      data-code-editor={canExpand ? "" : undefined}
+    >
       <Suspense fallback={fallback}>
         <CodeEditorInner
           options={options}
@@ -445,19 +524,66 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
           {...props}
         />
       </Suspense>
+      {canExpand ? (
+        <Button
+          size="xxs"
+          variant="ghost"
+          tone="neutral"
+          iconName="expand"
+          aria-label="Expand code editor"
+          tooltip="Expand"
+          className={expandButtonStyle}
+          onClick={() => setExpanded(true)}
+        />
+      ) : null}
     </div>
   );
 
+  // The dialog hosts a second editor on the same document. With a `path`
+  // both share one Monaco model; without one, the inline editor follows
+  // through the controlled `value`. Escape closes the dialog, so the inline
+  // editor's own `onEscape` (which may dismiss a drawer) is not passed on.
+  const { onEscape: _onEscape, ...expandedProps } = props;
+  const expandedDialog =
+    canExpand && expanded ? (
+      <Dialog
+        size="xl"
+        aria-label={expandTitle}
+        onClose={() => setExpanded(false)}
+      >
+        <Dialog.Header title={expandTitle} />
+        <Dialog.Body>
+          <div className={expandedEditorStyle}>
+            <CodeEditor
+              {...expandedProps}
+              options={options}
+              height="100%"
+              hasError={hasError}
+              mountSelection="end"
+            />
+          </div>
+        </Dialog.Body>
+      </Dialog>
+    ) : null;
+
   if (tooltip) {
     return (
-      <Tooltip
-        content={tooltip}
-        className={css({ flex: "1", display: "block" })}
-      >
-        {editorElement}
-      </Tooltip>
+      <>
+        <Tooltip
+          content={tooltip}
+          className={css({ flex: "1", display: "block" })}
+        >
+          {editorElement}
+        </Tooltip>
+        {expandedDialog}
+      </>
     );
   }
 
-  return editorElement;
+  return (
+    <>
+      {editorElement}
+      {expandedDialog}
+    </>
+  );
 };

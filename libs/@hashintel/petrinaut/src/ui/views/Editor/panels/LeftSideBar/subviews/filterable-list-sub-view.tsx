@@ -1,6 +1,14 @@
+import { Portal } from "@ark-ui/react/portal";
+import { Tooltip as ArkTooltip } from "@ark-ui/react/tooltip";
 import { Fragment, use, useRef, useState } from "react";
 
-import { Button, Icon, Menu, type MenuItem } from "@hashintel/ds-components";
+import {
+  Button,
+  Icon,
+  Menu,
+  type MenuItem,
+  usePortalContainerRef,
+} from "@hashintel/ds-components";
 import { css, cva } from "@hashintel/ds-helpers/css";
 
 import { EditorContext } from "../../../../../../react/state/editor-context";
@@ -69,6 +77,30 @@ const listItemRowStyle = cva({
       {
         display: "flex",
       },
+
+    /* Edit-mode sidebar (design-system sidebar pattern): 40px section
+       headers in muted text with the add button always shown, a divider
+       between sections, 32px rows. */
+    "&[data-group-row]:where([data-left-sidebar-edit] *)": {
+      minHeight: "10",
+      borderRadius: "[0]",
+    },
+    "&[data-group-row]:where([data-left-sidebar-edit] *):hover, &[data-group-row]:where([data-left-sidebar-edit] *):focus":
+      {
+        backgroundColor: "[transparent]",
+      },
+    "&[data-group-row]:where([data-left-sidebar-edit] *):not(:first-child)": {
+      mt: "1.5",
+      borderTopWidth: "thin",
+      borderTopColor: "neutral.a20",
+    },
+    "&[data-group-row]:where([data-left-sidebar-edit] *) [data-list-item-name]":
+      {
+        color: "neutral.s85",
+      },
+    "&[data-group-row]:where([data-left-sidebar-edit] *) [data-row-action]": {
+      display: "flex",
+    },
   },
   variants: {
     isSelected: {
@@ -149,6 +181,53 @@ const chevronStyle = cva({
 
 const NESTING_INDENT = 16;
 
+const rowTooltipPositionerStyle = css({
+  zIndex: "tooltip !important",
+});
+
+// A light hover card on the design system's popover surface: the row's icon
+// and name as the title, its description below. The row is the trigger, so
+// the `Tooltip` component's own wrapper (an extra focus stop) is not used.
+const rowTooltipContentStyle = css({
+  display: "flex",
+  flexDirection: "column",
+  gap: "1.5",
+  width: "[max-content]",
+  maxWidth: "[320px]",
+  paddingX: "4",
+  paddingY: "3",
+  borderRadius: "xl",
+  backgroundColor: "white",
+  boxShadow:
+    "[0 0 0 1px rgba(0, 0, 0, 0.08), 0 4px 12px -4px rgba(0, 0, 0, 0.12), 0 12px 28px -8px rgba(0, 0, 0, 0.14)]",
+  transformOrigin: "var(--transform-origin)",
+  _open: {
+    animationName: "popoverIn",
+    animationDuration: "faster",
+  },
+  _closed: {
+    animationName: "popoverOut",
+    animationDuration: "faster",
+  },
+});
+
+const rowTooltipTitleStyle = css({
+  display: "flex",
+  alignItems: "center",
+  gap: "2",
+  textStyle: "sm",
+  fontWeight: "semibold",
+  color: "neutral.s120",
+  "& > svg": { flexShrink: 0, color: "neutral.s90" },
+});
+
+const rowTooltipDescriptionStyle = css({
+  textStyle: "sm",
+  lineHeight: "[1.45]",
+  color: "neutral.s90",
+  overflowWrap: "anywhere",
+});
+
 const emptyMessageStyle = css({
   pt: "1",
   px: "1",
@@ -166,6 +245,11 @@ interface FilterableListItem {
   emptyGroupMessage?: string;
   /** Optional action component shown on the right side of a group row (e.g. an add button). */
   renderGroupAction?: ComponentType;
+  /**
+   * Shown in a hover card while the row is hovered or focused: the title
+   * beside the row's icon, the description below.
+   */
+  hoverCard?: { title: string; description: string };
 }
 
 interface FilterableListSubViewConfig<T extends FilterableListItem> {
@@ -182,6 +266,12 @@ interface FilterableListSubViewConfig<T extends FilterableListItem> {
   renderRowMenu?: ComponentType<{ item: T }>;
   emptyMessage: string;
   renderHeaderAction?: () => ReactNode;
+  /**
+   * Hook returning a handler for rows that open something instead of joining
+   * the canvas selection (a scenario opens its drawer). The handler returns
+   * true when it took the activation; false falls through to selection.
+   */
+  useActivate?: () => (item: T) => boolean;
 }
 
 const FilterHeaderAction: React.FC<{
@@ -235,6 +325,10 @@ export const RowMenu: React.FC<{ items: MenuItem[] }> = ({ items }) => {
   );
 };
 
+const neverActivate = () => false;
+/** Default `useActivate`: every row joins the selection. */
+const useNeverActivate = () => neverActivate;
+
 const targetKey = (target: FocusStopTarget): string =>
   `${target.stopId}:${target.column}`;
 
@@ -266,12 +360,14 @@ const FilterableListContent = <T extends FilterableListItem>({
   renderItem,
   renderRowMenu: RenderRowMenu,
   emptyMessage,
+  activate,
 }: {
   items: T[];
   getSelectionItem: (item: T) => SelectionItem;
   renderItem: (item: T, isSelected: boolean) => ReactNode;
   renderRowMenu?: ComponentType<{ item: T }>;
   emptyMessage: string;
+  activate?: (item: T) => boolean;
 }) => {
   const {
     isSelected: checkIsSelected,
@@ -280,6 +376,7 @@ const FilterableListContent = <T extends FilterableListItem>({
     clearSelection,
     setSelection,
   } = use(EditorContext);
+  const portalContainerRef = usePortalContainerRef();
 
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(
     () => new Set(),
@@ -325,6 +422,9 @@ const FilterableListContent = <T extends FilterableListItem>({
   };
 
   const select = (item: T) => {
+    if (activate?.(item)) {
+      return;
+    }
     selectItem(getSelectionItem(item));
     setAnchorId(item.id);
   };
@@ -405,6 +505,8 @@ const FilterableListContent = <T extends FilterableListItem>({
     event.stopPropagation();
     if (row.isGroup) {
       toggleGroup(row.item.id);
+    } else if (activate?.(row.item)) {
+      // Opened elsewhere; no range or toggle to apply.
     } else if (event.shiftKey && anchorId !== null) {
       selectRange(row.item.id);
     } else if (event.metaKey || event.ctrlKey) {
@@ -435,13 +537,13 @@ const FilterableListContent = <T extends FilterableListItem>({
       <RenderRowMenu item={item} />
     ) : null;
 
-    return (
+    const rowElement = (
       <div
-        key={item.id}
         role="option"
         aria-selected={selected}
         ref={registerTarget(rowTarget)}
         tabIndex={tabIndexFor(rowTarget)}
+        data-group-row={isGroup ? "" : undefined}
         className={listItemRowStyle({ isSelected: selected })}
         style={
           depth > 0 ? { paddingLeft: depth * NESTING_INDENT + 4 } : undefined
@@ -474,7 +576,9 @@ const FilterableListContent = <T extends FilterableListItem>({
               <item.icon size={LIST_ITEM_ICON_SIZE} />
             </span>
           ) : null}
-          <div className={listItemNameStyle}>{renderItem(item, selected)}</div>
+          <div className={listItemNameStyle} data-list-item-name>
+            {renderItem(item, selected)}
+          </div>
         </div>
         {action ? (
           <RowActionCell
@@ -486,6 +590,39 @@ const FilterableListContent = <T extends FilterableListItem>({
           </RowActionCell>
         ) : null}
       </div>
+    );
+
+    // The row itself is the tooltip trigger, so hovering or focusing it
+    // anywhere opens the tooltip and the list keeps its roving tab order.
+    return item.hoverCard ? (
+      <ArkTooltip.Root
+        key={item.id}
+        openDelay={400}
+        closeDelay={100}
+        positioning={{
+          placement: "right-start",
+          offset: { mainAxis: 8, crossAxis: -4 },
+        }}
+        lazyMount
+        unmountOnExit
+      >
+        <ArkTooltip.Trigger asChild>{rowElement}</ArkTooltip.Trigger>
+        <Portal container={portalContainerRef}>
+          <ArkTooltip.Positioner className={rowTooltipPositionerStyle}>
+            <ArkTooltip.Content className={rowTooltipContentStyle}>
+              <div className={rowTooltipTitleStyle}>
+                {item.icon ? <item.icon size={14} /> : null}
+                <span>{item.hoverCard.title}</span>
+              </div>
+              <div className={rowTooltipDescriptionStyle}>
+                {item.hoverCard.description}
+              </div>
+            </ArkTooltip.Content>
+          </ArkTooltip.Positioner>
+        </Portal>
+      </ArkTooltip.Root>
+    ) : (
+      <Fragment key={item.id}>{rowElement}</Fragment>
     );
   };
 
@@ -557,10 +694,12 @@ export function createFilterableListSubView<T extends FilterableListItem>(
     renderRowMenu,
     emptyMessage,
     renderHeaderAction: renderExtraAction,
+    useActivate = useNeverActivate,
   } = config;
 
   const Component: React.FC = () => {
     const items = useItems();
+    const activate = useActivate();
     return (
       <FilterableListContent
         items={items}
@@ -568,6 +707,7 @@ export function createFilterableListSubView<T extends FilterableListItem>(
         renderItem={renderItem}
         renderRowMenu={renderRowMenu}
         emptyMessage={emptyMessage}
+        activate={activate}
       />
     );
   };

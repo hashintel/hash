@@ -46,7 +46,11 @@ export const TypeProperties: React.FC<TypePropertiesProps> = ({
   return (
     <div className={containerStyle}>
       <TypePropertiesContext value={value}>
-        <VerticalSubViewsContainer name="type-properties" subViews={subViews} />
+        <VerticalSubViewsContainer
+          name="type-properties"
+          subViews={subViews}
+          layout="flow"
+        />
       </TypePropertiesContext>
     </div>
   );

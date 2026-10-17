@@ -16,7 +16,7 @@ import { SDCPNContext } from "./sdcpn-context";
  */
 export function useSelectionCleanup() {
   const { activeNet } = use(ActiveNetContext);
-  const { extensions } = use(SDCPNContext);
+  const { extensions, petriNetDefinition } = use(SDCPNContext);
   const { selection, setSelection, hoveredItem, clearHoveredItem } =
     use(EditorContext);
 
@@ -70,6 +70,14 @@ export function useSelectionCleanup() {
     for (const instance of activeNet.componentInstances) {
       validIds.add(instance.id);
     }
+    // Scenarios and metrics belong to the root net and open in the
+    // properties panel.
+    for (const scenario of petriNetDefinition.scenarios ?? []) {
+      validIds.add(scenario.id);
+    }
+    for (const metric of petriNetDefinition.metrics ?? []) {
+      validIds.add(metric.id);
+    }
 
     // Check if any selected ID is stale
     let hasStale = false;
@@ -102,6 +110,8 @@ export function useSelectionCleanup() {
   }, [
     activeNet,
     extensions,
+    petriNetDefinition.scenarios,
+    petriNetDefinition.metrics,
     selection,
     setSelection,
     hoveredItem,

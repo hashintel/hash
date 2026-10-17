@@ -43,6 +43,11 @@ vi.mock("./sweep-objective-strip", () => ({
   SweepObjectiveStrip: () => null,
 }));
 
+// The pass-rate chart draws through uPlot too.
+vi.mock("./experiment-results/constraint-pass-rate-chart", () => ({
+  ConstraintPassRateChart: () => null,
+}));
+
 const idleOptimizer: ExperimentResultsDependencies["optimizer"] = {
   study: null,
   driving: null,
@@ -59,6 +64,12 @@ const dependencies: Omit<ExperimentResultsDependencies, "tiles"> = {
   },
   optimizer: idleOptimizer,
   onClose: () => {},
+  workflow: {
+    saved: false,
+    saveResults: vi.fn(),
+    saveAndCreateDashboard: vi.fn(),
+    modifyAndRerun: vi.fn(),
+  },
 };
 
 const model = (
@@ -198,7 +209,9 @@ describe("experimentResultsModel for a running sweep", () => {
       status: { following: null, computing: true },
       disabled: false,
     });
-    expect(isValidElement(footerButtonsOf(computing)[0])).toBe(true);
+    // Cancel offered, the finished actions not.
+    expect(isValidElement(footerButtonsOf(computing)[0])).toBe(false);
+    expect(isValidElement(footerButtonsOf(computing)[1])).toBe(true);
   });
 
   it("lays the Parameters card, the surface and one tile per metric out, with no steps", () => {
@@ -242,7 +255,9 @@ describe("experimentResultsModel for an idle sweep", () => {
     expect(statTexts(idleSweep)["Runs sampled"]).toBe("100 / 100 runs");
     expect(detailsOf(result).batches).toEqual([]);
     expect(result.header.progress).toBe(100);
-    expect(isValidElement(footerButtonsOf(result)[0])).toBe(false);
+    // Nothing computes: the finished actions show and Cancel does not.
+    expect(isValidElement(footerButtonsOf(result)[0])).toBe(true);
+    expect(isValidElement(footerButtonsOf(result)[1])).toBe(false);
   });
 
   it("keeps the simulated time at zero for a sweep that has computed nothing", () => {
@@ -467,7 +482,8 @@ describe("experimentResultsModel with the optimizer", () => {
       tone: "active",
       widest: "Initializing",
     });
-    expect(isValidElement(footerButtonsOf(betweenSteps)[0])).toBe(true);
+    expect(isValidElement(footerButtonsOf(betweenSteps)[0])).toBe(false);
+    expect(isValidElement(footerButtonsOf(betweenSteps)[1])).toBe(true);
   });
 
   it("fills the progress bar with the steps finished, not the step's runs", () => {
@@ -485,7 +501,7 @@ describe("experimentResultsModel with the optimizer", () => {
       { optimizer: withStudy(study, driving) },
     );
     expect(detailsOf(result).batches.map((batch) => batch.label)).toEqual([
-      "Step 5",
+      "Trial 5",
     ]);
     expect(navigatorOf(result)).toMatchObject({
       status: { following: { kind: "following", step: 5, total: 30 } },
@@ -570,12 +586,52 @@ describe("experimentResultsModel with the optimizer", () => {
       actions: { ...dependencies.actions, cancelExperiment },
       optimizer: { ...withStudy(study, driving), stop },
     });
-    propsOf<{ onClick: () => void }>(footerButtonsOf(result)[0]).onClick();
+    propsOf<{ onClick: () => void }>(footerButtonsOf(result)[1]).onClick();
     expect(stop).toHaveBeenCalledOnce();
     expect(cancelExperiment).toHaveBeenCalledWith(sweep.id);
     expect(stop.mock.invocationCallOrder[0]).toBeLessThan(
       cancelExperiment.mock.invocationCallOrder[0]!,
     );
+  });
+
+  it("offers the finished actions in the footer and routes each to the workflow", () => {
+    const workflow = {
+      saved: false,
+      saveResults: vi.fn(),
+      saveAndCreateDashboard: vi.fn(),
+      modifyAndRerun: vi.fn(),
+    };
+    const result = model(idleSweep, { workflow });
+    const actions = propsOf<{ children: ReactNode[] }>(
+      footerButtonsOf(result)[0],
+    ).children.map((action) =>
+      propsOf<{ children: ReactNode; disabled?: boolean; onClick: () => void }>(
+        action,
+      ),
+    );
+    expect(actions.map((action) => action.children)).toEqual([
+      "Save results",
+      "Save and create dashboard",
+      "Modify and rerun",
+    ]);
+    expect(actions[0]!.disabled).toBe(false);
+    actions[0]!.onClick();
+    actions[1]!.onClick();
+    actions[2]!.onClick();
+    expect(workflow.saveResults).toHaveBeenCalledOnce();
+    expect(workflow.saveAndCreateDashboard).toHaveBeenCalledOnce();
+    expect(workflow.modifyAndRerun).toHaveBeenCalledOnce();
+  });
+
+  it("marks saved results in the footer and disables saving again", () => {
+    const result = model(idleSweep, {
+      workflow: { ...dependencies.workflow, saved: true },
+    });
+    const save = propsOf<{ children: ReactNode[] }>(footerButtonsOf(result)[0])
+      .children[0];
+    expect(
+      propsOf<{ children: ReactNode; disabled?: boolean }>(save),
+    ).toMatchObject({ children: "Results saved", disabled: true });
   });
 
   it("discards the study with the experiment from Remove", () => {
@@ -689,7 +745,7 @@ describe("experimentResultsModel with a study", () => {
       "Runs sampled",
       "Errors",
       "Simulation time",
-      "Steps",
+      "Trials",
     ]);
     const steps = detailsOf(running).stats.find((stat) => stat.id === "steps")!;
     expect(steps.value.text).toBe("4 / 30");
@@ -728,8 +784,8 @@ describe("experimentResultsModel with a study", () => {
       "Runs sampled",
       "Errors",
       "Simulation time",
-      "Steps",
-      "Steps clear",
+      "Trials",
+      "Trials clear",
     ]);
     const stepsClear = detailsOf(constrained).stats.find(
       (stat) => stat.id === "steps-clear",

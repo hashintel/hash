@@ -245,7 +245,7 @@ export const PlaceWithType: Story = {
     for (const label of [
       "Component port",
       "Token capacity",
-      "Default starting place",
+      "Require initial values",
     ]) {
       const checkbox = canvas.getByRole("checkbox", { name: label });
       await userEvent.click(canvas.getByText(label, { exact: true }));

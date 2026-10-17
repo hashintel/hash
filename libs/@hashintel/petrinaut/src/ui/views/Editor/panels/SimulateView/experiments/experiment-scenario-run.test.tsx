@@ -16,7 +16,10 @@ import {
   DEFAULT_LANGUAGE_CLIENT_CONTEXT,
   LanguageClientContext,
 } from "../../../../../../react/lsp/context";
-import { ExperimentScenarioRun } from "./experiment-scenario-run";
+import {
+  ExperimentInitialStates,
+  ExperimentScenarioRun,
+} from "./experiment-scenario-run";
 
 import type {
   AdHocSynthesisContext,
@@ -97,17 +100,15 @@ describe("ExperimentScenarioRun", () => {
   it("shows the computed value and reveals its source on keyboard focus", async () => {
     render(
       <LanguageClientContext value={languageClient}>
-        <ExperimentScenarioRun
+        <ExperimentInitialStates
           scenario={parameterizedScenario}
           context={context}
           inputs={{ rate: { mode: "fixed", value: "7" } }}
           selection="none"
-          onInputsChange={() => {}}
+          countRanges={{}}
+          onCountRangesChange={() => {}}
         />
       </LanguageClientContext>,
-    );
-    fireEvent.click(
-      screen.getByRole("button", { name: "Toggle Computed state section" }),
     );
     const value = await screen.findByRole("button", {
       name: "Place 1 › count",
@@ -128,7 +129,89 @@ describe("ExperimentScenarioRun", () => {
     expect(screen.queryByLabelText("Expression")).toBeNull();
   });
 
-  it("renders the computed initial state in a bounded scroll region", async () => {
+  it("ticks a place's count to range over it under an optimisation", async () => {
+    const onCountRangesChange = vi.fn();
+    const { rerender } = render(
+      <LanguageClientContext value={languageClient}>
+        <ExperimentInitialStates
+          scenario={scenario}
+          context={context}
+          inputs={{}}
+          selection="optimize"
+          countRanges={{}}
+          onCountRangesChange={onCountRangesChange}
+        />
+      </LanguageClientContext>,
+    );
+
+    // The count itself stays read-only; the tick box beside it is live.
+    await screen.findByLabelText("Place 1 › count");
+    expect(screen.queryByLabelText("Min of Place 1 count")).toBeNull();
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: "Optimise Place 1 count" }),
+    );
+    await waitFor(() =>
+      expect(onCountRangesChange).toHaveBeenCalledWith({
+        "place-1": { min: "0", max: "10", scale: "linear" },
+      }),
+    );
+
+    // Rendered from the kept range, the row shows min / max / scale in place
+    // of the count, and a bound edit reports the new range.
+    rerender(
+      <LanguageClientContext value={languageClient}>
+        <ExperimentInitialStates
+          scenario={scenario}
+          context={context}
+          inputs={{}}
+          selection="optimize"
+          countRanges={{ "place-1": { min: "0", max: "10", scale: "linear" } }}
+          onCountRangesChange={onCountRangesChange}
+        />
+      </LanguageClientContext>,
+    );
+    const max = await screen.findByLabelText("Max of Place 1 count");
+    expect(screen.queryByLabelText("Place 1 › count")).toBeNull();
+    fireEvent.change(max, { target: { value: "25" } });
+    await waitFor(() =>
+      expect(onCountRangesChange).toHaveBeenLastCalledWith({
+        "place-1": { min: "0", max: "25", scale: "linear" },
+      }),
+    );
+    expect(
+      screen.getByRole("checkbox", { name: "Optimise Place 1 count" }),
+    ).toHaveProperty("checked", true);
+    // Untouched places keep their plain count.
+    expect(screen.getByLabelText("Place 2 › count")).toBeTruthy();
+  });
+
+  it("renders the initial states in a bounded scroll region", async () => {
+    render(
+      <LanguageClientContext value={languageClient}>
+        <ExperimentInitialStates
+          scenario={scenario}
+          context={context}
+          inputs={{}}
+          selection="none"
+          countRanges={{}}
+          onCountRangesChange={() => {}}
+        />
+      </LanguageClientContext>,
+    );
+
+    const value = await screen.findByLabelText("Place 1 › count");
+    const region = value.closest<HTMLElement>('[class*="max-h_"]');
+
+    // A net with many places — or one coloured place with many token rows —
+    // would otherwise push Metrics and the drawer's footer out of view.
+    expect(region).not.toBeNull();
+    expect(
+      region!.querySelector('[data-part="viewport"]')?.getAttribute("style"),
+    ).toContain("overflow: auto");
+    expect(region!.className).toMatch(/max-h_\[\d+px\]/);
+  });
+
+  it("keeps the computed parameters in a bounded panel", async () => {
     render(
       <LanguageClientContext value={languageClient}>
         <ExperimentScenarioRun
@@ -143,25 +226,15 @@ describe("ExperimentScenarioRun", () => {
 
     // The preview materializes only once its sub-section is opened.
     fireEvent.click(
-      screen.getByRole("button", { name: "Toggle Computed state section" }),
+      screen.getByRole("button", {
+        name: "Toggle Computed parameters section",
+      }),
     );
 
-    const title = await waitFor(() => screen.getByText("Initial state"));
+    const title = await waitFor(() => screen.getByText("Parameters"));
     const region = title.closest<HTMLElement>('[class*="max-h_"]');
-
-    // A net with many places — or one coloured place with many token rows —
-    // would otherwise push Metrics and the drawer's footer out of view.
     expect(region).not.toBeNull();
-    expect(
-      region!.querySelector('[data-part="viewport"]')?.getAttribute("style"),
-    ).toContain("overflow: auto");
     expect(region!.className).toMatch(/max-h_\[\d+px\]/);
-    // Parameters and initial state scroll together inside it, and it reads as
-    // a panel rather than more form.
-    expect(region!.textContent).toContain("Parameters");
-    expect(region!.querySelector("[aria-label='Place 1 › count']")).not.toBe(
-      null,
-    );
     expect(region!.className).toContain("bg-c_neutral.s00");
     expect(region!.className).toContain("bd-c_neutral.bd.subtle");
   });
@@ -180,10 +253,12 @@ describe("ExperimentScenarioRun", () => {
     );
     const view = render(runFor(scenario));
     const toggle = () =>
-      screen.getByRole("button", { name: "Toggle Computed state section" });
+      screen.getByRole("button", {
+        name: "Toggle Computed parameters section",
+      });
     const mounted = toggle();
     fireEvent.click(mounted);
-    await waitFor(() => screen.getByText("Initial state"));
+    await waitFor(() => screen.getByText("Parameters"));
 
     // The document hands out a fresh scenario object on every edit anywhere
     // in the net. Equal content must not remount the form: its undo history
@@ -192,7 +267,7 @@ describe("ExperimentScenarioRun", () => {
       runFor({ ...scenario, initialState: { ...scenario.initialState } }),
     );
     expect(toggle()).toBe(mounted);
-    expect(screen.getByText("Initial state")).toBeTruthy();
+    expect(screen.getByText("Parameters")).toBeTruthy();
 
     // A saved edit to the definition changes its content: the form reseeds
     // to the new definition, which remounts it.
@@ -202,7 +277,7 @@ describe("ExperimentScenarioRun", () => {
 
   it.each([
     { selection: "sweep" as const, word: "Sweep" },
-    { selection: "optimize" as const, word: "Optimize" },
+    { selection: "optimize" as const, word: "Optimise" },
   ])(
     "seeds a ranged parameter's $word toggle from its range and previews the range start",
     async ({ selection, word }) => {
@@ -215,6 +290,14 @@ describe("ExperimentScenarioRun", () => {
             selection={selection}
             onInputsChange={() => {}}
           />
+          <ExperimentInitialStates
+            scenario={parameterizedScenario}
+            context={context}
+            inputs={{ rate: { mode: "range", min: 20, max: 30 } }}
+            selection={selection}
+            countRanges={{}}
+            onCountRangesChange={() => {}}
+          />
         </LanguageClientContext>,
       );
 
@@ -222,15 +305,14 @@ describe("ExperimentScenarioRun", () => {
       // so a reseed keeps every sweep instead of rebuilding the Variables
       // from fixed values alone.
       expect(
-        screen
-          .getByRole("button", { name: `${word} rate` })
-          .getAttribute("aria-pressed"),
-      ).toBe("true");
+        (
+          screen.getByRole("checkbox", {
+            name: `${word} rate`,
+          }) as HTMLInputElement
+        ).checked,
+      ).toBe(true);
 
-      fireEvent.click(
-        screen.getByRole("button", { name: "Toggle Computed state section" }),
-      );
-      await waitFor(() => screen.getByText("Initial state"));
+      await screen.findByLabelText("Place 1 › count");
 
       // A swept parameter previews at the start of its range — the first
       // combination the sweep runs — not at the scenario's default, and the

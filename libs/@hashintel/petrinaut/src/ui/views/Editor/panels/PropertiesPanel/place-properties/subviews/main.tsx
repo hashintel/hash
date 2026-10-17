@@ -21,6 +21,7 @@ import { SDCPNContext } from "../../../../../../../react/state/sdcpn-context";
 import { UserSettingsContext } from "../../../../../../../react/state/user-settings-context";
 import { DescriptionField } from "../../../../../../components/description-field";
 import { DraftFieldInput } from "../../../../../../components/draft-field-input";
+import { IconField } from "../../../../../../components/icon-field";
 import { PropertyValue } from "../../../../../../components/property-value";
 import { Section, SectionList } from "../../../../../../components/section";
 import { PlaceIcon } from "../../../../../../constants/entity-icons";
@@ -126,6 +127,18 @@ const PlaceMainContent: React.FC = () => {
           sourceValue={place.description}
           onCommit={(description) =>
             updatePlace({ placeId: place.id, update: { description } })
+          }
+          disabled={isReadOnly}
+          tooltip={isReadOnly ? UI_MESSAGES.READ_ONLY_MODE : undefined}
+        />
+        <IconField
+          owner="Place"
+          value={place.icon}
+          onChange={(icon) =>
+            updatePlace({
+              placeId: place.id,
+              update: { icon: icon ?? undefined },
+            })
           }
           disabled={isReadOnly}
           tooltip={isReadOnly ? UI_MESSAGES.READ_ONLY_MODE : undefined}
@@ -398,7 +411,7 @@ const PlaceMainContent: React.FC = () => {
         <div className={optionRowStyle}>
           <Checkbox
             size="sm"
-            label="Default starting place"
+            label="Require initial values"
             value={!!place.showAsInitialState}
             disabled={isReadOnly}
             onChange={(checked) =>
@@ -408,7 +421,7 @@ const PlaceMainContent: React.FC = () => {
               })
             }
           />
-          <HelpTooltip content="Pre-select this place when creating a scenario so you can define its initial tokens." />
+          <HelpTooltip content="List this place in every scenario and experiment's initial state, so its starting tokens are always defined." />
         </div>
       </Section>
     </SectionList>

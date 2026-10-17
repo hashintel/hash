@@ -13,7 +13,12 @@
 
 import { css, cx } from "@hashintel/ds-helpers/css";
 
-import { tableContainerStyle, tableStyle } from "./form-table";
+import {
+  fieldsContainerStyle,
+  fieldsTableStyle,
+  tableContainerStyle,
+  tableStyle,
+} from "./form-table";
 
 import type { ReactNode } from "react";
 
@@ -39,6 +44,11 @@ export interface FormSpreadsheetProps {
   frame?: "regular" | "light";
   /** "raised" darkens the grid a step; "plain" (default) stays white. */
   tone?: "plain" | "raised";
+  /**
+   * "fields" drops the frame and the cell delimitations: each row is a
+   * label and one boxed value, like the initial state's place lines.
+   */
+  layout?: "grid" | "fields";
   children: ReactNode;
 }
 
@@ -47,6 +57,7 @@ export const FormSpreadsheet: React.FC<FormSpreadsheetProps> = ({
   ariaLabel,
   frame = "regular",
   tone = "plain",
+  layout = "grid",
   children,
 }) => (
   <div
@@ -55,9 +66,12 @@ export const FormSpreadsheet: React.FC<FormSpreadsheetProps> = ({
       tableContainerStyle,
       frame === "light" && lightFrameContainerStyle,
       tone === "raised" && raisedContainerStyle,
+      layout === "fields" && fieldsContainerStyle,
     )}
     aria-label={ariaLabel}
   >
-    <table className={tableStyle}>{children}</table>
+    <table className={cx(tableStyle, layout === "fields" && fieldsTableStyle)}>
+      {children}
+    </table>
   </div>
 );

@@ -12,7 +12,9 @@ import {
   AD_HOC_DEFAULT_COUNT_OPTIMIZE,
   AD_HOC_DEFAULT_OPTIMIZE,
   adHocSlotKey,
+  adHocTokenModeOf,
   setAdHocRowKind,
+  setAdHocTokenMode,
   shareAdHocColumn,
   toggleAdHocOptimize,
   unshareAdHocColumn,
@@ -20,6 +22,7 @@ import {
 
 import type {
   AdHocColouredPlace,
+  AdHocNetParameter,
   AdHocOptimizeSettings,
   AdHocPlaceState,
   AdHocRow,
@@ -126,6 +129,18 @@ export const adHocActionInputSchemas = {
       description:
         "Expose a top-level Variable as a scenario parameter, or withdraw it. The synthesized scenario declares a parameter named after the Variable, defaulting to its (constant) expression.",
     }),
+  linkParameterVariable: z
+    .strictObject({ parameterId: z.string().min(1), on: z.boolean() })
+    .meta({
+      description:
+        "On: add a top-level Variable named after the net parameter's identifier, holding the parameter's current value, and make the override read `scenario.<name>`. Off: inline the Variable's value back into the override and delete the Variable when nothing else reads it.",
+    }),
+  // An empty strict object infers `Record<string, never>`, which rejects the
+  // `type` discriminant once intersected; widen to the no-field object type.
+  resetNetParameters: z.strictObject({}).meta({
+    description:
+      "Drop every net parameter override so each parameter falls back to its default. Variables are kept.",
+  }) as z.ZodType<Record<never, never>>,
   deleteVariable: z
     .strictObject({ placeId: placeIdSchema.nullable(), index: indexSchema })
     .meta({ description: "Delete a Variable." }),
@@ -153,6 +168,15 @@ export const adHocActionInputSchemas = {
     .meta({
       description:
         "Set a token row's kind; counts and bounds are retained across changes.",
+    }),
+  setTokenMode: z
+    .strictObject({
+      placeId: placeIdSchema,
+      tokenMode: z.enum(["static", "dynamic"]),
+    })
+    .meta({
+      description:
+        "Switch a coloured place between one fixed row per token (static) and a single counted row of formulas (dynamic).",
     }),
   shareColumn: z
     .strictObject({
@@ -188,11 +212,17 @@ export type AdHocAction = {
 export function adHocActionCoalescingKey(action: AdHocAction): string | null {
   switch (action.type) {
     case "setExpression":
-      return `expression:${adHocSlotKey({ target: action.target, part: "expression" })}`;
+      return `expression:${adHocSlotKey({
+        target: action.target,
+        part: "expression",
+      })}`;
     case "setDomainField":
       return action.field === "scale"
         ? null
-        : `domain:${adHocSlotKey({ target: action.target, part: action.field })}`;
+        : `domain:${adHocSlotKey({
+            target: action.target,
+            part: action.field,
+          })}`;
     case "renameVariable":
       return action.rewriteReferences
         ? null
@@ -261,10 +291,16 @@ export function adHocPlaceStateFor(
  * A fresh variable name (`variable1`, `variable2`, …) no sibling uses and
  * no reserved name claims. Synthesis rejects a per-place Variable whose name
  * equals a top-level one, so generation must avoid the other scope too.
+ *
+ * A top-level Variable (`exposed: true`) is a scenario parameter from the
+ * moment it exists: the saved scenario declares it, and experiments list it
+ * as a tunable input. A per-place Variable is a per-row intermediate with
+ * nothing to expose.
  */
 export function newAdHocVariable(
   existing: AdHocVariable[],
   reserved: ReadonlySet<string> = new Set(),
+  scope: "topLevel" | "place" = "place",
 ): AdHocVariable {
   const names = new Set(existing.map((variable) => variable.name));
   let ordinal = 1;
@@ -279,7 +315,94 @@ export function newAdHocVariable(
     type: "real",
     expression: "0",
     optimize: null,
+    ...(scope === "topLevel" ? { exposed: true } : {}),
   };
+}
+
+/**
+ * The top-level Variable a net-parameter override reads when it is exactly
+ * `scenario.<name>` — the shape `linkParameterVariable` writes. Anything
+ * else (a literal, arithmetic, a reference inside an expression) is not a
+ * link; the parameter's "Variable" toggle shows off.
+ */
+export function adHocLinkedVariableName(expression: string): string | null {
+  const match = /^\s*scenario\s*\.\s*([A-Za-z_$][\w$]*)\s*$/.exec(expression);
+  return match?.[1] ?? null;
+}
+
+const escapeForPattern = (name: string): string =>
+  name.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
+
+/** Whether `scenario.<name>` is read anywhere in `expression`. */
+const referencesTopLevelVariable = (
+  expression: string,
+  name: string,
+): boolean =>
+  new RegExp(
+    String.raw`(?<![.\w$])scenario\s*\.\s*${escapeForPattern(
+      name,
+    )}(?![A-Za-z0-9_$])`,
+  ).test(expression);
+
+const valueReferences = (value: AdHocValue, name: string): boolean =>
+  referencesTopLevelVariable(value.expression, name) ||
+  (value.optimize !== null &&
+    (referencesTopLevelVariable(value.optimize.min, name) ||
+      referencesTopLevelVariable(value.optimize.max, name) ||
+      (value.optimize.step !== undefined &&
+        referencesTopLevelVariable(value.optimize.step, name))));
+
+/**
+ * Whether any expression in the state other than the given parameter's
+ * override reads `scenario.<name>`. Unlinking deletes the Variable only
+ * when this is false, so a Variable the user also wired into a token cell
+ * or another override stays.
+ */
+function topLevelVariableReferencedElsewhere(
+  state: AdHocScenarioState,
+  name: string,
+  excludeParameterId: string,
+): boolean {
+  if (state.variables.some((variable) => valueReferences(variable, name))) {
+    return true;
+  }
+  if (
+    state.netParameters.some(
+      (entry) =>
+        entry.parameterId !== excludeParameterId &&
+        valueReferences(entry, name),
+    )
+  ) {
+    return true;
+  }
+  for (const place of Object.values(state.places)) {
+    if (place.kind === "uncoloured") {
+      if (valueReferences(place.count, name)) {
+        return true;
+      }
+      continue;
+    }
+    if (place.variables.some((variable) => valueReferences(variable, name))) {
+      return true;
+    }
+    if (
+      place.rows.some(
+        (row) =>
+          row.cells.some((cell) => valueReferences(cell, name)) ||
+          (row.kind === "template" && valueReferences(row.count, name)),
+      )
+    ) {
+      return true;
+    }
+    if (
+      Object.values(place.sharedColumns).some((value) =>
+        valueReferences(value, name),
+      )
+    ) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /**
@@ -566,9 +689,6 @@ function updateValueAt(
 
 // -- Reference rewriting ----------------------------------------------------------
 
-const escapeForPattern = (name: string): string =>
-  name.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
-
 /**
  * Rewrites references to a renamed Variable inside one expression:
  * `scenario.<old>` for a top-level Variable, the bare identifier for a
@@ -711,6 +831,113 @@ function rewriteReferencesForRename(
   };
 }
 
+// -- Parameter ↔ Variable links -----------------------------------------------------
+
+/**
+ * The override entry and linked Variable (if any) of a net parameter: the
+ * Variable whose name the override reads as a bare `scenario.<name>`.
+ */
+function linkedVariableFor(
+  state: AdHocScenarioState,
+  parameterId: string,
+): { entry: AdHocNetParameter; variableIndex: number | null } {
+  const entry = state.netParameters.find(
+    (candidate) => candidate.parameterId === parameterId,
+  ) ?? { parameterId, ...emptyAdHocValue("") };
+  const name = adHocLinkedVariableName(entry.expression);
+  const variableIndex =
+    name === null
+      ? -1
+      : state.variables.findIndex((variable) => variable.name === name);
+  return { entry, variableIndex: variableIndex >= 0 ? variableIndex : null };
+}
+
+/**
+ * On: the parameter's current value (its override, else its net default)
+ * moves into a fresh exposed top-level Variable named after the parameter's
+ * identifier (`production_start_rate`), and the override becomes
+ * `scenario.production_start_rate`. An interval selection on the override
+ * moves with the value, so a swept parameter becomes a swept Variable.
+ *
+ * Off: the Variable's expression (and selection) move back into the
+ * override, and the Variable is deleted unless another expression still
+ * reads it.
+ */
+function linkParameterVariable(
+  state: AdHocScenarioState,
+  context: AdHocSynthesisContext,
+  parameterId: string,
+  on: boolean,
+): AdHocScenarioState {
+  const parameter = context.netParameters.find(
+    (candidate) => candidate.id === parameterId,
+  );
+  if (!parameter) {
+    return state;
+  }
+  const { entry, variableIndex } = linkedVariableFor(state, parameterId);
+  const rest = state.netParameters.filter(
+    (candidate) => candidate.parameterId !== parameterId,
+  );
+
+  if (on) {
+    if (variableIndex !== null) {
+      return state;
+    }
+    const name = dedupedName(
+      parameter.variableName,
+      state.variables,
+      reservedVariableNames(state, null),
+    );
+    const variable: AdHocVariable = {
+      name,
+      type: parameter.type,
+      expression:
+        entry.expression.trim() === ""
+          ? parameter.defaultValue
+          : entry.expression,
+      optimize: entry.optimize ? { ...entry.optimize } : null,
+      ...(entry.retainedOptimize
+        ? { retainedOptimize: { ...entry.retainedOptimize } }
+        : {}),
+      exposed: true,
+    };
+    return {
+      ...state,
+      variables: [...state.variables, variable],
+      netParameters: [
+        ...rest,
+        { parameterId, expression: `scenario.${name}`, optimize: null },
+      ],
+    };
+  }
+
+  if (variableIndex === null) {
+    return state;
+  }
+  const variable = state.variables[variableIndex]!;
+  const override: AdHocNetParameter = {
+    parameterId,
+    expression: variable.expression,
+    optimize: variable.optimize ? { ...variable.optimize } : null,
+    ...(variable.retainedOptimize
+      ? { retainedOptimize: { ...variable.retainedOptimize } }
+      : {}),
+  };
+  const keepVariable = topLevelVariableReferencedElsewhere(
+    state,
+    variable.name,
+    parameterId,
+  );
+  return {
+    ...state,
+    variables: keepVariable
+      ? state.variables
+      : removeAt(state.variables, variableIndex),
+    netParameters: [...rest, override],
+  };
+}
+
 // -- The reducer --------------------------------------------------------------------
 
 const updateVariableList = (
@@ -783,8 +1010,20 @@ export function applyAdHocAction(
         newAdHocVariable(
           variables,
           reservedVariableNames(state, action.placeId),
+          action.placeId === null ? "topLevel" : "place",
         ),
       ]);
+    case "linkParameterVariable":
+      return linkParameterVariable(
+        state,
+        context,
+        action.parameterId,
+        action.on,
+      );
+    case "resetNetParameters":
+      return state.netParameters.length === 0
+        ? state
+        : { ...state, netParameters: [] };
     case "renameVariable": {
       const list =
         action.placeId === null
@@ -893,6 +1132,19 @@ export function applyAdHocAction(
           ? place
           : { ...place, rows: replaceAt(place.rows, action.row, next) };
       });
+    case "setTokenMode":
+      return updateColouredPlace(state, context, action.placeId, (place) =>
+        adHocTokenModeOf(place.rows) === action.tokenMode
+          ? place
+          : {
+              ...place,
+              rows: setAdHocTokenMode(
+                place.rows,
+                action.tokenMode,
+                defaultAdHocCellsFor(context, action.placeId),
+              ),
+            },
+      );
     case "shareColumn":
       return updateColouredPlace(state, context, action.placeId, (place) =>
         shareAdHocColumn(place, action.field, action.column),

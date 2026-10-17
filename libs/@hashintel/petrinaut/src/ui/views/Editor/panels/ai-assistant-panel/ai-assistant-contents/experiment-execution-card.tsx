@@ -335,7 +335,7 @@ export const ExperimentExecutionCard = ({
             progress.step !== undefined &&
             progress.steps !== undefined && (
               <span className={detailStyle}>
-                Step {progress.step} of {progress.steps}
+                Trial {progress.step} of {progress.steps}
               </span>
             )}
           {progress.phase === "refining" && (

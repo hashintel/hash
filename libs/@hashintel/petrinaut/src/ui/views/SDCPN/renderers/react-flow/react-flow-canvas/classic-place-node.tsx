@@ -3,6 +3,7 @@ import { type NodeProps } from "@xyflow/react";
 import { Icon } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 
+import { isIconName } from "../../../../../components/icon-field";
 import { withLabelWrapPoints } from "../../../../../lib/label-wrap-points";
 import { usePlaceTokenCount } from "../../../canvas-frame-store";
 import {
@@ -10,7 +11,10 @@ import {
   classicNodeLabelStyle,
   classicNodeRowStyle,
 } from "../../../styles/classic-node-layout";
-import { nodeFocusStyle } from "../../../styles/focus";
+import {
+  initialStatePickedCardStyle,
+  nodeFocusStyle,
+} from "../../../styles/focus";
 import { nodeSurfaceStyle } from "../../../styles/node-surface";
 import { placeBorderColor, placeFillColor } from "../../../styles/type-colors";
 import { PlaceStateTooltip } from "./place-state-tooltip";
@@ -95,14 +99,21 @@ export const ClassicPlaceNode: React.FC<NodeProps<PlaceNodeType>> = ({
 
       <div
         className={`${nodeSurfaceStyle} ${nodeFocusStyle({ focus })} ${classicNodeBoxStyle} ${placeBoxStyle}`}
+        data-initial-state-picked={data.initialStatePicked || undefined}
         style={
           {
             "--node-outline-color": placeBorderColor(data.typeColor),
             backgroundColor: placeFillColor(data.typeColor),
+            ...(data.initialStatePicked ? initialStatePickedCardStyle : {}),
           } as React.CSSProperties
         }
       >
         <div className={`${classicNodeRowStyle} ${placeRowStyle}`}>
+          {isIconName(data.icon) ? (
+            <div className={dynamicsIconStyle}>
+              <Icon name={data.icon} size="sm" />
+            </div>
+          ) : null}
           {data.dynamicsEnabled ? (
             <div className={dynamicsIconStyle}>
               <Icon name="function" size="sm" />

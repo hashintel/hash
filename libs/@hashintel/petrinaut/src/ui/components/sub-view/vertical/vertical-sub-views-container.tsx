@@ -1,4 +1,4 @@
-import React, { Fragment, use, useRef, useState } from "react";
+import React, { Fragment, use, useEffect, useRef, useState } from "react";
 import { Group, Panel, Separator } from "react-resizable-panels";
 
 import {
@@ -32,8 +32,62 @@ const containerStyle = css({
 const expandedSectionStyle = css({
   position: "absolute",
   inset: "[0]",
+  zIndex: "[2]",
+  backgroundColor: "neutral.s00",
+});
+
+/**
+ * "flow" layout: the whole container is one scroll area and sections stack
+ * at their natural height (code sections keep a fixed, user-resizable height).
+ */
+const flowContainerStyle = css({
+  position: "relative",
+  display: "flex",
+  flexDirection: "column",
+  flex: "[1]",
+  minHeight: "[0]",
+});
+
+const flowSectionStyle = css({
+  display: "flex",
+  flexDirection: "column",
+  flexShrink: 0,
+});
+
+/** The main section's header stays visible while the rest of the panel scrolls. */
+const flowSectionHeaderStyle = css({
+  position: "sticky",
+  top: "[0]",
   zIndex: "[1]",
   backgroundColor: "neutral.s00",
+});
+
+const flowSectionContentStyle = css({
+  display: "flex",
+  flexDirection: "column",
+  "--subview-content-inline-padding": "[16px]",
+  px: "[var(--subview-content-inline-padding)]",
+  pb: "3",
+  "[data-subview-full-width-code] &": { paddingBottom: "0" },
+});
+
+const flowFillStyle = css({
+  display: "flex",
+  flexDirection: "column",
+  flex: "[1]",
+  minHeight: "[0]",
+});
+
+const flowResizableContentStyle = css({
+  overflow: "hidden",
+  resize: "vertical",
+});
+
+const flowDividerStyle = css({
+  flexShrink: 0,
+  borderTopWidth: "thin",
+  borderTopColor:
+    "[var(--petrinaut-panel-divider-color, {colors.neutral.a20})]",
 });
 
 /**
@@ -56,7 +110,9 @@ const sectionWrapperStyle = css({
   flexDirection: "column",
   height: "[100%]",
   overflow: "hidden",
+});
 
+const headerRevealStyle = css({
   /* Reveal header actions and info tooltip on hover or focus-within */
   "&:hover [data-header-action], &:focus-within [data-header-action]": {
     opacity: "[1]",
@@ -158,26 +214,36 @@ const scrollContainerStyle = css({
   flexDirection: "column",
 });
 
-const panelContentStyle = css({
-  overflowY: "auto",
-  scrollbarWidth: "[thin]",
-  flex: "[1]",
-  minHeight: "[0]",
-  display: "flex",
-  flexDirection: "column",
-  // No top padding on the scroll container — it would create a gap above
-  // sticky section headers (which would pin below the gap). The first sticky
-  // header owns its own top spacing. Bottom padding is fine: it scrolls with
-  // the content, so short views keep a clean inset while overflowing views
-  // scroll through the section's full height.
-  "--subview-content-inline-padding": "[16px]",
-  px: "[var(--subview-content-inline-padding)]",
-  pb: "3",
-  "[data-subview-full-width-code] &": { paddingBottom: "0" },
-  "[data-subview-animate] &": {
-    transition: "[padding-bottom 240ms cubic-bezier(0.22, 1, 0.36, 1)]",
-    "@media (prefers-reduced-motion: reduce)": { transition: "[none]" },
+const panelContentStyle = cva({
+  base: {
+    overflowY: "auto",
+    scrollbarWidth: "[thin]",
+    flex: "[1]",
+    minHeight: "[0]",
+    display: "flex",
+    flexDirection: "column",
   },
+  variants: {
+    padded: {
+      true: {
+        // No top padding on the scroll container — it would create a gap above
+        // sticky section headers (which would pin below the gap). The first sticky
+        // header owns its own top spacing. Bottom padding is fine: it scrolls with
+        // the content, so short views keep a clean inset while overflowing views
+        // scroll through the section's full height.
+        "--subview-content-inline-padding": "[16px]",
+        px: "[var(--subview-content-inline-padding)]",
+        pb: "3",
+        "[data-subview-full-width-code] &": { paddingBottom: "0" },
+        "[data-subview-animate] &": {
+          transition: "[padding-bottom 240ms cubic-bezier(0.22, 1, 0.36, 1)]",
+          "@media (prefers-reduced-motion: reduce)": { transition: "[none]" },
+        },
+      },
+      false: {},
+    },
+  },
+  defaultVariants: { padded: true },
 });
 
 const SHADOW_HEIGHT = 7;
@@ -403,9 +469,11 @@ const useTransientTransition = (durationMs = 200) => {
  * Wraps children in a scrollable container with top/bottom gradient shadows
  * that fade in when content overflows in that direction.
  */
-const ScrollableContent: React.FC<{ children: React.ReactNode }> = ({
-  children,
-}) => {
+const ScrollableContent: React.FC<{
+  children: React.ReactNode;
+  /** Apply the standard inline + bottom padding to the scrolled content. */
+  padded?: boolean;
+}> = ({ children, padded = true }) => {
   const { scrollRef, canScrollUp, canScrollDown, onScroll } =
     useScrollOverflow();
   useAvoidScrollWidthChange(scrollRef);
@@ -418,7 +486,11 @@ const ScrollableContent: React.FC<{ children: React.ReactNode }> = ({
           visible: canScrollUp,
         })}
       />
-      <div ref={scrollRef} className={panelContentStyle} onScroll={onScroll}>
+      <div
+        ref={scrollRef}
+        className={panelContentStyle({ padded })}
+        onScroll={onScroll}
+      >
         {children}
       </div>
       <div
@@ -448,7 +520,7 @@ interface SubViewHeaderProps {
   parentIcon?: SubView["icon"];
 }
 
-const SubViewHeader: React.FC<SubViewHeaderProps> = ({
+export const SubViewHeader: React.FC<SubViewHeaderProps> = ({
   id,
   title,
   tooltip,
@@ -597,6 +669,13 @@ interface VerticalSubViewsContainerProps {
   subViews: SubView[];
   /** Whether sections should be expanded by default */
   defaultExpanded?: boolean;
+  /**
+   * How sections share the vertical space.
+   * - `panels` (default): resizable panels; each expanded section scrolls on its own.
+   * - `flow`: one scroll area for the whole container; sections stack at their
+   *   natural height and resizable (code) sections keep a fixed height.
+   */
+  layout?: "panels" | "flow";
 }
 
 /**
@@ -606,7 +685,7 @@ interface VerticalSubViewsContainerProps {
  */
 export const VerticalSubViewsContainer: React.FC<
   VerticalSubViewsContainerProps
-> = ({ name, subViews, defaultExpanded = true }) => {
+> = ({ name, subViews, defaultExpanded = true, layout = "panels" }) => {
   const presentation = usePetrinautPresentation();
   const { showAnimations, subViewPanels, updateSubViewSection } =
     use(UserSettingsContext);
@@ -633,14 +712,18 @@ export const VerticalSubViewsContainer: React.FC<
     {},
   );
 
+  const saveHeight = (id: string, height: number) => {
+    clearTimeout(heightTimers.current[id]);
+    heightTimers.current[id] = setTimeout(() => {
+      updateSubViewSection(name, id, { height });
+    }, 300);
+  };
+
   const handleResize = (id: string) => (panelSize: { inPixels: number }) => {
     if (panelSize.inPixels <= HEADER_HEIGHT) {
       return;
     }
-    clearTimeout(heightTimers.current[id]);
-    heightTimers.current[id] = setTimeout(() => {
-      updateSubViewSection(name, id, { height: panelSize.inPixels });
-    }, 300);
+    saveHeight(id, panelSize.inPixels);
   };
 
   const { active: isAnimating, trigger: triggerTransition } =
@@ -658,29 +741,220 @@ export const VerticalSubViewsContainer: React.FC<
     return isCollapsible && isSectionCollapsed(sv);
   });
 
+  const handleEscape = (event: React.KeyboardEvent) => {
+    if (
+      maximizedId !== null &&
+      event.key === "Escape" &&
+      !event.defaultPrevented
+    ) {
+      event.preventDefault();
+      event.stopPropagation();
+      restore();
+    }
+  };
+
+  // The flow layout's root is a plain div, so the Escape-to-restore shortcut
+  // is attached natively rather than through a JSX handler.
+  const restoreRef = useRef(restore);
+  useEffect(() => {
+    restoreRef.current = restore;
+  });
+  useEffect(() => {
+    const container = containerRef.current;
+    if (layout !== "flow" || maximizedId === null || !container) {
+      return;
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.defaultPrevented) {
+        event.preventDefault();
+        event.stopPropagation();
+        restoreRef.current();
+      }
+    };
+    container.addEventListener("keydown", onKeyDown);
+    return () => container.removeEventListener("keydown", onKeyDown);
+  }, [containerRef, layout, maximizedId]);
+
+  const sectionState = (subView: SubView) => {
+    const fillsContainer = maximizedId === subView.id;
+    const isHidden = maximizedId !== null && !fillsContainer;
+    const isMain = subView.main ?? false;
+    const isCollapsible = !isMain && (subView.collapsible ?? true);
+    const isExpanded = !isCollapsible || !isSectionCollapsed(subView);
+    return { fillsContainer, isHidden, isMain, isExpanded };
+  };
+
+  const sectionAttributes = (
+    subView: SubView,
+    { fillsContainer, isHidden }: ReturnType<typeof sectionState>,
+  ) => ({
+    style: isHidden && !isRestoring ? { opacity: 0 } : undefined,
+    "data-subview-section": true,
+    "data-subview-id": subView.id,
+    inert: isHidden,
+    "aria-hidden": isHidden || undefined,
+    "data-expanded-subview": fillsContainer || undefined,
+    "data-subview-full-width-code":
+      subView.fullWidthCodeEditor ||
+      (fillsContainer && !isRestoring) ||
+      undefined,
+    "data-subview-animate": showAnimations || undefined,
+  });
+
+  const renderHeader = (
+    subView: SubView,
+    { fillsContainer, isMain, isExpanded }: ReturnType<typeof sectionState>,
+  ) =>
+    subView.hideHeader && !fillsContainer ? null : (
+      <SubViewHeader
+        id={subView.id}
+        title={subView.title}
+        tooltip={subView.tooltip}
+        icon={subView.icon}
+        main={isMain || fillsContainer}
+        renderTitle={subView.renderTitle}
+        isExpanded={fillsContainer || isExpanded}
+        onToggle={() => toggleSection(subView)}
+        renderHeaderAction={
+          subView.headerActionMutates && !presentation.showMutationActions
+            ? undefined
+            : subView.renderHeaderAction
+        }
+        alwaysShowHeaderAction={subView.alwaysShowHeaderAction}
+        parentTitle={parentTitle}
+        parentIcon={parentSubView?.icon}
+        onRestore={fillsContainer ? restore : undefined}
+        onExpand={
+          subView.canMaximize && !fillsContainer
+            ? () => maximize(subView.id)
+            : undefined
+        }
+      />
+    );
+
+  if (layout === "flow") {
+    return (
+      <div ref={containerRef} className={flowContainerStyle}>
+        <ScrollableContent padded={false}>
+          {subViews.map((subView, index) => {
+            const state = sectionState(subView);
+            const { fillsContainer, isExpanded } = state;
+            const Component = subView.component;
+            // Sections whose content sizes itself to the section (code
+            // editors, charts) keep an explicit height; other sections take
+            // their natural height.
+            const fillsHeight =
+              (subView.canMaximize ?? false) ||
+              (subView.fullWidthCodeEditor ?? false);
+            const resizable = fillsHeight ? subView.resizable : undefined;
+            const fillsRemaining = fillsHeight && !resizable;
+            const contentHeight = resizable
+              ? (getSavedHeight(subView.id) ?? resizable.defaultHeight)
+              : undefined;
+
+            return (
+              <Fragment key={subView.id}>
+                {index > 0 && !fillsContainer && (
+                  <div
+                    className={flowDividerStyle}
+                    style={
+                      maximizedId !== null
+                        ? { visibility: "hidden" }
+                        : undefined
+                    }
+                  />
+                )}
+                <div
+                  data-panel
+                  className={cx(fillsRemaining && flowFillStyle)}
+                  style={
+                    fillsContainer ? { minHeight: HEADER_HEIGHT } : undefined
+                  }
+                >
+                  <div
+                    className={cx(
+                      fillsContainer ? sectionWrapperStyle : flowSectionStyle,
+                      !fillsContainer && fillsRemaining && flowFillStyle,
+                      headerRevealStyle,
+                      showAnimations && sectionMotionStyle,
+                      fillsContainer && expandedSectionStyle,
+                    )}
+                    {...sectionAttributes(subView, state)}
+                  >
+                    {fillsContainer ? (
+                      renderHeader(subView, state)
+                    ) : (
+                      <div
+                        className={cx(state.isMain && flowSectionHeaderStyle)}
+                      >
+                        {renderHeader(subView, state)}
+                      </div>
+                    )}
+
+                    {fillsContainer ? (
+                      <div
+                        id={`subview-content-${subView.id}`}
+                        className={sectionContentStyle}
+                      >
+                        <ScrollableContent>
+                          <Component />
+                        </ScrollableContent>
+                      </div>
+                    ) : (
+                      isExpanded && (
+                        <div
+                          id={`subview-content-${subView.id}`}
+                          className={cx(
+                            flowSectionContentStyle,
+                            resizable && flowResizableContentStyle,
+                            fillsRemaining && flowFillStyle,
+                          )}
+                          style={
+                            resizable
+                              ? {
+                                  height: contentHeight,
+                                  minHeight: resizable.minHeight,
+                                  maxHeight: resizable.maxHeight,
+                                }
+                              : undefined
+                          }
+                          onPointerUp={
+                            resizable
+                              ? (event) => {
+                                  const height =
+                                    event.currentTarget.getBoundingClientRect()
+                                      .height;
+                                  if (Math.round(height) !== contentHeight) {
+                                    saveHeight(subView.id, Math.round(height));
+                                  }
+                                }
+                              : undefined
+                          }
+                        >
+                          <Component />
+                        </div>
+                      )
+                    )}
+                  </div>
+                </div>
+              </Fragment>
+            );
+          })}
+        </ScrollableContent>
+      </div>
+    );
+  }
+
   return (
     <Group
       elementRef={containerRef}
       orientation="vertical"
       className={cx(containerStyle, isAnimating && panelTransitionStyle)}
-      onKeyDown={(event) => {
-        if (
-          maximizedId !== null &&
-          event.key === "Escape" &&
-          !event.defaultPrevented
-        ) {
-          event.preventDefault();
-          event.stopPropagation();
-          restore();
-        }
-      }}
+      onKeyDown={handleEscape}
     >
       {subViews.map((subView, index) => {
-        const fillsContainer = maximizedId === subView.id;
-        const isHidden = maximizedId !== null && !fillsContainer;
-        const isMain = subView.main ?? false;
-        const isCollapsible = !isMain && (subView.collapsible ?? true);
-        const isExpanded = !isCollapsible || !isSectionCollapsed(subView);
+        const state = sectionState(subView);
+        const { fillsContainer, isExpanded } = state;
         const Component = subView.component;
         const minSize =
           subView.resizable?.minHeight ?? DEFAULT_MIN_PANEL_HEIGHT;
@@ -697,47 +971,13 @@ export const VerticalSubViewsContainer: React.FC<
               <div
                 className={cx(
                   sectionWrapperStyle,
+                  headerRevealStyle,
                   showAnimations && sectionMotionStyle,
                   fillsContainer && expandedSectionStyle,
                 )}
-                style={isHidden && !isRestoring ? { opacity: 0 } : undefined}
-                data-subview-section
-                data-subview-id={subView.id}
-                inert={isHidden}
-                aria-hidden={isHidden || undefined}
-                data-expanded-subview={fillsContainer || undefined}
-                data-subview-full-width-code={
-                  subView.fullWidthCodeEditor ||
-                  (fillsContainer && !isRestoring) ||
-                  undefined
-                }
-                data-subview-animate={showAnimations || undefined}
+                {...sectionAttributes(subView, state)}
               >
-                <SubViewHeader
-                  id={subView.id}
-                  title={subView.title}
-                  tooltip={subView.tooltip}
-                  icon={subView.icon}
-                  main={isMain || fillsContainer}
-                  renderTitle={subView.renderTitle}
-                  isExpanded={fillsContainer || isExpanded}
-                  onToggle={() => toggleSection(subView)}
-                  renderHeaderAction={
-                    subView.headerActionMutates &&
-                    !presentation.showMutationActions
-                      ? undefined
-                      : subView.renderHeaderAction
-                  }
-                  alwaysShowHeaderAction={subView.alwaysShowHeaderAction}
-                  parentTitle={parentTitle}
-                  parentIcon={parentSubView?.icon}
-                  onRestore={fillsContainer ? restore : undefined}
-                  onExpand={
-                    subView.canMaximize && !fillsContainer
-                      ? () => maximize(subView.id)
-                      : undefined
-                  }
-                />
+                {renderHeader(subView, state)}
 
                 {(fillsContainer || isExpanded) && (
                   <div

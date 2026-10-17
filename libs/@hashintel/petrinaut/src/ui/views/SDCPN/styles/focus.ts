@@ -119,3 +119,15 @@ export const miniMapFocusColor = (
       return undefined;
   }
 };
+
+/**
+ * Inline glow for a place an Initial state editor has picked from the canvas.
+ * Applied as inline style so it wins over whichever `nodeFocusStyle` variant
+ * the node is in: a picked place keeps its glow while it is also selected.
+ */
+export const initialStatePickedCardStyle: React.CSSProperties = {
+  outline:
+    "4px solid color-mix(in oklab, var(--colors-green-s90), transparent 20%)",
+  boxShadow:
+    "0 0 0 3px white, 0 0 0 7px color-mix(in oklab, var(--colors-green-s90), transparent 55%), 0 0 22px 8px color-mix(in oklab, var(--colors-green-s90), transparent 45%)",
+};

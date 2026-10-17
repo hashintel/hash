@@ -6,7 +6,7 @@ import {
   type SimulateViewMode,
 } from "../state/editor-context";
 
-import type { SelectionItem } from "@hashintel/petrinaut-core";
+import type { SelectionItem, SelectionMap } from "@hashintel/petrinaut-core";
 
 export type PetrinautRevealTarget =
   | { readonly kind: "selection"; readonly item: SelectionItem }
@@ -30,6 +30,8 @@ const simulateDrawerFor = (
       return { type: "view-metric", metricId: itemId };
     case "experiments":
       return { type: "view-experiment", experimentId: itemId };
+    case "dashboards":
+      return { type: "closed" };
   }
 };
 
@@ -47,6 +49,24 @@ export const useRevealInEditor = (): ((
     if (target.kind === "selection") {
       selectItem(target.item);
 
+      return;
+    }
+
+    // Scenarios and metrics live in the edit view's Specification list and
+    // open in the properties panel; Simulate has no section for either any
+    // more.
+    if (target.mode === "scenarios" || target.mode === "metrics") {
+      const type = target.mode === "scenarios" ? "scenario" : "metric";
+      navigateTo({
+        globalMode: "edit",
+        ...(target.itemId
+          ? {
+              selection: new Map([
+                [target.itemId, { type, id: target.itemId }],
+              ]) satisfies SelectionMap,
+            }
+          : {}),
+      });
       return;
     }
 

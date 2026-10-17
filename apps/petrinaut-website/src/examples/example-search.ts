@@ -30,6 +30,7 @@ export const sharedSimulateViews = [
   "scenarios",
   "metrics",
   "experiments",
+  "dashboards",
 ] as const;
 
 export const sharedOverlays = [
@@ -73,6 +74,8 @@ export type SharedExampleSearch = {
   view?: SharedSimulateView;
   overlay?: SharedOverlay;
   settings?: (typeof sharedSettingsSections)[number];
+  /** With `overlay=create-experiment`: the experiment the new one is modified from. */
+  rerunOf?: string;
   expandedPanel?: string;
   expandedSection?: string;
   resourceType?: (typeof sharedResourceTypes)[number];
@@ -91,6 +94,7 @@ const sharedSearchKeys = [
   "view",
   "overlay",
   "settings",
+  "rerunOf",
   "expandedPanel",
   "expandedSection",
   "resourceType",
@@ -177,6 +181,10 @@ export const validateSharedExampleSearch = (
             .optional()
             .catch(undefined)
             .parse(input.settings)
+        : undefined,
+    rerunOf:
+      input.overlay === "create-experiment"
+        ? optionalNonEmptyString.parse(input.rerunOf)
         : undefined,
     ...selectionToSearch(selectionFromInput(input)),
     resourceType: hasResource ? resourceType : undefined,

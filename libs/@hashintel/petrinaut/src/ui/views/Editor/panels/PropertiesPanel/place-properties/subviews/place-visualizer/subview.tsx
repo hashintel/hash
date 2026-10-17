@@ -129,6 +129,7 @@ const PlaceVisualizerContent: React.FC = () => {
           <div className={panelStyle}>
             <CodeEditor
               path={`inmemory://sdcpn/places/${place.id}/visualizer.tsx`}
+              formatOnBlur
               language="typescript"
               height="100%"
               value={place.visualizerCode}

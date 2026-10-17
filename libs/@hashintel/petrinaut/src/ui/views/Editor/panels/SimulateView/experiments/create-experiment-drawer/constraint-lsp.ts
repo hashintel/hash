@@ -9,17 +9,22 @@ export type ConstraintDraft = {
   id: string;
   space: ConstraintSpace;
   code: string;
+  /**
+   * The saved (prototype) constraint a metric row was picked from, or null
+   * for custom code. Absent on variable rules.
+   */
+  sourceId?: string | null;
 };
 
 type DiagnosticLike = { message: string; severity?: DiagnosticSeverity };
 
 const CONSTRAINT_SPACE_LABEL: Record<ConstraintSpace, string> = {
-  parameters: "Parameter",
-  state: "State",
+  parameters: "Variable rule",
+  state: "Metric constraint",
 };
 
 /**
- * `Parameter constraint 2`, `State constraint 1`: how a row is named to the
+ * `Variable rule 2`, `Metric constraint 1`: how a row is named to the
  * user, its ordinal counted within the row's space across the one ordered
  * list. A draft the list does not hold counts after its space's last row.
  */
@@ -32,7 +37,7 @@ export const describeConstraint = (
   );
   const index = sameSpace.findIndex((candidate) => candidate.id === draft.id);
   const ordinal = (index === -1 ? sameSpace.length : index) + 1;
-  return `${CONSTRAINT_SPACE_LABEL[draft.space]} constraint ${ordinal}`;
+  return `${CONSTRAINT_SPACE_LABEL[draft.space]} ${ordinal}`;
 };
 
 /**

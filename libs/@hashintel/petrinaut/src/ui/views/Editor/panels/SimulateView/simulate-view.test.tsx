@@ -79,22 +79,23 @@ const tabsUnder = (wrap: (view: ReactNode) => ReactNode): string[] => {
 };
 
 describe("SimulateView tabs", () => {
-  it("are Experiments and Scenarios whatever the optimization source", () => {
-    expect(tabsUnder((view) => view)).toEqual(["Experiments", "Scenarios"]);
+  it("are Experiments and Dashboard, whatever the optimization source", () => {
+    expect(tabsUnder((view) => view)).toEqual(["Experiments", "Dashboard"]);
     expect(
       tabsUnder((view) => (
         <PetrinautOptimizationContext value={capability}>
           {view}
         </PetrinautOptimizationContext>
       )),
-    ).toEqual(["Experiments", "Scenarios"]);
+    ).toEqual(["Experiments", "Dashboard"]);
     expect(
       tabsUnder((view) => (
         <PetrinautOptimizationContext value={connectedSource}>
           {view}
         </PetrinautOptimizationContext>
       )),
-    ).toEqual(["Experiments", "Scenarios"]);
+    ).toEqual(["Experiments", "Dashboard"]);
     expect(screen.queryByText("Optimizations")).toBeNull();
+    expect(screen.queryByText("Scenarios")).toBeNull();
   });
 });

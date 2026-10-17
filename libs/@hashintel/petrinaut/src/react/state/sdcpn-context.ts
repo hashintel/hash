@@ -31,6 +31,8 @@ export type SDCPNContextValue = SDCPNProviderProps & {
     | "type"
     | "differentialEquation"
     | "parameter"
+    | "scenario"
+    | "metric"
     | null;
 };
 

@@ -33,6 +33,19 @@ export const updateConstraintDraftCode = (
   rows: state.rows.map((row) => (row.id === draftId ? { ...row, code } : row)),
 });
 
+/** Replace a metric row's source and the code it brings along. */
+export const updateConstraintDraftSource = (
+  state: ConstraintDraftsState,
+  draftId: string,
+  sourceId: string | null,
+  code: string,
+): ConstraintDraftsState => ({
+  ...state,
+  rows: state.rows.map((row) =>
+    row.id === draftId ? { ...row, sourceId, code } : row,
+  ),
+});
+
 export const removeConstraintDraft = (
   state: ConstraintDraftsState,
   draftId: string,

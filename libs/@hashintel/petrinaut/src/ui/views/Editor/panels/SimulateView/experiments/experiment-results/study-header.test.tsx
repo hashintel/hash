@@ -45,7 +45,7 @@ describe("StudyHeader", () => {
       status: "running",
     });
     const { unmount } = render(<StudyHeader optimization={running} />);
-    expect(screen.getByText(/best step so far/u)).toBeTruthy();
+    expect(screen.getByText(/best trial so far/u)).toBeTruthy();
     expect(screen.getByText(/Still improving/u)).toBeTruthy();
     expect(verdictOf()).toBe("improving");
     unmount();
@@ -53,7 +53,7 @@ describe("StudyHeader", () => {
     render(<StudyHeader optimization={{ ...running, status: "complete" }} />);
     expect(verdictOf()).toBeNull();
     expect(screen.queryByText(/Still improving/u)).toBeNull();
-    expect(screen.getByText(/^Finished 7 of 30 steps/u)).toBeTruthy();
+    expect(screen.getByText(/^Finished 7 of 30 trials/u)).toBeTruthy();
   });
 
   it("says Converging once a window passed without a better step, and Too early before one window", () => {

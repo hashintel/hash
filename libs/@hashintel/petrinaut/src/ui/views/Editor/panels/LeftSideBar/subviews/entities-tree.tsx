@@ -7,8 +7,10 @@ import { ActiveNetContext } from "../../../../../../react/state/active-net-conte
 import { EditorContext } from "../../../../../../react/state/editor-context";
 import { SDCPNContext } from "../../../../../../react/state/sdcpn-context";
 import { useIsReadOnly } from "../../../../../../react/state/use-is-read-only";
+import { isIconName } from "../../../../../components/icon-field";
 import {
   DifferentialEquationIcon,
+  makeIcon,
   ParameterIcon,
   PlaceFilledIcon,
   TokenTypeIcon,
@@ -25,7 +27,7 @@ import {
 } from "./filterable-list-sub-view";
 
 import type { SubView } from "../../../../../components/sub-view/types";
-import type { SelectionItem } from "@hashintel/petrinaut-core";
+import type { Parameter, SelectionItem } from "@hashintel/petrinaut-core";
 import type { ComponentType } from "react";
 
 const parameterVarNameStyle = css({
@@ -35,7 +37,29 @@ const parameterVarNameStyle = css({
   fontFamily: "mono",
 });
 
-interface EntityTreeItem {
+const PARAMETER_TYPE_LABELS: Record<Parameter["type"], string> = {
+  real: "Real",
+  integer: "Integer",
+  boolean: "Boolean",
+};
+
+/**
+ * What a parameter's row says on hover: its type and default value, so
+ * the value is readable without opening the parameter.
+ */
+export const parameterHoverCard = (
+  parameter: Parameter,
+): { title: string; description: string } => {
+  const value = parameter.defaultValue.trim();
+  return {
+    title: parameter.name,
+    description: `${PARAMETER_TYPE_LABELS[parameter.type]} · default ${
+      value === "" ? "not set" : value
+    }`,
+  };
+};
+
+export interface EntityTreeItem {
   id: string;
   name: string;
   icon?: ComponentType<{ size: number }>;
@@ -47,7 +71,7 @@ interface EntityTreeItem {
   variableName?: string;
 }
 
-const EntityRowMenu: React.FC<{ item: EntityTreeItem }> = ({ item }) => {
+export const EntityRowMenu: React.FC<{ item: EntityTreeItem }> = ({ item }) => {
   const { removeType, removeDifferentialEquation, removeParameter } =
     usePetrinautMutations();
   const { globalMode } = use(EditorContext);
@@ -107,15 +131,40 @@ const EntityRowMenu: React.FC<{ item: EntityTreeItem }> = ({ item }) => {
   );
 };
 
-function useEntityTreeItems(): EntityTreeItem[] {
+/**
+ * The active net's places then transitions, as flat rows. A place's dot takes
+ * the display colour of its token type; uncoloured places keep the neutral dot.
+ * A node with a chosen icon shows that icon instead of its shape.
+ */
+export function useNodeItems(): EntityTreeItem[] {
   const {
-    activeNet: {
-      places,
-      transitions,
-      types,
-      differentialEquations,
-      parameters,
-    },
+    activeNet: { places, transitions, types },
+  } = use(ActiveNetContext);
+
+  return [
+    ...places.map((p) => ({
+      id: p.id,
+      name: p.name || `Place ${p.id}`,
+      icon: isIconName(p.icon) ? makeIcon(p.icon) : PlaceFilledIcon,
+      iconColor: types.find((t) => t.id === p.colorId)?.displayColor,
+      selectionItem: { type: "place" as const, id: p.id },
+    })),
+    ...transitions.map((t) => ({
+      id: t.id,
+      name: t.name || `Transition ${t.id}`,
+      icon: isIconName(t.icon) ? makeIcon(t.icon) : TransitionFilledIcon,
+      selectionItem: { type: "transition" as const, id: t.id },
+    })),
+  ];
+}
+
+/**
+ * The declaration groups — Token Types, Differential Equations, Parameters —
+ * each gated on the extension that introduces it.
+ */
+export function useDeclarationGroups(): EntityTreeItem[] {
+  const {
+    activeNet: { types, differentialEquations, parameters },
   } = use(ActiveNetContext);
   const { extensions } = use(SDCPNContext);
   const presentation = usePetrinautPresentation();
@@ -126,25 +175,6 @@ function useEntityTreeItems(): EntityTreeItem[] {
     presentation.showMutationActions ? action : undefined;
 
   return [
-    {
-      id: "group-nodes",
-      name: "Nodes",
-      emptyGroupMessage: "No nodes",
-      children: [
-        ...places.map((p) => ({
-          id: p.id,
-          name: p.name || `Place ${p.id}`,
-          icon: PlaceFilledIcon,
-          selectionItem: { type: "place" as const, id: p.id },
-        })),
-        ...transitions.map((t) => ({
-          id: t.id,
-          name: t.name || `Transition ${t.id}`,
-          icon: TransitionFilledIcon,
-          selectionItem: { type: "transition" as const, id: t.id },
-        })),
-      ],
-    },
     ...(extensions.colors
       ? [
           {
@@ -194,6 +224,7 @@ function useEntityTreeItems(): EntityTreeItem[] {
               icon: ParameterIcon,
               selectionItem: { type: "parameter" as const, id: p.id },
               variableName: p.variableName,
+              hoverCard: parameterHoverCard(p),
             })),
           },
         ]
@@ -201,26 +232,75 @@ function useEntityTreeItems(): EntityTreeItem[] {
   ];
 }
 
+function useEntityTreeItems(): EntityTreeItem[] {
+  const nodes = useNodeItems();
+  const declarations = useDeclarationGroups();
+
+  return [
+    {
+      id: "group-nodes",
+      name: "Nodes",
+      emptyGroupMessage: "No nodes",
+      children: nodes,
+    },
+    ...declarations,
+  ];
+}
+
+export const getEntitySelectionItem = (item: EntityTreeItem): SelectionItem =>
+  item.selectionItem ?? { type: "place", id: item.id };
+
+export const renderEntityItem = (item: EntityTreeItem) => {
+  if (item.variableName) {
+    return (
+      <div>
+        <div>{item.name}</div>
+        <pre className={parameterVarNameStyle}>{item.variableName}</pre>
+      </div>
+    );
+  }
+  return item.name;
+};
+
 export const entitiesTreeSubView: SubView = {
   ...createFilterableListSubView<EntityTreeItem>({
     id: "entities-tree",
     title: "Entities",
     useItems: useEntityTreeItems,
-    getSelectionItem: (item) =>
-      item.selectionItem ?? { type: "place", id: item.id },
-    renderItem: (item) => {
-      if (item.variableName) {
-        return (
-          <div>
-            <div>{item.name}</div>
-            <pre className={parameterVarNameStyle}>{item.variableName}</pre>
-          </div>
-        );
-      }
-      return item.name;
-    },
+    getSelectionItem: getEntitySelectionItem,
+    renderItem: renderEntityItem,
     renderRowMenu: EntityRowMenu,
     emptyMessage: "No entities yet",
+  }),
+  main: true,
+  alwaysShowHeaderAction: true,
+};
+
+/** Edit-mode "Nodes" tab: the net's places and transitions. */
+export const nodesSubView: SubView = {
+  ...createFilterableListSubView<EntityTreeItem>({
+    id: "nodes-list",
+    title: "Nodes",
+    useItems: useNodeItems,
+    getSelectionItem: getEntitySelectionItem,
+    renderItem: renderEntityItem,
+    renderRowMenu: EntityRowMenu,
+    emptyMessage: "No nodes yet",
+  }),
+  main: true,
+  alwaysShowHeaderAction: true,
+};
+
+/** Edit-mode "Declarations" tab: token types, equations and parameters. */
+export const declarationsSubView: SubView = {
+  ...createFilterableListSubView<EntityTreeItem>({
+    id: "declarations-list",
+    title: "Declarations",
+    useItems: useDeclarationGroups,
+    getSelectionItem: getEntitySelectionItem,
+    renderItem: renderEntityItem,
+    renderRowMenu: EntityRowMenu,
+    emptyMessage: "No declarations yet",
   }),
   main: true,
   alwaysShowHeaderAction: true,

@@ -27,6 +27,7 @@ import {
   FormLayoutColumn,
   FormSectionHeader,
 } from "../../../../../components/ad-hoc-scenario-form/ad-hoc-scenario-form";
+import { referencedScenarioVariableNamesInScenario } from "../../../../../components/ad-hoc-scenario-form/dependency-highlight";
 import { OverlayScrollArea } from "../../../../../components/overlay-scroll-area";
 import { PointerHelpTooltip } from "../../../../../components/pointer-help-tooltip";
 import { StackedSections } from "../../../../../components/stacked-sections";
@@ -111,8 +112,8 @@ const scenarioSelectWrapperStyle = css({
   },
 });
 
-// The form's two columns: Variables and Parameters on the left, the wider
-// Initial state on the right. The scenario picker and Time Step sit above
+// The form's two columns: Parameters (no scenario) or Variables (scenario)
+// on the left, the wider Initial state on the right. The scenario picker and Time Step sit above
 // the grid, so the columns keep the full panel width and their headers
 // align.
 const containerStyle = css({
@@ -185,17 +186,11 @@ const emptyMessageStyle = css({
   fontStyle: "italic",
 });
 
-// The classic-scenario preview's status line: why the Initial state section
-// is not (fully) showing yet — compiling, a compilation error, or a row cap.
-const runNoticeStyle = css({
+// Why the Initial state preview is partial or missing (still compiling,
+// a compile error, or truncated rows), shown above the places list.
+const previewNoticeStyle = css({
   fontSize: "xs",
-  color: "neutral.s90",
-  backgroundColor: "[rgb(217 119 6 / 0.08)]",
-  border: "1px solid",
-  borderColor: "[rgb(217 119 6 / 0.35)]",
-  borderRadius: "sm",
-  paddingX: "2",
-  paddingY: "1.5",
+  color: "neutral.s85",
   marginBottom: "2",
 });
 
@@ -662,13 +657,16 @@ const SimulationSettingsContent: React.FC = () => {
               onChange={setAdHocScenario}
               context={adHocFormContext}
               selection="none"
+              variables={false}
               className={adHocFormRootStyle}
               renderLayout={({
-                variables,
                 parameters: parameterRows,
                 places: placesList,
                 placesVisibilityControl,
               }) => (
+                /* No Variables group here: a quick run has no scenario to
+                   expose them through, so the form offers Parameters and the
+                   Initial state only. */
                 <div className={containerStyle}>
                   <FormLayoutColumn>
                     <ParametersScrollArea>
@@ -681,15 +679,7 @@ const SimulationSettingsContent: React.FC = () => {
                       >
                         <div>
                           <FormSectionHeader
-                            title="Variables"
-                            tooltip="Named values available as scenario.<name> in expressions."
-                          />
-                          {variables}
-                        </div>
-                        <div>
-                          <FormSectionHeader
                             title="Parameters"
-                            spaceBefore={variables !== null}
                             tooltip="Override a parameter for this run. Empty keeps its default."
                           />
                           {parameterRows ?? (
@@ -736,10 +726,10 @@ const SimulationSettingsContent: React.FC = () => {
               )}
             />
           ) : scenarioRunView ? (
-            /* A selected scenario, shown through the form in run mode: the
-           scenario's parameters (its exposed Variables) take value edits in
-           the left column; Parameters and Initial state sit read-only in
-           the right one, still walkable and selectable. The run state
+            /* A selected scenario, shown through the form in run mode: only
+           the scenario's Variables (its exposed parameters) take value
+           edits; the scenario's own Parameters and Initial state are its
+           definition and are edited from the scenario drawer. The run state
            reseeds in the same render pass as the selection, so this arm
            renders whenever a scenario is selected. */
             <AdHocScenarioForm
@@ -754,17 +744,22 @@ const SimulationSettingsContent: React.FC = () => {
                 selectedScenario,
                 adHocFormContext,
               )}
+              referencedVariableNames={referencedScenarioVariableNamesInScenario(
+                selectedScenario,
+              )}
               renderLayout={({
                 variables,
-                parameters: parameterRows,
                 places: placesList,
                 placesVisibilityControl,
               }) => (
+                /* Variables on the left; the scenario's computed Initial
+                   state on the right, read-only, recomputed as the
+                   Variables change. */
                 <div className={containerStyle}>
                   <FormLayoutColumn>
                     <ParametersScrollArea>
                       <FormSectionHeader
-                        title="Scenario parameters"
+                        title="Variables"
                         tooltip="Change a value for this run without changing the saved scenario."
                       />
                       <div
@@ -773,7 +768,7 @@ const SimulationSettingsContent: React.FC = () => {
                       >
                         {variables ?? (
                           <div className={emptyMessageStyle}>
-                            This scenario exposes no parameters
+                            This scenario exposes no variables
                           </div>
                         )}
                       </div>
@@ -781,35 +776,17 @@ const SimulationSettingsContent: React.FC = () => {
                   </FormLayoutColumn>
                   <FormLayoutColumn>
                     <ParametersScrollArea>
-                      <div className={leftColumnSectionsStyle}>
-                        <div>
-                          <FormSectionHeader
-                            title="Parameters"
-                            tooltip="Computed values for this run. Select a value to see its expression over the selected cell."
-                          />
-                          {scenarioRunView.previewReady
-                            ? (parameterRows ?? (
-                                <div className={emptyMessageStyle}>
-                                  No parameters defined
-                                </div>
-                              ))
-                            : null}
-                        </div>
-                        <div>
-                          <FormSectionHeader
-                            title="Initial state"
-                            spaceBefore={scenarioRunView.previewReady}
-                            tooltip="Computed token counts and values for this run."
-                            titleAction={placesVisibilityControl}
-                          />
-                          {scenarioRunView.notice === null ? null : (
-                            <div className={runNoticeStyle}>
-                              {scenarioRunView.notice}
-                            </div>
-                          )}
-                          {scenarioRunView.previewReady ? placesList : null}
-                        </div>
-                      </div>
+                      <FormSectionHeader
+                        title="Initial state"
+                        tooltip="The tokens each place starts with under this scenario and the Variables above. Edit the scenario to change how they are computed."
+                        titleAction={placesVisibilityControl}
+                      />
+                      {scenarioRunView.notice ? (
+                        <p className={previewNoticeStyle}>
+                          {scenarioRunView.notice}
+                        </p>
+                      ) : null}
+                      {placesList}
                     </ParametersScrollArea>
                   </FormLayoutColumn>
                 </div>

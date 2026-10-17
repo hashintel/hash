@@ -96,7 +96,7 @@ it.each(["simulate", "optimize"] as const)(
       kind.parentElement,
     );
     if (mode === "optimize") {
-      expect(screen.getByText("Step 3 of 4")).toBeTruthy();
+      expect(screen.getByText("Trial 3 of 4")).toBeTruthy();
       view.rerender(
         <ExperimentExecutionCard
           {...props}
@@ -110,7 +110,7 @@ it.each(["simulate", "optimize"] as const)(
       );
       expect(screen.getByRole("status").textContent).toBe("Refining");
       expect(screen.getByText("Refining the best result")).toBeTruthy();
-      expect(screen.queryByText("Step 3 of 4")).toBeNull();
+      expect(screen.queryByText("Trial 3 of 4")).toBeNull();
       expect(
         screen.getByRole("progressbar").getAttribute("aria-valuenow"),
       ).toBe("7");

@@ -146,6 +146,22 @@ describe("buildCanvasScene", () => {
     });
   });
 
+  it("marks the places an Initial state picker lists, and none by default", () => {
+    expect(
+      buildCanvasScene(input).nodes.find((node) => node.id === "p1"),
+    ).toMatchObject({ initialStatePicked: false });
+    const { nodes } = buildCanvasScene({
+      ...input,
+      initialStatePickedIds: new Set(["p1"]),
+    });
+    expect(nodes.find((node) => node.id === "p1")).toMatchObject({
+      initialStatePicked: true,
+    });
+    expect(nodes.find((node) => node.id === "p2")).toMatchObject({
+      initialStatePicked: false,
+    });
+  });
+
   it("builds one arc per input and output arc, oriented through the transition", () => {
     const { arcs } = buildCanvasScene(input);
     expect(arcs).toHaveLength(2);

@@ -126,6 +126,7 @@ export const TransitionProperties: React.FC<TransitionPropertiesProps> = ({
           key={transition.id}
           name="transition-properties"
           subViews={subViews}
+          layout="flow"
         />
       </TransitionPropertiesProvider>
     </div>

@@ -44,7 +44,8 @@ const contentStyle = css({
 type SimulateSubviewFrameProps = {
   action: ReactNode;
   children: ReactNode;
-  title: string;
+  /** A string, or a node for a header with controls (e.g. a back button). */
+  title: ReactNode;
 };
 
 export const SimulateSubviewFrame = ({

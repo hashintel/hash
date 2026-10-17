@@ -13,6 +13,7 @@ import {
 import { usePetrinautPresentation } from "../../../shared/presentation-context";
 import { CollapsibleGroup } from "./collapsible-group";
 import { PlaybackSettingsMenu } from "./playback-settings-menu";
+import { PlaybackSpeedMenu } from "./playback-speed-menu";
 import { formatPlaybackTimes, playbackTimes } from "./playback-time";
 import { ToolbarButton } from "./toolbar-button";
 import { ToolbarDivider } from "./toolbar-divider";
@@ -293,7 +294,8 @@ export const SimulationControls: React.FC<SimulationControlsProps> = ({
           </>
         )}
 
-        <PlaybackSettingsMenu allowedSpeeds={allowedPlaybackSpeeds} />
+        <PlaybackSpeedMenu allowedSpeeds={allowedPlaybackSpeeds} />
+        <PlaybackSettingsMenu />
       </CollapsibleGroup>
     </>
   );

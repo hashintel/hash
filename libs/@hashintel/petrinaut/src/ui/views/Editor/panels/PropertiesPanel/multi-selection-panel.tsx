@@ -52,6 +52,8 @@ const TYPE_LABELS: Record<string, string> = {
   type: "type",
   differentialEquation: "differential equation",
   parameter: "parameter",
+  scenario: "scenario",
+  metric: "metric",
 };
 
 const MultiSelectionContent: React.FC = () => {
@@ -87,7 +89,12 @@ const DeleteSelectionAction: React.FC = () => {
       iconName="trash"
       disabled={isReadOnly}
       onClick={() => {
-        deleteItemsByIds({ items });
+        const netItems = items.filter(
+          (item) => item.type !== "scenario" && item.type !== "metric",
+        );
+        if (netItems.length > 0) {
+          deleteItemsByIds({ items: netItems });
+        }
         clearSelection();
       }}
       tooltip={isReadOnly ? UI_MESSAGES.READ_ONLY_MODE : "Delete selected"}
@@ -120,7 +127,11 @@ export const MultiSelectionPanel: React.FC<MultiSelectionPanelProps> = ({
   return (
     <div className={containerStyle}>
       <MultiSelectionContext value={{ items, deleteItemsByIds }}>
-        <VerticalSubViewsContainer name="multi-selection" subViews={subViews} />
+        <VerticalSubViewsContainer
+          name="multi-selection"
+          subViews={subViews}
+          layout="flow"
+        />
       </MultiSelectionContext>
     </div>
   );

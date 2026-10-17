@@ -148,10 +148,10 @@ export const SweepOptimizeControl = ({
                   setDraft((current) => ({ ...current, direction }));
                 }}
               />
-              <span>Steps</span>
+              <span>Trials</span>
               <NumberInput
                 size="sm"
-                aria-label="Optimization steps"
+                aria-label="Optimization trials"
                 value={draft.steps}
                 min={1}
                 max={PETRINAUT_OPTIMIZATION_MAX_TRIALS}

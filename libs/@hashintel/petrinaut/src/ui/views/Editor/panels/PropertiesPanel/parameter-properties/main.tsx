@@ -34,6 +34,7 @@ export const ParameterProperties: React.FC<ParameterPropertiesProps> = ({
         <VerticalSubViewsContainer
           name="parameter-properties"
           subViews={subViews}
+          layout="flow"
         />
       </ParameterPropertiesContext>
     </div>

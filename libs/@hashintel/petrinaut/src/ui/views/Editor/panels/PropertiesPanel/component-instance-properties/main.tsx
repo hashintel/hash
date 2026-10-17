@@ -38,6 +38,7 @@ export const ComponentInstanceProperties: React.FC<{
         <VerticalSubViewsContainer
           name="component-instance-properties"
           subViews={subViews}
+          layout="flow"
         />
       </ComponentInstancePropertiesContext>
     </div>

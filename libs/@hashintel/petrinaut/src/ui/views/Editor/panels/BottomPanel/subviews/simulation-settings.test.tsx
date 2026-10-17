@@ -5,6 +5,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { DEFAULT_PETRINAUT_EXTENSIONS } from "@hashintel/petrinaut-core";
+import { lowerScenarioToHir } from "@hashintel/petrinaut-core/hir";
 
 import {
   DEFAULT_LANGUAGE_CLIENT_CONTEXT,
@@ -163,6 +164,15 @@ const simulationContextValue: SimulationContextValue = {
 
 const SimulationSettings = simulationSettingsSubView.component;
 
+// The Initial state column only materialises from a lowered scenario, so the
+// stand-in client lowers with the real compiler instead of the stub's
+// rejection.
+const languageClient = {
+  ...DEFAULT_LANGUAGE_CLIENT_CONTEXT,
+  requestScenarioHir: (input: Parameters<typeof lowerScenarioToHir>[0]) =>
+    Promise.resolve(lowerScenarioToHir(input)),
+};
+
 const Providers = ({
   simulation,
   children,
@@ -170,7 +180,7 @@ const Providers = ({
   simulation: Partial<SimulationContextValue>;
   children: ReactNode;
 }) => (
-  <LanguageClientContext value={DEFAULT_LANGUAGE_CLIENT_CONTEXT}>
+  <LanguageClientContext value={languageClient}>
     <SDCPNContext value={sdcpnContextValue}>
       <SimulationContext value={{ ...simulationContextValue, ...simulation }}>
         {children}
@@ -187,8 +197,12 @@ describe("SimulationSettings", () => {
       </Providers>,
     );
 
-    expect(screen.getByText("Variables")).toBeTruthy();
+    // A quick run has no scenario to expose variables from, so the panel
+    // offers parameters and the initial state only.
+    expect(screen.queryByText("Variables")).toBe(null);
+    expect(screen.queryByRole("button", { name: /Add a variable/ })).toBe(null);
     expect(screen.getByText("Parameters")).toBeTruthy();
+    expect(screen.queryByRole("checkbox", { name: /^Variable / })).toBe(null);
     expect(screen.getByText("Initial state")).toBeTruthy();
     // The icon slot adds a zero-width space to the button's name.
     expect(screen.getByRole("button", { name: /Clear/ })).toBeTruthy();
@@ -198,7 +212,7 @@ describe("SimulationSettings", () => {
     expect(screen.queryByRole("slider")).toBe(null);
   });
 
-  it("shows a selected scenario through the run form in the same render", () => {
+  it("shows a selected scenario through the run form in the same render", async () => {
     render(
       <Providers simulation={{ selectedScenarioId: perPlaceScenario.id }}>
         <SimulationSettings />
@@ -207,12 +221,22 @@ describe("SimulationSettings", () => {
 
     // The run state reseeds during the selection's own render pass, so the
     // run form is in the DOM synchronously — no empty frame in between.
-    expect(screen.getByText("Scenario parameters")).toBeTruthy();
-    expect(screen.getByText("Parameters")).toBeTruthy();
-    expect(screen.getByText("Initial state")).toBeTruthy();
+    // With a scenario, the panel shows that scenario's variables on the
+    // left and its computed initial state on the right; the scenario's
+    // parameters are its definition and stay in the scenario editor.
+    expect(screen.getByText("Variables")).toBeTruthy();
     expect(screen.getByRole("button", { name: "rate" })).toBeTruthy();
-    expect(screen.queryByText("Variables")).toBe(null);
+    expect(screen.getByText("Initial state")).toBeTruthy();
+    expect(screen.queryByText("Scenario parameters")).toBe(null);
+    expect(screen.queryByText("Parameters")).toBe(null);
     expect(screen.queryByRole("button", { name: /Clear/ })).toBe(null);
+
+    // The initial state is materialised once the scenario has compiled:
+    // Queue starts with `scenario.rate` = 10 tokens.
+    const queueCount = await screen.findByRole("button", {
+      name: "Queue › count",
+    });
+    expect(queueCount.textContent).toContain("10");
   });
 
   it("pushes an edited scenario parameter to the run", () => {
@@ -247,13 +271,16 @@ describe("SimulationSettings", () => {
       </Providers>,
     );
 
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: "Add a variable (Top-level variables)",
-      }),
-    );
+    const value = screen.getByRole("button", { name: "Arrival rate" });
+    value.focus();
+    fireEvent.click(value, { detail: 0 });
+    fireEvent.change(screen.getByLabelText("Expression"), {
+      target: { value: "2" },
+    });
 
     expect(setAdHocScenario).toHaveBeenCalledTimes(1);
-    expect(setAdHocScenario.mock.calls[0]?.[0]?.variables).toHaveLength(1);
+    expect(setAdHocScenario.mock.calls[0]?.[0]?.netParameters).toEqual([
+      { parameterId: "param-rate", expression: "2", optimize: null },
+    ]);
   });
 });

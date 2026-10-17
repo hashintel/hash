@@ -470,6 +470,8 @@ export const EditorProvider: React.FC<EditorProviderProps> = ({ children }) => {
       })),
     openPlaceVisualizer: (placeId: string) =>
       setState((prev) => ({ ...prev, openVisualizerPlaceId: placeId })),
+    setInitialStatePicking: (placeIds: ReadonlySet<string> | null) =>
+      setState((prev) => ({ ...prev, initialStatePicking: placeIds })),
     toggleVisualizerPin: (placeId: string) =>
       setState((prev) => {
         const pinnedVisualizerPlaceIds = new Set(prev.pinnedVisualizerPlaceIds);

@@ -76,6 +76,8 @@ export type Transition = {
   id: ID;
   name: string;
   description?: string;
+  /** Optional icon name from the design system's icon set, shown on the node. */
+  icon?: string;
   /** Host-defined data, opaque to Petrinaut. */
   metadata?: Record<string, JsonValue>;
   inputArcs: InputArc[];
@@ -92,6 +94,8 @@ export type Place = {
   id: ID;
   name: string;
   description?: string;
+  /** Optional icon name from the design system's icon set, shown on the node. */
+  icon?: string;
   colorId: null | ID;
   dynamicsEnabled: boolean;
   differentialEquationId: null | ID;
@@ -328,6 +332,19 @@ export type Scenario = {
  * (places with token counts and, for colored places, named token attributes)
  * and returns a single number to be plotted over time on the timeline chart.
  */
+/**
+ * How a metric's `code` was produced. Absent for hand-written code. A built-in
+ * source regenerates the code from the selection, so the editor shows the
+ * selection rather than the code.
+ */
+export type MetricSource =
+  | { kind: "placeTokenCount"; placeId: ID }
+  | {
+      kind: "transitionFiringCount";
+      transitionId: ID;
+      mode: "firedInThisFrame" | "cumulative";
+    };
+
 export type Metric = {
   id: ID;
   name: string;
@@ -338,6 +355,7 @@ export type Metric = {
    * place; the body is compiled through the HIR (`buildMetricContext`).
    */
   code: string;
+  source?: MetricSource;
 };
 
 /**

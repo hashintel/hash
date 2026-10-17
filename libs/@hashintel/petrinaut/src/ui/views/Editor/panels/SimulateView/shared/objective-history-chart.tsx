@@ -141,7 +141,7 @@ const chartOptions = ({
   series: [
     {},
     {
-      label: "step",
+      label: "trial",
       stroke: style.step.stroke,
       // Dots only: the line between steps would suggest an order that is
       // not there.
@@ -168,7 +168,7 @@ export const ObjectiveHistoryChart = ({
   plotHeight,
   style = defaultObjectiveHistoryStyle,
   xMax,
-  emptyLabel = "Waiting for the first step",
+  emptyLabel = "Waiting for the first trial",
 }: {
   points: readonly ObjectiveHistoryPoint[];
   /** The plot's height in pixels; the component is exactly this tall. */

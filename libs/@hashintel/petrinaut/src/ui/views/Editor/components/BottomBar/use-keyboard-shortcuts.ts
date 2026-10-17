@@ -39,6 +39,7 @@ export function useKeyboardShortcuts(
     isSearchOpen,
     setSearchOpen,
     searchInputRef,
+    initialStatePicking,
   } = use(EditorContext);
   const { activeNet } = use(ActiveNetContext);
   const { petriNetId } = use(SDCPNContext);
@@ -164,14 +165,26 @@ export function useKeyboardShortcuts(
       return;
     }
 
-    // Delete selected items with Backspace or Delete
-    if ((event.key === "Delete" || event.key === "Backspace") && hasSelection) {
+    // Delete selected items with Backspace or Delete. A place selected for an
+    // Initial state picker is being added to a list, not marked for deletion.
+    if (
+      (event.key === "Delete" || event.key === "Backspace") &&
+      hasSelection &&
+      initialStatePicking === null
+    ) {
       event.preventDefault();
       if (isReadonly) {
         notifyReadOnly();
         return;
       }
-      deleteItemsByIds({ items: Array.from(selection.values()) });
+      // Scenarios and metrics open in the properties panel but are not net
+      // items; the Delete key leaves them alone.
+      const items = Array.from(selection.values()).filter(
+        (item) => item.type !== "scenario" && item.type !== "metric",
+      );
+      if (items.length > 0) {
+        deleteItemsByIds({ items });
+      }
       clearSelection();
       return;
     }

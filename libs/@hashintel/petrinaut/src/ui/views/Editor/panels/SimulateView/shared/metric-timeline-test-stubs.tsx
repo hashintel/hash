@@ -61,7 +61,7 @@ export const mockObjectiveHistoryCardModule = async () => {
       tone?: ChartCardTone;
     }) => (
       <chartCard.ChartCard
-        title="Objective by step"
+        title="Objective by trial"
         bodyHeight={plotHeight}
         tone={tone}
       >

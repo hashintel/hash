@@ -9,6 +9,7 @@ import {
 } from "@hashintel/petrinaut-core";
 
 import { usePetrinautMutations } from "../../../../../../react";
+import { EditorContext } from "../../../../../../react/state/editor-context";
 import { SDCPNContext } from "../../../../../../react/state/sdcpn-context";
 import { DrawerErrorDisplay } from "../drawer-error-display";
 import {
@@ -37,7 +38,7 @@ export const perPlaceMigrationNote =
  * verbatim and edits its name, description, Variables and Parameters here.
  * Remounts through `key` when the scenario changes.
  */
-const ViewScenarioContent = ({
+export const ViewScenarioContent = ({
   scenario,
   onClose,
 }: {
@@ -46,6 +47,7 @@ const ViewScenarioContent = ({
 }) => {
   const { extensions, petriNetDefinition } = use(SDCPNContext);
   const { updateScenario } = usePetrinautMutations();
+  const { navigateTo } = use(EditorContext);
   // Names of the other scenarios, so this one can keep its current name.
   const existingScenarioNames = new Set(
     (petriNetDefinition.scenarios ?? [])
@@ -82,17 +84,17 @@ const ViewScenarioContent = ({
       : {}),
   });
 
-  const save = () => {
+  const save = (): boolean => {
     const updated = authoring.buildScenario(scenario.id);
     if (!updated) {
-      return;
+      return false;
     }
     const result = scenarioSchema.safeParse(updated);
     if (!result.success) {
       setSaveError(
         result.error.issues[0]?.message ?? "The scenario failed validation.",
       );
-      return;
+      return false;
     }
     updateScenario({
       scenarioId: scenario.id,
@@ -104,7 +106,24 @@ const ViewScenarioContent = ({
         initialState: result.data.initialState,
       },
     });
-    onClose();
+    return true;
+  };
+
+  const saveAndClose = () => {
+    if (save()) {
+      onClose();
+    }
+  };
+
+  // Save, then straight to a new experiment copying this scenario.
+  const saveAndRun = () => {
+    if (save()) {
+      navigateTo({
+        globalMode: "simulate",
+        simulateViewMode: "experiments",
+        simulateDrawer: { type: "create-experiment", scenarioId: scenario.id },
+      });
+    }
   };
 
   return (
@@ -127,14 +146,27 @@ const ViewScenarioContent = ({
               Close
             </Button>
             <Button
-              variant="solid"
+              variant="subtle"
               tone="neutral"
               size="sm"
               disabled={!authoring.canSave}
               tooltip={authoring.firstError}
-              onClick={save}
+              onClick={saveAndClose}
             >
               Save
+            </Button>
+            <Button
+              variant="solid"
+              tone="neutral"
+              size="sm"
+              disabled={!authoring.canSave}
+              tooltip={
+                authoring.firstError ??
+                "Save and set up an experiment with this scenario"
+              }
+              onClick={saveAndRun}
+            >
+              Save & run
             </Button>
           </>
         }

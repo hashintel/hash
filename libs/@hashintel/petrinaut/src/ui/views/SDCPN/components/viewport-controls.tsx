@@ -12,12 +12,10 @@ import { useCanvasInsets } from "../../../hooks/use-canvas-insets";
 import { PluginToolbarItems } from "../../../plugins/plugin-outlets";
 import { usePetrinautPresentation } from "../../shared/presentation-context";
 import { useCanvasController } from "../canvas-renderer";
+import { MagnifyingDock } from "./magnifying-dock";
 
 const containerStyle = css({
   position: "absolute",
-  display: "flex",
-  flexDirection: "column",
-  gap: "[2px]",
   zIndex: "[900]",
 });
 
@@ -55,8 +53,11 @@ export const ViewportControls: React.FC = () => {
   const rightOffset = VIEWPORT_CONTROLS_OFFSET + insets.right;
   const bottomOffset = VIEWPORT_CONTROLS_OFFSET + insets.bottom;
 
+  // The buttons magnify under the pointer like the macOS Dock; each one is
+  // a dock item of its own, so the group below is spread rather than
+  // wrapped in a fragment.
   return (
-    <div
+    <MagnifyingDock
       className={`${containerStyle} ${animatingStyle({
         animating: isPanelAnimating,
       })}`}
@@ -94,61 +95,63 @@ export const ViewportControls: React.FC = () => {
           void fitView();
         }}
       />
-      {presentation.showViewportSettings && (
-        <>
-          <Button
-            size="xs"
-            variant="subtle"
-            aria-label="Fullscreen"
-            tooltip="Fullscreen"
-            tooltipOptions={{ position: "left" }}
-            iconName="expand"
-            className={chromeBackground}
-            onClick={collapseAllPanels}
-          />
-          <Button
-            size="xs"
-            variant="subtle"
-            aria-label="Lock view"
-            tooltip="Lock view"
-            tooltipOptions={{ position: "left" }}
-            iconName="lockOpen"
-            className={chromeBackground}
-            onClick={() => {
-              // Placeholder for future lock view functionality
-            }}
-          />
-          <Button
-            size="xs"
-            variant="subtle"
-            aria-label="Viewport settings"
-            tooltip="Viewport settings"
-            tooltipOptions={{ position: "left" }}
-            {...(enableExperimentalIconPack
-              ? {
-                  prefix: (
-                    <SettingsIcon
-                      size={12}
-                      open={isSettingsOpen}
-                      duration={240}
-                    />
-                  ),
-                }
-              : { iconName: "gear" })}
-            className={chromeBackground}
-            onClick={() =>
-              navigation.navigate(
-                { overlay: { type: "user-settings", section: "viewport" } },
-                { cause: "user", action: "overlay" },
-              )
-            }
-          />
-        </>
-      )}
+      {presentation.showViewportSettings ? (
+        <Button
+          size="xs"
+          variant="subtle"
+          aria-label="Fullscreen"
+          tooltip="Fullscreen"
+          tooltipOptions={{ position: "left" }}
+          iconName="expand"
+          className={chromeBackground}
+          onClick={collapseAllPanels}
+        />
+      ) : null}
+      {presentation.showViewportSettings ? (
+        <Button
+          size="xs"
+          variant="subtle"
+          aria-label="Lock view"
+          tooltip="Lock view"
+          tooltipOptions={{ position: "left" }}
+          iconName="lockOpen"
+          className={chromeBackground}
+          onClick={() => {
+            // Placeholder for future lock view functionality
+          }}
+        />
+      ) : null}
+      {presentation.showViewportSettings ? (
+        <Button
+          size="xs"
+          variant="subtle"
+          aria-label="Viewport settings"
+          tooltip="Viewport settings"
+          tooltipOptions={{ position: "left" }}
+          {...(enableExperimentalIconPack
+            ? {
+                prefix: (
+                  <SettingsIcon
+                    size={12}
+                    open={isSettingsOpen}
+                    duration={240}
+                  />
+                ),
+              }
+            : { iconName: "gear" })}
+          className={chromeBackground}
+          onClick={() =>
+            navigation.navigate(
+              { overlay: { type: "user-settings", section: "viewport" } },
+              { cause: "user", action: "overlay" },
+            )
+          }
+        />
+      ) : null}
       <PluginToolbarItems
         place="viewport-controls"
         buttonClassName={chromeBackground}
       />
-    </div>
+    </MagnifyingDock>
   );
 };

@@ -11,6 +11,7 @@ import { EditorContext } from "../../../../../../../../react/state/editor-contex
 import { UI_MESSAGES } from "../../../../../../../constants/ui-messages";
 import { CodeEditor } from "../../../../../../../monaco/code-editor";
 import { getDocumentUri } from "../../../../../../../monaco/editor-paths";
+import { formatDocumentAtPath } from "../../../../../../../monaco/format-code";
 import { useTransitionPropertiesContext } from "../../context";
 
 import type { SubView } from "../../../../../../../components/sub-view/types";
@@ -159,6 +160,15 @@ const ResultsHeaderAction: React.FC = () => {
           },
         },
         {
+          id: "format-code",
+          text: "Format code",
+          onClick: () => {
+            void formatDocumentAtPath(
+              getDocumentUri("transition-kernel", transition.id),
+            );
+          },
+        },
+        {
           id: "generate-ai",
           text: (
             <Tooltip
@@ -189,6 +199,7 @@ const TransitionResultsContent: React.FC = () => {
     <div className={contentStyle}>
       <CodeEditor
         path={getDocumentUri("transition-kernel", transition.id)}
+        formatOnBlur
         language="typescript"
         value={transition.transitionKernelCode || ""}
         height="100%"

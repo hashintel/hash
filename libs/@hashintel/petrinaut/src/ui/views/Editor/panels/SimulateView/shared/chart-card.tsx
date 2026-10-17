@@ -106,6 +106,12 @@ const headerStyle = css({
   "[data-tone=optimizing] > &": { borderBottomColor: "purple.s40" },
 });
 
+// A plain header: the title row alone, no subtitle line, no hairline.
+const plainHeaderStyle = css({
+  borderBottomWidth: "[0]",
+  paddingBottom: "0",
+});
+
 const headingStyle = css({
   display: "flex",
   flexDirection: "column",
@@ -209,6 +215,11 @@ export type ChartCardProps = {
   /** The footer's content height in pixels; reserved even when `footer` is absent. */
   footerHeight?: number;
   tone?: ChartCardTone;
+  /**
+   * `plain` drops the subtitle line and the hairline under the header, for
+   * cards whose body carries its own labelling (dashboard widgets).
+   */
+  header?: "default" | "plain";
   className?: string;
   children: ReactNode;
 };
@@ -222,11 +233,12 @@ export const ChartCard = ({
   footer,
   footerHeight,
   tone = "default",
+  header = "default",
   className,
   children,
 }: ChartCardProps) => (
   <div className={cx(rootStyle, className)} data-chart-card data-tone={tone}>
-    <div className={headerStyle}>
+    <div className={cx(headerStyle, header === "plain" && plainHeaderStyle)}>
       <div className={headingStyle}>
         <div className={titleRowStyle}>
           <span className={titleStyle}>{title}</span>
@@ -234,9 +246,11 @@ export const ChartCard = ({
             <HelpTooltip content={help} align="center" />
           )}
         </div>
-        <span className={subtitleStyle} data-chart-card-subtitle>
-          {subtitle}
-        </span>
+        {header === "plain" ? null : (
+          <span className={subtitleStyle} data-chart-card-subtitle>
+            {subtitle}
+          </span>
+        )}
       </div>
       {actions == null ? null : <div className={actionsStyle}>{actions}</div>}
     </div>

@@ -1,14 +1,10 @@
 /**
  * The editor every value slot opens, in place: the trigger is the cell, and
  * opening replaces it with a Monaco single-line editor at exactly the cell's
- * position — no chrome, no padding. The slot's attribution path (`Space ›
- * item 0 › x`) floats quietly above the cell; the interval toggle (Optimize
- * or Sweep) floats below it, and turning it on replaces the expression
- * editor with a small bounds spreadsheet in the same slot: labeled Min and
- * Max cells, each a square expression cell with the form's selection model
- * — focus selects, Enter edits in a frameless Monaco, Enter or Escape
- * returns to the cell. Toggling destroys nothing: the core transition
- * retains bounds and expression alike.
+ * position, framed like a focused design-system input and nothing more. An
+ * interval (Sweep or Optimise) is never set from here: the row that owns the
+ * slot carries the tick box and the min/max inputs, and a slot that holds an
+ * interval shows its bounds as text.
  *
  * A closed slot still shows its problems: the trigger underlines in red and
  * carries the first synthesis error or LSP diagnostic as its tooltip.
@@ -38,17 +34,12 @@ import {
 import { CodeEditor } from "../../monaco/code-editor";
 import { useSelectFirstActivation } from "../../worksheet/use-select-first";
 import { sameAdHocFocusTarget } from "./dependency-highlight";
-import {
-  AdHocFormContext,
-  adHocSelectionApplies,
-  adHocSelectionText,
-} from "./form-context";
+import { AdHocFormContext, adHocSelectionApplies } from "./form-context";
 import {
   cellButtonStyle,
   cellErrorUnderlineStyle,
   dependencyHighlightStyle,
 } from "./spreadsheet/form-table";
-import { OptimizeToggle } from "./spreadsheet/optimize-toggle";
 import { stepAdHocValue } from "./step-value";
 import { ComputedExpression } from "./value-editor/computed-expression";
 
@@ -87,119 +78,31 @@ const placeholderTriggerStyle = css({
 /** Only one editor may be open; opening one announces itself to the rest. */
 const OPEN_EVENT = "petrinaut-adhoc-editor-open";
 
-// The open editor sits exactly over the cell; the path floats above it and
-// the Optimize control below, both quieter than the content. The overlay
-// portals to the app-level container, so it must layer on the `popover`
-// tier — the same layer the ds Popover uses — to paint above the bottom
-// panel (`sticky` − 2) and the drawers (`modal`) the form is embedded in.
+// The open editor sits exactly over the cell. The overlay portals to the
+// app-level container, so it must layer on the `popover` tier — the same
+// layer the ds Popover uses — to paint above the bottom panel (`sticky` − 2)
+// and the drawers (`modal`) the form is embedded in.
 const overlayStyle = css({
   position: "fixed",
   zIndex: "popover",
   // A portal container is often a full-bleed layer that lets presses through
   // to the app beneath it (`pointer-events: none`), so a surface portaled
-  // into one has to take its own presses back. Without this the whole slab
-  // is click-through: Min and Max never see the press, and the
-  // press lands on whatever sits under the slab — which the dismiss handler
-  // then reads as a click outside and closes the slab.
+  // into one has to take its own presses back. Without this the editor is
+  // click-through: the press lands on whatever sits under it — which the
+  // dismiss handler then reads as a click outside and closes the editor.
   pointerEvents: "auto",
 });
 
+// The frame of a focused design-system input: white, rounded, a 1px ring in
+// the form's accent, no bars above or below.
 const overlayBodyStyle = css({
   position: "relative",
   zIndex: "[1]",
   backgroundColor: "neutral.s00",
-  boxShadow:
-    "[0 0 0 1px {colors.neutral.s110}, 0 4px 12px -4px rgba(0,0,0,0.25)]",
+  borderRadius: "md",
+  boxShadow: "[0 0 0 1px rgb(var(--adhoc-accent-rgb, 37 99 235))]",
   display: "flex",
-});
-
-// The slab's outward corners round slightly wherever a bar does not cover
-// them: the body's bottom when there is no Optimize bar (and its top if a
-// host ever drops the path bar).
-const bodyBottomEdgeStyle = css({
-  borderBottomLeftRadius: "[3px]",
-  borderBottomRightRadius: "[3px]",
-});
-
-// The label bar and the Optimize bar sit flush against the editor, spanning
-// its full width — one square slab, no gaps. Both are dark, so the slab's
-// frame contrasts with the spreadsheet around it.
-const pathLabelStyle = css({
-  position: "absolute",
-  bottom: "[100%]",
-  left: "[0]",
-  right: "[0]",
-  animation: "[fadeIn 0.12s ease-out both]",
-  paddingX: "1.5",
-  paddingY: "[3px]",
-  backgroundColor: "neutral.s110",
-  // The same 1px ring as the editor body, so the bar and the cell share one
-  // frame width; rounded only where it does not touch the cell.
-  boxShadow: "[0 0 0 1px {colors.neutral.s110}]",
-  borderTopLeftRadius: "[3px]",
-  borderTopRightRadius: "[3px]",
-  fontSize: "[9px]",
-  fontFamily: "mono",
-  color: "neutral.s30",
   overflow: "hidden",
-  whiteSpace: "nowrap",
-  textOverflow: "ellipsis",
-  pointerEvents: "none",
-});
-
-const belowStripStyle = css({
-  position: "absolute",
-  top: "[100%]",
-  left: "[0]",
-  right: "[0]",
-  animation: "[fadeIn 0.12s ease-out both]",
-  display: "flex",
-  alignItems: "center",
-  gap: "1.5",
-  paddingX: "1",
-  paddingY: "[3px]",
-  backgroundColor: "neutral.s110",
-  boxShadow: "[0 0 0 1px {colors.neutral.s110}]",
-  borderBottomLeftRadius: "[3px]",
-  borderBottomRightRadius: "[3px]",
-});
-
-// The bounds are a small spreadsheet inside the slab: one labeled square
-// column per field, hairline-delimited, no chrome of their own — the slab's
-// path and Optimize bars stay the only header and footer.
-const boundsGridStyle = css({
-  display: "flex",
-  width: "[100%]",
-});
-
-const boundsColumnStyle = css({
-  flex: "1",
-  minWidth: "[64px]",
-  borderLeft: "[1px solid {colors.neutral.a05}]",
-  _first: { borderLeft: "none" },
-});
-
-const boundsLabelStyle = css({
-  display: "flex",
-  alignItems: "center",
-  height: "[16px]",
-  paddingX: "1.5",
-  fontFamily: "mono",
-  fontSize: "[9px]",
-  fontWeight: "medium",
-  color: "neutral.s80",
-  backgroundColor: "neutral.s15",
-  borderBottom: "[1px solid {colors.neutral.a05}]",
-});
-
-const boundTriggerHeightStyle = css({
-  height: "[28px]",
-});
-
-const boundEditorStyle = css({
-  display: "flex",
-  width: "[100%]",
-  height: "[28px]",
 });
 
 const fieldErrorStyle = css({
@@ -283,128 +186,6 @@ const isOverwriteKey = (event: React.KeyboardEvent): boolean =>
 /** The minimum open-editor width; narrow cells grow to stay usable. */
 const MIN_OVERLAY_WIDTH = 220;
 
-/** The wider minimum when the bounds spreadsheet is showing. */
-const MIN_BOUNDS_OVERLAY_WIDTH = 340;
-
-/** The interval's two bounds, in the order the cells sit and the arrows walk. */
-type BoundKey = "min" | "max";
-
-interface BoundCellProps {
-  /** The visible field label ("Min"); the accessible name appends the value's path. */
-  label: string;
-  valueLabel: string;
-  bound: string;
-  /** The bound slot's Monaco document, for type checking while editing. */
-  uri: string | undefined;
-  error: string | undefined;
-  editing: boolean;
-  onStartEdit: () => void;
-  /** Enter in the expression editor: commit and return to the selected cell. */
-  onEndEdit: () => void;
-  onChange: (next: string) => void;
-  registerTrigger: (element: HTMLButtonElement | null) => void;
-  onNavigate: (delta: -1 | 1) => void;
-  /** Reports the mounted Monaco instance to the slab's Escape handling. */
-  onEditorMount: (
-    editorInstance: Parameters<
-      NonNullable<React.ComponentProps<typeof CodeEditor>["onMount"]>
-    >[0],
-  ) => void;
-}
-
-/**
- * One bound cell of the bounds spreadsheet, with the form's cell selection
- * model: focusing selects, Enter (or a second click) opens an in-place
- * expression editor, Enter or Escape leaves it. No chrome of its own.
- */
-const BoundCell: React.FC<BoundCellProps> = ({
-  label,
-  valueLabel,
-  bound,
-  uri,
-  error,
-  editing,
-  onStartEdit,
-  onEndEdit,
-  onChange,
-  registerTrigger,
-  onNavigate,
-  onEditorMount,
-}) => {
-  const activation = useSelectFirstActivation();
-  // Activation selects the whole bound; type-to-overwrite keeps typing.
-  const [mountSelection, setMountSelection] = useState<"all" | "end">("all");
-
-  if (editing) {
-    return (
-      <div className={boundEditorStyle}>
-        <CodeEditor
-          singleLine
-          frameless
-          language="typescript"
-          path={uri}
-          value={bound}
-          mountSelection={mountSelection}
-          onMount={(editorInstance) => {
-            onEditorMount(editorInstance);
-            editorInstance.focus();
-          }}
-          onChange={(next) => onChange(next ?? "")}
-          onSubmit={onEndEdit}
-        />
-      </div>
-    );
-  }
-
-  return (
-    <button
-      ref={(element) => {
-        registerTrigger(element);
-      }}
-      type="button"
-      aria-label={`${label} of ${valueLabel}`}
-      title={error}
-      className={cx(
-        cellButtonStyle,
-        boundTriggerHeightStyle,
-        error && cellErrorUnderlineStyle,
-      )}
-      onPointerDown={activation.onPointerDown}
-      onClick={(event) => {
-        if (activation.shouldActivate(event)) {
-          setMountSelection("all");
-          onStartEdit();
-        }
-      }}
-      onKeyDown={(event) => {
-        if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
-          event.preventDefault();
-          event.stopPropagation();
-          onNavigate(event.key === "ArrowLeft" ? -1 : 1);
-          return;
-        }
-        if (event.key === "Delete" || event.key === "Backspace") {
-          event.preventDefault();
-          event.stopPropagation();
-          if (bound !== "") {
-            onChange("");
-          }
-          return;
-        }
-        if (isOverwriteKey(event)) {
-          event.preventDefault();
-          event.stopPropagation();
-          onChange(event.key);
-          setMountSelection("end");
-          onStartEdit();
-        }
-      }}
-    >
-      <span>{bound}</span>
-    </button>
-  );
-};
-
 export const ValueEditor: React.FC<ValueEditorProps> = ({
   value,
   target,
@@ -442,8 +223,8 @@ export const ValueEditor: React.FC<ValueEditorProps> = ({
   const editorId = useId();
   const buttonRef = useRef<HTMLButtonElement>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
-  // The one Monaco instance open inside the slab (the expression editor or
-  // one bound cell's), so Escape can dismiss its widgets without closing it.
+  // The open Monaco instance, so Escape can dismiss its widgets without
+  // closing the editor.
   const monacoRef = useRef<
     | Parameters<
         NonNullable<React.ComponentProps<typeof CodeEditor>["onMount"]>
@@ -454,29 +235,11 @@ export const ValueEditor: React.FC<ValueEditorProps> = ({
   // Enter) edits — the form's shared activation grammar.
   const triggerActivation = useSelectFirstActivation();
   const [open, setOpenState] = useState(autoOpen > 0);
-  // Which bound cell holds an open expression editor. Escape peels one
-  // layer: it leaves the bound edit first, and closes the slab from a
-  // selected cell.
-  const [editingBound, setEditingBound] = useState<BoundKey | null>(null);
-  if (!open && editingBound !== null) {
-    setEditingBound(null);
-  }
-  const boundRefs = useRef(new Map<BoundKey, HTMLButtonElement>());
-  // Opening the slab selects the Min cell once, and the guard is the element
-  // it selected rather than a flag. The ref callback is a fresh closure on
-  // every render, so React detaches and re-attaches it on every commit, and a
-  // flag cleared by either side of that churn re-arms the selection: an edit
-  // in a neighbouring bound (every keystroke dispatches) then yanked focus to
-  // Min mid-typing, where the next character overwrote Min's own bound.
-  // Comparing elements needs no reset — closing the slab unmounts the cell,
-  // so a reopened slab always presents a new button to select.
-  const minSelectedElementRef = useRef<HTMLButtonElement | null>(null);
 
-  // Value slots carry the interval toggle (Optimize or Sweep) when the value
-  // is a number; expose mode marks whole top-level Variables (in their own
-  // rows), never value slots.
-  const selectable = adHocSelectionApplies(selection, kind);
-  const optimized = selectable && value.optimize !== null;
+  // A slot under an interval (set from its row's tick box) shows its bounds
+  // as text and does not open: the row's min/max inputs edit them.
+  const optimized =
+    adHocSelectionApplies(selection, kind) && value.optimize !== null;
   // Closing the slab commits the expression, and a valid one is re-printed
   // canonically (worker-side, from the lowered tree) — normalized spacing,
   // minimal parentheses, literals preserved. The nonce discards a response
@@ -526,11 +289,6 @@ export const ValueEditor: React.FC<ValueEditorProps> = ({
       window.dispatchEvent(new CustomEvent(OPEN_EVENT, { detail: editorId }));
     }
   }, [open, editorId]);
-
-  const endBoundEdit = (key: BoundKey) => {
-    setEditingBound(null);
-    setTimeout(() => boundRefs.current.get(key)?.focus(), 0);
-  };
 
   // ArrowUp/Down in the open editor step its value like a spinner: an empty
   // or bare-numeric-literal content steps ±1 (±10 with Shift, decimals
@@ -596,7 +354,7 @@ export const ValueEditor: React.FC<ValueEditorProps> = ({
   const [seenAutoOpen, setSeenAutoOpen] = useState(autoOpen);
   if (autoOpen !== seenAutoOpen) {
     setSeenAutoOpen(autoOpen);
-    if (autoOpen > 0 && !readOnly) {
+    if (autoOpen > 0 && !readOnly && !optimized) {
       setMountSelection("all");
       setOpenState(true);
     }
@@ -676,9 +434,9 @@ export const ValueEditor: React.FC<ValueEditorProps> = ({
         return;
       }
       const overlay = overlayRef.current;
-      // Only an Escape from inside the slab (or its trigger cell) is the
-      // slab's to consume — one aimed at another open layer (a gutter menu)
-      // stays that layer's.
+      // Only an Escape from inside the editor (or its trigger cell) is the
+      // editor's to consume — one aimed at another open layer (a gutter
+      // menu) stays that layer's.
       if (
         !(event.target instanceof Node) ||
         !(
@@ -688,8 +446,8 @@ export const ValueEditor: React.FC<ValueEditorProps> = ({
       ) {
         return;
       }
-      // An open Ark layer inside the slab is above the slab: its own
-      // dismissal handles this Escape.
+      // An open Ark layer inside the editor is above it: its own dismissal
+      // handles this Escape.
       if (
         overlay?.querySelector('[data-part="trigger"][aria-expanded="true"]')
       ) {
@@ -709,12 +467,6 @@ export const ValueEditor: React.FC<ValueEditorProps> = ({
       ) {
         monacoRef.current.trigger("keyboard", "hideSuggestWidget", {});
         monacoRef.current.trigger("keyboard", "closeParameterHints", {});
-        return;
-      }
-      if (editingBound !== null) {
-        const key = editingBound;
-        setEditingBound(null);
-        setTimeout(() => boundRefs.current.get(key)?.focus(), 0);
         return;
       }
       commitFormatEvent();
@@ -752,7 +504,7 @@ export const ValueEditor: React.FC<ValueEditorProps> = ({
       window.removeEventListener("keydown", onKeyDown, true);
       visibility?.disconnect();
     };
-  }, [open, editorId, editingBound]);
+  }, [open, editorId]);
 
   const isEmpty = !display && !optimized && value.expression.trim() === "";
   const text =
@@ -771,32 +523,6 @@ export const ValueEditor: React.FC<ValueEditorProps> = ({
   // behind valid bounds); the trigger carries that after any bound error.
   const error = boundsError ?? errorFor(expressionSlot);
   const showTriggerError = error !== undefined && !open;
-
-  const boundFields: { key: BoundKey; fieldLabel: string }[] = [
-    { key: "min", fieldLabel: "Min" },
-    { key: "max", fieldLabel: "Max" },
-  ];
-  const boundOrder = boundFields.map((field) => field.key);
-  const navigateBound = (from: BoundKey, delta: -1 | 1) => {
-    const next = boundOrder[boundOrder.indexOf(from) + delta];
-    if (next) {
-      boundRefs.current.get(next)?.focus();
-    }
-  };
-  const registerBound =
-    (key: BoundKey, selectOnAttach = false) =>
-    (element: HTMLButtonElement | null) => {
-      if (element) {
-        boundRefs.current.set(key, element);
-        if (selectOnAttach && minSelectedElementRef.current !== element) {
-          minSelectedElementRef.current = element;
-          element.focus();
-        }
-      } else {
-        boundRefs.current.delete(key);
-      }
-    };
-  const boundValue = (key: BoundKey): string => value.optimize?.[key] ?? "";
 
   const [focused, setFocused] = useState(false);
   const sourceExpression = readOnly ? expressionFor(target) : undefined;
@@ -841,7 +567,11 @@ export const ValueEditor: React.FC<ValueEditorProps> = ({
           onOpenDerived?.();
           return;
         }
-        if (triggerActivation.shouldActivate(event) && !readOnly) {
+        if (
+          triggerActivation.shouldActivate(event) &&
+          !readOnly &&
+          !optimized
+        ) {
           setMountSelection("all");
           setOpenState(true);
         }
@@ -894,10 +624,9 @@ export const ValueEditor: React.FC<ValueEditorProps> = ({
             className={overlayStyle}
             role="presentation"
             data-adhoc-slab=""
-            // The slab portals outside the form root, so the root's undo
+            // The editor portals outside the form root, so the root's undo
             // capture and Delete/Backspace stop are re-attached here — keys
-            // on the slab's non-Monaco controls must reach form undo, never
-            // the host's canvas shortcuts.
+            // must reach form undo, never the host's canvas shortcuts.
             onKeyDownCapture={(event) => {
               overlayKeyDown.capture(event);
               stepValueWithArrows(event);
@@ -906,106 +635,45 @@ export const ValueEditor: React.FC<ValueEditorProps> = ({
             style={{
               top: rect.top,
               left: rect.left,
-              width: Math.max(
-                rect.width,
-                optimized ? MIN_BOUNDS_OVERLAY_WIDTH : MIN_OVERLAY_WIDTH,
-              ),
+              width: Math.max(rect.width, MIN_OVERLAY_WIDTH),
               minHeight: rect.height,
             }}
           >
-            {/* A layer opened from inside the slab portals into the slab
-                itself, not into the app container it would otherwise share
-                with the slab as a sibling. As a descendant it inherits the
-                slab's pointer events and the dismiss handler's containment
-                test accepts a press on it. */}
+            {/* A layer opened from inside the editor (Monaco's suggest
+                widget) portals into the editor itself, not into the app
+                container it would otherwise share as a sibling. As a
+                descendant it inherits the editor's pointer events and the
+                dismiss handler's containment test accepts a press on it. */}
             <PortalContainerContext value={overlayRef}>
-              <div className={pathLabelStyle}>{label}</div>
-              <div
-                className={cx(
-                  overlayBodyStyle,
-                  !selectable && bodyBottomEdgeStyle,
-                )}
-              >
-                {optimized ? (
-                  <div className={boundsGridStyle}>
-                    {boundFields.map((field, fieldIndex) => (
-                      <div key={field.key} className={boundsColumnStyle}>
-                        <div className={boundsLabelStyle}>
-                          {field.fieldLabel}
-                        </div>
-                        <BoundCell
-                          label={field.fieldLabel}
-                          valueLabel={label}
-                          bound={boundValue(field.key)}
-                          uri={uriFor({ target, part: field.key }) || undefined}
-                          error={errorFor({ target, part: field.key })}
-                          editing={editingBound === field.key}
-                          onStartEdit={() => setEditingBound(field.key)}
-                          onEndEdit={() => endBoundEdit(field.key)}
-                          onChange={(next) =>
-                            dispatch({
-                              type: "setDomainField",
-                              target,
-                              field: field.key,
-                              value: next,
-                            })
-                          }
-                          registerTrigger={registerBound(
-                            field.key,
-                            fieldIndex === 0,
-                          )}
-                          onNavigate={(delta) =>
-                            navigateBound(field.key, delta)
-                          }
-                          onEditorMount={(editorInstance) => {
-                            monacoRef.current = editorInstance;
-                          }}
-                        />
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <div className={expressionRowStyle}>
-                    <CodeEditor
-                      singleLine
-                      frameless
-                      language="typescript"
-                      path={uriFor(expressionSlot) || undefined}
-                      value={value.expression}
-                      mountSelection={mountSelection}
-                      placeholder={triggerPlaceholder}
-                      onMount={(editorInstance) => {
-                        monacoRef.current = editorInstance;
-                        editorInstance.focus();
-                      }}
-                      onChange={(expression) =>
-                        dispatch({
-                          type: "setExpression",
-                          target,
-                          expression: expression ?? "",
-                        })
-                      }
-                      onSubmit={() => {
-                        commitFormat();
-                        setOpenState(false);
-                        buttonRef.current?.focus();
-                      }}
-                    />
-                  </div>
-                )}
-              </div>
-              {selectable ? (
-                <div className={belowStripStyle}>
-                  <OptimizeToggle
-                    text={adHocSelectionText(selection)}
-                    label={`${adHocSelectionText(selection)} ${label}`}
-                    value={value.optimize !== null}
-                    onChange={(on) =>
-                      dispatch({ type: "toggleSelection", target, on })
+              <div className={overlayBodyStyle}>
+                <div className={expressionRowStyle}>
+                  <CodeEditor
+                    singleLine
+                    frameless
+                    language="typescript"
+                    path={uriFor(expressionSlot) || undefined}
+                    value={value.expression}
+                    mountSelection={mountSelection}
+                    placeholder={triggerPlaceholder}
+                    onMount={(editorInstance) => {
+                      monacoRef.current = editorInstance;
+                      editorInstance.focus();
+                    }}
+                    onChange={(expression) =>
+                      dispatch({
+                        type: "setExpression",
+                        target,
+                        expression: expression ?? "",
+                      })
                     }
+                    onSubmit={() => {
+                      commitFormat();
+                      setOpenState(false);
+                      buttonRef.current?.focus();
+                    }}
                   />
                 </div>
-              ) : null}
+              </div>
               {error ? (
                 <div className={fieldErrorStyle} role="alert">
                   {error}

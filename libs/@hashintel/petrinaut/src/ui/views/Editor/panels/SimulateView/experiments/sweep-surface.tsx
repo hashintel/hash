@@ -36,6 +36,11 @@ import {
   SurfaceControlLabel,
   SurfaceReadOnlyMark,
 } from "../shared/surface-frame";
+import {
+  SurfaceLegend,
+  surfacePlotStyle,
+  surfaceRowStyle,
+} from "../shared/surface-legend";
 import { surfaceColumnCount } from "../shared/surface-sampling";
 import {
   computingSurfaceField,
@@ -50,12 +55,14 @@ import type {
 } from "../../../../../../react/experiments/parameter-grid";
 import type { ContourSurfaceFraction } from "../../../../../components/contour-surface";
 import type { ChartCardTone } from "../shared/chart-card";
+import type { PetrinautOptimizationInput } from "@hashintel/petrinaut-core/optimization";
 
 export const SweepSurface = ({
   experiment,
   following,
   disabled = false,
   tone,
+  objective = null,
 }: {
   experiment: ExperimentRecord;
   /** An optimizer moves the selection: the plot displays and never picks. */
@@ -63,6 +70,8 @@ export const SweepSurface = ({
   /** The plot only displays: the sweep was cancelled and nothing computes for a pick. */
   disabled?: boolean;
   tone?: ChartCardTone;
+  /** The objective of the study on this sweep, so the legend can say which end is better. */
+  objective?: PetrinautOptimizationInput["objective"] | null;
 }) => {
   const readOnly = following || disabled;
   const { setSweepSelection } = use(ExperimentsActionsContext);
@@ -177,33 +186,48 @@ export const SweepSurface = ({
       tone={tone}
     >
       {xAxis && yAxis && field ? (
-        <ContourSurface
-          nx={surfaceColumnCount(xAxis)}
-          ny={surfaceColumnCount(yAxis)}
-          height={SURFACE_PLOT_HEIGHT}
-          contentKey={`${xAxisId}|${yAxisId}|${metricId}`}
-          values={field.values}
-          sampleMarks="none"
-          markers={[
-            ...field.markers,
-            // Where the navigator sits.
-            {
-              x: surfaceGridCoordinate(
-                xAxis,
-                selectionMidpoint(selection, xAxis),
-              ),
-              y: surfaceGridCoordinate(
-                yAxis,
-                selectionMidpoint(selection, yAxis),
-              ),
-              kind: "navigation",
-            },
-          ]}
-          onPickFraction={readOnly ? undefined : handlePickFraction}
-          onPreviewFraction={readOnly ? undefined : setPreview}
-          readOnly={readOnly}
-          aria-label="Sweep surface"
-        />
+        <div className={surfaceRowStyle}>
+          <div className={surfacePlotStyle}>
+            <ContourSurface
+              nx={surfaceColumnCount(xAxis)}
+              ny={surfaceColumnCount(yAxis)}
+              height={SURFACE_PLOT_HEIGHT}
+              contentKey={`${xAxisId}|${yAxisId}|${metricId}`}
+              values={field.values}
+              sampleMarks="none"
+              markers={[
+                ...field.markers,
+                // Where the navigator sits.
+                {
+                  x: surfaceGridCoordinate(
+                    xAxis,
+                    selectionMidpoint(selection, xAxis),
+                  ),
+                  y: surfaceGridCoordinate(
+                    yAxis,
+                    selectionMidpoint(selection, yAxis),
+                  ),
+                  kind: "navigation",
+                },
+              ]}
+              onPickFraction={readOnly ? undefined : handlePickFraction}
+              onPreviewFraction={readOnly ? undefined : setPreview}
+              readOnly={readOnly}
+              aria-label="Sweep surface"
+            />
+          </div>
+          <SurfaceLegend
+            values={field.values}
+            height={SURFACE_PLOT_HEIGHT}
+            metricLabel={
+              experiment.metricSpecs.find((spec) => spec.id === metricId)
+                ?.label ?? "Metric"
+            }
+            direction={
+              objective?.metricId === metricId ? objective.direction : null
+            }
+          />
+        </div>
       ) : null}
     </ChartCard>
   );

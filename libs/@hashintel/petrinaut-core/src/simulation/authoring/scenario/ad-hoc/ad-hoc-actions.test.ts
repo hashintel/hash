@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   adHocActionCoalescingKey,
   adHocActionInputSchemas,
+  adHocLinkedVariableName,
   adHocPlaceStateFor,
   applyAdHocAction,
   defaultAdHocCellsFor,
@@ -443,6 +444,187 @@ describe("variable actions", () => {
       "wear",
       "variable1",
     ]);
+  });
+
+  it("exposes a new top-level Variable and leaves a per-place one plain", () => {
+    const top = apply(EMPTY_AD_HOC_STATE, {
+      type: "addVariable",
+      placeId: null,
+    });
+    expect(top.variables[0]).toEqual({
+      name: "variable1",
+      type: "real",
+      expression: "0",
+      optimize: null,
+      exposed: true,
+    });
+    const perPlace = apply(baseState(), {
+      type: "addVariable",
+      placeId: "place-pumps",
+    });
+    expect(pumps(perPlace).variables[1]).toEqual({
+      name: "variable1",
+      type: "real",
+      expression: "0",
+      optimize: null,
+    });
+  });
+
+  describe("resetNetParameters", () => {
+    it("drops every override and keeps the Variables", () => {
+      const linked = apply(baseState(), {
+        type: "linkParameterVariable",
+        parameterId: "param-rate",
+        on: true,
+      });
+      const reset = apply(linked, { type: "resetNetParameters" });
+      expect(reset.netParameters).toEqual([]);
+      expect(reset.variables).toEqual(linked.variables);
+    });
+
+    it("is a no-op when nothing is overridden", () => {
+      const state = baseState();
+      expect(apply(state, { type: "resetNetParameters" })).toBe(state);
+    });
+  });
+
+  describe("linkParameterVariable", () => {
+    it("lifts the parameter's default into an exposed Variable it then reads", () => {
+      const state = apply(baseState(), {
+        type: "linkParameterVariable",
+        parameterId: "param-rate",
+        on: true,
+      });
+      expect(state.variables).toEqual([
+        { name: "base", type: "real", expression: "1", optimize: null },
+        {
+          name: "rate",
+          type: "real",
+          expression: "1.5",
+          optimize: null,
+          exposed: true,
+        },
+      ]);
+      expect(state.netParameters).toEqual([
+        {
+          parameterId: "param-rate",
+          expression: "scenario.rate",
+          optimize: null,
+        },
+      ]);
+      expect(adHocLinkedVariableName("scenario.rate")).toBe("rate");
+      expect(adHocLinkedVariableName(" scenario . rate ")).toBe("rate");
+      expect(adHocLinkedVariableName("scenario.rate * 2")).toBe(null);
+      expect(adHocLinkedVariableName("1.5")).toBe(null);
+      // The synthesized scenario declares the parameter and the override
+      // reads it.
+      const outcome = synthesizeAdHocScenario(state, context);
+      expect(outcome.ok).toBe(true);
+      if (outcome.ok) {
+        expect(outcome.scenario.scenarioParameters).toEqual([
+          { type: "real", identifier: "rate", default: 1.5 },
+        ]);
+        expect(outcome.scenario.parameterOverrides).toEqual({
+          "param-rate": "scenario.rate",
+        });
+      }
+    });
+
+    it("carries an existing override and its selection onto the Variable", () => {
+      let state = apply(baseState(), {
+        type: "setExpression",
+        target: { kind: "netParameter", parameterId: "param-rate" },
+        expression: "4",
+      });
+      state = apply(state, {
+        type: "toggleSelection",
+        target: { kind: "netParameter", parameterId: "param-rate" },
+        on: true,
+      });
+      state = apply(state, {
+        type: "linkParameterVariable",
+        parameterId: "param-rate",
+        on: true,
+      });
+      expect(state.variables[1]).toMatchObject({
+        name: "rate",
+        expression: "4",
+        exposed: true,
+      });
+      expect(state.variables[1]!.optimize).not.toBe(null);
+      expect(state.netParameters[0]).toEqual({
+        parameterId: "param-rate",
+        expression: "scenario.rate",
+        optimize: null,
+      });
+    });
+
+    it("avoids a taken name, is a no-op when already linked, and folds back on off", () => {
+      const start: AdHocScenarioState = {
+        ...baseState(),
+        variables: [
+          { name: "rate", type: "real", expression: "9", optimize: null },
+        ],
+      };
+      const linked = apply(start, {
+        type: "linkParameterVariable",
+        parameterId: "param-rate",
+        on: true,
+      });
+      expect(linked.variables.map((variable) => variable.name)).toEqual([
+        "rate",
+        "rate2",
+      ]);
+      expect(linked.netParameters[0]!.expression).toBe("scenario.rate2");
+      expect(
+        apply(linked, {
+          type: "linkParameterVariable",
+          parameterId: "param-rate",
+          on: true,
+        }),
+      ).toBe(linked);
+
+      const off = apply(linked, {
+        type: "linkParameterVariable",
+        parameterId: "param-rate",
+        on: false,
+      });
+      expect(off.variables.map((variable) => variable.name)).toEqual(["rate"]);
+      expect(off.netParameters).toEqual([
+        { parameterId: "param-rate", expression: "1.5", optimize: null },
+      ]);
+      // Off with nothing linked changes nothing.
+      expect(
+        apply(off, {
+          type: "linkParameterVariable",
+          parameterId: "param-rate",
+          on: false,
+        }),
+      ).toBe(off);
+    });
+
+    it("keeps the Variable on off while another expression still reads it", () => {
+      let state = apply(baseState(), {
+        type: "linkParameterVariable",
+        parameterId: "param-rate",
+        on: true,
+      });
+      state = apply(state, {
+        type: "setExpression",
+        target: { kind: "count", placeId: "place-queue", row: null },
+        expression: "scenario.rate + 1",
+      });
+      state = apply(state, {
+        type: "linkParameterVariable",
+        parameterId: "param-rate",
+        on: false,
+      });
+      expect(state.variables.map((variable) => variable.name)).toEqual([
+        "base",
+        "rate",
+      ]);
+      expect(state.netParameters[0]!.expression).toBe("1.5");
+    });
   });
 
   it("renames without rewriting by default", () => {

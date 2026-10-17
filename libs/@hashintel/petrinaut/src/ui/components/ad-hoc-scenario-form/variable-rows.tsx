@@ -24,8 +24,8 @@ import {
   AdHocFormContext,
   adHocIntervalSelection,
   adHocSelectionApplies,
-  adHocSelectionText,
 } from "./form-context";
+import { UnreferencedFlag } from "./scenario-parameter-rows";
 import { FormSpreadsheet } from "./spreadsheet/form-spreadsheet";
 import {
   cellButtonStyle,
@@ -34,6 +34,7 @@ import {
   cellSelectStyle,
   cellStyle,
   dependencyHighlightStyle as highlightStyle,
+  fieldCellStyle,
   gutterCellStyle,
   lightGutterCellStyle,
   phantomCellButtonStyle,
@@ -41,8 +42,12 @@ import {
   selectedRowCellStyle,
 } from "./spreadsheet/form-table";
 import { GutterCell } from "./spreadsheet/gutter-cell";
-import { OptimizeToggle } from "./spreadsheet/optimize-toggle";
 import { PhantomLine } from "./spreadsheet/phantom-line";
+import {
+  RangeEditor,
+  rangeErrorFor,
+  SelectionCheckbox,
+} from "./spreadsheet/range-editor";
 import { ValueEditor } from "./value-editor";
 
 import type { AdHocVariable } from "@hashintel/petrinaut-core";
@@ -62,15 +67,8 @@ const typeCellStyle = css({
 });
 
 const optimizeCellStyle = css({
-  width: "[92px]",
-  paddingX: "1",
-  textAlign: "center",
-});
-
-const exposeCellStyle = css({
-  width: "[150px]",
-  paddingX: "1",
-  textAlign: "center",
+  width: "[96px]",
+  paddingX: "2",
 });
 
 const nameButtonHeightStyle = css({
@@ -88,6 +86,8 @@ interface NameCellProps {
   onFocusChange: (focused: boolean) => void;
   cellRef: (element: HTMLElement | null) => void;
   onCellKeyDown: React.KeyboardEventHandler;
+  /** Nothing in the scenario reads this Variable; the cell flags it. */
+  unreferenced?: boolean;
 }
 
 /**
@@ -104,6 +104,7 @@ const NameCell: React.FC<NameCellProps> = ({
   onFocusChange,
   cellRef,
   onCellKeyDown,
+  unreferenced = false,
 }) => {
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const activation = useSelectFirstActivation();
@@ -196,6 +197,7 @@ const NameCell: React.FC<NameCellProps> = ({
       onKeyDown={onCellKeyDown}
     >
       <span>{value}</span>
+      {unreferenced ? <UnreferencedFlag name={value} /> : null}
     </button>
   );
 };
@@ -215,17 +217,20 @@ export const VariableRows: React.FC<VariableRowsProps> = ({
   placeId,
   variables,
 }) => {
-  const { errorFor, selection, highlight, setFocusedValue, dispatch } =
-    use(AdHocFormContext);
+  const {
+    errorFor,
+    referencedVariableNames: referenced,
+    selection,
+    highlight,
+    setFocusedValue,
+    dispatch,
+  } = use(AdHocFormContext);
   // The trailing toggle column: the interval toggle (Optimize or Sweep) on
-  // every numeric Variable; "Scenario Parameter" on top-level Variables only
-  // in expose mode (a per-place Variable is a per-row intermediate — nothing
-  // to expose).
-  const toggleColumn =
-    adHocIntervalSelection(selection) ||
-    (selection === "expose" && placeId === null)
-      ? selection
-      : null;
+  // every numeric Variable. A top-level Variable is a scenario parameter
+  // from the moment it is added (`addVariable` exposes it), so there is no
+  // "Scenario Parameter" toggle; a per-place Variable is a per-row
+  // intermediate with nothing to expose.
+  const toggleColumn = adHocIntervalSelection(selection) ? selection : null;
   const { register, onKeyDown, attach } = useFocusGrid();
   const gutterRefs = useRef(new Map<number, HTMLButtonElement>());
   const phantomRef = useRef<HTMLButtonElement | null>(null);
@@ -292,6 +297,9 @@ export const VariableRows: React.FC<VariableRowsProps> = ({
       attach={attach}
       ariaLabel={scopeLabel}
       frame={placeId === null ? "regular" : "light"}
+      // Top-level Variables read as fields beside the Parameters; a place's
+      // local Variables stay a grid inside its block.
+      layout={placeId === null ? "fields" : "grid"}
     >
       <tbody>
         {variables.map((variable, index) => {
@@ -304,6 +312,8 @@ export const VariableRows: React.FC<VariableRowsProps> = ({
             highlighted && highlightStyle,
             rowSelection.selectedRow === index && selectedRowCellStyle,
           );
+          // A ticked row's two number inputs are boxes of their own.
+          const ranged = toggleColumn !== null && variable.optimize !== null;
           return (
             // Row identity is positional in the model.
             // eslint-disable-next-line react/no-array-index-key
@@ -379,6 +389,11 @@ export const VariableRows: React.FC<VariableRowsProps> = ({
                   }
                   cellRef={register(index, 1)}
                   onCellKeyDown={onKeyDown(index, 1)}
+                  unreferenced={
+                    placeId === null &&
+                    variable.name !== "" &&
+                    !referenced.has(variable.name)
+                  }
                   onChange={(name) =>
                     dispatch({ type: "renameVariable", placeId, index, name })
                   }
@@ -427,7 +442,6 @@ export const VariableRows: React.FC<VariableRowsProps> = ({
                     // type, as one undo step.
                     dispatch(
                       toggleColumn !== null &&
-                        toggleColumn !== "expose" &&
                         variable.optimize !== null &&
                         !adHocSelectionApplies(toggleColumn, type)
                         ? [
@@ -445,52 +459,62 @@ export const VariableRows: React.FC<VariableRowsProps> = ({
                   ]}
                 />
               </td>
-              <td className={cx(cellStyle, rowHighlight)}>
-                <ValueEditor
-                  target={target}
-                  value={variable}
-                  kind={variable.type}
-                  triggerRef={register(index, 3)}
-                  onTriggerKeyDown={onKeyDown(index, 3)}
-                />
+              <td
+                className={cx(
+                  cellStyle,
+                  placeId === null && !ranged && fieldCellStyle,
+                  rowHighlight,
+                )}
+              >
+                {ranged && variable.optimize ? (
+                  <RangeEditor
+                    selection={toggleColumn}
+                    name={variable.name}
+                    integer={variable.type === "integer"}
+                    min={variable.optimize.min}
+                    max={variable.optimize.max}
+                    scale={variable.optimize.scale}
+                    error={rangeErrorFor(errorFor, target)}
+                    onBoundChange={(field, value) =>
+                      dispatch({ type: "setDomainField", target, field, value })
+                    }
+                    onScaleChange={(scale) =>
+                      dispatch({
+                        type: "setDomainField",
+                        target,
+                        field: "scale",
+                        value: scale,
+                      })
+                    }
+                  />
+                ) : (
+                  <ValueEditor
+                    target={target}
+                    value={variable}
+                    kind={variable.type}
+                    triggerRef={register(index, 3)}
+                    onTriggerKeyDown={onKeyDown(index, 3)}
+                  />
+                )}
               </td>
               {toggleColumn ? (
                 <td
-                  className={cx(
-                    cellStyle,
-                    toggleColumn === "expose"
-                      ? exposeCellStyle
-                      : optimizeCellStyle,
-                    rowHighlight,
-                  )}
+                  className={cx(cellStyle, optimizeCellStyle, rowHighlight)}
                   onFocus={() => setFocusedValue(target)}
                   onBlur={() => setFocusedValue(null)}
                 >
-                  {/* A selection already on the Variable keeps its toggle
+                  {/* A selection already on the Variable keeps its tick box
                       whatever the type, so it can always be turned off. */}
-                  {toggleColumn === "expose" ||
-                  adHocSelectionApplies(toggleColumn, variable.type) ||
+                  {adHocSelectionApplies(toggleColumn, variable.type) ||
                   variable.optimize !== null ? (
-                    <OptimizeToggle
-                      text={adHocSelectionText(toggleColumn)}
-                      label={`${adHocSelectionText(toggleColumn)} ${variable.name}`}
-                      value={
-                        toggleColumn === "expose"
-                          ? (variable.exposed ?? false)
-                          : variable.optimize !== null
-                      }
-                      buttonRef={register(index, 4)}
+                    <SelectionCheckbox
+                      selection={toggleColumn}
+                      name={variable.name}
+                      value={variable.optimize !== null}
+                      inputRef={register(index, 4)}
                       onKeyDown={onKeyDown(index, 4)}
                       onChange={(on) =>
-                        dispatch(
-                          toggleColumn === "expose"
-                            ? {
-                                type: "setVariableExposed",
-                                index,
-                                exposed: on,
-                              }
-                            : { type: "toggleSelection", target, on },
-                        )
+                        dispatch({ type: "toggleSelection", target, on })
                       }
                     />
                   ) : null}

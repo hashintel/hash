@@ -35,24 +35,35 @@
 
 import { use, useEffect, useRef, useState } from "react";
 
-import { Toggle } from "@hashintel/ds-components";
+import {
+  Button,
+  Icon,
+  type ItemOrGroup,
+  Menu,
+  type MenuItem,
+} from "@hashintel/ds-components";
 import { css, cx } from "@hashintel/ds-helpers/css";
 import {
   adHocPlaceStateFor,
   adHocSlotKey,
   createAdHocPlaceTotalResolver,
+  createAdHocTokenPreviewer,
   createAdHocTargetLabeler,
   getAdHocDocumentUri,
   synthesizeAdHocOptimization,
 } from "@hashintel/petrinaut-core";
 
 import { LanguageClientContext } from "../../../react/lsp/context";
+import { EditorContext } from "../../../react/state/editor-context";
 import { FocusControls } from "../../worksheet/focus-controls";
 import { FocusStack } from "../../worksheet/focus-stack";
 import { useFocusClearance } from "../../worksheet/use-focus-clearance";
 import { useFocusHeader } from "../../worksheet/use-focus-member";
 import { Section, SectionList } from "../section";
-import { computeAdHocHighlight } from "./dependency-highlight";
+import {
+  computeAdHocHighlight,
+  referencedScenarioVariableNames,
+} from "./dependency-highlight";
 import { AdHocFormContext } from "./form-context";
 import { ParameterRows } from "./parameter-rows";
 import { ColouredPlaceBlock, UncolouredPlaceBlock } from "./place-block";
@@ -74,6 +85,7 @@ import type {
   AdHocSlot,
   AdHocSynthesisContext,
   AdHocValueTarget,
+  Place,
 } from "@hashintel/petrinaut-core";
 
 // The CSS twin of useFocusClearance (which carries the shared 25px
@@ -93,19 +105,36 @@ const placesListStyle = css({
 });
 
 const placesVisibilityStyle = css({
+  display: "flex",
+  alignItems: "center",
+  gap: "1",
   marginLeft: "1",
-  gap: "1.5",
-  paddingY: "1",
   flexShrink: "0",
   whiteSpace: "nowrap",
-  "& [data-part='label']": { fontSize: "[11px]" },
-  "& [data-part='control']": {
-    "--toggle-width": "22px",
-    "--toggle-height": "12px",
-    "--toggle-padding": "1px",
-    "--toggle-thumb-size": "8px",
-  },
 });
+
+// The hint shown while places are being picked from the canvas.
+const pickingHintStyle = css({
+  display: "flex",
+  alignItems: "center",
+  gap: "1.5",
+  fontSize: "xs",
+  color: "blue.s100",
+  backgroundColor: "blue.s10",
+  borderRadius: "sm",
+  paddingX: "2",
+  paddingY: "1.5",
+  marginBottom: "1",
+});
+
+/** Whether a place's authored state holds anything a run would use. */
+const placeHasContent = (
+  placeState: ReturnType<typeof adHocPlaceStateFor>,
+): boolean =>
+  placeState.kind === "coloured"
+    ? placeState.rows.length > 0 || placeState.variables.length > 0
+    : placeState.count.expression.trim() !== "" &&
+      placeState.count.expression.trim() !== "0";
 
 export interface AdHocScenarioFormProps {
   state: AdHocScenarioState;
@@ -120,7 +149,19 @@ export interface AdHocScenarioFormProps {
    * everything else is read-only yet keyboard-navigable and selectable.
    */
   mode?: AdHocFormMode;
+  /**
+   * Whether the host shows a Variables section (default). A host without
+   * one, such as the quick-simulation panel, has nowhere for a Variable to
+   * live, so the Parameters rows drop their "Variable" tick boxes.
+   */
+  variables?: boolean;
   expressionFor?: (target: AdHocValueTarget) => string | undefined;
+  /**
+   * The top-level Variables something in the scenario reads; the rest are
+   * flagged. Defaults to a scan of `state`. A run-mode host passes the
+   * saved scenario's set, since its render state holds only the Variables.
+   */
+  referencedVariableNames?: ReadonlySet<string>;
   /**
    * Custom arrangement: the host receives each group — already wired to the
    * form's contexts — and lays them out itself (e.g. Simulation Settings
@@ -135,6 +176,8 @@ export interface AdHocScenarioFormProps {
   renderLayout?: (groups: {
     variables: React.ReactNode;
     parameters: React.ReactNode;
+    /** The "Reset all" control for the Parameters heading; null when nothing is overridden. */
+    parametersAction: React.ReactNode;
     places: React.ReactNode;
     placesVisibilityControl: React.ReactNode;
   }) => React.ReactNode;
@@ -197,13 +240,30 @@ export const AdHocScenarioForm: React.FC<AdHocScenarioFormProps> = ({
   context,
   selection,
   mode = "author",
+  variables: withVariables = true,
   expressionFor = () => undefined,
+  referencedVariableNames,
   renderLayout,
   className,
   sessionId: externalSessionId,
 }) => {
   const sessionId = useAdHocLspSession(state, externalSessionId);
-  const [showAllPlaces, setShowAllPlaces] = useState(false);
+  // Places listed under Initial state beyond the ones the net requires or
+  // the state already fills: added one by one, all at once, or by selecting
+  // them on the canvas while `pickingFromCanvas` is on.
+  const [addedPlaceIds, setAddedPlaceIds] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  const [pickingFromCanvas, setPickingFromCanvas] = useState(false);
+  const placesListRef = useRef<HTMLDivElement>(null);
+  const {
+    selection: editorSelection,
+    navigateTo,
+    globalMode,
+    editViewMode,
+    clearSelection,
+    setInitialStatePicking,
+  } = use(EditorContext);
   const { diagnosticsByUri, requestFormatExpression } = use(
     LanguageClientContext,
   );
@@ -301,6 +361,7 @@ export const AdHocScenarioForm: React.FC<AdHocScenarioFormProps> = ({
   // that work per slot made a render quadratic in the net's size.
   const labelFor = createAdHocTargetLabeler(state, context);
   const placeTotal = createAdHocPlaceTotalResolver(state, context);
+  const tokenPreview = createAdHocTokenPreviewer(state, context);
 
   const services: AdHocFormServices = {
     formState: state,
@@ -312,6 +373,7 @@ export const AdHocScenarioForm: React.FC<AdHocScenarioFormProps> = ({
       getAdHocDocumentUri(sessionId, adHocSlotKey(slot)),
     labelFor,
     placeTotal,
+    tokenPreview,
     errorFor: (slot: AdHocSlot) => {
       const key = adHocSlotKey(slot);
       const synthesisError = synthesisErrors.get(key);
@@ -324,9 +386,12 @@ export const AdHocScenarioForm: React.FC<AdHocScenarioFormProps> = ({
       return diagnostics?.[0]?.message;
     },
     highlight,
+    referencedVariableNames:
+      referencedVariableNames ?? referencedScenarioVariableNames(state),
     setFocusedValue,
     formatExpression: requestFormatExpression,
     mode,
+    withVariables,
     expressionFor,
     dense: renderLayout !== undefined,
     overlayKeyDown: { capture: handleKeyDown, bubble: stopDeleteKeys },
@@ -335,6 +400,22 @@ export const AdHocScenarioForm: React.FC<AdHocScenarioFormProps> = ({
   const parameterRows =
     context.netParameters.length > 0 ? (
       <ParameterRows entries={state.netParameters} />
+    ) : null;
+
+  // Authoring offers to drop every override at once; run mode shows a saved
+  // scenario's computed parameters, which have nothing to reset.
+  const resetParametersControl =
+    mode === "author" && state.netParameters.length > 0 ? (
+      <FocusControls axis="horizontal">
+        <Button
+          size="xxs"
+          variant="subtle"
+          tone="neutral"
+          onClick={() => dispatch({ type: "resetNetParameters" })}
+        >
+          Reset all
+        </Button>
+      </FocusControls>
     ) : null;
 
   // Run mode lists the scenario's parameters (the exposed Variables, value
@@ -350,30 +431,245 @@ export const AdHocScenarioForm: React.FC<AdHocScenarioFormProps> = ({
       />
     );
 
-  const visiblePlaces = context.places.filter(
-    (place) => showAllPlaces || place.showAsInitialState,
+  // A place is listed when the net requires its initial values, when the
+  // authored state already holds something for it, or when it was added
+  // here. The first two cannot be removed from the list: a hidden place
+  // with tokens would still shape the run.
+  const lockedPlaceIds = new Set(
+    context.places
+      .filter(
+        (place) =>
+          place.showAsInitialState ||
+          placeHasContent(adHocPlaceStateFor(state, context, place.id)),
+      )
+      .map((place) => place.id),
   );
-  const hasOtherPlaces = context.places.some(
-    (place) => !place.showAsInitialState,
+  const isPlaceVisible = (placeId: string) =>
+    lockedPlaceIds.has(placeId) || addedPlaceIds.has(placeId);
+  // The places the net requires or fills come first, in the net's order;
+  // the ones added by hand follow in the order they were added, so a newly
+  // added place always lands at the end of the list.
+  const visiblePlaces = [
+    ...context.places.filter((place) => lockedPlaceIds.has(place.id)),
+    ...[...addedPlaceIds]
+      .filter((placeId) => !lockedPlaceIds.has(placeId))
+      .map((placeId) => context.places.find((place) => place.id === placeId))
+      .filter((place) => place !== undefined),
+  ];
+  const hiddenPlaces = context.places.filter(
+    (place) => !isPlaceVisible(place.id),
   );
-  const placesVisibilityControl = hasOtherPlaces ? (
-    <FocusControls axis="horizontal">
-      <Toggle
-        size="xxs"
-        className={placesVisibilityStyle}
-        value={showAllPlaces}
-        onChange={setShowAllPlaces}
-        labelOnText="Show all places"
-      />
-    </FocusControls>
-  ) : null;
+  // Picking from the canvas: a click on a place toggles it on the list (a
+  // required place stays), then the selection is cleared so the next click
+  // on the same place registers again and nothing opens for it.
+  // Each selection is handled once, during render like the rest of the
+  // derived state; the clearing is an effect because it writes editor state.
+  const clickedPlaceIds = pickingFromCanvas
+    ? [...editorSelection.values()]
+        .filter((item) => item.type === "place")
+        .map((item) => item.id)
+    : [];
+  const [handledSelection, setHandledSelection] = useState(editorSelection);
+  // Counts the canvas picks that added a place, so the list can scroll to
+  // the end once the new place is on it.
+  const [pickedAdditions, setPickedAdditions] = useState(0);
+  if (pickingFromCanvas && editorSelection !== handledSelection) {
+    setHandledSelection(editorSelection);
+    if (clickedPlaceIds.length > 0) {
+      const added = clickedPlaceIds.some(
+        (placeId) =>
+          !lockedPlaceIds.has(placeId) && !addedPlaceIds.has(placeId),
+      );
+      if (added) {
+        setPickedAdditions((count) => count + 1);
+      }
+      setAddedPlaceIds((current) => {
+        const next = new Set(current);
+        for (const placeId of clickedPlaceIds) {
+          if (lockedPlaceIds.has(placeId)) {
+            continue;
+          }
+          if (next.has(placeId)) {
+            next.delete(placeId);
+          } else {
+            next.add(placeId);
+          }
+        }
+        return next;
+      });
+    }
+  }
+  // A place picked on the canvas lands at the end of the list; scroll there
+  // so the user sees it arrive.
+  useEffect(() => {
+    if (pickedAdditions === 0) {
+      return;
+    }
+    const blocks = placesListRef.current?.querySelectorAll("[data-place-id]");
+    blocks?.[blocks.length - 1]?.scrollIntoView({
+      block: "end",
+      behavior: "smooth",
+    });
+  }, [pickedAdditions]);
+  const clickedPlaceKey = clickedPlaceIds.join("\n");
+  useEffect(() => {
+    if (pickingFromCanvas && clickedPlaceKey !== "") {
+      clearSelection();
+    }
+  }, [pickingFromCanvas, clickedPlaceKey, clearSelection]);
+  // The canvas marks the listed places while picking, and stops when the
+  // picking ends or the form goes away.
+  const visiblePlaceKey = visiblePlaces.map((place) => place.id).join("\n");
+  useEffect(() => {
+    if (!pickingFromCanvas) {
+      return;
+    }
+    setInitialStatePicking(
+      new Set(visiblePlaceKey === "" ? [] : visiblePlaceKey.split("\n")),
+    );
+    return () => setInitialStatePicking(null);
+  }, [pickingFromCanvas, visiblePlaceKey, setInitialStatePicking]);
+  const startPickingFromCanvas = () => {
+    setPickingFromCanvas(true);
+    // A place selected before picking started is not a pick.
+    clearSelection();
+    // Bring the list into view so the picked places are seen arriving.
+    placesListRef.current?.scrollIntoView({
+      block: "nearest",
+      behavior: "smooth",
+    });
+    // The canvas has to be on screen to pick from: a form hosted in a
+    // Simulate drawer moves next to the canvas, drawer and all.
+    if (globalMode !== "edit" || editViewMode !== "canvas") {
+      navigateTo({ globalMode: "edit", editViewMode: "canvas" });
+    }
+  };
+  const stopPickingFromCanvas = () => {
+    setPickingFromCanvas(false);
+    clearSelection();
+  };
+  // Takes a place off the list. Its tokens go with it in author mode; a
+  // read-only list only ever lists places without tokens beyond the
+  // required ones, so there is nothing to clear.
+  const removePlace = (placeId: string) => {
+    setAddedPlaceIds((current) => {
+      const next = new Set(current);
+      next.delete(placeId);
+      return next;
+    });
+    if (mode !== "run" && placeId in state.places) {
+      onChange({
+        ...state,
+        places: Object.fromEntries(
+          Object.entries(state.places).filter(([id]) => id !== placeId),
+        ),
+      });
+    }
+  };
+  const removableFor = (place: Place) =>
+    place.showAsInitialState || (mode === "run" && lockedPlaceIds.has(place.id))
+      ? undefined
+      : () => removePlace(place.id);
+  const placeMenuItems: ItemOrGroup<MenuItem>[] = [
+    {
+      id: "all-places",
+      text: "All places",
+      selected: hiddenPlaces.length === 0,
+      selectedStyle: "checkbox",
+      keepOpenOnSelect: true,
+      // Ticked: every place is listed. Unticking keeps only the locked ones.
+      onClick: () =>
+        setAddedPlaceIds(
+          hiddenPlaces.length === 0
+            ? new Set()
+            : new Set(context.places.map((place) => place.id)),
+        ),
+    },
+    {
+      id: "select-on-canvas",
+      text: "Select on canvas",
+      icon: "cursor",
+      description: "Click places on the canvas to add them",
+      onClick: startPickingFromCanvas,
+    },
+    {
+      id: "places",
+      label: "Places",
+      items: context.places.map(
+        (place): MenuItem => ({
+          id: place.id,
+          text: place.name,
+          selected: isPlaceVisible(place.id),
+          selectedStyle: "checkbox",
+          keepOpenOnSelect: true,
+          disabled: lockedPlaceIds.has(place.id),
+          description: place.showAsInitialState
+            ? "Requires initial values"
+            : lockedPlaceIds.has(place.id)
+              ? "Has tokens"
+              : undefined,
+          onClick: () =>
+            setAddedPlaceIds((current) => {
+              const next = new Set(current);
+              if (next.has(place.id)) {
+                next.delete(place.id);
+              } else {
+                next.add(place.id);
+              }
+              return next;
+            }),
+        }),
+      ),
+    },
+  ];
+  // Places the menu can tick or untick. When the net locks every place
+  // (all required or filled), the menu has nothing to offer and goes away.
+  const hasOptionalPlaces = context.places.some(
+    (place) => !lockedPlaceIds.has(place.id),
+  );
+  const placesVisibilityControl =
+    hasOptionalPlaces || pickingFromCanvas ? (
+      <FocusControls axis="horizontal">
+        <div className={placesVisibilityStyle}>
+          {pickingFromCanvas ? (
+            <Button size="xxs" variant="solid" onClick={stopPickingFromCanvas}>
+              Done selecting
+            </Button>
+          ) : null}
+          {hasOptionalPlaces ? (
+            <Menu
+              items={placeMenuItems}
+              position="bottom-end"
+              trigger={
+                <Button
+                  size="xxs"
+                  variant="subtle"
+                  tone="neutral"
+                  aria-label="Add places"
+                  prefix={<Icon name="plus" size="xxs" />}
+                >
+                  Add places
+                </Button>
+              }
+            />
+          ) : null}
+        </div>
+      </FocusControls>
+    ) : null;
   const placesList = (
     <div
+      ref={placesListRef}
       className={cx(
         placesListStyle,
         renderLayout && css({ paddingLeft: "[24px]" }),
       )}
     >
+      {pickingFromCanvas ? (
+        <p className={pickingHintStyle} role="status">
+          <Icon name="cursor" size="xs" />
+          Click places on the canvas to add them to the initial state.
+        </p>
+      ) : null}
       {visiblePlaces.length === 0 ? (
         <p
           className={css({
@@ -382,8 +678,8 @@ export const AdHocScenarioForm: React.FC<AdHocScenarioFormProps> = ({
             paddingY: "2",
           })}
         >
-          {hasOtherPlaces
-            ? "No default starting places. Turn on “Show all places” to inspect the initial state."
+          {hiddenPlaces.length > 0
+            ? "No place requires initial values. Use “Add places” to define the initial state of a place."
             : "No places defined."}
         </p>
       ) : null}
@@ -400,6 +696,7 @@ export const AdHocScenarioForm: React.FC<AdHocScenarioFormProps> = ({
               place={place}
               colour={colour}
               state={placeState}
+              onRemove={removableFor(place)}
             />
           );
         }
@@ -409,6 +706,7 @@ export const AdHocScenarioForm: React.FC<AdHocScenarioFormProps> = ({
               key={place.id}
               place={place}
               state={placeState}
+              onRemove={removableFor(place)}
             />
           );
         }
@@ -437,6 +735,7 @@ export const AdHocScenarioForm: React.FC<AdHocScenarioFormProps> = ({
             {renderLayout({
               variables: variableRows,
               parameters: parameterRows,
+              parametersAction: resetParametersControl,
               places: placesList,
               placesVisibilityControl,
             })}
@@ -455,6 +754,7 @@ export const AdHocScenarioForm: React.FC<AdHocScenarioFormProps> = ({
                 <NavigableSection
                   title="Parameters"
                   tooltip="Override a net parameter's value for this run. Empty keeps its default. Overrides may read the Variables above."
+                  titleAction={resetParametersControl}
                 >
                   {parameterRows}
                 </NavigableSection>

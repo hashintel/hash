@@ -147,6 +147,12 @@ const SelectedItemPropertiesContent: React.FC = () => {
         ) : null;
       }
 
+      // Scenarios and metrics open in the specification panel beside the
+      // canvas, not here.
+      case "scenario":
+      case "metric":
+        return null;
+
       case "componentInstance": {
         const instance = petriNetDefinition.componentInstances.find(
           (candidate) => candidate.id === item.id,

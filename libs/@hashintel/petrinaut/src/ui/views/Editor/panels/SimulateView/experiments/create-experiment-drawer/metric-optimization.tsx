@@ -121,10 +121,10 @@ export const OptimizationBudget = ({
 }) => (
   <div className={budgetStyle}>
     <div className={stepsStyle}>
-      <span className={labelStyle}>Optimization steps</span>
+      <span className={labelStyle}>Optimization trials</span>
       <NumberInput
         size="sm"
-        aria-label="Optimization steps"
+        aria-label="Optimization trials"
         min={1}
         max={PETRINAUT_OPTIMIZATION_MAX_TRIALS}
         step={1}

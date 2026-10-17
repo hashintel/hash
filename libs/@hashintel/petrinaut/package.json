@@ -91,6 +91,7 @@
     "fuzzysort": "3.1.0",
     "lodash-es": "4.18.1",
     "monaco-editor": "0.55.1",
+    "prettier": "3.9.9",
     "react-markdown": "10.1.0",
     "react-resizable-panels": "4.6.5",
     "uplot": "1.6.32",

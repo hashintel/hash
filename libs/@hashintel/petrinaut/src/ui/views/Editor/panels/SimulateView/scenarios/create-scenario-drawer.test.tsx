@@ -201,18 +201,20 @@ describe("CreateScenarioDrawer", () => {
     expect(screen.getByText("Parameters")).toBeTruthy();
     expect(screen.getByText("Initial state")).toBeTruthy();
     expect(screen.queryByText("Define as code")).toBe(null);
-    expect(
-      screen.getByRole("checkbox", { name: "Show all places" }),
-    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Add places" })).toBeTruthy();
 
-    // Every top-level Variable carries the Scenario Parameter pill.
+    // A top-level Variable is a scenario parameter as soon as it exists, so
+    // no Scenario Parameter pill; each net parameter offers a Variable box.
     fireEvent.click(
       screen.getByRole("button", {
         name: "Add a variable (Top-level variables)",
       }),
     );
+    expect(screen.queryByRole("button", { name: /^Scenario Parameter / })).toBe(
+      null,
+    );
     expect(
-      screen.getByRole("button", { name: /^Scenario Parameter / }),
+      screen.getByRole("checkbox", { name: "Variable Arrival rate" }),
     ).toBeTruthy();
   });
 

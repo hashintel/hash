@@ -20,6 +20,7 @@ import {
 } from "../../../../../../components/arc-item";
 import { DescriptionField } from "../../../../../../components/description-field";
 import { DraftFieldInput } from "../../../../../../components/draft-field-input";
+import { IconField } from "../../../../../../components/icon-field";
 import { Section, SectionList } from "../../../../../../components/section";
 import { TransitionIcon } from "../../../../../../constants/entity-icons";
 import { UI_MESSAGES } from "../../../../../../constants/ui-messages";
@@ -167,6 +168,18 @@ const TransitionMainContent: React.FC = () => {
             updateTransition({
               transitionId: transition.id,
               update: { description },
+            })
+          }
+          disabled={isReadOnly}
+          tooltip={isReadOnly ? UI_MESSAGES.READ_ONLY_MODE : undefined}
+        />
+        <IconField
+          owner="Transition"
+          value={transition.icon}
+          onChange={(icon) =>
+            updateTransition({
+              transitionId: transition.id,
+              update: { icon: icon ?? undefined },
             })
           }
           disabled={isReadOnly}

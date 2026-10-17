@@ -14,7 +14,7 @@ import {
   useMetricForm,
   useMetricLspSession,
 } from "./metric-form";
-import { EMPTY_METRIC_FORM_STATE } from "./metric-form-defaults";
+import { createMetricFormDefaults } from "./metric-form-defaults";
 import { summarizeMetricLspErrors, validateMetricCompiles } from "./metric-lsp";
 import { buildMetricFromFormState } from "./metric-mapping";
 
@@ -98,8 +98,9 @@ const CreateMetricContent = ({ onClose }: { onClose: () => void }) => {
     (petriNetDefinition.metrics ?? []).map((m) => m.name),
   );
 
+  // Defaults are read once, when the form mounts.
   const form = useMetricForm(
-    EMPTY_METRIC_FORM_STATE,
+    createMetricFormDefaults(petriNetDefinition),
     (value, ctx) => {
       const metric = buildMetricFromFormState(value, generatePetrinautId());
       const result = metricSchema.safeParse(metric);

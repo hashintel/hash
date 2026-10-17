@@ -273,12 +273,17 @@ export const AdHocScenarioAuthoringBody: React.FC<{
           renderLayout={
             code === undefined
               ? undefined
-              : ({ variables, parameters }) => (
+              : ({ variables, parameters, parametersAction }) => (
                   <FormLayoutColumn>
                     <SectionList>
                       <Section title="Variables">{variables}</Section>
                       {parameters ? (
-                        <Section title="Parameters">{parameters}</Section>
+                        <Section
+                          title="Parameters"
+                          titleAction={parametersAction}
+                        >
+                          {parameters}
+                        </Section>
                       ) : null}
                       <Section title="Initial state">
                         <p className={codeNoteStyle}>{codeScenarioNotice}</p>
@@ -287,6 +292,8 @@ export const AdHocScenarioAuthoringBody: React.FC<{
                           value={code}
                           options={{ readOnly: true }}
                           height={codeSlotHeight}
+                          expandable
+                          expandTitle="Initial state code"
                         />
                       </Section>
                     </SectionList>

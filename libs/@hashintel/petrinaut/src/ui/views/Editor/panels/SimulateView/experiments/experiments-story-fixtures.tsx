@@ -881,6 +881,7 @@ export function FakeEditorProvider({
     setHoveredItem: () => {},
     clearHoveredItem: () => {},
     toggleVisualizerPin: () => {},
+    setInitialStatePicking: () => {},
     openPlaceVisualizer: () => {},
     setDraggingStateByNodeId: () => {},
     updateDraggingStateByNodeId: () => {},

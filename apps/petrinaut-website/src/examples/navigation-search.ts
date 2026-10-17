@@ -73,10 +73,22 @@ const overlayToSearch = (
 ): SharedOverlay | undefined => overlay?.type;
 
 const overlayFromSearch = (
-  overlay: SharedOverlay,
-  section: SharedExampleSearch["settings"],
-): PetrinautNavigationOverlay =>
-  overlay === "user-settings" ? { type: overlay, section } : { type: overlay };
+  search: SharedExampleSearch & { overlay: SharedOverlay },
+): PetrinautNavigationOverlay => {
+  switch (search.overlay) {
+    case "user-settings":
+      return { type: search.overlay, section: search.settings };
+    case "create-experiment":
+      return {
+        type: search.overlay,
+        scenarioId:
+          search.resourceType === "scenario" ? search.resourceId : undefined,
+        rerunOf: search.rerunOf,
+      };
+    default:
+      return { type: search.overlay };
+  }
+};
 
 export const sharedSearchToNavigationState = (
   search: SharedExampleSearch,
@@ -110,7 +122,7 @@ export const sharedSearchToNavigationState = (
   overlay:
     search.overlay === undefined
       ? baseline.overlay
-      : overlayFromSearch(search.overlay, search.settings),
+      : overlayFromSearch({ ...search, overlay: search.overlay }),
 });
 
 export const navigationStateToSharedSearch = (
@@ -152,6 +164,10 @@ export const navigationStateToSharedSearch = (
       state.overlay?.type === "user-settings"
         ? state.overlay.section
         : undefined,
+    rerunOf:
+      state.overlay?.type === "create-experiment"
+        ? state.overlay.rerunOf
+        : undefined,
     ...selectionToSearch(state.selection),
   };
 };
@@ -187,6 +203,7 @@ export const applyPreviewNavigationUpdate = (
   view: search.view,
   overlay: search.overlay,
   settings: search.settings,
+  rerunOf: search.rerunOf,
   expandedPanel: search.expandedPanel,
   expandedSection: search.expandedSection,
   resourceType: search.resourceType,

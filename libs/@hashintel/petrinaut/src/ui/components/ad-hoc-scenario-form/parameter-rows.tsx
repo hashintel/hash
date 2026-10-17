@@ -1,29 +1,43 @@
 /**
  * The Parameters table: one row per net parameter — name, type, value slot
- * overriding the parameter's default, Optimize (where available) — in the
- * form's spreadsheet grammar and keyboard grid.
+ * overriding the parameter's default, a "Variable" tick box, and Optimize
+ * (where available) — in the form's spreadsheet grammar and keyboard grid.
+ *
+ * The "Variable" tick box lifts a parameter into the scenario's inputs:
+ * ticked, the override reads `scenario.<identifier>` and a top-level
+ * Variable of that name holds the value (so it is a scenario parameter the
+ * run can tune, sweep or optimise); unticked, the value folds back into the
+ * override and the Variable goes unless something else reads it.
  */
 
 import { use } from "react";
 
+import { Checkbox } from "@hashintel/ds-components";
 import { css, cx } from "@hashintel/ds-helpers/css";
-import { emptyAdHocValue } from "@hashintel/petrinaut-core";
+import {
+  adHocLinkedVariableName,
+  emptyAdHocValue,
+} from "@hashintel/petrinaut-core";
 
 import { useFocusGrid } from "../../worksheet/use-focus-grid";
 import {
   AdHocFormContext,
   adHocIntervalSelection,
   adHocSelectionApplies,
-  adHocSelectionText,
 } from "./form-context";
 import { FormSpreadsheet } from "./spreadsheet/form-spreadsheet";
 import {
   cellStyle,
   dependencyHighlightStyle as highlightStyle,
+  fieldCellStyle,
   staticNameCellStyle,
   staticTypeCellStyle,
 } from "./spreadsheet/form-table";
-import { OptimizeToggle } from "./spreadsheet/optimize-toggle";
+import {
+  RangeEditor,
+  rangeErrorFor,
+  SelectionCheckbox,
+} from "./spreadsheet/range-editor";
 import { ValueEditor } from "./value-editor";
 
 import type { AdHocNetParameter } from "@hashintel/petrinaut-core";
@@ -53,6 +67,22 @@ const parameterOptimizeCellStyle = css({
   textAlign: "center",
 });
 
+const variableCellStyle = css({
+  width: "[104px]",
+  paddingX: "2",
+});
+
+const variableToggleStyle = css({
+  display: "flex",
+  alignItems: "center",
+  height: "[28px]",
+  "& label": { fontSize: "xs" },
+});
+
+// The parameter's name completes the box's accessible name ("Variable
+// Production Start Rate") without repeating it beside the word.
+const hiddenNameStyle = css({ srOnly: true });
+
 export interface ParameterRowsProps {
   entries: AdHocNetParameter[];
 }
@@ -60,11 +90,14 @@ export interface ParameterRowsProps {
 export const ParameterRows: React.FC<ParameterRowsProps> = ({ entries }) => {
   const {
     mode,
+    withVariables,
+    formState,
     synthesisContext,
     selection,
     highlight,
     setFocusedValue,
     dispatch,
+    errorFor,
   } = use(AdHocFormContext);
   const { register, onKeyDown, attach } = useFocusGrid();
 
@@ -74,8 +107,36 @@ export const ParameterRows: React.FC<ParameterRowsProps> = ({ entries }) => {
       ...emptyAdHocValue(""),
     };
 
+  // Linked ⇔ the override is exactly `scenario.<name>` of an existing
+  // top-level Variable; the tick box reflects that, not a stored flag.
+  const linkedVariable = (entry: AdHocNetParameter): string | null => {
+    const name = adHocLinkedVariableName(entry.expression);
+    return name !== null &&
+      formState.variables.some((variable) => variable.name === name)
+      ? name
+      : null;
+  };
+
+  // An override the user wrote themselves that reads a top-level Variable
+  // somewhere inside a larger expression (`parameters.x * scenario.k`). The
+  // parameter is already variable-driven, so the tick box shows ticked but
+  // cannot be unticked: folding would have to know which Variable to fold.
+  const referencesVariable = (entry: AdHocNetParameter): boolean => {
+    for (const match of entry.expression.matchAll(
+      /\bscenario\s*\.\s*([A-Za-z_$][\w$]*)/g,
+    )) {
+      const name = match[1];
+      if (formState.variables.some((variable) => variable.name === name)) {
+        return true;
+      }
+    }
+    return false;
+  };
+
+  const withVariableToggle = mode !== "run" && withVariables;
+
   return (
-    <FormSpreadsheet attach={attach}>
+    <FormSpreadsheet attach={attach} layout="fields">
       <tbody>
         {synthesisContext.netParameters.map((parameter, parameterIndex) => {
           const entry = entryFor(parameter.id);
@@ -85,6 +146,13 @@ export const ParameterRows: React.FC<ParameterRowsProps> = ({ entries }) => {
           };
           const highlighted = highlight.parameterIds.has(parameter.id);
           const rowHighlight = highlighted && highlightStyle;
+          const linked = linkedVariable(entry);
+          const ownVariable = linked === null && referencesVariable(entry);
+          const ranged =
+            adHocIntervalSelection(selection) &&
+            mode !== "run" &&
+            linked === null &&
+            entry.optimize !== null;
           return (
             <tr key={parameter.id} data-highlighted={highlighted || undefined}>
               <td
@@ -96,32 +164,92 @@ export const ParameterRows: React.FC<ParameterRowsProps> = ({ entries }) => {
               <td className={cx(cellStyle, rowHighlight)} style={{ width: 84 }}>
                 <div className={staticTypeCellStyle}>{parameter.type}</div>
               </td>
-              <td className={cx(cellStyle, rowHighlight)}>
-                <ValueEditor
-                  target={target}
-                  value={entry}
-                  display={
-                    entry.optimize || mode === "run"
-                      ? undefined
-                      : entry.expression || (
-                          <span className={defaultDisplayStyle}>
-                            <span className={defaultTagStyle}>default</span>
-                            {parameter.defaultValue}
-                          </span>
-                        )
-                  }
-                  kind={parameter.type}
-                  readOnly={mode === "run"}
-                  placeholder={parameter.defaultValue}
-                  triggerRef={register(parameterIndex, 0)}
-                  onTriggerKeyDown={onKeyDown(parameterIndex, 0)}
-                />
+              {/* A ticked row's two number inputs are boxes of their own. */}
+              <td
+                className={cx(
+                  cellStyle,
+                  !ranged && fieldCellStyle,
+                  rowHighlight,
+                )}
+              >
+                {ranged && entry.optimize ? (
+                  <RangeEditor
+                    selection={selection}
+                    name={parameter.name}
+                    integer={parameter.type === "integer"}
+                    min={entry.optimize.min}
+                    max={entry.optimize.max}
+                    scale={entry.optimize.scale}
+                    error={rangeErrorFor(errorFor, target)}
+                    onBoundChange={(field, value) =>
+                      dispatch({ type: "setDomainField", target, field, value })
+                    }
+                    onScaleChange={(scale) =>
+                      dispatch({
+                        type: "setDomainField",
+                        target,
+                        field: "scale",
+                        value: scale,
+                      })
+                    }
+                  />
+                ) : (
+                  <ValueEditor
+                    target={target}
+                    value={entry}
+                    display={
+                      entry.optimize || mode === "run"
+                        ? undefined
+                        : entry.expression || (
+                            <span className={defaultDisplayStyle}>
+                              <span className={defaultTagStyle}>default</span>
+                              {parameter.defaultValue}
+                            </span>
+                          )
+                    }
+                    kind={parameter.type}
+                    readOnly={mode === "run"}
+                    placeholder={parameter.defaultValue}
+                    triggerRef={register(parameterIndex, 0)}
+                    onTriggerKeyDown={onKeyDown(parameterIndex, 0)}
+                  />
+                )}
               </td>
-              {/* Interval selections only, and never in run mode: a net
-                  parameter cannot be exposed (the Scenario Parameter toggle
-                  belongs to Variables alone), and a run's computed
-                  parameters are a preview the host derives, not slots to
-                  select. */}
+              {withVariableToggle ? (
+                <td
+                  className={cx(cellStyle, variableCellStyle, rowHighlight)}
+                  style={{ width: 104 }}
+                  onFocus={() => setFocusedValue(target)}
+                  onBlur={() => setFocusedValue(null)}
+                >
+                  <div className={variableToggleStyle}>
+                    <Checkbox
+                      size="sm"
+                      label={
+                        <>
+                          Variable
+                          <span className={hiddenNameStyle}>
+                            {` ${parameter.name}`}
+                          </span>
+                        </>
+                      }
+                      value={linked !== null || ownVariable}
+                      disabled={ownVariable}
+                      onChange={(on) =>
+                        dispatch({
+                          type: "linkParameterVariable",
+                          parameterId: parameter.id,
+                          on,
+                        })
+                      }
+                    />
+                  </div>
+                </td>
+              ) : null}
+              {/* Interval selections only, and never in run mode: a run's
+                  computed parameters are a preview the host derives, not
+                  slots to select. A linked parameter's interval lives on
+                  its Variable, so its own toggle cell stays empty. */}
               {adHocIntervalSelection(selection) && mode !== "run" ? (
                 <td
                   className={cx(
@@ -133,12 +261,13 @@ export const ParameterRows: React.FC<ParameterRowsProps> = ({ entries }) => {
                   onFocus={() => setFocusedValue(target)}
                   onBlur={() => setFocusedValue(null)}
                 >
-                  {adHocSelectionApplies(selection, parameter.type) ? (
-                    <OptimizeToggle
-                      text={adHocSelectionText(selection)}
-                      label={`${adHocSelectionText(selection)} ${parameter.name}`}
+                  {linked === null &&
+                  adHocSelectionApplies(selection, parameter.type) ? (
+                    <SelectionCheckbox
+                      selection={selection}
+                      name={parameter.name}
                       value={entry.optimize !== null}
-                      buttonRef={register(parameterIndex, 1)}
+                      inputRef={register(parameterIndex, 1)}
                       onKeyDown={onKeyDown(parameterIndex, 1)}
                       onChange={(on) =>
                         dispatch({ type: "toggleSelection", target, on })

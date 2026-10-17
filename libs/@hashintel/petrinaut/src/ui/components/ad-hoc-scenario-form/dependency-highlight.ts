@@ -12,7 +12,9 @@ import { adHocSlotKey } from "@hashintel/petrinaut-core";
 import type {
   AdHocScenarioState,
   AdHocSynthesisContext,
+  AdHocValue,
   AdHocValueTarget,
+  Scenario,
 } from "@hashintel/petrinaut-core";
 
 export interface AdHocHighlight {
@@ -84,6 +86,95 @@ export function expressionReferences(expression: string): ExpressionReferences {
     }
   }
   return references;
+}
+
+/**
+ * The names of top-level Variables some live expression in the scenario
+ * reads as `scenario.<name>` — in another Variable, a parameter override,
+ * a token count or cell, or a range bound. A Variable outside this set
+ * changes nothing when it is changed, which the form flags.
+ */
+export function referencedScenarioVariableNames(
+  state: AdHocScenarioState,
+): Set<string> {
+  const names = new Set<string>();
+  const visit = (value: AdHocValue | undefined) => {
+    if (!value) {
+      return;
+    }
+    const sources = [
+      value.expression,
+      value.optimize?.min,
+      value.optimize?.max,
+      value.optimize?.step,
+    ];
+    for (const source of sources) {
+      if (source) {
+        for (const name of expressionReferences(source).scenario) {
+          names.add(name);
+        }
+      }
+    }
+  };
+  state.variables.forEach(visit);
+  state.netParameters.forEach(visit);
+  for (const place of Object.values(state.places)) {
+    if (place.kind === "uncoloured") {
+      visit(place.count);
+      continue;
+    }
+    place.variables.forEach(visit);
+    Object.values(place.sharedColumns).forEach(visit);
+    for (const row of place.rows) {
+      row.cells.forEach(visit);
+      if (row.kind === "template") {
+        visit(row.count);
+      }
+    }
+  }
+  return names;
+}
+
+/**
+ * The same set for a saved scenario, read from what it stores: the
+ * parameter overrides, and the initial state in whichever form it keeps it
+ * (ad-hoc state, one code block, or per-place expressions). The run form
+ * renders only a scenario's Variables, so it cannot derive this from its
+ * own state.
+ */
+export function referencedScenarioVariableNamesInScenario(
+  scenario: Scenario,
+): Set<string> {
+  const names = new Set<string>();
+  const collect = (source: string) => {
+    for (const name of expressionReferences(source).scenario) {
+      names.add(name);
+    }
+  };
+  Object.values(scenario.parameterOverrides).forEach(collect);
+  const { initialState } = scenario;
+  if (initialState.type === "adhoc") {
+    for (const name of referencedScenarioVariableNames(initialState.content)) {
+      names.add(name);
+    }
+  } else if (initialState.type === "code") {
+    collect(initialState.content);
+  } else {
+    for (const content of Object.values(initialState.content)) {
+      if (typeof content === "string") {
+        collect(content);
+      } else {
+        for (const row of content) {
+          for (const cell of row) {
+            if (typeof cell === "string") {
+              collect(cell);
+            }
+          }
+        }
+      }
+    }
+  }
+  return names;
 }
 
 function placeColourElements(

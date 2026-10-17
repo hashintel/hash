@@ -28,11 +28,16 @@ export type BottomPanelTab =
   | "simulation-settings"
   | "actual-events"
   | "actual-timeline"
-  | "simulation-timeline";
+  | "simulation-timeline"
+  | "simulation-tokens";
 
 export type TimelineChartType = "run" | "stacked";
 
-export type SimulateViewMode = "scenarios" | "metrics" | "experiments";
+export type SimulateViewMode =
+  | "scenarios"
+  | "metrics"
+  | "experiments"
+  | "dashboards";
 
 export type SimulateDrawerState =
   | { type: "closed" }
@@ -41,7 +46,11 @@ export type SimulateDrawerState =
   | { type: "view-metric"; metricId: string }
   | { type: "create-metric" }
   | { type: "view-experiment"; experimentId: string }
-  | { type: "create-experiment" };
+  /**
+   * `scenarioId` preselects the scenario the experiment copies from;
+   * `rerunOf` fills the form in from the named experiment's set-up.
+   */
+  | { type: "create-experiment"; scenarioId?: string; rerunOf?: string };
 
 export type EditorNavigationTarget = {
   globalMode?: EditorGlobalMode;
@@ -109,6 +118,13 @@ export type EditorState = {
    * outlasts a hover.
    */
   openVisualizerPlaceId: string | null;
+  /**
+   * Set while an Initial state editor is adding places by clicking them on
+   * the canvas: the places it currently lists, which the canvas highlights.
+   * Null when no editor is picking. While set, a click selects a place for
+   * the picker instead of opening its properties.
+   */
+  initialStatePicking: ReadonlySet<string> | null;
   draggingStateByNodeId: DraggingStateByNodeId;
   timelineChartType: TimelineChartType;
   /**
@@ -171,6 +187,7 @@ export type EditorActions = {
   clearHoveredItem: () => void;
   /** Pin a place's state visualizer open, or release it. */
   toggleVisualizerPin: (placeId: string) => void;
+  setInitialStatePicking: (placeIds: ReadonlySet<string> | null) => void;
   /** Open a place's state visualizer for the hover it is part of. */
   openPlaceVisualizer: (placeId: string) => void;
   setDraggingStateByNodeId: (state: DraggingStateByNodeId) => void;
@@ -217,6 +234,7 @@ export const initialEditorState: EditorState = {
   hoveredItem: null,
   pinnedVisualizerPlaceIds: new Set<string>(),
   openVisualizerPlaceId: null,
+  initialStatePicking: null,
   draggingStateByNodeId: {},
   timelineChartType: "run",
   timelineView: { kind: "per-place" },
@@ -257,6 +275,7 @@ const DEFAULT_CONTEXT_VALUE: EditorContextValue = {
   setHoveredItem: () => {},
   clearHoveredItem: () => {},
   toggleVisualizerPin: () => {},
+  setInitialStatePicking: () => {},
   openPlaceVisualizer: () => {},
   setDraggingStateByNodeId: () => {},
   updateDraggingStateByNodeId: () => {},

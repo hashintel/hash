@@ -4,6 +4,7 @@ import { Button } from "@hashintel/ds-components";
 import { generatePetrinautId, scenarioSchema } from "@hashintel/petrinaut-core";
 
 import { usePetrinautMutations } from "../../../../../../react";
+import { EditorContext } from "../../../../../../react/state/editor-context";
 import { SDCPNContext } from "../../../../../../react/state/sdcpn-context";
 import { DrawerErrorDisplay } from "../drawer-error-display";
 import { SimulationPanel } from "../shared/simulation-panel";
@@ -20,6 +21,7 @@ import {
 const CreateScenarioContent = ({ onClose }: { onClose: () => void }) => {
   const { petriNetDefinition } = use(SDCPNContext);
   const { addScenario } = usePetrinautMutations();
+  const { navigateTo } = use(EditorContext);
   const existingScenarioNames = new Set(
     (petriNetDefinition.scenarios ?? []).map((scenario) => scenario.name),
   );
@@ -28,10 +30,11 @@ const CreateScenarioContent = ({ onClose }: { onClose: () => void }) => {
   const [saveError, setSaveError] = useState<string | null>(null);
   const authoring = useAdHocScenarioAuthoring({ existingScenarioNames });
 
-  const save = () => {
+  // Returns the new scenario's id, or null when nothing was saved.
+  const save = (): string | null => {
     const scenario = authoring.buildScenario(generatePetrinautId());
     if (!scenario) {
-      return;
+      return null;
     }
     // Final structural validation against the persistence schema.
     const result = scenarioSchema.safeParse(scenario);
@@ -39,10 +42,28 @@ const CreateScenarioContent = ({ onClose }: { onClose: () => void }) => {
       setSaveError(
         result.error.issues[0]?.message ?? "The scenario failed validation.",
       );
-      return;
+      return null;
     }
     addScenario(result.data);
-    onClose();
+    return result.data.id;
+  };
+
+  const saveAndClose = () => {
+    if (save() !== null) {
+      onClose();
+    }
+  };
+
+  // Save, then straight to a new experiment copying the new scenario.
+  const saveAndRun = () => {
+    const scenarioId = save();
+    if (scenarioId !== null) {
+      navigateTo({
+        globalMode: "simulate",
+        simulateViewMode: "experiments",
+        simulateDrawer: { type: "create-experiment", scenarioId },
+      });
+    }
   };
 
   return (
@@ -66,14 +87,27 @@ const CreateScenarioContent = ({ onClose }: { onClose: () => void }) => {
               Cancel
             </Button>
             <Button
-              variant="solid"
+              variant="subtle"
               tone="neutral"
               size="sm"
               disabled={!authoring.canSave}
               tooltip={authoring.firstError}
-              onClick={save}
+              onClick={saveAndClose}
             >
               Create
+            </Button>
+            <Button
+              variant="solid"
+              tone="neutral"
+              size="sm"
+              disabled={!authoring.canSave}
+              tooltip={
+                authoring.firstError ??
+                "Create and set up an experiment with this scenario"
+              }
+              onClick={saveAndRun}
+            >
+              Create & run
             </Button>
           </>
         }

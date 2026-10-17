@@ -10,12 +10,13 @@ import {
 
 import {
   Button,
-  Checkbox,
   Icon,
   LoadingSpinner,
   NumberInput,
+  SegmentedControl,
   Select,
   TextInput,
+  type SegmentedControlItem,
   type SelectItem,
 } from "@hashintel/ds-components";
 import { css, cx } from "@hashintel/ds-helpers/css";
@@ -36,6 +37,7 @@ import {
 import { useStableCallback } from "../../../../../../react/hooks/use-stable-callback";
 import { LanguageClientContext } from "../../../../../../react/lsp/context";
 import { PetrinautOptimizationContext } from "../../../../../../react/optimization-context";
+import { EditorContext } from "../../../../../../react/state/editor-context";
 import { SDCPNContext } from "../../../../../../react/state/sdcpn-context";
 import { UserSettingsContext } from "../../../../../../react/state/user-settings-context";
 import { AdHocScenarioForm } from "../../../../../components/ad-hoc-scenario-form/ad-hoc-scenario-form";
@@ -66,7 +68,10 @@ import {
   EMPTY_CONSTRAINT_DRAFTS,
 } from "./create-experiment-drawer/constraint-drafts";
 import { summarizeConstraintLspErrors } from "./create-experiment-drawer/constraint-lsp";
-import { ConstraintsSection } from "./create-experiment-drawer/constraints-section";
+import {
+  ConstraintsSection,
+  VariableRulesGroup,
+} from "./create-experiment-drawer/constraints-section";
 import {
   fieldStyle,
   gridStyle,
@@ -88,7 +93,15 @@ import {
   getExperimentMetricDiagnosticError,
   type MetricLspDiagnosticSummary,
 } from "./experiment-metric-lsp-validation";
-import { ExperimentScenarioRun } from "./experiment-scenario-run";
+import {
+  ExperimentInitialStates,
+  ExperimentScenarioRun,
+  type InitialCountRanges,
+} from "./experiment-scenario-run";
+import {
+  ExperimentSetupsContext,
+  type ExperimentSetup,
+} from "./experiment-setups";
 import {
   EMPTY_SWEEP_OBJECTIVE,
   resolveObjectiveMetricId,
@@ -114,6 +127,40 @@ const sweepSummaryStyle = css({
   fontVariantNumeric: "tabular-nums",
   "&[data-tone='warning']": { color: "orange.s100" },
   "&[data-tone='error']": { color: "red.s100" },
+});
+
+/**
+ * What the experiment does with its parameters: a standard experiment runs
+ * the scenario as it stands; a sweep ranges chosen parameters for manual
+ * exploration; an optimisation searches them for an objective.
+ */
+export type ExperimentMode = "standard" | "sweep" | "optimized";
+
+const experimentModeItems = (
+  optimizerConnected: boolean,
+): SegmentedControlItem<ExperimentMode>[] => [
+  { value: "standard", label: "Standard" },
+  { value: "sweep", label: "Parameter sweep" },
+  {
+    value: "optimized",
+    label: "Optimisation",
+    disabled: !optimizerConnected,
+    tooltip: optimizerConnected ? undefined : "No optimizer is connected",
+  },
+];
+
+/** The ad-hoc form's row selection under each mode. */
+const experimentModeSelection = (
+  mode: ExperimentMode,
+): "none" | "sweep" | "optimize" =>
+  mode === "standard" ? "none" : mode === "sweep" ? "sweep" : "optimize";
+
+// The design-system control sizes to its content (`width: fit-content` in its
+// recipe, at the same specificity as any `width` set here); a min-width makes
+// it fill the row, the three segments sharing the width equally.
+const experimentModeStyle = css({
+  display: "flex",
+  minWidth: "full",
 });
 
 const metricListStyle = css({
@@ -321,7 +368,7 @@ type TransitionFiringMode = NonNullable<
   Extract<MonteCarloMetricSpec, { kind: "transitionFiringCount" }>["mode"]
 >;
 
-type ExperimentMetricDraft = {
+export type ExperimentMetricDraft = {
   id: string;
   kind: ExperimentMetricKind;
   label: string;
@@ -335,6 +382,33 @@ type ExperimentMetricDraft = {
   metricSessionId: string;
   lspDiagnostics: MetricLspDiagnosticSummary;
 };
+
+/**
+ * The rerun's name: the first copy of "Demand surge" is "Demand surge (2)",
+ * the next "Demand surge (3)".
+ */
+const rerunName = (name: string): string => {
+  const numbered = /^(?<base>.*) \((?<count>\d+)\)$/u.exec(name);
+  if (numbered?.groups) {
+    return `${numbered.groups.base} (${Number(numbered.groups.count) + 1})`;
+  }
+  return `${name} (2)`;
+};
+
+/**
+ * The metric drafts of a rerun: the same metrics with fresh language
+ * sessions, since the drawer that owned the old ones has unmounted. The
+ * ids stay, so the objective still names its metric.
+ */
+const rerunMetricDrafts = (
+  drafts: readonly ExperimentMetricDraft[],
+): ExperimentMetricDraft[] =>
+  drafts.map((draft) => ({
+    ...draft,
+    expanded: false,
+    metricSessionId: crypto.randomUUID(),
+    lspDiagnostics: EMPTY_METRIC_LSP_DIAGNOSTICS,
+  }));
 
 const transitionModeOptions: { value: TransitionFiringMode; text: string }[] = [
   { value: "firedInThisFrame", text: "Per frame" },
@@ -869,31 +943,67 @@ export const CreateExperimentDrawer = ({
   const { diagnosticsByUri, requestConstraint } = use(LanguageClientContext);
   const optimizationSource = use(PetrinautOptimizationContext);
   const scenarios = petriNetDefinition.scenarios ?? EMPTY_SCENARIOS;
-  const [name, setName] = useState(DEFAULT_EXPERIMENT_NAME);
+  const { simulateDrawer } = use(EditorContext);
+  const { setups, recordSetup } = use(ExperimentSetupsContext);
+  // "Modify and rerun" on a finished experiment opens this drawer filled in
+  // from that experiment's set-up; the drawer mounts afresh each time it
+  // opens, so the initial states below read it once.
+  const rerun: ExperimentSetup | null =
+    simulateDrawer.type === "create-experiment" &&
+    simulateDrawer.rerunOf !== undefined
+      ? (setups.get(simulateDrawer.rerunOf) ?? null)
+      : null;
+  const [name, setName] = useState(
+    rerun ? rerunName(rerun.name) : DEFAULT_EXPERIMENT_NAME,
+  );
+  // "Save & run" in the scenario editor opens this drawer with that
+  // scenario preselected.
   const [selectedScenarioId, setSelectedScenarioId] = useState<string | null>(
-    null,
+    rerun
+      ? rerun.scenarioId
+      : simulateDrawer.type === "create-experiment"
+        ? (simulateDrawer.scenarioId ?? null)
+        : null,
   );
   const [paramInputs, setParamInputs] = useState<
     Record<string, ExperimentParameterInput>
-  >({});
-  const [adHocState, setAdHocState] = useState<AdHocScenarioState | null>(null);
-  const [runCount, setRunCount] = useState(DEFAULT_RUN_COUNT);
-  const [seed, setSeed] = useState(DEFAULT_SEED);
-  const [dt, setDt] = useState(DEFAULT_DT);
-  const [maxTime, setMaxTime] = useState(DEFAULT_MAX_TIME);
-  const [metricDrafts, setMetricDrafts] = useState<ExperimentMetricDraft[]>([]);
+  >(rerun?.paramInputs ?? {});
+  const [adHocState, setAdHocState] = useState<AdHocScenarioState | null>(
+    rerun?.adHocState ?? null,
+  );
+  // PROTOTYPE: the ranges ticked on a saved scenario's initial counts. They
+  // feed the sweep summary and the footer; the created experiment does not
+  // vary the counts yet.
+  const [initialCountRanges, setInitialCountRanges] =
+    useState<InitialCountRanges>(rerun?.initialCountRanges ?? {});
+  const [runCount, setRunCount] = useState(
+    rerun?.runCount ?? DEFAULT_RUN_COUNT,
+  );
+  const [seed, setSeed] = useState(rerun?.seed ?? DEFAULT_SEED);
+  const [dt, setDt] = useState(rerun?.dt ?? DEFAULT_DT);
+  const [maxTime, setMaxTime] = useState(rerun?.maxTime ?? DEFAULT_MAX_TIME);
+  const [metricDrafts, setMetricDrafts] = useState<ExperimentMetricDraft[]>(
+    () => (rerun ? rerunMetricDrafts(rerun.metricDrafts) : []),
+  );
   const [constraintDrafts, setConstraintDrafts] =
-    useState<ConstraintDraftsState>(EMPTY_CONSTRAINT_DRAFTS);
-  const [objectiveDraft, setObjectiveDraft] = useState(EMPTY_SWEEP_OBJECTIVE);
-  const [startOptimizerImmediately, setStartOptimizerImmediately] =
-    useState(false);
+    useState<ConstraintDraftsState>(
+      rerun?.constraintDrafts ?? EMPTY_CONSTRAINT_DRAFTS,
+    );
+  const [objectiveDraft, setObjectiveDraft] = useState(
+    rerun?.objectiveDraft ?? EMPTY_SWEEP_OBJECTIVE,
+  );
+  const [experimentMode, setExperimentMode] = useState<ExperimentMode>(
+    rerun?.experimentMode ?? "standard",
+  );
   const objectiveGroupName = useId();
   const [metricLabelFocusId, setMetricLabelFocusId] = useState<string | null>(
     null,
   );
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [gpuRequested, setGpuRequested] = useState(false);
+  const [gpuRequested, setGpuRequested] = useState(
+    rerun?.gpuRequested ?? false,
+  );
   const nameInputRef = useRef<HTMLInputElement>(null);
   const addMetricButtonRef = useRef<HTMLButtonElement>(null);
   const metricTriggerRefs = useRef(new Map<string, HTMLButtonElement>());
@@ -950,7 +1060,28 @@ export const CreateExperimentDrawer = ({
       }
       axes.push(outcome.axis);
     }
-    if (adHocSweeping && adHocState) {
+    if (selectedScenario && experimentMode !== "standard") {
+      // A ticked initial count ranges like an integer parameter.
+      for (const [placeId, range] of Object.entries(initialCountRanges)) {
+        const place = petriNetDefinition.places.find((p) => p.id === placeId);
+        if (!place) {
+          continue;
+        }
+        const label = `${place.name} count`;
+        // `Number("")` is 0; an empty bound must read as missing instead.
+        const bound = (text: string) =>
+          text.trim() === "" ? Number.NaN : Number(text);
+        const outcome = buildParameterAxis(
+          { identifier: label, type: "integer" },
+          { min: bound(range.min), max: bound(range.max) },
+        );
+        if (!outcome.ok) {
+          return { text: outcome.error, tone: "error", error: true };
+        }
+        axes.push({ ...outcome.axis, label });
+      }
+    }
+    if (adHocSweeping && adHocState && experimentMode !== "standard") {
       // A definition that does not synthesize reports at its slots. While a
       // toggle is on, the summary carries its first error the way a saved
       // scenario's invalid interval does, so the Objective section and the
@@ -996,7 +1127,16 @@ export const CreateExperimentDrawer = ({
   // Constraints use a saved scenario's parameter names. Hidden drafts stay in
   // state and are lowered only when their section is enabled.
   const optimizationAvailable = optimizerConnected && sweepSummary !== null;
-  const objectiveEnabled = optimizationAvailable && startOptimizerImmediately;
+  // Optimized mode shows the objective controls as soon as it is chosen, so
+  // the metric and direction can be set before a parameter is marked; the
+  // study itself needs a swept parameter, named in the footer until then.
+  const optimizing = experimentMode === "optimized" && optimizerConnected;
+  const objectiveEnabled = optimizing && optimizationAvailable;
+  const optimizationSweepError =
+    optimizing && sweepSummary === null
+      ? "Sweep at least one parameter to optimize"
+      : null;
+  const placeNames = petriNetDefinition.places.map((place) => place.name);
   const constraintsEnabled =
     optimizationAvailable && selectedScenario !== undefined;
   const constraintLspError = constraintsEnabled
@@ -1011,18 +1151,19 @@ export const CreateExperimentDrawer = ({
     maxTime: Number(maxTime),
     runsPerStep: SWEEP_OPTIMIZATION_RUNS_PER_STEP,
   };
-  const objectiveError = objectiveEnabled
+  const objectiveError = optimizing
     ? sweepObjectiveError(objectiveDraft, objectiveMetricId, objectiveExecution)
     : null;
 
   const formError =
     metricFormError ??
     objectiveError ??
+    optimizationSweepError ??
     constraintLspError ??
     (sweepSummary?.error ? sweepSummary.text : null);
   const footerError = error ?? formError;
   const canRun = !isSubmitting && formError === null;
-  const submitLabel = objectiveEnabled
+  const submitLabel = optimizing
     ? isSubmitting
       ? "Starting"
       : "Optimize"
@@ -1070,6 +1211,7 @@ export const CreateExperimentDrawer = ({
     setName(DEFAULT_EXPERIMENT_NAME);
     setSelectedScenarioId(null);
     setParamInputs({});
+    setInitialCountRanges({});
     setAdHocState(null);
     setRunCount(DEFAULT_RUN_COUNT);
     setSeed(DEFAULT_SEED);
@@ -1078,7 +1220,7 @@ export const CreateExperimentDrawer = ({
     setMetricDrafts([]);
     setConstraintDrafts(EMPTY_CONSTRAINT_DRAFTS);
     setObjectiveDraft(EMPTY_SWEEP_OBJECTIVE);
-    setStartOptimizerImmediately(false);
+    setExperimentMode("standard");
     setMetricLabelFocusId(null);
     setError(null);
     setIsSubmitting(false);
@@ -1097,6 +1239,7 @@ export const CreateExperimentDrawer = ({
   const handleScenarioChange = (scenarioId: string) => {
     setSelectedScenarioId(scenarioId);
     setParamInputs({});
+    setInitialCountRanges({});
     // The rows type-checked against the previous scenario's parameters.
     setConstraintDrafts(EMPTY_CONSTRAINT_DRAFTS);
     setError(null);
@@ -1199,7 +1342,7 @@ export const CreateExperimentDrawer = ({
       // Create, start the study when there is an objective, then select:
       // the results drawer mounts with the study already in place, and a
       // study that cannot start leaves no experiment behind.
-      await createOptimizedExperiment(
+      const created = await createOptimizedExperiment(
         {
           name,
           scenarioId:
@@ -1211,7 +1354,7 @@ export const CreateExperimentDrawer = ({
             effectiveSelectedScenarioId === NO_SCENARIO_VALUE
               ? adHocState
               : null,
-          adHocSweeps: adHocSweeping,
+          adHocSweeps: adHocSweeping && experimentMode !== "standard",
           runCount: Number(runCount),
           seed: Number(seed),
           dt: Number(dt),
@@ -1234,6 +1377,25 @@ export const CreateExperimentDrawer = ({
             )
           : null,
       );
+      recordSetup(created.id, {
+        name,
+        experimentMode,
+        scenarioId:
+          effectiveSelectedScenarioId === NO_SCENARIO_VALUE
+            ? null
+            : effectiveSelectedScenarioId,
+        paramInputs,
+        adHocState,
+        initialCountRanges,
+        runCount,
+        seed,
+        dt,
+        maxTime,
+        metricDrafts,
+        constraintDrafts,
+        objectiveDraft,
+        gpuRequested,
+      });
       // A no-op on the unmounted drawer once the selection navigated away.
       resetForm();
     } catch (submitError) {
@@ -1368,12 +1530,45 @@ export const CreateExperimentDrawer = ({
                 choice does not exist and the row would be noise. */}
                 </Section>
 
-                <Section title="Scenario" collapsible defaultOpen>
+                {/* The mode decides what the tick boxes in the scenario's
+                    tables below mean (Sweep or Optimise), so it comes first. */}
+                <Section title="Mode" collapsible defaultOpen>
+                  <FocusControls axis="horizontal">
+                    <SegmentedControl
+                      size="sm"
+                      aria-label="Experiment mode"
+                      className={experimentModeStyle}
+                      items={experimentModeItems(optimizerConnected)}
+                      value={experimentMode}
+                      disabled={isSubmitting}
+                      onChange={(mode) => {
+                        setExperimentMode(mode);
+                        if (mode === "standard") {
+                          // A standard experiment has no ranges: the swept
+                          // parameters fall back to their scenario defaults.
+                          setParamInputs((prev) =>
+                            Object.fromEntries(
+                              Object.entries(prev).filter(
+                                ([, input]) => input.mode !== "range",
+                              ),
+                            ),
+                          );
+                        }
+                        setError(null);
+                      }}
+                    />
+                  </FocusControls>
+                </Section>
+
+                {/* The experiment copies the chosen scenario's Variables; the
+                    values edited below belong to the experiment, not to the
+                    saved scenario. */}
+                <Section title="Copy from scenario" collapsible defaultOpen>
                   <FocusControls>
                     <div className={fieldStyle}>
                       <Select
                         required
-                        aria-label="Scenario"
+                        aria-label="Copy from scenario"
                         value={effectiveSelectedScenarioId}
                         onChange={handleScenarioChange}
                         items={scenarioOptions}
@@ -1412,10 +1607,11 @@ export const CreateExperimentDrawer = ({
                     // tokens each run starts with.
                     <>
                       <ExperimentScenarioRun
+                        key={experimentMode}
                         scenario={selectedScenario}
                         context={adHocFormContext}
                         inputs={paramInputs}
-                        selection="sweep"
+                        selection={experimentModeSelection(experimentMode)}
                         onInputsChange={(updates) =>
                           setParamInputs((prev) => {
                             const next = { ...prev };
@@ -1424,6 +1620,21 @@ export const CreateExperimentDrawer = ({
                             }
                             return next;
                           })
+                        }
+                        afterVariables={
+                          constraintsEnabled ? (
+                            <FocusControls>
+                              <VariableRulesGroup
+                                drafts={constraintDrafts}
+                                onChange={setConstraintDrafts}
+                                scenarioParameters={
+                                  selectedScenario.scenarioParameters
+                                }
+                                placeNames={placeNames}
+                                disabled={isSubmitting}
+                              />
+                            </FocusControls>
+                          ) : null
                         }
                       />
                       {sweepSummaryLine}
@@ -1438,33 +1649,52 @@ export const CreateExperimentDrawer = ({
                         state={adHocState ?? EMPTY_AD_HOC_STATE}
                         onChange={setAdHocState}
                         context={adHocFormContext}
-                        selection="sweep"
+                        selection={experimentModeSelection(experimentMode)}
                       />
                       {sweepSummaryLine}
                     </>
                   )}
                 </Section>
 
+                {selectedScenario ? (
+                  // The marking every run starts from, as the scenario
+                  // defines it with the Variable values above applied.
+                  // With no scenario the ad-hoc form above has its own
+                  // Initial state group.
+                  <Section
+                    title="Initial states"
+                    tooltip={
+                      experimentMode === "standard"
+                        ? "The initial tokens each run starts with, computed from the scenario with the Variable values above. Edit them in the scenario."
+                        : "The initial tokens each run starts with, computed from the scenario with the Variable values above. A swept parameter shows at the start of its range. Tick a place's count to range over it; edit the tokens in the scenario."
+                    }
+                    collapsible
+                    defaultOpen
+                  >
+                    <FocusControls>
+                      <ExperimentInitialStates
+                        scenario={selectedScenario}
+                        context={adHocFormContext}
+                        inputs={paramInputs}
+                        selection={experimentModeSelection(experimentMode)}
+                        countRanges={initialCountRanges}
+                        onCountRangesChange={setInitialCountRanges}
+                      />
+                    </FocusControls>
+                  </Section>
+                ) : null}
+
                 <Section
-                  title={objectiveEnabled ? "Metrics & objective" : "Metrics"}
+                  title={optimizing ? "Metrics & objective" : "Metrics"}
                   collapsible
                   defaultOpen
                 >
                   <FocusControls>
                     <div className={metricListStyle}>
-                      {optimizationAvailable ? (
-                        <Checkbox
-                          size="sm"
-                          label="Start optimizer immediately"
-                          value={startOptimizerImmediately}
-                          onChange={setStartOptimizerImmediately}
-                          disabled={isSubmitting}
-                        />
-                      ) : null}
                       <div className={metricHeaderStyle}>
                         <span className={metricCountStyle}>
                           {metricDrafts.length === 0
-                            ? objectiveEnabled
+                            ? optimizing
                               ? "Add a metric to optimize"
                               : "No experiment metrics"
                             : `${metricDrafts.length} experiment metric${
@@ -1491,7 +1721,7 @@ export const CreateExperimentDrawer = ({
                           kindGroups={metricKindGroups}
                           autoFocusLabel={metric.id === metricLabelFocusId}
                           isObjective={
-                            objectiveEnabled && metric.id === objectiveMetricId
+                            optimizing && metric.id === objectiveMetricId
                           }
                           onChange={handleMetricChange}
                           onLspDiagnosticsChange={(diagnostics) =>
@@ -1502,7 +1732,7 @@ export const CreateExperimentDrawer = ({
                           }
                           onRemove={() => handleMetricRemove(metric.id)}
                           footer={
-                            objectiveEnabled ? (
+                            optimizing ? (
                               <MetricObjectiveControl
                                 metricId={metric.id}
                                 metricLabel={getMetricLabel(
@@ -1541,7 +1771,7 @@ export const CreateExperimentDrawer = ({
                         />
                       ))}
 
-                      {objectiveEnabled && metricDrafts.length > 0 ? (
+                      {optimizing && metricDrafts.length > 0 ? (
                         <OptimizationBudget
                           steps={objectiveDraft.steps}
                           error={objectiveError}
@@ -1561,9 +1791,7 @@ export const CreateExperimentDrawer = ({
                       drafts={constraintDrafts}
                       onChange={setConstraintDrafts}
                       scenarioParameters={selectedScenario.scenarioParameters}
-                      placeNames={petriNetDefinition.places.map(
-                        (place) => place.name,
-                      )}
+                      placeNames={placeNames}
                       disabled={isSubmitting}
                     />
                   </FocusControls>
@@ -1597,7 +1825,7 @@ export const CreateExperimentDrawer = ({
                   prefix={
                     isSubmitting ? (
                       <LoadingSpinner size="sm" variant="bars" />
-                    ) : objectiveEnabled ? (
+                    ) : optimizing ? (
                       <Icon name="sparkles" size="sm" />
                     ) : sweepSummary ? undefined : (
                       <Icon name="play" size="sm" />

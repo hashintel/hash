@@ -9,7 +9,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { useEffect, useRef } from "react";
+import { use, useEffect, useRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { PortalContainerContext } from "@hashintel/ds-components";
@@ -24,12 +24,18 @@ import { ExperimentsActionsContext } from "../../../../../../react/experiments/c
 import { LanguageClientContext } from "../../../../../../react/lsp/context";
 import { PetrinautOptimizationContext } from "../../../../../../react/optimization-context";
 import { OptimizationsContext } from "../../../../../../react/optimizations/context";
+import { EditorContext } from "../../../../../../react/state/editor-context";
 import { SDCPNContext } from "../../../../../../react/state/sdcpn-context";
 import {
   defaultUserSettings,
   UserSettingsContext,
 } from "../../../../../../react/state/user-settings-context";
 import { CreateExperimentDrawer } from "./create-experiment-drawer";
+import {
+  ExperimentSetupsContext,
+  type ExperimentSetup,
+  type ExperimentSetupsValue,
+} from "./experiment-setups";
 import {
   makeExperiment,
   sirSdcpnContextValue,
@@ -41,6 +47,7 @@ import type {
 } from "../../../../../../react/experiments/context";
 import type { LanguageClientContextValue } from "../../../../../../react/lsp/context";
 import type { OptimizationsContextValue } from "../../../../../../react/optimizations/context";
+import type { SimulateDrawerState } from "../../../../../../react/state/editor-context";
 import type { SDCPNContextValue } from "../../../../../../react/state/sdcpn-context";
 import type { UserSettingsContextValue } from "../../../../../../react/state/user-settings-context";
 import type {
@@ -267,8 +274,14 @@ const TestProviders = ({
   createOptimization = () => Promise.resolve("study-test"),
   languageClient,
   optimizationSource = null,
+  simulateDrawer,
+  setups,
 }: {
   sdcpnContextValue?: SDCPNContextValue;
+  /** The drawer state that opened the drawer; closed by default. */
+  simulateDrawer?: SimulateDrawerState;
+  /** The session's experiment set-ups and saved flags. */
+  setups?: Partial<ExperimentSetupsValue>;
   createExperiment?: (
     input: CreateExperimentInput,
   ) => Promise<ExperimentRecord>;
@@ -280,6 +293,14 @@ const TestProviders = ({
   optimizationSource?: PetrinautOptimizationSource | null;
 }) => {
   const portalContainerRef = useRef<HTMLDivElement>(null);
+  const editor = use(EditorContext);
+  const setupsValue: ExperimentSetupsValue = {
+    setups: new Map(),
+    recordSetup: () => {},
+    savedExperimentIds: new Set(),
+    saveResults: () => {},
+    ...setups,
+  };
   const settings: UserSettingsContextValue = {
     ...defaultUserSettings,
     setShowAnimations: () => {},
@@ -332,8 +353,17 @@ const TestProviders = ({
             <SDCPNContext value={sdcpnContextValue}>
               <UserSettingsContext value={settings}>
                 <PetrinautOptimizationContext value={optimizationSource}>
-                  <div ref={portalContainerRef} />
-                  <CreateExperimentDrawer open onClose={() => {}} />
+                  <EditorContext
+                    value={{
+                      ...editor,
+                      simulateDrawer: simulateDrawer ?? editor.simulateDrawer,
+                    }}
+                  >
+                    <ExperimentSetupsContext value={setupsValue}>
+                      <div ref={portalContainerRef} />
+                      <CreateExperimentDrawer open onClose={() => {}} />
+                    </ExperimentSetupsContext>
+                  </EditorContext>
                 </PetrinautOptimizationContext>
               </UserSettingsContext>
             </SDCPNContext>
@@ -548,19 +578,38 @@ describe("CreateExperimentDrawer GPU switch", () => {
   });
 });
 
+/** Chooses the drawer's experiment mode on its segmented control. */
+const chooseMode = (label: "Standard" | "Parameter sweep" | "Optimisation") => {
+  fireEvent.click(screen.getByRole("button", { name: label }));
+};
+
+const modeChosen = (label: "Parameter sweep" | "Optimisation"): boolean =>
+  screen.getByRole("button", { name: label }).getAttribute("aria-pressed") ===
+  "true";
+
 describe("CreateExperimentDrawer parameter sweeps", () => {
-  it("offers a Sweep toggle by default without an optimizer", async () => {
+  it("offers no tick box in Standard mode and a Sweep box under Parameter sweep", async () => {
     render(<TestProviders sdcpnContextValue={sweptContextValue} />);
 
     expect(
-      await screen.findByRole("button", { name: "Sweep transmission_rate" }),
+      (await screen.findByRole("button", { name: "Standard" })).getAttribute(
+        "aria-pressed",
+      ),
+    ).toBe("true");
+    expect(
+      screen.queryByRole("checkbox", { name: "Sweep transmission_rate" }),
+    ).toBeNull();
+
+    chooseMode("Parameter sweep");
+    expect(
+      await screen.findByRole("checkbox", { name: "Sweep transmission_rate" }),
     ).toBeInstanceOf(HTMLElement);
     expect(
-      screen.queryByRole("button", { name: "Optimize transmission_rate" }),
+      screen.queryByRole("checkbox", { name: "Optimise transmission_rate" }),
     ).toBeNull();
   });
 
-  it("reads Sweep on the toggle for a remote-only optimizer, which cannot drive a sweep", async () => {
+  it("reads Sweep on the tick box for a remote-only optimizer, which cannot drive a sweep", async () => {
     render(
       <TestProviders
         sdcpnContextValue={sweptContextValue}
@@ -568,12 +617,15 @@ describe("CreateExperimentDrawer parameter sweeps", () => {
       />,
     );
 
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Parameter sweep" }),
+    );
     expect(
-      await screen.findByRole("button", { name: "Sweep transmission_rate" }),
+      await screen.findByRole("checkbox", { name: "Sweep transmission_rate" }),
     ).toBeInstanceOf(HTMLElement);
   });
 
-  it("keeps Sweep on the toggle when the in-browser optimizer is available", async () => {
+  it("reads Optimise on the tick box under Optimisation with the in-browser optimizer", async () => {
     render(
       <TestProviders
         sdcpnContextValue={sweptContextValue}
@@ -581,15 +633,25 @@ describe("CreateExperimentDrawer parameter sweeps", () => {
       />,
     );
 
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Parameter sweep" }),
+    );
     expect(
-      await screen.findByRole("button", { name: "Sweep transmission_rate" }),
+      await screen.findByRole("checkbox", { name: "Sweep transmission_rate" }),
+    ).toBeInstanceOf(HTMLElement);
+
+    chooseMode("Optimisation");
+    expect(
+      await screen.findByRole("checkbox", {
+        name: "Optimise transmission_rate",
+      }),
     ).toBeInstanceOf(HTMLElement);
     expect(
-      screen.queryByRole("button", { name: "Optimize transmission_rate" }),
+      screen.queryByRole("checkbox", { name: "Sweep transmission_rate" }),
     ).toBeNull();
   });
 
-  it("keeps the word when a second toggle flips", async () => {
+  it("shows the range inputs once a box is ticked and keeps the word on a second box", async () => {
     render(
       <TestProviders
         sdcpnContextValue={twoParametersContextValue}
@@ -598,13 +660,80 @@ describe("CreateExperimentDrawer parameter sweeps", () => {
     );
 
     fireEvent.click(
-      await screen.findByRole("button", { name: "Sweep transmission_rate" }),
+      await screen.findByRole("button", { name: "Parameter sweep" }),
     );
     fireEvent.click(
-      screen.getByRole("button", { name: "Sweep recovery_days" }),
+      await screen.findByRole("checkbox", { name: "Sweep transmission_rate" }),
     );
-    expect(screen.getAllByRole("button", { name: /^Sweep / })).toHaveLength(2);
-    expect(screen.queryByRole("button", { name: /^Optimize / })).toBeNull();
+    expect(
+      await screen.findByLabelText("Min of transmission_rate"),
+    ).toBeInstanceOf(HTMLInputElement);
+    expect(screen.getByLabelText("Max of transmission_rate")).toBeInstanceOf(
+      HTMLInputElement,
+    );
+    expect(screen.queryByLabelText("Min of recovery_days")).toBeNull();
+
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: "Sweep recovery_days" }),
+    );
+    expect(await screen.findByLabelText("Min of recovery_days")).toBeInstanceOf(
+      HTMLInputElement,
+    );
+    // Two parameter boxes; the Initial states' place counts carry their
+    // own "Sweep <place> count" boxes under the same word.
+    expect(
+      screen.getAllByRole("checkbox", { name: /^Sweep (?!.* count$)/ }),
+    ).toHaveLength(2);
+    expect(
+      screen.getAllByRole("checkbox", { name: /^Sweep .* count$/ }).length,
+    ).toBeGreaterThan(0);
+    expect(screen.queryByRole("checkbox", { name: /^Optimise / })).toBeNull();
+  });
+
+  it("ranges a saved scenario's initial count from its tick box and names it in the summary", async () => {
+    render(
+      <TestProviders
+        sdcpnContextValue={twoParametersContextValue}
+        optimizationSource={connectedSource}
+      />,
+    );
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Optimisation" }),
+    );
+    // The Initial states materialize asynchronously; their boxes arrive
+    // once the scenario compiles.
+    const boxes = await screen.findAllByRole("checkbox", {
+      name: /^Optimise .* count$/,
+    });
+    expect(boxes.length).toBeGreaterThan(0);
+    fireEvent.click(boxes[0]!);
+
+    // The count cell gives way to min / max / scale, and the summary lists
+    // the count like a swept parameter.
+    const max = await screen.findByLabelText(/^Max of .* count$/);
+    expect(max).toBeInstanceOf(HTMLInputElement);
+    // The shared stub renders the scale control's items as buttons.
+    expect(screen.getByRole("button", { name: "Log" })).toBeTruthy();
+    expect(
+      await screen.findByText(/count swept over its interval/),
+    ).toBeTruthy();
+    fireEvent.change(max, { target: { value: "25" } });
+    expect((max as HTMLInputElement).value).toBe("25");
+
+    // An empty bound reports in the summary, as a parameter's does.
+    fireEvent.change(max, { target: { value: "" } });
+    expect(
+      await screen.findByText(/range min and max must be finite numbers/),
+    ).toBeTruthy();
+
+    // Unticking puts the count back.
+    fireEvent.click(
+      screen.getAllByRole("checkbox", { name: /^Optimise .* count$/ })[0]!,
+    );
+    await waitFor(() =>
+      expect(screen.queryByLabelText(/^Max of .* count$/)).toBeNull(),
+    );
   });
 
   it("tells a saved scenario without parameters apart from an empty form", async () => {
@@ -639,6 +768,9 @@ describe("CreateExperimentDrawer ad-hoc sweeps", () => {
   it("offers a Sweep toggle on the ad-hoc form's values by default", async () => {
     render(<TestProviders sdcpnContextValue={adHocContextValue} />);
 
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Parameter sweep" }),
+    );
     const toggle = await screen.findByLabelText("Sweep Rate");
     expect(toggle).toBeInstanceOf(HTMLElement);
 
@@ -658,6 +790,9 @@ describe("CreateExperimentDrawer ad-hoc sweeps", () => {
       />,
     );
 
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Parameter sweep" }),
+    );
     expect(await screen.findByLabelText("Sweep Rate")).toBeInstanceOf(
       HTMLElement,
     );
@@ -671,6 +806,9 @@ describe("CreateExperimentDrawer ad-hoc sweeps", () => {
       />,
     );
 
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Parameter sweep" }),
+    );
     expect(await screen.findByLabelText("Sweep Rate")).toBeInstanceOf(
       HTMLElement,
     );
@@ -688,6 +826,9 @@ describe("CreateExperimentDrawer ad-hoc sweeps", () => {
       />,
     );
 
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Parameter sweep" }),
+    );
     fireEvent.click(
       await screen.findByRole("button", {
         name: "Add a variable (Top-level variables)",
@@ -763,11 +904,26 @@ const firstConstraintSession = (
   return params;
 };
 
-/** Flips a scenario parameter's interval pill in the run form, under the word the drawer reads. */
-const flipInterval = (identifier: string, word: "Optimize" | "Sweep") => {
+/**
+ * Ticks a scenario parameter's box in the run form, under the word the
+ * drawer reads. Standard mode has no boxes, so it moves to Parameter sweep
+ * first unless Optimisation is already chosen.
+ */
+const flipInterval = (identifier: string, word: "Optimise" | "Sweep") => {
+  if (!modeChosen("Parameter sweep") && !modeChosen("Optimisation")) {
+    chooseMode("Parameter sweep");
+  }
   fireEvent.click(
-    screen.getByRole("button", { name: `${word} ${identifier}` }),
+    screen.getByRole("checkbox", { name: `${word} ${identifier}` }),
   );
+};
+
+/** Flips the ad-hoc form's own interval pill, after moving to Parameter sweep. */
+const flipAdHoc = async (label: string) => {
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Parameter sweep" }),
+  );
+  fireEvent.click(await screen.findByLabelText(label));
 };
 
 /**
@@ -808,9 +964,7 @@ const openConstrainedSweep = async (
   );
   flipInterval("transmission_rate", "Sweep");
   expect(await screen.findByText("Constraints")).toBeTruthy();
-  fireEvent.click(
-    screen.getByRole("checkbox", { name: "Start optimizer immediately" }),
-  );
+  fireEvent.click(screen.getByRole("button", { name: "Optimisation" }));
   return rendered;
 };
 
@@ -871,7 +1025,7 @@ describe("CreateExperimentDrawer constraints", () => {
         optimizationSource={connectedSource}
       />,
     );
-    fireEvent.click(await screen.findByLabelText("Sweep Rate"));
+    await flipAdHoc("Sweep Rate");
     expect(await findFooterButton("Create sweep")).toBeTruthy();
     expect(screen.queryByText("Constraints")).toBeNull();
   });
@@ -880,14 +1034,13 @@ describe("CreateExperimentDrawer constraints", () => {
     const languageClient = makeLoweringLanguageClient();
     await openConstrainedSweep({ languageClient });
 
-    fireEvent.click(
-      screen.getByRole("button", { name: "Add parameter constraint" }),
-    );
-    const row = screen.getByRole("group", { name: "Parameter constraint 1" });
+    fireEvent.click(screen.getByRole("button", { name: "Add variable rule" }));
+    const row = screen.getByRole("group", { name: "Variable rule 1" });
     expect(
-      within(
-        screen.getByRole("group", { name: "Parameter constraints" }),
-      ).getByRole("group", { name: "Parameter constraint 1" }),
+      within(screen.getByRole("group", { name: "Variable rules" })).getByRole(
+        "group",
+        { name: "Variable rule 1" },
+      ),
     ).toBe(row);
     const session = firstConstraintSession(languageClient);
     expect(session).toMatchObject({
@@ -907,44 +1060,40 @@ describe("CreateExperimentDrawer constraints", () => {
     });
     expect(languageClient.initializeConstraintSession).toHaveBeenCalledOnce();
 
-    fireEvent.click(
-      screen.getByRole("button", { name: "Add state constraint" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Add constraint" }));
     expect(
       vi.mocked(languageClient.initializeConstraintSession).mock.calls[1]?.[0],
     ).toMatchObject({ space: "state", code: "" });
     expect(
       within(
-        screen.getByRole("group", { name: "State constraints" }),
-      ).getByRole("group", { name: "State constraint 1" }),
+        screen.getByRole("group", { name: "Metric constraints" }),
+      ).getByRole("group", { name: "Metric constraint 1" }),
     ).toBeTruthy();
 
     fireEvent.click(
-      screen.getByRole("button", { name: "Remove parameter constraint 1" }),
+      screen.getByRole("button", { name: "Remove variable rule 1" }),
     );
     expect(languageClient.killConstraintSession).toHaveBeenCalledWith(
       session.sessionId,
     );
-    expect(
-      screen.queryByRole("group", { name: "Parameter constraint 1" }),
-    ).toBeNull();
+    expect(screen.queryByRole("group", { name: "Variable rule 1" })).toBeNull();
   });
 
   it("groups conditions by type and returns focus to that group's add button", async () => {
     await openConstrainedSweep();
     const addState = screen.getByRole("button", {
-      name: "Add state constraint",
+      name: "Add constraint",
     });
     fireEvent.click(addState);
-    fireEvent.click(
-      screen.getByRole("button", { name: "Add parameter constraint" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Add variable rule" }));
     fireEvent.click(addState);
 
     const parameterGroup = screen.getByRole("group", {
-      name: "Parameter constraints",
+      name: "Variable rules",
     });
-    const stateGroup = screen.getByRole("group", { name: "State constraints" });
+    const stateGroup = screen.getByRole("group", {
+      name: "Metric constraints",
+    });
     expect(parameterGroup.compareDocumentPosition(stateGroup)).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     );
@@ -958,10 +1107,10 @@ describe("CreateExperimentDrawer constraints", () => {
     ).toBeNull();
 
     fireEvent.click(
-      screen.getByRole("button", { name: "Remove state constraint 2" }),
+      screen.getByRole("button", { name: "Remove metric constraint 2" }),
     );
     fireEvent.click(
-      screen.getByRole("button", { name: "Remove state constraint 1" }),
+      screen.getByRole("button", { name: "Remove metric constraint 1" }),
     );
     expect(document.activeElement).toBe(addState);
     expect(within(stateGroup).queryByRole("textbox")).toBeNull();
@@ -972,34 +1121,67 @@ describe("CreateExperimentDrawer constraints", () => {
     await openConstrainedSweep();
     expect(screen.queryByLabelText("Pass threshold (percent)")).toBeNull();
 
-    fireEvent.click(
-      screen.getByRole("button", { name: "Add parameter constraint" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Add variable rule" }));
     expect(screen.queryByLabelText("Pass threshold (percent)")).toBeNull();
 
-    fireEvent.click(
-      screen.getByRole("button", { name: "Add state constraint" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Add constraint" }));
     expect(
       (screen.getByLabelText("Pass threshold (percent)") as HTMLInputElement)
         .value,
     ).toBe("95");
 
     fireEvent.click(
-      screen.getByRole("button", { name: "Remove state constraint 1" }),
+      screen.getByRole("button", { name: "Remove metric constraint 1" }),
     );
     expect(screen.queryByLabelText("Pass threshold (percent)")).toBeNull();
+  });
+
+  it("places the Variable rules under the Variables and the Metric constraints in the Constraints section", async () => {
+    await openConstrainedSweep();
+    const constraints = screen
+      .getByText("Constraints")
+      .closest("[data-section]");
+    const rules = screen.getByRole("group", { name: "Variable rules" });
+    const metrics = screen.getByRole("group", { name: "Metric constraints" });
+    expect(constraints?.contains(metrics)).toBe(true);
+    expect(constraints?.contains(rules)).toBe(false);
+    const variablesHeading = screen.getByText("Variables");
+    // The heading is a leaf before the rules box, so the position is exactly "preceding".
+    expect(rules.compareDocumentPosition(variablesHeading)).toBe(
+      Node.DOCUMENT_POSITION_PRECEDING,
+    );
+  });
+
+  it("fills a metric constraint from a saved constraint and lets it go custom again", async () => {
+    await openConstrainedSweep();
+    fireEvent.click(screen.getByRole("button", { name: "Add constraint" }));
+    const row = screen.getByRole("group", { name: "Metric constraint 1" });
+    const source = within(row).getByLabelText(
+      "Metric constraint 1 source",
+    ) as HTMLSelectElement;
+    expect(source.value).toBe("custom");
+
+    fireEvent.change(source, {
+      target: { value: "proto-constraint-backorders-under-20" },
+    });
+    expect((codeOf(row) as HTMLTextAreaElement).value).toBe(
+      "state.places.Backorders.count < 20",
+    );
+
+    fireEvent.change(source, { target: { value: "custom" } });
+    expect(source.value).toBe("custom");
+    expect((codeOf(row) as HTMLTextAreaElement).value).toBe(
+      "state.places.Backorders.count < 20",
+    );
   });
 
   it("shows an inline error and blocks Optimize naming the row", async () => {
     const languageClient = makeLoweringLanguageClient();
     const { rerender } = await openConstrainedSweep({ languageClient });
     fireEvent.click(screen.getByRole("button", { name: /Add metric/ }));
-    fireEvent.click(
-      screen.getByRole("button", { name: "Add parameter constraint" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Add variable rule" }));
     fireEvent.change(
-      codeOf(screen.getByRole("group", { name: "Parameter constraint 1" })),
+      codeOf(screen.getByRole("group", { name: "Variable rule 1" })),
       { target: { value: "scenario.transmission_rate" } },
     );
     expect(submitButton().disabled).toBe(false);
@@ -1050,7 +1232,7 @@ describe("CreateExperimentDrawer constraints", () => {
       ),
     );
 
-    const row = screen.getByRole("group", { name: "Parameter constraint 1" });
+    const row = screen.getByRole("group", { name: "Variable rule 1" });
     expect(
       within(row).getByText(
         "Type 'number' is not assignable to type 'boolean'.",
@@ -1059,7 +1241,7 @@ describe("CreateExperimentDrawer constraints", () => {
     expect(submitButton().disabled).toBe(true);
     expect(
       screen.getByText(
-        "Parameter constraint 1: Type 'number' is not assignable to type 'boolean'.",
+        "Variable rule 1: Type 'number' is not assignable to type 'boolean'.",
       ),
     ).toBeTruthy();
     expect(screen.queryByText(/only a lint/)).toBeNull();
@@ -1091,18 +1273,14 @@ describe("CreateExperimentDrawer constraints", () => {
     );
     await openConstrainedSweep({ languageClient, createExperiment });
     fireEvent.click(screen.getByRole("button", { name: /Add metric/ }));
-    fireEvent.click(
-      screen.getByRole("button", { name: "Add parameter constraint" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Add variable rule" }));
     fireEvent.change(
-      codeOf(screen.getByRole("group", { name: "Parameter constraint 1" })),
+      codeOf(screen.getByRole("group", { name: "Variable rule 1" })),
       { target: { value: "scenario.transmission_rate < 0.45" } },
     );
-    fireEvent.click(
-      screen.getByRole("button", { name: "Add state constraint" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Add constraint" }));
     fireEvent.change(
-      codeOf(screen.getByRole("group", { name: "State constraint 1" })),
+      codeOf(screen.getByRole("group", { name: "Metric constraint 1" })),
       { target: { value: "return state.places.Infected.count <= 900;" } },
     );
 
@@ -1116,12 +1294,12 @@ describe("CreateExperimentDrawer constraints", () => {
     ).toEqual([
       expect.objectContaining({
         space: "parameters",
-        name: "Parameter constraint 1",
+        name: "Variable rule 1",
         code: "scenario.transmission_rate < 0.45",
       }),
       expect.objectContaining({
         space: "state",
-        name: "State constraint 1",
+        name: "Metric constraint 1",
         code: "return state.places.Infected.count <= 900;",
       }),
     ]);
@@ -1137,12 +1315,12 @@ describe("CreateExperimentDrawer constraints", () => {
     expect(input.constraints).toMatchObject([
       {
         space: "parameters",
-        name: "Parameter constraint 1",
+        name: "Variable rule 1",
         hir: { surface: "scenario-expression" },
       },
       {
         space: "state",
-        name: "State constraint 1",
+        name: "Metric constraint 1",
         hir: { surface: "metric" },
       },
     ]);
@@ -1155,11 +1333,9 @@ describe("CreateExperimentDrawer constraints", () => {
     );
     await openConstrainedSweep({ createExperiment });
     fireEvent.click(screen.getByRole("button", { name: /Add metric/ }));
-    fireEvent.click(
-      screen.getByRole("button", { name: "Add state constraint" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Add constraint" }));
     fireEvent.change(
-      codeOf(screen.getByRole("group", { name: "State constraint 1" })),
+      codeOf(screen.getByRole("group", { name: "Metric constraint 1" })),
       { target: { value: "return state.places.Infected.count <= 900;" } },
     );
     fireEvent.change(screen.getByLabelText("Pass threshold (percent)"), {
@@ -1180,12 +1356,8 @@ describe("CreateExperimentDrawer constraints", () => {
     );
     await openConstrainedSweep({ languageClient, createExperiment });
     fireEvent.click(screen.getByRole("button", { name: /Add metric/ }));
-    fireEvent.click(
-      screen.getByRole("button", { name: "Add parameter constraint" }),
-    );
-    fireEvent.click(
-      screen.getByRole("button", { name: "Add state constraint" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Add variable rule" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add constraint" }));
 
     fireEvent.click(footerButton("Optimize"));
     await waitFor(() => expect(createExperiment).toHaveBeenCalledOnce());
@@ -1216,18 +1388,16 @@ describe("CreateExperimentDrawer constraints", () => {
     );
     await openConstrainedSweep({ languageClient, createExperiment });
     fireEvent.click(screen.getByRole("button", { name: /Add metric/ }));
-    fireEvent.click(
-      screen.getByRole("button", { name: "Add parameter constraint" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Add variable rule" }));
     fireEvent.change(
-      codeOf(screen.getByRole("group", { name: "Parameter constraint 1" })),
+      codeOf(screen.getByRole("group", { name: "Variable rule 1" })),
       { target: { value: "scenario.transmission_rate" } },
     );
 
     fireEvent.click(footerButton("Optimize"));
     expect(
       await screen.findByText(
-        "Parameter constraint 1: Type 'number' is not assignable to type 'boolean'.",
+        "Variable rule 1: Type 'number' is not assignable to type 'boolean'.",
       ),
     ).toBeTruthy();
     expect(createExperiment).not.toHaveBeenCalled();
@@ -1236,23 +1406,19 @@ describe("CreateExperimentDrawer constraints", () => {
 
   it("clears the rows when the scenario changes", async () => {
     await openConstrainedSweep({ sdcpnContextValue: twoScenariosContextValue });
-    fireEvent.click(
-      screen.getByRole("button", { name: "Add parameter constraint" }),
-    );
-    expect(
-      screen.getByRole("group", { name: "Parameter constraint 1" }),
-    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Add variable rule" }));
+    expect(screen.getByRole("group", { name: "Variable rule 1" })).toBeTruthy();
 
     fireEvent.change(screen.getAllByRole("combobox")[0]!, {
       target: { value: "scenario-other" },
     });
     // The other scenario's sweep has to be turned on again, as its inputs reset.
     expect(screen.queryByText("Constraints")).toBeNull();
-    flipInterval("recovery_days", "Sweep");
+    // The drawer is still in Optimisation mode, so the box reads Optimise.
+    await screen.findByRole("checkbox", { name: "Optimise recovery_days" });
+    flipInterval("recovery_days", "Optimise");
     expect(await screen.findByText("Constraints")).toBeTruthy();
-    expect(
-      screen.queryByRole("group", { name: "Parameter constraint 1" }),
-    ).toBeNull();
+    expect(screen.queryByRole("group", { name: "Variable rule 1" })).toBeNull();
     expect(
       screen.getByText(
         "No constraints — the optimizer may try any point of the sweep.",
@@ -1267,15 +1433,13 @@ describe("CreateExperimentDrawer constraints", () => {
       expect(backendState()).toBe("available");
     });
 
-    fireEvent.click(
-      screen.getByRole("button", { name: "Add state constraint" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Add constraint" }));
     // A blank row is skipped at submission, so it does not gate the switch.
     await waitFor(() => {
       expect(backendState()).toBe("available");
     });
     fireEvent.change(
-      codeOf(screen.getByRole("group", { name: "State constraint 1" })),
+      codeOf(screen.getByRole("group", { name: "Metric constraint 1" })),
       { target: { value: "return state.places.Infected.count < 100;" } },
     );
     await waitFor(() => {
@@ -1284,7 +1448,7 @@ describe("CreateExperimentDrawer constraints", () => {
     expect(findGpuControl().disabled).toBe(true);
 
     fireEvent.click(
-      screen.getByRole("button", { name: "Remove state constraint 1" }),
+      screen.getByRole("button", { name: "Remove metric constraint 1" }),
     );
     await waitFor(() => {
       expect(backendState()).toBe("available");
@@ -1371,12 +1535,12 @@ const objectiveRadio = (metricLabel: string) =>
   ).getByRole("radio", { name: "Use as objective" }) as HTMLInputElement;
 
 const stepsInput = () =>
-  screen.getByLabelText("Optimization steps") as HTMLInputElement;
+  screen.getByLabelText("Optimization trials") as HTMLInputElement;
 
 /** The default step count's helper line, present exactly while the section is. */
 const objectiveHelper = () =>
   screen.queryByText(
-    "30 steps · 8 runs each — the best point then refines to your run budget",
+    "30 trials · 8 runs each — the best point then refines to your run budget",
   );
 
 describe("CreateExperimentDrawer objective", () => {
@@ -1396,25 +1560,24 @@ describe("CreateExperimentDrawer objective", () => {
         />,
       );
       flipInterval("transmission_rate", "Sweep");
-      const automatic = screen.getByRole("checkbox", {
-        name: "Start optimizer immediately",
-      }) as HTMLInputElement;
-      expect(automatic.checked).toBe(false);
+      expect(
+        screen
+          .getByRole("button", { name: "Parameter sweep" })
+          .getAttribute("aria-pressed"),
+      ).toBe("true");
       fireEvent.click(screen.getByRole("button", { name: /Add metric/ }));
       if (optedInThenOut) {
-        fireEvent.click(
-          screen.getByRole("checkbox", { name: "Start optimizer immediately" }),
-        );
-        fireEvent.change(await screen.findByLabelText("Optimization steps"), {
+        fireEvent.click(screen.getByRole("button", { name: "Optimisation" }));
+        fireEvent.change(await screen.findByLabelText("Optimization trials"), {
           target: { value: "1001" },
         });
         expect(submitButton().disabled).toBe(true);
         fireEvent.click(
-          screen.getByRole("checkbox", { name: "Start optimizer immediately" }),
+          screen.getByRole("button", { name: "Parameter sweep" }),
         );
       }
       await waitFor(() =>
-        expect(screen.queryByLabelText("Optimization steps")).toBeNull(),
+        expect(screen.queryByLabelText("Optimization trials")).toBeNull(),
       );
       expect(footerButton("Create sweep").disabled).toBe(false);
       fireEvent.click(footerButton("Create sweep"));
@@ -1466,27 +1629,28 @@ describe("CreateExperimentDrawer objective", () => {
         optimizationSource={connectedSource}
       />,
     );
-    await screen.findByRole("button", { name: "Sweep transmission_rate" });
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Parameter sweep" }),
+    );
+    await screen.findByRole("checkbox", { name: "Sweep transmission_rate" });
     expect(screen.queryByText("Metrics & objective")).toBeNull();
     expect(footerButton("Run")).toBeTruthy();
 
     flipInterval("transmission_rate", "Sweep");
+    expect(
+      await screen.findByText(/transmission_rate swept over its interval/),
+    ).toBeTruthy();
     expect(screen.queryByText("Metrics & objective")).toBeNull();
-    fireEvent.click(
-      screen.getByRole("checkbox", { name: "Start optimizer immediately" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Optimisation" }));
     expect(await screen.findByText("Metrics & objective")).toBeTruthy();
     expect(screen.getByText("Constraints")).toBeTruthy();
-    expect(
-      screen.getByText(/transmission_rate swept over its interval/),
-    ).toBeTruthy();
     expect(footerButton("Optimize")).toBeTruthy();
     expect(
       screen.queryByRole("button", { name: footerWord("Create sweep") }),
     ).toBeNull();
 
     expect(screen.queryByLabelText("Metric to optimize")).toBeNull();
-    expect(screen.queryByLabelText("Optimization steps")).toBeNull();
+    expect(screen.queryByLabelText("Optimization trials")).toBeNull();
     expect(screen.getByText("Add a metric to optimize")).toBeTruthy();
     expect(submitButton().disabled).toBe(true);
 
@@ -1512,10 +1676,8 @@ describe("CreateExperimentDrawer objective", () => {
         optimizationSource={connectedSource}
       />,
     );
-    fireEvent.click(await screen.findByLabelText("Sweep Rate"));
-    fireEvent.click(
-      screen.getByRole("checkbox", { name: "Start optimizer immediately" }),
-    );
+    await flipAdHoc("Sweep Rate");
+    fireEvent.click(screen.getByRole("button", { name: "Optimisation" }));
 
     expect(await screen.findByText("Metrics & objective")).toBeTruthy();
     expect(screen.queryByText("Constraints")).toBeNull();
@@ -1530,31 +1692,29 @@ describe("CreateExperimentDrawer objective", () => {
         optimizationSource={connectedSource}
       />,
     );
-    fireEvent.click(await screen.findByLabelText("Sweep Rate"));
-    fireEvent.click(
-      screen.getByRole("checkbox", { name: "Start optimizer immediately" }),
-    );
+    await flipAdHoc("Sweep Rate");
+    fireEvent.click(screen.getByRole("button", { name: "Optimisation" }));
     expect(await screen.findByText("Metrics & objective")).toBeTruthy();
 
     // Blanking Max leaves the definition unable to synthesize: the form
-    // reports it at the slot and the summary line repeats it, the section
-    // and the word stay, the footer waits.
-    fireEvent.click(screen.getByRole("button", { name: "Rate" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Max of Rate" }));
-    const slab = document.querySelector("[data-adhoc-slab]");
-    if (!(slab instanceof HTMLElement)) {
-      throw new Error("expected the bounds slab to be open");
-    }
-    fireEvent.change(within(slab).getByRole("textbox"), {
-      target: { value: "" },
-    });
+    // reports it on the row's range inputs and the summary line repeats
+    // it, the section and the word stay, the footer waits.
+    const max = await screen.findByRole("spinbutton", { name: "Max of Rate" });
+    fireEvent.change(max, { target: { value: "" } });
 
     expect(screen.getByText("Metrics & objective")).toBeTruthy();
     expect(footerWord("Optimize")(submitButton().textContent)).toBe(true);
-    expect(submitButton().disabled).toBe(true);
+    await waitFor(() => {
+      expect(submitButton().disabled).toBe(true);
+    });
     expect(
-      screen.getAllByText(/^The maximum of "param__rate"/).length,
-    ).toBeGreaterThanOrEqual(2);
+      screen.getByText(/^The maximum of "param__rate"/).textContent,
+    ).toBeTruthy();
+    expect(
+      screen
+        .getByRole("spinbutton", { name: "Max of Rate" })
+        .getAttribute("aria-invalid"),
+    ).toBe("true");
   });
 
   it("defaults the metric to the first draft and follows its removal", async () => {
@@ -1592,14 +1752,14 @@ describe("CreateExperimentDrawer objective", () => {
 
     // The message lands on the section's reserved line and in the footer.
     fireEvent.change(stepsInput(), { target: { value: "1001" } });
-    expect(screen.getAllByText("Ask for 1 to 1,000 steps")).toHaveLength(2);
+    expect(screen.getAllByText("Ask for 1 to 1,000 trials")).toHaveLength(2);
     expect(submitButton().disabled).toBe(true);
 
     // The drawer's defaults: 180 / 0.1 = 1,800 simulation steps a run.
     fireEvent.change(stepsInput(), { target: { value: "1000" } });
     expect(
       screen.getAllByText(
-        "1,000 steps × 8 runs × 1,800 simulation steps is over the optimizer's 5,000,000 budget",
+        "1,000 trials × 8 runs × 1,800 simulation steps is over the optimizer's 5,000,000 budget",
       ),
     ).toHaveLength(2);
     expect(submitButton().disabled).toBe(true);
@@ -1732,18 +1892,119 @@ describe("CreateExperimentDrawer objective", () => {
 
 it("uses inline scrollbar defaults for parameter constraints and scrolls multiline state constraints", async () => {
   await openConstrainedSweep({ languageClient: makeLoweringLanguageClient() });
-  fireEvent.click(
-    screen.getByRole("button", { name: "Add parameter constraint" }),
-  );
-  fireEvent.click(screen.getByRole("button", { name: "Add state constraint" }));
+  fireEvent.click(screen.getByRole("button", { name: "Add variable rule" }));
+  fireEvent.click(screen.getByRole("button", { name: "Add constraint" }));
   const parameterEditor = codeOf(
-    screen.getByRole("group", { name: "Parameter constraint 1" }),
+    screen.getByRole("group", { name: "Variable rule 1" }),
   );
   const stateEditor = codeOf(
-    screen.getByRole("group", { name: "State constraint 1" }),
+    screen.getByRole("group", { name: "Metric constraint 1" }),
   );
   expect(parameterEditor.getAttribute("data-single-line")).toBe("true");
   expect(parameterEditor.getAttribute("data-vertical-scrollbar")).toBeNull();
   expect(stateEditor.getAttribute("data-single-line")).toBe("false");
   expect(stateEditor.getAttribute("data-vertical-scrollbar")).toBe("auto");
+});
+
+describe("CreateExperimentDrawer rerun", () => {
+  const infectedMetric: ExperimentSetup["metricDrafts"][number] = {
+    id: "metric-infected",
+    kind: "placeTokenCountMean",
+    label: "Infected",
+    expanded: false,
+    placeId: sirSdcpnContextValue.petriNetDefinition.places[0]!.id,
+    transitionId: "",
+    transitionMode: "firedInThisFrame",
+    code: "",
+    sourceMetricId: null,
+    metricSessionId: "session-old",
+    lspDiagnostics: { count: 0, firstMessage: undefined },
+  };
+  const setup: ExperimentSetup = {
+    name: "Baseline",
+    experimentMode: "optimized",
+    scenarioId: sweptScenario.id,
+    paramInputs: {
+      transmission_rate: { mode: "range", min: 0.15, max: 0.45 },
+    },
+    adHocState: null,
+    initialCountRanges: {},
+    runCount: "250",
+    seed: "7",
+    dt: "0.5",
+    maxTime: "90",
+    metricDrafts: [infectedMetric],
+    constraintDrafts: { rows: [], passThresholdPercent: 95 },
+    objectiveDraft: {
+      metricId: "metric-infected",
+      direction: "minimize",
+      steps: 12,
+    },
+    gpuRequested: false,
+  };
+
+  it("fills the form in from the experiment's set-up, numbering the name", async () => {
+    render(
+      <TestProviders
+        sdcpnContextValue={sweptContextValue}
+        optimizationSource={connectedSource}
+        languageClient={makeLoweringLanguageClient()}
+        simulateDrawer={{ type: "create-experiment", rerunOf: "exp-1" }}
+        setups={{ setups: new Map([["exp-1", setup]]) }}
+      />,
+    );
+
+    expect(
+      (screen.getByLabelText("Experiment name") as HTMLInputElement).value,
+    ).toBe("Baseline (2)");
+    expect(
+      screen
+        .getByRole("button", { name: "Optimisation" })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+    expect(
+      (screen.getByLabelText("Max runs per selection") as HTMLInputElement)
+        .value,
+    ).toBe("250");
+    expect(
+      (
+        screen.getByRole("spinbutton", {
+          name: "Max of transmission_rate",
+        }) as HTMLInputElement
+      ).value,
+    ).toBe("0.45");
+    expect(screen.getByText("Infected")).toBeTruthy();
+    expect(stepsInput().value).toBe("12");
+    expect(await findFooterButton("Optimize")).toBeTruthy();
+  });
+
+  it("records the created experiment's set-up for a later rerun", async () => {
+    const recordSetup = vi.fn();
+    const createExperiment = vi.fn((input: CreateExperimentInput) =>
+      createdSweep(input, "experiment-recorded"),
+    );
+    await openConstrainedSweep({
+      createExperiment,
+      setups: { recordSetup },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Add metric/ }));
+    fireEvent.change(stepsInput(), { target: { value: "12" } });
+
+    fireEvent.click(footerButton("Optimize"));
+    await waitFor(() => expect(recordSetup).toHaveBeenCalledOnce());
+
+    const [id, recorded] = recordSetup.mock.calls[0] as [
+      string,
+      ExperimentSetup,
+    ];
+    expect(id).toBe("experiment-recorded");
+    expect(recorded).toMatchObject({
+      name: "Experiment",
+      experimentMode: "optimized",
+      scenarioId: sweptScenario.id,
+      paramInputs: { transmission_rate: { mode: "range" } },
+      objectiveDraft: { steps: 12 },
+    });
+    expect(recorded.metricDrafts).toHaveLength(1);
+  });
 });

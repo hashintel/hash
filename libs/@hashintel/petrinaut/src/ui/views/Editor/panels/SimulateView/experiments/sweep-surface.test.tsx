@@ -118,7 +118,15 @@ const WithActions = ({
 
 const renderSurface = (
   experiment: ExperimentRecord,
-  { following = false, disabled = false } = {},
+  {
+    following = false,
+    disabled = false,
+    objective = null,
+  }: {
+    following?: boolean;
+    disabled?: boolean;
+    objective?: { metricId: string; direction: "minimize" | "maximize" } | null;
+  } = {},
 ) => {
   const setSweepSelection =
     vi.fn<ExperimentsActionsValue["setSweepSelection"]>();
@@ -128,6 +136,7 @@ const renderSurface = (
         experiment={experiment}
         following={following}
         disabled={disabled}
+        objective={objective}
       />
     </WithActions>,
   );
@@ -196,6 +205,62 @@ describe("SweepSurface picks", () => {
         .getByRole("button", { name: "Sweep surface" })
         .getAttribute("aria-disabled"),
     ).toBeNull();
+  });
+
+  it("explains the shading with a legend spanning the visited values", () => {
+    renderSurface(twoAxes);
+
+    const legend = document.querySelector("[data-surface-legend]");
+    const means = twoAxes.sweep!.visited.map((cell) => cell.means.infected!);
+    const min = Math.min(...means);
+    const max = Math.max(...means);
+
+    expect(min).toBeLessThan(max);
+    expect(legend?.getAttribute("aria-label")).toBe(
+      `Infected colour scale: light is ${min}, dark is ${max}`,
+    );
+    const ticks = [
+      ...document.querySelectorAll("[data-surface-legend-tick]"),
+    ].map((tick) => Number(tick.textContent));
+    expect(ticks.length).toBeGreaterThanOrEqual(2);
+    expect(ticks).toEqual([...ticks].sort((a, b) => a - b));
+    expect(ticks[0]).toBeGreaterThanOrEqual(min);
+    expect(ticks.at(-1)).toBeLessThanOrEqual(max);
+  });
+
+  it("says which end is better when the shown metric is the study's objective", () => {
+    renderSurface(twoAxes, {
+      following: true,
+      objective: { metricId: "infected", direction: "minimize" },
+    });
+
+    expect(
+      document
+        .querySelector("[data-surface-legend]")
+        ?.getAttribute("aria-label"),
+    ).toContain("lower is better");
+  });
+
+  it("names no better end when the shown metric is not the objective", () => {
+    renderSurface(twoAxes, {
+      following: true,
+      objective: { metricId: "other", direction: "maximize" },
+    });
+
+    expect(
+      document
+        .querySelector("[data-surface-legend]")
+        ?.getAttribute("aria-label"),
+    ).not.toContain("is better");
+  });
+
+  it("shows no legend before the first value", () => {
+    renderSurface({
+      ...twoAxes,
+      sweep: { ...twoAxes.sweep!, visited: [], computing: false },
+    });
+
+    expect(document.querySelector("[data-surface-legend]")).toBeNull();
   });
 
   it("only displays once the sweep is cancelled", () => {

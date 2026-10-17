@@ -337,7 +337,7 @@ describe("BrunchDraftExperimentWidget", () => {
     expect(output.summary).toContain("minimize Average waiting time");
     expect(output.summary).toContain("1 stated restriction is not carried");
     expect(output.summary).toContain(
-      "3 optimization steps × 5 runs, then 20 runs at the best parameters",
+      "3 optimization trials × 5 runs, then 20 runs at the best parameters",
     );
     expect(output.diagnostics).toEqual([
       "No constraints or constraint policy are carried; nothing is enforced.",
@@ -803,7 +803,7 @@ describe("BrunchDraftExperimentWidget", () => {
       expect(screen.getByRole("status").textContent).toBe("Optimizing"),
     );
     expect(screen.getByRole("status").textContent).toBe("Optimizing");
-    expect(screen.getByText("Step 1 of 3")).toBeTruthy();
+    expect(screen.getByText("Trial 1 of 3")).toBeTruthy();
     expect(screen.getAllByText("Staffing under peak demand")).toHaveLength(1);
     expect(screen.queryByText("Metrics")).toBeNull();
     expect(screen.queryByText("Declared")).toBeNull();

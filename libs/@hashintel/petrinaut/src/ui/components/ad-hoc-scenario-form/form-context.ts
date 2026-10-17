@@ -19,6 +19,7 @@ import type {
   AdHocAction,
   AdHocPlaceTotal,
   AdHocScenarioState,
+  AdHocTokenPreview,
   AdHocSlot,
   AdHocSynthesisContext,
   AdHocValueTarget,
@@ -79,6 +80,8 @@ export type AdHocFormMode = "author" | "run";
 export interface AdHocFormServices {
   /** What the form lets the user change; see {@link AdHocFormMode}. */
   mode: AdHocFormMode;
+  /** Whether the host shows a Variables section; false hides the Parameters rows' Variable tick boxes. */
+  withVariables: boolean;
   expressionFor: (target: AdHocValueTarget) => string | undefined;
   /** The whole form state, as currently edited. */
   formState: AdHocScenarioState;
@@ -108,8 +111,18 @@ export interface AdHocFormServices {
    * render rather than one per place.
    */
   placeTotal: (placeId: string) => AdHocPlaceTotal;
+  /**
+   * A coloured place's per-token view — one row per token with evaluated
+   * cells — built on demand, since evaluating is the expensive part.
+   */
+  tokenPreview: (placeId: string) => AdHocTokenPreview;
   /** The rows and cells connected to the focused value. */
   highlight: AdHocHighlight;
+  /**
+   * The top-level Variables some expression reads as `scenario.<name>`;
+   * a Variable outside the set is flagged as changing nothing.
+   */
+  referencedVariableNames: ReadonlySet<string>;
   /** Reports which value or row holds focus, driving the highlight. */
   setFocusedValue: React.Dispatch<
     React.SetStateAction<AdHocFocusTarget | null>
@@ -140,6 +153,7 @@ export interface AdHocFormServices {
 
 export const AdHocFormContext = createContext<AdHocFormServices>({
   mode: "author",
+  withVariables: true,
   expressionFor: () => undefined,
   formState: { variables: [], netParameters: [], places: {} },
   dispatch: () => {},
@@ -150,7 +164,9 @@ export const AdHocFormContext = createContext<AdHocFormServices>({
   uriFor: () => "",
   labelFor: () => "",
   placeTotal: () => ({ resolved: true, total: 0 }),
+  tokenPreview: () => ({ available: false, reason: "No form." }),
   highlight: EMPTY_AD_HOC_HIGHLIGHT,
+  referencedVariableNames: new Set(),
   setFocusedValue: () => {},
   formatExpression: () => Promise.resolve(null),
   dense: false,

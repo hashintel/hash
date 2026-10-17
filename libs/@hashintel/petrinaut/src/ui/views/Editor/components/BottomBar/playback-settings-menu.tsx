@@ -3,15 +3,8 @@ import { use, useRef, useState } from "react";
 import { Button, Icon, NumberInput, Popover } from "@hashintel/ds-components";
 import { css, cva, cx } from "@hashintel/ds-helpers/css";
 
-import {
-  formatPlaybackSpeed,
-  PLAYBACK_SPEEDS,
-  PlaybackContext,
-  type PlaybackSpeed,
-} from "../../../../../react/playback/context";
+import { PlaybackContext } from "../../../../../react/playback/context";
 import { SimulationContext } from "../../../../../react/simulation/context";
-import { UserSettingsContext } from "../../../../../react/state/user-settings-context";
-import { SettingsIcon } from "../../../../experimental-icons";
 import { usePetrinautPresentation } from "../../../shared/presentation-context";
 import { ToolbarButton } from "./toolbar-button";
 
@@ -94,43 +87,6 @@ const checkIconStyle = css({
   color: "blue.s50",
 });
 
-const speedGridStyle = css({
-  display: "grid",
-  gridTemplateColumns: "repeat(4, 1fr)",
-  paddingX: "2",
-  paddingBottom: "1",
-});
-
-const speedButtonStyle = cva({
-  base: {
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    padding: "2",
-    minWidth: "0",
-    fontSize: "sm",
-    fontWeight: "medium",
-    color: "neutral.s120",
-    backgroundColor: "[transparent]",
-    border: "none",
-    borderRadius: "lg",
-    cursor: "pointer",
-    _hover: {
-      backgroundColor: "neutral.s10",
-    },
-  },
-  variants: {
-    selected: {
-      true: {
-        backgroundColor: "blue.s20",
-        _hover: {
-          backgroundColor: "blue.s20",
-        },
-      },
-    },
-  },
-});
-
 const popoverDividerStyle = css({
   height: "[1px]",
   backgroundColor: "[transparent]",
@@ -142,28 +98,18 @@ const maxTimeInputStyle = css({
   fontVariantNumeric: "tabular-nums",
 });
 
-export type PlaybackSettingsMenuProps = {
-  allowedSpeeds?: readonly PlaybackSpeed[];
-};
-
-const toSpeedRows = (speeds: readonly PlaybackSpeed[]): PlaybackSpeed[][] => {
-  const rows: PlaybackSpeed[][] = [];
-  for (let index = 0; index < speeds.length; index += 4) {
-    rows.push(speeds.slice(index, index + 4));
-  }
-  return rows;
-};
-
-export const PlaybackSettingsMenu = ({
-  allowedSpeeds = PLAYBACK_SPEEDS,
-}: PlaybackSettingsMenuProps) => {
+/**
+ * The playback options set once rather than while watching: how play behaves
+ * and when the run stops. The speed has its own button in the bar
+ * (`PlaybackSpeedMenu`). An embed with compact controls shows neither
+ * section, so it gets no button.
+ */
+export const PlaybackSettingsMenu = () => {
   const presentation = usePetrinautPresentation();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
-  const { enableExperimentalIconPack } = use(UserSettingsContext);
   const playModesVisible = !presentation.compactControls;
   const stoppingConditionsVisible = !presentation.compactControls;
-  const speedRows = toSpeedRows(allowedSpeeds);
 
   const {
     state: simulationState,
@@ -171,14 +117,8 @@ export const PlaybackSettingsMenu = ({
     setMaxTime,
   } = use(SimulationContext);
 
-  const {
-    playbackSpeed,
-    playMode,
-    isViewOnlyAvailable,
-    isComputeAvailable,
-    setPlaybackSpeed,
-    setPlayMode,
-  } = use(PlaybackContext);
+  const { playMode, isViewOnlyAvailable, isComputeAvailable, setPlayMode } =
+    use(PlaybackContext);
 
   const hasSimulation = simulationState !== "NotRun";
 
@@ -197,21 +137,21 @@ export const PlaybackSettingsMenu = ({
     }
   };
 
+  if (!playModesVisible && !stoppingConditionsVisible) {
+    return null;
+  }
+
   return (
     <>
       <ToolbarButton
         ref={triggerRef}
         data-state={open ? "open" : "closed"}
-        tooltip="Playback settings"
-        ariaLabel="Playback settings"
+        tooltip="More playback options"
+        ariaLabel="More playback options"
         ariaExpanded={open}
         onClick={() => setOpen((wasOpen) => !wasOpen)}
       >
-        {enableExperimentalIconPack ? (
-          <SettingsIcon open={open} duration={240} />
-        ) : (
-          <Icon name="gear" />
-        )}
+        <Icon name="ellipsis" />
       </ToolbarButton>
       {open && (
         <Popover
@@ -221,7 +161,7 @@ export const PlaybackSettingsMenu = ({
         >
           <Popover.Container className={contentWidthStyle}>
             {[
-              <Popover.Header key="header" title="Playback Controls" />,
+              <Popover.Header key="header" title="Playback options" />,
               ...(playModesVisible
                 ? [
                     <Popover.Body
@@ -330,38 +270,12 @@ export const PlaybackSettingsMenu = ({
                           />
                         )}
                       </Button>
-                      <div className={popoverDividerStyle} />
+                      {stoppingConditionsVisible && (
+                        <div className={popoverDividerStyle} />
+                      )}
                     </Popover.Body>,
                   ]
                 : []),
-
-              <Popover.Body
-                key="playback-speed"
-                withPadding={false}
-                className={sectionInnerStyle}
-              >
-                <div className={sectionLabelStyle}>Playback speed</div>
-                {speedRows.map((row) => (
-                  <div key={row[0]} className={speedGridStyle}>
-                    {row.map((speed) => (
-                      <Button
-                        key={speed}
-                        variant="ghost"
-                        size="sm"
-                        className={speedButtonStyle({
-                          selected: speed === playbackSpeed,
-                        })}
-                        onClick={() => setPlaybackSpeed(speed)}
-                      >
-                        {formatPlaybackSpeed(speed)}
-                      </Button>
-                    ))}
-                  </div>
-                ))}
-                {stoppingConditionsVisible && (
-                  <div className={popoverDividerStyle} />
-                )}
-              </Popover.Body>,
 
               ...(stoppingConditionsVisible
                 ? [

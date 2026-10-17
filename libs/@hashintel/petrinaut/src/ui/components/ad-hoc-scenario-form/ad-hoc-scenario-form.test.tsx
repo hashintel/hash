@@ -7,7 +7,6 @@ import {
   render,
   screen,
   waitFor,
-  within,
 } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -148,6 +147,10 @@ const colouredPlace = (state: AdHocScenarioState | undefined) => {
   return place;
 };
 
+/** The first row's first cell's range, for the slab bound tests. */
+const cellOptimize = (state: AdHocScenarioState | undefined) =>
+  colouredPlace(state).rows[0]?.cells[0]?.optimize;
+
 describe("AdHocScenarioForm", () => {
   it("filters starting places without changing their authored state", async () => {
     const onChange = vi.fn();
@@ -167,18 +170,106 @@ describe("AdHocScenarioForm", () => {
     );
     expect(screen.queryByRole("button", { name: "Pumps place" })).toBeNull();
     expect(screen.getByRole("button", { name: "Queue › count" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("checkbox", { name: "Show all places" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add places" }));
+    // A required place stays listed; the menu offers it checked and locked.
+    const queueItem = await screen.findByRole("menuitemcheckbox", {
+      name: /Queue/,
+    });
+    expect(queueItem.getAttribute("aria-checked")).toBe("true");
+    expect(queueItem.getAttribute("aria-disabled")).toBe("true");
+    // Ticking a place adds it to the list; the menu stays open.
+    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: /Pumps/ }));
     expect(
       await screen.findByRole("button", { name: "Pumps place" }),
     ).toBeTruthy();
-    fireEvent.click(screen.getByRole("checkbox", { name: "Show all places" }));
+    expect(
+      screen
+        .getByRole("menuitemcheckbox", { name: /Pumps/ })
+        .getAttribute("aria-checked"),
+    ).toBe("true");
+    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: /Pumps/ }));
     await waitFor(() =>
       expect(screen.queryByRole("button", { name: "Pumps place" })).toBeNull(),
     );
     expect(onChange).not.toHaveBeenCalled();
   });
 
-  it("selects a row's kind from the gutter menu", async () => {
+  it("adds every place at once from the Add places menu", async () => {
+    render(
+      <AdHocScenarioForm
+        state={EMPTY_AD_HOC_STATE}
+        onChange={vi.fn()}
+        context={{
+          ...context,
+          places: context.places.map((place) => ({
+            ...place,
+            showAsInitialState: false,
+          })),
+        }}
+        selection="none"
+      />,
+    );
+    expect(screen.getByText(/No place requires initial values/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Add places" }));
+    fireEvent.click(
+      await screen.findByRole("menuitemcheckbox", { name: "All places" }),
+    );
+    expect(
+      await screen.findByRole("button", { name: "Pumps place" }),
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Queue › count" })).toBeTruthy();
+  });
+
+  it("removes an added place from the list with its tokens; a required place has no remove button", async () => {
+    let latest: AdHocScenarioState | undefined;
+    const Removable: React.FC = () => {
+      const [state, setState] = useState(EMPTY_AD_HOC_STATE);
+      return (
+        <AdHocScenarioForm
+          state={state}
+          onChange={(next) => {
+            setState(next);
+            latest = next;
+          }}
+          context={{
+            ...context,
+            // Queue stays required; Pumps is optional.
+            places: context.places.map((place) => ({
+              ...place,
+              showAsInitialState: place.id === "place-queue",
+            })),
+          }}
+          selection="none"
+        />
+      );
+    };
+    render(<Removable />);
+    expect(
+      screen.queryByRole("button", { name: "Remove Queue from initial state" }),
+    ).toBe(null);
+    fireEvent.click(screen.getByRole("button", { name: "Add places" }));
+    fireEvent.click(
+      await screen.findByRole("menuitemcheckbox", { name: "Pumps" }),
+    );
+    await screen.findByRole("button", { name: "Pumps place" });
+    // Give Pumps a token row, then remove the place: row and card both go.
+    fireEvent.click(
+      screen.getByRole("button", { name: "Add a token row (pressure)" }),
+    );
+    await waitFor(() =>
+      expect(latest?.places["place-pumps"]?.kind).toBe("coloured"),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Remove Pumps from initial state" }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Pumps place" })).toBe(null),
+    );
+    expect(latest?.places["place-pumps"]).toBeUndefined();
+    expect(screen.getByRole("button", { name: "Queue › count" })).toBeTruthy();
+  });
+
+  it("switches a place between Static and Dynamic from the Count line", async () => {
     let latest: AdHocScenarioState | undefined;
     render(
       <Harness
@@ -187,57 +278,85 @@ describe("AdHocScenarioForm", () => {
         }}
       />,
     );
+    // Static: two fixed rows, no count editor, a phantom row to add more.
     fireEvent.click(
       screen.getByRole("button", { name: "Add a token row (pressure)" }),
     );
-
-    fireEvent.click(screen.getByRole("button", { name: "Row 1 kind" }));
     fireEvent.click(
-      await screen.findByRole("menuitemradio", { name: "Dynamic count" }),
+      screen.getByRole("button", { name: "Add a token row (pressure)" }),
     );
-    let place = colouredPlace(latest);
-    expect(place.rows[0]?.kind).toBe("template");
-    // The dynamic row carries the quiet count strip with its count slot.
+    expect(colouredPlace(latest).rows).toHaveLength(2);
     expect(
-      screen.getByRole("button", { name: "Pumps › item 0 › count" }),
-    ).toBeTruthy();
+      screen.queryByRole("button", { name: "Pumps › item 0 › count" }),
+    ).toBeNull();
+    expect(screen.getByText("One row per token")).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "Row 1 kind" }));
-    fireEvent.click(
-      await screen.findByRole("menuitemradio", { name: "Optimized count" }),
-    );
-    place = colouredPlace(latest);
+    // Dynamic: the rows collapse into one `i` row counted by their number,
+    // the count editor appears, and the phantom row goes.
+    fireEvent.click(screen.getByRole("radio", { name: "Dynamic" }));
+    await waitFor(() => expect(colouredPlace(latest).rows).toHaveLength(1));
+    let place = colouredPlace(latest);
     const row = place.rows[0];
     if (row?.kind !== "template") {
       throw new Error("expected a dynamic row");
     }
-    expect(row.count.optimize).toEqual({
-      min: "0",
-      max: "10",
-      scale: "linear",
-    });
+    expect(row.count.expression).toBe("2");
+    expect(
+      screen.getByRole("button", { name: "Pumps › item 0 › count" }),
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Row 1 kind" }).textContent).toBe(
+      "i",
+    );
+    expect(
+      screen.queryByRole("button", { name: "Add a token row (pressure)" }),
+    ).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "Row 1 kind" }));
+    // Optimise ticks the count: the editor gives way to min / max / scale.
     fireEvent.click(
-      await screen.findByRole("menuitemradio", { name: "Fixed row" }),
+      screen.getByRole("checkbox", { name: "Optimise Pumps count" }),
+    );
+    await waitFor(() =>
+      expect(
+        (colouredPlace(latest).rows[0] as { count: { optimize: unknown } })
+          .count.optimize,
+      ).toEqual({ min: "0", max: "10", scale: "linear" }),
+    );
+    expect(
+      screen.getByRole("spinbutton", { name: "Min of Pumps count" }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("spinbutton", { name: "Max of Pumps count" }),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: "Log" }));
+    await waitFor(() =>
+      expect(
+        (colouredPlace(latest).rows[0] as { count: { optimize: unknown } })
+          .count.optimize,
+      ).toEqual({ min: "0", max: "10", scale: "log" }),
+    );
+
+    // Static again: the one row becomes a fixed row and the count is gone.
+    fireEvent.click(screen.getByRole("radio", { name: "Static" }));
+    await waitFor(() =>
+      expect(colouredPlace(latest).rows[0]?.kind).toBe("fixed"),
     );
     place = colouredPlace(latest);
-    expect(place.rows[0]?.kind).toBe("fixed");
+    expect(place.rows).toHaveLength(1);
+    expect(
+      screen.queryByRole("button", { name: "Pumps › item 0 › count" }),
+    ).toBeNull();
   });
 
-  it("hides the optimized kind and moves focus with arrow keys", async () => {
+  it("offers no interval tick box on the count without a selection, and moves focus with arrow keys", async () => {
     render(<Harness selection="none" />);
     fireEvent.click(
       screen.getByRole("button", { name: "Add a token row (pressure)" }),
     );
-
-    // Without Optimize, the menu offers no optimized-count kind.
-    fireEvent.click(screen.getByRole("button", { name: "Row 1 kind" }));
-    await screen.findByRole("menuitemradio", { name: "Dynamic count" });
+    fireEvent.click(screen.getByRole("radio", { name: "Dynamic" }));
     expect(
-      screen.queryByRole("menuitemradio", { name: "Optimized count" }),
-    ).toBeNull();
-    fireEvent.keyDown(document, { key: "Escape" });
+      await screen.findByRole("button", { name: "Pumps › item 0 › count" }),
+    ).toBeTruthy();
+    expect(screen.queryByRole("checkbox", { name: /Pumps count$/ })).toBe(null);
 
     const first = screen.getByRole("button", {
       name: "Pumps › item 0 › pressure",
@@ -249,7 +368,7 @@ describe("AdHocScenarioForm", () => {
     );
   });
 
-  it("navigates the row-kind menu with the keyboard", async () => {
+  it("navigates the row menu with the keyboard", async () => {
     let latest: AdHocScenarioState | undefined;
     render(
       <Harness
@@ -263,21 +382,19 @@ describe("AdHocScenarioForm", () => {
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Row 1 kind" }));
-    const fixed = await screen.findByRole("menuitemradio", {
-      name: "Fixed row",
+    const duplicate = await screen.findByRole("menuitem", {
+      name: "Duplicate row",
     });
-    // Opening moves focus into the menu, onto the checked kind.
-    expect(document.activeElement).toBe(fixed);
+    // Opening moves focus into the menu, onto the first item.
+    expect(document.activeElement).toBe(duplicate);
 
-    fireEvent.keyDown(fixed, { key: "ArrowDown" });
-    const dynamic = screen.getByRole("menuitemradio", {
-      name: "Dynamic count",
-    });
-    expect(document.activeElement).toBe(dynamic);
+    fireEvent.keyDown(duplicate, { key: "ArrowDown" });
+    const remove = screen.getByRole("menuitem", { name: "Delete row" });
+    expect(document.activeElement).toBe(remove);
 
     // Escape returns focus to the gutter without choosing.
-    fireEvent.keyDown(dynamic, { key: "Escape" });
-    expect(screen.queryByRole("menuitemradio", { name: "Fixed row" })).toBe(
+    fireEvent.keyDown(remove, { key: "Escape" });
+    expect(screen.queryByRole("menuitem", { name: "Duplicate row" })).toBe(
       null,
     );
     // The refocus is deferred a tick, past the Popover teardown.
@@ -286,16 +403,16 @@ describe("AdHocScenarioForm", () => {
     });
     const gutter = screen.getByRole("button", { name: "Row 1 kind" });
     expect(document.activeElement).toBe(gutter);
-    expect(colouredPlace(latest).rows[0]?.kind).toBe("fixed");
+    expect(colouredPlace(latest).rows).toHaveLength(1);
 
-    // Reopen, walk to a kind, and choose it.
+    // Reopen and choose Duplicate: a second fixed row appears.
     fireEvent.click(gutter);
-    const reopenedFixed = await screen.findByRole("menuitemradio", {
-      name: "Fixed row",
+    const reopened = await screen.findByRole("menuitem", {
+      name: "Duplicate row",
     });
-    fireEvent.keyDown(reopenedFixed, { key: "ArrowDown" });
-    fireEvent.click(document.activeElement!);
-    expect(colouredPlace(latest).rows[0]?.kind).toBe("template");
+    fireEvent.click(reopened);
+    expect(colouredPlace(latest).rows).toHaveLength(2);
+    expect(colouredPlace(latest).rows[1]?.kind).toBe("fixed");
     expect(document.activeElement).toBe(
       screen.getByRole("button", { name: "Row 1 kind" }),
     );
@@ -343,31 +460,136 @@ describe("AdHocScenarioForm", () => {
     expect(screen.queryByRole("switch", { name: /Optimize/ })).toBeNull();
   });
 
-  it("offers Scenario Parameter on top-level Variables in expose mode", () => {
+  it("exposes a new top-level Variable as a scenario parameter without a toggle", () => {
     let latest: AdHocScenarioState | undefined;
-    const initial: AdHocScenarioState = {
-      variables: [
-        { name: "n", type: "integer", expression: "2", optimize: null },
-      ],
-      netParameters: [],
-      places: {},
-    };
     render(
       <Harness
         selection="expose"
-        initial={initial}
         onState={(state) => {
           latest = state;
         }}
       />,
     );
-    // Expose mode marks whole Variables: no Optimize anywhere, and no
-    // toggle on value slots.
+    // Expose mode has no Optimize anywhere and no Scenario Parameter pill:
+    // a top-level Variable is a scenario parameter from the moment it
+    // exists.
     expect(screen.queryByText("Optimize")).toBe(null);
-    const toggle = screen.getByRole("button", { name: "Scenario Parameter n" });
-    expect(toggle.getAttribute("aria-pressed")).toBe("false");
-    fireEvent.click(toggle);
-    expect(latest?.variables[0]?.exposed).toBe(true);
+    expect(screen.queryByRole("button", { name: /^Scenario Parameter / })).toBe(
+      null,
+    );
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Add a variable (Top-level variables)",
+      }),
+    );
+    expect(latest?.variables[0]).toMatchObject({
+      name: "variable1",
+      exposed: true,
+    });
+  });
+
+  it("shows a ticked, disabled Variable box when the override reads the user's own Variable", () => {
+    render(
+      <Harness
+        selection="expose"
+        initial={{
+          ...EMPTY_AD_HOC_STATE,
+          variables: [
+            {
+              name: "k",
+              type: "real",
+              expression: "2",
+              optimize: null,
+              exposed: true,
+            },
+          ],
+          netParameters: [
+            {
+              parameterId: "param-rate",
+              expression: "parameters.rate * scenario.k",
+              optimize: null,
+            },
+          ],
+        }}
+      />,
+    );
+    const box = screen.getByRole("checkbox", {
+      name: "Variable Rate",
+    }) as HTMLInputElement;
+    expect(box.checked).toBe(true);
+    expect(box.disabled).toBe(true);
+  });
+
+  it("resets every parameter override from the Parameters heading", () => {
+    let latest: AdHocScenarioState | undefined;
+    render(
+      <Harness
+        selection="expose"
+        onState={(state) => {
+          latest = state;
+        }}
+        initial={{
+          ...EMPTY_AD_HOC_STATE,
+          netParameters: [
+            { parameterId: "param-rate", expression: "3", optimize: null },
+          ],
+        }}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Reset all" }));
+    expect(latest?.netParameters).toEqual([]);
+    expect(screen.queryByRole("button", { name: "Reset all" })).toBeNull();
+  });
+
+  it("ticking Variable on a parameter lifts its value into an exposed Variable", async () => {
+    let latest: AdHocScenarioState | undefined;
+    render(
+      <Harness
+        selection="expose"
+        onState={(state) => {
+          latest = state;
+        }}
+      />,
+    );
+    const box = screen.getByRole("checkbox", { name: "Variable Rate" });
+    expect((box as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(box);
+    await waitFor(() => {
+      expect(latest?.variables).toEqual([
+        {
+          name: "rate",
+          type: "real",
+          expression: "1.5",
+          optimize: null,
+          exposed: true,
+        },
+      ]);
+    });
+    expect(latest?.netParameters).toEqual([
+      {
+        parameterId: "param-rate",
+        expression: "scenario.rate",
+        optimize: null,
+      },
+    ]);
+    // The new Variable renders as a row, and the box now reads ticked.
+    expect(await screen.findByText("rate")).toBeTruthy();
+    expect(
+      (
+        screen.getByRole("checkbox", {
+          name: "Variable Rate",
+        }) as HTMLInputElement
+      ).checked,
+    ).toBe(true);
+
+    // Unticking folds the value back and drops the Variable.
+    fireEvent.click(screen.getByRole("checkbox", { name: "Variable Rate" }));
+    await waitFor(() => {
+      expect(latest?.variables).toEqual([]);
+    });
+    expect(latest?.netParameters).toEqual([
+      { parameterId: "param-rate", expression: "1.5", optimize: null },
+    ]);
   });
 
   it("edits the uncoloured count as an expression", async () => {
@@ -391,7 +613,7 @@ describe("AdHocScenarioForm", () => {
     expect(place.count.expression).toBe("parameters.rate * 4");
   });
 
-  it("keeps bound errors visible when the editor opens", async () => {
+  it("shows a token cell's bound error on its in-row range", async () => {
     const initial: AdHocScenarioState = {
       variables: [],
       netParameters: [],
@@ -417,13 +639,16 @@ describe("AdHocScenarioForm", () => {
     };
     render(<Harness initial={initial} />);
 
-    const trigger = screen.getByRole("button", {
-      name: "Pumps › item 0 › pressure",
+    // A ranged token cell edits its bounds in the cell, as a Variable's row
+    // does; the bound that does not resolve marks the inputs invalid.
+    const min = await screen.findByRole("spinbutton", {
+      name: "Min of Pumps › item 0 › pressure",
     });
-    const error = trigger.getAttribute("title");
-    expect(error).toBeTruthy();
-    fireEvent.click(trigger);
-    expect((await screen.findByRole("alert")).textContent).toBe(error);
+    expect(min.getAttribute("aria-invalid")).toBe("true");
+    expect(min.closest("[title]")?.getAttribute("title")).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: "Pumps › item 0 › pressure" }),
+    ).toBeNull();
   });
 
   it("shows an invalid ratio value below valid optimization bounds", async () => {
@@ -442,11 +667,12 @@ describe("AdHocScenarioForm", () => {
         }}
       />,
     );
-    const trigger = screen.getByTitle(/between 0 and 1/);
-    fireEvent.click(trigger);
-    expect((await screen.findByRole("alert")).textContent).toContain(
-      "between 0 and 1",
-    );
+    // A ranged Variable edits its bounds in the row; the kept value behind
+    // them still reports through the range's title and invalid state.
+    const range = await screen.findByTitle(/between 0 and 1/);
+    const min = screen.getByRole("spinbutton", { name: "Min of fill" });
+    expect(range.contains(min)).toBe(true);
+    expect(min.getAttribute("aria-invalid")).toBe("true");
   });
 
   it("removes the row when Delete is pressed on its gutter", async () => {
@@ -507,7 +733,7 @@ describe("AdHocScenarioForm", () => {
     });
   });
 
-  it("reaches the count strip and the gutter with arrow keys", () => {
+  it("keeps the count on the Count line, outside the table's arrow walk", () => {
     const initial: AdHocScenarioState = {
       variables: [],
       netParameters: [],
@@ -531,17 +757,25 @@ describe("AdHocScenarioForm", () => {
     };
     render(<Harness initial={initial} />);
 
+    // The dynamic place opens in Dynamic mode with its count on the line.
+    expect(
+      screen.getByRole<HTMLInputElement>("radio", { name: "Dynamic" }).checked,
+    ).toBe(true);
+    expect(
+      screen.getByRole("button", { name: "Pumps › item 0 › count" }),
+    ).toBeTruthy();
+
+    // ArrowUp from the first row reaches the column header, not a strip.
     const cell = screen.getByRole("button", {
       name: "Pumps › item 0 › pressure",
     });
     cell.focus();
     fireEvent.keyDown(cell, { key: "ArrowUp" });
     expect(document.activeElement?.getAttribute("aria-label")).toBe(
-      "Pumps › item 0 › count",
+      "Share column pressure",
     );
 
-    const strip = document.activeElement!;
-    fireEvent.keyDown(strip, { key: "ArrowDown" });
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
     expect(document.activeElement?.getAttribute("aria-label")).toBe(
       "Pumps › item 0 › pressure",
     );
@@ -549,6 +783,11 @@ describe("AdHocScenarioForm", () => {
     fireEvent.keyDown(document.activeElement!, { key: "ArrowLeft" });
     expect(document.activeElement?.getAttribute("aria-label")).toBe(
       "Row 1 kind",
+    );
+    // The dynamic row's gutter has no menu and no phantom row follows it.
+    expect(screen.queryByRole("button", { name: "Row 1 menu" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Add a token row" })).toBe(
+      null,
     );
   });
 
@@ -684,13 +923,9 @@ describe("AdHocScenarioForm", () => {
   it("walks between the form's members and toggles sections from their headers", async () => {
     render(<Harness />);
 
-    // A model with only starting places needs no visibility toggle.
     const rateValue = screen.getByRole("button", { name: "Rate" });
     rateValue.focus();
     fireEvent.keyDown(rateValue, { key: "ArrowDown" });
-    expect(
-      screen.queryByRole("checkbox", { name: "Show all places" }),
-    ).toBeNull();
     expect(document.activeElement).toBe(
       screen.getByRole("button", { name: "Toggle Initial state section" }),
     );
@@ -927,19 +1162,30 @@ describe("AdHocScenarioForm", () => {
     expect(nameCell.closest("tr")?.getAttribute("data-highlighted")).toBe(null);
   });
 
-  it("edits optimize bounds as selectable expression cells", async () => {
+  it("edits a token cell's bounds through the in-row range inputs", async () => {
     let latest: AdHocScenarioState | undefined;
     const initial: AdHocScenarioState = {
-      variables: [
-        {
-          name: "n",
-          type: "integer",
-          expression: "2",
-          optimize: { min: "0", max: "10", scale: "linear" },
-        },
-      ],
+      variables: [],
       netParameters: [],
-      places: {},
+      places: {
+        "place-pumps": {
+          kind: "coloured",
+          variables: [],
+          rows: [
+            {
+              kind: "fixed",
+              cells: [
+                {
+                  expression: "2",
+                  optimize: { min: "0", max: "10", scale: "linear" },
+                },
+                { expression: "false", optimize: null },
+              ],
+            },
+          ],
+          sharedColumns: {},
+        },
+      },
     };
     render(
       <Harness
@@ -950,89 +1196,18 @@ describe("AdHocScenarioForm", () => {
       />,
     );
 
-    // A keyboard click opens the slab; the Min cell arrives selected, and
-    // the bounds show their labels.
-    fireEvent.click(screen.getByRole("button", { name: "n" }));
-    const minCell = await screen.findByRole("button", { name: "Min of n" });
-    expect(document.activeElement).toBe(minCell);
-    expect(screen.getByText("Max")).toBeTruthy();
-
-    // Arrows move between the bound cells; Enter opens the expression
-    // editor in place (no per-cell path or Optimize chrome).
-    fireEvent.keyDown(minCell, { key: "ArrowRight" });
-    const maxCell = screen.getByRole("button", { name: "Max of n" });
-    expect(document.activeElement).toBe(maxCell);
-    fireEvent.click(maxCell);
-    const editor = await screen.findByRole("textbox", { name: "Expression" });
-    fireEvent.change(editor, { target: { value: "scenario.other" } });
-    expect(latest?.variables[0]?.optimize?.max).toBe("scenario.other");
-
-    // Escape peels one layer: first back to the selected cell...
-    fireEvent.keyDown(editor, { key: "Escape" });
-    await new Promise((resolve) => {
-      setTimeout(resolve, 0);
+    const max = await screen.findByRole("spinbutton", {
+      name: "Max of Pumps › item 0 › pressure",
     });
-    expect(document.activeElement).toBe(
-      screen.getByRole("button", { name: "Max of n" }),
-    );
-    expect(screen.getByText("Max")).toBeTruthy();
-
-    // ...then the whole slab.
-    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    fireEvent.change(max, { target: { value: "12" } });
+    await waitFor(() => {
+      expect(cellOptimize(latest)?.max).toBe("12");
+    });
+    expect(cellOptimize(latest)?.min).toBe("0");
+    // The cell never opens the expression editor, and there is no editor
+    // chrome: no path bar, no toggle, no bounds grid.
+    expect(document.querySelector("[data-adhoc-slab]")).toBe(null);
     expect(screen.queryByText("Max")).toBe(null);
-  });
-
-  it("keeps the optimize bounds usable while the slab is open", async () => {
-    let latest: AdHocScenarioState | undefined;
-    const initial: AdHocScenarioState = {
-      variables: [
-        {
-          name: "n",
-          type: "integer",
-          expression: "2",
-          optimize: { min: "0", max: "10", scale: "linear" },
-        },
-      ],
-      netParameters: [],
-      places: {},
-    };
-    render(
-      <Harness
-        initial={initial}
-        onState={(state) => {
-          latest = state;
-        }}
-      />,
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: "n" }));
-    const minCell = await screen.findByRole("button", { name: "Min of n" });
-    const slab = document.querySelector("[data-adhoc-slab]");
-
-    // The slab takes its own pointer events: a portal container is often a
-    // pointer-transparent layer, and a click-through slab hands every press
-    // to the row beneath it — which the dismiss handler reads as a press
-    // outside and closes the slab on.
-    expect(slab?.className).toContain("pointer-events_auto");
-
-    // Editing one bound keeps focus in its editor. Each keystroke dispatches
-    // and re-renders the slab, and the one-shot Min selection must not
-    // re-arm on the re-render: it used to steal focus mid-edit, so the next
-    // character overwrote Min instead.
-    fireEvent.keyDown(minCell, { key: "ArrowRight" });
-    fireEvent.click(screen.getByRole("button", { name: "Max of n" }));
-    const editor = await screen.findByRole("textbox", { name: "Expression" });
-    // The real editor focuses itself on mount; the jsdom stand-in does not.
-    editor.focus();
-    fireEvent.change(editor, { target: { value: "12" } });
-    expect(latest?.variables[0]?.optimize?.max).toBe("12");
-    expect(document.activeElement).toBe(editor);
-    // ...on the commit after that one too, which is where a guard re-armed
-    // by the ref churn would have taken the focus.
-    fireEvent.change(editor, { target: { value: "125" } });
-    expect(latest?.variables[0]?.optimize?.max).toBe("125");
-    expect(document.activeElement).toBe(editor);
-    expect(latest?.variables[0]?.optimize?.min).toBe("0");
   });
 
   it("selects on pointer click and opens the menu from the dots", async () => {
@@ -1044,14 +1219,14 @@ describe("AdHocScenarioForm", () => {
     // A pointer click (detail 1) selects without opening the menu.
     const gutter = screen.getByRole("button", { name: "Row 1 kind" });
     fireEvent.click(gutter, { detail: 1 });
-    expect(screen.queryByRole("menuitemradio", { name: "Fixed row" })).toBe(
+    expect(screen.queryByRole("menuitem", { name: "Duplicate row" })).toBe(
       null,
     );
 
     // The dots affordance opens it.
     fireEvent.click(screen.getByRole("button", { name: "Row 1 menu" }));
     expect(
-      await screen.findByRole("menuitemradio", { name: "Fixed row" }),
+      await screen.findByRole("menuitem", { name: "Duplicate row" }),
     ).toBeTruthy();
   });
 
@@ -1287,8 +1462,8 @@ describe("AdHocScenarioForm", () => {
 
     // Right from the parameters row's last cell crosses into the places
     // column, entering its first member.
-    const optimizeToggle = screen.getByRole("button", {
-      name: "Optimize Rate",
+    const optimizeToggle = screen.getByRole("checkbox", {
+      name: "Optimise Rate",
     });
     optimizeToggle.focus();
     fireEvent.keyDown(optimizeToggle, { key: "ArrowRight" });
@@ -1486,10 +1661,14 @@ describe.each([
   {
     selection: "optimize" as const,
     word: "Optimize",
-    gutter: "Optimized count",
+    runWord: "Optimise",
   },
-  { selection: "sweep" as const, word: "Sweep", gutter: "Swept count" },
-])("interval selection ($word)", ({ selection, word, gutter }) => {
+  {
+    selection: "sweep" as const,
+    word: "Sweep",
+    runWord: "Sweep",
+  },
+])("interval selection ($word)", ({ selection, word, runWord }) => {
   const INTERVAL_STATE: AdHocScenarioState = {
     variables: [
       {
@@ -1511,7 +1690,7 @@ describe.each([
     places: {},
   };
 
-  it("run mode offers the toggle on numeric scenario parameters only", () => {
+  it("run mode offers the toggle on numeric scenario parameters only", async () => {
     let latest: AdHocScenarioState | undefined;
     render(
       <Harness
@@ -1524,23 +1703,36 @@ describe.each([
       />,
     );
 
-    expect(screen.queryByRole("button", { name: `${word} armed` })).toBe(null);
-    fireEvent.click(screen.getByRole("button", { name: `${word} altitude` }));
-    expect(latest?.variables[0]?.optimize).toEqual({
-      min: "0",
-      max: "1",
-      scale: "linear",
-    });
+    // Run mode's rows carry a tick box labelled with the run word.
+    expect(screen.queryByRole("checkbox", { name: `${runWord} armed` })).toBe(
+      null,
+    );
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: `${runWord} altitude` }),
+    );
+    await waitFor(() =>
+      expect(latest?.variables[0]?.optimize).toEqual({
+        min: "0",
+        max: "1",
+        scale: "linear",
+      }),
+    );
   });
 
   it("authoring offers the toggle on numeric values and Parameters, never on booleans", () => {
     render(<Harness selection={selection} initial={INTERVAL_STATE} />);
 
-    expect(screen.getByRole("button", { name: `${word} Rate` })).toBeTruthy();
+    // Parameters and Variables carry the same tick box as a saved
+    // scenario's parameters in run mode.
     expect(
-      screen.getByRole("button", { name: `${word} altitude` }),
+      screen.getByRole("checkbox", { name: `${runWord} Rate` }),
     ).toBeTruthy();
-    expect(screen.queryByRole("button", { name: `${word} armed` })).toBe(null);
+    expect(
+      screen.getByRole("checkbox", { name: `${runWord} altitude` }),
+    ).toBeTruthy();
+    expect(screen.queryByRole("checkbox", { name: `${runWord} armed` })).toBe(
+      null,
+    );
   });
 
   it("run mode offers no toggle on the computed net parameters", () => {
@@ -1566,14 +1758,18 @@ describe.each([
     // The computed parameters are a preview the host derives; a toggle on
     // them would revert on the next render.
     expect(
-      screen.getByRole("button", { name: `${word} altitude` }),
+      screen.getByRole("checkbox", { name: `${runWord} altitude` }),
     ).toBeTruthy();
+    expect(screen.queryByRole("checkbox", { name: `${runWord} Rate` })).toBe(
+      null,
+    );
     expect(screen.queryByRole("button", { name: `${word} Rate` })).toBe(null);
   });
 
   it.each(["integer", "real"] as const)(
-    "edits a toggled %s value as Min and Max cells only",
+    "edits a toggled %s value as a min / max / scale range in the row",
     async (type) => {
+      let latest: AdHocScenarioState | undefined;
       render(
         <Harness
           selection={selection}
@@ -1587,28 +1783,28 @@ describe.each([
               },
             ],
           }}
+          onState={(state) => {
+            latest = state;
+          }}
         />,
       );
 
-      fireEvent.click(screen.getByRole("button", { name: "altitude" }));
-      const minCell = await screen.findByRole("button", {
-        name: "Min of altitude",
-      });
-      expect(document.activeElement).toBe(minCell);
-      expect(
-        screen.getByRole("button", { name: "Max of altitude" }),
-      ).toBeTruthy();
-      // The interval is Min and Max under either word: no Step, no Scale.
-      const slab = document.querySelector<HTMLElement>("[data-adhoc-slab]")!;
-      expect(within(slab).queryByText("Step")).toBe(null);
-      expect(within(slab).queryByText("Scale")).toBe(null);
-      expect(within(slab).queryByRole("combobox")).toBe(null);
-      // The right arrow stops at Max.
-      fireEvent.keyDown(minCell, { key: "ArrowRight" });
-      const maxCell = screen.getByRole("button", { name: "Max of altitude" });
-      expect(document.activeElement).toBe(maxCell);
-      fireEvent.keyDown(maxCell, { key: "ArrowRight" });
-      expect(document.activeElement).toBe(maxCell);
+      // The value cell gives way to two number inputs and a scale toggle;
+      // no slab opens and the fixed value is out of reach.
+      expect(screen.queryByRole("button", { name: "altitude" })).toBe(null);
+      const min = screen.getByRole("spinbutton", { name: "Min of altitude" });
+      const max = screen.getByRole("spinbutton", { name: "Max of altitude" });
+      expect(min.getAttribute("step")).toBe(type === "integer" ? "1" : "any");
+      expect(document.querySelector("[data-adhoc-slab]")).toBe(null);
+      fireEvent.change(max, { target: { value: "900" } });
+      await waitFor(() =>
+        expect(latest?.variables[0]?.optimize?.max).toBe("900"),
+      );
+      fireEvent.click(screen.getByRole("radio", { name: "Log" }));
+      await waitFor(() =>
+        expect(latest?.variables[0]?.optimize?.scale).toBe("log"),
+      );
+      expect(latest?.variables[0]?.optimize?.min).toBe("100");
     },
   );
 
@@ -1633,18 +1829,18 @@ describe.each([
       />,
     );
     expect(
-      screen
-        .getByRole("button", { name: `${word} altitude` })
-        .getAttribute("aria-pressed"),
-    ).toBe("true");
+      screen.getByRole<HTMLInputElement>("checkbox", {
+        name: `${runWord} altitude`,
+      }).checked,
+    ).toBe(true);
 
     fireEvent.click(screen.getByLabelText("Type of altitude"));
     fireEvent.click(await screen.findByRole("option", { name: "Boolean" }));
     await waitFor(() => expect(latest?.variables[0]?.type).toBe("boolean"));
     expect(latest?.variables[0]?.optimize).toBe(null);
-    expect(screen.queryByRole("button", { name: `${word} altitude` })).toBe(
-      null,
-    );
+    expect(
+      screen.queryByRole("checkbox", { name: `${runWord} altitude` }),
+    ).toBe(null);
 
     // One step: undo restores the type and the selection together.
     fireEvent.keyDown(
@@ -1661,7 +1857,7 @@ describe.each([
     });
   });
 
-  it("keeps a toggle that arrived on a boolean clearable", () => {
+  it("keeps a toggle that arrived on a boolean clearable", async () => {
     let latest: AdHocScenarioState | undefined;
     render(
       <Harness
@@ -1684,26 +1880,32 @@ describe.each([
 
     // Booleans offer no toggle, but one already there shows its toggle so
     // the definition can be brought back to something that runs.
-    const toggle = screen.getByRole("button", { name: `${word} armed` });
-    expect(toggle.getAttribute("aria-pressed")).toBe("true");
+    const toggle = screen.getByRole<HTMLInputElement>("checkbox", {
+      name: `${runWord} armed`,
+    });
+    expect(toggle.checked).toBe(true);
     fireEvent.click(toggle);
-    expect(latest?.variables[1]?.optimize).toBe(null);
-    expect(screen.queryByRole("button", { name: `${word} armed` })).toBe(null);
+    await waitFor(() => expect(latest?.variables[1]?.optimize).toBe(null));
+    expect(screen.queryByRole("checkbox", { name: `${runWord} armed` })).toBe(
+      null,
+    );
   });
 
-  it("names the token gutter's interval kind after the word", async () => {
+  it("names the dynamic count's tick box after the word", async () => {
     render(<Harness selection={selection} />);
     fireEvent.click(
       screen.getByRole("button", { name: "Add a token row (pressure)" }),
     );
+    // Static mode has no count, so no tick box either.
+    expect(screen.queryByRole("checkbox", { name: /Pumps count$/ })).toBe(null);
 
-    fireEvent.click(screen.getByRole("button", { name: "Row 1 kind" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Dynamic" }));
     expect(
-      await screen.findByRole("menuitemradio", { name: gutter }),
+      await screen.findByRole("checkbox", { name: `${runWord} Pumps count` }),
     ).toBeTruthy();
     expect(
-      screen.queryByRole("menuitemradio", {
-        name: gutter === "Swept count" ? "Optimized count" : "Swept count",
+      screen.queryByRole("checkbox", {
+        name: `${runWord === "Sweep" ? "Optimise" : "Sweep"} Pumps count`,
       }),
     ).toBe(null);
   });

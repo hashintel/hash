@@ -143,6 +143,7 @@ const editorContextValue: EditorContextValue = {
   setHoveredItem: () => {},
   clearHoveredItem: () => {},
   toggleVisualizerPin: () => {},
+  setInitialStatePicking: () => {},
   openPlaceVisualizer: () => {},
   setDraggingStateByNodeId: () => {},
   updateDraggingStateByNodeId: () => {},

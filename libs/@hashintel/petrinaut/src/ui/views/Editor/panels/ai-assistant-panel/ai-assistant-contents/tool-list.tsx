@@ -100,6 +100,7 @@ const simulateViewModes = {
   scenarios: true,
   metrics: true,
   experiments: true,
+  dashboards: true,
 } satisfies Record<SimulateViewMode, true>;
 
 const isSimulateViewMode = (value: unknown): value is SimulateViewMode =>

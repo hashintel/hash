@@ -10,6 +10,9 @@ import type { CSSProperties, ReactNode } from "react";
 
 type TableCellTone = "emphasis" | "subtle";
 
+/** `compact` halves the row height for dense lists such as the bottom panel. */
+type TableDensity = "default" | "compact";
+
 export type TableColumn<Row> = {
   id: string;
   header: ReactNode;
@@ -28,6 +31,7 @@ type TableProps<Row> = {
   /** Omit for inert rows. */
   onRowSelect?: (row: Row) => void;
   selectedRowId?: string | null;
+  density?: TableDensity;
 };
 
 const tableStyle = css({
@@ -49,6 +53,27 @@ const tableHeaderStyle = css({
   borderBottomStyle: "solid",
   borderBottomColor: "neutral.bd.subtle",
   flexShrink: 0,
+});
+
+const compactTableHeaderStyle = css({
+  gap: "[16px]",
+  minHeight: "[28px]",
+  paddingX: "[12px]",
+  paddingY: "[4px]",
+});
+
+// The header stays in view while a compact table scrolls inside its pane.
+const compactTableHeaderGroupStyle = css({
+  position: "sticky",
+  top: "[0]",
+  zIndex: "base",
+});
+
+const compactTableRowStyle = css({
+  gap: "[16px]",
+  minHeight: "[32px]",
+  paddingX: "[12px]",
+  paddingY: "[6px]",
 });
 
 const tableBodyStyle = css({
@@ -178,7 +203,9 @@ export function Table<Row>({
   rows,
   onRowSelect,
   selectedRowId,
+  density = "default",
 }: TableProps<Row>) {
+  const compact = density === "compact";
   const targets = useRef<Map<string, HTMLElement>>(new Map());
 
   const stops: FocusStop[] = rows.map((row) => ({
@@ -252,8 +279,18 @@ export function Table<Row>({
       className={tableStyle}
       role="table"
     >
-      <div role="rowgroup">
-        <div aria-rowindex={1} className={tableHeaderStyle} role="row">
+      <div
+        className={compact ? compactTableHeaderGroupStyle : undefined}
+        role="rowgroup"
+      >
+        <div
+          aria-rowindex={1}
+          className={cx(
+            tableHeaderStyle,
+            compact ? compactTableHeaderStyle : undefined,
+          )}
+          role="row"
+        >
           {columns.map((column, columnIndex) => (
             <span
               key={column.id}
@@ -278,6 +315,7 @@ export function Table<Row>({
               aria-rowindex={rowIndex + 2}
               className={cx(
                 tableRowStyle,
+                compact ? compactTableRowStyle : undefined,
                 onRowSelect ? selectableTableRowStyle : undefined,
                 isSelected ? selectedRowStyle : undefined,
               )}

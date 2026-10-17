@@ -296,7 +296,11 @@ export const ArcProperties: React.FC<ArcPropertiesProps> = ({
   return (
     <div className={containerStyle}>
       <ArcPropertiesContext value={data}>
-        <VerticalSubViewsContainer name="arc-properties" subViews={subViews} />
+        <VerticalSubViewsContainer
+          name="arc-properties"
+          subViews={subViews}
+          layout="flow"
+        />
       </ArcPropertiesContext>
     </div>
   );

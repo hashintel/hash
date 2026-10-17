@@ -69,7 +69,7 @@ export const sweepObjectiveError = (
     steps < 1 ||
     steps > PETRINAUT_OPTIMIZATION_MAX_TRIALS
   ) {
-    return `Ask for 1 to ${PETRINAUT_OPTIMIZATION_MAX_TRIALS.toLocaleString()} steps`;
+    return `Ask for 1 to ${PETRINAUT_OPTIMIZATION_MAX_TRIALS.toLocaleString()} trials`;
   }
   const stepsPerRun = Math.ceil(execution.maxTime / execution.dt);
   if (!Number.isFinite(stepsPerRun) || stepsPerRun <= 0) {
@@ -82,7 +82,7 @@ export const sweepObjectiveError = (
     stepsPerRun * execution.runsPerStep * steps >
     PETRINAUT_OPTIMIZATION_MAX_TOTAL_STEPS
   ) {
-    return `${steps.toLocaleString()} steps × ${execution.runsPerStep} runs × ${stepsPerRun.toLocaleString()} simulation steps is over the optimizer's ${PETRINAUT_OPTIMIZATION_MAX_TOTAL_STEPS.toLocaleString()} budget`;
+    return `${steps.toLocaleString()} trials × ${execution.runsPerStep} runs × ${stepsPerRun.toLocaleString()} simulation steps is over the optimizer's ${PETRINAUT_OPTIMIZATION_MAX_TOTAL_STEPS.toLocaleString()} budget`;
   }
   return null;
 };
@@ -102,9 +102,9 @@ export const sweepObjectiveFor = (
     ? null
     : { metricId, direction: draft.direction, steps: draft.steps };
 
-/** "30 steps · 8 runs each — the best point then refines to your run budget" */
+/** "30 trials · 8 runs each — the best point then refines to your run budget" */
 export const describeSweepObjective = (
   steps: number,
   runsPerStep: number,
 ): string =>
-  `${steps.toLocaleString()} ${steps === 1 ? "step" : "steps"} · ${runsPerStep} runs each — the best point then refines to your run budget`;
+  `${steps.toLocaleString()} ${steps === 1 ? "trial" : "trials"} · ${runsPerStep} runs each — the best point then refines to your run budget`;

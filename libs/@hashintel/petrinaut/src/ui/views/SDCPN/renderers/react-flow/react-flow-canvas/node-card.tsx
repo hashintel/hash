@@ -104,6 +104,8 @@ interface NodeCardProps {
   badge?: ReactNode;
   /** Whether handles allow new connections */
   isConnectable: boolean;
+  /** Whether an Initial state picker lists this node (marked on the card). */
+  picked?: boolean;
 }
 
 export const NodeCard: React.FC<NodeCardProps> = ({
@@ -115,10 +117,16 @@ export const NodeCard: React.FC<NodeCardProps> = ({
   subtitle,
   badge,
   isConnectable,
+  picked = false,
 }) => {
   return (
     <div className={containerStyle}>
-      <div ref={cardRef} className={cardClassName} style={cardStyle}>
+      <div
+        ref={cardRef}
+        className={cardClassName}
+        style={cardStyle}
+        data-initial-state-picked={picked || undefined}
+      >
         {iconContainer}
         <div className={textAreaStyle}>
           <div className={titleStyle}>{title}</div>

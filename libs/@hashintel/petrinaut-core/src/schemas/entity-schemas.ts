@@ -204,6 +204,10 @@ export const placeSchema = z
         "PascalCase identifier used DIRECTLY in user code: lambdas and kernels reference input/output places as `input.PlaceName` and `{ PlaceName: [...] }`, metrics access them as `state.places.PlaceName.count`, scenario code-mode initial state keys are place names, and visualizer scope is implicitly per-place. Renaming a place breaks every code reference, so rename only when you also update dependent lambda/kernel/dynamics/metric/visualizer/scenario code in the same batch.",
     }),
     description: descriptionSchema,
+    icon: z.string().optional().meta({
+      description:
+        "Optional icon shown on the node, named from the design system's icon set (for example `truck`, `warehouse`). Omit for the default shape.",
+    }),
     colorId: idSchema.nullable().meta({
       description:
         "ID of the token colour/type accepted by this place, or null for uncoloured token counts. Uncoloured places have no token attributes and do not appear in lambda/kernel `input` objects.",
@@ -251,6 +255,10 @@ export const transitionSchema = z
       description: "Human-readable transition name.",
     }),
     description: descriptionSchema,
+    icon: z.string().optional().meta({
+      description:
+        "Optional icon shown on the node, named from the design system's icon set (for example `truck`, `warehouse`). Omit for the default shape.",
+    }),
     metadata: metadataSchema,
     inputArcs: z.array(inputArcSchema).meta({
       description:

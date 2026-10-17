@@ -1,10 +1,12 @@
 /**
  * The token spreadsheet under a coloured place, in the same visual grammar as
  * the token spreadsheet elsewhere in the editor: a bordered table with 28px
- * rows, hairline cell delimitations, and a gutter column. The gutter opens a
- * row-kind menu — Fixed (`#n`) / Dynamic count (`i`, blue) / Optimized count
- * (`i`, purple) — and dynamic rows carry a quiet strip above their cells
- * showing `×` and the count (or its bounds). Column headers toggle shared
+ * rows, hairline cell delimitations, and a gutter column. The place's Count
+ * line chooses the mode: static lists fixed rows (`#n`, one token each) and
+ * the gutter opens a row menu (duplicate / delete); dynamic lists a single
+ * `i` row (blue, or purple when its count is swept / optimized) whose cells
+ * are formulas of `i`, with no row menu and no phantom row — the count
+ * itself is edited on the Count line. Column headers toggle shared
  * values: sharing paints the column with a subtle wash under the row tints,
  * puts one value slot directly below the header, and renders the cells
  * beneath as dimmed derived copies whose clicks edit the shared value. A
@@ -12,11 +14,10 @@
  * selects, the second (or Enter, or the gutter's +) materializes a fixed row.
  *
  * The whole table is a keyboard grid. Arrows and Tab move between cells;
- * vertical moves pass through the shared-values line and each dynamic row's
- * count strip, so both are editable without a pointer. The gutter is the
- * left column of the grid: focusing it selects the whole row (highlighted),
- * Enter opens the kind menu, and Delete removes the row. Enter on a cell
- * opens its editor, Escape closes it.
+ * vertical moves pass through the shared-values line, so it is editable
+ * without a pointer. The gutter is the left column of the grid: focusing it
+ * selects the whole row (highlighted), Enter opens the row menu, and Delete
+ * removes the row. Enter on a cell opens its editor, Escape closes it.
  */
 
 import { use, useRef, useState } from "react";
@@ -25,9 +26,9 @@ import { Tooltip } from "@hashintel/ds-components";
 import { css, cx } from "@hashintel/ds-helpers/css";
 import {
   adHocRowKindOf,
+  adHocTokenModeOf,
   type AdHocColouredPlace,
   type AdHocRow,
-  type AdHocRowKind,
   type Color,
   type Place,
 } from "@hashintel/petrinaut-core";
@@ -51,11 +52,11 @@ import {
   phantomRowCellStyle,
   rowPaletteVars,
   rowTintCellStyle,
-  rowTintStrongStyle,
   selectedRowCellStyle,
 } from "./spreadsheet/form-table";
 import { GutterCell } from "./spreadsheet/gutter-cell";
 import { PhantomLine } from "./spreadsheet/phantom-line";
+import { RangeEditor, rangeErrorFor } from "./spreadsheet/range-editor";
 import { ValueEditor } from "./value-editor";
 
 // A background image, not a solid color, so it composites over row tints.
@@ -98,39 +99,6 @@ const optimizedGutterTextStyle = css({
   fontStyle: "italic",
 });
 
-const stripCellStyle = css({
-  borderBottom: "none",
-  padding: "[0 8px]",
-  height: "[20px!]",
-});
-
-const stripInnerStyle = css({
-  display: "flex",
-  alignItems: "center",
-  gap: "1",
-  minWidth: "[0]",
-  fontFamily: "mono",
-  fontSize: "[10px]",
-});
-
-const stripMarkStyle = css({
-  color: "neutral.s70",
-});
-
-const stripEditorStyle = css({
-  minHeight: "[16px!]",
-  height: "[16px!]",
-  paddingY: "[0]",
-  fontSize: "[10px]",
-  color: "blue.s110",
-  width: "auto",
-});
-
-const stripEditorOptimizedStyle = css({
-  color: "purple.s110",
-  backgroundColor: "[transparent]",
-});
-
 const targetKey = ({ stopId, column }: FocusStopTarget): string =>
   `${stopId}:${column}`;
 
@@ -145,10 +113,20 @@ export const TokenTable: React.FC<TokenTableProps> = ({
   colour,
   state,
 }) => {
-  const { mode, selection, setFocusedValue, dispatch } = use(AdHocFormContext);
+  const { mode, setFocusedValue, dispatch, selection, errorFor, labelFor } =
+    use(AdHocFormContext);
+  // A cell under an interval edits its bounds in place, as a Variable's row
+  // does, instead of a text-only trigger.
+  const intervalSelection = adHocIntervalSelection(selection)
+    ? selection
+    : null;
   // Run mode: cells and gutters stay focusable and walkable, but nothing
   // edits and no rows are added or removed.
   const readOnly = mode === "run";
+  // Dynamic mode: the one `i` row is the table; rows are neither added nor
+  // removed here (the Count line switches the mode back to static).
+  const dynamic = adHocTokenModeOf(state.rows) === "dynamic";
+  const fixedRows = !readOnly && !dynamic;
   const elements = colour.elements;
   const columnCount = elements.length;
   // Nonces, so a repeat click re-triggers the editor's auto-open behaviour.
@@ -187,11 +165,10 @@ export const TokenTable: React.FC<TokenTableProps> = ({
 
   // Every keyboard-reachable line of the table, top to bottom, declared as
   // worksheet stops: the column headers, the shared values (a sparse line),
-  // then each row's count strip (a full-width stop above a dynamic row's
-  // cells) and cells, then the phantom row. The phantom row declares no
-  // gutter, so the gutter lane ends at the last data row and exits the
-  // table there. Tab stays native everywhere (tabIndexFor unused), matching
-  // the rest of the form.
+  // then each row's cells, then the phantom row (static mode only). The
+  // phantom row declares no gutter, so the gutter lane ends at the last data
+  // row and exits the table there. Tab stays native everywhere (tabIndexFor
+  // unused), matching the rest of the form.
   const stops: FocusStop[] = [
     { id: "header", kind: "row" },
     ...(hasSharedColumns
@@ -203,15 +180,12 @@ export const TokenTable: React.FC<TokenTableProps> = ({
           },
         ]
       : []),
-    ...state.rows.flatMap<FocusStop>((row, index) =>
-      row.kind === "template"
-        ? [
-            { id: `strip-${index}`, kind: "full" },
-            { id: `cells-${index}`, kind: "row", gutter: true },
-          ]
-        : [{ id: `cells-${index}`, kind: "row", gutter: true }],
-    ),
-    ...(readOnly ? [] : [{ id: "phantom", kind: "row" } as const]),
+    ...state.rows.map<FocusStop>((_row, index) => ({
+      id: `cells-${index}`,
+      kind: "row",
+      gutter: true,
+    })),
+    ...(fixedRows ? [{ id: "phantom", kind: "row" } as const] : []),
   ];
 
   const { attach, onKeyDown, onFocusTarget } = useFocusStops({
@@ -271,13 +245,8 @@ export const TokenTable: React.FC<TokenTableProps> = ({
     }));
   };
 
-  const setRowKind = (rowIndex: number, kind: AdHocRowKind) => {
-    dispatch({
-      type: "setTokenRowKind",
-      placeId: place.id,
-      row: rowIndex,
-      rowKind: kind,
-    });
+  const duplicateRow = (rowIndex: number) => {
+    dispatch({ type: "duplicateTokenRow", placeId: place.id, row: rowIndex });
     rowSelection.menu?.anchor.focus();
   };
 
@@ -286,65 +255,12 @@ export const TokenTable: React.FC<TokenTableProps> = ({
     const isDynamic = row.kind === "template";
     const selected =
       rowSelection.selectedRow === rowIndex && selectedRowCellStyle;
-    const countTarget = {
-      kind: "count" as const,
-      placeId: place.id,
-      row: rowIndex,
-    };
 
     return (
-      // The row kind's palette variables scope to the tbody, so the count
-      // strip, the gutter, the cells, and every interactive shade on them
-      // derive from one colour.
+      // The row kind's palette variables scope to the tbody, so the gutter,
+      // the cells, and every interactive shade on them derive from one
+      // colour.
       <tbody key={rowIndex} style={rowPaletteVars[kind]}>
-        {isDynamic ? (
-          <tr>
-            {/* eslint-disable-next-line jsx-a11y/control-has-associated-label -- an empty cell has nothing to label. */}
-            <td
-              className={cx(
-                gutterCellStyle,
-                stripCellStyle,
-                rowTintStrongStyle,
-                selected,
-              )}
-            />
-            <td
-              colSpan={columnCount}
-              className={cx(
-                cellStyle,
-                stripCellStyle,
-                rowTintStrongStyle,
-                selected,
-              )}
-            >
-              <div className={stripInnerStyle}>
-                <span className={stripMarkStyle}>×</span>
-                <ValueEditor
-                  value={row.count}
-                  target={countTarget}
-                  kind="count"
-                  readOnly={readOnly}
-                  placeholder="1"
-                  className={cx(
-                    stripEditorStyle,
-                    kind === "optimized" && stripEditorOptimizedStyle,
-                  )}
-                  triggerRef={registerTarget({
-                    stopId: `strip-${rowIndex}`,
-                    column: 0,
-                  })}
-                  onTriggerFocus={() =>
-                    onFocusTarget({ stopId: `strip-${rowIndex}`, column: 0 })
-                  }
-                  onTriggerKeyDown={onKeyDown({
-                    stopId: `strip-${rowIndex}`,
-                    column: 0,
-                  })}
-                />
-              </div>
-            </td>
-          </tr>
-        ) : null}
         <tr>
           <td className={cx(gutterCellStyle, selected)}>
             <GutterCell
@@ -359,43 +275,16 @@ export const TokenTable: React.FC<TokenTableProps> = ({
                 </span>
               }
               tooltip={
-                kind === "fixed"
-                  ? `Row ${
+                isDynamic
+                  ? "The dynamic row — repeated once per token, with i bound to the token's index. Its count is set on the Count line."
+                  : `Row ${
                       rowIndex + 1
-                    } — one token. Enter chooses the row's kind, Delete removes it.`
-                  : `Row ${rowIndex + 1} — dynamic${
-                      kind === "optimized"
-                        ? selection === "sweep"
-                          ? ", count swept"
-                          : ", count optimized"
-                        : ""
-                    }. Enter chooses the row's kind, Delete removes it.`
+                    } — one token. Enter opens the row menu, Delete removes it.`
               }
               label={`Row ${rowIndex + 1} kind`}
               menuLabel={`Row ${rowIndex + 1} menu`}
               items={[
-                {
-                  id: "fixed",
-                  label: "Fixed row",
-                  checked: kind === "fixed",
-                },
-                {
-                  id: "dynamic",
-                  label: "Dynamic count",
-                  checked: kind === "dynamic",
-                },
-                ...(adHocIntervalSelection(selection)
-                  ? [
-                      {
-                        id: "optimized",
-                        label:
-                          selection === "sweep"
-                            ? "Swept count"
-                            : "Optimized count",
-                        checked: kind === "optimized",
-                      },
-                    ]
-                  : []),
+                { id: "duplicate", label: "Duplicate row" },
                 { id: "delete", label: "Delete row", destructive: true },
               ]}
               onMenuSelect={(id) => {
@@ -403,7 +292,7 @@ export const TokenTable: React.FC<TokenTableProps> = ({
                   deleteRow(rowIndex);
                   return;
                 }
-                setRowKind(rowIndex, id as AdHocRowKind);
+                duplicateRow(rowIndex);
               }}
               menuAnchor={
                 rowSelection.menu?.row === rowIndex
@@ -437,7 +326,7 @@ export const TokenTable: React.FC<TokenTableProps> = ({
                 column: "gutter",
               })}
               onDelete={() => deleteRow(rowIndex)}
-              readOnly={readOnly}
+              readOnly={!fixedRows}
             />
           </td>
           {elements.map((element, columnIndex) => {
@@ -468,39 +357,65 @@ export const TokenTable: React.FC<TokenTableProps> = ({
                   selected,
                 )}
               >
-                <ValueEditor
-                  value={shared ?? cell}
-                  // A derived cell joins to its column's slot: the shared
-                  // value's label, diagnostics, and errors surface here.
-                  target={
-                    shared
-                      ? {
-                          kind: "column",
-                          placeId: place.id,
-                          column: columnIndex,
-                        }
-                      : target
-                  }
-                  kind={element.type}
-                  derived={Boolean(shared)}
-                  readOnly={readOnly}
-                  autoOpen={autoOpen}
-                  onOpenDerived={() => openSharedEditor(element.name)}
-                  triggerRef={registerTarget({
-                    stopId: `cells-${rowIndex}`,
-                    column: columnIndex,
-                  })}
-                  onTriggerFocus={() =>
-                    onFocusTarget({
+                {!shared &&
+                intervalSelection !== null &&
+                cell.optimize !== null ? (
+                  <RangeEditor
+                    compact
+                    selection={intervalSelection}
+                    name={labelFor(target)}
+                    integer={element.type === "integer"}
+                    min={cell.optimize.min}
+                    max={cell.optimize.max}
+                    scale={cell.optimize.scale}
+                    error={rangeErrorFor(errorFor, target)}
+                    onBoundChange={(field, value) =>
+                      dispatch({ type: "setDomainField", target, field, value })
+                    }
+                    onScaleChange={(scale) =>
+                      dispatch({
+                        type: "setDomainField",
+                        target,
+                        field: "scale",
+                        value: scale,
+                      })
+                    }
+                  />
+                ) : (
+                  <ValueEditor
+                    value={shared ?? cell}
+                    // A derived cell joins to its column's slot: the shared
+                    // value's label, diagnostics, and errors surface here.
+                    target={
+                      shared
+                        ? {
+                            kind: "column",
+                            placeId: place.id,
+                            column: columnIndex,
+                          }
+                        : target
+                    }
+                    kind={element.type}
+                    derived={Boolean(shared)}
+                    readOnly={readOnly}
+                    autoOpen={autoOpen}
+                    onOpenDerived={() => openSharedEditor(element.name)}
+                    triggerRef={registerTarget({
                       stopId: `cells-${rowIndex}`,
                       column: columnIndex,
-                    })
-                  }
-                  onTriggerKeyDown={onKeyDown({
-                    stopId: `cells-${rowIndex}`,
-                    column: columnIndex,
-                  })}
-                />
+                    })}
+                    onTriggerFocus={() =>
+                      onFocusTarget({
+                        stopId: `cells-${rowIndex}`,
+                        column: columnIndex,
+                      })
+                    }
+                    onTriggerKeyDown={onKeyDown({
+                      stopId: `cells-${rowIndex}`,
+                      column: columnIndex,
+                    })}
+                  />
+                )}
               </td>
             );
           })}
@@ -636,9 +551,9 @@ export const TokenTable: React.FC<TokenTableProps> = ({
 
       {/* Phantom trailing row: a first click selects a phantom cell; a
             click on the selected cell, a double-click, or Enter materializes
-            the row. The gutter's + materializes directly. Run mode adds no
-            rows, so the line is gone entirely. */}
-      {readOnly ? null : (
+            the row. The gutter's + materializes directly. Run mode and
+            dynamic mode add no rows, so the line is gone entirely. */}
+      {fixedRows ? (
         <tbody>
           <PhantomLine
             gutterLabel="Add a token row"
@@ -679,7 +594,7 @@ export const TokenTable: React.FC<TokenTableProps> = ({
             ))}
           </PhantomLine>
         </tbody>
-      )}
+      ) : null}
     </FormSpreadsheet>
   );
 };

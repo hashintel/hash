@@ -1,48 +1,121 @@
 /**
- * One place's section of the ad-hoc form: a header carrying the place's
- * token colour and name (for coloured places a collapse toggle,
- * keyboard-navigable: Left collapses, Right expands), the per-place
- * Variables block, and the token spreadsheet. Collapsing animates with a
- * grid-track transition and makes the content inert; collapsed, the place
- * is one line: its name and a summary of its rows and token total. An
- * uncoloured place is a header plus one full-width count cell.
+ * One place's section of the ad-hoc form, framed as a card. The header
+ * carries the place's token colour, name (for coloured places a collapse
+ * toggle, keyboard-navigable: Left collapses, Right expands) and type chip.
+ * The body holds the per-place Variables block, a Count line and the token
+ * spreadsheet. The Count line carries the Static / Dynamic switch: static
+ * lists one fixed row per token and hides the count; dynamic shows a single
+ * `i` row of formulas and reveals the count's expression editor plus, under
+ * an interval selection, a Sweep / Optimise tick box that swaps the editor
+ * for a min / max / scale range editor. A footer line names the place and
+ * its token total. Collapsing animates with a grid-track transition and makes the
+ * content inert; collapsed, the card is its header plus a summary of rows
+ * and tokens. An uncoloured place is a one-line card: name and count cell,
+ * plus — under an interval selection — a Sweep / Optimise tick box that
+ * swaps the count cell for a min / max / scale range editor.
  */
 
 import { use, useState } from "react";
 
-import { Icon } from "@hashintel/ds-components";
+import { Button, Chip, Icon, SegmentedControl } from "@hashintel/ds-components";
 import { css, cx } from "@hashintel/ds-helpers/css";
+import {
+  adHocTokenModeOf,
+  type AdHocColouredPlace,
+  type AdHocTokenMode,
+  type AdHocUncolouredPlace,
+  type Color,
+  type Place,
+} from "@hashintel/petrinaut-core";
 
 import { useFocusHeader } from "../../worksheet/use-focus-member";
-import { AdHocFormContext } from "./form-context";
+import { AdHocFormContext, adHocIntervalSelection } from "./form-context";
 import { tableContainerStyle } from "./spreadsheet/form-table";
+import {
+  RangeEditor,
+  rangeErrorFor,
+  SelectionCheckbox,
+} from "./spreadsheet/range-editor";
 import { TokenTable } from "./token-table";
 import { ValueEditor } from "./value-editor";
 import { VariableRows } from "./variable-rows";
 
-import type {
-  AdHocColouredPlace,
-  AdHocUncolouredPlace,
-  Color,
-  Place,
-} from "@hashintel/petrinaut-core";
-
-const blockStyle = css({
+// The card: one outlined box per place, in the same frame the spreadsheets
+// use, so the place reads as a unit — header, table, footer.
+const cardStyle = css({
   display: "flex",
   flexDirection: "column",
-  gap: "1.5",
-  "&[data-collapsed]": { gap: "0" },
-});
-
-const denseBlockStyle = css({
-  gap: "1",
+  borderWidth: "[1px]",
+  borderStyle: "solid",
+  borderColor: "neutral.a45",
+  borderRadius: "md",
+  backgroundColor: "neutral.s00",
+  overflow: "hidden",
 });
 
 const headerStyle = css({
   display: "flex",
   alignItems: "center",
   gap: "2",
-  minHeight: "[26px]",
+  minHeight: "[36px]",
+  paddingLeft: "2.5",
+  paddingRight: "2",
+  paddingY: "1",
+  borderBottom: "[1px solid {colors.neutral.a15}]",
+  "[data-collapsed] > &": { borderBottom: "none" },
+});
+
+const denseHeaderStyle = css({
+  minHeight: "[30px]",
+});
+
+const headerActionsStyle = css({
+  display: "flex",
+  alignItems: "center",
+  gap: "2",
+  marginLeft: "auto",
+  flexShrink: "0",
+});
+
+// A hairline between the identity half of the header and its controls.
+const headerDividerStyle = css({
+  width: "[1px]",
+  height: "[18px]",
+  backgroundColor: "neutral.a20",
+});
+
+const bodyStyle = css({
+  display: "flex",
+  flexDirection: "column",
+  gap: "2",
+  padding: "2.5",
+});
+
+const denseBodyStyle = css({
+  gap: "1.5",
+  padding: "2",
+});
+
+// The footer line: the place's name in full ink, the token summary quiet.
+const footerStyle = css({
+  display: "flex",
+  alignItems: "baseline",
+  gap: "2",
+  fontSize: "xs",
+  color: "neutral.s80",
+  minWidth: "[0]",
+});
+
+const footerNameStyle = css({
+  fontWeight: "medium",
+  color: "neutral.s120",
+  flexShrink: "0",
+});
+
+const footerSummaryStyle = css({
+  overflow: "hidden",
+  textOverflow: "ellipsis",
+  whiteSpace: "nowrap",
 });
 
 const placeNameButtonStyle = css({
@@ -52,11 +125,11 @@ const placeNameButtonStyle = css({
   border: "none",
   background: "[transparent]",
   padding: "[2px 4px]",
-  marginLeft: "[-24px]",
+  marginLeft: "[-4px]",
   minWidth: "[0]",
   borderRadius: "xs",
-  fontSize: "xs",
-  fontWeight: "medium",
+  fontSize: "sm",
+  fontWeight: "semibold",
   color: "neutral.s120",
   cursor: "pointer",
   _hover: { backgroundColor: "neutral.s10" },
@@ -99,7 +172,6 @@ const colourDotStyle = css({
 });
 
 const summaryStyle = css({
-  marginLeft: "auto",
   flexShrink: "0",
   fontFamily: "mono",
   fontSize: "[10px]",
@@ -131,7 +203,6 @@ const collapseInnerStyle = css({
   minHeight: "[0]",
   display: "flex",
   flexDirection: "column",
-  gap: "1.5",
 });
 
 const placeNameStyle = css({
@@ -144,15 +215,19 @@ const placeNameStyle = css({
   color: "neutral.s120",
 });
 
-// An uncoloured place is one line: a fixed-width title, then the count
-// cell filling the rest in the same bordered shell as the spreadsheets.
-// Every uncoloured place's count starts at the same x; a long name fades
-// out under a mask instead of pushing the cell.
+// An uncoloured place is a one-line card: the title, then the count cell
+// in the same bordered shell as the spreadsheets, right-aligned at a fixed
+// width so every uncoloured place's count starts at the same x. A long
+// name fades out under a mask instead of pushing the cell.
 const uncolouredRowStyle = css({
   display: "flex",
+  flexDirection: "row",
   alignItems: "center",
   gap: "2",
-  minHeight: "[26px]",
+  minHeight: "[36px]",
+  paddingLeft: "2.5",
+  paddingRight: "2",
+  paddingY: "1",
 });
 
 // A count line reads lighter than a 28px spreadsheet row.
@@ -162,9 +237,10 @@ const uncolouredCountTriggerStyle = css({
 });
 
 const uncolouredTitleStyle = css({
-  marginLeft: "[-4px]",
-  width: "[194px]",
-  flexShrink: "0",
+  flex: "1",
+  minWidth: "[0]",
+  fontSize: "sm",
+  fontWeight: "semibold",
   overflow: "hidden",
   whiteSpace: "nowrap",
   maskImage:
@@ -173,14 +249,203 @@ const uncolouredTitleStyle = css({
 
 const countBoxStyle = css({
   display: "flex",
-  flex: "1",
+  width: "[160px]",
+  flexShrink: "0",
+  marginLeft: "auto",
+});
+
+// A ranged count's editor takes the count box's place, pushed to the right
+// like the box, so the tick box keeps its column across the list.
+const rangeBoxStyle = css({
+  marginLeft: "auto",
+  flexShrink: "0",
+});
+
+const countToggleStyle = css({
+  width: "[88px]",
+  paddingLeft: "1",
+});
+
+const typeChipStyle = css({
+  flexShrink: "0",
+});
+
+// The Count line above a coloured place's table: a label, the Static /
+// Dynamic switch, then — dynamic only — the count editor (or its range) and
+// the interval tick box.
+const countLineStyle = css({
+  display: "flex",
+  alignItems: "center",
+  gap: "2",
+  minHeight: "[28px]",
   minWidth: "[0]",
 });
+
+const countLabelStyle = css({
+  fontSize: "xs",
+  fontWeight: "medium",
+  color: "neutral.s120",
+  flexShrink: "0",
+  width: "[48px]",
+});
+
+const countHintStyle = css({
+  fontSize: "xs",
+  color: "neutral.s80",
+  overflow: "hidden",
+  whiteSpace: "nowrap",
+  textOverflow: "ellipsis",
+  minWidth: "[0]",
+});
+
+const colouredCountBoxStyle = css({
+  display: "flex",
+  flex: "1",
+  minWidth: "[0]",
+  maxWidth: "[260px]",
+});
+
+const colouredCountToggleStyle = css({
+  marginLeft: "auto",
+  flexShrink: "0",
+});
+
+const TOKEN_MODE_ITEMS: { value: AdHocTokenMode; label: string }[] = [
+  { value: "static", label: "Static" },
+  { value: "dynamic", label: "Dynamic" },
+];
+
+/**
+ * The Count line of a coloured place. Static hides the count (the rows are
+ * the tokens); dynamic edits the single `i` row's count here, in place of
+ * the strip the table used to carry, so count and mode read as one setting.
+ */
+const CountLine: React.FC<{
+  place: Place;
+  state: AdHocColouredPlace;
+}> = ({ place, state }) => {
+  const { mode, selection, errorFor, setFocusedValue, dispatch } =
+    use(AdHocFormContext);
+  const readOnly = mode === "run";
+  const tokenMode = adHocTokenModeOf(state.rows);
+  const rowIndex = state.rows.findIndex((row) => row.kind === "template");
+  const row = state.rows[rowIndex];
+  const countTarget = {
+    kind: "count" as const,
+    placeId: place.id,
+    row: rowIndex,
+  };
+  const withToggle = adHocIntervalSelection(selection);
+  const countName = `${place.name} count`;
+
+  return (
+    <div className={countLineStyle}>
+      <span className={countLabelStyle}>Count</span>
+      <SegmentedControl
+        size="xs"
+        aria-label={`${place.name} tokens`}
+        items={TOKEN_MODE_ITEMS.map((item) => ({
+          ...item,
+          disabled: readOnly && item.value !== tokenMode,
+        }))}
+        value={tokenMode}
+        onChange={(next) => {
+          if (readOnly) {
+            return;
+          }
+          dispatch({
+            type: "setTokenMode",
+            placeId: place.id,
+            tokenMode: next,
+          });
+        }}
+      />
+      {row?.kind === "template" ? (
+        <>
+          {row.count.optimize && withToggle ? (
+            <RangeEditor
+              selection={selection}
+              name={countName}
+              integer
+              min={row.count.optimize.min}
+              max={row.count.optimize.max}
+              scale={row.count.optimize.scale}
+              error={rangeErrorFor(errorFor, countTarget)}
+              onBoundChange={(field, value) =>
+                dispatch({
+                  type: "setDomainField",
+                  target: countTarget,
+                  field,
+                  value,
+                })
+              }
+              onScaleChange={(scale) =>
+                dispatch({
+                  type: "setDomainField",
+                  target: countTarget,
+                  field: "scale",
+                  value: scale,
+                })
+              }
+            />
+          ) : (
+            <div className={cx(tableContainerStyle, colouredCountBoxStyle)}>
+              <ValueEditor
+                value={row.count}
+                target={countTarget}
+                kind="count"
+                readOnly={readOnly}
+                placeholder="1"
+                className={uncolouredCountTriggerStyle}
+              />
+            </div>
+          )}
+          {withToggle ? (
+            <SelectionCheckbox
+              selection={selection}
+              name={countName}
+              value={row.count.optimize !== null}
+              className={colouredCountToggleStyle}
+              onFocus={() => setFocusedValue(countTarget)}
+              onBlur={() => setFocusedValue(null)}
+              onChange={(on) =>
+                dispatch({ type: "toggleSelection", target: countTarget, on })
+              }
+            />
+          ) : null}
+        </>
+      ) : (
+        <span className={countHintStyle}>One row per token</span>
+      )}
+    </div>
+  );
+};
+
+// The ghost cross at the end of a place card that takes it off the list.
+const RemovePlaceButton: React.FC<{ place: Place; onRemove: () => void }> = ({
+  place,
+  onRemove,
+}) => (
+  <Button
+    size="xxs"
+    variant="ghost"
+    tone="neutral"
+    iconName="close"
+    aria-label={`Remove ${place.name} from initial state`}
+    tooltip="Remove from initial state"
+    onClick={onRemove}
+  />
+);
 
 export interface ColouredPlaceBlockProps {
   place: Place;
   colour: Color;
   state: AdHocColouredPlace;
+  /**
+   * Takes the place off the Initial state list (clearing its tokens in
+   * author mode). Absent for a place the net requires.
+   */
+  onRemove?: () => void;
 }
 
 /**
@@ -204,6 +469,7 @@ const PlaceBlockContents: React.FC<ColouredPlaceBlockProps> = ({
           variables={state.variables}
         />
       )}
+      <CountLine place={place} state={state} />
       <TokenTable place={place} colour={colour} state={state} />
     </>
   );
@@ -213,6 +479,7 @@ export const ColouredPlaceBlock: React.FC<ColouredPlaceBlockProps> = ({
   place,
   colour,
   state,
+  onRemove,
 }) => {
   const { placeTotal, dense } = use(AdHocFormContext);
   // The dense embedding (quick simulation) starts places collapsed: the
@@ -231,13 +498,19 @@ export const ColouredPlaceBlock: React.FC<ColouredPlaceBlockProps> = ({
   });
   const total = placeTotal(place.id);
   const totalText = total.resolved ? `${total.total}` : total.text;
+  const dynamic = adHocTokenModeOf(state.rows) === "dynamic";
+  const tokenSummary = `${totalText} token${
+    total.resolved && total.total === 1 ? "" : "s"
+  }`;
 
   return (
-    <div
-      className={cx(blockStyle, dense && denseBlockStyle)}
+    <section
+      className={cardStyle}
       data-collapsed={collapsed || undefined}
+      data-place-id={place.id}
+      aria-label={`${place.name} initial state`}
     >
-      <div className={headerStyle}>
+      <div className={cx(headerStyle, dense && denseHeaderStyle)}>
         <button
           ref={attachHeader}
           type="button"
@@ -260,18 +533,28 @@ export const ColouredPlaceBlock: React.FC<ColouredPlaceBlockProps> = ({
           />
           <span className={placeTitleNameStyle}>{place.name}</span>
         </button>
-        <span
-          className={cx(
-            summaryStyle,
-            (state.rows.length > 0 || (total.resolved && total.total > 0)) &&
-              summaryFilledStyle,
-          )}
-        >
-          {collapsed
-            ? `${state.rows.length} row${state.rows.length === 1 ? "" : "s"} · `
-            : null}
-          {totalText} tokens
-        </span>
+        <Chip size="xs" color="blue" variant="soft" className={typeChipStyle}>
+          {colour.name}
+        </Chip>
+        <div className={headerActionsStyle}>
+          <span aria-hidden="true" className={headerDividerStyle} />
+          <span
+            className={cx(
+              summaryStyle,
+              (state.rows.length > 0 || (total.resolved && total.total > 0)) &&
+                summaryFilledStyle,
+            )}
+          >
+            {dynamic
+              ? `Dynamic · ${totalText} tokens`
+              : `${state.rows.length} row${
+                  state.rows.length === 1 ? "" : "s"
+                } · ${totalText} tokens`}
+          </span>
+          {onRemove ? (
+            <RemovePlaceButton place={place} onRemove={onRemove} />
+          ) : null}
+        </div>
       </div>
       <div
         className={collapseWrapStyle}
@@ -279,31 +562,58 @@ export const ColouredPlaceBlock: React.FC<ColouredPlaceBlockProps> = ({
       >
         <div className={collapseInnerStyle} inert={collapsed}>
           {everExpanded ? (
-            <PlaceBlockContents place={place} colour={colour} state={state} />
+            <div className={cx(bodyStyle, dense && denseBodyStyle)}>
+              <PlaceBlockContents place={place} colour={colour} state={state} />
+              <p className={footerStyle}>
+                <span className={footerNameStyle}>{place.name}</span>
+                <span className={footerSummaryStyle}>
+                  <span>{tokenSummary}</span>
+                  {dynamic ? (
+                    <span>
+                      , a dynamic row repeating once per token with i bound to
+                      it
+                    </span>
+                  ) : null}
+                </span>
+              </p>
+            </div>
           ) : null}
         </div>
       </div>
-    </div>
+    </section>
   );
 };
 
 export interface UncolouredPlaceBlockProps {
   place: Place;
   state: AdHocUncolouredPlace;
+  /** See {@link ColouredPlaceBlockProps.onRemove}. */
+  onRemove?: () => void;
 }
 
 export const UncolouredPlaceBlock: React.FC<UncolouredPlaceBlockProps> = ({
   place,
   state,
+  onRemove,
 }) => {
-  const { mode } = use(AdHocFormContext);
+  const { mode, selection, errorFor, setFocusedValue, dispatch } =
+    use(AdHocFormContext);
   const target = { kind: "count" as const, placeId: place.id, row: null };
   // The count cell is a single-element member: vertical arrows leave to the
   // neighbouring member, horizontal ones cross into a sibling column.
   const { attach: attachTrigger, onHeaderKeyDown } = useFocusHeader({});
+  // Under an experiment's Parameter sweep or Optimisation mode the count
+  // carries a tick box, and a ticked count edits its range in place.
+  const withToggle = adHocIntervalSelection(selection);
+  const ranged = withToggle && state.count.optimize !== null;
+  const countName = `${place.name} count`;
 
   return (
-    <div className={uncolouredRowStyle}>
+    <div
+      className={cx(cardStyle, uncolouredRowStyle)}
+      data-place-id={place.id}
+      aria-label={`${place.name} initial state`}
+    >
       <span className={cx(placeNameStyle, uncolouredTitleStyle)}>
         <span
           aria-hidden="true"
@@ -312,18 +622,56 @@ export const UncolouredPlaceBlock: React.FC<UncolouredPlaceBlockProps> = ({
         />
         <span>{place.name}</span>
       </span>
-      <div className={cx(tableContainerStyle, countBoxStyle)}>
-        <ValueEditor
-          value={state.count}
-          target={target}
-          kind="count"
-          readOnly={mode === "run"}
-          placeholder="0 tokens"
-          className={uncolouredCountTriggerStyle}
-          triggerRef={attachTrigger}
-          onTriggerKeyDown={onHeaderKeyDown}
+      {ranged && state.count.optimize ? (
+        <RangeEditor
+          selection={selection}
+          name={countName}
+          integer
+          min={state.count.optimize.min}
+          max={state.count.optimize.max}
+          scale={state.count.optimize.scale}
+          error={rangeErrorFor(errorFor, target)}
+          className={rangeBoxStyle}
+          onBoundChange={(field, value) =>
+            dispatch({ type: "setDomainField", target, field, value })
+          }
+          onScaleChange={(scale) =>
+            dispatch({
+              type: "setDomainField",
+              target,
+              field: "scale",
+              value: scale,
+            })
+          }
         />
-      </div>
+      ) : (
+        <div className={cx(tableContainerStyle, countBoxStyle)}>
+          <ValueEditor
+            value={state.count}
+            target={target}
+            kind="count"
+            readOnly={mode === "run"}
+            placeholder="0 tokens"
+            className={uncolouredCountTriggerStyle}
+            triggerRef={attachTrigger}
+            onTriggerKeyDown={onHeaderKeyDown}
+          />
+        </div>
+      )}
+      {withToggle ? (
+        <SelectionCheckbox
+          selection={selection}
+          name={countName}
+          value={state.count.optimize !== null}
+          className={countToggleStyle}
+          onFocus={() => setFocusedValue(target)}
+          onBlur={() => setFocusedValue(null)}
+          onChange={(on) => dispatch({ type: "toggleSelection", target, on })}
+        />
+      ) : null}
+      {onRemove ? (
+        <RemovePlaceButton place={place} onRemove={onRemove} />
+      ) : null}
     </div>
   );
 };

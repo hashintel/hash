@@ -35,6 +35,7 @@ export const DifferentialEquationCodeField: React.FC = () => {
           language="typescript"
           value={differentialEquation.code}
           height="100%"
+          formatOnBlur
           onChange={(newCode) => {
             updateDifferentialEquation({
               equationId: differentialEquation.id,

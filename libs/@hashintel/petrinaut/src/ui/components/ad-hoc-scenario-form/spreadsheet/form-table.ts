@@ -74,6 +74,37 @@ export const tableStyle = css({
   tableLayout: "fixed",
 });
 
+/**
+ * The "fields" layout of a spreadsheet: no outer frame, rows set 4px apart
+ * with no cell delimitations, so each row reads as a label followed by one
+ * boxed value — the same line the initial state draws for an uncoloured
+ * place. The value cell carries the box (`fieldCellStyle`).
+ */
+export const fieldsContainerStyle = css({
+  borderWidth: "[0]",
+  borderRadius: "[0]",
+  backgroundColor: "[transparent]",
+  overflowX: "visible",
+});
+
+export const fieldsTableStyle = css({
+  borderCollapse: "separate",
+  borderSpacing: "[0 4px]",
+  marginY: "[-4px]",
+  "& td": { border: "none" },
+});
+
+/** The boxed value of a fields-layout row: the initial state's input shell. */
+export const fieldCellStyle = css({
+  border: "[1px solid {colors.neutral.a45}!]",
+  borderRadius: "md",
+  backgroundColor: "neutral.s00",
+  overflow: "hidden",
+  _focusWithin: {
+    borderColor: "[rgb(var(--adhoc-accent-rgb, 37 99 235))!]",
+  },
+});
+
 export const gutterHeaderStyle = css({
   backgroundColor: "neutral.s15",
   borderBottom: "[1px solid {colors.neutral.bd.subtle}]",

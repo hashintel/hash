@@ -24,20 +24,16 @@ const drafts: ConstraintDraft[] = [
 
 describe("describeConstraint", () => {
   it("names rows one-based within their space across the mixed list", () => {
-    expect(describeConstraint(drafts[0]!, drafts)).toBe(
-      "Parameter constraint 1",
-    );
-    expect(describeConstraint(drafts[2]!, drafts)).toBe(
-      "Parameter constraint 2",
-    );
-    expect(describeConstraint(drafts[1]!, drafts)).toBe("State constraint 1");
-    expect(describeConstraint(drafts[3]!, drafts)).toBe("State constraint 2");
+    expect(describeConstraint(drafts[0]!, drafts)).toBe("Variable rule 1");
+    expect(describeConstraint(drafts[2]!, drafts)).toBe("Variable rule 2");
+    expect(describeConstraint(drafts[1]!, drafts)).toBe("Metric constraint 1");
+    expect(describeConstraint(drafts[3]!, drafts)).toBe("Metric constraint 2");
   });
 
   it("counts a draft the list does not hold after its space's last row", () => {
     expect(
       describeConstraint({ id: "new", space: "state", code: "" }, drafts),
-    ).toBe("State constraint 3");
+    ).toBe("Metric constraint 3");
   });
 });
 
@@ -81,7 +77,7 @@ describe("summarizeConstraintLspErrors", () => {
   it("reports the first failing non-blank row with its name, in list order", () => {
     // `state-1` is blank: its diagnostic is skipped, as the row is at submission.
     expect(summarizeConstraintLspErrors(diagnosticsByUri, drafts)).toBe(
-      "State constraint 2: not boolean",
+      "Metric constraint 2: not boolean",
     );
   });
 

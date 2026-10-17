@@ -58,6 +58,12 @@ export interface SubView {
    */
   main?: boolean;
   /**
+   * Skip the header row: the sub view's container already names it (the
+   * left sidebar's edit tabs). The header returns while the sub view fills
+   * its panel, so the restore path stays reachable.
+   */
+  hideHeader?: boolean;
+  /**
    * Optional custom render for the title area of a main subview header.
    * When provided, replaces the static title text. Only used when `main` is true.
    */

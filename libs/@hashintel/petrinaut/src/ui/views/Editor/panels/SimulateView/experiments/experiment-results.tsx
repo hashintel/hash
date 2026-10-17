@@ -3,6 +3,7 @@ import { Fragment, use } from "react";
 import { Button, Icon } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 
+import { DashboardsContext } from "../../../../../../react/dashboards/context";
 import {
   ExperimentsActionsContext,
   type ExperimentsActionsValue,
@@ -22,10 +23,12 @@ import {
   finishedTrialCount,
   type OptimizationRecord,
 } from "../../../../../../react/optimizations/context";
+import { EditorContext } from "../../../../../../react/state/editor-context";
 import { experimentProgressPercent } from "../../../shared/experiment-progress";
 import { describeStepProgress } from "../shared/describe-study-progress";
 import { formatCount, formatFixed } from "../shared/format-value";
 import { METRIC_PLOT_HEIGHT, type MetricTile } from "../shared/metric-tiles";
+import { ConstraintPassRateCard } from "./experiment-results/constraint-pass-rate-card";
 import { constraintsFold } from "./experiment-results/constraints-fold";
 import { ElapsedStat } from "./experiment-results/elapsed-stat";
 import {
@@ -33,10 +36,10 @@ import {
   type ExperimentDetail,
 } from "./experiment-results/experiment-details";
 import { ParameterImportancePanel } from "./experiment-results/parameter-importance-panel";
-import { StudyConstraintsCard } from "./experiment-results/study-constraints-card";
 import { StudyHeader } from "./experiment-results/study-header";
 import { StudySteps } from "./experiment-results/study-steps";
 import { SweepOptimizeControl } from "./experiment-results/sweep-optimize-control";
+import { ExperimentSetupsContext } from "./experiment-setups";
 import { SweepNavigator } from "./sweep-navigator";
 import { SweepObjectiveStrip } from "./sweep-objective-strip";
 import {
@@ -102,7 +105,7 @@ const experimentComputeBatches = (
 ): ComputeBatch[] =>
   sweepBatches.map((batch) => ({
     id: String(batch.id),
-    label: following ? `Step ${following.step}` : "Selection",
+    label: following ? `Trial ${following.step}` : "Selection",
     tone: "priority",
     runCount: batch.runCount,
     completedRuns: batch.completedRuns,
@@ -197,7 +200,7 @@ const studyDetailsStats = (
   return [
     {
       id: "steps",
-      label: "Steps",
+      label: "Trials",
       value: { text: describeStepProgress(study) },
     },
     ...(rates === null
@@ -205,7 +208,7 @@ const studyDetailsStats = (
       : [
           {
             id: "steps-clear",
-            label: "Steps clear",
+            label: "Trials clear",
             value: { text: formatRate(rates.stepsClear, rates.stepsSimulated) },
           },
         ]),
@@ -249,11 +252,33 @@ export type ExperimentResultsDependencies = {
   optimizer: SweepOptimizer;
   /** Leaves the record: after Remove, and from the Close button. */
   onClose: () => void;
+  /** What a finished experiment offers next: keep, chart, or run again. */
+  workflow: ExperimentWorkflow;
+};
+
+/**
+ * The end-of-experiment actions. PROTOTYPE: saving is a flag in the session
+ * store (`experiment-setups.tsx`); the backend's results store comes later.
+ */
+export type ExperimentWorkflow = {
+  /** Whether the results were saved already. */
+  saved: boolean;
+  saveResults: () => void;
+  /** Saves, then opens Create a dashboard with this experiment added. */
+  saveAndCreateDashboard: () => void;
+  /** Opens Create an experiment filled in from this one's set-up. */
+  modifyAndRerun: () => void;
 };
 
 export const experimentResultsModel = (
   experiment: ExperimentRecord,
-  { tiles, actions, optimizer, onClose }: ExperimentResultsDependencies,
+  {
+    tiles,
+    actions,
+    optimizer,
+    onClose,
+    workflow,
+  }: ExperimentResultsDependencies,
 ): ResultsModel => {
   const { sweep } = experiment;
   // The study's step while one drives the sweep: the header, the batch list,
@@ -266,6 +291,10 @@ export const experimentResultsModel = (
     experiment.requestActive === true ||
     isExperimentActive(experiment) ||
     following !== null;
+  // Nothing computes and nothing is about to: the results are what they
+  // are, so the footer offers what to do with them. A sweep never
+  // completes, so its idle selection counts as finished too.
+  const finished = !canCancel;
   // The navigator and the surface only display while the selection is not
   // the user's to move: a study drives it, or the sweep was cancelled and its
   // session is gone. A failed selection locks nothing — the next selection
@@ -316,10 +345,10 @@ export const experimentResultsModel = (
       : [
           {
             id: "steps",
-            label: "Optimization steps",
-            widest: `${study.requestedTrials} / ${study.requestedTrials} steps`,
+            label: "Optimization trials",
+            widest: `${study.requestedTrials} / ${study.requestedTrials} trials`,
             value: {
-              text: `${finishedTrialCount(study)} / ${study.requestedTrials} steps`,
+              text: `${finishedTrialCount(study)} / ${study.requestedTrials} trials`,
             },
           },
         ]),
@@ -424,13 +453,16 @@ export const experimentResultsModel = (
                   runCount: experiment.runCount,
                 }}
                 disabled={locked}
+                // With a study the sliders sit in the strip's parameters table.
+                showSliders={study === null}
                 onSelectionChange={(selection) =>
                   actions.setSweepSelection(experiment.id, selection)
                 }
               />
             ),
-            // The study under the sliders; a sweep created without one keeps
-            // the card exactly as without.
+            // The study under the status line: the parameters with their
+            // best values and the objective history, beside the best trial.
+            // A sweep created without a study keeps the card as without.
             below:
               study === null ? null : (
                 <SweepObjectiveStrip
@@ -438,6 +470,11 @@ export const experimentResultsModel = (
                   study={study}
                   driving={following !== null}
                   axes={experiment.parameterAxes}
+                  selection={sweep.selection}
+                  disabled={locked}
+                  onSelectionChange={(selection) =>
+                    actions.setSweepSelection(experiment.id, selection)
+                  }
                   viewingBest={viewingBest}
                   onViewBest={
                     locked || viewingBest || bestSelection === null
@@ -470,6 +507,7 @@ export const experimentResultsModel = (
           following={following !== null}
           disabled={locked}
           tone={tone}
+          objective={study?.input.objective ?? null}
         />
       ) : null,
     metrics:
@@ -493,7 +531,7 @@ export const experimentResultsModel = (
               study === null ? null : (
                 <Fragment key={study.id}>
                   {rates === null ? null : (
-                    <StudyConstraintsCard
+                    <ConstraintPassRateCard
                       optimization={study}
                       rates={rates}
                       plotHeight={METRIC_PLOT_HEIGHT}
@@ -517,6 +555,40 @@ export const experimentResultsModel = (
       ),
     footer: (
       <>
+        {finished ? (
+          <>
+            <Button
+              variant="subtle"
+              tone="neutral"
+              size="sm"
+              prefix={
+                workflow.saved ? <Icon name="check" size="sm" /> : undefined
+              }
+              disabled={workflow.saved}
+              onClick={workflow.saveResults}
+            >
+              {workflow.saved ? "Results saved" : "Save results"}
+            </Button>
+            <Button
+              variant="subtle"
+              tone="neutral"
+              size="sm"
+              prefix={<Icon name="grid" size="sm" />}
+              onClick={workflow.saveAndCreateDashboard}
+            >
+              Save and create dashboard
+            </Button>
+            <Button
+              variant="subtle"
+              tone="neutral"
+              size="sm"
+              prefix={<Icon name="rotate" size="sm" />}
+              onClick={workflow.modifyAndRerun}
+            >
+              Modify and rerun
+            </Button>
+          </>
+        ) : null}
         {canCancel ? (
           <Button
             variant="subtle"
@@ -574,6 +646,34 @@ const useExperimentMetricTiles = (
   return experimentMetricTiles(experiment.metricFrames, experiment.metricSpecs);
 };
 
+/** The end-of-experiment actions, wired to the session store and navigation. */
+const useExperimentWorkflow = (
+  experiment: ExperimentRecord,
+): ExperimentWorkflow => {
+  const { savedExperimentIds, saveResults } = use(ExperimentSetupsContext);
+  const { requestCreateDashboard } = use(DashboardsContext);
+  const { navigateTo } = use(EditorContext);
+  return {
+    saved: savedExperimentIds.has(experiment.id),
+    saveResults: () => saveResults(experiment.id),
+    saveAndCreateDashboard: () => {
+      saveResults(experiment.id);
+      requestCreateDashboard([experiment.id]);
+      navigateTo({
+        globalMode: "simulate",
+        simulateViewMode: "dashboards",
+        simulateDrawer: { type: "closed" },
+      });
+    },
+    modifyAndRerun: () =>
+      navigateTo({
+        globalMode: "simulate",
+        simulateViewMode: "experiments",
+        simulateDrawer: { type: "create-experiment", rerunOf: experiment.id },
+      }),
+  };
+};
+
 /** The model for the experiment, from the actions provider and the optimizer. */
 export const useExperimentResultsModel = (
   experiment: ExperimentRecord,
@@ -582,10 +682,12 @@ export const useExperimentResultsModel = (
   const actions = use(ExperimentsActionsContext);
   const optimizer = useSweepOptimizer(experiment);
   const tiles = useExperimentMetricTiles(experiment);
+  const workflow = useExperimentWorkflow(experiment);
   return experimentResultsModel(experiment, {
     tiles,
     actions,
     optimizer,
     onClose,
+    workflow,
   });
 };
