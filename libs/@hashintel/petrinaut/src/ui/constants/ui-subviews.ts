@@ -32,13 +32,13 @@ export type LeftSidebarEditTabId = LeftSidebarEditTab;
 
 /**
  * Edit mode splits the left sidebar into tabs, each a vertical stack of sub
- * views. The nets list is filtered out by the panel when subnets are off.
+ * views. The Nodes tab groups its rows by net, so it has no separate nets list.
  */
 export const LEFT_SIDEBAR_EDIT_TABS = [
   {
     id: "nodes",
     title: "Nodes",
-    subViews: [nodesSubView, netsListSubView],
+    subViews: [nodesSubView],
   },
   {
     id: "declarations",

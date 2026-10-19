@@ -331,6 +331,7 @@ export const EditorProvider: React.FC<EditorProviderProps> = ({ children }) => {
         ...(target.selection !== undefined
           ? { selection: selectionToNavigation(target.selection) }
           : {}),
+        ...(target.subnetId !== undefined ? { subnetId: target.subnetId } : {}),
       }),
       {
         cause: "user",

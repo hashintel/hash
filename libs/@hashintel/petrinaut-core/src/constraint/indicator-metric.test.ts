@@ -5,6 +5,7 @@ import { lowerTypeScriptToHir } from "../hir/lower-typescript";
 import { StringPool } from "../simulation/engine/string-pool";
 import {
   compileStateConstraintIndicator,
+  compileStateConstraintMargin,
   wrapHirAsIndicator,
 } from "./indicator-metric";
 import { lowerConstraint } from "./lower";
@@ -129,5 +130,55 @@ describe("compileStateConstraintIndicator", () => {
     expect(evaluateAt(artifact!, { Queue: 2, Done: 1 })).toBe(1);
     expect(evaluateAt(artifact!, { Queue: 2, Done: 0 })).toBe(0);
     expect(evaluateAt(artifact!, { Queue: 7, Done: 3 })).toBe(0);
+  });
+});
+
+describe("compileStateConstraintMargin", () => {
+  it.each([
+    "state.places.Queue.count <= 10",
+    "state.places.Queue.count < 10",
+    "const count = state.places.Queue.count;\nreturn count <= 10;",
+  ])("measures the distance to the boundary for %s", (code) => {
+    const artifact = compileStateConstraintMargin(lowerState(code), sdcpn);
+    expect(artifact).not.toBeNull();
+    expect(evaluateAt(artifact!, { Queue: 4 })).toBe(6);
+    expect(evaluateAt(artifact!, { Queue: 10 })).toBe(0);
+    expect(evaluateAt(artifact!, { Queue: 13 })).toBe(-3);
+  });
+
+  it("reads `>=` the other way round", () => {
+    const artifact = compileStateConstraintMargin(
+      lowerState("state.places.Done.count >= 2"),
+      sdcpn,
+    );
+    expect(evaluateAt(artifact!, { Done: 5 })).toBe(3);
+    expect(evaluateAt(artifact!, { Done: 0 })).toBe(-2);
+  });
+
+  it("takes the tighter side of `&&` and the looser side of `||`", () => {
+    const both = compileStateConstraintMargin(
+      lowerState(
+        "return state.places.Queue.count < 5 && state.places.Done.count > 0;",
+      ),
+      sdcpn,
+    );
+    expect(evaluateAt(both!, { Queue: 2, Done: 4 })).toBe(3);
+    expect(evaluateAt(both!, { Queue: 7, Done: 3 })).toBe(-2);
+    const either = compileStateConstraintMargin(
+      lowerState(
+        "return state.places.Queue.count < 5 || state.places.Done.count > 0;",
+      ),
+      sdcpn,
+    );
+    expect(evaluateAt(either!, { Queue: 7, Done: 3 })).toBe(3);
+  });
+
+  it("has no margin for a body that is not a comparison", () => {
+    expect(
+      compileStateConstraintMargin(
+        lowerState("return state.places.Queue.count > 0 ? true : false;"),
+        sdcpn,
+      ),
+    ).toBeNull();
   });
 });

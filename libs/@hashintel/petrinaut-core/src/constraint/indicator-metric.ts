@@ -56,6 +56,139 @@ export const wrapHirAsIndicator = (fn: HirFunction): HirFunction => {
 };
 
 /**
+ * The body rewritten as its signed margin — how far the condition holds
+ * (positive) or fails (negative) on a frame, in the compared quantity's own
+ * units — or null when the body has a shape with no distance to the boundary.
+ * Mirrors `constraintMargin`'s rules for parameter constraints: `a < b` and
+ * `a <= b` give `b - a`, `a > b` and `a >= b` give `a - b`, `==` gives
+ * `-|a - b|`, `!=` gives `|a - b|`, `&&` the smaller margin, `||` the larger,
+ * `!` the negation and a literal ±1. Node ids stay unique.
+ */
+export const wrapHirAsMargin = (fn: HirFunction): HirFunction | null => {
+  let nextId = maxNodeId(fn.body) + 1;
+  const fresh = () => nextId++;
+  const marginOf = (expr: HirExpr): HirExpr | null => {
+    const { span } = expr;
+    switch (expr.kind) {
+      case "boolLit":
+        return {
+          kind: "numberLit",
+          id: fresh(),
+          span,
+          value: expr.value ? 1 : -1,
+          raw: expr.value ? "1" : "-1",
+        };
+      case "let": {
+        const inner = marginOf(expr.body);
+        return inner === null ? null : { ...expr, body: inner };
+      }
+      case "unary": {
+        if (expr.op !== "!") {
+          return null;
+        }
+        const inner = marginOf(expr.operand);
+        return inner === null
+          ? null
+          : { kind: "unary", id: fresh(), span, op: "-", operand: inner };
+      }
+      case "binary": {
+        switch (expr.op) {
+          case "&&":
+          case "||": {
+            const left = marginOf(expr.left);
+            const right = marginOf(expr.right);
+            return left === null || right === null
+              ? null
+              : {
+                  kind: "mathCall",
+                  id: fresh(),
+                  span,
+                  fn: expr.op === "&&" ? "min" : "max",
+                  args: [left, right],
+                };
+          }
+          case "<":
+          case "<=":
+            return {
+              kind: "binary",
+              id: fresh(),
+              span,
+              op: "-",
+              left: expr.right,
+              right: expr.left,
+            };
+          case ">":
+          case ">=":
+            return {
+              kind: "binary",
+              id: fresh(),
+              span,
+              op: "-",
+              left: expr.left,
+              right: expr.right,
+            };
+          case "==":
+          case "!=": {
+            const distance: HirExpr = {
+              kind: "mathCall",
+              id: fresh(),
+              span,
+              fn: "abs",
+              args: [
+                {
+                  kind: "binary",
+                  id: fresh(),
+                  span,
+                  op: "-",
+                  left: expr.left,
+                  right: expr.right,
+                },
+              ],
+            };
+            return expr.op === "!="
+              ? distance
+              : { kind: "unary", id: fresh(), span, op: "-", operand: distance };
+          }
+          default:
+            return null;
+        }
+      }
+      default:
+        return null;
+    }
+  };
+  const body = marginOf(fn.body);
+  return body === null ? null : { ...fn, body };
+};
+
+/**
+ * The constraint's signed margin as a metric artifact over `sdcpn`, or null
+ * when the body has no margin shape (`wrapHirAsMargin`) or the emitter
+ * declines it. Aggregated with `min` over a run's frames it is the run's
+ * closest approach to the boundary: negative exactly when the indicator's
+ * `min` is 0.
+ */
+export const compileStateConstraintMargin = (
+  constraint: StateConstraint,
+  sdcpn: SDCPN,
+  extensions: PetrinautExtensionSettings = DEFAULT_PETRINAUT_EXTENSIONS,
+): HirMetricArtifact | null => {
+  const margin = wrapHirAsMargin(constraint.hir);
+  if (margin === null) {
+    return null;
+  }
+  const context = buildMetricContext(
+    sanitizeSDCPNForExtensions(sdcpn, extensions),
+    extensions,
+    "real",
+  );
+  const program = emitBufferMetricJs(margin, context);
+  return program === null
+    ? null
+    : { source: program.source, placeNames: program.placeNames };
+};
+
+/**
  * The constraint's indicator as a metric artifact over `sdcpn`, or null when
  * the emitter declines the body (the same shapes `compileHirArtifacts`
  * reports as not compilable).

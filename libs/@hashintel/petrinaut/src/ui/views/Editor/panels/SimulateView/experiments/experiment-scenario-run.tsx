@@ -390,7 +390,7 @@ export interface ExperimentScenarioRunProps {
    */
   selection: "none" | "optimize" | "sweep";
   onInputsChange: (updates: ScenarioRunInput[]) => void;
-  /** Rendered between the Variables table and the Computed state: the Variable rules. */
+  /** Rendered between the Variables table and the Computed state: the Input rules. */
   afterVariables?: React.ReactNode;
 }
 

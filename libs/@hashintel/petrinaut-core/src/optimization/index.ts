@@ -636,6 +636,14 @@ export const petrinautOptimizationStateConstraintResultSchema = z.strictObject({
   constraintId: z.string().min(1),
   runsPassed: z.number().int().nonnegative(),
   runsTotal: z.number().int().positive(),
+  /**
+   * The constraint's signed safety margin at the trial, in the compared
+   * quantity's own units: each run's closest approach to the boundary over
+   * its frames (`compileStateConstraintMargin`), averaged over the runs that
+   * reported. Positive inside the constraint, negative outside. Absent when
+   * the body has no margin shape or the host did not measure one.
+   */
+  margin: z.number().optional(),
 });
 
 export const petrinautOptimizationTrialConstraintsSchema = z

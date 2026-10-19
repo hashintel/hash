@@ -169,6 +169,12 @@ export const adHocActionInputSchemas = {
       description:
         "Set a token row's kind; counts and bounds are retained across changes.",
     }),
+  setStaticRowCount: z
+    .strictObject({ placeId: placeIdSchema, count: indexSchema })
+    .meta({
+      description:
+        "Give a static coloured place exactly this many token rows: new rows copy the last row (or take the type's defaults), surplus rows go from the end. Ignored for a dynamic place.",
+    }),
   setTokenMode: z
     .strictObject({
       placeId: placeIdSchema,
@@ -1131,6 +1137,31 @@ export function applyAdHocAction(
         return next === row
           ? place
           : { ...place, rows: replaceAt(place.rows, action.row, next) };
+      });
+    case "setStaticRowCount":
+      return updateColouredPlace(state, context, action.placeId, (place) => {
+        if (
+          adHocTokenModeOf(place.rows) === "dynamic" ||
+          place.rows.length === action.count
+        ) {
+          return place;
+        }
+        if (action.count < place.rows.length) {
+          return { ...place, rows: place.rows.slice(0, action.count) };
+        }
+        const last = place.rows[place.rows.length - 1];
+        const rows = [...place.rows];
+        while (rows.length < action.count) {
+          rows.push(
+            last
+              ? cloneRow(last)
+              : {
+                  kind: "fixed",
+                  cells: defaultAdHocCellsFor(context, action.placeId),
+                },
+          );
+        }
+        return { ...place, rows };
       });
     case "setTokenMode":
       return updateColouredPlace(state, context, action.placeId, (place) =>

@@ -29,7 +29,10 @@ import {
 } from "@hashintel/petrinaut-core";
 import { resolveTrialScenarioBindings } from "@hashintel/petrinaut-core/optimization";
 
-import { sweepCellPassCount } from "../../experiments/constraint-indicators";
+import {
+  sweepCellMargin,
+  sweepCellPassCount,
+} from "../../experiments/constraint-indicators";
 import { axisValueAt, sweepPointFor } from "../../experiments/parameter-grid";
 import { constraintNameIn } from "../constraint-rates";
 import {
@@ -108,7 +111,12 @@ const stateVerdicts = (
     if (count === null) {
       return { unobserved: constraint.id };
     }
-    verdicts.push({ constraintId: constraint.id, ...count });
+    const margin = sweepCellMargin(cell, constraint.id);
+    verdicts.push({
+      constraintId: constraint.id,
+      ...count,
+      ...(margin === null ? {} : { margin }),
+    });
   }
   return { verdicts };
 };

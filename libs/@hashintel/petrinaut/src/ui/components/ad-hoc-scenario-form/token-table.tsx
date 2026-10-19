@@ -113,16 +113,24 @@ export const TokenTable: React.FC<TokenTableProps> = ({
   colour,
   state,
 }) => {
-  const { mode, setFocusedValue, dispatch, selection, errorFor, labelFor } =
-    use(AdHocFormContext);
+  const {
+    mode,
+    countsEditable,
+    setFocusedValue,
+    dispatch,
+    selection,
+    errorFor,
+    labelFor,
+  } = use(AdHocFormContext);
   // A cell under an interval edits its bounds in place, as a Variable's row
   // does, instead of a text-only trigger.
   const intervalSelection = adHocIntervalSelection(selection)
     ? selection
     : null;
   // Run mode: cells and gutters stay focusable and walkable, but nothing
-  // edits and no rows are added or removed.
-  const readOnly = mode === "run";
+  // edits and no rows are added or removed — unless the host lets the run
+  // edit the initial state (the experiment drawer), which opens the table.
+  const readOnly = mode === "run" && !countsEditable;
   // Dynamic mode: the one `i` row is the table; rows are neither added nor
   // removed here (the Count line switches the mode back to static).
   const dynamic = adHocTokenModeOf(state.rows) === "dynamic";

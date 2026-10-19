@@ -19,7 +19,13 @@
 
 import { use, useState } from "react";
 
-import { Button, Chip, Icon, SegmentedControl } from "@hashintel/ds-components";
+import {
+  Button,
+  Chip,
+  Icon,
+  NumberInput,
+  SegmentedControl,
+} from "@hashintel/ds-components";
 import { css, cx } from "@hashintel/ds-helpers/css";
 import {
   adHocTokenModeOf,
@@ -280,8 +286,29 @@ const headerCountBoxStyle = css({
   flexShrink: "0",
 });
 
-// A static place's count is its row total: shown read-only in the same
-// shell, so the header still reads as a count.
+// A static place's count is its row total: edited as a plain integer in the
+// same shell (typing 5 leaves the table with 5 rows), read-only text when
+// the form is. The shell's `overflowX: auto` would turn the subtle input's
+// focus halo (an 8 px `::before` outside its box) into a scrollbar.
+const staticCountBoxStyle = css({
+  overflowX: "visible",
+});
+
+// The input reads like the read-only total beside it: same type and colour,
+// and the same 24 px line once the subtle variant's 1 px frame is counted.
+const staticCountInputStyle = css({
+  width: "[100%]",
+  "& input": {
+    height: "[22px]",
+    minHeight: "[22px]",
+    paddingX: "2",
+    fontFamily: "mono",
+    fontSize: "xs",
+    lineHeight: "[22px]",
+    color: "neutral.s110",
+  },
+});
+
 const headerCountTextStyle = css({
   display: "flex",
   alignItems: "center",
@@ -291,6 +318,11 @@ const headerCountTextStyle = css({
   fontSize: "xs",
   color: "neutral.s110",
   whiteSpace: "nowrap",
+});
+
+const addRowLineStyle = css({
+  display: "flex",
+  marginTop: "1",
 });
 
 const TOKEN_MODE_ITEMS: { value: AdHocTokenMode; label: string }[] = [
@@ -409,10 +441,39 @@ const CountLine: React.FC<{
         </>
       ) : (
         <>
-          <div className={cx(tableContainerStyle, headerCountBoxStyle)}>
-            <span className={headerCountTextStyle} data-static-count>
-              {totalText}
-            </span>
+          <div
+            className={cx(
+              tableContainerStyle,
+              headerCountBoxStyle,
+              staticCountBoxStyle,
+            )}
+            data-static-count
+          >
+            {readOnly ? (
+              <span className={headerCountTextStyle}>{totalText}</span>
+            ) : (
+              <NumberInput
+                variant="subtle"
+                size="xs"
+                hideStepper
+                min={0}
+                step={1}
+                value={state.rows.length}
+                aria-label={countName}
+                className={staticCountInputStyle}
+                onChange={(value) => {
+                  // A cleared field is mid-edit, not a request for 0 rows.
+                  if (value === null || !Number.isInteger(value) || value < 0) {
+                    return;
+                  }
+                  dispatch({
+                    type: "setStaticRowCount",
+                    placeId: place.id,
+                    count: value,
+                  });
+                }}
+              />
+            )}
           </div>
           {withToggle ? (
             // Ticking turns the place dynamic (its rows fold into one `i`
@@ -485,7 +546,12 @@ const PlaceBlockContents: React.FC<ColouredPlaceBlockProps> = ({
   colour,
   state,
 }) => {
-  const { mode } = use(AdHocFormContext);
+  const { mode, countsEditable, dispatch } = use(AdHocFormContext);
+  // Static rows can be added below the table as well as through its
+  // phantom line, which has no visible affordance.
+  const addsRows =
+    (mode !== "run" || countsEditable) &&
+    adHocTokenModeOf(state.rows) === "static";
   return (
     <>
       {/* Run mode shows no auxiliary Variables — they are the saved
@@ -498,6 +564,19 @@ const PlaceBlockContents: React.FC<ColouredPlaceBlockProps> = ({
         />
       )}
       <TokenTable place={place} colour={colour} state={state} />
+      {addsRows ? (
+        <div className={addRowLineStyle}>
+          <Button
+            size="xxs"
+            variant="ghost"
+            tone="neutral"
+            iconName="plus"
+            onClick={() => dispatch({ type: "addTokenRow", placeId: place.id })}
+          >
+            Add row
+          </Button>
+        </div>
+      ) : null}
     </>
   );
 };

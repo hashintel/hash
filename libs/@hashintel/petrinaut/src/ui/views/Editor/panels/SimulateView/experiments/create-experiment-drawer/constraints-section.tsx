@@ -25,9 +25,11 @@ import { getConstraintDocumentUri } from "../../../../../../monaco/editor-paths"
 import {
   addConstraintDraft,
   type ConstraintDraftsState,
+  DEFAULT_PASS_THRESHOLD_PERCENT,
   removeConstraintDraft,
   updateConstraintDraftCode,
   updateConstraintDraftSource,
+  updateConstraintDraftThreshold,
 } from "./constraint-drafts";
 import {
   type ConstraintDraft,
@@ -48,45 +50,30 @@ const listStyle = css({
   gap: "2",
 });
 
-const groupStyle = css({
-  display: "flex",
-  flexDirection: "column",
-  gap: "2",
+// One metric constraint per card: its source, its code, its pass threshold.
+const cardStyle = css({
+  display: "grid",
+  gridTemplateColumns: "[minmax(0, 1fr) auto]",
+  alignItems: "start",
+  gap: "[8px 8px]",
   padding: "3",
   border: "[1px solid {colors.neutral.bd.subtle}]",
   borderRadius: "lg",
   backgroundColor: "neutral.s05",
   minWidth: "[0]",
+  _focusVisible: {
+    outline: "[2px solid {colors.neutral.a25}]",
+    outlineOffset: "[2px]",
+  },
 });
 
-// The Variable rules sit under the Variables table and take its look: a
+// The Input rules sit under the Variables table and take its look: a
 // plain heading with a hover tooltip, no frame.
 const rulesGroupStyle = css({
   display: "flex",
   flexDirection: "column",
   gap: "1",
   minWidth: "[0]",
-});
-
-const groupHeaderStyle = css({
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "space-between",
-  flexWrap: "wrap",
-  gap: "2",
-});
-
-const groupTitleStyle = css({
-  fontSize: "sm",
-  fontWeight: "medium",
-  color: "neutral.fg.body",
-});
-
-const groupActionsStyle = css({
-  display: "flex",
-  alignItems: "center",
-  flexWrap: "wrap",
-  gap: "3",
 });
 
 const rowStyle = css({
@@ -138,6 +125,7 @@ const thresholdStyle = css({
   display: "flex",
   alignItems: "center",
   gap: "2",
+  gridColumn: "[1 / -1]",
 });
 
 const thresholdFieldStyle = css({
@@ -152,24 +140,19 @@ const thresholdLabelStyle = css({
   color: "neutral.s100",
 });
 
-const hintStyle = css({
-  fontSize: "xs",
-  color: "neutral.s100",
-});
-
 const constraintGroups: Record<
   ConstraintSpace,
   { title: string; label: string; description: string; addLabel: string }
 > = {
   parameters: {
-    title: "Rules",
-    label: "Variable rules",
+    title: "Input rules",
+    label: "Input rules",
     description:
-      "Rules over the Variables above, checked before a point is simulated.",
-    addLabel: "Add variable rule",
+      "Rules over the inputs above, checked before a point is simulated.",
+    addLabel: "Add input rule",
   },
   state: {
-    title: "Metric",
+    title: "Constraints",
     label: "Metric constraints",
     description: "Checked at every time step of every run.",
     addLabel: "Add constraint",
@@ -177,7 +160,10 @@ const constraintGroups: Record<
 };
 
 const SECTION_TOOLTIP =
-  "What the optimizer must respect when it drives this sweep. A metric constraint is checked on every frame of every run and runs on the CPU. Rules over the Variables sit under the Variables table.";
+  "What the optimizer must respect when it drives this sweep. Each metric constraint is checked on every frame of every run, runs on the CPU, and has its own pass threshold. Input rules sit under the Variables table.";
+
+const THRESHOLD_TOOLTIP =
+  "Minimum share of runs that must satisfy this constraint at every time step. The experiment is created with the strictest threshold among its constraints.";
 
 /** The value the metric picker shows for a row written by hand. */
 const CUSTOM_CONSTRAINT_VALUE = "custom";
@@ -212,6 +198,7 @@ const ConstraintRow = ({
   disabled,
   onCodeChange,
   onSourceChange,
+  onThresholdChange,
   onRemove,
 }: {
   row: ConstraintDraft;
@@ -225,6 +212,8 @@ const ConstraintRow = ({
   onCodeChange: (code: string) => void;
   /** Metric rows only: pick a saved constraint or custom code. */
   onSourceChange?: (sourceId: string | null, code: string) => void;
+  /** Metric rows only: the row's own pass threshold. */
+  onThresholdChange?: (passThresholdPercent: number | null) => void;
   onRemove: () => void;
 }) => {
   useConstraintLspSession({
@@ -244,7 +233,7 @@ const ConstraintRow = ({
       role="group"
       aria-label={label}
       tabIndex={-1}
-      className={rowStyle}
+      className={onSourceChange ? cardStyle : rowStyle}
     >
       {onSourceChange ? (
         <Select
@@ -357,6 +346,28 @@ const ConstraintRow = ({
           {errorMessage}
         </span>
       ) : null}
+      {onThresholdChange ? (
+        <div className={thresholdStyle}>
+          <span className={thresholdLabelStyle}>
+            Pass threshold
+            <HelpTooltip content={THRESHOLD_TOOLTIP} />
+          </span>
+          <div className={thresholdFieldStyle}>
+            <NumberInput
+              size="xs"
+              min={1}
+              max={99.9}
+              step={0.5}
+              hideStepper
+              suffix={{ text: "%", variant: "subtle" }}
+              aria-label={`Pass threshold of ${label.toLowerCase()} (percent)`}
+              value={row.passThresholdPercent ?? null}
+              disabled={disabled}
+              onChange={onThresholdChange}
+            />
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 };
@@ -376,11 +387,12 @@ type ConstraintGroupProps = {
 };
 
 /**
- * The rows of one constraint space: a bordered box with a title, an Add
- * button, and (for metric constraints) the pass threshold. Each box keeps
- * its own focus bookkeeping, so the two can sit in different sections.
+ * The rows of one constraint space with their Add button. Each space keeps
+ * its own focus bookkeeping (the row added last takes focus; removing a row
+ * moves focus to a neighbour, else back to Add), so the two can sit in
+ * different sections.
  */
-const ConstraintGroup = ({
+const useConstraintRows = ({
   space,
   drafts,
   onChange,
@@ -423,7 +435,12 @@ const ConstraintGroup = ({
         id,
         space,
         code: "",
-        ...(space === "state" ? { sourceId: null } : {}),
+        ...(space === "state"
+          ? {
+              sourceId: null,
+              passThresholdPercent: DEFAULT_PASS_THRESHOLD_PERCENT,
+            }
+          : {}),
       }),
     );
   };
@@ -467,88 +484,71 @@ const ConstraintGroup = ({
               )
           : undefined
       }
+      onThresholdChange={
+        space === "state"
+          ? (passThresholdPercent) =>
+              onChange((current) =>
+                updateConstraintDraftThreshold(
+                  current,
+                  row.id,
+                  passThresholdPercent,
+                ),
+              )
+          : undefined
+      }
       onRemove={() => removeRow(row)}
     />
   ));
 
-  if (space === "parameters") {
-    return (
-      <div role="group" aria-label={group.label} className={rulesGroupStyle}>
-        <FormSectionHeader title={group.title} tooltip={group.description}>
-          {addButton}
-        </FormSectionHeader>
-        {rows.length === 0 ? (
-          <span className={emptyStyle}>No rules</span>
-        ) : (
-          rowElements
-        )}
-      </div>
-    );
-  }
+  return { group, rows, addButton, rowElements };
+};
 
+/** Rules over the scenario's Variables; sits under the Variables table. */
+export const VariableRulesGroup = (props: ConstraintGroupProps) => {
+  const { group, rows, addButton, rowElements } = useConstraintRows({
+    space: "parameters",
+    ...props,
+  });
   return (
-    <div role="group" aria-label={group.label} className={groupStyle}>
-      <div className={groupHeaderStyle}>
-        <div>
-          <div className={groupTitleStyle}>{group.title}</div>
-          <div className={hintStyle}>{group.description}</div>
-        </div>
-        <div className={groupActionsStyle}>
-          {rows.length > 0 ? (
-            <div className={thresholdStyle}>
-              <span className={thresholdLabelStyle}>
-                Pass threshold
-                <HelpTooltip content="Minimum share of runs that must satisfy each metric constraint at every time step." />
-              </span>
-              <div className={thresholdFieldStyle}>
-                <NumberInput
-                  size="xs"
-                  min={1}
-                  max={99.9}
-                  step={0.5}
-                  hideStepper
-                  suffix={{ text: "%", variant: "subtle" }}
-                  aria-label="Pass threshold (percent)"
-                  value={drafts.passThresholdPercent}
-                  disabled={disabled}
-                  onChange={(passThresholdPercent) =>
-                    onChange((current) => ({
-                      ...current,
-                      passThresholdPercent,
-                    }))
-                  }
-                />
-              </div>
-            </div>
-          ) : null}
-          {addButton}
-        </div>
-      </div>
-      {rowElements}
+    <div role="group" aria-label={group.label} className={rulesGroupStyle}>
+      <FormSectionHeader title={group.title} tooltip={group.description}>
+        {addButton}
+      </FormSectionHeader>
+      {rows.length === 0 ? (
+        <span className={emptyStyle}>No input rules</span>
+      ) : (
+        rowElements
+      )}
     </div>
   );
 };
 
-/** Rules over the scenario's Variables; sits under the Variables table. */
-export const VariableRulesGroup = (props: ConstraintGroupProps) => (
-  <ConstraintGroup space="parameters" {...props} />
-);
-
-/** The Constraints section: metric constraints and their pass threshold. */
-export const ConstraintsSection = (props: ConstraintGroupProps) => (
-  <Section
-    title="Constraints"
-    tooltip={SECTION_TOOLTIP}
-    collapsible
-    defaultOpen
-  >
-    {props.drafts.rows.some((row) => row.space === "state") ? null : (
-      <span className={emptyStyle}>
-        No constraints — the optimizer may try any point of the sweep.
-      </span>
-    )}
-    <div className={listStyle}>
-      <ConstraintGroup space="state" {...props} />
-    </div>
-  </Section>
-);
+/**
+ * The Constraints section: one card per metric constraint, each with its
+ * own pass threshold, and the Add button in the section header.
+ */
+export const ConstraintsSection = (props: ConstraintGroupProps) => {
+  const { group, rows, addButton, rowElements } = useConstraintRows({
+    space: "state",
+    ...props,
+  });
+  return (
+    <Section
+      title={group.title}
+      tooltip={SECTION_TOOLTIP}
+      collapsible
+      defaultOpen
+      renderHeaderAction={() => addButton}
+    >
+      <div role="group" aria-label={group.label} className={listStyle}>
+        {rows.length === 0 ? (
+          <span className={emptyStyle}>
+            No constraints — the optimizer may try any point of the sweep.
+          </span>
+        ) : (
+          rowElements
+        )}
+      </div>
+    </Section>
+  );
+};

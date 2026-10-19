@@ -31,6 +31,7 @@ import { experimentProgressPercent } from "../../../shared/experiment-progress";
 import { describeStepProgress } from "../shared/describe-study-progress";
 import { formatCount, formatFixed } from "../shared/format-value";
 import { METRIC_PLOT_HEIGHT, type MetricTile } from "../shared/metric-tiles";
+import { ConstraintMarginCard } from "./experiment-results/constraint-margin-card";
 import { ConstraintPassRateCard } from "./experiment-results/constraint-pass-rate-card";
 import { constraintsFold } from "./experiment-results/constraints-fold";
 import { ElapsedStat } from "./experiment-results/elapsed-stat";
@@ -634,6 +635,13 @@ export const experimentResultsModel = (
                     <ConstraintPassRateCard
                       optimization={study}
                       rates={rates}
+                      plotHeight={METRIC_PLOT_HEIGHT}
+                      tone={tone}
+                    />
+                  )}
+                  {rates === null ? null : (
+                    <ConstraintMarginCard
+                      optimization={study}
                       plotHeight={METRIC_PLOT_HEIGHT}
                       tone={tone}
                     />

@@ -486,6 +486,9 @@ export function makeConstrainedTrials(
                   constraintId: "stock-cap",
                   runsPassed,
                   runsTotal: FAKE_CONSTRAINED_RUNS,
+                  // Finished goods peaked 42 under the 500 cap in a trial
+                  // that held everywhere, 18 over it in one that leaked.
+                  margin: runsPassed === FAKE_CONSTRAINED_RUNS ? 42 : -18,
                 },
               ]
             : [],

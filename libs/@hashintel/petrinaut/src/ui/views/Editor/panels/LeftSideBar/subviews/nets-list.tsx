@@ -102,7 +102,8 @@ const renameInputStyle = css({
   width: "full",
 });
 
-const NetsHeaderAction: React.FC = () => {
+/** The "+" that adds a subnet: the Nets header and the Root group header. */
+export const AddSubnetAction: React.FC = () => {
   const {
     petriNetDefinition: { subnets },
   } = use(SDCPNContext);
@@ -376,7 +377,7 @@ export const netsListSubView: SubView = {
   tooltip:
     "View the root net and reusable subnets. Mark subnet places as ports, then instantiate subnets as components in the root net.",
   component: NetNavigationList,
-  renderHeaderAction: () => <NetsHeaderAction />,
+  renderHeaderAction: () => <AddSubnetAction />,
   headerActionMutates: true,
   defaultCollapsed: false,
 };

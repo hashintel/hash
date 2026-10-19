@@ -319,7 +319,7 @@ describe("createExperimentRequestBuilder", () => {
       requestHirArtifacts,
     });
 
-  it("appends one indicator per state constraint after the user's metric specs, leaving the record's specs and the compiled net alone", async () => {
+  it("appends one indicator and one margin metric per state constraint after the user's metric specs, leaving the record's specs and the compiled net alone", async () => {
     const request = await buildRequest()({ needsHirTrees: false });
 
     expect(request.metricSpecs).toEqual([
@@ -328,6 +328,19 @@ describe("createExperimentRequestBuilder", () => {
         kind: "expression",
         id: "constraint:infected-cap",
         label: "Infected under 900",
+        code: "return state.places.Infected.count <= 900;",
+        artifact: {
+          source: expect.any(String) as string,
+          placeNames: ["Infected"],
+        },
+        sampleRuns: "notErrored",
+        runOutput: { type: "distribution" },
+        aggregateTime: "min",
+      },
+      {
+        kind: "expression",
+        id: "constraint-margin:infected-cap",
+        label: "Infected under 900 margin",
         code: "return state.places.Infected.count <= 900;",
         artifact: {
           source: expect.any(String) as string,

@@ -33,6 +33,21 @@ export const constraintPolicyFor = (
     : { alpha: Math.round((100 - passThresholdPercent) * 1000) / 100_000 };
 
 /**
+ * PROTOTYPE: every metric constraint carries its own pass threshold in the
+ * drawer, while the experiment still takes one policy for all of them. The
+ * strictest threshold among the non-blank metric rows stands in for the
+ * set; a blank field counts as the default.
+ */
+export const strictestPassThresholdPercent = (
+  drafts: ConstraintDraftsState,
+): number | null => {
+  const thresholds = drafts.rows
+    .filter((row) => row.space === "state" && row.code.trim() !== "")
+    .map((row) => row.passThresholdPercent ?? DEFAULT_PASS_THRESHOLD_PERCENT);
+  return thresholds.length === 0 ? null : Math.max(...thresholds);
+};
+
+/**
  * Lowers every non-blank row, in list order, naming each after its row label
  * so the study's cards, table and manifest print `Parameter constraint 1`
  * rather than an id. Rejects with `<Row label>: <first diagnostic>` for the

@@ -3,6 +3,7 @@ import { use } from "react";
 import { EditorContext } from "../../../react/state/editor-context";
 import { SDCPNContext } from "../../../react/state/sdcpn-context";
 import { usePanelTarget } from "../../../react/state/use-selection";
+import { useReturnToExperiment } from "./panels/SimulateView/experiments/experiment-setups";
 import { MetricFormBody } from "./panels/SimulateView/metrics/metric-form";
 import {
   useViewMetric,
@@ -64,6 +65,7 @@ export const SpecificationPanel = () => {
   const target = usePanelTarget();
   const { clearSelection } = use(EditorContext);
   const { petriNetDefinition } = use(SDCPNContext);
+  const { pendingReturn, returnTo } = useReturnToExperiment();
 
   const item = target.kind === "single" ? target.item : null;
   const scenario =
@@ -79,15 +81,23 @@ export const SpecificationPanel = () => {
         )
       : undefined;
 
+  // A scenario opened by the experiment drawer's "Edit scenario" closes
+  // back into that drawer; one opened from the Specification list clears
+  // the selection.
+  const closeScenario =
+    scenario && pendingReturn?.editingScenarioId === scenario.id
+      ? () => returnTo(scenario.id)
+      : clearSelection;
+
   return (
     <SimulationPanelPresence>
       {scenario ? (
-        <SimulationPanel title={scenario.name} onClose={clearSelection}>
+        <SimulationPanel title={scenario.name} onClose={closeScenario}>
           <SimulationPanel.Header />
           <ViewScenarioContent
             key={scenario.id}
             scenario={scenario}
-            onClose={clearSelection}
+            onClose={closeScenario}
           />
         </SimulationPanel>
       ) : metric ? (

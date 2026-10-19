@@ -44,6 +44,25 @@ vi.mock("./sweep-study/objective-by-trial", () => ({
 }));
 
 // The pass-rate chart draws through uPlot too.
+vi.mock("./experiment-results/constraint-margin-chart", () => ({
+  ConstraintMarginChart: ({
+    plotHeight,
+    series,
+  }: {
+    plotHeight: number;
+    series: { constraintId: string; margins: (number | null)[] } | null;
+  }) => (
+    <div
+      data-testid="constraint-margins"
+      style={{ height: plotHeight }}
+      data-series={series?.constraintId ?? ""}
+      data-margins={(series?.margins ?? [])
+        .map((value) => value ?? "")
+        .join(",")}
+    />
+  ),
+}));
+
 vi.mock("./experiment-results/constraint-pass-rate-chart", () => ({
   ConstraintPassRateChart: () => null,
 }));
@@ -822,8 +841,10 @@ describe("experimentResultsModel with a study", () => {
     const cards = propsOf<{ children: ReactNode[] }>(
       running.metrics!.cards,
     ).children;
+    // No constraints: neither constraint card, only the sensitivity card.
     expect(cards[0]).toBeNull();
-    expect(propsOf<{ plotHeight: number }>(cards[1]).plotHeight).toBe(220);
+    expect(cards[1]).toBeNull();
+    expect(propsOf<{ plotHeight: number }>(cards[2]).plotHeight).toBe(220);
     expect(
       propsOf<{ bestTrial: number | null; optimization: OptimizationRecord }>(
         running.after,

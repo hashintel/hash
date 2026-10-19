@@ -24,8 +24,8 @@ const drafts: ConstraintDraft[] = [
 
 describe("describeConstraint", () => {
   it("names rows one-based within their space across the mixed list", () => {
-    expect(describeConstraint(drafts[0]!, drafts)).toBe("Variable rule 1");
-    expect(describeConstraint(drafts[2]!, drafts)).toBe("Variable rule 2");
+    expect(describeConstraint(drafts[0]!, drafts)).toBe("Input rule 1");
+    expect(describeConstraint(drafts[2]!, drafts)).toBe("Input rule 2");
     expect(describeConstraint(drafts[1]!, drafts)).toBe("Metric constraint 1");
     expect(describeConstraint(drafts[3]!, drafts)).toBe("Metric constraint 2");
   });

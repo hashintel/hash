@@ -9,8 +9,13 @@
  * - Which experiments' results the user saved. Saving is a flag here; the
  *   real store comes with the backend. Kept in `localStorage` so a reload
  *   shows the same "Results saved" state.
+ * - The form the create drawer held when one of its scenario shortcuts
+ *   (Edit scenario, Create scenario) left it, so closing the scenario brings
+ *   the user back to the experiment as they left it.
  */
-import { createContext, useCallback, useMemo, useState } from "react";
+import { createContext, use, useCallback, useMemo, useState } from "react";
+
+import { EditorContext } from "../../../../../../react/state/editor-context";
 
 import type { ExperimentParameterInput } from "../../../../../../react/experiments/parameter-grid";
 import type {
@@ -41,6 +46,13 @@ export type ExperimentSetup = {
   gpuRequested: boolean;
 };
 
+/** The experiment drawer as a scenario shortcut left it. */
+export type ExperimentReturn = {
+  setup: ExperimentSetup;
+  /** The scenario "Edit scenario" opened; null when it was "Create scenario". */
+  editingScenarioId: string | null;
+};
+
 export type ExperimentSetupsValue = {
   /** The form each experiment of this session was created from. */
   setups: ReadonlyMap<string, ExperimentSetup>;
@@ -48,6 +60,9 @@ export type ExperimentSetupsValue = {
   /** The experiments whose results the user saved. */
   savedExperimentIds: ReadonlySet<string>;
   saveResults: (experimentId: string) => void;
+  /** Set while a scenario opened from the experiment drawer is on screen. */
+  pendingReturn: ExperimentReturn | null;
+  setPendingReturn: (pendingReturn: ExperimentReturn | null) => void;
 };
 
 export const ExperimentSetupsContext = createContext<ExperimentSetupsValue>({
@@ -55,7 +70,34 @@ export const ExperimentSetupsContext = createContext<ExperimentSetupsValue>({
   recordSetup: () => {},
   savedExperimentIds: new Set(),
   saveResults: () => {},
+  pendingReturn: null,
+  setPendingReturn: () => {},
 });
+
+/**
+ * The experiment drawer's scenario shortcuts and the scenario panels they
+ * open share this: the drawer stashes its form with `leaveFor` before it
+ * navigates away; the panel's close actions call `returnTo`, which reopens
+ * the drawer (optionally on another scenario, e.g. the one just created).
+ * The drawer takes the stash when it mounts.
+ */
+export const useReturnToExperiment = () => {
+  const { pendingReturn, setPendingReturn } = use(ExperimentSetupsContext);
+  const { navigateTo } = use(EditorContext);
+  const returnTo = (scenarioId?: string) => {
+    navigateTo({
+      globalMode: "simulate",
+      simulateViewMode: "experiments",
+      simulateDrawer: {
+        type: "create-experiment",
+        ...(scenarioId === undefined ? {} : { scenarioId }),
+      },
+      // The scenario panel was the selection; leave it behind.
+      selection: new Map(),
+    });
+  };
+  return { pendingReturn, leaveFor: setPendingReturn, returnTo };
+};
 
 const SAVED_STORAGE_KEY = "petrinaut:saved-experiments";
 
@@ -86,6 +128,9 @@ export const ExperimentSetupsProvider = ({
   );
   const [savedExperimentIds, setSavedExperimentIds] =
     useState<ReadonlySet<string>>(readSavedIds);
+  const [pendingReturn, setPendingReturn] = useState<ExperimentReturn | null>(
+    null,
+  );
 
   const recordSetup = useCallback(
     (experimentId: string, setup: ExperimentSetup) => {
@@ -113,8 +158,15 @@ export const ExperimentSetupsProvider = ({
   }, []);
 
   const value = useMemo<ExperimentSetupsValue>(
-    () => ({ setups, recordSetup, savedExperimentIds, saveResults }),
-    [setups, recordSetup, savedExperimentIds, saveResults],
+    () => ({
+      setups,
+      recordSetup,
+      savedExperimentIds,
+      saveResults,
+      pendingReturn,
+      setPendingReturn,
+    }),
+    [setups, recordSetup, savedExperimentIds, saveResults, pendingReturn],
   );
 
   return (

@@ -487,7 +487,9 @@ export type {
 } from "./constraint/constraint";
 export {
   compileStateConstraintIndicator,
+  compileStateConstraintMargin,
   wrapHirAsIndicator,
+  wrapHirAsMargin,
 } from "./constraint/indicator-metric";
 export {
   constraintMargin,

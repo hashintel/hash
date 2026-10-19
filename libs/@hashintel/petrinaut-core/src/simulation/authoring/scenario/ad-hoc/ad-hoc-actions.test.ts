@@ -898,6 +898,52 @@ describe("token row actions", () => {
     expect(pumps(state).rows).toHaveLength(1);
   });
 
+  it("sets a static place's row count: growth copies the last row, shrinking trims the end, dynamic places are untouched", () => {
+    const grown = apply(baseState(), {
+      type: "setStaticRowCount",
+      placeId: "place-pumps",
+      count: 5,
+    });
+    expect(pumps(grown).rows).toHaveLength(5);
+    const lastOriginal = pumps(baseState()).rows[1]!;
+    for (const row of pumps(grown).rows.slice(2)) {
+      expect(row.kind).toBe("fixed");
+      expect(row.cells.map((c) => c.expression)).toEqual(
+        lastOriginal.cells.map((c) => c.expression),
+      );
+    }
+
+    const shrunk = apply(grown, {
+      type: "setStaticRowCount",
+      placeId: "place-pumps",
+      count: 1,
+    });
+    expect(pumps(shrunk).rows).toEqual([pumps(baseState()).rows[0]]);
+
+    const fresh = apply(EMPTY_AD_HOC_STATE, {
+      type: "setStaticRowCount",
+      placeId: "place-pumps",
+      count: 2,
+    });
+    expect(pumps(fresh).rows.map((row) => row.kind)).toEqual([
+      "fixed",
+      "fixed",
+    ]);
+
+    const dynamic = apply(baseState(), {
+      type: "setTokenMode",
+      placeId: "place-pumps",
+      tokenMode: "dynamic",
+    });
+    expect(
+      apply(dynamic, {
+        type: "setStaticRowCount",
+        placeId: "place-pumps",
+        count: 4,
+      }),
+    ).toBe(dynamic);
+  });
+
   it("deletes and duplicates rows", () => {
     const deleted = apply(baseState(), {
       type: "deleteTokenRow",

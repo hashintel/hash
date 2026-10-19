@@ -7,6 +7,7 @@ import { usePetrinautMutations } from "../../../../../../react";
 import { EditorContext } from "../../../../../../react/state/editor-context";
 import { SDCPNContext } from "../../../../../../react/state/sdcpn-context";
 import { DrawerErrorDisplay } from "../drawer-error-display";
+import { useReturnToExperiment } from "../experiments/experiment-setups";
 import { SimulationPanel } from "../shared/simulation-panel";
 import {
   AdHocScenarioAuthoringBody,
@@ -22,6 +23,18 @@ const CreateScenarioContent = ({ onClose }: { onClose: () => void }) => {
   const { petriNetDefinition } = use(SDCPNContext);
   const { addScenario } = usePetrinautMutations();
   const { navigateTo } = use(EditorContext);
+  const { pendingReturn, returnTo } = useReturnToExperiment();
+  // Opened by the experiment drawer's "Create scenario": closing goes back
+  // to that drawer, on the new scenario when one was created.
+  const returning =
+    pendingReturn !== null && pendingReturn.editingScenarioId === null;
+  const close = () => {
+    if (returning) {
+      returnTo();
+    } else {
+      onClose();
+    }
+  };
   const existingScenarioNames = new Set(
     (petriNetDefinition.scenarios ?? []).map((scenario) => scenario.name),
   );
@@ -49,7 +62,13 @@ const CreateScenarioContent = ({ onClose }: { onClose: () => void }) => {
   };
 
   const saveAndClose = () => {
-    if (save() !== null) {
+    const scenarioId = save();
+    if (scenarioId === null) {
+      return;
+    }
+    if (returning) {
+      returnTo(scenarioId);
+    } else {
       onClose();
     }
   };
@@ -67,11 +86,7 @@ const CreateScenarioContent = ({ onClose }: { onClose: () => void }) => {
   };
 
   return (
-    <SimulationPanel
-      title="Create a scenario"
-      onClose={onClose}
-      layer="creation"
-    >
+    <SimulationPanel title="Create a scenario" onClose={close} layer="creation">
       <SimulationPanel.Header description="Initial configurations of tokens that can be quickly loaded in to 'Model' or 'Simulate' mode" />
       <AdHocScenarioAuthoringBody authoring={authoring} />
       <SimulationPanel.Footer
@@ -83,7 +98,7 @@ const CreateScenarioContent = ({ onClose }: { onClose: () => void }) => {
         }
         actions={
           <>
-            <Button variant="subtle" tone="neutral" size="sm" onClick={onClose}>
+            <Button variant="subtle" tone="neutral" size="sm" onClick={close}>
               Cancel
             </Button>
             <Button

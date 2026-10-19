@@ -33,6 +33,7 @@ import {
 import { CreateExperimentDrawer } from "./create-experiment-drawer";
 import {
   ExperimentSetupsContext,
+  type ExperimentReturn,
   type ExperimentSetup,
   type ExperimentSetupsValue,
 } from "./experiment-setups";
@@ -320,6 +321,8 @@ const TestProviders = ({
     recordSetup: () => {},
     savedExperimentIds: new Set(),
     saveResults: () => {},
+    pendingReturn: null,
+    setPendingReturn: () => {},
     ...setups,
   };
   const settings: UserSettingsContextValue = {
@@ -821,6 +824,45 @@ describe("CreateExperimentDrawer scenario shortcuts", () => {
     ]);
   });
 
+  it("stashes the form when Edit scenario or Create scenario leaves, so closing the scenario returns here", async () => {
+    const setPendingReturn = vi.fn();
+    render(
+      <TestProviders
+        sdcpnContextValue={sweptContextValue}
+        navigateTo={() => {}}
+        setups={{ setPendingReturn }}
+      />,
+    );
+
+    fireEvent.change(screen.getByLabelText("Experiment name"), {
+      target: { value: "Midway" },
+    });
+    chooseMode("Parameter sweep");
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: "Sweep transmission_rate" }),
+    );
+    await waitFor(() => {
+      expect(
+        screen.getByRole("spinbutton", { name: "Max of transmission_rate" }),
+      ).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Edit scenario/ }));
+    expect(setPendingReturn).toHaveBeenCalledTimes(1);
+    const edit = setPendingReturn.mock.calls[0]![0] as ExperimentReturn;
+    expect(edit.editingScenarioId).toBe("scenario-swept");
+    expect(edit.setup.name).toBe("Midway");
+    expect(edit.setup.experimentMode).toBe("sweep");
+    expect(edit.setup.scenarioId).toBe("scenario-swept");
+    expect(edit.setup.paramInputs.transmission_rate?.mode).toBe("range");
+
+    fireEvent.click(screen.getByRole("button", { name: /Create scenario/ }));
+    expect(setPendingReturn).toHaveBeenCalledTimes(2);
+    const create = setPendingReturn.mock.calls[1]![0] as ExperimentReturn;
+    expect(create.editingScenarioId).toBeNull();
+    expect(create.setup.name).toBe("Midway");
+  });
+
   it("enables Save as scenario once the set-up deviates, and saves a copy of the selected scenario", async () => {
     render(<TestProviders sdcpnContextValue={sweptContextValue} />);
 
@@ -1173,12 +1215,12 @@ describe("CreateExperimentDrawer constraints", () => {
     const languageClient = makeLoweringLanguageClient();
     await openConstrainedSweep({ languageClient });
 
-    fireEvent.click(screen.getByRole("button", { name: "Add variable rule" }));
-    const row = screen.getByRole("group", { name: "Variable rule 1" });
+    fireEvent.click(screen.getByRole("button", { name: "Add input rule" }));
+    const row = screen.getByRole("group", { name: "Input rule 1" });
     expect(
-      within(screen.getByRole("group", { name: "Variable rules" })).getByRole(
+      within(screen.getByRole("group", { name: "Input rules" })).getByRole(
         "group",
-        { name: "Variable rule 1" },
+        { name: "Input rule 1" },
       ),
     ).toBe(row);
     const session = firstConstraintSession(languageClient);
@@ -1210,12 +1252,12 @@ describe("CreateExperimentDrawer constraints", () => {
     ).toBeTruthy();
 
     fireEvent.click(
-      screen.getByRole("button", { name: "Remove variable rule 1" }),
+      screen.getByRole("button", { name: "Remove input rule 1" }),
     );
     expect(languageClient.killConstraintSession).toHaveBeenCalledWith(
       session.sessionId,
     );
-    expect(screen.queryByRole("group", { name: "Variable rule 1" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Input rule 1" })).toBeNull();
   });
 
   it("groups conditions by type and returns focus to that group's add button", async () => {
@@ -1224,11 +1266,11 @@ describe("CreateExperimentDrawer constraints", () => {
       name: "Add constraint",
     });
     fireEvent.click(addState);
-    fireEvent.click(screen.getByRole("button", { name: "Add variable rule" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add input rule" }));
     fireEvent.click(addState);
 
     const parameterGroup = screen.getByRole("group", {
-      name: "Variable rules",
+      name: "Input rules",
     });
     const stateGroup = screen.getByRole("group", {
       name: "Metric constraints",
@@ -1238,11 +1280,14 @@ describe("CreateExperimentDrawer constraints", () => {
     );
     expect(within(parameterGroup).getAllByRole("textbox")).toHaveLength(1);
     expect(within(stateGroup).getAllByRole("textbox")).toHaveLength(2);
+    // Each metric constraint card carries its own pass threshold.
     expect(
-      within(stateGroup).getByLabelText("Pass threshold (percent)"),
-    ).toBeTruthy();
+      within(stateGroup).getAllByLabelText(
+        /^Pass threshold of metric constraint/,
+      ),
+    ).toHaveLength(2);
     expect(
-      within(parameterGroup).queryByLabelText("Pass threshold (percent)"),
+      within(parameterGroup).queryByLabelText(/^Pass threshold/),
     ).toBeNull();
 
     fireEvent.click(
@@ -1256,31 +1301,51 @@ describe("CreateExperimentDrawer constraints", () => {
     expect(within(parameterGroup).getByRole("textbox")).toBeTruthy();
   });
 
-  it("mounts the pass threshold with the first state row only", async () => {
+  it("gives every metric constraint card its own pass threshold, defaulting to 95", async () => {
     await openConstrainedSweep();
-    expect(screen.queryByLabelText("Pass threshold (percent)")).toBeNull();
+    expect(screen.queryByLabelText(/^Pass threshold/)).toBeNull();
+    expect(
+      screen.queryByText("Checked at every time step of every run."),
+    ).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "Add variable rule" }));
-    expect(screen.queryByLabelText("Pass threshold (percent)")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Add input rule" }));
+    expect(screen.queryByLabelText(/^Pass threshold/)).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Add constraint" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add constraint" }));
+    const first = screen.getByLabelText(
+      "Pass threshold of metric constraint 1 (percent)",
+    ) as HTMLInputElement;
+    const second = screen.getByLabelText(
+      "Pass threshold of metric constraint 2 (percent)",
+    ) as HTMLInputElement;
+    expect(first.value).toBe("95");
+    expect(second.value).toBe("95");
     expect(
-      (screen.getByLabelText("Pass threshold (percent)") as HTMLInputElement)
-        .value,
-    ).toBe("95");
+      within(
+        screen.getByRole("group", { name: "Metric constraint 2" }),
+      ).getByLabelText("Pass threshold of metric constraint 2 (percent)"),
+    ).toBe(second);
+
+    fireEvent.change(second, { target: { value: "80" } });
+    expect(first.value).toBe("95");
+    expect(second.value).toBe("80");
 
     fireEvent.click(
       screen.getByRole("button", { name: "Remove metric constraint 1" }),
     );
-    expect(screen.queryByLabelText("Pass threshold (percent)")).toBeNull();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Remove metric constraint 1" }),
+    );
+    expect(screen.queryByLabelText(/^Pass threshold/)).toBeNull();
   });
 
-  it("places the Variable rules under the Variables and the Metric constraints in the Constraints section", async () => {
+  it("places the Input rules under the Variables and the Metric constraints in the Constraints section", async () => {
     await openConstrainedSweep();
     const constraints = screen
       .getByText("Constraints")
       .closest("[data-section]");
-    const rules = screen.getByRole("group", { name: "Variable rules" });
+    const rules = screen.getByRole("group", { name: "Input rules" });
     const metrics = screen.getByRole("group", { name: "Metric constraints" });
     expect(constraints?.contains(metrics)).toBe(true);
     expect(constraints?.contains(rules)).toBe(false);
@@ -1318,9 +1383,9 @@ describe("CreateExperimentDrawer constraints", () => {
     const languageClient = makeLoweringLanguageClient();
     const { rerender } = await openConstrainedSweep({ languageClient });
     fireEvent.click(screen.getByRole("button", { name: /Add metric/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Add variable rule" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add input rule" }));
     fireEvent.change(
-      codeOf(screen.getByRole("group", { name: "Variable rule 1" })),
+      codeOf(screen.getByRole("group", { name: "Input rule 1" })),
       { target: { value: "scenario.transmission_rate" } },
     );
     expect(submitButton().disabled).toBe(false);
@@ -1371,7 +1436,7 @@ describe("CreateExperimentDrawer constraints", () => {
       ),
     );
 
-    const row = screen.getByRole("group", { name: "Variable rule 1" });
+    const row = screen.getByRole("group", { name: "Input rule 1" });
     expect(
       within(row).getByText(
         "Type 'number' is not assignable to type 'boolean'.",
@@ -1380,7 +1445,7 @@ describe("CreateExperimentDrawer constraints", () => {
     expect(submitButton().disabled).toBe(true);
     expect(
       screen.getByText(
-        "Variable rule 1: Type 'number' is not assignable to type 'boolean'.",
+        "Input rule 1: Type 'number' is not assignable to type 'boolean'.",
       ),
     ).toBeTruthy();
     expect(screen.queryByText(/only a lint/)).toBeNull();
@@ -1412,9 +1477,9 @@ describe("CreateExperimentDrawer constraints", () => {
     );
     await openConstrainedSweep({ languageClient, createExperiment });
     fireEvent.click(screen.getByRole("button", { name: /Add metric/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Add variable rule" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add input rule" }));
     fireEvent.change(
-      codeOf(screen.getByRole("group", { name: "Variable rule 1" })),
+      codeOf(screen.getByRole("group", { name: "Input rule 1" })),
       { target: { value: "scenario.transmission_rate < 0.45" } },
     );
     fireEvent.click(screen.getByRole("button", { name: "Add constraint" }));
@@ -1433,7 +1498,7 @@ describe("CreateExperimentDrawer constraints", () => {
     ).toEqual([
       expect.objectContaining({
         space: "parameters",
-        name: "Variable rule 1",
+        name: "Input rule 1",
         code: "scenario.transmission_rate < 0.45",
       }),
       expect.objectContaining({
@@ -1454,7 +1519,7 @@ describe("CreateExperimentDrawer constraints", () => {
     expect(input.constraints).toMatchObject([
       {
         space: "parameters",
-        name: "Variable rule 1",
+        name: "Input rule 1",
         hir: { surface: "scenario-expression" },
       },
       {
@@ -1466,20 +1531,30 @@ describe("CreateExperimentDrawer constraints", () => {
     expect(input.constraintPolicy).toBeUndefined();
   });
 
-  it("writes a changed pass threshold to the experiment as alpha", async () => {
+  it("writes the strictest changed pass threshold to the experiment as alpha", async () => {
     const createExperiment = vi.fn((input: CreateExperimentInput) =>
       createdSweep(input, "experiment-threshold"),
     );
     await openConstrainedSweep({ createExperiment });
     fireEvent.click(screen.getByRole("button", { name: /Add metric/ }));
     fireEvent.click(screen.getByRole("button", { name: "Add constraint" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add constraint" }));
     fireEvent.change(
       codeOf(screen.getByRole("group", { name: "Metric constraint 1" })),
       { target: { value: "return state.places.Infected.count <= 900;" } },
     );
-    fireEvent.change(screen.getByLabelText("Pass threshold (percent)"), {
-      target: { value: "90" },
-    });
+    fireEvent.change(
+      codeOf(screen.getByRole("group", { name: "Metric constraint 2" })),
+      { target: { value: "return state.places.Infected.count <= 950;" } },
+    );
+    fireEvent.change(
+      screen.getByLabelText("Pass threshold of metric constraint 1 (percent)"),
+      { target: { value: "80" } },
+    );
+    fireEvent.change(
+      screen.getByLabelText("Pass threshold of metric constraint 2 (percent)"),
+      { target: { value: "90" } },
+    );
 
     fireEvent.click(footerButton("Optimize"));
     await waitFor(() => expect(createExperiment).toHaveBeenCalledOnce());
@@ -1495,7 +1570,7 @@ describe("CreateExperimentDrawer constraints", () => {
     );
     await openConstrainedSweep({ languageClient, createExperiment });
     fireEvent.click(screen.getByRole("button", { name: /Add metric/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Add variable rule" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add input rule" }));
     fireEvent.click(screen.getByRole("button", { name: "Add constraint" }));
 
     fireEvent.click(footerButton("Optimize"));
@@ -1527,16 +1602,16 @@ describe("CreateExperimentDrawer constraints", () => {
     );
     await openConstrainedSweep({ languageClient, createExperiment });
     fireEvent.click(screen.getByRole("button", { name: /Add metric/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Add variable rule" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add input rule" }));
     fireEvent.change(
-      codeOf(screen.getByRole("group", { name: "Variable rule 1" })),
+      codeOf(screen.getByRole("group", { name: "Input rule 1" })),
       { target: { value: "scenario.transmission_rate" } },
     );
 
     fireEvent.click(footerButton("Optimize"));
     expect(
       await screen.findByText(
-        "Variable rule 1: Type 'number' is not assignable to type 'boolean'.",
+        "Input rule 1: Type 'number' is not assignable to type 'boolean'.",
       ),
     ).toBeTruthy();
     expect(createExperiment).not.toHaveBeenCalled();
@@ -1545,8 +1620,8 @@ describe("CreateExperimentDrawer constraints", () => {
 
   it("clears the rows when the scenario changes", async () => {
     await openConstrainedSweep({ sdcpnContextValue: twoScenariosContextValue });
-    fireEvent.click(screen.getByRole("button", { name: "Add variable rule" }));
-    expect(screen.getByRole("group", { name: "Variable rule 1" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Add input rule" }));
+    expect(screen.getByRole("group", { name: "Input rule 1" })).toBeTruthy();
 
     fireEvent.change(screen.getAllByRole("combobox")[0]!, {
       target: { value: "scenario-other" },
@@ -1557,7 +1632,7 @@ describe("CreateExperimentDrawer constraints", () => {
     await screen.findByRole("checkbox", { name: "Optimise recovery_days" });
     flipInterval("recovery_days", "Optimise");
     expect(await screen.findByText("Constraints")).toBeTruthy();
-    expect(screen.queryByRole("group", { name: "Variable rule 1" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Input rule 1" })).toBeNull();
     expect(
       screen.getByText(
         "No constraints — the optimizer may try any point of the sweep.",
@@ -2031,10 +2106,10 @@ describe("CreateExperimentDrawer objective", () => {
 
 it("uses inline scrollbar defaults for parameter constraints and scrolls multiline state constraints", async () => {
   await openConstrainedSweep({ languageClient: makeLoweringLanguageClient() });
-  fireEvent.click(screen.getByRole("button", { name: "Add variable rule" }));
+  fireEvent.click(screen.getByRole("button", { name: "Add input rule" }));
   fireEvent.click(screen.getByRole("button", { name: "Add constraint" }));
   const parameterEditor = codeOf(
-    screen.getByRole("group", { name: "Variable rule 1" }),
+    screen.getByRole("group", { name: "Input rule 1" }),
   );
   const stateEditor = codeOf(
     screen.getByRole("group", { name: "Metric constraint 1" }),
@@ -2073,7 +2148,7 @@ describe("CreateExperimentDrawer rerun", () => {
     dt: "0.5",
     maxTime: "90",
     metricDrafts: [infectedMetric],
-    constraintDrafts: { rows: [], passThresholdPercent: 95 },
+    constraintDrafts: { rows: [] },
     objectiveDraft: {
       metricId: "metric-infected",
       direction: "minimize",
@@ -2115,6 +2190,87 @@ describe("CreateExperimentDrawer rerun", () => {
     expect(screen.getByText("Infected")).toBeTruthy();
     expect(stepsInput().value).toBe("12");
     expect(await findFooterButton("Optimize")).toBeTruthy();
+  });
+
+  it("resumes a stashed form after its scenario closes, keeping the name, and clears the stash", async () => {
+    const setPendingReturn = vi.fn();
+    const pendingReturn: ExperimentReturn = {
+      setup,
+      editingScenarioId: sweptScenario.id,
+    };
+    render(
+      <TestProviders
+        sdcpnContextValue={sweptContextValue}
+        optimizationSource={connectedSource}
+        languageClient={makeLoweringLanguageClient()}
+        simulateDrawer={{
+          type: "create-experiment",
+          scenarioId: sweptScenario.id,
+        }}
+        setups={{ pendingReturn, setPendingReturn }}
+      />,
+    );
+
+    expect(
+      (screen.getByLabelText("Experiment name") as HTMLInputElement).value,
+    ).toBe("Baseline");
+    expect(
+      screen
+        .getByRole("button", { name: "Optimisation" })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+    expect(
+      (
+        screen.getByRole("spinbutton", {
+          name: "Max of transmission_rate",
+        }) as HTMLInputElement
+      ).value,
+    ).toBe("0.45");
+    expect(screen.getByText("Infected")).toBeTruthy();
+    expect(stepsInput().value).toBe("12");
+    await waitFor(() => {
+      expect(setPendingReturn).toHaveBeenCalledWith(null);
+    });
+  });
+
+  it("resumes on a newly created scenario without the old scenario's inputs", async () => {
+    const pendingReturn: ExperimentReturn = {
+      setup,
+      editingScenarioId: null,
+    };
+    render(
+      <TestProviders
+        sdcpnContextValue={{
+          ...sweptContextValue,
+          petriNetDefinition: {
+            ...sweptContextValue.petriNetDefinition,
+            scenarios: [
+              sweptScenario,
+              { ...sweptScenario, id: "scenario-new", name: "Fresh" },
+            ],
+          },
+        }}
+        optimizationSource={connectedSource}
+        languageClient={makeLoweringLanguageClient()}
+        simulateDrawer={{
+          type: "create-experiment",
+          scenarioId: "scenario-new",
+        }}
+        setups={{ pendingReturn, setPendingReturn: () => {} }}
+      />,
+    );
+
+    expect(
+      (screen.getByLabelText("Experiment name") as HTMLInputElement).value,
+    ).toBe("Baseline");
+    expect(
+      screen.getByRole("combobox", { name: "Scenario" }).textContent,
+    ).toContain("Fresh");
+    expect(screen.getByText("Infected")).toBeTruthy();
+    // The range belonged to the scenario the form left; the new one starts fixed.
+    expect(
+      screen.queryByRole("spinbutton", { name: "Max of transmission_rate" }),
+    ).toBeNull();
   });
 
   it("records the created experiment's set-up for a later rerun", async () => {

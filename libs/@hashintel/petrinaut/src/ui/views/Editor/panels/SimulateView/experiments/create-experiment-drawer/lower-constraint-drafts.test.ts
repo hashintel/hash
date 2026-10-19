@@ -10,6 +10,7 @@ import {
   constraintPolicyFor,
   lowerConstraintDrafts,
   stateConstraintGateSpecs,
+  strictestPassThresholdPercent,
 } from "./lower-constraint-drafts";
 
 import type { LanguageClientContextValue } from "../../../../../../../react/lsp/context";
@@ -24,7 +25,6 @@ const drafts: ConstraintDraftsState = {
     { id: "s1", space: "state", code: "   " },
     { id: "s2", space: "state", code: "return state.places.I.count < 9;" },
   ],
-  passThresholdPercent: 95,
 };
 
 const context = {
@@ -61,6 +61,40 @@ const acceptingClient = (): LanguageClientContextValue["requestConstraint"] =>
     } as LowerConstraintResult),
   );
 
+describe("strictestPassThresholdPercent", () => {
+  it("is null without a non-blank metric row", () => {
+    expect(strictestPassThresholdPercent(EMPTY_CONSTRAINT_DRAFTS)).toBeNull();
+    expect(
+      strictestPassThresholdPercent({
+        rows: [
+          { id: "p1", space: "parameters", code: "scenario.a < 1" },
+          { id: "s1", space: "state", code: "  ", passThresholdPercent: 99 },
+        ],
+      }),
+    ).toBeNull();
+  });
+
+  it("takes the highest threshold among the metric rows, a blank field counting as the default", () => {
+    expect(
+      strictestPassThresholdPercent({
+        rows: [
+          { id: "s1", space: "state", code: "a", passThresholdPercent: 80 },
+          { id: "s2", space: "state", code: "b", passThresholdPercent: null },
+          { id: "s3", space: "state", code: "c", passThresholdPercent: 97.5 },
+        ],
+      }),
+    ).toBe(97.5);
+    expect(
+      strictestPassThresholdPercent({
+        rows: [
+          { id: "s1", space: "state", code: "a", passThresholdPercent: 80 },
+          { id: "s2", space: "state", code: "b" },
+        ],
+      }),
+    ).toBe(95);
+  });
+});
+
 describe("constraintPolicyFor", () => {
   it("writes no policy at the default threshold or while the field is blank", () => {
     expect(constraintPolicyFor(95)).toBeUndefined();
@@ -89,7 +123,7 @@ describe("lowerConstraintDrafts", () => {
       {
         space: "parameters",
         id: "p1",
-        name: "Variable rule 1",
+        name: "Input rule 1",
         code: "scenario.a < 1",
       },
       {
@@ -101,7 +135,7 @@ describe("lowerConstraintDrafts", () => {
     ]);
     expect(vi.mocked(requestConstraint).mock.calls[0]?.[1]).toBe(context);
     expect(constraints.map((constraint) => constraint.name)).toEqual([
-      "Variable rule 1",
+      "Input rule 1",
       "Metric constraint 2",
     ]);
     expect(constraints[0]).toMatchObject({
@@ -137,7 +171,7 @@ describe("lowerConstraintDrafts", () => {
     await expect(
       lowerConstraintDrafts({ drafts, requestConstraint, context }),
     ).rejects.toThrow(
-      "Variable rule 1: Type 'number' is not assignable to type 'boolean'.",
+      "Input rule 1: Type 'number' is not assignable to type 'boolean'.",
     );
   });
 
@@ -151,7 +185,7 @@ describe("lowerConstraintDrafts", () => {
       );
     await expect(
       lowerConstraintDrafts({ drafts, requestConstraint, context }),
-    ).rejects.toThrow("Variable rule 1: does not compile");
+    ).rejects.toThrow("Input rule 1: does not compile");
   });
 
   it("lowers nothing for an empty section", async () => {

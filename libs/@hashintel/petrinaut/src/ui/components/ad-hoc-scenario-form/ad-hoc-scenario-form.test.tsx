@@ -11,7 +11,7 @@ import {
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { EMPTY_AD_HOC_STATE } from "@hashintel/petrinaut-core";
+import { EMPTY_AD_HOC_STATE, emptyAdHocValue } from "@hashintel/petrinaut-core";
 
 import {
   DEFAULT_LANGUAGE_CLIENT_CONTEXT,
@@ -116,12 +116,14 @@ const Harness: React.FC<{
   initial?: AdHocScenarioState;
   renderLayout?: React.ComponentProps<typeof AdHocScenarioForm>["renderLayout"];
   mode?: React.ComponentProps<typeof AdHocScenarioForm>["mode"];
+  countsEditable?: boolean;
 }> = ({
   selection = "optimize",
   onState,
   initial = EMPTY_AD_HOC_STATE,
   renderLayout,
   mode,
+  countsEditable,
 }) => {
   const [state, setState] = useState(initial);
   return (
@@ -135,8 +137,15 @@ const Harness: React.FC<{
       selection={selection}
       renderLayout={renderLayout}
       mode={mode}
+      countsEditable={countsEditable}
     />
   );
+};
+
+/** A static place's count as shown in its Count line: the input's value, or the read-only text. */
+const staticCount = (root: ParentNode = document) => {
+  const box = root.querySelector<HTMLElement>("[data-static-count]");
+  return box?.querySelector("input")?.value ?? box?.textContent;
 };
 
 const colouredPlace = (state: AdHocScenarioState | undefined) => {
@@ -269,6 +278,94 @@ describe("AdHocScenarioForm", () => {
     expect(screen.getByRole("button", { name: "Queue › count" })).toBeTruthy();
   });
 
+  it("sizes a static place's rows to the typed count and adds a row from the button under the table", () => {
+    let latest: AdHocScenarioState | undefined;
+    render(
+      <Harness
+        onState={(state) => {
+          latest = state;
+        }}
+      />,
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Add a token row (pressure)" }),
+    );
+    expect(colouredPlace(latest).rows).toHaveLength(1);
+    expect(staticCount()).toBe("1");
+
+    // Typing 5 leaves 5 rows: the 4 new ones copy the last row.
+    const count = screen.getByRole("spinbutton", { name: "Pumps count" });
+    fireEvent.change(count, { target: { value: "5" } });
+    expect(colouredPlace(latest).rows).toHaveLength(5);
+    expect(
+      colouredPlace(latest).rows.every((row) => row.kind === "fixed"),
+    ).toBe(true);
+    expect(staticCount()).toBe("5");
+    expect(
+      screen.getAllByRole("button", { name: /^Row \d+ kind$/ }),
+    ).toHaveLength(5);
+
+    // Typing 2 trims from the end; a cleared field changes nothing.
+    fireEvent.change(count, { target: { value: "2" } });
+    expect(colouredPlace(latest).rows).toHaveLength(2);
+    fireEvent.change(count, { target: { value: "" } });
+    expect(colouredPlace(latest).rows).toHaveLength(2);
+
+    fireEvent.click(screen.getByRole("button", { name: /Add row$/ }));
+    expect(colouredPlace(latest).rows).toHaveLength(3);
+    expect(staticCount()).toBe("3");
+  });
+
+  it("keeps a run-mode place's count read-only unless the host makes counts editable, which also opens the rows", () => {
+    const initial: AdHocScenarioState = {
+      ...EMPTY_AD_HOC_STATE,
+      places: {
+        "place-pumps": {
+          kind: "coloured",
+          variables: [],
+          sharedColumns: {},
+          rows: [
+            {
+              kind: "fixed",
+              cells: [emptyAdHocValue("1"), emptyAdHocValue("false")],
+            },
+          ],
+        },
+      },
+    };
+    const { unmount } = render(<Harness mode="run" initial={initial} />);
+    expect(staticCount()).toBe("1");
+    expect(
+      screen.queryByRole("spinbutton", { name: "Pumps count" }),
+    ).toBeNull();
+    expect(screen.queryByRole("button", { name: /Add row$/ })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Add a token row (pressure)" }),
+    ).toBeNull();
+    unmount();
+
+    let latest: AdHocScenarioState | undefined;
+    render(
+      <Harness
+        mode="run"
+        countsEditable
+        initial={initial}
+        onState={(state) => {
+          latest = state;
+        }}
+      />,
+    );
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Pumps count" }), {
+      target: { value: "3" },
+    });
+    expect(colouredPlace(latest).rows).toHaveLength(3);
+    expect(
+      screen.getByRole("button", { name: "Add a token row (pressure)" }),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Add row$/ }));
+    expect(colouredPlace(latest).rows).toHaveLength(4);
+  });
+
   it("switches a place between Static and Dynamic from the Count line", async () => {
     let latest: AdHocScenarioState | undefined;
     render(
@@ -289,9 +386,7 @@ describe("AdHocScenarioForm", () => {
     expect(
       screen.queryByRole("button", { name: "Pumps › item 0 › count" }),
     ).toBeNull();
-    expect(document.querySelector("[data-static-count]")?.textContent).toBe(
-      "2",
-    );
+    expect(staticCount()).toBe("2");
 
     // Dynamic: the rows collapse into one `i` row counted by their number,
     // the count editor appears, and the phantom row goes.
@@ -1010,9 +1105,7 @@ describe("AdHocScenarioForm", () => {
     fireEvent.keyDown(placeHeader, { key: "ArrowLeft" });
     const headerCount = document.querySelector("[data-count-line]");
     expect(headerCount).toBeTruthy();
-    expect(headerCount!.querySelector("[data-static-count]")?.textContent).toBe(
-      "1",
-    );
+    expect(staticCount(headerCount!)).toBe("1");
     expect(screen.queryByText("1 row · 1 tokens")).toBeNull();
     expect(placeHeader.getAttribute("aria-expanded")).toBe("false");
     fireEvent.keyDown(placeHeader, { key: "ArrowRight" });
@@ -1907,9 +2000,7 @@ describe.each([
     );
     // Static mode shows the row total and an unticked box; ticking it
     // turns the place dynamic and ranges the count.
-    expect(document.querySelector("[data-static-count]")?.textContent).toBe(
-      "1",
-    );
+    expect(staticCount()).toBe("1");
     const staticBox = screen.getByRole("checkbox", {
       name: `${runWord} Pumps count`,
     });

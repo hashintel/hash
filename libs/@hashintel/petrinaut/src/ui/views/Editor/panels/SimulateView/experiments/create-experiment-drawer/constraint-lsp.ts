@@ -11,20 +11,26 @@ export type ConstraintDraft = {
   code: string;
   /**
    * The saved (prototype) constraint a metric row was picked from, or null
-   * for custom code. Absent on variable rules.
+   * for custom code. Absent on input rules.
    */
   sourceId?: string | null;
+  /**
+   * Metric rows only: the share of runs, in percent, that must satisfy the
+   * row at every time step. Null while the field is blank. Absent on input
+   * rules.
+   */
+  passThresholdPercent?: number | null;
 };
 
 type DiagnosticLike = { message: string; severity?: DiagnosticSeverity };
 
 const CONSTRAINT_SPACE_LABEL: Record<ConstraintSpace, string> = {
-  parameters: "Variable rule",
+  parameters: "Input rule",
   state: "Metric constraint",
 };
 
 /**
- * `Variable rule 2`, `Metric constraint 1`: how a row is named to the
+ * `Input rule 2`, `Metric constraint 1`: how a row is named to the
  * user, its ordinal counted within the row's space across the one ordered
  * list. A draft the list does not hold counts after its space's last row.
  */

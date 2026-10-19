@@ -66,6 +66,8 @@ export type EditorNavigationTarget = {
   simulateViewMode?: SimulateViewMode;
   simulateDrawer?: SimulateDrawerState;
   selection?: SelectionMap;
+  /** The net to open on the canvas: a subnet id, or null for the root net. */
+  subnetId?: string | null;
 };
 
 /**

@@ -101,6 +101,15 @@ const listItemRowStyle = cva({
     "&[data-group-row]:where([data-left-sidebar-edit] *) [data-row-action]": {
       display: "flex",
     },
+    /* The group standing for the open net reads as current. */
+    "&[data-group-active] [data-list-item-name]": {
+      color: "neutral.s120",
+      fontWeight: "semibold",
+    },
+    "&[data-group-active]:where([data-left-sidebar-edit] *) [data-list-item-name]":
+      {
+        color: "neutral.s120",
+      },
   },
   variants: {
     isSelected: {
@@ -168,8 +177,16 @@ const chevronStyle = cva({
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
+    width: "4",
+    height: "4",
+    padding: "0",
+    border: "none",
+    borderRadius: "sm",
+    backgroundColor: "[transparent]",
+    cursor: "pointer",
     transition: "[transform 150ms ease-out]",
     color: "neutral.s80",
+    "&:is(button):hover": { backgroundColor: "neutral.a20" },
   },
   variants: {
     expanded: {
@@ -235,16 +252,26 @@ const emptyMessageStyle = css({
   color: "neutral.s65",
 });
 
-interface FilterableListItem {
+export interface FilterableListItem {
   id: string;
   icon?: ComponentType<{ size: number }>;
   iconColor?: string;
   /** When present, this item becomes a collapsible group header. */
   children?: FilterableListItem[];
+  /** A group that starts collapsed; the user's toggle wins afterwards. */
+  defaultCollapsed?: boolean;
+  /**
+   * A group header that stands for the thing currently open (the net on
+   * the canvas): drawn as current, with `aria-current`.
+   */
+  groupActive?: boolean;
   /** Message shown when this group is expanded but has no children. */
   emptyGroupMessage?: string;
-  /** Optional action component shown on the right side of a group row (e.g. an add button). */
-  renderGroupAction?: ComponentType;
+  /**
+   * Optional action component shown on the right side of a group row (an
+   * add button, a menu). It receives the group item.
+   */
+  renderGroupAction?: ComponentType<{ item?: FilterableListItem }>;
   /**
    * Shown in a hover card while the row is hovered or focused: the title
    * beside the row's icon, the description below.
@@ -272,6 +299,14 @@ interface FilterableListSubViewConfig<T extends FilterableListItem> {
    * true when it took the activation; false falls through to selection.
    */
   useActivate?: () => (item: T) => boolean;
+  /**
+   * Hook returning a handler for group headers that open something (a net
+   * group opens that net on the canvas). Clicking the header calls it and
+   * expands the group; the chevron alone collapses or expands.
+   */
+  useActivateGroup?: () => ((item: T) => void) | undefined;
+  /** Wraps the list, for a provider the rows and group actions share. */
+  wrap?: (content: ReactNode) => ReactNode;
 }
 
 const FilterHeaderAction: React.FC<{
@@ -328,6 +363,8 @@ export const RowMenu: React.FC<{ items: MenuItem[] }> = ({ items }) => {
 const neverActivate = () => false;
 /** Default `useActivate`: every row joins the selection. */
 const useNeverActivate = () => neverActivate;
+/** Default `useActivateGroup`: a header click only toggles the group. */
+const useNoGroupActivation = () => undefined;
 
 const targetKey = (target: FocusStopTarget): string =>
   `${target.stopId}:${target.column}`;
@@ -361,6 +398,7 @@ const FilterableListContent = <T extends FilterableListItem>({
   renderRowMenu: RenderRowMenu,
   emptyMessage,
   activate,
+  activateGroup,
 }: {
   items: T[];
   getSelectionItem: (item: T) => SelectionItem;
@@ -368,6 +406,7 @@ const FilterableListContent = <T extends FilterableListItem>({
   renderRowMenu?: ComponentType<{ item: T }>;
   emptyMessage: string;
   activate?: (item: T) => boolean;
+  activateGroup?: (item: T) => void;
 }) => {
   const {
     isSelected: checkIsSelected,
@@ -378,8 +417,20 @@ const FilterableListContent = <T extends FilterableListItem>({
   } = use(EditorContext);
   const portalContainerRef = usePortalContainerRef();
 
-  const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(
-    () => new Set(),
+  // The groups the user toggled (true = collapsed); a group the user has
+  // not touched follows its `defaultCollapsed`, so a group that appears
+  // later (a subnet just added) still starts in its default state.
+  const [groupToggles, setGroupToggles] = useState<Map<string, boolean>>(
+    () => new Map(),
+  );
+  const collapsedGroups = new Set(
+    items
+      .filter(
+        (item) =>
+          item.children !== undefined &&
+          (groupToggles.get(item.id) ?? item.defaultCollapsed ?? false),
+      )
+      .map((item) => item.id),
   );
   // The Shift-range anchor: the item the last plain selection landed on.
   const [anchorId, setAnchorId] = useState<string | null>(null);
@@ -411,14 +462,22 @@ const FilterableListContent = <T extends FilterableListItem>({
       }
     };
 
+  const setGroupCollapsed = (groupId: string, collapsed: boolean) => {
+    setGroupToggles((prev) => new Map(prev).set(groupId, collapsed));
+  };
+
   const toggleGroup = (groupId: string) => {
-    setCollapsedGroups((prev) => {
-      const next = new Set(prev);
-      if (!next.delete(groupId)) {
-        next.add(groupId);
-      }
-      return next;
-    });
+    setGroupCollapsed(groupId, !collapsedGroups.has(groupId));
+  };
+
+  /** A header click: open what the group stands for and show its rows. */
+  const openGroup = (item: T) => {
+    if (activateGroup) {
+      activateGroup(item);
+      setGroupCollapsed(item.id, false);
+    } else {
+      toggleGroup(item.id);
+    }
   };
 
   const select = (item: T) => {
@@ -474,7 +533,7 @@ const FilterableListContent = <T extends FilterableListItem>({
         event.preventDefault();
         event.stopPropagation();
         if (row.isGroup) {
-          toggleGroup(row.item.id);
+          openGroup(row.item);
         } else {
           select(row.item);
         }
@@ -504,7 +563,7 @@ const FilterableListContent = <T extends FilterableListItem>({
   const onRowClick = (event: React.MouseEvent, row: VisibleRow<T>) => {
     event.stopPropagation();
     if (row.isGroup) {
-      toggleGroup(row.item.id);
+      openGroup(row.item);
     } else if (activate?.(row.item)) {
       // Opened elsewhere; no range or toggle to apply.
     } else if (event.shiftKey && anchorId !== null) {
@@ -531,7 +590,7 @@ const FilterableListContent = <T extends FilterableListItem>({
     const actionTarget: FocusStopTarget = { stopId: item.id, column: 1 };
     const action = isGroup ? (
       item.renderGroupAction ? (
-        <item.renderGroupAction />
+        <item.renderGroupAction item={item} />
       ) : null
     ) : RenderRowMenu ? (
       <RenderRowMenu item={item} />
@@ -544,6 +603,8 @@ const FilterableListContent = <T extends FilterableListItem>({
         ref={registerTarget(rowTarget)}
         tabIndex={tabIndexFor(rowTarget)}
         data-group-row={isGroup ? "" : undefined}
+        data-group-active={isGroup && item.groupActive ? "" : undefined}
+        aria-current={isGroup && item.groupActive ? "true" : undefined}
         className={listItemRowStyle({ isSelected: selected })}
         style={
           depth > 0 ? { paddingLeft: depth * NESTING_INDENT + 4 } : undefined
@@ -559,7 +620,29 @@ const FilterableListContent = <T extends FilterableListItem>({
         }}
       >
         <div className={listItemContentStyle}>
-          {isGroup ? (
+          {isGroup && activateGroup ? (
+            // With a group action the chevron is the one place that only
+            // folds the group (the header itself opens it). Out of the tab
+            // order: the header row is the keyboard stop and ArrowLeft /
+            // ArrowRight fold it.
+            <button
+              type="button"
+              tabIndex={-1}
+              aria-label={
+                collapsedGroups.has(item.id) ? "Expand group" : "Collapse group"
+              }
+              aria-expanded={!collapsedGroups.has(item.id)}
+              className={chevronStyle({
+                expanded: !collapsedGroups.has(item.id),
+              })}
+              onClick={(event) => {
+                event.stopPropagation();
+                toggleGroup(item.id);
+              }}
+            >
+              <Icon name="chevronRight" size="xxs" />
+            </button>
+          ) : isGroup ? (
             <span
               className={chevronStyle({
                 expanded: !collapsedGroups.has(item.id),
@@ -695,12 +778,15 @@ export function createFilterableListSubView<T extends FilterableListItem>(
     emptyMessage,
     renderHeaderAction: renderExtraAction,
     useActivate = useNeverActivate,
+    useActivateGroup = useNoGroupActivation,
+    wrap,
   } = config;
 
   const Component: React.FC = () => {
     const items = useItems();
     const activate = useActivate();
-    return (
+    const activateGroup = useActivateGroup();
+    const content = (
       <FilterableListContent
         items={items}
         getSelectionItem={getSelectionItem}
@@ -708,8 +794,10 @@ export function createFilterableListSubView<T extends FilterableListItem>(
         renderRowMenu={renderRowMenu}
         emptyMessage={emptyMessage}
         activate={activate}
+        activateGroup={activateGroup}
       />
     );
+    return wrap ? wrap(content) : content;
   };
 
   return {

@@ -11,6 +11,8 @@ import {
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { constraintLabel, type Scenario } from "@hashintel/petrinaut-core";
+
 import { PetrinautOptimizationContext } from "../../../../../../react/optimization-context";
 import {
   type OptimizationRecord,
@@ -32,6 +34,7 @@ import {
   fakeLongStudyTrials,
   fakeShortStudyInput,
   fakeShortStudyTrials,
+  fakeStudyConstraints,
   fakeStudyInput,
   fakeStudyTrials,
   makeImportance,
@@ -42,7 +45,6 @@ import { ViewExperimentDrawer } from "./view-experiment-drawer";
 
 import type { ExperimentRecord } from "../../../../../../react/experiments/context";
 import type { SweepOptimizer } from "./sweep-optimizer";
-import type { Scenario } from "@hashintel/petrinaut-core";
 import type { PetrinautConnectedOptimization } from "@hashintel/petrinaut-core/optimization";
 
 /** The optimizer the drawer's Parameters card reads; idle unless a test sets it. */
@@ -129,6 +131,25 @@ vi.mock("../shared/objective-history-chart", () => ({
 }));
 
 // uPlot cannot mount in jsdom; the card's legend, picker and table are real.
+vi.mock("./experiment-results/constraint-margin-chart", () => ({
+  ConstraintMarginChart: ({
+    plotHeight,
+    series,
+  }: {
+    plotHeight: number;
+    series: { constraintId: string; margins: (number | null)[] } | null;
+  }) => (
+    <div
+      data-testid="constraint-margins"
+      style={{ height: plotHeight }}
+      data-series={series?.constraintId ?? ""}
+      data-margins={(series?.margins ?? [])
+        .map((value) => value ?? "")
+        .join(",")}
+    />
+  ),
+}));
+
 vi.mock("./experiment-results/constraint-pass-rate-chart", () => ({
   ConstraintPassRateChart: ({
     plotHeight,
@@ -924,6 +945,76 @@ describe("ViewExperimentDrawer with a constrained study", () => {
     ).toBeTruthy();
   });
 
+  const marginCard = () =>
+    screen
+      .getByText("Constraint safety margins")
+      .closest<HTMLElement>("[data-chart-card]")!;
+
+  it("adds the Constraint safety margins card: the first constraint's slack per trial, a Held / Broken legend, and the footer's constraint picker and view button", () => {
+    renderDrawerWithStudies(constrainedSweep, settled);
+
+    const card = marginCard();
+    expect(card.textContent).toContain(
+      "distance to the boundary at each trial's values",
+    );
+    expect(card.textContent).toContain("Held");
+    expect(card.textContent).toContain("Broken");
+    const chart = within(card).getByTestId("constraint-margins");
+    expect(chart.dataset.series).toBe("rate-cap");
+    // Every trial has a slack, the pruned draws included, and the pruned
+    // ones are the negative ones.
+    const margins = chart.dataset.margins!.split(",").map(Number);
+    expect(margins).toHaveLength(fakeConstrainedStudyTrials.trials.length);
+    expect(margins.some((margin) => margin < 0)).toBe(true);
+    const picker = within(card).getByLabelText(
+      "Constraint shown",
+    ) as HTMLSelectElement;
+    expect(picker.value).toBe("rate-cap");
+    expect(card.textContent).toContain(
+      constraintLabel(fakeStudyConstraints[0]!),
+    );
+    // The footer's height comes out of the body's, so the card is one row.
+    const body = card.querySelector<HTMLElement>("[data-chart-card-body]")!;
+    expect(body.style.height).toBe(`${220 - 24 - 17}px`);
+  });
+
+  it("switches the margins card to a metric constraint — its distance to the boundary in the compared quantity's units — and to a table of the same numbers", async () => {
+    renderDrawerWithStudies(constrainedSweep, settled);
+    const card = marginCard();
+
+    fireEvent.change(within(card).getByLabelText("Constraint shown"), {
+      target: { value: "stock-cap" },
+    });
+    await waitFor(() => {
+      expect(
+        within(card).getByTestId("constraint-margins").dataset.series,
+      ).toBe("stock-cap");
+    });
+    expect(card.textContent).toContain(
+      "distance to the boundary at each run's closest approach, averaged over runs",
+    );
+    // The fixture's margin is in finished goods, not percentage points:
+    // 42 under the cap where every run held, 18 over it where runs leaked;
+    // the pruned draws observed nothing, so their cells are empty.
+    const margins = within(card)
+      .getByTestId("constraint-margins")
+      .dataset.margins!.split(",");
+    expect(margins.some((margin) => margin === "")).toBe(true);
+    expect(margins).toContain("42");
+    expect(margins).toContain("-18");
+
+    fireEvent.click(within(card).getByRole("button", { name: "Table view" }));
+    expect(within(card).queryByTestId("constraint-margins")).toBeNull();
+    expect(within(card).getByRole("table")).toBeTruthy();
+    expect(within(card).getByText("Pass rate")).toBeTruthy();
+    expect(within(card).getByText("Margin")).toBeTruthy();
+    expect(within(card).getAllByText("−18").length).toBeGreaterThan(0);
+    expect(within(card).getAllByText("+42").length).toBeGreaterThan(0);
+    expect(
+      within(card).getByRole("button", { name: "Chart view" }),
+    ).toBeTruthy();
+  });
+
   it("keeps constraint totals in Details and pass counts in the steps table", () => {
     renderDrawerWithStudies(constrainedSweep, settled);
 
@@ -953,6 +1044,7 @@ describe("ViewExperimentDrawer with a constrained study", () => {
     );
 
     expect(screen.queryByText("Constraint pass rate")).toBeNull();
+    expect(screen.queryByText("Constraint safety margins")).toBeNull();
     expect(screen.queryByText("Trials clear")).toBeNull();
     expect(screen.queryByText("Runs passed")).toBeNull();
     expect(screen.getByText("Sensitivity analysis")).toBeTruthy();
@@ -1113,6 +1205,7 @@ describe("ViewExperimentDrawer holds every box still across a study's states", (
       "Surface",
       "Infected",
       "Constraint pass rate",
+      "Constraint safety margins",
       "Sensitivity analysis",
     ]);
     for (const signature of signatures.slice(1)) {

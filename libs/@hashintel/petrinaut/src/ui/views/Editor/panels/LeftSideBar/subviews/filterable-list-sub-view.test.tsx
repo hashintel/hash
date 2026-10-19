@@ -11,7 +11,10 @@ import {
 import { afterEach, describe, expect, it } from "vitest";
 
 import { EditorContext } from "../../../../../../react/state/editor-context";
-import { createFilterableListSubView } from "./filterable-list-sub-view";
+import {
+  type FilterableListItem,
+  createFilterableListSubView,
+} from "./filterable-list-sub-view";
 
 import type { EditorContextValue } from "../../../../../../react/state/editor-context";
 import type { SelectionItem, SelectionMap } from "@hashintel/petrinaut-core";
@@ -22,8 +25,10 @@ interface TestItem {
   id: string;
   name: string;
   children?: TestItem[];
+  defaultCollapsed?: boolean;
+  groupActive?: boolean;
   emptyGroupMessage?: string;
-  renderGroupAction?: React.ComponentType;
+  renderGroupAction?: React.ComponentType<{ item?: FilterableListItem }>;
 }
 
 /** A live selection model standing in for the editor's. */
@@ -56,12 +61,16 @@ const makeSelectionStub = () => {
   return { value, selectedIds: () => [...selection.keys()].sort() };
 };
 
-const renderList = (items: TestItem[]) => {
+const renderList = (
+  items: TestItem[],
+  options: { activateGroup?: (item: TestItem) => void } = {},
+) => {
   const stub = makeSelectionStub();
   const subView = createFilterableListSubView<TestItem>({
     id: "test-list",
     title: "Test",
     useItems: () => items,
+    useActivateGroup: () => options.activateGroup,
     getSelectionItem: (item) => ({ type: "place", id: item.id }),
     renderItem: (item) => item.name,
     renderRowMenu: () => (
@@ -158,5 +167,84 @@ describe("filterable list keyboard flow", () => {
     key("ArrowRight");
     key("ArrowDown");
     expect(document.activeElement?.textContent).toContain("Child");
+  });
+});
+
+/** Whether a row's group wrapper is folded (children stay mounted for the height animation). */
+const isFolded = (childName: string) => {
+  const wrapper = screen
+    .getByText(childName)
+    .closest("[role='option']")?.parentElement;
+  return wrapper?.style.height === "0px";
+};
+
+describe("net-style groups", () => {
+  const GROUPS: TestItem[] = [
+    {
+      id: "root",
+      name: "Root",
+      groupActive: true,
+      children: [{ id: "a", name: "Alpha" }],
+      renderGroupAction: ({ item }) => (
+        <button type="button" aria-label={`Act on ${item?.id}`}>
+          +
+        </button>
+      ),
+    },
+    {
+      id: "sub",
+      name: "Sub",
+      defaultCollapsed: true,
+      children: [{ id: "b", name: "Beta" }],
+    },
+  ];
+
+  it("starts a group collapsed on request and marks the active group", () => {
+    renderList(GROUPS);
+
+    expect(isFolded("Alpha")).toBe(false);
+    expect(isFolded("Beta")).toBe(true);
+    expect(
+      screen
+        .getByText("Root")
+        .closest("[role='option']")
+        ?.getAttribute("aria-current"),
+    ).toBe("true");
+    expect(
+      screen
+        .getByText("Sub")
+        .closest("[role='option']")
+        ?.getAttribute("aria-current"),
+    ).toBeNull();
+  });
+
+  it("hands the group item to its action", () => {
+    renderList(GROUPS);
+    expect(screen.getByRole("button", { name: "Act on root" })).toBeTruthy();
+  });
+
+  it("opens a group from its header and folds it only from the chevron", () => {
+    const opened: string[] = [];
+    renderList(GROUPS, { activateGroup: (item) => opened.push(item.id) });
+
+    fireEvent.click(screen.getByText("Sub"));
+    expect(opened).toEqual(["sub"]);
+    expect(isFolded("Beta")).toBe(false);
+
+    fireEvent.click(screen.getByText("Sub"));
+    expect(opened).toEqual(["sub", "sub"]);
+    expect(isFolded("Beta")).toBe(false);
+
+    fireEvent.click(
+      screen.getAllByRole("button", { name: "Collapse group" })[1]!,
+    );
+    expect(opened).toEqual(["sub", "sub"]);
+    expect(isFolded("Beta")).toBe(true);
+  });
+
+  it("without a group action the header click folds the group", () => {
+    renderList(GROUPS);
+    fireEvent.click(screen.getByText("Root"));
+    expect(isFolded("Alpha")).toBe(true);
   });
 });

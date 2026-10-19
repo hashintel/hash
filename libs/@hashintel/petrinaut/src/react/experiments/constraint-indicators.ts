@@ -10,6 +10,7 @@
  */
 import {
   compileStateConstraintIndicator,
+  compileStateConstraintMargin,
   constraintLabel,
   constraintsInSpace,
   getOwn,
@@ -25,20 +26,27 @@ import type { SweepVisitedCell } from "./sweep-session";
 export const constraintIndicatorMetricId = (constraintId: string): string =>
   `constraint:${constraintId}`;
 
+/** The request metric id a state constraint's safety margin runs under; never a user metric id. */
+export const constraintMarginMetricId = (constraintId: string): string =>
+  `constraint-margin:${constraintId}`;
+
 /**
- * One precompiled expression spec per state constraint: the body wrapped as
- * `cond ? 1 : 0`, `min` over each run's frames so a run passes only when the
- * condition held on every sampled frame, every run that did not error
- * sampled, distribution output, so the last frame's bins are
- * `[[0, failed], [1, passed]]` over the runs that reported. Throws
- * naming the constraint when the emitter declines its body.
+ * Precompiled expression specs per state constraint. The indicator: the body
+ * wrapped as `cond ? 1 : 0`, `min` over each run's frames so a run passes
+ * only when the condition held on every sampled frame, every run that did
+ * not error sampled, distribution output, so the last frame's bins are
+ * `[[0, failed], [1, passed]]` over the runs that reported. Throws naming
+ * the constraint when the emitter declines its body. Then, for a body with
+ * a margin shape, the safety margin: the signed distance to the boundary,
+ * `min` over each run's frames (its closest approach), averaged over the
+ * runs that reported — the number the live results' margin card plots.
  */
 export const constraintIndicatorSpecs = (
   constraints: readonly Constraint[],
   sdcpn: SDCPN,
   extensions: PetrinautExtensionSettings,
 ): MonteCarloExpressionMetricSpec[] =>
-  constraintsInSpace(constraints, "state").map((constraint) => {
+  constraintsInSpace(constraints, "state").flatMap((constraint) => {
     const artifact = compileStateConstraintIndicator(
       constraint,
       sdcpn,
@@ -49,7 +57,7 @@ export const constraintIndicatorSpecs = (
         `State constraint "${constraintLabel(constraint)}" cannot be compiled as a metric`,
       );
     }
-    return {
+    const indicator: MonteCarloExpressionMetricSpec = {
       kind: "expression",
       id: constraintIndicatorMetricId(constraint.id),
       label: constraintLabel(constraint),
@@ -59,6 +67,28 @@ export const constraintIndicatorSpecs = (
       runOutput: { type: "distribution" },
       aggregateTime: "min",
     };
+    const marginArtifact = compileStateConstraintMargin(
+      constraint,
+      sdcpn,
+      extensions,
+    );
+    if (marginArtifact === null) {
+      return [indicator];
+    }
+    const margin: MonteCarloExpressionMetricSpec = {
+      kind: "expression",
+      id: constraintMarginMetricId(constraint.id),
+      label: `${constraintLabel(constraint)} margin`,
+      code: constraint.code,
+      artifact: marginArtifact,
+      sampleRuns: "notErrored",
+      // A distribution so each run's own closest approach (its time-min)
+      // lands in the bins and the cell's mean is the mean over runs; a
+      // scalar's cell sample would read the last frame's value instead.
+      runOutput: { type: "distribution" },
+      aggregateTime: "min",
+    };
+    return [indicator, margin];
   });
 
 /**
@@ -79,3 +109,13 @@ export const sweepCellPassCount = (
   }
   return { runsPassed: Math.round(mean * runsTotal), runsTotal };
 };
+
+/**
+ * A visited cell's safety margin for one state constraint: the mean over the
+ * runs that reported of each run's closest approach to the boundary. Null
+ * when the cell carries no mean for it (no margin shape, or nothing ran).
+ */
+export const sweepCellMargin = (
+  cell: Pick<SweepVisitedCell, "means">,
+  constraintId: string,
+): number | null => getOwn(cell.means, constraintMarginMetricId(constraintId)) ?? null;

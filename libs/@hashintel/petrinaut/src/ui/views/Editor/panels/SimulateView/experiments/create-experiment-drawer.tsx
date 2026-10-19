@@ -84,6 +84,7 @@ import {
   constraintPolicyFor,
   lowerConstraintDrafts,
   stateConstraintGateSpecs,
+  strictestPassThresholdPercent,
 } from "./create-experiment-drawer/lower-constraint-drafts";
 import {
   MetricObjectiveControl,
@@ -104,6 +105,7 @@ import {
 } from "./experiment-scenario-run";
 import {
   ExperimentSetupsContext,
+  type ExperimentReturn,
   type ExperimentSetup,
 } from "./experiment-setups";
 import {
@@ -985,7 +987,9 @@ export const CreateExperimentDrawer = ({
   const { simulateDrawer, navigateTo, setLeftSidebarOpen } = use(EditorContext);
   const { setLeftSidebarEditTab } = use(UserSettingsContext);
   const { addScenario } = usePetrinautMutations();
-  const { setups, recordSetup } = use(ExperimentSetupsContext);
+  const { setups, recordSetup, pendingReturn, setPendingReturn } = use(
+    ExperimentSetupsContext,
+  );
   // "Modify and rerun" on a finished experiment opens this drawer filled in
   // from that experiment's set-up; the drawer mounts afresh each time it
   // opens, so the initial states below read it once.
@@ -994,48 +998,77 @@ export const CreateExperimentDrawer = ({
     simulateDrawer.rerunOf !== undefined
       ? (setups.get(simulateDrawer.rerunOf) ?? null)
       : null;
+  // Coming back from a scenario the drawer's own shortcut opened: the form
+  // resumes as it was left. Read once at mount; the stash is cleared below
+  // so a later open starts blank.
+  const [resumed] = useState<ExperimentReturn | null>(() =>
+    rerun ? null : pendingReturn,
+  );
+  useEffect(() => {
+    if (resumed !== null && pendingReturn === resumed) {
+      setPendingReturn(null);
+    }
+  }, [resumed, pendingReturn, setPendingReturn]);
+  const seedSetup: ExperimentSetup | null = rerun ?? resumed?.setup ?? null;
   const [name, setName] = useState(
-    rerun ? rerunName(rerun.name) : DEFAULT_EXPERIMENT_NAME,
+    rerun
+      ? rerunName(rerun.name)
+      : (seedSetup?.name ?? DEFAULT_EXPERIMENT_NAME),
   );
   // "Save & run" in the scenario editor opens this drawer with that
-  // scenario preselected.
+  // scenario preselected; so does returning from "Create scenario".
+  const openedScenarioId =
+    simulateDrawer.type === "create-experiment"
+      ? (simulateDrawer.scenarioId ?? null)
+      : null;
   const [selectedScenarioId, setSelectedScenarioId] = useState<string | null>(
     rerun
       ? rerun.scenarioId
-      : simulateDrawer.type === "create-experiment"
-        ? (simulateDrawer.scenarioId ?? null)
-        : null,
+      : (openedScenarioId ?? seedSetup?.scenarioId ?? null),
   );
+  // A resumed form whose scenario changed (a scenario was created) keeps
+  // its name, mode, metrics and run settings but not the inputs that
+  // belonged to the other scenario.
+  const resumedSameScenario =
+    resumed !== null &&
+    (openedScenarioId === null ||
+      openedScenarioId === resumed.setup.scenarioId);
+  const seedInputs = rerun ?? (resumedSameScenario ? resumed.setup : null);
   const [paramInputs, setParamInputs] = useState<
     Record<string, ExperimentParameterInput>
-  >(rerun?.paramInputs ?? {});
+  >(seedInputs?.paramInputs ?? {});
   const [adHocState, setAdHocState] = useState<AdHocScenarioState | null>(
-    rerun?.adHocState ?? null,
+    seedSetup?.adHocState ?? null,
   );
   // PROTOTYPE: the places of a saved scenario's initial state the set-up
   // has moved (counts edited, switched between Static and Dynamic, or
   // ranged). They feed the sweep summary and the footer; the created
   // experiment does not start from them yet.
   const [initialPlaceOverrides, setInitialPlaceOverrides] =
-    useState<InitialPlaceOverrides>(rerun?.initialPlaceOverrides ?? {});
+    useState<InitialPlaceOverrides>(seedInputs?.initialPlaceOverrides ?? {});
   const [runCount, setRunCount] = useState(
-    rerun?.runCount ?? DEFAULT_RUN_COUNT,
+    seedSetup?.runCount ?? DEFAULT_RUN_COUNT,
   );
-  const [seed, setSeed] = useState(rerun?.seed ?? DEFAULT_SEED);
-  const [dt, setDt] = useState(rerun?.dt ?? DEFAULT_DT);
-  const [maxTime, setMaxTime] = useState(rerun?.maxTime ?? DEFAULT_MAX_TIME);
+  const [seed, setSeed] = useState(seedSetup?.seed ?? DEFAULT_SEED);
+  const [dt, setDt] = useState(seedSetup?.dt ?? DEFAULT_DT);
+  const [maxTime, setMaxTime] = useState(
+    seedSetup?.maxTime ?? DEFAULT_MAX_TIME,
+  );
   const [metricDrafts, setMetricDrafts] = useState<ExperimentMetricDraft[]>(
-    () => (rerun ? rerunMetricDrafts(rerun.metricDrafts) : []),
+    () =>
+      rerun
+        ? rerunMetricDrafts(rerun.metricDrafts)
+        : [...(seedSetup?.metricDrafts ?? [])],
   );
   const [constraintDrafts, setConstraintDrafts] =
     useState<ConstraintDraftsState>(
-      rerun?.constraintDrafts ?? EMPTY_CONSTRAINT_DRAFTS,
+      seedSetup?.constraintDrafts ?? EMPTY_CONSTRAINT_DRAFTS,
     );
   const [objectiveDraft, setObjectiveDraft] = useState(
-    rerun?.objectiveDraft ?? EMPTY_SWEEP_OBJECTIVE,
+    seedSetup?.objectiveDraft ?? EMPTY_SWEEP_OBJECTIVE,
   );
   const [experimentMode, setExperimentMode] = useState<ExperimentMode>(
-    rerun?.experimentMode ?? "standard",
+    seedSetup?.experimentMode ?? "standard",
   );
   const objectiveGroupName = useId();
   const [metricLabelFocusId, setMetricLabelFocusId] = useState<string | null>(
@@ -1044,7 +1077,7 @@ export const CreateExperimentDrawer = ({
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [gpuRequested, setGpuRequested] = useState(
-    rerun?.gpuRequested ?? false,
+    seedSetup?.gpuRequested ?? false,
   );
   const nameInputRef = useRef<HTMLInputElement>(null);
   const addMetricButtonRef = useRef<HTMLButtonElement>(null);
@@ -1078,12 +1111,38 @@ export const CreateExperimentDrawer = ({
   };
   const adHocSweeping = effectiveSelectedScenarioId === NO_SCENARIO_VALUE;
 
-  // "Open scenario" leaves the drawer for the scenario's own panel in the
-  // edit view, the way the Specification list opens it.
+  /** The form as it stands, for the set-ups store. */
+  const snapshotSetup = (): ExperimentSetup => ({
+    name,
+    experimentMode,
+    scenarioId:
+      effectiveSelectedScenarioId === NO_SCENARIO_VALUE
+        ? null
+        : effectiveSelectedScenarioId,
+    paramInputs,
+    adHocState,
+    initialPlaceOverrides,
+    runCount,
+    seed,
+    dt,
+    maxTime,
+    metricDrafts,
+    constraintDrafts,
+    objectiveDraft,
+    gpuRequested,
+  });
+
+  // "Edit scenario" leaves the drawer for the scenario's own panel in the
+  // edit view, the way the Specification list opens it. The form is stashed
+  // so that closing the scenario brings the user back to it.
   const openSelectedScenario = () => {
     if (!selectedScenario) {
       return;
     }
+    setPendingReturn({
+      setup: snapshotSetup(),
+      editingScenarioId: selectedScenario.id,
+    });
     navigateTo({
       globalMode: "edit",
       simulateDrawer: { type: "closed" },
@@ -1096,6 +1155,7 @@ export const CreateExperimentDrawer = ({
   // "Create scenario" swaps this overlay for the scenario creation panel,
   // as the simulation settings' plus button does.
   const createScenario = () => {
+    setPendingReturn({ setup: snapshotSetup(), editingScenarioId: null });
     navigateTo({ simulateDrawer: { type: "create-scenario" } });
   };
 
@@ -1512,7 +1572,9 @@ export const CreateExperimentDrawer = ({
           constraints,
           constraintPolicy:
             constraints.length > 0
-              ? constraintPolicyFor(constraintDrafts.passThresholdPercent)
+              ? constraintPolicyFor(
+                  strictestPassThresholdPercent(constraintDrafts),
+                )
               : undefined,
         },
         objectiveEnabled
@@ -1523,25 +1585,7 @@ export const CreateExperimentDrawer = ({
             )
           : null,
       );
-      recordSetup(created.id, {
-        name,
-        experimentMode,
-        scenarioId:
-          effectiveSelectedScenarioId === NO_SCENARIO_VALUE
-            ? null
-            : effectiveSelectedScenarioId,
-        paramInputs,
-        adHocState,
-        initialPlaceOverrides,
-        runCount,
-        seed,
-        dt,
-        maxTime,
-        metricDrafts,
-        constraintDrafts,
-        objectiveDraft,
-        gpuRequested,
-      });
+      recordSetup(created.id, snapshotSetup());
       // A no-op on the unmounted drawer once the selection navigated away.
       resetForm();
     } catch (submitError) {

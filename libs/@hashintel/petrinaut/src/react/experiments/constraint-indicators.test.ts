@@ -8,6 +8,8 @@ import { sirOptimizationConstraints } from "../optimizations/sir-optimization-in
 import {
   constraintIndicatorMetricId,
   constraintIndicatorSpecs,
+  constraintMarginMetricId,
+  sweepCellMargin,
   sweepCellPassCount,
 } from "./constraint-indicators";
 
@@ -47,7 +49,7 @@ const foreignStateConstraint = (): Constraint => {
 };
 
 describe("constraintIndicatorSpecs", () => {
-  it("emits one always-indicator per state constraint, sampling every run, and skips parameter constraints", () => {
+  it("emits an always-indicator and a safety margin per state constraint, sampling every run, and skips parameter constraints", () => {
     const specs = constraintIndicatorSpecs(
       sirOptimizationConstraints,
       sdcpn,
@@ -59,6 +61,19 @@ describe("constraintIndicatorSpecs", () => {
         kind: "expression",
         id: "constraint:infected-cap",
         label: "Infected under 900",
+        code: "return state.places.Infected.count <= 900;",
+        artifact: {
+          source: expect.any(String) as string,
+          placeNames: ["Infected"],
+        },
+        sampleRuns: "notErrored",
+        runOutput: { type: "distribution" },
+        aggregateTime: "min",
+      },
+      {
+        kind: "expression",
+        id: "constraint-margin:infected-cap",
+        label: "Infected under 900 margin",
         code: "return state.places.Infected.count <= 900;",
         artifact: {
           source: expect.any(String) as string,
@@ -80,6 +95,9 @@ describe("constraintIndicatorSpecs", () => {
     }
     expect(constraintIndicatorMetricId("infected-cap")).toBe(
       "constraint:infected-cap",
+    );
+    expect(constraintMarginMetricId("infected-cap")).toBe(
+      "constraint-margin:infected-cap",
     );
   });
 
@@ -141,5 +159,17 @@ describe("sweepCellPassCount", () => {
         "infected-cap",
       ),
     ).toBeNull();
+  });
+});
+
+describe("sweepCellMargin", () => {
+  it("reads the margin's mean, and null when the cell carries none", () => {
+    expect(
+      sweepCellMargin(
+        { means: { "constraint-margin:infected-cap": 12.5 } },
+        "infected-cap",
+      ),
+    ).toBe(12.5);
+    expect(sweepCellMargin({ means: {} }, "infected-cap")).toBeNull();
   });
 });
