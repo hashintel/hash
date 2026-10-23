@@ -436,6 +436,7 @@ __metadata:
     oxlint: "catalog:"
     oxlint-tsgolint: "catalog:"
     pg: "npm:8.23.0"
+    tsx: "catalog:"
     valibot: "npm:1.4.2"
     vitest: "catalog:"
   languageName: unknown
