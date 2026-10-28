@@ -607,38 +607,92 @@ describe("CreateExperimentDrawer GPU switch", () => {
   });
 });
 
-/** Chooses the drawer's experiment mode on its segmented control. */
-const chooseMode = (label: "Standard" | "Parameter sweep" | "Optimisation") => {
-  fireEvent.click(screen.getByRole("button", { name: label }));
+type ModeLabel = "Standard" | "Parameter sweep" | "Optimisation";
+
+/**
+ * Chooses the drawer's experiment mode: Monte Carlo, or Parameters search
+ * with its search method (Fixed sweep or Algorithmic).
+ */
+const chooseMode = (label: ModeLabel) => {
+  if (label === "Standard") {
+    fireEvent.click(screen.getByRole("button", { name: "Evaluate" }));
+    return;
+  }
+  fireEvent.click(screen.getByRole("button", { name: "Search" }));
+  fireEvent.change(screen.getByLabelText("Search method"), {
+    target: { value: label === "Parameter sweep" ? "sweep" : "optimized" },
+  });
 };
 
-const modeChosen = (label: "Parameter sweep" | "Optimisation"): boolean =>
-  screen.getByRole("button", { name: label }).getAttribute("aria-pressed") ===
-  "true";
+const modeChosen = (label: ModeLabel): boolean => {
+  const kind = label === "Standard" ? "Evaluate" : "Search";
+  if (
+    screen.getByRole("button", { name: kind }).getAttribute("aria-pressed") !==
+    "true"
+  ) {
+    return false;
+  }
+  if (label === "Standard") {
+    return true;
+  }
+  const method = screen.getByLabelText<HTMLSelectElement>("Search method");
+  return method.value === (label === "Parameter sweep" ? "sweep" : "optimized");
+};
+
+describe("CreateExperimentDrawer value sources", () => {
+  it("gives a Variable as a number or a distribution, with custom code as a toggle", async () => {
+    render(<TestProviders sdcpnContextValue={sweptContextValue} />);
+
+    const how = await screen.findByLabelText("How transmission_rate is given");
+    expect(
+      Array.from((how as HTMLSelectElement).options).map(
+        (option) => option.text,
+      ),
+    ).toEqual(["Number", "Distribution"]);
+    fireEvent.change(how, { target: { value: "distribution" } });
+    expect(
+      await screen.findByLabelText("Distribution of transmission_rate"),
+    ).toBeTruthy();
+    expect(document.querySelector("[data-distribution-editor]")).not.toBeNull();
+    expect(
+      screen.getByRole("img", { name: "Density of transmission_rate" }),
+    ).toBeTruthy();
+    expect(screen.getByTitle(/^X ~ N\(μ = /)).toBeTruthy();
+
+    fireEvent.click(screen.getByLabelText("Custom code for transmission_rate"));
+    await waitFor(() =>
+      expect(document.querySelector("[data-value-code]")).not.toBeNull(),
+    );
+    expect(document.querySelector("[data-distribution-editor]")).toBeNull();
+    expect(screen.getByTitle("X ~ custom code")).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText("How transmission_rate is given"), {
+      target: { value: "number" },
+    });
+    expect(document.querySelector("[data-value-source-row]")).toBeNull();
+  });
+});
 
 describe("CreateExperimentDrawer parameter sweeps", () => {
-  it("offers no tick box in Standard mode and a Sweep box under Parameter sweep", async () => {
+  it("offers no tick box under Evaluate and a Search box under Search", async () => {
     render(<TestProviders sdcpnContextValue={sweptContextValue} />);
 
     expect(
-      (await screen.findByRole("button", { name: "Standard" })).getAttribute(
+      (await screen.findByRole("button", { name: "Evaluate" })).getAttribute(
         "aria-pressed",
       ),
     ).toBe("true");
     expect(
-      screen.queryByRole("checkbox", { name: "Sweep transmission_rate" }),
+      screen.queryByRole("checkbox", { name: "Search transmission_rate" }),
     ).toBeNull();
 
     chooseMode("Parameter sweep");
     expect(
-      await screen.findByRole("checkbox", { name: "Sweep transmission_rate" }),
+      await screen.findByRole("checkbox", { name: "Search transmission_rate" }),
     ).toBeInstanceOf(HTMLElement);
-    expect(
-      screen.queryByRole("checkbox", { name: "Optimise transmission_rate" }),
-    ).toBeNull();
   });
 
-  it("reads Sweep on the tick box for a remote-only optimizer, which cannot drive a sweep", async () => {
+  it("reads Search on the tick box for a remote-only optimizer", async () => {
     render(
       <TestProviders
         sdcpnContextValue={sweptContextValue}
@@ -646,15 +700,14 @@ describe("CreateExperimentDrawer parameter sweeps", () => {
       />,
     );
 
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Parameter sweep" }),
-    );
+    await screen.findByRole("button", { name: "Evaluate" });
+    chooseMode("Parameter sweep");
     expect(
-      await screen.findByRole("checkbox", { name: "Sweep transmission_rate" }),
+      await screen.findByRole("checkbox", { name: "Search transmission_rate" }),
     ).toBeInstanceOf(HTMLElement);
   });
 
-  it("reads Optimise on the tick box under Optimisation with the in-browser optimizer", async () => {
+  it("reads Search on the tick box under the Algorithmic search method", async () => {
     render(
       <TestProviders
         sdcpnContextValue={sweptContextValue}
@@ -662,22 +715,18 @@ describe("CreateExperimentDrawer parameter sweeps", () => {
       />,
     );
 
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Parameter sweep" }),
-    );
+    await screen.findByRole("button", { name: "Evaluate" });
+    chooseMode("Parameter sweep");
     expect(
-      await screen.findByRole("checkbox", { name: "Sweep transmission_rate" }),
+      await screen.findByRole("checkbox", { name: "Search transmission_rate" }),
     ).toBeInstanceOf(HTMLElement);
 
     chooseMode("Optimisation");
     expect(
       await screen.findByRole("checkbox", {
-        name: "Optimise transmission_rate",
+        name: "Search transmission_rate",
       }),
     ).toBeInstanceOf(HTMLElement);
-    expect(
-      screen.queryByRole("checkbox", { name: "Sweep transmission_rate" }),
-    ).toBeNull();
   });
 
   it("shows the range inputs once a box is ticked and keeps the word on a second box", async () => {
@@ -688,11 +737,10 @@ describe("CreateExperimentDrawer parameter sweeps", () => {
       />,
     );
 
+    await screen.findByRole("button", { name: "Evaluate" });
+    chooseMode("Parameter sweep");
     fireEvent.click(
-      await screen.findByRole("button", { name: "Parameter sweep" }),
-    );
-    fireEvent.click(
-      await screen.findByRole("checkbox", { name: "Sweep transmission_rate" }),
+      await screen.findByRole("checkbox", { name: "Search transmission_rate" }),
     );
     expect(
       await screen.findByLabelText("Min of transmission_rate"),
@@ -703,20 +751,19 @@ describe("CreateExperimentDrawer parameter sweeps", () => {
     expect(screen.queryByLabelText("Min of recovery_days")).toBeNull();
 
     fireEvent.click(
-      screen.getByRole("checkbox", { name: "Sweep recovery_days" }),
+      screen.getByRole("checkbox", { name: "Search recovery_days" }),
     );
     expect(await screen.findByLabelText("Min of recovery_days")).toBeInstanceOf(
       HTMLInputElement,
     );
     // Two parameter boxes; the Initial states' place counts carry their
-    // own "Sweep <place> count" boxes under the same word.
+    // own "Search <place> count" boxes under the same word.
     expect(
-      screen.getAllByRole("checkbox", { name: /^Sweep (?!.* count$)/ }),
+      screen.getAllByRole("checkbox", { name: /^Search (?!.* count$)/ }),
     ).toHaveLength(2);
     expect(
-      screen.getAllByRole("checkbox", { name: /^Sweep .* count$/ }).length,
+      screen.getAllByRole("checkbox", { name: /^Search .* count$/ }).length,
     ).toBeGreaterThan(0);
-    expect(screen.queryByRole("checkbox", { name: /^Optimise / })).toBeNull();
   });
 
   it("ranges a saved scenario's initial count from its tick box and names it in the summary", async () => {
@@ -727,13 +774,12 @@ describe("CreateExperimentDrawer parameter sweeps", () => {
       />,
     );
 
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Optimisation" }),
-    );
+    await screen.findByRole("button", { name: "Evaluate" });
+    chooseMode("Optimisation");
     // The Initial states materialize asynchronously; their boxes arrive
     // once the scenario compiles.
     const boxes = await screen.findAllByRole("checkbox", {
-      name: /^Optimise .* count$/,
+      name: /^Search .* count$/,
     });
     expect(boxes.length).toBeGreaterThan(0);
     fireEvent.click(boxes[0]!);
@@ -758,7 +804,7 @@ describe("CreateExperimentDrawer parameter sweeps", () => {
 
     // Unticking puts the count back.
     fireEvent.click(
-      screen.getAllByRole("checkbox", { name: /^Optimise .* count$/ })[0]!,
+      screen.getAllByRole("checkbox", { name: /^Search .* count$/ })[0]!,
     );
     await waitFor(() =>
       expect(screen.queryByLabelText(/^Max of .* count$/)).toBeNull(),
@@ -839,7 +885,7 @@ describe("CreateExperimentDrawer scenario shortcuts", () => {
     });
     chooseMode("Parameter sweep");
     fireEvent.click(
-      screen.getByRole("checkbox", { name: "Sweep transmission_rate" }),
+      screen.getByRole("checkbox", { name: "Search transmission_rate" }),
     );
     await waitFor(() => {
       expect(
@@ -876,7 +922,7 @@ describe("CreateExperimentDrawer scenario shortcuts", () => {
     // A range on a scenario parameter is a deviation from its defaults.
     chooseMode("Parameter sweep");
     fireEvent.click(
-      screen.getByRole("checkbox", { name: "Sweep transmission_rate" }),
+      screen.getByRole("checkbox", { name: "Search transmission_rate" }),
     );
     await waitFor(() => {
       expect((save as HTMLButtonElement).disabled).toBe(false);
@@ -949,10 +995,9 @@ describe("CreateExperimentDrawer ad-hoc sweeps", () => {
   it("offers a Sweep toggle on the ad-hoc form's values by default", async () => {
     render(<TestProviders sdcpnContextValue={adHocContextValue} />);
 
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Parameter sweep" }),
-    );
-    const toggle = await screen.findByLabelText("Sweep Rate");
+    await screen.findByRole("button", { name: "Evaluate" });
+    chooseMode("Parameter sweep");
+    const toggle = await screen.findByLabelText("Search Rate");
     expect(toggle).toBeInstanceOf(HTMLElement);
 
     // Turning a value's sweep on names it in the summary line, like a saved
@@ -971,10 +1016,9 @@ describe("CreateExperimentDrawer ad-hoc sweeps", () => {
       />,
     );
 
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Parameter sweep" }),
-    );
-    expect(await screen.findByLabelText("Sweep Rate")).toBeInstanceOf(
+    await screen.findByRole("button", { name: "Evaluate" });
+    chooseMode("Parameter sweep");
+    expect(await screen.findByLabelText("Search Rate")).toBeInstanceOf(
       HTMLElement,
     );
   });
@@ -987,10 +1031,9 @@ describe("CreateExperimentDrawer ad-hoc sweeps", () => {
       />,
     );
 
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Parameter sweep" }),
-    );
-    expect(await screen.findByLabelText("Sweep Rate")).toBeInstanceOf(
+    await screen.findByRole("button", { name: "Evaluate" });
+    chooseMode("Parameter sweep");
+    expect(await screen.findByLabelText("Search Rate")).toBeInstanceOf(
       HTMLElement,
     );
     expect(screen.queryByLabelText("Optimize Rate")).toBeNull();
@@ -1007,9 +1050,8 @@ describe("CreateExperimentDrawer ad-hoc sweeps", () => {
       />,
     );
 
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Parameter sweep" }),
-    );
+    await screen.findByRole("button", { name: "Evaluate" });
+    chooseMode("Parameter sweep");
     fireEvent.click(
       await screen.findByRole("button", {
         name: "Add a variable (Top-level variables)",
@@ -1074,6 +1116,47 @@ const twoScenariosContextValue: SDCPNContextValue = {
   },
 };
 
+describe("CreateExperimentDrawer multiple scenarios", () => {
+  it("shows each scenario's Variables under its row, Search boxes on the selected one only", async () => {
+    render(
+      <TestProviders
+        sdcpnContextValue={twoScenariosContextValue}
+        optimizationSource={connectedSource}
+      />,
+    );
+    await screen.findByRole("button", { name: "Evaluate" });
+    chooseMode("Optimisation");
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Multiple scenarios" }),
+    );
+
+    const show = await screen.findAllByRole("button", {
+      name: /^Show the Variables of /,
+    });
+    expect(show).toHaveLength(2);
+    fireEvent.click(show[0]!);
+    fireEvent.click(show[1]!);
+
+    const regions = await screen.findAllByRole("region", {
+      name: /^Variables of /,
+    });
+    expect(regions).toHaveLength(2);
+    const searchBoxes = regions.map(
+      (region) =>
+        within(region).queryAllByRole("checkbox", { name: /^Search / }).length,
+    );
+    expect(searchBoxes.filter((count) => count > 0)).toHaveLength(1);
+
+    fireEvent.click(
+      screen.getAllByRole("button", { name: /^Hide the Variables of / })[0]!,
+    );
+    expect(
+      screen.getAllByRole("region", { name: /^Variables of / }),
+    ).toHaveLength(1);
+  });
+});
+
+
 const firstConstraintSession = (
   languageClient: LanguageClientContextValue,
 ): ConstraintSessionParams => {
@@ -1090,20 +1173,19 @@ const firstConstraintSession = (
  * drawer reads. Standard mode has no boxes, so it moves to Parameter sweep
  * first unless Optimisation is already chosen.
  */
-const flipInterval = (identifier: string, word: "Optimise" | "Sweep") => {
+const flipInterval = (identifier: string, _word: "Optimise" | "Sweep") => {
   if (!modeChosen("Parameter sweep") && !modeChosen("Optimisation")) {
     chooseMode("Parameter sweep");
   }
   fireEvent.click(
-    screen.getByRole("checkbox", { name: `${word} ${identifier}` }),
+    screen.getByRole("checkbox", { name: `Search ${identifier}` }),
   );
 };
 
 /** Flips the ad-hoc form's own interval pill, after moving to Parameter sweep. */
 const flipAdHoc = async (label: string) => {
-  fireEvent.click(
-    await screen.findByRole("button", { name: "Parameter sweep" }),
-  );
+  await screen.findByRole("button", { name: "Evaluate" });
+  chooseMode("Parameter sweep");
   fireEvent.click(await screen.findByLabelText(label));
 };
 
@@ -1145,21 +1227,23 @@ const openConstrainedSweep = async (
   );
   flipInterval("transmission_rate", "Sweep");
   expect(await screen.findByText("Constraints")).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Optimisation" }));
+  chooseMode("Optimisation");
   return rendered;
 };
 
 const codeOf = (row: HTMLElement) => within(row).getByRole("textbox");
 
 describe("CreateExperimentDrawer constraints", () => {
-  it("offers no Constraints section until an interval is selected", () => {
+  it("shows the Constraints section before anything is searched, in Evaluate too", async () => {
     render(
       <TestProviders
         sdcpnContextValue={sweptContextValue}
         optimizationSource={connectedSource}
       />,
     );
-    expect(screen.queryByText("Constraints")).toBeNull();
+    expect(await screen.findByText("Constraints")).toBeTruthy();
+    expect(modeChosen("Standard")).toBe(true);
+    expect(screen.getByRole("group", { name: "Input rules" })).toBeTruthy();
   });
 
   it("offers Constraints for a manual sweep before opting into optimization", async () => {
@@ -1169,25 +1253,22 @@ describe("CreateExperimentDrawer constraints", () => {
         optimizationSource={connectedSource}
       />,
     );
-    expect(screen.queryByText("Constraints")).toBeNull();
+    expect(await screen.findByText("Constraints")).toBeTruthy();
 
     flipInterval("transmission_rate", "Sweep");
-    expect(await screen.findByText("Constraints")).toBeTruthy();
+    expect(await findFooterButton("Create sweep")).toBeTruthy();
     expect(
       screen.getByText(
         "No constraints — the optimizer may try any point of the sweep.",
       ),
     ).toBeTruthy();
-    expect(footerButton("Create sweep")).toBeTruthy();
 
-    // Flipping it back hides the section with the sweep.
+    // Flipping it back keeps the section.
     flipInterval("transmission_rate", "Sweep");
-    await waitFor(() => {
-      expect(screen.queryByText("Constraints")).toBeNull();
-    });
+    expect(screen.getByText("Constraints")).toBeTruthy();
   });
 
-  it("offers no Constraints section for a remote-only optimizer, which cannot evaluate a sweep", async () => {
+  it("keeps the Constraints section for a remote-only optimizer", async () => {
     render(
       <TestProviders
         sdcpnContextValue={sweptContextValue}
@@ -1196,19 +1277,20 @@ describe("CreateExperimentDrawer constraints", () => {
     );
     flipInterval("transmission_rate", "Sweep");
     expect(await screen.findByText("Create sweep")).toBeTruthy();
-    expect(screen.queryByText("Constraints")).toBeNull();
+    expect(screen.getByText("Constraints")).toBeTruthy();
   });
 
-  it("offers no Constraints section for an ad-hoc sweep, whose generated names are not authorable", async () => {
+  it("keeps metric constraints for an ad-hoc sweep, without Input rules over its generated names", async () => {
     render(
       <TestProviders
         sdcpnContextValue={adHocContextValue}
         optimizationSource={connectedSource}
       />,
     );
-    await flipAdHoc("Sweep Rate");
+    await flipAdHoc("Search Rate");
     expect(await findFooterButton("Create sweep")).toBeTruthy();
-    expect(screen.queryByText("Constraints")).toBeNull();
+    expect(screen.getByText("Constraints")).toBeTruthy();
+    expect(screen.queryByRole("group", { name: "Input rules" })).toBeNull();
   });
 
   it("runs one language session per row, keyed by the row id, over the scenario's parameters", async () => {
@@ -1623,13 +1705,13 @@ describe("CreateExperimentDrawer constraints", () => {
     fireEvent.click(screen.getByRole("button", { name: "Add input rule" }));
     expect(screen.getByRole("group", { name: "Input rule 1" })).toBeTruthy();
 
-    fireEvent.change(screen.getAllByRole("combobox")[0]!, {
+    fireEvent.change(screen.getByLabelText("Scenario"), {
       target: { value: "scenario-other" },
     });
-    // The other scenario's sweep has to be turned on again, as its inputs reset.
-    expect(screen.queryByText("Constraints")).toBeNull();
-    // The drawer is still in Optimisation mode, so the box reads Optimise.
-    await screen.findByRole("checkbox", { name: "Optimise recovery_days" });
+    // The section stays; the other scenario's inputs and rules start afresh.
+    expect(screen.getByText("Constraints")).toBeTruthy();
+    // The drawer still searches parameters, so the box is still offered.
+    await screen.findByRole("checkbox", { name: "Search recovery_days" });
     flipInterval("recovery_days", "Optimise");
     expect(await screen.findByText("Constraints")).toBeTruthy();
     expect(screen.queryByRole("group", { name: "Input rule 1" })).toBeNull();
@@ -1774,21 +1856,15 @@ describe("CreateExperimentDrawer objective", () => {
         />,
       );
       flipInterval("transmission_rate", "Sweep");
-      expect(
-        screen
-          .getByRole("button", { name: "Parameter sweep" })
-          .getAttribute("aria-pressed"),
-      ).toBe("true");
+      expect(modeChosen("Parameter sweep")).toBe(true);
       fireEvent.click(screen.getByRole("button", { name: /Add metric/ }));
       if (optedInThenOut) {
-        fireEvent.click(screen.getByRole("button", { name: "Optimisation" }));
+        chooseMode("Optimisation");
         fireEvent.change(await screen.findByLabelText("Optimization trials"), {
           target: { value: "1001" },
         });
         expect(submitButton().disabled).toBe(true);
-        fireEvent.click(
-          screen.getByRole("button", { name: "Parameter sweep" }),
-        );
+        chooseMode("Parameter sweep");
       }
       await waitFor(() =>
         expect(screen.queryByLabelText("Optimization trials")).toBeNull(),
@@ -1843,10 +1919,9 @@ describe("CreateExperimentDrawer objective", () => {
         optimizationSource={connectedSource}
       />,
     );
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Parameter sweep" }),
-    );
-    await screen.findByRole("checkbox", { name: "Sweep transmission_rate" });
+    await screen.findByRole("button", { name: "Evaluate" });
+    chooseMode("Parameter sweep");
+    await screen.findByRole("checkbox", { name: "Search transmission_rate" });
     expect(screen.queryByText("Metrics & objective")).toBeNull();
     expect(footerButton("Run")).toBeTruthy();
 
@@ -1855,7 +1930,7 @@ describe("CreateExperimentDrawer objective", () => {
       await screen.findByText(/transmission_rate swept over its interval/),
     ).toBeTruthy();
     expect(screen.queryByText("Metrics & objective")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Optimisation" }));
+    chooseMode("Optimisation");
     expect(await screen.findByText("Metrics & objective")).toBeTruthy();
     expect(screen.getByText("Constraints")).toBeTruthy();
     expect(footerButton("Optimize")).toBeTruthy();
@@ -1883,18 +1958,18 @@ describe("CreateExperimentDrawer objective", () => {
     ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
-  it("offers objective controls for No scenario, and no Constraints", async () => {
+  it("offers objective controls and metric constraints for No scenario", async () => {
     render(
       <TestProviders
         sdcpnContextValue={adHocContextValue}
         optimizationSource={connectedSource}
       />,
     );
-    await flipAdHoc("Sweep Rate");
-    fireEvent.click(screen.getByRole("button", { name: "Optimisation" }));
+    await flipAdHoc("Search Rate");
+    chooseMode("Optimisation");
 
     expect(await screen.findByText("Metrics & objective")).toBeTruthy();
-    expect(screen.queryByText("Constraints")).toBeNull();
+    expect(screen.getByText("Constraints")).toBeTruthy();
     expect(screen.getByText(/Rate swept over its interval/)).toBeTruthy();
     expect(footerButton("Optimize")).toBeTruthy();
   });
@@ -1906,8 +1981,8 @@ describe("CreateExperimentDrawer objective", () => {
         optimizationSource={connectedSource}
       />,
     );
-    await flipAdHoc("Sweep Rate");
-    fireEvent.click(screen.getByRole("button", { name: "Optimisation" }));
+    await flipAdHoc("Search Rate");
+    chooseMode("Optimisation");
     expect(await screen.findByText("Metrics & objective")).toBeTruthy();
 
     // Blanking Max leaves the definition unable to synthesize: the form
@@ -2171,11 +2246,7 @@ describe("CreateExperimentDrawer rerun", () => {
     expect(
       (screen.getByLabelText("Experiment name") as HTMLInputElement).value,
     ).toBe("Baseline (2)");
-    expect(
-      screen
-        .getByRole("button", { name: "Optimisation" })
-        .getAttribute("aria-pressed"),
-    ).toBe("true");
+    expect(modeChosen("Optimisation")).toBe(true);
     expect(
       (screen.getByLabelText("Max runs per selection") as HTMLInputElement)
         .value,
@@ -2214,11 +2285,7 @@ describe("CreateExperimentDrawer rerun", () => {
     expect(
       (screen.getByLabelText("Experiment name") as HTMLInputElement).value,
     ).toBe("Baseline");
-    expect(
-      screen
-        .getByRole("button", { name: "Optimisation" })
-        .getAttribute("aria-pressed"),
-    ).toBe("true");
+    expect(modeChosen("Optimisation")).toBe(true);
     expect(
       (
         screen.getByRole("spinbutton", {
@@ -2301,5 +2368,40 @@ describe("CreateExperimentDrawer rerun", () => {
       objectiveDraft: { steps: 12 },
     });
     expect(recorded.metricDrafts).toHaveLength(1);
+  });
+});
+
+describe("CreateExperimentDrawer scenario set (prototype)", () => {
+  it("offers single or multiple scenarios under the algorithmic search, with weights or the worst case", async () => {
+    render(
+      <TestProviders
+        sdcpnContextValue={twoScenariosContextValue}
+        optimizationSource={connectedSource}
+      />,
+    );
+    await screen.findByRole("button", { name: "Evaluate" });
+    expect(screen.queryByRole("button", { name: "Multiple scenarios" })).toBe(
+      null,
+    );
+
+    chooseMode("Optimisation");
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Multiple scenarios" }),
+    );
+    const list = await screen.findByRole("group", {
+      name: "Scenarios in the objective",
+    });
+    expect(within(list).getAllByLabelText(/^Weight of /)).toHaveLength(2);
+
+    fireEvent.click(screen.getByRole("button", { name: "Worst case" }));
+    await waitFor(() =>
+      expect(within(list).queryAllByLabelText(/^Weight of /)).toHaveLength(0),
+    );
+    expect(screen.getByText(/the worst of their results/)).toBeTruthy();
+
+    chooseMode("Parameter sweep");
+    expect(screen.queryByRole("button", { name: "Multiple scenarios" })).toBe(
+      null,
+    );
   });
 });

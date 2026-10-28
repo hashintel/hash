@@ -1,4 +1,4 @@
-import { use } from "react";
+import { use, useEffect } from "react";
 
 import { Icon } from "@hashintel/ds-components";
 import { css, cva } from "@hashintel/ds-helpers/css";
@@ -6,6 +6,12 @@ import { css, cva } from "@hashintel/ds-helpers/css";
 import { PlaybackContext } from "../../../../../react/playback/context";
 import { SimulationContext } from "../../../../../react/simulation/context";
 import { EditorContext } from "../../../../../react/state/editor-context";
+import {
+  convertTime,
+  playbackTimeScale,
+  timeUnitLabels,
+  useTimeUnit,
+} from "../../../../../react/state/time-unit-context";
 import {
   PlaybackIcon,
   useExperimentalIconPackEnabled,
@@ -135,6 +141,7 @@ export const SimulationControls: React.FC<SimulationControlsProps> = ({
     setCurrentViewedFrame,
     play: playbackPlay,
     pause: playbackPause,
+    setPlaybackTimeScale,
   } = use(PlaybackContext);
 
   const { setBottomPanelOpen, setActiveBottomPanelTab } = use(EditorContext);
@@ -152,14 +159,37 @@ export const SimulationControls: React.FC<SimulationControlsProps> = ({
   const isSimulationErrored = simulationState === "Error";
   const isPlaybackPlaying = playbackState === "Playing";
   const frameIndex = currentFrameIndex;
-  const times = formatPlaybackTimes(
-    playbackTimes({
-      frameIndex: currentViewedFrame ? frameIndex : 0,
-      totalFrames,
-      dt,
-    }),
+  // PROTOTYPE: the readout's unit is the net's time unit; the numbers are
+  // the engine's as before.
+  const { unit: modelUnit, playbackMapping } = useTimeUnit();
+  // The playback mapping sets how fast the replay moves; the engine reads
+  // it as model units per second at 1x.
+  const timeScale = playbackTimeScale(playbackMapping, modelUnit);
+  useEffect(() => {
+    setPlaybackTimeScale(timeScale);
+  }, [timeScale, setPlaybackTimeScale]);
+  // The readout speaks the mapping's unit: "2.9 weeks of 3.7 weeks".
+  const timeUnit = timeUnitLabels(playbackMapping.unit);
+  const rawTimes = playbackTimes({
+    frameIndex: currentViewedFrame ? frameIndex : 0,
+    totalFrames,
     dt,
-  );
+  });
+  const times =
+    playbackMapping.unit === modelUnit
+      ? formatPlaybackTimes(rawTimes, dt)
+      : {
+          elapsed: convertTime(
+            rawTimes.elapsed,
+            modelUnit,
+            playbackMapping.unit,
+          ).toFixed(1),
+          total: convertTime(
+            rawTimes.total,
+            modelUnit,
+            playbackMapping.unit,
+          ).toFixed(1),
+        };
 
   // Disable play button when at the last frame and simulation is complete or errored
   const isAtLastFrame = totalFrames > 0 && frameIndex >= totalFrames - 1;
@@ -267,16 +297,18 @@ export const SimulationControls: React.FC<SimulationControlsProps> = ({
           <>
             <div
               role="timer"
-              aria-label={`Elapsed ${times.elapsed} seconds of ${times.total} seconds`}
+              aria-label={`Elapsed ${times.elapsed} ${timeUnit.plural} of ${times.total} ${timeUnit.plural}`}
               className={timeReadoutStyle({
                 compact: presentation.compactControls,
               })}
             >
               <span className={elapsedTimeStyle}>
                 {times.elapsed}
-                <span className={timeUnitStyle}> s</span>
+                <span className={timeUnitStyle}> {timeUnit.plural}</span>
               </span>
-              <span className={totalTimeStyle}>of {times.total} s</span>
+              <span className={totalTimeStyle}>
+                of {times.total} {timeUnit.plural}
+              </span>
             </div>
 
             <input

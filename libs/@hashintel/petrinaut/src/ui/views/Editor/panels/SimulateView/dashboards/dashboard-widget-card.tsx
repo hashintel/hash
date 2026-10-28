@@ -8,6 +8,10 @@ import { Button } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 
 import { useElementSize } from "../../../../../../react/hooks/use-element-size";
+import {
+  useTimeUnit,
+  type TimeUnitLabels,
+} from "../../../../../../react/state/time-unit-context";
 import { ChartCard, ChartCardMenu } from "../shared/chart-card";
 import {
   BarChart,
@@ -71,6 +75,47 @@ const metricLabel = (
     ? (metricInfo(sources, axis.source.experimentId, axis.source.metricId)
         ?.label ?? "Metric")
     : "Time";
+
+/**
+ * PROTOTYPE: a time axis left at its default "Time" label names the net's
+ * unit ("Time (weeks)"); a hand-written label is shown as typed.
+ */
+/**
+ * The axis's title, never blank: the label as typed, the default "Time"
+ * carrying the unit, and a blank label falling back to what the source is.
+ */
+const axisLabelWithUnit = (
+  axis: DashboardAxis,
+  timeUnit: TimeUnitLabels,
+  sources: readonly DashboardExperimentSource[],
+  fallback = "Value",
+): string => {
+  const label = axis.label.trim();
+  if (axis.source.kind === "time") {
+    return label === "" || label === "Time"
+      ? `Time (${timeUnit.plural})`
+      : label;
+  }
+  if (label !== "") {
+    return label;
+  }
+  return (
+    metricInfo(sources, axis.source.experimentId, axis.source.metricId)
+      ?.label ?? fallback
+  );
+};
+
+/** A line or scatter y title when its label is blank: the first series' metric. */
+const seriesFallbackLabel = (
+  widget: DashboardWidget,
+  sources: readonly DashboardExperimentSource[],
+): string => {
+  const first = widget.series[0];
+  return first === undefined || first.source.kind !== "metric"
+    ? "Value"
+    : (metricInfo(sources, first.source.experimentId, first.source.metricId)
+        ?.label ?? "Value");
+};
 
 /** The y axis re-pointed at another experiment's matching metric. */
 const axisOnExperiment = (
@@ -150,6 +195,7 @@ export const DashboardWidgetCard = ({
 }) => {
   const bodyRef = useRef<HTMLDivElement>(null);
   const size = useElementSize(bodyRef, { debounce: 50 });
+  const { labels: timeUnit } = useTimeUnit();
 
   const actions = (
     <>
@@ -253,8 +299,12 @@ export const DashboardWidgetCard = ({
           body: size ? (
             <LineChart
               series={series}
-              xLabel={widget.x.label}
-              yLabel={widget.y.label}
+              xLabel={axisLabelWithUnit(widget.x, timeUnit, sources)}
+              yLabel={
+                widget.y.label.trim() === ""
+                  ? seriesFallbackLabel(widget, sources)
+                  : widget.y.label
+              }
               size={size}
               kind={widget.kind}
             />
@@ -275,8 +325,10 @@ export const DashboardWidgetCard = ({
           body: size ? (
             <BarChart
               bars={bars}
-              xLabel={widget.x.label}
-              yLabel={widget.y.label}
+              xLabel={
+                widget.x.label.trim() === "" ? "Experiment" : widget.x.label
+              }
+              yLabel={axisLabelWithUnit(widget.y, timeUnit, sources)}
               size={size}
             />
           ) : null,
@@ -297,8 +349,8 @@ export const DashboardWidgetCard = ({
             histogram ? (
               <HistogramChart
                 histogram={histogram}
-                xLabel={widget.x.label}
-                yLabel={widget.y.label}
+                xLabel={axisLabelWithUnit(widget.x, timeUnit, sources)}
+                yLabel={widget.y.label.trim() === "" ? "Runs" : widget.y.label}
                 size={size}
                 color={SERIES_COLORS[0]}
               />
@@ -323,8 +375,8 @@ export const DashboardWidgetCard = ({
             heatmap ? (
               <HeatmapChart
                 heatmap={heatmap}
-                xLabel={widget.x.label}
-                yLabel={widget.y.label}
+                xLabel={axisLabelWithUnit(widget.x, timeUnit, sources)}
+                yLabel={axisLabelWithUnit(widget.y, timeUnit, sources)}
                 size={size}
               />
             ) : (
@@ -337,7 +389,7 @@ export const DashboardWidgetCard = ({
         };
       }
     }
-  }, [dashboard, size, sources, widget]);
+  }, [dashboard, size, sources, timeUnit, widget]);
 
   return (
     <ChartCard

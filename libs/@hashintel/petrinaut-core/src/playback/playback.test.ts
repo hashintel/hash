@@ -111,6 +111,30 @@ describe("createPlayback", () => {
     expect(pb.state.get().frameIndex).toBe(50);
   });
 
+  it("tick multiplies the speed by the time scale, and ignores a scale that is not positive", () => {
+    const pb = createPlayback();
+    pb.play();
+    pb.setSpeed(5);
+    pb.setTimeScale(2);
+    pb.setTimeScale(0);
+    pb.setTimeScale(Number.NaN);
+    expect(pb.state.get().timeScale).toBe(2);
+    pb.tick({
+      currentTime: 0,
+      dt: 0.01,
+      totalFrames: 1000,
+      simulationDone: false,
+    });
+    // 100ms wall × 5x speed × 2 = 1000ms simulated → 100 frames at 10ms/frame.
+    pb.tick({
+      currentTime: 100,
+      dt: 0.01,
+      totalFrames: 1000,
+      simulationDone: false,
+    });
+    expect(pb.state.get().frameIndex).toBe(100);
+  });
+
   it("tick at Infinity speed jumps to the latest frame", () => {
     const pb = createPlayback();
     pb.play();

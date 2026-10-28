@@ -70,6 +70,7 @@ import { ColouredPlaceBlock, UncolouredPlaceBlock } from "./place-block";
 import { ScenarioParameterRows } from "./scenario-parameter-rows";
 import { useAdHocLspSession } from "./use-ad-hoc-lsp-session";
 import { useAdHocFormHistory } from "./use-form-history";
+import { ValueSourcesBoundary } from "./value-source/value-sources";
 import { VariableRows } from "./variable-rows";
 
 export { FormSectionHeader } from "./form-section-header";
@@ -102,6 +103,28 @@ const placesListStyle = css({
   display: "flex",
   flexDirection: "column",
   gap: "1",
+});
+
+// The places as one table: one frame, a hairline between places, each a
+// row that expands in place. A place's own card frame gives way to it.
+const placesTableStyle = css({
+  display: "flex",
+  flexDirection: "column",
+  borderWidth: "[1px]",
+  borderStyle: "solid",
+  borderColor: "neutral.bd.subtle",
+  borderRadius: "md",
+  backgroundColor: "neutral.s00",
+  overflow: "hidden",
+  "& > [data-place-id]": {
+    borderWidth: "[0]",
+    borderRadius: "[0]",
+  },
+  "& > [data-place-id]:not(:last-child)": {
+    borderBottomWidth: "[1px]",
+    borderBottomStyle: "solid",
+    borderBottomColor: "neutral.bd.subtle",
+  },
 });
 
 const placesVisibilityStyle = css({
@@ -681,94 +704,100 @@ export const AdHocScenarioForm: React.FC<AdHocScenarioFormProps> = ({
             : "No places defined."}
         </p>
       ) : null}
-      {visiblePlaces.map((place) => {
-        const placeState = adHocPlaceStateFor(state, context, place.id);
-        const colour = place.colorId
-          ? context.types.find((type) => type.id === place.colorId)
-          : undefined;
+      {visiblePlaces.length === 0 ? null : (
+        <div className={placesTableStyle} data-places-table>
+          {visiblePlaces.map((place) => {
+            const placeState = adHocPlaceStateFor(state, context, place.id);
+            const colour = place.colorId
+              ? context.types.find((type) => type.id === place.colorId)
+              : undefined;
 
-        if (placeState.kind === "coloured" && colour) {
-          return (
-            <ColouredPlaceBlock
-              key={place.id}
-              place={place}
-              colour={colour}
-              state={placeState}
-              onRemove={removableFor(place)}
-            />
-          );
-        }
-        if (placeState.kind === "uncoloured") {
-          return (
-            <UncolouredPlaceBlock
-              key={place.id}
-              place={place}
-              state={placeState}
-              onRemove={removableFor(place)}
-            />
-          );
-        }
-        return null;
-      })}
+            if (placeState.kind === "coloured" && colour) {
+              return (
+                <ColouredPlaceBlock
+                  key={place.id}
+                  place={place}
+                  colour={colour}
+                  state={placeState}
+                  onRemove={removableFor(place)}
+                />
+              );
+            }
+            if (placeState.kind === "uncoloured") {
+              return (
+                <UncolouredPlaceBlock
+                  key={place.id}
+                  place={place}
+                  state={placeState}
+                  onRemove={removableFor(place)}
+                />
+              );
+            }
+            return null;
+          })}
+        </div>
+      )}
     </div>
   );
 
   return (
-    <AdHocFormContext value={services}>
-      {/* Undo/redo listens in the capture phase, so it sees keys before any
+    <ValueSourcesBoundary>
+      <AdHocFormContext value={services}>
+        {/* Undo/redo listens in the capture phase, so it sees keys before any
           cell handler; open text fields and Monaco pass through untouched. */}
-      {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- the group handles undo and redo for the controls inside it. */}
-      <div
-        ref={rootRef}
-        className={cx(focusClearanceStyle, className)}
-        role="group"
-        aria-label="Ad-hoc scenario definition"
-        onKeyDownCapture={handleKeyDown}
-        onPointerDownCapture={clearance.onPointerDownCapture}
-        onFocusCapture={clearance.onFocusCapture}
-        onKeyDown={stopDeleteKeys}
-      >
-        {renderLayout ? (
-          <FocusStack axis="horizontal">
-            {renderLayout({
-              variables: variableRows,
-              parameters: parameterRows,
-              parametersAction: resetParametersControl,
-              places: placesList,
-              placesVisibilityControl,
-            })}
-          </FocusStack>
-        ) : (
-          <FocusStack axis="vertical">
-            <SectionList stacked>
-              <NavigableSection
-                title="Variables"
-                tooltip="Named values written scenario.<name> in every expression below. They stand in for scenario parameters."
-              >
-                {variableRows}
-              </NavigableSection>
-
-              {parameterRows ? (
+        {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- the group handles undo and redo for the controls inside it. */}
+        <div
+          ref={rootRef}
+          className={cx(focusClearanceStyle, className)}
+          role="group"
+          aria-label="Ad-hoc scenario definition"
+          onKeyDownCapture={handleKeyDown}
+          onPointerDownCapture={clearance.onPointerDownCapture}
+          onFocusCapture={clearance.onFocusCapture}
+          onKeyDown={stopDeleteKeys}
+        >
+          {renderLayout ? (
+            <FocusStack axis="horizontal">
+              {renderLayout({
+                variables: variableRows,
+                parameters: parameterRows,
+                parametersAction: resetParametersControl,
+                places: placesList,
+                placesVisibilityControl,
+              })}
+            </FocusStack>
+          ) : (
+            <FocusStack axis="vertical">
+              <SectionList stacked>
                 <NavigableSection
-                  title="Parameters"
-                  tooltip="Override a net parameter's value for this run. Empty keeps its default. Overrides may read the Variables above."
-                  titleAction={resetParametersControl}
+                  title="Variables"
+                  tooltip="Named values written scenario.<name> in every expression below. They stand in for scenario parameters."
                 >
-                  {parameterRows}
+                  {variableRows}
                 </NavigableSection>
-              ) : null}
 
-              <NavigableSection
-                title="Initial state"
-                tooltip="Token counts and values per place. Every value is an expression."
-                titleAction={placesVisibilityControl}
-              >
-                {placesList}
-              </NavigableSection>
-            </SectionList>
-          </FocusStack>
-        )}
-      </div>
-    </AdHocFormContext>
+                {parameterRows ? (
+                  <NavigableSection
+                    title="Parameters"
+                    tooltip="Override a net parameter's value for this run. Empty keeps its default. Overrides may read the Variables above."
+                    titleAction={resetParametersControl}
+                  >
+                    {parameterRows}
+                  </NavigableSection>
+                ) : null}
+
+                <NavigableSection
+                  title="Initial state"
+                  tooltip="Token counts and values per place. Every value is an expression."
+                  titleAction={placesVisibilityControl}
+                >
+                  {placesList}
+                </NavigableSection>
+              </SectionList>
+            </FocusStack>
+          )}
+        </div>
+      </AdHocFormContext>
+    </ValueSourcesBoundary>
   );
 };

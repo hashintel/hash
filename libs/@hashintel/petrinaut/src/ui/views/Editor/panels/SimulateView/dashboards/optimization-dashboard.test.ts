@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  comparisonExperimentItems,
+  comparisonForExperiment,
+  comparisonForOptimization,
+  comparisonTrialItems,
+  comparisonTrialOf,
+} from "./comparison-field";
+import {
+  NO_COMPARISON,
   OPTIMIZATION_VIEW_ORDER,
   optimizationTemplateWidgets,
   optimizationViewRows,
@@ -10,6 +18,7 @@ import {
   importanceRows,
   objectiveDistribution,
   SURFACE_GRID_SIZE,
+  trialConfiguration,
   trialSurfaceField,
 } from "./optimization-widget-data";
 import { buildSampleExperiments } from "./sample-experiments";
@@ -43,23 +52,37 @@ const baseline = sources.find((source) => source.id === "sample:baseline")!;
 const summary = optimization.optimization!;
 
 describe("optimization dashboard template", () => {
-  it("lays out the 5 report views: full-width best configuration, 2 half-width charts, 2 full-width surfaces", () => {
-    const widgets = optimizationTemplateWidgets("exp-1", "exp-0");
+  it("lays out the report with a comparison: the 2 configuration cards side by side, 2 half-width charts, 2 full-width surfaces", () => {
+    const widgets = optimizationTemplateWidgets("exp-1", {
+      baselineExperimentId: "exp-0",
+      comparisonTrial: null,
+    });
     expect(widgets.map((widget) => widget.optimization?.view)).toEqual(
       OPTIMIZATION_VIEW_ORDER,
+    );
+    expect(widgets.map((widget) => widget.span)).toEqual([1, 1, 1, 1, 2, 2]);
+    expect(
+      widgets.map((widget) =>
+        optimizationViewRows(widget.optimization!.view, true),
+      ),
+    ).toEqual([6, 6, 2, 2, 3, 3]);
+    for (const widget of widgets) {
+      expect(widget.optimization?.experimentId).toBe("exp-1");
+      expect(widget.optimization?.baselineExperimentId).toBe("exp-0");
+    }
+  });
+
+  it("lays out the report without a comparison: no comparison card, a full-width best configuration", () => {
+    const widgets = optimizationTemplateWidgets("exp-1", NO_COMPARISON);
+    expect(widgets.map((widget) => widget.optimization?.view)).toEqual(
+      OPTIMIZATION_VIEW_ORDER.filter(
+        (view) => view !== "comparisonConfiguration",
+      ),
     );
     expect(widgets.map((widget) => widget.span)).toEqual([2, 1, 1, 2, 2]);
     expect(
       widgets.map((widget) => optimizationViewRows(widget.optimization!.view)),
     ).toEqual([2, 2, 2, 3, 3]);
-    for (const widget of widgets) {
-      expect(widget.optimization?.experimentId).toBe("exp-1");
-    }
-    expect(
-      widgets.find(
-        (widget) => widget.optimization?.view === "objectiveDistribution",
-      )?.optimization?.baselineExperimentId,
-    ).toBe("exp-0");
   });
 
   it("names the sample study's parameters after the net's and keeps every trial inside their ranges", () => {
@@ -159,5 +182,84 @@ describe("optimization dashboard template", () => {
         z: () => 1,
       }),
     ).toBeNull();
+  });
+
+  it("offers the study itself and every other experiment, then their trials with the best configuration first", () => {
+    expect(
+      comparisonExperimentItems(sources, optimization).map(
+        (item) => item.value,
+      ),
+    ).toEqual([
+      optimization.id,
+      ...sources
+        .filter((source) => source !== optimization)
+        .map((source) => source.id),
+    ]);
+
+    // The report's own study: its next-best trial, never its best.
+    const own = comparisonForExperiment(optimization, optimization.id);
+    expect(own.baselineExperimentId).toBe(optimization.id);
+    expect(own.comparisonTrial).not.toBeNull();
+    expect(own.comparisonTrial).not.toBe(summary.best!.trial);
+    const ownTrials = comparisonTrialItems(optimization, true).map(
+      (item) => item.value,
+    );
+    expect(ownTrials).not.toContain("best");
+    expect(ownTrials).toHaveLength(summary.trials.length - 1);
+
+    // Another study: its best configuration by default.
+    const otherTrials = comparisonTrialItems(optimization, false);
+    expect(otherTrials[0]!.value).toBe("best");
+    expect(otherTrials).toHaveLength(summary.trials.length);
+    expect(
+      comparisonForExperiment(optimization, "other").comparisonTrial,
+    ).toBeNull();
+    expect(comparisonTrialOf(optimization, summary.best!.trial)).toBeNull();
+    expect(comparisonTrialOf(baseline, 3)).toBeNull();
+
+    // An experiment with no study has no trials.
+    expect(comparisonTrialItems(baseline, false)).toEqual([]);
+    expect(comparisonForExperiment(baseline, optimization.id)).toEqual({
+      baselineExperimentId: baseline.id,
+      comparisonTrial: null,
+      comparisonMetricId: null,
+    });
+
+    // Choosing the comparison as the study drops it.
+    expect(comparisonForOptimization(own, optimization.id)).toEqual(
+      NO_COMPARISON,
+    );
+  });
+
+  it("sets out another trial like the best one and moves its runs by the objective gap", () => {
+    const other = summary.trials.find(
+      (trial) =>
+        trial.trial !== summary.best!.trial && trial.objective !== null,
+    )!;
+    const config = trialConfiguration(optimization, summary, other.trial)!;
+    expect(config.trial).toBe(other.trial);
+    expect(config.objective).toBe(other.objective);
+    expect(config.parameters.map((row) => row.value)).toEqual(
+      summary.parameters.map(
+        (parameter) => other.parameters[parameter.identifier],
+      ),
+    );
+
+    const distribution = objectiveDistribution(
+      optimization,
+      summary,
+      optimization,
+      6,
+      { trial: other.trial, metricId: null },
+    )!;
+    const bestShown = bestConfiguration(optimization, summary)!;
+    const gap = other.objective! - bestShown.objective;
+    expect(distribution.baseline!.mean - distribution.best.mean).toBeCloseTo(
+      gap,
+      6,
+    );
+    expect(config.p10! - bestShown.p10!).toBeCloseTo(gap, 6);
+    expect(config.p10!).toBeLessThanOrEqual(other.objective!);
+    expect(config.p90!).toBeGreaterThanOrEqual(other.objective!);
   });
 });

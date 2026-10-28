@@ -9,6 +9,7 @@ import { css } from "@hashintel/ds-helpers/css";
 import "uplot/dist/uPlot.min.css";
 
 import { useElementSize } from "../../../../../../react/hooks/use-element-size";
+import { useTimeUnit } from "../../../../../../react/state/time-unit-context";
 import { formatFixed } from "../shared/format-value";
 import { FramePopover } from "./experiment-metric-timeline/frame-popover";
 import { distributionBandLegend } from "./experiment-metric-timeline/shared/distribution-bands";
@@ -132,6 +133,7 @@ export const ExperimentMetricTimeline = ({
   timeDomain,
   contentEpoch,
   plotHeight,
+  metricLabel,
 }: {
   frames: readonly MetricFrame[];
   /** How the runs and the time axis collapse; the owner holds it and offers the menu. */
@@ -153,6 +155,8 @@ export const ExperimentMetricTimeline = ({
   contentEpoch?: string;
   /** The plot's height in pixels; the component is exactly this tall. */
   plotHeight: number;
+  /** The y axis's title: the metric's name. */
+  metricLabel?: string;
 }) => {
   const chartRootRef = useRef<HTMLDivElement>(null);
   const size = useElementSize(chartRootRef, { debounce: 50 });
@@ -170,6 +174,7 @@ export const ExperimentMetricTimeline = ({
     latestFrame?.outputType ?? lastOutputType ?? expectedOutputType ?? "scalar";
   const timeDomainStart = timeDomain?.[0];
   const timeDomainEnd = timeDomain?.[1];
+  const { unit: timeUnit } = useTimeUnit();
   const view = deriveMetricViewState({
     frames,
     outputType,
@@ -191,6 +196,8 @@ export const ExperimentMetricTimeline = ({
     timeTrace: settings.timeTrace,
     timeDomainStart,
     timeDomainEnd,
+    timeUnit,
+    metricLabel,
     frames,
     plotData: view.plotData,
     contentEpoch,

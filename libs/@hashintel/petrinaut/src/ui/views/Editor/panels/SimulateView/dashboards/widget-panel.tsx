@@ -17,7 +17,7 @@ import {
   type SelectItem,
   TextInput,
 } from "@hashintel/ds-components";
-import { css } from "@hashintel/ds-helpers/css";
+import { css, cx } from "@hashintel/ds-helpers/css";
 
 import {
   OverlayScrollArea,
@@ -49,6 +49,15 @@ import type {
   DashboardWidget,
   DashboardWidgetKind,
 } from "../../../../../../react/dashboards/context";
+
+// Field labels read lighter than the section titles, as in the edit
+// panels, so each section's title stands out above its fields.
+export const panelFieldLabelStyle = css({
+  "& [data-part='form-field'] > div:first-child": {
+    fontWeight: "normal",
+    color: "neutral.s90",
+  },
+});
 
 const WIDGET_KIND_ITEMS: SelectItem<DashboardWidgetKind>[] = [
   { value: "line", text: "Line chart" },
@@ -389,7 +398,7 @@ const AxisFields = ({
   context,
   sources,
   showAggregations = true,
-  plotLabel = "Plot",
+  plotLabel,
   labelField = "Axis label",
   labelPlaceholder,
   labelFollowsMetric = true,
@@ -401,7 +410,7 @@ const AxisFields = ({
   context: "series" | "scalar" | "distribution";
   sources: readonly DashboardExperimentSource[];
   showAggregations?: boolean;
-  /** Accessible name of the Plot select, distinct per series. */
+  /** Accessible name of the select, distinct per series; defaults to its caption. */
   plotLabel?: string;
   /** Caption of the free-text field: an axis label or a series name. */
   labelField?: string;
@@ -419,11 +428,13 @@ const AxisFields = ({
   const items = allowTime
     ? [{ value: TIME_SOURCE, text: "Time" }, ...sourceItems]
     : sourceItems;
+  // An axis that can run over time takes values; everything else a metric.
+  const caption = allowTime ? "Values" : "Metric";
   return (
     <>
-      <Form.Field label="Plot" size="sm">
+      <Form.Field label={caption} size="sm">
         <Select
-          aria-label={plotLabel}
+          aria-label={plotLabel ?? caption}
           size="sm"
           // An empty metric source (no experiment data yet) shows the
           // placeholder rather than its encoded "::" form.
@@ -578,7 +589,7 @@ const SeriesFields = ({
         allowTime={false}
         context="series"
         sources={sources}
-        plotLabel={`Plot of series ${ordinal}`}
+        plotLabel={`Metric of series ${ordinal}`}
         labelField="Name"
         labelPlaceholder={defaultSeriesName(series, sources)}
         labelFollowsMetric={false}
@@ -682,11 +693,11 @@ export const WidgetPanel = ({
       <SimulationPanel.Body
         withPadding={false}
         scrollable={false}
-        className={overlayScrollDrawerBodyStyle}
+        className={cx(overlayScrollDrawerBodyStyle, panelFieldLabelStyle)}
       >
         <OverlayScrollArea viewportClassName={overlayScrollDrawerViewportStyle}>
-          <SectionList>
-            <Section title="Widget">
+          <SectionList stacked>
+            <Section stacked collapsible title="Widget">
               <Form.Field label="Type" size="sm">
                 <Select
                   required
@@ -723,7 +734,7 @@ export const WidgetPanel = ({
 
             {draft.kind === "line" || draft.kind === "scatter" ? (
               <>
-                <Section title="X axis">
+                <Section stacked collapsible title="X axis">
                   <AxisFields
                     axis={draft.x}
                     onChange={setAxis("x")}
@@ -733,7 +744,7 @@ export const WidgetPanel = ({
                     sources={sources}
                   />
                 </Section>
-                <Section title="Y axis">
+                <Section stacked collapsible title="Y axis">
                   <Form.Field label="Axis label" size="sm">
                     <TextInput
                       size="sm"
@@ -742,7 +753,7 @@ export const WidgetPanel = ({
                     />
                   </Form.Field>
                 </Section>
-                <Section title="Series">
+                <Section stacked collapsible title="Series">
                   {draft.series.map((series, index) => (
                     <SeriesFields
                       key={series.id}
@@ -776,7 +787,7 @@ export const WidgetPanel = ({
 
             {draft.kind === "bar" ? (
               <>
-                <Section title="Bars">
+                <Section stacked collapsible title="Bars">
                   <p className={noteStyle}>
                     One bar per experiment on the dashboard, each showing the
                     metric below on that experiment.
@@ -789,7 +800,7 @@ export const WidgetPanel = ({
                     />
                   </Form.Field>
                 </Section>
-                <Section title="Y axis">
+                <Section stacked collapsible title="Y axis">
                   <AxisFields
                     axis={draft.y}
                     onChange={setAxis("y")}
@@ -804,7 +815,7 @@ export const WidgetPanel = ({
 
             {draft.kind === "histogram" ? (
               <>
-                <Section title="Values (X axis)">
+                <Section stacked collapsible title="Values (X axis)">
                   <AxisFields
                     axis={draft.x}
                     onChange={setAxis("x")}
@@ -830,7 +841,7 @@ export const WidgetPanel = ({
                     />
                   </Form.Field>
                 </Section>
-                <Section title="Count (Y axis)">
+                <Section stacked collapsible title="Count (Y axis)">
                   <Form.Field label="Axis label" size="sm">
                     <TextInput
                       size="sm"
@@ -844,7 +855,7 @@ export const WidgetPanel = ({
 
             {draft.kind === "heatmap" ? (
               <>
-                <Section title="X axis">
+                <Section stacked collapsible title="X axis">
                   <p className={noteStyle}>
                     Time runs along the x axis. Each column is one frame; colour
                     is the share of runs whose value fell in that bin.
@@ -857,7 +868,7 @@ export const WidgetPanel = ({
                     />
                   </Form.Field>
                 </Section>
-                <Section title="Y axis">
+                <Section stacked collapsible title="Y axis">
                   <AxisFields
                     axis={draft.y}
                     onChange={setAxis("y")}
@@ -888,7 +899,7 @@ export const WidgetPanel = ({
             ) : null}
 
             {draft.kind === "number" ? (
-              <Section title="Value">
+              <Section stacked collapsible title="Value">
                 <AxisFields
                   axis={draft.y}
                   onChange={setAxis("y")}
@@ -928,7 +939,7 @@ export const WidgetPanel = ({
               </Section>
             ) : null}
 
-            <Section title="Layout">
+            <Section stacked collapsible title="Layout">
               <Form.Field label="Width" size="sm">
                 <SegmentedControl
                   size="sm"

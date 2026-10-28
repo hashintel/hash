@@ -8,7 +8,7 @@
 import { use, useState } from "react";
 
 import { Chip, SegmentedControl, Select } from "@hashintel/ds-components";
-import { css } from "@hashintel/ds-helpers/css";
+import { css, cx } from "@hashintel/ds-helpers/css";
 
 import { ExperimentsContext } from "../../../../../../react/experiments/context";
 import { OptimizationsContext } from "../../../../../../react/optimizations/context";
@@ -22,11 +22,13 @@ import {
   SaveBestAsScenarioButton,
   useSaveBestAsScenario,
 } from "../experiments/shared/save-best-as-scenario";
+import { AXIS_TITLE_SIZE, SurfaceAxisTitles } from "../shared/axis-titles";
 import {
   SurfaceLegend,
   surfacePlotStyle,
   surfaceRowStyle,
 } from "../shared/surface-legend";
+import { comparisonTrialOf } from "./comparison-field";
 import {
   Axes,
   EmptyChart,
@@ -37,9 +39,13 @@ import {
   type Size,
 } from "./dashboard-charts";
 import { type DashboardExperimentSource, formatNumber } from "./dashboard-data";
+import { ExperimentConfig } from "./experiment-config";
 import { OPTIMIZATION_VIEW_LABELS } from "./optimization-template";
 import {
   bestConfiguration,
+  comparisonMetricId,
+  comparisonObjective,
+  trialConfiguration,
   importanceRows,
   objectiveDistribution,
   SURFACE_GRID_SIZE,
@@ -53,6 +59,7 @@ import type {
   DashboardOptimizationSummary,
   DashboardOptimizationTrial,
 } from "./optimization-summary";
+import type { DistributionComparison } from "./optimization-widget-data";
 
 const BASELINE_COLOR = "#cbd5e1";
 const BEST_COLOR = "#3b82f6";
@@ -133,6 +140,14 @@ const bestStyle = css({
   overflow: "hidden",
 });
 
+// A column grows with its stacked content; the columns' grid scrolls.
+const bestColumnStyle = css({
+  display: "flex",
+  flexDirection: "column",
+  gap: "3",
+  minWidth: "[0]",
+});
+
 const bestHeadingRowStyle = css({
   display: "flex",
   alignItems: "center",
@@ -183,6 +198,71 @@ const statCellStyle = css({
     textOverflow: "ellipsis",
   },
   "&[data-objective] > strong": { color: "[#15803d]" },
+});
+
+// With a comparison experiment the card splits into one column per
+// experiment: everything in a column stacks.
+const bestColumnsStyle = css({
+  display: "grid",
+  gap: "4",
+  width: "full",
+  height: "full",
+  minHeight: "[0]",
+  overflow: "auto",
+});
+
+const columnStatGridStyle = css({
+  gridTemplateColumns: "[repeat(2, minmax(0, 1fr))]",
+});
+
+// Stacked tables take their full height; the columns' grid scrolls instead.
+const columnTablesStyle = css({
+  display: "flex",
+  flexDirection: "column",
+  gap: "3",
+  "& > section > div": { overflow: "visible" },
+});
+
+const columnHeadingStyle = css({
+  display: "flex",
+  alignItems: "center",
+  gap: "2",
+  minWidth: "[0]",
+  "& > strong": {
+    textStyle: "sm",
+    fontWeight: "semibold",
+    color: "neutral.s120",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+});
+
+const columnSetUpStyle = css({
+  borderTopWidth: "[1px]",
+  borderTopStyle: "solid",
+  borderTopColor: "neutral.bd.subtle",
+  paddingTop: "3",
+  "& > summary": {
+    display: "flex",
+    alignItems: "center",
+    gap: "1",
+    width: "fit",
+    cursor: "pointer",
+    textStyle: "xs",
+    fontWeight: "medium",
+    color: "neutral.s90",
+    listStyle: "none",
+    "&::-webkit-details-marker": { display: "none" },
+    "&::before": {
+      content: '"▸"',
+      display: "inline-block",
+      transition: "[transform 120ms ease]",
+    },
+    _hover: { color: "neutral.s110" },
+  },
+  "&[open] > summary": { marginBottom: "2" },
+  "&[open] > summary::before": { transform: "rotate(90deg)" },
 });
 
 const tablesRowStyle = css({
@@ -295,15 +375,29 @@ const BestConfigurationSave = ({
 const BestConfigurationView = ({
   source,
   summary,
+  layout = "row",
+  comparisonTrial = null,
 }: {
   source: DashboardExperimentSource;
   summary: DashboardOptimizationSummary;
+  /** `column`: one experiment's column beside a comparison's, everything stacked. */
+  layout?: "row" | "column";
+  /** Set out this trial of the study as the comparison instead of the best trial. */
+  comparisonTrial?: number | null;
 }) => {
-  const best = bestConfiguration(source, summary);
+  const column = layout === "column";
+  const comparing = comparisonTrial !== null;
+  const best =
+    comparisonTrial === null
+      ? bestConfiguration(source, summary)
+      : trialConfiguration(source, summary, comparisonTrial);
+  const tableLabel = comparing ? `Trial ${comparisonTrial + 1}` : "Best";
   if (best === null) {
     return (
       <p className={css({ textStyle: "sm", color: "neutral.s80" })}>
-        No completed trial yet.
+        {comparing
+          ? "This trial is no longer in the study."
+          : "No completed trial yet."}
       </p>
     );
   }
@@ -312,18 +406,34 @@ const BestConfigurationView = ({
       ? "—"
       : `${formatNumber(best.p10, 1)}–${formatNumber(best.p90, 1)}`;
   return (
-    <div className={bestStyle} data-best-configuration>
+    <div
+      className={column ? bestColumnStyle : bestStyle}
+      data-best-configuration={comparing ? undefined : true}
+      data-comparison-configuration={comparing ? true : undefined}
+    >
+      {column ? (
+        <div className={columnHeadingStyle}>
+          <strong title={source.name}>{source.name}</strong>
+          <Chip size="xs" variant="soft" color={comparing ? "grey" : "purple"}>
+            {comparing ? "Comparison" : "Optimisation"}
+          </Chip>
+        </div>
+      ) : null}
       <div className={bestHeadingRowStyle}>
         <h3>Trial {best.trial + 1}</h3>
-        <div>
-          <BestConfigurationSave source={source} />
-        </div>
+        {comparing ? null : (
+          <div>
+            <BestConfigurationSave source={source} />
+          </div>
+        )}
       </div>
-      <dl className={statGridStyle}>
+      <dl className={cx(statGridStyle, column && columnStatGridStyle)}>
         <div className={statCellStyle} data-objective>
           <span>Objective — median</span>
           <strong title={best.objectiveLabel}>
-            {formatNumber(best.objective, 1)}{" "}
+            {best.objective === null
+              ? "pruned"
+              : formatNumber(best.objective, 1)}{" "}
             <span className={css({ fontSize: "xs", fontWeight: "normal" })}>
               {best.objectiveLabel}
             </span>
@@ -346,8 +456,11 @@ const BestConfigurationView = ({
           </strong>
         </div>
       </dl>
-      <div className={tablesRowStyle}>
-        <section className={miniTableStyle} aria-label="Best parameters">
+      <div className={column ? columnTablesStyle : tablesRowStyle}>
+        <section
+          className={miniTableStyle}
+          aria-label={`${tableLabel} parameters`}
+        >
           <header>
             Parameters
             <Chip size="xs" variant="soft" color="grey">
@@ -373,7 +486,10 @@ const BestConfigurationView = ({
             </table>
           </div>
         </section>
-        <section className={miniTableStyle} aria-label="Best constraints">
+        <section
+          className={miniTableStyle}
+          aria-label={`${tableLabel} constraints`}
+        >
           <header>
             Constraints
             <Chip size="xs" variant="soft" color="grey">
@@ -412,6 +528,88 @@ const BestConfigurationView = ({
           </div>
         </section>
       </div>
+      {column ? (
+        <details
+          className={columnSetUpStyle}
+          aria-label={`Set-up of ${source.name}`}
+        >
+          <summary>Set-up</summary>
+          <ExperimentConfig source={source} />
+        </details>
+      ) : null}
+    </div>
+  );
+};
+
+/** The comparison experiment's column: its objective and its set-up. */
+const ComparisonColumn = ({
+  source,
+  summary,
+  metricId,
+}: {
+  source: DashboardExperimentSource;
+  summary: DashboardOptimizationSummary;
+  /** The comparison's metric read as the objective; null for the default. */
+  metricId: string | null;
+}) => {
+  const result = comparisonObjective(source, summary, metricId);
+  const resolvedMetricId = comparisonMetricId(source, summary, metricId);
+  const metricLabel =
+    source.metrics.find((metric) => metric.id === resolvedMetricId)?.label ??
+    summary.objectiveLabel;
+  const range =
+    result.p10 === null || result.p90 === null
+      ? "—"
+      : `${formatNumber(result.p10, 1)}–${formatNumber(result.p90, 1)}`;
+  return (
+    <div className={bestColumnStyle} data-comparison-configuration>
+      <div className={columnHeadingStyle}>
+        <strong title={source.name}>{source.name}</strong>
+        <Chip size="xs" variant="soft" color="grey">
+          Comparison
+        </Chip>
+      </div>
+      {/* What the comparison stands for, set like the best card's trial: its
+          own best trial when it ran an optimisation, else its scenario. */}
+      <div className={bestHeadingRowStyle}>
+        <h3>
+          {source.optimization?.best
+            ? `Trial ${source.optimization.best.trial + 1}`
+            : (source.config.scenarioName ?? "No scenario")}
+        </h3>
+      </div>
+      <dl className={cx(statGridStyle, columnStatGridStyle)}>
+        <div className={statCellStyle}>
+          <span>Objective — median</span>
+          <strong title={metricLabel}>
+            {result.objective === null
+              ? "—"
+              : formatNumber(result.objective, 1)}{" "}
+            <span className={css({ fontSize: "xs", fontWeight: "normal" })}>
+              {metricLabel}
+            </span>
+          </strong>
+        </div>
+        <div className={statCellStyle}>
+          <span>P10–P90</span>
+          <strong>{range}</strong>
+        </div>
+        <div className={statCellStyle}>
+          <span>Number of runs</span>
+          <strong>{result.runs}</strong>
+        </div>
+        <div className={statCellStyle}>
+          <span>Scenario</span>
+          <strong>{source.config.scenarioName ?? "No scenario"}</strong>
+        </div>
+      </dl>
+      <details
+        className={columnSetUpStyle}
+        aria-label={`Set-up of ${source.name}`}
+      >
+        <summary>Set-up</summary>
+        <ExperimentConfig source={source} />
+      </details>
     </div>
   );
 };
@@ -422,14 +620,22 @@ const ObjectiveDistributionView = ({
   source,
   summary,
   baseline,
+  comparison,
   size,
 }: {
   source: DashboardExperimentSource;
   summary: DashboardOptimizationSummary;
   baseline: DashboardExperimentSource | null;
+  comparison: DistributionComparison;
   size: Size;
 }) => {
-  const distribution = objectiveDistribution(source, summary, baseline);
+  const distribution = objectiveDistribution(
+    source,
+    summary,
+    baseline,
+    undefined,
+    comparison,
+  );
   if (distribution === null) {
     return (
       <EmptyChart
@@ -483,7 +689,7 @@ const ObjectiveDistributionView = ({
         <div className={legendStyle}>
           {base ? (
             <span>
-              <i style={{ background: BASELINE_COLOR }} /> Baseline
+              <i style={{ background: BASELINE_COLOR }} /> Comparison
             </span>
           ) : null}
           <span>
@@ -540,7 +746,7 @@ const ObjectiveDistributionView = ({
             </g>
           );
         })}
-        {base ? meanLine(base.mean, "#64748b", "Mean of baseline", -4) : null}
+        {base ? meanLine(base.mean, "#64748b", "Mean of comparison", -4) : null}
         {meanLine(best.mean, LABEL_COLOR, "Mean of best", 4)}
       </svg>
     </div>
@@ -757,21 +963,26 @@ const SurfaceView = ({
         ) : (
           <div className={surfaceRowStyle}>
             <div className={surfacePlotStyle}>
-              <ContourSurface
-                nx={SURFACE_GRID_SIZE}
-                ny={SURFACE_GRID_SIZE}
-                height={chartSize.height}
-                contentKey={`${xId}|${yId}|${kind}|${zId}`}
-                values={field.values}
-                markers={field.markers}
-                sampleMarks="none"
-                ramp={kind === "constraintMargin" ? MARGIN_RAMP : undefined}
-                aria-label={`${zLabel} surface`}
-              />
+              <SurfaceAxisTitles
+                xTitle={xParameter?.name ?? "X"}
+                yTitle={yParameter?.name ?? "Y"}
+              >
+                <ContourSurface
+                  nx={SURFACE_GRID_SIZE}
+                  ny={SURFACE_GRID_SIZE}
+                  height={chartSize.height - AXIS_TITLE_SIZE}
+                  contentKey={`${xId}|${yId}|${kind}|${zId}`}
+                  values={field.values}
+                  markers={field.markers}
+                  sampleMarks="none"
+                  ramp={kind === "constraintMargin" ? MARGIN_RAMP : undefined}
+                  aria-label={`${zLabel} surface`}
+                />
+              </SurfaceAxisTitles>
             </div>
             <SurfaceLegend
               values={field.values}
-              height={chartSize.height}
+              height={chartSize.height - AXIS_TITLE_SIZE}
               metricLabel={zLabel}
               ramp={kind === "constraintMargin" ? MARGIN_RAMP : undefined}
               direction={
@@ -857,7 +1068,52 @@ export const OptimizationWidgetBody = ({
   }
   switch (optimization.view) {
     case "bestConfiguration":
-      return <BestConfigurationView source={source} summary={summary} />;
+      // Beside a comparison card the best configuration reads as a column,
+      // everything stacked; on its own it spreads across the row.
+      return optimization.baselineExperimentId === null ? (
+        <BestConfigurationView source={source} summary={summary} />
+      ) : (
+        <div className={bestColumnsStyle}>
+          <BestConfigurationView
+            source={source}
+            summary={summary}
+            layout="column"
+          />
+        </div>
+      );
+    case "comparisonConfiguration": {
+      const comparison =
+        sources.find(
+          (candidate) => candidate.id === optimization.baselineExperimentId,
+        ) ?? null;
+      if (comparison === null) {
+        return (
+          <EmptyChart
+            size={size}
+            message="Choose a comparison experiment for this card."
+          />
+        );
+      }
+      const trial = comparisonTrialOf(comparison, optimization.comparisonTrial);
+      return (
+        <div className={bestColumnsStyle}>
+          {trial !== null && comparison.optimization !== null ? (
+            <BestConfigurationView
+              source={comparison}
+              summary={comparison.optimization}
+              layout="column"
+              comparisonTrial={trial}
+            />
+          ) : (
+            <ComparisonColumn
+              source={comparison}
+              summary={summary}
+              metricId={optimization.comparisonMetricId ?? null}
+            />
+          )}
+        </div>
+      );
+    }
     case "objectiveDistribution":
       return (
         <ObjectiveDistributionView
@@ -868,6 +1124,16 @@ export const OptimizationWidgetBody = ({
               (candidate) => candidate.id === optimization.baselineExperimentId,
             ) ?? null
           }
+          comparison={{
+            trial: comparisonTrialOf(
+              sources.find(
+                (candidate) =>
+                  candidate.id === optimization.baselineExperimentId,
+              ) ?? source,
+              optimization.comparisonTrial,
+            ),
+            metricId: optimization.comparisonMetricId ?? null,
+          }}
           size={size}
         />
       );

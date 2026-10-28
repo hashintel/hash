@@ -12,6 +12,7 @@ import { useElementSize } from "../../../../../../../react/hooks/use-element-siz
 import { isOptimizationActive } from "../../../../../../../react/optimizations/context";
 import { METRIC_PLOT_HEIGHT } from "../../shared/metric-tiles";
 import { ObjectiveHistoryChart } from "../../shared/objective-history-chart";
+import { objectiveMetricName } from "../../shared/study-labels";
 import { buildSweepObjectiveHistory } from "./sweep-objective-history";
 
 import type { OptimizationRecord } from "../../../../../../../react/optimizations/context";
@@ -51,6 +52,7 @@ export const ObjectiveByTrial = ({ study }: { study: OptimizationRecord }) => {
           points={history.points}
           plotHeight={plotHeight}
           xMax={history.xMax}
+          yLabel={objectiveMetricName(study.input)}
           // A study about to draw its first trial is waited for; one that
           // ended without a trial, failed at start, has run none.
           emptyLabel={

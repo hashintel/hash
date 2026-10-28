@@ -78,11 +78,13 @@ const chartOptions = ({
   height,
   style,
   xMax,
+  yLabel,
 }: {
   width: number;
   height: number;
   style: ObjectiveHistoryStyle;
   xMax: number | undefined;
+  yLabel: string | undefined;
 }): uPlot.Options => ({
   width,
   height,
@@ -119,6 +121,10 @@ const chartOptions = ({
     {
       show: true,
       side: 2,
+      label: "Trials",
+      labelSize: 14,
+      labelGap: 0,
+      labelFont: "10px system-ui",
       size: style.axisSize.x,
       font: "10px system-ui",
       stroke: style.axisText.x,
@@ -130,6 +136,14 @@ const chartOptions = ({
     },
     {
       show: true,
+      ...(yLabel === undefined
+        ? {}
+        : {
+            label: yLabel,
+            labelSize: 14,
+            labelGap: 0,
+            labelFont: "10px system-ui",
+          }),
       size: style.axisSize.y,
       font: "10px system-ui",
       stroke: style.axisText.y,
@@ -168,6 +182,7 @@ export const ObjectiveHistoryChart = ({
   plotHeight,
   style = defaultObjectiveHistoryStyle,
   xMax,
+  yLabel,
   emptyLabel = "Waiting for the first trial",
 }: {
   points: readonly ObjectiveHistoryPoint[];
@@ -176,6 +191,8 @@ export const ObjectiveHistoryChart = ({
   style?: ObjectiveHistoryStyle;
   /** Pins the x axis's right edge; without it the axis follows the last step. */
   xMax?: number;
+  /** The y axis's title: the objective metric's name. */
+  yLabel?: string;
   /** What the plot says while there is no point to draw. */
   emptyLabel?: string;
 }) => {
@@ -200,6 +217,7 @@ export const ObjectiveHistoryChart = ({
         height: plotHeight,
         style,
         xMax,
+        yLabel,
       }),
       [[], [], []] as uPlot.AlignedData,
       root,
@@ -209,7 +227,7 @@ export const ObjectiveHistoryChart = ({
       plotRef.current = null;
       plot.destroy();
     };
-  }, [hasWidth, plotHeight, style, xMax]);
+  }, [hasWidth, plotHeight, style, xMax, yLabel]);
 
   useEffect(() => {
     plotRef.current?.setSize({ width, height: plotHeight });

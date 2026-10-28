@@ -17,9 +17,12 @@ import { useElementSize } from "../../../../../../react/hooks/use-element-size";
 import { OptimizationsContext } from "../../../../../../react/optimizations/context";
 import { SDCPNContext } from "../../../../../../react/state/sdcpn-context";
 import { Table, type TableColumn } from "../../../../../components/table";
+import { placeCountRange } from "../experiments/experiment-scenario-run";
+import { ExperimentSetupsContext } from "../experiments/experiment-setups";
 import { SimulateSubviewFrame } from "../simulate-subview-frame";
 import { CreateDashboardPanel } from "./create-dashboard-panel";
 import {
+  type DashboardConfigChange,
   type DashboardExperimentSource,
   experimentToSource,
 } from "./dashboard-data";
@@ -34,9 +37,25 @@ import { newWidgetDraft, WidgetPanel } from "./widget-panel";
 
 // -- Data ------------------------------------------------------------------------
 
+/** The initial states an experiment's set-up changed from its scenario, by place name. */
+const initialStateChangesOf = (
+  overrides: Readonly<Record<string, Parameters<typeof placeCountRange>[0]>>,
+  placeName: (placeId: string) => string,
+): DashboardConfigChange[] =>
+  Object.entries(overrides).map(([placeId, place]) => {
+    const range = placeCountRange(place);
+    return {
+      label: placeName(placeId),
+      detail: range
+        ? `count searched ${range.min} to ${range.max}`
+        : "set in the experiment",
+    };
+  });
+
 /** Session experiments (with the study each drove, if any) followed by the built-in samples. */
 const useDashboardExperimentSources = (): DashboardExperimentSource[] => {
   const { experiments } = use(ExperimentsContext);
+  const { setups } = use(ExperimentSetupsContext);
   const { optimizations } = use(OptimizationsContext);
   const { petriNetDefinition } = use(SDCPNContext);
   const samples = useMemo(
@@ -51,11 +70,18 @@ const useDashboardExperimentSources = (): DashboardExperimentSource[] => {
           optimizations.find(
             (study) => study.origin.experimentId === experiment.id,
           ) ?? null,
+          initialStateChangesOf(
+            setups.get(experiment.id)?.initialPlaceOverrides ?? {},
+            (placeId) =>
+              (experiment.definition ?? petriNetDefinition).places.find(
+                (place) => place.id === placeId,
+              )?.name ?? placeId,
+          ),
         ),
       ),
       ...samples,
     ],
-    [experiments, optimizations, samples],
+    [experiments, optimizations, samples, setups, petriNetDefinition],
   );
 };
 
@@ -144,7 +170,10 @@ const columnSpan = (widget: DashboardWidget, columns: 2 | 4): number => {
 /** Grid rows a widget spans: a number card 1, a chart 2, a report view as it needs. */
 const rowSpan = (widget: DashboardWidget): number =>
   widget.optimization
-    ? optimizationViewRows(widget.optimization.view)
+    ? optimizationViewRows(
+        widget.optimization.view,
+        widget.optimization.baselineExperimentId !== null,
+      )
     : widget.kind === "number"
       ? 1
       : 2;

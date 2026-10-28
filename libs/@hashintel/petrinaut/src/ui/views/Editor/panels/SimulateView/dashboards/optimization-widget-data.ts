@@ -87,6 +87,109 @@ export const bestConfiguration = (
   };
 };
 
+/** Another trial of the same study, set out like the best trial; its objective is null when it was pruned. */
+export type TrialConfiguration = Omit<BestConfiguration, "objective"> & {
+  objective: number | null;
+};
+
+/**
+ * One trial of the study, for a comparison against the best trial.
+ *
+ * PROTOTYPE: the study keeps run frames for the best trial only, so the
+ * trial's P10–P90 is the best trial's range moved so its median sits on the
+ * trial's objective.
+ */
+export const trialConfiguration = (
+  source: DashboardExperimentSource,
+  summary: DashboardOptimizationSummary,
+  trialNumber: number,
+): TrialConfiguration | null => {
+  const trial = summary.trials.find(
+    (candidate) => candidate.trial === trialNumber,
+  );
+  const best = bestConfiguration(source, summary);
+  if (trial === undefined || best === null) {
+    return null;
+  }
+  // Measured from the best trial's shown objective (its run median).
+  const shift =
+    trial.objective === null ? null : trial.objective - best.objective;
+  const constraints = summary.constraints.map((constraint) => ({
+    name: constraint.name,
+    violatedPercent: Math.round(
+      (trial.violatedShare[constraint.id] ?? 0) * 100,
+    ),
+  }));
+  return {
+    trial: trial.trial,
+    objectiveLabel: summary.objectiveLabel,
+    objective: trial.objective,
+    p10: shift === null || best.p10 === null ? null : best.p10 + shift,
+    p90: shift === null || best.p90 === null ? null : best.p90 + shift,
+    runs: best.runs,
+    parameters: summary.parameters.map((parameter) => ({
+      name: parameter.name,
+      value: trial.parameters[parameter.identifier] ?? Number.NaN,
+      integer: parameter.integer,
+    })),
+    constraints,
+    violatedCount: constraints.filter((row) => row.violatedPercent > 0).length,
+  };
+};
+
+/** A comparison experiment's objective at its last frame: median and P10–P90. */
+export type ComparisonObjective = {
+  objective: number | null;
+  p10: number | null;
+  p90: number | null;
+  runs: number;
+};
+
+/**
+ * The comparison experiment's runs of the study's objective metric, found by
+ * id, else by label, at its last frame that recorded every run.
+ */
+/**
+ * The comparison's metric read as the study's objective: the one chosen,
+ * else the one matching the objective by id or label, else, for another
+ * study, that study's own objective. Null when none fits.
+ */
+export const comparisonMetricId = (
+  comparison: DashboardExperimentSource,
+  summary: DashboardOptimizationSummary,
+  chosen: string | null = null,
+): string | null => {
+  if (
+    chosen !== null &&
+    comparison.metrics.some((metric) => metric.id === chosen)
+  ) {
+    return chosen;
+  }
+  return (
+    matchingMetricId(comparison, {
+      id: summary.objectiveMetricId,
+      label: summary.objectiveLabel,
+    }) ??
+    comparison.optimization?.objectiveMetricId ??
+    null
+  );
+};
+
+export const comparisonObjective = (
+  source: DashboardExperimentSource,
+  summary: DashboardOptimizationSummary,
+  metricId: string | null = null,
+): ComparisonObjective => {
+  const id = comparisonMetricId(source, summary, metricId);
+  const frame = id === null ? null : lastDistributionFrame(source, id);
+  return {
+    objective: frame === null ? null : frameValue(frame, "median"),
+    p10: frame === null ? null : frameValue(frame, "p10"),
+    p90: frame === null ? null : frameValue(frame, "p90"),
+    runs: frame?.runSampleCount ?? source.runCount,
+  };
+};
+
 // -- Objective distribution -------------------------------------------------------
 
 export type ObjectiveDistribution = {
@@ -123,28 +226,13 @@ const countInto = (bins: Bins, edges: readonly number[]): number[] => {
   return counts;
 };
 
-export const objectiveDistribution = (
-  source: DashboardExperimentSource,
-  summary: DashboardOptimizationSummary,
-  baseline: DashboardExperimentSource | null,
-  binCount = 6,
+const distributionOf = (
+  bestBins: Bins,
+  baselineBins: Bins | null,
+  bestTrial: number,
+  binCount: number,
 ): ObjectiveDistribution | null => {
-  const bestFrame = lastDistributionFrame(source, summary.objectiveMetricId);
-  if (bestFrame === null || summary.best === null) {
-    return null;
-  }
-  const baselineMetricId =
-    baseline === null
-      ? null
-      : matchingMetricId(baseline, {
-          id: summary.objectiveMetricId,
-          label: summary.objectiveLabel,
-        });
-  const baselineFrame =
-    baseline !== null && baselineMetricId !== null
-      ? lastDistributionFrame(baseline, baselineMetricId)
-      : null;
-  const all = [...bestFrame.bins, ...(baselineFrame?.bins ?? [])];
+  const all = [...bestBins, ...(baselineBins ?? [])];
   let min = Number.POSITIVE_INFINITY;
   let max = Number.NEGATIVE_INFINITY;
   for (const [value] of all) {
@@ -163,18 +251,78 @@ export const objectiveDistribution = (
   return {
     edges,
     best: {
-      counts: countInto(bestFrame.bins, edges),
-      mean: binsMean(bestFrame.bins),
-      trial: summary.best.trial,
+      counts: countInto(bestBins, edges),
+      mean: binsMean(bestBins),
+      trial: bestTrial,
     },
     baseline:
-      baselineFrame === null
+      baselineBins === null
         ? null
         : {
-            counts: countInto(baselineFrame.bins, edges),
-            mean: binsMean(baselineFrame.bins),
+            counts: countInto(baselineBins, edges),
+            mean: binsMean(baselineBins),
           },
   };
+};
+
+/** Which runs of the comparison the distribution draws. */
+export type DistributionComparison = {
+  /** A trial of the comparison's study other than its best; null for its runs as kept. */
+  trial: number | null;
+  /** The comparison's metric read as the objective; null for the default. */
+  metricId: string | null;
+};
+
+export const objectiveDistribution = (
+  source: DashboardExperimentSource,
+  summary: DashboardOptimizationSummary,
+  baseline: DashboardExperimentSource | null,
+  binCount = 6,
+  comparison: DistributionComparison = { trial: null, metricId: null },
+): ObjectiveDistribution | null => {
+  const bestFrame = lastDistributionFrame(source, summary.objectiveMetricId);
+  if (bestFrame === null || summary.best === null) {
+    return null;
+  }
+  const study = baseline?.optimization ?? null;
+  if (baseline !== null && study !== null && comparison.trial !== null) {
+    // PROTOTYPE: a study keeps runs for its best trial only, so another
+    // trial's runs are the best trial's moved so their median sits on the
+    // trial's objective.
+    const trial = study.trials.find(
+      (candidate) => candidate.trial === comparison.trial,
+    );
+    const frame = lastDistributionFrame(baseline, study.objectiveMetricId);
+    const median = frame === null ? null : frameValue(frame, "median");
+    const shift =
+      trial === undefined || trial.objective === null || median === null
+        ? null
+        : trial.objective - median;
+    const shifted: Bins | null =
+      shift === null || frame === null
+        ? null
+        : frame.bins.map(([value, count]) => [value + shift, count]);
+    return distributionOf(
+      bestFrame.bins,
+      shifted,
+      summary.best.trial,
+      binCount,
+    );
+  }
+  const baselineMetricId =
+    baseline === null
+      ? null
+      : comparisonMetricId(baseline, summary, comparison.metricId);
+  const baselineFrame =
+    baseline !== null && baselineMetricId !== null
+      ? lastDistributionFrame(baseline, baselineMetricId)
+      : null;
+  return distributionOf(
+    bestFrame.bins,
+    baselineFrame?.bins ?? null,
+    summary.best.trial,
+    binCount,
+  );
 };
 
 // -- Parameter importance ---------------------------------------------------------

@@ -143,6 +143,7 @@ export const MetricTiles = ({
               timeDomain={timeDomain}
               contentEpoch={contentEpoch}
               plotHeight={tilePlotHeight}
+              metricLabel={tile.metricName ?? tile.title}
             />
           </ChartCard>
         );

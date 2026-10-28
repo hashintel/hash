@@ -6,6 +6,12 @@ import "uplot/dist/uPlot.min.css";
 
 import { useLatest } from "../../../../../../../react/hooks/use-latest";
 import { useStableCallback } from "../../../../../../../react/hooks/use-stable-callback";
+import {
+  formatTimeWithUnit,
+  useTimeUnit,
+  type TimeUnit,
+} from "../../../../../../../react/state/time-unit-context";
+import { timeAxisTitle } from "../../../SimulateView/shared/axis-titles";
 import { createRunDataBuilder, createStackedDataBuilder } from "./chart-data";
 import {
   tooltipDotStyle,
@@ -135,12 +141,17 @@ function resolveHoverTarget(
   return { series, value, idx, time: store.columns[0]![idx] ?? 0 };
 }
 
-function positionTooltip(tooltip: TooltipNodes, u: uPlot, hit: HoverHit): void {
+function positionTooltip(
+  tooltip: TooltipNodes,
+  u: uPlot,
+  hit: HoverHit,
+  timeUnit: TimeUnit,
+): void {
   const t = tooltip;
   t.dot.style.background = hit.series.color;
   t.name.textContent = hit.series.seriesName;
   t.value.textContent = String(hit.value);
-  t.time.textContent = `${hit.time.toFixed(3)}s`;
+  t.time.textContent = formatTimeWithUnit(hit.time.toFixed(3), timeUnit);
   t.frame.textContent = `Frame ${hit.idx}`;
 
   t.root.style.display = "block";
@@ -311,11 +322,15 @@ interface ChartOptions {
   variant: ChartVariant;
   lanePlot: LanePlot;
   showTimeAxis: boolean;
+  /** The y axis's title; the one-chart variant only, lanes carry none. */
+  yLabel: string | undefined;
   hiddenSeries: Set<string>;
   size: { width: number; height: number };
   onScrub: (frameIndex: number) => void;
   getPlayheadFrame: () => number;
   tooltip: TooltipNodes;
+  /** PROTOTYPE: the net's time unit, for the time axis and tooltip. */
+  timeUnit: TimeUnit;
 }
 
 function buildUPlotOptions(opts: ChartOptions): uPlot.Options {
@@ -326,11 +341,13 @@ function buildUPlotOptions(opts: ChartOptions): uPlot.Options {
     variant,
     lanePlot,
     showTimeAxis,
+    yLabel,
     hiddenSeries,
     size,
     onScrub,
     getPlayheadFrame,
     tooltip: t,
+    timeUnit,
   } = opts;
   const lane = variant === "lane";
   const ticks = lane && lanePlot === "ticks";
@@ -349,7 +366,7 @@ function buildUPlotOptions(opts: ChartOptions): uPlot.Options {
       t.root.style.display = "none";
       return;
     }
-    positionTooltip(t, u, hit);
+    positionTooltip(t, u, hit, timeUnit);
   };
 
   const series: uPlot.Series[] = [{ label: "Time" }];
@@ -424,15 +441,31 @@ function buildUPlotOptions(opts: ChartOptions): uPlot.Options {
       {
         show: showTimeAxis,
         side: 0,
+        ...(lane
+          ? {}
+          : {
+              label: timeAxisTitle(timeUnit),
+              labelSize: 14,
+              labelGap: 0,
+              labelFont: "10px system-ui",
+            }),
         size: 26,
         font: "10px system-ui",
         stroke: "#475569",
         grid: { stroke: "#f3f4f6", width: 1 },
         ticks: { stroke: "#cbd5e1", width: 1, size: 6 },
-        values: (_u, vals) => vals.map((v) => `${v}s`),
+        values: (_u, vals) => vals.map((v) => formatTimeWithUnit(v, timeUnit)),
       },
       {
         show: !lane,
+        ...(lane || yLabel === undefined
+          ? {}
+          : {
+              label: yLabel,
+              labelSize: 14,
+              labelGap: 0,
+              labelFont: "10px system-ui",
+            }),
         size: 54,
         font: "10px system-ui",
         stroke: "#999",
@@ -564,6 +597,8 @@ export const UPlotChart: FC<{
   showTimeAxis?: boolean;
   /** Lanes only: a line over time (default) or one tick per event frame. */
   lanePlot?: LanePlot;
+  /** The y axis's title, e.g. "Tokens"; the one-chart variant only. */
+  yLabel?: string;
 }> = ({
   store,
   chartType: requestedChartType,
@@ -577,9 +612,11 @@ export const UPlotChart: FC<{
   onlySeriesId,
   showTimeAxis: requestedShowTimeAxis,
   lanePlot = "line",
+  yLabel,
 }) => {
   "use no memo";
 
+  const { unit: timeUnit } = useTimeUnit();
   const showTimeAxis = requestedShowTimeAxis ?? variant === "full";
 
   // A lane is always a plain line chart of one series.
@@ -639,11 +676,13 @@ export const UPlotChart: FC<{
       variant,
       lanePlot,
       showTimeAxis,
+      yLabel,
       hiddenSeries,
       size: initialSize,
       onScrub: onScrubFrame,
       getPlayheadFrame: () => playheadFrameRef.current,
       tooltip,
+      timeUnit,
     });
 
     chartRef.current?.destroy();
@@ -674,6 +713,8 @@ export const UPlotChart: FC<{
     variant,
     lanePlot,
     showTimeAxis,
+    yLabel,
+    timeUnit,
   ]);
 
   useEffect(() => {

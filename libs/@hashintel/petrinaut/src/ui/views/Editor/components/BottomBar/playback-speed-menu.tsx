@@ -1,6 +1,6 @@
 import { use, useState } from "react";
 
-import { Icon, Menu } from "@hashintel/ds-components";
+import { Icon, Menu, NumberInput, Select } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 
 import {
@@ -9,6 +9,13 @@ import {
   PlaybackContext,
   type PlaybackSpeed,
 } from "../../../../../react/playback/context";
+import {
+  isTimeUnit,
+  TIME_UNITS,
+  timeUnitLabels,
+  useTimeUnit,
+  type PlaybackMapping,
+} from "../../../../../react/state/time-unit-context";
 import { ToolbarButton } from "./toolbar-button";
 
 import type { ComputePlayMode } from "@hashintel/petrinaut-core";
@@ -34,8 +41,82 @@ const speedButtonStyle = css({
 });
 
 const speedMenuStyle = css({
-  minWidth: "[96px]",
+  minWidth: "[280px]",
 });
+
+// "1 second of playback = [n] [unit]", above the speeds.
+const mappingRowStyle = css({
+  display: "flex",
+  alignItems: "center",
+  gap: "1.5",
+  paddingX: "2.5",
+  paddingY: "2",
+  textStyle: "xs",
+  color: "neutral.s100",
+  whiteSpace: "nowrap",
+  borderBottomWidth: "[1px]",
+  borderBottomStyle: "solid",
+  borderBottomColor: "neutral.bd.subtle",
+});
+
+const UNIT_ITEMS = TIME_UNITS.map((unit) => ({
+  value: unit,
+  text: timeUnitLabels(unit).plural,
+}));
+
+/** A rate for the button: "1 wk/s", "0.5 wk/s", "120 wk/s". */
+const formatRate = (value: number): string => `${Number(value.toPrecision(3))}`;
+
+/** The speed with what one second of it shows: "2x · 2 wk/s", or "Max". */
+export const describePlaybackRate = (
+  speed: PlaybackSpeed,
+  mapping: PlaybackMapping,
+): string =>
+  speed === Number.POSITIVE_INFINITY
+    ? formatPlaybackSpeed(speed)
+    : `${formatPlaybackSpeed(speed)} · ${formatRate(speed * mapping.amount)} ${timeUnitLabels(mapping.unit).short}/s`;
+
+/**
+ * What one second of playback shows at 1x. It changes how fast the replay
+ * moves, never the simulation's results.
+ */
+const PlaybackMappingRow = ({
+  mapping,
+  onChange,
+}: {
+  mapping: PlaybackMapping;
+  onChange: (mapping: PlaybackMapping) => void;
+}) => (
+  <div className={mappingRowStyle} data-playback-mapping>
+    <span>1 second of playback =</span>
+    <NumberInput
+      size="xs"
+      width="xs"
+      hideStepper
+      min={0}
+      step="any"
+      aria-label="Model time per second of playback"
+      value={mapping.amount}
+      onChange={(amount) => {
+        if (amount !== null && amount > 0) {
+          onChange({ ...mapping, amount });
+        }
+      }}
+    />
+    <Select
+      required
+      size="xs"
+      aria-label="Unit of model time per second of playback"
+      items={UNIT_ITEMS}
+      value={mapping.unit}
+      onChange={(unit) => {
+        if (isTimeUnit(unit)) {
+          onChange({ ...mapping, unit });
+        }
+      }}
+    />
+  </div>
+);
 
 const isComputeMode = (mode: string): mode is ComputePlayMode =>
   mode !== "viewOnly";
@@ -69,6 +150,7 @@ export const PlaybackSpeedMenu = ({
   if (isComputeMode(playMode) && playMode !== lastComputeMode) {
     setLastComputeMode(playMode);
   }
+  const { playbackMapping, setPlaybackMapping } = useTimeUnit();
   const computing = isComputeMode(playMode);
   const canToggle = computing ? isViewOnlyAvailable : isComputeAvailable;
 
@@ -76,21 +158,27 @@ export const PlaybackSpeedMenu = ({
     <Menu
       position="top"
       className={speedMenuStyle}
+      header={
+        <PlaybackMappingRow
+          mapping={playbackMapping}
+          onChange={setPlaybackMapping}
+        />
+      }
       trigger={
         <ToolbarButton
           tooltip="Playback speed"
-          ariaLabel={`Playback speed ${formatPlaybackSpeed(playbackSpeed)}`}
+          ariaLabel={`Playback speed ${describePlaybackRate(playbackSpeed, playbackMapping)}`}
           className={speedButtonStyle}
           style={speedButtonInlineStyle}
         >
-          {formatPlaybackSpeed(playbackSpeed)}
+          {describePlaybackRate(playbackSpeed, playbackMapping)}
           <Icon name="chevronDown" size="xs" />
         </ToolbarButton>
       }
       items={[
         ...allowedSpeeds.map((speed) => ({
           id: String(speed),
-          text: formatPlaybackSpeed(speed),
+          text: describePlaybackRate(speed, playbackMapping),
           selected: speed === playbackSpeed,
           selectedStyle: "tick" as const,
           onClick: () => setPlaybackSpeed(speed),

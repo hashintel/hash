@@ -10,6 +10,10 @@ import { Button, usePortalContainerRef } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 
 import { useElementSize } from "../../../../../../../react/hooks/use-element-size";
+import {
+  formatTimeWithUnit,
+  useTimeUnit,
+} from "../../../../../../../react/state/time-unit-context";
 import { formatFixed } from "../../shared/format-value";
 import { BinHistogramCanvas } from "./frame-popover/bin-histogram-canvas";
 import { sampleCountFromBins } from "./shared/distribution-math";
@@ -143,12 +147,15 @@ const DistributionFrameHistogram = ({
 }: {
   frame: DistributionMetricFrame;
 }) => {
+  const { unit } = useTimeUnit();
   const sampleCount = sampleCountFromBins(frame.bins);
 
   return (
     <div className={detailStyle}>
       <div className={detailHeaderStyle}>
-        <span className={detailTitleStyle}>{formatFixed(frame.time)}s</span>
+        <span className={detailTitleStyle}>
+          {formatTimeWithUnit(formatFixed(frame.time), unit)}
+        </span>
         <span className={detailMetaStyle}>
           Frame {frame.frameNumber} - {sampleCount} sample
           {sampleCount === 1 ? "" : "s"} - {frame.bins.length} bin
@@ -160,20 +167,25 @@ const DistributionFrameHistogram = ({
   );
 };
 
-const ScalarFrameDetail = ({ frame }: { frame: ScalarMetricFrame }) => (
-  <div className={detailStyle}>
-    <div className={detailHeaderStyle}>
-      <span className={detailTitleStyle}>{formatFixed(frame.time)}s</span>
-      <span className={detailMetaStyle}>
-        Frame {frame.frameNumber} - {frame.runSampleCount} run
-        {frame.runSampleCount === 1 ? "" : "s"}
-      </span>
+const ScalarFrameDetail = ({ frame }: { frame: ScalarMetricFrame }) => {
+  const { unit } = useTimeUnit();
+  return (
+    <div className={detailStyle}>
+      <div className={detailHeaderStyle}>
+        <span className={detailTitleStyle}>
+          {formatTimeWithUnit(formatFixed(frame.time), unit)}
+        </span>
+        <span className={detailMetaStyle}>
+          Frame {frame.frameNumber} - {frame.runSampleCount} run
+          {frame.runSampleCount === 1 ? "" : "s"}
+        </span>
+      </div>
+      <div className={scalarValueStyle}>
+        {frame.value === null ? "n/a" : formatFixed(frame.value)}
+      </div>
     </div>
-    <div className={scalarValueStyle}>
-      {frame.value === null ? "n/a" : formatFixed(frame.value)}
-    </div>
-  </div>
-);
+  );
+};
 
 export const FramePopover = ({
   frame,
@@ -190,6 +202,7 @@ export const FramePopover = ({
 }) => {
   const portalContainerRef = usePortalContainerRef();
   const popoverRef = useRef<HTMLDivElement>(null);
+  const { unit } = useTimeUnit();
   // Placement flips and clamps by the popover's real (border-box) height;
   // until the first measurement the popover stays hidden rather than paint
   // in the wrong place.
@@ -229,8 +242,8 @@ export const FramePopover = ({
         role="dialog"
         aria-label={
           frame.outputType === "distribution"
-            ? `Distribution at ${formatFixed(frame.time)}s`
-            : `Value at ${formatFixed(frame.time)}s`
+            ? `Distribution at ${formatTimeWithUnit(formatFixed(frame.time), unit)}`
+            : `Value at ${formatTimeWithUnit(formatFixed(frame.time), unit)}`
         }
         style={
           {

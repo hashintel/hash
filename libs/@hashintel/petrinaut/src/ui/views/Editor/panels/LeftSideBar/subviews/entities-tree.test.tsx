@@ -4,6 +4,7 @@ import {
   nodeItemsOf,
   parameterHoverCard,
   subnetIdOfGroup,
+  timeUnitHoverCard,
 } from "./entities-tree";
 
 describe("parameterHoverCard", () => {
@@ -32,6 +33,37 @@ describe("parameterHoverCard", () => {
         defaultValue: "  ",
       }).description,
     ).toBe("Integer · default not set");
+  });
+
+  it("appends the net's unit to a time or rate parameter", () => {
+    const parameter = {
+      id: "p3",
+      name: "Repair rate",
+      variableName: "repair_rate",
+      type: "real" as const,
+      defaultValue: "2",
+    };
+    expect(
+      parameterHoverCard(parameter, { measure: "rate", unit: "week" })
+        .description,
+    ).toBe("Real · default 2 per week");
+    expect(
+      parameterHoverCard(parameter, { measure: "time", unit: "day" })
+        .description,
+    ).toBe("Real · default 2 days");
+    expect(
+      parameterHoverCard(parameter, { measure: "none", unit: "week" })
+        .description,
+    ).toBe("Real · default 2");
+  });
+});
+
+describe("timeUnitHoverCard", () => {
+  it("says what every rate and duration is written in", () => {
+    expect(timeUnitHoverCard("week")).toEqual({
+      title: "Time unit",
+      description: "Every rate and duration in this net is written in weeks.",
+    });
   });
 });
 

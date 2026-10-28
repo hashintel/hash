@@ -53,6 +53,11 @@ export type PlaybackSnapshot = {
   playState: PlaybackState;
   frameIndex: number;
   speed: PlaybackSpeed;
+  /**
+   * Model time units replayed per second of playback at 1x. The speed
+   * multiplies it. It changes how fast the replay moves, never the frames.
+   */
+  timeScale: number;
   mode: PlayMode;
 };
 
@@ -60,6 +65,7 @@ const DEFAULT_SNAPSHOT: PlaybackSnapshot = {
   playState: "Stopped",
   frameIndex: 0,
   speed: 1,
+  timeScale: 1,
   mode: "computeMax",
 };
 
@@ -97,6 +103,8 @@ export interface Playback {
 
   setFrameIndex(this: void, index: number, totalFrames: number): void;
   setSpeed(this: void, speed: PlaybackSpeed): void;
+  /** Model time units per second of playback at 1x; a positive finite number. */
+  setTimeScale(this: void, timeScale: number): void;
   setMode(this: void, mode: PlayMode): void;
 
   /**
@@ -219,6 +227,13 @@ export function createPlayback(initial?: Partial<PlaybackSnapshot>): Playback {
       store.update((prev) => ({ ...prev, speed }));
     },
 
+    setTimeScale(timeScale) {
+      if (disposed || !(timeScale > 0) || !Number.isFinite(timeScale)) {
+        return;
+      }
+      store.update((prev) => ({ ...prev, timeScale }));
+    },
+
     setMode(mode) {
       if (disposed) {
         return;
@@ -263,7 +278,7 @@ export function createPlayback(initial?: Partial<PlaybackSnapshot>): Playback {
       const deltaMs = currentTime - previousTime;
       lastTickTime = currentTime;
 
-      accumulatedTime += deltaMs * snapshot.speed;
+      accumulatedTime += deltaMs * snapshot.speed * snapshot.timeScale;
       const frameDurationMs = dt * 1000;
       const framesToAdvance = Math.floor(accumulatedTime / frameDurationMs);
 

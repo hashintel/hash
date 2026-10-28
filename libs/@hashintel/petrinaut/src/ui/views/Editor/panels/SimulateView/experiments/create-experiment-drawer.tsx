@@ -42,8 +42,10 @@ import { LanguageClientContext } from "../../../../../../react/lsp/context";
 import { PetrinautOptimizationContext } from "../../../../../../react/optimization-context";
 import { EditorContext } from "../../../../../../react/state/editor-context";
 import { SDCPNContext } from "../../../../../../react/state/sdcpn-context";
+import { useTimeUnit } from "../../../../../../react/state/time-unit-context";
 import { UserSettingsContext } from "../../../../../../react/state/user-settings-context";
 import { AdHocScenarioForm } from "../../../../../components/ad-hoc-scenario-form/ad-hoc-scenario-form";
+import { ValueSourcesProvider } from "../../../../../components/ad-hoc-scenario-form/value-source/value-sources";
 import {
   OverlayScrollArea,
   overlayScrollDrawerBodyStyle,
@@ -109,6 +111,11 @@ import {
   type ExperimentSetup,
 } from "./experiment-setups";
 import {
+  EMPTY_SCENARIO_SET,
+  ScenarioSetPicker,
+  type ScenarioSet,
+} from "./scenario-set";
+import {
   EMPTY_SWEEP_OBJECTIVE,
   resolveObjectiveMetricId,
   sweepObjectiveError,
@@ -142,18 +149,42 @@ const sweepSummaryStyle = css({
  */
 export type ExperimentMode = "standard" | "sweep" | "optimized";
 
-const experimentModeItems = (
+/** The Mode toggle: evaluate the scenario as it stands, or search its parameters. */
+type ExperimentKind = "monteCarlo" | "search";
+
+const EXPERIMENT_KIND_ITEMS: SegmentedControlItem<ExperimentKind>[] = [
+  { value: "monteCarlo", label: "Evaluate" },
+  { value: "search", label: "Search" },
+];
+
+/** How a parameters search picks its points. */
+type SearchMethod = Exclude<ExperimentMode, "standard">;
+
+const searchMethodItems = (
   optimizerConnected: boolean,
-): SegmentedControlItem<ExperimentMode>[] => [
-  { value: "standard", label: "Standard" },
-  { value: "sweep", label: "Parameter sweep" },
+): SelectItem<SearchMethod>[] => [
+  { value: "sweep", text: "Fixed sweep" },
   {
     value: "optimized",
-    label: "Optimisation",
+    text: optimizerConnected
+      ? "Algorithmic"
+      : "Algorithmic (no optimizer connected)",
     disabled: !optimizerConnected,
-    tooltip: optimizerConnected ? undefined : "No optimizer is connected",
   },
 ];
+
+const searchMethodStyle = css({
+  display: "flex",
+  alignItems: "center",
+  gap: "3",
+  marginTop: "2",
+});
+
+const searchMethodLabelStyle = css({
+  textStyle: "sm",
+  color: "neutral.s100",
+  flexShrink: 0,
+});
 
 /** The ad-hoc form's row selection under each mode. */
 const experimentModeSelection = (
@@ -980,6 +1011,8 @@ export const CreateExperimentDrawer = ({
   onClose,
 }: CreateExperimentDrawerProps) => {
   const { petriNetDefinition, extensions } = use(SDCPNContext);
+  // PROTOTYPE: the unit is a label from the time-unit context.
+  const { labels: timeUnit } = useTimeUnit();
   const createOptimizedExperiment = useCreateOptimizedExperiment();
   const { diagnosticsByUri, requestConstraint } = use(LanguageClientContext);
   const optimizationSource = use(PetrinautOptimizationContext);
@@ -1070,11 +1103,44 @@ export const CreateExperimentDrawer = ({
   const [experimentMode, setExperimentMode] = useState<ExperimentMode>(
     seedSetup?.experimentMode ?? "standard",
   );
+  // The search method last chosen, so switching to Monte Carlo and back
+  // keeps it.
+  // Algorithmic by default; a rerun of a fixed sweep keeps its method.
+  const [searchMethod, setSearchMethod] = useState<SearchMethod>(
+    seedSetup?.experimentMode === "sweep" ? "sweep" : "optimized",
+  );
+  // PROTOTYPE: the scenarios an algorithmic search scores each trial in.
+  // Kept in the drawer only; the experiment runs the selected scenario.
+  const [scenarioSet, setScenarioSet] =
+    useState<ScenarioSet>(EMPTY_SCENARIO_SET);
+  // Values typed into the other scenarios' Variables under Multiple
+  // scenarios. PROTOTYPE: kept in the drawer only; a run still uses each
+  // scenario as saved.
+  const [otherScenarioInputs, setOtherScenarioInputs] = useState<
+    Record<string, Record<string, ExperimentParameterInput>>
+  >({});
+  const multipleScenarios =
+    experimentMode === "optimized" && scenarioSet.kind === "multiple";
   const objectiveGroupName = useId();
   const [metricLabelFocusId, setMetricLabelFocusId] = useState<string | null>(
     null,
   );
   const [error, setError] = useState<string | null>(null);
+  const changeExperimentMode = (mode: ExperimentMode) => {
+    setExperimentMode(mode);
+    if (mode === "standard") {
+      // A Monte Carlo experiment has no ranges: the searched parameters fall
+      // back to their scenario defaults.
+      setParamInputs((prev) =>
+        Object.fromEntries(
+          Object.entries(prev).filter(([, input]) => input.mode !== "range"),
+        ),
+      );
+    } else {
+      setSearchMethod(mode);
+    }
+    setError(null);
+  };
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [gpuRequested, setGpuRequested] = useState(
     seedSetup?.gpuRequested ?? false,
@@ -1343,11 +1409,17 @@ export const CreateExperimentDrawer = ({
       ? "Sweep at least one parameter to optimize"
       : null;
   const placeNames = petriNetDefinition.places.map((place) => place.name);
+  // The constraints are always on screen and always checked as they are
+  // written. PROTOTYPE: they reach the engine only where it evaluates them
+  // today, a study over a saved scenario with an optimizer connected;
+  // elsewhere (Evaluate, Fixed sweep without an optimizer, No scenario)
+  // they are drafts the run does not apply.
   const constraintsEnabled =
     optimizationAvailable && selectedScenario !== undefined;
-  const constraintLspError = constraintsEnabled
-    ? summarizeConstraintLspErrors(diagnosticsByUri, constraintDrafts.rows)
-    : null;
+  const constraintLspError = summarizeConstraintLspErrors(
+    diagnosticsByUri,
+    constraintDrafts.rows,
+  );
   const objectiveMetricId = resolveObjectiveMetricId(
     objectiveDraft,
     metricDrafts,
@@ -1427,6 +1499,8 @@ export const CreateExperimentDrawer = ({
     setConstraintDrafts(EMPTY_CONSTRAINT_DRAFTS);
     setObjectiveDraft(EMPTY_SWEEP_OBJECTIVE);
     setExperimentMode("standard");
+    setSearchMethod("optimized");
+    setScenarioSet(EMPTY_SCENARIO_SET);
     setMetricLabelFocusId(null);
     setError(null);
     setIsSubmitting(false);
@@ -1605,478 +1679,579 @@ export const CreateExperimentDrawer = ({
   return (
     <FocusRoot>
       <FocusStack axis="vertical">
-        <SimulationPanel
-          title="Create an experiment"
-          layer="creation"
-          closeDisabled={isSubmitting}
-          onClose={handleClose}
-          initialFocusRef={nameInputRef}
-        >
-          <FocusControls axis="horizontal">
-            <SimulationPanel.Header description="Run a Monte Carlo experiment from the current model and scenario" />
-          </FocusControls>
-          <SimulationPanel.Body
-            withPadding={false}
-            scrollable={false}
-            className={overlayScrollDrawerBodyStyle}
+        <ValueSourcesProvider>
+          <SimulationPanel
+            title="Create an experiment"
+            layer="creation"
+            closeDisabled={isSubmitting}
+            onClose={handleClose}
+            initialFocusRef={nameInputRef}
           >
-            <OverlayScrollArea
-              viewportClassName={overlayScrollDrawerViewportStyle}
+            <FocusControls axis="horizontal">
+              <SimulationPanel.Header description="Run a Monte Carlo experiment from the current model and scenario" />
+            </FocusControls>
+            <SimulationPanel.Body
+              withPadding={false}
+              scrollable={false}
+              className={overlayScrollDrawerBodyStyle}
             >
-              <SectionList>
-                <Section title="Experiment" collapsible defaultOpen>
-                  <FocusControls>
-                    <div className={fieldStyle}>
-                      <label className={labelStyle} htmlFor="experiment-name">
-                        Name
-                      </label>
-                      <TextInput
-                        htmlForId="experiment-name"
-                        inputRef={nameInputRef}
-                        aria-label="Experiment name"
-                        size="sm"
-                        value={name}
-                        onChange={setName}
-                      />
-                    </div>
-                  </FocusControls>
-                  <FocusControls axis="horizontal">
-                    <div className={gridStyle}>
+              <OverlayScrollArea
+                viewportClassName={overlayScrollDrawerViewportStyle}
+              >
+                <SectionList>
+                  <Section title="Experiment" collapsible defaultOpen>
+                    <FocusControls>
                       <div className={fieldStyle}>
-                        {/* A sweep refines each selection progressively (8, 25, 100,
+                        <label className={labelStyle} htmlFor="experiment-name">
+                          Name
+                        </label>
+                        <TextInput
+                          htmlForId="experiment-name"
+                          inputRef={nameInputRef}
+                          aria-label="Experiment name"
+                          size="sm"
+                          value={name}
+                          onChange={setName}
+                        />
+                      </div>
+                    </FocusControls>
+                    <FocusControls axis="horizontal">
+                      <div className={gridStyle}>
+                        <div className={fieldStyle}>
+                          {/* A sweep refines each selection progressively (8, 25, 100,
                     ... 1000, 5000, ...) up to this budget, so for sweeps this
                     is a ceiling, not a batch size — 100,000 is a reasonable
                     value on the GPU. */}
-                        <label className={labelStyle} htmlFor="experiment-runs">
-                          {sweepSummary ? "Max runs per selection" : "Runs"}
-                        </label>
-                        <NumberInput
-                          htmlForId="experiment-runs"
-                          size="sm"
-                          min={1}
-                          value={runCount === "" ? null : Number(runCount)}
-                          onChange={(nextRunCount) =>
-                            setRunCount(
-                              nextRunCount === null ? "" : String(nextRunCount),
-                            )
-                          }
-                        />
-                      </div>
-                      <div className={fieldStyle}>
-                        <label
-                          className={labelStyle}
-                          htmlFor="experiment-time-step"
-                        >
-                          Time step
-                        </label>
-                        <NumberInput
-                          htmlForId="experiment-time-step"
-                          size="sm"
-                          min={0}
-                          step="any"
-                          value={dt === "" ? null : Number(dt)}
-                          onChange={(nextDt) =>
-                            setDt(nextDt === null ? "" : String(nextDt))
-                          }
-                        />
-                      </div>
-                      <div className={fieldStyle}>
-                        <label
-                          className={labelStyle}
-                          htmlFor="experiment-max-time"
-                        >
-                          Max time (s)
-                        </label>
-                        <NumberInput
-                          htmlForId="experiment-max-time"
-                          aria-label="Max time (seconds)"
-                          size="sm"
-                          min={0}
-                          step="any"
-                          value={maxTime === "" ? null : Number(maxTime)}
-                          onChange={(nextMaxTime) =>
-                            setMaxTime(
-                              nextMaxTime === null ? "" : String(nextMaxTime),
-                            )
-                          }
-                        />
-                      </div>
-                      {/* A labelled cell in the same grid as Runs / Time step / Max time:
-                  the backend is a property of the experiment like the rest, and a
-                  bare control below the grid read as an orphan. */}
-                      {webGpuAvailable && (
-                        <div className={fieldStyle}>
-                          <span className={labelStyle}>Backend</span>
-                          <ComputeBackendToggle
-                            gpu={gpu}
-                            selected={gpuSelected}
-                            onSelectedChange={setGpuRequested}
+                          <label
+                            className={labelStyle}
+                            htmlFor="experiment-runs"
+                          >
+                            {sweepSummary ? "Max runs per selection" : "Runs"}
+                          </label>
+                          <NumberInput
+                            htmlForId="experiment-runs"
+                            size="sm"
+                            min={1}
+                            value={runCount === "" ? null : Number(runCount)}
+                            onChange={(nextRunCount) =>
+                              setRunCount(
+                                nextRunCount === null
+                                  ? ""
+                                  : String(nextRunCount),
+                              )
+                            }
                           />
                         </div>
-                      )}
-                    </div>
-                  </FocusControls>
-                  {/* Only shown once WebGPU is switched on in settings — otherwise the
+                        <div className={fieldStyle}>
+                          <label
+                            className={labelStyle}
+                            htmlFor="experiment-time-step"
+                          >
+                            Time step ({timeUnit.plural}/frame)
+                          </label>
+                          <NumberInput
+                            htmlForId="experiment-time-step"
+                            size="sm"
+                            min={0}
+                            step="any"
+                            value={dt === "" ? null : Number(dt)}
+                            onChange={(nextDt) =>
+                              setDt(nextDt === null ? "" : String(nextDt))
+                            }
+                          />
+                        </div>
+                        <div className={fieldStyle}>
+                          <label
+                            className={labelStyle}
+                            htmlFor="experiment-max-time"
+                          >
+                            Max time ({timeUnit.plural})
+                          </label>
+                          <NumberInput
+                            htmlForId="experiment-max-time"
+                            aria-label={`Max time (${timeUnit.plural})`}
+                            size="sm"
+                            min={0}
+                            step="any"
+                            value={maxTime === "" ? null : Number(maxTime)}
+                            onChange={(nextMaxTime) =>
+                              setMaxTime(
+                                nextMaxTime === null ? "" : String(nextMaxTime),
+                              )
+                            }
+                          />
+                        </div>
+                        {/* A labelled cell in the same grid as Runs / Time step / Max time:
+                  the backend is a property of the experiment like the rest, and a
+                  bare control below the grid read as an orphan. */}
+                        {webGpuAvailable && (
+                          <div className={fieldStyle}>
+                            <span className={labelStyle}>Backend</span>
+                            <ComputeBackendToggle
+                              gpu={gpu}
+                              selected={gpuSelected}
+                              onSelectedChange={setGpuRequested}
+                            />
+                          </div>
+                        )}
+                      </div>
+                    </FocusControls>
+                    {/* Only shown once WebGPU is switched on in settings — otherwise the
                 choice does not exist and the row would be noise. */}
-                </Section>
+                  </Section>
 
-                {/* The mode decides what the tick boxes in the scenario's
+                  {/* The mode decides what the tick boxes in the scenario's
                     tables below mean (Sweep or Optimise), so it comes first. */}
-                <Section title="Mode" collapsible defaultOpen>
-                  <FocusControls axis="horizontal">
-                    <SegmentedControl
-                      size="sm"
-                      aria-label="Experiment mode"
-                      className={experimentModeStyle}
-                      items={experimentModeItems(optimizerConnected)}
-                      value={experimentMode}
-                      disabled={isSubmitting}
-                      onChange={(mode) => {
-                        setExperimentMode(mode);
-                        if (mode === "standard") {
-                          // A standard experiment has no ranges: the swept
-                          // parameters fall back to their scenario defaults.
-                          setParamInputs((prev) =>
-                            Object.fromEntries(
-                              Object.entries(prev).filter(
-                                ([, input]) => input.mode !== "range",
-                              ),
-                            ),
-                          );
+                  <Section title="Mode" collapsible defaultOpen>
+                    <FocusControls axis="horizontal">
+                      <SegmentedControl
+                        size="sm"
+                        aria-label="Experiment mode"
+                        className={experimentModeStyle}
+                        items={EXPERIMENT_KIND_ITEMS}
+                        value={
+                          experimentMode === "standard"
+                            ? "monteCarlo"
+                            : "search"
                         }
-                        setError(null);
-                      }}
-                    />
-                  </FocusControls>
-                </Section>
+                        disabled={isSubmitting}
+                        onChange={(kind) =>
+                          changeExperimentMode(
+                            kind === "monteCarlo"
+                              ? "standard"
+                              : // Algorithmic needs an optimizer; without
+                                // one the search starts as a fixed sweep.
+                                searchMethod === "optimized" &&
+                                  !optimizerConnected
+                                ? "sweep"
+                                : searchMethod,
+                          )
+                        }
+                      />
+                    </FocusControls>
+                  </Section>
 
-                {/* The experiment copies the chosen scenario's Variables; the
+                  {/* The experiment copies the chosen scenario's Variables; the
                     values edited below belong to the experiment, not to the
                     saved scenario. */}
-                <Section title="Scenario" collapsible defaultOpen>
-                  <FocusControls axis="horizontal">
-                    <div className={scenarioRowStyle}>
-                      <div className={scenarioSelectStyle}>
-                        <Select
-                          required
-                          aria-label="Scenario"
-                          value={effectiveSelectedScenarioId}
-                          onChange={handleScenarioChange}
-                          items={scenarioOptions}
-                          size="sm"
-                          renderItem={(value) => {
-                            const option = scenarioOptions.find(
-                              (opt) => opt.value === value,
-                            );
-                            return (
-                              <span
-                                style={{
-                                  display: "flex",
-                                  alignItems: "center",
-                                  gap: 6,
-                                }}
-                              >
-                                {value === NO_SCENARIO_VALUE && (
-                                  <Icon
-                                    name="dash"
-                                    size="xs"
-                                    className={css({ opacity: "[0.4]" })}
-                                  />
-                                )}
-                                {option?.text}
-                              </span>
-                            );
-                          }}
-                        />
-                      </div>
-                      {/* The same pencil / plus / list trio as the simulation
+                  <Section title="Scenario" collapsible defaultOpen>
+                    <FocusControls axis="horizontal">
+                      <div className={scenarioRowStyle}>
+                        <div className={scenarioSelectStyle}>
+                          <Select
+                            required
+                            aria-label="Scenario"
+                            value={effectiveSelectedScenarioId}
+                            onChange={handleScenarioChange}
+                            items={scenarioOptions}
+                            size="sm"
+                            renderItem={(value) => {
+                              const option = scenarioOptions.find(
+                                (opt) => opt.value === value,
+                              );
+                              return (
+                                <span
+                                  style={{
+                                    display: "flex",
+                                    alignItems: "center",
+                                    gap: 6,
+                                  }}
+                                >
+                                  {value === NO_SCENARIO_VALUE && (
+                                    <Icon
+                                      name="dash"
+                                      size="xs"
+                                      className={css({ opacity: "[0.4]" })}
+                                    />
+                                  )}
+                                  {option?.text}
+                                </span>
+                              );
+                            }}
+                          />
+                        </div>
+                        {/* The same pencil / plus / list trio as the simulation
                           settings' Scenario picker, plus a save for a set-up
                           that has moved away from the scenario it copied. */}
-                      <div className={scenarioActionsStyle}>
-                        {selectedScenario ? (
+                        <div className={scenarioActionsStyle}>
+                          {selectedScenario ? (
+                            <Button
+                              size="xs"
+                              variant="ghost"
+                              aria-label="Edit scenario"
+                              tooltip="Edit scenario"
+                              iconName="pencil"
+                              onClick={openSelectedScenario}
+                            />
+                          ) : null}
                           <Button
                             size="xs"
                             variant="ghost"
-                            aria-label="Edit scenario"
-                            tooltip="Edit scenario"
-                            iconName="pencil"
-                            onClick={openSelectedScenario}
+                            aria-label="Create scenario"
+                            tooltip="Create scenario"
+                            iconName="plus"
+                            onClick={createScenario}
                           />
-                        ) : null}
-                        <Button
-                          size="xs"
-                          variant="ghost"
-                          aria-label="Create scenario"
-                          tooltip="Create scenario"
-                          iconName="plus"
-                          onClick={createScenario}
-                        />
-                        <Button
-                          size="xs"
-                          variant="ghost"
-                          aria-label="Manage scenarios"
-                          tooltip="Manage scenarios"
-                          iconName="list"
-                          onClick={manageScenarios}
-                        />
-                        <Button
-                          size="xs"
-                          variant="ghost"
-                          aria-label="Save as scenario"
-                          tooltip={
-                            deviatesFromScenario
-                              ? "Save the starting point below as a scenario of the net and copy from it"
-                              : "Change a value below to save the set-up as a new scenario"
-                          }
-                          iconName="fileLines"
-                          disabled={isSubmitting || !deviatesFromScenario}
-                          onClick={saveAsScenario}
+                          <Button
+                            size="xs"
+                            variant="ghost"
+                            aria-label="Manage scenarios"
+                            tooltip="Manage scenarios"
+                            iconName="list"
+                            onClick={manageScenarios}
+                          />
+                          <Button
+                            size="xs"
+                            variant="ghost"
+                            aria-label="Save as scenario"
+                            tooltip={
+                              deviatesFromScenario
+                                ? "Save the starting point below as a scenario of the net and copy from it"
+                                : "Change a value below to save the set-up as a new scenario"
+                            }
+                            iconName="fileLines"
+                            disabled={isSubmitting || !deviatesFromScenario}
+                            onClick={saveAsScenario}
+                          />
+                        </div>
+                      </div>
+                    </FocusControls>
+                    {/* The search method sits under the scenario it searches. */}
+                    {experimentMode !== "standard" && (
+                      <div className={searchMethodStyle}>
+                        <span className={searchMethodLabelStyle}>
+                          Search method
+                        </span>
+                        <Select
+                          required
+                          size="sm"
+                          aria-label="Search method"
+                          items={searchMethodItems(optimizerConnected)}
+                          value={searchMethod}
+                          disabled={isSubmitting}
+                          onChange={changeExperimentMode}
                         />
                       </div>
-                    </div>
-                  </FocusControls>
+                    )}
+                    {experimentMode === "optimized" && selectedScenario ? (
+                      <ScenarioSetPicker
+                        set={scenarioSet}
+                        onChange={setScenarioSet}
+                        scenarios={scenarios}
+                        selectedId={selectedScenario.id}
+                        disabled={isSubmitting}
+                        // The selected scenario's Variables are the ones the
+                        // search reads, Search tick boxes included; another
+                        // scenario's take values only.
+                        renderVariables={(scenario) =>
+                          scenario.id === selectedScenario.id ? (
+                            <ExperimentScenarioRun
+                              key={`${experimentMode}-${scenario.id}`}
+                              scenario={scenario}
+                              context={adHocFormContext}
+                              inputs={paramInputs}
+                              selection={experimentModeSelection(
+                                experimentMode,
+                              )}
+                              onInputsChange={(updates) =>
+                                setParamInputs((prev) => {
+                                  const next = { ...prev };
+                                  for (const update of updates) {
+                                    next[update.identifier] = update.input;
+                                  }
+                                  return next;
+                                })
+                              }
+                            />
+                          ) : (
+                            <ExperimentScenarioRun
+                              key={scenario.id}
+                              scenario={scenario}
+                              context={adHocFormContext}
+                              inputs={otherScenarioInputs[scenario.id] ?? {}}
+                              selection="none"
+                              onInputsChange={(updates) =>
+                                setOtherScenarioInputs((prev) => {
+                                  const next = { ...prev[scenario.id] };
+                                  for (const update of updates) {
+                                    next[update.identifier] = update.input;
+                                  }
+                                  return { ...prev, [scenario.id]: next };
+                                })
+                              }
+                            />
+                          )
+                        }
+                      />
+                    ) : null}
+                    {/* Under several scenarios the Variables table is not
+                        shown; its Input rules stay, below the list. */}
+                    {multipleScenarios && selectedScenario ? (
+                      <FocusControls>
+                        <VariableRulesGroup
+                          drafts={constraintDrafts}
+                          onChange={setConstraintDrafts}
+                          scenarioParameters={
+                            selectedScenario.scenarioParameters
+                          }
+                          placeNames={placeNames}
+                          disabled={isSubmitting}
+                        />
+                      </FocusControls>
+                    ) : null}
+
+                    {selectedScenario ? (
+                      // The selected scenario shows through the form in run mode:
+                      // scenario parameters editable in worksheet style, and a
+                      // collapsed "Computed state" preview of the exact values and
+                      // tokens each run starts with.
+                      <>
+                        {/* Several scenarios each bring their own Variables,
+                            so the selected one's table is not shown. */}
+                        {multipleScenarios ? null : (
+                          <ExperimentScenarioRun
+                            key={experimentMode}
+                            scenario={selectedScenario}
+                            context={adHocFormContext}
+                            inputs={paramInputs}
+                            selection={experimentModeSelection(experimentMode)}
+                            onInputsChange={(updates) =>
+                              setParamInputs((prev) => {
+                                const next = { ...prev };
+                                for (const update of updates) {
+                                  next[update.identifier] = update.input;
+                                }
+                                return next;
+                              })
+                            }
+                            afterVariables={
+                              selectedScenario ? (
+                                <FocusControls>
+                                  <VariableRulesGroup
+                                    drafts={constraintDrafts}
+                                    onChange={setConstraintDrafts}
+                                    scenarioParameters={
+                                      selectedScenario.scenarioParameters
+                                    }
+                                    placeNames={placeNames}
+                                    disabled={isSubmitting}
+                                  />
+                                </FocusControls>
+                              ) : null
+                            }
+                          />
+                        )}
+                        {sweepSummaryLine}
+                      </>
+                    ) : (
+                      // With no scenario, the experiment's Initial State + Parameters
+                      // are defined inline and compile through a scenario generated
+                      // at experiment start, never persisted. Left untouched, the
+                      // experiment runs from the model's own initial marking.
+                      <>
+                        <AdHocScenarioForm
+                          state={adHocState ?? EMPTY_AD_HOC_STATE}
+                          onChange={setAdHocState}
+                          context={adHocFormContext}
+                          selection={experimentModeSelection(experimentMode)}
+                        />
+                        {sweepSummaryLine}
+                      </>
+                    )}
+                  </Section>
 
                   {selectedScenario ? (
-                    // The selected scenario shows through the form in run mode:
-                    // scenario parameters editable in worksheet style, and a
-                    // collapsed "Computed state" preview of the exact values and
-                    // tokens each run starts with.
-                    <>
-                      <ExperimentScenarioRun
-                        key={experimentMode}
-                        scenario={selectedScenario}
-                        context={adHocFormContext}
-                        inputs={paramInputs}
-                        selection={experimentModeSelection(experimentMode)}
-                        onInputsChange={(updates) =>
-                          setParamInputs((prev) => {
-                            const next = { ...prev };
-                            for (const update of updates) {
-                              next[update.identifier] = update.input;
-                            }
-                            return next;
-                          })
-                        }
-                        afterVariables={
-                          constraintsEnabled ? (
-                            <FocusControls>
-                              <VariableRulesGroup
-                                drafts={constraintDrafts}
-                                onChange={setConstraintDrafts}
-                                scenarioParameters={
-                                  selectedScenario.scenarioParameters
-                                }
-                                placeNames={placeNames}
-                                disabled={isSubmitting}
-                              />
-                            </FocusControls>
-                          ) : null
-                        }
-                      />
-                      {sweepSummaryLine}
-                    </>
-                  ) : (
-                    // With no scenario, the experiment's Initial State + Parameters
-                    // are defined inline and compile through a scenario generated
-                    // at experiment start, never persisted. Left untouched, the
-                    // experiment runs from the model's own initial marking.
-                    <>
-                      <AdHocScenarioForm
-                        state={adHocState ?? EMPTY_AD_HOC_STATE}
-                        onChange={setAdHocState}
-                        context={adHocFormContext}
-                        selection={experimentModeSelection(experimentMode)}
-                      />
-                      {sweepSummaryLine}
-                    </>
-                  )}
-                </Section>
+                    // The marking every run starts from, as the scenario
+                    // defines it with the Variable values above applied.
+                    // With no scenario the ad-hoc form above has its own
+                    // Initial state group.
+                    <Section
+                      title="Initial states"
+                      tooltip={
+                        experimentMode === "standard"
+                          ? "The initial tokens each run starts with, computed from the scenario with the Variable values above. Edit them in the scenario."
+                          : "The initial tokens each run starts with, computed from the scenario with the Variable values above. A swept parameter shows at the start of its range. Tick a place's count to range over it; edit the tokens in the scenario."
+                      }
+                      collapsible
+                      defaultOpen
+                    >
+                      <FocusControls>
+                        <ExperimentInitialStates
+                          scenario={selectedScenario}
+                          context={adHocFormContext}
+                          inputs={paramInputs}
+                          selection={experimentModeSelection(experimentMode)}
+                          placeOverrides={initialPlaceOverrides}
+                          onPlaceOverridesChange={setInitialPlaceOverrides}
+                        />
+                      </FocusControls>
+                    </Section>
+                  ) : null}
 
-                {selectedScenario ? (
-                  // The marking every run starts from, as the scenario
-                  // defines it with the Variable values above applied.
-                  // With no scenario the ad-hoc form above has its own
-                  // Initial state group.
                   <Section
-                    title="Initial states"
-                    tooltip={
-                      experimentMode === "standard"
-                        ? "The initial tokens each run starts with, computed from the scenario with the Variable values above. Edit them in the scenario."
-                        : "The initial tokens each run starts with, computed from the scenario with the Variable values above. A swept parameter shows at the start of its range. Tick a place's count to range over it; edit the tokens in the scenario."
-                    }
+                    title={optimizing ? "Metrics & objective" : "Metrics"}
                     collapsible
                     defaultOpen
                   >
                     <FocusControls>
-                      <ExperimentInitialStates
-                        scenario={selectedScenario}
-                        context={adHocFormContext}
-                        inputs={paramInputs}
-                        selection={experimentModeSelection(experimentMode)}
-                        placeOverrides={initialPlaceOverrides}
-                        onPlaceOverridesChange={setInitialPlaceOverrides}
-                      />
+                      <div className={metricListStyle}>
+                        <div className={metricHeaderStyle}>
+                          <span className={metricCountStyle}>
+                            {metricDrafts.length === 0
+                              ? optimizing
+                                ? "Add a metric to optimize"
+                                : "No experiment metrics"
+                              : `${metricDrafts.length} experiment metric${
+                                  metricDrafts.length === 1 ? "" : "s"
+                                }`}
+                          </span>
+                          <Button
+                            variant="subtle"
+                            tone="neutral"
+                            size="sm"
+                            prefix={<Icon name="plus" size="sm" />}
+                            onClick={handleAddMetric}
+                            ref={addMetricButtonRef}
+                          >
+                            Add metric
+                          </Button>
+                        </div>
+
+                        {metricDrafts.map((metric) => (
+                          <ExperimentMetricRow
+                            key={metric.id}
+                            metric={metric}
+                            sdcpn={petriNetDefinition}
+                            kindGroups={metricKindGroups}
+                            autoFocusLabel={metric.id === metricLabelFocusId}
+                            isObjective={
+                              optimizing && metric.id === objectiveMetricId
+                            }
+                            onChange={handleMetricChange}
+                            onLspDiagnosticsChange={(diagnostics) =>
+                              handleMetricLspDiagnosticsChange(
+                                metric.id,
+                                diagnostics,
+                              )
+                            }
+                            onRemove={() => handleMetricRemove(metric.id)}
+                            footer={
+                              optimizing ? (
+                                <MetricObjectiveControl
+                                  metricId={metric.id}
+                                  metricLabel={getMetricLabel(
+                                    metric,
+                                    petriNetDefinition,
+                                  )}
+                                  groupName={objectiveGroupName}
+                                  direction={
+                                    metric.id === objectiveMetricId
+                                      ? objectiveDraft.direction
+                                      : null
+                                  }
+                                  disabled={isSubmitting}
+                                  onSelect={() =>
+                                    setObjectiveDraft((draft) => ({
+                                      ...draft,
+                                      metricId: metric.id,
+                                    }))
+                                  }
+                                  onDirectionChange={(direction) =>
+                                    setObjectiveDraft((draft) => ({
+                                      ...draft,
+                                      direction,
+                                    }))
+                                  }
+                                />
+                              ) : undefined
+                            }
+                            triggerRef={(element) => {
+                              if (element) {
+                                metricTriggerRefs.current.set(
+                                  metric.id,
+                                  element,
+                                );
+                              } else {
+                                metricTriggerRefs.current.delete(metric.id);
+                              }
+                            }}
+                          />
+                        ))}
+
+                        {optimizing && metricDrafts.length > 0 ? (
+                          <OptimizationBudget
+                            steps={objectiveDraft.steps}
+                            error={objectiveError}
+                            onChange={(steps) =>
+                              setObjectiveDraft((draft) => ({
+                                ...draft,
+                                steps,
+                              }))
+                            }
+                            disabled={isSubmitting}
+                          />
+                        ) : null}
+                      </div>
                     </FocusControls>
                   </Section>
-                ) : null}
 
-                <Section
-                  title={optimizing ? "Metrics & objective" : "Metrics"}
-                  collapsible
-                  defaultOpen
-                >
-                  <FocusControls>
-                    <div className={metricListStyle}>
-                      <div className={metricHeaderStyle}>
-                        <span className={metricCountStyle}>
-                          {metricDrafts.length === 0
-                            ? optimizing
-                              ? "Add a metric to optimize"
-                              : "No experiment metrics"
-                            : `${metricDrafts.length} experiment metric${
-                                metricDrafts.length === 1 ? "" : "s"
-                              }`}
-                        </span>
-                        <Button
-                          variant="subtle"
-                          tone="neutral"
-                          size="sm"
-                          prefix={<Icon name="plus" size="sm" />}
-                          onClick={handleAddMetric}
-                          ref={addMetricButtonRef}
-                        >
-                          Add metric
-                        </Button>
-                      </div>
-
-                      {metricDrafts.map((metric) => (
-                        <ExperimentMetricRow
-                          key={metric.id}
-                          metric={metric}
-                          sdcpn={petriNetDefinition}
-                          kindGroups={metricKindGroups}
-                          autoFocusLabel={metric.id === metricLabelFocusId}
-                          isObjective={
-                            optimizing && metric.id === objectiveMetricId
-                          }
-                          onChange={handleMetricChange}
-                          onLspDiagnosticsChange={(diagnostics) =>
-                            handleMetricLspDiagnosticsChange(
-                              metric.id,
-                              diagnostics,
-                            )
-                          }
-                          onRemove={() => handleMetricRemove(metric.id)}
-                          footer={
-                            optimizing ? (
-                              <MetricObjectiveControl
-                                metricId={metric.id}
-                                metricLabel={getMetricLabel(
-                                  metric,
-                                  petriNetDefinition,
-                                )}
-                                groupName={objectiveGroupName}
-                                direction={
-                                  metric.id === objectiveMetricId
-                                    ? objectiveDraft.direction
-                                    : null
-                                }
-                                disabled={isSubmitting}
-                                onSelect={() =>
-                                  setObjectiveDraft((draft) => ({
-                                    ...draft,
-                                    metricId: metric.id,
-                                  }))
-                                }
-                                onDirectionChange={(direction) =>
-                                  setObjectiveDraft((draft) => ({
-                                    ...draft,
-                                    direction,
-                                  }))
-                                }
-                              />
-                            ) : undefined
-                          }
-                          triggerRef={(element) => {
-                            if (element) {
-                              metricTriggerRefs.current.set(metric.id, element);
-                            } else {
-                              metricTriggerRefs.current.delete(metric.id);
-                            }
-                          }}
-                        />
-                      ))}
-
-                      {optimizing && metricDrafts.length > 0 ? (
-                        <OptimizationBudget
-                          steps={objectiveDraft.steps}
-                          error={objectiveError}
-                          onChange={(steps) =>
-                            setObjectiveDraft((draft) => ({ ...draft, steps }))
-                          }
-                          disabled={isSubmitting}
-                        />
-                      ) : null}
-                    </div>
-                  </FocusControls>
-                </Section>
-
-                {constraintsEnabled ? (
                   <FocusControls>
                     <ConstraintsSection
                       drafts={constraintDrafts}
                       onChange={setConstraintDrafts}
-                      scenarioParameters={selectedScenario.scenarioParameters}
+                      scenarioParameters={
+                        selectedScenario?.scenarioParameters ?? []
+                      }
                       placeNames={placeNames}
                       disabled={isSubmitting}
                     />
                   </FocusControls>
-                ) : null}
-              </SectionList>
-            </OverlayScrollArea>
-          </SimulationPanel.Body>
-          <SimulationPanel.Footer
-            secondaryActions={
-              footerError ? (
-                <span className={errorStyle}>{footerError}</span>
-              ) : undefined
-            }
-            actions={
-              <FocusControls axis="horizontal">
-                <Button
-                  variant="subtle"
-                  tone="neutral"
-                  size="sm"
-                  disabled={isSubmitting}
-                  onClick={handleClose}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  variant="solid"
-                  tone="neutral"
-                  size="sm"
-                  disabled={!canRun}
-                  tooltip={formError ?? undefined}
-                  prefix={
-                    isSubmitting ? (
-                      <LoadingSpinner size="sm" variant="bars" />
-                    ) : optimizing ? (
-                      <Icon name="sparkles" size="sm" />
-                    ) : sweepSummary ? undefined : (
-                      <Icon name="play" size="sm" />
-                    )
-                  }
-                  onClick={() => {
-                    void handleSubmit();
-                  }}
-                >
-                  {submitLabel}
-                </Button>
-              </FocusControls>
-            }
-          />
-        </SimulationPanel>
+                </SectionList>
+              </OverlayScrollArea>
+            </SimulationPanel.Body>
+            <SimulationPanel.Footer
+              secondaryActions={
+                footerError ? (
+                  <span className={errorStyle}>{footerError}</span>
+                ) : undefined
+              }
+              actions={
+                <FocusControls axis="horizontal">
+                  <Button
+                    variant="subtle"
+                    tone="neutral"
+                    size="sm"
+                    disabled={isSubmitting}
+                    onClick={handleClose}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    variant="solid"
+                    tone="neutral"
+                    size="sm"
+                    disabled={!canRun}
+                    tooltip={formError ?? undefined}
+                    prefix={
+                      isSubmitting ? (
+                        <LoadingSpinner size="sm" variant="bars" />
+                      ) : optimizing ? (
+                        <Icon name="sparkles" size="sm" />
+                      ) : sweepSummary ? undefined : (
+                        <Icon name="play" size="sm" />
+                      )
+                    }
+                    onClick={() => {
+                      void handleSubmit();
+                    }}
+                  >
+                    {submitLabel}
+                  </Button>
+                </FocusControls>
+              }
+            />
+          </SimulationPanel>
+        </ValueSourcesProvider>
       </FocusStack>
     </FocusRoot>
   );

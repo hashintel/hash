@@ -6,7 +6,7 @@
 import { useState } from "react";
 
 import { Button, Form, Select, TextInput } from "@hashintel/ds-components";
-import { css } from "@hashintel/ds-helpers/css";
+import { css, cx } from "@hashintel/ds-helpers/css";
 
 import {
   OverlayScrollArea,
@@ -15,11 +15,14 @@ import {
 } from "../../../../../components/overlay-scroll-area";
 import { Section, SectionList } from "../../../../../components/section";
 import { SimulationPanel } from "../shared/simulation-panel";
+import { ComparisonField, comparisonForOptimization } from "./comparison-field";
 import {
   OPTIMIZATION_VIEW_LABELS,
   OPTIMIZATION_VIEW_ORDER,
   optimizationWidget,
 } from "./optimization-template";
+import { KEEP_AS_RUN } from "./run-settings-alignment";
+import { panelFieldLabelStyle } from "./widget-panel";
 
 import type {
   Dashboard,
@@ -27,6 +30,7 @@ import type {
   DashboardWidget,
 } from "../../../../../../react/dashboards/context";
 import type { DashboardExperimentSource } from "./dashboard-data";
+import type { RunAlignment } from "./run-settings-alignment";
 
 const noteStyle = css({
   textStyle: "xs",
@@ -56,17 +60,6 @@ export const optimizationSourceItems = (
       text: `${source.name} · ${source.optimization?.trialCount ?? 0} trials`,
     }));
 
-export const baselineSourceItems = (
-  sources: readonly DashboardExperimentSource[],
-  excludeId: string,
-) =>
-  sources
-    .filter((source) => source.id !== excludeId)
-    .map((source) => ({
-      value: source.id,
-      text: `${source.name} · ${source.runCount} runs`,
-    }));
-
 export const OptimizationWidgetPanel = ({
   dashboard,
   sources,
@@ -89,6 +82,9 @@ export const OptimizationWidgetPanel = ({
     baselineExperimentId: null,
   };
   const experimentItems = optimizationSourceItems(sources, dashboard);
+  const [alignment, setAlignment] = useState<RunAlignment>(KEEP_AS_RUN);
+  const optimizationSource =
+    sources.find((source) => source.id === optimization.experimentId) ?? null;
   const canSubmit = sources.some(
     (source) =>
       source.id === optimization.experimentId && source.optimization !== null,
@@ -122,11 +118,11 @@ export const OptimizationWidgetPanel = ({
       <SimulationPanel.Body
         withPadding={false}
         scrollable={false}
-        className={overlayScrollDrawerBodyStyle}
+        className={cx(overlayScrollDrawerBodyStyle, panelFieldLabelStyle)}
       >
         <OverlayScrollArea viewportClassName={overlayScrollDrawerViewportStyle}>
-          <SectionList>
-            <Section title="Widget">
+          <SectionList stacked>
+            <Section stacked collapsible title="Widget">
               <Form.Field label="View" size="sm">
                 <Select
                   required
@@ -149,8 +145,10 @@ export const OptimizationWidgetPanel = ({
               </Form.Field>
             </Section>
             <Section
+              stacked
+              collapsible
               title="Data"
-              tooltip="The optimisation experiment whose study the view reads. The objective distribution also compares the best trial's runs against a baseline experiment."
+              tooltip="The optimisation experiment whose study the view reads. The objective distribution also compares the best trial's runs against a comparison: another trial or another experiment."
             >
               <Form.Field label="Optimisation experiment" size="sm">
                 <Select
@@ -162,10 +160,7 @@ export const OptimizationWidgetPanel = ({
                   onChange={(experimentId) =>
                     setOptimization({
                       experimentId: experimentId ?? "",
-                      baselineExperimentId:
-                        optimization.baselineExperimentId === experimentId
-                          ? null
-                          : optimization.baselineExperimentId,
+                      ...comparisonForOptimization(optimization, experimentId),
                     })
                   }
                 />
@@ -175,23 +170,16 @@ export const OptimizationWidgetPanel = ({
                   No experiment in this session ran an optimisation study.
                 </p>
               ) : null}
-              {optimization.view === "objectiveDistribution" ? (
-                <Form.Field label="Baseline experiment (optional)" size="sm">
-                  <Select
-                    aria-label="Baseline experiment"
-                    size="sm"
-                    clearable
-                    value={optimization.baselineExperimentId}
-                    placeholder="None"
-                    items={baselineSourceItems(
-                      sources,
-                      optimization.experimentId,
-                    )}
-                    onChange={(baselineExperimentId) =>
-                      setOptimization({ baselineExperimentId })
-                    }
-                  />
-                </Form.Field>
+              {optimization.view === "objectiveDistribution" ||
+              optimization.view === "comparisonConfiguration" ? (
+                <ComparisonField
+                  sources={sources}
+                  optimizationSource={optimizationSource}
+                  comparison={optimization}
+                  onChange={(comparison) => setOptimization(comparison)}
+                  alignment={alignment}
+                  onAlignmentChange={setAlignment}
+                />
               ) : null}
             </Section>
           </SectionList>

@@ -68,6 +68,12 @@ export type PlaybackContextValue = {
   playbackSpeed: PlaybackSpeed;
 
   /**
+   * Model time units replayed per second of playback at 1x; the speed
+   * multiplies it. Changes how fast the replay moves, never the frames.
+   */
+  playbackTimeScale: number;
+
+  /**
    * Current play mode determining computation behavior.
    */
   playMode: PlayMode;
@@ -115,6 +121,11 @@ export type PlaybackContextValue = {
   setPlaybackSpeed: (speed: PlaybackSpeed) => void;
 
   /**
+   * Set the model time units replayed per second at 1x.
+   */
+  setPlaybackTimeScale: (timeScale: number) => void;
+
+  /**
    * Set the play mode for computation behavior.
    */
   setPlayMode: (mode: PlayMode) => void;
@@ -129,6 +140,7 @@ const DEFAULT_CONTEXT_VALUE: PlaybackContextValue = {
   currentFrameIndex: 0,
   totalFrames: 0,
   playbackSpeed: 1,
+  playbackTimeScale: 1,
   playMode: DEFAULT_COMPUTE_MODE,
   isViewOnlyAvailable: false,
   isComputeAvailable: true,
@@ -137,6 +149,7 @@ const DEFAULT_CONTEXT_VALUE: PlaybackContextValue = {
   pause: () => {},
   stop: () => {},
   setPlaybackSpeed: () => {},
+  setPlaybackTimeScale: () => {},
   setPlayMode: () => {},
 };
 

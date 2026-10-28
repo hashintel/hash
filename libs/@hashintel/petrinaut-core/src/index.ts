@@ -384,7 +384,7 @@ export type {
   SDCPNPlaceInput,
   SDCPNTransitionInput,
 } from "./types/sdcpn-input";
-export { parseArcId } from "./types/selection";
+export { NET_SELECTION_ID, parseArcId } from "./types/selection";
 export type * from "./types/selection";
 
 // --- Pure utilities ---

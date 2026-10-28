@@ -98,7 +98,13 @@ export const PlaybackProvider: React.FC<PlaybackProviderProps> = ({
   // development-only setup → cleanup → setup replay.
 
   const snapshot = useStore(playback.state);
-  const { playState, frameIndex, speed, mode: requestedMode } = snapshot;
+  const {
+    playState,
+    frameIndex,
+    speed,
+    timeScale,
+    mode: requestedMode,
+  } = snapshot;
 
   // Currently displayed frame data, fetched from the simulation when the
   // index changes.
@@ -315,6 +321,12 @@ export const PlaybackProvider: React.FC<PlaybackProviderProps> = ({
     playback.setSpeed(nextSpeed);
   };
 
+  const setPlaybackTimeScale: PlaybackContextValue["setPlaybackTimeScale"] = (
+    nextTimeScale: number,
+  ) => {
+    playback.setTimeScale(nextTimeScale);
+  };
+
   const setPlayMode: PlaybackContextValue["setPlayMode"] = (
     nextMode: PlayMode,
   ) => {
@@ -348,6 +360,7 @@ export const PlaybackProvider: React.FC<PlaybackProviderProps> = ({
     currentFrameIndex: frameIndex,
     totalFrames,
     playbackSpeed: speed,
+    playbackTimeScale: timeScale,
     playMode: mode,
     isViewOnlyAvailable,
     isComputeAvailable,
@@ -356,6 +369,7 @@ export const PlaybackProvider: React.FC<PlaybackProviderProps> = ({
     pause: useStableCallback(pause),
     stop: useStableCallback(stop),
     setPlaybackSpeed: useStableCallback(setPlaybackSpeed),
+    setPlaybackTimeScale: useStableCallback(setPlaybackTimeScale),
     setPlayMode: useStableCallback(setPlayMode),
   };
 

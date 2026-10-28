@@ -26,7 +26,14 @@ export const selectionItemTypes = [
   "parameter",
   "scenario",
   "metric",
+  "net",
 ] as const;
+
+/**
+ * The id a selected net carries. A net is one thing, so the id is a constant:
+ * selecting it opens the net's own properties (title, time unit).
+ */
+export const NET_SELECTION_ID = "net";
 
 export type SelectionItemType = (typeof selectionItemTypes)[number];
 
@@ -39,7 +46,8 @@ export type SelectionItem =
   | { type: "differentialEquation"; id: string }
   | { type: "parameter"; id: string }
   | { type: "scenario"; id: string }
-  | { type: "metric"; id: string };
+  | { type: "metric"; id: string }
+  | { type: "net"; id: string };
 
 /** Map from item ID -> typed SelectionItem. O(1) lookup for ReactFlow bridge. */
 export type SelectionMap = Map<string, SelectionItem>;

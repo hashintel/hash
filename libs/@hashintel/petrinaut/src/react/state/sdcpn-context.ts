@@ -33,6 +33,7 @@ export type SDCPNContextValue = SDCPNProviderProps & {
     | "parameter"
     | "scenario"
     | "metric"
+    | "net"
     | null;
 };
 

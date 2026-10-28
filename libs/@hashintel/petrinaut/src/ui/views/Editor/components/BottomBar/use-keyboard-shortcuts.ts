@@ -180,7 +180,10 @@ export function useKeyboardShortcuts(
       // Scenarios and metrics open in the properties panel but are not net
       // items; the Delete key leaves them alone.
       const items = Array.from(selection.values()).filter(
-        (item) => item.type !== "scenario" && item.type !== "metric",
+        (item) =>
+          item.type !== "scenario" &&
+          item.type !== "metric" &&
+          item.type !== "net",
       );
       if (items.length > 0) {
         deleteItemsByIds({ items });

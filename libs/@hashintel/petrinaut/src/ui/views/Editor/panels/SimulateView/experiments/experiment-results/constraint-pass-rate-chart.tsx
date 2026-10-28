@@ -91,6 +91,10 @@ const chartOptions = ({
     {
       show: true,
       side: 2,
+      label: "Trials",
+      labelSize: 14,
+      labelGap: 0,
+      labelFont: "10px system-ui",
       size: 26,
       font: "10px system-ui",
       stroke: AXIS_TEXT,
@@ -102,6 +106,10 @@ const chartOptions = ({
     },
     {
       show: true,
+      label: "Pass rate (%)",
+      labelSize: 14,
+      labelGap: 0,
+      labelFont: "10px system-ui",
       size: 40,
       font: "10px system-ui",
       stroke: AXIS_TEXT,

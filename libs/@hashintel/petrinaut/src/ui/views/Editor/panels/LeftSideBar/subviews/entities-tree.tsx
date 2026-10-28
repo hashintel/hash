@@ -9,11 +9,19 @@ import {
 } from "react";
 
 import { css } from "@hashintel/ds-helpers/css";
+import { NET_SELECTION_ID } from "@hashintel/petrinaut-core";
 
 import { usePetrinautMutations } from "../../../../../../react";
 import { ActiveNetContext } from "../../../../../../react/state/active-net-context";
 import { EditorContext } from "../../../../../../react/state/editor-context";
 import { SDCPNContext } from "../../../../../../react/state/sdcpn-context";
+import {
+  parameterUnitSuffix,
+  timeUnitLabels,
+  useTimeUnit,
+  type ParameterMeasure,
+  type TimeUnit,
+} from "../../../../../../react/state/time-unit-context";
 import { useIsReadOnly } from "../../../../../../react/state/use-is-read-only";
 import { UserSettingsContext } from "../../../../../../react/state/user-settings-context";
 import { isIconName } from "../../../../../components/icon-field";
@@ -22,6 +30,7 @@ import {
   makeIcon,
   ParameterIcon,
   PlaceFilledIcon,
+  TimeUnitIcon,
   TokenTypeIcon,
   TransitionFilledIcon,
 } from "../../../../../constants/entity-icons";
@@ -77,15 +86,25 @@ const PARAMETER_TYPE_LABELS: Record<Parameter["type"], string> = {
  */
 export const parameterHoverCard = (
   parameter: Parameter,
+  unit?: { measure: ParameterMeasure; unit: TimeUnit },
 ): { title: string; description: string } => {
   const value = parameter.defaultValue.trim();
+  const suffix = unit ? parameterUnitSuffix(unit.measure, unit.unit) : null;
   return {
     title: parameter.name,
     description: `${PARAMETER_TYPE_LABELS[parameter.type]} · default ${
-      value === "" ? "not set" : value
+      value === "" ? "not set" : `${value}${suffix ? ` ${suffix}` : ""}`
     }`,
   };
 };
+
+/** The Declarations row that names the net's time unit. */
+export const timeUnitHoverCard = (
+  unit: TimeUnit,
+): { title: string; description: string } => ({
+  title: "Time unit",
+  description: `Every rate and duration in this net is written in ${timeUnitLabels(unit).plural}.`,
+});
 
 export interface EntityTreeItem {
   id: string;
@@ -456,6 +475,7 @@ export function useDeclarationGroups(): EntityTreeItem[] {
   } = use(ActiveNetContext);
   const { extensions } = use(SDCPNContext);
   const presentation = usePetrinautPresentation();
+  const { unit, measureOf } = useTimeUnit();
 
   // Adding an entity is a mutation, so a presentation that hides authoring
   // chrome hides a group's Add button with it.
@@ -499,6 +519,22 @@ export function useDeclarationGroups(): EntityTreeItem[] {
           },
         ]
       : []),
+    // PROTOTYPE: the unit lives in the time-unit context, not the model. One
+    // row, nothing to add; selecting it opens the net's properties.
+    {
+      id: "group-time-unit",
+      name: "Time unit",
+      emptyGroupMessage: "No time unit",
+      children: [
+        {
+          id: `time-unit-${unit}`,
+          name: unit,
+          icon: TimeUnitIcon,
+          selectionItem: { type: "net" as const, id: NET_SELECTION_ID },
+          hoverCard: timeUnitHoverCard(unit),
+        },
+      ],
+    },
     ...(extensions.parameters
       ? [
           {
@@ -512,7 +548,10 @@ export function useDeclarationGroups(): EntityTreeItem[] {
               icon: ParameterIcon,
               selectionItem: { type: "parameter" as const, id: p.id },
               variableName: p.variableName,
-              hoverCard: parameterHoverCard(p),
+              hoverCard: parameterHoverCard(p, {
+                measure: measureOf(p.id),
+                unit,
+              }),
             })),
           },
         ]

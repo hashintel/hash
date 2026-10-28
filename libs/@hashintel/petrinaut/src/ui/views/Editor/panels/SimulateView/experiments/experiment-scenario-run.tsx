@@ -224,14 +224,7 @@ const initialStatesHeaderStyle = css({
   display: "flex",
   justifyContent: "flex-end",
   minHeight: "[20px]",
-});
-
-// A net with many places — or one coloured place with many token rows —
-// would otherwise push Metrics and the drawer's footer out of view.
-const initialStatesListStyle = css({
-  display: "flex",
-  flexDirection: "column",
-  maxHeight: "[320px]",
+  marginBottom: "2",
 });
 
 const EMPTY_STATE: AdHocScenarioState = {
@@ -364,9 +357,8 @@ export const ExperimentInitialStates: React.FC<{
                   {placesVisibilityControl}
                 </div>
               ) : null}
-              <OverlayScrollArea className={initialStatesListStyle}>
-                {places}
-              </OverlayScrollArea>
+              {/* The drawer scrolls as one; the list takes its full height. */}
+              {places}
             </FormLayoutColumn>
           )}
         />

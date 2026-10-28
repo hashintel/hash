@@ -8,7 +8,7 @@
  * …`, instead of a fixed value.
  */
 
-import { use } from "react";
+import { Fragment, use } from "react";
 
 import { Icon, Tooltip } from "@hashintel/ds-components";
 import { css, cx } from "@hashintel/ds-helpers/css";
@@ -34,8 +34,31 @@ import {
   SelectionCheckbox,
 } from "./spreadsheet/range-editor";
 import { ValueEditor } from "./value-editor";
+import {
+  ValueSourcePanel,
+  ValueSourceSelect,
+  ValueSourceSummary,
+} from "./value-source/value-source-controls";
+import {
+  useValueSourceAccess,
+  valueSourceKey,
+} from "./value-source/value-sources";
 
 import type { AdHocVariable } from "@hashintel/petrinaut-core";
+
+// The picker keeps a gap before the value's own box.
+const sourceCellStyle = css({
+  width: "[132px]",
+  paddingLeft: "1",
+  paddingRight: "3",
+});
+
+// The panel spans the picker and value columns, starting where the
+// picker's box starts.
+const panelCellStyle = css({
+  paddingTop: "[0]",
+  paddingLeft: "1",
+});
 
 const toggleCellStyle = css({
   width: "[96px]",
@@ -88,6 +111,7 @@ export const ScenarioParameterRows: React.FC<ScenarioParameterRowsProps> = ({
   } = use(AdHocFormContext);
   const { register, onKeyDown, attach } = useFocusGrid();
   const withToggles = adHocIntervalSelection(selection);
+  const sources = useValueSourceAccess();
 
   const exposed = variables.flatMap((variable, index) =>
     variable.exposed ? [{ variable, index }] : [],
@@ -114,81 +138,127 @@ export const ScenarioParameterRows: React.FC<ScenarioParameterRowsProps> = ({
           );
           const rowHighlight = highlighted && highlightStyle;
           const ranged = withToggles && variable.optimize !== null;
+          const sourceKey = valueSourceKey.variable(variable.name);
+          const source = sources.get(sourceKey);
+          const numeric = variable.type !== "boolean";
+          const valueKind = variable.type === "integer" ? "whole" : "real";
           return (
-            <tr key={index} data-highlighted={highlighted || undefined}>
-              <td
-                className={cx(cellStyle, rowHighlight)}
-                style={{ width: 170 }}
-              >
-                <div className={staticNameCellStyle}>
-                  {variable.name}
-                  {referenced.has(variable.name) ? null : (
-                    <UnreferencedFlag name={variable.name} />
-                  )}
-                </div>
-              </td>
-              <td className={cx(cellStyle, rowHighlight)} style={{ width: 84 }}>
-                <div className={staticTypeCellStyle}>{variable.type}</div>
-              </td>
-              {/* A ticked row's two number inputs are boxes of their own. */}
-              <td
-                className={cx(
-                  cellStyle,
-                  !ranged && fieldCellStyle,
-                  rowHighlight,
-                )}
-              >
-                {ranged && variable.optimize ? (
-                  <RangeEditor
-                    selection={selection}
-                    name={variable.name}
-                    integer={variable.type === "integer"}
-                    min={variable.optimize.min}
-                    max={variable.optimize.max}
-                    scale={variable.optimize.scale}
-                    error={rangeErrorFor(errorFor, target)}
-                    onBoundChange={(field, value) =>
-                      dispatch({ type: "setDomainField", target, field, value })
-                    }
-                    onScaleChange={(scale) =>
-                      dispatch({
-                        type: "setDomainField",
-                        target,
-                        field: "scale",
-                        value: scale,
-                      })
-                    }
-                  />
-                ) : (
-                  <ValueEditor
-                    value={variable}
-                    target={target}
-                    kind={variable.type}
-                    triggerRef={register(rowIndex, 0)}
-                    onTriggerKeyDown={onKeyDown(rowIndex, 0)}
-                  />
-                )}
-              </td>
-              {withToggles ? (
+            <Fragment key={index}>
+              <tr data-highlighted={highlighted || undefined}>
                 <td
-                  className={cx(cellStyle, toggleCellStyle, rowHighlight)}
-                  style={{ width: 96 }}
-                  onFocus={() => setFocusedValue(target)}
-                  onBlur={() => setFocusedValue(null)}
+                  className={cx(cellStyle, rowHighlight)}
+                  style={{ width: 170 }}
                 >
-                  {adHocSelectionApplies(selection, variable.type) ? (
-                    <SelectionCheckbox
-                      selection={selection}
+                  <div className={staticNameCellStyle}>
+                    {variable.name}
+                    {referenced.has(variable.name) ? null : (
+                      <UnreferencedFlag name={variable.name} />
+                    )}
+                  </div>
+                </td>
+                <td
+                  className={cx(cellStyle, rowHighlight)}
+                  style={{ width: 84 }}
+                >
+                  <div className={staticTypeCellStyle}>{variable.type}</div>
+                </td>
+                <td
+                  className={cx(cellStyle, sourceCellStyle, rowHighlight)}
+                  style={{ width: 132 }}
+                >
+                  {numeric && !ranged ? (
+                    <ValueSourceSelect
                       name={variable.name}
-                      value={variable.optimize !== null}
-                      onChange={(on) =>
-                        dispatch({ type: "toggleSelection", target, on })
-                      }
+                      kind={valueKind}
+                      source={source}
+                      currentText={variable.expression}
+                      onChange={(next) => sources.set(sourceKey, next)}
                     />
                   ) : null}
                 </td>
-              ) : null}
-            </tr>
+                {/* A ticked row's two number inputs are boxes of their own. */}
+                <td
+                  className={cx(
+                    cellStyle,
+                    !ranged && fieldCellStyle,
+                    rowHighlight,
+                  )}
+                >
+                  {ranged && variable.optimize ? (
+                    <RangeEditor
+                      selection={selection}
+                      name={variable.name}
+                      integer={variable.type === "integer"}
+                      min={variable.optimize.min}
+                      max={variable.optimize.max}
+                      scale={variable.optimize.scale}
+                      error={rangeErrorFor(errorFor, target)}
+                      onBoundChange={(field, value) =>
+                        dispatch({
+                          type: "setDomainField",
+                          target,
+                          field,
+                          value,
+                        })
+                      }
+                      onScaleChange={(scale) =>
+                        dispatch({
+                          type: "setDomainField",
+                          target,
+                          field: "scale",
+                          value: scale,
+                        })
+                      }
+                    />
+                  ) : source.mode !== "number" ? (
+                    <ValueSourceSummary source={source} />
+                  ) : (
+                    <ValueEditor
+                      value={variable}
+                      target={target}
+                      kind={variable.type}
+                      triggerRef={register(rowIndex, 0)}
+                      onTriggerKeyDown={onKeyDown(rowIndex, 0)}
+                    />
+                  )}
+                </td>
+                {withToggles ? (
+                  <td
+                    className={cx(cellStyle, toggleCellStyle, rowHighlight)}
+                    style={{ width: 96 }}
+                    onFocus={() => setFocusedValue(target)}
+                    onBlur={() => setFocusedValue(null)}
+                  >
+                    {adHocSelectionApplies(selection, variable.type) &&
+                    source.mode === "number" ? (
+                      <SelectionCheckbox
+                        selection={selection}
+                        name={variable.name}
+                        value={variable.optimize !== null}
+                        onChange={(on) =>
+                          dispatch({ type: "toggleSelection", target, on })
+                        }
+                      />
+                    ) : null}
+                  </td>
+                ) : null}
+              </tr>
+              {source.mode === "number" || ranged ? null : (
+                <tr data-value-source-row>
+                  <td colSpan={2} aria-hidden="true" />
+                  <td className={panelCellStyle} colSpan={2}>
+                    <ValueSourcePanel
+                      name={variable.name}
+                      pathKey={sourceKey}
+                      kind={valueKind}
+                      source={source}
+                      onChange={(next) => sources.set(sourceKey, next)}
+                    />
+                  </td>
+                  {withToggles ? <td aria-hidden="true" /> : null}
+                </tr>
+              )}
+            </Fragment>
           );
         })}
       </tbody>

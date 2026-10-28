@@ -5,6 +5,12 @@
  */
 import uPlot from "uplot";
 
+import {
+  DEFAULT_TIME_UNIT,
+  formatTimeWithUnit,
+  type TimeUnit,
+} from "../../../../../../../../react/state/time-unit-context";
+import { timeAxisTitle } from "../../../shared/axis-titles";
 import { distributionBandSeries } from "../shared/distribution-bands";
 import { binValueSummary } from "./shared/bin-value-summary";
 
@@ -31,6 +37,10 @@ export type ChartShape = {
   timeTrace: TimeTrace;
   /** Pins the x axis; without it the axis grows with the data. */
   timeDomain: readonly [number, number] | undefined;
+  /** PROTOTYPE: the net's time unit, shown on the x axis. */
+  timeUnit?: TimeUnit;
+  /** The y axis's title: the metric's name. */
+  metricLabel?: string;
 };
 
 const rangeWithBaseline = (min: number, max: number): [number, number] => {
@@ -135,15 +145,30 @@ export const chartOptions = ({
       {
         show: true,
         side: 0,
+        label: timeAxisTitle(shape.timeUnit ?? DEFAULT_TIME_UNIT),
+        labelSize: 14,
+        labelGap: 0,
+        labelFont: "10px system-ui",
         size: 26,
         font: "10px system-ui",
         stroke: "#475569",
         grid: { stroke: "#f3f4f6", width: 1 },
         ticks: { stroke: "#cbd5e1", width: 1, size: 6 },
-        values: (_u, vals) => vals.map((value) => `${value}s`),
+        values: (_u, vals) =>
+          vals.map((value) =>
+            formatTimeWithUnit(value, shape.timeUnit ?? DEFAULT_TIME_UNIT),
+          ),
       },
       {
         show: true,
+        ...(shape.metricLabel === undefined
+          ? {}
+          : {
+              label: shape.metricLabel,
+              labelSize: 14,
+              labelGap: 0,
+              labelFont: "10px system-ui",
+            }),
         size: 54,
         font: "10px system-ui",
         stroke: "#999",

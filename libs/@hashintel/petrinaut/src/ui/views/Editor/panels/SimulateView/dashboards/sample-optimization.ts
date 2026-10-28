@@ -189,6 +189,22 @@ export const buildSampleOptimization = (
     isSample: true,
     metrics,
     frames,
+    config: {
+      runCount: SAMPLE_RUNS_PER_TRIAL,
+      maxTime: 100,
+      dt: 0.1,
+      seed: 7331,
+      scenarioName: "Optimisation",
+      variableChanges: parameters.map((parameter) => ({
+        label: parameter.identifier,
+        detail: `searched ${Number(parameter.min.toPrecision(4))} to ${Number(parameter.max.toPrecision(4))}`,
+      })),
+      initialStateChanges: [],
+      metrics: metrics.map((metric) => metric.label),
+      constraints: SAMPLE_CONSTRAINTS.map(
+        (constraint) => `Metric constraint: ${constraint.name}`,
+      ),
+    },
     optimization: {
       objectiveMetricId: objectiveMetric.id,
       objectiveLabel: objectiveMetric.label,

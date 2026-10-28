@@ -150,7 +150,7 @@ describe("ExperimentScenarioRun", () => {
     await screen.findByLabelText("Place 1 › count");
     expect(screen.queryByLabelText("Min of Place 1 count")).toBeNull();
     fireEvent.click(
-      screen.getByRole("checkbox", { name: "Optimise Place 1 count" }),
+      screen.getByRole("checkbox", { name: "Search Place 1 count" }),
     );
     await waitFor(() =>
       expect(
@@ -197,13 +197,13 @@ describe("ExperimentScenarioRun", () => {
       ).toEqual({ min: "0", max: "25", scale: "linear" }),
     );
     expect(
-      screen.getByRole("checkbox", { name: "Optimise Place 1 count" }),
+      screen.getByRole("checkbox", { name: "Search Place 1 count" }),
     ).toHaveProperty("checked", true);
     // Untouched places keep their plain count.
     expect(screen.getByLabelText("Place 2 › count")).toBeTruthy();
   });
 
-  it("renders the initial states in a bounded scroll region", async () => {
+  it("renders the initial states as one table, with no scroll of their own", async () => {
     render(
       <LanguageClientContext value={languageClient}>
         <ExperimentInitialStates
@@ -218,15 +218,10 @@ describe("ExperimentScenarioRun", () => {
     );
 
     const value = await screen.findByLabelText("Place 1 › count");
-    const region = value.closest<HTMLElement>('[class*="max-h_"]');
-
-    // A net with many places — or one coloured place with many token rows —
-    // would otherwise push Metrics and the drawer's footer out of view.
-    expect(region).not.toBeNull();
-    expect(
-      region!.querySelector('[data-part="viewport"]')?.getAttribute("style"),
-    ).toContain("overflow: auto");
-    expect(region!.className).toMatch(/max-h_\[\d+px\]/);
+    // The drawer scrolls as one: no bounded region or viewport of its own.
+    expect(value.closest('[class*="max-h_"]')).toBeNull();
+    expect(value.closest('[data-part="viewport"]')).toBeNull();
+    expect(value.closest("[data-places-table]")).not.toBeNull();
   });
 
   it("keeps the computed parameters in a bounded panel", async () => {
@@ -294,8 +289,8 @@ describe("ExperimentScenarioRun", () => {
   });
 
   it.each([
-    { selection: "sweep" as const, word: "Sweep" },
-    { selection: "optimize" as const, word: "Optimise" },
+    { selection: "sweep" as const, word: "Search" },
+    { selection: "optimize" as const, word: "Search" },
   ])(
     "seeds a ranged parameter's $word toggle from its range and previews the range start",
     async ({ selection, word }) => {

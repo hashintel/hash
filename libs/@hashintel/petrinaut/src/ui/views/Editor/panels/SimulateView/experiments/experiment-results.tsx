@@ -41,7 +41,10 @@ import {
 } from "./experiment-results/experiment-details";
 import { SensitivityAnalysisCard } from "./experiment-results/sensitivity-analysis-card";
 import { StudyHeader } from "./experiment-results/study-header";
-import { StudySteps } from "./experiment-results/study-steps";
+import {
+  StudySteps,
+  type ShownTrial,
+} from "./experiment-results/study-steps";
 import { SweepOptimizeControl } from "./experiment-results/sweep-optimize-control";
 import { ExperimentSetupsContext } from "./experiment-setups";
 import {
@@ -311,6 +314,34 @@ export type ExperimentWorkflow = {
   modifyAndRerun: () => void;
 };
 
+/**
+ * The finished trial at the sweep's current point, the best first when
+ * several trials drew the same point; `other` when none matches.
+ */
+const trialAtSelection = (
+  experiment: ExperimentRecord,
+  study: OptimizationRecord | null,
+): ShownTrial => {
+  const selectionKey = experiment.sweep?.selectionKey;
+  if (study === null || selectionKey === undefined) {
+    return { kind: "other" };
+  }
+  const atSelection = (trial: OptimizationRecord["trials"][number]) => {
+    const point = sweepPointFor(experiment.parameterAxes, trial.parameters);
+    return (
+      point !== null &&
+      sweepSelectionKey(experiment.parameterAxes, point) === selectionKey
+    );
+  };
+  const best = study.trials.find(
+    (trial) => trial.trial === study.best?.trial && atSelection(trial),
+  );
+  const match = best ?? study.trials.findLast(atSelection);
+  return match === undefined
+    ? { kind: "other" }
+    : { kind: "trial", trial: match.trial };
+};
+
 export const experimentResultsModel = (
   experiment: ExperimentRecord,
   {
@@ -358,6 +389,13 @@ export const experimentResultsModel = (
     sweep !== null &&
     sweep.selectionKey ===
       sweepSelectionKey(experiment.parameterAxes, bestSelection);
+
+  // The trial whose runs the metric graphs show: the live one while the
+  // study drives the sweep, else the finished trial at the sweep's point
+  // (the best first, when several trials drew the same point).
+  const shownTrial: ShownTrial = following
+    ? { kind: "live", number: following.step }
+    : trialAtSelection(experiment, study);
 
   const detailStats = [
     ...experimentDetailsStats(experiment),
@@ -611,55 +649,94 @@ export const experimentResultsModel = (
           objective={study?.input.objective ?? null}
         />
       ) : null,
+    // With a study, the run graphs move into the Trials card under the
+    // table, so the grid here holds only the cards that compare trials.
     metrics:
-      tiles.length > 0
+      study !== null
         ? {
-            // Keyed so view choices never leak from one experiment into
-            // another when the drawer swaps records in place.
             key: experiment.id,
-            tiles,
+            tiles: [],
             timeDomain: [0, experiment.maxTime],
-            // What the frames represent: a selection change fades the previous
-            // picture out inside each plot instead of cutting to the sparse
-            // new stream. The session keys the selection once per publish.
-            contentEpoch: sweep?.selectionKey ?? "",
+            contentEpoch: "",
             plotHeight: METRIC_PLOT_HEIGHT,
             tone: "default",
             // Keyed on the study, so the cards start afresh when the drawer
             // swaps records in place. The sensitivity card decides its own
             // tone from the study's step floor.
-            cards:
-              study === null ? null : (
-                <Fragment key={study.id}>
-                  {rates === null ? null : (
-                    <ConstraintPassRateCard
-                      optimization={study}
-                      rates={rates}
-                      plotHeight={METRIC_PLOT_HEIGHT}
-                      tone={tone}
-                    />
-                  )}
-                  {rates === null ? null : (
-                    <ConstraintMarginCard
-                      optimization={study}
-                      plotHeight={METRIC_PLOT_HEIGHT}
-                      tone={tone}
-                    />
-                  )}
-                  <SensitivityAnalysisCard
-                    experiment={experiment}
+            cards: (
+              <Fragment key={study.id}>
+                {rates === null ? null : (
+                  <ConstraintPassRateCard
+                    optimization={study}
+                    rates={rates}
+                    plotHeight={METRIC_PLOT_HEIGHT}
+                    tone={tone}
+                  />
+                )}
+                {rates === null ? null : (
+                  <ConstraintMarginCard
                     optimization={study}
                     plotHeight={METRIC_PLOT_HEIGHT}
+                    tone={tone}
                   />
-                </Fragment>
-              ),
+                )}
+                <SensitivityAnalysisCard
+                  experiment={experiment}
+                  optimization={study}
+                  plotHeight={METRIC_PLOT_HEIGHT}
+                />
+              </Fragment>
+            ),
           }
-        : null,
+        : tiles.length > 0
+          ? {
+              // Keyed so view choices never leak from one experiment into
+              // another when the drawer swaps records in place.
+              key: experiment.id,
+              tiles,
+              timeDomain: [0, experiment.maxTime],
+              // What the frames represent: a selection change fades the
+              // previous picture out inside each plot instead of cutting to
+              // the sparse new stream. The session keys the selection once
+              // per publish.
+              contentEpoch: sweep?.selectionKey ?? "",
+              plotHeight: METRIC_PLOT_HEIGHT,
+              tone: "default",
+              cards: null,
+            }
+          : null,
     after:
       study === null ? null : (
         <StudySteps
+          key={study.id}
           optimization={study}
           bestTrial={study.best?.trial ?? null}
+          shown={shownTrial}
+          onSelectTrial={
+            locked
+              ? null
+              : (trial) => {
+                  const point = sweepPointFor(
+                    experiment.parameterAxes,
+                    trial.parameters,
+                  );
+                  if (point !== null) {
+                    onSelectionChange(point);
+                  }
+                }
+          }
+          runs={
+            tiles.length === 0
+              ? null
+              : {
+                  tiles,
+                  timeDomain: [0, experiment.maxTime],
+                  contentEpoch: sweep?.selectionKey ?? "",
+                  plotHeight: METRIC_PLOT_HEIGHT,
+                  tone,
+                }
+          }
+          tone={tone}
         />
       ),
     // An optimisation's frame reads top to bottom; a sweep keeps the surface

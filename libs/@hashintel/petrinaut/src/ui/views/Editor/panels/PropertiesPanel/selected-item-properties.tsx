@@ -10,6 +10,7 @@ import { ArcProperties } from "./arc-properties/main";
 import { ComponentInstanceProperties } from "./component-instance-properties/main";
 import { DifferentialEquationProperties } from "./differential-equation-properties/main";
 import { MultiSelectionPanel } from "./multi-selection-panel";
+import { NetProperties } from "./net-properties/main";
 import { ParameterProperties } from "./parameter-properties/main";
 import { PlaceProperties } from "./place-properties/main";
 import { TransitionProperties } from "./transition-properties/main";
@@ -152,6 +153,9 @@ const SelectedItemPropertiesContent: React.FC = () => {
       case "scenario":
       case "metric":
         return null;
+
+      case "net":
+        return <NetProperties />;
 
       case "componentInstance": {
         const instance = petriNetDefinition.componentInstances.find(

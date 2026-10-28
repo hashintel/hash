@@ -4,6 +4,7 @@ import {
   generateArcId,
   getArcEndpoint,
   getArcEndpointKey,
+  NET_SELECTION_ID,
   type SelectionMap,
 } from "@hashintel/petrinaut-core";
 
@@ -78,6 +79,8 @@ export function useSelectionCleanup() {
     for (const metric of petriNetDefinition.metrics ?? []) {
       validIds.add(metric.id);
     }
+    // The net itself, selected from the Declarations tab's Time unit row.
+    validIds.add(NET_SELECTION_ID);
 
     // Check if any selected ID is stale
     let hasStale = false;

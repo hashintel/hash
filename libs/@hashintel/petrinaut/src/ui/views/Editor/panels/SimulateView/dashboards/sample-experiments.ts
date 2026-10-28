@@ -7,7 +7,10 @@
 import { buildSampleOptimization } from "./sample-optimization";
 import { createRandom, gaussian } from "./sample-random";
 
-import type { DashboardExperimentSource } from "./dashboard-data";
+import type {
+  DashboardExperimentConfig,
+  DashboardExperimentSource,
+} from "./dashboard-data";
 import type {
   MonteCarloUserDefinedDistributionMetricFrame,
   SDCPN,
@@ -111,6 +114,24 @@ export const isSampleExperimentId = (id: string): boolean =>
   id.startsWith(SAMPLE_EXPERIMENT_PREFIX);
 
 /** 2 sample experiments over the net's metrics (or 3 generic metrics when it has none). */
+/** The set-up a sample experiment reads as, for the experiment data list. */
+const sampleConfig = (
+  scenarioName: string,
+  seed: number,
+  metrics: readonly { label: string }[],
+  variableChanges: DashboardExperimentConfig["variableChanges"],
+): DashboardExperimentConfig => ({
+  runCount: SAMPLE_RUN_COUNT,
+  maxTime: 100,
+  dt: 0.1,
+  seed,
+  scenarioName,
+  variableChanges,
+  initialStateChanges: [],
+  metrics: metrics.map((metric) => metric.label),
+  constraints: [],
+});
+
 export const buildSampleExperiments = (
   sdcpn: Pick<SDCPN, "metrics" | "parameters">,
 ): DashboardExperimentSource[] => {
@@ -136,6 +157,7 @@ export const buildSampleExperiments = (
       metrics,
       frames: buildFrames(metrics, 1234, 1),
       optimization: null,
+      config: sampleConfig("Baseline", 1234, metrics, []),
     },
     {
       id: `${SAMPLE_EXPERIMENT_PREFIX}stress`,
@@ -147,6 +169,9 @@ export const buildSampleExperiments = (
       metrics,
       frames: buildFrames(metrics, 4002, 1.6),
       optimization: null,
+      config: sampleConfig("Demand surge", 4002, metrics, [
+        { label: "demand_multiplier", detail: "1 → 1.6" },
+      ]),
     },
     buildSampleOptimization(
       sdcpn,

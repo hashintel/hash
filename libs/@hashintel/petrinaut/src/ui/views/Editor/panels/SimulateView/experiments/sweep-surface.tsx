@@ -21,6 +21,7 @@ import {
   selectionMidpoint,
 } from "../../../../../../react/experiments/parameter-grid";
 import { ContourSurface } from "../../../../../components/contour-surface";
+import { AXIS_TITLE_SIZE, SurfaceAxisTitles } from "../shared/axis-titles";
 import { ChartCard } from "../shared/chart-card";
 import { formatAxisValue } from "../shared/format-axis-value";
 import {
@@ -188,37 +189,42 @@ export const SweepSurface = ({
       {xAxis && yAxis && field ? (
         <div className={surfaceRowStyle}>
           <div className={surfacePlotStyle}>
-            <ContourSurface
-              nx={surfaceColumnCount(xAxis)}
-              ny={surfaceColumnCount(yAxis)}
-              height={SURFACE_PLOT_HEIGHT}
-              contentKey={`${xAxisId}|${yAxisId}|${metricId}`}
-              values={field.values}
-              sampleMarks="none"
-              markers={[
-                ...field.markers,
-                // Where the navigator sits.
-                {
-                  x: surfaceGridCoordinate(
-                    xAxis,
-                    selectionMidpoint(selection, xAxis),
-                  ),
-                  y: surfaceGridCoordinate(
-                    yAxis,
-                    selectionMidpoint(selection, yAxis),
-                  ),
-                  kind: "navigation",
-                },
-              ]}
-              onPickFraction={readOnly ? undefined : handlePickFraction}
-              onPreviewFraction={readOnly ? undefined : setPreview}
-              readOnly={readOnly}
-              aria-label="Sweep surface"
-            />
+            <SurfaceAxisTitles
+              xTitle={axisDisplayName(xAxis)}
+              yTitle={axisDisplayName(yAxis)}
+            >
+              <ContourSurface
+                nx={surfaceColumnCount(xAxis)}
+                ny={surfaceColumnCount(yAxis)}
+                height={SURFACE_PLOT_HEIGHT - AXIS_TITLE_SIZE}
+                contentKey={`${xAxisId}|${yAxisId}|${metricId}`}
+                values={field.values}
+                sampleMarks="none"
+                markers={[
+                  ...field.markers,
+                  // Where the navigator sits.
+                  {
+                    x: surfaceGridCoordinate(
+                      xAxis,
+                      selectionMidpoint(selection, xAxis),
+                    ),
+                    y: surfaceGridCoordinate(
+                      yAxis,
+                      selectionMidpoint(selection, yAxis),
+                    ),
+                    kind: "navigation",
+                  },
+                ]}
+                onPickFraction={readOnly ? undefined : handlePickFraction}
+                onPreviewFraction={readOnly ? undefined : setPreview}
+                readOnly={readOnly}
+                aria-label="Sweep surface"
+              />
+            </SurfaceAxisTitles>
           </div>
           <SurfaceLegend
             values={field.values}
-            height={SURFACE_PLOT_HEIGHT}
+            height={SURFACE_PLOT_HEIGHT - AXIS_TITLE_SIZE}
             metricLabel={
               experiment.metricSpecs.find((spec) => spec.id === metricId)
                 ?.label ?? "Metric"

@@ -15,6 +15,7 @@ import {
   distributionBarChartOptions,
 } from "./use-metric-plot/plot-options";
 
+import type { TimeUnit } from "../../../../../../../react/state/time-unit-context";
 import type {
   DistributionView,
   MetricDisplayMode,
@@ -78,6 +79,8 @@ export const useMetricPlot = ({
   timeTrace,
   timeDomainStart,
   timeDomainEnd,
+  timeUnit,
+  metricLabel,
   frames,
   plotData,
   contentEpoch,
@@ -94,6 +97,10 @@ export const useMetricPlot = ({
   timeTrace: TimeTrace;
   timeDomainStart: number | undefined;
   timeDomainEnd: number | undefined;
+  /** PROTOTYPE: the net's time unit, for the x axis. */
+  timeUnit: TimeUnit;
+  /** The y axis's title: the metric's name. */
+  metricLabel: string | undefined;
   frames: readonly MetricFrame[];
   plotData: uPlot.AlignedData;
   /**
@@ -204,6 +211,8 @@ export const useMetricPlot = ({
                 timeDomainStart !== undefined && timeDomainEnd !== undefined
                   ? [timeDomainStart, timeDomainEnd]
                   : undefined,
+              timeUnit,
+              metricLabel,
             },
             getFrames: () => contentRef.current.frames,
             yCeiling: yCeilingRef.current.ceiling,
@@ -242,5 +251,7 @@ export const useMetricPlot = ({
     timeDomainEnd,
     timeDomainStart,
     timeTrace,
+    timeUnit,
+    metricLabel,
   ]);
 };

@@ -47,7 +47,72 @@ export type DashboardExperimentSource = {
   frames: readonly MonteCarloUserDefinedMetricFrame[];
   /** The optimisation study run on the experiment; null when none was. */
   optimization: DashboardOptimizationSummary | null;
+  /** How the experiment was set up, for the experiment data list. */
+  config: DashboardExperimentConfig;
 };
+
+/** One value an experiment set differently from its scenario. */
+export type DashboardConfigChange = { label: string; detail: string };
+
+/** An experiment's set-up, as the experiment data list shows it. */
+export type DashboardExperimentConfig = {
+  runCount: number;
+  maxTime: number | null;
+  dt: number | null;
+  /** The base seed the runs' seeds derive from; null when not recorded. */
+  seed: number | null;
+  scenarioName: string | null;
+  /** Variables the experiment set or searched, against the scenario. */
+  variableChanges: readonly DashboardConfigChange[];
+  /** Initial states the experiment changed, against the scenario. */
+  initialStateChanges: readonly DashboardConfigChange[];
+  metrics: readonly string[];
+  constraints: readonly string[];
+};
+
+const formatConfigNumber = (value: number): string =>
+  `${Number(value.toPrecision(4))}`;
+
+/** The Variables an experiment set or searched, against its scenario's defaults. */
+export const experimentVariableChanges = (
+  experiment: ExperimentRecord,
+): DashboardConfigChange[] => {
+  const searched = new Map(
+    experiment.parameterAxes.map((axis) => [axis.identifier, axis]),
+  );
+  return (experiment.scenario?.scenarioParameters ?? []).flatMap(
+    (parameter): DashboardConfigChange[] => {
+      const axis = searched.get(parameter.identifier);
+      if (axis) {
+        return [
+          {
+            label: parameter.identifier,
+            detail: `searched ${formatConfigNumber(axis.min)} to ${formatConfigNumber(axis.max)}`,
+          },
+        ];
+      }
+      const value = experiment.scenarioParameterValues[parameter.identifier];
+      const fallback = Number(parameter.default);
+      if (value === undefined || value === fallback) {
+        return [];
+      }
+      return [
+        {
+          label: parameter.identifier,
+          detail: `${formatConfigNumber(fallback)} → ${formatConfigNumber(value)}`,
+        },
+      ];
+    },
+  );
+};
+
+/** A constraint as one line: its name, else its code. */
+const describeConstraint = (
+  constraint: ExperimentRecord["constraints"][number],
+): string =>
+  `${constraint.space === "parameters" ? "Input rule" : "Metric constraint"}: ${
+    constraint.name ?? constraint.code.trim().replace(/\s+/g, " ")
+  }`;
 
 export const RUN_AGGREGATION_LABELS: Record<DashboardRunAggregation, string> = {
   mean: "Mean",
@@ -102,6 +167,7 @@ export const DISTRIBUTION_TIME_AGGREGATION_LABELS: Record<
 export const experimentToSource = (
   experiment: ExperimentRecord,
   study: OptimizationRecord | null = null,
+  initialStateChanges: readonly DashboardConfigChange[] = [],
 ): DashboardExperimentSource => ({
   id: experiment.id,
   name: experiment.name,
@@ -116,6 +182,17 @@ export const experimentToSource = (
   frames: experiment.metricFrames,
   optimization:
     study === null ? null : summarizeOptimization(experiment, study),
+  config: {
+    runCount: experiment.runCount,
+    maxTime: experiment.maxTime,
+    dt: experiment.dt,
+    seed: experiment.seed,
+    scenarioName: experiment.scenarioName,
+    variableChanges: experimentVariableChanges(experiment),
+    initialStateChanges,
+    metrics: experiment.metricSpecs.map((spec) => spec.label),
+    constraints: experiment.constraints.map(describeConstraint),
+  },
 });
 
 export const framesForMetric = (

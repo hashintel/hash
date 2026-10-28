@@ -3,6 +3,7 @@ import { use, type ReactNode } from "react";
 import {
   ARC_ID_PREFIX,
   isSelectionTypeAvailableForExtensions,
+  NET_SELECTION_ID,
 } from "@hashintel/petrinaut-core";
 
 import { NetManagementContext } from "./net-management-context";
@@ -104,6 +105,10 @@ export const SDCPNProvider: React.FC<{ children: ReactNode }> = ({
         (petriNetDefinition.metrics ?? []).some((metric) => metric.id === id)
       ) {
         return "metric";
+      }
+
+      if (id === NET_SELECTION_ID) {
+        return "net";
       }
 
       return null;

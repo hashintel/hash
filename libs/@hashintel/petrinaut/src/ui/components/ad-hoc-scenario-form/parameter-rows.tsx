@@ -10,7 +10,7 @@
  * override and the Variable goes unless something else reads it.
  */
 
-import { use } from "react";
+import { Fragment, use } from "react";
 
 import { Checkbox } from "@hashintel/ds-components";
 import { css, cx } from "@hashintel/ds-helpers/css";
@@ -19,6 +19,10 @@ import {
   emptyAdHocValue,
 } from "@hashintel/petrinaut-core";
 
+import {
+  parameterUnitSuffix,
+  useTimeUnit,
+} from "../../../react/state/time-unit-context";
 import { useFocusGrid } from "../../worksheet/use-focus-grid";
 import {
   AdHocFormContext,
@@ -39,6 +43,15 @@ import {
   SelectionCheckbox,
 } from "./spreadsheet/range-editor";
 import { ValueEditor } from "./value-editor";
+import {
+  ValueSourcePanel,
+  ValueSourceSelect,
+  ValueSourceSummary,
+} from "./value-source/value-source-controls";
+import {
+  useValueSourceAccess,
+  valueSourceKey,
+} from "./value-source/value-sources";
 
 import type { AdHocNetParameter } from "@hashintel/petrinaut-core";
 
@@ -59,6 +72,14 @@ const defaultTagStyle = css({
   textTransform: "uppercase",
   letterSpacing: "[0.5px]",
   color: "neutral.s80",
+});
+
+// PROTOTYPE: the unit a time or rate parameter is written in, after its type.
+const unitSuffixStyle = css({
+  marginLeft: "1.5",
+  textTransform: "none",
+  color: "neutral.s70",
+  whiteSpace: "nowrap",
 });
 
 const parameterOptimizeCellStyle = css({
@@ -83,6 +104,20 @@ const variableToggleStyle = css({
 // Production Start Rate") without repeating it beside the word.
 const hiddenNameStyle = css({ srOnly: true });
 
+// The picker keeps a gap before the value's own box.
+const sourceCellStyle = css({
+  width: "[132px]",
+  paddingLeft: "1",
+  paddingRight: "3",
+});
+
+// The panel spans the picker and value columns, starting where the
+// picker's box starts.
+const panelCellStyle = css({
+  paddingTop: "[0]",
+  paddingLeft: "1",
+});
+
 export interface ParameterRowsProps {
   entries: AdHocNetParameter[];
 }
@@ -100,6 +135,15 @@ export const ParameterRows: React.FC<ParameterRowsProps> = ({ entries }) => {
     errorFor,
   } = use(AdHocFormContext);
   const { register, onKeyDown, attach } = useFocusGrid();
+  const { unit, measureOf } = useTimeUnit();
+  const suffixFor = (parameterId: string) =>
+    parameterUnitSuffix(measureOf(parameterId), unit);
+  // The type column widens when any row carries a unit, so "real per week" fits.
+  const typeColumnWidth = synthesisContext.netParameters.some(
+    (parameter) => suffixFor(parameter.id) !== null,
+  )
+    ? 124
+    : 84;
 
   const entryFor = (parameterId: string): AdHocNetParameter =>
     entries.find((entry) => entry.parameterId === parameterId) ?? {
@@ -134,6 +178,11 @@ export const ParameterRows: React.FC<ParameterRowsProps> = ({ entries }) => {
   };
 
   const withVariableToggle = mode !== "run" && withVariables;
+  const withIntervalToggle =
+    adHocIntervalSelection(selection) && mode !== "run";
+  const sources = useValueSourceAccess();
+  const columnCount =
+    4 + (withVariableToggle ? 1 : 0) + (withIntervalToggle ? 1 : 0);
 
   return (
     <FormSpreadsheet attach={attach} layout="fields">
@@ -153,130 +202,190 @@ export const ParameterRows: React.FC<ParameterRowsProps> = ({ entries }) => {
             mode !== "run" &&
             linked === null &&
             entry.optimize !== null;
+          const sourceKey = valueSourceKey.parameter(parameter.id);
+          // A parameter linked to a Variable takes its value from there.
+          const source =
+            linked === null
+              ? sources.get(sourceKey)
+              : { mode: "number" as const };
+          const editable = mode !== "run" && linked === null && !ranged;
+          const valueKind = parameter.type === "integer" ? "whole" : "real";
           return (
-            <tr key={parameter.id} data-highlighted={highlighted || undefined}>
-              <td
-                className={cx(cellStyle, rowHighlight)}
-                style={{ width: 170 }}
-              >
-                <div className={staticNameCellStyle}>{parameter.name}</div>
-              </td>
-              <td className={cx(cellStyle, rowHighlight)} style={{ width: 84 }}>
-                <div className={staticTypeCellStyle}>{parameter.type}</div>
-              </td>
-              {/* A ticked row's two number inputs are boxes of their own. */}
-              <td
-                className={cx(
-                  cellStyle,
-                  !ranged && fieldCellStyle,
-                  rowHighlight,
-                )}
-              >
-                {ranged && entry.optimize ? (
-                  <RangeEditor
-                    selection={selection}
-                    name={parameter.name}
-                    integer={parameter.type === "integer"}
-                    min={entry.optimize.min}
-                    max={entry.optimize.max}
-                    scale={entry.optimize.scale}
-                    error={rangeErrorFor(errorFor, target)}
-                    onBoundChange={(field, value) =>
-                      dispatch({ type: "setDomainField", target, field, value })
-                    }
-                    onScaleChange={(scale) =>
-                      dispatch({
-                        type: "setDomainField",
-                        target,
-                        field: "scale",
-                        value: scale,
-                      })
-                    }
-                  />
-                ) : (
-                  <ValueEditor
-                    target={target}
-                    value={entry}
-                    display={
-                      entry.optimize || mode === "run"
-                        ? undefined
-                        : entry.expression || (
-                            <span className={defaultDisplayStyle}>
-                              <span className={defaultTagStyle}>default</span>
-                              {parameter.defaultValue}
-                            </span>
-                          )
-                    }
-                    kind={parameter.type}
-                    readOnly={mode === "run"}
-                    placeholder={parameter.defaultValue}
-                    triggerRef={register(parameterIndex, 0)}
-                    onTriggerKeyDown={onKeyDown(parameterIndex, 0)}
-                  />
-                )}
-              </td>
-              {withVariableToggle ? (
+            <Fragment key={parameter.id}>
+              <tr data-highlighted={highlighted || undefined}>
                 <td
-                  className={cx(cellStyle, variableCellStyle, rowHighlight)}
-                  style={{ width: 104 }}
-                  onFocus={() => setFocusedValue(target)}
-                  onBlur={() => setFocusedValue(null)}
+                  className={cx(cellStyle, rowHighlight)}
+                  style={{ width: 170 }}
                 >
-                  <div className={variableToggleStyle}>
-                    <Checkbox
-                      size="sm"
-                      label={
-                        <>
-                          Variable
-                          <span className={hiddenNameStyle}>
-                            {` ${parameter.name}`}
-                          </span>
-                        </>
-                      }
-                      value={linked !== null || ownVariable}
-                      disabled={ownVariable}
-                      onChange={(on) =>
-                        dispatch({
-                          type: "linkParameterVariable",
-                          parameterId: parameter.id,
-                          on,
-                        })
-                      }
-                    />
+                  <div className={staticNameCellStyle}>{parameter.name}</div>
+                </td>
+                <td
+                  className={cx(cellStyle, rowHighlight)}
+                  style={{ width: typeColumnWidth }}
+                >
+                  <div className={staticTypeCellStyle}>
+                    {parameter.type}
+                    {suffixFor(parameter.id) === null ? null : (
+                      <span className={unitSuffixStyle} data-unit-suffix>
+                        {suffixFor(parameter.id)}
+                      </span>
+                    )}
                   </div>
                 </td>
-              ) : null}
-              {/* Interval selections only, and never in run mode: a run's
-                  computed parameters are a preview the host derives, not
-                  slots to select. A linked parameter's interval lives on
-                  its Variable, so its own toggle cell stays empty. */}
-              {adHocIntervalSelection(selection) && mode !== "run" ? (
                 <td
-                  className={cx(
-                    cellStyle,
-                    parameterOptimizeCellStyle,
-                    rowHighlight,
-                  )}
-                  style={{ width: 92 }}
-                  onFocus={() => setFocusedValue(target)}
-                  onBlur={() => setFocusedValue(null)}
+                  className={cx(cellStyle, sourceCellStyle, rowHighlight)}
+                  style={{ width: 132 }}
                 >
-                  {linked === null &&
-                  adHocSelectionApplies(selection, parameter.type) ? (
-                    <SelectionCheckbox
-                      selection={selection}
+                  {editable && parameter.type !== "boolean" ? (
+                    <ValueSourceSelect
                       name={parameter.name}
-                      value={entry.optimize !== null}
-                      inputRef={register(parameterIndex, 1)}
-                      onKeyDown={onKeyDown(parameterIndex, 1)}
-                      onChange={(on) =>
-                        dispatch({ type: "toggleSelection", target, on })
-                      }
+                      kind={valueKind}
+                      source={source}
+                      currentText={entry.expression || parameter.defaultValue}
+                      onChange={(next) => sources.set(sourceKey, next)}
                     />
                   ) : null}
                 </td>
-              ) : null}
-            </tr>
+                {/* A ticked row's two number inputs are boxes of their own. */}
+                <td
+                  className={cx(
+                    cellStyle,
+                    !ranged && fieldCellStyle,
+                    rowHighlight,
+                  )}
+                >
+                  {source.mode !== "number" && !ranged ? (
+                    <ValueSourceSummary source={source} />
+                  ) : ranged && entry.optimize ? (
+                    <RangeEditor
+                      selection={selection}
+                      name={parameter.name}
+                      integer={parameter.type === "integer"}
+                      min={entry.optimize.min}
+                      max={entry.optimize.max}
+                      scale={entry.optimize.scale}
+                      error={rangeErrorFor(errorFor, target)}
+                      onBoundChange={(field, value) =>
+                        dispatch({
+                          type: "setDomainField",
+                          target,
+                          field,
+                          value,
+                        })
+                      }
+                      onScaleChange={(scale) =>
+                        dispatch({
+                          type: "setDomainField",
+                          target,
+                          field: "scale",
+                          value: scale,
+                        })
+                      }
+                    />
+                  ) : (
+                    <ValueEditor
+                      target={target}
+                      value={entry}
+                      display={
+                        entry.optimize || mode === "run"
+                          ? undefined
+                          : entry.expression || (
+                              <span className={defaultDisplayStyle}>
+                                <span className={defaultTagStyle}>default</span>
+                                {parameter.defaultValue}
+                              </span>
+                            )
+                      }
+                      kind={parameter.type}
+                      readOnly={mode === "run"}
+                      placeholder={parameter.defaultValue}
+                      triggerRef={register(parameterIndex, 0)}
+                      onTriggerKeyDown={onKeyDown(parameterIndex, 0)}
+                    />
+                  )}
+                </td>
+                {withVariableToggle ? (
+                  <td
+                    className={cx(cellStyle, variableCellStyle, rowHighlight)}
+                    style={{ width: 104 }}
+                    onFocus={() => setFocusedValue(target)}
+                    onBlur={() => setFocusedValue(null)}
+                  >
+                    <div className={variableToggleStyle}>
+                      <Checkbox
+                        size="sm"
+                        label={
+                          <>
+                            Variable
+                            <span className={hiddenNameStyle}>
+                              {` ${parameter.name}`}
+                            </span>
+                          </>
+                        }
+                        value={linked !== null || ownVariable}
+                        disabled={ownVariable}
+                        onChange={(on) =>
+                          dispatch({
+                            type: "linkParameterVariable",
+                            parameterId: parameter.id,
+                            on,
+                          })
+                        }
+                      />
+                    </div>
+                  </td>
+                ) : null}
+                {/* Interval selections only, and never in run mode: a run's
+                  computed parameters are a preview the host derives, not
+                  slots to select. A linked parameter's interval lives on
+                  its Variable, so its own toggle cell stays empty. */}
+                {withIntervalToggle ? (
+                  <td
+                    className={cx(
+                      cellStyle,
+                      parameterOptimizeCellStyle,
+                      rowHighlight,
+                    )}
+                    style={{ width: 92 }}
+                    onFocus={() => setFocusedValue(target)}
+                    onBlur={() => setFocusedValue(null)}
+                  >
+                    {linked === null &&
+                    source.mode === "number" &&
+                    adHocSelectionApplies(selection, parameter.type) ? (
+                      <SelectionCheckbox
+                        selection={selection}
+                        name={parameter.name}
+                        value={entry.optimize !== null}
+                        inputRef={register(parameterIndex, 1)}
+                        onKeyDown={onKeyDown(parameterIndex, 1)}
+                        onChange={(on) =>
+                          dispatch({ type: "toggleSelection", target, on })
+                        }
+                      />
+                    ) : null}
+                  </td>
+                ) : null}
+              </tr>
+              {source.mode === "number" || ranged ? null : (
+                <tr data-value-source-row>
+                  <td colSpan={2} aria-hidden="true" />
+                  <td className={panelCellStyle} colSpan={2}>
+                    <ValueSourcePanel
+                      name={parameter.name}
+                      pathKey={sourceKey}
+                      kind={valueKind}
+                      source={source}
+                      disabled={mode === "run"}
+                      onChange={(next) => sources.set(sourceKey, next)}
+                    />
+                  </td>
+                  {columnCount - 4 > 0 ? (
+                    <td colSpan={columnCount - 4} aria-hidden="true" />
+                  ) : null}
+                </tr>
+              )}
+            </Fragment>
           );
         })}
       </tbody>

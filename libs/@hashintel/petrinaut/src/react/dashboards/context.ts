@@ -67,6 +67,7 @@ export type DashboardSeries = {
  */
 export type DashboardOptimizationView =
   | "bestConfiguration"
+  | "comparisonConfiguration"
   | "objectiveDistribution"
   | "parameterImportance"
   | "objectiveSurface"
@@ -76,8 +77,19 @@ export type DashboardOptimizationWidget = {
   view: DashboardOptimizationView;
   /** The experiment whose optimisation study the view reads. */
   experimentId: string;
-  /** The experiment the objective distribution compares against; null for none. */
+  /** The comparison experiment: the objective distribution's other series and the comparison card's subject; null for none. */
   baselineExperimentId: string | null;
+  /**
+   * The comparison's trial when it is an optimisation experiment (0-based);
+   * absent or null for its best trial, or for an experiment with no study.
+   * The study's own other trials set `baselineExperimentId` to `experimentId`.
+   */
+  comparisonTrial?: number | null;
+  /**
+   * The comparison's metric read as the objective; absent or null for the
+   * metric matching the study's objective by id or name.
+   */
+  comparisonMetricId?: string | null;
 };
 
 export type DashboardWidget = {

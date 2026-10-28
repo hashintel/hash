@@ -1,16 +1,14 @@
 /**
  * The two pieces every "range over this value" row of the form shares: the
- * tick box that turns the selection on (its word is Sweep or Optimise, after
- * the experiment's mode) and the in-row range editor a ticked value shows
- * instead of its fixed value — two design-system number inputs, `from [min]
- * → [max]` for a sweep and `min [min] max [max]` for an optimisation, then
+ * tick box that turns the selection on (its word is Search under either search
+ * method) and the in-row range editor a ticked value shows instead of its
+ * fixed value — two design-system number inputs, `min [min] max [max]`, then
  * a Linear / Log scale toggle. The bounds are kept as the form's expression
  * strings; a cleared input writes an empty bound, which the summary reports.
  */
 
 import {
   Checkbox,
-  Icon,
   NumberInput,
   SegmentedControl,
 } from "@hashintel/ds-components";
@@ -45,11 +43,6 @@ const rangeWordStyle = css({
 const compactWordStyle = css({
   fontSize: "[10px]",
   fontFamily: "mono",
-});
-
-const rangeArrowStyle = css({
-  color: "neutral.s70",
-  flexShrink: "0",
 });
 
 const compactInputStyle = css({
@@ -91,9 +84,9 @@ export const rangeErrorFor = (
   errorFor({ target, part: "step" }) ??
   errorFor({ target, part: "expression" });
 
-/** The visible word on a selection tick box, under the experiment's mode. */
-export const selectionLabel = (selection: AdHocFormSelection): string =>
-  selection === "sweep" ? "Sweep" : "Optimise";
+/** The visible word on a selection tick box, under either search method. */
+export const selectionLabel = (_selection: AdHocFormSelection): string =>
+  "Search";
 
 export type RangeScale = "linear" | "log";
 
@@ -183,7 +176,7 @@ export interface RangeEditorProps {
 }
 
 export const RangeEditor: React.FC<RangeEditorProps> = ({
-  selection,
+  selection: _selection,
   name,
   integer,
   min,
@@ -195,7 +188,6 @@ export const RangeEditor: React.FC<RangeEditorProps> = ({
   compact = false,
   className,
 }) => {
-  const optimised = selection === "optimize";
   const shared = {
     size: "xs" as const,
     width: "xs" as const,
@@ -211,7 +203,7 @@ export const RangeEditor: React.FC<RangeEditorProps> = ({
       className={cx(rangeStyle, compact && compactRangeStyle, className)}
       title={error}
     >
-      <span className={word}>{optimised ? "min" : "from"}</span>
+      <span className={word}>min</span>
       <NumberInput
         {...shared}
         aria-label={`Min of ${name}`}
@@ -220,11 +212,7 @@ export const RangeEditor: React.FC<RangeEditorProps> = ({
           onBoundChange("min", value === null ? "" : String(value))
         }
       />
-      {optimised ? (
-        <span className={word}>max</span>
-      ) : (
-        <Icon name="arrowRight" size="xs" className={rangeArrowStyle} />
-      )}
+      <span className={word}>max</span>
       <NumberInput
         {...shared}
         aria-label={`Max of ${name}`}

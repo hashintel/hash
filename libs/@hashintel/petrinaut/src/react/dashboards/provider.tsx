@@ -38,6 +38,34 @@ const upgradeWidget = (widget: DashboardWidget): DashboardWidget =>
         ],
       };
 
+/**
+ * Reports stored when the best configuration card held the comparison as a
+ * second column: the card takes half the row and a comparison card follows.
+ */
+const splitComparisonCard = (widgets: DashboardWidget[]): DashboardWidget[] =>
+  widgets.flatMap((widget) => {
+    const optimization = widget.optimization;
+    if (
+      optimization?.view !== "bestConfiguration" ||
+      optimization.baselineExperimentId === null ||
+      widgets.some(
+        (other) => other.optimization?.view === "comparisonConfiguration",
+      )
+    ) {
+      return [widget];
+    }
+    return [
+      { ...widget, span: 1 },
+      {
+        ...widget,
+        id: `${widget.id}:comparison`,
+        title: "Comparison experiment",
+        span: 1,
+        optimization: { ...optimization, view: "comparisonConfiguration" },
+      },
+    ];
+  });
+
 const readStoredDashboards = (): Dashboard[] => {
   if (typeof window === "undefined") {
     return [];
@@ -51,7 +79,7 @@ const readStoredDashboards = (): Dashboard[] => {
     return Array.isArray(parsed)
       ? (parsed as Dashboard[]).map((dashboard) => ({
           ...dashboard,
-          widgets: dashboard.widgets.map(upgradeWidget),
+          widgets: splitComparisonCard(dashboard.widgets.map(upgradeWidget)),
         }))
       : [];
   } catch {

@@ -410,7 +410,7 @@ describe("AdHocScenarioForm", () => {
 
     // Optimise ticks the count: the editor gives way to min / max / scale.
     fireEvent.click(
-      screen.getByRole("checkbox", { name: "Optimise Pumps count" }),
+      screen.getByRole("checkbox", { name: "Search Pumps count" }),
     );
     await waitFor(() =>
       expect(
@@ -1565,7 +1565,7 @@ describe("AdHocScenarioForm", () => {
     // Right from the parameters row's last cell crosses into the places
     // column, entering its first member.
     const optimizeToggle = screen.getByRole("checkbox", {
-      name: "Optimise Rate",
+      name: "Search Rate",
     });
     optimizeToggle.focus();
     fireEvent.keyDown(optimizeToggle, { key: "ArrowRight" });
@@ -1763,12 +1763,12 @@ describe.each([
   {
     selection: "optimize" as const,
     word: "Optimize",
-    runWord: "Optimise",
+    runWord: "Search",
   },
   {
     selection: "sweep" as const,
     word: "Sweep",
-    runWord: "Sweep",
+    runWord: "Search",
   },
 ])("interval selection ($word)", ({ selection, word, runWord }) => {
   const INTERVAL_STATE: AdHocScenarioState = {
@@ -2017,10 +2017,5 @@ describe.each([
     expect(
       await screen.findByRole("checkbox", { name: `${runWord} Pumps count` }),
     ).toHaveProperty("checked", false);
-    expect(
-      screen.queryByRole("checkbox", {
-        name: `${runWord === "Sweep" ? "Optimise" : "Sweep"} Pumps count`,
-      }),
-    ).toBe(null);
   });
 });

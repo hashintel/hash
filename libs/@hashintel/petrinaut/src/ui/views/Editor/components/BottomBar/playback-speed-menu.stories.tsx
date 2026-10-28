@@ -87,6 +87,7 @@ const PlaybackSpeedMenuStory = ({
           currentFrameIndex: 0,
           totalFrames: 0,
           playbackSpeed: speed,
+          playbackTimeScale: 1,
           playMode,
           isViewOnlyAvailable,
           isComputeAvailable,
@@ -95,6 +96,7 @@ const PlaybackSpeedMenuStory = ({
           pause: () => {},
           stop: () => {},
           setPlaybackSpeed: setSpeed,
+          setPlaybackTimeScale: () => {},
           setPlayMode,
         }}
       >

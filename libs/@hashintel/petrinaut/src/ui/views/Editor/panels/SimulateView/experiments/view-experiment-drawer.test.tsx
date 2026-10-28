@@ -862,8 +862,9 @@ describe("ViewExperimentDrawer with a study", () => {
       "Objective by trial",
       "Parameters",
       "Surface",
-      "Infected",
       "Sensitivity analysis",
+      "Trials",
+      "Infected",
     ]);
     expect(cards.at(-1)![1]).toBe("220px");
     fireEvent.click(screen.getByRole("button", { name: "Experiment details" }));
@@ -1203,10 +1204,11 @@ describe("ViewExperimentDrawer holds every box still across a study's states", (
       "Objective by trial",
       "Parameters",
       "Surface",
-      "Infected",
       "Constraint pass rate",
       "Constraint safety margins",
       "Sensitivity analysis",
+      "Trials",
+      "Infected",
     ]);
     for (const signature of signatures.slice(1)) {
       expect(signature).toEqual(signatures[0]);

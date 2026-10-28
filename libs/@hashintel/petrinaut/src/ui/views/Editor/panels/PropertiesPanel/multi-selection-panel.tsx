@@ -54,6 +54,7 @@ const TYPE_LABELS: Record<string, string> = {
   parameter: "parameter",
   scenario: "scenario",
   metric: "metric",
+  net: "net",
 };
 
 const MultiSelectionContent: React.FC = () => {
@@ -90,7 +91,10 @@ const DeleteSelectionAction: React.FC = () => {
       disabled={isReadOnly}
       onClick={() => {
         const netItems = items.filter(
-          (item) => item.type !== "scenario" && item.type !== "metric",
+          (item) =>
+            item.type !== "scenario" &&
+            item.type !== "metric" &&
+            item.type !== "net",
         );
         if (netItems.length > 0) {
           deleteItemsByIds({ items: netItems });

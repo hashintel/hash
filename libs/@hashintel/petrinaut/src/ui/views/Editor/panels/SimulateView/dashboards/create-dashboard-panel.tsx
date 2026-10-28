@@ -26,31 +26,71 @@ import {
 } from "../../../../../components/overlay-scroll-area";
 import { Section, SectionList } from "../../../../../components/section";
 import { SimulationPanel } from "../shared/simulation-panel";
-import { optimizationTemplateWidgets } from "./optimization-template";
+import { ComparisonField, comparisonForOptimization } from "./comparison-field";
+import { ExperimentConfig } from "./experiment-config";
 import {
-  baselineSourceItems,
-  optimizationSourceItems,
-} from "./optimization-widget-panel";
+  NO_COMPARISON,
+  optimizationTemplateWidgets,
+} from "./optimization-template";
+import { optimizationSourceItems } from "./optimization-widget-panel";
+import {
+  KEEP_AS_RUN,
+  RunSettingsAlignment,
+  type RunAlignment,
+} from "./run-settings-alignment";
 
 import type { CreateDashboardInput } from "../../../../../../react/dashboards/context";
 import type { DashboardExperimentSource } from "./dashboard-data";
+import type { DashboardComparison } from "./optimization-template";
 
 const experimentListStyle = css({
   display: "flex",
   flexDirection: "column",
-  gap: "1.5",
+  gap: "2",
+});
+
+// The experiments as one table, like the multiple-scenarios table: one
+// frame, a hairline between rows, each row opening its set-up in place.
+const experimentTableStyle = css({
+  display: "flex",
+  flexDirection: "column",
+  borderWidth: "[1px]",
+  borderStyle: "solid",
+  borderColor: "neutral.bd.subtle",
+  borderRadius: "md",
+  backgroundColor: "neutral.s00",
+  overflow: "hidden",
+});
+
+const experimentItemStyle = css({
+  "&:not(:last-child)": {
+    borderBottomWidth: "[1px]",
+    borderBottomStyle: "solid",
+    borderBottomColor: "neutral.bd.subtle",
+  },
 });
 
 const experimentRowStyle = css({
   display: "flex",
   alignItems: "center",
-  gap: "2",
-  paddingY: "1.5",
+  gap: "3",
+  minHeight: "[36px]",
   paddingLeft: "3",
   paddingRight: "1",
-  borderRadius: "md",
-  border: "[1px solid {colors.neutral.bd.subtle}]",
-  backgroundColor: "neutral.s00",
+});
+
+// The same chevron as the scenario table's rows.
+const chevronStyle = css({
+  flexShrink: "0",
+  transition: "[transform 0.15s ease]",
+  "&[aria-expanded='false']": { transform: "rotate(-90deg)" },
+});
+
+// The set-up starts under the experiment's name, past the chevron and icon.
+const configIndentStyle = css({
+  paddingLeft: "[44px]",
+  paddingRight: "3",
+  paddingBottom: "3",
 });
 
 const experimentNameStyle = css({
@@ -100,6 +140,18 @@ export const ExperimentDataList = ({
   onChange: (ids: string[]) => void;
 }) => {
   const [picking, setPicking] = useState(false);
+  // Every set-up starts open; the chevron folds one away.
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
+  const toggleExpanded = (id: string) =>
+    setCollapsed((previous) => {
+      const next = new Set(previous);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
   const available: SelectItem<string>[] = sources
     .filter((source) => !selectedIds.includes(source.id))
     .map((source) => ({
@@ -109,34 +161,68 @@ export const ExperimentDataList = ({
 
   return (
     <div className={experimentListStyle}>
-      {selectedIds.map((id) => {
-        const source = sources.find((candidate) => candidate.id === id);
-        return (
-          <div key={id} className={experimentRowStyle}>
-            <Icon name="flask" size="sm" />
-            <span className={experimentNameStyle}>
-              {source?.name ?? "Experiment unavailable"}
-            </span>
-            {source ? (
-              <span className={experimentMetaStyle}>{formatRuns(source)}</span>
-            ) : null}
-            {source?.isSample ? (
-              <Chip variant="soft" color="grey">
-                Sample
-              </Chip>
-            ) : null}
-            <Button
-              iconName="close"
-              variant="ghost"
-              size="xs"
-              aria-label={`Remove ${source?.name ?? "experiment"}`}
-              onClick={() =>
-                onChange(selectedIds.filter((selected) => selected !== id))
-              }
-            />
-          </div>
-        );
-      })}
+      {selectedIds.length === 0 ? null : (
+        <div
+          className={experimentTableStyle}
+          role="group"
+          aria-label="Experiment data"
+        >
+          {selectedIds.map((id) => {
+            const source = sources.find((candidate) => candidate.id === id);
+            const open = !collapsed.has(id);
+            const name = source?.name ?? "Experiment unavailable";
+            return (
+              <div key={id} className={experimentItemStyle}>
+                <div className={experimentRowStyle}>
+                  <Button
+                    size="xxs"
+                    variant="ghost"
+                    iconName="chevronDown"
+                    className={chevronStyle}
+                    disabled={!source}
+                    aria-expanded={open}
+                    aria-label={`${open ? "Hide" : "Show"} the set-up of ${name}`}
+                    tooltip={open ? "Hide set-up" : "Show set-up"}
+                    onClick={() => toggleExpanded(id)}
+                  />
+                  <Icon name="flask" size="sm" />
+                  <span className={experimentNameStyle}>{name}</span>
+                  {source ? (
+                    <span className={experimentMetaStyle}>
+                      {formatRuns(source)}
+                    </span>
+                  ) : null}
+                  {source?.isSample ? (
+                    <Chip variant="soft" color="grey">
+                      Sample
+                    </Chip>
+                  ) : null}
+                  <Button
+                    iconName="close"
+                    variant="ghost"
+                    size="xs"
+                    aria-label={`Remove ${source?.name ?? "experiment"}`}
+                    onClick={() =>
+                      onChange(
+                        selectedIds.filter((selected) => selected !== id),
+                      )
+                    }
+                  />
+                </div>
+                {open && source ? (
+                  <div
+                    role="region"
+                    aria-label={`Set-up of ${name}`}
+                    className={configIndentStyle}
+                  >
+                    <ExperimentConfig source={source} />
+                  </div>
+                ) : null}
+              </div>
+            );
+          })}
+        </div>
+      )}
       {picking && available.length > 0 ? (
         <Select
           aria-label="Past experiment run"
@@ -212,10 +298,18 @@ export const CreateDashboardPanel = ({
   const [nameEdited, setNameEdited] = useState(false);
   const [description, setDescription] = useState("");
   const [experimentIds, setExperimentIds] = useState<string[]>(initialIds);
+  const [runAlignment, setRunAlignment] = useState<RunAlignment>(KEEP_AS_RUN);
+  const selectedSources = experimentIds.flatMap((id) => {
+    const source = sources.find((candidate) => candidate.id === id);
+    return source ? [source] : [];
+  });
   const [optimizationId, setOptimizationId] = useState<string | null>(
     initialOptimizationId,
   );
-  const [baselineId, setBaselineId] = useState<string | null>(null);
+  const [comparison, setComparison] =
+    useState<DashboardComparison>(NO_COMPARISON);
+  const [comparisonAlignment, setComparisonAlignment] =
+    useState<RunAlignment>(KEEP_AS_RUN);
   const [touched, setTouched] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
 
@@ -229,9 +323,8 @@ export const CreateDashboardPanel = ({
 
   const chooseOptimization = (id: string | null) => {
     setOptimizationId(id);
-    if (baselineId === id) {
-      setBaselineId(null);
-    }
+    setComparison(comparisonForOptimization(comparison, id));
+    setComparisonAlignment(KEEP_AS_RUN);
     const source = sources.find((candidate) => candidate.id === id);
     if (source && !nameEdited) {
       setName(reportName(source));
@@ -253,9 +346,12 @@ export const CreateDashboardPanel = ({
         description: description.trim(),
         experimentIds: [
           optimizationSource.id,
-          ...(baselineId === null ? [] : [baselineId]),
+          ...(comparison.baselineExperimentId === null ||
+          comparison.baselineExperimentId === optimizationSource.id
+            ? []
+            : [comparison.baselineExperimentId]),
         ],
-        widgets: optimizationTemplateWidgets(optimizationSource.id, baselineId),
+        widgets: optimizationTemplateWidgets(optimizationSource.id, comparison),
       });
       return;
     }
@@ -281,61 +377,6 @@ export const CreateDashboardPanel = ({
       >
         <OverlayScrollArea viewportClassName={overlayScrollDrawerViewportStyle}>
           <SectionList>
-            <Section
-              title="Template"
-              tooltip="Blank starts empty. The optimisation report starts with the best configuration, the objective distribution against a baseline, the parameter importance and the objective and constraint-margin surfaces of one optimisation experiment."
-            >
-              <SegmentedControl
-                size="sm"
-                aria-label="Dashboard template"
-                items={TEMPLATE_ITEMS}
-                value={template}
-                onChange={(value) => setTemplate(value as DashboardTemplate)}
-              />
-              {template === "optimization" ? (
-                <>
-                  <Form.Field
-                    label="Optimisation experiment"
-                    size="sm"
-                    errors={
-                      touched && optimizationMissing
-                        ? ["Choose the optimisation experiment to report on."]
-                        : undefined
-                    }
-                  >
-                    <Select
-                      aria-label="Optimisation experiment"
-                      size="sm"
-                      value={optimizationId}
-                      placeholder="Choose an optimisation experiment"
-                      items={optimizationItems}
-                      invalid={touched && optimizationMissing}
-                      onChange={chooseOptimization}
-                    />
-                  </Form.Field>
-                  {optimizationItems.length === 0 ? (
-                    <p className={noteStyle}>
-                      No experiment in this session ran an optimisation study.
-                    </p>
-                  ) : null}
-                  <Form.Field label="Baseline experiment (optional)" size="sm">
-                    <Select
-                      aria-label="Baseline experiment"
-                      size="sm"
-                      clearable
-                      value={baselineId}
-                      placeholder="None"
-                      items={baselineSourceItems(sources, optimizationId ?? "")}
-                      onChange={setBaselineId}
-                    />
-                  </Form.Field>
-                  <p className={noteStyle}>
-                    The baseline&apos;s runs are drawn beside the best
-                    trial&apos;s in the objective distribution.
-                  </p>
-                </>
-              ) : null}
-            </Section>
             <Section title="Details">
               <Form.Field
                 label="Name"
@@ -378,6 +419,55 @@ export const CreateDashboardPanel = ({
                 />
               </Form.Field>
             </Section>
+            <Section
+              title="Template"
+              tooltip="Blank starts empty. The optimisation report starts with the best configuration, the objective distribution against a comparison experiment, the parameter importance and the objective and constraint-margin surfaces of one optimisation experiment."
+            >
+              <SegmentedControl
+                size="sm"
+                aria-label="Dashboard template"
+                items={TEMPLATE_ITEMS}
+                value={template}
+                onChange={(value) => setTemplate(value as DashboardTemplate)}
+              />
+              {template === "optimization" ? (
+                <>
+                  <Form.Field
+                    label="Optimisation experiment"
+                    size="sm"
+                    errors={
+                      touched && optimizationMissing
+                        ? ["Choose the optimisation experiment to report on."]
+                        : undefined
+                    }
+                  >
+                    <Select
+                      aria-label="Optimisation experiment"
+                      size="sm"
+                      value={optimizationId}
+                      placeholder="Choose an optimisation experiment"
+                      items={optimizationItems}
+                      invalid={touched && optimizationMissing}
+                      onChange={chooseOptimization}
+                    />
+                  </Form.Field>
+                  {optimizationItems.length === 0 ? (
+                    <p className={noteStyle}>
+                      No experiment in this session ran an optimisation study.
+                    </p>
+                  ) : null}
+                  <ComparisonField
+                    sources={sources}
+                    optimizationSource={optimizationSource}
+                    comparison={comparison}
+                    onChange={setComparison}
+                    alignment={comparisonAlignment}
+                    onAlignmentChange={setComparisonAlignment}
+                  />
+                </>
+              ) : null}
+            </Section>
+
             {template === "blank" ? (
               <Section
                 title="Experiment data"
@@ -386,8 +476,24 @@ export const CreateDashboardPanel = ({
                 <ExperimentDataList
                   sources={sources}
                   selectedIds={experimentIds}
-                  onChange={setExperimentIds}
+                  onChange={(ids) => {
+                    setExperimentIds(ids);
+                    // A matched experiment that left the list matches nothing.
+                    if (
+                      runAlignment.kind === "match" &&
+                      !ids.includes(runAlignment.experimentId)
+                    ) {
+                      setRunAlignment(KEEP_AS_RUN);
+                    }
+                  }}
                 />
+                {selectedSources.length > 1 ? (
+                  <RunSettingsAlignment
+                    sources={selectedSources}
+                    value={runAlignment}
+                    onChange={setRunAlignment}
+                  />
+                ) : null}
               </Section>
             ) : null}
           </SectionList>

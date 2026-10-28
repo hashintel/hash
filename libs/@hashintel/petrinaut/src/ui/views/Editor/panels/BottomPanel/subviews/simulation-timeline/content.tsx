@@ -3,13 +3,34 @@ import { use, useRef } from "react";
 import { ExecutionFrameSourceContext } from "../../../../../../../react/execution-frame/context";
 import { useElementOnScreen } from "../../../../../../../react/hooks/use-element-on-screen";
 import { EditorContext } from "../../../../../../../react/state/editor-context";
+import { SDCPNContext } from "../../../../../../../react/state/sdcpn-context";
 import { UPlotChart } from "./chart";
 import { TimelineLegend } from "./legend";
 import { SplitTimeline } from "./split";
 import { chartAreaStyle, containerStyle } from "./styles";
 import { useStreamingData } from "./use-streaming-data";
 
-import type { TimelineChartType } from "../../../../../../../react/state/editor-context";
+import type {
+  TimelineChartType,
+  TimelineView,
+} from "../../../../../../../react/state/editor-context";
+import type { SDCPN } from "@hashintel/petrinaut-core";
+
+/** What the one chart's values are: token counts, firings, or the metric. */
+const timelineYTitle = (view: TimelineView, sdcpn: SDCPN): string => {
+  switch (view.kind) {
+    case "per-place":
+    case "per-type":
+      return "Tokens";
+    case "per-transition":
+      return "Firings";
+    case "metric":
+      return (
+        sdcpn.metrics?.find((metric) => metric.id === view.metricId)?.name ??
+        "Metric"
+      );
+  }
+};
 
 /** The one-chart timeline: every series of the picked view on one plot. */
 const SingleTimeline: React.FC<{
@@ -20,7 +41,9 @@ const SingleTimeline: React.FC<{
   const {
     hiddenTimelineSeriesIds: hiddenSeries,
     setHiddenTimelineSeriesIds: setHiddenSeries,
+    timelineView,
   } = use(EditorContext);
+  const { petriNetDefinition } = use(SDCPNContext);
   const source = use(ExecutionFrameSourceContext);
 
   const { store, metricError } = useStreamingData(source, { paused });
@@ -44,6 +67,7 @@ const SingleTimeline: React.FC<{
             currentFrameIndex={source.currentFrameIndex}
             onScrub={source.scrubToFrame}
             paused={paused}
+            yLabel={timelineYTitle(timelineView, petriNetDefinition)}
           />
           {showLegend && store.series.length > 1 && (
             <TimelineLegend

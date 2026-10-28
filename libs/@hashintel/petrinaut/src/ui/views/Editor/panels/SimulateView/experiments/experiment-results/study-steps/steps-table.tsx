@@ -4,7 +4,8 @@ import { css } from "@hashintel/ds-helpers/css";
 /**
  * The study's steps, newest first: number, parameters, objective, the runs
  * passed when the study has constraints, and a state mark. The best step
- * carries a star and the table's selected-row tint; a step whose draw broke a
+ * carries a star; the trial whose runs the graphs show carries the table's
+ * selected-row tint; a step whose draw broke a
  * parameter constraint is greyed, its mark naming the constraint. A long
  * study shows its latest steps only, so the table stays light.
  */
@@ -196,12 +197,18 @@ const DISPLAYED_STEPS = 200;
 export const StepsTable = ({
   optimization,
   bestTrial,
+  shownTrial,
+  onSelectTrial,
   className,
   height,
 }: {
   optimization: OptimizationRecord;
   /** The step to star; null marks none. */
   bestTrial: number | null;
+  /** The trial whose runs the graphs show, tinted; null tints none. */
+  shownTrial: number | null;
+  /** Shows a trial's runs; null leaves the rows inert. */
+  onSelectTrial: ((trial: Step) => void) | null;
   className: string;
   /** The table box's fixed height in pixels; the steps scroll inside it. */
   height: number;
@@ -216,13 +223,19 @@ export const StepsTable = ({
           ? `Showing the latest ${DISPLAYED_STEPS} of ${optimization.trials.length} received trials.`
           : ""}
       </span>
-      <div className={className} style={{ height }} data-steps-table>
+      <div
+        className={className}
+        style={{ height }}
+        data-steps-table
+        data-selectable={onSelectTrial !== null}
+      >
         <Table
           columns={stepColumns(optimization.input, bestTrial)}
           emptyLabel="No trials completed yet"
           getRowId={(trial) => String(trial.trial)}
           rows={displayedSteps}
-          selectedRowId={bestTrial === null ? undefined : String(bestTrial)}
+          selectedRowId={shownTrial === null ? undefined : String(shownTrial)}
+          onRowSelect={onSelectTrial ?? undefined}
         />
       </div>
     </>

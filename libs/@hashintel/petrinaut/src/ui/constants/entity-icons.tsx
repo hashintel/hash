@@ -38,6 +38,8 @@ export const TokenTypeIcon = makeIcon("threeCircles");
 export const DifferentialEquationIcon = makeIcon("function");
 export const ScenarioIcon = makeIcon("fileLines");
 export const MetricIcon = makeIcon("chartLine");
+export const NetIcon = makeIcon("diagramProject");
+export const TimeUnitIcon = makeIcon("clock");
 
 /** Filled icons — used in list item rows */
 export const PlaceFilledIcon = makeIcon("circleFilled");

@@ -22,6 +22,7 @@ import { SimulationContext } from "../../../../../../react/simulation/context";
 import { useScenarioHir } from "../../../../../../react/simulation/use-scenario-hir";
 import { EditorContext } from "../../../../../../react/state/editor-context";
 import { SDCPNContext } from "../../../../../../react/state/sdcpn-context";
+import { useTimeUnit } from "../../../../../../react/state/time-unit-context";
 import {
   AdHocScenarioForm,
   FormLayoutColumn,
@@ -247,6 +248,9 @@ const NO_SCENARIO = "__none__";
  * selected, in run mode for a saved scenario.
  */
 export const SimulationSettingsContent: React.FC = () => {
+  // PROTOTYPE: the unit is a label from the time-unit context; the engine's
+  // numbers are unchanged.
+  const { labels: timeUnit } = useTimeUnit();
   const { navigateTo, setSimulateDrawer } = use(EditorContext);
   const {
     extensions,
@@ -531,7 +535,8 @@ export const SimulationSettingsContent: React.FC = () => {
         <div className={runFieldStyle}>
           <label htmlFor="time-step-input" className={labelStyle}>
             <span>
-              Time step <span className={smallLabelStyle}>(s/frame)</span>
+              Time step{" "}
+              <span className={smallLabelStyle}>({timeUnit.plural}/frame)</span>
             </span>
             <PointerHelpTooltip content="Controls the resolution of the ODE solver. Smaller steps yield finer approximations but take longer to compute." />
           </label>
@@ -553,13 +558,14 @@ export const SimulationSettingsContent: React.FC = () => {
         <div className={runFieldStyle}>
           <label htmlFor="max-time-input" className={labelStyle}>
             <span>
-              Max time <span className={smallLabelStyle}>(s)</span>
+              Max time{" "}
+              <span className={smallLabelStyle}>({timeUnit.plural})</span>
             </span>
             <PointerHelpTooltip content="When the run stops. Leave empty to run until you stop it. Reset the simulation to change it." />
           </label>
           <NumberInput
             htmlForId="max-time-input"
-            aria-label="Max time (seconds)"
+            aria-label={`Max time (${timeUnit.plural})`}
             size="sm"
             min={0.1}
             step="any"
@@ -578,7 +584,9 @@ export const SimulationSettingsContent: React.FC = () => {
         </div>
       </div>
       <p className={runHintStyle}>
-        {maxTime === null ? "Runs until stopped." : `Stops at ${maxTime} s.`}
+        {maxTime === null
+          ? "Runs until stopped."
+          : `Stops at ${maxTime} ${timeUnit.plural}.`}
       </p>
     </>
   );

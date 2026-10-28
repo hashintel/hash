@@ -22,7 +22,6 @@ import { use, useState } from "react";
 import {
   Button,
   Chip,
-  Icon,
   NumberInput,
   SegmentedControl,
 } from "@hashintel/ds-components";
@@ -46,6 +45,12 @@ import {
 } from "./spreadsheet/range-editor";
 import { TokenTable } from "./token-table";
 import { ValueEditor } from "./value-editor";
+import {
+  ValueSourcePanel,
+  ValueSourceSelect,
+  ValueSourceSummary,
+} from "./value-source/value-source-controls";
+import { useValueSource, valueSourceKey } from "./value-source/value-sources";
 import { VariableRows } from "./variable-rows";
 
 // The card: one outlined box per place, in the same frame the spreadsheets
@@ -66,7 +71,7 @@ const headerStyle = css({
   alignItems: "center",
   gap: "2",
   minHeight: "[36px]",
-  paddingLeft: "2.5",
+  paddingLeft: "3",
   paddingRight: "2",
   paddingY: "1",
   borderBottom: "[1px solid {colors.neutral.a15}]",
@@ -129,15 +134,15 @@ const footerSummaryStyle = css({
 const placeNameButtonStyle = css({
   display: "flex",
   alignItems: "center",
-  gap: "1",
+  gap: "2",
   border: "none",
   background: "[transparent]",
-  padding: "[2px 4px]",
-  marginLeft: "[-4px]",
+  padding: "[2px 4px 2px 0]",
+  marginLeft: "1",
   minWidth: "[0]",
   borderRadius: "xs",
   fontSize: "sm",
-  fontWeight: "semibold",
+  fontWeight: "normal",
   color: "neutral.s120",
   cursor: "pointer",
   _hover: { backgroundColor: "neutral.s10" },
@@ -157,18 +162,22 @@ const placeTitleNameStyle = css({
   textOverflow: "ellipsis",
 });
 
+// The same chevron as the scenario table's rows: a ghost button that
+// turns a quarter while its row is closed.
 const chevronStyle = css({
+  flexShrink: "0",
+  transition: "[transform 0.15s ease]",
+  "&[aria-expanded='false']": { transform: "rotate(-90deg)" },
+});
+
+// The dot sits where the scenario table's tick box sits, centred in a box
+// of the tick box's width.
+const dotSlotStyle = css({
   display: "flex",
   alignItems: "center",
   justifyContent: "center",
-  color: "neutral.s100",
-  width: "[12px]",
+  width: "[16px]",
   flexShrink: "0",
-  transition: "[transform 0.12s ease]",
-});
-
-const collapsedChevronStyle = css({
-  transform: "[rotate(-90deg)]",
 });
 
 /** The token colour, the same dot the classical scenario form shows. */
@@ -209,7 +218,7 @@ const uncolouredRowStyle = css({
   alignItems: "center",
   gap: "2",
   minHeight: "[36px]",
-  paddingLeft: "2.5",
+  paddingLeft: "3",
   paddingRight: "2",
   paddingY: "1",
 });
@@ -225,12 +234,12 @@ const uncolouredCountTriggerStyle = css({
 const uncolouredTitleStyle = css({
   display: "flex",
   alignItems: "center",
-  gap: "1",
+  gap: "2",
   flex: "1",
   minWidth: "[0]",
   padding: "[2px 0]",
   fontSize: "sm",
-  fontWeight: "semibold",
+  fontWeight: "normal",
   color: "neutral.s120",
   overflow: "hidden",
   whiteSpace: "nowrap",
@@ -239,8 +248,10 @@ const uncolouredTitleStyle = css({
 });
 
 // Stands in for the coloured header's chevron, so the dots line up.
+// Holds the chevron's column: 20 px, plus the 4 px the title's own 8 px
+// gap leaves short of the 12 px that follows a chevron.
 const chevronSpacerStyle = css({
-  width: "[12px]",
+  width: "[24px]",
   flexShrink: "0",
 });
 
@@ -363,6 +374,11 @@ const CountLine: React.FC<{
   };
   const withToggle = adHocIntervalSelection(selection);
   const countName = `${place.name} count`;
+  const [countSource, setCountSource] = useValueSource(
+    valueSourceKey.count(place.id),
+  );
+  const countRanged =
+    row?.kind === "template" && row.count.optimize !== null && withToggle;
 
   return (
     <div className={countLineStyle} data-count-line>
@@ -414,18 +430,33 @@ const CountLine: React.FC<{
               }
             />
           ) : (
-            <div className={cx(tableContainerStyle, headerCountBoxStyle)}>
-              <ValueEditor
-                value={row.count}
-                target={countTarget}
-                kind="count"
-                readOnly={readOnly}
-                placeholder="1"
-                className={uncolouredCountTriggerStyle}
-              />
-            </div>
+            <>
+              {readOnly ? null : (
+                <ValueSourceSelect
+                  name={countName}
+                  kind="whole"
+                  source={countSource}
+                  currentText={row.count.expression}
+                  onChange={setCountSource}
+                />
+              )}
+              <div className={cx(tableContainerStyle, headerCountBoxStyle)}>
+                {countSource.mode === "number" ? (
+                  <ValueEditor
+                    value={row.count}
+                    target={countTarget}
+                    kind="count"
+                    readOnly={readOnly}
+                    placeholder="1"
+                    className={uncolouredCountTriggerStyle}
+                  />
+                ) : (
+                  <ValueSourceSummary source={countSource} />
+                )}
+              </div>
+            </>
           )}
-          {withToggle ? (
+          {withToggle && (countSource.mode === "number" || countRanged) ? (
             <SelectionCheckbox
               selection={selection}
               name={countName}
@@ -581,6 +612,46 @@ const PlaceBlockContents: React.FC<ColouredPlaceBlockProps> = ({
   );
 };
 
+const countSourcePanelStyle = css({
+  marginLeft: "auto",
+  width: "[min(420px, 100%)]",
+  paddingRight: "3",
+  paddingBottom: "2",
+});
+
+/**
+ * The distribution or custom code of a dynamic place's count, under the
+ * card's header so it stays in reach while the card is collapsed.
+ */
+const CountSourcePanel: React.FC<{
+  place: Place;
+  state: AdHocColouredPlace;
+}> = ({ place, state }) => {
+  const { mode, countsEditable, selection } = use(AdHocFormContext);
+  const key = valueSourceKey.count(place.id);
+  const [source, setSource] = useValueSource(key);
+  const row = state.rows.find((candidate) => candidate.kind === "template");
+  const ranged =
+    row?.kind === "template" &&
+    row.count.optimize !== null &&
+    adHocIntervalSelection(selection);
+  if (source.mode === "number" || ranged) {
+    return null;
+  }
+  return (
+    <div className={countSourcePanelStyle} data-value-source-row>
+      <ValueSourcePanel
+        name={`${place.name} count`}
+        pathKey={key}
+        kind="whole"
+        source={source}
+        disabled={mode === "run" && !countsEditable}
+        onChange={setSource}
+      />
+    </div>
+  );
+};
+
 export const ColouredPlaceBlock: React.FC<ColouredPlaceBlockProps> = ({
   place,
   colour,
@@ -617,6 +688,18 @@ export const ColouredPlaceBlock: React.FC<ColouredPlaceBlockProps> = ({
       aria-label={`${place.name} initial state`}
     >
       <div className={cx(headerStyle, dense && denseHeaderStyle)}>
+        {/* The name button is the row's keyboard stop; the chevron repeats
+            it for the pointer. */}
+        <Button
+          size="xxs"
+          variant="ghost"
+          iconName="chevronDown"
+          className={chevronStyle}
+          tabIndex={-1}
+          aria-expanded={!collapsed}
+          aria-label={`${collapsed ? "Expand" : "Collapse"} ${place.name}`}
+          onClick={() => setCollapsed((current) => !current)}
+        />
         <button
           ref={attachHeader}
           type="button"
@@ -626,17 +709,12 @@ export const ColouredPlaceBlock: React.FC<ColouredPlaceBlockProps> = ({
           onClick={() => setCollapsed((current) => !current)}
           onKeyDown={onHeaderKeyDown}
         >
-          <span
-            aria-hidden="true"
-            className={cx(chevronStyle, collapsed && collapsedChevronStyle)}
-          >
-            <Icon name="chevronDown" size="xxs" />
+          <span aria-hidden="true" className={dotSlotStyle}>
+            <span
+              className={colourDotStyle}
+              style={{ backgroundColor: colour.displayColor }}
+            />
           </span>
-          <span
-            aria-hidden="true"
-            className={colourDotStyle}
-            style={{ backgroundColor: colour.displayColor }}
-          />
           <span className={placeTitleNameStyle}>{place.name}</span>
         </button>
         <Chip size="xs" color="blue" variant="soft" className={typeChipStyle}>
@@ -652,6 +730,7 @@ export const ColouredPlaceBlock: React.FC<ColouredPlaceBlockProps> = ({
           ) : null}
         </div>
       </div>
+      {dynamic ? <CountSourcePanel place={place} state={state} /> : null}
       <div
         className={collapseWrapStyle}
         data-collapsed={collapsed || undefined}
@@ -719,11 +798,12 @@ export const UncolouredPlaceBlock: React.FC<UncolouredPlaceBlockProps> = ({
     >
       <span className={uncolouredTitleStyle}>
         <span aria-hidden="true" className={chevronSpacerStyle} />
-        <span
-          aria-hidden="true"
-          className={colourDotStyle}
-          style={{ backgroundColor: "#ccc" }}
-        />
+        <span aria-hidden="true" className={dotSlotStyle}>
+          <span
+            className={colourDotStyle}
+            style={{ backgroundColor: "#ccc" }}
+          />
+        </span>
         <span>{place.name}</span>
       </span>
       {ranged && state.count.optimize ? (

@@ -16,7 +16,8 @@ export const OPTIMIZATION_VIEW_LABELS: Record<
   string
 > = {
   bestConfiguration: "Best configuration found",
-  objectiveDistribution: "Objective distribution: Baseline vs best trial",
+  comparisonConfiguration: "Comparison experiment",
+  objectiveDistribution: "Objective distribution: comparison vs best trial",
   parameterImportance: "Sensitivity analysis: parameter importance",
   objectiveSurface: "Objective surface",
   constraintMarginSurface: "Constraint margin surface",
@@ -24,19 +25,44 @@ export const OPTIMIZATION_VIEW_LABELS: Record<
 
 export const OPTIMIZATION_VIEW_ORDER: readonly DashboardOptimizationView[] = [
   "bestConfiguration",
+  "comparisonConfiguration",
   "objectiveDistribution",
   "parameterImportance",
   "objectiveSurface",
   "constraintMarginSurface",
 ];
 
-/** Grid rows (of the dashboard's 150 px rows) a view needs. */
-export const optimizationViewRows = (view: DashboardOptimizationView): number =>
-  view === "objectiveSurface" || view === "constraintMarginSurface" ? 3 : 2;
+/**
+ * Grid rows (of the dashboard's 150 px rows) a view needs. The best
+ * configuration beside a comparison stacks each experiment's tables and
+ * set-up, so it grows.
+ */
+export const optimizationViewRows = (
+  view: DashboardOptimizationView,
+  withComparison = false,
+): number =>
+  view === "objectiveSurface" || view === "constraintMarginSurface"
+    ? 3
+    : view === "comparisonConfiguration" ||
+        (view === "bestConfiguration" && withComparison)
+      ? 6
+      : 2;
 
-/** Half the row for the two side-by-side charts, the full row otherwise. */
-const optimizationViewSpan = (view: DashboardOptimizationView): 1 | 2 =>
-  view === "objectiveDistribution" || view === "parameterImportance" ? 1 : 2;
+/**
+ * Half the row for the views that sit in pairs — the two configurations,
+ * the two middle charts — the full row otherwise. The best configuration
+ * takes the full row when no comparison card sits beside it.
+ */
+const optimizationViewSpan = (
+  view: DashboardOptimizationView,
+  withComparison = false,
+): 1 | 2 =>
+  view === "objectiveDistribution" ||
+  view === "parameterImportance" ||
+  view === "comparisonConfiguration" ||
+  (view === "bestConfiguration" && withComparison)
+    ? 1
+    : 2;
 
 const PLACEHOLDER_AXIS = {
   label: "",
@@ -60,13 +86,31 @@ export const optimizationWidget = (
   decimals: 1,
   unit: "",
   compareExperiments: false,
-  span: optimizationViewSpan(optimization.view),
+  span: optimizationViewSpan(
+    optimization.view,
+    optimization.baselineExperimentId !== null,
+  ),
 });
+
+/** What the report compares the best trial against. */
+export type DashboardComparison = Pick<
+  DashboardOptimizationWidget,
+  "baselineExperimentId" | "comparisonTrial" | "comparisonMetricId"
+>;
+
+export const NO_COMPARISON: DashboardComparison = {
+  baselineExperimentId: null,
+  comparisonTrial: null,
+  comparisonMetricId: null,
+};
 
 export const optimizationTemplateWidgets = (
   experimentId: string,
-  baselineExperimentId: string | null,
+  comparison: DashboardComparison,
 ): DashboardWidget[] =>
-  OPTIMIZATION_VIEW_ORDER.map((view) =>
-    optimizationWidget({ view, experimentId, baselineExperimentId }),
-  );
+  OPTIMIZATION_VIEW_ORDER.filter(
+    // The comparison card exists only with a comparison.
+    (view) =>
+      view !== "comparisonConfiguration" ||
+      comparison.baselineExperimentId !== null,
+  ).map((view) => optimizationWidget({ view, experimentId, ...comparison }));
