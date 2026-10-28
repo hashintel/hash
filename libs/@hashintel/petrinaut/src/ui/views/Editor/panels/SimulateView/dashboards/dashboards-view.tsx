@@ -34,7 +34,11 @@ import {
 import { OptimizationWidgetPanel } from "./optimization-widget-panel";
 import { buildSampleExperiments } from "./sample-experiments";
 import { bestCell, studyCells } from "./study-data";
-import { describeAlignment, FixedChips } from "./study-setup";
+import {
+  describeAlignment,
+  describeConditions,
+  FixedChips,
+} from "./study-setup";
 import { studyViewRows, studyViewsFor, studyWidget } from "./study-template";
 import { StudyWidgetPanel } from "./study-widget-panel";
 import { newWidgetDraft, WidgetPanel } from "./widget-panel";
@@ -468,6 +472,7 @@ const DashboardPage = ({
                 objective: study.objective,
                 constraints: study.constraints,
                 metricIds: study.metrics.map((metric) => metric.id),
+                leverIds: study.levers.map((lever) => lever.identifier),
               });
             },
           }
@@ -487,6 +492,7 @@ const DashboardPage = ({
                 objective: study.objective,
                 constraints: study.constraints,
                 metricIds: study.metrics.map((metric) => metric.id),
+                leverIds: study.levers.map((lever) => lever.identifier),
                 scenarioId: study.scenarios[0]?.id ?? null,
               });
             },
@@ -499,6 +505,14 @@ const DashboardPage = ({
           study.question === "compare"
             ? { label: "Scenario", value: study.scenario?.name ?? "—" }
             : { label: "Values", value: study.candidates[0]?.name ?? "—" },
+          ...(study.conditions.length > 0
+            ? [
+                {
+                  label: "Conditions",
+                  value: describeConditions(study.question, study.conditions),
+                },
+              ]
+            : []),
           {
             label: "Run settings",
             value: describeAlignment(study.alignment, sources),

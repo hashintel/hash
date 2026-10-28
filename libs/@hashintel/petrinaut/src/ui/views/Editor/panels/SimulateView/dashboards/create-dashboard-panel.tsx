@@ -49,11 +49,16 @@ import {
   CandidateList,
   candidateFrom,
   FixedItems,
+  defaultLeverIds,
+  describeConditions,
+  LeverTickList,
   leversOf,
   MAX_CANDIDATES,
   type MetricAvailability,
   MetricTickList,
   QuestionPicker,
+  scenarioValues,
+  searchedParameters,
   RangeField,
   ScenarioTickList,
 } from "./study-setup";
@@ -363,7 +368,7 @@ export const CreateDashboardPanel = ({
   const initialIds = (initialExperimentIds ?? []).filter((id) =>
     sources.some((source) => source.id === id),
   );
-  const levers = leversOf(scenarios, sources);
+  const allParameters = leversOf(scenarios, sources);
   // Arriving with an optimisation experiment preselected and no preset, start
   // on its report.
   const initialOptimizationId =
@@ -386,7 +391,7 @@ export const CreateDashboardPanel = ({
       const candidate = candidateFrom(source, {
         sources,
         scenarios,
-        levers,
+        levers: allParameters,
         taken: built.map((entry) => entry.name),
       });
       if (candidate) {
@@ -426,6 +431,12 @@ export const CreateDashboardPanel = ({
       settings: involved[0] ? settingsOf(involved[0].config) : DEFAULT_SETTINGS,
     };
   });
+  const [leverIds, setLeverIds] = useState<string[]>(
+    () => preset?.leverIds?.slice() ?? [],
+  );
+  const [leversEdited, setLeversEdited] = useState(
+    preset?.leverIds !== undefined,
+  );
   const [metricIds, setMetricIds] = useState<string[]>(
     () => preset?.metricIds?.slice() ?? [],
   );
@@ -474,6 +485,40 @@ export const CreateDashboardPanel = ({
       (entry) => !preset?.constraints?.some((kept) => kept.id === entry.id),
     ),
   ];
+
+  // Levers: until the user edits the list, the parameters an involved search
+  // experiment varied are the levers (every parameter when none is involved).
+  const searchedBy = searchedParameters(involved);
+  // In a compare only the fixed scenario's parameters (and any a search
+  // varied) exist; parameters other scenarios declare are not listed.
+  const scenarioDeclared = scenario ? scenarioValues(scenario) : null;
+  const relevantParameters =
+    question === "compare" && scenarioDeclared
+      ? allParameters.filter(
+          (parameter) =>
+            parameter.identifier in scenarioDeclared ||
+            searchedBy.has(parameter.identifier),
+        )
+      : allParameters;
+  const parameters = relevantParameters;
+  const shownLeverIds = leversEdited
+    ? leverIds
+    : defaultLeverIds(parameters, searchedBy);
+  const levers = parameters.filter((parameter) =>
+    shownLeverIds.includes(parameter.identifier),
+  );
+  const conditionParameters = parameters.filter(
+    (parameter) => !shownLeverIds.includes(parameter.identifier),
+  );
+  const scenarioConditionValues = scenario ? scenarioValues(scenario) : {};
+  const conditions = conditionParameters.map((parameter) => ({
+    identifier: parameter.identifier,
+    name: parameter.name,
+    value:
+      question === "compare"
+        ? (scenarioConditionValues[parameter.identifier] ?? null)
+        : null,
+  }));
 
   // Metrics: until the user edits the list it follows the involved
   // experiments (every metric any of them recorded, else the whole net).
@@ -535,9 +580,26 @@ export const CreateDashboardPanel = ({
     if (tickedScenarios.length < 2) {
       problems.push("Tick at least 2 scenarios.");
     }
+    if (
+      range !== null &&
+      !conditionParameters.some(
+        (parameter) => parameter.identifier === range.identifier,
+      )
+    ) {
+      problems.push(
+        `${range.name} is a lever now; sweep a condition or untick it under Levers.`,
+      );
+    }
   }
   if (question === "report" && optimizationSource === null) {
     problems.push("Choose the optimisation experiment to report on.");
+  }
+  if (
+    (question === "compare" || question === "stress") &&
+    parameters.length > 0 &&
+    levers.length === 0
+  ) {
+    problems.push("Mark at least 1 scenario parameter as a lever.");
   }
   if (
     (question === "compare" || question === "stress") &&
@@ -571,6 +633,14 @@ export const CreateDashboardPanel = ({
     question === "compare"
       ? [
           { label: "Scenario", value: scenario?.name ?? "—" },
+          ...(conditions.length > 0
+            ? [
+                {
+                  label: "Conditions",
+                  value: describeConditions("compare", conditions),
+                },
+              ]
+            : []),
           { label: "Net version", value: netTitle },
           {
             label: "Metric and constraint definitions",
@@ -579,12 +649,52 @@ export const CreateDashboardPanel = ({
         ]
       : [
           { label: "Values", value: candidates[0]?.name ?? "—" },
+          ...(conditions.length > 0
+            ? [
+                {
+                  label: "Conditions",
+                  value: describeConditions("stress", conditions),
+                },
+              ]
+            : []),
           { label: "Net version", value: netTitle },
           {
             label: "Metric and constraint definitions",
             value: "as defined in the net today",
           },
         ];
+
+  const leverSection = (
+    <Section
+      title="Levers"
+      tooltip="Which scenario parameters the candidates set. Ticked = lever, varied by the candidate. Unticked = condition, fixed by the scenario. Initial markings and net parameter overrides always come from the scenario."
+    >
+      <LeverTickList
+        parameters={parameters}
+        leverIds={shownLeverIds}
+        searchedBy={searchedBy}
+        scenario={question === "compare" ? scenario : null}
+        onChange={(ids) => {
+          setLeversEdited(true);
+          setLeverIds(ids);
+        }}
+      />
+      {parameters.length > 0 ? (
+        <p className={noteStyle}>
+          {conditions.length === 0
+            ? "Every parameter is a lever: the scenario contributes only its initial marking and net parameter overrides."
+            : question === "compare"
+              ? `${conditions.length} condition${conditions.length === 1 ? "" : "s"} held at the scenario's values for every candidate.`
+              : `${conditions.length} condition${conditions.length === 1 ? "" : "s"} set by each scenario; the values under test set the levers.`}
+        </p>
+      ) : null}
+      {touched && parameters.length > 0 && levers.length === 0 ? (
+        <p className={noteStyle} data-tone="warning">
+          Mark at least 1 scenario parameter as a lever.
+        </p>
+      ) : null}
+    </Section>
+  );
 
   const submit = () => {
     setTouched(true);
@@ -621,14 +731,29 @@ export const CreateDashboardPanel = ({
       });
       return;
     }
+    const leverValues = (
+      candidate: DashboardCandidate,
+    ): DashboardCandidate => ({
+      ...candidate,
+      values: Object.fromEntries(
+        levers.flatMap((lever): [string, number][] => {
+          const value = candidate.values[lever.identifier];
+          return value === undefined ? [] : [[lever.identifier, value]];
+        }),
+      ),
+    });
     const study: DashboardStudy = {
       question,
       levers,
+      conditions,
       scenario:
         question === "compare" && scenario
           ? { id: scenario.id, name: scenario.name }
           : null,
-      candidates: question === "compare" ? candidates : candidates.slice(0, 1),
+      candidates: (question === "compare"
+        ? candidates
+        : candidates.slice(0, 1)
+      ).map(leverValues),
       scenarios:
         question === "stress"
           ? tickedScenarios.map((entry) => ({ id: entry.id, name: entry.name }))
@@ -751,6 +876,7 @@ export const CreateDashboardPanel = ({
                     </p>
                   ) : null}
                 </Section>
+                {leverSection}
                 <Section
                   title="Candidates"
                   tooltip="2 to 5 sets of lever values: trials of a search experiment, the values a scenario sets, or typed values. Each becomes 1 bar and 1 line."
@@ -775,6 +901,7 @@ export const CreateDashboardPanel = ({
 
             {question === "stress" ? (
               <>
+                {leverSection}
                 <Section
                   title="Values under test"
                   tooltip="The 1 set of lever values that runs in every scenario below."
@@ -814,7 +941,7 @@ export const CreateDashboardPanel = ({
                   tooltip="Optional: sweep 1 condition from one value to another to find where the values stop passing."
                 >
                   <RangeField
-                    levers={levers}
+                    levers={conditionParameters}
                     value={range}
                     onChange={setRange}
                   />

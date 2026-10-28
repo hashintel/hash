@@ -132,11 +132,21 @@ export type DashboardCandidate = {
 /** A scenario of the net, by id; the name is kept for a scenario since deleted. */
 export type DashboardScenarioRef = { id: string; name: string };
 
-/** One lever the candidates vary. */
+/** One scenario parameter the candidates set (a lever). */
 export type DashboardLever = {
   identifier: string;
   name: string;
   integer: boolean;
+};
+
+/**
+ * One scenario parameter the scenario sets (a condition). `compare`: the value
+ * the fixed scenario holds. `stress`: null, each scenario sets its own.
+ */
+export type DashboardCondition = {
+  identifier: string;
+  name: string;
+  value: number | null;
 };
 
 /** A stress test's optional sweep of one condition, to find where values stop holding. */
@@ -178,7 +188,10 @@ export type DashboardConstraintRef = {
 /** The question a dashboard answers, with what it varies and what it holds fixed. */
 export type DashboardStudy = {
   question: Exclude<DashboardQuestion, "blank" | "report">;
+  /** The scenario parameters the candidates set. */
   levers: DashboardLever[];
+  /** The scenario parameters left to the scenario. */
+  conditions: DashboardCondition[];
   /** `compare`: the one scenario every candidate runs in. `stress`: unused. */
   scenario: DashboardScenarioRef | null;
   /** `compare`: 2 to 5 candidates. `stress`: exactly 1. */
@@ -294,6 +307,8 @@ export type DashboardCreatePreset = {
   objective?: DashboardObjective;
   constraints?: readonly DashboardConstraintRef[];
   metricIds?: readonly string[];
+  /** The scenario parameters marked as levers. */
+  leverIds?: readonly string[];
 };
 
 export type DashboardCreateRequest = {

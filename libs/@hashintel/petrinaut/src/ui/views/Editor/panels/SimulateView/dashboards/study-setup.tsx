@@ -29,6 +29,7 @@ import { describeCandidateSource, formatLeverValue } from "./study-data";
 import type {
   DashboardCandidate,
   DashboardCandidateSource,
+  DashboardCondition,
   DashboardLever,
   DashboardQuestion,
   DashboardRange,
@@ -273,7 +274,11 @@ export const QuestionPicker = ({
 
 // -- Levers and candidates --------------------------------------------------------------
 
-/** The levers a net's scenarios expose, plus any a study optimised. */
+/**
+ * The scenario parameters a net's scenarios declare, plus any a study
+ * optimised. Each is either a lever (set by the candidates) or a condition
+ * (set by the scenario); `LeverTickList` draws the line.
+ */
 export const leversOf = (
   scenarios: readonly Scenario[],
   sources: readonly DashboardExperimentSource[],
@@ -304,8 +309,8 @@ export const leversOf = (
   return [...levers.values()];
 };
 
-/** The values a scenario holds for the levers it declares. */
-const scenarioValues = (scenario: Scenario): Record<string, number> =>
+/** The values a scenario holds for the parameters it declares. */
+export const scenarioValues = (scenario: Scenario): Record<string, number> =>
   Object.fromEntries(
     scenario.scenarioParameters.flatMap((parameter) =>
       typeof parameter.default === "number"
@@ -885,6 +890,116 @@ export const MetricTickList = ({
   </div>
 );
 
+// -- Levers vs conditions ----------------------------------------------------------------------------
+
+/**
+ * The parameters a search experiment varied are levers by default; with no
+ * experiment involved every parameter is.
+ */
+export const defaultLeverIds = (
+  parameters: readonly DashboardLever[],
+  searchedBy: ReadonlyMap<string, string>,
+): string[] =>
+  searchedBy.size > 0
+    ? parameters
+        .filter((parameter) => searchedBy.has(parameter.identifier))
+        .map((parameter) => parameter.identifier)
+    : parameters.map((parameter) => parameter.identifier);
+
+/** Identifier → the name of an involved search experiment that varied it. */
+export const searchedParameters = (
+  involved: readonly DashboardExperimentSource[],
+): ReadonlyMap<string, string> => {
+  const map = new Map<string, string>();
+  for (const source of involved) {
+    for (const parameter of source.optimization?.parameters ?? []) {
+      if (!map.has(parameter.identifier)) {
+        map.set(parameter.identifier, source.name);
+      }
+    }
+  }
+  return map;
+};
+
+/**
+ * Which scenario parameters the candidates set (levers) and which the
+ * scenario sets (conditions). Ticked = lever.
+ */
+export const LeverTickList = ({
+  parameters,
+  leverIds,
+  searchedBy,
+  scenario,
+  onChange,
+}: {
+  parameters: readonly DashboardLever[];
+  leverIds: readonly string[];
+  searchedBy: ReadonlyMap<string, string>;
+  /** `compare`: the fixed scenario, whose values the conditions take. */
+  scenario: Scenario | null;
+  onChange: (ids: string[]) => void;
+}) => {
+  const values = scenario ? scenarioValues(scenario) : {};
+  return (
+    <div className={listStyle}>
+      {parameters.length === 0 ? (
+        <p className={noteStyle}>
+          This net's scenarios declare no parameters, so there is nothing for a
+          candidate to set.
+        </p>
+      ) : (
+        <div className={tableStyle} role="group" aria-label="Levers">
+          {parameters.map((parameter) => {
+            const isLever = leverIds.includes(parameter.identifier);
+            const searched = searchedBy.get(parameter.identifier);
+            const fixedValue = values[parameter.identifier];
+            const hint = isLever
+              ? searched
+                ? `Lever · varied by ${searched}`
+                : "Lever · set by each candidate"
+              : scenario
+                ? fixedValue === undefined
+                  ? `Condition · not set in ${scenario.name}`
+                  : `Condition · ${fixedValue} in ${scenario.name}`
+                : "Condition · set by each scenario";
+            return (
+              <div key={parameter.identifier} className={rowStyle}>
+                <div className={css({ flex: "[1]", minWidth: "[0]" })}>
+                  <Checkbox
+                    size="sm"
+                    label={parameter.name}
+                    value={isLever}
+                    onChange={(next) =>
+                      onChange(
+                        next
+                          ? [...leverIds, parameter.identifier]
+                          : leverIds.filter(
+                              (id) => id !== parameter.identifier,
+                            ),
+                      )
+                    }
+                  />
+                </div>
+                <span
+                  data-lever-hint
+                  className={css({
+                    textStyle: "xs",
+                    color: isLever ? "neutral.s100" : "neutral.s80",
+                    whiteSpace: "nowrap",
+                    paddingRight: "2",
+                  })}
+                >
+                  {hint}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+};
+
 // -- Range ---------------------------------------------------------------------------------------------
 
 export const RangeField = ({
@@ -892,11 +1007,18 @@ export const RangeField = ({
   value,
   onChange,
 }: {
+  /** The conditions a sweep may vary (the parameters not marked as levers). */
   levers: readonly DashboardLever[];
   value: DashboardRange | null;
   onChange: (range: DashboardRange | null) => void;
 }) => (
   <div className={listStyle}>
+    {levers.length === 0 ? (
+      <p className={noteStyle}>
+        Nothing to sweep: every scenario parameter is a lever. Untick one under
+        Levers to sweep it as a condition.
+      </p>
+    ) : null}
     <Checkbox
       size="sm"
       label="Sweep 1 condition to find where the values stop holding"
@@ -992,6 +1114,23 @@ export const RangeField = ({
 );
 
 // -- Fixed items --------------------------------------------------------------------------------------
+
+/** The conditions in one line: values for `compare`, names for `stress`. */
+export const describeConditions = (
+  question: "compare" | "stress",
+  conditions: readonly DashboardCondition[],
+): string =>
+  conditions.length === 0
+    ? "none"
+    : question === "compare"
+      ? conditions
+          .map((condition) =>
+            condition.value === null
+              ? condition.name
+              : `${condition.name} ${condition.value}`,
+          )
+          .join(", ")
+      : `set by each scenario: ${conditions.map((condition) => condition.name).join(", ")}`;
 
 export const describeAlignment = (
   alignment: DashboardRunAlignment,
