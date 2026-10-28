@@ -30,7 +30,15 @@ import {
 } from "../../../../../components/overlay-scroll-area";
 import { Section, SectionList } from "../../../../../components/section";
 import { SimulationPanel } from "../shared/simulation-panel";
+import { ComparisonField, comparisonForOptimization } from "./comparison-field";
+import { matchingMetricId } from "./dashboard-data";
 import { ExperimentConfig } from "./experiment-config";
+import {
+  type DashboardComparison,
+  NO_COMPARISON,
+  optimizationTemplateWidgets,
+} from "./optimization-template";
+import { optimizationSourceItems } from "./optimization-widget-panel";
 import {
   KEEP_AS_RUN,
   type RunAlignment,
@@ -43,6 +51,8 @@ import {
   FixedItems,
   leversOf,
   MAX_CANDIDATES,
+  type MetricAvailability,
+  MetricTickList,
   QuestionPicker,
   RangeField,
   ScenarioTickList,
@@ -136,6 +146,9 @@ const noteStyle = css({
 
 const formatRuns = (source: DashboardExperimentSource): string =>
   `${source.runCount} run${source.runCount === 1 ? "" : "s"}`;
+
+const reportName = (source: DashboardExperimentSource): string =>
+  `${source.name.replace(/^Sample: /, "").replace(/\s*\([^)]*\)\s*$/, "")} report`;
 
 /** The rows of experiments a dashboard holds, with a picker to add more. */
 export const ExperimentDataList = ({
@@ -292,6 +305,31 @@ const involvedSources = (
   return sources.filter((source) => ids.has(source.id));
 };
 
+/**
+ * Which net metrics the involved experiments recorded. A metric's id on an
+ * experiment is the spec's id, so the match falls back to the label.
+ */
+const metricAvailability = (
+  metrics: readonly Metric[],
+  involved: readonly DashboardExperimentSource[],
+): MetricAvailability => {
+  const byAll = new Set<string>();
+  const byAny = new Set<string>();
+  for (const metric of metrics) {
+    const info = { id: metric.id, label: metric.name };
+    const recorders = involved.filter(
+      (source) => matchingMetricId(source, info) !== null,
+    );
+    if (recorders.length > 0) {
+      byAny.add(metric.id);
+    }
+    if (involved.length > 0 && recorders.length === involved.length) {
+      byAll.add(metric.id);
+    }
+  }
+  return { byAll, byAny };
+};
+
 const DEFAULT_SETTINGS = {
   runCount: 100,
   maxTime: null,
@@ -326,9 +364,22 @@ export const CreateDashboardPanel = ({
     sources.some((source) => source.id === id),
   );
   const levers = leversOf(scenarios, sources);
+  // Arriving with an optimisation experiment preselected and no preset, start
+  // on its report.
+  const initialOptimizationId =
+    initialIds.find(
+      (id) => sources.find((source) => source.id === id)?.optimization,
+    ) ?? null;
   const [question, setQuestion] = useState<DashboardQuestion>(
-    preset?.question ?? "compare",
+    preset?.question ?? (initialOptimizationId === null ? "compare" : "report"),
   );
+  const [optimizationId, setOptimizationId] = useState<string | null>(
+    initialOptimizationId,
+  );
+  const [comparison, setComparison] =
+    useState<DashboardComparison>(NO_COMPARISON);
+  const [comparisonAlignment, setComparisonAlignment] =
+    useState<RunAlignment>(KEEP_AS_RUN);
   const [candidates, setCandidates] = useState<DashboardCandidate[]>(() => {
     const built: DashboardCandidate[] = [];
     for (const source of preset?.candidates ?? []) {
@@ -375,6 +426,12 @@ export const CreateDashboardPanel = ({
       settings: involved[0] ? settingsOf(involved[0].config) : DEFAULT_SETTINGS,
     };
   });
+  const [metricIds, setMetricIds] = useState<string[]>(
+    () => preset?.metricIds?.slice() ?? [],
+  );
+  const [metricsEdited, setMetricsEdited] = useState(
+    preset?.metricIds !== undefined,
+  );
   const [name, setName] = useState("");
   const [nameEdited, setNameEdited] = useState(false);
   const [description, setDescription] = useState("");
@@ -392,6 +449,16 @@ export const CreateDashboardPanel = ({
     scenarioIds.includes(entry.id),
   );
   const involved = involvedSources(candidates, sources);
+  const optimizationItems = optimizationSourceItems(sources, null);
+  const optimizationSource =
+    sources.find((source) => source.id === optimizationId) ?? null;
+  const optimizationMissing =
+    question === "report" && optimizationSource === null;
+  const chooseOptimization = (id: string | null) => {
+    setOptimizationId(id);
+    setComparison(comparisonForOptimization(comparison, id));
+    setComparisonAlignment(KEEP_AS_RUN);
+  };
   // Constraints come from the searches the candidates were taken from; a
   // follow-on dashboard keeps the ones its predecessor checked.
   const ownConstraints = involved.flatMap((source) =>
@@ -408,13 +475,46 @@ export const CreateDashboardPanel = ({
     ),
   ];
 
+  // Metrics: until the user edits the list it follows the involved
+  // experiments (every metric any of them recorded, else the whole net).
+  // Without a re-run only metrics every involved experiment recorded exist.
+  const availability = metricAvailability(metrics, involved);
+  const rerun = alignment.kind !== "keep";
+  const defaultMetricIds =
+    involved.length > 0
+      ? metrics
+          .filter((metric) => availability.byAny.has(metric.id))
+          .map((metric) => metric.id)
+      : metrics.map((metric) => metric.id);
+  const shownMetricIds = metricsEdited ? metricIds : defaultMetricIds;
+  const studyMetrics = metrics.filter(
+    (metric) =>
+      metric.id === objective.metricId ||
+      (shownMetricIds.includes(metric.id) &&
+        (rerun || availability.byAll.has(metric.id))),
+  );
+  const objectiveItems = metrics.filter(
+    (metric) =>
+      rerun || involved.length === 0 || availability.byAll.has(metric.id),
+  );
+  const objectiveUnrecorded =
+    !rerun &&
+    involved.length > 0 &&
+    objective.metricId !== "" &&
+    !availability.byAll.has(objective.metricId);
+  const unrunCandidates = rerun
+    ? []
+    : candidates.filter((candidate) => candidate.source.kind !== "trial");
+
   // The name follows the question until the user types one.
   const defaultName =
     question === "compare"
       ? `Compare values · ${scenario?.name ?? "scenario"}`
       : question === "stress"
         ? `Stress test · ${candidates[0]?.name ?? "values"}`
-        : "";
+        : question === "report" && optimizationSource
+          ? reportName(optimizationSource)
+          : "";
   const shownName = nameEdited ? name : defaultName;
   const trimmedName = shownName.trim();
   const nameMissing = trimmedName === "";
@@ -436,8 +536,35 @@ export const CreateDashboardPanel = ({
       problems.push("Tick at least 2 scenarios.");
     }
   }
-  if (question !== "blank" && objective.metricId === "") {
+  if (question === "report" && optimizationSource === null) {
+    problems.push("Choose the optimisation experiment to report on.");
+  }
+  if (
+    (question === "compare" || question === "stress") &&
+    objective.metricId === ""
+  ) {
     problems.push("Choose the objective metric.");
+  }
+  if (question === "compare" || question === "stress") {
+    if (objectiveUnrecorded) {
+      problems.push(
+        "No involved experiment recorded the objective. Re-run, or pick a recorded metric.",
+      );
+    }
+    if (question === "stress" && !rerun && tickedScenarios.length > 0) {
+      problems.push(
+        "A stress test runs the values in scenarios no experiment ran. Switch the run settings to re-run.",
+      );
+    }
+    if (unrunCandidates.length > 0) {
+      problems.push(
+        `${unrunCandidates.map((candidate) => candidate.name).join(", ")} ${
+          unrunCandidates.length === 1 ? "has" : "have"
+        } no recorded results. Re-run, or remove ${
+          unrunCandidates.length === 1 ? "it" : "them"
+        }.`,
+      );
+    }
   }
 
   const fixedRows =
@@ -476,6 +603,24 @@ export const CreateDashboardPanel = ({
     if (problems.length > 0) {
       return;
     }
+    if (question === "report") {
+      if (optimizationSource === null) {
+        return;
+      }
+      onCreate({
+        name: trimmedName,
+        description: description.trim(),
+        experimentIds: [
+          optimizationSource.id,
+          ...(comparison.baselineExperimentId === null ||
+          comparison.baselineExperimentId === optimizationSource.id
+            ? []
+            : [comparison.baselineExperimentId]),
+        ],
+        widgets: optimizationTemplateWidgets(optimizationSource.id, comparison),
+      });
+      return;
+    }
     const study: DashboardStudy = {
       question,
       levers,
@@ -491,7 +636,10 @@ export const CreateDashboardPanel = ({
       range: question === "stress" ? range : null,
       alignment,
       objective,
-      metrics: metrics.map((metric) => ({ id: metric.id, label: metric.name })),
+      metrics: studyMetrics.map((metric) => ({
+        id: metric.id,
+        label: metric.name,
+      })),
       constraints,
       netTitle,
     };
@@ -521,6 +669,49 @@ export const CreateDashboardPanel = ({
       >
         <OverlayScrollArea viewportClassName={overlayScrollDrawerViewportStyle}>
           <SectionList>
+            <Section title="Details">
+              <Form.Field
+                label="Name"
+                size="sm"
+                errors={
+                  touched && nameMissing
+                    ? ["Dashboard name is required."]
+                    : undefined
+                }
+              >
+                <TextInput
+                  inputRef={nameRef}
+                  size="sm"
+                  value={shownName}
+                  placeholder={
+                    question === "report"
+                      ? "e.g. Line optimisation report"
+                      : "e.g. Service level review"
+                  }
+                  invalid={touched && nameMissing}
+                  onChange={(value) => {
+                    setName(value);
+                    setNameEdited(true);
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      submit();
+                    }
+                  }}
+                />
+              </Form.Field>
+              <Form.Field label="Description" size="sm">
+                <TextArea
+                  className={css({ minHeight: "[80px]" })}
+                  size="sm"
+                  value={description}
+                  placeholder="What this dashboard is for"
+                  onChange={setDescription}
+                />
+              </Form.Field>
+            </Section>
+
             <Section
               title="What do you want to find out?"
               tooltip="The question sets what the dashboard varies — candidate values, or scenarios — and names every card and series after it. Everything else is held fixed and listed below."
@@ -631,6 +822,41 @@ export const CreateDashboardPanel = ({
               </>
             ) : null}
 
+            {question === "report" ? (
+              <Section
+                title="Optimisation experiment"
+                tooltip="The report starts with the best configuration, the objective distribution against a comparison, the parameter importance and the objective and constraint-margin surfaces of this experiment."
+              >
+                <Select
+                  aria-label="Optimisation experiment"
+                  size="sm"
+                  value={optimizationId}
+                  placeholder="Choose an optimisation experiment"
+                  items={optimizationItems}
+                  invalid={touched && optimizationMissing}
+                  onChange={chooseOptimization}
+                />
+                {touched && optimizationMissing ? (
+                  <p className={noteStyle} data-tone="warning">
+                    Choose the optimisation experiment to report on.
+                  </p>
+                ) : null}
+                {optimizationItems.length === 0 ? (
+                  <p className={noteStyle}>
+                    No experiment in this session ran an optimisation study.
+                  </p>
+                ) : null}
+                <ComparisonField
+                  sources={sources}
+                  optimizationSource={optimizationSource}
+                  comparison={comparison}
+                  onChange={setComparison}
+                  alignment={comparisonAlignment}
+                  onAlignmentChange={setComparisonAlignment}
+                />
+              </Section>
+            ) : null}
+
             {question === "blank" ? (
               <Section
                 title="Experiment data"
@@ -658,7 +884,9 @@ export const CreateDashboardPanel = ({
                   />
                 ) : null}
               </Section>
-            ) : (
+            ) : null}
+
+            {question === "compare" || question === "stress" ? (
               <>
                 <Section
                   title="Objective"
@@ -670,11 +898,14 @@ export const CreateDashboardPanel = ({
                       size="sm"
                       value={objective.metricId || null}
                       placeholder="Choose a metric"
-                      items={metrics.map((metric) => ({
+                      items={objectiveItems.map((metric) => ({
                         value: metric.id,
                         text: metric.name,
                       }))}
-                      invalid={touched && objective.metricId === ""}
+                      invalid={
+                        touched &&
+                        (objective.metricId === "" || objectiveUnrecorded)
+                      }
                       onChange={(metricId) => {
                         const metric = metrics.find(
                           (entry) => entry.id === metricId,
@@ -714,6 +945,40 @@ export const CreateDashboardPanel = ({
                   )}
                 </Section>
                 <Section
+                  title="Metrics"
+                  tooltip="The metrics the results table and the metric cards show. A value exists only where an experiment computed it."
+                >
+                  <MetricTickList
+                    metrics={metrics}
+                    ticked={shownMetricIds}
+                    objectiveId={objective.metricId}
+                    availability={availability}
+                    rerun={rerun}
+                    onChange={(ids) => {
+                      setMetricsEdited(true);
+                      setMetricIds(ids);
+                    }}
+                  />
+                  <p className={noteStyle}>
+                    {rerun
+                      ? "The re-run computes every ticked metric for every candidate."
+                      : involved.length > 0
+                        ? "Without a re-run only metrics every involved experiment recorded can be shown."
+                        : "No experiment is involved yet; add a trial candidate or re-run."}
+                  </p>
+                  {unrunCandidates.length > 0 ? (
+                    <p className={noteStyle} data-tone="warning">
+                      {unrunCandidates
+                        .map((candidate) => candidate.name)
+                        .join(", ")}{" "}
+                      {unrunCandidates.length === 1 ? "has" : "have"} no
+                      recorded results: nothing ran for scenario or typed
+                      values. Switch the run settings to re-run, or remove{" "}
+                      {unrunCandidates.length === 1 ? "it" : "them"}.
+                    </p>
+                  ) : null}
+                </Section>
+                <Section
                   title="Held fixed"
                   tooltip="Everything every run shares. Only the candidates (or the scenarios) differ, so a difference in the results has one cause."
                 >
@@ -737,46 +1002,7 @@ export const CreateDashboardPanel = ({
                   )}
                 </Section>
               </>
-            )}
-
-            <Section title="Details">
-              <Form.Field
-                label="Name"
-                size="sm"
-                errors={
-                  touched && nameMissing
-                    ? ["Dashboard name is required."]
-                    : undefined
-                }
-              >
-                <TextInput
-                  inputRef={nameRef}
-                  size="sm"
-                  value={shownName}
-                  placeholder="e.g. Service level review"
-                  invalid={touched && nameMissing}
-                  onChange={(value) => {
-                    setName(value);
-                    setNameEdited(true);
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter") {
-                      event.preventDefault();
-                      submit();
-                    }
-                  }}
-                />
-              </Form.Field>
-              <Form.Field label="Description" size="sm">
-                <TextArea
-                  className={css({ minHeight: "[80px]" })}
-                  size="sm"
-                  value={description}
-                  placeholder="What this dashboard is for"
-                  onChange={setDescription}
-                />
-              </Form.Field>
-            </Section>
+            ) : null}
           </SectionList>
         </OverlayScrollArea>
       </SimulationPanel.Body>

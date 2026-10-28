@@ -35,7 +35,7 @@ import type {
   DashboardRunAlignment,
 } from "../../../../../../react/dashboards/context";
 import type { DashboardExperimentSource } from "./dashboard-data";
-import type { Scenario } from "@hashintel/petrinaut-core";
+import type { Metric, Scenario } from "@hashintel/petrinaut-core";
 
 // -- Styles ----------------------------------------------------------------------------------
 
@@ -48,7 +48,7 @@ const noteStyle = css({
 
 const questionGridStyle = css({
   display: "grid",
-  gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
+  gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
   gap: "2",
 });
 
@@ -228,6 +228,12 @@ const QUESTIONS: {
     icon: "warning",
     title: "Stress-test values",
     text: "1 set of values, several scenarios. Do these values hold up when conditions change?",
+  },
+  {
+    value: "report",
+    icon: "sparkles",
+    title: "Optimisation report",
+    text: "The full report of 1 optimisation experiment, optionally against a comparison.",
   },
   {
     value: "blank",
@@ -782,6 +788,93 @@ export const ScenarioTickList = ({
                   })}
                 >
                   {scenario.description}
+                </span>
+              ) : null}
+            </div>
+          );
+        })}
+      </div>
+    )}
+  </div>
+);
+
+// -- Metrics -------------------------------------------------------------------------------------------
+
+export type MetricAvailability = {
+  /** Recorded by every involved experiment, so available without re-running. */
+  byAll: ReadonlySet<string>;
+  /** Recorded by at least 1 involved experiment; the default tick set. */
+  byAny: ReadonlySet<string>;
+};
+
+/**
+ * The metrics the dashboard shows. A value exists only where an experiment
+ * computed it, so without a re-run the list is limited to the metrics every
+ * involved experiment recorded; a re-run can compute any metric in the net.
+ */
+export const MetricTickList = ({
+  metrics,
+  ticked,
+  objectiveId,
+  availability,
+  rerun,
+  onChange,
+}: {
+  metrics: readonly Metric[];
+  ticked: readonly string[];
+  /** Always on: the dashboard ranks by it. */
+  objectiveId: string;
+  availability: MetricAvailability;
+  /** Whether the runs are repeated with shared settings (any metric computable). */
+  rerun: boolean;
+  onChange: (ids: string[]) => void;
+}) => (
+  <div className={listStyle}>
+    {metrics.length === 0 ? (
+      <p className={noteStyle}>This net has no metrics. Add a metric first.</p>
+    ) : (
+      <div className={tableStyle} role="group" aria-label="Metrics">
+        {metrics.map((metric) => {
+          const isObjective = metric.id === objectiveId;
+          const recorded = availability.byAll.has(metric.id);
+          const unavailable = !rerun && !recorded;
+          const on =
+            isObjective || (!unavailable && ticked.includes(metric.id));
+          const hint = isObjective
+            ? "Objective"
+            : unavailable
+              ? "Not recorded by every involved experiment"
+              : rerun && !recorded
+                ? "Computed by the re-run"
+                : null;
+          return (
+            <div key={metric.id} className={rowStyle}>
+              <div className={css({ flex: "[1]", minWidth: "[0]" })}>
+                <Checkbox
+                  size="sm"
+                  label={metric.name}
+                  value={on}
+                  disabled={isObjective || unavailable}
+                  onChange={(next) =>
+                    onChange(
+                      next
+                        ? [...ticked, metric.id]
+                        : ticked.filter((id) => id !== metric.id),
+                    )
+                  }
+                />
+              </div>
+              {hint ? (
+                <span
+                  data-metric-hint
+                  className={css({
+                    textStyle: "xs",
+                    color: "neutral.s80",
+                    whiteSpace: "nowrap",
+                    paddingRight: "2",
+                  })}
+                >
+                  {hint}
                 </span>
               ) : null}
             </div>

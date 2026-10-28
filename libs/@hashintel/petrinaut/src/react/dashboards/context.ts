@@ -105,9 +105,11 @@ export type DashboardOptimizationWidget = {
  *   values should I choose?"
  * - `stress`: one candidate's values across several scenarios. "Do these
  *   values hold up when conditions change?"
+ * - `report`: the full report of one optimisation experiment, optionally
+ *   against a comparison experiment.
  * - `blank`: no question; the user adds widgets by hand.
  */
-export type DashboardQuestion = "compare" | "stress" | "blank";
+export type DashboardQuestion = "compare" | "stress" | "report" | "blank";
 
 /** Where a candidate's lever values came from. */
 export type DashboardCandidateSource =
@@ -175,7 +177,7 @@ export type DashboardConstraintRef = {
 
 /** The question a dashboard answers, with what it varies and what it holds fixed. */
 export type DashboardStudy = {
-  question: Exclude<DashboardQuestion, "blank">;
+  question: Exclude<DashboardQuestion, "blank" | "report">;
   levers: DashboardLever[];
   /** `compare`: the one scenario every candidate runs in. `stress`: unused. */
   scenario: DashboardScenarioRef | null;
@@ -291,6 +293,7 @@ export type DashboardCreatePreset = {
   /** Carried over from the dashboard this one follows on from. */
   objective?: DashboardObjective;
   constraints?: readonly DashboardConstraintRef[];
+  metricIds?: readonly string[];
 };
 
 export type DashboardCreateRequest = {

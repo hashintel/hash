@@ -73,13 +73,29 @@ const candidateEffect = (
     0.5) *
   0.36;
 
+export type StudyBoxStats = {
+  min: number;
+  q1: number;
+  median: number;
+  q3: number;
+  max: number;
+};
+
 export type StudyMetricResult = {
   mean: number;
-  p10: number;
-  p90: number;
+  /** Five-number summary of the run values. */
+  box: StudyBoxStats;
   timeline: { time: number; value: number }[];
   /** Run values binned: [value, count][] sorted by value. */
   bins: [number, number][];
+};
+
+/** Quantile of a sorted sample, by linear interpolation. */
+const quantile = (sorted: readonly number[], share: number): number => {
+  const position = (sorted.length - 1) * share;
+  const low = Math.floor(position);
+  const high = Math.ceil(position);
+  return sorted[low]! + (sorted[high]! - sorted[low]!) * (position - low);
 };
 
 export type StudyCell = {
@@ -119,15 +135,23 @@ const metricResult = (
   });
   const step = Math.max(0.5, Math.round((sd / 4) * 2) / 2);
   const histogram = new Map<number, number>();
+  const runValues: number[] = [];
   for (let run = 0; run < RUN_COUNT; run += 1) {
     const value =
       Math.max(0, Math.round((mean + gaussian(random) * sd) / step)) * step;
+    runValues.push(value);
     histogram.set(value, (histogram.get(value) ?? 0) + 1);
   }
+  runValues.sort((left, right) => left - right);
   return {
     mean,
-    p10: Math.max(0, mean - 1.28 * sd),
-    p90: mean + 1.28 * sd,
+    box: {
+      min: runValues[0]!,
+      q1: quantile(runValues, 0.25),
+      median: quantile(runValues, 0.5),
+      q3: quantile(runValues, 0.75),
+      max: runValues[runValues.length - 1]!,
+    },
     timeline,
     bins: [...histogram.entries()].sort(([a], [b]) => a - b),
   };

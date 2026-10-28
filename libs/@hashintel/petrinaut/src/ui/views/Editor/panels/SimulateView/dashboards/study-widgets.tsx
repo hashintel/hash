@@ -143,9 +143,9 @@ const metricLabel = (study: DashboardStudy, metricId: string | null): string =>
     : (study.metrics.find((metric) => metric.id === metricId)?.label ??
       "Metric");
 
-// -- Objective bars with P10–P90 whiskers ------------------------------------------
+// -- Objective box plots (min · Q1 · median · Q3 · max) ------------------------------
 
-const WhiskerBars = ({
+const BoxPlots = ({
   study,
   cells,
   size,
@@ -160,19 +160,27 @@ const WhiskerBars = ({
     color: seriesColor(index),
     passes: cellPasses(study, entry),
   }));
-  const highs = rows.flatMap((row) => (row.result ? [row.result.p90] : []));
+  const highs = rows.flatMap((row) => (row.result ? [row.result.box.max] : []));
+  const lows = rows.flatMap((row) => (row.result ? [row.result.box.min] : []));
   if (highs.length === 0) {
     return <EmptyChart size={size} message="Nothing to plot yet." />;
   }
   const area = plotArea(size);
-  const yMax = Math.max(...highs) * 1.08;
-  const yScale: Scale = { domain: [0, yMax], range: [area.bottom, area.top] };
+  const high = Math.max(...highs);
+  const low = Math.min(...lows);
+  const pad = (high - low || high || 1) * 0.12;
+  const yMin = Math.max(0, low - pad);
+  const yMax = high + pad;
+  const yScale: Scale = {
+    domain: [yMin, yMax],
+    range: [area.bottom, area.top],
+  };
   const xScale: Scale = {
     domain: [0, rows.length],
     range: [area.left, area.right],
   };
   const slot = (area.right - area.left) / rows.length;
-  const barWidth = Math.min(64, slot * 0.6);
+  const boxWidth = Math.min(64, slot * 0.6);
   return (
     <svg width={size.width} height={size.height} role="img">
       <Axes
@@ -182,7 +190,7 @@ const WhiskerBars = ({
         xLabel={variedAxisLabel(study)}
         yLabel={study.objective.label}
         xTicks={[]}
-        yTicks={niceTicks(0, yMax, 5)}
+        yTicks={niceTicks(yMin, yMax, 5)}
       />
       {rows.map((row, index) => {
         const centre = scaleValue(xScale, index + 0.5);
@@ -190,52 +198,74 @@ const WhiskerBars = ({
         if (result === null) {
           return null;
         }
-        const top = scaleValue(yScale, result.mean);
-        const whiskerTop = scaleValue(yScale, result.p90);
-        const whiskerBottom = scaleValue(yScale, result.p10);
+        const { box } = result;
+        const maxY = scaleValue(yScale, box.max);
+        const q3Y = scaleValue(yScale, box.q3);
+        const medianY = scaleValue(yScale, box.median);
+        const q1Y = scaleValue(yScale, box.q1);
+        const minY = scaleValue(yScale, box.min);
+        const capHalf = boxWidth / 4;
         return (
-          <g key={row.label}>
-            <rect
-              x={centre - barWidth / 2}
-              y={top}
-              width={barWidth}
-              height={Math.max(0, area.bottom - top)}
-              fill={row.color}
-              opacity={row.passes ? 0.85 : 0.35}
-              rx={2}
+          <g key={row.label} opacity={row.passes ? 1 : 0.4}>
+            <line
+              x1={centre}
+              x2={centre}
+              y1={maxY}
+              y2={q3Y}
+              stroke="#111827"
+              strokeWidth={1.2}
             />
             <line
               x1={centre}
               x2={centre}
-              y1={whiskerTop}
-              y2={whiskerBottom}
+              y1={q1Y}
+              y2={minY}
               stroke="#111827"
               strokeWidth={1.2}
             />
             <line
-              x1={centre - 6}
-              x2={centre + 6}
-              y1={whiskerTop}
-              y2={whiskerTop}
+              x1={centre - capHalf}
+              x2={centre + capHalf}
+              y1={maxY}
+              y2={maxY}
               stroke="#111827"
               strokeWidth={1.2}
             />
             <line
-              x1={centre - 6}
-              x2={centre + 6}
-              y1={whiskerBottom}
-              y2={whiskerBottom}
+              x1={centre - capHalf}
+              x2={centre + capHalf}
+              y1={minY}
+              y2={minY}
               stroke="#111827"
               strokeWidth={1.2}
+            />
+            <rect
+              x={centre - boxWidth / 2}
+              y={q3Y}
+              width={boxWidth}
+              height={Math.max(1, q1Y - q3Y)}
+              fill={row.color}
+              opacity={0.45}
+              stroke={row.color}
+              strokeWidth={1.2}
+              rx={2}
+            />
+            <line
+              x1={centre - boxWidth / 2}
+              x2={centre + boxWidth / 2}
+              y1={medianY}
+              y2={medianY}
+              stroke="#111827"
+              strokeWidth={1.6}
             />
             <text
               x={centre}
-              y={whiskerTop - 6}
+              y={maxY - 6}
               textAnchor="middle"
               fontSize={11}
               fill="#374151"
             >
-              {formatNumber(result.mean, 1)}
+              {formatNumber(box.median, 1)}
             </text>
             <text
               x={centre}
@@ -429,7 +459,7 @@ const ResultsTable = ({
   const winner = study.question === "compare" ? bestCell(study, cells) : null;
   return (
     <div className={tableStyle}>
-      <table>
+      <table data-results-table>
         <thead>
           <tr>
             <th>{variedAxisLabel(study)}</th>
@@ -613,7 +643,7 @@ export const StudyWidgetBody = ({
                 size="xxs"
                 aria-label="Objective plot"
                 items={[
-                  { value: "bars", label: "Bars" },
+                  { value: "bars", label: "Box plot" },
                   { value: "histogram", label: "Histogram" },
                 ]}
                 value={histogram ? "histogram" : "bars"}
@@ -628,7 +658,7 @@ export const StudyWidgetBody = ({
                 }
               />
             ) : (
-              <span>mean with P10–P90</span>
+              <span>min · Q1 · median · Q3 · max</span>
             )}
           </div>
           <div className={chartFrameStyle}>
@@ -639,7 +669,7 @@ export const StudyWidgetBody = ({
                 size={chartSize(true)}
               />
             ) : (
-              <WhiskerBars study={study} cells={cells} size={chartSize(true)} />
+              <BoxPlots study={study} cells={cells} size={chartSize(true)} />
             )}
           </div>
         </div>
@@ -652,10 +682,10 @@ export const StudyWidgetBody = ({
             <span>
               {study.candidates[0]?.name ?? "Candidate"} in each scenario
             </span>
-            <span>mean with P10–P90</span>
+            <span>min · Q1 · median · Q3 · max</span>
           </div>
           <div className={chartFrameStyle}>
-            <WhiskerBars study={study} cells={cells} size={chartSize(true)} />
+            <BoxPlots study={study} cells={cells} size={chartSize(true)} />
           </div>
         </div>
       );

@@ -467,6 +467,7 @@ const DashboardPage = ({
                 candidates: [winner.candidate.source],
                 objective: study.objective,
                 constraints: study.constraints,
+                metricIds: study.metrics.map((metric) => metric.id),
               });
             },
           }
@@ -485,6 +486,7 @@ const DashboardPage = ({
                 candidates: [candidate.source],
                 objective: study.objective,
                 constraints: study.constraints,
+                metricIds: study.metrics.map((metric) => metric.id),
                 scenarioId: study.scenarios[0]?.id ?? null,
               });
             },
