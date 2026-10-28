@@ -3,7 +3,10 @@ import { Fragment, use } from "react";
 import { Button, Icon } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 
-import { DashboardsContext } from "../../../../../../react/dashboards/context";
+import {
+  type DashboardCreatePreset,
+  DashboardsContext,
+} from "../../../../../../react/dashboards/context";
 import {
   ExperimentsActionsContext,
   type ExperimentsActionsValue,
@@ -28,6 +31,8 @@ import {
 } from "../../../../../../react/optimizations/context";
 import { EditorContext } from "../../../../../../react/state/editor-context";
 import { experimentProgressPercent } from "../../../shared/experiment-progress";
+import { rankedTrials } from "../dashboards/comparison-field";
+import { summarizeOptimization } from "../dashboards/optimization-summary";
 import { describeStepProgress } from "../shared/describe-study-progress";
 import { formatCount, formatFixed } from "../shared/format-value";
 import { METRIC_PLOT_HEIGHT, type MetricTile } from "../shared/metric-tiles";
@@ -41,10 +46,7 @@ import {
 } from "./experiment-results/experiment-details";
 import { SensitivityAnalysisCard } from "./experiment-results/sensitivity-analysis-card";
 import { StudyHeader } from "./experiment-results/study-header";
-import {
-  StudySteps,
-  type ShownTrial,
-} from "./experiment-results/study-steps";
+import { StudySteps, type ShownTrial } from "./experiment-results/study-steps";
 import { SweepOptimizeControl } from "./experiment-results/sweep-optimize-control";
 import { ExperimentSetupsContext } from "./experiment-setups";
 import {
@@ -308,8 +310,14 @@ export type ExperimentWorkflow = {
   /** Whether the results were saved already. */
   saved: boolean;
   saveResults: () => void;
-  /** Saves, then opens Create a dashboard with this experiment added. */
+  /**
+   * Saves, then opens Create a dashboard on the question this experiment
+   * answers next: compare the best trials of a search, or stress-test a
+   * plain run's values across scenarios.
+   */
   saveAndCreateDashboard: () => void;
+  /** Opens Create a dashboard to stress-test the study's best trial. */
+  stressTestBest: (() => void) | null;
   /** Opens Create an experiment filled in from this one's set-up. */
   modifyAndRerun: () => void;
 };
@@ -597,6 +605,16 @@ export const experimentResultsModel = (
                       <Button
                         variant="subtle"
                         size="xs"
+                        iconName="warning"
+                        disabled={workflow.stressTestBest === null}
+                        tooltip="Run the best trial's values across every scenario"
+                        onClick={() => workflow.stressTestBest?.()}
+                      >
+                        Stress-test
+                      </Button>
+                      <Button
+                        variant="subtle"
+                        size="xs"
                         disabled={onViewBest === null}
                         onClick={() => onViewBest?.()}
                       >
@@ -838,22 +856,71 @@ const useExperimentMetricTiles = (
 /** The end-of-experiment actions, wired to the session store and navigation. */
 const useExperimentWorkflow = (
   experiment: ExperimentRecord,
+  study: OptimizationRecord | null,
 ): ExperimentWorkflow => {
   const { savedExperimentIds, saveResults } = use(ExperimentSetupsContext);
   const { requestCreateDashboard } = use(DashboardsContext);
   const { navigateTo } = use(EditorContext);
+  const openCreate = (preset: DashboardCreatePreset) => {
+    saveResults(experiment.id);
+    requestCreateDashboard([experiment.id], preset);
+    navigateTo({
+      globalMode: "simulate",
+      simulateViewMode: "dashboards",
+      simulateDrawer: { type: "closed" },
+    });
+  };
+  // The top 3 finished trials of a search, best first.
+  const topTrials =
+    study === null
+      ? []
+      : rankedTrials(summarizeOptimization(experiment, study)).slice(0, 3);
+  const scenarioId = experiment.scenario?.id ?? null;
   return {
     saved: savedExperimentIds.has(experiment.id),
     saveResults: () => saveResults(experiment.id),
-    saveAndCreateDashboard: () => {
-      saveResults(experiment.id);
-      requestCreateDashboard([experiment.id]);
-      navigateTo({
-        globalMode: "simulate",
-        simulateViewMode: "dashboards",
-        simulateDrawer: { type: "closed" },
-      });
-    },
+    saveAndCreateDashboard: () =>
+      openCreate(
+        topTrials.length >= 2
+          ? {
+              question: "compare",
+              candidates: topTrials.map((entry) => ({
+                kind: "trial",
+                experimentId: experiment.id,
+                trial: entry.trial,
+              })),
+              scenarioId,
+            }
+          : {
+              question: "stress",
+              candidates:
+                topTrials[0] === undefined
+                  ? scenarioId === null
+                    ? [{ kind: "typed" }]
+                    : [{ kind: "scenario", scenarioId }]
+                  : [
+                      {
+                        kind: "trial",
+                        experimentId: experiment.id,
+                        trial: topTrials[0].trial,
+                      },
+                    ],
+            },
+      ),
+    stressTestBest:
+      topTrials[0] === undefined
+        ? null
+        : () =>
+            openCreate({
+              question: "stress",
+              candidates: [
+                {
+                  kind: "trial",
+                  experimentId: experiment.id,
+                  trial: topTrials[0]!.trial,
+                },
+              ],
+            }),
     modifyAndRerun: () =>
       navigateTo({
         globalMode: "simulate",
@@ -871,7 +938,7 @@ export const useExperimentResultsModel = (
   const actions = use(ExperimentsActionsContext);
   const optimizer = useSweepOptimizer(experiment);
   const tiles = useExperimentMetricTiles(experiment);
-  const workflow = useExperimentWorkflow(experiment);
+  const workflow = useExperimentWorkflow(experiment, optimizer.study);
   const saveBest = useSaveBestAsScenario(experiment, optimizer.study);
   return experimentResultsModel(experiment, {
     tiles,

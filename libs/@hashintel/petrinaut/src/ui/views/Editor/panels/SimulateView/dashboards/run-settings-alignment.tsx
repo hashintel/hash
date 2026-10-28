@@ -39,7 +39,7 @@ const FIELDS: readonly {
   { key: "seed", label: "Seed" },
 ];
 
-const settingsOf = (config: DashboardExperimentConfig): RunSettings => ({
+export const settingsOf = (config: DashboardExperimentConfig): RunSettings => ({
   runCount: config.runCount,
   maxTime: config.maxTime,
   dt: config.dt,

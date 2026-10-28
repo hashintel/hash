@@ -478,11 +478,20 @@ const AxisFields = ({
           }}
         />
       </Form.Field>
-      <Form.Field label={labelField} size="sm">
+      <Form.Field
+        label={labelField}
+        size="sm"
+        errors={
+          labelFollowsMetric && axis.label.trim() === ""
+            ? ["Give the axis a label."]
+            : undefined
+        }
+      >
         <TextInput
           size="sm"
           value={axis.label}
           placeholder={labelPlaceholder}
+          invalid={labelFollowsMetric && axis.label.trim() === ""}
           onChange={(label) => onChange({ ...axis, label })}
         />
       </Form.Field>
@@ -646,11 +655,16 @@ export const WidgetPanel = ({
   const metricAxis = draft.kind === "histogram" ? draft.x : draft.y;
   const hasMetric = (source: DashboardSeriesSource) =>
     source.kind === "metric" && source.metricId !== "";
+  // Every chart axis needs a label; a card with a blank axis reads as unfinished.
+  const labelsMissing =
+    draft.kind !== "number" &&
+    (draft.x.label.trim() === "" || draft.y.label.trim() === "");
   const canSubmit =
-    draft.kind === "line" || draft.kind === "scatter"
+    !labelsMissing &&
+    (draft.kind === "line" || draft.kind === "scatter"
       ? draft.series.length > 0 &&
         draft.series.every((series) => hasMetric(series.source))
-      : hasMetric(metricAxis.source);
+      : hasMetric(metricAxis.source));
 
   const setSeries = (id: string) => (next: DashboardSeries) =>
     setDraft((current) => ({
@@ -745,10 +759,19 @@ export const WidgetPanel = ({
                   />
                 </Section>
                 <Section stacked collapsible title="Y axis">
-                  <Form.Field label="Axis label" size="sm">
+                  <Form.Field
+                    label="Axis label"
+                    size="sm"
+                    errors={
+                      draft.y.label.trim() === ""
+                        ? ["Give the axis a label."]
+                        : undefined
+                    }
+                  >
                     <TextInput
                       size="sm"
                       value={draft.y.label}
+                      invalid={draft.y.label.trim() === ""}
                       onChange={(label) => setAxis("y")({ ...draft.y, label })}
                     />
                   </Form.Field>
@@ -792,10 +815,19 @@ export const WidgetPanel = ({
                     One bar per experiment on the dashboard, each showing the
                     metric below on that experiment.
                   </p>
-                  <Form.Field label="Axis label" size="sm">
+                  <Form.Field
+                    label="Axis label"
+                    size="sm"
+                    errors={
+                      draft.x.label.trim() === ""
+                        ? ["Give the axis a label."]
+                        : undefined
+                    }
+                  >
                     <TextInput
                       size="sm"
                       value={draft.x.label}
+                      invalid={draft.x.label.trim() === ""}
                       onChange={(label) => setAxis("x")({ ...draft.x, label })}
                     />
                   </Form.Field>
@@ -842,10 +874,19 @@ export const WidgetPanel = ({
                   </Form.Field>
                 </Section>
                 <Section stacked collapsible title="Count (Y axis)">
-                  <Form.Field label="Axis label" size="sm">
+                  <Form.Field
+                    label="Axis label"
+                    size="sm"
+                    errors={
+                      draft.y.label.trim() === ""
+                        ? ["Give the axis a label."]
+                        : undefined
+                    }
+                  >
                     <TextInput
                       size="sm"
                       value={draft.y.label}
+                      invalid={draft.y.label.trim() === ""}
                       onChange={(label) => setAxis("y")({ ...draft.y, label })}
                     />
                   </Form.Field>
@@ -860,10 +901,19 @@ export const WidgetPanel = ({
                     Time runs along the x axis. Each column is one frame; colour
                     is the share of runs whose value fell in that bin.
                   </p>
-                  <Form.Field label="Axis label" size="sm">
+                  <Form.Field
+                    label="Axis label"
+                    size="sm"
+                    errors={
+                      draft.x.label.trim() === ""
+                        ? ["Give the axis a label."]
+                        : undefined
+                    }
+                  >
                     <TextInput
                       size="sm"
                       value={draft.x.label}
+                      invalid={draft.x.label.trim() === ""}
                       onChange={(label) => setAxis("x")({ ...draft.x, label })}
                     />
                   </Form.Field>

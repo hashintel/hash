@@ -30,6 +30,9 @@ const headerTitleStyle = css({
   fontSize: "sm",
   fontWeight: "medium",
   color: "neutral.s120",
+  // Lets a long title truncate instead of pushing the actions off the frame.
+  minWidth: "[0]",
+  marginRight: "2",
 });
 
 const contentStyle = css({

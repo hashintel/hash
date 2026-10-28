@@ -33,6 +33,10 @@ import {
 } from "./optimization-template";
 import { OptimizationWidgetPanel } from "./optimization-widget-panel";
 import { buildSampleExperiments } from "./sample-experiments";
+import { bestCell, studyCells } from "./study-data";
+import { describeAlignment, FixedChips } from "./study-setup";
+import { studyViewRows, studyViewsFor, studyWidget } from "./study-template";
+import { StudyWidgetPanel } from "./study-widget-panel";
 import { newWidgetDraft, WidgetPanel } from "./widget-panel";
 
 // -- Data ------------------------------------------------------------------------
@@ -101,12 +105,18 @@ const headerNameStyle = css({
   overflow: "hidden",
   textOverflow: "ellipsis",
   whiteSpace: "nowrap",
+  // Keeps the start of the name readable when the actions crowd the header.
+  minWidth: "[112px]",
 });
 
 const headerActionsStyle = css({
   display: "flex",
   alignItems: "center",
   gap: "2",
+  flexWrap: "wrap",
+  justifyContent: "flex-end",
+  // A button never breaks inside its label; it moves to the next row whole.
+  "& button": { whiteSpace: "nowrap" },
 });
 
 const pageStyle = css({
@@ -169,14 +179,16 @@ const columnSpan = (widget: DashboardWidget, columns: 2 | 4): number => {
 
 /** Grid rows a widget spans: a number card 1, a chart 2, a report view as it needs. */
 const rowSpan = (widget: DashboardWidget): number =>
-  widget.optimization
-    ? optimizationViewRows(
-        widget.optimization.view,
-        widget.optimization.baselineExperimentId !== null,
-      )
-    : widget.kind === "number"
-      ? 1
-      : 2;
+  widget.study
+    ? studyViewRows(widget.study.view)
+    : widget.optimization
+      ? optimizationViewRows(
+          widget.optimization.view,
+          widget.optimization.baselineExperimentId !== null,
+        )
+      : widget.kind === "number"
+        ? 1
+        : 2;
 
 const emptyStateStyle = css({
   display: "flex",
@@ -208,6 +220,11 @@ const formatDate = (timestamp: number): string =>
     year: "numeric",
   });
 
+const QUESTION_LABELS = {
+  compare: "Compare values",
+  stress: "Stress-test values",
+} as const;
+
 const dashboardColumns = [
   {
     id: "name",
@@ -215,6 +232,14 @@ const dashboardColumns = [
     minWidth: 220,
     flex: "1 1 220px",
     render: (dashboard) => dashboard.name,
+  },
+  {
+    id: "question",
+    header: "Question",
+    width: 150,
+    tone: "subtle",
+    render: (dashboard) =>
+      dashboard.study ? QUESTION_LABELS[dashboard.study.question] : "Blank",
   },
   {
     id: "description",
@@ -253,6 +278,7 @@ const DashboardList = ({
 }: {
   sources: readonly DashboardExperimentSource[];
 }) => {
+  const { petriNetDefinition, title: netTitle } = use(SDCPNContext);
   const {
     dashboards,
     createDashboard,
@@ -295,7 +321,11 @@ const DashboardList = ({
       {open ? (
         <CreateDashboardPanel
           sources={sources}
+          scenarios={petriNetDefinition.scenarios ?? []}
+          metrics={petriNetDefinition.metrics ?? []}
+          netTitle={netTitle || "Untitled net"}
           initialExperimentIds={pendingCreate?.experimentIds}
+          preset={pendingCreate?.preset}
           onClose={close}
           onCreate={(input) => {
             const id = createDashboard(input);
@@ -329,7 +359,12 @@ const DashboardPage = ({
     addWidget,
     updateWidget,
     removeWidget,
+    requestCreateDashboard,
   } = use(DashboardsContext);
+  const study = dashboard.study ?? null;
+  // PROTOTYPE: the study's results are generated, not simulated.
+  const cells = useMemo(() => (study ? studyCells(study) : []), [study]);
+  const winner = study ? bestCell(study, cells) : null;
   const [panel, setPanel] = useState<WidgetPanelState>({ type: "closed" });
   const gridRef = useRef<HTMLDivElement>(null);
   const gridSize = useElementSize(gridRef, { debounce: 50 });
@@ -354,7 +389,31 @@ const DashboardPage = ({
         baselineExperimentId: null,
       }),
     });
+  const openCreateStudyCard = () => {
+    if (!study) {
+      return;
+    }
+    setPanel({
+      type: "create",
+      draft: studyWidget({
+        view: studyViewsFor(study.question)[0]!,
+        metricId: null,
+        histogram: false,
+      }),
+    });
+  };
   const addWidgetItems = [
+    ...(study
+      ? [
+          {
+            id: "study",
+            text: "Card from this dashboard's question",
+            description:
+              "Objective bars, results table, values, a metric over time",
+            onClick: openCreateStudyCard,
+          },
+        ]
+      : []),
     {
       id: "chart",
       text: "Chart or number card",
@@ -384,6 +443,67 @@ const DashboardPage = ({
     source: sources.find((candidate) => candidate.id === id) ?? null,
   }));
 
+  // The question the user asks next, pre-filled from this dashboard's answer.
+  const nextStep =
+    study === null
+      ? null
+      : study.question === "compare"
+        ? {
+            label: "Stress-test the winner",
+            tooltip:
+              winner === null
+                ? "No candidate passes every constraint yet."
+                : `Run "${winner.candidate.name}" across every scenario.`,
+            disabled: winner === null || study.scenario === null,
+            onClick: () => {
+              if (winner === null || study.scenario === null) {
+                return;
+              }
+              setOpenDashboardId(null);
+              // Every scenario ticked: the stress test asks how the winner
+              // fares beyond the scenario it won in.
+              requestCreateDashboard(dashboard.experimentIds, {
+                question: "stress",
+                candidates: [winner.candidate.source],
+                objective: study.objective,
+                constraints: study.constraints,
+              });
+            },
+          }
+        : {
+            label: "Find values for these scenarios",
+            tooltip: `Compare candidates against "${study.candidates[0]?.name ?? "the tested values"}" in one of these scenarios.`,
+            disabled: study.candidates.length === 0,
+            onClick: () => {
+              const candidate = study.candidates[0];
+              if (!candidate) {
+                return;
+              }
+              setOpenDashboardId(null);
+              requestCreateDashboard(dashboard.experimentIds, {
+                question: "compare",
+                candidates: [candidate.source],
+                objective: study.objective,
+                constraints: study.constraints,
+                scenarioId: study.scenarios[0]?.id ?? null,
+              });
+            },
+          };
+
+  const fixedRows =
+    study === null
+      ? []
+      : [
+          study.question === "compare"
+            ? { label: "Scenario", value: study.scenario?.name ?? "—" }
+            : { label: "Values", value: study.candidates[0]?.name ?? "—" },
+          {
+            label: "Run settings",
+            value: describeAlignment(study.alignment, sources),
+          },
+          { label: "Net version", value: study.netTitle },
+        ];
+
   return (
     <SimulateSubviewFrame
       title={
@@ -401,6 +521,19 @@ const DashboardPage = ({
       }
       action={
         <div className={headerActionsStyle}>
+          {nextStep ? (
+            <Button
+              variant="subtle"
+              tone="neutral"
+              size="sm"
+              prefix={<Icon name="arrowRight" size="sm" />}
+              disabled={nextStep.disabled}
+              tooltip={nextStep.tooltip}
+              onClick={nextStep.onClick}
+            >
+              {nextStep.label}
+            </Button>
+          ) : null}
           <Menu
             position="bottom-end"
             trigger={
@@ -465,6 +598,17 @@ const DashboardPage = ({
           ) : (
             <span />
           )}
+          {study ? (
+            <div className={chipRowStyle} data-held-fixed>
+              <span className={chipRowLabelStyle}>
+                {study.question === "compare"
+                  ? `Varies: ${study.candidates.length} candidates`
+                  : `Varies: ${study.scenarios.length} scenarios${study.range ? " + 1 range" : ""}`}
+              </span>
+              <span className={chipRowLabelStyle}>Held fixed</span>
+              <FixedChips rows={fixedRows} />
+            </div>
+          ) : null}
           <div className={chipRowStyle}>
             <span className={chipRowLabelStyle}>Experiment data</span>
             {members.length === 0 ? (
@@ -528,6 +672,7 @@ const DashboardPage = ({
                   widget={widget}
                   dashboard={dashboard}
                   sources={sources}
+                  onChange={(next) => updateWidget(dashboard.id, next)}
                   onEdit={() => setPanel({ type: "edit", draft: widget })}
                   onRemove={() => removeWidget(dashboard.id, widget.id)}
                 />
@@ -537,7 +682,27 @@ const DashboardPage = ({
         )}
       </div>
 
-      {panel.type !== "closed" && panel.draft.optimization ? (
+      {panel.type !== "closed" && panel.draft.study && study ? (
+        <StudyWidgetPanel
+          key={panel.draft.id}
+          dashboard={dashboard}
+          study={study}
+          initial={panel.draft}
+          mode={panel.type}
+          onClose={() => setPanel({ type: "closed" })}
+          onSubmit={(widget) => {
+            if (panel.type === "create") {
+              addWidget(dashboard.id, widget);
+            } else {
+              updateWidget(dashboard.id, widget);
+            }
+            setPanel({ type: "closed" });
+          }}
+        />
+      ) : null}
+      {panel.type !== "closed" &&
+      !panel.draft.study &&
+      panel.draft.optimization ? (
         <OptimizationWidgetPanel
           key={panel.draft.id}
           dashboard={dashboard}
@@ -555,7 +720,9 @@ const DashboardPage = ({
           }}
         />
       ) : null}
-      {panel.type !== "closed" && !panel.draft.optimization ? (
+      {panel.type !== "closed" &&
+      !panel.draft.study &&
+      !panel.draft.optimization ? (
         <WidgetPanel
           key={panel.draft.id}
           dashboard={dashboard}

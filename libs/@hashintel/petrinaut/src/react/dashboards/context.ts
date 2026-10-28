@@ -92,6 +92,134 @@ export type DashboardOptimizationWidget = {
   comparisonMetricId?: string | null;
 };
 
+// -- Question-first dashboards ---------------------------------------------------
+//
+// PROTOTYPE. A dashboard created from a question keeps what it varies and
+// what it holds fixed, so its cards can name the varied thing and its header
+// can list the fixed one. Nothing here starts a simulation: the cards draw
+// generated results until the backend runs the candidates.
+
+/**
+ * What the dashboard was created to find out:
+ * - `compare`: several candidate values of the levers, one scenario. "Which
+ *   values should I choose?"
+ * - `stress`: one candidate's values across several scenarios. "Do these
+ *   values hold up when conditions change?"
+ * - `blank`: no question; the user adds widgets by hand.
+ */
+export type DashboardQuestion = "compare" | "stress" | "blank";
+
+/** Where a candidate's lever values came from. */
+export type DashboardCandidateSource =
+  /** A trial of a Search experiment's study (0-based). */
+  | { kind: "trial"; experimentId: string; trial: number }
+  /** The values a scenario of the net holds. */
+  | { kind: "scenario"; scenarioId: string }
+  /** Values typed in by hand. */
+  | { kind: "typed" };
+
+/** One set of lever values under test. */
+export type DashboardCandidate = {
+  id: string;
+  name: string;
+  source: DashboardCandidateSource;
+  /** Lever identifier → value. */
+  values: Record<string, number>;
+};
+
+/** A scenario of the net, by id; the name is kept for a scenario since deleted. */
+export type DashboardScenarioRef = { id: string; name: string };
+
+/** One lever the candidates vary. */
+export type DashboardLever = {
+  identifier: string;
+  name: string;
+  integer: boolean;
+};
+
+/** A stress test's optional sweep of one condition, to find where values stop holding. */
+export type DashboardRange = {
+  /** The scenario value swept, by its identifier. */
+  identifier: string;
+  name: string;
+  from: number;
+  to: number;
+  steps: number;
+};
+
+export type DashboardRunSettings = {
+  runCount: number | null;
+  maxTime: number | null;
+  dt: number | null;
+  seed: number | null;
+};
+
+/** Keep each experiment as run, re-run the others to match one, or re-run all with given settings. */
+export type DashboardRunAlignment =
+  | { kind: "keep" }
+  | { kind: "match"; experimentId: string }
+  | { kind: "all"; settings: DashboardRunSettings };
+
+export type DashboardObjective = {
+  metricId: string;
+  label: string;
+  direction: "minimize" | "maximize";
+};
+
+export type DashboardConstraintRef = {
+  id: string;
+  name: string;
+  /** Share of runs (0..1) that must hold for a candidate to pass. */
+  passThreshold: number;
+};
+
+/** The question a dashboard answers, with what it varies and what it holds fixed. */
+export type DashboardStudy = {
+  question: Exclude<DashboardQuestion, "blank">;
+  levers: DashboardLever[];
+  /** `compare`: the one scenario every candidate runs in. `stress`: unused. */
+  scenario: DashboardScenarioRef | null;
+  /** `compare`: 2 to 5 candidates. `stress`: exactly 1. */
+  candidates: DashboardCandidate[];
+  /** `stress`: the scenarios the candidate runs in. `compare`: unused. */
+  scenarios: DashboardScenarioRef[];
+  /** `stress`: the swept condition, or null. */
+  range: DashboardRange | null;
+  alignment: DashboardRunAlignment;
+  objective: DashboardObjective;
+  metrics: { id: string; label: string }[];
+  constraints: DashboardConstraintRef[];
+  /** The net's title when the dashboard was created, shown as the fixed net version. */
+  netTitle: string;
+};
+
+/** The cards a question-first dashboard starts with. */
+export type DashboardStudyView =
+  /** `compare`: the objective per candidate, bars with P10–P90, or 2 histograms. */
+  | "objectiveByCandidate"
+  /** `compare`: candidates × metrics and constraint pass rates; failing cells red. */
+  | "resultsTable"
+  /** `compare`: the lever values of each candidate. */
+  | "valuesTable"
+  /** One metric over time, one line per candidate (`compare`) or per scenario (`stress`). */
+  | "metricTimeline"
+  /** `compare`: the candidate that wins on the objective and passes every constraint. */
+  | "bestCandidate"
+  /** `stress`: scenarios × metrics and pass rates for the one candidate. */
+  | "scenarioTable"
+  /** `stress`: the objective per scenario. */
+  | "objectiveByScenario"
+  /** `stress`: pass rate against the swept condition, with the breaking point. */
+  | "rangeChart";
+
+export type DashboardStudyWidget = {
+  view: DashboardStudyView;
+  /** The metric a timeline, table column or bars read; null for the objective. */
+  metricId: string | null;
+  /** `objectiveByCandidate` with 2 candidates: draw the run histograms instead of bars. */
+  histogram: boolean;
+};
+
 export type DashboardWidget = {
   id: string;
   kind: DashboardWidgetKind;
@@ -101,6 +229,8 @@ export type DashboardWidget = {
    * the grid and the stored shape).
    */
   optimization?: DashboardOptimizationWidget;
+  /** Present on a question-first dashboard's card: the card draws this view from the dashboard's study. */
+  study?: DashboardStudyWidget;
   title: string;
   x: DashboardAxis;
   /**
@@ -133,6 +263,8 @@ export type Dashboard = {
   experimentIds: string[];
   widgets: DashboardWidget[];
   createdAt: number;
+  /** The question the dashboard answers; absent on a blank dashboard and on dashboards stored before questions existed. */
+  study?: DashboardStudy;
 };
 
 export type CreateDashboardInput = Pick<
@@ -141,6 +273,29 @@ export type CreateDashboardInput = Pick<
 > & {
   /** Widgets the dashboard starts with (a template); none by default. */
   widgets?: readonly DashboardWidget[];
+  study?: DashboardStudy;
+};
+
+/**
+ * How the create panel starts when another view opens it: the question
+ * card picked, candidates named by where they come from (the panel reads
+ * their values), and scenarios by id.
+ */
+export type DashboardCreatePreset = {
+  question: DashboardQuestion;
+  candidates?: readonly DashboardCandidateSource[];
+  /** `compare`: the fixed scenario. */
+  scenarioId?: string | null;
+  /** `stress`: the scenarios ticked. */
+  scenarioIds?: readonly string[];
+  /** Carried over from the dashboard this one follows on from. */
+  objective?: DashboardObjective;
+  constraints?: readonly DashboardConstraintRef[];
+};
+
+export type DashboardCreateRequest = {
+  experimentIds: readonly string[];
+  preset?: DashboardCreatePreset;
 };
 
 export type DashboardsContextValue = {
@@ -153,8 +308,11 @@ export type DashboardsContextValue = {
    * dashboard") to open the create panel with these experiments already
    * added; the Dashboard view consumes it on arrival.
    */
-  pendingCreate: { experimentIds: readonly string[] } | null;
-  requestCreateDashboard: (experimentIds: readonly string[]) => void;
+  pendingCreate: DashboardCreateRequest | null;
+  requestCreateDashboard: (
+    experimentIds: readonly string[],
+    preset?: DashboardCreatePreset,
+  ) => void;
   clearPendingCreate: () => void;
   createDashboard: (input: CreateDashboardInput) => string;
   updateDashboard: (

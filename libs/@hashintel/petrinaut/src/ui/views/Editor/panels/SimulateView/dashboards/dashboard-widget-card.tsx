@@ -37,6 +37,7 @@ import {
   seriesName,
 } from "./dashboard-data";
 import { OptimizationWidgetBody } from "./optimization-widgets";
+import { StudyWidgetBody } from "./study-widgets";
 
 import type {
   Dashboard,
@@ -186,12 +187,15 @@ export const DashboardWidgetCard = ({
   sources,
   onEdit,
   onRemove,
+  onChange,
 }: {
   widget: DashboardWidget;
   dashboard: Dashboard;
   sources: readonly DashboardExperimentSource[];
   onEdit: () => void;
   onRemove: () => void;
+  /** Writes a card-level toggle back to the widget; absent for read-only cards. */
+  onChange?: (widget: DashboardWidget) => void;
 }) => {
   const bodyRef = useRef<HTMLDivElement>(null);
   const size = useElementSize(bodyRef, { debounce: 50 });
@@ -229,6 +233,19 @@ export const DashboardWidgetCard = ({
 
   const content = useMemo(() => {
     const members = dashboardSources(dashboard, sources);
+    if (widget.study) {
+      return {
+        footer: undefined as ReactNode,
+        body: (
+          <StudyWidgetBody
+            widget={{ ...widget, study: widget.study }}
+            dashboard={dashboard}
+            size={size}
+            onChange={onChange}
+          />
+        ),
+      };
+    }
     if (widget.optimization) {
       return {
         footer: undefined as ReactNode,
@@ -389,7 +406,7 @@ export const DashboardWidgetCard = ({
         };
       }
     }
-  }, [dashboard, size, sources, timeUnit, widget]);
+  }, [dashboard, onChange, size, sources, timeUnit, widget]);
 
   return (
     <ChartCard

@@ -1,8 +1,12 @@
 /**
- * The right-hand panel that creates a dashboard: a template (blank, or the
- * optimisation report filled from one optimisation experiment and an
- * optional baseline), a name, a description, and — for a blank dashboard —
- * the past experiment runs whose data its widgets may plot.
+ * The right-hand panel that creates a dashboard. It starts from a question:
+ * compare several candidate values in 1 scenario, stress-test 1 set of
+ * values across several scenarios, or a blank dashboard fed by past
+ * experiment runs. The question sets what the dashboard varies; the panel
+ * lists what every run holds fixed so the comparison is fair.
+ *
+ * PROTOTYPE: creating a question-first dashboard starts no simulation; its
+ * cards draw generated results (see `study-data.ts`).
  */
 import { useRef, useState } from "react";
 
@@ -26,22 +30,36 @@ import {
 } from "../../../../../components/overlay-scroll-area";
 import { Section, SectionList } from "../../../../../components/section";
 import { SimulationPanel } from "../shared/simulation-panel";
-import { ComparisonField, comparisonForOptimization } from "./comparison-field";
 import { ExperimentConfig } from "./experiment-config";
 import {
-  NO_COMPARISON,
-  optimizationTemplateWidgets,
-} from "./optimization-template";
-import { optimizationSourceItems } from "./optimization-widget-panel";
-import {
   KEEP_AS_RUN,
-  RunSettingsAlignment,
   type RunAlignment,
+  RunSettingsAlignment,
+  settingsOf,
 } from "./run-settings-alignment";
+import {
+  CandidateList,
+  candidateFrom,
+  FixedItems,
+  leversOf,
+  MAX_CANDIDATES,
+  QuestionPicker,
+  RangeField,
+  ScenarioTickList,
+} from "./study-setup";
+import { studyTemplateWidgets } from "./study-template";
 
-import type { CreateDashboardInput } from "../../../../../../react/dashboards/context";
+import type {
+  CreateDashboardInput,
+  DashboardCandidate,
+  DashboardCreatePreset,
+  DashboardObjective,
+  DashboardQuestion,
+  DashboardRange,
+  DashboardStudy,
+} from "../../../../../../react/dashboards/context";
 import type { DashboardExperimentSource } from "./dashboard-data";
-import type { DashboardComparison } from "./optimization-template";
+import type { Metric, Scenario } from "@hashintel/petrinaut-core";
 
 const experimentListStyle = css({
   display: "flex",
@@ -113,18 +131,8 @@ const noteStyle = css({
   textStyle: "xs",
   color: "neutral.s80",
   lineHeight: "[1.4]",
+  '&[data-tone="warning"]': { color: "orange.s90" },
 });
-
-export type DashboardTemplate = "blank" | "optimization";
-
-const TEMPLATE_ITEMS: { value: DashboardTemplate; label: string }[] = [
-  { value: "blank", label: "Blank" },
-  { value: "optimization", label: "Optimisation report" },
-];
-
-/** "Line optimisation report" from "Sample: Line optimisation (60 trials)". */
-const reportName = (source: DashboardExperimentSource): string =>
-  `${source.name.replace(/^Sample: /, "").replace(/\s*\([^)]*\)\s*$/, "")} report`;
 
 const formatRuns = (source: DashboardExperimentSource): string =>
   `${source.runCount} run${source.runCount === 1 ? "" : "s"}`;
@@ -266,70 +274,190 @@ export const ExperimentDataList = ({
   );
 };
 
+const DIRECTION_ITEMS = [
+  { value: "minimize", label: "Lower is better" },
+  { value: "maximize", label: "Higher is better" },
+];
+
+/** The experiments a question reads trials from. */
+const involvedSources = (
+  candidates: readonly DashboardCandidate[],
+  sources: readonly DashboardExperimentSource[],
+): DashboardExperimentSource[] => {
+  const ids = new Set(
+    candidates.flatMap((candidate) =>
+      candidate.source.kind === "trial" ? [candidate.source.experimentId] : [],
+    ),
+  );
+  return sources.filter((source) => ids.has(source.id));
+};
+
+const DEFAULT_SETTINGS = {
+  runCount: 100,
+  maxTime: null,
+  dt: null,
+  seed: 1,
+};
+
 export const CreateDashboardPanel = ({
   sources,
+  scenarios,
+  metrics,
+  netTitle,
   initialExperimentIds,
+  preset,
   onClose,
   onCreate,
 }: {
   sources: readonly DashboardExperimentSource[];
+  /** The net's saved scenarios. */
+  scenarios: readonly Scenario[];
+  /** The net's metrics, candidates for the objective. */
+  metrics: readonly Metric[];
+  netTitle: string;
   /** Experiment data already added when the panel opens. */
   initialExperimentIds?: readonly string[];
+  /** How the panel starts when another view opened it. */
+  preset?: DashboardCreatePreset;
   onClose: () => void;
   onCreate: (input: CreateDashboardInput) => void;
 }) => {
   const initialIds = (initialExperimentIds ?? []).filter((id) =>
     sources.some((source) => source.id === id),
   );
-  // Arriving with an optimisation experiment preselected, start on the report.
-  const initialOptimizationId =
-    initialIds.find(
-      (id) => sources.find((source) => source.id === id)?.optimization,
-    ) ?? null;
-  const [template, setTemplate] = useState<DashboardTemplate>(
-    initialOptimizationId === null ? "blank" : "optimization",
+  const levers = leversOf(scenarios, sources);
+  const [question, setQuestion] = useState<DashboardQuestion>(
+    preset?.question ?? "compare",
   );
-  const [name, setName] = useState(() => {
-    const source = sources.find(
-      (candidate) => candidate.id === initialOptimizationId,
-    );
-    return source ? reportName(source) : "";
+  const [candidates, setCandidates] = useState<DashboardCandidate[]>(() => {
+    const built: DashboardCandidate[] = [];
+    for (const source of preset?.candidates ?? []) {
+      const candidate = candidateFrom(source, {
+        sources,
+        scenarios,
+        levers,
+        taken: built.map((entry) => entry.name),
+      });
+      if (candidate) {
+        built.push(candidate);
+      }
+    }
+    return built;
   });
+  const [scenarioId, setScenarioId] = useState<string | null>(
+    preset?.scenarioId ?? scenarios[0]?.id ?? null,
+  );
+  const [scenarioIds, setScenarioIds] = useState<string[]>(() =>
+    (preset?.scenarioIds ?? scenarios.map((scenario) => scenario.id)).filter(
+      (id) => scenarios.some((scenario) => scenario.id === id),
+    ),
+  );
+  const [range, setRange] = useState<DashboardRange | null>(null);
+  const firstStudy = sources.find((source) => source.optimization !== null);
+  const [objective, setObjective] = useState<DashboardObjective>(() => {
+    if (preset?.objective) {
+      return preset.objective;
+    }
+    const summary = firstStudy?.optimization ?? null;
+    const metric =
+      metrics.find((entry) => entry.id === summary?.objectiveMetricId) ??
+      metrics[0];
+    return {
+      metricId: metric?.id ?? "",
+      label: metric?.name ?? summary?.objectiveLabel ?? "Objective",
+      direction: summary?.direction ?? "minimize",
+    };
+  });
+  const [alignment, setAlignment] = useState<RunAlignment>(() => {
+    const involved = involvedSources(candidates, sources);
+    return {
+      kind: "all",
+      settings: involved[0] ? settingsOf(involved[0].config) : DEFAULT_SETTINGS,
+    };
+  });
+  const [name, setName] = useState("");
   const [nameEdited, setNameEdited] = useState(false);
   const [description, setDescription] = useState("");
   const [experimentIds, setExperimentIds] = useState<string[]>(initialIds);
   const [runAlignment, setRunAlignment] = useState<RunAlignment>(KEEP_AS_RUN);
+  const [touched, setTouched] = useState(false);
+  const nameRef = useRef<HTMLInputElement>(null);
+
   const selectedSources = experimentIds.flatMap((id) => {
     const source = sources.find((candidate) => candidate.id === id);
     return source ? [source] : [];
   });
-  const [optimizationId, setOptimizationId] = useState<string | null>(
-    initialOptimizationId,
+  const scenario = scenarios.find((entry) => entry.id === scenarioId) ?? null;
+  const tickedScenarios = scenarios.filter((entry) =>
+    scenarioIds.includes(entry.id),
   );
-  const [comparison, setComparison] =
-    useState<DashboardComparison>(NO_COMPARISON);
-  const [comparisonAlignment, setComparisonAlignment] =
-    useState<RunAlignment>(KEEP_AS_RUN);
-  const [touched, setTouched] = useState(false);
-  const nameRef = useRef<HTMLInputElement>(null);
+  const involved = involvedSources(candidates, sources);
+  // Constraints come from the searches the candidates were taken from; a
+  // follow-on dashboard keeps the ones its predecessor checked.
+  const ownConstraints = involved.flatMap((source) =>
+    (source.optimization?.constraints ?? []).map((constraint) => ({
+      id: constraint.id,
+      name: constraint.name,
+      passThreshold: source.optimization?.passThreshold ?? 0.95,
+    })),
+  );
+  const constraints = [
+    ...(preset?.constraints ?? []),
+    ...ownConstraints.filter(
+      (entry) => !preset?.constraints?.some((kept) => kept.id === entry.id),
+    ),
+  ];
 
-  const optimizationItems = optimizationSourceItems(sources, null);
-  const optimizationSource =
-    sources.find((source) => source.id === optimizationId) ?? null;
-  const trimmedName = name.trim();
+  // The name follows the question until the user types one.
+  const defaultName =
+    question === "compare"
+      ? `Compare values · ${scenario?.name ?? "scenario"}`
+      : question === "stress"
+        ? `Stress test · ${candidates[0]?.name ?? "values"}`
+        : "";
+  const shownName = nameEdited ? name : defaultName;
+  const trimmedName = shownName.trim();
   const nameMissing = trimmedName === "";
-  const optimizationMissing =
-    template === "optimization" && optimizationSource === null;
 
-  const chooseOptimization = (id: string | null) => {
-    setOptimizationId(id);
-    setComparison(comparisonForOptimization(comparison, id));
-    setComparisonAlignment(KEEP_AS_RUN);
-    const source = sources.find((candidate) => candidate.id === id);
-    if (source && !nameEdited) {
-      setName(reportName(source));
+  const problems: string[] = [];
+  if (question === "compare") {
+    if (scenario === null) {
+      problems.push("Choose the scenario every candidate runs in.");
     }
-  };
+    if (candidates.length < 2) {
+      problems.push("Add at least 2 candidates to compare.");
+    }
+  }
+  if (question === "stress") {
+    if (candidates.length !== 1) {
+      problems.push("Choose the 1 set of values to test.");
+    }
+    if (tickedScenarios.length < 2) {
+      problems.push("Tick at least 2 scenarios.");
+    }
+  }
+  if (question !== "blank" && objective.metricId === "") {
+    problems.push("Choose the objective metric.");
+  }
+
+  const fixedRows =
+    question === "compare"
+      ? [
+          { label: "Scenario", value: scenario?.name ?? "—" },
+          { label: "Net version", value: netTitle },
+          {
+            label: "Metric and constraint definitions",
+            value: "as defined in the net today",
+          },
+        ]
+      : [
+          { label: "Values", value: candidates[0]?.name ?? "—" },
+          { label: "Net version", value: netTitle },
+          {
+            label: "Metric and constraint definitions",
+            value: "as defined in the net today",
+          },
+        ];
 
   const submit = () => {
     setTouched(true);
@@ -337,28 +465,44 @@ export const CreateDashboardPanel = ({
       nameRef.current?.focus();
       return;
     }
-    if (template === "optimization") {
-      if (optimizationSource === null) {
-        return;
-      }
+    if (question === "blank") {
       onCreate({
         name: trimmedName,
         description: description.trim(),
-        experimentIds: [
-          optimizationSource.id,
-          ...(comparison.baselineExperimentId === null ||
-          comparison.baselineExperimentId === optimizationSource.id
-            ? []
-            : [comparison.baselineExperimentId]),
-        ],
-        widgets: optimizationTemplateWidgets(optimizationSource.id, comparison),
+        experimentIds,
       });
       return;
     }
+    if (problems.length > 0) {
+      return;
+    }
+    const study: DashboardStudy = {
+      question,
+      levers,
+      scenario:
+        question === "compare" && scenario
+          ? { id: scenario.id, name: scenario.name }
+          : null,
+      candidates: question === "compare" ? candidates : candidates.slice(0, 1),
+      scenarios:
+        question === "stress"
+          ? tickedScenarios.map((entry) => ({ id: entry.id, name: entry.name }))
+          : [],
+      range: question === "stress" ? range : null,
+      alignment,
+      objective,
+      metrics: metrics.map((metric) => ({ id: metric.id, label: metric.name })),
+      constraints,
+      netTitle,
+    };
     onCreate({
       name: trimmedName,
       description: description.trim(),
-      experimentIds,
+      experimentIds: [
+        ...new Set([...initialIds, ...involved.map((source) => source.id)]),
+      ],
+      widgets: studyTemplateWidgets(study),
+      study,
     });
   };
 
@@ -377,98 +521,117 @@ export const CreateDashboardPanel = ({
       >
         <OverlayScrollArea viewportClassName={overlayScrollDrawerViewportStyle}>
           <SectionList>
-            <Section title="Details">
-              <Form.Field
-                label="Name"
-                size="sm"
-                errors={
-                  touched && nameMissing
-                    ? ["Dashboard name is required."]
-                    : undefined
-                }
-              >
-                <TextInput
-                  inputRef={nameRef}
-                  size="sm"
-                  value={name}
-                  placeholder={
-                    template === "optimization"
-                      ? "e.g. Line optimisation report"
-                      : "e.g. Service level review"
-                  }
-                  invalid={touched && nameMissing}
-                  onChange={(value) => {
-                    setName(value);
-                    setNameEdited(value.trim() !== "");
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter") {
-                      event.preventDefault();
-                      submit();
-                    }
-                  }}
-                />
-              </Form.Field>
-              <Form.Field label="Description" size="sm">
-                <TextArea
-                  className={css({ minHeight: "[80px]" })}
-                  size="sm"
-                  value={description}
-                  placeholder="What this dashboard is for"
-                  onChange={setDescription}
-                />
-              </Form.Field>
-            </Section>
             <Section
-              title="Template"
-              tooltip="Blank starts empty. The optimisation report starts with the best configuration, the objective distribution against a comparison experiment, the parameter importance and the objective and constraint-margin surfaces of one optimisation experiment."
+              title="What do you want to find out?"
+              tooltip="The question sets what the dashboard varies — candidate values, or scenarios — and names every card and series after it. Everything else is held fixed and listed below."
             >
-              <SegmentedControl
-                size="sm"
-                aria-label="Dashboard template"
-                items={TEMPLATE_ITEMS}
-                value={template}
-                onChange={(value) => setTemplate(value as DashboardTemplate)}
+              <QuestionPicker
+                value={question}
+                onChange={(next) => {
+                  setQuestion(next);
+                  if (next === "stress") {
+                    setCandidates((current) => current.slice(0, 1));
+                  }
+                }}
               />
-              {template === "optimization" ? (
-                <>
-                  <Form.Field
-                    label="Optimisation experiment"
-                    size="sm"
-                    errors={
-                      touched && optimizationMissing
-                        ? ["Choose the optimisation experiment to report on."]
-                        : undefined
-                    }
-                  >
-                    <Select
-                      aria-label="Optimisation experiment"
-                      size="sm"
-                      value={optimizationId}
-                      placeholder="Choose an optimisation experiment"
-                      items={optimizationItems}
-                      invalid={touched && optimizationMissing}
-                      onChange={chooseOptimization}
-                    />
-                  </Form.Field>
-                  {optimizationItems.length === 0 ? (
-                    <p className={noteStyle}>
-                      No experiment in this session ran an optimisation study.
-                    </p>
-                  ) : null}
-                  <ComparisonField
-                    sources={sources}
-                    optimizationSource={optimizationSource}
-                    comparison={comparison}
-                    onChange={setComparison}
-                    alignment={comparisonAlignment}
-                    onAlignmentChange={setComparisonAlignment}
-                  />
-                </>
-              ) : null}
             </Section>
 
-            {template === "blank" ? (
+            {question === "compare" ? (
+              <>
+                <Section
+                  title="Scenario"
+                  tooltip="Every candidate runs in this one scenario, so the only thing that differs between the bars is the values."
+                >
+                  <Select
+                    aria-label="Scenario"
+                    size="sm"
+                    value={scenarioId}
+                    placeholder="Choose a scenario"
+                    items={scenarios.map((entry) => ({
+                      value: entry.id,
+                      text: entry.name,
+                    }))}
+                    invalid={touched && scenario === null}
+                    onChange={setScenarioId}
+                  />
+                  {scenarios.length === 0 ? (
+                    <p className={noteStyle}>
+                      This net has no saved scenarios. Save one first.
+                    </p>
+                  ) : null}
+                </Section>
+                <Section
+                  title="Candidates"
+                  tooltip="2 to 5 sets of lever values: trials of a search experiment, the values a scenario sets, or typed values. Each becomes 1 bar and 1 line."
+                >
+                  <CandidateList
+                    candidates={candidates}
+                    levers={levers}
+                    sources={sources}
+                    scenarios={scenarios}
+                    max={MAX_CANDIDATES}
+                    label="Candidates"
+                    onChange={setCandidates}
+                  />
+                  {touched && candidates.length < 2 ? (
+                    <p className={noteStyle} data-tone="warning">
+                      Add at least 2 candidates to compare.
+                    </p>
+                  ) : null}
+                </Section>
+              </>
+            ) : null}
+
+            {question === "stress" ? (
+              <>
+                <Section
+                  title="Values under test"
+                  tooltip="The 1 set of lever values that runs in every scenario below."
+                >
+                  <CandidateList
+                    candidates={candidates}
+                    levers={levers}
+                    sources={sources}
+                    scenarios={scenarios}
+                    max={1}
+                    label="Values under test"
+                    onChange={setCandidates}
+                  />
+                  {touched && candidates.length !== 1 ? (
+                    <p className={noteStyle} data-tone="warning">
+                      Choose the 1 set of values to test.
+                    </p>
+                  ) : null}
+                </Section>
+                <Section
+                  title="Scenarios"
+                  tooltip="The conditions the values face. Each ticked scenario becomes 1 bar and 1 line."
+                >
+                  <ScenarioTickList
+                    scenarios={scenarios}
+                    ticked={scenarioIds}
+                    onChange={setScenarioIds}
+                  />
+                  {touched && tickedScenarios.length < 2 ? (
+                    <p className={noteStyle} data-tone="warning">
+                      Tick at least 2 scenarios.
+                    </p>
+                  ) : null}
+                </Section>
+                <Section
+                  title="Range"
+                  tooltip="Optional: sweep 1 condition from one value to another to find where the values stop passing."
+                >
+                  <RangeField
+                    levers={levers}
+                    value={range}
+                    onChange={setRange}
+                  />
+                </Section>
+              </>
+            ) : null}
+
+            {question === "blank" ? (
               <Section
                 title="Experiment data"
                 tooltip="Past experiment runs whose metrics the dashboard's widgets can plot. More can be added later."
@@ -495,7 +658,125 @@ export const CreateDashboardPanel = ({
                   />
                 ) : null}
               </Section>
-            ) : null}
+            ) : (
+              <>
+                <Section
+                  title="Objective"
+                  tooltip="The metric the dashboard ranks by. Constraints come from the search experiments the candidates were taken from."
+                >
+                  <Form.Field label="Metric" size="sm">
+                    <Select
+                      aria-label="Objective metric"
+                      size="sm"
+                      value={objective.metricId || null}
+                      placeholder="Choose a metric"
+                      items={metrics.map((metric) => ({
+                        value: metric.id,
+                        text: metric.name,
+                      }))}
+                      invalid={touched && objective.metricId === ""}
+                      onChange={(metricId) => {
+                        const metric = metrics.find(
+                          (entry) => entry.id === metricId,
+                        );
+                        if (metric) {
+                          setObjective({
+                            ...objective,
+                            metricId: metric.id,
+                            label: metric.name,
+                          });
+                        }
+                      }}
+                    />
+                  </Form.Field>
+                  <SegmentedControl
+                    size="sm"
+                    aria-label="Objective direction"
+                    items={DIRECTION_ITEMS}
+                    value={objective.direction}
+                    onChange={(direction) =>
+                      setObjective({
+                        ...objective,
+                        direction: direction as DashboardObjective["direction"],
+                      })
+                    }
+                  />
+                  {constraints.length > 0 ? (
+                    <p className={noteStyle}>
+                      Constraints checked:{" "}
+                      {constraints.map((entry) => entry.name).join(", ")}.
+                    </p>
+                  ) : (
+                    <p className={noteStyle}>
+                      No constraints: none of the candidates comes from a search
+                      experiment with constraints.
+                    </p>
+                  )}
+                </Section>
+                <Section
+                  title="Held fixed"
+                  tooltip="Everything every run shares. Only the candidates (or the scenarios) differ, so a difference in the results has one cause."
+                >
+                  <FixedItems
+                    rows={fixedRows}
+                    alignment={alignment}
+                    sources={sources}
+                  />
+                  {involved.length > 0 ? (
+                    <RunSettingsAlignment
+                      sources={involved}
+                      value={alignment}
+                      onChange={setAlignment}
+                    />
+                  ) : (
+                    <RunSettingsAlignment
+                      sources={[]}
+                      value={alignment}
+                      onChange={setAlignment}
+                    />
+                  )}
+                </Section>
+              </>
+            )}
+
+            <Section title="Details">
+              <Form.Field
+                label="Name"
+                size="sm"
+                errors={
+                  touched && nameMissing
+                    ? ["Dashboard name is required."]
+                    : undefined
+                }
+              >
+                <TextInput
+                  inputRef={nameRef}
+                  size="sm"
+                  value={shownName}
+                  placeholder="e.g. Service level review"
+                  invalid={touched && nameMissing}
+                  onChange={(value) => {
+                    setName(value);
+                    setNameEdited(true);
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      submit();
+                    }
+                  }}
+                />
+              </Form.Field>
+              <Form.Field label="Description" size="sm">
+                <TextArea
+                  className={css({ minHeight: "[80px]" })}
+                  size="sm"
+                  value={description}
+                  placeholder="What this dashboard is for"
+                  onChange={setDescription}
+                />
+              </Form.Field>
+            </Section>
           </SectionList>
         </OverlayScrollArea>
       </SimulationPanel.Body>
@@ -506,7 +787,13 @@ export const CreateDashboardPanel = ({
           </Button>
         }
         actions={
-          <Button size="sm" onClick={submit}>
+          <Button
+            size="sm"
+            onClick={submit}
+            tooltip={
+              touched && problems.length > 0 ? problems.join(" ") : undefined
+            }
+          >
             Create
           </Button>
         }

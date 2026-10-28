@@ -48,7 +48,7 @@ const formatObjective = (value: number | null): string =>
   value === null ? "pruned" : `${Number(value.toPrecision(4))}`;
 
 /** Completed trials, best objective first. */
-const rankedTrials = (summary: DashboardOptimizationSummary) =>
+export const rankedTrials = (summary: DashboardOptimizationSummary) =>
   summary.trials
     .flatMap((trial) =>
       trial.objective === null

@@ -8,6 +8,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   type CreateDashboardInput,
   type Dashboard,
+  type DashboardCreatePreset,
+  type DashboardCreateRequest,
   type DashboardWidget,
   DashboardsContext,
   type DashboardsContextValue,
@@ -102,15 +104,17 @@ export const DashboardsProvider = ({ children }: { children: ReactNode }) => {
   const [dashboards, setDashboards] =
     useState<Dashboard[]>(readStoredDashboards);
   const [openDashboardId, setOpenDashboardId] = useState<string | null>(null);
-  const [pendingCreate, setPendingCreate] = useState<{
-    experimentIds: readonly string[];
-  } | null>(null);
+  const [pendingCreate, setPendingCreate] =
+    useState<DashboardCreateRequest | null>(null);
 
   const requestCreateDashboard = useCallback(
-    (experimentIds: readonly string[]) => {
+    (experimentIds: readonly string[], preset?: DashboardCreatePreset) => {
       // The create panel sits on the list, not on an open dashboard.
       setOpenDashboardId(null);
-      setPendingCreate({ experimentIds: [...experimentIds] });
+      setPendingCreate({
+        experimentIds: [...experimentIds],
+        ...(preset === undefined ? {} : { preset }),
+      });
     },
     [],
   );
@@ -131,6 +135,7 @@ export const DashboardsProvider = ({ children }: { children: ReactNode }) => {
         experimentIds: [...input.experimentIds],
         widgets: [...(input.widgets ?? [])],
         createdAt: Date.now(),
+        ...(input.study === undefined ? {} : { study: input.study }),
       },
     ]);
     return id;

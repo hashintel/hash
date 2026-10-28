@@ -93,6 +93,7 @@ const dependencies: Omit<ExperimentResultsDependencies, "tiles"> = {
     saveResults: vi.fn(),
     saveAndCreateDashboard: vi.fn(),
     modifyAndRerun: vi.fn(),
+    stressTestBest: null,
   },
   saveBest: {
     save: null,
@@ -142,8 +143,11 @@ const bestTrialOf = (result: ReturnType<typeof model>) =>
   result.bands.find((band) => band.title === "Best trial so far")!;
 
 /** The View best button: the last of the best-trial card's header actions. */
+/** The View best button: the last of the Best trial card's trailing actions. */
 const viewBestOf = (result: ReturnType<typeof model>) =>
-  propsOf<{ children: ReactNode[] }>(bestTrialOf(result).trailing).children[1];
+  propsOf<{ children: ReactNode[] }>(bestTrialOf(result).trailing).children.at(
+    -1,
+  );
 
 /** The navigator's props inside the Parameters card: the last of its content. */
 const navigatorOf = (result: ReturnType<typeof model>) =>
@@ -686,6 +690,7 @@ describe("experimentResultsModel with the optimizer", () => {
       saveResults: vi.fn(),
       saveAndCreateDashboard: vi.fn(),
       modifyAndRerun: vi.fn(),
+      stressTestBest: null,
     };
     const result = model(idleSweep, { workflow });
     const actions = propsOf<{ children: ReactNode[] }>(
