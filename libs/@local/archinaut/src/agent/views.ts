@@ -5,7 +5,12 @@
  */
 
 import { interfaceSlug, layerSlug } from "../bundle/shared/page-paths";
-import { isDeclaredEdge, isImportEdge, type ArchitectureModel, type Edge } from "../model";
+import {
+  isDeclaredEdge,
+  isImportEdge,
+  type ArchitectureModel,
+  type Edge,
+} from "../model";
 import { withinScope } from "../pipeline/check";
 
 import type { ViewEdge, ViewGraph, ViewNode, ViewSpec } from "./view-spec";
@@ -28,7 +33,9 @@ const suggest = (candidates: string[], id: string): string[] => {
   const last = (id.toLowerCase().split(/[.:/]/u).pop() ?? id).trim();
   return last === ""
     ? []
-    : candidates.filter((candidate) => candidate.toLowerCase().includes(last)).slice(0, 5);
+    : candidates
+        .filter((candidate) => candidate.toLowerCase().includes(last))
+        .slice(0, 5);
 };
 
 const interfaceId = (id: string): string =>
@@ -129,7 +136,10 @@ const neighbourhoodView = (
     edge.from === spec.focus ? edge.to : edge.from;
   const byNeighbour = new Map<string, Edge[]>();
   for (const edge of incident) {
-    byNeighbour.set(otherOf(edge), [...(byNeighbour.get(otherOf(edge)) ?? []), edge]);
+    byNeighbour.set(otherOf(edge), [
+      ...(byNeighbour.get(otherOf(edge)) ?? []),
+      edge,
+    ]);
   }
   const ranked = [...byNeighbour.entries()].sort(
     ([leftId, left], [rightId, right]) =>
@@ -139,17 +149,24 @@ const neighbourhoodView = (
   );
   // Declared edges are hand-written and few; they always stay in the drawing.
   const kept = ranked.filter(
-    ([, edges], position) => position < spec.limit || edges.some(isDeclaredEdge),
+    ([, edges], position) =>
+      position < spec.limit || edges.some(isDeclaredEdge),
   );
-  const elided = ranked.filter(([id]) => !kept.some(([keptId]) => keptId === id));
+  const elided = ranked.filter(
+    ([id]) => !kept.some(([keptId]) => keptId === id),
+  );
   const nodes = [focus, ...kept.map(([id]) => layerNode(model, id))];
   const edges = kept.flatMap(([, list]) => list.map(edgeOf));
   const notes = [
     `${spec.focus} has ${plural(byNeighbour.size, "neighbour")} over ${plural(incident.length, "edge")}.`,
   ];
   if (elided.length > 0) {
-    const out = elided.flatMap(([, list]) => list).filter((edge) => edge.from === spec.focus);
-    const inward = elided.flatMap(([, list]) => list).filter((edge) => edge.to === spec.focus);
+    const out = elided
+      .flatMap(([, list]) => list)
+      .filter((edge) => edge.from === spec.focus);
+    const inward = elided
+      .flatMap(([, list]) => list)
+      .filter((edge) => edge.to === spec.focus);
     nodes.push({
       id: "elided",
       kind: "layer",
@@ -159,10 +176,22 @@ const neighbourhoodView = (
       pageSlug: null,
     });
     if (out.length > 0) {
-      edges.push({ from: spec.focus, to: "elided", kind: "imports", weight: out.reduce((sum, edge) => sum + weightOf(edge), 0), label: null });
+      edges.push({
+        from: spec.focus,
+        to: "elided",
+        kind: "imports",
+        weight: out.reduce((sum, edge) => sum + weightOf(edge), 0),
+        label: null,
+      });
     }
     if (inward.length > 0) {
-      edges.push({ from: "elided", to: spec.focus, kind: "imports", weight: inward.reduce((sum, edge) => sum + weightOf(edge), 0), label: null });
+      edges.push({
+        from: "elided",
+        to: spec.focus,
+        kind: "imports",
+        weight: inward.reduce((sum, edge) => sum + weightOf(edge), 0),
+        label: null,
+      });
     }
     notes.push(`Elided: ${elided.map(([id]) => id).join(", ")}.`);
   }
@@ -176,15 +205,26 @@ const ruleView = (
   const from = layerNode(model, spec.from, "focus");
   const to = layerNode(model, spec.to, "focus");
   const violations = model.edges.filter(
-    (edge) => withinScope(edge.from, spec.from) && withinScope(edge.to, spec.to),
+    (edge) =>
+      withinScope(edge.from, spec.from) && withinScope(edge.to, spec.to),
   );
   const allowed = model.edges.filter(
-    (edge) => withinScope(edge.from, spec.to) && withinScope(edge.to, spec.from),
+    (edge) =>
+      withinScope(edge.from, spec.to) && withinScope(edge.to, spec.from),
   );
-  const nodes = new Map<string, ViewNode>([[from.id, from], [to.id, to]]);
+  const nodes = new Map<string, ViewNode>([
+    [from.id, from],
+    [to.id, to],
+  ]);
   const edges: ViewEdge[] = violations.map((edge) => {
-    nodes.set(edge.from, nodes.get(edge.from) ?? layerNode(model, edge.from, "party"));
-    nodes.set(edge.to, nodes.get(edge.to) ?? layerNode(model, edge.to, "party"));
+    nodes.set(
+      edge.from,
+      nodes.get(edge.from) ?? layerNode(model, edge.from, "party"),
+    );
+    nodes.set(
+      edge.to,
+      nodes.get(edge.to) ?? layerNode(model, edge.to, "party"),
+    );
     return { ...edgeOf(edge), kind: "violation" };
   });
   const allowedWeight = allowed.reduce(
@@ -200,7 +240,9 @@ const ruleView = (
       label: `${plural(allowed.length, "edge")} this way, as the rule allows`,
     });
   }
-  const rule = model.rules.find((candidate) => candidate.from === spec.from && candidate.to === spec.to);
+  const rule = model.rules.find(
+    (candidate) => candidate.from === spec.from && candidate.to === spec.to,
+  );
   const notes = [
     rule === undefined
       ? `No configured rule forbids ${spec.from} → ${spec.to}; this is the hypothetical check.`
@@ -210,7 +252,13 @@ const ruleView = (
       : `Violated by ${plural(violations.length, "edge")}: ${violations.map((edge) => `${edge.from} → ${edge.to}`).join(", ")}.`,
     `${plural(allowed.length, "edge")} run the other way (${allowedWeight} file dependencies).`,
   ];
-  return { title: `${spec.from} must not depend on ${spec.to}`, spec, nodes: [...nodes.values()], edges, notes };
+  return {
+    title: `${spec.from} must not depend on ${spec.to}`,
+    spec,
+    nodes: [...nodes.values()],
+    edges,
+    notes,
+  };
 };
 
 const pathView = (
@@ -219,7 +267,9 @@ const pathView = (
 ): ViewGraph => {
   layerNode(model, spec.from);
   layerNode(model, spec.to);
-  const starts = model.layers.map((layer) => layer.id).filter((id) => withinScope(id, spec.from));
+  const starts = model.layers
+    .map((layer) => layer.id)
+    .filter((id) => withinScope(id, spec.from));
   const isTarget = (id: string): boolean => withinScope(id, spec.to);
   const out = new Map<string, Edge[]>();
   for (const edge of model.edges) {
@@ -241,11 +291,16 @@ const pathView = (
           predecessors.set(edge.to, [edge]);
           queue.push(edge.to);
         } else if (known === next) {
-          predecessors.set(edge.to, [...(predecessors.get(edge.to) ?? []), edge]);
+          predecessors.set(edge.to, [
+            ...(predecessors.get(edge.to) ?? []),
+            edge,
+          ]);
         }
       }
     }
-    reached = frontier.flatMap((id) => (out.get(id) ?? []).map((edge) => edge.to)).filter(isTarget);
+    reached = frontier
+      .flatMap((id) => (out.get(id) ?? []).map((edge) => edge.to))
+      .filter(isTarget);
     reached = [...new Set(reached)].filter((id) => !starts.includes(id));
   }
   const paths: Edge[][] = [];
@@ -269,19 +324,39 @@ const pathView = (
   const edges = new Map<string, ViewEdge>();
   for (const path of paths) {
     for (const edge of path) {
-      nodes.set(edge.from, layerNode(model, edge.from, withinScope(edge.from, spec.from) ? "focus" : "party"));
-      nodes.set(edge.to, layerNode(model, edge.to, isTarget(edge.to) ? "focus" : "party"));
+      nodes.set(
+        edge.from,
+        layerNode(
+          model,
+          edge.from,
+          withinScope(edge.from, spec.from) ? "focus" : "party",
+        ),
+      );
+      nodes.set(
+        edge.to,
+        layerNode(model, edge.to, isTarget(edge.to) ? "focus" : "party"),
+      );
       edges.set(`${edge.from}>${edge.to}`, edgeOf(edge));
     }
   }
   const notes =
     paths.length === 0
-      ? [`Nothing under ${spec.from} reaches ${spec.to}: no dependency path exists. Sub-layers count as starts and targets; containment is not a hop.`]
+      ? [
+          `Nothing under ${spec.from} reaches ${spec.to}: no dependency path exists. Sub-layers count as starts and targets; containment is not a hop.`,
+        ]
       : [
           `${plural(paths.length, "shortest path")} of ${paths[0]?.length ?? 0} ${paths[0]?.length === 1 ? "hop" : "hops"}${paths.length >= spec.limit ? " (more exist)" : ""}.`,
-          ...paths.map((path) => [path[0]?.from, ...path.map((edge) => edge.to)].join(" → ")),
+          ...paths.map((path) =>
+            [path[0]?.from, ...path.map((edge) => edge.to)].join(" → "),
+          ),
         ];
-  return { title: `From ${spec.from} to ${spec.to}`, spec, nodes: [...nodes.values()], edges: [...edges.values()], notes };
+  return {
+    title: `From ${spec.from} to ${spec.to}`,
+    spec,
+    nodes: [...nodes.values()],
+    edges: [...edges.values()],
+    notes,
+  };
 };
 
 const interfaceView = (
@@ -302,7 +377,10 @@ const interfaceView = (
   const nodes = [anyNode(model, id, "focus")];
   const edges: ViewEdge[] = [];
   for (const participant of node.participants) {
-    nodes.push({ ...anyNode(model, participant.node, "party"), role: participant.role });
+    nodes.push({
+      ...anyNode(model, participant.node, "party"),
+      role: participant.role,
+    });
     edges.push({
       from: participant.node,
       to: id,
@@ -313,7 +391,10 @@ const interfaceView = (
   }
   const byRole = new Map<string, string[]>();
   for (const participant of node.participants) {
-    byRole.set(participant.role, [...(byRole.get(participant.role) ?? []), participant.node]);
+    byRole.set(participant.role, [
+      ...(byRole.get(participant.role) ?? []),
+      participant.node,
+    ]);
   }
   return {
     title: `${node.name} and its parties`,
@@ -322,12 +403,17 @@ const interfaceView = (
     edges,
     notes: [
       `${node.name} (${node.transport}) is defined by ${node.definedBy} in ${node.declaredIn}.`,
-      ...[...byRole.entries()].map(([role, ids]) => `${role}: ${ids.join(", ")}.`),
+      ...[...byRole.entries()].map(
+        ([role, ids]) => `${role}: ${ids.join(", ")}.`,
+      ),
     ],
   };
 };
 
-const resolveViewRaw = (model: ArchitectureModel, spec: ViewSpec): ViewGraph => {
+const resolveViewRaw = (
+  model: ArchitectureModel,
+  spec: ViewSpec,
+): ViewGraph => {
   switch (spec.kind) {
     case "neighbourhood":
       return neighbourhoodView(model, spec);
@@ -349,12 +435,16 @@ const disambiguated = (graph: ViewGraph): ViewGraph => {
   return {
     ...graph,
     nodes: graph.nodes.map((node) =>
-      node.kind === "layer" && (seen.get(node.label) ?? 0) > 1 && node.id.includes(".")
+      node.kind === "layer" &&
+      (seen.get(node.label) ?? 0) > 1 &&
+      node.id.includes(".")
         ? { ...node, label: node.id.split(".").slice(-2).join(".") }
         : node,
     ),
   };
 };
 
-export const resolveView = (model: ArchitectureModel, spec: ViewSpec): ViewGraph =>
-  disambiguated(resolveViewRaw(model, spec));
+export const resolveView = (
+  model: ArchitectureModel,
+  spec: ViewSpec,
+): ViewGraph => disambiguated(resolveViewRaw(model, spec));

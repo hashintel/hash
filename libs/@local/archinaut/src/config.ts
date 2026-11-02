@@ -33,6 +33,14 @@ export interface ArchinautConfig {
   /** Parties outside the codebase that take part in interfaces. */
   externals: ExternalConfig[];
   site: SiteConfig;
+  /** The docs agent's defaults; `ARCHINAUT_AGENT_MODEL` overrides the model. */
+  agent?: AgentConfig;
+}
+
+export interface AgentConfig {
+  /** `provider/model`, e.g. `anthropic/claude-opus-5-5` or `offline/search`. */
+  model?: string;
+  effort?: "low" | "medium" | "high" | "max";
 }
 
 export interface ExternalConfig {

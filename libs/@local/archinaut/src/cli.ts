@@ -10,12 +10,16 @@ import { loadConfig } from "./config";
 import { countErrors } from "./shared/diagnostics";
 import { red, report, summarise } from "./shared/report";
 
-const usage = `usage: archinaut <check|bundle|build|dev> [--config <file>]
+const usage = `usage: archinaut <check|bundle|build|dev|serve> [--config <file>]
   check               run the pipeline and report; writes nothing
   bundle              write the bundle to the configured output directory
   build  [--out dir]  write the bundle and build the website into dir
     both take --diff-base <ref> (or ARCHINAUT_DIFF_BASE) to mark changes against a ref
   dev    [--port n]   serve the website and rebuild the bundle on change
+  serve  [--dir dist] [--port n] [--models a,b]
+                      serve a built site with the docs agent; keys from the
+                      environment (ANTHROPIC_API_KEY), model from
+                      ARCHINAUT_AGENT_MODEL or the config
 `;
 
 const option = (args: string[], name: string, fallback: string): string => {
@@ -83,6 +87,30 @@ const main = async (): Promise<number> => {
         config,
         port: Number(option(args, "--port", "4322")),
       });
+      return 0;
+    }
+    case "serve": {
+      const [{ createPublishedAgent, agentApiPrefix }, { serveBuiltSite }] =
+        await Promise.all([
+          import("./agent/server"),
+          import("./agent/server/serve"),
+        ]);
+      const models = option(args, "--models", "");
+      const port = Number(option(args, "--port", "4323"));
+      await serveBuiltSite({
+        directory: resolve(option(args, "--dir", "dist")),
+        port,
+        handler: createPublishedAgent(
+          config,
+          models === ""
+            ? {}
+            : { models: models.split(",").map((model) => model.trim()) },
+        ),
+      });
+      process.stdout.write(
+        `serving http://localhost:${port}/ · agent at ${agentApiPrefix}\n`,
+      );
+      await new Promise<void>(() => {});
       return 0;
     }
     default:

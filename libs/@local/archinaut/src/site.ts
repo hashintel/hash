@@ -14,6 +14,7 @@ import { checkBuiltCss } from "./site/check-built-css";
 
 import type { BundleManifest } from "./bundle/outputs";
 import type { ArchinautConfig } from "./config";
+import type { IncomingMessage, ServerResponse } from "node:http";
 
 export const siteRoot = fileURLToPath(new URL("../site", import.meta.url));
 
@@ -174,10 +175,18 @@ export interface SiteServer {
   stop: () => Promise<void>;
 }
 
+/** Connect-style middleware the dev server runs before Vite's own. */
+export type DevMiddleware = (
+  incoming: IncomingMessage,
+  outgoing: ServerResponse,
+  next: () => void,
+) => void;
+
 export const serveSite = async (options: {
   config: ArchinautConfig;
   bundleRoot: string;
   port: number;
+  middleware?: DevMiddleware;
 }): Promise<SiteServer> => {
   await syncSite(options.config, options.bundleRoot);
   const { createServer } = await import("vite");
@@ -187,6 +196,17 @@ export const serveSite = async (options: {
     logLevel: "warn",
     appType: "spa",
     server: { port: options.port, strictPort: true },
+    plugins:
+      options.middleware === undefined
+        ? []
+        : [
+            {
+              name: "archinaut-dev-middleware",
+              configureServer: (devServer) => {
+                devServer.middlewares.use(options.middleware as DevMiddleware);
+              },
+            },
+          ],
   });
   await server.listen();
   return {

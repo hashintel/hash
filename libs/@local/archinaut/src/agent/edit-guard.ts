@@ -22,7 +22,9 @@ export interface EditProposal {
   after: string;
 }
 
-export type EditVerdict = { ok: true; absolutePath: string } | { ok: false; reason: string };
+export type EditVerdict =
+  | { ok: true; absolutePath: string }
+  | { ok: false; reason: string };
 
 const proseExtensions = [".md", ".mdx"];
 const sourceExtensions = [".ts", ".tsx", ".js", ".mjs", ".py"];
@@ -56,10 +58,17 @@ const changedLines = (before: string, after: string): string[] => {
 
 export const createEditGuard = (options: EditGuardOptions) => {
   const root = resolve(options.root);
-  const allowed = options.allowedDirectories.map((directory) => resolve(root, directory));
+  const allowed = options.allowedDirectories.map((directory) =>
+    resolve(root, directory),
+  );
   const within = (absolute: string, parent: string): boolean => {
     const rel = relative(parent, absolute);
-    return rel !== "" && !rel.startsWith("..") && !isAbsolute(rel) && !rel.split(sep).includes("node_modules");
+    return (
+      rel !== "" &&
+      !rel.startsWith("..") &&
+      !isAbsolute(rel) &&
+      !rel.split(sep).includes("node_modules")
+    );
   };
   return {
     check: (proposal: EditProposal): EditVerdict => {
@@ -68,7 +77,10 @@ export const createEditGuard = (options: EditGuardOptions) => {
       }
       const absolute = resolve(root, proposal.path);
       if (!within(absolute, root)) {
-        return { ok: false, reason: `${proposal.path} is outside the repository` };
+        return {
+          ok: false,
+          reason: `${proposal.path} is outside the repository`,
+        };
       }
       if (!allowed.some((directory) => within(absolute, directory))) {
         return {
@@ -91,7 +103,10 @@ export const createEditGuard = (options: EditGuardOptions) => {
               reason: `only comment lines may change in a source file; this edit changes code: ${JSON.stringify(offending[0])}`,
             };
       }
-      return { ok: false, reason: `${proposal.path}: only .md, .mdx and annotation comments in source files may change` };
+      return {
+        ok: false,
+        reason: `${proposal.path}: only .md, .mdx and annotation comments in source files may change`,
+      };
     },
   };
 };

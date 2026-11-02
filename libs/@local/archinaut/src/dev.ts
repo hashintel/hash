@@ -8,6 +8,8 @@
 import { existsSync, watch } from "node:fs";
 import { join, relative } from "node:path";
 
+import { agentApiPrefix, createDevAgent } from "./agent/server";
+import { nodeMiddleware } from "./agent/server/node-adapter";
 import { createDevSession, type SessionBuild } from "./dev/session";
 import { packagesOf } from "./pipeline";
 import { sourceRootOf } from "./pipeline/shared/scope";
@@ -38,8 +40,15 @@ export const serve = async (options: {
   const session = createDevSession(config, { log });
 
   const start = async (): Promise<SiteServer> => {
-    const server = await serveSite({ config, bundleRoot, port });
-    log(`serving http://localhost:${port}/ · watching for changes`);
+    const server = await serveSite({
+      config,
+      bundleRoot,
+      port,
+      middleware: nodeMiddleware(agentApiPrefix, createDevAgent(config)),
+    });
+    log(
+      `serving http://localhost:${port}/ · watching for changes · agent at ${agentApiPrefix}`,
+    );
     return server;
   };
   let site = existsSync(join(bundleRoot, "manifest.json"))

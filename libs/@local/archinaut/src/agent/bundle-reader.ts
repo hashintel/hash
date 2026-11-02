@@ -11,7 +11,11 @@ import { join } from "node:path";
 import MiniSearch from "minisearch";
 
 import { sectionsOf } from "../bundle/headings";
-import { plainTextOf, type SearchDocument, type SearchIndex } from "../bundle/search";
+import {
+  plainTextOf,
+  type SearchDocument,
+  type SearchIndex,
+} from "../bundle/search";
 import { architectureModelSchema, type ArchitectureModel } from "../model";
 
 import type { BundleManifest, ManifestPage } from "../bundle/outputs";
@@ -39,7 +43,10 @@ export interface BundleReader {
   model: ArchitectureModel;
   search: (query: string, limit?: number) => SearchHit[];
   /** The page's sections as plain text, or null when no page has the slug. */
-  readPage: (slug: string, heading?: string) => Promise<{ page: ManifestPage; sections: PageSectionText[] } | null>;
+  readPage: (
+    slug: string,
+    heading?: string,
+  ) => Promise<{ page: ManifestPage; sections: PageSectionText[] } | null>;
 }
 
 const frontmatterPattern = /^---\n[\s\S]*?\n---\n?/u;
@@ -75,9 +82,14 @@ const createSearch = (documents: SearchDocument[]): BundleReader["search"] => {
     )
       .slice(0, limit)
       .map((result) => {
-        const document = result as unknown as SearchDocument & { score: number; terms: string[] };
+        const document = result as unknown as SearchDocument & {
+          score: number;
+          terms: string[];
+        };
         const first = document.terms
-          .map((term) => document.text.toLowerCase().indexOf(term.toLowerCase()))
+          .map((term) =>
+            document.text.toLowerCase().indexOf(term.toLowerCase()),
+          )
           .filter((position) => position >= 0)
           .sort((left, right) => left - right)[0];
         const start = Math.max(0, (first ?? 0) - excerptLength / 3);
@@ -94,10 +106,13 @@ const createSearch = (documents: SearchDocument[]): BundleReader["search"] => {
 };
 
 export const openBundle = async (bundleRoot: string): Promise<BundleReader> => {
-  const read = (name: string): Promise<string> => readFile(join(bundleRoot, name), "utf8");
+  const read = (name: string): Promise<string> =>
+    readFile(join(bundleRoot, name), "utf8");
   const [manifest, model, searchIndex] = await Promise.all([
     read("manifest.json").then((text) => JSON.parse(text) as BundleManifest),
-    read("architecture.json").then((text) => architectureModelSchema.parse(JSON.parse(text))),
+    read("architecture.json").then((text) =>
+      architectureModelSchema.parse(JSON.parse(text)),
+    ),
     read("search.json").then((text) => JSON.parse(text) as SearchIndex),
   ]);
   const pages = new Map(manifest.pages.map((page) => [page.slug, page]));
@@ -113,7 +128,8 @@ export const openBundle = async (bundleRoot: string): Promise<BundleReader> => {
       const contents = (await read(page.path)).replace(frontmatterPattern, "");
       const sections = sectionsOf(contents)
         .map((section) => ({
-          id: section.heading === null ? slug : `${slug}#${section.heading.slug}`,
+          id:
+            section.heading === null ? slug : `${slug}#${section.heading.slug}`,
           heading: section.heading?.text ?? null,
           text: plainTextOf(section.lines),
         }))
@@ -123,7 +139,11 @@ export const openBundle = async (bundleRoot: string): Promise<BundleReader> => {
         sections:
           heading === undefined
             ? sections
-            : sections.filter((section) => section.id.endsWith(`#${heading}`) || section.heading === heading),
+            : sections.filter(
+                (section) =>
+                  section.id.endsWith(`#${heading}`) ||
+                  section.heading === heading,
+              ),
       };
     },
   };
