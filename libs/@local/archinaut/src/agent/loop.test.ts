@@ -142,6 +142,47 @@ describe("a turn", () => {
     });
   });
 
+  it("draws offline, taking the first suggestion for a loose name", async () => {
+    const bundle = await openBundle(await writeFixtureBundle());
+    const offline = createDefaultRegistry().resolve(
+      "offline/search",
+      "medium",
+      {},
+    );
+    if (!offline.ok) {
+      throw new Error(offline.reason);
+    }
+    const views: string[] = [];
+    const events: AgentEvent[] = [];
+    const added = await runTurn({
+      provider: offline.provider,
+      system,
+      messages: [
+        {
+          role: "user",
+          parts: [{ type: "text", text: "Draw the layers around handle." }],
+        },
+      ],
+      tools: createTools({
+        bundle,
+        guard: null,
+        onView: (view) => views.push(view.graph.title),
+      }),
+      emit: (event) => events.push(event),
+    });
+    expect(
+      events
+        .filter((event) => event.type === "tool-call")
+        .map((event) => event.type === "tool-call" && event.input),
+    ).toEqual([
+      { view: { kind: "neighbourhood", focus: "handle" } },
+      { view: { kind: "neighbourhood", focus: "core.handle" } },
+    ]);
+    expect(views).toHaveLength(1);
+    const text = added.at(-1)?.parts[0];
+    expect(text?.type === "text" && text.text).toMatch(/^Drew /u);
+  });
+
   it("gives every tool an object schema at the root, as the APIs require", async () => {
     const bundle = await openBundle(await writeFixtureBundle());
     const { createEditGuard } = await import("./edit-guard");
