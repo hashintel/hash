@@ -121,12 +121,13 @@ export const createAgentHandler = (options: AgentServerOptions) => {
   const store = options.store ?? createMemoryStore();
   const bundles = createBundleSource(options.bundleRoot);
   const credentials: Credentials = { ...options.credentials };
+  const configured = options.model ?? defaultModelId;
   const settings = {
+    // A published server's default is always one it offers.
     model:
-      options.model ??
-      (mode.kind === "published"
-        ? (mode.allowedModels[0] ?? defaultModelId)
-        : defaultModelId),
+      mode.kind === "published" && !mode.allowedModels.includes(configured)
+        ? (mode.allowedModels[0] ?? configured)
+        : configured,
     effort: options.effort ?? defaultEffort,
   };
   const guard: EditGuard | null =

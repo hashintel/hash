@@ -185,6 +185,20 @@ describe("the agent API", () => {
     ).toBe(403);
   });
 
+  it("defaults a published server to a model it offers", async () => {
+    const handler = createAgentHandler({
+      mode: { kind: "published", allowedModels: ["offline/search"] },
+      bundleRoot: await writeFixtureBundle(),
+      registry: createModelRegistry([anthropicProviders, offlineProviders]),
+      credentials: {},
+      model: "anthropic/claude-opus-5-5",
+    });
+    const settings = (await (
+      await handler(new Request(`${origin}${agentApiPrefix}/settings`))
+    ).json()) as { model: string };
+    expect(settings.model).toBe("offline/search");
+  });
+
   it("fixes settings, models and edits when published", async () => {
     const api = await setup({
       kind: "published",
