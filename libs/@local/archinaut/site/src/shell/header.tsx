@@ -1,11 +1,12 @@
 /**
  * The fixed header: the sidebar toggle, the site title, the diff badges on
- * a diff build, the sidebar resize handle, search and the theme select. The fade bands under the header and over the sidebar live here
+ * a diff build, the sidebar resize handle, the map and chat toggles, search
+ * and the theme select. The fade bands under the header and over the sidebar live here
  * too, since they are positioned against the viewport, not laid out.
  */
 
 import { Link } from "@tanstack/react-router";
-import { useSyncExternalStore } from "react";
+import { useSyncExternalStore, type ReactNode } from "react";
 
 import logoUrl from "../content/logo.png";
 import siteJson from "../content/site.json";
@@ -130,9 +131,12 @@ const ThemeSelect = () => {
 export const Header = ({
   mapOpen,
   onToggleMap,
+  children,
 }: {
   mapOpen: boolean;
   onToggleMap: () => void;
+  /** More tools beside the map's, such as the chat's when an agent answers. */
+  children?: ReactNode;
 }) => (
   <>
     <div className="header-bar">
@@ -165,6 +169,7 @@ export const Header = ({
       </div>
       <div className="sl-flex pnd-header-tools print:hidden">
         <MapToggle open={mapOpen} onToggle={onToggleMap} />
+        {children}
         <Search />
       </div>
       <div className="sl-hidden md:sl-flex right-group print:hidden">

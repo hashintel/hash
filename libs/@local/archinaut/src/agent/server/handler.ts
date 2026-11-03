@@ -66,6 +66,16 @@ export interface AgentServerOptions {
   store?: ConversationStore;
 }
 
+/** What `GET /settings` answers: never a key, only which providers have one. */
+export interface AgentSettings {
+  mode: AgentServerMode["kind"];
+  model: string;
+  effort: Effort;
+  keys: Record<string, true>;
+  /** Published only: the models a reader may pick. */
+  allowedModels?: string[];
+}
+
 /** In-flight events the chat renders, beyond the loop's own. */
 export type ServerEvent =
   | AgentEvent
@@ -138,12 +148,12 @@ export const createAgentHandler = (options: AgentServerOptions) => {
         })
       : null;
 
-  const describeSettings = () => ({
+  const describeSettings = (): AgentSettings => ({
     mode: mode.kind,
     model: settings.model,
     effort: settings.effort,
     keys: Object.fromEntries(
-      Object.keys(credentials).map((provider) => [provider, true]),
+      Object.keys(credentials).map((provider) => [provider, true as const]),
     ),
     ...(mode.kind === "published" ? { allowedModels: mode.allowedModels } : {}),
   });
