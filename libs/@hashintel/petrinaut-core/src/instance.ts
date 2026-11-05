@@ -42,8 +42,9 @@ export type PetrinautCommands = CommandHelperFunctions;
  * Mutations and commands are namespaced:
  *
  * - `instance.mutations` — atomic, schema-driven operations keyed by
- *   `mutationActionInputSchemas`. This is the AI-safe surface; the AI tool
- *   bundle is derived from these schemas.
+ *   `mutationActionInputSchemas`. The AI tool bundle is derived from
+ *   `aiMutationActionInputSchemas`, which narrows these inputs where a
+ *   variant belongs to the in-app UI alone.
  * - `instance.commands` — composite host operations (clipboard paste,
  *   auto-layout). Only the subset registered in `aiCommandActionInputSchemas`
  *   is exposed to the AI.

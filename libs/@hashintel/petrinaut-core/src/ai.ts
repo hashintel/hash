@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { mutationActionInputSchemas } from "./action-schemas";
+import { aiMutationActionInputSchemas } from "./action-schemas";
 import { aiCommandActionInputSchemas } from "./command-schemas";
 import { probabilisticSatellitesSDCPN } from "./examples";
 import { petrinautExperimentRequestSchema } from "./experiments/host";
@@ -16,6 +16,7 @@ export {
 } from "./experiments/host";
 
 export {
+  aiMutationActionInputSchemas,
   arcEndpointSchema,
   colorSchema,
   componentInstanceSchema,
@@ -29,7 +30,7 @@ export {
   transitionSchema,
 } from "./action-schemas";
 export type {
-  MutationActionInput as PetrinautAiMutationToolInput,
+  AiMutationActionInput as PetrinautAiMutationToolInput,
   MutationActionName as PetrinautAiMutationToolName,
 } from "./action-schemas";
 export { aiCommandActionInputSchemas } from "./command-schemas";
@@ -183,7 +184,7 @@ export const readPetrinautDocToolInputSchema = z
   );
 
 export const petrinautAiToolInputSchemas = {
-  ...mutationActionInputSchemas,
+  ...aiMutationActionInputSchemas,
   ...aiCommandActionInputSchemas,
   [getLatestNetDefinitionToolName]: getLatestNetDefinitionToolInputSchema,
   [getNetCompilationErrorsToolName]: getNetCompilationErrorsToolInputSchema,
@@ -193,7 +194,7 @@ export const petrinautAiToolInputSchemas = {
 };
 
 export const petrinautAiMutationTools = createToolBundle(
-  mutationActionInputSchemas,
+  aiMutationActionInputSchemas,
 );
 
 export const petrinautAiCommandTools = createToolBundle(

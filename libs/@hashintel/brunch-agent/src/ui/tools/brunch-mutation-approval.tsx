@@ -3,7 +3,7 @@ import { useMemo, useSyncExternalStore, type ComponentType } from "react";
 import { Button } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 import {
-  mutationActionInputSchemas,
+  aiMutationActionInputSchemas,
   parseArcEndpointKey,
   parseArcId,
   type ArcEndpoint,
@@ -246,15 +246,15 @@ const removalDescriptions = (
   switch (toolName) {
     case "removePlace":
       return [
-        `Remove place — ${nameOf(mutationActionInputSchemas.removePlace.parse(input).placeId)}`,
+        `Remove place — ${nameOf(aiMutationActionInputSchemas.removePlace.parse(input).placeId)}`,
       ];
     case "removeTransition":
       return [
-        `Remove transition — ${nameOf(mutationActionInputSchemas.removeTransition.parse(input).transitionId)}`,
+        `Remove transition — ${nameOf(aiMutationActionInputSchemas.removeTransition.parse(input).transitionId)}`,
       ];
     case "removeArc": {
       const { arcDirection, endpoint, placeId, transitionId } =
-        mutationActionInputSchemas.removeArc.parse(input);
+        aiMutationActionInputSchemas.removeArc.parse(input);
       const target =
         placeId !== undefined
           ? nameOf(placeId)
@@ -265,39 +265,39 @@ const removalDescriptions = (
     }
     case "removeType":
       return [
-        `Remove type — ${nameOf(mutationActionInputSchemas.removeType.parse(input).typeId)}`,
+        `Remove type — ${nameOf(aiMutationActionInputSchemas.removeType.parse(input).typeId)}`,
       ];
     case "removeTypeElement": {
       const { elementId, typeId } =
-        mutationActionInputSchemas.removeTypeElement.parse(input);
+        aiMutationActionInputSchemas.removeTypeElement.parse(input);
       return [`Remove type element — ${nameOf(typeId)} / ${nameOf(elementId)}`];
     }
     case "removeDifferentialEquation":
       return [
-        `Remove differential equation — ${nameOf(mutationActionInputSchemas.removeDifferentialEquation.parse(input).equationId)}`,
+        `Remove differential equation — ${nameOf(aiMutationActionInputSchemas.removeDifferentialEquation.parse(input).equationId)}`,
       ];
     case "removeParameter":
       return [
-        `Remove parameter — ${nameOf(mutationActionInputSchemas.removeParameter.parse(input).parameterId)}`,
+        `Remove parameter — ${nameOf(aiMutationActionInputSchemas.removeParameter.parse(input).parameterId)}`,
       ];
     case "removeScenario":
       return [
-        `Remove scenario — ${nameOf(mutationActionInputSchemas.removeScenario.parse(input).scenarioId)}`,
+        `Remove scenario — ${nameOf(aiMutationActionInputSchemas.removeScenario.parse(input).scenarioId)}`,
       ];
     case "removeMetric":
       return [
-        `Remove metric — ${nameOf(mutationActionInputSchemas.removeMetric.parse(input).metricId)}`,
+        `Remove metric — ${nameOf(aiMutationActionInputSchemas.removeMetric.parse(input).metricId)}`,
       ];
     case "removeSubnet":
       return [
-        `Remove subnet — ${nameOf(mutationActionInputSchemas.removeSubnet.parse(input).subnetId)}`,
+        `Remove subnet — ${nameOf(aiMutationActionInputSchemas.removeSubnet.parse(input).subnetId)}`,
       ];
     case "removeComponentInstance":
       return [
-        `Remove component instance — ${nameOf(mutationActionInputSchemas.removeComponentInstance.parse(input).instanceId)}`,
+        `Remove component instance — ${nameOf(aiMutationActionInputSchemas.removeComponentInstance.parse(input).instanceId)}`,
       ];
     case "deleteItemsByIds":
-      return mutationActionInputSchemas.deleteItemsByIds
+      return aiMutationActionInputSchemas.deleteItemsByIds
         .parse(input)
         .items.map(
           ({ id, type }) =>
@@ -312,7 +312,7 @@ export const createBrunchMutationAdmission =
   async ({ toolCallId, toolName, input, signal }) => {
     if (!requiresBrunchMutationApproval(toolName)) return { admitted: true };
     // An approval row renders only for inputs its schema accepts.
-    mutationActionInputSchemas[toolName].parse(input);
+    aiMutationActionInputSchemas[toolName].parse(input);
     const decision = await approval.request({ toolCallId, toolName, signal });
     return decision.decision === "allow"
       ? { admitted: true }
@@ -450,7 +450,7 @@ export const createBrunchMutationApprovalInteractiveTools = (
     definePetrinautAiInteractiveTool<unknown, unknown>({
       toolName,
       inputSchema: {
-        parse: (value) => mutationActionInputSchemas[toolName].parse(value),
+        parse: (value) => aiMutationActionInputSchemas[toolName].parse(value),
       },
       outputSchema: passthrough,
       // Earlier rows of the same tool keep their normal presentation.

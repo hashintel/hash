@@ -12,7 +12,7 @@ import {
 import {
   getLatestNetDefinitionToolName,
   getNetCompilationErrorsToolName,
-  mutationActionInputSchemas,
+  aiMutationActionInputSchemas,
   petrinautAiTools,
   resolvePetrinautHandleCapabilities,
   type PetrinautDocHandle,
@@ -208,14 +208,14 @@ export const createCanonicalPetrinautHostTools = (
     ["addPlace", "addTransition", "addArc"] as const
   ).map((toolName) => ({
     toolName,
-    inputSchema: mutationActionInputSchemas[toolName],
+    inputSchema: aiMutationActionInputSchemas[toolName],
     outputSchema: passthrough,
     execute: ({ toolCallId, input: rawInput, handle, edit }) => {
       const prior = priorOutput(toolCallId);
       if (prior.found) return prior.output;
       if (input.replayReadiness.status === "pending")
         throw new Error("Conversation history is not ready.");
-      const parsed = mutationActionInputSchemas[toolName].parse(rawInput);
+      const parsed = aiMutationActionInputSchemas[toolName].parse(rawInput);
       const definition = () => {
         const current = handle.doc();
         if (!current)
@@ -228,16 +228,17 @@ export const createCanonicalPetrinautHostTools = (
         toolName === "addPlace"
           ? ({
               toolName,
-              input: mutationActionInputSchemas.addPlace.parse(rawInput),
+              input: aiMutationActionInputSchemas.addPlace.parse(rawInput),
             } as const)
           : toolName === "addTransition"
             ? ({
                 toolName,
-                input: mutationActionInputSchemas.addTransition.parse(rawInput),
+                input:
+                  aiMutationActionInputSchemas.addTransition.parse(rawInput),
               } as const)
             : {
                 toolName: "addArc" as const,
-                input: mutationActionInputSchemas.addArc.parse(rawInput),
+                input: aiMutationActionInputSchemas.addArc.parse(rawInput),
               };
       const output = executePetrinautAiMutation({
         aiToolCall,

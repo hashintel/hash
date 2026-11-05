@@ -35,7 +35,7 @@ import {
   type AiCommandActionName,
   getLatestNetDefinitionToolName,
   getNetCompilationErrorsToolName,
-  mutationActionInputSchemas as petrinautAiMutationToolInputSchemas,
+  aiMutationActionInputSchemas as petrinautAiMutationToolInputSchemas,
   type PetrinautAiMutationToolName,
   readPetrinautDocToolInputSchema,
   readPetrinautDocToolName,

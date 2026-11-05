@@ -1,7 +1,7 @@
 import {
   generateArcId,
   getArcEndpointKey,
-  mutationActionInputSchemas,
+  aiMutationActionInputSchemas,
   placeArcEndpoint,
   type ArcEndpoint,
   type PetrinautAiCommandToolInput,
@@ -304,10 +304,10 @@ export const summarizeApplyAutoLayout = (
 
 /** A mutation call with its input parsed, so its ids are the converted ids the document stores. */
 const withConvertedIds = (call: AiToolCall): AiToolCall => {
-  if (!Object.hasOwn(mutationActionInputSchemas, call.toolName)) {
+  if (!Object.hasOwn(aiMutationActionInputSchemas, call.toolName)) {
     return call;
   }
-  const parsed = mutationActionInputSchemas[
+  const parsed = aiMutationActionInputSchemas[
     call.toolName as PetrinautAiMutationToolName
   ].safeParse(call.input);
   return parsed.success

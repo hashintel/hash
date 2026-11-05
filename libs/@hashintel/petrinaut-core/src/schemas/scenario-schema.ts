@@ -48,54 +48,62 @@ export const scenarioParameterSchema = z
       "A user-tunable variable scoped to one scenario. Prefer scenario parameters for key assumptions the user may want to modify between simulation runs, such as population size, initial infected ratio, intervention strength, or stress-test severity.",
   });
 
+// The two variants a tool call may author; the AI mutation inputs union
+// them without the form's ad-hoc variant.
+export const perPlaceInitialStateSchema = z
+  .strictObject({
+    type: z.literal("per_place"),
+    content: z
+      .record(
+        petrinautIdSchema,
+        z.union([z.string(), z.array(z.array(tokenAttributeValueSchema))]),
+      )
+      .meta({
+        description: [
+          "Map keyed by place ID (NOT place name).",
+          'For uncoloured places, the value is a string expression with `parameters` and `scenario` in scope (e.g. `"scenario.population * (1 - scenario.infected_ratio)"`). The result is `Math.round`ed and clamped to >= 0 (token counts are always non-negative integers).',
+          "For coloured places, the value is a row array where each inner array supplies element values in the SAME ORDER as the colour type's `elements`. Extra columns throw at compile time; missing columns default to the element type's zero value. String values are literal for `string` elements; for `uuid` elements they parse/coerce to UUIDs.",
+          "`parameters` in expressions is keyed by each parameter's `variableName` value (lower_snake_case).",
+        ].join(" "),
+      }),
+  })
+  .meta({
+    description:
+      "Initial state specified place-by-place. Use this for most scenarios. The content keys MUST be existing place IDs.",
+  });
+
+export const codeInitialStateSchema = z
+  .strictObject({
+    type: z.literal("code"),
+    content: z.string().meta({
+      description: [
+        "Function body (NOT a module — no `export default`, no wrapper) with `parameters` and `scenario` in scope.",
+        "MUST `return` an object keyed by PLACE NAME (NOT place ID — note the asymmetry with per_place mode, which uses place IDs).",
+        "Per-place values: a number for uncoloured places (rounded and clamped to >= 0); `Array<{ [elementName]: number | boolean }>` for coloured places.",
+        "Unknown place names in the returned object are silently dropped — typos produce an empty initial state with no error, so verify names exactly match.",
+      ].join(" "),
+    }),
+  })
+  .meta({
+    description:
+      "Initial state specified by code. Use only when per_place expressions cannot express the setup (e.g. constructing many coloured tokens from a scenario parameter).",
+  });
+
+const adHocInitialStateSchema = z
+  .strictObject({
+    type: z.literal("adhoc"),
+    content: adHocScenarioStateSchema,
+  })
+  .meta({
+    description:
+      "Initial state authored with the in-app ad-hoc form. The scenario's scenarioParameters (from exposed Variables) and parameterOverrides are derived from this state on save; compilation synthesizes it to code. Do not author this variant programmatically — prefer per_place or code.",
+  });
+
 const initialStateSchema = z
   .discriminatedUnion("type", [
-    z
-      .strictObject({
-        type: z.literal("per_place"),
-        content: z
-          .record(
-            petrinautIdSchema,
-            z.union([z.string(), z.array(z.array(tokenAttributeValueSchema))]),
-          )
-          .meta({
-            description: [
-              "Map keyed by place ID (NOT place name).",
-              'For uncoloured places, the value is a string expression with `parameters` and `scenario` in scope (e.g. `"scenario.population * (1 - scenario.infected_ratio)"`). The result is `Math.round`ed and clamped to >= 0 (token counts are always non-negative integers).',
-              "For coloured places, the value is a row array where each inner array supplies element values in the SAME ORDER as the colour type's `elements`. Extra columns throw at compile time; missing columns default to the element type's zero value. String values are literal for `string` elements; for `uuid` elements they parse/coerce to UUIDs.",
-              "`parameters` in expressions is keyed by each parameter's `variableName` value (lower_snake_case).",
-            ].join(" "),
-          }),
-      })
-      .meta({
-        description:
-          "Initial state specified place-by-place. Use this for most scenarios. The content keys MUST be existing place IDs.",
-      }),
-    z
-      .strictObject({
-        type: z.literal("code"),
-        content: z.string().meta({
-          description: [
-            "Function body (NOT a module — no `export default`, no wrapper) with `parameters` and `scenario` in scope.",
-            "MUST `return` an object keyed by PLACE NAME (NOT place ID — note the asymmetry with per_place mode, which uses place IDs).",
-            "Per-place values: a number for uncoloured places (rounded and clamped to >= 0); `Array<{ [elementName]: number | boolean }>` for coloured places.",
-            "Unknown place names in the returned object are silently dropped — typos produce an empty initial state with no error, so verify names exactly match.",
-          ].join(" "),
-        }),
-      })
-      .meta({
-        description:
-          "Initial state specified by code. Use only when per_place expressions cannot express the setup (e.g. constructing many coloured tokens from a scenario parameter).",
-      }),
-    z
-      .strictObject({
-        type: z.literal("adhoc"),
-        content: adHocScenarioStateSchema,
-      })
-      .meta({
-        description:
-          "Initial state authored with the in-app ad-hoc form. The scenario's scenarioParameters (from exposed Variables) and parameterOverrides are derived from this state on save; compilation synthesizes it to code. Do not author this variant programmatically — prefer per_place or code.",
-      }),
+    perPlaceInitialStateSchema,
+    codeInitialStateSchema,
+    adHocInitialStateSchema,
   ])
   .meta({
     description:

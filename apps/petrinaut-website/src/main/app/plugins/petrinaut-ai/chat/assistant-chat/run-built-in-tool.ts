@@ -2,7 +2,7 @@ import {
   createExperimentToolName,
   getLatestNetDefinitionToolName,
   getNetCompilationErrorsToolName,
-  mutationActionInputSchemas,
+  aiMutationActionInputSchemas,
   petrinautExperimentRequestSchema,
   readPetrinautDocToolInputSchema,
   readPetrinautDocToolName,
@@ -46,7 +46,7 @@ type BuiltInToolContext = {
 const isMutationToolName = (
   toolName: string,
 ): toolName is PetrinautAiMutationToolName =>
-  toolName in mutationActionInputSchemas;
+  toolName in aiMutationActionInputSchemas;
 
 /** Lays the net out, as the `applyAutoLayout` tool and its prompt do. */
 export const applyAutoLayout = async (
@@ -86,7 +86,7 @@ export const runBuiltInTool = async (
     return executePetrinautAiMutation({
       aiToolCall: {
         toolName,
-        input: mutationActionInputSchemas[toolName].parse(input),
+        input: aiMutationActionInputSchemas[toolName].parse(input),
       } as Extract<AiToolCall, { toolName: PetrinautAiMutationToolName }>,
       getDefinition: () => document.net.get(),
       edit: document.edit,

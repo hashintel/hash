@@ -19,7 +19,11 @@ import {
   transitionSchema,
 } from "./schemas/entity-schemas";
 import { metricSchema as simulationMetricSchema } from "./schemas/metric-schema";
-import { scenarioSchema as simulationScenarioSchema } from "./schemas/scenario-schema";
+import {
+  codeInitialStateSchema,
+  perPlaceInitialStateSchema,
+  scenarioSchema as simulationScenarioSchema,
+} from "./schemas/scenario-schema";
 
 import type { SelectionItem } from "./types/selection";
 
@@ -100,13 +104,22 @@ export const parameterUpdateSchema = parameterObjectSchema
       "Fields to assign to an existing parameter. Omitted fields are left unchanged.",
   });
 
+const scenarioUpdateDescription =
+  "Fields to assign to an existing scenario. Omitted fields are left unchanged.";
+
 export const scenarioUpdateSchema = simulationScenarioSchema
   .omit({ id: true })
   .partial()
-  .meta({
-    description:
-      "Fields to assign to an existing scenario. Omitted fields are left unchanged.",
-  });
+  .meta({ description: scenarioUpdateDescription });
+
+const addScenarioDescription = [
+  "Add a simulation scenario.",
+  "Include `scenarioParameters` for key user-tunable assumptions (reference them in expressions as `scenario.<identifier>`).",
+  "`parameterOverrides` keys MUST be existing net-level parameter IDs; omit the field entirely when nothing is overridden.",
+  "`initialState.content` keys are place IDs when `type` is `per_place`, but place NAMES when `type` is `code` (note the asymmetry).",
+].join(" ");
+
+const updateScenarioDescription = "Update fields on an existing scenario.";
 
 export const metricUpdateSchema = simulationMetricSchema
   .omit({ id: true })
@@ -451,20 +464,14 @@ export const mutationActionInputSchemas = {
     })
     .meta({ description: "Remove a net-level parameter." }),
   addScenario: simulationScenarioSchema.meta({
-    description: [
-      "Add a simulation scenario.",
-      "Include `scenarioParameters` for key user-tunable assumptions (reference them in expressions as `scenario.<identifier>`).",
-      "`parameterOverrides` keys MUST be existing net-level parameter IDs; omit the field entirely when nothing is overridden.",
-      "`initialState.content` keys are place IDs when `type` is `per_place`, but place NAMES when `type` is `code` (note the asymmetry).",
-      "Never author `initialState.type` `adhoc` — that variant belongs to the in-app form; use `per_place` or `code`.",
-    ].join(" "),
+    description: addScenarioDescription,
   }),
   updateScenario: z
     .strictObject({
       scenarioId: idSchema,
       update: scenarioUpdateSchema,
     })
-    .meta({ description: "Update fields on an existing scenario." }),
+    .meta({ description: updateScenarioDescription }),
   removeScenario: z
     .strictObject({ scenarioId: idSchema })
     .meta({ description: "Remove a simulation scenario." }),
@@ -544,6 +551,47 @@ export const mutationActionInputSchemas = {
     }),
 } as const;
 
+const aiScenarioInitialStateSchema = z
+  .discriminatedUnion(
+    "type",
+    [perPlaceInitialStateSchema, codeInitialStateSchema],
+    {
+      error:
+        "`initialState.type` must be `per_place` or `code`. The `adhoc` variant is authored by the in-app form only.",
+    },
+  )
+  .meta({
+    description:
+      'Initial token state for a scenario. Prefer type "per_place" (content keyed by place ID); use type "code" (content keyed by place NAME) only for advanced custom setup.',
+  });
+
+const aiScenarioSchema = simulationScenarioSchema.extend({
+  initialState: aiScenarioInitialStateSchema,
+});
+
+const aiScenarioUpdateSchema = aiScenarioSchema
+  .omit({ id: true })
+  .partial()
+  .meta({ description: scenarioUpdateDescription });
+
+/**
+ * The mutation inputs the AI tools accept: {@link mutationActionInputSchemas}
+ * with the scenario inputs narrowed to the initial-state variants a tool call
+ * may author. The ad-hoc variant is the in-app form's, which persists it
+ * through the instance mutations; a tool call that sends it is refused at
+ * parse time.
+ */
+export const aiMutationActionInputSchemas = {
+  ...mutationActionInputSchemas,
+  addScenario: aiScenarioSchema.meta({ description: addScenarioDescription }),
+  updateScenario: z
+    .strictObject({
+      scenarioId: idSchema,
+      update: aiScenarioUpdateSchema,
+    })
+    .meta({ description: updateScenarioDescription }),
+} as const;
+
 export type PlaceInput = z.infer<typeof placeSchema>;
 export type TransitionInput = z.infer<typeof transitionSchema>;
 export type ColorInput = z.infer<typeof colorSchema>;
@@ -560,4 +608,7 @@ export type NodePositionCommitInput = z.infer<typeof nodePositionCommitSchema>;
 export type MutationActionName = keyof typeof mutationActionInputSchemas;
 export type MutationActionInput<Name extends MutationActionName> = z.infer<
   (typeof mutationActionInputSchemas)[Name]
+>;
+export type AiMutationActionInput<Name extends MutationActionName> = z.infer<
+  (typeof aiMutationActionInputSchemas)[Name]
 >;

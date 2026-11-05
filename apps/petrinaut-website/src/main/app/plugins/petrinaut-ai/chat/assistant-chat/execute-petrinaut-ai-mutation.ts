@@ -1,6 +1,6 @@
 import {
   isSDCPNEqual,
-  mutationActionInputSchemas,
+  aiMutationActionInputSchemas,
   type PetrinautAiMutationToolName,
   type SDCPN,
 } from "@hashintel/petrinaut-core";
@@ -36,7 +36,7 @@ export const executePetrinautAiMutation = ({
 }): AiToolOutput => {
   const definition = getDefinition();
 
-  if (!Object.hasOwn(mutationActionInputSchemas, aiToolCall.toolName)) {
+  if (!Object.hasOwn(aiMutationActionInputSchemas, aiToolCall.toolName)) {
     throw new Error(`Unsupported Petrinaut mutation: ${aiToolCall.toolName}`);
   }
 

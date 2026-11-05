@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import {
   aiCommandActionInputSchemas,
+  aiMutationActionInputSchemas,
   createExperimentToolName,
   getLatestNetDefinitionToolName,
   petrinautAiCapabilitySections,
@@ -274,5 +275,82 @@ describe("Petrinaut AI core exports", () => {
     ).toThrow();
 
     expect(instance.definition.get().places).toEqual([]);
+  });
+
+  test("scenario tools refuse the ad-hoc variant that only the in-app form persists", () => {
+    const refusals = (result: z.ZodSafeParseResult<unknown>) =>
+      result.success ? [] : result.error.issues.map((issue) => issue.message);
+    const adHocInitialState = {
+      type: "adhoc" as const,
+      content: { variables: [], netParameters: [], places: {} },
+    };
+    const scenario = {
+      id: "scenario-1",
+      name: "Scenario",
+      scenarioParameters: [],
+      parameterOverrides: {},
+    };
+
+    expect(
+      refusals(
+        aiMutationActionInputSchemas.addScenario.safeParse({
+          ...scenario,
+          initialState: adHocInitialState,
+        }),
+      ),
+    ).toContainEqual(expect.stringContaining("`per_place` or `code`"));
+    expect(
+      refusals(
+        aiMutationActionInputSchemas.updateScenario.safeParse({
+          scenarioId: "scenario-1",
+          update: { initialState: adHocInitialState },
+        }),
+      ),
+    ).toContainEqual(expect.stringContaining("`per_place` or `code`"));
+
+    for (const initialState of [
+      { type: "per_place", content: {} },
+      { type: "code", content: "return {};" },
+    ]) {
+      expect(
+        refusals(
+          aiMutationActionInputSchemas.addScenario.safeParse({
+            ...scenario,
+            initialState,
+          }),
+        ),
+      ).toEqual([]);
+      expect(
+        refusals(
+          aiMutationActionInputSchemas.updateScenario.safeParse({
+            scenarioId: "scenario-1",
+            update: { initialState },
+          }),
+        ),
+      ).toEqual([]);
+    }
+
+    for (const toolName of ["addScenario", "updateScenario"] as const) {
+      expect(
+        JSON.stringify(
+          z.toJSONSchema(petrinautAiTools[toolName].inputSchema, {
+            io: "output",
+          }),
+        ),
+      ).not.toContain("adhoc");
+    }
+
+    const instance = createInstance();
+    instance.mutations.addScenario({
+      ...scenario,
+      initialState: adHocInitialState,
+    });
+    instance.mutations.updateScenario({
+      scenarioId: "scenario-1",
+      update: { initialState: adHocInitialState },
+    });
+    expect(instance.definition.get().scenarios?.[0]?.initialState.type).toBe(
+      "adhoc",
+    );
   });
 });
