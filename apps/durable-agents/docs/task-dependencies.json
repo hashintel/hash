@@ -2,12 +2,14 @@
   "package": "@apps/durable-agents",
   "dependencies": [
     "@hashintel/brunch-agent",
+    "@hashintel/petrinaut-core",
     "@local/tsconfig"
   ],
   "tasks": {
     "fix:eslint": {
       "dependsOn": [
         "@hashintel/brunch-agent#build",
+        "@hashintel/petrinaut-core#build",
         "@local/eslint#build"
       ],
       "affectedBy": [
@@ -17,6 +19,7 @@
     "lint:eslint": {
       "dependsOn": [
         "@hashintel/brunch-agent#build",
+        "@hashintel/petrinaut-core#build",
         "@local/eslint#build"
       ],
       "env": [
@@ -28,15 +31,22 @@
     },
     "lint:tsc": {
       "dependsOn": [
-        "@hashintel/brunch-agent#build"
+        "@hashintel/brunch-agent#build",
+        "@hashintel/petrinaut-core#build"
       ],
       "affectedBy": [
         "petrinaut-optimizer-core"
       ]
     },
+    "start": {
+      "dependsOn": [],
+      "cache": false,
+      "persistent": true
+    },
     "test:integration": {
       "dependsOn": [
-        "@hashintel/brunch-agent#build"
+        "@hashintel/brunch-agent#build",
+        "@hashintel/petrinaut-core#build"
       ],
       "env": [
         "TEST_COVERAGE"
@@ -47,7 +57,8 @@
     },
     "test:manual:async-browser-call": {
       "dependsOn": [
-        "@hashintel/brunch-agent#build"
+        "@hashintel/brunch-agent#build",
+        "@hashintel/petrinaut-core#build"
       ],
       "cache": false,
       "affectedBy": [
@@ -56,7 +67,8 @@
     },
     "test:manual:browser-call": {
       "dependsOn": [
-        "@hashintel/brunch-agent#build"
+        "@hashintel/brunch-agent#build",
+        "@hashintel/petrinaut-core#build"
       ],
       "cache": false,
       "affectedBy": [
@@ -65,7 +77,8 @@
     },
     "test:manual:ownership-unit": {
       "dependsOn": [
-        "@hashintel/brunch-agent#build"
+        "@hashintel/brunch-agent#build",
+        "@hashintel/petrinaut-core#build"
       ],
       "cache": false,
       "affectedBy": [
@@ -74,7 +87,18 @@
     },
     "test:manual:postgres-viewer": {
       "dependsOn": [
-        "@hashintel/brunch-agent#build"
+        "@hashintel/brunch-agent#build",
+        "@hashintel/petrinaut-core#build"
+      ],
+      "cache": false,
+      "affectedBy": [
+        "petrinaut-optimizer-core"
+      ]
+    },
+    "test:manual:restart-turn": {
+      "dependsOn": [
+        "@hashintel/brunch-agent#build",
+        "@hashintel/petrinaut-core#build"
       ],
       "cache": false,
       "affectedBy": [
@@ -83,7 +107,8 @@
     },
     "test:manual:two-writers": {
       "dependsOn": [
-        "@hashintel/brunch-agent#build"
+        "@hashintel/brunch-agent#build",
+        "@hashintel/petrinaut-core#build"
       ],
       "cache": false,
       "affectedBy": [
@@ -92,7 +117,8 @@
     },
     "test:unit": {
       "dependsOn": [
-        "@hashintel/brunch-agent#build"
+        "@hashintel/brunch-agent#build",
+        "@hashintel/petrinaut-core#build"
       ],
       "env": [
         "TEST_COVERAGE"
