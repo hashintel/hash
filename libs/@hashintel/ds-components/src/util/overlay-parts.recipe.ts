@@ -273,22 +273,25 @@ export const overlayPartsStyles = sva({
           borderBottomRadius: "[var(--panel-card-radius, {radii.lg})]",
         },
       },
+      // The panel frame is a single border on the component's `content` slot,
+      // so the sections carry no external borders of their own — only the
+      // segmenting ones — and their corner radii hug the frame's inner curve.
       plain: {
         header: {
+          borderTop: "none",
+          borderInline: "none",
           borderBottomColor: "neutral.s20",
         },
         body: {
+          borderInline: "none",
           borderBottom: "none",
           "&:last-child": {
             borderBottomRadius: "[var(--panel-card-radius, {radii.lg})]",
-            borderBottom: "[1px solid {colors.neutral.s50}]",
           },
         },
         footer: {
           backgroundColor: "white",
           borderTop: "[1px solid {colors.neutral.s20}]",
-          borderInline: "[1px solid {colors.neutral.s50}]",
-          borderBottom: "[1px solid {colors.neutral.s50}]",
           borderBottomRadius: "[var(--panel-card-radius, {radii.lg})]",
         },
       },

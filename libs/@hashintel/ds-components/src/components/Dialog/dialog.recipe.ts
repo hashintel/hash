@@ -84,6 +84,17 @@ export const styles = sva({
     },
   },
   variants: {
+    variant: {
+      partitionedFooter: {},
+      plain: {
+        content: {
+          padding: "0",
+          backgroundColor: "white",
+          border: "[1px solid {colors.neutral.s50}]",
+          "--panel-card-radius": "calc({radii.2xl} - 1px)",
+        },
+      },
+    },
     size: {
       xs: {
         content: {
@@ -131,7 +142,17 @@ export const styles = sva({
       },
     },
   },
+  compoundVariants: [
+    {
+      variant: "plain",
+      size: ["lg", "xl"],
+      css: {
+        content: { "--panel-card-radius": "calc({radii.3xl} - 1px)" },
+      },
+    },
+  ],
   defaultVariants: {
     size: "md",
+    variant: "partitionedFooter",
   },
 });

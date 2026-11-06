@@ -80,6 +80,17 @@ export const styles = sva({
     },
   },
   variants: {
+    variant: {
+      partitionedFooter: {},
+      plain: {
+        content: {
+          padding: "0",
+          backgroundColor: "white",
+          border: "[1px solid {colors.neutral.s50}]",
+          "--panel-card-radius": "calc({radii.3xl} - 1px)",
+        },
+      },
+    },
     size: {
       sm: {
         content: {
@@ -224,6 +235,7 @@ export const styles = sva({
   defaultVariants: {
     size: "md",
     position: "right",
+    variant: "partitionedFooter",
   },
 });
 
