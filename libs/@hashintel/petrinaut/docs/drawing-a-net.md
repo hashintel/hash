@@ -102,15 +102,29 @@ Switching modes does not stop background experiments. The active-experiments ind
 
 Every definition in the net -- places, transitions, token types, differential
 equations and parameters -- is listed in the **Entities** tree and edited in the
-**Properties** panel. The canvas draws the places and transitions; the other
-definitions show up on it through what reads them. Select a token type, a
-differential equation or a parameter and the canvas rings the places and
-transitions that use it, in the colour of a dependent, and glides to bring them
-into view.
+**Properties** panel or in an inspector of its own. The canvas draws the places
+and transitions; the other definitions show up on it through what reads them.
+Select a token type, a differential equation or a parameter and the canvas
+rings the places and transitions that use it, in the colour of a dependent,
+and glides to bring them into view.
 
-The Properties panel follows the selection. Press the pin in its header to keep
-the current definition open while you select others; press it again to follow
-the selection once more. Deleting the pinned definition unpins the panel.
+The tree edits in place for the quick changes (see [Left sidebar](#left-sidebar));
+everything else is edited in a panel:
+
+- The **Properties** panel follows the selection. Press the pin in its header
+  to keep the current definition open while you select others; press it again
+  to follow the selection once more. Deleting the pinned definition unpins the
+  panel.
+- **Open in a new inspector** -- in the Properties header, or in a row's **⋯**
+  menu -- opens the definition in an inspector of its own: a tab beside
+  Properties, titled after the definition, that stays on it while the
+  selection moves. Drag it to split the panel, dock it along another edge or
+  float it, like any view (see [Arranging panels](#arranging-panels)). Its
+  header selects the definition on the canvas or closes the inspector; the
+  inspector also closes when its definition is deleted. A definition has one
+  inspector at most, and while it has one the Properties panel points there
+  instead of showing it twice, because a code document is edited in one place
+  at a time.
 
 ## Adding places and transitions
 
@@ -239,6 +253,16 @@ The left sidebar holds **Entities**, one tree of everything in the net, in these
 A group appears only when the net's [extensions](petri-net-extensions.md) allow it: Token Types needs colours, Differential Equations needs colours and dynamics, Parameters needs parameters. A net with subnets gets a **Subnets** panel below the tree, once **Net Components** is switched on in [visual settings](visual-settings.md); that setting is off by default.
 
 Toggle the sidebar with the button in the top-left corner.
+
+While **Edit in the Entities tree** is on (the pencil in the tree's header, or
+**Settings › General**), the rows edit in place: double-click a name, or choose
+**Rename** from the row's **⋯** menu, to rename it -- Enter commits, Escape
+cancels -- and each row carries the value its kind is most often changed for:
+a parameter's default value, a token type's colour swatch, the token type a
+place holds or an equation applies to, and a transition's firing rule as a
+badge. Typing in a field never selects or walks the list. A row whose
+definition others depend on ends with two counts: direct dependents, then
+everything downstream of it.
 
 The tree is a single Tab stop. Arrow keys move through the rows and select as they move, Shift+Arrow extends the selection, and Enter or Space selects the focused row. ArrowRight on a row reaches its **⋯** menu (or a group's **+** button), and ArrowLeft returns to the row. Group headers collapse with ArrowLeft and expand with ArrowRight.
 

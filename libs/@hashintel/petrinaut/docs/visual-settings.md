@@ -36,6 +36,10 @@ Canvas hover rings and the fading of nodes, arcs, and minimap shapes also follow
 
 How the panels around the canvas sit. **Flush** (the default) draws them edge to edge, divided by hairlines. **Snug** and **Roomy** float each panel as a rounded card with a soft shadow, separated by a small or a larger gap, and curve the bottom corners of the top bar to match.
 
+### Edit in the Entities tree
+
+Whether the **Entities** tree edits in place: rows rename on double-click and carry a quick field for the value their kind is most often changed for. Off, the rows only select. The pencil in the tree's header switches the same setting. See [Left sidebar](drawing-a-net.md#left-sidebar).
+
 ### Keep panels mounted
 
 When enabled, hidden panels remain loaded in the background. Switching between panels is faster, but uses more memory. When disabled, panels are unmounted when hidden and re-created when opened.

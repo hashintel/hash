@@ -45,7 +45,10 @@ vi.mock("../SDCPN/sdcpn-view", () => ({
   },
 }));
 vi.mock("../../dock/dock-workspace", () => ({ DockWorkspace: () => null }));
-vi.mock("./editor-dock/editor-dock-views", () => ({ editorDockViews: [] }));
+vi.mock("./editor-dock/editor-dock-views", () => ({
+  editorDockViews: [],
+  useEditorDockViews: () => [],
+}));
 vi.mock("./components/BottomBar/bottom-bar", () => ({ BottomBar: () => null }));
 vi.mock("./components/TopBar/top-bar", () => ({ TopBar: () => null }));
 vi.mock("./components/ai-cta-modal", () => ({

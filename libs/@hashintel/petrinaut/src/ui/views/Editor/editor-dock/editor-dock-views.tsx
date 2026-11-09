@@ -23,6 +23,7 @@ import {
   SearchHeaderAction,
   SearchView,
 } from "../panels/LeftSideBar/subviews/search-panel";
+import { useInspectorDockViews } from "../panels/PropertiesPanel/inspector-views";
 import {
   PropertiesHeaderAction,
   PropertiesView,
@@ -139,3 +140,12 @@ export const editorDockViews: readonly DockView<EditorDockContext>[] = [
     isAvailable: (context) => context.mode === "actual",
   },
 ];
+
+/** The catalog as it stands: the editor's views, then every open inspector. */
+export const useEditorDockViews =
+  (): readonly DockView<EditorDockContext>[] => {
+    const inspectors = useInspectorDockViews();
+    return inspectors.length === 0
+      ? editorDockViews
+      : [...editorDockViews, ...inspectors];
+  };

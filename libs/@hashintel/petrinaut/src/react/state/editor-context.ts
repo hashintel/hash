@@ -83,6 +83,11 @@ export type EditorState = {
    * selects others, on the canvas or in a panel.
    */
   pinnedPropertiesItem: SelectionItem | null;
+  /**
+   * Definitions open in an inspector of their own: a dock view each, pinned
+   * to its definition while the selection moves on. In opening order.
+   */
+  pinnedInspectors: readonly SelectionItem[];
   /** Windows explicitly kept open, independently of their positioning mode. */
   keptOpenVisualizerPlaceIds: Set<string>;
   /** Visualizer place IDs ordered from back to front. */
@@ -144,6 +149,9 @@ export type EditorActions = {
   clearHoveredItem: () => void;
   /** Pins the Properties panel to an item, or null to follow the selection. */
   setPinnedPropertiesItem: (item: SelectionItem | null) => void;
+  /** Opens an inspector pinned to an item; an item has one at most. */
+  openInspector: (item: SelectionItem) => void;
+  closeInspector: (itemId: string) => void;
   keepPlaceVisualizerOpen: (placeId: string) => void;
   closePlaceVisualizer: (placeId: string) => void;
   bringVisualizerToFront: (placeId: string) => void;
@@ -186,6 +194,7 @@ export const initialEditorState: EditorState = {
   hasSelection: false,
   hoveredItem: null,
   pinnedPropertiesItem: null,
+  pinnedInspectors: [],
   keptOpenVisualizerPlaceIds: new Set<string>(),
   visualizerStack: [],
   openVisualizerPlaceId: null,
@@ -223,6 +232,8 @@ const DEFAULT_CONTEXT_VALUE: EditorContextValue = {
   setHoveredItem: () => {},
   clearHoveredItem: () => {},
   setPinnedPropertiesItem: () => {},
+  openInspector: () => {},
+  closeInspector: () => {},
   keepPlaceVisualizerOpen: () => {},
   closePlaceVisualizer: () => {},
   bringVisualizerToFront: () => {},

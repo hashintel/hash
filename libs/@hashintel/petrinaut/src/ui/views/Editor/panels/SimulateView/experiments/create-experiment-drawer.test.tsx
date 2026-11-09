@@ -288,6 +288,7 @@ const TestProviders = ({
     setEnableAutomaticArcConnections: () => {},
     setArcRendering: () => {},
     setPanelStyle: () => {},
+    setInlineDefinitionFields: () => {},
     setDockLayout: () => {},
     setCursorMode: () => {},
     setTimelineChartType: () => {},

@@ -509,6 +509,19 @@ export const EditorProvider: React.FC<EditorProviderProps> = ({ children }) => {
     },
     setPinnedPropertiesItem: (item) =>
       setState((prev) => ({ ...prev, pinnedPropertiesItem: item })),
+    openInspector: (item) =>
+      setState((prev) =>
+        prev.pinnedInspectors.some((pinned) => pinned.id === item.id)
+          ? prev
+          : { ...prev, pinnedInspectors: [...prev.pinnedInspectors, item] },
+      ),
+    closeInspector: (itemId) =>
+      setState((prev) => ({
+        ...prev,
+        pinnedInspectors: prev.pinnedInspectors.filter(
+          (pinned) => pinned.id !== itemId,
+        ),
+      })),
     setAiAssistantOpen: (isOpen) => {
       scheduleAnimationEnd();
       setState((prev) => ({

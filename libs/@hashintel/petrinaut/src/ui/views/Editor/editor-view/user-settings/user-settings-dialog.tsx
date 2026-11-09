@@ -532,6 +532,12 @@ export const UserSettingsDialog = ({
                           )}
                         </SettingRow>
                         <SettingToggle
+                          label="Edit in the Entities tree"
+                          description="Rename a definition in its row and change its key value there; off, the rows only select."
+                          value={settings.inlineDefinitionFields}
+                          onChange={settings.setInlineDefinitionFields}
+                        />
+                        <SettingToggle
                           label="Keep panels mounted"
                           description="Keep hidden panels ready for faster switching. Uses more memory."
                           value={settings.keepPanelsMounted}

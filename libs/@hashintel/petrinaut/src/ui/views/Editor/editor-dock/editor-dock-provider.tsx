@@ -21,7 +21,7 @@ import { DockProvider } from "../../../dock/dock-provider";
 import { createDefaultLayout } from "../../../dock/dock-view";
 import { parseDockLayout } from "../../../dock/parse-dock-layout";
 import { useEditorDockContext } from "./editor-dock-context";
-import { editorDockViews } from "./editor-dock-views";
+import { editorDockViews, useEditorDockViews } from "./editor-dock-views";
 
 import type { DockChrome, DockSizeLimits } from "../../../dock/dock-context";
 
@@ -44,10 +44,11 @@ const sizeLimits: DockSizeLimits = {
 export const EditorDockProvider = ({ children }: { children: ReactNode }) => {
   const { dockLayout, setDockLayout, panelStyle } = use(UserSettingsContext);
   const context = useEditorDockContext();
+  const views = useEditorDockViews();
 
   return (
     <DockProvider
-      views={editorDockViews}
+      views={views}
       context={context}
       initialLayout={() =>
         parseDockLayout(dockLayout) ??

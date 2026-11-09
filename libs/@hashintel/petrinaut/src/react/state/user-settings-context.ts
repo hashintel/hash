@@ -36,6 +36,12 @@ export type UserSettings = {
   cursorMode: CursorMode;
   panelStyle: PanelStyle;
   /**
+   * Whether the Entities tree edits in place: rows rename on double-click
+   * and carry a quick field for the value their kind is most often changed
+   * for. Off, the rows only select.
+   */
+  inlineDefinitionFields: boolean;
+  /**
    * Where the editor's panels were left: which docks are open, their sizes,
    * the tab groups and floating windows. Opaque here: the editor's dock owns
    * the shape and validates it when it reads it back.
@@ -80,6 +86,7 @@ export type UserSettingsActions = {
   setEnableAutomaticArcConnections: (value: boolean) => void;
   setArcRendering: (value: ArcRendering) => void;
   setPanelStyle: (value: PanelStyle) => void;
+  setInlineDefinitionFields: (value: boolean) => void;
   setDockLayout: (value: unknown) => void;
   setCursorMode: (value: CursorMode) => void;
   setTimelineChartType: (value: TimelineChartType) => void;
@@ -110,6 +117,7 @@ export const defaultUserSettings: UserSettings = {
   arcRendering: "custom",
   cursorMode: "pan",
   panelStyle: "flush",
+  inlineDefinitionFields: true,
   dockLayout: null,
   timelineChartType: "run",
   showMinimap: true,
@@ -137,6 +145,7 @@ export const defaultUserSettingsContextValue: UserSettingsContextValue = {
   setEnableAutomaticArcConnections: () => {},
   setArcRendering: () => {},
   setPanelStyle: () => {},
+  setInlineDefinitionFields: () => {},
   setDockLayout: () => {},
   setCursorMode: () => {},
   setTimelineChartType: () => {},

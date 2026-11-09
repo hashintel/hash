@@ -874,6 +874,8 @@ export function FakeEditorProvider({
     setHoveredItem: () => {},
     clearHoveredItem: () => {},
     setPinnedPropertiesItem: () => {},
+    openInspector: () => {},
+    closeInspector: () => {},
     keepPlaceVisualizerOpen: () => {},
     closePlaceVisualizer: () => {},
     openPlaceVisualizer: () => {},

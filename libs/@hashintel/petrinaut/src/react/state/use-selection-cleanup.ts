@@ -24,10 +24,17 @@ export function useSelectionCleanup() {
     clearHoveredItem,
     pinnedPropertiesItem,
     setPinnedPropertiesItem,
+    pinnedInspectors,
+    closeInspector,
   } = use(EditorContext);
 
   useEffect(() => {
-    if (selection.size === 0 && !hoveredItem && !pinnedPropertiesItem) {
+    if (
+      selection.size === 0 &&
+      !hoveredItem &&
+      !pinnedPropertiesItem &&
+      pinnedInspectors.length === 0
+    ) {
       return;
     }
 
@@ -109,6 +116,12 @@ export function useSelectionCleanup() {
     if (pinnedPropertiesItem && !validIds.has(pinnedPropertiesItem.id)) {
       setPinnedPropertiesItem(null);
     }
+    // An inspector of a deleted item closes with it
+    for (const pinned of pinnedInspectors) {
+      if (!validIds.has(pinned.id)) {
+        closeInspector(pinned.id);
+      }
+    }
   }, [
     activeNet,
     extensions,
@@ -118,5 +131,7 @@ export function useSelectionCleanup() {
     clearHoveredItem,
     pinnedPropertiesItem,
     setPinnedPropertiesItem,
+    pinnedInspectors,
+    closeInspector,
   ]);
 }
