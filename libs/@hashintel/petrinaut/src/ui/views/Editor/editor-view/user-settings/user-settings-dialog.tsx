@@ -510,6 +510,27 @@ export const UserSettingsDialog = ({
                           value={settings.showAnimations}
                           onChange={settings.setShowAnimations}
                         />
+                        <SettingRow
+                          label="Panel style"
+                          description="Flush panels share edges; snug and roomy ones float apart as rounded cards."
+                          wideControl
+                        >
+                          {(aria) => (
+                            <Select
+                              {...aria}
+                              size="sm"
+                              className={selectStyle}
+                              required
+                              value={settings.panelStyle}
+                              onChange={settings.setPanelStyle}
+                              items={[
+                                { value: "flush", text: "Flush" },
+                                { value: "snug", text: "Snug" },
+                                { value: "roomy", text: "Roomy" },
+                              ]}
+                            />
+                          )}
+                        </SettingRow>
                         <SettingToggle
                           label="Keep panels mounted"
                           description="Keep hidden panels ready for faster switching. Uses more memory."

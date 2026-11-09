@@ -5,7 +5,10 @@ import {
   DEFAULT_LEFT_SIDEBAR_WIDTH,
   DEFAULT_PROPERTIES_PANEL_WIDTH,
 } from "../../../../react/state/panel-defaults";
-import { UserSettingsContext } from "../../../../react/state/user-settings-context";
+import {
+  UserSettingsContext,
+  type PanelStyle,
+} from "../../../../react/state/user-settings-context";
 import {
   MAX_BOTTOM_PANEL_HEIGHT,
   MAX_LEFT_SIDEBAR_WIDTH,
@@ -14,14 +17,19 @@ import {
   MIN_LEFT_SIDEBAR_WIDTH,
   MIN_PROPERTIES_PANEL_WIDTH,
 } from "../../../constants/ui";
-import { flushChrome } from "../../../dock/dock-context";
 import { DockProvider } from "../../../dock/dock-provider";
 import { createDefaultLayout } from "../../../dock/dock-view";
 import { parseDockLayout } from "../../../dock/parse-dock-layout";
 import { useEditorDockContext } from "./editor-dock-context";
 import { editorDockViews } from "./editor-dock-views";
 
-import type { DockSizeLimits } from "../../../dock/dock-context";
+import type { DockChrome, DockSizeLimits } from "../../../dock/dock-context";
+
+const chromeByStyle: Record<PanelStyle, DockChrome> = {
+  flush: { gap: 0, radius: 0 },
+  snug: { gap: 6, radius: 10 },
+  roomy: { gap: 10, radius: 14 },
+};
 
 const sizeLimits: DockSizeLimits = {
   left: { min: MIN_LEFT_SIDEBAR_WIDTH, max: MAX_LEFT_SIDEBAR_WIDTH },
@@ -34,7 +42,7 @@ const sizeLimits: DockSizeLimits = {
  * a layout kept in the user settings, so panels stay where the user put them.
  */
 export const EditorDockProvider = ({ children }: { children: ReactNode }) => {
-  const { dockLayout, setDockLayout } = use(UserSettingsContext);
+  const { dockLayout, setDockLayout, panelStyle } = use(UserSettingsContext);
   const context = useEditorDockContext();
 
   return (
@@ -49,7 +57,7 @@ export const EditorDockProvider = ({ children }: { children: ReactNode }) => {
           bottom: { size: DEFAULT_BOTTOM_PANEL_HEIGHT, open: false },
         })
       }
-      chrome={flushChrome}
+      chrome={chromeByStyle[panelStyle]}
       sizeLimits={sizeLimits}
       onLayoutChange={setDockLayout}
     >

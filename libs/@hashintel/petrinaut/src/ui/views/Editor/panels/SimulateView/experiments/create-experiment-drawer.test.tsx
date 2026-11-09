@@ -287,6 +287,7 @@ const TestProviders = ({
     setEnableExperimentalIconPack: () => {},
     setEnableAutomaticArcConnections: () => {},
     setArcRendering: () => {},
+    setPanelStyle: () => {},
     setDockLayout: () => {},
     setCursorMode: () => {},
     setTimelineChartType: () => {},
