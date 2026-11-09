@@ -75,6 +75,16 @@
         "petrinaut-optimizer-core"
       ]
     },
+    "test:manual:load": {
+      "dependsOn": [
+        "@hashintel/brunch-agent#build",
+        "@hashintel/petrinaut-core#build"
+      ],
+      "cache": false,
+      "affectedBy": [
+        "petrinaut-optimizer-core"
+      ]
+    },
     "test:manual:ownership-unit": {
       "dependsOn": [
         "@hashintel/brunch-agent#build",
