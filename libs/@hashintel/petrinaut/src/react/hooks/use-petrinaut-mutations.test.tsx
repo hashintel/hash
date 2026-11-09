@@ -53,6 +53,7 @@ const editorContextValue = (
   setAiAssistantDockHeight: () => {},
   setAiAssistantPlacement: () => {},
   setAiAssistantCollapsed: () => {},
+  setPinnedPropertiesItem: () => {},
   isSelected: () => false,
   setSelection: () => {},
   beginSelectionGesture: () => {},

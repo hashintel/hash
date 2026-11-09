@@ -873,6 +873,7 @@ export function FakeEditorProvider({
     clearSelection: () => {},
     setHoveredItem: () => {},
     clearHoveredItem: () => {},
+    setPinnedPropertiesItem: () => {},
     keepPlaceVisualizerOpen: () => {},
     closePlaceVisualizer: () => {},
     openPlaceVisualizer: () => {},

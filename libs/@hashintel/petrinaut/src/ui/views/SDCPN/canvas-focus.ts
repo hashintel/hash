@@ -16,7 +16,10 @@ import {
   getArcEndpointNodeId,
 } from "@hashintel/petrinaut-core";
 
+import { buildConnectionIndex } from "../shared/definition-dependencies";
+
 import type { ActiveNetDefinition } from "../../../react/state/active-net-context";
+import type { DefinitionRef } from "../shared/definition-dependencies";
 
 /**
  * Where a node sits relative to the focused item. An unrelated node has no
@@ -77,6 +80,52 @@ export type NetAdjacency = {
   byNode: ReadonlyMap<string, NodeAdjacency>;
   /** The nodes an arc joins, for a focus that lands on the arc itself. */
   arcEnds: ReadonlyMap<string, { sourceId: string; targetId: string }>;
+  /**
+   * The canvas nodes that read a definition the canvas does not draw — a
+   * token type, a differential equation or a parameter — keyed by that
+   * definition's id. Reads chain through other undrawn definitions, so a
+   * parameter named in an equation reaches the places that equation drives.
+   * Only definitions something reads have an entry.
+   */
+  referencedBy: ReadonlyMap<string, readonly string[]>;
+};
+
+/**
+ * The canvas nodes each undrawn definition reaches downstream, walking
+ * through undrawn definitions and stopping at the first drawn node.
+ */
+const indexReferences = (
+  net: ActiveNetDefinition,
+  canvasIds: ReadonlySet<string>,
+): ReadonlyMap<string, readonly string[]> => {
+  const connections = buildConnectionIndex(net);
+  const referencedBy = new Map<string, readonly string[]>();
+
+  for (const [id, { downstream }] of connections) {
+    if (canvasIds.has(id)) {
+      continue;
+    }
+    const reached: string[] = [];
+    const visited = new Set<string>([id]);
+    const queue: DefinitionRef[] = [...downstream];
+    for (let head = 0; head < queue.length; head++) {
+      const ref = queue[head]!;
+      if (visited.has(ref.id)) {
+        continue;
+      }
+      visited.add(ref.id);
+      if (canvasIds.has(ref.id)) {
+        reached.push(ref.id);
+        continue;
+      }
+      queue.push(...(connections.get(ref.id)?.downstream ?? []));
+    }
+    if (reached.length > 0) {
+      referencedBy.set(id, reached);
+    }
+  }
+
+  return referencedBy;
 };
 
 /**
@@ -153,7 +202,12 @@ export const buildNetAdjacency = (net: ActiveNetDefinition): NetAdjacency => {
     }
   }
 
-  return { canvasIds, byNode, arcEnds };
+  return {
+    canvasIds,
+    byNode,
+    arcEnds,
+    referencedBy: indexReferences(net, canvasIds),
+  };
 };
 
 const NOTHING_FOCUSED: CanvasFocus = {
@@ -163,9 +217,10 @@ const NOTHING_FOCUSED: CanvasFocus = {
 };
 
 /**
- * The focus roles for one net, read off its index. Ids that name something
- * off the canvas — a type or a parameter selected in the sidebar, say — focus
- * nothing, so selecting one leaves the net drawn plainly.
+ * The focus roles for one net, read off its index. An id that names something
+ * the canvas does not draw — a type or a parameter picked in a panel, say —
+ * lights up the nodes that read it as its dependents, so the canvas answers
+ * for every definition, not only the ones it draws.
  */
 export const resolveCanvasFocus = ({
   adjacency,
@@ -187,18 +242,33 @@ export const resolveCanvasFocus = ({
   selectedIds: ReadonlySet<string>;
 }): CanvasFocus => {
   const selectedCanvasIds = new Set<string>();
+  const selectedReferences = new Set<string>();
   for (const id of selectedIds) {
     if (adjacency.canvasIds.has(id)) {
       selectedCanvasIds.add(id);
     }
+    for (const nodeId of adjacency.referencedBy.get(id) ?? []) {
+      selectedReferences.add(nodeId);
+    }
   }
 
-  const focusIds =
-    hoveredId !== null && adjacency.canvasIds.has(hoveredId)
-      ? new Set([hoveredId])
-      : selectedCanvasIds;
+  const hoveredReferences =
+    hoveredId === null ? undefined : adjacency.referencedBy.get(hoveredId);
+  const hoverFocuses =
+    hoveredId !== null &&
+    (adjacency.canvasIds.has(hoveredId) || hoveredReferences !== undefined);
 
-  if (focusIds.size === 0) {
+  const focusIds = hoverFocuses
+    ? adjacency.canvasIds.has(hoveredId)
+      ? new Set([hoveredId])
+      : new Set<string>()
+    : selectedCanvasIds;
+  // The drawn nodes that read the focused undrawn definitions.
+  const referencing = hoverFocuses
+    ? new Set(hoveredReferences ?? [])
+    : selectedReferences;
+
+  if (focusIds.size === 0 && referencing.size === 0) {
     return NOTHING_FOCUSED;
   }
 
@@ -237,7 +307,9 @@ export const resolveCanvasFocus = ({
         return "focused";
       }
       const feedsFocus = upstream.has(id);
-      const fedByFocus = downstream.has(id);
+      // A node that reads the focused definition depends on it the way a
+      // downstream node depends on what feeds it.
+      const fedByFocus = downstream.has(id) || referencing.has(id);
       if (feedsFocus && fedByFocus) {
         return "bidirectional";
       }

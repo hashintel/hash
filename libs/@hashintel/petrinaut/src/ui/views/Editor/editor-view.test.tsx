@@ -1,12 +1,11 @@
 /** @vitest-environment jsdom */
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, screen } from "@testing-library/react";
 import { use, useEffect, useState } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import {
   EditorContext,
   type EditorGlobalMode,
-  type EditViewMode,
 } from "../../../react/state/editor-context";
 import { definePetrinautPlugin } from "../../plugins/define-petrinaut-plugin";
 import { renderPlugins } from "../../plugins/plugins-test-harness";
@@ -34,20 +33,6 @@ vi.mock("./panels/SimulateView/simulate-view", () => ({
   SimulateView: () => (
     <section aria-label="Experiments">Experiment results</section>
   ),
-}));
-vi.mock("../Notebook/notebook-view", () => ({
-  NotebookView: () => {
-    const [query, setQuery] = useState("");
-    return (
-      <section aria-label="Definitions">
-        <input
-          aria-label="Definitions search"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-        />
-      </section>
-    );
-  },
 }));
 vi.mock("../SDCPN/sdcpn-view", () => ({
   SDCPNView: () => {
@@ -106,34 +91,15 @@ const silentPlugin = definePetrinautPlugin(
   { assistant: { content: <p>Plugin chat</p> } },
 );
 
-const EditorAtMode = ({
-  mode,
-  view = "canvas",
-}: {
-  mode: EditorGlobalMode;
-  view?: EditViewMode;
-}) => {
+const EditorAtMode = ({ mode }: { mode: EditorGlobalMode }) => {
   const editor = use(EditorContext);
   return (
     <EditorContext.Provider
       value={{
         ...editor,
         globalMode: mode,
-        editViewMode: view,
         isAiAssistantOpen: true,
       }}
-    >
-      <EditorView titleEditable />
-    </EditorContext.Provider>
-  );
-};
-
-const EditableWorkspace = () => {
-  const editor = use(EditorContext);
-  const [editViewMode, setEditViewMode] = useState<EditViewMode>("canvas");
-  return (
-    <EditorContext.Provider
-      value={{ ...editor, editViewMode, setEditViewMode }}
     >
       <EditorView titleEditable />
     </EditorContext.Provider>
@@ -171,10 +137,6 @@ describe("EditorView assistant lifecycle", () => {
     expect(screen.getByRole("region", { name: "Experiments" })).toBeTruthy();
     expect(assistant()).toBe(panel);
 
-    rerender(undefined, <EditorAtMode mode="edit" view="definitions" />);
-    expect(screen.getByRole("region", { name: "Definitions" })).toBeTruthy();
-    expect(assistant()).toBe(panel);
-
     rerender(undefined, <EditorAtMode mode="edit" />);
     expect(assistant()).toBe(panel);
     expect(lifecycle.mount).toHaveBeenCalledTimes(1);
@@ -206,49 +168,4 @@ describe("EditorView empty-net prompt", () => {
       screen.queryByRole("button", { name: "Send empty-net prompt" }),
     ).toBeNull();
   });
-});
-
-describe("Edit workspace views", () => {
-  test("switches views without losing local state or scroll position", async () => {
-    render(<EditableWorkspace />);
-    const canvas = screen.getByRole("button", { name: "Canvas zoom 1" });
-    fireEvent.click(canvas);
-    fireEvent.click(screen.getByRole("radio", { name: "Definitions" }));
-    const notebook = await screen.findByRole("region", { name: "Definitions" });
-    expect(screen.queryByRole("button", { name: "Canvas zoom 2" })).toBeNull();
-    fireEvent.change(
-      screen.getByRole("textbox", { name: "Definitions search" }),
-      {
-        target: { value: "collision" },
-      },
-    );
-    notebook.scrollTop = 240;
-    fireEvent.click(screen.getByRole("radio", { name: "Canvas" }));
-    expect(await screen.findByRole("button", { name: "Canvas zoom 2" })).toBe(
-      canvas,
-    );
-    expect(screen.queryByRole("region", { name: "Definitions" })).toBeNull();
-    fireEvent.click(screen.getByRole("radio", { name: "Definitions" }));
-    expect(await screen.findByRole("region", { name: "Definitions" })).toBe(
-      notebook,
-    );
-    expect(
-      (
-        screen.getByRole("textbox", {
-          name: "Definitions search",
-        }) as HTMLInputElement
-      ).value,
-    ).toBe("collision");
-    expect(notebook.scrollTop).toBe(240);
-  });
-
-  test.each(["simulate", "actual"] as const)(
-    "does not offer Edit views in %s",
-    (mode) => {
-      render(<EditorAtMode mode={mode} />);
-      expect(
-        screen.queryByRole("radiogroup", { name: "Edit view" }),
-      ).toBeNull();
-    },
-  );
 });

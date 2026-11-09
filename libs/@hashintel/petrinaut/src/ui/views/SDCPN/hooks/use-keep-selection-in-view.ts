@@ -2,7 +2,9 @@ import { use, useEffect, useEffectEvent, useRef } from "react";
 
 import { getBoundsOfCenteredBoxes, type Size } from "@hashintel/petrinaut-core";
 
+import { ActiveNetContext } from "../../../../react/state/active-net-context";
 import { EditorContext } from "../../../../react/state/editor-context";
+import { buildNetAdjacency, type NetAdjacency } from "../canvas-focus";
 import { isScenePointInView, revealBounds } from "../canvas-viewport";
 
 import type { CanvasInsets } from "../../../hooks/use-canvas-insets";
@@ -13,11 +15,13 @@ import type { CanvasScene } from "../canvas-scene";
 const revealMargin = 32;
 
 /**
- * The nodes a selection stands for on the canvas: selected nodes, and both
- * ends of a selected arc, which has no geometry of its own.
+ * The nodes a selection stands for on the canvas: selected nodes, both ends
+ * of a selected arc, which has no geometry of its own, and the nodes that
+ * read a selected definition the canvas does not draw, such as a parameter.
  */
 const selectedNodesOf = (
   scene: CanvasScene,
+  adjacency: NetAdjacency,
   selectedIds: readonly string[],
 ) => {
   const ids = new Set<string>();
@@ -26,9 +30,12 @@ const selectedNodesOf = (
     if (arc) {
       ids.add(arc.sourceId);
       ids.add(arc.targetId);
-    } else {
-      ids.add(id);
+      continue;
     }
+    for (const readerId of adjacency.referencedBy.get(id) ?? []) {
+      ids.add(readerId);
+    }
+    ids.add(id);
   }
   return scene.nodes.filter((node) => ids.has(node.id));
 };
@@ -41,8 +48,10 @@ const selectedNodesOf = (
  *   in view: the camera pans just far enough to clear the panel. A selection
  *   the user had already panned away from is left alone.
  * - When a single item is selected, from the canvas or from anywhere else, it
- *   slides into view if a panel covers it or it is off screen. A multiple
- *   selection, made with a drag on the canvas, never moves the camera.
+ *   slides into view if a panel covers it or it is off screen. A selected
+ *   definition the canvas does not draw brings the nodes that read it into
+ *   view instead. A multiple selection, made with a drag on the canvas, never
+ *   moves the camera.
  *
  * Moves go through the controller's spring, so a panel sliding open and the
  * camera clearing it move together, and a splitter drag retargets the camera
@@ -62,11 +71,14 @@ export const useKeepSelectionInView = ({
   minZoom: number;
 }) => {
   const { selection } = use(EditorContext);
+  const { activeNet } = use(ActiveNetContext);
+  // Indexed on the net alone, so the compiler keeps it across selections.
+  const adjacency = buildNetAdjacency(activeNet);
   const selectedIds = Array.from(selection.keys());
   const selectionKey = selectedIds.join("\n");
 
   const reveal = useEffectEvent((previousInsets: CanvasInsets | null) => {
-    const nodes = selectedNodesOf(scene, selectedIds);
+    const nodes = selectedNodesOf(scene, adjacency, selectedIds);
     const bounds = getBoundsOfCenteredBoxes(nodes);
     if (!bounds) {
       return;

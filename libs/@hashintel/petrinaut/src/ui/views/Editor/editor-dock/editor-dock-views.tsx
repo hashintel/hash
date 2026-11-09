@@ -23,7 +23,10 @@ import {
   SearchHeaderAction,
   SearchView,
 } from "../panels/LeftSideBar/subviews/search-panel";
-import { PropertiesView } from "../panels/PropertiesPanel/properties-view";
+import {
+  PropertiesHeaderAction,
+  PropertiesView,
+} from "../panels/PropertiesPanel/properties-view";
 
 import type { DockView } from "../../../dock/dock-view";
 import type { EditorDockContext } from "./editor-dock-context";
@@ -66,6 +69,7 @@ export const editorDockViews: readonly DockView<EditorDockContext>[] = [
     title: "Properties",
     home: "right",
     component: PropertiesView,
+    headerAction: PropertiesHeaderAction,
     bleed: true,
     floatingSize: { width: 380, height: 440 },
     isAvailable: (context) => context.hasPanelTarget,

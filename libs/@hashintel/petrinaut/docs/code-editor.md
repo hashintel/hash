@@ -31,4 +31,4 @@ Drag the panel’s left edge to change its width. After returning to the other p
 
 Changes apply automatically to the model. Simulation modes keep model functions read-only, but visualizer code remains editable during a run because it only changes the picture. Read-only files keep all code read-only. Selecting another item or changing the file or active subnet restores the usual section layout.
 
-The Properties Panel and Definitions show the same saved code. Switching between them keeps your latest edits.
+Every code section shows the saved code of its definition, wherever the panel is docked. Moving the panel keeps your latest edits.

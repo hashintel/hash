@@ -47,7 +47,6 @@ import { CodeNavigationProvider } from "../../monaco/code-navigation";
 import { useCanvasRegistration } from "../../plugins/plugin-editor";
 import { PluginRoots } from "../../plugins/plugin-outlets";
 import { usePluginOverlay } from "../../plugins/plugins-provider";
-import { NotebookView } from "../Notebook/notebook-view";
 import { SDCPNView } from "../SDCPN/sdcpn-view";
 import { AiCtaModal } from "./components/ai-cta-modal";
 import { BottomBar } from "./components/BottomBar/bottom-bar";
@@ -55,7 +54,6 @@ import { ImportErrorDialog } from "./components/import-error-dialog";
 import { TopBar } from "./components/TopBar/top-bar";
 import { EditorDockProvider } from "./editor-dock/editor-dock-provider";
 import { applyAutoLayoutAndFrame } from "./editor-view/apply-auto-layout-and-frame";
-import { EditViewSelector } from "./editor-view/edit-view-selector";
 import {
   AssistantCommands,
   EditorAssistantPanel,
@@ -140,11 +138,6 @@ const openSubmenuStyle = css({
   },
 });
 
-const editViewSelectorSpaceStyle = css({
-  width: "[var(--edit-view-selector-width)]",
-  flexShrink: "0",
-});
-
 const isEmptySDCPN = (sdcpn: SDCPN) =>
   sdcpn.places.length === 0 &&
   sdcpn.transitions.length === 0 &&
@@ -195,7 +188,6 @@ const EditorViewContent = ({
   // Get editor context
   const {
     globalMode,
-    editViewMode,
     isAiAssistantOpen,
     navigateTo,
     setGlobalMode,
@@ -558,56 +550,26 @@ const EditorViewContent = ({
             <SimulateView />
           ) : (
             <div className={workspaceStyle}>
-              {globalMode === "edit" && <EditViewSelector />}
-              <Activity
-                mode={
-                  globalMode === "actual" || editViewMode === "canvas"
-                    ? "visible"
-                    : "hidden"
-                }
-              >
-                <Box className={canvasContainerStyle}>
-                  <SDCPNView onControllerChange={registerController} />
+              <Box className={canvasContainerStyle}>
+                <SDCPNView onControllerChange={registerController} />
 
-                  {/* Every panel around the canvas, docked or floating */}
-                  <DockWorkspace animated={showAnimations} />
+                {/* Every panel around the canvas, docked or floating */}
+                <DockWorkspace animated={showAnimations} />
 
-                  {showEmptyAiHero && (
-                    <AiCtaModal
-                      bottomClearance={dock.state.insets.bottom}
-                      onDismiss={() => setIsAiCtaDismissed(true)}
-                      onSubmit={(message) => {
-                        setAiAssistantOpen(true);
-                        assistant.onPrompt?.(message);
-                      }}
-                    />
-                  )}
-                </Box>
-              </Activity>
-              <Activity
-                mode={
-                  globalMode === "edit" && editViewMode === "definitions"
-                    ? "visible"
-                    : "hidden"
-                }
-              >
-                <NotebookView
-                  key={petriNetId ?? "no-net"}
-                  toolbarStart={
-                    <div aria-hidden className={editViewSelectorSpaceStyle} />
-                  }
-                />
-              </Activity>
+                {showEmptyAiHero && (
+                  <AiCtaModal
+                    bottomClearance={dock.state.insets.bottom}
+                    onDismiss={() => setIsAiCtaDismissed(true)}
+                    onSubmit={(message) => {
+                      setAiAssistantOpen(true);
+                      assistant.onPrompt?.(message);
+                    }}
+                  />
+                )}
+              </Box>
             </div>
           )}
-          <Activity
-            mode={
-              globalMode === "actual" ||
-              (globalMode === "edit" && editViewMode === "canvas")
-                ? "visible"
-                : "hidden"
-            }
-          >
+          <Activity mode={globalMode === "simulate" ? "hidden" : "visible"}>
             <BottomBar
               mode={globalMode}
               editionMode={editionMode}

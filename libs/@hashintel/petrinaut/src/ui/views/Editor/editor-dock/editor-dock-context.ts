@@ -4,7 +4,7 @@ import { ActualModeContext } from "../../../../react/actual-mode-context";
 import { SimulationContext } from "../../../../react/simulation/context";
 import { EditorContext } from "../../../../react/state/editor-context";
 import { SDCPNContext } from "../../../../react/state/sdcpn-context";
-import { usePanelTarget } from "../../../../react/state/use-selection";
+import { usePropertiesTarget } from "../../../../react/state/use-selection";
 import { UserSettingsContext } from "../../../../react/state/user-settings-context";
 
 import type { EditorGlobalMode } from "../../../../react/state/editor-context";
@@ -18,7 +18,7 @@ export type EditorDockContext = {
   readonly isActualTimelineActive: boolean;
   readonly showCompilationOutput: boolean;
   readonly showNetsList: boolean;
-  /** Something is selected whose properties can be shown. */
+  /** Something is selected or pinned whose properties can be shown. */
   readonly hasPanelTarget: boolean;
   readonly isSearchOpen: boolean;
 };
@@ -30,7 +30,7 @@ export const useEditorDockContext = (): EditorDockContext => {
   const { extensions } = use(SDCPNContext);
   const { showCompilationOutput, enableNetComponents } =
     use(UserSettingsContext);
-  const panelTarget = usePanelTarget();
+  const panelTarget = usePropertiesTarget();
 
   const isActualMode = globalMode === "actual";
   return {

@@ -507,6 +507,8 @@ export const EditorProvider: React.FC<EditorProviderProps> = ({ children }) => {
       scheduleAnimationEnd();
       setState((prev) => ({ ...prev, isSearchOpen: isOpen }));
     },
+    setPinnedPropertiesItem: (item) =>
+      setState((prev) => ({ ...prev, pinnedPropertiesItem: item })),
     setAiAssistantOpen: (isOpen) => {
       scheduleAnimationEnd();
       setState((prev) => ({

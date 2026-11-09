@@ -5,7 +5,6 @@
 The editor is organized around a central canvas where you build your net:
 
 - **Top bar** -- net management menu, optional title field, **Edit / Simulate / Actual** mode switcher, active-experiments indicator, recent-changes history. See [Top bar](#top-bar).
-- **Canvas / Definitions** -- a compact selector floating over Canvas, or beside search in the Definitions toolbar.
 - **Canvas** (center) -- the main workspace where places and transitions are displayed and connected.
 - **Viewport controls** (bottom right of the canvas) -- zoom, fit and viewport settings buttons. Plugins may add buttons below them; see [Plugins](visual-settings.md#plugins).
 - **Left sidebar** -- the Entities tree: every node, token type, differential equation and parameter in the net, in one hierarchy. See [Left sidebar](#left-sidebar).
@@ -85,11 +84,11 @@ Spans the full editor width and has three sections.
 
 Petrinaut global modes are switched via the centre control in the top bar.
 
-| Mode         | Workspace                                                                                                                                                              |
-| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Edit**     | Canvas or Definitions. Draw and connect nodes on Canvas, or edit the same net as expandable cells in Definitions. Canvas also provides single-run simulation controls. |
-| **Simulate** | Replaces the workspace with the [Scenarios](scenarios.md) and [Experiments](experiments.md) management views.                                                          |
-| **Actual**   | Shows a host-provided live execution source. It is disabled unless the host provides Actual-mode data. See [Actual Mode](actual-mode.md).                              |
+| Mode         | Workspace                                                                                                                                    |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Edit**     | Draw and connect nodes on the canvas and edit every definition from the panels around it. Edit also provides single-run simulation controls. |
+| **Simulate** | Replaces the workspace with the [Scenarios](scenarios.md) and [Experiments](experiments.md) management views.                                |
+| **Actual**   | Shows a host-provided live execution source. It is disabled unless the host provides Actual-mode data. See [Actual Mode](actual-mode.md).    |
 
 In Simulate mode the net structure becomes read-only -- you can still manage scenarios and experiments. You cannot change places, transitions, arcs, types, or parameters. Switch back to Edit mode to modify the net.
 
@@ -99,33 +98,19 @@ Dragging a node in Select mode or using an editing shortcut on a read-only net s
 
 Switching modes does not stop background experiments. The active-experiments indicator remains visible in the top bar from any mode.
 
-## Canvas and Definitions
+## Definitions and the canvas
 
-In **Edit**, use **Canvas / Definitions** to switch views. On Canvas, the selector
-floats below the main header, beside the Entities sidebar when it is open. Its
-outlined background has a light translucent tint and blurs the canvas behind it.
-The selected tab has a stronger fill to distinguish it from the other view.
-The selector follows manual sidebar resizing immediately and moves smoothly when
-the sidebar opens or closes, if animations are enabled.
-In Definitions, it shares the search and filter toolbar. The controls
-become fully opaque when hovered or focused. Both views work on
-the same net and share the selected entity.
-Switching between them keeps the canvas position and zoom, and the Definitions view’s
-scroll position, expanded cells, search, and filters.
+Every definition in the net -- places, transitions, token types, differential
+equations and parameters -- is listed in the **Entities** tree and edited in the
+**Properties** panel. The canvas draws the places and transitions; the other
+definitions show up on it through what reads them. Select a token type, a
+differential equation or a parameter and the canvas rings the places and
+transitions that use it, in the colour of a dependent, and glides to bring them
+into view.
 
-**Canvas** shows the diagram, sidebars, Properties Panel, and simulation
-controls. Use it to add or remove nodes and arcs and to arrange the net.
-
-**Definitions** lists places, transitions, types, differential equations, and
-parameters as expandable cells. Open a cell to edit its name, fields, arc
-weights, type assignments, or code. Use the search and kind filters to narrow
-the list, or switch its order between document and dependency order. The graph
-on the right shows how the selected entity connects to the rest of the net.
-
-On the website, the URL
-records the selected view; Back and Forward switch views, and reloading a
-Definitions link opens Definitions again. Simulate and Actual keep their own
-workspaces.
+The Properties panel follows the selection. Press the pin in its header to keep
+the current definition open while you select others; press it again to follow
+the selection once more. Deleting the pinned definition unpins the panel.
 
 ## Adding places and transitions
 

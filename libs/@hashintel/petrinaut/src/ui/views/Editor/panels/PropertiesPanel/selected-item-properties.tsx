@@ -15,6 +15,8 @@ import { PlaceProperties } from "./place-properties/main";
 import { TransitionProperties } from "./transition-properties/main";
 import { TypeProperties } from "./type-properties/main";
 
+import type { PanelTarget } from "@hashintel/petrinaut-core";
+
 const propertiesStyle = css({
   display: "contents",
   "--petrinaut-panel-divider-color": "var(--colors-neutral-a40)",
@@ -22,11 +24,13 @@ const propertiesStyle = css({
 });
 
 /**
- * Resolves the editor selection to the existing entity-specific property
- * content. Layout shells (such as the resizable editor panel)
- * intentionally share this component so their entity rendering cannot drift.
+ * Resolves a panel target to the existing entity-specific property content.
+ * Layout shells (the dock's Properties view, the embed preview) share this
+ * component so their entity rendering cannot drift.
  */
-const SelectedItemPropertiesContent: React.FC = () => {
+const ItemPropertiesContent: React.FC<{ target: PanelTarget }> = ({
+  target: panelTarget,
+}) => {
   const { activeNet: petriNetDefinition } = use(ActiveNetContext);
   const { extensions, petriNetDefinition: fullSdcpn } = use(SDCPNContext);
   const {
@@ -46,7 +50,6 @@ const SelectedItemPropertiesContent: React.FC = () => {
     updateComponentInstance,
     deleteItemsByIds,
   } = usePetrinautMutations();
-  const panelTarget = usePanelTarget();
 
   if (panelTarget.kind === "single") {
     const { item } = panelTarget;
@@ -181,8 +184,16 @@ const SelectedItemPropertiesContent: React.FC = () => {
   return null;
 };
 
-export const SelectedItemProperties: React.FC = () => (
+/** The properties of one panel target, whatever chose it. */
+export const ItemProperties: React.FC<{ target: PanelTarget }> = ({
+  target,
+}) => (
   <div className={propertiesStyle}>
-    <SelectedItemPropertiesContent />
+    <ItemPropertiesContent target={target} />
   </div>
+);
+
+/** The properties of whatever is selected. */
+export const SelectedItemProperties: React.FC = () => (
+  <ItemProperties target={usePanelTarget()} />
 );

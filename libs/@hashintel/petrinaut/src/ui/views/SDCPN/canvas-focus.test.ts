@@ -146,7 +146,7 @@ describe("resolveCanvasFocus", () => {
     expect(focus.arcFocus(p1ToT1)).toBe("none");
   });
 
-  it("focuses nothing when the selection names no canvas item", () => {
+  it("focuses nothing when the selection names a definition nothing reads", () => {
     const focus = resolveCanvasFocus({
       adjacency,
       hoveredId: null,
@@ -155,6 +155,95 @@ describe("resolveCanvasFocus", () => {
 
     expect(focus.active).toBe(false);
     expect(focus.nodeFocus("p1")).toBe("none");
+  });
+
+  describe("definitions the canvas does not draw", () => {
+    /**
+     * `rate` is read by t1's rate code; `k` by the equation driving p1, so it
+     * reaches p1 through the equation; the token type colours p1 and p2.
+     */
+    const typedNet: ActiveNetDefinition = {
+      ...net,
+      places: [
+        {
+          ...place("p1"),
+          colorId: "colour",
+          dynamicsEnabled: true,
+          differentialEquationId: "decay",
+        },
+        { ...place("p2"), colorId: "colour" },
+        place("lonely"),
+      ],
+      transitions: [
+        { ...transition("t1", ["p1"], ["p2"]), lambdaCode: "rate * 2" },
+        transition("t2", ["p2"], ["p1"]),
+      ],
+      types: [
+        {
+          id: "colour",
+          name: "Widget",
+          iconSlug: "circle",
+          displayColor: "#000000",
+          elements: [],
+        },
+      ],
+      differentialEquations: [
+        { id: "decay", name: "Decay", colorId: "colour", code: "-k * x" },
+      ],
+      parameters: [
+        {
+          id: "rate",
+          name: "Rate",
+          variableName: "rate",
+          type: "real",
+          defaultValue: "1",
+        },
+        {
+          id: "k",
+          name: "K",
+          variableName: "k",
+          type: "real",
+          defaultValue: "1",
+        },
+      ],
+    };
+    const typedAdjacency = buildNetAdjacency(typedNet);
+
+    it("indexes the drawn nodes each undrawn definition reaches", () => {
+      expect(typedAdjacency.referencedBy.get("rate")).toEqual(["t1"]);
+      expect(
+        [...(typedAdjacency.referencedBy.get("colour") ?? [])].sort(),
+      ).toEqual(["p1", "p2"]);
+      // Through the equation, stopping at the first drawn node.
+      expect(typedAdjacency.referencedBy.get("k")).toEqual(["p1"]);
+      expect(typedAdjacency.referencedBy.has("decay")).toBe(true);
+      expect(typedAdjacency.referencedBy.has("p1")).toBe(false);
+    });
+
+    it("lights up the nodes that read a selected definition as its dependents", () => {
+      const focus = resolveCanvasFocus({
+        adjacency: typedAdjacency,
+        hoveredId: null,
+        selectedIds: new Set(["rate"]),
+      });
+
+      expect(focus.active).toBe(true);
+      expect(focus.nodeFocus("t1")).toBe("downstream");
+      expect(focus.nodeFocus("p1")).toBe("none");
+      expect(focus.arcFocus(p1ToT1)).toBe("none");
+    });
+
+    it("previews a hovered definition's readers over the selection", () => {
+      const focus = resolveCanvasFocus({
+        adjacency: typedAdjacency,
+        hoveredId: "k",
+        selectedIds: new Set(["t2"]),
+      });
+
+      expect(focus.nodeFocus("p1")).toBe("downstream");
+      expect(focus.nodeFocus("t2")).toBe("focused");
+      expect(focus.nodeFocus("p2")).toBe("none");
+    });
   });
   it("indexes a node's neighbours once, for lookup", () => {
     const index = buildNetAdjacency(net);

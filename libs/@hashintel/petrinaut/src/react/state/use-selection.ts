@@ -18,3 +18,15 @@ export function usePanelTarget(): PanelTarget {
     return { kind: "multi", items };
   }, [selection]);
 }
+
+/**
+ * What the Properties panel shows: the item it is pinned to while one is
+ * pinned, else whatever is selected.
+ */
+export function usePropertiesTarget(): PanelTarget {
+  const { pinnedPropertiesItem } = use(EditorContext);
+  const selectionTarget = usePanelTarget();
+  return pinnedPropertiesItem === null
+    ? selectionTarget
+    : { kind: "single", item: pinnedPropertiesItem };
+}

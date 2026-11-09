@@ -23,19 +23,13 @@ const useEditorCommands = ({
   onNewNet?: () => void;
   onToggleAiAssistant?: () => void;
 }): void => {
-  const {
-    globalMode,
-    editViewMode,
-    setCursorMode,
-    setEditionMode,
-    setSearchOpen,
-  } = use(EditorContext);
+  const { globalMode, setCursorMode, setEditionMode, setSearchOpen } =
+    use(EditorContext);
   const dock = useDock();
   const undoRedo = use(UndoRedoContext);
   const { applyAutoLayout } = usePetrinautCommands();
   const isReadOnly = useIsReadOnly();
-  const canEditNet =
-    globalMode === "edit" && editViewMode === "canvas" && !isReadOnly;
+  const canEditNet = globalMode === "edit" && !isReadOnly;
   const runAutoLayout = () => {
     void (applyAutoLayoutAndFrame?.() ?? applyAutoLayout());
   };

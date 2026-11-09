@@ -77,6 +77,12 @@ export type EditorState = {
   hasSelection: boolean;
   /** The item currently being hovered, if any. */
   hoveredItem: SelectionItem | null;
+  /**
+   * The item the Properties panel is pinned to, or null while it follows the
+   * selection. Pinning keeps one definition's properties open while the user
+   * selects others, on the canvas or in a panel.
+   */
+  pinnedPropertiesItem: SelectionItem | null;
   /** Windows explicitly kept open, independently of their positioning mode. */
   keptOpenVisualizerPlaceIds: Set<string>;
   /** Visualizer place IDs ordered from back to front. */
@@ -136,6 +142,8 @@ export type EditorActions = {
   clearSelection: () => void;
   setHoveredItem: (item: SelectionItem) => void;
   clearHoveredItem: () => void;
+  /** Pins the Properties panel to an item, or null to follow the selection. */
+  setPinnedPropertiesItem: (item: SelectionItem | null) => void;
   keepPlaceVisualizerOpen: (placeId: string) => void;
   closePlaceVisualizer: (placeId: string) => void;
   bringVisualizerToFront: (placeId: string) => void;
@@ -177,6 +185,7 @@ export const initialEditorState: EditorState = {
   selection: new Map(),
   hasSelection: false,
   hoveredItem: null,
+  pinnedPropertiesItem: null,
   keptOpenVisualizerPlaceIds: new Set<string>(),
   visualizerStack: [],
   openVisualizerPlaceId: null,
@@ -213,6 +222,7 @@ const DEFAULT_CONTEXT_VALUE: EditorContextValue = {
   clearSelection: () => {},
   setHoveredItem: () => {},
   clearHoveredItem: () => {},
+  setPinnedPropertiesItem: () => {},
   keepPlaceVisualizerOpen: () => {},
   closePlaceVisualizer: () => {},
   bringVisualizerToFront: () => {},

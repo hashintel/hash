@@ -17,11 +17,17 @@ import { SDCPNContext } from "./sdcpn-context";
 export function useSelectionCleanup() {
   const { activeNet } = use(ActiveNetContext);
   const { extensions } = use(SDCPNContext);
-  const { selection, setSelection, hoveredItem, clearHoveredItem } =
-    use(EditorContext);
+  const {
+    selection,
+    setSelection,
+    hoveredItem,
+    clearHoveredItem,
+    pinnedPropertiesItem,
+    setPinnedPropertiesItem,
+  } = use(EditorContext);
 
   useEffect(() => {
-    if (selection.size === 0 && !hoveredItem) {
+    if (selection.size === 0 && !hoveredItem && !pinnedPropertiesItem) {
       return;
     }
 
@@ -99,6 +105,10 @@ export function useSelectionCleanup() {
     if (hoveredItem && !validIds.has(hoveredItem.id)) {
       clearHoveredItem();
     }
+    // A pinned item that was deleted lets the panel follow the selection again
+    if (pinnedPropertiesItem && !validIds.has(pinnedPropertiesItem.id)) {
+      setPinnedPropertiesItem(null);
+    }
   }, [
     activeNet,
     extensions,
@@ -106,5 +116,7 @@ export function useSelectionCleanup() {
     setSelection,
     hoveredItem,
     clearHoveredItem,
+    pinnedPropertiesItem,
+    setPinnedPropertiesItem,
   ]);
 }
