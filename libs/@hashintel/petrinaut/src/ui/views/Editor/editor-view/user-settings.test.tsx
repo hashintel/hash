@@ -362,6 +362,9 @@ describe("user settings", () => {
     const animations = screen.getByRole("checkbox", { name: "Animations" });
     expect(document.activeElement).toBe(animations);
     fireEvent.keyDown(animations, { key: "ArrowDown" });
+    const panelStyle = screen.getByRole("combobox", { name: "Panel style" });
+    expect(document.activeElement).toBe(panelStyle);
+    fireEvent.keyDown(panelStyle, { key: "ArrowDown" });
     const panels = screen.getByRole("checkbox", {
       name: "Keep panels mounted",
     });
@@ -371,7 +374,7 @@ describe("user settings", () => {
     fireEvent.keyDown(general, { key: "ArrowRight" });
     expect(document.activeElement).toBe(panels);
     fireEvent.keyDown(panels, { key: "ArrowUp" });
-    expect(document.activeElement).toBe(animations);
+    expect(document.activeElement).toBe(panelStyle);
   });
 
   it("keeps one content panel and walks a section from the top", async () => {

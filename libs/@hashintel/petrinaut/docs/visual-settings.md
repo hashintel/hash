@@ -32,6 +32,10 @@ Settings titles fade into focus with a small vertical movement as you change sec
 
 Canvas hover rings and the fading of nodes, arcs, and minimap shapes also follow this setting and your system's reduced-motion preference.
 
+### Panel style
+
+How the panels around the canvas sit. **Flush** (the default) draws them edge to edge, divided by hairlines. **Snug** and **Roomy** float each panel as a rounded card with a soft shadow, separated by a small or a larger gap, and curve the bottom corners of the top bar to match.
+
 ### Keep panels mounted
 
 When enabled, hidden panels remain loaded in the background. Switching between panels is faster, but uses more memory. When disabled, panels are unmounted when hidden and re-created when opened.

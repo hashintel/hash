@@ -6,6 +6,12 @@ import type {
 } from "./canvas-viewport-context";
 import type { CursorMode, TimelineChartType } from "./editor-context";
 
+/**
+ * How the panels around the canvas sit: flush against each other and the
+ * edges, or apart as rounded slabs with a small or a roomier gap.
+ */
+export type PanelStyle = "flush" | "snug" | "roomy";
+
 export type SubViewSectionSettings = {
   collapsed: boolean;
   /** Last known panel height in pixels */
@@ -24,6 +30,7 @@ export type UserSettings = {
   compactNodes: boolean;
   enableExperimentalIconPack: boolean;
   cursorMode: CursorMode;
+  panelStyle: PanelStyle;
   /**
    * Where the editor's panels were left: which docks are open, their sizes,
    * the tab groups and floating windows. Opaque here: the editor's dock owns
@@ -66,6 +73,7 @@ export type UserSettingsActions = {
   setKeepPanelsMounted: (value: boolean) => void;
   setCompactNodes: (value: boolean) => void;
   setEnableExperimentalIconPack: (value: boolean) => void;
+  setPanelStyle: (value: PanelStyle) => void;
   setDockLayout: (value: unknown) => void;
   setCursorMode: (value: CursorMode) => void;
   setTimelineChartType: (value: TimelineChartType) => void;
@@ -93,6 +101,7 @@ export const defaultUserSettings: UserSettings = {
   compactNodes: false,
   enableExperimentalIconPack: true,
   cursorMode: "pan",
+  panelStyle: "flush",
   dockLayout: null,
   timelineChartType: "run",
   showMinimap: true,
@@ -117,6 +126,7 @@ export const defaultUserSettingsContextValue: UserSettingsContextValue = {
   setKeepPanelsMounted: () => {},
   setCompactNodes: () => {},
   setEnableExperimentalIconPack: () => {},
+  setPanelStyle: () => {},
   setDockLayout: () => {},
   setCursorMode: () => {},
   setTimelineChartType: () => {},

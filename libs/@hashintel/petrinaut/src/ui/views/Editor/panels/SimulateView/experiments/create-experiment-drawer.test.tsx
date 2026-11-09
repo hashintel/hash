@@ -285,6 +285,7 @@ const TestProviders = ({
     setKeepPanelsMounted: () => {},
     setCompactNodes: () => {},
     setEnableExperimentalIconPack: () => {},
+    setPanelStyle: () => {},
     setDockLayout: () => {},
     setCursorMode: () => {},
     setTimelineChartType: () => {},

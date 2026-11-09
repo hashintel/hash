@@ -10,6 +10,7 @@ import { rememberCanvasViewport } from "./user-settings-provider/remember-canvas
 import type { CanvasViewport } from "./canvas-viewport-context";
 import type { CursorMode, TimelineChartType } from "./editor-context";
 import type {
+  PanelStyle,
   SubViewSectionSettings,
   UserSettings,
 } from "./user-settings-context";
@@ -130,6 +131,8 @@ const OwnedUserSettingsProvider: React.FC<React.PropsWithChildren> = ({
       })),
     setCursorMode: (value: CursorMode) =>
       setState((prev) => ({ ...prev, cursorMode: value })),
+    setPanelStyle: (value: PanelStyle) =>
+      setState((prev) => ({ ...prev, panelStyle: value })),
     setDockLayout: (value: unknown) =>
       setState((prev) => ({ ...prev, dockLayout: value })),
     setTimelineChartType: (value: TimelineChartType) =>
