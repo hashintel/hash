@@ -5,6 +5,7 @@ import { useCommand } from "../../../react/commands/command-registry";
 import { EditorContext } from "../../../react/state/editor-context";
 import { UndoRedoContext } from "../../../react/state/undo-redo-context";
 import { useIsReadOnly } from "../../../react/state/use-is-read-only";
+import { useDock } from "../../dock/dock-context";
 
 export const autoLayoutShortcut = "mod+shift+l";
 
@@ -28,10 +29,8 @@ const useEditorCommands = ({
     setCursorMode,
     setEditionMode,
     setSearchOpen,
-    toggleBottomPanel,
-    isLeftSidebarOpen,
-    setLeftSidebarOpen,
   } = use(EditorContext);
+  const dock = useDock();
   const undoRedo = use(UndoRedoContext);
   const { applyAutoLayout } = usePetrinautCommands();
   const isReadOnly = useIsReadOnly();
@@ -201,14 +200,14 @@ const useEditorCommands = ({
     label: "Toggle the left sidebar",
     category: "Editor",
     keywords: ["panel"],
-    run: () => setLeftSidebarOpen(!isLeftSidebarOpen),
+    run: () => dock.actions.toggleDock("left"),
   });
   useCommand({
     id: "petrinaut.bottom-panel.toggle",
     label: "Toggle the bottom panel",
     category: "Editor",
     keywords: ["timeline", "settings"],
-    run: () => toggleBottomPanel(),
+    run: () => dock.actions.toggleDock("bottom"),
   });
 };
 

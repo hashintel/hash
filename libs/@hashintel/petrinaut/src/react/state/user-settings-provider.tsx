@@ -8,11 +8,7 @@ import {
 import { rememberCanvasViewport } from "./user-settings-provider/remember-canvas-viewport";
 
 import type { CanvasViewport } from "./canvas-viewport-context";
-import type {
-  BottomPanelTab,
-  CursorMode,
-  TimelineChartType,
-} from "./editor-context";
+import type { CursorMode, TimelineChartType } from "./editor-context";
 import type {
   ArcRendering,
   SubViewSectionSettings,
@@ -47,6 +43,16 @@ type PersistedUserSettings = Partial<UserSettings> & {
   brunchDemoMode?: boolean;
   /** Opened the built-in welcome guide on init. Dropped on the next write. */
   showWalkthroughOnInit?: boolean;
+  /**
+   * The fixed panels' state, from before the panels became a dock layout.
+   * Dropped on the next write.
+   */
+  isLeftSidebarOpen?: boolean;
+  leftSidebarWidth?: number;
+  propertiesPanelWidth?: number;
+  isBottomPanelOpen?: boolean;
+  bottomPanelHeight?: number;
+  activeBottomPanelTab?: string;
 };
 
 const loadSettings = (): UserSettings => {
@@ -66,6 +72,12 @@ const loadSettings = (): UserSettings => {
         enableNotebookView: _enableNotebookView,
         brunchDemoMode: _brunchDemoMode,
         showWalkthroughOnInit: _showWalkthroughOnInit,
+        isLeftSidebarOpen: _isLeftSidebarOpen,
+        leftSidebarWidth: _leftSidebarWidth,
+        propertiesPanelWidth: _propertiesPanelWidth,
+        isBottomPanelOpen: _isBottomPanelOpen,
+        bottomPanelHeight: _bottomPanelHeight,
+        activeBottomPanelTab: _activeBottomPanelTab,
         ...parsed
       } = JSON.parse(raw) as PersistedUserSettings;
       return {
@@ -114,18 +126,8 @@ const OwnedUserSettingsProvider: React.FC<React.PropsWithChildren> = ({
       setState((prev) => ({ ...prev, arcRendering: value })),
     setCursorMode: (value: CursorMode) =>
       setState((prev) => ({ ...prev, cursorMode: value })),
-    setIsLeftSidebarOpen: (value: boolean) =>
-      setState((prev) => ({ ...prev, isLeftSidebarOpen: value })),
-    setLeftSidebarWidth: (value: number) =>
-      setState((prev) => ({ ...prev, leftSidebarWidth: value })),
-    setPropertiesPanelWidth: (value: number) =>
-      setState((prev) => ({ ...prev, propertiesPanelWidth: value })),
-    setIsBottomPanelOpen: (value: boolean) =>
-      setState((prev) => ({ ...prev, isBottomPanelOpen: value })),
-    setBottomPanelHeight: (value: number) =>
-      setState((prev) => ({ ...prev, bottomPanelHeight: value })),
-    setActiveBottomPanelTab: (value: BottomPanelTab) =>
-      setState((prev) => ({ ...prev, activeBottomPanelTab: value })),
+    setDockLayout: (value: unknown) =>
+      setState((prev) => ({ ...prev, dockLayout: value })),
     setTimelineChartType: (value: TimelineChartType) =>
       setState((prev) => ({ ...prev, timelineChartType: value })),
     setShowMinimap: (value: boolean) =>

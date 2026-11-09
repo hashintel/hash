@@ -59,11 +59,8 @@ vi.mock("../SDCPN/sdcpn-view", () => ({
     );
   },
 }));
-vi.mock("./panels/LeftSideBar/panel", () => ({ LeftSideBar: () => null }));
-vi.mock("./panels/PropertiesPanel/panel", () => ({
-  PropertiesPanel: () => null,
-}));
-vi.mock("./panels/BottomPanel/panel", () => ({ BottomPanel: () => null }));
+vi.mock("../../dock/dock-workspace", () => ({ DockWorkspace: () => null }));
+vi.mock("./editor-dock/editor-dock-views", () => ({ editorDockViews: [] }));
 vi.mock("./components/BottomBar/bottom-bar", () => ({ BottomBar: () => null }));
 vi.mock("./components/TopBar/top-bar", () => ({ TopBar: () => null }));
 vi.mock("./components/ai-cta-modal", () => ({

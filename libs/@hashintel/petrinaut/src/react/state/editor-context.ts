@@ -1,11 +1,6 @@
 import { createContext, createRef } from "react";
 
-import {
-  DEFAULT_AI_ASSISTANT_WIDTH,
-  DEFAULT_BOTTOM_PANEL_HEIGHT,
-  DEFAULT_LEFT_SIDEBAR_WIDTH,
-  DEFAULT_PROPERTIES_PANEL_WIDTH,
-} from "./panel-defaults";
+import { DEFAULT_AI_ASSISTANT_WIDTH } from "./panel-defaults";
 
 import type { SelectionItem, SelectionMap } from "@hashintel/petrinaut-core";
 
@@ -22,14 +17,6 @@ type EditorEditionMode =
   | "add-transition"
   | "add-component";
 export type CursorMode = "select" | "pan";
-export type BottomPanelTab =
-  | "compilation"
-  | "diagnostics"
-  | "simulation-settings"
-  | "actual-events"
-  | "actual-timeline"
-  | "simulation-timeline";
-
 export type TimelineChartType = "run" | "stacked";
 
 export type SimulateViewMode = "scenarios" | "metrics" | "experiments";
@@ -75,11 +62,6 @@ export type EditorState = {
   editViewMode: EditViewMode;
   editionMode: EditorEditionMode;
   cursorMode: CursorMode;
-  isLeftSidebarOpen: boolean;
-  leftSidebarWidth: number;
-  propertiesPanelWidth: number;
-  isBottomPanelOpen: boolean;
-  bottomPanelHeight: number;
   /**
    * Width of the AI assistant panel. Held here rather than inside the panel so
    * the surfaces that have to keep clear of it can read it.
@@ -89,7 +71,6 @@ export type EditorState = {
   aiAssistantDockHeight: number | null;
   aiAssistantPlacement: "docked" | "floating";
   isAiAssistantCollapsed: boolean;
-  activeBottomPanelTab: BottomPanelTab;
   componentSubnetId: string | null;
   selection: SelectionMap;
   /** Whether any items are currently selected. */
@@ -112,8 +93,7 @@ export type EditorState = {
   timelineView: TimelineView;
   /**
    * Series hidden in the timeline chart, keyed by series id. Lifted here so
-   * the selection survives bottom-panel tab switches, which unmount the
-   * timeline subviews.
+   * the selection survives tab switches, which unmount the timeline views.
    */
   hiddenTimelineSeriesIds: Set<string>;
   /**
@@ -138,17 +118,10 @@ export type EditorActions = {
   setEditViewMode: (view: EditViewMode) => void;
   setEditionMode: (mode: EditorEditionMode) => void;
   setCursorMode: (mode: CursorMode) => void;
-  setLeftSidebarOpen: (isOpen: boolean) => void;
-  setLeftSidebarWidth: (width: number) => void;
-  setPropertiesPanelWidth: (width: number) => void;
   setAiAssistantWidth: (width: number) => void;
   setAiAssistantDockHeight: (height: number | null) => void;
   setAiAssistantPlacement: (placement: "docked" | "floating") => void;
   setAiAssistantCollapsed: (collapsed: boolean) => void;
-  setBottomPanelOpen: (isOpen: boolean) => void;
-  toggleBottomPanel: () => void;
-  setBottomPanelHeight: (height: number) => void;
-  setActiveBottomPanelTab: (tab: BottomPanelTab) => void;
   setAddComponentMode: (subnetId: string) => void;
   /** Check whether a given ID is in the current selection. */
   isSelected: (id: string) => boolean;
@@ -174,7 +147,6 @@ export type EditorActions = {
     updater: (state: DraggingStateByNodeId) => DraggingStateByNodeId,
   ) => void;
   resetDraggingState: () => void;
-  collapseAllPanels: () => void;
   setTimelineChartType: (chartType: TimelineChartType) => void;
   setTimelineView: (view: TimelineView) => void;
   setHiddenTimelineSeriesIds: (seriesIds: Set<string>) => void;
@@ -197,16 +169,10 @@ export const initialEditorState: EditorState = {
   editViewMode: "canvas",
   editionMode: "cursor",
   cursorMode: "pan",
-  isLeftSidebarOpen: true,
-  leftSidebarWidth: DEFAULT_LEFT_SIDEBAR_WIDTH,
-  propertiesPanelWidth: DEFAULT_PROPERTIES_PANEL_WIDTH,
-  isBottomPanelOpen: false,
-  bottomPanelHeight: DEFAULT_BOTTOM_PANEL_HEIGHT,
   aiAssistantWidth: DEFAULT_AI_ASSISTANT_WIDTH,
   aiAssistantDockHeight: null,
   aiAssistantPlacement: "docked",
   isAiAssistantCollapsed: false,
-  activeBottomPanelTab: "diagnostics",
   componentSubnetId: null,
   selection: new Map(),
   hasSelection: false,
@@ -233,17 +199,10 @@ const DEFAULT_CONTEXT_VALUE: EditorContextValue = {
   setEditViewMode: () => {},
   setEditionMode: () => {},
   setCursorMode: () => {},
-  setLeftSidebarOpen: () => {},
-  setLeftSidebarWidth: () => {},
-  setPropertiesPanelWidth: () => {},
   setAiAssistantWidth: () => {},
   setAiAssistantDockHeight: () => {},
   setAiAssistantPlacement: () => {},
   setAiAssistantCollapsed: () => {},
-  setBottomPanelOpen: () => {},
-  toggleBottomPanel: () => {},
-  setBottomPanelHeight: () => {},
-  setActiveBottomPanelTab: () => {},
   setAddComponentMode: () => {},
   isSelected: () => false,
   setSelection: () => {},
@@ -262,7 +221,6 @@ const DEFAULT_CONTEXT_VALUE: EditorContextValue = {
   setDraggingStateByNodeId: () => {},
   updateDraggingStateByNodeId: () => {},
   resetDraggingState: () => {},
-  collapseAllPanels: () => {},
   setTimelineChartType: () => {},
   setTimelineView: () => {},
   setHiddenTimelineSeriesIds: () => {},

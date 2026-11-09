@@ -1,12 +1,8 @@
 import fuzzysort from "fuzzysort";
 import { use, useEffect, useRef, useState } from "react";
 
-import { Button, Icon } from "@hashintel/ds-components";
+import { Button } from "@hashintel/ds-components";
 import { css, cva } from "@hashintel/ds-helpers/css";
-
-import type { ComponentType, ReactNode } from "react";
-
-const SearchIcon = () => <Icon name="search" />;
 
 import { EditorContext } from "../../../../../../react/state/editor-context";
 import { SDCPNContext } from "../../../../../../react/state/sdcpn-context";
@@ -18,12 +14,13 @@ import {
   TransitionFilledIcon,
 } from "../../../../../constants/entity-icons";
 import { focusLands } from "../../../../../worksheet/focus-flow";
+import { FocusRoot, FocusStack } from "../../../../../worksheet/focus-stack";
 import { useFocusMember } from "../../../../../worksheet/use-focus-member";
 import { useFocusStops } from "../../../../../worksheet/use-focus-stops";
 
-import type { SubView } from "../../../../../components/sub-view/types";
 import type { FocusStop } from "../../../../../worksheet/use-focus-stops";
 import type { SelectionItem } from "@hashintel/petrinaut-core";
+import type { ComponentType, ReactNode } from "react";
 
 // -- Styles -------------------------------------------------------------------
 
@@ -37,6 +34,17 @@ const searchInputStyle = css({
   _placeholder: {
     color: "neutral.s80",
   },
+});
+
+const searchFieldStyle = css({
+  display: "flex",
+  alignItems: "center",
+  flexShrink: "0",
+  paddingX: "3",
+  paddingY: "2",
+  borderBottomWidth: "[1px]",
+  borderBottomStyle: "solid",
+  borderBottomColor: "neutral.a20",
 });
 
 const matchCountStyle = css({
@@ -385,7 +393,7 @@ const SearchTitle: React.FC = () => {
   );
 };
 
-const SearchHeaderAction: React.FC = () => {
+export const SearchHeaderAction: React.FC = () => {
   const { setSearchOpen } = use(EditorContext);
 
   return (
@@ -400,13 +408,17 @@ const SearchHeaderAction: React.FC = () => {
   );
 };
 
-export const searchSubView: SubView = {
-  id: "search",
-  title: "Search",
-  icon: SearchIcon,
-  component: SearchContent,
-  renderTitle: () => <SearchTitle />,
-  renderHeaderAction: () => <SearchHeaderAction />,
-  alwaysShowHeaderAction: true,
-  main: true,
-};
+/**
+ * Search across the net: the input above the results, joined in one
+ * vertical focus flow.
+ */
+export const SearchView: React.FC = () => (
+  <FocusRoot>
+    <FocusStack axis="vertical">
+      <div className={searchFieldStyle}>
+        <SearchTitle />
+      </div>
+      <SearchContent />
+    </FocusStack>
+  </FocusRoot>
+);

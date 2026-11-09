@@ -11,7 +11,7 @@ import {
 import { afterEach, describe, expect, it } from "vitest";
 
 import { EditorContext } from "../../../../../../react/state/editor-context";
-import { createFilterableListSubView } from "./filterable-list-sub-view";
+import { FilterableList } from "./filterable-list-sub-view";
 
 import type { EditorContextValue } from "../../../../../../react/state/editor-context";
 import type { SelectionItem, SelectionMap } from "@hashintel/petrinaut-core";
@@ -58,23 +58,19 @@ const makeSelectionStub = () => {
 
 const renderList = (items: TestItem[]) => {
   const stub = makeSelectionStub();
-  const subView = createFilterableListSubView<TestItem>({
-    id: "test-list",
-    title: "Test",
-    useItems: () => items,
-    getSelectionItem: (item) => ({ type: "place", id: item.id }),
-    renderItem: (item) => item.name,
-    renderRowMenu: () => (
-      <button type="button" aria-label="Row menu">
-        …
-      </button>
-    ),
-    emptyMessage: "Nothing here",
-  });
-  const Component = subView.component;
   const view = render(
     <EditorContext value={stub.value}>
-      <Component />
+      <FilterableList<TestItem>
+        items={items}
+        getSelectionItem={(item) => ({ type: "place", id: item.id })}
+        renderItem={(item) => item.name}
+        renderRowMenu={() => (
+          <button type="button" aria-label="Row menu">
+            …
+          </button>
+        )}
+        emptyMessage="Nothing here"
+      />
     </EditorContext>,
   );
   return { ...stub, view };

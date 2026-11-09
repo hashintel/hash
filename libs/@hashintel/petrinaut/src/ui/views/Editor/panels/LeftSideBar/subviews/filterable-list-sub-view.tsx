@@ -11,10 +11,6 @@ import { usePetrinautPresentation } from "../../../../shared/presentation-contex
 import { RowActionCell } from "./row-action-cell";
 
 import type {
-  SubView,
-  SubViewResizeConfig,
-} from "../../../../../components/sub-view/types";
-import type {
   FocusStop,
   FocusStopTarget,
 } from "../../../../../worksheet/use-focus-stops";
@@ -156,7 +152,7 @@ const emptyMessageStyle = css({
   color: "neutral.s65",
 });
 
-interface FilterableListItem {
+export interface FilterableListItem {
   id: string;
   icon?: ComponentType<{ size: number }>;
   iconColor?: string;
@@ -168,23 +164,11 @@ interface FilterableListItem {
   renderGroupAction?: ComponentType;
 }
 
-interface FilterableListSubViewConfig<T extends FilterableListItem> {
-  id: string;
-  title: string;
-  tooltip?: string;
-  defaultCollapsed?: boolean;
-  resizable?: SubViewResizeConfig;
-  useItems: () => T[];
-  getSelectionItem: (item: T) => SelectionItem;
-  renderItem: (item: T, isSelected: boolean) => ReactNode;
-  /** Component to render the row's ellipsis menu. Receives the item as a prop.
-   *  Use `RowMenu` helper to render the shared menu chrome. */
-  renderRowMenu?: ComponentType<{ item: T }>;
-  emptyMessage: string;
-  renderHeaderAction?: () => ReactNode;
-}
-
-const FilterHeaderAction: React.FC<{
+/**
+ * The header controls of a list: a search button, and the list's own extra
+ * action when the presentation shows mutation actions.
+ */
+export const FilterHeaderAction: React.FC<{
   renderExtraAction?: () => ReactNode;
 }> = ({ renderExtraAction }) => {
   const presentation = usePetrinautPresentation();
@@ -260,7 +244,8 @@ const visibleRowsOf = <T extends FilterableListItem>(
     ];
   });
 
-const FilterableListContent = <T extends FilterableListItem>({
+/** A list of selectable items, grouped and keyboard-navigable, with row menus. */
+export const FilterableList = <T extends FilterableListItem>({
   items,
   getSelectionItem,
   renderItem,
@@ -537,50 +522,3 @@ const FilterableListContent = <T extends FilterableListItem>({
     </div>
   );
 };
-
-/**
- * A left-sidebar list of selectable items with a search button in its header,
- * an optional extra header action, and per-row menus.
- */
-export function createFilterableListSubView<T extends FilterableListItem>(
-  config: FilterableListSubViewConfig<T>,
-): SubView {
-  const {
-    id,
-    title,
-    tooltip,
-    defaultCollapsed,
-    resizable,
-    useItems,
-    getSelectionItem,
-    renderItem,
-    renderRowMenu,
-    emptyMessage,
-    renderHeaderAction: renderExtraAction,
-  } = config;
-
-  const Component: React.FC = () => {
-    const items = useItems();
-    return (
-      <FilterableListContent
-        items={items}
-        getSelectionItem={getSelectionItem}
-        renderItem={renderItem}
-        renderRowMenu={renderRowMenu}
-        emptyMessage={emptyMessage}
-      />
-    );
-  };
-
-  return {
-    id,
-    title,
-    tooltip,
-    component: Component,
-    renderHeaderAction: () => (
-      <FilterHeaderAction renderExtraAction={renderExtraAction} />
-    ),
-    defaultCollapsed,
-    resizable,
-  };
-}

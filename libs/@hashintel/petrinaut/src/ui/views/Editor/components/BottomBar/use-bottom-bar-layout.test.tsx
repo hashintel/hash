@@ -4,7 +4,19 @@ import { createRef, use, type ReactNode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { EditorContext } from "../../../../../react/state/editor-context";
+import {
+  DockContext,
+  type DockContextValue,
+  noDockContextValue,
+} from "../../../../dock/dock-context";
 import { useBottomBarLayout } from "./use-bottom-bar-layout";
+
+import type { DockInsets } from "../../../../dock/dock-layout";
+
+const dockWith = (insets: DockInsets): DockContextValue => ({
+  ...noDockContextValue,
+  state: { ...noDockContextValue.state, insets },
+});
 
 const laneRef = createRef<HTMLDivElement>();
 const barRef = createRef<HTMLDivElement>();
@@ -22,8 +34,6 @@ it("centers in the available main view as sibling panels resize it", () => {
   const defaults = renderHook(() => use(EditorContext)).result.current;
   let editor = {
     ...defaults,
-    isLeftSidebarOpen: false,
-    isSearchOpen: false,
     hasSelection: false,
     isAiAssistantOpen: false,
     isAiAssistantCollapsed: false,
@@ -31,8 +41,19 @@ it("centers in the available main view as sibling panels resize it", () => {
     aiAssistantWidth: 420,
     propertiesPanelWidth: 450,
   };
+  // The properties dock shows only against a selection.
   const wrapper = ({ children }: { children: ReactNode }) => (
-    <EditorContext value={editor}>{children}</EditorContext>
+    <EditorContext value={editor}>
+      <DockContext
+        value={dockWith({
+          left: 0,
+          right: editor.hasSelection ? editor.propertiesPanelWidth : 0,
+          bottom: 0,
+        })}
+      >
+        {children}
+      </DockContext>
+    </EditorContext>
   );
   const { result, rerender } = renderHook(
     () =>
@@ -85,18 +106,9 @@ it("centers in the available main view as sibling panels resize it", () => {
 
 it("keeps horizontal placement unchanged when a panel moves a hover-expanded bar vertically", () => {
   laneWidth = 1000;
-  const defaults = renderHook(() => use(EditorContext)).result.current;
-  let editor = {
-    ...defaults,
-    isLeftSidebarOpen: true,
-    leftSidebarWidth: 220,
-    hasSelection: true,
-    propertiesPanelWidth: 600,
-    isBottomPanelOpen: false,
-    isPanelAnimating: false,
-  };
+  let docks = { left: 220, right: 600, bottom: 0 };
   const wrapper = ({ children }: { children: ReactNode }) => (
-    <EditorContext value={editor}>{children}</EditorContext>
+    <DockContext value={dockWith(docks)}>{children}</DockContext>
   );
   const { result, rerender } = renderHook(
     () => useBottomBarLayout(laneRef, barRef, { hasViewportControls: true }),
@@ -110,15 +122,10 @@ it("keeps horizontal placement unchanged when a panel moves a hover-expanded bar
   );
   expect(result.current.isCollapsed).toBe(true);
   const offset = result.current.offsetX;
-  for (const isBottomPanelOpen of [true, false]) {
-    editor = { ...editor, isBottomPanelOpen, isPanelAnimating: true };
+  for (const bottom of [180, 0]) {
+    docks = { ...docks, bottom };
     rerender();
     expect(result.current.offsetX).toBe(offset);
-    expect(result.current.liftY).toBe(
-      isBottomPanelOpen ? editor.bottomPanelHeight : 0,
-    );
-    editor = { ...editor, isPanelAnimating: false };
-    rerender();
-    expect(result.current.offsetX).toBe(offset);
+    expect(result.current.liftY).toBe(bottom);
   }
 });

@@ -1,8 +1,10 @@
 import { use } from "react";
 
 import { EditorContext } from "../../react/state/editor-context";
-import { PANEL_MARGIN } from "../constants/ui";
+import { useDock } from "../dock/dock-context";
 import { usePetrinautPresentation } from "../views/shared/presentation-context";
+
+import type { DockInsets } from "../dock/dock-layout";
 
 /** How much of the canvas each edge's panels cover, in CSS pixels. */
 export interface CanvasInsets {
@@ -11,20 +13,12 @@ export interface CanvasInsets {
   readonly bottom: number;
 }
 
-/** The editor state the insets are derived from. */
-export interface PanelLayoutState {
-  readonly isLeftSidebarOpen: boolean;
-  readonly isSearchOpen: boolean;
-  readonly leftSidebarWidth: number;
-  readonly hasSelection: boolean;
-  readonly propertiesPanelWidth: number;
+/** The AI assistant state the insets are derived from, beside the docks. */
+export interface AssistantLayoutState {
   readonly isAiAssistantOpen: boolean;
   readonly aiAssistantWidth: number;
   readonly aiAssistantDockHeight: number | null;
-  readonly aiAssistantPlacement: "docked" | "floating";
   readonly isAiAssistantCollapsed: boolean;
-  readonly isBottomPanelOpen: boolean;
-  readonly bottomPanelHeight: number;
 }
 
 interface CanvasInsetOptions {
@@ -33,38 +27,26 @@ interface CanvasInsetOptions {
 }
 
 /**
- * Each edge's rule is the one the panel on it renders by: search opens the
- * left sidebar without the toggle, a selection opens the properties panel, and
- * a compact Voice dock stays at the right edge. The expanded, docked assistant
- * has its own column outside the canvas. A movable assistant reserves no edge.
+ * The docks' insets, widened where a compact Voice dock sits at the right
+ * edge. The expanded, docked assistant has its own column outside the
+ * canvas, and a movable assistant reserves no edge.
  */
 export const getCanvasInsets = (
-  state: PanelLayoutState,
+  docks: DockInsets,
+  assistant: AssistantLayoutState,
   { aboveCollapsedDock = false }: CanvasInsetOptions = {},
 ): CanvasInsets => {
+  const compactDock =
+    assistant.isAiAssistantOpen && assistant.isAiAssistantCollapsed;
   const dockHeight =
-    aboveCollapsedDock &&
-    state.isAiAssistantOpen &&
-    state.isAiAssistantCollapsed
-      ? state.aiAssistantDockHeight
-      : null;
+    aboveCollapsedDock && compactDock ? assistant.aiAssistantDockHeight : null;
   return {
-    left:
-      state.isLeftSidebarOpen || state.isSearchOpen
-        ? state.leftSidebarWidth + PANEL_MARGIN
-        : 0,
+    left: docks.left,
     right: Math.max(
-      state.hasSelection ? state.propertiesPanelWidth + PANEL_MARGIN : 0,
-      state.isAiAssistantOpen &&
-        state.isAiAssistantCollapsed &&
-        dockHeight === null
-        ? state.aiAssistantWidth + 12
-        : 0,
+      docks.right,
+      compactDock && dockHeight === null ? assistant.aiAssistantWidth + 12 : 0,
     ),
-    bottom: Math.max(
-      state.isBottomPanelOpen ? state.bottomPanelHeight + PANEL_MARGIN : 0,
-      dockHeight === null ? 0 : dockHeight + 12,
-    ),
+    bottom: Math.max(docks.bottom, dockHeight === null ? 0 : dockHeight + 12),
   };
 };
 
@@ -73,17 +55,19 @@ export const getCanvasInsets = (
  * over it and have to keep clear of them.
  *
  * The panels overlay the canvas rather than shrinking it, so a floating
- * control cannot read this off its own layout.
+ * control cannot read this off its own layout. Floating windows reserve
+ * nothing: the user put them where they are.
  */
 const NO_INSETS: CanvasInsets = { left: 0, right: 0, bottom: 0 };
 
 export const useCanvasInsets = (options?: CanvasInsetOptions): CanvasInsets => {
   const presentation = usePetrinautPresentation();
   const editor = use(EditorContext);
+  const dock = useDock();
 
   // Where the panels sit beside the canvas rather than over it, the canvas is
   // already the space it occupies and there is nothing to keep clear of.
   return presentation.panelsOverlayCanvas
-    ? getCanvasInsets(editor, options)
+    ? getCanvasInsets(dock.state.insets, editor, options)
     : NO_INSETS;
 };

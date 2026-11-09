@@ -5,7 +5,7 @@ import { css, cva } from "@hashintel/ds-helpers/css";
 
 import { PlaybackContext } from "../../../../../react/playback/context";
 import { SimulationContext } from "../../../../../react/simulation/context";
-import { EditorContext } from "../../../../../react/state/editor-context";
+import { useDock } from "../../../../dock/dock-context";
 import {
   PlaybackIcon,
   useExperimentalIconPackEnabled,
@@ -136,14 +136,11 @@ export const SimulationControls: React.FC<SimulationControlsProps> = ({
     pause: playbackPause,
   } = use(PlaybackContext);
 
-  const { setBottomPanelOpen, setActiveBottomPanelTab } = use(EditorContext);
+  const dock = useDock();
 
   const isDisabled = disabled;
 
-  const openDiagnosticsPanel = () => {
-    setActiveBottomPanelTab("diagnostics");
-    setBottomPanelOpen(true);
-  };
+  const openDiagnosticsPanel = () => dock.actions.revealView("diagnostics");
 
   const hasSimulation = simulationState !== "NotRun";
   const isSimulationComplete = simulationState === "Complete";

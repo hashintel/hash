@@ -17,9 +17,8 @@ import {
   type PetrinautNavigationState,
 } from "../../../../../react/navigation";
 import { PetrinautProvider } from "../../../../../react/petrinaut-provider";
-import { VerticalSubViewsContainer } from "../../../../components/sub-view/vertical/vertical-sub-views-container";
 import { MonacoProvider } from "../../../../monaco/provider";
-import { entitiesTreeSubView } from "../LeftSideBar/subviews/entities-tree";
+import { EntitiesTree } from "../LeftSideBar/subviews/entities-tree";
 import { SelectedItemProperties } from "./selected-item-properties";
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
@@ -198,11 +197,15 @@ const PropertiesPanelStory = ({
           }}
         >
           {showSidebar && (
-            <div style={{ width: 260, display: "flex", flexShrink: 0 }}>
-              <VerticalSubViewsContainer
-                name="properties-story-entities"
-                subViews={[entitiesTreeSubView]}
-              />
+            <div
+              style={{
+                width: 260,
+                display: "flex",
+                flexDirection: "column",
+                flexShrink: 0,
+              }}
+            >
+              <EntitiesTree />
             </div>
           )}
           <div
