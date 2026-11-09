@@ -10,8 +10,10 @@ import { SDCPNContext } from "../../../../../../../react/state/sdcpn-context";
 import { useIsReadOnly } from "../../../../../../../react/state/use-is-read-only";
 import { UI_MESSAGES } from "../../../../../../constants/ui-messages";
 
-/** Adds a global parameter from the tree's Parameters group header. */
-export const AddParameterAction: React.FC = () => {
+import type { AddAction } from "./add-action";
+
+/** Adds a global parameter named after its place in the list. */
+export const useAddParameterAction = (): AddAction => {
   const {
     activeNet: { parameters },
   } = use(ActiveNetContext);
@@ -44,15 +46,21 @@ export const AddParameterAction: React.FC = () => {
     selectItem({ type: "parameter", id });
   };
 
+  return { run: handleAddParameter, disabled: isDisabled, tooltip };
+};
+
+/** Adds a global parameter from the tree's Parameters group header. */
+export const AddParameterAction: React.FC = () => {
+  const { run, disabled, tooltip } = useAddParameterAction();
   return (
     <Button
       aria-label="Add parameter"
       size="xs"
       variant="ghost"
-      disabled={isDisabled}
+      disabled={disabled}
       tooltip={tooltip}
       iconName="plus"
-      onClick={handleAddParameter}
+      onClick={run}
     />
   );
 };

@@ -61,6 +61,7 @@ import {
 } from "./editor-view/editor-assistant";
 import { emptyPetriNetDefinition } from "./editor-view/empty-petri-net-definition";
 import { UserSettings } from "./editor-view/user-settings";
+import { RevealDefinitionsOnSelection } from "./panels/LeftSideBar/subviews/definitions-list";
 import {
   SimulateView,
   SimulateViewTabs,
@@ -516,6 +517,7 @@ const EditorViewContent = ({
       />
       <AssistantCommands />
       <PluginRoots />
+      <RevealDefinitionsOnSelection />
       <UserSettings settingsLabs={slots?.settingsLabs} />
       <ImportErrorDialog
         open={importError !== null}

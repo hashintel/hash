@@ -100,17 +100,44 @@ Switching modes does not stop background experiments. The active-experiments ind
 
 ## Definitions and the canvas
 
-Every definition in the net -- places, transitions, token types, differential
-equations and parameters -- is listed in the **Entities** tree and edited in the
-**Properties** panel. The canvas draws the places and transitions; the other
-definitions show up on it through what reads them. Select a token type, a
-differential equation or a parameter and the canvas rings the places and
-transitions that use it, in the colour of a dependent, and glides to bring them
-into view.
+The **Definitions** tab of the left panel lists every definition in the net --
+places, transitions, token types, differential equations and parameters -- one
+cell each, beside the canvas. The **⋯** menu in its header switches the order
+between **Document** (as the net stores them) and **Topological** (along token
+flow, each type, equation and parameter just before its first use), hides or
+shows kinds, and adds a new token type, equation or parameter. Type in the
+search field to narrow the list; ArrowDown and ArrowUp step the selection
+without leaving the field, and Enter jumps to the first match. A row whose
+definition others depend on ends with two counts: direct dependents, then
+everything downstream of it.
 
-The Properties panel follows the selection. Press the pin in its header to keep
-the current definition open while you select others; press it again to follow
-the selection once more. Deleting the pinned definition unpins the panel.
+The list and the canvas share the selection. Selecting a cell rings the places
+and transitions that read that definition on the canvas, in the colour of a
+dependent, and the camera glides to bring them into view; resting the pointer
+on a cell previews the same.
+
+**Definition editing** (**Settings › General**) decides where a definition is
+edited:
+
+- **Inline** (the default) -- a selected cell opens into its editor: name,
+  fields, arc weights, type assignments and code, all edited in place through
+  the same rules as the Properties panel. The caret, ArrowRight and ArrowLeft
+  open and close the focused cell; Enter engages a field and Escape hands focus
+  back to the cell. The **⤢** button at the end of a row opens the definition in
+  the **Properties** panel instead and pins the panel to it; while the panel
+  shows a definition, its cell replaces its code editors with a note pointing
+  there, because a code document is edited in one place at a time. Unpinning
+  the panel sends it away again. Arcs and component instances, which have no
+  cell, still open in the Properties panel.
+- **Properties panel** -- rows only select, and the Properties panel opens
+  beside the canvas as you select, as it always did.
+
+The **Entities** tab keeps the grouped tree of the same definitions.
+
+The Properties panel follows the selection unless pinned. Press the pin in its
+header to keep the current definition open while you select others; press it
+again to follow the selection once more. Deleting the pinned definition unpins
+the panel.
 
 ## Adding places and transitions
 
@@ -227,7 +254,7 @@ A selected node stays ringed while you point at something else. If you would rat
 
 ## Left sidebar
 
-The left sidebar holds **Entities**, one tree of everything in the net, in these groups:
+The left sidebar opens on **Definitions** (see [Definitions and the canvas](#definitions-and-the-canvas)) and holds **Entities**, one tree of everything in the net, in these groups:
 
 | Group                      | Contents                                                             |
 | -------------------------- | -------------------------------------------------------------------- |

@@ -18,7 +18,7 @@ export const RESIZE_HANDLE_OFFSET = -Math.floor(RESIZE_HANDLE_SIZE / 2) - 1;
 
 // Dock sizes, by the side a dock sits on (defaults in react/state/panel-defaults)
 export const MIN_LEFT_SIDEBAR_WIDTH = 220;
-export const MAX_LEFT_SIDEBAR_WIDTH = 500;
+export const MAX_LEFT_SIDEBAR_WIDTH = 640;
 
 export const MIN_PROPERTIES_PANEL_WIDTH = 250;
 export const MAX_PROPERTIES_PANEL_WIDTH = 800;

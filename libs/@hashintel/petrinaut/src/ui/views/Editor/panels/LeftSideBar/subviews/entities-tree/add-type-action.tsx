@@ -10,6 +10,8 @@ import { SDCPNContext } from "../../../../../../../react/state/sdcpn-context";
 import { useIsReadOnly } from "../../../../../../../react/state/use-is-read-only";
 import { UI_MESSAGES } from "../../../../../../constants/ui-messages";
 
+import type { AddAction } from "./add-action";
+
 // Pool of 10 well-differentiated colors for types
 const TYPE_COLOR_POOL = [
   "#3b82f6", // Blue
@@ -54,8 +56,8 @@ const getNextTypeNumber = (existingNames: string[]): number => {
   return maxNumber + 1;
 };
 
-/** Adds a token type from the tree's Token Types group header. */
-export const AddTypeAction: React.FC = () => {
+/** Adds a token type with the next free colour and number. */
+export const useAddTypeAction = (): AddAction => {
   const {
     activeNet: { types },
   } = use(ActiveNetContext);
@@ -73,37 +75,45 @@ export const AddTypeAction: React.FC = () => {
     tooltip = UI_MESSAGES.EXTENSION_UNAVAILABLE;
   }
 
+  const run = () => {
+    const existingColors = types.map((type) => type.displayColor);
+    const existingNames = types.map((type) => type.name);
+    const nextNumber = getNextTypeNumber(existingNames);
+    const nextColor = getNextAvailableColor(existingColors);
+
+    const id = generatePetrinautId();
+    const newType = {
+      id,
+      name: `Type ${nextNumber}`,
+      iconSlug: "circle",
+      displayColor: nextColor,
+      elements: [
+        {
+          elementId: generatePetrinautId(),
+          name: "dimension_1",
+          type: "real" as const,
+        },
+      ],
+    };
+    addType(newType);
+    selectItem({ type: "type", id });
+  };
+
+  return { run, disabled: isDisabled, tooltip };
+};
+
+/** Adds a token type from the tree's Token Types group header. */
+export const AddTypeAction: React.FC = () => {
+  const { run, disabled, tooltip } = useAddTypeAction();
   return (
     <Button
       aria-label="Add token type"
       size="xs"
       variant="ghost"
-      disabled={isDisabled}
+      disabled={disabled}
       tooltip={tooltip}
       iconName="plus"
-      onClick={() => {
-        const existingColors = types.map((type) => type.displayColor);
-        const existingNames = types.map((type) => type.name);
-        const nextNumber = getNextTypeNumber(existingNames);
-        const nextColor = getNextAvailableColor(existingColors);
-
-        const id = generatePetrinautId();
-        const newType = {
-          id,
-          name: `Type ${nextNumber}`,
-          iconSlug: "circle",
-          displayColor: nextColor,
-          elements: [
-            {
-              elementId: generatePetrinautId(),
-              name: "dimension_1",
-              type: "real" as const,
-            },
-          ],
-        };
-        addType(newType);
-        selectItem({ type: "type", id });
-      }}
+      onClick={run}
     />
   );
 };

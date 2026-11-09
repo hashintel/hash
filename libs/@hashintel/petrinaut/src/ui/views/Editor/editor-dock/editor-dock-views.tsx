@@ -12,6 +12,10 @@ import { ActualTimeline } from "../panels/BottomPanel/subviews/simulation-timeli
 import { SimulationTimeline } from "../panels/BottomPanel/subviews/simulation-timeline/content";
 import { TimelineHeaderActions } from "../panels/BottomPanel/subviews/simulation-timeline/header";
 import {
+  DefinitionsHeaderAction,
+  DefinitionsList,
+} from "../panels/LeftSideBar/subviews/definitions-list";
+import {
   EntitiesTree,
   EntitiesTreeHeaderAction,
 } from "../panels/LeftSideBar/subviews/entities-tree";
@@ -43,6 +47,16 @@ export const editorDockViews: readonly DockView<EditorDockContext>[] = [
     bleed: true,
     isAvailable: (context) => context.isSearchOpen,
     revealWhenAvailable: true,
+  },
+  {
+    id: "definitions",
+    title: "Definitions",
+    tooltip:
+      "Every definition of the net as an expandable cell: places, transitions, token types, equations and parameters.",
+    home: "left",
+    component: DefinitionsList,
+    headerAction: DefinitionsHeaderAction,
+    bleed: true,
   },
   {
     id: "entities",

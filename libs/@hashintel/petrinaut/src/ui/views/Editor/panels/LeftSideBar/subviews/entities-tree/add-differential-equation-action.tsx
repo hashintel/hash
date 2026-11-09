@@ -13,11 +13,10 @@ import { SDCPNContext } from "../../../../../../../react/state/sdcpn-context";
 import { useIsReadOnly } from "../../../../../../../react/state/use-is-read-only";
 import { UI_MESSAGES } from "../../../../../../constants/ui-messages";
 
-/**
- * Adds a differential equation from the tree's Differential Equations group
- * header.
- */
-export const AddDifferentialEquationAction: React.FC = () => {
+import type { AddAction } from "./add-action";
+
+/** Adds a differential equation on the first token type, with starter code. */
+export const useAddDifferentialEquationAction = (): AddAction => {
   const {
     activeNet: { types, differentialEquations },
   } = use(ActiveNetContext);
@@ -34,25 +33,36 @@ export const AddDifferentialEquationAction: React.FC = () => {
     tooltip = UI_MESSAGES.EXTENSION_UNAVAILABLE;
   }
 
+  const run = () => {
+    const name = `Equation ${differentialEquations.length + 1}`;
+    const id = generatePetrinautId();
+    addDifferentialEquation({
+      id,
+      name,
+      colorId: types.length > 0 ? types[0]!.id : null,
+      code: DEFAULT_DIFFERENTIAL_EQUATION_CODE,
+    });
+    selectItem({ type: "differentialEquation", id });
+  };
+
+  return { run, disabled: isDisabled, tooltip };
+};
+
+/**
+ * Adds a differential equation from the tree's Differential Equations group
+ * header.
+ */
+export const AddDifferentialEquationAction: React.FC = () => {
+  const { run, disabled, tooltip } = useAddDifferentialEquationAction();
   return (
     <Button
       aria-label="Add differential equation"
       size="xs"
       variant="ghost"
-      disabled={isDisabled}
+      disabled={disabled}
       tooltip={tooltip}
       iconName="plus"
-      onClick={() => {
-        const name = `Equation ${differentialEquations.length + 1}`;
-        const id = generatePetrinautId();
-        addDifferentialEquation({
-          id,
-          name,
-          colorId: types.length > 0 ? types[0]!.id : null,
-          code: DEFAULT_DIFFERENTIAL_EQUATION_CODE,
-        });
-        selectItem({ type: "differentialEquation", id });
-      }}
+      onClick={run}
     />
   );
 };

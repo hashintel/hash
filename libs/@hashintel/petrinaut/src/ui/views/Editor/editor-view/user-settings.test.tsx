@@ -365,6 +365,11 @@ describe("user settings", () => {
     const panelStyle = screen.getByRole("combobox", { name: "Panel style" });
     expect(document.activeElement).toBe(panelStyle);
     fireEvent.keyDown(panelStyle, { key: "ArrowDown" });
+    const editing = screen.getByRole("combobox", {
+      name: "Definition editing",
+    });
+    expect(document.activeElement).toBe(editing);
+    fireEvent.keyDown(editing, { key: "ArrowDown" });
     const panels = screen.getByRole("checkbox", {
       name: "Keep panels mounted",
     });
@@ -374,7 +379,7 @@ describe("user settings", () => {
     fireEvent.keyDown(general, { key: "ArrowRight" });
     expect(document.activeElement).toBe(panels);
     fireEvent.keyDown(panels, { key: "ArrowUp" });
-    expect(document.activeElement).toBe(panelStyle);
+    expect(document.activeElement).toBe(editing);
   });
 
   it("keeps one content panel and lets dropdowns own their open keyboard interaction", async () => {

@@ -5,6 +5,7 @@ import type {
   SavedCanvasViewport,
 } from "./canvas-viewport-context";
 import type { CursorMode, TimelineChartType } from "./editor-context";
+import type { SelectionItem } from "@hashintel/petrinaut-core";
 
 export type ArcRendering = "smoothstep" | "bezier" | "custom";
 
@@ -13,6 +14,21 @@ export type ArcRendering = "smoothstep" | "bezier" | "custom";
  * edges, or apart as rounded slabs with a small or a roomier gap.
  */
 export type PanelStyle = "flush" | "snug" | "roomy";
+
+/**
+ * Where a definition picked in the Definitions list is edited: expanded in
+ * place in the list, or in the Properties panel beside the canvas.
+ */
+export type DefinitionEditing = "inline" | "panel";
+
+/** The order the Definitions list follows: as stored, or along token flow. */
+export type DefinitionsOrder = "document" | "topological";
+
+/** A kind of definition the Definitions list can show or hide. */
+export type DefinitionKind = Exclude<
+  SelectionItem["type"],
+  "arc" | "componentInstance"
+>;
 
 export type SubViewSectionSettings = {
   collapsed: boolean;
@@ -35,6 +51,10 @@ export type UserSettings = {
   arcRendering: ArcRendering;
   cursorMode: CursorMode;
   panelStyle: PanelStyle;
+  definitionEditing: DefinitionEditing;
+  definitionsOrder: DefinitionsOrder;
+  /** Kinds the Definitions list leaves out. */
+  hiddenDefinitionKinds: readonly DefinitionKind[];
   /**
    * Where the editor's panels were left: which docks are open, their sizes,
    * the tab groups and floating windows. Opaque here: the editor's dock owns
@@ -80,6 +100,9 @@ export type UserSettingsActions = {
   setEnableAutomaticArcConnections: (value: boolean) => void;
   setArcRendering: (value: ArcRendering) => void;
   setPanelStyle: (value: PanelStyle) => void;
+  setDefinitionEditing: (value: DefinitionEditing) => void;
+  setDefinitionsOrder: (value: DefinitionsOrder) => void;
+  setHiddenDefinitionKinds: (value: readonly DefinitionKind[]) => void;
   setDockLayout: (value: unknown) => void;
   setCursorMode: (value: CursorMode) => void;
   setTimelineChartType: (value: TimelineChartType) => void;
@@ -110,6 +133,9 @@ export const defaultUserSettings: UserSettings = {
   arcRendering: "custom",
   cursorMode: "pan",
   panelStyle: "flush",
+  definitionEditing: "inline",
+  definitionsOrder: "document",
+  hiddenDefinitionKinds: [],
   dockLayout: null,
   timelineChartType: "run",
   showMinimap: true,
@@ -137,6 +163,9 @@ export const defaultUserSettingsContextValue: UserSettingsContextValue = {
   setEnableAutomaticArcConnections: () => {},
   setArcRendering: () => {},
   setPanelStyle: () => {},
+  setDefinitionEditing: () => {},
+  setDefinitionsOrder: () => {},
+  setHiddenDefinitionKinds: () => {},
   setDockLayout: () => {},
   setCursorMode: () => {},
   setTimelineChartType: () => {},

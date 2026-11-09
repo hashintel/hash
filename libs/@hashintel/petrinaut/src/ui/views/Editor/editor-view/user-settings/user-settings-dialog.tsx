@@ -531,6 +531,26 @@ export const UserSettingsDialog = ({
                             />
                           )}
                         </SettingRow>
+                        <SettingRow
+                          label="Definition editing"
+                          description="Inline expands a definition where the Definitions list shows it; Properties panel opens it beside the canvas."
+                          wideControl
+                        >
+                          {(aria) => (
+                            <Select
+                              {...aria}
+                              size="sm"
+                              className={selectStyle}
+                              required
+                              value={settings.definitionEditing}
+                              onChange={settings.setDefinitionEditing}
+                              items={[
+                                { value: "inline", text: "Inline" },
+                                { value: "panel", text: "Properties panel" },
+                              ]}
+                            />
+                          )}
+                        </SettingRow>
                         <SettingToggle
                           label="Keep panels mounted"
                           description="Keep hidden panels ready for faster switching. Uses more memory."

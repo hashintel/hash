@@ -11,6 +11,9 @@ import type { CanvasViewport } from "./canvas-viewport-context";
 import type { CursorMode, TimelineChartType } from "./editor-context";
 import type {
   ArcRendering,
+  DefinitionEditing,
+  DefinitionKind,
+  DefinitionsOrder,
   PanelStyle,
   SubViewSectionSettings,
   UserSettings,
@@ -129,6 +132,12 @@ const OwnedUserSettingsProvider: React.FC<React.PropsWithChildren> = ({
       setState((prev) => ({ ...prev, cursorMode: value })),
     setPanelStyle: (value: PanelStyle) =>
       setState((prev) => ({ ...prev, panelStyle: value })),
+    setDefinitionEditing: (value: DefinitionEditing) =>
+      setState((prev) => ({ ...prev, definitionEditing: value })),
+    setDefinitionsOrder: (value: DefinitionsOrder) =>
+      setState((prev) => ({ ...prev, definitionsOrder: value })),
+    setHiddenDefinitionKinds: (value: readonly DefinitionKind[]) =>
+      setState((prev) => ({ ...prev, hiddenDefinitionKinds: value })),
     setDockLayout: (value: unknown) =>
       setState((prev) => ({ ...prev, dockLayout: value })),
     setTimelineChartType: (value: TimelineChartType) =>

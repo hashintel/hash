@@ -41,6 +41,10 @@ const cellStyle = cva({
     borderBottomColor: "neutral.s30",
     borderRadius: "sm",
     transition: "[background-color 100ms ease-out, opacity 100ms ease-out]",
+    /* The row action shows on hover, while the cell holds focus, and when the cell is selected. */
+    "& [data-row-action]": { opacity: "[0]" },
+    "&:hover [data-row-action], &:focus-within [data-row-action], &[data-selected] [data-row-action]":
+      { opacity: "[1]" },
   },
   variants: {
     isSelected: {
@@ -56,14 +60,35 @@ const cellStyle = cva({
   },
 });
 
-const rowStyle = css({
-  display: "flex",
-  alignItems: "center",
-  gap: "1.5",
-  minHeight: "8",
-  paddingX: "1",
-  cursor: "pointer",
-  userSelect: "none",
+const rowStyle = cva({
+  base: {
+    display: "flex",
+    alignItems: "center",
+    gap: "1.5",
+    minHeight: "8",
+    paddingX: "1",
+    cursor: "pointer",
+    userSelect: "none",
+  },
+  variants: {
+    layout: {
+      wide: {},
+      /* The summary wraps under the name, so the row leaves room below. */
+      narrow: { flexWrap: "wrap", rowGap: "[0]", paddingBottom: "0.5" },
+    },
+  },
+});
+
+/** The summary line under a narrow row, indented past the caret and icon. */
+const narrowSummaryStyle = css({
+  flexBasis: "full",
+  paddingLeft: "[26px]",
+  fontSize: "xs",
+  color: "neutral.fg.subtle",
+  fontFamily: "mono",
+  whiteSpace: "nowrap",
+  overflow: "hidden",
+  textOverflow: "ellipsis",
 });
 
 const caretButtonStyle = cva({
@@ -106,15 +131,40 @@ const kindStyle = css({
   whiteSpace: "nowrap",
 });
 
-const nameStyle = css({
-  flexShrink: 0,
-  fontSize: "sm",
-  fontWeight: "medium",
-  color: "neutral.s115",
-  whiteSpace: "nowrap",
-  overflow: "hidden",
-  textOverflow: "ellipsis",
-  maxWidth: "[40%]",
+const nameStyle = cva({
+  base: {
+    fontSize: "sm",
+    fontWeight: "medium",
+    color: "neutral.s115",
+    whiteSpace: "nowrap",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+  },
+  variants: {
+    layout: {
+      wide: { flexShrink: 0, maxWidth: "[40%]" },
+      narrow: { flex: "[1]", minWidth: "[0]" },
+    },
+  },
+});
+
+/** Stands in for a code editor whose model is open in the Properties panel. */
+const codeElsewhereStyle = css({
+  display: "flex",
+  alignItems: "center",
+  gap: "2",
+  width: "full",
+  paddingX: "2",
+  paddingY: "1.5",
+  fontSize: "xs",
+  color: "neutral.fg.subtle",
+  backgroundColor: "neutral.s10",
+  borderWidth: "[1px]",
+  borderStyle: "dashed",
+  borderColor: "neutral.s40",
+  borderRadius: "sm",
+  cursor: "pointer",
+  _hover: { color: "neutral.s115" },
 });
 
 const nameMarkStyle = css({
@@ -325,6 +375,14 @@ export type BodyPartContext = {
   focusFor: (partId: string, column?: number) => CellRowFocus;
   stopIdFor: (partId: string) => string;
   navigateToCell: (cellId: string) => void;
+  /**
+   * Where this cell's code editors are mounted. A Monaco model is shared by
+   * URI and must be mounted once, so while the Properties panel shows this
+   * cell its code blocks stand aside and point there instead.
+   */
+  codeHost: "cell" | "panel";
+  /** Brings the Properties panel to the front. */
+  revealCodeHost: () => void;
 };
 
 const partLineStyle = css({
@@ -598,7 +656,18 @@ const BodyCodeBlock: React.FC<{
   onChange: (code: string) => void;
 }> = ({ parts, partId, code, path, onChange }) => (
   <WidgetPart stopId={parts.stopIdFor(partId)} focus={parts.focusFor(partId)}>
-    <CellCodeBlock code={code} path={path} onChange={onChange} />
+    {parts.codeHost === "panel" ? (
+      <button
+        type="button"
+        tabIndex={-1}
+        className={codeElsewhereStyle}
+        onClick={parts.revealCodeHost}
+      >
+        Code is open in the Properties panel · show
+      </button>
+    ) : (
+      <CellCodeBlock code={code} path={path} onChange={onChange} />
+    )}
   </WidgetPart>
 );
 
@@ -1352,6 +1421,18 @@ export interface NotebookCellProps {
   /** Enrols the expanded body's parts in the same flow. */
   bodyParts: BodyPartContext;
   onFocusSearch: () => void;
+  /**
+   * `wide` keeps the kind, name and summary on one line, for a full-width
+   * list; `narrow` drops the kind word and wraps the summary under the name,
+   * for a side panel.
+   */
+  layout?: "wide" | "narrow";
+  /** Whether the cell can open into its editor. Off, the row only selects. */
+  expandable?: boolean;
+  /** A control at the end of the row, shown on hover, focus and selection. */
+  rowAction?: React.ReactNode;
+  /** Pointer enters or leaves the cell, for previews elsewhere. */
+  onHoverChange?: (hovered: boolean) => void;
 }
 
 export interface CellRowFocus {
@@ -1376,6 +1457,10 @@ export const NotebookCell: React.FC<NotebookCellProps> = ({
   rowFocus,
   bodyParts,
   onFocusSearch,
+  layout = "wide",
+  expandable = true,
+  rowAction,
+  onHoverChange,
 }) => {
   const experimentalIcons = useExperimentalIconPackEnabled();
   const { iconColor, name, summary, body } = cellPresentation(
@@ -1387,10 +1472,16 @@ export const NotebookCell: React.FC<NotebookCellProps> = ({
   const kindLabel = CELL_KIND_LABELS[cell.kind];
 
   return (
-    <div data-cell-id={cell.id} className={cellStyle({ isSelected, isDimmed })}>
+    <div
+      data-cell-id={cell.id}
+      data-selected={isSelected ? "" : undefined}
+      className={cellStyle({ isSelected, isDimmed })}
+      onPointerEnter={onHoverChange ? () => onHoverChange(true) : undefined}
+      onPointerLeave={onHoverChange ? () => onHoverChange(false) : undefined}
+    >
       <div
         data-cell-row={cell.id}
-        className={rowStyle}
+        className={rowStyle({ layout })}
         role="button"
         tabIndex={rowFocus.tabIndex}
         onClick={onSelect}
@@ -1411,7 +1502,9 @@ export const NotebookCell: React.FC<NotebookCellProps> = ({
             // The row owns the horizontal arrows for expand/collapse, so it
             // never emits horizontal moves into the worksheet flow.
             event.preventDefault();
-            onSetExpanded(true);
+            if (expandable) {
+              onSetExpanded(true);
+            }
           } else if (event.key === "ArrowLeft") {
             event.preventDefault();
             onSetExpanded(false);
@@ -1423,36 +1516,40 @@ export const NotebookCell: React.FC<NotebookCellProps> = ({
           }
         }}
       >
-        <button
-          type="button"
-          aria-label={isExpanded ? "Collapse cell" : "Expand cell"}
-          aria-expanded={isExpanded}
-          tabIndex={-1}
-          className={caretButtonStyle({ expanded: isExpanded })}
-          onClick={(event) => {
-            event.stopPropagation();
-            onSetExpanded(!isExpanded);
-          }}
-        >
-          {experimentalIcons ? (
-            <ChevronRightIcon size={8} hover="none" />
-          ) : (
-            <svg width="8" height="8" viewBox="0 0 8 8" aria-hidden>
-              <path d="M2 0 L7 4 L2 8 Z" fill="currentColor" />
-            </svg>
-          )}
-        </button>
+        {expandable ? (
+          <button
+            type="button"
+            aria-label={isExpanded ? "Collapse cell" : "Expand cell"}
+            aria-expanded={isExpanded}
+            tabIndex={-1}
+            className={caretButtonStyle({ expanded: isExpanded })}
+            onClick={(event) => {
+              event.stopPropagation();
+              onSetExpanded(!isExpanded);
+            }}
+          >
+            {experimentalIcons ? (
+              <ChevronRightIcon size={8} hover="none" />
+            ) : (
+              <svg width="8" height="8" viewBox="0 0 8 8" aria-hidden>
+                <path d="M2 0 L7 4 L2 8 Z" fill="currentColor" />
+              </svg>
+            )}
+          </button>
+        ) : (
+          <span className={caretButtonStyle({ expanded: false })} aria-hidden />
+        )}
         <span
           className={iconStyle}
           style={iconColor === undefined ? undefined : { color: iconColor }}
         >
           <KindIcon size={CELL_ICON_SIZE} />
         </span>
-        <span className={kindStyle}>{kindLabel}</span>
-        <span className={nameStyle}>
+        {layout === "wide" && <span className={kindStyle}>{kindLabel}</span>}
+        <span className={nameStyle({ layout })}>
           <HighlightedName name={name} matchIndices={nameMatchIndices} />
         </span>
-        <span className={summaryStyle}>{summary}</span>
+        {layout === "wide" && <span className={summaryStyle}>{summary}</span>}
         {dependentCount !== undefined && dependentCount.transitive > 0 && (
           <span
             className={countStyle}
@@ -1461,8 +1558,14 @@ export const NotebookCell: React.FC<NotebookCellProps> = ({
             {dependentCount.direct} → {dependentCount.transitive}
           </span>
         )}
+        {rowAction !== undefined && <span data-row-action>{rowAction}</span>}
+        {layout === "narrow" && (
+          <span className={narrowSummaryStyle} title={kindLabel}>
+            {summary}
+          </span>
+        )}
       </div>
-      {isExpanded && <div className={bodyStyle}>{body}</div>}
+      {isExpanded && expandable && <div className={bodyStyle}>{body}</div>}
     </div>
   );
 };
