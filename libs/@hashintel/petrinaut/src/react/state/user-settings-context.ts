@@ -1,20 +1,10 @@
 import { createContext } from "react";
 
-import {
-  DEFAULT_BOTTOM_PANEL_HEIGHT,
-  DEFAULT_LEFT_SIDEBAR_WIDTH,
-  DEFAULT_PROPERTIES_PANEL_WIDTH,
-} from "./panel-defaults";
-
 import type {
   CanvasViewport,
   SavedCanvasViewport,
 } from "./canvas-viewport-context";
-import type {
-  BottomPanelTab,
-  CursorMode,
-  TimelineChartType,
-} from "./editor-context";
+import type { CursorMode, TimelineChartType } from "./editor-context";
 
 export type SubViewSectionSettings = {
   collapsed: boolean;
@@ -34,12 +24,12 @@ export type UserSettings = {
   compactNodes: boolean;
   enableExperimentalIconPack: boolean;
   cursorMode: CursorMode;
-  isLeftSidebarOpen: boolean;
-  leftSidebarWidth: number;
-  propertiesPanelWidth: number;
-  isBottomPanelOpen: boolean;
-  bottomPanelHeight: number;
-  activeBottomPanelTab: BottomPanelTab;
+  /**
+   * Where the editor's panels were left: which docks are open, their sizes,
+   * the tab groups and floating windows. Opaque here: the editor's dock owns
+   * the shape and validates it when it reads it back.
+   */
+  dockLayout: unknown;
   timelineChartType: TimelineChartType;
   showMinimap: boolean;
   snapToGrid: boolean;
@@ -76,12 +66,7 @@ export type UserSettingsActions = {
   setKeepPanelsMounted: (value: boolean) => void;
   setCompactNodes: (value: boolean) => void;
   setEnableExperimentalIconPack: (value: boolean) => void;
-  setIsLeftSidebarOpen: (value: boolean) => void;
-  setLeftSidebarWidth: (value: number) => void;
-  setPropertiesPanelWidth: (value: number) => void;
-  setIsBottomPanelOpen: (value: boolean) => void;
-  setBottomPanelHeight: (value: number) => void;
-  setActiveBottomPanelTab: (value: BottomPanelTab) => void;
+  setDockLayout: (value: unknown) => void;
   setCursorMode: (value: CursorMode) => void;
   setTimelineChartType: (value: TimelineChartType) => void;
   setShowMinimap: (value: boolean) => void;
@@ -108,12 +93,7 @@ export const defaultUserSettings: UserSettings = {
   compactNodes: false,
   enableExperimentalIconPack: true,
   cursorMode: "pan",
-  isLeftSidebarOpen: true,
-  leftSidebarWidth: DEFAULT_LEFT_SIDEBAR_WIDTH,
-  propertiesPanelWidth: DEFAULT_PROPERTIES_PANEL_WIDTH,
-  isBottomPanelOpen: false,
-  bottomPanelHeight: DEFAULT_BOTTOM_PANEL_HEIGHT,
-  activeBottomPanelTab: "diagnostics",
+  dockLayout: null,
   timelineChartType: "run",
   showMinimap: true,
   snapToGrid: true,
@@ -137,12 +117,7 @@ export const defaultUserSettingsContextValue: UserSettingsContextValue = {
   setKeepPanelsMounted: () => {},
   setCompactNodes: () => {},
   setEnableExperimentalIconPack: () => {},
-  setIsLeftSidebarOpen: () => {},
-  setLeftSidebarWidth: () => {},
-  setPropertiesPanelWidth: () => {},
-  setIsBottomPanelOpen: () => {},
-  setBottomPanelHeight: () => {},
-  setActiveBottomPanelTab: () => {},
+  setDockLayout: () => {},
   setCursorMode: () => {},
   setTimelineChartType: () => {},
   setShowMinimap: () => {},

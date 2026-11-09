@@ -12,7 +12,7 @@ import {
 } from "../../../../../../react/lsp/context";
 import { SimulationContext } from "../../../../../../react/simulation/context";
 import { SDCPNContext } from "../../../../../../react/state/sdcpn-context";
-import { simulationSettingsSubView } from "./simulation-settings";
+import { SimulationSettingsContent } from "./simulation-settings";
 
 import type { SimulationContextValue } from "../../../../../../react/simulation/context";
 import type { SDCPNContextValue } from "../../../../../../react/state/sdcpn-context";
@@ -160,7 +160,7 @@ const simulationContextValue: SimulationContextValue = {
   ack: () => {},
 };
 
-const SimulationSettings = simulationSettingsSubView.component;
+const SimulationSettings = SimulationSettingsContent;
 
 const Providers = ({
   simulation,

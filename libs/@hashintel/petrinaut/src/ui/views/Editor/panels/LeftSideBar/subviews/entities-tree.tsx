@@ -20,11 +20,11 @@ import { AddDifferentialEquationAction } from "./entities-tree/add-differential-
 import { AddParameterAction } from "./entities-tree/add-parameter-action";
 import { AddTypeAction } from "./entities-tree/add-type-action";
 import {
+  FilterableList,
+  FilterHeaderAction,
   RowMenu,
-  createFilterableListSubView,
 } from "./filterable-list-sub-view";
 
-import type { SubView } from "../../../../../components/sub-view/types";
 import type { SelectionItem } from "@hashintel/petrinaut-core";
 import type { ComponentType } from "react";
 
@@ -201,27 +201,28 @@ function useEntityTreeItems(): EntityTreeItem[] {
   ];
 }
 
-export const entitiesTreeSubView: SubView = {
-  ...createFilterableListSubView<EntityTreeItem>({
-    id: "entities-tree",
-    title: "Entities",
-    useItems: useEntityTreeItems,
-    getSelectionItem: (item) =>
-      item.selectionItem ?? { type: "place", id: item.id },
-    renderItem: (item) => {
-      if (item.variableName) {
-        return (
-          <div>
-            <div>{item.name}</div>
-            <pre className={parameterVarNameStyle}>{item.variableName}</pre>
-          </div>
-        );
-      }
-      return item.name;
-    },
-    renderRowMenu: EntityRowMenu,
-    emptyMessage: "No entities yet",
-  }),
-  main: true,
-  alwaysShowHeaderAction: true,
-};
+const selectionItemOf = (item: EntityTreeItem): SelectionItem =>
+  item.selectionItem ?? { type: "place", id: item.id };
+
+const renderEntity = (item: EntityTreeItem) =>
+  item.variableName ? (
+    <div>
+      <div>{item.name}</div>
+      <pre className={parameterVarNameStyle}>{item.variableName}</pre>
+    </div>
+  ) : (
+    item.name
+  );
+
+/** Every entity of the active net, grouped by kind. */
+export const EntitiesTree: React.FC = () => (
+  <FilterableList
+    items={useEntityTreeItems()}
+    getSelectionItem={selectionItemOf}
+    renderItem={renderEntity}
+    renderRowMenu={EntityRowMenu}
+    emptyMessage="No entities yet"
+  />
+);
+
+export const EntitiesTreeHeaderAction: React.FC = () => <FilterHeaderAction />;

@@ -5,6 +5,7 @@ import { css, cva, cx } from "@hashintel/ds-helpers/css";
 
 import { EditorContext } from "../../../../react/state/editor-context";
 import { UserSettingsContext } from "../../../../react/state/user-settings-context";
+import { useDock } from "../../../dock/dock-context";
 
 const selectorStyle = css({
   display: "flex",
@@ -68,20 +69,13 @@ const placementStyle = cva({
 });
 
 export const EditViewSelector = () => {
-  const {
-    editViewMode,
-    setEditViewMode,
-    isLeftSidebarOpen,
-    isSearchOpen,
-    leftSidebarWidth,
-    isPanelAnimating,
-  } = use(EditorContext);
+  const { editViewMode, setEditViewMode } = use(EditorContext);
   const { showAnimations } = use(UserSettingsContext);
+  const dock = useDock();
   const isCanvas = editViewMode === "canvas";
-  const left =
-    isCanvas && (isLeftSidebarOpen || isSearchOpen)
-      ? leftSidebarWidth + 12
-      : 12;
+  // Beside the left dock, level with the top of the panels.
+  const { gap } = dock.state.chrome;
+  const left = (isCanvas ? dock.state.insets.left : 0) + Math.max(gap, 12);
 
   return (
     <div
@@ -89,12 +83,12 @@ export const EditViewSelector = () => {
         selectorStyle,
         placementStyle({
           floating: isCanvas,
-          animated: showAnimations && isPanelAnimating,
+          animated: showAnimations,
         }),
       )}
       style={{
         left: `min(${left}px, max(12px, calc(100% - var(--edit-view-selector-width) - 12px)))`,
-        top: isCanvas ? 12 : 10,
+        top: isCanvas ? Math.max(gap, 12) : 10,
       }}
     >
       <SegmentedControl

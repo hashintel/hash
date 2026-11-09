@@ -7,6 +7,7 @@ import { usePetrinautNavigation } from "../../../../react/navigation";
 import { EditorContext } from "../../../../react/state/editor-context";
 import { UserSettingsContext } from "../../../../react/state/user-settings-context";
 import { VIEWPORT_CONTROLS_OFFSET } from "../../../constants/ui";
+import { useDock } from "../../../dock/dock-context";
 import { SettingsIcon } from "../../../experimental-icons";
 import { useCanvasInsets } from "../../../hooks/use-canvas-insets";
 import { PluginToolbarItems } from "../../../plugins/plugin-outlets";
@@ -26,7 +27,8 @@ const animatingStyle = cva({
   variants: {
     animating: {
       true: {
-        transition: "[right 150ms ease-in-out, bottom 150ms ease-in-out]",
+        transition:
+          "[right 220ms cubic-bezier(0.16, 1, 0.3, 1), bottom 220ms cubic-bezier(0.16, 1, 0.3, 1)]",
       },
     },
   },
@@ -37,7 +39,8 @@ const blurredBackground = css({ backdropFilter: "[blur(10px)]" });
 export const ViewportControls: React.FC = () => {
   const presentation = usePetrinautPresentation();
   const navigation = usePetrinautNavigation();
-  const { enableExperimentalIconPack } = use(UserSettingsContext);
+  const { enableExperimentalIconPack, showAnimations } =
+    use(UserSettingsContext);
   const isSettingsOpen =
     navigation.state.overlay?.type === "user-settings" ||
     navigation.state.overlay?.type === "viewport-settings";
@@ -48,7 +51,13 @@ export const ViewportControls: React.FC = () => {
   // controls sit above the renderer contract and must not reach for a
   // renderer's own API.
   const { fitView, zoomIn, zoomOut } = useCanvasController();
-  const { collapseAllPanels, isPanelAnimating } = use(EditorContext);
+  const { clearSelection, setSearchOpen } = use(EditorContext);
+  const dock = useDock();
+  const enterFullscreen = () => {
+    clearSelection();
+    setSearchOpen(false);
+    dock.actions.closeAllDocks();
+  };
 
   // Unlike the bottom toolbar, this column fits above a collapsed Voice dock.
   const insets = useCanvasInsets({ aboveCollapsedDock: true });
@@ -58,7 +67,7 @@ export const ViewportControls: React.FC = () => {
   return (
     <div
       className={`${containerStyle} ${animatingStyle({
-        animating: isPanelAnimating,
+        animating: showAnimations,
       })}`}
       style={{ right: rightOffset, bottom: bottomOffset }}
     >
@@ -104,7 +113,7 @@ export const ViewportControls: React.FC = () => {
             tooltipOptions={{ position: "left" }}
             iconName="expand"
             className={chromeBackground}
-            onClick={collapseAllPanels}
+            onClick={enterFullscreen}
           />
           <Button
             size="xs"

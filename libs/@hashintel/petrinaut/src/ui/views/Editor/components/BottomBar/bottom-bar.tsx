@@ -12,8 +12,10 @@ import {
   type EditorState,
 } from "../../../../../react/state/editor-context";
 import { useIsReadOnly } from "../../../../../react/state/use-is-read-only";
+import { UserSettingsContext } from "../../../../../react/state/user-settings-context";
 import { AiAssistantIcon } from "../../../../components/ai-assistant-icon";
 import { BOTTOM_BAR_GAP } from "../../../../constants/ui";
+import { useDock } from "../../../../dock/dock-context";
 import { BottomBarCollapseContext } from "./collapse-context";
 import { CollapsibleGroup } from "./collapsible-group";
 import { CursorModeDropdown } from "./cursor-mode-dropdown";
@@ -105,14 +107,10 @@ export const BottomBar: React.FC<BottomBarProps> = ({
   onCursorModeChange,
 }) => {
   const isActualMode = mode === "actual";
-  const {
-    isBottomPanelOpen,
-    setBottomPanelOpen,
-    setActiveBottomPanelTab,
-    isAiAssistantOpen,
-    isPanelAnimating,
-    toggleAiAssistant,
-  } = use(EditorContext);
+  const { isAiAssistantOpen, toggleAiAssistant } = use(EditorContext);
+  const { showAnimations } = use(UserSettingsContext);
+  const dock = useDock();
+  const isBottomPanelOpen = dock.state.isDockShown("bottom");
 
   // Only error-severity diagnostics block simulation — warnings and hints
   // (e.g. HIR semantic lints) are informational.
@@ -122,10 +120,7 @@ export const BottomBar: React.FC<BottomBarProps> = ({
   const isInSubnet = activeSubnetId !== null;
   const isReadOnly = useIsReadOnly();
 
-  const showDiagnostics = () => {
-    setBottomPanelOpen(true);
-    setActiveBottomPanelTab("diagnostics");
-  };
+  const showDiagnostics = () => dock.actions.revealView("diagnostics");
 
   // Fallback to cursor mode when switching away from edit while in a mutative mode.
   useEffect(() => {
@@ -156,7 +151,7 @@ export const BottomBar: React.FC<BottomBarProps> = ({
       <div
         ref={barRef}
         data-bottom-bar
-        className={`${bottomBarStyle} ${barAnimatingStyle({ animating: isPanelAnimating })}`}
+        className={`${bottomBarStyle} ${barAnimatingStyle({ animating: showAnimations })}`}
         style={{
           transform: `translate(${layout.offsetX}, ${-layout.liftY}px)`,
         }}
@@ -234,7 +229,7 @@ export const BottomBar: React.FC<BottomBarProps> = ({
             <div className={toolbarContainerStyle}>
               <ToolbarButton
                 tooltip={isBottomPanelOpen ? "Hide Panel" : "Show Panel"}
-                onClick={() => setBottomPanelOpen(!isBottomPanelOpen)}
+                onClick={() => dock.actions.toggleDock("bottom")}
                 ariaLabel={isBottomPanelOpen ? "Hide panel" : "Show panel"}
                 ariaExpanded={isBottomPanelOpen}
               >

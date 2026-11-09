@@ -1,6 +1,5 @@
 import { use, useEffect, useRef, useState } from "react";
 
-import { ActualModeContext } from "../actual-mode-context";
 import {
   navigationResourceToSimulateDrawer,
   simulateDrawerToNavigationOverlay,
@@ -46,30 +45,14 @@ const raiseVisualizer = (state: EditorState, placeId: string): EditorState =>
 
 export const EditorProvider: React.FC<EditorProviderProps> = ({ children }) => {
   const userSettings = use(UserSettingsContext);
-  const actualMode = use(ActualModeContext);
   const navigation = usePetrinautNavigation();
   const { getItemType, petriNetDefinition } = use(SDCPNContext);
-  const startsInActualMode = actualMode.available;
-  const startsWithActualTimeline =
-    startsInActualMode &&
-    actualMode.initialState !== null &&
-    (actualMode.status === "streaming" || actualMode.status === "complete");
   // Navigation-owned fields (mode, Simulate view, drawer, selection) are NOT
   // seeded here: `effectiveState` below derives them from navigation state on
   // every render, so local copies would only be a stale second source of truth.
   const [state, setState] = useState<EditorState>(() => ({
     ...initialEditorState,
     cursorMode: userSettings.cursorMode,
-    isLeftSidebarOpen: userSettings.isLeftSidebarOpen,
-    leftSidebarWidth: userSettings.leftSidebarWidth,
-    propertiesPanelWidth: userSettings.propertiesPanelWidth,
-    isBottomPanelOpen: startsWithActualTimeline
-      ? true
-      : userSettings.isBottomPanelOpen,
-    bottomPanelHeight: userSettings.bottomPanelHeight,
-    activeBottomPanelTab: startsWithActualTimeline
-      ? "actual-timeline"
-      : userSettings.activeBottomPanelTab,
     timelineChartType: userSettings.timelineChartType,
   }));
 
@@ -392,18 +375,6 @@ export const EditorProvider: React.FC<EditorProviderProps> = ({ children }) => {
       })),
     setCursorMode: (mode) =>
       setState((prev) => ({ ...prev, cursorMode: mode })),
-    setLeftSidebarOpen: (isOpen) => {
-      scheduleAnimationEnd();
-      setState((prev) => ({
-        ...prev,
-        ...animationPatch(),
-        isLeftSidebarOpen: isOpen,
-      }));
-    },
-    setLeftSidebarWidth: (width) =>
-      setState((prev) => ({ ...prev, leftSidebarWidth: width })),
-    setPropertiesPanelWidth: (width) =>
-      setState((prev) => ({ ...prev, propertiesPanelWidth: width })),
     setAiAssistantWidth: (width) =>
       setState((prev) => ({ ...prev, aiAssistantWidth: width })),
     setAiAssistantDockHeight: (height) =>
@@ -428,26 +399,6 @@ export const EditorProvider: React.FC<EditorProviderProps> = ({ children }) => {
         aiAssistantPlacement: placement,
       }));
     },
-    setBottomPanelOpen: (isOpen) => {
-      scheduleAnimationEnd();
-      setState((prev) => ({
-        ...prev,
-        ...animationPatch(),
-        isBottomPanelOpen: isOpen,
-      }));
-    },
-    toggleBottomPanel: () => {
-      scheduleAnimationEnd();
-      setState((prev) => ({
-        ...prev,
-        ...animationPatch(),
-        isBottomPanelOpen: !prev.isBottomPanelOpen,
-      }));
-    },
-    setBottomPanelHeight: (height) =>
-      setState((prev) => ({ ...prev, bottomPanelHeight: height })),
-    setActiveBottomPanelTab: (tab) =>
-      setState((prev) => ({ ...prev, activeBottomPanelTab: tab })),
     setSelection,
     beginSelectionGesture,
     endSelectionGesture,
@@ -532,20 +483,6 @@ export const EditorProvider: React.FC<EditorProviderProps> = ({ children }) => {
       })),
     resetDraggingState: () =>
       setState((prev) => ({ ...prev, draggingStateByNodeId: {} })),
-    collapseAllPanels: () => {
-      scheduleAnimationEnd();
-      navigation.navigate(
-        { selection: [] },
-        { cause: "user", action: "selection" },
-      );
-      setState((prev) => ({
-        ...prev,
-        ...animationPatch(),
-        isLeftSidebarOpen: false,
-        isSearchOpen: false,
-        isBottomPanelOpen: false,
-      }));
-    },
     setTimelineChartType: (chartType) =>
       setState((prev) => ({ ...prev, timelineChartType: chartType })),
     setTimelineView: (view) =>
@@ -568,19 +505,7 @@ export const EditorProvider: React.FC<EditorProviderProps> = ({ children }) => {
     setSimulateDrawer: (drawer) => navigateTo({ simulateDrawer: drawer }),
     setSearchOpen: (isOpen) => {
       scheduleAnimationEnd();
-      setState((prev) => {
-        // Animate when search visibility changes the sidebar appearance
-        // (sidebar becomes visible due to search, or hides when search closes
-        // and sidebar was not explicitly open)
-        const sidebarWasVisible = prev.isLeftSidebarOpen || prev.isSearchOpen;
-        const sidebarWillBeVisible = prev.isLeftSidebarOpen || isOpen;
-        const animate = sidebarWasVisible !== sidebarWillBeVisible;
-        return {
-          ...prev,
-          ...(animate ? animationPatch() : {}),
-          isSearchOpen: isOpen,
-        };
-      });
+      setState((prev) => ({ ...prev, isSearchOpen: isOpen }));
     },
     setAiAssistantOpen: (isOpen) => {
       scheduleAnimationEnd();
@@ -606,12 +531,6 @@ export const EditorProvider: React.FC<EditorProviderProps> = ({ children }) => {
 
   useSyncEditorToSettings({
     cursorMode: state.cursorMode,
-    isLeftSidebarOpen: state.isLeftSidebarOpen,
-    leftSidebarWidth: state.leftSidebarWidth,
-    propertiesPanelWidth: state.propertiesPanelWidth,
-    isBottomPanelOpen: state.isBottomPanelOpen,
-    bottomPanelHeight: state.bottomPanelHeight,
-    activeBottomPanelTab: state.activeBottomPanelTab,
     timelineChartType: state.timelineChartType,
   });
 

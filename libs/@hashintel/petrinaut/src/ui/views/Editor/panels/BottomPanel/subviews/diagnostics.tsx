@@ -10,7 +10,6 @@ import { SDCPNContext } from "../../../../../../react/state/sdcpn-context";
 import { useCodeNavigation } from "../../../../../monaco/code-navigation";
 import { parseDocumentUri } from "../../../../../monaco/editor-paths";
 
-import type { SubView } from "../../../../../components/sub-view/types";
 import type { Diagnostic, SelectionItemType } from "@hashintel/petrinaut-core";
 
 const emptyMessageStyle = css({
@@ -147,7 +146,7 @@ interface GroupedDiagnostics {
 /**
  * DiagnosticsContent shows the full list of diagnostics grouped by entity.
  */
-const DiagnosticsContent: React.FC = () => {
+export const DiagnosticsContent: React.FC = () => {
   const { diagnosticsByUri, totalDiagnosticsCount } = use(
     LanguageClientContext,
   );
@@ -370,14 +369,4 @@ const DiagnosticsContent: React.FC = () => {
       })}
     </>
   );
-};
-
-/**
- * SubView definition for Diagnostics.
- */
-export const diagnosticsSubView: SubView = {
-  id: "diagnostics",
-  title: "Diagnostics",
-  tooltip: "View compilation errors and warnings in your model code.",
-  component: DiagnosticsContent,
 };

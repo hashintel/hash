@@ -13,6 +13,8 @@ The editor is organized around a central canvas where you build your net:
 - **Bottom panel** -- tabs for Diagnostics (code errors), Simulation Settings, and Timeline (during simulation).
 - **Bottom toolbar** -- editing mode buttons, simulation controls, the AI assistant toggle, and a show/hide button for the bottom panel.
 
+These are where each view starts. Every view can move: see [Arranging panels](#arranging-panels).
+
 The bottom toolbar sits centered on the canvas and steps aside rather than
 slide under anything: open a panel wide enough to reach it and it shifts to the
 free side, keeping clear of the left sidebar, the properties panel and the
@@ -25,6 +27,18 @@ Opening or closing the bottom panel keeps the toolbar's horizontal position stab
 The toolbar blurs the canvas behind it. Chromium browsers also show a refractive glass effect; Firefox and Safari use the blur alone.
 
 <img width="1793" height="1175" alt="full-editor" src="https://github.com/user-attachments/assets/ea41efe8-9056-479b-a936-e0d5e4196b11" />
+
+## Arranging panels
+
+Each panel around the canvas is a group of tabs -- Entities, Properties, Diagnostics, Simulation Settings, Timeline and the others -- and every tab can be moved.
+
+- **Drag a tab** onto another panel's tabs to join that group, or onto the top or bottom of a side panel (the left or right end of the bottom panel) to split it and place the view beside it. A blue outline shows where the view will land.
+- **Drag a tab to an edge** of the canvas to start a panel along that edge, or **drop it over the canvas** to float it in its own window.
+- **Double-click a tab**, or use the button in the panel header, to float a docked view or dock a floating one back where it started.
+- **Floating windows** move by dragging their header and resize from any edge or corner. Pressing on one brings it to the front.
+- **Resize** a panel from its inner edge, and the groups inside it from the gap between them. **Hide panel** in a header closes that whole side; the toolbar and top-bar buttons reopen it.
+
+A chart that needs width, such as the Timeline, docks only along the bottom or floats. Views that show up on their own -- Properties when you select something, Search when you open it, the Timeline when a simulation starts -- open their panel if it was hidden, and close it again when they go away. The arrangement is remembered between sessions.
 
 ## Properties panel
 
@@ -185,7 +199,7 @@ The editor has two cursor modes, toggled from the bottom toolbar dropdown:
 
 The canvas remembers where you left each net. Switching to another net and back, or reloading the app, brings back the same position and zoom; a net you open for the first time is fitted to the screen. Camera movement is view state: panning, zooming, and fitting the net do not create a document change or an undo/redo entry.
 
-When a panel opens or resizes, the canvas glides just far enough to keep the selection in view. Selecting a single item elsewhere, such as in the Entities tree, Search or Diagnostics, brings it into view the same way. Panning or zooming yourself stops the glide.
+When a panel opens, resizes or moves, the canvas glides just far enough to keep the selection in view. Selecting a single item elsewhere, such as in the Entities tree, Search or Diagnostics, brings it into view the same way. Panning or zooming yourself stops the glide.
 
 Hold **Shift** and drag to draw a selection box in either mode. Hold **Cmd** (Ctrl on Windows/Linux) and click a node to add it to the selection, or click a selected node to remove it. A selection box drawn with Cmd held adds the nodes inside it to the selection instead of replacing it. Both work with Shift held as well, whichever key you press first.
 

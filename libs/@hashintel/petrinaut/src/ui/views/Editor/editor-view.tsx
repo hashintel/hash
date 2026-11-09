@@ -38,6 +38,8 @@ import { useSelectionCleanup } from "../../../react/state/use-selection-cleanup"
 import { UserSettingsContext } from "../../../react/state/user-settings-context";
 import { Box } from "../../components/box";
 import { Stack } from "../../components/stack";
+import { useDock } from "../../dock/dock-context";
+import { DockWorkspace } from "../../dock/dock-workspace";
 import { ExperimentalIconProvider } from "../../experimental-icons";
 import { exportSDCPN } from "../../file-io/export-sdcpn";
 import { exportTikZ } from "../../file-io/export-tikz";
@@ -53,6 +55,7 @@ import { AiCtaModal } from "./components/ai-cta-modal";
 import { BottomBar } from "./components/BottomBar/bottom-bar";
 import { ImportErrorDialog } from "./components/import-error-dialog";
 import { TopBar } from "./components/TopBar/top-bar";
+import { EditorDockProvider } from "./editor-dock/editor-dock-provider";
 import { applyAutoLayoutAndFrame } from "./editor-view/apply-auto-layout-and-frame";
 import { EditViewSelector } from "./editor-view/edit-view-selector";
 import {
@@ -62,9 +65,6 @@ import {
 } from "./editor-view/editor-assistant";
 import { emptyPetriNetDefinition } from "./editor-view/empty-petri-net-definition";
 import { UserSettings } from "./editor-view/user-settings";
-import { BottomPanel } from "./panels/BottomPanel/panel";
-import { LeftSideBar } from "./panels/LeftSideBar/panel";
-import { PropertiesPanel } from "./panels/PropertiesPanel/panel";
 import {
   SimulateView,
   SimulateViewTabs,
@@ -208,9 +208,8 @@ const EditorViewContent = ({
     clearSelection,
     setAiAssistantOpen,
     setAiAssistantCollapsed,
-    isBottomPanelOpen,
-    bottomPanelHeight,
   } = use(EditorContext);
+  const dock = useDock();
   const actualMode = use(ActualModeContext);
   const assistant = useEditorAssistant();
 
@@ -586,20 +585,14 @@ const EditorViewContent = ({
                 }
               >
                 <Box className={canvasContainerStyle}>
-                  {/* Left Sidebar - Tools and content panels */}
-                  <LeftSideBar />
-
-                  {/* Properties Panel - Right Side */}
-                  <PropertiesPanel />
-
-                  {/* SDCPN Visualization */}
                   <SDCPNView onControllerChange={registerController} />
+
+                  {/* Every panel around the canvas, docked or floating */}
+                  <DockWorkspace animated={showAnimations} />
 
                   {showEmptyAiHero && (
                     <AiCtaModal
-                      bottomClearance={
-                        isBottomPanelOpen ? bottomPanelHeight : 0
-                      }
+                      bottomClearance={dock.state.insets.bottom}
                       onDismiss={() => setIsAiCtaDismissed(true)}
                       onSubmit={(message) => {
                         setAiAssistantOpen(true);
@@ -607,9 +600,6 @@ const EditorViewContent = ({
                       }}
                     />
                   )}
-
-                  {/* Bottom Panel */}
-                  <BottomPanel />
                 </Box>
               </Activity>
               <Activity
@@ -663,6 +653,8 @@ export const EditorView = (
   props: React.ComponentProps<typeof EditorViewContent>,
 ) => (
   <CodeNavigationProvider>
-    <EditorViewContent {...props} />
+    <EditorDockProvider>
+      <EditorViewContent {...props} />
+    </EditorDockProvider>
   </CodeNavigationProvider>
 );

@@ -14,7 +14,6 @@ import { useFocusStops } from "../../../../../worksheet/use-focus-stops";
 import { usePetrinautPresentation } from "../../../../shared/presentation-context";
 import { RowActionCell } from "./row-action-cell";
 
-import type { SubView } from "../../../../../components/sub-view/types";
 import type {
   FocusStop,
   FocusStopTarget,
@@ -102,7 +101,7 @@ const renameInputStyle = css({
   width: "full",
 });
 
-const NetsHeaderAction: React.FC = () => {
+export const NetsHeaderAction: React.FC = () => {
   const {
     petriNetDefinition: { subnets },
   } = use(SDCPNContext);
@@ -366,15 +365,4 @@ export const NetNavigationList: React.FC<{
       })}
     </div>
   );
-};
-
-export const netsListSubView: SubView = {
-  id: "nets-list",
-  title: "Nets",
-  tooltip:
-    "View the root net and reusable subnets. Mark subnet places as ports, then instantiate subnets as components in the root net.",
-  component: NetNavigationList,
-  renderHeaderAction: () => <NetsHeaderAction />,
-  headerActionMutates: true,
-  defaultCollapsed: false,
 };

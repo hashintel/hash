@@ -14,6 +14,7 @@ import {
 } from "../../../../../react/state/editor-context";
 import { UndoRedoContext } from "../../../../../react/state/undo-redo-context";
 import { UserSettingsContext } from "../../../../../react/state/user-settings-context";
+import { useDock } from "../../../../dock/dock-context";
 import { MenuIcon, SidebarIcon } from "../../../../experimental-icons";
 import { PluginToolbarItems } from "../../../../plugins/plugin-outlets";
 import { ModeSelector } from "./mode-selector";
@@ -89,8 +90,9 @@ export const TopBar: React.FC<TopBarProps> = ({
   onModeChange,
   onRunningExperimentClick,
 }) => {
-  const { isLeftSidebarOpen, setLeftSidebarOpen, setSearchOpen } =
-    use(EditorContext);
+  const { setSearchOpen } = use(EditorContext);
+  const dock = useDock();
+  const isLeftSidebarOpen = dock.state.isDockShown("left");
   const undoRedo = use(UndoRedoContext);
   const { enableExperimentalIconPack } = use(UserSettingsContext);
 
@@ -101,7 +103,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           size="sm"
           variant="ghost"
           onClick={() => {
-            setLeftSidebarOpen(!isLeftSidebarOpen);
+            dock.actions.toggleDock("left");
             if (isLeftSidebarOpen) {
               setSearchOpen(false);
             }
