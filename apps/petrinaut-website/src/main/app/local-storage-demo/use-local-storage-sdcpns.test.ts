@@ -81,6 +81,31 @@ const foreignEntry = {
   sdcpn: { nodes: [{ id: "place-1" }], edges: [] },
 };
 
+/** A net the id conversion fails on: its place has no id. */
+const unreadableNet = {
+  ...emptySDCPN,
+  places: [
+    {
+      name: "Space",
+      colorId: null,
+      dynamicsEnabled: false,
+      differentialEquationId: null,
+      x: 0,
+      y: 0,
+    },
+  ],
+};
+
+const unreadableNetId = toPetrinautId("net-unreadable");
+
+const unreadableEntry = {
+  id: unreadableNetId,
+  title: "Planets and Satellites",
+  lastUpdated: new Date(1_000).toISOString(),
+  sdcpn: unreadableNet,
+  revisionId: "8f0e6b52-2f0a-4f0e-9a43-0d6f4d8f5b11",
+};
+
 describe("createLocalStorageNetRecord", () => {
   test("assigns net and revision identities at creation", () => {
     const net = createLocalStorageNetRecord({
@@ -242,6 +267,137 @@ describe("latestOrNewNetInStorage", () => {
 
     expect(readNets(storage)).toStrictEqual({ [net.id]: net });
     expect(net.sdcpn).toStrictEqual(emptySDCPN);
+  });
+});
+
+describe("a stored net this build cannot read", () => {
+  afterEach(() => localStorage.clear());
+
+  const storeWithUnreadableNet = (
+    ...readable: [string, SDCPNInLocalStorage][]
+  ): string =>
+    JSON.stringify({
+      ...Object.fromEntries(readable),
+      [unreadableNetId]: unreadableEntry,
+    });
+
+  test("leaves the other nets open, although it was edited last", () => {
+    const storage = createStorage(
+      storeWithUnreadableNet(storedNet(drawnNetId, drawnNet)),
+    );
+
+    expect(latestOrNewNetInStorage(storage).id).toBe(drawnNetId);
+  });
+
+  test("gives way to an empty net when no stored net can be read", () => {
+    const storage = createStorage(storeWithUnreadableNet());
+
+    const net = latestOrNewNetInStorage(storage);
+
+    expect(net.sdcpn).toStrictEqual(emptySDCPN);
+    expect(readNets(storage)).toStrictEqual({
+      [unreadableNetId]: unreadableEntry,
+      [net.id]: net,
+    });
+  });
+
+  test("stays as written when another net is saved", () => {
+    const storage = createStorage(
+      storeWithUnreadableNet(storedNet(drawnNetId, drawnNet)),
+    );
+
+    const net = startEmptyNetInStorage(storage);
+
+    const nets = readNets(storage);
+    expect(Object.keys(nets).sort()).toStrictEqual(
+      [drawnNetId, unreadableNetId, net.id].sort(),
+    );
+    expect(nets[unreadableNetId]).toStrictEqual(unreadableEntry);
+  });
+
+  test("stays as written when a legacy record moves to its net id", () => {
+    const storage = createStorage(
+      storeWithUnreadableNet(storedNet("net-1", drawnNet)),
+    );
+
+    latestOrNewNetInStorage(storage);
+
+    const nets = readNets(storage);
+    expect(Object.keys(nets).sort()).toStrictEqual(
+      [toPetrinautId("net-1"), unreadableNetId].sort(),
+    );
+    expect(nets[unreadableNetId]).toStrictEqual(unreadableEntry);
+  });
+
+  test("stays as written when a legacy record would move onto its key, and neither opens", () => {
+    const legacyKey = "net-unreadable";
+    const [, legacyEntry] = storedNet(legacyKey, drawnNet);
+    localStorage.setItem(
+      rootLocalStorageKey,
+      storeWithUnreadableNet([legacyKey, legacyEntry]),
+    );
+
+    const { result } = renderHook(() => useLocalStorageSDCPNs());
+
+    expect(toPetrinautId(legacyKey)).toBe(unreadableNetId);
+    expect(result.current.storedSDCPNs).toStrictEqual({});
+    expect(
+      result.current.unreadableSDCPNs.map((unreadable) => unreadable.id).sort(),
+    ).toStrictEqual([legacyKey, unreadableNetId].sort());
+    expect(readNets(localStorage)).toStrictEqual({
+      [legacyKey]: legacyEntry,
+      [unreadableNetId]: unreadableEntry,
+    });
+
+    const net = startEmptyNetInStorage(localStorage);
+
+    expect(readNets(localStorage)).toStrictEqual({
+      [legacyKey]: legacyEntry,
+      [unreadableNetId]: unreadableEntry,
+      [net.id]: net,
+    });
+  });
+
+  test("is named beside the nets the editor lists", () => {
+    localStorage.setItem(
+      rootLocalStorageKey,
+      storeWithUnreadableNet(storedNet(drawnNetId, drawnNet)),
+    );
+
+    const { result } = renderHook(() => useLocalStorageSDCPNs());
+
+    expect(Object.keys(result.current.storedSDCPNs)).toStrictEqual([
+      drawnNetId,
+    ]);
+    expect(result.current.unreadableSDCPNs).toStrictEqual([
+      {
+        id: unreadableNetId,
+        title: "Planets and Satellites",
+        reason: expect.any(String) as string,
+      },
+    ]);
+  });
+
+  test("stays as written when the editor writes its nets", () => {
+    localStorage.setItem(rootLocalStorageKey, storeWithUnreadableNet());
+    const { result } = renderHook(() => useLocalStorageSDCPNs());
+    const net = createLocalStorageNetRecord({
+      petriNetDefinition: drawnNet,
+      title: "Drawn",
+    });
+
+    act(() =>
+      result.current.setStoredSDCPNs((previous) => ({
+        ...previous,
+        [net.id]: net,
+      })),
+    );
+
+    expect(result.current.unreadableSDCPNs).toHaveLength(1);
+    expect(readNets(localStorage)).toStrictEqual({
+      [unreadableNetId]: unreadableEntry,
+      [net.id]: net,
+    });
   });
 });
 

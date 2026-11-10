@@ -365,6 +365,51 @@ test("has no open document when the host names one the browser does not hold", (
   expect(storage.getItem("petrinaut-sdcpn")).toBe(before);
 });
 
+test("names a stored document it cannot open instead of listing it", () => {
+  const unreadableId = toPetrinautId("unreadable");
+  const storage = stubStorage({
+    [olderId]: savedDocument(olderId, "2026-01-01T00:00:00.000Z"),
+    [unreadableId]: {
+      id: unreadableId,
+      title: "Saved by another build",
+      lastUpdated: "2026-01-02T00:00:00.000Z",
+      revisionId: "unreadable-revision",
+      sdcpn: {
+        ...emptyDefinition,
+        // The id conversion fails on a place with no id.
+        places: [
+          {
+            name: "Place",
+            x: 0,
+            y: 0,
+            colorId: null,
+            dynamicsEnabled: false,
+            differentialEquationId: null,
+          },
+        ],
+      },
+    },
+  });
+  const before = storage.getItem("petrinaut-sdcpn");
+  const { result } = renderHook(() =>
+    useLocalDocumentRepository({ documentId: unreadableId, onOpen: vi.fn() }),
+  );
+  const { repository } = result.current;
+  expect(repository.status.state).toBe("ready");
+  expect(repository.records.map((record) => record.documentId)).toStrictEqual([
+    olderId,
+  ]);
+  expect(repository.current).toBeNull();
+  expect(repository.unreadable).toStrictEqual([
+    {
+      documentId: unreadableId,
+      title: "Saved by another build",
+      reason: expect.any(String) as string,
+    },
+  ]);
+  expect(storage.getItem("petrinaut-sdcpn")).toBe(before);
+});
+
 test("preserves another tab's document when renaming before its storage event arrives", () => {
   const storage = stubStorage({
     [olderId]: savedDocument(olderId, "2026-01-01T00:00:00.000Z"),

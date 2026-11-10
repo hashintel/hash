@@ -11,6 +11,7 @@ import {
 import type {
   DocumentRecord,
   DocumentRepository,
+  UnreadableDocument,
 } from "../document-repository";
 
 type StoredDocuments = Record<string, SDCPNInLocalStorage>;
@@ -43,12 +44,22 @@ export const useLocalDocumentRepository = (input: {
   const {
     ready: storageReady,
     storedSDCPNs,
+    unreadableSDCPNs,
     setStoredSDCPNs,
   } = useLocalStorageSDCPNs();
 
   const records = useMemo(
     () => Object.values(storedSDCPNs).map((stored) => toDocumentRecord(stored)),
     [storedSDCPNs],
+  );
+  const unreadable = useMemo(
+    () =>
+      unreadableSDCPNs.map(({ id, reason, title }): UnreadableDocument => ({
+        documentId: id,
+        title,
+        reason,
+      })),
+    [unreadableSDCPNs],
   );
   const current =
     records.find(({ documentId }) => documentId === currentDocumentId) ?? null;
@@ -160,13 +171,23 @@ export const useLocalDocumentRepository = (input: {
   const repository = useMemo<DocumentRepository>(
     () => ({
       records,
+      unreadable,
       current,
       status: storageReady ? { state: "ready" } : { state: "loading" },
       open,
       actions: { create, rename },
       persistRevision,
     }),
-    [create, current, open, persistRevision, records, rename, storageReady],
+    [
+      create,
+      current,
+      open,
+      persistRevision,
+      records,
+      rename,
+      storageReady,
+      unreadable,
+    ],
   );
 
   return { repository, storedDocuments: storedSDCPNs, updateStoredDocuments };
