@@ -252,26 +252,17 @@ const storedEntry = (id: string): unknown =>
     >
   )[id];
 
-/** Adds a stored net this build cannot read: its place has no id. */
-const seedUnreadableNet = (id: string) => {
-  const unreadable = {
+/** Adds a stored net that holds `places`, beside the nets already seeded. */
+const seedNetWithPlaces = (id: string, title: string, places: unknown[]) => {
+  const entry = {
     ...storedNet({
       id,
       lastUpdated: "2020-01-02T00:00:00.000Z",
-      revisionId: "unreadable-revision",
-      title: "Planets and Satellites",
+      revisionId: `${id}-revision`,
+      title,
     }),
     sdcpn: {
-      places: [
-        {
-          name: "Space",
-          colorId: null,
-          dynamicsEnabled: false,
-          differentialEquationId: null,
-          x: 0,
-          y: 0,
-        },
-      ],
+      places,
       transitions: [],
       types: [],
       parameters: [],
@@ -283,10 +274,38 @@ const seedUnreadableNet = (id: string) => {
   ) as Record<string, unknown>;
   localStorage.setItem(
     "petrinaut-sdcpn",
-    JSON.stringify({ ...stored, [id]: unreadable }),
+    JSON.stringify({ ...stored, [id]: entry }),
   );
-  return unreadable;
+  return entry;
 };
+
+/** Adds a stored net this build cannot read: its place has no id. */
+const seedUnreadableNet = (id: string) =>
+  seedNetWithPlaces(id, "Planets and Satellites", [
+    {
+      name: "Space",
+      colorId: null,
+      dynamicsEnabled: false,
+      differentialEquationId: null,
+      x: 0,
+      y: 0,
+    },
+  ]);
+
+/** Adds a stored net whose place has a key this build does not read. */
+const seedNetWithUnknownKey = (id: string) =>
+  seedNetWithPlaces(id, "Saved with a forecast", [
+    {
+      id: toPetrinautId("place-1"),
+      name: "Susceptible",
+      colorId: null,
+      dynamicsEnabled: false,
+      differentialEquationId: null,
+      x: 0,
+      y: 0,
+      forecast: { horizon: 12 },
+    },
+  ]);
 
 /** A user who chose Brunch: saved for the demo and in the editor's settings. */
 const seedBrunchChoice = () => {
@@ -551,6 +570,26 @@ describe("local storage demo URL navigation", () => {
     ).toBeTruthy();
     expect(screen.queryByText("Local document not found")).toBeNull();
     expect(storedEntry(netTwoId)).toStrictEqual(unreadable);
+  });
+
+  test("names the fields a stored net has that this build does not read, and leaves it stored", () => {
+    seedStoredNet();
+    const stored = seedNetWithUnknownKey(netTwoId);
+
+    render(
+      <LocalStorageDemoApp
+        netId={netTwoId}
+        onOpenNet={() => {}}
+        onSearchChange={() => {}}
+        search={{}}
+      />,
+    );
+
+    expect(
+      screen.getByText('Can\'t open "Saved with a forecast"'),
+    ).toBeTruthy();
+    expect(screen.getByText("Fields not read: places.forecast")).toBeTruthy();
+    expect(storedEntry(netTwoId)).toStrictEqual(stored);
   });
 
   test("names a stored net it cannot open beside the editor, until dismissed", () => {

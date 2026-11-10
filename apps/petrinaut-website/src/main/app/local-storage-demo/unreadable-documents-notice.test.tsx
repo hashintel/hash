@@ -9,10 +9,12 @@ import {
   UnreadableDocumentsNotice,
 } from "./unreadable-documents-notice";
 
-const unreadable = (documentId: string, title: string) => ({
+import type { UnreadableDocument } from "./documents/document-repository";
+
+const unreadable = (documentId: string, title: string): UnreadableDocument => ({
   documentId,
   title,
-  reason: "Not a net this build reads",
+  reason: { kind: "failed", message: "Not a net this build reads" },
 });
 
 describe("describeUnreadableDocuments", () => {

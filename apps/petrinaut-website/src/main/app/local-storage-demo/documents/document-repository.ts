@@ -1,4 +1,4 @@
-import type { SDCPN } from "@hashintel/petrinaut-core";
+import type { DocumentKeyPath, SDCPN } from "@hashintel/petrinaut-core";
 
 /** Identifies one write of a stored record; each write names its predecessor. */
 export type RecordRevisionId = string;
@@ -12,12 +12,24 @@ export interface DocumentRecord {
   readonly lastUpdated?: string;
 }
 
+/** Why this build cannot open a stored document. */
+export type UnreadableReason =
+  | {
+      /** The net has keys this build does not read, and opening it would drop them. */
+      readonly kind: "unknown-keys";
+      readonly keys: ReadonlyArray<DocumentKeyPath>;
+    }
+  | {
+      /** Reading the net failed. */
+      readonly kind: "failed";
+      readonly message: string;
+    };
+
 /** A stored document this build cannot open. It stays stored as written. */
 export interface UnreadableDocument {
   readonly documentId: string;
   readonly title: string;
-  /** What stopped the read. */
-  readonly reason: string;
+  readonly reason: UnreadableReason;
 }
 
 type DocumentRepositoryStatus =

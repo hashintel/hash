@@ -3,14 +3,18 @@ import { useCallback } from "react";
 import {
   canonicalizePetrinautIds,
   generatePetrinautId,
+  parseSDCPNFile,
   toPetrinautId,
 } from "@hashintel/petrinaut-core";
 
 import { readBrowserStorage, writeBrowserStorage } from "./browser-storage";
 import { usePersistedState } from "./use-persisted-state";
 
-import type { RecordRevisionId } from "./documents/document-repository";
-import type { SDCPN } from "@hashintel/petrinaut-core";
+import type {
+  RecordRevisionId,
+  UnreadableReason,
+} from "./documents/document-repository";
+import type { DocumentKeyPath, SDCPN } from "@hashintel/petrinaut-core";
 
 const rootLocalStorageKey = "petrinaut-sdcpn";
 
@@ -31,8 +35,7 @@ export type UnreadableStoredNet = {
   /** The key the entry is stored under. */
   readonly id: string;
   readonly title: string;
-  /** What stopped the read. */
-  readonly reason: string;
+  readonly reason: UnreadableReason;
 };
 
 type LocalStorageSDCPNsStore = Record<string, SDCPNInLocalStorage>;
@@ -141,9 +144,22 @@ type StoredEntryReading =
   | { readonly kind: "unrecognized" };
 
 /**
+ * The keys of a stored net that this build does not read, found the way file
+ * import finds them. A net that file import refuses reports none.
+ */
+const unknownKeysOf = ({
+  sdcpn,
+  title,
+}: StoredDocumentIngress): ReadonlyArray<DocumentKeyPath> => {
+  const parsed = parseSDCPNFile({ ...sdcpn, title });
+  return parsed.ok ? parsed.unknownKeys : [];
+};
+
+/**
  * Reads one stored entry by itself. An entry that is not a document envelope
- * is unrecognized. A document whose net fails the conversion to Petrinaut ids
- * is unreadable: it is stored in a shape this build does not read.
+ * is unrecognized. A document is unreadable when its net has keys this build
+ * does not read, or fails the conversion to Petrinaut ids: it is stored in a
+ * shape this build does not read in full.
  */
 const readStoredEntry = (
   documentId: string,
@@ -152,18 +168,22 @@ const readStoredEntry = (
   if (!isStoredDocumentIngress(value, documentId)) {
     return { kind: "unrecognized" };
   }
+  const unreadable = (reason: UnreadableReason): StoredEntryReading => ({
+    kind: "unreadable",
+    net: { id: documentId, title: value.title, reason },
+  });
   let sdcpn: SDCPN;
   try {
+    const unknownKeys = unknownKeysOf(value);
+    if (unknownKeys.length > 0) {
+      return unreadable({ kind: "unknown-keys", keys: unknownKeys });
+    }
     sdcpn = canonicalizePetrinautIds(value.sdcpn as SDCPN);
   } catch (error) {
-    return {
-      kind: "unreadable",
-      net: {
-        id: documentId,
-        title: value.title,
-        reason: error instanceof Error ? error.message : String(error),
-      },
-    };
+    return unreadable({
+      kind: "failed",
+      message: error instanceof Error ? error.message : String(error),
+    });
   }
   const id = toPetrinautId(documentId);
   const revisionId =
@@ -207,8 +227,11 @@ const readEntryOf = (
         net: {
           id: documentId,
           title,
-          reason:
-            "Another stored document, which this version cannot read, holds its id.",
+          reason: {
+            kind: "failed",
+            message:
+              "Another stored document, which this version cannot read, holds its id.",
+          },
         },
       };
 };

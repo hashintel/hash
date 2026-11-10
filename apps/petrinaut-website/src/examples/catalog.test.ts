@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { compileScenario } from "@hashintel/petrinaut-core";
+import { compileScenario, normalizeSDCPN } from "@hashintel/petrinaut-core";
 
+import {
+  latestOrNewNetInStorage,
+  saveNetInStorage,
+} from "../main/app/local-storage-demo/use-local-storage-sdcpns";
 import {
   exampleCatalog,
   exampleSlugs,
@@ -14,6 +18,25 @@ const isCoreExample = (
   entry: ExampleCatalogEntry,
 ): entry is ExampleCatalogEntry & { source: { kind: "core-example" } } =>
   entry.source.kind === "core-example";
+
+const createStorage = (): Storage => {
+  const values = new Map<string, string>();
+
+  return {
+    get length() {
+      return values.size;
+    },
+    clear: () => values.clear(),
+    getItem: (key: string) => values.get(key) ?? null,
+    key: (index: number) => [...values.keys()][index] ?? null,
+    removeItem: (key: string) => {
+      values.delete(key);
+    },
+    setItem: (key: string, value: string) => {
+      values.set(key, value);
+    },
+  };
+};
 
 describe("example catalog", () => {
   it("has a catalog entry for every slug", () => {
@@ -66,6 +89,22 @@ describe("example catalog", () => {
       const examples = await import("@hashintel/petrinaut-core/examples");
 
       expect(examples[entry.source.exportName].title).toBe(entry.title);
+    },
+  );
+
+  it.each(exampleCatalog)(
+    "saves $slug as a local copy that this build opens again",
+    async (entry) => {
+      const { definition } = await loadExample(entry.slug);
+      const storage = createStorage();
+
+      // The net a document handle holds, which "Make a local copy" saves.
+      const copy = saveNetInStorage(storage, {
+        petriNetDefinition: normalizeSDCPN(definition),
+        title: entry.title,
+      });
+
+      expect(latestOrNewNetInStorage(storage).id).toBe(copy.id);
     },
   );
 

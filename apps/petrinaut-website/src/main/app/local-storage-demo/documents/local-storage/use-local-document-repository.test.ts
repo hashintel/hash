@@ -404,7 +404,7 @@ test("names a stored document it cannot open instead of listing it", () => {
     {
       documentId: unreadableId,
       title: "Saved by another build",
-      reason: expect.any(String) as string,
+      reason: { kind: "failed", message: expect.any(String) as string },
     },
   ]);
   expect(storage.getItem("petrinaut-sdcpn")).toBe(before);

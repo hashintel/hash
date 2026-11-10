@@ -76,11 +76,18 @@ own, and one that fails costs only itself:
   page reloads.
 - `/` opens the most recently edited net the build does read, and saves an
   empty one when it reads none.
-- The net's own `/local/<net id>` URL shows "Can't open" with the error, in
-  place of "Local document not found".
+- The net's own `/local/<net id>` URL shows "Can't open" with the fields the
+  build does not read, or with the error, in place of "Local document not
+  found".
 
-A stored net is unreadable when converting its ids to Petrinaut ids fails: an
-entity lacks a field the conversion reads, or holds something else there.
+A stored net is unreadable in two cases:
+
+- It has keys this build does not read. Opening it would drop them, and the
+  first edit would write the net back without them. The keys are found the way
+  file import finds them, so a key that holds nothing does not count, and a net
+  that file import refuses reports none.
+- Converting its ids to Petrinaut ids fails: an entity lacks a field the
+  conversion reads, or holds something else there.
 
 ## Choosing the assistant
 

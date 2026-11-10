@@ -373,7 +373,7 @@ describe("a stored net this build cannot read", () => {
       {
         id: unreadableNetId,
         title: "Planets and Satellites",
-        reason: expect.any(String) as string,
+        reason: { kind: "failed", message: expect.any(String) as string },
       },
     ]);
   });
@@ -398,6 +398,107 @@ describe("a stored net this build cannot read", () => {
       [unreadableNetId]: unreadableEntry,
       [net.id]: net,
     });
+  });
+});
+
+describe("a stored net with keys this build does not read", () => {
+  afterEach(() => localStorage.clear());
+
+  const unknownKeyNetId = toPetrinautId("net-unknown-key");
+
+  /** `drawnNet`, whose place also holds `forecast` under `held`. */
+  const entryHolding = (held: unknown) => ({
+    id: unknownKeyNetId,
+    title: "Saved with a forecast",
+    lastUpdated: new Date(1_000).toISOString(),
+    revisionId: "3d7b4c1e-9a52-4a8e-b1f6-2c5e7d9a0b34",
+    sdcpn: {
+      ...emptySDCPN,
+      places: [
+        {
+          id: toPetrinautId("place-1"),
+          name: "Susceptible",
+          colorId: null,
+          dynamicsEnabled: false,
+          differentialEquationId: null,
+          x: 0,
+          y: 0,
+          forecast: held,
+        },
+      ],
+    },
+  });
+
+  const storeHolding = (entry: { id: string }): string =>
+    JSON.stringify({
+      ...Object.fromEntries([storedNet(drawnNetId, drawnNet)]),
+      [entry.id]: entry,
+    });
+
+  test("is left out of the nets and named with those keys", () => {
+    const entry = entryHolding({ horizon: 12 });
+    localStorage.setItem(rootLocalStorageKey, storeHolding(entry));
+
+    const { result } = renderHook(() => useLocalStorageSDCPNs());
+
+    expect(Object.keys(result.current.storedSDCPNs)).toStrictEqual([
+      drawnNetId,
+    ]);
+    expect(result.current.unreadableSDCPNs).toStrictEqual([
+      {
+        id: unknownKeyNetId,
+        title: "Saved with a forecast",
+        reason: { kind: "unknown-keys", keys: [["places", 0, "forecast"]] },
+      },
+    ]);
+  });
+
+  test("stays as written, keys included, when the editor writes its nets", () => {
+    const entry = entryHolding({ horizon: 12 });
+    localStorage.setItem(rootLocalStorageKey, storeHolding(entry));
+    const { result } = renderHook(() => useLocalStorageSDCPNs());
+    const net = createLocalStorageNetRecord({
+      petriNetDefinition: drawnNet,
+      title: "Drawn",
+    });
+
+    act(() =>
+      result.current.setStoredSDCPNs((previous) => ({
+        ...previous,
+        [net.id]: net,
+      })),
+    );
+
+    expect(readNets(localStorage)[unknownKeyNetId]).toStrictEqual(entry);
+    expect(latestOrNewNetInStorage(localStorage).id).toBe(net.id);
+  });
+
+  test("opens when the key holds nothing", () => {
+    const storage = createStorage(storeHolding(entryHolding(null)));
+
+    expect(latestOrNewNetInStorage(storage).id).toBe(unknownKeyNetId);
+  });
+
+  test("opens with the file format's own keys beside the net's", () => {
+    const [, drawn] = storedNet(
+      drawnNetId,
+      drawnNet,
+      new Date(2_000).toISOString(),
+    );
+    const storage = createStorage(
+      JSON.stringify({
+        [drawnNetId]: {
+          ...drawn,
+          sdcpn: {
+            ...drawnNet,
+            version: 1,
+            meta: { generator: "Petrinaut" },
+          },
+        },
+      }),
+    );
+
+    expect(latestOrNewNetInStorage(storage).id).toBe(drawnNetId);
   });
 });
 
