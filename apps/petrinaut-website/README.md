@@ -45,9 +45,11 @@ the browser does not hold shows "Local document not found".
 
 `/` redirects to the most recently edited net, saving an empty one for a new
 visitor. `/new` saves an empty net and redirects to its URL. Both redirects
-replace, so Back skips them, and both show an error page instead of redirecting
-when the browser refuses the write. Empty nets stay saved when the visitor
-switches away, so their URLs keep working.
+replace, so Back skips them. Both show an error page instead of redirecting
+when they fail: "Couldn't save a document" when the browser refuses the write,
+and "Couldn't open your documents" with the error's message for any other
+failure. Empty nets stay saved when the visitor switches away, so their URLs
+keep working.
 
 Published `/examples/<slug>` pages offer **Make a local copy**, which saves an
 editable copy and opens its local URL with the current view. The button, and
@@ -59,6 +61,26 @@ the button.
 Open tabs refresh their saved nets and stock-assistant messages when local
 storage changes, and updates start from the latest persisted value so another
 tab's documents survive.
+
+### Stored nets this build cannot read
+
+Every build served from one origin shares that origin's local storage, so a
+browser can hold a net the running build does not read: a newer build saved it,
+or another branch did on the same dev origin. Each stored net is read on its
+own, and one that fails costs only itself:
+
+- It is left out of **Open** and stays in storage as written, so the build that
+  saved it still opens it. No write from this build changes or removes it.
+- The editor names the documents it could not open in a notice below the top
+  bar. **Dismiss** hides the notice until the set of documents changes or the
+  page reloads.
+- `/` opens the most recently edited net the build does read, and saves an
+  empty one when it reads none.
+- The net's own `/local/<net id>` URL shows "Can't open" with the error, in
+  place of "Local document not found".
+
+A stored net is unreadable when converting its ids to Petrinaut ids fails: an
+entity lacks a field the conversion reads, or holds something else there.
 
 ## Choosing the assistant
 

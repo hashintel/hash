@@ -23,7 +23,10 @@ import { getOrCreateBrunchOwnerKey } from "./brunch-owner-key";
 import { resolveBrunchPreviewConfig } from "./brunch-preview-config";
 import { useActiveHandle } from "./documents/use-active-handle";
 import { useDocumentController } from "./documents/use-document-controller";
+import { HostNotices } from "./host-notices";
 import { useInterviewBudgetPreference } from "./interview-budget-preference";
+import { UnreadableDocumentPage } from "./unreadable-document-page";
+import { UnreadableDocumentsNotice } from "./unreadable-documents-notice";
 import { UnsavedChangeNotice } from "./unsaved-change-notice";
 import { useRealtimePreference, useVoicePreference } from "./voice-preference";
 import { useWordsPreference } from "./words-preference";
@@ -220,11 +223,16 @@ export const LocalStorageDemoApp = ({
   });
 
   if (repository.status.state === "ready" && currentDocument === null) {
-    return (
+    const unreadable = repository.unreadable.find(
+      ({ documentId }) => documentId === netId,
+    );
+    return unreadable === undefined ? (
       <StatusPage
         title="Local document not found"
         body="Documents are saved in the browser that created them. Open this link in that browser, or go back to your documents."
       />
+    ) : (
+      <UnreadableDocumentPage unreadable={unreadable} />
     );
   }
 
@@ -245,7 +253,10 @@ export const LocalStorageDemoApp = ({
         width: "100vw",
       }}
     >
-      {notice !== null ? <UnsavedChangeNotice message={notice} /> : null}
+      <HostNotices>
+        {notice !== null ? <UnsavedChangeNotice message={notice} /> : null}
+        <UnreadableDocumentsNotice unreadable={repository.unreadable} />
+      </HostNotices>
       <CommandRegistryProvider>
         {/* Brunch's plugin renders its chat from this, inside the editor. */}
         <BrunchAssistantContext
