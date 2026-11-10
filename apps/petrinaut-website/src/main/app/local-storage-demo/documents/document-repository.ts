@@ -12,12 +12,22 @@ export interface DocumentRecord {
   readonly lastUpdated?: string;
 }
 
+/** A stored document this build cannot open. It stays stored as written. */
+export interface UnreadableDocument {
+  readonly documentId: string;
+  readonly title: string;
+  /** What stopped the read. */
+  readonly reason: string;
+}
+
 type DocumentRepositoryStatus =
   | { readonly state: "loading" }
   | { readonly state: "ready" };
 
 export interface DocumentRepository {
   readonly records: readonly DocumentRecord[];
+  /** The stored documents that are missing from `records` because this build cannot open them. */
+  readonly unreadable: readonly UnreadableDocument[];
   readonly current: DocumentRecord | null;
   readonly status: DocumentRepositoryStatus;
   open(documentId: string): void;

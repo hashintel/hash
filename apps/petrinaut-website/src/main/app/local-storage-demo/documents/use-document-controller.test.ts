@@ -32,6 +32,7 @@ beforeEach(() => {
   useLocal.mockReturnValue({
     repository: {
       records: [record],
+      unreadable: [],
       current: record,
       status: { state: "ready" },
       open,

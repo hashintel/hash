@@ -157,3 +157,49 @@ test("the home page explains a storage failure instead of opening an unsaved net
   expect(router.state.location.pathname).toBe("/");
   expect(await screen.findByText("Couldn't save a document")).toBeTruthy();
 });
+
+test("the home page opens the latest net this build reads, and keeps the one it cannot read", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(0);
+  const readable = save("Readable");
+  vi.useRealTimers();
+  const unreadable = {
+    id: "0b9c7f0e-5d0a-4f43-9a55-7f6f3c1f2a10",
+    title: "Saved by another build",
+    lastUpdated: new Date(1_000).toISOString(),
+    revisionId: "unreadable-revision",
+    sdcpn: {
+      ...emptySDCPN,
+      // The id conversion fails on a place with no id.
+      places: [
+        {
+          name: "Space",
+          colorId: null,
+          dynamicsEnabled: false,
+          differentialEquationId: null,
+          x: 0,
+          y: 0,
+        },
+      ],
+    },
+  };
+  const stored = JSON.parse(
+    localStorage.getItem("petrinaut-sdcpn") ?? "{}",
+  ) as Record<string, unknown>;
+  localStorage.setItem(
+    "petrinaut-sdcpn",
+    JSON.stringify({ ...stored, [unreadable.id]: unreadable }),
+  );
+
+  const router = await open("/");
+
+  expect(router.state.location.pathname).toBe(`/local/${readable.id}`);
+  expect(
+    (
+      JSON.parse(localStorage.getItem("petrinaut-sdcpn") ?? "{}") as Record<
+        string,
+        unknown
+      >
+    )[unreadable.id],
+  ).toStrictEqual(unreadable);
+});

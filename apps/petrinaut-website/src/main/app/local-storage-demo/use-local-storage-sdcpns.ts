@@ -1,3 +1,5 @@
+import { useCallback } from "react";
+
 import {
   canonicalizePetrinautIds,
   generatePetrinautId,
@@ -21,13 +23,37 @@ export type SDCPNInLocalStorage = {
   title: string;
 };
 
+/**
+ * A stored document this build cannot open. Its entry stays in storage as
+ * written, so the build that saved it still opens it.
+ */
+export type UnreadableStoredNet = {
+  /** The key the entry is stored under. */
+  readonly id: string;
+  readonly title: string;
+  /** What stopped the read. */
+  readonly reason: string;
+};
+
 type LocalStorageSDCPNsStore = Record<string, SDCPNInLocalStorage>;
-const noStoredSDCPNs: LocalStorageSDCPNsStore = {};
+
+/** The documents a store holds: the nets this build opens and the ones it cannot. */
+type StoredNets = {
+  readonly nets: LocalStorageSDCPNsStore;
+  readonly unreadable: readonly UnreadableStoredNet[];
+};
+const noStoredNets: StoredNets = { nets: {}, unreadable: [] };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-const isStoredSDCPN = (value: unknown): value is SDCPN =>
+/** The collections every stored net has. What they hold is not checked. */
+type StoredSDCPNIngress = Record<
+  "places" | "transitions" | "types" | "parameters" | "differentialEquations",
+  unknown[]
+>;
+
+const isStoredSDCPN = (value: unknown): value is StoredSDCPNIngress =>
   isRecord(value) &&
   Array.isArray(value.places) &&
   Array.isArray(value.transitions) &&
@@ -39,7 +65,7 @@ type StoredDocumentIngress = {
   readonly id: string;
   readonly lastUpdated: string;
   readonly revisionId?: unknown;
-  readonly sdcpn: SDCPN;
+  readonly sdcpn: StoredSDCPNIngress;
   readonly title: string;
 };
 
@@ -103,24 +129,111 @@ const readRawStore = (storage: Storage): Record<string, unknown> => {
   return isRecord(parsed) ? parsed : {};
 };
 
+/** What this build makes of one stored entry. */
+type StoredEntryReading =
+  | {
+      readonly kind: "net";
+      readonly net: SDCPNInLocalStorage;
+      /** Whether the entry is stored in another form than `net` and is due a rewrite. */
+      readonly stale: boolean;
+    }
+  | { readonly kind: "unreadable"; readonly net: UnreadableStoredNet }
+  | { readonly kind: "unrecognized" };
+
 /**
- * Entries this version of the editor does not recognize as documents. They are
- * never listed, but every write carries them through unchanged so an entry
- * written by another version, or damaged in transit, is not silently deleted.
+ * Reads one stored entry by itself. An entry that is not a document envelope
+ * is unrecognized. A document whose net fails the conversion to Petrinaut ids
+ * is unreadable: it is stored in a shape this build does not read.
  */
-const unrecognizedEntries = (
+const readStoredEntry = (
+  documentId: string,
+  value: unknown,
+): StoredEntryReading => {
+  if (!isStoredDocumentIngress(value, documentId)) {
+    return { kind: "unrecognized" };
+  }
+  let sdcpn: SDCPN;
+  try {
+    sdcpn = canonicalizePetrinautIds(value.sdcpn as SDCPN);
+  } catch (error) {
+    return {
+      kind: "unreadable",
+      net: {
+        id: documentId,
+        title: value.title,
+        reason: error instanceof Error ? error.message : String(error),
+      },
+    };
+  }
+  const id = toPetrinautId(documentId);
+  const revisionId =
+    typeof value.revisionId === "string" ? value.revisionId : undefined;
+  return {
+    kind: "net",
+    net: {
+      id,
+      title: value.title,
+      lastUpdated: value.lastUpdated,
+      sdcpn,
+      revisionId: revisionId ?? crypto.randomUUID(),
+    },
+    stale:
+      id !== documentId || sdcpn !== value.sdcpn || revisionId === undefined,
+  };
+};
+
+/**
+ * What this build makes of the entry `raw` holds under `documentId`, so that
+ * an entry it cannot read costs only that entry. A net stored under a legacy
+ * id moves to its net id when the store is rewritten. Where that key holds an
+ * entry this build keeps as written, the move would replace it, so the legacy
+ * net is unreadable and stays where it is.
+ */
+const readEntryOf = (
   raw: Record<string, unknown>,
+  documentId: string,
+): StoredEntryReading => {
+  const reading = readStoredEntry(documentId, raw[documentId]);
+  if (reading.kind !== "net") {
+    return reading;
+  }
+  const { id, title } = reading.net;
+  return id === documentId ||
+    !Object.hasOwn(raw, id) ||
+    readStoredEntry(id, raw[id]).kind === "net"
+    ? reading
+    : {
+        kind: "unreadable",
+        net: {
+          id: documentId,
+          title,
+          reason:
+            "Another stored document, which this version cannot read, holds its id.",
+        },
+      };
+};
+
+/**
+ * The stored entries a write of `documents` carries through unchanged: every
+ * entry this build does not open as a net. Such an entry was written by
+ * another version or damaged in transit, and no write deletes it.
+ */
+const keptEntries = (
+  raw: Record<string, unknown>,
+  documents: LocalStorageSDCPNsStore,
 ): Record<string, unknown> =>
   Object.fromEntries(
     Object.entries(raw).filter(
-      ([documentId, value]) => !isStoredDocumentIngress(value, documentId),
+      ([documentId]) =>
+        !Object.hasOwn(documents, documentId) &&
+        readEntryOf(raw, documentId).kind !== "net",
     ),
   );
 
 const serializeStore = (
   documents: LocalStorageSDCPNsStore,
   raw: Record<string, unknown>,
-): string => JSON.stringify({ ...unrecognizedEntries(raw), ...documents });
+): string => JSON.stringify({ ...keptEntries(raw, documents), ...documents });
 
 const writeStore = (
   storage: Storage,
@@ -148,47 +261,42 @@ const supersedes = (
     candidate.documentId === kept.id);
 
 /**
- * Reads every recognized document, keyed by its net id. An entry stored under
- * a legacy id, with legacy entity ids, or without a revision id is
- * rewritten once, so the key, the record id and the entity ids move together.
+ * Reads every recognized document: the nets this build opens, keyed by net id,
+ * and the ones it cannot open. An entry stored under a legacy id, with legacy
+ * entity ids, or without a revision id is rewritten once, so the key, the
+ * record id and the entity ids move together.
  */
-const readStore = (storage: Storage): LocalStorageSDCPNsStore => {
+const readStore = (storage: Storage): StoredNets => {
   const raw = readRawStore(storage);
-  const documents: LocalStorageSDCPNsStore = {};
+  const nets: LocalStorageSDCPNsStore = {};
+  const unreadable: UnreadableStoredNet[] = [];
   let needsNormalization = false;
-  for (const [documentId, value] of Object.entries(raw)) {
-    if (!isStoredDocumentIngress(value, documentId)) {
+  for (const documentId of Object.keys(raw)) {
+    const reading = readEntryOf(raw, documentId);
+    if (reading.kind === "unreadable") {
+      unreadable.push(reading.net);
+    }
+    if (reading.kind !== "net") {
       continue;
     }
-    const id = toPetrinautId(documentId);
-    const sdcpn = canonicalizePetrinautIds(value.sdcpn);
-    const revisionId =
-      typeof value.revisionId === "string" ? value.revisionId : undefined;
-    needsNormalization ||=
-      id !== documentId || sdcpn !== value.sdcpn || revisionId === undefined;
+    const { net } = reading;
+    needsNormalization ||= reading.stale;
     if (
-      !supersedes({ documentId, lastUpdated: value.lastUpdated }, documents[id])
+      supersedes({ documentId, lastUpdated: net.lastUpdated }, nets[net.id])
     ) {
-      continue;
+      nets[net.id] = net;
     }
-    documents[id] = {
-      id,
-      title: value.title,
-      lastUpdated: value.lastUpdated,
-      sdcpn,
-      revisionId: revisionId ?? crypto.randomUUID(),
-    };
   }
   if (needsNormalization) {
-    writeStore(storage, documents, raw);
+    writeStore(storage, nets, raw);
   }
-  return documents;
+  return { nets, unreadable };
 };
 
-const readStoredSDCPNs = (): LocalStorageSDCPNsStore => readStore(localStorage);
+const readStoredNets = (): StoredNets => readStore(localStorage);
 
-const writeStoredSDCPNs = (documents: LocalStorageSDCPNsStore): void =>
-  writeStore(localStorage, documents);
+const writeStoredNets = ({ nets }: StoredNets): void =>
+  writeStore(localStorage, nets);
 
 /**
  * Adds a new net to `storage` and returns it. Unlike the editor's own writes,
@@ -203,7 +311,7 @@ export const saveNetInStorage = (
   const raw = readRawStore(storage);
   storage.setItem(
     rootLocalStorageKey,
-    serializeStore({ ...readStore(storage), [net.id]: net }, raw),
+    serializeStore({ ...readStore(storage).nets, [net.id]: net }, raw),
   );
   return net;
 };
@@ -220,25 +328,42 @@ export const startEmptyNetInStorage = (storage: Storage): SDCPNInLocalStorage =>
   });
 
 /**
- * The most recently edited net in `storage`, or a new empty one when it holds
- * none.
+ * The most recently edited net in `storage` that this build opens, or a new
+ * empty one when it holds none.
  */
 export const latestOrNewNetInStorage = (
   storage: Storage,
 ): SDCPNInLocalStorage =>
-  Object.values(readStore(storage)).toSorted(
+  Object.values(readStore(storage).nets).toSorted(
     (left, right) =>
       new Date(right.lastUpdated).getTime() -
       new Date(left.lastUpdated).getTime(),
   )[0] ?? startEmptyNetInStorage(storage);
 
 export const useLocalStorageSDCPNs = () => {
-  const [storedSDCPNs, setStoredSDCPNs, ready] = usePersistedState({
-    fallback: noStoredSDCPNs,
-    read: readStoredSDCPNs,
+  const [stored, setStored, ready] = usePersistedState({
+    fallback: noStoredNets,
+    read: readStoredNets,
     storageKey: rootLocalStorageKey,
-    write: writeStoredSDCPNs,
+    write: writeStoredNets,
   });
 
-  return { ready, storedSDCPNs, setStoredSDCPNs };
+  // The repository's callbacks depend on this identity.
+  const setStoredSDCPNs = useCallback(
+    (
+      update: (previous: LocalStorageSDCPNsStore) => LocalStorageSDCPNsStore,
+    ): void =>
+      setStored((previous) => {
+        const nets = update(previous.nets);
+        return nets === previous.nets ? previous : { ...previous, nets };
+      }),
+    [setStored],
+  );
+
+  return {
+    ready,
+    storedSDCPNs: stored.nets,
+    unreadableSDCPNs: stored.unreadable,
+    setStoredSDCPNs,
+  };
 };
