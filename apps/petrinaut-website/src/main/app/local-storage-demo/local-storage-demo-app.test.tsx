@@ -244,6 +244,50 @@ const seedStoredNet = (revisionId?: string) => {
   );
 };
 
+const storedEntry = (id: string): unknown =>
+  (
+    JSON.parse(localStorage.getItem("petrinaut-sdcpn") ?? "{}") as Record<
+      string,
+      unknown
+    >
+  )[id];
+
+/** Adds a stored net this build cannot read: its place has no id. */
+const seedUnreadableNet = (id: string) => {
+  const unreadable = {
+    ...storedNet({
+      id,
+      lastUpdated: "2020-01-02T00:00:00.000Z",
+      revisionId: "unreadable-revision",
+      title: "Planets and Satellites",
+    }),
+    sdcpn: {
+      places: [
+        {
+          name: "Space",
+          colorId: null,
+          dynamicsEnabled: false,
+          differentialEquationId: null,
+          x: 0,
+          y: 0,
+        },
+      ],
+      transitions: [],
+      types: [],
+      parameters: [],
+      differentialEquations: [],
+    },
+  };
+  const stored = JSON.parse(
+    localStorage.getItem("petrinaut-sdcpn") ?? "{}",
+  ) as Record<string, unknown>;
+  localStorage.setItem(
+    "petrinaut-sdcpn",
+    JSON.stringify({ ...stored, [id]: unreadable }),
+  );
+  return unreadable;
+};
+
 /** A user who chose Brunch: saved for the demo and in the editor's settings. */
 const seedBrunchChoice = () => {
   localStorage.setItem(assistantSelectionStorageKey, "brunch");
@@ -487,6 +531,45 @@ describe("local storage demo URL navigation", () => {
     );
 
     expect(screen.getByText("Local document not found")).toBeTruthy();
+  });
+
+  test("explains a stored net this build cannot open, and leaves it stored", () => {
+    seedStoredNet();
+    const unreadable = seedUnreadableNet(netTwoId);
+
+    render(
+      <LocalStorageDemoApp
+        netId={netTwoId}
+        onOpenNet={() => {}}
+        onSearchChange={() => {}}
+        search={{}}
+      />,
+    );
+
+    expect(
+      screen.getByText('Can\'t open "Planets and Satellites"'),
+    ).toBeTruthy();
+    expect(screen.queryByText("Local document not found")).toBeNull();
+    expect(storedEntry(netTwoId)).toStrictEqual(unreadable);
+  });
+
+  test("names a stored net it cannot open beside the editor, until dismissed", () => {
+    seedStoredNet();
+    const unreadable = seedUnreadableNet(netTwoId);
+
+    render(<DemoApp onSearchChange={() => {}} search={{}} />);
+
+    expect(editorProps.current?.existingNets).toMatchObject([
+      { netId: netOneId },
+    ]);
+    expect(screen.getByRole("status").textContent).toContain(
+      'Can\'t open "Planets and Satellites"',
+    );
+    expect(storedEntry(netTwoId)).toStrictEqual(unreadable);
+
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+
+    expect(screen.queryByRole("status")).toBeNull();
   });
 
   test("clears a multi-item selection the URL never carried", () => {

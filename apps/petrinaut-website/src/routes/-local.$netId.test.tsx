@@ -76,6 +76,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -156,6 +157,19 @@ test("the home page explains a storage failure instead of opening an unsaved net
 
   expect(router.state.location.pathname).toBe("/");
   expect(await screen.findByText("Couldn't save a document")).toBeTruthy();
+});
+
+test("the home page reports any other failure in its own words, not as a refused save", async () => {
+  vi.spyOn(crypto, "randomUUID").mockImplementation(() => {
+    throw new TypeError("crypto.randomUUID is not a function");
+  });
+
+  const router = await open("/");
+
+  expect(router.state.location.pathname).toBe("/");
+  expect(await screen.findByText("Couldn't open your documents")).toBeTruthy();
+  expect(screen.getByText("crypto.randomUUID is not a function")).toBeTruthy();
+  expect(screen.queryByText("Couldn't save a document")).toBeNull();
 });
 
 test("the home page opens the latest net this build reads, and keeps the one it cannot read", async () => {
