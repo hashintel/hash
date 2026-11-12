@@ -5,6 +5,7 @@
  * it if the document has since moved by other means.
  */
 
+import { noNetViewRefusalNaming } from "@hashintel/brunch-agent";
 import { getLatestNetDefinitionToolName } from "@hashintel/petrinaut-core";
 
 import type { NetShown } from "../context-projection.ts";
@@ -57,10 +58,7 @@ export const createNetViewTracker = () => {
 /** The one tracker the agents record into and the provider wrapper reads. */
 export const netViews = createNetViewTracker();
 
-/** Why a change with no current view of the net in context was not started, naming the reads that give one. */
-export const noNetViewRefusalNaming = (reads: string) =>
-  `Not started: no current view of the net is in your context, either because none was read or because it was compacted away. Read the net (${reads}), then make the change.`;
-
+/** Why a change with no current view of the net in context was not started, naming the website's reads. */
 export const noNetViewRefusal = noNetViewRefusalNaming(
   `readNetOutline, readNetStructure or ${getLatestNetDefinitionToolName}`,
 );
