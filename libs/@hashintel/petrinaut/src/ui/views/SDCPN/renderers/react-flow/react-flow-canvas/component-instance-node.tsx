@@ -305,10 +305,12 @@ export const ComponentInstanceNode: React.FC<
       {pinLayout(ports, data.height, unfolded).map(({ port, ...tops }) => (
         <div key={port.id}>
           {pinSides.map((side) => {
-            // A side the port does not use keeps its pin, hidden, so a link
-            // that reaches the card from that side has somewhere to end.
-            // Nothing is drawn from it or dropped on it.
+            // A side the port does not use keeps its pin, so a link that
+            // reaches the card from that side has somewhere to end. It
+            // draws as a wire end while a link lands on it, and nothing is
+            // drawn from it or dropped on it.
             const shown = portOnSide(port.direction, side);
+            const landed = port.reached[side];
             return (
               <Handle
                 key={side}
@@ -323,8 +325,8 @@ export const ComponentInstanceNode: React.FC<
                 isConnectableEnd={shown}
                 className={cx(
                   pinStyle({
-                    size: unfolded ? "full" : "wireEnd",
-                    hidden: !shown,
+                    size: unfolded && shown ? "full" : "wireEnd",
+                    hidden: !shown && !landed,
                   }),
                   pinMotionStyle,
                   foldMotionStyle,

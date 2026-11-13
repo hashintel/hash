@@ -1,15 +1,17 @@
 import {
   BaseEdge,
+  EdgeLabelRenderer,
   getBezierPath,
   Position,
   type EdgeProps,
   useInternalNode,
 } from "@xyflow/react";
 
-import { css } from "@hashintel/ds-helpers/css";
+import { css, cx } from "@hashintel/ds-helpers/css";
 
 import { arcHaloColor } from "../../../styles/focus";
 import { fusionLoopPath } from "./fusion-loop-path";
+import { fusionNameStyle } from "./fusion-name";
 import { fusionStrokeColor } from "./fusion-style";
 import { EdgeUnderlay } from "./shared/edge-underlay";
 
@@ -20,17 +22,10 @@ const strokeWidth = 2;
 const dashPattern = "7 5";
 const knotRadius = 5;
 
-const labelStyle = css({
-  fontSize: "[11px]",
-  fontWeight: "medium",
-  fill: "[#4c1d95]",
-  pointerEvents: "none",
-});
-
-const labelBackgroundStyle = css({
-  fill: "[white]",
-  stroke: "[#ddd6fe]",
-  strokeWidth: "[1px]",
+/** The name takes the knot's place, centred on it. */
+const nameOnKnotStyle = css({
+  position: "absolute",
+  transform: "[translate(-50%, -50%) translate(var(--knot-x), var(--knot-y))]",
 });
 
 /**
@@ -48,11 +43,12 @@ const spokePath = (
 };
 
 /**
- * A fusion link: a dashed line between places that are one place. The link
- * of a fusion of two carries a knot at its middle, which gives way to the
- * fusion's name while the fusion is selected or in focus. A link of a larger
- * fusion runs to its junction, which carries both. The line turns red or
- * amber with the fusion's problems.
+ * A fusion link: a dashed line between places that are one place, red or
+ * amber with the fusion's problems. A fusion that holds a place of the net
+ * meets there, and its links are bare. A fusion of two ports has no such
+ * place: its link carries a knot at its middle, which gives way to the
+ * fusion's name while the fusion is selected or under the pointer. A larger
+ * fusion of ports runs its links to a junction, which carries both.
  */
 export const FusionEdge: React.FC<EdgeProps<FusionEdgeType>> = ({
   id,
@@ -100,9 +96,6 @@ export const FusionEdge: React.FC<EdgeProps<FusionEdgeType>> = ({
           0,
         ];
   const strokeColor = fusionStrokeColor(data?.severity);
-  const showName =
-    data?.name !== undefined && (selected === true || data.focus !== "none");
-  const labelWidth = (data?.name.length ?? 0) * 6.5 + 12;
 
   return (
     <>
@@ -127,40 +120,33 @@ export const FusionEdge: React.FC<EdgeProps<FusionEdgeType>> = ({
           }}
         />
       </g>
-      {junctionEnd === null ? (
+      {data?.knot && !data.named ? (
         // Among the strokes, so that the knot fades with its line.
-        <g
+        <circle
           className="arc-strokes"
-          transform={`translate(${labelX}, ${labelY})`}
+          cx={labelX}
+          cy={labelY}
+          r={knotRadius}
+          fill="white"
+          stroke={strokeColor}
+          strokeWidth={strokeWidth}
           style={{ pointerEvents: "none" }}
-        >
-          {showName ? (
-            <>
-              <rect
-                className={labelBackgroundStyle}
-                x={-labelWidth / 2}
-                y={-10}
-                width={labelWidth}
-                height={20}
-                rx={10}
-              />
-              <text
-                className={labelStyle}
-                textAnchor="middle"
-                dominantBaseline="central"
-              >
-                {data.name}
-              </text>
-            </>
-          ) : (
-            <circle
-              r={knotRadius}
-              fill="white"
-              stroke={strokeColor}
-              strokeWidth={strokeWidth}
-            />
-          )}
-        </g>
+        />
+      ) : null}
+      {data?.knot && data.named ? (
+        <EdgeLabelRenderer>
+          <span
+            className={cx(fusionNameStyle, nameOnKnotStyle)}
+            style={
+              {
+                "--knot-x": `${labelX}px`,
+                "--knot-y": `${labelY}px`,
+              } as React.CSSProperties
+            }
+          >
+            {data.name}
+          </span>
+        </EdgeLabelRenderer>
       ) : null}
     </>
   );

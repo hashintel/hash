@@ -57,7 +57,13 @@ const nodes: CanvasNode[] = [
     icon: null,
     color: null,
     ports: [
-      { id: "port", name: "Port", direction: "inout", typeColor: undefined },
+      {
+        id: "port",
+        name: "Port",
+        direction: "inout",
+        typeColor: undefined,
+        reached: { left: false, right: false },
+      },
     ],
     foldable: false,
     unfolded: true,
@@ -119,9 +125,11 @@ describe("fusion links", () => {
       targetId: "component",
       sourcePortId: null,
       targetPortId: "port",
+      named: false,
       selected: false,
       severity: null,
       focus: "none" as const,
+      knot: false,
     };
     const { result } = renderHook(() =>
       useReactFlowElements({
@@ -147,6 +155,7 @@ describe("fusion links", () => {
             id: "fusion-junction:belt",
             fusionId: "belt",
             name: "Belt",
+            named: false,
             position: { x: 40, y: 60 },
             selected: false,
             severity: null,

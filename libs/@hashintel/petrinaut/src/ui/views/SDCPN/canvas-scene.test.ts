@@ -262,8 +262,31 @@ describe("buildCanvasScene", () => {
       targetPortId: null,
       // A fusion of two meets nowhere: either end can be picked up.
       meetsAt: null,
+      // Its place stands for it: the link carries no dot of its own.
+      knot: false,
     });
     expect(build().junctions).toEqual([]);
+    // The name shows on the fusion that is selected or under the pointer,
+    // and not on one a neighbour's focus lights.
+    const namedIds = (overrides: Partial<CanvasSceneInput>) =>
+      build(overrides)
+        .fusions.filter(({ named }) => named)
+        .map(({ fusionId }) => fusionId);
+    expect(namedIds({ hoveredId: "left" })).toEqual([]);
+    expect(namedIds({ hoveredId: "fusion-left" })).toEqual(["fusion-left"]);
+    expect(namedIds({ isSelected: (id) => id === "fusion-right" })).toEqual([
+      "fusion-right",
+    ]);
+    // Each port says which sides of its card a line reaches it from: the
+    // left instance's input is reached on its right, the bare side.
+    const reachedOf = (instanceId: string) => {
+      const node = build().nodes.find(({ id }) => id === instanceId);
+      return node?.kind === "componentInstance"
+        ? node.ports.map(({ reached }) => reached)
+        : null;
+    };
+    expect(reachedOf("left")).toEqual([{ left: false, right: true }]);
+    expect(reachedOf("right")).toEqual([{ left: true, right: false }]);
     // Where three meet at their anchor, a link moves by its port's end.
     const three = {
       id: "three",
@@ -428,12 +451,59 @@ describe("buildCanvasScene", () => {
       ["fusion-junction:three", "right", { end: "source", kind: "junction" }],
     ]);
 
+    // The junction is the fusion's dot: no link carries a knot.
+    expect(fusions.map(({ knot }) => knot)).toEqual([false, false, false]);
+
     // With the side instances at 400 across and 150 down, the middle is the
     // origin, where P1 sits: the junction moves off it, upward.
     expect(build(400, 150).junctions[0]?.position).toEqual({
       x: 0,
       y: -(compactNodeDimensions.place.height / 2 + 28),
     });
+  });
+
+  it("gives the link of two fused ports a knot, for want of a place", () => {
+    const stage = {
+      id: "stage",
+      name: "Stage",
+      places: [{ ...place("in", 0, 0), isPort: true }],
+      transitions: [],
+      types: [],
+      differentialEquations: [],
+      parameters: [],
+    };
+    const instance = (id: string, x: number) => ({
+      id,
+      name: id,
+      componentId: "stage",
+      parameterValues: {},
+      x,
+      y: 0,
+    });
+    const net = {
+      ...sdcpn,
+      componentInstances: [instance("left", -400), instance("right", 900)],
+      fusions: [
+        {
+          id: "pair",
+          members: ["left", "right"].map((componentInstanceId) => ({
+            kind: "componentPort" as const,
+            componentInstanceId,
+            portPlaceId: "in",
+          })),
+        },
+      ],
+    };
+
+    expect(
+      buildCanvasScene({
+        ...input,
+        sdcpn: { ...net, components: [stage] },
+        net,
+      }).fusions,
+    ).toMatchObject([
+      { sourceId: "left", targetId: "right", knot: true, meetsAt: null },
+    ]);
   });
 
   describe("components and ports", () => {

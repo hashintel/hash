@@ -10,6 +10,7 @@ const port = (id: string, direction: PortDirection): CanvasPort => ({
   name: id,
   direction,
   typeColor: undefined,
+  reached: { left: false, right: false },
 });
 
 // A 48 px header and a 6 px footer leave this card a 120 px body.

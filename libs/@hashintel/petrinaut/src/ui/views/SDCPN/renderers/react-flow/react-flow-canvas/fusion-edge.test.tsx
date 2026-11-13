@@ -25,7 +25,14 @@ const edgeProps = {
   targetY: 0,
   sourcePosition: Position.Right,
   targetPosition: Position.Left,
-  data: { fusionId: "fusion", name: "Buffer", focus: "none", severity: null },
+  data: {
+    fusionId: "fusion",
+    name: "Buffer",
+    focus: "none",
+    severity: null,
+    knot: true,
+    named: false,
+  },
 } as unknown as EdgeProps<FusionEdgeType>;
 
 it("draws the knot among the strokes that fade when the canvas focuses elsewhere", () => {

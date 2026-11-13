@@ -122,8 +122,10 @@ const toFusionEdge = (link: CanvasFusionLink): FusionEdgeType => ({
   data: {
     fusionId: link.fusionId,
     name: link.name,
+    named: link.named,
     focus: link.focus,
     severity: link.severity,
+    knot: link.knot,
     junctionEnd: link.meetsAt?.kind === "junction" ? link.meetsAt.end : null,
   },
 });

@@ -1,7 +1,8 @@
 import { Handle, Position, type NodeProps } from "@xyflow/react";
 
-import { css } from "@hashintel/ds-helpers/css";
+import { css, cx } from "@hashintel/ds-helpers/css";
 
+import { fusionNameStyle } from "./fusion-name";
 import { fusionStrokeColor } from "./fusion-style";
 
 import type { FusionJunctionNodeType } from "./react-flow-types";
@@ -39,29 +40,19 @@ const centreHandleStyle = css({
   pointerEvents: "none",
 });
 
-const nameStyle = css({
+/** The name sits over the dot, clear of the links that meet in it. */
+const nameAnchorStyle = css({
   position: "absolute",
   bottom: "[calc(100% + 6px)]",
   left: "[50%]",
   transform: "translateX(-50%)",
-  paddingX: "[8px]",
-  height: "[20px]",
-  display: "flex",
-  alignItems: "center",
-  borderRadius: "full",
-  border: "[1px solid #ddd6fe]",
-  backgroundColor: "[white]",
-  color: "[#4c1d95]",
-  fontSize: "[11px]",
-  fontWeight: "medium",
-  whiteSpace: "nowrap",
-  pointerEvents: "none",
 });
 
 /**
- * Where the links of a fusion of more than two meet. The dot wears the
- * colour of the fusion's worst problem and, while the fusion is selected or
- * in focus, its name. A place or port dropped on it joins the fusion.
+ * Where the links of a fusion of more than two ports meet. The dot wears
+ * the colour of the fusion's worst problem and, while the fusion is selected
+ * or under the pointer, its name. A place or port dropped on it joins the
+ * fusion.
  */
 export const FusionJunctionNode: React.FC<
   NodeProps<FusionJunctionNodeType>
@@ -87,7 +78,11 @@ export const FusionJunctionNode: React.FC<
         className={centreHandleStyle}
         isConnectableStart={false}
       />
-      {lit ? <span className={nameStyle}>{data.name}</span> : null}
+      {data.named ? (
+        <span className={cx(fusionNameStyle, nameAnchorStyle)}>
+          {data.name}
+        </span>
+      ) : null}
     </div>
   );
 };

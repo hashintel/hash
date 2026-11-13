@@ -66,7 +66,7 @@ export type ArcEdgeType = Edge<ArcData, "default">;
 
 export type FusionEdgeData = Pick<
   CanvasFusionLink,
-  "fusionId" | "name" | "focus" | "severity"
+  "fusionId" | "name" | "named" | "focus" | "severity" | "knot"
 > & {
   /** The end that is the fusion's junction, when the link runs to one. */
   junctionEnd: CanvasLinkEndName | null;

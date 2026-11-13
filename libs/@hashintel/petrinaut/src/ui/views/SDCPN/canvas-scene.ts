@@ -95,6 +95,11 @@ export type CanvasPort = {
   direction: PortDirection;
   /** Display colour of the port's token type, when it has one. */
   typeColor: string | undefined;
+  /**
+   * The sides of the card a line reaches the port from. A side the port's
+   * direction leaves bare draws a wire end where a line lands on it.
+   */
+  reached: { left: boolean; right: boolean };
 };
 
 /**
@@ -187,12 +192,22 @@ export type CanvasFusionLink = CanvasLinkEnds & {
   /** Unique per link: the fusion id and the member the link leads to. */
   id: string;
   fusionId: string;
-  /** The fusion's name, shown on the link when selected or hovered. */
+  /** The fusion's name. */
   name: string;
+  /**
+   * Whether the name shows: while the fusion itself is selected or under
+   * the pointer, and not while a neighbour's focus merely lights it.
+   */
+  named: boolean;
   selected: boolean;
   /** The worst of the fusion's problems, or `null` when it has none. */
   severity: ProblemSeverity | null;
   focus: CanvasArcFocus;
+  /**
+   * Whether the link carries the fusion's dot at its middle: a fusion of two
+   * ports has no place of the net and no junction to stand for it.
+   */
+  knot: boolean;
   /**
    * Where this link meets the fusion's others: at the anchor place, or at
    * the junction. That end stays put, and the other can be picked up and
@@ -214,6 +229,8 @@ export type CanvasFusionJunction = {
   fusionId: string;
   position: CanvasPoint;
   name: string;
+  /** Whether the name shows: see `CanvasFusionLink.named`. */
+  named: boolean;
   selected: boolean;
   severity: ProblemSeverity | null;
   focus: CanvasArcFocus;
@@ -322,6 +339,7 @@ const buildFusion = ({
   nodes,
   nodesById,
   selected,
+  hovered,
   focus,
 }: {
   fusion: ActiveNetDefinition["fusions"][number];
@@ -329,6 +347,7 @@ const buildFusion = ({
   nodes: readonly CanvasNode[];
   nodesById: ReadonlyMap<string, CanvasNode>;
   selected: boolean;
+  hovered: boolean;
   focus: CanvasFocus;
 }): { links: CanvasFusionLink[]; junction: CanvasFusionJunction | null } => {
   const nodeOf = (member: FusionMember) =>
@@ -337,6 +356,7 @@ const buildFusion = ({
   const shared = {
     fusionId: fusion.id,
     name: fusion.name,
+    named: selected || hovered,
     selected,
     severity: status?.severity ?? null,
   };
@@ -384,6 +404,7 @@ const buildFusion = ({
             sourcePortId: source.portId,
             targetId: target.nodeId,
             targetPortId: target.portId,
+            knot: false,
             meetsAt: { end, kind: "junction" },
           },
         ];
@@ -398,6 +419,8 @@ const buildFusion = ({
       const end = centreX(member) < centreX(from) ? "target" : "source";
       const [source, target] =
         end === "target" ? [memberEnd, fromEnd] : [fromEnd, memberEnd];
+      // The links of a fusion of more than two meet at its anchor.
+      const meetAtHub = links.length > 1;
       return [
         {
           ...link,
@@ -405,13 +428,17 @@ const buildFusion = ({
           sourcePortId: source.portId,
           targetId: target.nodeId,
           targetPortId: target.portId,
-          // The links of a fusion of more than two meet at its anchor.
-          meetsAt: links.length > 1 ? { end, kind: "anchor" } : null,
+          // With a place among the two, the place stands for the fusion.
+          knot: !meetAtHub && source.portId !== null && target.portId !== null,
+          meetsAt: meetAtHub ? { end, kind: "anchor" } : null,
         },
       ];
     }),
   };
 };
+
+/** What a port shows on every instance of its component. */
+type SharedPort = Omit<CanvasPort, "reached">;
 
 export const buildCanvasScene = ({
   net,
@@ -491,14 +518,15 @@ export const buildCanvasScene = ({
     });
   }
 
-  // What a component's ports show is worked out once, however many instances
-  // of it the net holds: its arcs are read once for their directions, and its
-  // token types are looked up by id for their colours.
-  const portsByComponent = new Map<string, readonly CanvasPort[]>();
+  // What a component's ports show on every instance is worked out once,
+  // however many instances of it the net holds: its arcs are read once for
+  // their directions, and its token types are looked up by id for their
+  // colours.
+  const portsByComponent = new Map<string, readonly SharedPort[]>();
   const portsOf = (
     reference: ComponentReference,
     component: Component,
-  ): readonly CanvasPort[] => {
+  ): readonly SharedPort[] => {
     const key = componentKey(reference);
     const known = portsByComponent.get(key);
     if (known) {
@@ -535,7 +563,10 @@ export const buildCanvasScene = ({
     const component =
       resolved?.kind === "component" ? resolved.component : resolved?.interface;
     const ports: CanvasPort[] = component
-      ? portsOf(instance.component, component).map((port) => ({ ...port }))
+      ? portsOf(instance.component, component).map((port) => ({
+          ...port,
+          reached: { left: false, right: false },
+        }))
       : [];
     portsByInstanceId.set(instance.id, indexById(ports));
     const running =
@@ -647,14 +678,38 @@ export const buildCanvasScene = ({
       nodes,
       nodesById,
       selected: isSelected(fusion.id),
+      hovered: hoveredId === fusion.id,
       focus,
     }),
   );
+  const fusions = drawnFusions.flatMap(({ links }) => links);
+
+  // A line leaves its source by the right-hand side and reaches its target
+  // on the left-hand side.
+  const reached = new Set<string>();
+  for (const line of [...arcs, ...fusions]) {
+    if (line.sourcePortId !== null) {
+      reached.add(JSON.stringify([line.sourceId, line.sourcePortId, "right"]));
+    }
+    if (line.targetPortId !== null) {
+      reached.add(JSON.stringify([line.targetId, line.targetPortId, "left"]));
+    }
+  }
+  for (const node of nodes) {
+    if (node.kind === "componentInstance") {
+      for (const port of node.ports) {
+        port.reached = {
+          left: reached.has(JSON.stringify([node.id, port.id, "left"])),
+          right: reached.has(JSON.stringify([node.id, port.id, "right"])),
+        };
+      }
+    }
+  }
 
   return {
     nodes,
     arcs,
-    fusions: drawnFusions.flatMap(({ links }) => links),
+    fusions,
     junctions: drawnFusions.flatMap(({ junction }) => junction ?? []),
     dimensions,
     focusActive: focus.active,
