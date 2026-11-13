@@ -122,6 +122,17 @@ describe("analyzeCompilation", () => {
       vaccinationCampaign: true,
       bicycleAssembly: true,
       wheelTruing: true,
+      // The examples with components. The analysis reads the root net and
+      // does not flatten components, so a verdict here says nothing of what
+      // is inside them. The two with no place of their own have nothing to
+      // put on the GPU.
+      parcelSortingLine: false,
+      orderFulfilment: false,
+      emergencyDepartment: true,
+      trafficCorridor: true,
+      assemblyPlant: true,
+      paymentProcessing: true,
+      windFarmMaintenance: true,
     });
     const production = analyze(
       allExamples.productionMachines.petriNetDefinition,
@@ -382,6 +393,26 @@ describe("analyzeCompilation", () => {
       wheelTruing: {
         metric__yield: "gpu-ready",
         metric__passes_per_accepted_wheel: "gpu-ready",
+      },
+      // Their metrics read places of the root net alone.
+      parcelSortingLine: {},
+      orderFulfilment: {},
+      emergencyDepartment: {
+        metric__waiting: "gpu-ready",
+        metric__discharged: "gpu-ready",
+      },
+      trafficCorridor: {
+        metric__on_the_corridor: "gpu-ready",
+        metric__through: "gpu-ready",
+      },
+      assemblyPlant: { metric__finished: "gpu-ready" },
+      paymentProcessing: {
+        metric__paid: "gpu-ready",
+        metric__failed: "gpu-ready",
+      },
+      windFarmMaintenance: {
+        metric__running: "gpu-ready",
+        metric__waiting: "gpu-ready",
       },
     });
 

@@ -16,10 +16,15 @@ import {
   type SDCPN,
 } from "@hashintel/petrinaut-core";
 import {
+  assemblyPlant,
   bicycleAssembly,
   cafeQueue,
   deploymentPipelineSDCPN,
   dronePatrol,
+  emergencyDepartment,
+  orderFulfilment,
+  parcelSortingLine,
+  paymentProcessing,
   planetsAndSatellites,
   probabilisticSatellitesSDCPN,
   productionMachines,
@@ -28,8 +33,10 @@ import {
   sirModel,
   supplyChainWithDisruption,
   supplyChainProfit,
+  trafficCorridor,
   vaccinationCampaign,
   wheelTruing,
+  windFarmMaintenance,
 } from "@hashintel/petrinaut-core/examples";
 
 import { usePetrinautCommands } from "../../../react";
@@ -80,6 +87,17 @@ import { SimulationCreationDrawer } from "./simulation-creation-drawer";
 import { autoLayoutShortcut, EditorCommands } from "./use-editor-commands";
 
 import type { PetrinautSlots } from "../../types/petrinaut-slots";
+
+/** The examples built from components, offered while Net Components is on. */
+const componentExamples = [
+  parcelSortingLine,
+  orderFulfilment,
+  emergencyDepartment,
+  trafficCorridor,
+  assemblyPlant,
+  paymentProcessing,
+  windFarmMaintenance,
+];
 
 const relativeTimeFormat = new Intl.RelativeTimeFormat("en", {
   numeric: "auto",
@@ -190,6 +208,7 @@ const EditorViewContent = ({
     petriNetId,
     title,
     setTitle,
+    extensions,
   } = use(SDCPNContext);
   const { libraries } = use(CompositionContext);
   const { applyAutoLayout } = usePetrinautCommands();
@@ -545,6 +564,17 @@ const EditorViewContent = ({
                   clearSelection();
                 },
               },
+              // Loading one of these without components would strip it bare.
+              ...(extensions.components ? componentExamples : []).map(
+                (example) => ({
+                  id: `load-example-${example.title.toLowerCase().replaceAll(" ", "-")}`,
+                  text: example.title,
+                  onClick: () => {
+                    createNewNet(example);
+                    clearSelection();
+                  },
+                }),
+              ),
             ],
           },
         ]

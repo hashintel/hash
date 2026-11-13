@@ -7,10 +7,15 @@ import {
   syncLanguageServers,
 } from "../lsp/lib/language-servers";
 import {
+  assemblyPlant,
   bicycleAssembly,
   cafeQueue,
   deploymentPipelineSDCPN,
   dronePatrol,
+  emergencyDepartment,
+  orderFulfilment,
+  parcelSortingLine,
+  paymentProcessing,
   planetsAndSatellites,
   probabilisticSatellitesSDCPN,
   productionMachines,
@@ -19,15 +24,22 @@ import {
   sirModel,
   supplyChainProfit,
   supplyChainWithDisruption,
+  trafficCorridor,
   vaccinationCampaign,
   wheelTruing,
+  windFarmMaintenance,
 } from "./index";
 
 const EXAMPLES = [
+  assemblyPlant,
   bicycleAssembly,
   cafeQueue,
   deploymentPipelineSDCPN,
   dronePatrol,
+  emergencyDepartment,
+  orderFulfilment,
+  parcelSortingLine,
+  paymentProcessing,
   planetsAndSatellites,
   probabilisticSatellitesSDCPN,
   productionMachines,
@@ -36,8 +48,10 @@ const EXAMPLES = [
   sirModel,
   supplyChainProfit,
   supplyChainWithDisruption,
+  trafficCorridor,
   vaccinationCampaign,
   wheelTruing,
+  windFarmMaintenance,
 ];
 
 describe.each(EXAMPLES.map((example) => [example.title, example] as const))(

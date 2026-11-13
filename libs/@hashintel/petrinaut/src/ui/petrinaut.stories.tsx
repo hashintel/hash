@@ -9,7 +9,16 @@ import {
   type PortDirection,
   type ResolveImport,
 } from "@hashintel/petrinaut-core";
-import { sirModel } from "@hashintel/petrinaut-core/examples";
+import {
+  assemblyPlant,
+  emergencyDepartment,
+  orderFulfilment,
+  parcelSortingLine,
+  paymentProcessing,
+  sirModel,
+  trafficCorridor,
+  windFarmMaintenance,
+} from "@hashintel/petrinaut-core/examples";
 
 import {
   createJsonDocHandle,
@@ -1267,4 +1276,39 @@ export const ComponentsWithoutColors: Story = {
       initialTitle={sirModel.title}
     />
   ),
+};
+
+const componentExamples = [
+  parcelSortingLine,
+  orderFulfilment,
+  emergencyDepartment,
+  trafficCorridor,
+  assemblyPlant,
+  paymentProcessing,
+  windFarmMaintenance,
+];
+
+/** The bundled examples built from components: pick one in the controls. */
+export const ComponentExamples: StoryObj<{ example: string }> = {
+  name: "Examples with components",
+  args: { example: parcelSortingLine.title },
+  argTypes: {
+    example: {
+      control: "select",
+      options: componentExamples.map(({ title }) => title),
+    },
+  },
+  render: ({ example }) => {
+    const chosen =
+      componentExamples.find(({ title }) => title === example) ??
+      parcelSortingLine;
+    return (
+      <HandleSpikeRender
+        key={chosen.title}
+        capabilities={componentsWithColorsCapabilities}
+        initial={chosen.petriNetDefinition}
+        initialTitle={chosen.title}
+      />
+    );
+  },
 };

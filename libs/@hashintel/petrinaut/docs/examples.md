@@ -266,3 +266,105 @@ An [untimed](simulation.md#timed-and-untimed-nets) net with typed tokens, whose 
 **Suggested initial state:** pick **Batch of Six**, point at **Measured** and click the eye button above it to keep the gauge open, then press Play to follow one batch, wheel by wheel. Open the other three places the same way and drag the windows apart. A Quick simulation always uses the same seed, so it replays the same batch: it ends after step 22 with 3 wheels accepted and 3 rejected. Then switch the mode to **Stochastic** and press Play: the Timeline shows the mean of **Accepted** and **Rejected** by step across 100 batches. Create an experiment with a sweep over `tolerance` to see the yield fall as the check tightens.
 
 **Key concepts:** [untimed nets](simulation.md#timed-and-untimed-nets), [distributions](petri-net-extensions.md#distributions), [predicates](petri-net-extensions.md#predicate), [visualizers](petri-net-extensions.md#visualizer), [stochastic simulation](simulation.md#stochastic-simulation), [scenarios](scenarios.md).
+
+## Examples with components
+
+Seven examples are built from [components](composition.md). They are listed under **Load example** while **User settings → Labs → Net Components** is on. Open a component from the **Nets** panel to see inside it.
+
+| Example                                         | Built from                              | Shows                                                                     |
+| ----------------------------------------------- | --------------------------------------- | ------------------------------------------------------------------------- |
+| [Parcel Sorting Line](#parcel-sorting-line)     | interfaces alone                        | three ports meeting at a dot, a default implementation for each interface |
+| [Order Fulfilment](#order-fulfilment)           | interfaces alone                        | one interface, two implementations, chosen per instance                   |
+| [Emergency Department](#emergency-department)   | one component, three instances          | a resource the instances share through a two-way port                     |
+| [Traffic Corridor](#traffic-corridor)           | one component, three instances in a row | a component with a state of its own, a parameter set per instance         |
+| [Assembly Plant](#assembly-plant)               | a component made of components          | fusions inside a component                                                |
+| [Payment Processing](#payment-processing)       | a net with an interface used twice      | a different implementation behind each instance                           |
+| [Wind Farm Maintenance](#wind-farm-maintenance) | a net with one interface                | swapping the default implementation to compare two policies               |
+
+### Parcel Sorting Line
+
+A sorting line whose root net holds no place and no transition: two feeders, a scale, a sorter and two docks, wired port to port.
+
+**Demonstrates:**
+
+- **A net of interfaces alone** -- **Feeder**, **Scale**, **Sorter** and **Dock** are [interfaces](composition.md#interfaces-and-implementations): ports and parameters with no body. Each has one implementation, **Belt Feeder**, **Inline Scale**, **Diverter** and **Loading Dock**, bound as the document's default.
+- **A junction** -- both feeders and the scale share one belt. Three ports fused with no place of the net meet at a dot named **Belt**: click it to select the fusion, and drag another port onto it to add to it.
+- **A parameter set on an instance** -- **Feeder B** runs at half the `feed_rate` of **Feeder A**.
+- **Chance by competing rates** -- inside **Diverter**, **Pass** and **Divert** both take from **In**, and `heavy_share` splits `sort_rate` between them.
+
+**What to try:** press Play, then open **Loading Dock** from the Nets panel: its **Loaded** place is where the parcels end up. Nothing moves on the root net, since every place is inside a component.
+
+### Order Fulfilment
+
+Orders are taken in, picked, packed, labelled and dispatched. The root net is five instances in a row, with no place of its own.
+
+**Demonstrates:**
+
+- **One interface, two implementations** -- **Pick**, **Pack** and **Label** are instances of **Stage**. **Manual Stage** holds an order in **InHand** while someone works on it; **Automated Stage** passes it straight through, four times as fast.
+- **A choice per instance** -- the document's default for **Stage** is **Manual Stage**, and **Pack** chooses **Automated Stage** in its properties. The card of each instance names what it runs.
+- **Links between two ports** -- with no place of the net to stand for it, each fusion carries a dot on its line.
+
+**What to try:** select **Pick** and set its **Implementation** to **Automated Stage**, or change the **Default implementation** in the options of **Stage** in the Nets panel, and run again.
+
+### Emergency Department
+
+Patients wait, are treated in one of three bays, and are discharged.
+
+**Demonstrates:**
+
+- **One component, three instances** -- **Bay 1**, **Bay 2** and **Resus** are instances of **Treatment Bay**. All three are fused with the same three places of the net, so each fusion's lines meet at its place.
+- **A shared resource** -- **Doctors** is the bay's two-way port: **Admit** takes a doctor from it and **Treat** gives the doctor back. With two doctors, one bay always waits.
+- **An inhibitor arc as a lock** -- **Admit** waits while **InTreatment** holds a patient, so a bay treats one at a time.
+- Two **scenarios**, _Evening Shift_ with two doctors and _Full Staff_ with three, and **Waiting** and **Discharged** [metrics](simulation.md).
+
+**What to try:** run _Evening Shift_, then _Full Staff_, and compare **Waiting**.
+
+### Traffic Corridor
+
+Cars drive down a corridor of three intersections, with a stretch of road between each pair.
+
+**Demonstrates:**
+
+- **A component with a state of its own** -- inside **Intersection**, **PowerUp** turns the light green once, then **ToRed** and **ToGreen** take turns. **Cross** reads **Green** through a read arc, so cars cross without switching the light.
+- **A chain** -- each stretch of road is a place of the net fused with the exit of one intersection and the approach of the next.
+- **A parameter set per instance** -- `green_share` is the part of the cycle a light is green. **Main Street** is green a third of the time and holds the corridor up.
+
+**What to try:** run _Rush Hour_ and watch **FirstStretch** fill. Raise `green_share` on **Main Street** and run again.
+
+### Assembly Plant
+
+Two assembly cells work side by side from one stock of raw parts.
+
+**Demonstrates:**
+
+- **Components inside components** -- a **Cell** holds two instances of **Station**, **Cut** and **Weld**, and the plant holds two cells.
+- **Fusions inside a component** -- open **Cell**: its **In** and **Out** ports and its **Bench** are fused with the ports of the two stations.
+- **A bottleneck** -- **Cut** works at one and a half times the pace of **Weld**, so parts pile up on each cell's **Bench**.
+
+**What to try:** run _Morning Delivery_ and watch **Finished**. Open **Cell** and set the `pace` of **Weld** to match **Cut**.
+
+### Payment Processing
+
+Payment requests go to a primary gateway, and what it declines goes to a fallback.
+
+**Demonstrates:**
+
+- **An interface in a net of places and transitions** -- **Checkout**, **Requests**, **Retry**, **Paid** and **Failed** are the net's own. **Primary** and **Fallback** are two instances of the interface **Gateway**.
+- **A different implementation behind each instance** -- **Card Network** is the document's default, and **Fallback** chooses **Bank Transfer**, which holds a request in **Pending** until the bank settles it.
+- **Fusions of three** -- **Paid** is fused with the **Approved** port of both gateways, and **Retry** with the **Declined** port of one and the **Requests** port of the other.
+
+**What to try:** press Play and compare **Paid** with **Failed**. Give **Fallback** the **Card Network** too, and see more requests fail.
+
+### Wind Farm Maintenance
+
+Turbines fail and a repair crew brings them back.
+
+**Demonstrates:**
+
+- **Two policies behind one interface** -- **Repair Crew** has two implementations. **Own Crew** repairs one turbine at a time; **Contractors** work on every failed turbine at once and take three times as long on each.
+- **Rates that grow with a count** -- **Fail** fires at `failure_rate` times the turbines in **Running**, and the contractors' **Repair** at a rate times the turbines **Assigned**, both read from `input.<Place>.count`.
+- **Swapping an implementation** -- the net is wired against the interface, so changing the **Default implementation** of **Repair Crew** changes nothing else.
+
+**What to try:** run _Twenty Turbines_ and note **Running**: about fourteen. Set the default implementation of **Repair Crew** to **Contractors** in the Nets panel and run again: about seventeen.
+
+**Key concepts:** [components and instances](composition.md#components-and-instances), [fusing places](composition.md#fusing-places), [interfaces and implementations](composition.md#interfaces-and-implementations).
