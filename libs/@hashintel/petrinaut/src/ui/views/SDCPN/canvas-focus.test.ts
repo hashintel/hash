@@ -237,6 +237,29 @@ describe("resolveCanvasFocus", () => {
       expect(focus.arcFocus(linkIds[0]!)).toBe("focused");
       expect(focus.nodeFocus("m2")).toBe("none");
     });
+
+    it("joins a focused port to every port it meets at a junction, both ways", () => {
+      const ports = buildNetAdjacency({
+        ...fused,
+        componentInstances: [instance("m1"), instance("m2"), instance("m3")],
+        fusions: [
+          { id: "belt", members: [portOf("m1"), portOf("m2"), portOf("m3")] },
+        ],
+      });
+      const focus = resolveCanvasFocus({
+        adjacency: ports,
+        hoveredId: "m1",
+        selectedIds: new Set(),
+      });
+
+      // The way from one port to another runs through the junction, along
+      // both their links.
+      expect(focus.nodeFocus("m2")).toBe("bidirectional");
+      expect(focus.nodeFocus("m3")).toBe("bidirectional");
+      expect(
+        ports.fusionParts.get("belt")!.linkIds.map(focus.arcFocus),
+      ).toEqual(["focused", "focused", "focused"]);
+    });
   });
 
   it("indexes a node's neighbours once, for lookup", () => {

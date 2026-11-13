@@ -234,8 +234,23 @@ export const useCanvasInteractions = (
   };
 
   /**
+   * A port of the fusion whose junction `nodeId` is: what is fused with it
+   * is fused with them all. A fusion that draws a junction holds two ports
+   * at least.
+   */
+  const portAtJunction = (nodeId: string): FusionMember | null => {
+    const junction = scene.junctions.find(({ id }) => id === nodeId);
+    return (
+      activeNet.fusions
+        .find(({ id }) => id === junction?.fusionId)
+        ?.members.find(({ kind }) => kind === "componentPort") ?? null
+    );
+  };
+
+  /**
    * What drawing a connection makes: an arc between a transition and a place
-   * or port, a fusion of a port with a place or another port, or nothing.
+   * or port, a fusion of a port with a place or another port, or nothing. A
+   * place or port dropped on a fusion's junction joins that fusion.
    */
   const classify = (connection: CanvasConnection): ConnectionOutcome | null => {
     const { sourceId, targetId } = connection;
@@ -260,11 +275,12 @@ export const useCanvasInteractions = (
         };
       }
     }
+    const other = second ?? portAtJunction(targetId);
     return first &&
-      second &&
-      (first.kind === "componentPort" || second.kind === "componentPort") &&
-      !arcEndpointsEqual(first, second)
-      ? { kind: "fusion", first, second }
+      other &&
+      (first.kind === "componentPort" || other.kind === "componentPort") &&
+      !arcEndpointsEqual(first, other)
+      ? { kind: "fusion", first, second: other }
       : null;
   };
 

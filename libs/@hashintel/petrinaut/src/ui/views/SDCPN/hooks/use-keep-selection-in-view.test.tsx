@@ -33,6 +33,7 @@ const scene = {
   fusions: [
     { id: "belt:far", fusionId: "belt", sourceId: "far", targetId: "farther" },
   ],
+  junctions: [],
 } as unknown as CanvasScene;
 
 const select = (...ids: string[]) =>

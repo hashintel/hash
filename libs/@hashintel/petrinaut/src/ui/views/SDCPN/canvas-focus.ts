@@ -168,15 +168,23 @@ export const buildNetAdjacency = (net: ActiveNetDefinition): NetAdjacency => {
   }
 
   // A fusion's members are one place, so its links join both ways: focusing
-  // either end lights the link and makes the other end bidirectional.
+  // either end of a link lights it and makes the other end bidirectional. A
+  // link from a junction is on the way to every other member.
   for (const fusion of net.fusions) {
     canvasIds.add(fusion.id);
     const links = fusionLinks(fusion);
-    for (const { id, hub, member } of links) {
-      const hubId = getArcEndpointNodeId(hub);
+    for (const { id, member, from } of links) {
       const memberId = getArcEndpointNodeId(member);
-      link(id, hubId, memberId);
-      link(id, memberId, hubId);
+      const others = from
+        ? [from]
+        : links
+            .filter((sibling) => sibling.id !== id)
+            .map((sibling) => sibling.member);
+      for (const other of others) {
+        const otherId = getArcEndpointNodeId(other);
+        link(id, otherId, memberId);
+        link(id, memberId, otherId);
+      }
     }
     fusionParts.set(fusion.id, {
       linkIds: links.map(({ id }) => id),

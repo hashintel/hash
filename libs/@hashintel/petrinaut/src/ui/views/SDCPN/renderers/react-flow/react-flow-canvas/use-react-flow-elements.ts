@@ -2,12 +2,14 @@ import { MarkerType } from "@xyflow/react";
 
 import { arcHaloColor } from "../../../styles/focus";
 import { useStableItems } from "../../../use-stable-items";
+import { fusionJunctionSize } from "./fusion-junction-node";
 import { instanceFlowOrigin, instanceFlowPosition } from "./instance-anchor";
 import { portInHandleId, portOutHandleId } from "./port-handles";
 import { getOutlineNode } from "./shared/outline-arcs";
 
 import type {
   CanvasArc,
+  CanvasFusionJunction,
   CanvasFusionLink,
   CanvasLinkEnds,
   CanvasNode,
@@ -18,6 +20,7 @@ import type {
   ArcEdgeType,
   CanvasEdgeType,
   FusionEdgeType,
+  FusionJunctionNodeType,
   NodeType,
 } from "./react-flow-types";
 
@@ -109,14 +112,41 @@ const toFusionEdge = (link: CanvasFusionLink): FusionEdgeType => ({
   ...edgeBase(link),
   type: "fusion",
   selected: link.selected,
-  reconnectable: link.movableEnds === "both" ? true : link.movableEnds,
+  // The end where a fusion's links meet stays put; any other can be picked up.
+  reconnectable:
+    link.meetsAt === null
+      ? true
+      : link.meetsAt.end === "source"
+        ? "target"
+        : "source",
   data: {
     fusionId: link.fusionId,
     name: link.name,
     focus: link.focus,
     severity: link.severity,
+    junctionEnd: link.meetsAt?.kind === "junction" ? link.meetsAt.end : null,
   },
 });
+
+/** A junction is a dot the user reads and clicks: it is neither dragged nor boxed. */
+const toJunctionNode = (
+  junction: CanvasFusionJunction,
+): FusionJunctionNodeType => {
+  const size = { width: fusionJunctionSize, height: fusionJunctionSize };
+  return {
+    className: junction.focus === "none" ? undefined : "canvas-focus-role",
+    id: junction.id,
+    type: "fusionJunction",
+    position: junction.position,
+    ...size,
+    measured: size,
+    draggable: false,
+    selectable: false,
+    focusable: false,
+    deletable: false,
+    data: junction,
+  };
+};
 
 /**
  * The scene as React Flow nodes and edges. Each arc carries the outlines of
@@ -142,7 +172,10 @@ export const useReactFlowElements = (
   // Rebuilt from the scene, then held at their previous identity where
   // nothing changed, so React Flow re-renders only what a hover touched.
   return {
-    nodes: useStableItems(scene.nodes.map(toReactFlowNode)),
+    nodes: useStableItems<NodeType>([
+      ...scene.nodes.map(toReactFlowNode),
+      ...scene.junctions.map(toJunctionNode),
+    ]),
     edges: useStableItems<CanvasEdgeType>([
       ...scene.arcs.map((arc): ArcEdgeType =>
         toArcEdge(arc, {

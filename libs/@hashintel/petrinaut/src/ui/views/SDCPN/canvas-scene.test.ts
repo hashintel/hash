@@ -260,27 +260,28 @@ describe("buildCanvasScene", () => {
       sourcePortId: "in",
       targetId: "p1",
       targetPortId: null,
-      // A fusion of two can be picked up by either end.
-      movableEnds: "both",
+      // A fusion of two meets nowhere: either end can be picked up.
+      meetsAt: null,
     });
-    // Where three meet, a link moves by its member's end and the hub stays.
+    expect(build().junctions).toEqual([]);
+    // Where three meet at their anchor, a link moves by its port's end.
     const three = {
       id: "three",
       name: "Three",
       members: [...fusionWith("left").members, fusionWith("right").members[1]!],
     };
+    const anchored = build({ net: { ...composedNet, fusions: [three] } });
     expect(
-      build({ net: { ...composedNet, fusions: [three] } }).fusions.map(
-        ({ sourceId, targetId, movableEnds }) => [
-          sourceId,
-          targetId,
-          movableEnds,
-        ],
-      ),
+      anchored.fusions.map(({ sourceId, targetId, meetsAt }) => [
+        sourceId,
+        targetId,
+        meetsAt,
+      ]),
     ).toEqual([
-      ["left", "p1", "source"],
-      ["p1", "right", "target"],
+      ["left", "p1", { end: "target", kind: "anchor" }],
+      ["p1", "right", { end: "source", kind: "anchor" }],
     ]);
+    expect(anchored.junctions).toEqual([]);
     expect(
       fusions.find((link) => link.fusionId === "fusion-right"),
     ).toMatchObject({
@@ -352,6 +353,88 @@ describe("buildCanvasScene", () => {
       ]);
     }
     expect(elapsed).toBeLessThan(1000);
+  });
+
+  it("joins more than two ports at a junction in the middle of their nodes", () => {
+    const stage = {
+      id: "stage",
+      name: "Stage",
+      places: [{ ...place("in", 0, 0), isPort: true }],
+      transitions: [],
+      types: [],
+      differentialEquations: [],
+      parameters: [],
+    };
+    const instance = (id: string, x: number, y = 0) => ({
+      id,
+      name: id,
+      componentId: "stage",
+      parameterValues: {},
+      x,
+      y,
+    });
+    const portOf = (componentInstanceId: string) => ({
+      kind: "componentPort" as const,
+      componentInstanceId,
+      portPlaceId: "in",
+    });
+    const build = (rightX: number, sideY = 0) => {
+      const net = {
+        ...sdcpn,
+        componentInstances: [
+          instance("left", -400, sideY),
+          instance("above", 0, -300),
+          instance("right", rightX, sideY),
+        ],
+        fusions: [
+          {
+            id: "three",
+            members: [portOf("left"), portOf("above"), portOf("right")],
+          },
+        ],
+      };
+      return buildCanvasScene({
+        ...input,
+        sdcpn: { ...net, components: [stage] },
+        net,
+        fusionStatuses: new Map([
+          ["three", { name: "Belt", severity: "warning" }],
+        ]),
+      });
+    };
+
+    // Instances at -400, 0 and 1000 across, one of them 300 up: the middle
+    // of the three is clear of every node.
+    const { junctions, fusions } = build(1000);
+    expect(junctions).toMatchObject([
+      {
+        id: "fusion-junction:three",
+        fusionId: "three",
+        name: "Belt",
+        severity: "warning",
+        position: { x: 200, y: -100 },
+      },
+    ]);
+    // Each port runs to the junction from the side that faces it, and only
+    // the port's end can be picked up.
+    expect(
+      fusions.map(({ sourceId, targetId, meetsAt }) => [
+        sourceId,
+        targetId,
+        meetsAt,
+      ]),
+    ).toEqual([
+      ["left", "fusion-junction:three", { end: "target", kind: "junction" }],
+      ["above", "fusion-junction:three", { end: "target", kind: "junction" }],
+      ["fusion-junction:three", "right", { end: "source", kind: "junction" }],
+    ]);
+
+    // With the side instances at 400 across and 150 down, the middle is the
+    // origin, where P1 sits: the junction moves off it, upward.
+    expect(build(400, 150).junctions[0]?.position).toEqual({
+      x: 0,
+      y: -(compactNodeDimensions.place.height / 2 + 28),
+    });
   });
 
   describe("components and ports", () => {

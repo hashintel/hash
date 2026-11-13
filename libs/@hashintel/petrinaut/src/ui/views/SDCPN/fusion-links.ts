@@ -1,9 +1,11 @@
 /**
- * How a fusion is drawn and edited: one link from its hub, the anchor place
- * or the first member, to each other member, and what a drag does to the
- * net's fusions, whether it joins two places or moves the end of a link.
- * Shared by the scene that draws the links, the focus index that looks them
- * up and the interactions that make them.
+ * How a fusion is drawn and edited. A fusion of two is one link between its
+ * members. A larger one meets at one point: its anchor, the place of the net
+ * it holds, with a link to each port; or, when it joins ports alone, a
+ * junction, a dot in their middle with a link to each. Also what a drag does
+ * to the net's fusions, whether it joins two places or moves the end of a
+ * link. Shared by the scene that draws the links, the focus index that looks
+ * them up and the interactions that make them.
  */
 
 import {
@@ -25,25 +27,52 @@ import type {
   SDCPN,
 } from "@hashintel/petrinaut-core";
 
-/** One link of a fusion: from its hub to another of its members. */
+/** One link of a fusion, leading to one of its members. */
 export type FusionLink = {
   /** Unique per link; the fusion itself is selected by its own id. */
   id: string;
-  hub: FusionMember;
   member: FusionMember;
+  /**
+   * Where the link comes from: the anchor or, in a fusion of two ports, the
+   * first of them; `null` for the junction of a larger fusion of ports.
+   */
+  from: FusionMember | null;
+  /**
+   * Whether the fusion's other links meet at that end. It then stays put:
+   * only the member's end says which member the link stands for.
+   */
+  shared: boolean;
 };
 
+/** The id of the canvas node the links of a fusion of more than two meet at. */
+export const fusionJunctionId = (fusionId: string): string =>
+  `fusion-junction:${fusionId}`;
+
 export const fusionLinks = (fusion: Fusion): FusionLink[] => {
-  const hub = fusionHub(fusion);
+  // A member listed twice is one member: the checks say so, and it draws once.
+  const members = [
+    ...new Map(
+      fusion.members.map((member) => [getArcEndpointKey(member), member]),
+    ).values(),
+  ];
+  const shared = members.length > 2;
+  const linkTo = (member: FusionMember, from: FusionMember | null) => ({
+    id: `fusion:${fusion.id}:${getArcEndpointKey(member)}`,
+    member,
+    from,
+    shared,
+  });
+  // Ports alone, more than two: no member is the one the others are fused
+  // with, so they meet at a junction.
+  if (shared && !fusionAnchor({ members })) {
+    return members.map((member) => linkTo(member, null));
+  }
+  const hub = fusionHub({ members });
   return hub === undefined
     ? []
-    : fusion.members
+    : members
         .filter((member) => member !== hub)
-        .map((member) => ({
-          id: `fusion:${fusion.id}:${getArcEndpointKey(member)}`,
-          hub,
-          member,
-        }));
+        .map((member) => linkTo(member, hub));
 };
 
 /** What the canvas shows of a fusion as a whole, beside its name. */

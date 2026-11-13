@@ -27,22 +27,49 @@ const fusion = (id: string, ...members: FusionMember[]): Fusion => ({
 });
 
 describe("fusionLinks", () => {
-  it("links every other member to the anchor, wherever the anchor is listed", () => {
+  it("links the two members of a fusion of two, from its anchor or its first member", () => {
+    expect(
+      fusionLinks(fusion("f", port("m1"), place("buffer"))).map(
+        ({ from, member }) => [from, member],
+      ),
+    ).toEqual([[place("buffer"), port("m1")]]);
+    expect(
+      fusionLinks(fusion("f", port("m1"), port("m2"))).map(
+        ({ from, member }) => [from, member],
+      ),
+    ).toEqual([[port("m1"), port("m2")]]);
+  });
+
+  it("links every port of a larger fusion to its anchor, wherever the anchor is listed", () => {
     const links = fusionLinks(
       fusion("f", port("m1"), place("buffer"), port("m2")),
     );
 
-    expect(links.map(({ hub, member }) => [hub, member])).toEqual([
+    expect(links.map(({ from, member }) => [from, member])).toEqual([
       [place("buffer"), port("m1")],
       [place("buffer"), port("m2")],
     ]);
-    expect(new Set(links.map(({ id }) => id)).size).toBe(2);
+    // The anchor's end is where the links meet.
+    expect(links.map(({ shared }) => shared)).toEqual([true, true]);
   });
 
-  it("takes the first port as the hub of a fusion with no anchor", () => {
+  it("links every port of a larger fusion with no anchor to its junction", () => {
+    const links = fusionLinks(fusion("f", port("m1"), port("m2"), port("m3")));
+
+    expect(links.map(({ from, member }) => [from, member])).toEqual([
+      [null, port("m1")],
+      [null, port("m2")],
+      [null, port("m3")],
+    ]);
+    expect(new Set(links.map(({ id }) => id)).size).toBe(3);
+  });
+
+  it("draws a member listed twice once", () => {
     expect(
-      fusionLinks(fusion("f", port("m1"), port("m2"))).map(({ hub }) => hub),
-    ).toEqual([port("m1")]);
+      fusionLinks(fusion("f", port("m1"), port("m1"), port("m2"))).map(
+        ({ from, member }) => [from, member],
+      ),
+    ).toEqual([[port("m1"), port("m2")]]);
   });
 
   it("draws nothing for a fusion with no member", () => {

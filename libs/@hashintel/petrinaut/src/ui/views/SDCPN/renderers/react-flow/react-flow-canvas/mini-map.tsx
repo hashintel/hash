@@ -46,7 +46,8 @@ const MiniMapNode: React.FC<MiniMapNodeProps> = ({
     (state) => state.nodeLookup.get(id) as NodeType | undefined,
   );
 
-  if (!node) {
+  // A fusion's junction is a mark on its links, too small for the map.
+  if (!node || node.type === "fusionJunction") {
     return null;
   }
 

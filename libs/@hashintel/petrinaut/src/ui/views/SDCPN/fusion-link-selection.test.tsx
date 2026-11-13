@@ -33,7 +33,7 @@ const port = (componentInstanceId: string): FusionMember => ({
   portPlaceId: "in",
 });
 
-/** Three members, so the fusion draws two links. */
+/** Three members, so the fusion draws two links from its anchor. */
 const belt: Fusion = {
   id: "belt",
   name: "Belt",
@@ -56,6 +56,7 @@ const scene = {
   ],
   arcs: [],
   fusions: links.map((link) => ({ id: link.id, fusionId: belt.id })),
+  junctions: [],
 } as unknown as CanvasScene;
 
 const NavigationHost = ({ children }: { children: ReactNode }) => {

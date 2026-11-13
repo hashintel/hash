@@ -75,6 +75,7 @@ const scene = {
       targetPortId: "in",
     },
   ],
+  junctions: [],
 } as unknown as CanvasScene;
 
 const connection = (
@@ -180,8 +181,8 @@ const Wrapper = ({ children }: { children: ReactNode }) => (
   </PetrinautInstanceContext>
 );
 
-const renderInteractions = () => ({
-  interactions: renderHook(() => useCanvasInteractions(scene), {
+const renderInteractions = (drawn: CanvasScene = scene) => ({
+  interactions: renderHook(() => useCanvasInteractions(drawn), {
     wrapper: Wrapper,
   }).result.current,
   selectedIds: () => [...editor.selection.keys()],
@@ -259,6 +260,29 @@ describe("useCanvasInteractions", () => {
       members: [place("store"), port("m2")],
       targetComponentId: null,
     });
+  });
+
+  it("joins a fusion by a drop on its junction, and draws no arc to one", () => {
+    const junctionId = "fusion-junction:belt";
+    const { interactions } = renderInteractions({
+      ...scene,
+      junctions: [{ id: junctionId, fusionId: belt.id }],
+    } as unknown as CanvasScene);
+    const onto = (sourceId: string, sourcePortId: string | null) =>
+      connection(sourceId, sourcePortId, junctionId, null);
+
+    expect(interactions.isValidConnection(onto("m2", "in"))).toBe(true);
+    // A transition has nothing to fuse, and the junction is no place.
+    expect(interactions.isValidConnection(onto("t", null))).toBe(false);
+
+    interactions.connect(onto("m2", "in"));
+    expect(mutations.addFusionMember).toHaveBeenCalledWith(
+      expect.objectContaining({ fusionId: "belt", member: port("m2") }),
+    );
+    // A second place of the net is refused as it is on a member.
+    interactions.connect(onto("store", null));
+    expect(addNotification).toHaveBeenCalledOnce();
+    expect(mutations.addFusionMember).toHaveBeenCalledOnce();
   });
 
   it("offers a link's end to a port or place outside its fusion, and to nothing else", () => {

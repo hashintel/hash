@@ -1,4 +1,8 @@
-import type { CanvasNode, CanvasPoint } from "../../../../canvas-scene";
+import type {
+  CanvasFusionJunction,
+  CanvasNode,
+  CanvasPoint,
+} from "../../../../canvas-scene";
 import type { Position } from "@xyflow/react";
 
 export type OutlineNode = {
@@ -35,8 +39,10 @@ export const fixedEndpoint = (
   normal: side ? sideNormals[side] : { x: 0, y: 0 },
 });
 
-export const getOutlineNode = (node: CanvasNode): OutlineNode | null =>
-  node.kind === "componentInstance"
+export const getOutlineNode = (
+  node: CanvasNode | CanvasFusionJunction,
+): OutlineNode | null =>
+  node.kind === "componentInstance" || node.kind === "fusionJunction"
     ? null
     : {
         position: node.position,

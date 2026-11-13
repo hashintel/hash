@@ -77,6 +77,7 @@ const arcBase: Omit<CanvasArc, "id" | "sourceId" | "targetId"> = {
 const scene: CanvasScene = {
   nodes,
   fusions: [],
+  junctions: [],
   dimensions: compactNodeDimensions,
   focusActive: false,
   arcs: [
@@ -126,11 +127,45 @@ describe("fusion links", () => {
       useReactFlowElements({
         ...scene,
         fusions: [
-          { ...linkBase, id: "two", movableEnds: "both" },
-          { ...linkBase, id: "three", movableEnds: "target" },
+          { ...linkBase, id: "two", meetsAt: null },
+          {
+            ...linkBase,
+            id: "anchored",
+            meetsAt: { end: "source", kind: "anchor" },
+          },
+          {
+            ...linkBase,
+            id: "three",
+            sourceId: "fusion-junction:belt",
+            sourcePortId: null,
+            meetsAt: { end: "source", kind: "junction" },
+          },
+        ],
+        junctions: [
+          {
+            kind: "fusionJunction",
+            id: "fusion-junction:belt",
+            fusionId: "belt",
+            name: "Belt",
+            position: { x: 40, y: 60 },
+            selected: false,
+            severity: null,
+            focus: "focused",
+          },
         ],
       }),
     );
+
+    // The junction is a node of its own: read and clicked, never dragged.
+    expect(
+      result.current.nodes.find((node) => node.type === "fusionJunction"),
+    ).toMatchObject({
+      id: "fusion-junction:belt",
+      position: { x: 40, y: 60 },
+      draggable: false,
+      selectable: false,
+      className: "canvas-focus-role",
+    });
 
     expect(
       result.current.edges
@@ -142,6 +177,7 @@ describe("fusion links", () => {
         ]),
     ).toEqual([
       ["two", true, "port-in-port"],
+      ["anchored", "target", "port-in-port"],
       ["three", "target", "port-in-port"],
     ]);
   });

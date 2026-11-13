@@ -8,7 +8,9 @@ import type { SimulationFrameReader } from "../../../../../../react/simulation/c
 import type {
   CanvasArc,
   CanvasComponentInstanceNode,
+  CanvasFusionJunction,
   CanvasFusionLink,
+  CanvasLinkEndName,
   CanvasPlaceNode,
   CanvasTransitionNode,
 } from "../../../canvas-scene";
@@ -35,10 +37,16 @@ export type ComponentInstanceNodeType = Node<
   "componentInstance"
 >;
 
+export type FusionJunctionNodeType = Node<
+  CanvasFusionJunction,
+  "fusionJunction"
+>;
+
 export type NodeType =
   | TransitionNodeType
   | PlaceNodeType
-  | ComponentInstanceNodeType;
+  | ComponentInstanceNodeType
+  | FusionJunctionNodeType;
 
 export type ArcData = Pick<
   CanvasArc,
@@ -59,11 +67,22 @@ export type ArcEdgeType = Edge<ArcData, "default">;
 export type FusionEdgeData = Pick<
   CanvasFusionLink,
   "fusionId" | "name" | "focus" | "severity"
->;
+> & {
+  /** The end that is the fusion's junction, when the link runs to one. */
+  junctionEnd: CanvasLinkEndName | null;
+};
 
 export type FusionEdgeType = Edge<FusionEdgeData, "fusion">;
 
 export type CanvasEdgeType = ArcEdgeType | FusionEdgeType;
+
+/** The fusion a junction stands for. */
+export const junctionItemOf = (
+  node: FusionJunctionNodeType,
+): CanvasLinkItem => ({
+  type: "fusion",
+  id: node.data.fusionId,
+});
 
 /** The item an edge draws: an arc, or the fusion one of whose links it is. */
 export const linkItemOf = (edge: CanvasEdgeType): CanvasLinkItem =>

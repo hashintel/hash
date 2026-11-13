@@ -21,7 +21,11 @@ import {
   indexDocument,
 } from "@hashintel/petrinaut-core";
 
-import { fusionLinks, type FusionStatus } from "./fusion-links";
+import {
+  fusionJunctionId,
+  fusionLinks,
+  type FusionStatus,
+} from "./fusion-links";
 import { arcStrokeColor } from "./styles/type-colors";
 
 import type { ActiveNetDefinition } from "../../../react/state/active-net-context";
@@ -172,11 +176,12 @@ export type CanvasArc = CanvasLinkEnds & {
 };
 
 /**
- * One line of a fusion: from the fusion's hub, its anchor place or first
- * member, to one of its other members. A fusion with three members draws two
- * links; every link selects and hovers the fusion as a whole. Its two ends
- * are ordered left to right on the canvas, so the link runs between the
- * sides that face each other: a fusion link has no direction.
+ * One line of a fusion. A fusion of two draws one link between its members.
+ * A larger one draws a link to each member from the point where they meet:
+ * its anchor place, or its junction when it joins ports alone. Every link
+ * selects and hovers the fusion as a whole. Its two ends are ordered left to
+ * right on the canvas, so the link runs between the sides that face each
+ * other: a fusion link has no direction.
  */
 export type CanvasFusionLink = CanvasLinkEnds & {
   /** Unique per link: the fusion id and the member the link leads to. */
@@ -189,17 +194,36 @@ export type CanvasFusionLink = CanvasLinkEnds & {
   severity: ProblemSeverity | null;
   focus: CanvasArcFocus;
   /**
-   * The ends that can be picked up and dropped elsewhere. The hub's end
-   * stays put while other links meet there: only the member's end says
-   * which member the link stands for.
+   * Where this link meets the fusion's others: at the anchor place, or at
+   * the junction. That end stays put, and the other can be picked up and
+   * dropped elsewhere. `null` on the one link of a fusion of two, whose
+   * ends can both be picked up.
    */
-  movableEnds: CanvasLinkEndName | "both";
+  meetsAt: { end: CanvasLinkEndName; kind: "anchor" | "junction" } | null;
+};
+
+/**
+ * Where the links of a fusion of more than two ports and no place meet: a
+ * dot in the middle of the nodes it joins. It stands for the fusion: it
+ * wears the fusion's name and problems, and selects and hovers it.
+ */
+export type CanvasFusionJunction = {
+  kind: "fusionJunction";
+  /** The id of the dot on the canvas; the fusion's own id is `fusionId`. */
+  id: string;
+  fusionId: string;
+  position: CanvasPoint;
+  name: string;
+  selected: boolean;
+  severity: ProblemSeverity | null;
+  focus: CanvasArcFocus;
 };
 
 export type CanvasScene = {
   nodes: CanvasNode[];
   arcs: CanvasArc[];
   fusions: CanvasFusionLink[];
+  junctions: CanvasFusionJunction[];
   dimensions: RenderNodeDimensions;
   /**
    * Whether anything is focused. Drives the muting of everything outside the
@@ -243,44 +267,143 @@ const positionOf = (
 const portIdOf = (endpoint: ArcEndpoint): string | null =>
   endpoint.kind === "componentPort" ? endpoint.portPlaceId : null;
 
-const buildFusionLinks = ({
+/** How far a junction keeps from the edge of a node it would sit on. */
+const junctionClearance = 28;
+
+/**
+ * The middle of the nodes a fusion joins, moved off any node it lands on by
+ * the shortest way out, upward where there is a choice.
+ */
+const junctionPosition = (
+  joined: readonly CanvasNode[],
+  nodes: readonly CanvasNode[],
+): CanvasPoint => {
+  let point = {
+    x: joined.reduce((sum, node) => sum + node.position.x, 0) / joined.length,
+    y: joined.reduce((sum, node) => sum + node.position.y, 0) / joined.length,
+  };
+  // The way out of one node can lead onto its neighbour.
+  for (let pass = 0; pass < 4; pass++) {
+    const { x, y } = point;
+    const reach = (node: CanvasNode) => ({
+      x: node.width / 2 + junctionClearance,
+      y: node.height / 2 + junctionClearance,
+    });
+    const under = nodes.find(
+      (node) =>
+        Math.abs(x - node.position.x) < reach(node).x &&
+        Math.abs(y - node.position.y) < reach(node).y,
+    );
+    if (!under) {
+      break;
+    }
+    const out = reach(under);
+    const sideways = out.x - Math.abs(x - under.position.x);
+    const upOrDown = out.y - Math.abs(y - under.position.y);
+    point =
+      upOrDown <= sideways
+        ? { x, y: under.position.y + (y > under.position.y ? out.y : -out.y) }
+        : { x: under.position.x + (x > under.position.x ? out.x : -out.x), y };
+  }
+  return point;
+};
+
+const buildFusion = ({
   fusion,
   status,
   nodes,
+  nodesById,
   selected,
   focus,
 }: {
   fusion: ActiveNetDefinition["fusions"][number];
   status: FusionStatus | undefined;
   nodes: readonly CanvasNode[];
+  nodesById: ReadonlyMap<string, CanvasNode>;
   selected: boolean;
   focus: CanvasFocus;
-}): CanvasFusionLink[] => {
-  const centreX = (member: FusionMember): number => {
-    const nodeId = getArcEndpointNodeId(member);
-    return nodes.find((node) => node.id === nodeId)?.position.x ?? 0;
+}): { links: CanvasFusionLink[]; junction: CanvasFusionJunction | null } => {
+  const nodeOf = (member: FusionMember) =>
+    nodesById.get(getArcEndpointNodeId(member));
+  const centreX = (member: FusionMember) => nodeOf(member)?.position.x ?? 0;
+  const shared = {
+    fusionId: fusion.id,
+    name: fusion.name,
+    selected,
+    severity: status?.severity ?? null,
   };
 
-  return fusionLinks(fusion).map(({ id, hub, member }) => {
-    // The left end's right-hand handle to the right end's left-hand handle,
-    // so the curve runs between the nodes rather than back through one.
-    const memberEnd = centreX(member) < centreX(hub) ? "source" : "target";
-    const [source, target] =
-      memberEnd === "source" ? [member, hub] : [hub, member];
-    return {
-      id,
-      fusionId: fusion.id,
-      name: fusion.name,
-      sourceId: getArcEndpointNodeId(source),
-      targetId: getArcEndpointNodeId(target),
-      sourcePortId: portIdOf(source),
-      targetPortId: portIdOf(target),
-      selected,
-      severity: status?.severity ?? null,
-      focus: focus.arcFocus(id),
-      movableEnds: fusion.members.length > 2 ? memberEnd : "both",
-    };
-  });
+  const links = fusionLinks(fusion);
+  const joined = links.flatMap(({ from, member }) =>
+    from === null ? (nodeOf(member) ?? []) : [],
+  );
+  const junction: CanvasFusionJunction | null =
+    joined.length > 0 && links[0]
+      ? {
+          kind: "fusionJunction",
+          id: fusionJunctionId(fusion.id),
+          position: junctionPosition(joined, nodes),
+          // The junction is lit with its links, which are lit together.
+          focus: focus.arcFocus(links[0].id),
+          ...shared,
+        }
+      : null;
+
+  return {
+    junction,
+    links: links.flatMap(
+      ({ id, member, from, shared: meets }): CanvasFusionLink[] => {
+        const link = { id, focus: focus.arcFocus(id), ...shared };
+        const memberEnd = {
+          nodeId: getArcEndpointNodeId(member),
+          portId: portIdOf(member),
+        };
+        if (from === null) {
+          if (!junction || !nodeOf(member)) {
+            return [];
+          }
+          // The side of the member that faces the junction.
+          const end =
+            centreX(member) <= junction.position.x ? "target" : "source";
+          const junctionEnd = { nodeId: junction.id, portId: null };
+          const [source, target] =
+            end === "target"
+              ? [memberEnd, junctionEnd]
+              : [junctionEnd, memberEnd];
+          return [
+            {
+              ...link,
+              sourceId: source.nodeId,
+              sourcePortId: source.portId,
+              targetId: target.nodeId,
+              targetPortId: target.portId,
+              meetsAt: { end, kind: "junction" },
+            },
+          ];
+        }
+        // The left end's right-hand handle to the right end's left-hand
+        // handle, so the curve runs between the nodes rather than back through
+        // one.
+        const fromEnd = {
+          nodeId: getArcEndpointNodeId(from),
+          portId: portIdOf(from),
+        };
+        const end = centreX(member) < centreX(from) ? "target" : "source";
+        const [source, target] =
+          end === "target" ? [memberEnd, fromEnd] : [fromEnd, memberEnd];
+        return [
+          {
+            ...link,
+            sourceId: source.nodeId,
+            sourcePortId: source.portId,
+            targetId: target.nodeId,
+            targetPortId: target.portId,
+            meetsAt: meets ? { end, kind: "anchor" } : null,
+          },
+        ];
+      },
+    ),
+  };
 };
 
 export const buildCanvasScene = ({
@@ -510,15 +633,23 @@ export const buildCanvasScene = ({
     }
   }
 
-  const fusions: CanvasFusionLink[] = net.fusions.flatMap((fusion) =>
-    buildFusionLinks({
+  const drawnFusions = net.fusions.map((fusion) =>
+    buildFusion({
       fusion,
       status: fusionStatuses.get(fusion.id),
       nodes,
+      nodesById,
       selected: isSelected(fusion.id),
       focus,
     }),
   );
 
-  return { nodes, arcs, fusions, dimensions, focusActive: focus.active };
+  return {
+    nodes,
+    arcs,
+    fusions: drawnFusions.flatMap(({ links }) => links),
+    junctions: drawnFusions.flatMap(({ junction }) => junction ?? []),
+    dimensions,
+    focusActive: focus.active,
+  };
 };

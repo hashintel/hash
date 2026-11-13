@@ -1,5 +1,6 @@
 import type {
   CanvasComponentInstanceNode,
+  CanvasFusionJunction,
   CanvasNode,
   CanvasPoint,
 } from "../../../canvas-scene";
@@ -28,7 +29,7 @@ export const instanceFlowPosition = (
  * which for an unfolded card is the centre of the card folded.
  */
 export const documentPositionOf = (
-  node: CanvasNode | undefined,
+  node: CanvasNode | CanvasFusionJunction | undefined,
   flowPosition: CanvasPoint,
 ): CanvasPoint =>
   node?.kind === "componentInstance"

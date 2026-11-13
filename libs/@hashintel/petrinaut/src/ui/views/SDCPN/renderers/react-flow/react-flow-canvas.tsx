@@ -45,12 +45,16 @@ import { ClassicPlaceNode } from "./react-flow-canvas/classic-place-node";
 import { ClassicTransitionNode } from "./react-flow-canvas/classic-transition-node";
 import { ComponentInstanceNode } from "./react-flow-canvas/component-instance-node";
 import { FusionEdge } from "./react-flow-canvas/fusion-edge";
+import { FusionJunctionNode } from "./react-flow-canvas/fusion-junction-node";
 import { LinkRewiringContext } from "./react-flow-canvas/link-rewiring-context";
 import { MiniMap } from "./react-flow-canvas/mini-map";
 import { OutlineConnectionLine } from "./react-flow-canvas/outline-connection-line";
 import { PlaceNode } from "./react-flow-canvas/place-node";
 import { toCanvasConnection } from "./react-flow-canvas/port-handles";
-import { linkItemOf } from "./react-flow-canvas/react-flow-types";
+import {
+  junctionItemOf,
+  linkItemOf,
+} from "./react-flow-canvas/react-flow-types";
 import {
   isMac,
   selectionKeyCode,
@@ -72,12 +76,14 @@ const COMPACT_NODE_TYPES = {
   place: PlaceNode,
   transition: TransitionNode,
   componentInstance: ComponentInstanceNode,
+  fusionJunction: FusionJunctionNode,
 };
 
 const CLASSIC_NODE_TYPES = {
   place: ClassicPlaceNode,
   transition: ClassicTransitionNode,
   componentInstance: ComponentInstanceNode,
+  fusionJunction: FusionJunctionNode,
 };
 
 const REACTFLOW_EDGE_TYPES = {
@@ -281,11 +287,19 @@ const ReactFlowCanvasInner: CanvasRenderer = ({
             // Node click selection is handled by ReactFlow's internal
             // handleNodeClick, which fires select changes through
             // onNodesChange; an onNodeClick handler would conflict with it.
+            // A fusion's junction is no node of the net: it selects its fusion.
+            onNodeClick={(_event, node) => {
+              if (node.type === "fusionJunction") {
+                interactions.selectLink(junctionItemOf(node));
+              }
+            }}
             onNodeMouseEnter={(_event, node) =>
-              interactions.hoverNode({
-                id: node.id,
-                kind: node.type as CanvasNodeKind,
-              })
+              node.type === "fusionJunction"
+                ? interactions.hoverLink(junctionItemOf(node))
+                : interactions.hoverNode({
+                    id: node.id,
+                    kind: node.type as CanvasNodeKind,
+                  })
             }
             onNodeMouseLeave={interactions.clearHover}
             onNodeDragStart={(_event, node) =>
