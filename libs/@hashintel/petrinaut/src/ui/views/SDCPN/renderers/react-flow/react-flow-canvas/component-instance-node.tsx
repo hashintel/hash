@@ -17,7 +17,7 @@ import {
   nodeTitleStyle,
 } from "./node-card";
 import { pinLayout, pinSides, portOnSide } from "./pin-layout";
-import { portInHandleId, portOutHandleId } from "./port-handles";
+import { pinHandleId } from "./port-handles";
 import { pinColorStyle, pinStyle } from "./port-pin";
 import { useRemeasureHandles } from "./use-remeasure-handles";
 
@@ -163,10 +163,7 @@ const pinMotionStyle = css({
 /** How far in from the card's edge a port's name starts. */
 const portLabelInset = 12;
 
-const handles = {
-  left: { position: Position.Left, idOf: portInHandleId },
-  right: { position: Position.Right, idOf: portOutHandleId },
-};
+const pinPosition = { left: Position.Left, right: Position.Right };
 
 /**
  * What the card says under its name: the component, or for an instance of an
@@ -317,8 +314,8 @@ export const ComponentInstanceNode: React.FC<
                 // Both pins are source handles: a connection's source is then
                 // where the drag began, whichever pin that was.
                 type="source"
-                position={handles[side].position}
-                id={handles[side].idOf(port.id)}
+                position={pinPosition[side]}
+                id={pinHandleId(side, port.id)}
                 title={shown ? port.name : undefined}
                 isConnectable={isConnectable}
                 isConnectableStart={shown}

@@ -1,20 +1,19 @@
 import {
   BaseEdge,
   EdgeLabelRenderer,
-  getBezierPath,
   Position,
   type EdgeProps,
-  useInternalNode,
 } from "@xyflow/react";
 
 import { css, cx } from "@hashintel/ds-helpers/css";
 
 import { arcHaloColor } from "../../../styles/focus";
-import { fusionLoopPath } from "./fusion-loop-path";
 import { fusionNameStyle } from "./fusion-name";
+import { fusionPath } from "./fusion-path";
 import { fusionStrokeColor } from "./fusion-style";
 import { EdgeUnderlay } from "./shared/edge-underlay";
 
+import type { CanvasPoint } from "../../../canvas-scene";
 import type { FusionEdgeType } from "./react-flow-types";
 
 const strokeWidth = 2;
@@ -28,19 +27,15 @@ const nameOnKnotStyle = css({
   transform: "[translate(-50%, -50%) translate(var(--knot-x), var(--knot-y))]",
 });
 
-/**
- * The path of a link to a junction: out of the member's pin on the side it
- * sits on, then straight into the dot, from whichever way that is.
- */
-const spokePath = (
-  member: { x: number; y: number; position: Position },
-  junction: { x: number; y: number },
-): string => {
-  const length = Math.hypot(junction.x - member.x, junction.y - member.y);
-  const reach = Math.min(80, Math.max(24, length * 0.45));
-  const outward = member.position === Position.Left ? -reach : reach;
-  return `M ${member.x},${member.y} C ${member.x + outward},${member.y} ${junction.x},${junction.y} ${junction.x},${junction.y}`;
+/** The way a line runs as it leaves a handle on each side of a node. */
+const outward: Record<Position, CanvasPoint> = {
+  [Position.Left]: { x: -1, y: 0 },
+  [Position.Right]: { x: 1, y: 0 },
+  [Position.Top]: { x: 0, y: -1 },
+  [Position.Bottom]: { x: 0, y: 1 },
 };
+
+const reversed = ({ x, y }: CanvasPoint): CanvasPoint => ({ x: -x, y: -y });
 
 /**
  * A fusion link: a dashed line between places that are one place, red or
@@ -48,12 +43,13 @@ const spokePath = (
  * meets there, and its links are bare. A fusion of two ports has no such
  * place: its link carries a knot at its middle, which gives way to the
  * fusion's name while the fusion is selected or under the pointer. A larger
- * fusion of ports runs its links to a junction, which carries both.
+ * fusion of ports runs its links to a junction, which carries both. A link
+ * leaves a pin level, on the side the pin is on, and crosses a junction on
+ * the junction's heading, so the lines that meet there merge without a
+ * corner.
  */
 export const FusionEdge: React.FC<EdgeProps<FusionEdgeType>> = ({
   id,
-  source: sourceNodeId,
-  target: targetNodeId,
   sourceX,
   sourceY,
   targetX,
@@ -63,38 +59,25 @@ export const FusionEdge: React.FC<EdgeProps<FusionEdgeType>> = ({
   data,
   selected,
 }) => {
-  const card = useInternalNode(sourceNodeId);
-  const source = { x: sourceX, y: sourceY, position: sourcePosition };
-  const target = { x: targetX, y: targetY, position: targetPosition };
-  const junctionEnd = data?.junctionEnd ?? null;
-  // Two pins of one card: a curve between them would run under the card.
-  const direct =
-    card && sourceNodeId === targetNodeId
-      ? fusionLoopPath({
-          sourceX,
-          sourceY,
-          targetX,
-          targetY,
-          cardTop: card.internals.positionAbsolute.y,
-        })
-      : getBezierPath({
-          sourceX,
-          sourceY,
-          sourcePosition,
-          targetX,
-          targetY,
-          targetPosition,
-        });
-  const [path, labelX, labelY] =
-    junctionEnd === null
-      ? direct
-      : [
-          junctionEnd === "target"
-            ? spokePath(source, target)
-            : spokePath(target, source),
-          0,
-          0,
-        ];
+  const junction = data?.junction ?? null;
+  const { path, middle } = fusionPath(
+    {
+      x: sourceX,
+      y: sourceY,
+      heading:
+        junction?.end === "source" ? junction.heading : outward[sourcePosition],
+      card: data?.sourceCard,
+    },
+    {
+      x: targetX,
+      y: targetY,
+      heading:
+        junction?.end === "target"
+          ? junction.heading
+          : reversed(outward[targetPosition]),
+      card: data?.targetCard,
+    },
+  );
   const strokeColor = fusionStrokeColor(data?.severity);
 
   return (
@@ -124,8 +107,8 @@ export const FusionEdge: React.FC<EdgeProps<FusionEdgeType>> = ({
         // Among the strokes, so that the knot fades with its line.
         <circle
           className="arc-strokes"
-          cx={labelX}
-          cy={labelY}
+          cx={middle.x}
+          cy={middle.y}
           r={knotRadius}
           fill="white"
           stroke={strokeColor}
@@ -139,8 +122,8 @@ export const FusionEdge: React.FC<EdgeProps<FusionEdgeType>> = ({
             className={cx(fusionNameStyle, nameOnKnotStyle)}
             style={
               {
-                "--knot-x": `${labelX}px`,
-                "--knot-y": `${labelY}px`,
+                "--knot-x": `${middle.x}px`,
+                "--knot-y": `${middle.y}px`,
               } as React.CSSProperties
             }
           >

@@ -258,8 +258,11 @@ describe("buildCanvasScene", () => {
     ).toMatchObject({
       sourceId: "left",
       sourcePortId: "in",
+      // A port that works both ways and a place turn to each other.
+      sourceSide: "right",
       targetId: "p1",
       targetPortId: null,
+      targetSide: "left",
       // A fusion of two meets nowhere: either end can be picked up.
       meetsAt: null,
       // Its place stands for it: the link carries no dot of its own.
@@ -378,11 +381,15 @@ describe("buildCanvasScene", () => {
     expect(elapsed).toBeLessThan(1000);
   });
 
-  it("joins more than two ports at a junction in the middle of their nodes", () => {
-    const stage = {
-      id: "stage",
-      name: "Stage",
-      places: [{ ...place("in", 0, 0), isPort: true }],
+  describe("the sides fusion lines attach on", () => {
+    const station: Component = {
+      id: "station",
+      name: "Station",
+      places: [
+        { ...place("in", 0, 0), isPort: true, portDirection: "in" },
+        { ...place("out", 0, 0), isPort: true, portDirection: "out" },
+        { ...place("both", 0, 0), isPort: true, portDirection: "inout" },
+      ],
       transitions: [],
       types: [],
       differentialEquations: [],
@@ -391,74 +398,248 @@ describe("buildCanvasScene", () => {
     const instance = (id: string, x: number, y = 0) => ({
       id,
       name: id,
-      component: { id: "stage" },
+      component: { id: "station" },
       parameterValues: {},
       x,
       y,
     });
-    const portOf = (componentInstanceId: string) => ({
+    const portOf = (componentInstanceId: string, portPlaceId: string) => ({
       kind: "componentPort" as const,
       componentInstanceId,
-      portPlaceId: "in",
+      portPlaceId,
     });
-    const build = (rightX: number, sideY = 0) => {
+    const build = (
+      instances: ReturnType<typeof instance>[],
+      members: (
+        | { kind: "place"; placeId: string }
+        | ReturnType<typeof portOf>
+      )[],
+    ) => {
       const net = {
         ...sdcpn,
-        componentInstances: [
-          instance("left", -400, sideY),
-          instance("above", 0, -300),
-          instance("right", rightX, sideY),
-        ],
-        fusions: [
-          {
-            id: "three",
-            name: "Belt",
-            members: [portOf("left"), portOf("above"), portOf("right")],
-          },
-        ],
+        componentInstances: instances,
+        fusions: [{ id: "belt", name: "Belt", members }],
       };
       return buildCanvasScene({
         ...input,
-        sdcpn: { ...net, components: [stage] },
+        sdcpn: { ...net, components: [station] },
         net,
-        fusionStatuses: new Map([["three", { severity: "warning" }]]),
       });
     };
+    const ends = (scene: ReturnType<typeof build>) =>
+      scene.fusions.map((link) => [
+        `${link.sourceId}.${link.sourcePortId ?? ""} ${link.sourceSide}`,
+        `${link.targetId}.${link.targetPortId ?? ""} ${link.targetSide}`,
+      ]);
+    const width = compactNodeDimensions.componentInstance.width;
 
-    // Instances at -400, 0 and 1000 across, one of them 300 up: the middle
-    // of the three is clear of every node.
-    const { junctions, fusions } = build(1000);
-    expect(junctions).toMatchObject([
-      {
-        id: "fusion-junction:three",
-        fusionId: "three",
-        name: "Belt",
-        severity: "warning",
-        position: { x: 200, y: -100 },
-      },
-    ]);
-    // Each port runs to the junction from the side that faces it, and only
-    // the port's end can be picked up.
-    expect(
-      fusions.map(({ sourceId, targetId, meetsAt }) => [
-        sourceId,
-        targetId,
-        meetsAt,
-      ]),
-    ).toEqual([
-      ["left", "fusion-junction:three", { end: "target", kind: "junction" }],
-      ["above", "fusion-junction:three", { end: "target", kind: "junction" }],
-      ["fusion-junction:three", "right", { end: "source", kind: "junction" }],
-    ]);
+    it("leaves an output on the right and reaches an input on the left, wherever the cards are", () => {
+      const members = [portOf("writer", "out"), portOf("reader", "in")];
+      const expected = [["writer.out right", "reader.in left"]];
 
-    // The junction is the fusion's dot: no link carries a knot.
-    expect(fusions.map(({ knot }) => knot)).toEqual([false, false, false]);
+      expect(
+        ends(build([instance("writer", 0), instance("reader", 900)], members)),
+      ).toEqual(expected);
+      // The reader stands to the left of the writer: the line comes round.
+      expect(
+        ends(build([instance("writer", 900), instance("reader", 0)], members)),
+      ).toEqual(expected);
+    });
 
-    // With the side instances at 400 across and 150 down, the middle is the
-    // origin, where P1 sits: the junction moves off it, upward.
-    expect(build(400, 150).junctions[0]?.position).toEqual({
-      x: 0,
-      y: -(compactNodeDimensions.place.height / 2 + 28),
+    it("leaves the one further left of two ends on the same side", () => {
+      expect(
+        ends(
+          build(
+            [instance("first", 900), instance("second", -900)],
+            [portOf("first", "out"), portOf("second", "out")],
+          ),
+        ),
+      ).toEqual([["second.out right", "first.out right"]]);
+      // P1 sits at the origin: it turns to the card on its left, whose
+      // input is on the card's far side.
+      expect(
+        ends(
+          build(
+            [instance("reader", -900)],
+            [{ kind: "place", placeId: "p1" }, portOf("reader", "in")],
+          ),
+        ),
+      ).toEqual([["reader.in left", "p1. left"]]);
+    });
+
+    it("turns a port that works both ways, and a place, to the other end", () => {
+      expect(
+        ends(
+          build(
+            [instance("first", 900), instance("second", -900)],
+            [portOf("first", "both"), portOf("second", "both")],
+          ),
+        ),
+      ).toEqual([["second.both right", "first.both left"]]);
+      expect(
+        ends(
+          build(
+            [instance("writer", -900)],
+            [{ kind: "place", placeId: "p1" }, portOf("writer", "out")],
+          ),
+        ),
+      ).toEqual([["writer.out right", "p1. left"]]);
+    });
+
+    it("says which sides of its card each port is reached on", () => {
+      const scene = build(
+        [instance("writer", 900), instance("reader", 0)],
+        [portOf("writer", "out"), portOf("reader", "in")],
+      );
+      const reached = (instanceId: string, portId: string) => {
+        const node = scene.nodes.find(({ id }) => id === instanceId);
+        return node?.kind === "componentInstance"
+          ? node.ports.find(({ id }) => id === portId)?.reached
+          : undefined;
+      };
+      expect(reached("writer", "out")).toEqual({ left: false, right: true });
+      expect(reached("reader", "in")).toEqual({ left: true, right: false });
+      expect(reached("reader", "both")).toEqual({ left: false, right: false });
+    });
+
+    it("puts a junction halfway from the outputs to the inputs, heading that way", () => {
+      const scene = build(
+        [
+          instance("upper", -400, -900),
+          instance("lower", -400, -700),
+          instance("reader", 400, -400),
+        ],
+        [
+          portOf("upper", "out"),
+          portOf("lower", "out"),
+          portOf("reader", "in"),
+        ],
+      );
+
+      // The outputs leave at -400 + half a card, the input is reached at
+      // 400 - half a card: the junction is in the middle, across and down.
+      expect(scene.junctions).toMatchObject([
+        {
+          id: "fusion-junction:belt",
+          fusionId: "belt",
+          position: { x: 0, y: -600 },
+        },
+      ]);
+      const [junction] = scene.junctions;
+      const across = 800 - width;
+      const length = Math.hypot(across, 400);
+      expect(junction?.heading.x).toBeCloseTo(across / length);
+      expect(junction?.heading.y).toBeCloseTo(400 / length);
+      // A line runs out of an output into the junction, and out of the
+      // junction into an input. Only the port's end can be picked up.
+      expect(
+        scene.fusions.map(({ sourceId, targetId, meetsAt, knot }) => [
+          sourceId,
+          targetId,
+          meetsAt,
+          knot,
+        ]),
+      ).toEqual([
+        [
+          "upper",
+          "fusion-junction:belt",
+          { end: "target", kind: "junction" },
+          false,
+        ],
+        [
+          "lower",
+          "fusion-junction:belt",
+          { end: "target", kind: "junction" },
+          false,
+        ],
+        [
+          "fusion-junction:belt",
+          "reader",
+          { end: "source", kind: "junction" },
+          false,
+        ],
+      ]);
+    });
+
+    it("puts a junction between the ports a line reaches without turning back", () => {
+      // One input lies ahead of the output and one behind it: the junction
+      // goes between the output and the input ahead.
+      const { junctions } = build(
+        [
+          instance("writer", 0, -600),
+          instance("ahead", 800, -600),
+          instance("behind", -800, -900),
+        ],
+        [
+          portOf("writer", "out"),
+          portOf("ahead", "in"),
+          portOf("behind", "in"),
+        ],
+      );
+      expect(junctions[0]).toMatchObject({
+        position: { x: 400, y: -600 },
+        heading: { x: 1, y: 0 },
+      });
+    });
+
+    it("puts a junction a step past ports that are all on one side of it", () => {
+      const outputs = build(
+        [
+          instance("first", 0, -900),
+          instance("second", 200, -700),
+          instance("third", -200, -500),
+        ],
+        ["first", "second", "third"].map((id) => portOf(id, "out")),
+      );
+      expect(outputs.junctions[0]).toMatchObject({
+        position: { x: 200 + width / 2 + 72, y: -700 },
+        heading: { x: 1, y: 0 },
+      });
+      expect(outputs.fusions.map(({ targetId }) => targetId)).toEqual(
+        Array(3).fill("fusion-junction:belt"),
+      );
+    });
+
+    it("moves a junction off a node it would sit on", () => {
+      // Halfway from the outputs to the input is the origin, where P1
+      // sits: the junction moves off it, upward.
+      const { junctions } = build(
+        [
+          instance("upper", -400, -100),
+          instance("lower", -400, 100),
+          instance("reader", 400, 0),
+        ],
+        [
+          portOf("upper", "out"),
+          portOf("lower", "out"),
+          portOf("reader", "in"),
+        ],
+      );
+      expect(junctions[0]?.position).toEqual({
+        x: 0,
+        y: -(compactNodeDimensions.place.height / 2 + 28),
+      });
+    });
+
+    it("turns the ports of a junction that work both ways to the middle of their nodes", () => {
+      const scene = build(
+        [
+          instance("left", -400, -600),
+          instance("above", 0, -900),
+          instance("right", 1000, -600),
+        ],
+        ["left", "above", "right"].map((id) => portOf(id, "both")),
+      );
+      expect(ends(scene)).toEqual([
+        ["left.both right", "fusion-junction:belt. left"],
+        ["above.both right", "fusion-junction:belt. left"],
+        ["fusion-junction:belt. right", "right.both left"],
+      ]);
+      expect(scene.junctions[0]).toMatchObject({
+        name: "belt",
+        severity: null,
+        position: { x: 500, y: -675 },
+      });
     });
   });
 

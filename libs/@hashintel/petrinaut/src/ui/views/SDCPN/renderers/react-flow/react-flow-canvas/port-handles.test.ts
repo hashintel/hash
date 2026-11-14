@@ -1,10 +1,18 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  pinHandleId,
   portInHandleId,
   portOutHandleId,
   toCanvasConnection,
 } from "./port-handles";
+
+describe("pinHandleId", () => {
+  it("names the pin a port has on each side of its instance", () => {
+    expect(pinHandleId("left", "a")).toBe(portInHandleId("a"));
+    expect(pinHandleId("right", "a")).toBe(portOutHandleId("a"));
+  });
+});
 
 describe("toCanvasConnection", () => {
   it("names the port at either end, whichever of its pins the connection uses", () => {

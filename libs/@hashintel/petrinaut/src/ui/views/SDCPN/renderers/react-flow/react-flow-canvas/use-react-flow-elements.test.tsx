@@ -117,20 +117,39 @@ const arcEdges = (edges: CanvasEdgeType[]): ArcEdgeType[] =>
   edges.filter((edge): edge is ArcEdgeType => edge.type === "default");
 
 describe("fusion links", () => {
+  const linkBase = {
+    fusionId: "belt",
+    name: "Belt",
+    sourceId: "place",
+    targetId: "component",
+    sourcePortId: null,
+    targetPortId: "port",
+    sourceSide: "right" as const,
+    targetSide: "left" as const,
+    named: false,
+    selected: false,
+    severity: null,
+    focus: "none" as const,
+    knot: false,
+  };
+  const junction = {
+    kind: "fusionJunction" as const,
+    id: "fusion-junction:belt",
+    fusionId: "belt",
+    name: "Belt",
+    named: false,
+    position: { x: 40, y: 60 },
+    heading: { x: 0.6, y: 0.8 },
+    selected: false,
+    severity: null,
+    focus: "focused" as const,
+  };
+  const fusionEdges = (sceneWithFusions: CanvasScene) =>
+    renderHook(() =>
+      useReactFlowElements(sceneWithFusions),
+    ).result.current.edges.filter((edge) => edge.type === "fusion");
+
   it("offers the ends the scene says can move", () => {
-    const linkBase = {
-      fusionId: "belt",
-      name: "Belt",
-      sourceId: "place",
-      targetId: "component",
-      sourcePortId: null,
-      targetPortId: "port",
-      named: false,
-      selected: false,
-      severity: null,
-      focus: "none" as const,
-      knot: false,
-    };
     const { result } = renderHook(() =>
       useReactFlowElements({
         ...scene,
@@ -149,19 +168,7 @@ describe("fusion links", () => {
             meetsAt: { end: "source", kind: "junction" },
           },
         ],
-        junctions: [
-          {
-            kind: "fusionJunction",
-            id: "fusion-junction:belt",
-            fusionId: "belt",
-            name: "Belt",
-            named: false,
-            position: { x: 40, y: 60 },
-            selected: false,
-            severity: null,
-            focus: "focused",
-          },
-        ],
+        junctions: [junction],
       }),
     );
 
@@ -189,6 +196,56 @@ describe("fusion links", () => {
       ["anchored", "target", "port-in-port"],
       ["three", "target", "port-in-port"],
     ]);
+  });
+
+  it("attaches each end to the pin on the side the scene gives it", () => {
+    const [edge] = fusionEdges({
+      ...scene,
+      fusions: [
+        {
+          ...linkBase,
+          id: "pair",
+          sourceId: "component",
+          sourcePortId: "port",
+          sourceSide: "left",
+          targetSide: "right",
+          meetsAt: null,
+        },
+      ],
+    });
+    expect(edge).toMatchObject({
+      sourceHandle: "port-in-port",
+      targetHandle: "port-out-port",
+    });
+  });
+
+  it("hands a link its junction's heading and the cards its pins are on", () => {
+    const [toPlace, spoke] = fusionEdges({
+      ...scene,
+      fusions: [
+        { ...linkBase, id: "two", meetsAt: null },
+        {
+          ...linkBase,
+          id: "spoke",
+          sourceId: "fusion-junction:belt",
+          meetsAt: { end: "source", kind: "junction" },
+        },
+      ],
+      junctions: [junction],
+    });
+    // The component's card is 100 by 100, centred at 600 across.
+    const card = { left: 550, right: 650, top: -50, bottom: 50 };
+
+    expect(toPlace?.data).toMatchObject({
+      junction: null,
+      sourceCard: null,
+      targetCard: card,
+    });
+    expect(spoke?.data).toMatchObject({
+      junction: { end: "source", heading: { x: 0.6, y: 0.8 } },
+      sourceCard: null,
+      targetCard: card,
+    });
   });
 });
 

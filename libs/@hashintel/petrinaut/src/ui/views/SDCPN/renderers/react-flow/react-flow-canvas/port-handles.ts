@@ -4,6 +4,7 @@
  * connection.
  */
 
+import type { CanvasSide } from "../../../canvas-scene";
 import type { CanvasConnection } from "../../../use-canvas-interactions";
 import type { Edge } from "@xyflow/react";
 
@@ -15,6 +16,10 @@ export const portInHandleId = (portId: string): string =>
 
 export const portOutHandleId = (portId: string): string =>
   `${portOutPrefix}${portId}`;
+
+/** The handle of the pin a port has on one side of its instance. */
+export const pinHandleId = (side: CanvasSide, portId: string): string =>
+  side === "left" ? portInHandleId(portId) : portOutHandleId(portId);
 
 /** The port a handle is a pin of, whichever side of its instance the pin is on. */
 const portIdOf = (handle: string | null | undefined): string | null => {

@@ -12,9 +12,11 @@ import type {
   CanvasFusionLink,
   CanvasLinkEndName,
   CanvasPlaceNode,
+  CanvasPoint,
   CanvasTransitionNode,
 } from "../../../canvas-scene";
 import type { CanvasLinkItem } from "../../../use-canvas-interactions";
+import type { CardBox } from "./fusion-path";
 import type { OutlineNode } from "./shared/outline-arcs";
 import type { Edge, Node } from "@xyflow/react";
 
@@ -68,8 +70,17 @@ export type FusionEdgeData = Pick<
   CanvasFusionLink,
   "fusionId" | "name" | "named" | "focus" | "severity" | "knot"
 > & {
-  /** The end that is the fusion's junction, when the link runs to one. */
-  junctionEnd: CanvasLinkEndName | null;
+  /**
+   * The end that is the fusion's junction, when the link runs to one, and
+   * the way the line runs there.
+   */
+  junction: { end: CanvasLinkEndName; heading: CanvasPoint } | null;
+  /**
+   * The card each end is a pin of, `null` for an end that is a place or a
+   * junction. A line that has to turn back at a pin comes round its card.
+   */
+  sourceCard: CardBox | null;
+  targetCard: CardBox | null;
 };
 
 export type FusionEdgeType = Edge<FusionEdgeData, "fusion">;

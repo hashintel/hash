@@ -750,6 +750,148 @@ export const PlaceFusion: Story = {
   ),
 };
 
+/** A component with nothing inside: its ports are what the canvas draws. */
+const station = (
+  id: string,
+  name: string,
+  ports: [name: string, direction: "in" | "out" | "inout"][],
+): Component => ({
+  id,
+  name,
+  places: ports.map(([portName, portDirection], index) =>
+    place(`${id}_${portName.toLowerCase()}`, portName, 80, 80 + index * 120, {
+      isPort: true,
+      portDirection,
+    }),
+  ),
+  transitions: [],
+  types: [],
+  differentialEquations: [],
+  parameters: [],
+});
+
+/**
+ * Where the cards of the fusion lines story stand. A line leaves an output
+ * on the right of its card and reaches an input on the left, so a layout
+ * that puts the reader of a line to the left of its writer sends the line
+ * round.
+ */
+const fusionLineLayouts = {
+  "Left to right": {
+    feeder: [120, 420],
+    sorter: [460, 420],
+    scale: [1000, 160],
+    weighed: [1320, 160],
+    belt: [1000, 520],
+  },
+  "Right to left": {
+    feeder: [1240, 480],
+    sorter: [900, 480],
+    scale: [360, 160],
+    weighed: [80, 160],
+    belt: [360, 560],
+  },
+  "One above the other": {
+    feeder: [520, 760],
+    sorter: [520, 480],
+    scale: [520, 160],
+    weighed: [900, 160],
+    belt: [900, 480],
+  },
+} satisfies Record<string, Record<string, [x: number, y: number]>>;
+
+type FusionLineLayout = keyof typeof fusionLineLayouts;
+
+const fusionLinesNet = (layout: FusionLineLayout): SDCPN => {
+  const at = fusionLineLayouts[layout];
+  const instance = (
+    id: keyof typeof at,
+    name: string,
+    componentId: string,
+  ) => ({
+    id,
+    name,
+    componentId,
+    parameterValues: {},
+    x: at[id][0],
+    y: at[id][1],
+  });
+  return {
+    places: [place("weighed", "Weighed", at.weighed[0], at.weighed[1])],
+    transitions: [],
+    types: [],
+    parameters: [],
+    differentialEquations: [],
+    components: [
+      station("feeder", "Feeder", [["Out", "out"]]),
+      station("sorter", "Sorter", [
+        ["In", "in"],
+        ["Light", "out"],
+        ["Heavy", "out"],
+      ]),
+      station("scale", "Scale", [
+        ["In", "in"],
+        ["Out", "out"],
+      ]),
+      station("belt", "Belt", [["Lane", "inout"]]),
+    ],
+    componentInstances: [
+      instance("feeder", "Feeder", "feeder"),
+      instance("sorter", "Sorter", "sorter"),
+      instance("scale", "Scale", "scale"),
+      instance("belt", "Belt", "belt"),
+    ],
+    fusions: [
+      // Two outputs and an input: they meet at a junction.
+      {
+        id: "fuse_lanes",
+        members: [
+          port("sorter", "sorter_light"),
+          port("sorter", "sorter_heavy"),
+          port("scale", "scale_in"),
+          port("belt", "belt_lane"),
+        ],
+      },
+      // An output and an input: one line with a dot.
+      {
+        id: "fuse_feed",
+        members: [port("feeder", "feeder_out"), port("sorter", "sorter_in")],
+      },
+      // A place of the net and an output: a bare line.
+      {
+        id: "fuse_weighed",
+        members: [
+          { kind: "place", placeId: "weighed" },
+          port("scale", "scale_out"),
+        ],
+      },
+    ],
+  };
+};
+
+/**
+ * How fusion lines run for three arrangements of the same cards: pick one in
+ * the controls.
+ */
+export const FusionLines: StoryObj<{ layout: FusionLineLayout }> = {
+  name: "Fusion lines",
+  args: { layout: "Left to right" },
+  argTypes: {
+    layout: {
+      control: "select",
+      options: Object.keys(fusionLineLayouts),
+    },
+  },
+  render: ({ layout }) => (
+    <HandleSpikeRender
+      key={layout}
+      capabilities={componentsWithColorsCapabilities}
+      initial={fusionLinesNet(layout)}
+      initialTitle="Fusion lines"
+    />
+  ),
+};
+
 /** The stage as a signature alone: two ports, no transition. */
 const stageInterface: Component = {
   id: "stage_interface",

@@ -4,7 +4,7 @@ import { arcHaloColor } from "../../../styles/focus";
 import { useStableItems } from "../../../use-stable-items";
 import { fusionJunctionSize } from "./fusion-junction-node";
 import { instanceFlowOrigin, instanceFlowPosition } from "./instance-anchor";
-import { portInHandleId, portOutHandleId } from "./port-handles";
+import { pinHandleId } from "./port-handles";
 import { getOutlineNode } from "./shared/outline-arcs";
 
 import type {
@@ -13,8 +13,11 @@ import type {
   CanvasFusionLink,
   CanvasLinkEnds,
   CanvasNode,
+  CanvasPoint,
   CanvasScene,
+  CanvasSide,
 } from "../../../canvas-scene";
+import type { CardBox } from "./fusion-path";
 import type {
   ArcData,
   ArcEdgeType,
@@ -56,16 +59,24 @@ const toReactFlowNode = (node: CanvasNode): NodeType => {
   }
 };
 
-/** What every edge takes from the line it draws: its ends, and its focus class. */
-const edgeBase = (link: CanvasLinkEnds & Pick<CanvasArc, "id" | "focus">) => ({
+/**
+ * What every edge takes from the line it draws: its ends, the pins they
+ * attach to, and its focus class. An arc leaves its source by the right-hand
+ * side and reaches its target on the left-hand side.
+ */
+const edgeBase = (
+  link: CanvasLinkEnds & Pick<CanvasArc, "id" | "focus">,
+  sourceSide: CanvasSide = "right",
+  targetSide: CanvasSide = "left",
+) => ({
   id: link.id,
   source: link.sourceId,
   target: link.targetId,
   sourceHandle: link.sourcePortId
-    ? portOutHandleId(link.sourcePortId)
+    ? pinHandleId(sourceSide, link.sourcePortId)
     : undefined,
   targetHandle: link.targetPortId
-    ? portInHandleId(link.targetPortId)
+    ? pinHandleId(targetSide, link.targetPortId)
     : undefined,
   // Only an edge carrying a role is marked, so the pane can mute the rest
   // without touching them.
@@ -108,8 +119,27 @@ const toArcEdge = (
   };
 };
 
-const toFusionEdge = (link: CanvasFusionLink): FusionEdgeType => ({
-  ...edgeBase(link),
+/** The box of the card a link's end is a pin of. */
+const cardOf = (
+  node: CanvasNode | undefined,
+  portId: string | null,
+): CardBox | null =>
+  node?.kind === "componentInstance" && portId !== null
+    ? {
+        left: node.position.x - node.width / 2,
+        right: node.position.x + node.width / 2,
+        top: node.position.y - node.height / 2,
+        bottom: node.position.y + node.height / 2,
+      }
+    : null;
+
+const toFusionEdge = (
+  link: CanvasFusionLink,
+  nodesById: ReadonlyMap<string, CanvasNode>,
+  /** The heading of the fusion's junction, when it has one. */
+  heading: CanvasPoint | undefined,
+): FusionEdgeType => ({
+  ...edgeBase(link, link.sourceSide, link.targetSide),
   type: "fusion",
   selected: link.selected,
   // The end where a fusion's links meet stays put; any other can be picked up.
@@ -126,7 +156,12 @@ const toFusionEdge = (link: CanvasFusionLink): FusionEdgeType => ({
     focus: link.focus,
     severity: link.severity,
     knot: link.knot,
-    junctionEnd: link.meetsAt?.kind === "junction" ? link.meetsAt.end : null,
+    junction:
+      link.meetsAt?.kind === "junction" && heading
+        ? { end: link.meetsAt.end, heading }
+        : null,
+    sourceCard: cardOf(nodesById.get(link.sourceId), link.sourcePortId),
+    targetCard: cardOf(nodesById.get(link.targetId), link.targetPortId),
   },
 });
 
@@ -170,6 +205,10 @@ export const useReactFlowElements = (
     scene.arcs.map((arc) => JSON.stringify([arc.sourceId, arc.targetId])),
   );
 
+  const headings = new Map(
+    scene.junctions.map(({ fusionId, heading }) => [fusionId, heading]),
+  );
+
   // Rebuilt from the scene, then held at their previous identity where
   // nothing changed, so React Flow re-renders only what a hover touched.
   return {
@@ -187,7 +226,9 @@ export const useReactFlowElements = (
           ),
         }),
       ),
-      ...scene.fusions.map(toFusionEdge),
+      ...scene.fusions.map((link) =>
+        toFusionEdge(link, nodesById, headings.get(link.fusionId)),
+      ),
     ]),
   };
 };

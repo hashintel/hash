@@ -4,16 +4,17 @@ import {
   type PortDirection,
 } from "@hashintel/petrinaut-core";
 
-import type { CanvasPort } from "../../../canvas-scene";
+import { portSide } from "../../../canvas-scene";
 
-export type PinSide = "left" | "right";
+import type { CanvasPort, CanvasSide } from "../../../canvas-scene";
+
+export type PinSide = CanvasSide;
 
 export const pinSides: readonly PinSide[] = ["left", "right"];
 
 /** Whether a port of this direction draws a pin on this side of its node. */
 export const portOnSide = (direction: PortDirection, side: PinSide): boolean =>
-  direction === "inout" ||
-  (side === "left" ? direction === "in" : direction === "out");
+  (portSide(direction) ?? side) === side;
 
 /** A port and how far down the card each of its two pins is centred. */
 type PinRow = { port: CanvasPort } & Record<PinSide, number>;
