@@ -561,45 +561,6 @@ describe("buildCanvasScene", () => {
       ]);
     });
 
-    it("puts a junction between the ports a line reaches without turning back", () => {
-      // One input lies ahead of the output and one behind it: the junction
-      // goes between the output and the input ahead.
-      const { junctions } = build(
-        [
-          instance("writer", 0, -600),
-          instance("ahead", 800, -600),
-          instance("behind", -800, -900),
-        ],
-        [
-          portOf("writer", "out"),
-          portOf("ahead", "in"),
-          portOf("behind", "in"),
-        ],
-      );
-      expect(junctions[0]).toMatchObject({
-        position: { x: 400, y: -600 },
-        heading: { x: 1, y: 0 },
-      });
-    });
-
-    it("puts a junction a step past ports that are all on one side of it", () => {
-      const outputs = build(
-        [
-          instance("first", 0, -900),
-          instance("second", 200, -700),
-          instance("third", -200, -500),
-        ],
-        ["first", "second", "third"].map((id) => portOf(id, "out")),
-      );
-      expect(outputs.junctions[0]).toMatchObject({
-        position: { x: 200 + width / 2 + 72, y: -700 },
-        heading: { x: 1, y: 0 },
-      });
-      expect(outputs.fusions.map(({ targetId }) => targetId)).toEqual(
-        Array(3).fill("fusion-junction:belt"),
-      );
-    });
-
     it("moves a junction off a node it would sit on", () => {
       // Halfway from the outputs to the input is the origin, where P1
       // sits: the junction moves off it, upward.

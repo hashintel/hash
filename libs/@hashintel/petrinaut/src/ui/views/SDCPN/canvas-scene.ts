@@ -21,6 +21,7 @@ import {
   indexDocument,
 } from "@hashintel/petrinaut-core";
 
+import { attachment, layOutJunction, meanOf } from "./fusion-junction-layout";
 import {
   fusionJunctionId,
   fusionLinks,
@@ -316,134 +317,6 @@ const portOfNode = (node: CanvasNode | undefined, portId: string | null) =>
   node?.kind === "componentInstance"
     ? node.ports.find(({ id }) => id === portId)
     : undefined;
-
-/** How far a junction keeps from the edge of a node it would sit on. */
-const junctionClearance = 28;
-
-/** A way out of one node can lead onto its neighbour, so the move repeats. */
-const maxClearingPasses = 4;
-
-/**
- * How far from a node's centre a junction keeps: half the node's size plus
- * the clearance.
- */
-const keepOut = (node: CanvasNode) => ({
-  x: node.width / 2 + junctionClearance,
-  y: node.height / 2 + junctionClearance,
-});
-
-/** How far past its nodes a junction sits when they are all on one side of it. */
-const junctionLead = 72;
-
-const rightward: CanvasPoint = { x: 1, y: 0 };
-
-const meanOf = (points: readonly CanvasPoint[]): CanvasPoint => ({
-  x: points.reduce((sum, point) => sum + point.x, 0) / points.length,
-  y: points.reduce((sum, point) => sum + point.y, 0) / points.length,
-});
-
-/** The middle of the side of a node a line attaches on. */
-const attachment = (node: CanvasNode, side: CanvasSide): CanvasPoint => ({
-  x: node.position.x + (side === "right" ? node.width : -node.width) / 2,
-  y: node.position.y,
-});
-
-/**
- * A point moved off any node it lands on by the shortest way out, upward
- * where there is a choice.
- */
-const clearOfNodes = (
-  start: CanvasPoint,
-  nodes: readonly CanvasNode[],
-): CanvasPoint => {
-  let point = start;
-  for (let pass = 0; pass < maxClearingPasses; pass++) {
-    const { x, y } = point;
-    const covering = nodes.find(
-      (node) =>
-        Math.abs(x - node.position.x) < keepOut(node).x &&
-        Math.abs(y - node.position.y) < keepOut(node).y,
-    );
-    if (!covering) {
-      break;
-    }
-    const edge = keepOut(covering);
-    const offset = { x: x - covering.position.x, y: y - covering.position.y };
-    const toSideEdge = edge.x - Math.abs(offset.x);
-    const toTopOrBottomEdge = edge.y - Math.abs(offset.y);
-    point =
-      toTopOrBottomEdge <= toSideEdge
-        ? { x, y: covering.position.y + (offset.y > 0 ? edge.y : -edge.y) }
-        : { x: covering.position.x + (offset.x > 0 ? edge.x : -edge.x), y };
-  }
-  return point;
-};
-
-/**
- * Where a junction sits and the way its lines cross it. `before` are the
- * points its lines leave nodes by, on their right, and `after` the points
- * they reach nodes at, on their left. The junction sits halfway from the
- * one group to the other and heads that way, so a line runs on through it.
- *
- * A line cannot run on to a point that lies behind where it left: it has to
- * turn back. Where some points lie ahead and some behind, the junction goes
- * between the ones a line reaches without turning back, and the lines to
- * the others come round. With one group alone it sits a step past the
- * group's outermost side, and its lines run level.
- */
-const layOutJunction = (
-  before: readonly CanvasPoint[],
-  after: readonly CanvasPoint[],
-  nodes: readonly CanvasNode[],
-): Pick<CanvasFusionJunction, "position" | "heading"> => {
-  if (before.length === 0 || after.length === 0) {
-    const points = [...before, ...after];
-    const across = points.map((point) => point.x);
-    return {
-      position: clearOfNodes(
-        {
-          x:
-            after.length === 0
-              ? Math.max(...across) + junctionLead
-              : Math.min(...across) - junctionLead,
-          y: meanOf(points).y,
-        },
-        nodes,
-      ),
-      heading: rightward,
-    };
-  }
-  const lastLeft = Math.max(...before.map((point) => point.x));
-  const firstReached = Math.min(...after.map((point) => point.x));
-  const ahead = after.filter((point) => point.x > lastLeft);
-  const behind = before.filter((point) => point.x < firstReached);
-  const [left, reached] =
-    ahead.length > 0
-      ? [before, ahead]
-      : behind.length > 0
-        ? [behind, after]
-        : [before, after];
-
-  const from = meanOf(left);
-  const to = meanOf(reached);
-  const distance = Math.hypot(to.x - from.x, to.y - from.y);
-  return {
-    position: clearOfNodes(
-      {
-        x:
-          (Math.max(...left.map((point) => point.x)) +
-            Math.min(...reached.map((point) => point.x))) /
-          2,
-        y: (from.y + to.y) / 2,
-      },
-      nodes,
-    ),
-    heading:
-      distance === 0
-        ? rightward
-        : { x: (to.x - from.x) / distance, y: (to.y - from.y) / distance },
-  };
-};
 
 /** One end of a fusion link and the side of its node it attaches on. */
 type SidedEnd = CanvasLinkEnd & { side: CanvasSide };
