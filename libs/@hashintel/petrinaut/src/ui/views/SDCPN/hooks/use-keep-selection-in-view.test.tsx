@@ -32,8 +32,16 @@ const scene = {
   ],
   fusions: [
     { id: "belt:far", fusionId: "belt", sourceId: "far", targetId: "farther" },
+    { id: "ring:far", fusionId: "ring", sourceId: "far", targetId: "dot" },
+    {
+      id: "ring:farther",
+      fusionId: "ring",
+      sourceId: "farther",
+      targetId: "dot",
+    },
   ],
-  junctions: [],
+  // Past the right-hand edge of `farther`, as for ports that all face right.
+  junctions: [{ id: "dot", fusionId: "ring", position: { x: 3550, y: 300 } }],
 } as unknown as CanvasScene;
 
 const select = (...ids: string[]) =>
@@ -129,6 +137,13 @@ describe("useKeepSelectionInView", () => {
     const { setViewport, changeSelection } = setup([]);
     changeSelection("belt");
     expect(setViewport.mock.calls[0]![0].zoom).toBeCloseTo(0.6);
+  });
+
+  it("fits a fusion's junction with the ends of its links", () => {
+    const { setViewport, changeSelection } = setup([]);
+    changeSelection("ring");
+    // 1600 scene pixels from the far edge of `far` to the junction.
+    expect(setViewport.mock.calls[0]![0].zoom).toBeCloseTo(900 / 1600);
   });
 
   it("leaves an arc too long to fit alone while one end shows", () => {

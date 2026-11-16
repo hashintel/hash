@@ -49,11 +49,11 @@ const clearanceOf = (insets: CanvasInsets): CanvasViewportInsets => ({
 });
 
 /**
- * The nodes a selection stands for on the canvas: the selected nodes, and both
+ * What a selection stands for on the canvas: the selected nodes, and both
  * ends of a selected arc or of a selected fusion's links, which have no
- * geometry of their own.
+ * geometry of their own. A link's end may be its fusion's junction, a point.
  */
-const selectedNodesOf = (scene: CanvasScene, selection: SelectionMap) => {
+const selectedBoxesOf = (scene: CanvasScene, selection: SelectionMap) => {
   const ids = new Set(selection.keys());
   const selectedLinks = [
     ...scene.arcs.filter((arc) => selection.has(arc.id)),
@@ -63,7 +63,7 @@ const selectedNodesOf = (scene: CanvasScene, selection: SelectionMap) => {
     ids.add(link.sourceId);
     ids.add(link.targetId);
   }
-  return scene.nodes.filter((node) => ids.has(node.id));
+  return [...scene.nodes, ...scene.junctions].filter(({ id }) => ids.has(id));
 };
 
 /**
@@ -104,7 +104,7 @@ export const useKeepSelectionInView = ({
 
   /** `visibleIn` limits the move to a selection in view within that frame. */
   const reveal = useEffectEvent((visibleIn?: Frame) => {
-    const bounds = getBoundsOfCenteredBoxes(selectedNodesOf(scene, selection));
+    const bounds = getBoundsOfCenteredBoxes(selectedBoxesOf(scene, selection));
     if (!bounds) {
       return;
     }
