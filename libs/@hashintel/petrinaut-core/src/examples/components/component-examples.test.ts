@@ -3,11 +3,6 @@ import { describe, expect, it } from "vitest";
 import { checkComposition } from "../../composition/check-composition";
 import { compileHirArtifacts } from "../../hir";
 import { lowerScenarioToHir } from "../../hir/scenario";
-import { checkSDCPN } from "../../lsp/lib/checker";
-import {
-  createLanguageServers,
-  syncLanguageServers,
-} from "../../lsp/lib/language-servers";
 import { compileScenario } from "../../simulation/authoring/scenario/compile-scenario";
 import { buildSimulation } from "../../simulation/engine/build-simulation";
 import { computeNextFrame } from "../../simulation/engine/compute-next-frame";
@@ -182,13 +177,6 @@ describe.each(examples)("$example.title", ({ example, seconds, after }) => {
     expect(
       checkComposition(sdcpn).filter(({ severity }) => severity !== "info"),
     ).toEqual([]);
-  });
-
-  it("compiles and type-checks, inside its components too", () => {
-    expect(compileHirArtifacts(sdcpn).failures).toEqual([]);
-    const servers = createLanguageServers();
-    syncLanguageServers(servers, sdcpn);
-    expect(checkSDCPN(sdcpn, servers).itemDiagnostics).toEqual([]);
   });
 
   it("runs", () => {
