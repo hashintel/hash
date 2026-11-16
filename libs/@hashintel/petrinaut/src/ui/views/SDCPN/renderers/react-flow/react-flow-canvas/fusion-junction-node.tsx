@@ -2,8 +2,7 @@ import { Handle, Position, type NodeProps } from "@xyflow/react";
 
 import { css } from "@hashintel/ds-helpers/css";
 
-import { problemStrokeColor } from "../../../../../constants/problem-severity";
-import { fusionColor } from "./fusion-edge";
+import { fusionStrokeColor } from "./fusion-style";
 
 import type { FusionJunctionNodeType } from "./react-flow-types";
 
@@ -68,7 +67,7 @@ export const FusionJunctionNode: React.FC<
   NodeProps<FusionJunctionNodeType>
 > = ({ data }) => {
   const lit = data.selected || data.focus !== "none";
-  const color = problemStrokeColor(data.severity) ?? fusionColor;
+  const color = fusionStrokeColor(data.severity);
   return (
     <div
       className={dotStyle}

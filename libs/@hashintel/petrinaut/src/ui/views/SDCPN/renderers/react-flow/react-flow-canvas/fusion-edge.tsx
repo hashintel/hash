@@ -8,9 +8,9 @@ import {
 
 import { css } from "@hashintel/ds-helpers/css";
 
-import { problemStrokeColor } from "../../../../../constants/problem-severity";
 import { arcHaloColor } from "../../../styles/focus";
 import { fusionLoopPath } from "./fusion-loop-path";
+import { fusionStrokeColor } from "./fusion-style";
 import { EdgeUnderlay } from "./shared/edge-underlay";
 
 import type { FusionEdgeType } from "./react-flow-types";
@@ -18,7 +18,6 @@ import type { FusionEdgeType } from "./react-flow-types";
 const strokeWidth = 2;
 /** Long dashes with wide gaps: a join, not an arc that carries tokens. */
 const dashPattern = "7 5";
-export const fusionColor = "#7c3aed";
 const knotRadius = 5;
 
 const labelStyle = css({
@@ -100,7 +99,7 @@ export const FusionEdge: React.FC<EdgeProps<FusionEdgeType>> = ({
           0,
           0,
         ];
-  const strokeColor = problemStrokeColor(data?.severity) ?? fusionColor;
+  const strokeColor = fusionStrokeColor(data?.severity);
   const showName =
     data?.name !== undefined && (selected === true || data.focus !== "none");
   const labelWidth = (data?.name.length ?? 0) * 6.5 + 12;
