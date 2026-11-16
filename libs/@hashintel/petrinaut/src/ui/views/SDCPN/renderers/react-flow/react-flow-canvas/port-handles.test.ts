@@ -1,16 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  pinHandleId,
-  portInHandleId,
-  portOutHandleId,
-  toCanvasConnection,
-} from "./port-handles";
+import { pinHandleId, toCanvasConnection } from "./port-handles";
 
 describe("pinHandleId", () => {
-  it("names the pin a port has on each side of its instance", () => {
-    expect(pinHandleId("left", "a")).toBe(portInHandleId("a"));
-    expect(pinHandleId("right", "a")).toBe(portOutHandleId("a"));
+  it("names a pin of its own on each side of an instance", () => {
+    expect(pinHandleId("left", "a")).not.toBe(pinHandleId("right", "a"));
   });
 });
 
@@ -19,9 +13,9 @@ describe("toCanvasConnection", () => {
     expect(
       toCanvasConnection({
         source: "m1",
-        sourceHandle: portInHandleId("a"),
+        sourceHandle: pinHandleId("left", "a"),
         target: "m2",
-        targetHandle: portOutHandleId("b"),
+        targetHandle: pinHandleId("right", "b"),
       }),
     ).toEqual({
       sourceId: "m1",
@@ -37,7 +31,7 @@ describe("toCanvasConnection", () => {
         source: "place",
         sourceHandle: null,
         target: "m1",
-        targetHandle: portInHandleId("a"),
+        targetHandle: pinHandleId("left", "a"),
       }),
     ).toEqual({
       sourceId: "place",

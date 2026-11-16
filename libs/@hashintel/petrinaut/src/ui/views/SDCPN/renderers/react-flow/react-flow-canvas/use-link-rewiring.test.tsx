@@ -2,7 +2,7 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { portInHandleId } from "./port-handles";
+import { pinHandleId } from "./port-handles";
 import { useLinkRewiring } from "./use-link-rewiring";
 
 import type { CanvasInteractions } from "../../../use-canvas-interactions";
@@ -40,7 +40,7 @@ const ontoM2: Connection = {
   source: "buffer",
   sourceHandle: null,
   target: "m2",
-  targetHandle: portInHandleId("in"),
+  targetHandle: pinHandleId("left", "in"),
 };
 
 const renderRewiring = (readonly = false) => {

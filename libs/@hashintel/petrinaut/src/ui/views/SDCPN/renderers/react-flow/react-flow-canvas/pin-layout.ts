@@ -8,16 +8,16 @@ import { portSide } from "../../../canvas-scene";
 
 import type { CanvasPort, CanvasSide } from "../../../canvas-scene";
 
-export type PinSide = CanvasSide;
-
-export const pinSides: readonly PinSide[] = ["left", "right"];
+export const pinSides: readonly CanvasSide[] = ["left", "right"];
 
 /** Whether a port of this direction draws a pin on this side of its node. */
-export const portOnSide = (direction: PortDirection, side: PinSide): boolean =>
-  (portSide(direction) ?? side) === side;
+export const portOnSide = (
+  direction: PortDirection,
+  side: CanvasSide,
+): boolean => (portSide(direction) ?? side) === side;
 
 /** A port and how far down the card each of its two pins is centred. */
-type PinRow = { port: CanvasPort } & Record<PinSide, number>;
+type PinRow = { port: CanvasPort } & Record<CanvasSide, number>;
 
 /**
  * Where a card of this height centres the pins of its ports, under the
@@ -43,7 +43,7 @@ export const pinLayout = (
     });
   }
 
-  const pinnedOn = (side: PinSide): Map<string, number> => {
+  const pinnedOn = (side: CanvasSide): Map<string, number> => {
     const pinned = ports.filter((port) => portOnSide(port.direction, side));
     return new Map(
       pinned.map((port, index) => [port.id, spread(pinned.length, index)]),
