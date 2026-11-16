@@ -284,10 +284,9 @@ const ReactFlowCanvasInner: CanvasRenderer = ({
             onEdgeClick={(_event, edge) =>
               interactions.selectLink(linkItemOf(edge))
             }
-            // Node click selection is handled by ReactFlow's internal
-            // handleNodeClick, which fires select changes through
-            // onNodesChange; an onNodeClick handler would conflict with it.
-            // A fusion's junction is no node of the net: it selects its fusion.
+            // React Flow selects a node of the net itself, through
+            // onNodesChange, so this handler leaves those alone. A fusion's
+            // junction is no node of the net: a click on it selects its fusion.
             onNodeClick={(_event, node) => {
               if (node.type === "fusionJunction") {
                 interactions.selectLink(junctionItemOf(node));

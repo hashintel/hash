@@ -38,7 +38,10 @@ export type FusionLink = {
   from: FusionMember | null;
 };
 
-/** The id of the canvas node the links of a fusion of more than two meet at. */
+/**
+ * The id of the canvas node where the links of a fusion of more than two
+ * ports, and no place, meet.
+ */
 export const fusionJunctionId = (fusionId: string): string =>
   `fusion-junction:${fusionId}`;
 
