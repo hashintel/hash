@@ -269,27 +269,6 @@ describe("buildCanvasScene", () => {
       knot: false,
     });
     expect(build().junctions).toEqual([]);
-    // The name shows on the fusion that is selected or under the pointer,
-    // and not on one a neighbour's focus lights.
-    const namedIds = (overrides: Partial<CanvasSceneInput>) =>
-      build(overrides)
-        .fusions.filter(({ named }) => named)
-        .map(({ fusionId }) => fusionId);
-    expect(namedIds({ hoveredId: "left" })).toEqual([]);
-    expect(namedIds({ hoveredId: "fusion-left" })).toEqual(["fusion-left"]);
-    expect(namedIds({ isSelected: (id) => id === "fusion-right" })).toEqual([
-      "fusion-right",
-    ]);
-    // Each port says which sides of its card a line reaches it from: the
-    // left instance's input is reached on its right, the bare side.
-    const reachedOf = (instanceId: string) => {
-      const node = build().nodes.find(({ id }) => id === instanceId);
-      return node?.kind === "componentInstance"
-        ? node.ports.map(({ reached }) => reached)
-        : null;
-    };
-    expect(reachedOf("left")).toEqual([{ left: false, right: true }]);
-    expect(reachedOf("right")).toEqual([{ left: true, right: false }]);
     // Where three meet at their anchor, a link moves by its port's end.
     const three = {
       id: "three",
@@ -381,7 +360,7 @@ describe("buildCanvasScene", () => {
     expect(elapsed).toBeLessThan(1000);
   });
 
-  describe("the sides fusion lines attach on", () => {
+  describe("fusion lines", () => {
     const station: Component = {
       id: "station",
       name: "Station",
@@ -414,6 +393,7 @@ describe("buildCanvasScene", () => {
         | { kind: "place"; placeId: string }
         | ReturnType<typeof portOf>
       )[],
+      overrides: Partial<CanvasSceneInput> = {},
     ) => {
       const net = {
         ...sdcpn,
@@ -424,6 +404,7 @@ describe("buildCanvasScene", () => {
         ...input,
         sdcpn: { ...net, components: [station] },
         net,
+        ...overrides,
       });
     };
     const ends = (scene: ReturnType<typeof build>) =>
@@ -484,6 +465,30 @@ describe("buildCanvasScene", () => {
           ),
         ),
       ).toEqual([["writer.out right", "p1. left"]]);
+    });
+
+    it("gives the link of two fused ports a knot, for want of a place", () => {
+      expect(
+        build(
+          [instance("left", -400), instance("right", 900)],
+          [portOf("left", "both"), portOf("right", "both")],
+        ).fusions,
+      ).toMatchObject([
+        { sourceId: "left", targetId: "right", knot: true, meetsAt: null },
+      ]);
+    });
+
+    it("names a fusion that is selected or under the pointer, and not one whose node is", () => {
+      const named = (overrides: Partial<CanvasSceneInput>) =>
+        build(
+          [instance("writer", 0), instance("reader", 900)],
+          [portOf("writer", "out"), portOf("reader", "in")],
+          overrides,
+        ).fusions.map((link) => link.named);
+
+      expect(named({ hoveredId: "writer" })).toEqual([false]);
+      expect(named({ hoveredId: "belt" })).toEqual([true]);
+      expect(named({ isSelected: (id) => id === "belt" })).toEqual([true]);
     });
 
     it("says which sides of its card each port is reached on", () => {
@@ -602,50 +607,6 @@ describe("buildCanvasScene", () => {
         position: { x: 500, y: -675 },
       });
     });
-  });
-
-  it("gives the link of two fused ports a knot, for want of a place", () => {
-    const stage = {
-      id: "stage",
-      name: "Stage",
-      places: [{ ...place("in", 0, 0), isPort: true }],
-      transitions: [],
-      types: [],
-      differentialEquations: [],
-      parameters: [],
-    };
-    const instance = (id: string, x: number) => ({
-      id,
-      name: id,
-      componentId: "stage",
-      parameterValues: {},
-      x,
-      y: 0,
-    });
-    const net = {
-      ...sdcpn,
-      componentInstances: [instance("left", -400), instance("right", 900)],
-      fusions: [
-        {
-          id: "pair",
-          members: ["left", "right"].map((componentInstanceId) => ({
-            kind: "componentPort" as const,
-            componentInstanceId,
-            portPlaceId: "in",
-          })),
-        },
-      ],
-    };
-
-    expect(
-      buildCanvasScene({
-        ...input,
-        sdcpn: { ...net, components: [stage] },
-        net,
-      }).fusions,
-    ).toMatchObject([
-      { sourceId: "left", targetId: "right", knot: true, meetsAt: null },
-    ]);
   });
 
   describe("components and ports", () => {
