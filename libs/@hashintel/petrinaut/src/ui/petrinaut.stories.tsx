@@ -10,14 +10,8 @@ import {
   type ResolveImport,
 } from "@hashintel/petrinaut-core";
 import {
-  assemblyPlant,
-  emergencyDepartment,
-  orderFulfilment,
   parcelSortingLine,
-  paymentProcessing,
   sirModel,
-  trafficCorridor,
-  windFarmMaintenance,
 } from "@hashintel/petrinaut-core/examples";
 
 import {
@@ -47,6 +41,7 @@ import {
   AssistantPanelTitle,
   useAssistantPanel,
 } from "./plugins/plugin-assistant";
+import { componentExamples } from "./views/Editor/editor-view/component-examples";
 
 const emptySDCPN: SDCPN = {
   places: [],
@@ -1277,16 +1272,6 @@ export const ComponentsWithoutColors: Story = {
     />
   ),
 };
-
-const componentExamples = [
-  parcelSortingLine,
-  orderFulfilment,
-  emergencyDepartment,
-  trafficCorridor,
-  assemblyPlant,
-  paymentProcessing,
-  windFarmMaintenance,
-];
 
 /** The bundled examples built from components: pick one in the controls. */
 export const ComponentExamples: StoryObj<{ example: string }> = {

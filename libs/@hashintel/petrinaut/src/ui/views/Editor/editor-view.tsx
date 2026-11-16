@@ -16,15 +16,10 @@ import {
   type SDCPN,
 } from "@hashintel/petrinaut-core";
 import {
-  assemblyPlant,
   bicycleAssembly,
   cafeQueue,
   deploymentPipelineSDCPN,
   dronePatrol,
-  emergencyDepartment,
-  orderFulfilment,
-  parcelSortingLine,
-  paymentProcessing,
   planetsAndSatellites,
   probabilisticSatellitesSDCPN,
   productionMachines,
@@ -33,10 +28,8 @@ import {
   sirModel,
   supplyChainWithDisruption,
   supplyChainProfit,
-  trafficCorridor,
   vaccinationCampaign,
   wheelTruing,
-  windFarmMaintenance,
 } from "@hashintel/petrinaut-core/examples";
 
 import { usePetrinautCommands } from "../../../react";
@@ -67,6 +60,7 @@ import { BottomBar } from "./components/BottomBar/bottom-bar";
 import { ImportErrorDialog } from "./components/import-error-dialog";
 import { TopBar } from "./components/TopBar/top-bar";
 import { applyAutoLayoutAndFrame } from "./editor-view/apply-auto-layout-and-frame";
+import { componentExamples } from "./editor-view/component-examples";
 import { EditViewSelector } from "./editor-view/edit-view-selector";
 import {
   AssistantCommands,
@@ -87,17 +81,6 @@ import { SimulationCreationDrawer } from "./simulation-creation-drawer";
 import { autoLayoutShortcut, EditorCommands } from "./use-editor-commands";
 
 import type { PetrinautSlots } from "../../types/petrinaut-slots";
-
-/** The examples built from components, offered while Net Components is on. */
-const componentExamples = [
-  parcelSortingLine,
-  orderFulfilment,
-  emergencyDepartment,
-  trafficCorridor,
-  assemblyPlant,
-  paymentProcessing,
-  windFarmMaintenance,
-];
 
 const relativeTimeFormat = new Intl.RelativeTimeFormat("en", {
   numeric: "auto",
