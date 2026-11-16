@@ -119,7 +119,8 @@ export const component = (
   id: string,
   name: string,
   description: string,
-  body: Partial<Component> & Pick<Component, "places">,
+  body: Omit<Partial<Component>, "id" | "name" | "description"> &
+    Pick<Component, "places">,
 ): Component => ({
   id,
   name,
@@ -165,7 +166,10 @@ export const fuse = (id: string, ...members: FusionMember[]): Fusion => ({
   members,
 });
 
-/** A scenario that starts the run with `stock` tokens in places of the net. */
+/**
+ * A scenario that starts the run with `counts[placeId]` tokens in each place
+ * named.
+ */
 export const stock = (
   id: string,
   name: string,
