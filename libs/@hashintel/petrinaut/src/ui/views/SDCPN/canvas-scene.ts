@@ -311,6 +311,12 @@ const positionOf = (
 const portIdOf = (endpoint: ArcEndpoint): string | null =>
   endpoint.kind === "componentPort" ? endpoint.portPlaceId : null;
 
+/** The port of a component instance's card that `portId` names. */
+const portOfNode = (node: CanvasNode | undefined, portId: string | null) =>
+  node?.kind === "componentInstance"
+    ? node.ports.find(({ id }) => id === portId)
+    : undefined;
+
 /** How far a junction keeps from the edge of a node it would sit on. */
 const junctionClearance = 28;
 
@@ -467,12 +473,8 @@ const buildFusion = ({
    * side its port's direction gives it, else on the side that faces `x`.
    */
   const endOf = (member: FusionMember, x: number): SidedEnd => {
-    const node = nodeOf(member);
     const portId = portIdOf(member);
-    const port =
-      node?.kind === "componentInstance"
-        ? node.ports.find(({ id }) => id === portId)
-        : undefined;
+    const port = portOfNode(nodeOf(member), portId);
     return {
       nodeId: getArcEndpointNodeId(member),
       portId,
@@ -831,29 +833,19 @@ export const buildCanvasScene = ({
 
   // An arc leaves its source by the right-hand side and reaches its target
   // on the left-hand side. A fusion link says which side each end is on.
-  const reached = new Set<string>();
-  const reach = (end: CanvasLinkEnd, side: CanvasSide) => {
-    if (end.portId !== null) {
-      reached.add(JSON.stringify([end.nodeId, end.portId, side]));
+  const markReached = ({ nodeId, portId }: CanvasLinkEnd, side: CanvasSide) => {
+    const port = portOfNode(nodesById.get(nodeId), portId);
+    if (port) {
+      port.reached[side] = true;
     }
   };
   for (const arc of arcs) {
-    reach(linkEnd(arc, "source"), "right");
-    reach(linkEnd(arc, "target"), "left");
+    markReached(linkEnd(arc, "source"), "right");
+    markReached(linkEnd(arc, "target"), "left");
   }
   for (const link of fusions) {
-    reach(linkEnd(link, "source"), link.sourceSide);
-    reach(linkEnd(link, "target"), link.targetSide);
-  }
-  for (const node of nodes) {
-    if (node.kind === "componentInstance") {
-      for (const port of node.ports) {
-        port.reached = {
-          left: reached.has(JSON.stringify([node.id, port.id, "left"])),
-          right: reached.has(JSON.stringify([node.id, port.id, "right"])),
-        };
-      }
-    }
+    markReached(linkEnd(link, "source"), link.sourceSide);
+    markReached(linkEnd(link, "target"), link.targetSide);
   }
 
   return {
