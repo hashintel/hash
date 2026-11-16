@@ -270,6 +270,18 @@ const portIdOf = (endpoint: ArcEndpoint): string | null =>
 /** How far a junction keeps from the edge of a node it would sit on. */
 const junctionClearance = 28;
 
+/** A way out of one node can lead onto its neighbour, so the move repeats. */
+const maxClearingPasses = 4;
+
+/**
+ * How far from a node's centre a junction keeps: half the node's size plus
+ * the clearance.
+ */
+const keepOut = (node: CanvasNode) => ({
+  x: node.width / 2 + junctionClearance,
+  y: node.height / 2 + junctionClearance,
+});
+
 /**
  * The middle of the nodes a fusion joins, moved off any node it lands on by
  * the shortest way out, upward where there is a choice.
@@ -282,28 +294,24 @@ const junctionPosition = (
     x: joined.reduce((sum, node) => sum + node.position.x, 0) / joined.length,
     y: joined.reduce((sum, node) => sum + node.position.y, 0) / joined.length,
   };
-  // The way out of one node can lead onto its neighbour.
-  for (let pass = 0; pass < 4; pass++) {
+  for (let pass = 0; pass < maxClearingPasses; pass++) {
     const { x, y } = point;
-    const reach = (node: CanvasNode) => ({
-      x: node.width / 2 + junctionClearance,
-      y: node.height / 2 + junctionClearance,
-    });
-    const under = nodes.find(
+    const covering = nodes.find(
       (node) =>
-        Math.abs(x - node.position.x) < reach(node).x &&
-        Math.abs(y - node.position.y) < reach(node).y,
+        Math.abs(x - node.position.x) < keepOut(node).x &&
+        Math.abs(y - node.position.y) < keepOut(node).y,
     );
-    if (!under) {
+    if (!covering) {
       break;
     }
-    const out = reach(under);
-    const sideways = out.x - Math.abs(x - under.position.x);
-    const upOrDown = out.y - Math.abs(y - under.position.y);
+    const edge = keepOut(covering);
+    const offset = { x: x - covering.position.x, y: y - covering.position.y };
+    const toSideEdge = edge.x - Math.abs(offset.x);
+    const toTopOrBottomEdge = edge.y - Math.abs(offset.y);
     point =
-      upOrDown <= sideways
-        ? { x, y: under.position.y + (y > under.position.y ? out.y : -out.y) }
-        : { x: under.position.x + (x > under.position.x ? out.x : -out.x), y };
+      toTopOrBottomEdge <= toSideEdge
+        ? { x, y: covering.position.y + (offset.y > 0 ? edge.y : -edge.y) }
+        : { x: covering.position.x + (offset.x > 0 ? edge.x : -edge.x), y };
   }
   return point;
 };
