@@ -233,17 +233,11 @@ export const useCanvasInteractions = (
     return null;
   };
 
-  /**
-   * A port of the fusion whose junction `nodeId` is: what is fused with it
-   * is fused with them all. A fusion that draws a junction holds two ports
-   * at least.
-   */
-  const portAtJunction = (nodeId: string): FusionMember | null => {
+  /** The fusion whose junction `nodeId` is. It holds ports alone. */
+  const fusionAtJunction = (nodeId: string) => {
     const junction = scene.junctions.find(({ id }) => id === nodeId);
     return (
-      activeNet.fusions
-        .find(({ id }) => id === junction?.fusionId)
-        ?.members.find(({ kind }) => kind === "componentPort") ?? null
+      junction && activeNet.fusions.find(({ id }) => id === junction.fusionId)
     );
   };
 
@@ -275,7 +269,19 @@ export const useCanvasInteractions = (
         };
       }
     }
-    const other = second ?? portAtJunction(targetId);
+    const joined = second ? undefined : fusionAtJunction(targetId);
+    // A member of the fusion has nothing to join at its junction.
+    if (
+      first &&
+      joined?.members.some((held) => arcEndpointsEqual(held, first))
+    ) {
+      return null;
+    }
+    // What is fused with one port of the fusion is fused with them all.
+    const other =
+      second ??
+      joined?.members.find(({ kind }) => kind === "componentPort") ??
+      null;
     return first &&
       other &&
       (first.kind === "componentPort" || other.kind === "componentPort") &&

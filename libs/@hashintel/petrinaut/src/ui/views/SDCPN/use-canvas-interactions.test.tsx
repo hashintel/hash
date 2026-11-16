@@ -274,6 +274,9 @@ describe("useCanvasInteractions", () => {
     expect(interactions.isValidConnection(onto("m2", "in"))).toBe(true);
     // A transition has nothing to fuse, and the junction is no place.
     expect(interactions.isValidConnection(onto("t", null))).toBe(false);
+    // A member of the fusion is in it already, whichever member it is.
+    expect(interactions.isValidConnection(onto("m1", "in"))).toBe(false);
+    expect(interactions.isValidConnection(onto("buffer", null))).toBe(false);
 
     interactions.connect(onto("m2", "in"));
     expect(mutations.addFusionMember).toHaveBeenCalledWith(
