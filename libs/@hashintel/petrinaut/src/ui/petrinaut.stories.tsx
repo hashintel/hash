@@ -6,6 +6,7 @@ import {
   type Component,
   DEFAULT_TRANSITION_KERNEL_CODE,
   generateDefaultLambdaCode,
+  type PortDirection,
   type ResolveImport,
 } from "@hashintel/petrinaut-core";
 import { sirModel } from "@hashintel/petrinaut-core/examples";
@@ -754,7 +755,7 @@ export const PlaceFusion: Story = {
 const station = (
   id: string,
   name: string,
-  ports: [name: string, direction: "in" | "out" | "inout"][],
+  ports: [name: string, direction: PortDirection][],
 ): Component => ({
   id,
   name,
