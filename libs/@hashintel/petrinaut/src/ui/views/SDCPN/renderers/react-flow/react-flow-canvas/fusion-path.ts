@@ -20,11 +20,26 @@ export type CardBox = {
 export type LineEnd = CanvasPoint & {
   heading: CanvasPoint;
   /** The card the end is a pin of, which the line keeps clear of. */
-  card?: CardBox | null;
+  card?: CardBox;
 };
 
 /** The least a line runs on from an end before it turns. */
-const minimumReach = 30;
+const minimumRunOn = 30;
+
+/**
+ * A line that turns back runs on further the further behind its other end
+ * lies: by the square root, and no further than the limit, so that a far
+ * end does not throw a wide loop.
+ */
+const turnBackGain = 10;
+const maximumTurnBackRunOn = 180;
+
+/**
+ * How far past its pin a half-turn bulges: a share of its height, within
+ * limits.
+ */
+const swingShare = 0.6;
+const swingLimits = { least: 26, most: 56 };
 
 /**
  * How far a line keeps from a card it comes round. A line that reaches the
@@ -33,7 +48,10 @@ const minimumReach = 30;
  */
 const clearance = { leaving: 20, arriving: 34 };
 
-const reversed = ({ x, y }: CanvasPoint): CanvasPoint => ({ x: -x, y: -y });
+export const reversed = ({ x, y }: CanvasPoint): CanvasPoint => ({
+  x: -x,
+  y: -y,
+});
 
 const along = (
   point: CanvasPoint,
@@ -57,19 +75,22 @@ const aheadOf = (
  * lies ahead of it, or, where the other end lies behind, far enough to come
  * round to it.
  */
-const reach = (ahead: number): number =>
+const runOn = (ahead: number): number =>
   Math.max(
-    minimumReach,
-    ahead >= 0 ? ahead / 2 : Math.min(180, 10 * Math.sqrt(-ahead)),
+    minimumRunOn,
+    ahead >= 0
+      ? ahead / 2
+      : Math.min(maximumTurnBackRunOn, turnBackGain * Math.sqrt(-ahead)),
   );
 
-const at = ({ x, y }: CanvasPoint): string => `${x},${y}`;
+const coordinates = ({ x, y }: CanvasPoint): string => `${x},${y}`;
 
 const curveTo = (
-  first: CanvasPoint,
-  second: CanvasPoint,
+  startControl: CanvasPoint,
+  finishControl: CanvasPoint,
   end: CanvasPoint,
-): string => `C ${at(first)} ${at(second)} ${at(end)}`;
+): string =>
+  `C ${coordinates(startControl)} ${coordinates(finishControl)} ${coordinates(end)}`;
 
 /**
  * The way round its card for a line whose other end lies behind the pin it
@@ -101,7 +122,10 @@ const wayRound = (
     x: outward.x > 0 ? card.left - gap : card.right + gap,
     y: level,
   };
-  const swing = Math.min(56, Math.max(26, Math.abs(level - pin.y) * 0.6));
+  const swing = Math.min(
+    swingLimits.most,
+    Math.max(swingLimits.least, Math.abs(level - pin.y) * swingShare),
+  );
   return {
     turn: [along(pin, outward, swing), along(near, outward, swing)],
     corners: (over ? other.y > level : other.y < level) ? [near, far] : [near],
@@ -134,29 +158,33 @@ export const fusionPath = (
       }
     : to;
 
-  const first = along(
+  const startControl = along(
     start,
     start.heading,
-    reach(aheadOf(start, start.heading, finish)),
+    runOn(aheadOf(start, start.heading, finish)),
   );
-  const second = along(
+  const finishControl = along(
     finish,
     finish.heading,
-    -reach(aheadOf(start, finish.heading, finish)),
+    -runOn(aheadOf(start, finish.heading, finish)),
   );
   return {
     path: [
-      `M ${at(from)}`,
+      `M ${coordinates(from)}`,
       ...(leaving
         ? [
             curveTo(...leaving.turn, leaving.corners[0]),
-            ...(leaving.corners[1] ? [`L ${at(leaving.corners[1])}`] : []),
+            ...(leaving.corners[1]
+              ? [`L ${coordinates(leaving.corners[1])}`]
+              : []),
           ]
         : []),
-      curveTo(first, second, finish),
+      curveTo(startControl, finishControl, finish),
       ...(arriving
         ? [
-            ...(arriving.corners[1] ? [`L ${at(arriving.corners[0])}`] : []),
+            ...(arriving.corners[1]
+              ? [`L ${coordinates(arriving.corners[0])}`]
+              : []),
             curveTo(arriving.turn[1], arriving.turn[0], to),
           ]
         : []),
@@ -164,8 +192,8 @@ export const fusionPath = (
     // The stretch between the two ends, or the cards they are on, at half
     // of its parameter.
     middle: {
-      x: (start.x + 3 * first.x + 3 * second.x + finish.x) / 8,
-      y: (start.y + 3 * first.y + 3 * second.y + finish.y) / 8,
+      x: (start.x + 3 * startControl.x + 3 * finishControl.x + finish.x) / 8,
+      y: (start.y + 3 * startControl.y + 3 * finishControl.y + finish.y) / 8,
     },
   };
 };

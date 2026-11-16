@@ -2,8 +2,7 @@ import { Handle, Position, type NodeProps } from "@xyflow/react";
 
 import { css, cx } from "@hashintel/ds-helpers/css";
 
-import { fusionNameStyle } from "./fusion-name";
-import { fusionStrokeColor } from "./fusion-style";
+import { fusionNameStyle, fusionStrokeColor } from "./fusion-style";
 
 import type { FusionJunctionNodeType } from "./react-flow-types";
 

@@ -1,19 +1,13 @@
-import {
-  BaseEdge,
-  EdgeLabelRenderer,
-  Position,
-  type EdgeProps,
-} from "@xyflow/react";
+import { BaseEdge, EdgeLabelRenderer, type EdgeProps } from "@xyflow/react";
 
 import { css, cx } from "@hashintel/ds-helpers/css";
 
 import { arcHaloColor } from "../../../styles/focus";
-import { fusionNameStyle } from "./fusion-name";
-import { fusionPath } from "./fusion-path";
-import { fusionStrokeColor } from "./fusion-style";
+import { fusionPath, reversed } from "./fusion-path";
+import { fusionNameStyle, fusionStrokeColor } from "./fusion-style";
 import { EdgeUnderlay } from "./shared/edge-underlay";
+import { sideNormals } from "./shared/outline-arcs";
 
-import type { CanvasPoint } from "../../../canvas-scene";
 import type { FusionEdgeType } from "./react-flow-types";
 
 const strokeWidth = 2;
@@ -26,16 +20,6 @@ const nameOnKnotStyle = css({
   position: "absolute",
   transform: "[translate(-50%, -50%) translate(var(--knot-x), var(--knot-y))]",
 });
-
-/** The way a line runs as it leaves a handle on each side of a node. */
-const outward: Record<Position, CanvasPoint> = {
-  [Position.Left]: { x: -1, y: 0 },
-  [Position.Right]: { x: 1, y: 0 },
-  [Position.Top]: { x: 0, y: -1 },
-  [Position.Bottom]: { x: 0, y: 1 },
-};
-
-const reversed = ({ x, y }: CanvasPoint): CanvasPoint => ({ x: -x, y: -y });
 
 /**
  * A fusion link: a dashed line between places that are one place, red or
@@ -59,14 +43,16 @@ export const FusionEdge: React.FC<EdgeProps<FusionEdgeType>> = ({
   data,
   selected,
 }) => {
-  const junction = data?.junction ?? null;
+  const junction = data?.junction;
   const { path, middle } = fusionPath(
     {
       x: sourceX,
       y: sourceY,
       heading:
-        junction?.end === "source" ? junction.heading : outward[sourcePosition],
-      card: data?.sourceCard,
+        junction?.end === "source"
+          ? junction.heading
+          : sideNormals[sourcePosition],
+      card: data?.sourceCard ?? undefined,
     },
     {
       x: targetX,
@@ -74,8 +60,8 @@ export const FusionEdge: React.FC<EdgeProps<FusionEdgeType>> = ({
       heading:
         junction?.end === "target"
           ? junction.heading
-          : reversed(outward[targetPosition]),
-      card: data?.targetCard,
+          : reversed(sideNormals[targetPosition]),
+      card: data?.targetCard ?? undefined,
     },
   );
   const strokeColor = fusionStrokeColor(data?.severity);
@@ -103,33 +89,34 @@ export const FusionEdge: React.FC<EdgeProps<FusionEdgeType>> = ({
           }}
         />
       </g>
-      {data?.knot && !data.named ? (
-        // Among the strokes, so that the knot fades with its line.
-        <circle
-          className="arc-strokes"
-          cx={middle.x}
-          cy={middle.y}
-          r={knotRadius}
-          fill="white"
-          stroke={strokeColor}
-          strokeWidth={strokeWidth}
-          style={{ pointerEvents: "none" }}
-        />
-      ) : null}
-      {data?.knot && data.named ? (
-        <EdgeLabelRenderer>
-          <span
-            className={cx(fusionNameStyle, nameOnKnotStyle)}
-            style={
-              {
-                "--knot-x": `${middle.x}px`,
-                "--knot-y": `${middle.y}px`,
-              } as React.CSSProperties
-            }
-          >
-            {data.name}
-          </span>
-        </EdgeLabelRenderer>
+      {data?.knot ? (
+        data.named ? (
+          <EdgeLabelRenderer>
+            <span
+              className={cx(fusionNameStyle, nameOnKnotStyle)}
+              style={
+                {
+                  "--knot-x": `${middle.x}px`,
+                  "--knot-y": `${middle.y}px`,
+                } as React.CSSProperties
+              }
+            >
+              {data.name}
+            </span>
+          </EdgeLabelRenderer>
+        ) : (
+          // Among the strokes, so that the knot fades with its line.
+          <circle
+            className="arc-strokes"
+            cx={middle.x}
+            cy={middle.y}
+            r={knotRadius}
+            fill="white"
+            stroke={strokeColor}
+            strokeWidth={strokeWidth}
+            style={{ pointerEvents: "none" }}
+          />
+        )
       ) : null}
     </>
   );

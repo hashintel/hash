@@ -17,8 +17,11 @@ export type FixedEndpoint = { point: CanvasPoint; normal: CanvasPoint };
 
 export type OutlineArcPath = [path: string, labelX: number, labelY: number];
 
-// Keyed by React Flow's side names, so this module needs only its types.
-const sideNormals: Record<`${Position}`, CanvasPoint> = {
+/**
+ * The way out of a node on each of its sides. Keyed by React Flow's side
+ * names, so this module needs only its types.
+ */
+export const sideNormals: Record<`${Position}`, CanvasPoint> = {
   left: { x: -1, y: 0 },
   right: { x: 1, y: 0 },
   top: { x: 0, y: -1 },
