@@ -351,46 +351,24 @@ const buildFusion = ({
 
   return {
     junction,
-    links: links.flatMap(
-      ({ id, member, from, shared: meets }): CanvasFusionLink[] => {
-        const link = { id, focus: focus.arcFocus(id), ...shared };
-        const memberEnd = {
-          nodeId: getArcEndpointNodeId(member),
-          portId: portIdOf(member),
-        };
-        if (from === null) {
-          if (!junction || !nodeOf(member)) {
-            return [];
-          }
-          // The side of the member that faces the junction.
-          const end =
-            centreX(member) <= junction.position.x ? "target" : "source";
-          const junctionEnd = { nodeId: junction.id, portId: null };
-          const [source, target] =
-            end === "target"
-              ? [memberEnd, junctionEnd]
-              : [junctionEnd, memberEnd];
-          return [
-            {
-              ...link,
-              sourceId: source.nodeId,
-              sourcePortId: source.portId,
-              targetId: target.nodeId,
-              targetPortId: target.portId,
-              meetsAt: { end, kind: "junction" },
-            },
-          ];
+    links: links.flatMap(({ id, member, from }): CanvasFusionLink[] => {
+      const link = { id, focus: focus.arcFocus(id), ...shared };
+      const memberEnd = {
+        nodeId: getArcEndpointNodeId(member),
+        portId: portIdOf(member),
+      };
+      if (from === null) {
+        if (!junction || !nodeOf(member)) {
+          return [];
         }
-        // The left end's right-hand handle to the right end's left-hand
-        // handle, so the curve runs between the nodes rather than back through
-        // one.
-        const fromEnd = {
-          nodeId: getArcEndpointNodeId(from),
-          portId: portIdOf(from),
-        };
-        const end = centreX(member) < centreX(from) ? "target" : "source";
+        // The side of the member that faces the junction.
+        const end =
+          centreX(member) <= junction.position.x ? "target" : "source";
+        const junctionEnd = { nodeId: junction.id, portId: null };
         const [source, target] =
-          end === "target" ? [memberEnd, fromEnd] : [fromEnd, memberEnd];
+          end === "target"
+            ? [memberEnd, junctionEnd]
+            : [junctionEnd, memberEnd];
         return [
           {
             ...link,
@@ -398,11 +376,32 @@ const buildFusion = ({
             sourcePortId: source.portId,
             targetId: target.nodeId,
             targetPortId: target.portId,
-            meetsAt: meets ? { end, kind: "anchor" } : null,
+            meetsAt: { end, kind: "junction" },
           },
         ];
-      },
-    ),
+      }
+      // The left end's right-hand handle to the right end's left-hand
+      // handle, so the curve runs between the nodes rather than back through
+      // one.
+      const fromEnd = {
+        nodeId: getArcEndpointNodeId(from),
+        portId: portIdOf(from),
+      };
+      const end = centreX(member) < centreX(from) ? "target" : "source";
+      const [source, target] =
+        end === "target" ? [memberEnd, fromEnd] : [fromEnd, memberEnd];
+      return [
+        {
+          ...link,
+          sourceId: source.nodeId,
+          sourcePortId: source.portId,
+          targetId: target.nodeId,
+          targetPortId: target.portId,
+          // The links of a fusion of more than two meet at its anchor.
+          meetsAt: links.length > 1 ? { end, kind: "anchor" } : null,
+        },
+      ];
+    }),
   };
 };
 

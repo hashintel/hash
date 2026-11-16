@@ -49,8 +49,6 @@ describe("fusionLinks", () => {
       [place("buffer"), port("m1")],
       [place("buffer"), port("m2")],
     ]);
-    // The anchor's end is where the links meet.
-    expect(links.map(({ shared }) => shared)).toEqual([true, true]);
   });
 
   it("links every port of a larger fusion with no anchor to its junction", () => {

@@ -14,7 +14,6 @@ import {
   findFusionWithMember,
   fusionAnchor,
   fusionCheckPass,
-  fusionHub,
   getArcEndpointKey,
 } from "@hashintel/petrinaut-core";
 
@@ -37,11 +36,6 @@ export type FusionLink = {
    * first of them; `null` for the junction of a larger fusion of ports.
    */
   from: FusionMember | null;
-  /**
-   * Whether the fusion's other links meet at that end. It then stays put:
-   * only the member's end says which member the link stands for.
-   */
-  shared: boolean;
 };
 
 /** The id of the canvas node the links of a fusion of more than two meet at. */
@@ -55,19 +49,18 @@ export const fusionLinks = (fusion: Fusion): FusionLink[] => {
       fusion.members.map((member) => [getArcEndpointKey(member), member]),
     ).values(),
   ];
-  const shared = members.length > 2;
   const linkTo = (member: FusionMember, from: FusionMember | null) => ({
     id: `fusion:${fusion.id}:${getArcEndpointKey(member)}`,
     member,
     from,
-    shared,
   });
+  const anchor = fusionAnchor({ members });
   // Ports alone, more than two: no member is the one the others are fused
   // with, so they meet at a junction.
-  if (shared && !fusionAnchor({ members })) {
+  if (!anchor && members.length > 2) {
     return members.map((member) => linkTo(member, null));
   }
-  const hub = fusionHub({ members });
+  const hub = anchor ?? members[0];
   return hub === undefined
     ? []
     : members
