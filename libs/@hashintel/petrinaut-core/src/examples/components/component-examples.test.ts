@@ -17,8 +17,14 @@ import { windFarmMaintenance } from "./wind-farm-maintenance";
 
 import type { SDCPN } from "../../types/sdcpn";
 
-/** The token count of every place of the flattened net after `seconds` of a run. */
-const run = (sdcpn: SDCPN, seconds: number): Record<string, number> => {
+/** Token counts by the id of a place of the flattened net. */
+type Counts = Record<string, number>;
+
+/**
+ * The token count of every place of the flattened net after `seconds` of a
+ * run from its first scenario.
+ */
+const run = (sdcpn: SDCPN, seconds: number): Counts => {
   const scenario = sdcpn.scenarios?.[0];
   const compiled = scenario
     ? compileScenario(
@@ -47,12 +53,11 @@ const run = (sdcpn: SDCPN, seconds: number): Record<string, number> => {
     dt: 0.1,
     maxTime: seconds,
   });
-  for (;;) {
+  let done = false;
+  while (!done) {
     const next = computeNextFrame(simulation);
     simulation = next.simulation;
-    if (next.completionReason) {
-      break;
-    }
+    done = next.completionReason !== null;
   }
   const { places } = materializeEngineFrame(
     simulation.frameLayout,
@@ -63,23 +68,21 @@ const run = (sdcpn: SDCPN, seconds: number): Record<string, number> => {
   );
 };
 
-type Counts = Record<string, number>;
-
-/** The sum of the counts whose place id ends with `suffix`, across instances. */
-const total = (counts: Counts, suffix: string) =>
+/** The counts of the places whose id ends with `suffix`, one per instance. */
+const countsEnding = (counts: Counts, suffix: string): number[] =>
   Object.entries(counts)
     .filter(([id]) => id.endsWith(suffix))
-    .reduce((sum, [, count]) => sum + count, 0);
+    .map(([, count]) => count);
 
 const examples: {
   example: { title: string; petriNetDefinition: SDCPN };
   seconds: number;
-  after: (counts: Counts) => void;
+  expectAfterRun: (counts: Counts) => void;
 }[] = [
   {
     example: parcelSortingLine,
     seconds: 20,
-    after: (counts) => {
+    expectAfterRun: (counts) => {
       const light =
         counts["instance__light_dock::place__loading_dock__loaded"]!;
       const heavy =
@@ -92,7 +95,7 @@ const examples: {
   {
     example: orderFulfilment,
     seconds: 20,
-    after: (counts) => {
+    expectAfterRun: (counts) => {
       expect(
         counts["instance__dispatch::place__courier__shipped"],
       ).toBeGreaterThan(5);
@@ -106,18 +109,20 @@ const examples: {
   {
     example: emergencyDepartment,
     seconds: 20,
-    after: (counts) => {
+    expectAfterRun: (counts) => {
       expect(counts.place__discharged).toBeGreaterThan(5);
       // The two doctors are free or in a bay, never more and never fewer.
+      const inTreatment = countsEnding(counts, "::place__bay__in_treatment");
       expect(
-        counts.place__doctors! + total(counts, "::place__bay__in_treatment"),
+        counts.place__doctors! +
+          inTreatment.reduce((sum, count) => sum + count, 0),
       ).toBe(2);
     },
   },
   {
     example: trafficCorridor,
     seconds: 20,
-    after: (counts) => {
+    expectAfterRun: (counts) => {
       expect(counts.place__downstream).toBeGreaterThan(5);
       // Every light is on, and shows one colour.
       for (const street of ["first", "main", "third"]) {
@@ -131,22 +136,18 @@ const examples: {
   {
     example: assemblyPlant,
     seconds: 20,
-    after: (counts) => {
+    expectAfterRun: (counts) => {
       expect(counts.place__finished).toBeGreaterThan(10);
       // A station holds one part at most, two levels down.
       expect(
-        Math.max(
-          ...Object.entries(counts)
-            .filter(([id]) => id.endsWith("::place__station__working"))
-            .map(([, count]) => count),
-        ),
+        Math.max(...countsEnding(counts, "::place__station__working")),
       ).toBeLessThanOrEqual(1);
     },
   },
   {
     example: paymentProcessing,
     seconds: 20,
-    after: (counts) => {
+    expectAfterRun: (counts) => {
       expect(counts.place__paid).toBeGreaterThan(10);
       expect(counts.place__paid).toBeGreaterThan(counts.place__failed!);
       // Only the fallback runs the bank transfer.
@@ -158,7 +159,7 @@ const examples: {
   {
     example: windFarmMaintenance,
     seconds: 40,
-    after: (counts) => {
+    expectAfterRun: (counts) => {
       // Twenty turbines, wherever they are.
       expect(
         counts.place__running! +
@@ -170,19 +171,22 @@ const examples: {
   },
 ];
 
-describe.each(examples)("$example.title", ({ example, seconds, after }) => {
-  const sdcpn = example.petriNetDefinition;
+describe.each(examples)(
+  "$example.title",
+  ({ example, seconds, expectAfterRun }) => {
+    const sdcpn = example.petriNetDefinition;
 
-  it("has no composition error or warning", () => {
-    expect(
-      checkComposition(sdcpn).filter(({ severity }) => severity !== "info"),
-    ).toEqual([]);
-  });
+    it("has no composition error or warning", () => {
+      expect(
+        checkComposition(sdcpn).filter(({ severity }) => severity !== "info"),
+      ).toEqual([]);
+    });
 
-  it("runs", () => {
-    after(run(sdcpn, seconds));
-  });
-});
+    it("runs to the outcome the example describes", () => {
+      expectAfterRun(run(sdcpn, seconds));
+    });
+  },
+);
 
 it("runs the wind farm with either crew behind the same net", () => {
   const { petriNetDefinition } = windFarmMaintenance;
