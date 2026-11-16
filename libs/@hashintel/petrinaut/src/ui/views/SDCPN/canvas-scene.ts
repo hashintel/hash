@@ -352,11 +352,12 @@ const buildFusion = ({
       nodeId: getArcEndpointNodeId(member),
       portId,
       side:
-        (port && portSide(port.direction)) ??
+        (port ? portSide(port.direction) : null) ??
         (centreX(member) <= x ? "right" : "left"),
     };
   };
-  const shared = {
+  /** What every link of the fusion, and its junction, take from it. */
+  const ofFusion = {
     fusionId: fusion.id,
     name: fusion.name,
     named: selected || hovered,
@@ -366,7 +367,7 @@ const buildFusion = ({
   const linkBetween = (id: string, source: SidedEnd, target: SidedEnd) => ({
     id,
     focus: focus.arcFocus(id),
-    ...shared,
+    ...ofFusion,
     sourceId: source.nodeId,
     sourcePortId: source.portId,
     sourceSide: source.side,
@@ -400,29 +401,35 @@ const buildFusion = ({
       ...layOutJunction(attachedOn("right"), attachedOn("left"), nodes),
       // The junction is lit with its links, which are lit together.
       focus: focus.arcFocus(firstSpoke.id),
-      ...shared,
+      ...ofFusion,
     };
-    const junctionEnd = { nodeId: junction.id, portId: null };
     return {
       junction,
-      // A line out of a right-hand side runs into the junction, and a line
-      // into a left-hand side runs out of it.
-      links: ends.map(({ id, end }) =>
-        end.side === "right"
-          ? {
-              ...linkBetween(id, end, { ...junctionEnd, side: "left" }),
-              knot: false,
-              meetsAt: { end: "target", kind: "junction" },
-            }
-          : {
-              ...linkBetween(id, { ...junctionEnd, side: "right" }, end),
-              knot: false,
-              meetsAt: { end: "source", kind: "junction" },
-            },
-      ),
+      links: ends.map(({ id, end }): CanvasFusionLink => {
+        // A line out of a right-hand side runs into the junction, and a line
+        // into a left-hand side runs out of it.
+        const intoJunction = end.side === "right";
+        const atJunction: SidedEnd = {
+          nodeId: junction.id,
+          portId: null,
+          side: intoJunction ? "left" : "right",
+        };
+        return {
+          ...(intoJunction
+            ? linkBetween(id, end, atJunction)
+            : linkBetween(id, atJunction, end)),
+          knot: false,
+          meetsAt: {
+            end: intoJunction ? "target" : "source",
+            kind: "junction",
+          },
+        };
+      }),
     };
   }
 
+  // The links of a fusion of more than two meet at its anchor.
+  const meetAtHub = links.length > 1;
   return {
     junction: null,
     links: links.flatMap(({ id, member, from }): CanvasFusionLink[] => {
@@ -433,7 +440,7 @@ const buildFusion = ({
       const fromEnd = endOf(from, centreX(member));
       // The line leaves the end that attaches on its right. Of two ends
       // that attach on the same side, it leaves the one further left.
-      const end =
+      const hubEnd =
         memberEnd.side === fromEnd.side
           ? centreX(member) < centreX(from)
             ? "target"
@@ -442,15 +449,13 @@ const buildFusion = ({
             ? "source"
             : "target";
       const [source, target] =
-        end === "source" ? [fromEnd, memberEnd] : [memberEnd, fromEnd];
-      // The links of a fusion of more than two meet at its anchor.
-      const meetAtHub = links.length > 1;
+        hubEnd === "source" ? [fromEnd, memberEnd] : [memberEnd, fromEnd];
       return [
         {
           ...linkBetween(id, source, target),
           // With a place among the two, the place stands for the fusion.
           knot: !meetAtHub && source.portId !== null && target.portId !== null,
-          meetsAt: meetAtHub ? { end, kind: "anchor" } : null,
+          meetsAt: meetAtHub ? { end: hubEnd, kind: "anchor" } : null,
         },
       ];
     }),
