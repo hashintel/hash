@@ -143,7 +143,6 @@ const toJunctionNode = (
     draggable: false,
     selectable: false,
     focusable: false,
-    deletable: false,
     data: junction,
   };
 };
