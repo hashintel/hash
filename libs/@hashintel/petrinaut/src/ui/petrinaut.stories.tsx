@@ -842,7 +842,7 @@ const fusionLinesNet = (layout: FusionLineLayout): SDCPN => {
       instance("belt", "Belt", "belt"),
     ],
     fusions: [
-      // Two outputs and an input: they meet at a junction.
+      // Two outputs, an input and a two-way port: they meet at a junction.
       {
         id: "fuse_lanes",
         members: [

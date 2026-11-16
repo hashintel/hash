@@ -2,7 +2,7 @@
  * How a fusion is drawn and edited. A fusion of two is one link between its
  * members. A larger one meets at one point: its anchor, the place of the net
  * it holds, with a link to each port; or, when it joins ports alone, a
- * junction, a dot in their middle with a link to each. Also what a drag does
+ * junction, a dot between them with a link to each. Also what a drag does
  * to the net's fusions, whether it joins two places or moves the end of a
  * link. Shared by the scene that draws the links, the focus index that looks
  * them up and the interactions that make them.

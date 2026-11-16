@@ -289,7 +289,7 @@ export type CanvasSceneInput = {
   dimensions: RenderNodeDimensions;
   draggingStateByNodeId: DraggingStateByNodeId;
   isSelected: (id: string) => boolean;
-  /** The node under the pointer, once the hover has settled. */
+  /** The node or fusion under the pointer, once the hover has settled. */
   hoveredId: string | null;
   focus: CanvasFocus;
   /** Places whose state visualizer stays open without a hover. */
