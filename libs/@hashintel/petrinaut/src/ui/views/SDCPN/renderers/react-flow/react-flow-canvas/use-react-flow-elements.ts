@@ -119,12 +119,12 @@ const toArcEdge = (
   };
 };
 
-/** The box of the card a link's end is a pin of. */
-const cardOf = (
-  node: CanvasNode | undefined,
-  portId: string | null,
-): CardBox | null =>
-  node?.kind === "componentInstance" && portId !== null
+/**
+ * The box of the card a link's end is a pin of. A link's end on an instance
+ * is always one of its ports.
+ */
+const cardOf = (node: CanvasNode | undefined): CardBox | null =>
+  node?.kind === "componentInstance"
     ? {
         left: node.position.x - node.width / 2,
         right: node.position.x + node.width / 2,
@@ -160,8 +160,8 @@ const toFusionEdge = (
       link.meetsAt?.kind === "junction" && heading
         ? { end: link.meetsAt.end, heading }
         : null,
-    sourceCard: cardOf(nodesById.get(link.sourceId), link.sourcePortId),
-    targetCard: cardOf(nodesById.get(link.targetId), link.targetPortId),
+    sourceCard: cardOf(nodesById.get(link.sourceId)),
+    targetCard: cardOf(nodesById.get(link.targetId)),
   },
 });
 
