@@ -812,7 +812,7 @@ const fusionLinesNet = (layout: FusionLineLayout): SDCPN => {
   ) => ({
     id,
     name,
-    componentId,
+    component: { id: componentId },
     parameterValues: {},
     x: at[id][0],
     y: at[id][1],
