@@ -181,23 +181,27 @@ export const trafficCorridor: { title: string; petriNetDefinition: SDCPN } = {
     fusions: [
       fuse(
         "fusion__upstream",
+        "Upstream",
         placeOf("place__upstream"),
         portOf("instance__first", approach),
       ),
       fuse(
         "fusion__first_stretch",
+        "FirstStretch",
         placeOf("place__first_stretch"),
         portOf("instance__first", exit),
         portOf("instance__main", approach),
       ),
       fuse(
         "fusion__second_stretch",
+        "SecondStretch",
         placeOf("place__second_stretch"),
         portOf("instance__main", exit),
         portOf("instance__third", approach),
       ),
       fuse(
         "fusion__downstream",
+        "Through",
         placeOf("place__downstream"),
         portOf("instance__third", exit),
       ),

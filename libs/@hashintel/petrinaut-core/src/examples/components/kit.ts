@@ -161,8 +161,13 @@ export const placeOf = (placeId: string): FusionMember => ({
   placeId,
 });
 
-export const fuse = (id: string, ...members: FusionMember[]): Fusion => ({
+export const fuse = (
+  id: string,
+  name: string,
+  ...members: FusionMember[]
+): Fusion => ({
   id,
+  name,
   members,
 });
 

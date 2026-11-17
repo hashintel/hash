@@ -150,16 +150,19 @@ export const emergencyDepartment: { title: string; petriNetDefinition: SDCPN } =
       fusions: [
         fuse(
           "fusion__waiting",
+          "Waiting",
           placeOf("place__waiting"),
           ...bays.map((bay) => portOf(bay, "place__bay__patients")),
         ),
         fuse(
           "fusion__doctors",
+          "Doctors",
           placeOf("place__doctors"),
           ...bays.map((bay) => portOf(bay, "place__bay__doctors")),
         ),
         fuse(
           "fusion__discharged",
+          "Discharged",
           placeOf("place__discharged"),
           ...bays.map((bay) => portOf(bay, "place__bay__discharged")),
         ),

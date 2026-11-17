@@ -233,23 +233,27 @@ export const paymentProcessing: { title: string; petriNetDefinition: SDCPN } = {
     fusions: [
       fuse(
         "fusion__requests",
+        "Requests",
         placeOf("place__requests"),
         portOf("instance__primary", requests),
       ),
       fuse(
         "fusion__paid",
+        "Paid",
         placeOf("place__paid"),
         portOf("instance__primary", approved),
         portOf("instance__fallback", approved),
       ),
       fuse(
         "fusion__retry",
+        "Retry",
         placeOf("place__retry"),
         portOf("instance__primary", declined),
         portOf("instance__fallback", requests),
       ),
       fuse(
         "fusion__failed",
+        "Failed",
         placeOf("place__failed"),
         portOf("instance__fallback", declined),
       ),

@@ -155,17 +155,20 @@ export const assemblyPlant: { title: string; petriNetDefinition: SDCPN } = {
           fusions: [
             fuse(
               "fusion__cell__in",
+              "In",
               placeOf("place__cell__in"),
               portOf("instance__cell__cut", stationIn),
             ),
             fuse(
               "fusion__cell__bench",
+              "Bench",
               placeOf("place__cell__bench"),
               portOf("instance__cell__cut", stationOut),
               portOf("instance__cell__weld", stationIn),
             ),
             fuse(
               "fusion__cell__out",
+              "Out",
               placeOf("place__cell__out"),
               portOf("instance__cell__weld", stationOut),
             ),
@@ -180,12 +183,14 @@ export const assemblyPlant: { title: string; petriNetDefinition: SDCPN } = {
     fusions: [
       fuse(
         "fusion__raw",
+        "Raw",
         placeOf("place__raw"),
         portOf("instance__cell_a", "place__cell__in"),
         portOf("instance__cell_b", "place__cell__in"),
       ),
       fuse(
         "fusion__finished",
+        "Finished",
         placeOf("place__finished"),
         portOf("instance__cell_a", "place__cell__out"),
         portOf("instance__cell_b", "place__cell__out"),

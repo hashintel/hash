@@ -273,21 +273,25 @@ export const orderFulfilment: { title: string; petriNetDefinition: SDCPN } = {
     fusions: [
       fuse(
         "fusion__to_pick",
+        "ToPick",
         portOf("instance__intake", "place__intake__out"),
         portOf("instance__pick", stageIn),
       ),
       fuse(
         "fusion__to_pack",
+        "ToPack",
         portOf("instance__pick", stageOut),
         portOf("instance__pack", stageIn),
       ),
       fuse(
         "fusion__to_label",
+        "ToLabel",
         portOf("instance__pack", stageOut),
         portOf("instance__label", stageIn),
       ),
       fuse(
         "fusion__to_dispatch",
+        "ToDispatch",
         portOf("instance__label", stageOut),
         portOf("instance__dispatch", "place__dispatch__in"),
       ),

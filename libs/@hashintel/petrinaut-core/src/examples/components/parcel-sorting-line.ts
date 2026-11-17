@@ -335,26 +335,29 @@ export const parcelSortingLine: { title: string; petriNetDefinition: SDCPN } = {
       {
         ...fuse(
           "fusion__belt",
+          "Belt",
           portOf("instance__feeder_a", "place__feeder__out"),
           portOf("instance__feeder_b", "place__feeder__out"),
           portOf("instance__scale", "place__scale__in"),
         ),
-        name: "Belt",
         description:
           "Both feeders put their parcels on the belt the scale takes from.",
       },
       fuse(
         "fusion__weighed",
+        "Weighed",
         portOf("instance__scale", "place__scale__out"),
         portOf("instance__sorter", "place__sorter__in"),
       ),
       fuse(
         "fusion__light_lane",
+        "LightLane",
         portOf("instance__sorter", "place__sorter__light"),
         portOf("instance__light_dock", "place__dock__in"),
       ),
       fuse(
         "fusion__heavy_lane",
+        "HeavyLane",
         portOf("instance__sorter", "place__sorter__heavy"),
         portOf("instance__heavy_dock", "place__dock__in"),
       ),

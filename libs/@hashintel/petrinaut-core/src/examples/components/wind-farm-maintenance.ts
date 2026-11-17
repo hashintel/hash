@@ -223,11 +223,13 @@ export const windFarmMaintenance: { title: string; petriNetDefinition: SDCPN } =
       fusions: [
         fuse(
           "fusion__failed",
+          "Failed",
           placeOf("place__failed"),
           portOf("instance__crew", crewFailed),
         ),
         fuse(
           "fusion__running",
+          "Running",
           placeOf("place__running"),
           portOf("instance__crew", crewRunning),
         ),
