@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { use, useEffect, useState } from "react";
+import { use, useEffect, useState, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import {
@@ -8,9 +8,13 @@ import {
   type EditorGlobalMode,
   type EditViewMode,
 } from "../../../react/state/editor-context";
+import { UserSettingsContext } from "../../../react/state/user-settings-context";
 import { definePetrinautPlugin } from "../../plugins/define-petrinaut-plugin";
 import { renderPlugins } from "../../plugins/plugins-test-harness";
 import { EditorView } from "./editor-view";
+import { componentExamples } from "./editor-view/component-examples";
+
+import type { MenuItem } from "@hashintel/ds-components";
 
 const lifecycle = vi.hoisted(() => ({
   mount: vi.fn(),
@@ -65,7 +69,18 @@ vi.mock("./panels/PropertiesPanel/panel", () => ({
 }));
 vi.mock("./panels/BottomPanel/panel", () => ({ BottomPanel: () => null }));
 vi.mock("./components/BottomBar/bottom-bar", () => ({ BottomBar: () => null }));
-vi.mock("./components/TopBar/top-bar", () => ({ TopBar: () => null }));
+vi.mock("./components/TopBar/top-bar", () => ({
+  // The top bar, as the examples its menu offers to load.
+  TopBar: ({ menuItems }: { menuItems: MenuItem[] }) => (
+    <ul aria-label="Examples">
+      {menuItems
+        .find(({ id }) => id === "load-example")
+        ?.subItems?.flatMap((item) =>
+          "text" in item ? [<li key={item.id}>{item.text}</li>] : [],
+        )}
+    </ul>
+  ),
+}));
 vi.mock("./components/ai-cta-modal", () => ({
   AiCtaModal: ({ onSubmit }: { onSubmit: (message: string) => void }) => (
     <button type="button" onClick={() => onSubmit("Build an SIR model")}>
@@ -208,6 +223,41 @@ describe("EditorView empty-net prompt", () => {
     expect(
       screen.queryByRole("button", { name: "Send empty-net prompt" }),
     ).toBeNull();
+  });
+});
+
+describe("Load example", () => {
+  const NetComponentsOn = ({ children }: { children: ReactNode }) => (
+    <UserSettingsContext
+      value={{ ...use(UserSettingsContext), enableNetComponents: true }}
+    >
+      {children}
+    </UserSettingsContext>
+  );
+  const builtFromComponents = componentExamples.map(({ title }) => title);
+  /** The examples built from components among the ones offered. */
+  const offered = () =>
+    screen
+      .getAllByRole("listitem")
+      .map((item) => item.textContent)
+      .filter((title) => builtFromComponents.includes(title));
+
+  test("lists the examples built from components while the composition interface is on", () => {
+    renderPlugins([], <EditorView titleEditable />);
+    expect(screen.getByText("SIR Model")).toBeTruthy();
+    expect(offered()).toEqual([]);
+    cleanup();
+
+    renderPlugins([], <EditorView titleEditable />, {
+      Around: NetComponentsOn,
+    });
+    expect(offered()).toEqual(builtFromComponents);
+    cleanup();
+
+    renderPlugins([], <EditorView titleEditable />, {
+      rules: { edit: "compose" },
+    });
+    expect(offered()).toEqual(builtFromComponents);
   });
 });
 

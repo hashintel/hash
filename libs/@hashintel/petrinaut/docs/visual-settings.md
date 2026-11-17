@@ -256,7 +256,7 @@ preferences are saved.
 
 ### Net Components (experimental)
 
-Shows the tools that build a net from [components](composition.md): the Nets panel, the component tool in the bottom toolbar and, where the application offers libraries, the Components panel. A net that already holds components draws and runs with the setting off. This option appears when the net supports components. Off by default.
+Shows the tools that build a net from [components](composition.md): the Nets panel, the component tool in the bottom toolbar and, where the application offers libraries, the Components panel. It also lists the [examples built from components](examples.md#examples-with-components) under **Load example**. A net that already holds components draws and runs with the setting off. This option appears when the net supports components. Off by default.
 
 ### Compilation output (experimental)
 

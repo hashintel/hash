@@ -2,7 +2,7 @@
 
 Build a net from components: nets drawn once and placed many times, joined to the net and to each other by **fusing** places. A fused set of places is one place when the net runs.
 
-Composition is experimental. Enable **User settings → Labs → Net Components** to see the Nets panel, the component tool and the Components panel. A net that already holds components draws and runs with the setting off: only the tools that edit them are hidden.
+Composition is experimental. Enable **User settings → Labs → Net Components** to see the Nets panel, the component tool, the Components panel and the [examples built from components](examples.md#examples-with-components). A net that already holds components draws and runs with the setting off: only the tools that edit them are hidden.
 
 ## Components and instances
 

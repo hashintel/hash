@@ -39,6 +39,7 @@ import { CompositionContext } from "../../../react/state/composition-context";
 import { EditorContext } from "../../../react/state/editor-context";
 import { SDCPNContext } from "../../../react/state/sdcpn-context";
 import { useComposesOnly } from "../../../react/state/use-composes-only";
+import { useIsCompositionInterfaceOn } from "../../../react/state/use-is-composition-interface-on";
 import { useIsReadOnly } from "../../../react/state/use-is-read-only";
 import { useSelectionCleanup } from "../../../react/state/use-selection-cleanup";
 import { UserSettingsContext } from "../../../react/state/user-settings-context";
@@ -191,7 +192,6 @@ const EditorViewContent = ({
     petriNetId,
     title,
     setTitle,
-    extensions,
   } = use(SDCPNContext);
   const { libraries } = use(CompositionContext);
   const { applyAutoLayout } = usePetrinautCommands();
@@ -222,6 +222,7 @@ const EditorViewContent = ({
   } = use(EditorContext);
   const actualMode = use(ActualModeContext);
   const composesOnly = useComposesOnly();
+  const isCompositionInterfaceOn = useIsCompositionInterfaceOn();
   const assistant = useEditorAssistant();
 
   const [isAiCtaDismissed, setIsAiCtaDismissed] = useState(false);
@@ -547,8 +548,10 @@ const EditorViewContent = ({
                   clearSelection();
                 },
               },
-              // Loading one of these without components would strip it bare.
-              ...(extensions.components ? componentExamples : []).map(
+              // Part of the composition interface, which is off over a
+              // document that cannot hold components: loading one of these
+              // there would strip it bare.
+              ...(isCompositionInterfaceOn ? componentExamples : []).map(
                 (example) => ({
                   id: `load-example-${example.title.toLowerCase().replaceAll(" ", "-")}`,
                   text: example.title,
