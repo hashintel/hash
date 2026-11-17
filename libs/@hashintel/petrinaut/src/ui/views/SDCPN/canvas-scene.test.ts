@@ -602,7 +602,7 @@ describe("buildCanvasScene", () => {
         ["fusion-junction:belt. right", "right.both left"],
       ]);
       expect(scene.junctions[0]).toMatchObject({
-        name: "belt",
+        name: "Belt",
         severity: null,
         position: { x: 500, y: -675 },
       });

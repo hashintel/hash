@@ -846,6 +846,7 @@ const fusionLinesNet = (layout: FusionLineLayout): SDCPN => {
       // Two outputs, an input and a two-way port: they meet at a junction.
       {
         id: "fuse_lanes",
+        name: "Lanes",
         members: [
           port("sorter", "sorter_light"),
           port("sorter", "sorter_heavy"),
@@ -856,11 +857,13 @@ const fusionLinesNet = (layout: FusionLineLayout): SDCPN => {
       // An output and an input: one line with a dot.
       {
         id: "fuse_feed",
+        name: "Feed",
         members: [port("feeder", "feeder_out"), port("sorter", "sorter_in")],
       },
       // A place of the net and an output: a bare line.
       {
         id: "fuse_weighed",
+        name: "Weighed",
         members: [
           { kind: "place", placeId: "weighed" },
           port("scale", "scale_out"),
