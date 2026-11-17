@@ -9,6 +9,7 @@ import { computeNextFrame } from "../../simulation/engine/compute-next-frame";
 import { materializeEngineFrame } from "../../simulation/frames/internal-frame";
 import { assemblyPlant } from "./assembly-plant";
 import { emergencyDepartment } from "./emergency-department";
+import { bind } from "./kit";
 import { orderFulfilment } from "./order-fulfilment";
 import { parcelSortingLine } from "./parcel-sorting-line";
 import { paymentProcessing } from "./payment-processing";
@@ -193,7 +194,9 @@ it("runs the wind farm with either crew behind the same net", () => {
   const counts = run(
     {
       ...petriNetDefinition,
-      implementations: { component__repair_crew: "component__contractors" },
+      implementations: [
+        bind("component__repair_crew", "component__contractors"),
+      ],
     },
     40,
   );

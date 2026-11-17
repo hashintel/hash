@@ -1,4 +1,5 @@
 import {
+  bind,
   component,
   fuse,
   instance,
@@ -218,7 +219,7 @@ export const windFarmMaintenance: { title: string; petriNetDefinition: SDCPN } =
           },
         ),
       ],
-      implementations: { [crewId]: "component__own_crew" },
+      implementations: [bind(crewId, "component__own_crew")],
       componentInstances: [instance("instance__crew", "Crew", crewId, [0, 12])],
       fusions: [
         fuse(

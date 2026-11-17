@@ -1,4 +1,5 @@
 import {
+  bind,
   component,
   fuse,
   instance,
@@ -249,16 +250,16 @@ export const orderFulfilment: { title: string; petriNetDefinition: SDCPN } = {
         },
       ),
     ],
-    implementations: {
-      component__intake: "component__web_shop",
-      [stageId]: "component__manual_stage",
-      component__dispatch: "component__courier",
-    },
+    implementations: [
+      bind("component__intake", "component__web_shop"),
+      bind(stageId, "component__manual_stage"),
+      bind("component__dispatch", "component__courier"),
+    ],
     componentInstances: [
       instance("instance__intake", "Intake", "component__intake", [-48, 0]),
       instance("instance__pick", "Pick", stageId, [-24, 0]),
       instance("instance__pack", "Pack", stageId, [0, 0], {
-        implementation: "component__automated_stage",
+        implementation: { id: "component__automated_stage" },
       }),
       instance("instance__label", "Label", stageId, [24, 0], {
         parameterValues: { param__stage__pace: "2" },

@@ -1,4 +1,5 @@
 import {
+  bind,
   component,
   fuse,
   instance,
@@ -294,12 +295,12 @@ export const parcelSortingLine: { title: string; petriNetDefinition: SDCPN } = {
         },
       ),
     ],
-    implementations: {
-      component__feeder: "component__belt_feeder",
-      component__scale: "component__inline_scale",
-      component__sorter: "component__diverter",
-      component__dock: "component__loading_dock",
-    },
+    implementations: [
+      bind("component__feeder", "component__belt_feeder"),
+      bind("component__scale", "component__inline_scale"),
+      bind("component__sorter", "component__diverter"),
+      bind("component__dock", "component__loading_dock"),
+    ],
     componentInstances: [
       instance(
         "instance__feeder_a",

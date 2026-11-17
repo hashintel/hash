@@ -1,4 +1,5 @@
 import {
+  bind,
   component,
   fuse,
   instance,
@@ -222,12 +223,12 @@ export const paymentProcessing: { title: string; petriNetDefinition: SDCPN } = {
         },
       ),
     ],
-    implementations: { [gatewayId]: "component__card_network" },
+    implementations: [bind(gatewayId, "component__card_network")],
     componentInstances: [
       instance("instance__primary", "Primary", gatewayId, [-20, 0]),
       instance("instance__fallback", "Fallback", gatewayId, [20, 14], {
         description: "Takes what the primary gateway declined.",
-        implementation: "component__bank_transfer",
+        implementation: { id: "component__bank_transfer" },
       }),
     ],
     fusions: [

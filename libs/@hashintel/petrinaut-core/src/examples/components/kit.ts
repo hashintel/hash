@@ -9,6 +9,7 @@ import { GRID_SIZE } from "../../grid-size";
 import type {
   Component,
   ComponentInstance,
+  DefaultImplementation,
   Fusion,
   FusionMember,
   InputArcType,
@@ -145,6 +146,15 @@ export const instance = (
   parameterValues: {},
   ...at(cell),
   ...extra,
+});
+
+/** The component the document runs for an interface, unless an instance chooses another. */
+export const bind = (
+  interfaceId: string,
+  componentId: string,
+): DefaultImplementation => ({
+  interface: { id: interfaceId },
+  component: { id: componentId },
 });
 
 export const portOf = (
