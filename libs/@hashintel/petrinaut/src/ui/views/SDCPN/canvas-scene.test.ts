@@ -368,7 +368,7 @@ describe("buildCanvasScene", () => {
     const instance = (id: string, x: number, y = 0) => ({
       id,
       name: id,
-      componentId: "stage",
+      component: { id: "stage" },
       parameterValues: {},
       x,
       y,
