@@ -243,7 +243,11 @@ describe("resolveCanvasFocus", () => {
         ...fused,
         componentInstances: [instance("m1"), instance("m2"), instance("m3")],
         fusions: [
-          { id: "belt", members: [portOf("m1"), portOf("m2"), portOf("m3")] },
+          {
+            id: "belt",
+            name: "Belt",
+            members: [portOf("m1"), portOf("m2"), portOf("m3")],
+          },
         ],
       });
       const focus = resolveCanvasFocus({

@@ -389,6 +389,7 @@ describe("buildCanvasScene", () => {
         fusions: [
           {
             id: "three",
+            name: "Belt",
             members: [portOf("left"), portOf("above"), portOf("right")],
           },
         ],
@@ -397,9 +398,7 @@ describe("buildCanvasScene", () => {
         ...input,
         sdcpn: { ...net, components: [stage] },
         net,
-        fusionStatuses: new Map([
-          ["three", { name: "Belt", severity: "warning" }],
-        ]),
+        fusionStatuses: new Map([["three", { severity: "warning" }]]),
       });
     };
 
