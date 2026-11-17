@@ -2,7 +2,12 @@ import * as v from "valibot";
 import { expect, test } from "vitest";
 
 import { ledgerAppendSchema } from "./append";
-import { foldCommits, prepareAppend, type LedgerHistory } from "./commits";
+import {
+  foldCommits,
+  ledgerMapOutputSchema,
+  prepareAppend,
+  type LedgerHistory,
+} from "./commits";
 
 const commit = (toolCallId: string, entries: unknown[], ids: string[]) => ({
   type: "dynamic-tool",
@@ -193,4 +198,16 @@ test("a conversation recorded with kinded addresses can be continued", () => {
   });
 
   expect(output).toMatchObject({ status: "recorded", ids: ["r3"] });
+});
+
+test("the Ledger map's result is its revision, its map and the rejected commits, and nothing else", () => {
+  const output = { revision: 2, map: "# Ledger", rejected: ["call-1"] };
+  expect(v.parse(ledgerMapOutputSchema, output)).toEqual(output);
+  expect(
+    v.safeParse(ledgerMapOutputSchema, { revision: 2, map: "# Ledger" })
+      .success,
+  ).toBe(false);
+  expect(
+    v.safeParse(ledgerMapOutputSchema, { ...output, owed: [] }).success,
+  ).toBe(false);
 });
