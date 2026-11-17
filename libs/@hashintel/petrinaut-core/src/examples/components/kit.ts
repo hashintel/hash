@@ -115,7 +115,7 @@ export const rate = (
   defaultValue: String(defaultValue),
 });
 
-/** A component: a component, an interface or an implementation, by what `body` says. */
+/** A component, which `body` can make an interface or an implementation. */
 export const component = (
   id: string,
   name: string,
@@ -142,7 +142,7 @@ export const instance = (
 ): ComponentInstance => ({
   id,
   name,
-  componentId,
+  component: { id: componentId },
   parameterValues: {},
   ...at(cell),
   ...extra,
