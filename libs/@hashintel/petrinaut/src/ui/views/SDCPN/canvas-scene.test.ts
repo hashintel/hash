@@ -507,6 +507,54 @@ describe("buildCanvasScene", () => {
       expect(reached("reader", "both")).toEqual({ left: false, right: false });
     });
 
+    it("finds the port at each end of a fusion line without a search of the instance's ports", () => {
+      // Forty thousand ports of one instance, fused in pairs.
+      const pairs = Array.from({ length: 20_000 }, (_, index) => index);
+      const wide: Component = {
+        ...station,
+        id: "wide",
+        name: "Wide",
+        places: pairs.flatMap((pair) =>
+          [`left-${pair}`, `right-${pair}`].map((name) => ({
+            ...place(name, 0, 0),
+            isPort: true,
+            portDirection: "inout" as const,
+          })),
+        ),
+      };
+      const net = {
+        ...sdcpn,
+        componentInstances: [
+          { ...instance("w1", 0), component: { id: "wide" } },
+        ],
+        fusions: pairs.map((pair) => ({
+          id: `fusion-${pair}`,
+          name: `Fusion ${pair}`,
+          members: [
+            portOf("w1", `left-${pair}`),
+            portOf("w1", `right-${pair}`),
+          ],
+        })),
+      };
+
+      const started = Date.now();
+      const { fusions, nodes } = buildCanvasScene({
+        ...input,
+        sdcpn: { ...net, components: [wide] },
+        net,
+      });
+      const elapsed = Date.now() - started;
+
+      expect(fusions).toHaveLength(pairs.length);
+      const card = nodes.find((node) => node.id === "w1");
+      expect(
+        card?.kind === "componentInstance" &&
+          card.ports.every(({ reached }) => reached.left || reached.right),
+      ).toBe(true);
+      // A search of the ports for each end of each line takes seconds.
+      expect(elapsed).toBeLessThan(1000);
+    });
+
     it("puts a junction halfway from the outputs to the inputs, heading that way", () => {
       const scene = build(
         [

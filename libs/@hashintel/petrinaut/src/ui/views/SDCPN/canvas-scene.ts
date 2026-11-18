@@ -313,10 +313,10 @@ const portIdOf = (endpoint: ArcEndpoint): string | null =>
   endpoint.kind === "componentPort" ? endpoint.portPlaceId : null;
 
 /** The port of a component instance's card that `portId` names. */
-const portOfNode = (node: CanvasNode | undefined, portId: string | null) =>
-  node?.kind === "componentInstance"
-    ? node.ports.find(({ id }) => id === portId)
-    : undefined;
+type PortLookup = (
+  instanceId: string,
+  portId: string | null,
+) => CanvasPort | undefined;
 
 /** One end of a fusion link and the side of its node it attaches on. */
 type SidedEnd = CanvasLinkEnd & { side: CanvasSide };
@@ -326,6 +326,7 @@ const buildFusion = ({
   status,
   nodes,
   nodesById,
+  portOf,
   selected,
   hovered,
   focus,
@@ -334,6 +335,7 @@ const buildFusion = ({
   status: FusionStatus | undefined;
   nodes: readonly CanvasNode[];
   nodesById: ReadonlyMap<string, CanvasNode>;
+  portOf: PortLookup;
   selected: boolean;
   hovered: boolean;
   focus: CanvasFocus;
@@ -346,10 +348,11 @@ const buildFusion = ({
    * side its port's direction gives it, else on the side that faces `x`.
    */
   const endOf = (member: FusionMember, x: number): SidedEnd => {
+    const nodeId = getArcEndpointNodeId(member);
     const portId = portIdOf(member);
-    const port = portOfNode(nodeOf(member), portId);
+    const port = portOf(nodeId, portId);
     return {
-      nodeId: getArcEndpointNodeId(member),
+      nodeId,
       portId,
       side:
         (port ? portSide(port.direction) : null) ??
@@ -578,8 +581,12 @@ export const buildCanvasScene = ({
   const index =
     net.componentInstances.length > 0 ? indexDocument(sdcpn) : undefined;
 
-  // The ports of each instance by id, for the arcs that end at one.
+  // The ports of each instance by id, for the lines that end at one.
   const portsByInstanceId = new Map<string, ReadonlyMap<string, CanvasPort>>();
+  const portOf: PortLookup = (instanceId, portId) =>
+    portId === null
+      ? undefined
+      : portsByInstanceId.get(instanceId)?.get(portId);
 
   for (const instance of net.componentInstances) {
     const resolved = resolveImplementation(sdcpn, instance, libraries, index);
@@ -645,9 +652,8 @@ export const buildCanvasScene = ({
     if (endpoint.kind === "place") {
       return node?.kind === "place" ? node.typeColor : undefined;
     }
-    return node?.kind === "componentInstance"
-      ? portsByInstanceId.get(node.id)?.get(endpoint.portPlaceId)?.typeColor
-      : undefined;
+    return portOf(endpoint.componentInstanceId, endpoint.portPlaceId)
+      ?.typeColor;
   };
 
   const arcs: CanvasArc[] = [];
@@ -702,6 +708,7 @@ export const buildCanvasScene = ({
       status: fusionStatuses.get(fusion.id),
       nodes,
       nodesById,
+      portOf,
       selected: isSelected(fusion.id),
       hovered: hoveredId === fusion.id,
       focus,
@@ -712,7 +719,7 @@ export const buildCanvasScene = ({
   // An arc leaves its source by the right-hand side and reaches its target
   // on the left-hand side. A fusion link says which side each end is on.
   const markReached = ({ nodeId, portId }: CanvasLinkEnd, side: CanvasSide) => {
-    const port = portOfNode(nodesById.get(nodeId), portId);
+    const port = portOf(nodeId, portId);
     if (port) {
       port.reached[side] = true;
     }
