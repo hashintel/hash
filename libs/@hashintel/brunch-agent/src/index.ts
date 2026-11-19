@@ -144,9 +144,23 @@ export {
 export {
   addressNamesElement,
   netElementLookupOf,
-  type NetElement,
   type NetElementLookup,
 } from "./petrinaut/net-element-lookup";
+export {
+  callsForElement,
+  isAppliedChange,
+  latestNetDefinition,
+  netResultView,
+  type NetCallCore,
+  type NetElement,
+  type NetResultView,
+} from "./petrinaut/net-changes";
+export {
+  basisQueryTarget,
+  basisTraceForModel,
+  namesBasisQueryTarget,
+  type BasisQueryTarget,
+} from "./petrinaut/basis-query-answer";
 export {
   netElementKinds,
   petrinautToolEffects,
