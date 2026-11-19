@@ -83,7 +83,10 @@ const fusionName = (
 const netElements = (
   definition: NetStructure,
   net: Net,
-  kind: Exclude<BasisQuerySelector["kind"], "scenario" | "metric" | "component">,
+  kind: Exclude<
+    BasisQuerySelector["kind"],
+    "scenario" | "metric" | "component"
+  >,
 ): ElementCandidate[] => {
   if (kind === "place") return net.places;
   if (kind === "transition") return net.transitions;
