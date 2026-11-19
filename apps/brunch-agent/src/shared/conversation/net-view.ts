@@ -1,24 +1,18 @@
 /**
- * What one net result shows of the net: a read of it, or a settled change that
- * carries the net read back. The context projection picks the latest such
- * result in a request as the view the model is shown (`shownNetViewOf`);
- * `query_basis` applies the same rule to canonical history.
+ * What one net result shows of the net, by the library's one rule
+ * (`mayShowNet`): a read of it, or a settled change that carries the net read
+ * back. The context projection picks the latest such result in a request as
+ * the view the model is shown (`shownNetViewOf`); `query_basis` applies the
+ * same rule to canonical history.
  */
 
 import {
-  browserExecutedToolNames,
   browserToolFacts,
+  mayShowNet,
   parseClientToolResultMetadata,
 } from "@hashintel/brunch-agent";
 
 import type { NetStructure } from "@hashintel/brunch-agent";
-
-/** Whether a settled result of this tool can show the model the net. */
-export const mayShowNet = (toolName: string): boolean => {
-  if (!browserExecutedToolNames.has(toolName)) return false;
-  const { observesNet, documentRevision } = browserToolFacts(toolName);
-  return observesNet || documentRevision === "change";
-};
 
 export type NetResultView =
   | {
