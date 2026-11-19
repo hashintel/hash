@@ -7,10 +7,9 @@
 
 import {
   mayShowNet,
+  netResultView,
   petrinautNoNetViewRefusal,
 } from "@hashintel/brunch-agent";
-
-import { netResultView } from "./net-view.ts";
 
 import type { ContextProjectionEntry } from "@flue/runtime";
 import type { FlueConversationSnapshot } from "@flue/sdk";
