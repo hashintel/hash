@@ -75,6 +75,10 @@
         "petrinaut-optimizer-core"
       ]
     },
+    "test:manual:hash-session": {
+      "dependsOn": [],
+      "cache": false
+    },
     "test:manual:load": {
       "dependsOn": [
         "@hashintel/brunch-agent#build",

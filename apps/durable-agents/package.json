@@ -13,6 +13,7 @@
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "test:manual:async-browser-call": "tsx test/browser-call/async-probe.ts",
     "test:manual:browser-call": "tsx test/browser-call/proof.ts",
+    "test:manual:hash-session": "tsx test/probe/hash-session/h0a.ts",
     "test:manual:load": "tsx test/load/probe.ts",
     "test:manual:ownership-unit": "tsx test/integration/ownership-unit-probe.ts",
     "test:manual:postgres-viewer": "tsx test/integration/viewer-probe.ts",
