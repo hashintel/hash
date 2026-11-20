@@ -64,6 +64,7 @@
       "cache": false
     },
     "test:manual:hash-session": {
+      "dependsOn": ["^build"],
       "cache": false
     },
     "test:manual:postgres-viewer": {
