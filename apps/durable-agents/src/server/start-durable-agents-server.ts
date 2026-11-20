@@ -106,13 +106,16 @@ export type StartDurableAgentsServerOptions = {
   readonly onReport?: DurableAgentsServerOptions["onReport"];
 };
 
+/** The longest of a binding's IDs: each is stored in the conversation's binding document. */
+const maxBindingIdLength = 256;
+
 /**
- * A binding's document ID: 1 to 256 identifier characters. Save's description
+ * A binding's document ID: identifier characters only. Save's description
  * names it to the model, so it carries no text but an identifier.
  */
-const documentIdPattern = /^[\w.:~-]{1,256}$/;
+const documentIdPattern = /^[\w.:~-]+$/;
 
-/** A chat body's `binding`: absent leaves the conversation as it is; one whose document ID is not an identifier is malformed. */
+/** A chat body's `binding`: absent leaves the conversation as it is; one with a longer ID, or whose document ID is not an identifier, is malformed. */
 const bindingOf = (
   body: Readonly<Record<string, unknown>>,
 ): BrowserContext["binding"] | "invalid" | undefined => {
@@ -122,7 +125,11 @@ const bindingOf = (
   });
   if (!parsed.success || parsed.output === undefined) return "invalid";
   const { binding } = parsed.output;
-  return documentIdPattern.test(binding.documentId) ? binding : "invalid";
+  return Object.values(binding).every(
+    (id) => id === undefined || id.length <= maxBindingIdLength,
+  ) && documentIdPattern.test(binding.documentId)
+    ? binding
+    : "invalid";
 };
 
 const malformedBinding: ChatRefusal = {
