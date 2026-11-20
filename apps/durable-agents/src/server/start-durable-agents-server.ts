@@ -125,9 +125,12 @@ const bindingOf = (
   });
   if (!parsed.success || parsed.output === undefined) return "invalid";
   const { binding } = parsed.output;
-  return Object.values(binding).every(
-    (id) => id === undefined || id.length <= maxBindingIdLength,
-  ) && documentIdPattern.test(binding.documentId)
+  return [
+    binding.conversationId,
+    binding.documentId,
+    binding.incarnationId,
+  ].every((id) => id === undefined || id.length <= maxBindingIdLength) &&
+    documentIdPattern.test(binding.documentId)
     ? binding
     : "invalid";
 };
