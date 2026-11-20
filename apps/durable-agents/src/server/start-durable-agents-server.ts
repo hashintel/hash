@@ -26,12 +26,15 @@
  * agent's bound Save is installed on every open, before scheduling resumes,
  * and right after a binding's own commit, before the submission.
  *
- * The listener serves only a request whose `Host` is its own loopback
- * authority (`serveNode`'s `loopbackHostOnly`), and answers any other 421.
+ * Without a trusted proxy in front, the listener serves only a request whose
+ * `Host` is its own loopback authority (`serveNode`'s `loopbackHostOnly`), and
+ * answers any other 421.
  *
  * Limits come from the environment (`limitsFromEnvironment`) unless given.
  * A request that cannot get a pool connection within the pool's
- * `connectionTimeoutMillis` is answered 503 with `Retry-After`.
+ * `connectionTimeoutMillis` is answered 503 with `Retry-After`. A request
+ * body over `serveNode`'s `defaultMaxBodyBytes` is answered 413 before it is
+ * read.
  */
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import {
@@ -78,8 +81,12 @@ export const browserCallsPrefix = "/conversations";
 export type StartDurableAgentsServerOptions = {
   /** 0 listens on any free port; the result says which. */
   readonly port: number;
-  /** Loopback when absent: the server takes no outside traffic without HASH's entry. */
+  /** Loopback when absent. */
   readonly hostname?: string;
+  /** Whether a proxy in front sets `Host` and `X-Forwarded-Proto` (`serveNode`'s `trustProxy`). */
+  readonly trustProxy?: boolean;
+  /** Told each error the Node adapter answered 500 for, outside the app's own handler. */
+  readonly onServeError?: (error: unknown) => void;
   /** The process's one pool; every conversation's schema is opened on it. */
   readonly pool: Pool;
   readonly models: HarnessOptions["models"];
@@ -231,8 +238,10 @@ export const startDurableAgentsServer = async (
   const listener = await serveNode(app.fetch, {
     port: options.port,
     hostname: options.hostname,
+    trustProxy: options.trustProxy,
     // Nothing in front checks who calls, so only a request addressed to loopback is served.
-    loopbackHostOnly: true,
+    loopbackHostOnly: options.trustProxy !== true,
+    onError: options.onServeError,
   });
   return {
     port: listener.port,
