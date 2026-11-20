@@ -77,10 +77,10 @@ export const overlayPartsStyles = sva({
         borderTopRightRadius: "[0]",
       },
     },
-    // flow-root contains the floated close button, so the header keeps its
-    // height when the custom content is shorter than the button
     hasCustomHeader: {
-      display: "flow-root",
+      display: "flex",
+      alignItems: "flex-start",
+      gap: "2",
       minWidth: "0",
     },
     headerMain: {},
@@ -197,11 +197,6 @@ export const overlayPartsStyles = sva({
         "[calc(var(--panel-top-padding) * -1 + var(--panel-close-button-gap))]",
       marginRight:
         "[calc(var(--panel-horizontal-padding) * -1 + var(--panel-close-button-gap))]",
-      // The gap custom content keeps from the floated button (margin-left:
-      // auto computes to 0 on floats, so this replaces the former flex gap)
-      ".panel__hasCustomHeader &": {
-        marginLeft: "2",
-      },
     },
     loadingOverlay: {
       position: "absolute",
@@ -278,9 +273,6 @@ export const overlayPartsStyles = sva({
           borderBottomRadius: "[var(--panel-card-radius, {radii.lg})]",
         },
       },
-      // The panel frame is a single border on the component's `content` slot,
-      // so the sections carry no external borders of their own — only the
-      // segmenting ones — and their corner radii hug the frame's inner curve.
       plain: {
         header: {
           borderTop: "none",
@@ -344,6 +336,17 @@ export const overlayPartsStyles = sva({
     hasIcon: {
       true: {
         description: { marginTop: "0.5" },
+      },
+    },
+    closeButtonLayout: {
+      flex: {},
+      float: {
+        hasCustomHeader: {
+          display: "flow-root",
+        },
+        closeButton: {
+          marginLeft: "2",
+        },
       },
     },
     headerless: {
