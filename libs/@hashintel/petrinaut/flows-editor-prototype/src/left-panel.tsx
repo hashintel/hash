@@ -56,6 +56,7 @@ import { StatusCell } from "./status-cell";
 import { STATUS_MARK_SIZE, statusSlotStyle, useStatusSide } from "./status-side";
 import { treeTileColor } from "./status-colors";
 import { InlineStepPicker, pickerTake } from "./step-picker";
+import { viewerReadOnly } from "./viewer-mode";
 
 import type { StepRun } from "./run-history";
 
@@ -769,7 +770,7 @@ export const LeftPanel = ({
   statusFor?: (stepId: string) => StepRun;
 }) => {
   const { ui, setUi } = useEditor();
-  const panel = statusFor ? "steps" : (ui.leftPanel ?? "steps");
+  const panel = statusFor || viewerReadOnly ? "steps" : (ui.leftPanel ?? "steps");
   const current = panelTabs.find((tab) => tab.value === panel)!;
   return (
     <aside className={panelStyle} aria-label={current.region}>
@@ -829,17 +830,19 @@ export const LeftPanel = ({
           )}
         >
           <span className={headerTitleStyle}>Steps</span>
-          <Button
-            size="sm"
-            className={addButtonStyle}
-            variant="ghost"
-            key="panel-add"
-            iconName="plus"
-            aria-label="Add step"
-            tooltip="Add step"
-            data-panel-add
-            onClick={() => setUi((state) => ({ ...state, leftPanel: "add", picker: null }))}
-          />
+          {viewerReadOnly ? null : (
+            <Button
+              size="sm"
+              className={addButtonStyle}
+              variant="ghost"
+              key="panel-add"
+              iconName="plus"
+              aria-label="Add step"
+              tooltip="Add step"
+              data-panel-add
+              onClick={() => setUi((state) => ({ ...state, leftPanel: "add", picker: null }))}
+            />
+          )}
         </div>
       )}
       <OverlayScrollArea className={css({ flex: "1", minHeight: "[0]" })}>

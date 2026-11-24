@@ -33,7 +33,7 @@ import {
 import { HashShellStrip } from "./hash-shell";
 import { LeftPanel } from "./left-panel";
 import { LoadingCanvas, LoadingMask, loadingOn } from "./loading-state";
-import { viewerReadOnly } from "./viewer-mode";
+import { viewerHideRun, viewerReadOnly } from "./viewer-mode";
 import { mockRuns } from "./mock-runs";
 import { needsReviewTake, ReviewSide } from "./needs-review";
 import { ReviewR2Side } from "./needs-review-r2";
@@ -92,6 +92,7 @@ const topBarStyle = css({
   borderBottomStyle: "solid",
   borderBottomColor: "neutral.bd.subtle",
   flexShrink: 0,
+  "&[data-hide-run] [data-run-action]": { display: "none" },
 });
 
 /** The breadcrumb's back button: 24 px, white, a hairline and 6 px corners, a 12 px arrow. */
@@ -119,7 +120,26 @@ const FlowTitle = ({
 }: {
   name: string;
   onRename: (name: string) => void;
-}) => <ToggleableTextInput value={name} onSave={onRename} label="Flow name" />;
+}) =>
+  viewerReadOnly ? (
+    <span
+      className={css({
+        paddingX: "[8px]",
+        minWidth: "[0]",
+        maxWidth: "[480px]",
+        textStyle: "sm",
+        fontWeight: "medium",
+        color: "neutral.fg.heading",
+        whiteSpace: "nowrap",
+        overflow: "hidden",
+        textOverflow: "ellipsis",
+      })}
+    >
+      {name}
+    </span>
+  ) : (
+    <ToggleableTextInput value={name} onSave={onRename} label="Flow name" />
+  );
 
 /** Editor | History (3 Nov): the DS SegmentedControl at md, centred in the top bar (x 42 to 1440). */
 const viewSwitchStyle = css({
@@ -213,7 +233,7 @@ export const Editor = ({
   const setDocumentState = (
     update: (current: EditorDocument) => EditorDocument,
   ) => {
-    if (readingPast) {
+    if (readingPast || viewerReadOnly) {
       return;
     }
     if (flowId) {
@@ -396,6 +416,9 @@ export const Editor = ({
     performDelete(ids, deleteUsed === "named" ? namedToastText(uses) : "Step deleted");
   };
   useEffect(() => {
+    if (viewerReadOnly) {
+      return;
+    }
     const onKey = (event: KeyboardEvent) => {
       if (!(event.metaKey || event.ctrlKey) || isTyping(event.target)) {
         return;
@@ -413,7 +436,7 @@ export const Editor = ({
     };
     globalThis.addEventListener("keydown", onKey);
     return () => globalThis.removeEventListener("keydown", onKey);
-  });
+  }, []);
   // ?confirm=dialog: ⋮ › Archive asks first.
   const confirmTake = useConfirmTake();
   const [archiveAsk, setArchiveAsk] = useState(false);
@@ -604,7 +627,10 @@ export const Editor = ({
           >
             <HashShellStrip />
             <div className={workspaceStyle}>
-              <header className={topBarStyle}>
+              <header
+                className={topBarStyle}
+                data-hide-run={(viewerReadOnly && viewerHideRun) || undefined}
+              >
                 {openRun && history ? (
                   <RunTopBar
                     variant={1}
@@ -620,6 +646,9 @@ export const Editor = ({
                     flowName={document.name}
                     onEditor={toEditor}
                     onSimulate={() => {
+                      if (viewerReadOnly) {
+                        return;
+                      }
                       toEditor();
                       setUiState((current) => ({ ...current, runOpen: true }));
                     }}
@@ -650,9 +679,6 @@ export const Editor = ({
                           <FlowTitle
                             name={document.name}
                             onRename={(name) => {
-                              if (viewerReadOnly) {
-                                return;
-                              }
                               setDocumentState((current) => ({
                                 ...current,
                                 name,
@@ -723,41 +749,44 @@ export const Editor = ({
                       {/* T1 (4 Nov): Simulate, Run, Publish, ⋮. */}
                       <>
                         {/* Simulate: a dry run without the trigger. Its form opens under it. */}
-                        <span
-                          ref={runRef}
-                          className={css({ display: "inline-flex" })}
-                        >
-                          <Button
-                            size="sm"
-                            variant="subtle"
-                            tone="neutral"
-                            className={simulateStyle}
-                            iconName="flask"
-                            tooltip={
-                              errorCount > 0
-                                ? allMessages.slice(0, 6).join(" · ") ||
-                                  "Some steps are not set up yet"
-                                : mockCount > 0
-                                  ? `The engine's validator finds no errors, but ${mockCount} fields hold values it can't represent yet.`
-                                  : "The engine's validator finds no errors"
-                            }
-                            onClick={() =>
-                              setUiState((current) => ({
-                                ...current,
-                                runOpen: true,
-                              }))
-                            }
+                        {viewerReadOnly ? null : (
+                          <span
+                            ref={runRef}
+                            className={css({ display: "inline-flex" })}
                           >
-                            Simulate
-                          </Button>
-                        </span>
+                            <Button
+                              size="sm"
+                              variant="subtle"
+                              tone="neutral"
+                              className={simulateStyle}
+                              iconName="flask"
+                              tooltip={
+                                errorCount > 0
+                                  ? allMessages.slice(0, 6).join(" · ") ||
+                                    "Some steps are not set up yet"
+                                  : mockCount > 0
+                                    ? `The engine's validator finds no errors, but ${mockCount} fields hold values it can't represent yet.`
+                                    : "The engine's validator finds no errors"
+                              }
+                              onClick={() =>
+                                setUiState((current) => ({
+                                  ...current,
+                                  runOpen: true,
+                                }))
+                              }
+                            >
+                              Simulate
+                            </Button>
+                          </span>
+                        )}
                         {/*
                     T1 (4 Nov) always has Run. It starts a live run and opens it; it is off while manual runs are off
                     in the flow's Triggers panel (the 14 Oct rule was "Run only when a manual start is allowed").
                   */}
                         {/* missing-broken-run c (13 Nov): with something to fix, Run opens the list of it; a pick
                             selects the step. */}
-                        {hasManualStart && toFix.length > 0 ? (
+                        {viewerReadOnly && viewerHideRun ? null : hasManualStart &&
+                          toFix.length > 0 ? (
                           <Menu
                             position="bottom-end"
                             className={css({ minWidth: "[280px]" })}
@@ -947,31 +976,42 @@ export const Editor = ({
                   {/* The canvas and its floating parts, left of the docked panel (↳ Current: canvas, then a 420 panel). */}
                   <div
                     data-canvas-area
+                    data-viewer-read-only={viewerReadOnly || undefined}
                     className={css({
                       position: "relative",
                       flex: "1",
                       minWidth: "[0]",
+                      "&[data-viewer-read-only] [role=toolbar] [aria-label='Add node']": {
+                        display: "none",
+                      },
                     })}
                     style={
                       inHistory && !openRun ? { display: "none" } : undefined
                     }
                   >
-                    {version && viewerReadOnly && !inHistory ? (
+                    {version &&
+                    viewerReadOnly &&
+                    viewingVersion === null &&
+                    !inHistory ? (
                       <ViewerBanner version={version} />
                     ) : null}
                     {version && viewingVersion !== null && !inHistory ? (
                       <VersionBanner
                         version={version}
                         viewing={viewingVersion}
-                        onRestore={() => {
-                          if (flowId) {
-                            restoreVersion(flowId, viewingVersion);
-                          }
-                          setQuery("version", null);
-                          setNotice(
-                            `Restored v${viewingVersion} into the v${version.state === "draft" ? version.current : version.current + 1} draft`,
-                          );
-                        }}
+                        onRestore={
+                          viewerReadOnly
+                            ? undefined
+                            : () => {
+                                if (flowId) {
+                                  restoreVersion(flowId, viewingVersion);
+                                }
+                                setQuery("version", null);
+                                setNotice(
+                                  `Restored v${viewingVersion} into the v${version.state === "draft" ? version.current : version.current + 1} draft`,
+                                );
+                              }
+                        }
                       />
                     ) : null}
                     {loadingOn ? <LoadingCanvas /> : null}
@@ -989,18 +1029,21 @@ export const Editor = ({
                       onMode={setMode}
                       addNodeRef={addNodeRef}
                       pickerOpen={ui.picker?.anchor === "toolbar"}
-                      onAddNode={() =>
+                      onAddNode={() => {
+                        if (viewerReadOnly) {
+                          return;
+                        }
                         setUiState((current) => ({
                           ...current,
                           picker: current.picker ? null : { anchor: "toolbar" },
-                        }))
-                      }
+                        }));
+                      }}
                       onOrganize={() => {
                         setDocumentState((current) => organize(current));
                         setTimeout(() => canvasControls.current?.fitView(), 60);
                       }}
                     />
-                    {inHistory ? null : (
+                    {inHistory || viewerReadOnly ? null : (
                       <AddNodePicker toolbarAnchor={addNodeRef} />
                     )}
                     {session ? (
@@ -1039,8 +1082,7 @@ export const Editor = ({
                       <FixPanel items={toFix} />
                     ) : viewerReadOnly ? (
                       <div
-                        // @ts-expect-error -- `inert` is not in this React's typings yet
-                        inert=""
+                        inert
                         data-viewer-disabled
                         className={css({
                           display: "flex",
@@ -1057,7 +1099,7 @@ export const Editor = ({
                 </ReactFlowProvider>
               </main>
             </div>
-            {ui.runOpen ? <RunForm anchor={runRef} /> : null}
+            {ui.runOpen && !viewerReadOnly ? <RunForm anchor={runRef} /> : null}
             {briefingOpen ? (
               <Briefing
                 onClose={() => {

@@ -3,5 +3,11 @@
  * the read-only banner and no Restore, its inputs disabled and no Publish. Nobody has decided who gets this yet.
  */
 export const viewerReadOnly =
-  new URLSearchParams(globalThis.location.search).get("viewer") ===
+  // oxlint-disable-next-line typescript/no-unnecessary-condition -- Node may omit the browser location global.
+  new URLSearchParams(globalThis.location?.search ?? "").get("viewer") ===
   "readonly";
+
+export const viewerHideRun =
+  // oxlint-disable-next-line typescript/no-unnecessary-condition -- Node may omit the browser location global.
+  new URLSearchParams(globalThis.location?.search ?? "").get("viewrun") ===
+  "off";

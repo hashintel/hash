@@ -5,7 +5,8 @@
 import { css } from "@hashintel/ds-helpers/css";
 
 export const loadingOn =
-  new URLSearchParams(globalThis.location.search).get("loading") === "1";
+  // oxlint-disable-next-line typescript/no-unnecessary-condition -- Node may omit the browser location global.
+  new URLSearchParams(globalThis.location?.search ?? "").get("loading") === "1";
 
 const barStyle = css({
   display: "block",

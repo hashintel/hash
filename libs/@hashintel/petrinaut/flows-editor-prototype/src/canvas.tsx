@@ -736,7 +736,7 @@ const portAddStyle = css({
 const PortAdd = ({ stepId, port }: { stepId: string; port: string }) => {
   const { document, ui, setUi } = useEditor();
   // A run is read-only: no + on its ports.
-  if (useRunView() || nodePathsRun) {
+  if (useRunView() || nodePathsRun || viewerReadOnly) {
     return null;
   }
   const dangling = !document.wires.some(
@@ -2668,7 +2668,7 @@ const GroupNodeView = ({ id, selected }: NodeProps<StepNode>) => {
         </Tooltip>
         <ForEachBoxSwitch stepId={id} />
       </div>
-      {step.steps.length === 0 && !folded ? (
+      {!viewerReadOnly && step.steps.length === 0 && !folded ? (
         <div
           className={css({
             position: "absolute",

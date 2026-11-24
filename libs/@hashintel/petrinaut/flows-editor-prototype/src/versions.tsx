@@ -761,7 +761,7 @@ export const VersionBanner = ({
 }: {
   version: FlowVersion;
   viewing: number;
-  onRestore: () => void;
+  onRestore?: () => void;
 }) => {
   const labelCase = useVersionLabelCase();
   const entry = version.published.find((each) => each.n === viewing);
@@ -777,12 +777,14 @@ export const VersionBanner = ({
           Viewing <VersionLabel number={versionName(viewing, labelCase)} state="Read-only" />
         </>
       }
-      description={`Published ${entry?.at ?? ""} by ${entry?.by ?? ""}.${entry?.notes ? ` ${entry.notes.replace(/\.$/, "")}.` : ""} Your edits stay in the ${versionName(draft, labelCase)} draft.`}
+      description={`Published ${entry?.at ?? ""} by ${entry?.by ?? ""}.${entry?.notes ? ` ${entry.notes.replace(/\.$/, "")}.` : ""}${onRestore ? ` Your edits stay in the ${versionName(draft, labelCase)} draft.` : ""}`}
       action={
         <span className={css({ display: "flex", gap: "2" })}>
-          <Button size="sm" variant="ghost" tone="neutral" onClick={onRestore}>
-            Restore this version
-          </Button>
+          {onRestore ? (
+            <Button size="sm" variant="ghost" tone="neutral" onClick={onRestore}>
+              Restore this version
+            </Button>
+          ) : null}
           <Button
             size="sm"
             variant="subtle"
