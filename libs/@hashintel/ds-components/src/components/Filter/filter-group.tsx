@@ -160,7 +160,7 @@ const FilterGroupRoot = ({
   });
 
   return (
-    <FilterGroupAbandonmentContext.Provider value={abandonment}>
+    <FilterGroupAbandonmentContext value={abandonment}>
       <div
         role="group"
         data-part="filter-group"
@@ -169,7 +169,7 @@ const FilterGroupRoot = ({
       >
         {children}
       </div>
-    </FilterGroupAbandonmentContext.Provider>
+    </FilterGroupAbandonmentContext>
   );
 };
 
