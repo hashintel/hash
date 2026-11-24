@@ -64,6 +64,7 @@ export type SDCPNInput = {
   componentInstances?: ComponentInstance[];
   fusions?: Fusion[];
   implementations?: DefaultImplementation[];
+  visualizerCode?: string;
 };
 
 export type SDCPNPlaceInput = {
@@ -270,6 +271,9 @@ export function migrateSDCPN(rawInput: SDCPNInput): {
   }
   if (input.implementations !== undefined) {
     result.implementations = input.implementations;
+  }
+  if (input.visualizerCode !== undefined) {
+    result.visualizerCode = input.visualizerCode;
   }
 
   return normalizeEntityNames(canonicalizePetrinautIds(result));
