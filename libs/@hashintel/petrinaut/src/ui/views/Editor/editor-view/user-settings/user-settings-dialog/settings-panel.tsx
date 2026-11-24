@@ -1,5 +1,4 @@
-import { Tabs } from "@ark-ui/react/tabs";
-
+import { Tabs } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 
 import { ScrollFade } from "../../../../../shared/scroll-fade";
@@ -21,11 +20,12 @@ const contentStyle = css({
   overflowY: "auto",
   overscrollBehavior: "contain",
   scrollbarGutter: "stable",
-  paddingX: "5",
-  paddingBottom: "5",
   outline: "none",
-  "&[hidden]": { display: "none" },
-  "@media (max-width: 600px)": { paddingX: "3", paddingBottom: "3" },
+  "&&": {
+    paddingX: "5",
+    paddingBottom: "5",
+    "@media (max-width: 600px)": { paddingX: "3", paddingBottom: "3" },
+  },
 });
 
 const SettingsScrollBody = ({
@@ -42,15 +42,17 @@ const SettingsScrollBody = ({
 
   return (
     <div className={scrollAreaStyle}>
-      <Tabs.Content
-        ref={scrollRef}
-        value={section}
-        hidden={false}
+      <Tabs.TabContent
         className={contentStyle}
-        onScroll={onScroll}
-      >
-        <div>{children}</div>
-      </Tabs.Content>
+        items={[
+          {
+            id: section,
+            ref: scrollRef,
+            onScroll,
+            children: <div>{children}</div>,
+          },
+        ]}
+      />
       <ScrollFade
         edge="top"
         visible={canScrollUp}
@@ -70,7 +72,7 @@ const SettingsScrollBody = ({
 };
 
 const panelStyle = css({
-  gridArea: "[1 / 2]",
+  flex: "[1]",
   display: "flex",
   flexDirection: "column",
   minWidth: "0",
