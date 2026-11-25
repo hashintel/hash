@@ -83,6 +83,27 @@ describe("entityGroups", () => {
     ]);
   });
 
+  it("lists the document's metrics last, and no Metrics group where none are given", () => {
+    const metrics = [
+      { id: "stock_level", code: "return 0;" },
+      { id: "throughput", code: "return 1;" },
+    ];
+    const groups = entityGroups(net, DEFAULT_PETRINAUT_EXTENSIONS, metrics);
+
+    expect(groups.at(-1)).toMatchObject({
+      id: "group-metrics",
+      name: "Metrics",
+      children: [
+        { id: "stock_level", type: "metric", label: "stock_level" },
+        { id: "throughput", type: "metric", label: "throughput" },
+      ],
+    });
+    expect(
+      entityGroups(net, DEFAULT_PETRINAUT_EXTENSIONS, []).at(-1)!.children,
+    ).toEqual([]);
+    expect(groupNames({})).not.toContain("Metrics");
+  });
+
   it("leaves out the groups of an extension that is off", () => {
     expect(groupNames({})).toEqual([
       "Nodes",
