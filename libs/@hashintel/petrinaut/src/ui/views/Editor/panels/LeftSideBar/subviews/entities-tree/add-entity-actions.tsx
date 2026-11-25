@@ -3,6 +3,7 @@ import { use } from "react";
 import { Button } from "@hashintel/ds-components";
 import {
   DEFAULT_DIFFERENTIAL_EQUATION_CODE,
+  DEFAULT_METRIC_CODE,
   newEntityId,
   takenEntityIds,
   type EntityIdKind,
@@ -153,6 +154,28 @@ export const AddParameterAction: React.FC = () => {
           defaultValue: "0",
         });
         selectItem({ type: "parameter", id });
+      }}
+    />
+  );
+};
+
+/** Adds a metric to the document from the tree's Metrics group header. */
+export const AddMetricAction: React.FC = () => {
+  const instance = usePetrinautInstance();
+  const { addMetric } = usePetrinautMutations();
+  const { selectItem } = useEditorActions();
+
+  return (
+    <AddEntityButton
+      label="Add metric"
+      onClick={() => {
+        // A metric belongs to the document: its id is one the root net has not.
+        const id = newEntityId(
+          "metric",
+          takenEntityIds(instance.definition.get(), null),
+        );
+        addMetric({ id, code: DEFAULT_METRIC_CODE });
+        selectItem({ type: "metric", id });
       }}
     />
   );
