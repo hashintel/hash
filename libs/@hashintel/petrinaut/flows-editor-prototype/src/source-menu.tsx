@@ -30,6 +30,7 @@ import {
   itemPropertySource,
   setInputSource,
   stepLabel,
+  stepTitle,
 } from "./document";
 import { useEditor } from "./editor-context";
 import { isMockPayloadKind } from "./mock-action-definitions";
@@ -716,26 +717,35 @@ export const SourceMenu = ({
     )?.pluralTitle;
     return type ? `List of ${type}` : option.label;
   };
+  const optionKindPrefix = (option: SourceOption) => {
+    if (option.source.kind !== "step-output") return "";
+    const owner = findStep(document, option.source.stepId)?.step;
+    if (!owner) return "";
+    const kind = stepTitle(owner);
+    return kind && kind !== option.ownerLabel ? `${kind} · ` : "";
+  };
   const optionItems = (group: SourceOption["group"]) =>
     (listsOnly ? options.toReversed() : options)
       .filter((option) => option.group === group)
-      .map((option) => ({
-        id: JSON.stringify(option.source),
-        // Earlier-step rows read step first (decided 18 Nov): the step's name, then the output's name under it.
-        text: listsOnly || group === "Earlier steps" ? option.ownerLabel : option.label,
-        description: listsOnly
-          ? listName(option)
-          : group === "Earlier steps"
-            ? option.label
-            : option.ownerLabel,
-        icon: ownerIcon(document, option).icon,
-        ...(option.source.kind === "step-output"
-          ? { tint: treeTileColor(ownerIcon(document, option).icon) }
-          : {}),
-        selected: current !== undefined && sameSource(current, option.source),
-        hint: `${option.ownerLabel} › ${option.label} · ${kindLabel(option.shape.payloadKind, option.shape.array)}${option.note ? ` · ${option.note}` : ""}`,
-        onPick: () => onPick(option.source),
-      }));
+      .map((option) => {
+        const outputText = listsOnly ? listName(option) : option.label;
+        return {
+          id: JSON.stringify(option.source),
+          // Earlier-step rows read step first (decided 18 Nov): the step's name, then kind · output under it (25 Nov, KIND-WITH-MENU-KIND).
+          text: listsOnly || group === "Earlier steps" ? option.ownerLabel : option.label,
+          description:
+            listsOnly || group === "Earlier steps"
+              ? `${optionKindPrefix(option)}${outputText}`
+              : option.ownerLabel,
+          icon: ownerIcon(document, option).icon,
+          ...(option.source.kind === "step-output"
+            ? { tint: treeTileColor(ownerIcon(document, option).icon) }
+            : {}),
+          selected: current !== undefined && sameSource(current, option.source),
+          hint: `${option.ownerLabel} › ${option.label} · ${kindLabel(option.shape.payloadKind, option.shape.array)}${option.note ? ` · ${option.note}` : ""}`,
+          onPick: () => onPick(option.source),
+        };
+      });
   // Inside a For each: the item's own properties first, under the loop variable's name (Figma J2 · D2).
   const found = findStep(document, stepId);
   const loopId = found?.parentId ?? null;
