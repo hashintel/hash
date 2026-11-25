@@ -59,6 +59,12 @@ export const createItemTypeLookup = (
         }
       }
     }
+    // Metrics belong to the document: each net finds them after its own items.
+    for (const { id } of definition.metrics ?? []) {
+      if (!index.has(id)) {
+        index.set(id, "metric");
+      }
+    }
     return index;
   };
 
