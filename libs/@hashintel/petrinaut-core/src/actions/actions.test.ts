@@ -855,6 +855,30 @@ describe("Petrinaut core actions", () => {
     expect(definition.places[0]!.dynamics).toEqual([]);
   });
 
+  test("deleteItemsByIds removes a metric from the document, whichever net it aims at", () => {
+    const instance = createInstance();
+    instance.mutations.addComponent({
+      id: "ReusableComponent",
+      places: [],
+      transitions: [],
+      types: [],
+      differentialEquations: [],
+      parameters: [],
+      componentInstances: [],
+    });
+    instance.mutations.addMetric({ id: "kept", code: "return 0;" });
+    instance.mutations.addMetric({ id: "deleted", code: "return 1;" });
+
+    instance.mutations.deleteItemsByIds({
+      items: [{ type: "metric", id: "deleted" }],
+      targetComponentId: "ReusableComponent",
+    });
+
+    expect(
+      instance.definition.get().metrics?.map((metric) => metric.id),
+    ).toEqual(["kept"]);
+  });
+
   test("composes further equations into a place and validates their colour", () => {
     const instance = createInstance();
     instance.mutations.addType({

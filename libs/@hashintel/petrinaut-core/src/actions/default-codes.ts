@@ -173,3 +173,19 @@ return {
   ],
   // If there are more output places, add them here
 };`;
+
+export const DEFAULT_METRIC_CODE = `/**
+* Custom metric code that will be run on each frame.
+* It must \`return\` a single finite number.
+*
+* The only thing in scope is \`state\`, a snapshot of the current frame:
+*   state.places.PlaceId.count   -> number of tokens in a place
+*   state.places.PlaceId.tokens  -> array of token objects (for colored places)
+*
+* Reference a place by its ID, written as the place has it.
+*
+* --- Example: the sum of tokens in two places ---
+* return state.places.Susceptible.count + state.places.Infected.count;
+*/
+
+return 0;`;
