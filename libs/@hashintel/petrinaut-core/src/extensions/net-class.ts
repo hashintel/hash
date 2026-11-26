@@ -154,8 +154,9 @@ export const netTimeOf = (
     : "untimed";
 
 /**
- * What a run's positions count. A timed net's run is read against simulated
- * seconds. An untimed net has no clock, so its run counts steps.
+ * What a run's positions count. A timed net's run is read against model
+ * time, in the document's time unit. An untimed net has no clock, so its run
+ * counts steps.
  */
 export type RunClock = "time" | "steps";
 

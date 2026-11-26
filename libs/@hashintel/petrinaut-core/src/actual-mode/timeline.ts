@@ -1,3 +1,4 @@
+import { modelTimeOfMilliseconds, timeUnitOf } from "../document/time-unit";
 import {
   computeTokenSlotLayout,
   createTokenRegionViews,
@@ -173,7 +174,7 @@ const getTransitionFiringCount = (
 };
 
 export const createActualModeTimelineFrameReader = (params: {
-  definition: Pick<SDCPN, "places" | "transitions" | "types">;
+  definition: Pick<SDCPN, "places" | "transitions" | "types" | "timeUnit">;
   initialState: ActualModeMarking;
   transitionFirings: readonly ActualModeTransitionFiring[];
   transitionFiringTimesMs: readonly number[];
@@ -310,7 +311,7 @@ export const createActualModeTimelineFrameReader = (params: {
 
   return {
     number,
-    time: point.timeMs / 1_000,
+    time: modelTimeOfMilliseconds(point.timeMs, timeUnitOf(definition)),
     getPlaceTokenCount: (placeId: string) =>
       getActualModePlaceMarkingTokenCount(marking[placeId]),
     getRawView: () => {

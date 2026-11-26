@@ -1676,6 +1676,13 @@ export function createPetrinautActions(
         }
       });
     },
+    setTimeUnit(input) {
+      const { timeUnit } = mutationActionInputSchemas.setTimeUnit.parse(input);
+      mutateWithExtensionGuards((sdcpn) => {
+        const targetSdcpn = sdcpn;
+        targetSdcpn.timeUnit = timeUnit;
+      });
+    },
     addComponentInstance(input) {
       const parsed =
         mutationActionInputSchemas.addComponentInstance.parse(input);

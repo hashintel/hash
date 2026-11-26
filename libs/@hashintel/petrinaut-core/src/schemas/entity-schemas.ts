@@ -10,6 +10,7 @@ import { portDirections } from "../composition/ports";
 import { MAX_DIFFERENTIAL_EQUATION_ARITY } from "../document/equation-arity";
 import { getParameterValueError } from "../document/parameter-values";
 import { canonicalizeArcId, petrinautIdSchema } from "../document/petrinaut-id";
+import { timeUnits } from "../document/time-unit";
 import { COLOR_ELEMENT_TYPES } from "../tokens/type-policies";
 import { displayNameSchema } from "../validation/display-name";
 import { entityNameSchema } from "../validation/entity-name";
@@ -50,6 +51,11 @@ export const descriptionSchema = z.string().optional().meta({
 export const metadataSchema = z.record(z.string(), z.json()).optional().meta({
   description:
     "Optional host-defined data. Petrinaut treats it as opaque and never renders it.",
+});
+
+export const timeUnitSchema = z.enum(timeUnits).meta({
+  description:
+    "What one unit of model time stands for. Every stochastic rate and every derivative of the document is per this unit.",
 });
 
 export const positionSchema = z

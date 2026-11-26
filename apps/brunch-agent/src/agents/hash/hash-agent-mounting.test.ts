@@ -286,6 +286,8 @@ test("a document binding mounts the guidance, the Ledger, HASH's graph reads and
       "petrinaut_replace_fusion_member",
       // An interface's default implementation is set, never created or removed.
       "petrinaut_set_implementation",
+      // The document's time unit is set, never created or removed.
+      "petrinaut_set_time_unit",
       ...[
         "place",
         "transition",

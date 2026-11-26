@@ -11,6 +11,8 @@
 
 export {
   defaultSimulatorParameters,
+  modelTimeParameterUnit,
+  parameterUnitSymbol,
   resolveSimulatorParameters,
 } from "./parameters";
 export type {

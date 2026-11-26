@@ -56,6 +56,16 @@ export type ArcEndpoint = PlaceArcEndpoint | ComponentPortArcEndpoint;
 /** How a component uses one of its ports; see `Place.portDirection`. */
 export type PortDirection = "in" | "out" | "inout";
 
+/** What one unit of model time can stand for; see `SDCPN.timeUnit`. */
+export type TimeUnit =
+  | "second"
+  | "minute"
+  | "hour"
+  | "day"
+  | "week"
+  | "month"
+  | "year";
+
 /**
  * One member of a fusion: a place of the net the fusion belongs to, or a port
  * of one of that net's component instances. The same shape an arc uses to
@@ -488,6 +498,13 @@ export type SDCPN = {
   description?: string;
   /** Host-defined data, opaque to Petrinaut. */
   metadata?: Record<string, JsonValue>;
+  /**
+   * What one unit of model time stands for. Every stochastic rate and every
+   * derivative of the document is per this unit, and a run's time counts in
+   * it. Absent means seconds. The simulators never read it: it says what the
+   * numbers mean, and changing it converts none of them.
+   */
+  timeUnit?: TimeUnit;
   places: Place[];
   transitions: Transition[];
   types: Color[];

@@ -39,7 +39,7 @@ import type { FiringMode } from "./transition-hazards";
 export const ADAPTIVE_SIMULATOR_ID = "js-adaptive";
 
 /**
- * Simulated seconds the adaptive stepper lets pass without a firing before
+ * Model time the adaptive stepper lets pass without a firing before
  * it asks for the state to be kept, and the longest span it holds a rate
  * for. Its own policy: no caller sets it.
  */

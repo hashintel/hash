@@ -114,12 +114,12 @@ export const generateDefaultLambdaCode = (
 // When defining a stochastic firing rate, return a number:
 //  1. 0 means disabled
 //  2. Infinity means always enabled
-//  3. Any other number is the average rate per second
+//  3. Any other number is the average rate per unit of time
 
 ${
   lambdaType === "predicate"
     ? "return true; // Always enabled"
-    : "return 1.0; // Average firing rate of once per second"
+    : "return 1.0; // Average firing rate of once per unit of time"
 }`;
 
 export function generateDefaultTransitionKernelCode(

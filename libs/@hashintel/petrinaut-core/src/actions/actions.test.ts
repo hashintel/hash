@@ -2133,6 +2133,45 @@ describe("Petrinaut core fusion actions", () => {
   });
 });
 
+describe("Petrinaut core time unit action", () => {
+  const stochasticNet = (): SDCPN => ({
+    ...emptySDCPN,
+    transitions: [
+      {
+        id: "arrive",
+        name: "Arrive",
+        inputArcs: [],
+        outputArcs: [],
+        lambdaType: "stochastic",
+        lambdaCode: "return 2;",
+        transitionKernelCode: "",
+        x: 0,
+        y: 0,
+      },
+    ],
+  });
+
+  test("names the unit and leaves every rate as written", () => {
+    const instance = createInstance(stochasticNet());
+    expect(instance.definition.get()).not.toHaveProperty("timeUnit");
+    const before = instance.definition.get().transitions;
+
+    instance.mutations.setTimeUnit({ timeUnit: "day" });
+
+    expect(instance.definition.get().timeUnit).toBe("day");
+    expect(instance.definition.get().transitions).toEqual(before);
+  });
+
+  test("refuses a unit it does not know", () => {
+    const instance = createInstance(stochasticNet());
+
+    expect(() =>
+      instance.mutations.setTimeUnit({ timeUnit: "fortnight" as "day" }),
+    ).toThrow();
+    expect(instance.definition.get()).not.toHaveProperty("timeUnit");
+  });
+});
+
 describe("Petrinaut core interface actions", () => {
   const port = (id: string, name: string) => ({
     id,

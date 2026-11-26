@@ -7,6 +7,7 @@ import {
 } from "../simulation/event-trace";
 import { isWebGpuAvailable } from "../webgpu/support";
 import { simulatorFromExperimentBackend } from "./experiment-backend-simulator";
+import { modelTimeParameterUnit } from "./parameters";
 import { defineSimulator } from "./simulator";
 
 import type { ExperimentBackend } from "../experiments/experiment-backend";
@@ -32,8 +33,8 @@ const timeStep = {
   type: "number",
   label: "Time step",
   description:
-    "Simulated seconds per step. A smaller step is more accurate and slower.",
-  unit: "s",
+    "Model time one step covers. A smaller step is more accurate and slower.",
+  unit: modelTimeParameterUnit,
   default: 0.01,
   min: 0,
   exclusiveMin: true,

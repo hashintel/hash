@@ -99,7 +99,7 @@ export type SimulationFrameRawView = {
 export interface SimulationFrameReader {
   /** Frame index in the simulation history. */
   readonly number: number;
-  /** Simulation time for this frame, in seconds. */
+  /** Simulation time for this frame, in the document's time unit. */
   readonly time: number;
 
   getPlaceTokenCount(placeId: string): number;

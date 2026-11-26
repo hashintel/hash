@@ -60,7 +60,7 @@ export type TickResult = {
 export type TickInput = {
   /** Current high-resolution timestamp (ms), e.g. from `performance.now()`. */
   currentTime: number;
-  /** Simulation time-step, seconds. */
+  /** Simulation time-step, in the document's time unit. */
   dt: number;
   /** Total computed frames available right now. */
   totalFrames: number;

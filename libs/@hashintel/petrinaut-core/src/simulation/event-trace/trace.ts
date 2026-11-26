@@ -23,7 +23,7 @@ export type TraceEventKind =
 export type TraceEvent = {
   /** Position in the trace; the initial state is 0. */
   index: number;
-  /** Simulation time of the state this event records, in seconds. */
+  /** Simulation time of the state this event records, in the document's time unit. */
   time: number;
   kind: TraceEventKind;
   /** Transitions that fired at `time`, in net order. Empty unless `kind` is `firing`. */

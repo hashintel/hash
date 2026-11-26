@@ -1,6 +1,6 @@
 ---
 layer: core.document
-role: Pure functions that read a document and hold no state, for ids, arc endpoints, place dynamics, parameter values, selection, equality and hash
+role: Pure functions that read a document and hold no state, for ids, arc endpoints, place dynamics, parameter values, selection, the time unit, equality and hash
 ---
 
 # Document helpers
@@ -29,6 +29,7 @@ one of these.
 | `GRID_SIZE`                                             | `grid-size.ts`               | The grid unit the node positions of the bundled examples are multiples of         |
 | `isSDCPNEqual`                                          | `deep-equal.ts`              | Whether two documents are equal                                                   |
 | `hashPetrinautDocument`                                 | `hash-petrinaut-document.ts` | A hash of a document, or of the part of it that a simulation reads                |
+| `timeUnitOf`, `modelTimeOfMilliseconds`                 | `time-unit.ts`               | What one unit of model time stands for, and the model time of a wall-clock span   |
 
 ## Protocol: the id rule
 

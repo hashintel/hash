@@ -31,7 +31,7 @@ class MonteCarloSimulatorImpl implements MonteCarloSimulator {
   readonly #runs: MonteCarloRunState[];
   /** The runs' drivers, when something other than the fixed step advances them. */
   readonly #drivers: readonly MonteCarloRunDriver[] | null;
-  /** Simulated seconds between two samples. */
+  /** Model time between two samples. */
   readonly #samplePeriod: number;
   readonly #maxTime: number;
   readonly #metrics: readonly MonteCarloFrameMetric[];

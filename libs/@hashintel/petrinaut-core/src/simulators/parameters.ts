@@ -1,4 +1,10 @@
+import { timeUnitNames } from "../document/time-unit";
+
 import type { StepperParameters } from "../simulation/event-trace";
+import type { TimeUnit } from "../types/sdcpn";
+
+/** A number parameter's `unit` that stands for the document's time unit. */
+export const modelTimeParameterUnit = "model-time";
 
 type ParameterRow = {
   readonly label: string;
@@ -23,6 +29,10 @@ export type SimulatorParameterSpec =
       readonly max?: number;
       /** True when `min` itself is not allowed, as for a step size above 0. */
       readonly exclusiveMin?: boolean;
+      /**
+       * What the number counts, written after it: a symbol as it is, or
+       * `modelTimeParameterUnit` for the document's time unit.
+       */
       readonly unit?: string;
     })
   | (ParameterRow & {
@@ -116,6 +126,22 @@ const problemOf = (
     return `${spec.label} is at most ${spec.max}`;
   }
   return null;
+};
+
+/**
+ * The unit to write after a parameter's number in a document in `timeUnit`,
+ * or null for a parameter that names none.
+ */
+export const parameterUnitSymbol = (
+  spec: SimulatorParameterSpec,
+  timeUnit: TimeUnit,
+): string | null => {
+  if (spec.type !== "number" || spec.unit === undefined) {
+    return null;
+  }
+  return spec.unit === modelTimeParameterUnit
+    ? timeUnitNames[timeUnit].symbol
+    : spec.unit;
 };
 
 /**

@@ -15,7 +15,7 @@ import type {
  */
 export type EventPlaybackSnapshot = {
   playState: PlaybackState;
-  /** The viewed simulation time, in seconds. */
+  /** The viewed simulation time, in the document's time unit. */
   time: number;
   speed: PlaybackSpeed;
   mode: PlayMode;
@@ -62,7 +62,7 @@ export interface EventPlayback {
 }
 
 /**
- * How far ahead of the viewed time, in simulated seconds, each compute mode
+ * How far ahead of the viewed time, in model time, each compute mode
  * asks the worker to run. The buffer mode keeps a short lead so pausing
  * wastes little; the max mode never holds the worker back.
  */

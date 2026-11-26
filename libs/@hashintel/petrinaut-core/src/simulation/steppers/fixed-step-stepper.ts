@@ -16,7 +16,7 @@ import type {
 export const FIXED_STEP_SIMULATOR_ID = "js-fixed-step";
 
 /**
- * Simulated seconds the fixed-step stepper lets pass without a firing before
+ * Model time the fixed-step stepper lets pass without a firing before
  * it asks for the state to be kept. Its own policy: no caller sets it.
  */
 const REFERENCE_INTERVAL = 0.1;
@@ -30,7 +30,7 @@ const REFERENCE_INTERVAL = 0.1;
 const STEPS_PER_ADVANCE = 10_000;
 
 export type FixedStepStepperParameters = {
-  /** Simulated seconds per step. */
+  /** Model time one step covers. */
   dt: number;
 };
 

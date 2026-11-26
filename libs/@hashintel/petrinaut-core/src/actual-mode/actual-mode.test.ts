@@ -159,6 +159,30 @@ describe("Actual mode recordings", () => {
     ).toThrow();
   });
 
+  it.each([
+    { timeUnit: undefined, expected: 5_400 },
+    { timeUnit: "hour", expected: 1.5 },
+    { timeUnit: "day", expected: 1.5 / 24 },
+  ] as const)(
+    "reads ninety minutes of wall-clock time as $expected in a document in $timeUnit",
+    ({ timeUnit, expected }) => {
+      const reader = createActualModeTimelineFrameReader({
+        definition: { ...definition, timeUnit },
+        initialState: { queued: 1 },
+        transitionFirings: [],
+        transitionFiringTimesMs: [],
+        point: {
+          kind: "tick",
+          timeMs: 90 * 60 * 1_000,
+          transitionFiringIndex: null,
+        },
+        number: 1,
+      });
+
+      expect(reader.time).toBeCloseTo(expected, 12);
+    },
+  );
+
   it("reconstructs timeline markings from firing effects", () => {
     const reader = createActualModeTimelineFrameReader({
       definition: {

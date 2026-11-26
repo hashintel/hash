@@ -646,6 +646,10 @@ export const sanitizeSDCPNForExtensions = (
     next.metadata = { ...sdcpn.metadata };
   }
 
+  if (sdcpn.timeUnit !== undefined) {
+    next.timeUnit = sdcpn.timeUnit;
+  }
+
   if (sdcpn.scenarios) {
     next.scenarios = sdcpn.scenarios.map((scenario) => ({
       ...scenario,

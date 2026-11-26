@@ -107,6 +107,8 @@ export const petrinautToolEffects = {
   // The member it replaces leaves the fusion, as `removeFusionMember` takes one out.
   replaceFusionMember: removal("fusion"),
   setImplementation: mutation("component"),
+  // The unit says what the document's numbers mean, and belongs to no element.
+  setTimeUnit: mutation(),
   deleteItemsByIds: removal(...selectionItemTypes),
   commitNodePositions: layout,
   setNetTitle: mutation(),

@@ -19,6 +19,7 @@ const DOCUMENT_KEY_ORDER = [
   "title",
   "description",
   "metadata",
+  "timeUnit",
   "parameters",
   "types",
   "differentialEquations",

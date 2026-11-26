@@ -67,8 +67,9 @@ export type CreateEventSimulationConfig = EventSimulationConfig &
 
 export interface EventSimulation {
   /**
-   * What the run's positions count: simulated seconds, or the steps of an
-   * untimed net. Every `time` of the run is in that unit.
+   * What the run's positions count: model time, in the document's time
+   * unit, or the steps of an untimed net. Every `time` of the run is in
+   * that unit.
    */
   readonly clock: RunClock;
   /**

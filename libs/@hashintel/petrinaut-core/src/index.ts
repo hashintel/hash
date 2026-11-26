@@ -57,6 +57,16 @@ export {
 } from "./document/place-dynamics";
 export { GRID_SIZE } from "./document/grid-size";
 export {
+  defaultTimeUnit,
+  modelTimeOfMilliseconds,
+  secondsPerTimeUnit,
+  timeUnitNames,
+  timeUnitOf,
+  timeUnits,
+  withTimeUnitSymbol,
+  type TimeUnitName,
+} from "./document/time-unit";
+export {
   type DefaultParameterValues,
   deriveDefaultParameterValues,
   getParameterValueError,
@@ -640,6 +650,8 @@ export {
   defineSimulator,
   experimentBackendOfSimulator,
   experimentSamplePeriod,
+  modelTimeParameterUnit,
+  parameterUnitSymbol,
   placeCountMetricId,
   placeCountMetricSpecs,
   resolveSimulatorParameters,

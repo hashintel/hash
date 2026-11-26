@@ -16,6 +16,7 @@ import {
   outputArcSchema as currentOutputArcSchema,
   parameterSchema as currentParameterSchema,
   placeSchema as currentPlaceSchema,
+  timeUnitSchema,
   transitionSchema as currentTransitionSchema,
 } from "../schemas/entity-schemas";
 import { metricSchema as currentMetricSchema } from "../schemas/metric-schema";
@@ -200,6 +201,8 @@ const componentSchema = z
 export const sdcpnSchema = z.object({
   description: descriptionSchema,
   metadata: metadataSchema,
+  // Absent in a document in seconds that never named its unit.
+  timeUnit: timeUnitSchema.optional(),
   places: z.array(placeSchema),
   transitions: z.array(transitionSchema),
   types: z.array(colorSchema).default([]),

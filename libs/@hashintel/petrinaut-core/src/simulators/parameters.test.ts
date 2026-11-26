@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   defaultSimulatorParameters,
+  modelTimeParameterUnit,
+  parameterUnitSymbol,
   resolveSimulatorParameters,
 } from "./parameters";
 
@@ -27,6 +29,23 @@ const specs = {
     default: "rk4",
   },
 } as const satisfies SimulatorParameterSpecs;
+
+describe("parameterUnitSymbol", () => {
+  it("writes the document's time unit for a parameter in model time", () => {
+    const spec = { ...specs.dt, unit: modelTimeParameterUnit };
+    expect(parameterUnitSymbol(spec, "second")).toBe("s");
+    expect(parameterUnitSymbol(spec, "day")).toBe("d");
+  });
+
+  it("writes any other unit as it is", () => {
+    expect(parameterUnitSymbol({ ...specs.dt, unit: "ms" }, "day")).toBe("ms");
+  });
+
+  it("gives none for a parameter without a unit", () => {
+    expect(parameterUnitSymbol(specs.dt, "day")).toBeNull();
+    expect(parameterUnitSymbol(specs.stiff, "day")).toBeNull();
+  });
+});
 
 describe("defaultSimulatorParameters", () => {
   it("holds every parameter at its default", () => {

@@ -239,6 +239,41 @@ describe("serializeSDCPN", () => {
     ]);
   });
 
+  it("writes the time unit after the metadata and reads it back", () => {
+    const parsed = parseSDCPNFile({ ...sourceDocument, timeUnit: "day" });
+    if (!parsed.ok) {
+      throw new Error(parsed.error);
+    }
+    expect(parsed.sdcpn.timeUnit).toBe("day");
+
+    const text = serializeSDCPN({
+      petriNetDefinition: parsed.sdcpn,
+      title: "Test Net",
+      format: "json",
+    });
+    const keys = Object.keys(JSON.parse(text) as object);
+    expect(keys.indexOf("timeUnit")).toBe(keys.indexOf("metadata") + 1);
+
+    const reimported = parseSDCPNDocument(text);
+    expect(reimported.ok).toBe(true);
+    if (!reimported.ok) return;
+    expect(reimported.sdcpn).toEqual(parsed.sdcpn);
+  });
+
+  it("writes no `timeUnit` key for a net that names none", () => {
+    const text = serializeSDCPN({
+      petriNetDefinition: parseFixture(),
+      title: "Test Net",
+      format: "json",
+    });
+    expect(JSON.parse(text)).not.toHaveProperty("timeUnit");
+  });
+
+  it("refuses a time unit it does not know", () => {
+    const parsed = parseSDCPNFile({ ...sourceDocument, timeUnit: "fortnight" });
+    expect(parsed.ok).toBe(false);
+  });
+
   it("writes no `fusions` key for a net that has none", () => {
     const { fusions: _fusions, ...withoutFusions } = sourceDocument;
     const parsed = parseSDCPNFile(withoutFusions);

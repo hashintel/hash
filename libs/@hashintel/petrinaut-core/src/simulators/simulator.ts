@@ -42,7 +42,7 @@ export type SimulatorExperimentRequest = {
   readonly runPlan?: ExperimentRunPlan;
   readonly metricSpecs: readonly MonteCarloMetricSpec[];
   /**
-   * Spacing of the grid the metrics are observed on, in simulated seconds.
+   * Spacing of the grid the metrics are observed on, in model time.
    * A metric frame's `frameNumber` is its index on this grid. Left out, the
    * simulator samples at a period of its own: a fixed-step simulator at its
    * time step.

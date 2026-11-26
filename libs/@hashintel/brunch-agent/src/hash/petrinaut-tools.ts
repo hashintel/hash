@@ -485,6 +485,7 @@ export const hashPetrinautTools = {
   petrinaut_update_component: mapped("updateComponent"),
   petrinaut_remove_component: mapped("removeComponent"),
   petrinaut_set_implementation: mapped("setImplementation"),
+  petrinaut_set_time_unit: mapped("setTimeUnit"),
   petrinaut_create_component_instance: mapped("addComponentInstance"),
   petrinaut_update_component_instance: mergedNodeUpdate(
     "updateComponentInstance",

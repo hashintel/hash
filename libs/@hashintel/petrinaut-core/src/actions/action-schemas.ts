@@ -19,6 +19,7 @@ import {
   placeSchema,
   positionSchema,
   componentSchema,
+  timeUnitSchema,
   transitionSchema,
 } from "../schemas/entity-schemas";
 import { metricSchema as simulationMetricSchema } from "../schemas/metric-schema";
@@ -640,6 +641,10 @@ export const mutationActionInputSchemas = {
       description:
         "Set or clear the document's default implementation for an interface.",
     }),
+  setTimeUnit: z.strictObject({ timeUnit: timeUnitSchema }).meta({
+    description:
+      "Say what one unit of model time stands for in the document. It converts nothing: the rates, the derivatives and the run settings keep their numbers and are read per the new unit.",
+  }),
   deleteItemsByIds: z
     .strictObject({
       items: z.array(itemTypeAndIdSchema).meta({
