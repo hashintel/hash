@@ -12,8 +12,15 @@ test("a net element address is the selection the document stores, under the same
   });
 });
 
+test("a metric becomes a selection, as the editor can select one", () => {
+  expect(netElementSelectionItem({ kind: "metric", id: "wait" })).toEqual({
+    type: "metric",
+    id: "wait",
+  });
+});
+
 test("kinds the editor cannot select have no selection", () => {
-  expect(netElementSelectionItem({ kind: "metric", id: "Wait" })).toBe(
+  expect(netElementSelectionItem({ kind: "scenario", id: "Peak" })).toBe(
     undefined,
   );
 });
