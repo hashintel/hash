@@ -57,6 +57,8 @@ const elementIds = (net: SDCPN, kind: NetElementAddress["kind"]): string[] => {
       );
     case "fusion":
       return nets.flatMap(({ fusions }) => (fusions ?? []).map(({ id }) => id));
+    case "group":
+      return nets.flatMap(({ groups }) => (groups ?? []).map(({ id }) => id));
     case "scenario":
       return (net.scenarios ?? []).map(({ id }) => id);
     case "metric":

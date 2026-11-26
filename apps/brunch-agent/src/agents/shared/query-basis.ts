@@ -96,6 +96,7 @@ const netElements = (
   if (kind === "differentialEquation") return net.differentialEquations;
   if (kind === "componentInstance") return net.componentInstances ?? [];
   if (kind === "fusion") return net.fusions ?? [];
+  if (kind === "group") return net.groups ?? [];
   if (kind === "typeElement")
     return net.types.flatMap((color) =>
       color.elements.map((element) => ({

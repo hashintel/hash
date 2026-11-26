@@ -499,6 +499,11 @@ export const hashPetrinautTools = {
   petrinaut_create_fusion_member: mapped("addFusionMember"),
   petrinaut_remove_fusion_member: mapped("removeFusionMember"),
   petrinaut_replace_fusion_member: mapped("replaceFusionMember"),
+  petrinaut_create_group: mapped("addGroup"),
+  petrinaut_update_group: mapped("updateGroup"),
+  // The group goes and what it held stays: deleting its nodes is not offered.
+  petrinaut_remove_group: mapped("ungroup"),
+  petrinaut_move_to_group: mapped("moveToGroup"),
   petrinaut_get_net: standIn({
     operation: "getLatestNetDefinition",
     description:

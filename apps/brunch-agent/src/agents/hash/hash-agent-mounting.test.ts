@@ -286,6 +286,8 @@ test("a document binding mounts the guidance, the Ledger, HASH's graph reads and
       "petrinaut_replace_fusion_member",
       // An interface's default implementation is set, never created or removed.
       "petrinaut_set_implementation",
+      // A group's members are moved in and out of it.
+      "petrinaut_move_to_group",
       ...[
         "place",
         "transition",
@@ -299,6 +301,7 @@ test("a document binding mounts the guidance, the Ledger, HASH's graph reads and
         "component",
         "component_instance",
         "fusion",
+        "group",
       ].flatMap((kind) =>
         ["create", "update", "remove"].map(
           (verb) => `petrinaut_${verb}_${kind}`,

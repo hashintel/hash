@@ -287,6 +287,7 @@ type NetItems = Pick<
   | "parameters"
   | "componentInstances"
   | "fusions"
+  | "groups"
 >;
 
 const namedNetItemsOf = (net: NetItems): NamedItem[] => [
@@ -300,6 +301,7 @@ const namedNetItemsOf = (net: NetItems): NamedItem[] => [
   ...net.parameters,
   ...(net.componentInstances ?? []),
   ...(net.fusions ?? []),
+  ...(net.groups ?? []),
 ];
 
 /** The document's named items, components included. Ids are UUIDs, so names describe removals. */
@@ -443,6 +445,10 @@ const canonicalRemovalDescriptions = (
         `Replace fusion member — ${nameOf(fusionId)} / ${endpointName(member, nameOf)} with ${endpointName(replacement, nameOf)}`,
       ];
     }
+    case "ungroup":
+      return [
+        `Remove group, keeping its nodes — ${nameOf(mutationActionInputSchemas.ungroup.parse(input).groupId)}`,
+      ];
     case "deleteItemsByIds":
       return mutationActionInputSchemas.deleteItemsByIds
         .parse(input)
