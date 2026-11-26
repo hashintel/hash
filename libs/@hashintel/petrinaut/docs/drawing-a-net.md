@@ -222,22 +222,43 @@ Nodes further away dim and arcs further away fade back, keeping their shape and 
 
 A selected node stays ringed while you point at something else. If you would rather the pointer left the net alone, turn off **Highlight on hover** in [visual settings](visual-settings.md); selecting a node still highlights it.
 
+## Groups
+
+A group is a named frame around some of the net's nodes. Use it to keep the parts of a large net apart: a station of a line, a stage of a process. A group only organises the canvas. The nodes in it stay nodes of the net, and the net simulates the same with or without it.
+
+- **Group** -- select one or more nodes and press **Cmd+G** (Ctrl+G on Windows/Linux), or choose **Group** in the properties panel of a selection of several items. The new group is named `Group 1`, selected, and drawn as a frame around its nodes with its name at the top left. Rename it in the properties panel.
+- **Nest** -- group nodes that are in the same group, and the new group is made inside it. Select a group together with other nodes to put a group around both. Groups nest to any depth, and a node is in one group at a time.
+- **Select and move** -- click a group's name to select it, and drag the name to move the group with everything in it. The frame has no size of its own: it follows the nodes it holds, so a node dragged outward takes the frame with it. A click or a drag inside the frame, away from the name, does what it does on the empty canvas.
+- **Collapse** -- click the chevron beside a group's name to draw the group as a single card, which says how many nodes it stands for. The arcs that cross into the group end at the card, one for each node they come from or go to, and the arcs inside it are hidden. The card's chevron opens the group again. Collapsing changes how you see the net and nothing in it: it is not saved with the net, cannot be undone with Cmd+Z, and works in a read-only editor. A net opens with every group open.
+- **Ungroup** -- select a group and press **Cmd+Shift+G**, or choose **Ungroup** in its properties panel. The group goes and what it held stays, in the group around it if there was one. With a node selected and no group, **Cmd+Shift+G** takes the node out of its group, one level at a time.
+- **Delete** -- **Delete** with a group selected deletes the group and every node in it. To remove a group and keep its nodes, ungroup it.
+- **Move between groups** -- once a net has a group, the properties panel of a node has a **Group** field: pick another group, or **None**. A group has the same field as **Nested in**. A group left without a node is removed.
+- **Right-click** -- right-click a node, a group's name, a collapsed group or the box around a selection for a menu with **Group** and **Ungroup**. A right-click on a node outside the selection selects that node first, and one on a selected node keeps the whole selection. The menu does not open on the empty canvas, where a right-drag pans, or in a read-only editor.
+
+Copying a group copies the places and transitions in it, and pasting makes a new group of the copies. A node copied and pasted beside its original is in the same group.
+
+Auto-layout arranges nodes without regard to groups, so a frame may come out larger than before.
+
 ## Left sidebar
 
-The left sidebar holds **Entities**, one tree of everything in the net, in these groups:
+The left sidebar holds **Entities**, one tree of everything in the net, under these headers:
 
-| Group                      | Contents                                                             |
-| -------------------------- | -------------------------------------------------------------------- |
-| **Nodes**                  | All places and transitions. Click to select and open properties.     |
-| **Token Types**            | Token types (colours). Click **+** to create a new type.             |
-| **Differential Equations** | ODE definitions for continuous dynamics. Click **+** to create.      |
-| **Parameters**             | Global parameters available in all user code. Click **+** to create. |
+| Header                     | Contents                                                                                                                         |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| **Nodes**                  | All places, transitions and component instances, each under the [groups](#groups) it is in. Click to select and open properties. |
+| **Token Types**            | Token types (colours). Click **+** to create a new type.                                                                         |
+| **Differential Equations** | ODE definitions for continuous dynamics. Click **+** to create.                                                                  |
+| **Parameters**             | Global parameters available in all user code. Click **+** to create.                                                             |
 
-A group appears only when the net's [extensions](petri-net-extensions.md) allow it: Token Types needs colours, Differential Equations needs colours and dynamics, Parameters needs parameters. A net with components gets a **Components** panel below the tree, once **Net Components** is switched on in [visual settings](visual-settings.md); that setting is off by default.
+A header appears only when the net's [extensions](petri-net-extensions.md) allow it: Token Types needs colours, Differential Equations needs colours and dynamics, Parameters needs parameters. A net with components gets a **Components** panel below the tree, once **Net Components** is switched on in [visual settings](visual-settings.md); that setting is off by default.
 
 Toggle the sidebar with the button in the top-left corner.
 
-The tree is a single Tab stop. Arrow keys move through the rows and select as they move, Shift+Arrow extends the selection, and Enter or Space selects the focused row. ArrowRight on a row reaches its **⋯** menu (or a group's **+** button), and ArrowLeft returns to the row. Group headers collapse with ArrowLeft and expand with ArrowRight.
+The tree is a single Tab stop. Arrow keys move through the rows and select as they move, Shift+Arrow extends the selection, and Enter or Space selects the focused row. ArrowRight on a row reaches its **⋯** menu (or a header's **+** button), and ArrowLeft returns to the row. Headers collapse with ArrowLeft and expand with ArrowRight.
+
+A [group](#groups) is a row of its own, with the nodes and groups it holds listed under it, one step in. Click the row to select the group. Click its chevron to close the group in the tree, which hides the rows under it there and leaves the canvas as it is. ArrowLeft and ArrowRight do the same on a focused group.
+
+Drag a row onto a group to move it into that group, or onto the **Nodes** header to take it out of every group. A selected row brings the other selected rows with it. A group's **⋯** menu collapses it on the canvas, ungroups it, or deletes it with its nodes. The **⋯** menu of a node in a group takes it out of the group.
 
 ## Search
 
@@ -279,6 +300,8 @@ Menus, toolbar tooltips, and the command palette show shortcuts as compact outli
 | Cmd+A              | Select all places and transitions      |
 | Cmd+C              | Copy selection                         |
 | Cmd+V              | Paste                                  |
+| Cmd+G              | Group the selection                    |
+| Cmd+Shift+G        | Ungroup the selection                  |
 | Cmd+Z              | Undo                                   |
 | Cmd+Shift+Z        | Redo                                   |
 | Cmd+F              | Search                                 |

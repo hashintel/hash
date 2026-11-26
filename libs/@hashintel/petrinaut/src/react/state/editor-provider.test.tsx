@@ -336,6 +336,14 @@ describe("EditorProvider selection gestures", () => {
     expect([...editor.unfoldedComponentInstanceIds]).toEqual(["m2"]);
   });
 
+  it("collapses and opens one group of nodes at a time", () => {
+    act(() => editor.toggleGroupCollapse("cell"));
+    act(() => editor.toggleGroupCollapse("hall"));
+    expect([...editor.collapsedGroupIds]).toEqual(["cell", "hall"]);
+    act(() => editor.toggleGroupCollapse("cell"));
+    expect([...editor.collapsedGroupIds]).toEqual(["hall"]);
+  });
+
   it("keeps the most recently activated visualizer in front after blur and restores the previous order on close", () => {
     act(() => editor.keepPlaceVisualizerOpen("place-a"));
     act(() => editor.keepPlaceVisualizerOpen("place-b"));
@@ -611,6 +619,7 @@ describe("EditorProvider deep-link normalization", () => {
       parameters: [],
       componentInstances: [],
       fusions: [],
+      groups: [],
     };
 
     // The editor view's selection cleanup runs its effect before the provider's.

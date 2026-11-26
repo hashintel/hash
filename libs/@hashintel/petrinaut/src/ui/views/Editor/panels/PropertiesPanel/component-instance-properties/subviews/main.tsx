@@ -30,6 +30,7 @@ import { implementationItems } from "../../../shared/implementation-items";
 import { DeleteItemButton } from "../../delete-item-button";
 import { DescriptionField } from "../../description-field";
 import { DraftFieldInput } from "../../draft-field-input";
+import { GroupField } from "../../group-field";
 import { fieldsSectionStyle, itemTitleStyle } from "../../styles";
 import { useComponentInstancePropertiesContext } from "../context";
 
@@ -211,6 +212,8 @@ export const ComponentInstanceMainContent: React.FC = () => {
 
         {component && isInterface(component) && <ImplementationField />}
       </Form.Section>
+
+      <GroupField member={{ type: "componentInstance", id: instance.id }} />
 
       {componentParameters.length > 0 && (
         <Section title="Parameters">

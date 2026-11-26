@@ -13,7 +13,7 @@ import {
   useStore,
   useStoreApi,
 } from "@xyflow/react";
-import { use, useEffect, useState } from "react";
+import { use, useEffect, useRef, useState } from "react";
 
 import {
   getBoundsOfCenteredBoxes,
@@ -35,6 +35,7 @@ import {
   type CanvasRenderer,
 } from "../../canvas-renderer";
 import { fitSceneViewport } from "../../canvas-viewport";
+import { GroupContextMenu } from "../../components/group-context-menu";
 import { ViewportControls } from "../../components/viewport-controls";
 import { useKeepSelectionInView } from "../../hooks/use-keep-selection-in-view";
 import { useDebouncedValue } from "../../hooks/util/use-debounced-value";
@@ -125,6 +126,12 @@ const ReactFlowCanvasInner: CanvasRenderer = ({
     interactions,
     () => flowStore.getState().connection.inProgress,
   );
+
+  // Whether the right-click under way landed on a node, a group or the box
+  // around a selection. The menu opens for those and for nothing else: a
+  // right-click on the empty canvas is the start of a pan.
+  const menuOpens = useRef(false);
+  const offersMenu = !readonly && presentation.showMutationActions;
 
   const onConnect = (connection: Connection) => {
     const { connection: gesture, connectionClickStartHandle } =
@@ -225,114 +232,135 @@ const ReactFlowCanvasInner: CanvasRenderer = ({
 
   return (
     <CanvasControllerContext value={controller}>
-      <div
-        {...readOnlyDragHandlers}
-        onPointerUp={interactions.releasePointer}
-        className={paneStyle}
-        data-animated={showAnimations}
-        data-focus-active={focusDrawn ? "" : undefined}
-        style={{
-          // @ts-expect-error CSS variables work at runtime, but are not in the type system
-          "--pane-cursor": interactions.paneCursor,
-          "--canvas-focus-duration": `${showAnimations ? focusFadeMs : 0}ms`,
-        }}
-      >
-        <LinkRewiringContext value={isRewiring}>
-          <ArcPulsesContext value={arcPulses}>
-            <ArcLayerContext
-              value={{
-                scene,
-                gestures: { selectLink, enterItem, clearHover, isAddMode },
-              }}
-            >
-              <ReactFlow
-                nodes={nodes}
-                edges={edges}
-                nodeTypes={nodeTypes}
-                edgeTypes={REACTFLOW_EDGE_TYPES}
-                onNodesChange={applyChanges}
-                onEdgesChange={applyChanges}
-                // A port can be joined from either of its pins to either pin of
-                // another, so a connection may run between two handles of one kind.
-                connectionMode={ConnectionMode.Loose}
-                connectionLineComponent={OutlineConnectionLine}
-                isValidConnection={isValidConnection}
-                onConnect={readonly ? undefined : onConnect}
-                // Only a fusion link offers its ends to drag: each says so itself.
-                edgesReconnectable={false}
-                {...reconnectProps}
-                // The arcs answer for themselves inside their layer: these three
-                // are for the fusion links. With no click handler React Flow
-                // would take the pointer off the layer's edge.
-                onEdgeClick={(_event, edge) => {
-                  const fusion = fusionItemOf(edge);
-                  if (fusion) {
-                    selectLink(fusion);
-                  }
+      <GroupContextMenu>
+        <div
+          {...readOnlyDragHandlers}
+          onPointerUp={interactions.releasePointer}
+          // The menu listens above this element, so a right-click it is not
+          // for stops here.
+          onContextMenu={(event) => {
+            if (!menuOpens.current) {
+              event.stopPropagation();
+            }
+            menuOpens.current = false;
+          }}
+          className={paneStyle}
+          data-animated={showAnimations}
+          data-focus-active={focusDrawn ? "" : undefined}
+          style={{
+            // @ts-expect-error CSS variables work at runtime, but are not in the type system
+            "--pane-cursor": interactions.paneCursor,
+            "--canvas-focus-duration": `${showAnimations ? focusFadeMs : 0}ms`,
+          }}
+        >
+          <LinkRewiringContext value={isRewiring}>
+            <ArcPulsesContext value={arcPulses}>
+              <ArcLayerContext
+                value={{
+                  scene,
+                  gestures: { selectLink, enterItem, clearHover, isAddMode },
                 }}
-                // Node click selection is handled by ReactFlow's internal
-                // handleNodeClick, which fires select changes through
-                // onNodesChange; an onNodeClick handler would conflict with it.
-                onNodeMouseEnter={(event, node) => enterItem(event, node.id)}
-                onNodeMouseLeave={clearHover}
-                onNodeDragStart={(_event, node) => hover(node.id)}
-                onEdgeMouseEnter={(event, edge) => {
-                  const fusion = fusionItemOf(edge);
-                  if (fusion) {
-                    enterItem(event, fusion.id);
-                  }
-                }}
-                onEdgeMouseLeave={(_event, edge) => {
-                  if (fusionItemOf(edge)) {
-                    clearHover();
-                  }
-                }}
-                onSelectionStart={interactions.beginSelectionGesture}
-                onSelectionEnd={interactions.endSelectionGesture}
-                onPaneClick={(event) => clickPane(scenePositionOf(event))}
-                // A gesture takes the camera back from any move under way. Frames
-                // of the camera's own moves are not remembered, only where it stops,
-                // and there the item that waited under the pointer is hovered.
-                onMoveStart={(event) => {
-                  if (event) {
-                    camera.cancel();
-                  }
-                }}
-                onMoveEnd={(_event, viewport) => {
-                  if (!camera.isAnimating()) {
-                    rememberViewport(viewport);
-                    interactions.releasePointer();
-                  }
-                }}
-                onDrop={readonly ? undefined : onDrop}
-                onDragOver={readonly ? undefined : onDragOver}
-                defaultViewport={savedViewport ?? initialViewport}
-                proOptions={{ hideAttribution: true }}
-                panOnDrag={isPanMode ? true : isAddMode ? false : [1, 2]}
-                selectionOnDrag={interactions.isSelectMode}
-                nodesDraggable={!readonly}
-                nodesConnectable={!readonly}
-                elementsSelectable={!isAddMode}
-                selectionMode={
-                  partialSelection ? SelectionMode.Partial : SelectionMode.Full
-                }
-                selectionKeyCode={selectionKeyCode}
-                multiSelectionKeyCode={null}
-                selectNodesOnDrag={false}
-                nodeOrigin={[0.5, 0.5]}
-                deleteKeyCode={null}
-                panOnScroll={false}
-                zoomOnScroll
-                minZoom={minZoom}
               >
-                <Background gap={SNAP_GRID_SIZE} size={1} />
-                {showMinimap && presentation.showMinimap && <MiniMap />}
-                {!isActualMode && <ViewportControls />}
-              </ReactFlow>
-            </ArcLayerContext>
-          </ArcPulsesContext>
-        </LinkRewiringContext>
-      </div>
+                <ReactFlow
+                  nodes={nodes}
+                  edges={edges}
+                  nodeTypes={nodeTypes}
+                  edgeTypes={REACTFLOW_EDGE_TYPES}
+                  onNodesChange={applyChanges}
+                  onEdgesChange={applyChanges}
+                  // A port can be joined from either of its pins to either pin of
+                  // another, so a connection may run between two handles of one kind.
+                  connectionMode={ConnectionMode.Loose}
+                  connectionLineComponent={OutlineConnectionLine}
+                  isValidConnection={isValidConnection}
+                  onConnect={readonly ? undefined : onConnect}
+                  // Only a fusion link offers its ends to drag: each says so itself.
+                  edgesReconnectable={false}
+                  {...reconnectProps}
+                  // The arcs answer for themselves inside their layer: these three
+                  // are for the fusion links. With no click handler React Flow
+                  // would take the pointer off the layer's edge.
+                  onEdgeClick={(_event, edge) => {
+                    const fusion = fusionItemOf(edge);
+                    if (fusion) {
+                      selectLink(fusion);
+                    }
+                  }}
+                  // Node click selection is handled by ReactFlow's internal
+                  // handleNodeClick, which fires select changes through
+                  // onNodesChange; an onNodeClick handler would conflict with it.
+                  onNodeMouseEnter={(event, node) => enterItem(event, node.id)}
+                  onNodeMouseLeave={clearHover}
+                  onNodeDragStart={(_event, node) => hover(node.id)}
+                  onNodeContextMenu={(_event, node) => {
+                    if (offersMenu) {
+                      interactions.selectForMenu(node.id);
+                      menuOpens.current = true;
+                    }
+                  }}
+                  onSelectionContextMenu={() => {
+                    menuOpens.current = offersMenu;
+                  }}
+                  onEdgeMouseEnter={(event, edge) => {
+                    const fusion = fusionItemOf(edge);
+                    if (fusion) {
+                      enterItem(event, fusion.id);
+                    }
+                  }}
+                  onEdgeMouseLeave={(_event, edge) => {
+                    if (fusionItemOf(edge)) {
+                      clearHover();
+                    }
+                  }}
+                  onSelectionStart={interactions.beginSelectionGesture}
+                  onSelectionEnd={interactions.endSelectionGesture}
+                  onPaneClick={(event) => clickPane(scenePositionOf(event))}
+                  // A gesture takes the camera back from any move under way. Frames
+                  // of the camera's own moves are not remembered, only where it stops,
+                  // and there the item that waited under the pointer is hovered.
+                  onMoveStart={(event) => {
+                    if (event) {
+                      camera.cancel();
+                    }
+                  }}
+                  onMoveEnd={(_event, viewport) => {
+                    if (!camera.isAnimating()) {
+                      rememberViewport(viewport);
+                      interactions.releasePointer();
+                    }
+                  }}
+                  onDrop={readonly ? undefined : onDrop}
+                  onDragOver={readonly ? undefined : onDragOver}
+                  defaultViewport={savedViewport ?? initialViewport}
+                  proOptions={{ hideAttribution: true }}
+                  panOnDrag={isPanMode ? true : isAddMode ? false : [1, 2]}
+                  selectionOnDrag={interactions.isSelectMode}
+                  nodesDraggable={!readonly}
+                  nodesConnectable={!readonly}
+                  elementsSelectable={!isAddMode}
+                  selectionMode={
+                    partialSelection
+                      ? SelectionMode.Partial
+                      : SelectionMode.Full
+                  }
+                  selectionKeyCode={selectionKeyCode}
+                  multiSelectionKeyCode={null}
+                  selectNodesOnDrag={false}
+                  nodeOrigin={[0.5, 0.5]}
+                  deleteKeyCode={null}
+                  panOnScroll={false}
+                  zoomOnScroll
+                  minZoom={minZoom}
+                >
+                  <Background gap={SNAP_GRID_SIZE} size={1} />
+                  {showMinimap && presentation.showMinimap && <MiniMap />}
+                  {!isActualMode && <ViewportControls />}
+                </ReactFlow>
+              </ArcLayerContext>
+            </ArcPulsesContext>
+          </LinkRewiringContext>
+        </div>
+      </GroupContextMenu>
     </CanvasControllerContext>
   );
 };

@@ -73,6 +73,9 @@ export function useSelectionCleanup() {
     for (const fusion of activeNet.fusions) {
       validIds.add(fusion.id);
     }
+    for (const group of activeNet.groups) {
+      validIds.add(group.id);
+    }
 
     // Check if any selected ID is stale
     let hasStale = false;

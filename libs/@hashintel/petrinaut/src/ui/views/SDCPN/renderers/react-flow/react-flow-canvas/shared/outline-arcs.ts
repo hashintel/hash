@@ -44,15 +44,27 @@ export const fixedEndpoint = (
   normal: side ? sideNormals[side] : { x: 0, y: 0 },
 });
 
+/** The corner of a collapsed group's card. */
+const groupCardRadius = 8;
+
+/**
+ * The outline arcs end at: none for a component instance, whose arcs end at
+ * its pins, and none for the frame of an open group, which no arc ends at.
+ */
 export const getOutlineNode = (node: CanvasNode): OutlineNode | null =>
-  node.kind === "componentInstance"
+  node.kind === "componentInstance" ||
+  (node.kind === "group" && !node.collapsed)
     ? null
     : {
         position: node.position,
         width: node.width,
         height: node.height,
         cornerRadius:
-          node.kind === "place" ? Math.min(node.width, node.height) / 2 : 0,
+          node.kind === "place"
+            ? Math.min(node.width, node.height) / 2
+            : node.kind === "group"
+              ? groupCardRadius
+              : 0,
       };
 
 export const getOutlineAttachment = (

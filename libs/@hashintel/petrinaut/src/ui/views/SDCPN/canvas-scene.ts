@@ -17,11 +17,16 @@ import {
   getComponentInstanceHeight,
   getEffectiveTransitionLambdaType,
   getTransitionLogicAvailability,
+  groupNodes,
+  groupSubtree,
   indexById,
   indexDocument,
+  outermostCollapsed,
+  readGroupTree,
 } from "@hashintel/petrinaut-core";
 
 import { fusionLinks } from "./fusion-links";
+import { groupBoxes } from "./group-boxes";
 import { arcStrokeColor } from "./styles/type-colors";
 
 import type { ActiveNetDefinition } from "../../../react/document/active-net-context";
@@ -126,10 +131,37 @@ export type CanvasComponentInstanceNode = CanvasNodeBase & {
   anchorOffset: number;
 };
 
+/**
+ * A group of the net's nodes. Open, it is the frame around what it holds.
+ * Collapsed, it is a card that stands for what it holds: the nodes in it
+ * are left out of the scene, and the arcs that cross into it end at the card.
+ */
+export type CanvasGroupNode = CanvasNodeBase & {
+  kind: "group";
+  collapsed: boolean;
+  /** How many groups it is nested in: a frame lies over the frames around it. */
+  depth: number;
+  /** How many nodes it holds, at any depth. */
+  nodeCount: number;
+  /** How many groups are nested in it, at any depth. */
+  groupCount: number;
+  /** Whether a node the collapsed group hides is selected. */
+  holdsSelection: boolean;
+  /**
+   * Where its centre is with every node where the document holds it. A drag
+   * of the group moves its nodes by how far the group is from there.
+   */
+  restPosition: CanvasPoint;
+};
+
 export type CanvasNode =
   | CanvasPlaceNode
   | CanvasTransitionNode
-  | CanvasComponentInstanceNode;
+  | CanvasComponentInstanceNode
+  | CanvasGroupNode;
+
+/** A node of the net, as opposed to a group of them. */
+export type CanvasNetNode = Exclude<CanvasNode, CanvasGroupNode>;
 
 export type CanvasNodeKind = CanvasNode["kind"];
 
@@ -194,6 +226,7 @@ export type CanvasFusionLink = CanvasLinkEnds & {
 };
 
 export type CanvasScene = {
+  /** The groups first, outermost first, so each lies under what it holds. */
   nodes: CanvasNode[];
   arcs: CanvasArc[];
   fusions: CanvasFusionLink[];
@@ -227,6 +260,8 @@ export type CanvasSceneInput = {
   activeVisualizerIds?: ReadonlySet<string>;
   /** The foldable instances whose ports are unfolded. */
   unfoldedInstanceIds: ReadonlySet<string>;
+  /** The groups drawn collapsed, each as a card in place of what it holds. */
+  collapsedGroupIds: ReadonlySet<string>;
 };
 
 const positionOf = (
@@ -251,7 +286,7 @@ const buildFusionLinks = ({
 }: {
   fusion: ActiveNetDefinition["fusions"][number];
   severity: ProblemSeverity | null;
-  nodes: readonly CanvasNode[];
+  nodes: readonly CanvasNetNode[];
   selected: boolean;
   focus: CanvasFocus;
 }): CanvasFusionLink[] => {
@@ -312,6 +347,102 @@ export const transitionLambdaTypes = (
     }),
   );
 
+/** The role of a card: that of the nodes it hides, taken together. */
+const cardFocus = (roles: readonly CanvasNodeFocus[]): CanvasNodeFocus => {
+  if (roles.includes("focused")) {
+    return "focused";
+  }
+  const upstream = roles.includes("upstream");
+  const downstream = roles.includes("downstream");
+  if (roles.includes("bidirectional") || (upstream && downstream)) {
+    return "bidirectional";
+  }
+  return upstream ? "upstream" : downstream ? "downstream" : "none";
+};
+
+/**
+ * The groups of the net as the canvas draws them, outermost first, and the
+ * card that stands for each node a collapsed group hides, by the node's id.
+ */
+const buildGroupNodes = ({
+  net,
+  nodesById,
+  restPositions,
+  selectedIds,
+  focus,
+  collapsedGroupIds,
+}: {
+  net: ActiveNetDefinition;
+  collapsedGroupIds: ReadonlySet<string>;
+  nodesById: ReadonlyMap<string, CanvasNetNode>;
+  restPositions: ReadonlyMap<string, CanvasPoint>;
+  selectedIds: ReadonlySet<string>;
+  focus: CanvasFocus;
+}): { groups: CanvasGroupNode[]; cardOf: ReadonlyMap<string, string> } => {
+  const cardOf = new Map<string, string>();
+  if (net.groups.length === 0) {
+    return { groups: [], cardOf };
+  }
+
+  const tree = readGroupTree(net);
+  const boxes = groupBoxes(tree, (id) => nodesById.get(id), collapsedGroupIds);
+  const anyDragged = [...nodesById.values()].some(({ dragging }) => dragging);
+  const restBoxes = anyDragged
+    ? groupBoxes(
+        tree,
+        (id) => {
+          const node = nodesById.get(id);
+          const position = restPositions.get(id);
+          return node && position ? { ...node, position } : undefined;
+        },
+        collapsedGroupIds,
+      )
+    : boxes;
+
+  const groups: CanvasGroupNode[] = [];
+  for (const root of tree.roots) {
+    for (const group of groupSubtree(root)) {
+      const { id, name } = group.group;
+      const box = boxes.get(id);
+      if (box === undefined) {
+        continue;
+      }
+      const held = groupNodes(group);
+      const heldNodes = held.flatMap((node) => nodesById.get(node.id) ?? []);
+      groups.push({
+        kind: "group",
+        id,
+        label: name,
+        position: box.position,
+        width: box.width,
+        height: box.height,
+        collapsed: box.collapsed,
+        depth: group.depth,
+        nodeCount: held.length,
+        groupCount: groupSubtree(group).length - 1,
+        dragging:
+          heldNodes.length > 0 && heldNodes.every(({ dragging }) => dragging),
+        selected: selectedIds.has(id),
+        holdsSelection:
+          box.collapsed && held.some((node) => selectedIds.has(node.id)),
+        focus: box.collapsed
+          ? cardFocus(held.map((node) => focus.nodeFocus(node.id)))
+          : "none",
+        restPosition: restBoxes.get(id)?.position ?? box.position,
+      });
+    }
+  }
+
+  for (const [nodeId, group] of tree.groupOfNode) {
+    const card = outermostCollapsed(group, collapsedGroupIds);
+    if (card !== undefined) {
+      cardOf.set(nodeId, card.group.id);
+    }
+  }
+
+  return { groups, cardOf };
+};
+
 export const buildCanvasScene = ({
   net,
   sdcpn,
@@ -326,6 +457,7 @@ export const buildCanvasScene = ({
   keptOpenVisualizerIds,
   activeVisualizerIds,
   unfoldedInstanceIds,
+  collapsedGroupIds,
 }: CanvasSceneInput): CanvasScene => {
   const interaction = (id: string) => ({
     selected: selectedIds.has(id),
@@ -341,13 +473,16 @@ export const buildCanvasScene = ({
       ? scope.types.find((type) => type.id === colorId)
       : undefined;
 
-  const nodes: CanvasNode[] = [];
+  const nodes: CanvasNetNode[] = [];
+  // Where each node is with no drag under way: its box at rest.
+  const restPositions = new Map<string, CanvasPoint>();
 
   // The net's arcs are read once for the directions of all its own ports.
   const ownPortDirections = effectivePortDirections(net);
 
   for (const place of net.places) {
     const placeType = typeIn(net, place.colorId);
+    restPositions.set(place.id, { x: place.x, y: place.y });
     nodes.push({
       kind: "place",
       id: place.id,
@@ -368,6 +503,7 @@ export const buildCanvasScene = ({
   }
 
   for (const transition of net.transitions) {
+    restPositions.set(transition.id, { x: transition.x, y: transition.y });
     nodes.push({
       kind: "transition",
       id: transition.id,
@@ -442,6 +578,10 @@ export const buildCanvasScene = ({
       : foldedHeight;
     const anchorOffset = foldable ? (height - foldedHeight) / 2 : 0;
     const { position, dragging } = positionOf(instance, dragPreview);
+    restPositions.set(instance.id, {
+      x: instance.x,
+      y: instance.y + anchorOffset,
+    });
     nodes.push({
       kind: "componentInstance",
       id: instance.id,
@@ -482,17 +622,63 @@ export const buildCanvasScene = ({
       : undefined;
   };
 
+  const { groups, cardOf } = buildGroupNodes({
+    net,
+    nodesById,
+    restPositions,
+    selectedIds,
+    focus,
+    collapsedGroupIds,
+  });
+
   const arcs: CanvasArc[] = [];
+  // The arcs drawn to or from a card: one for all that join the same two.
+  const drawnAtCard = new Set<string>();
+
+  /**
+   * Adds an arc. One with an end inside a collapsed group ends at the
+   * group's card instead, under an id no arc of the net has: it is drawn,
+   * and lit with the arc it stands for, but selects nothing. An arc inside
+   * a collapsed group is not drawn.
+   */
+  const addArc = (arc: Omit<CanvasArc, "selected" | "focus">) => {
+    const sourceCard = cardOf.get(arc.sourceId);
+    const targetCard = cardOf.get(arc.targetId);
+    if (sourceCard === undefined && targetCard === undefined) {
+      arcs.push({
+        ...arc,
+        selected: selectedIds.has(arc.id),
+        focus: focus.arcFocus(arc.id),
+      });
+      return;
+    }
+    const sourceId = sourceCard ?? arc.sourceId;
+    const targetId = targetCard ?? arc.targetId;
+    const id = generateArcId({ inputId: sourceId, outputId: targetId });
+    if (sourceId === targetId || drawnAtCard.has(id)) {
+      return;
+    }
+    drawnAtCard.add(id);
+    arcs.push({
+      ...arc,
+      id,
+      sourceId,
+      targetId,
+      sourcePortId: sourceCard === undefined ? arc.sourcePortId : null,
+      targetPortId: targetCard === undefined ? arc.targetPortId : null,
+      selected: false,
+      focus: focus.arcFocus(arc.id),
+    });
+  };
 
   for (const transition of net.transitions) {
     for (const inputArc of transition.inputArcs) {
       const endpoint = getArcEndpoint(inputArc);
-      const id = generateArcId({
-        inputId: getArcEndpointKey(endpoint),
-        outputId: transition.id,
-      });
-      arcs.push({
-        id,
+      addArc({
+        id: generateArcId({
+          inputId: getArcEndpointKey(endpoint),
+          outputId: transition.id,
+        }),
         kind: inputArc.type,
         weight: inputArc.weight,
         sourceId: getArcEndpointNodeId(endpoint),
@@ -501,19 +687,16 @@ export const buildCanvasScene = ({
         targetPortId: null,
         transitionId: transition.id,
         color: arcStrokeColor(endpointColor(endpoint)),
-        selected: selectedIds.has(id),
-        focus: focus.arcFocus(id),
       });
     }
 
     for (const outputArc of transition.outputArcs) {
       const endpoint = getArcEndpoint(outputArc);
-      const id = generateArcId({
-        inputId: transition.id,
-        outputId: getArcEndpointKey(endpoint),
-      });
-      arcs.push({
-        id,
+      addArc({
+        id: generateArcId({
+          inputId: transition.id,
+          outputId: getArcEndpointKey(endpoint),
+        }),
         kind: "standard",
         weight: outputArc.weight,
         sourceId: transition.id,
@@ -522,21 +705,33 @@ export const buildCanvasScene = ({
         targetPortId: portIdOf(endpoint),
         transitionId: transition.id,
         color: arcStrokeColor(endpointColor(endpoint)),
-        selected: selectedIds.has(id),
-        focus: focus.arcFocus(id),
       });
     }
   }
 
-  const fusions: CanvasFusionLink[] = net.fusions.flatMap((fusion) =>
-    buildFusionLinks({
-      fusion,
-      severity: fusionSeverities.get(fusion.id) ?? null,
-      nodes,
-      selected: selectedIds.has(fusion.id),
-      focus,
-    }),
-  );
+  // A fusion link with an end inside a collapsed group is not drawn.
+  const fusions: CanvasFusionLink[] = net.fusions
+    .flatMap((fusion) =>
+      buildFusionLinks({
+        fusion,
+        severity: fusionSeverities.get(fusion.id) ?? null,
+        nodes,
+        selected: selectedIds.has(fusion.id),
+        focus,
+      }),
+    )
+    .filter(
+      ({ sourceId, targetId }) =>
+        !cardOf.has(sourceId) && !cardOf.has(targetId),
+    );
 
-  return { nodes, arcs, fusions, focusActive: focus.active };
+  return {
+    nodes:
+      groups.length === 0
+        ? nodes
+        : [...groups, ...nodes.filter(({ id }) => !cardOf.has(id))],
+    arcs,
+    fusions,
+    focusActive: focus.active,
+  };
 };

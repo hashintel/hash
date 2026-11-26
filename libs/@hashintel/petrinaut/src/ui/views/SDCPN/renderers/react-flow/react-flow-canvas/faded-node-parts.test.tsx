@@ -9,9 +9,11 @@ import {
 } from "../../../canvas-frame-store-context";
 import { fadedNodeStrength } from "../../../styles/node-fade";
 import { classicNodeTypes, compactNodeTypes } from "./node-types";
+import { nodeTypeOfKind } from "./react-flow-types";
 
 import type {
   CanvasComponentInstanceNode,
+  CanvasGroupNode,
   CanvasNode,
   CanvasNodeKind,
   CanvasPlaceNode,
@@ -68,6 +70,21 @@ const instance: CanvasComponentInstanceNode = {
   anchorOffset: 0,
 };
 
+/** An open group: the frame around what it holds, with its label. */
+const group: CanvasGroupNode = {
+  ...nodeBase,
+  id: "group",
+  kind: "group",
+  width: 400,
+  height: 200,
+  collapsed: false,
+  depth: 0,
+  nodeCount: 3,
+  groupCount: 1,
+  holdsSelection: false,
+  restPosition: { x: 0, y: 0 },
+};
+
 /**
  * The nodes each kind is drawn for. The type asks for an entry for a kind
  * added to the canvas.
@@ -102,6 +119,19 @@ const fixtures: Record<CanvasNodeKind, [string, CanvasNode][]> = {
       },
     ],
   ],
+  group: [
+    ["open, as a frame", group],
+    [
+      "collapsed, as a card that hides a selected node",
+      {
+        ...group,
+        collapsed: true,
+        width: 200,
+        height: 56,
+        holdsSelection: true,
+      },
+    ],
+  ],
 };
 
 /** A frame in which every place holds tokens, so that a place draws its count. */
@@ -129,17 +159,32 @@ const propsOf = (data: CanvasNode) =>
 
 type NodeComponent = React.ComponentType<NodeProps>;
 
+const kinds = Object.keys(nodeTypeOfKind) as CanvasNodeKind[];
+
 /** Every component the canvas draws a node with, and the kind it draws. */
 const components = [
-  ...Object.entries(compactNodeTypes).map(
-    ([kind, component]) => [`compact ${kind}`, kind, component] as const,
+  ...kinds.map(
+    (kind) =>
+      [
+        `compact ${kind}`,
+        kind,
+        compactNodeTypes[nodeTypeOfKind[kind]],
+      ] as const,
   ),
-  ...Object.entries(classicNodeTypes)
+  ...kinds
     .filter(
-      ([kind, component]) =>
-        compactNodeTypes[kind as CanvasNodeKind] !== component,
+      (kind) =>
+        compactNodeTypes[nodeTypeOfKind[kind]] !==
+        classicNodeTypes[nodeTypeOfKind[kind]],
     )
-    .map(([kind, component]) => [`classic ${kind}`, kind, component] as const),
+    .map(
+      (kind) =>
+        [
+          `classic ${kind}`,
+          kind,
+          classicNodeTypes[nodeTypeOfKind[kind]],
+        ] as const,
+    ),
 ] as unknown as [string, CanvasNodeKind, NodeComponent][];
 
 const cases = components.flatMap(([name, kind, Component]) =>
@@ -438,8 +483,12 @@ it("draws every kind of node the canvas has, compact and classic", () => {
   expect(Object.keys(classicNodeTypes).sort()).toEqual(
     Object.keys(compactNodeTypes).sort(),
   );
-  expect(Object.keys(fixtures).sort()).toEqual(
-    Object.keys(compactNodeTypes).sort(),
-  );
+  // Each kind is drawn as the React Flow node type that goes by its name,
+  // but a group: see `nodeTypeOfKind`.
+  expect(
+    Object.keys(fixtures)
+      .map((kind) => nodeTypeOfKind[kind as CanvasNodeKind])
+      .sort(),
+  ).toEqual(Object.keys(compactNodeTypes).sort());
   expect(cases.length).toBeGreaterThan(10);
 });

@@ -5,6 +5,7 @@ import type {
   ComponentInstance,
   DifferentialEquation,
   Fusion,
+  Group,
   Parameter,
   Place,
   Transition,
@@ -18,6 +19,7 @@ export type ActiveNetDefinition = {
   parameters: Parameter[];
   componentInstances: ComponentInstance[];
   fusions: Fusion[];
+  groups: Group[];
 };
 
 type ActiveNetContextValue = {
@@ -34,6 +36,7 @@ const DEFAULT_ACTIVE_NET: ActiveNetDefinition = {
   parameters: [],
   componentInstances: [],
   fusions: [],
+  groups: [],
 };
 
 export const ActiveNetContext = createContext<ActiveNetContextValue>({

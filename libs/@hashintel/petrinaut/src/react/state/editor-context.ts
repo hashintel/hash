@@ -105,6 +105,12 @@ export type EditorState = {
    * with many ports starts folded, its wires meeting the card's edges.
    */
   unfoldedComponentInstanceIds: Set<string>;
+  /**
+   * The groups of nodes the canvas draws collapsed, each as one card in
+   * place of what it holds. Kept for the life of the editor: the document
+   * holds nothing of it.
+   */
+  collapsedGroupIds: Set<string>;
   /** The temporary hover or keyboard preview. */
   openVisualizerPlaceId: string | null;
   focusedVisualizerPlaceId: string | null;
@@ -161,6 +167,8 @@ export type EditorActions = {
   bringVisualizerToFront: (placeId: string) => void;
   /** Unfold a component instance's ports on the canvas, or fold them again. */
   toggleComponentInstanceFold: (instanceId: string) => void;
+  /** Collapse a group of nodes to its card on the canvas, or open it again. */
+  toggleGroupCollapse: (groupId: string) => void;
   /** Show or dismiss a temporary preview. */
   openPlaceVisualizer: (placeId: string | null) => void;
   setVisualizerEditorFocus: (placeId: string, focused: boolean) => void;
@@ -196,6 +204,7 @@ export const initialEditorState: EditorState = {
   keptOpenVisualizerPlaceIds: new Set<string>(),
   visualizerStack: [],
   unfoldedComponentInstanceIds: new Set<string>(),
+  collapsedGroupIds: new Set<string>(),
   openVisualizerPlaceId: null,
   focusedVisualizerPlaceId: null,
   timelineChartType: "run",
@@ -230,6 +239,7 @@ const DEFAULT_CONTEXT_VALUE: EditorContextValue = {
   closePlaceVisualizer: () => {},
   bringVisualizerToFront: () => {},
   toggleComponentInstanceFold: () => {},
+  toggleGroupCollapse: () => {},
   openPlaceVisualizer: () => {},
   setVisualizerEditorFocus: () => {},
   collapseAllPanels: () => {},

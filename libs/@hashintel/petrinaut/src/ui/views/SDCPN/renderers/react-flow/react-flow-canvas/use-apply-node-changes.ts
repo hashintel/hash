@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import { documentPositionOf } from "./instance-anchor";
 
 import type {
+  CanvasGroupMove,
   CanvasInteractions,
   CanvasNodeDrop,
   CanvasNodeMove,
@@ -30,6 +31,11 @@ import type { EdgeChange, NodeChange } from "@xyflow/react";
  * also marks a node it deselects that way as unselected in its own lookup,
  * so the flag is set back, or the node would render unselected while it
  * stays in the selection.
+ *
+ * A group has no position of its own, so a drag of one is reported as how far
+ * the group is from where it rests, and its nodes follow by that much. The
+ * frame of an open group is left out of a selection box: it covers what it
+ * holds, and a box drawn inside it is after those nodes.
  *
  * @see https://github.com/xyflow/xyflow/blob/04055c9625cbd92cf83a2f4c340d6fae5199bfa3/packages/react/src/utils/changes.ts#L107
  */
@@ -74,20 +80,46 @@ export const useApplyNodeChanges = ({
     const selections: CanvasSelectionChange[] = [];
     const moves: CanvasNodeMove[] = [];
     const drops: CanvasNodeDrop[] = [];
+    const groupMoves: CanvasGroupMove[] = [];
+    const groupDrops: string[] = [];
 
     for (const change of changes) {
       if (change.type === "select") {
+        const internalNode = nodeLookup.get(change.id);
         if (!change.selected && kept?.has(change.id)) {
-          const internalNode = nodeLookup.get(change.id);
           if (internalNode) {
             internalNode.selected = true;
           }
           continue;
         }
+        if (
+          change.selected &&
+          userSelectionRect &&
+          internalNode?.data.kind === "group" &&
+          !internalNode.data.collapsed
+        ) {
+          internalNode.selected = false;
+          continue;
+        }
         selections.push({ id: change.id, selected: change.selected });
       } else if (change.type === "position") {
+        const node = nodeLookup.get(change.id)?.data;
+        if (node?.kind === "group") {
+          if (!change.dragging) {
+            groupDrops.push(change.id);
+          } else if (change.position) {
+            groupMoves.push({
+              id: change.id,
+              offset: {
+                x: change.position.x - node.restPosition.x,
+                y: change.position.y - node.restPosition.y,
+              },
+            });
+          }
+          continue;
+        }
         const position = change.position
-          ? documentPositionOf(nodeLookup.get(change.id)?.data, change.position)
+          ? documentPositionOf(node, change.position)
           : null;
         if (change.dragging) {
           moves.push({ id: change.id, position: position ?? { x: 0, y: 0 } });
@@ -100,11 +132,11 @@ export const useApplyNodeChanges = ({
     if (selections.length > 0) {
       applySelectionChanges(selections);
     }
-    if (moves.length > 0) {
-      moveNodes(moves);
+    if (moves.length > 0 || groupMoves.length > 0) {
+      moveNodes(moves, groupMoves);
     }
-    if (drops.length > 0) {
-      dropNodes(drops);
+    if (drops.length > 0 || groupDrops.length > 0) {
+      dropNodes(drops, groupDrops);
     }
   };
 };

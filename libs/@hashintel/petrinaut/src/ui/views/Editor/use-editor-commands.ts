@@ -3,6 +3,7 @@ import { use, useEffect, useEffectEvent } from "react";
 import { useCommand } from "../../../react/commands/command-registry";
 import { UndoRedoContext } from "../../../react/document/undo-redo-context";
 import { useComposesOnly } from "../../../react/document/use-composes-only";
+import { useGroupActions } from "../../../react/editing/use-group-actions";
 import { useIsReadOnly } from "../../../react/editing/use-is-read-only";
 import {
   useEditorActions,
@@ -42,6 +43,8 @@ const useEditorCommands = ({
   } = useEditorActions();
   const undoRedo = use(UndoRedoContext);
   const createEmptyNet = useCreateEmptyNet();
+  const { canGroup, canUngroup, groupSelection, ungroupSelection } =
+    useGroupActions();
   const autoLayoutAndFrame = useAutoLayoutAndFrame();
   const isReadOnly = useIsReadOnly();
   const canEditNet =
@@ -197,6 +200,29 @@ const useEditorCommands = ({
       run: runAutoLayout,
     },
     { when: canEditNet },
+  );
+
+  useCommand(
+    {
+      id: "petrinaut.edit.group",
+      label: "Group the selection",
+      category: "Edit",
+      keywords: ["frame", "nest", "folder"],
+      shortcut: "mod+g",
+      run: groupSelection,
+    },
+    { when: canEditNet && canGroup },
+  );
+  useCommand(
+    {
+      id: "petrinaut.edit.ungroup",
+      label: "Ungroup the selection",
+      category: "Edit",
+      keywords: ["dissolve", "remove from group"],
+      shortcut: "mod+shift+g",
+      run: ungroupSelection,
+    },
+    { when: canEditNet && canUngroup },
   );
 
   useCommand({

@@ -71,6 +71,7 @@ export const ActiveNetProvider: React.FC<{ children: ReactNode }> = ({
         parameters: component.parameters,
         componentInstances: component.componentInstances ?? [],
         fusions: component.fusions ?? [],
+        groups: component.groups ?? [],
       }
     : {
         places: petriNetDefinition.places,
@@ -80,6 +81,7 @@ export const ActiveNetProvider: React.FC<{ children: ReactNode }> = ({
         parameters: petriNetDefinition.parameters,
         componentInstances: petriNetDefinition.componentInstances ?? [],
         fusions: petriNetDefinition.fusions ?? [],
+        groups: petriNetDefinition.groups ?? [],
       };
 
   return (

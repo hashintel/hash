@@ -168,6 +168,33 @@ const composing = (selected: SelectionItem, activeComponentId?: string) => {
   return { Wrapper, clearSelection };
 };
 
+test("Escape clears the selection, unless a menu is open to take it", () => {
+  const clearSelection = vi.fn();
+  const Clearing = ({ children }: { children: ReactNode }) => (
+    <EditorContext value={{ ...use(EditorContext), clearSelection }}>
+      {children}
+    </EditorContext>
+  );
+  render(
+    <Clearing>
+      <Shortcuts />
+    </Clearing>,
+  );
+
+  const menu = document.createElement("div");
+  menu.setAttribute("role", "menu");
+  menu.dataset.state = "open";
+  document.body.append(menu);
+  fireEvent.keyDown(menu, { key: "Escape" });
+  expect(clearSelection).not.toHaveBeenCalled();
+
+  // A menu that has closed, and is on its way out, no longer takes it.
+  menu.dataset.state = "closed";
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  expect(clearSelection).toHaveBeenCalledOnce();
+  menu.remove();
+});
+
 test("a delete the host's rules refuse leaves the selection as it is", () => {
   actions.readOnly = false;
   const { Wrapper, clearSelection } = composing({ type: "place", id: "place" });

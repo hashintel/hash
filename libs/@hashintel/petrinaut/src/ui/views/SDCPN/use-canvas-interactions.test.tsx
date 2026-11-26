@@ -79,6 +79,7 @@ const connection = (
 ): CanvasConnection => ({ sourceId, sourcePortId, targetId, targetPortId });
 
 const mutations = {
+  commitNodePositions: vi.fn(),
   addPlace: vi.fn(),
   addComponentInstance: vi.fn(),
   addFusion: vi.fn(),
@@ -186,6 +187,7 @@ const renderInteractions = () => {
     }).result.current,
     selectedIds: () => [...editor.selection.keys()],
     hoveredId: () => pointer.hoveredId.get(),
+    dragPreview: () => Object.fromEntries(pointer.dragPreview.get()),
   };
 };
 
@@ -447,5 +449,123 @@ describe("useCanvasInteractions", () => {
     // Nothing was added: what was selected stays, and the tool stays armed.
     expect(selectedIds()).toEqual([belt.id]);
     expect(setEditionMode).not.toHaveBeenCalled();
+  });
+});
+
+describe("a group on the canvas", () => {
+  /**
+   * `buffer` and the transition `t` are in the group `cell`, which is in the
+   * group `hall` with `store`. Each node is where its index puts it.
+   */
+  const grouped = {
+    places: [
+      { id: "buffer", x: 100, y: 100, groupId: "cell" },
+      { id: "store", x: 300, y: 100, groupId: "hall" },
+    ],
+    transitions: [{ id: "t", x: 200, y: 100, groupId: "cell" }],
+    componentInstances: [{ id: "m1", x: 400, y: 100 }],
+    groups: [
+      { id: "hall", name: "Hall" },
+      { id: "cell", name: "Cell", groupId: "hall" },
+    ],
+    fusions: [],
+  } as unknown as ActiveNetDefinition;
+  const original = { ...net };
+  beforeEach(() => {
+    Object.assign(net, grouped);
+    editor.selection = new Map();
+  });
+  afterEach(() => {
+    for (const key of Object.keys(net)) {
+      delete (net as unknown as Record<string, unknown>)[key];
+    }
+    Object.assign(net, original);
+  });
+
+  it("is selected as a group, by a click on its label", () => {
+    const { interactions, selectedIds } = renderInteractions();
+
+    interactions.applySelectionChanges([{ id: "cell", selected: true }]);
+
+    expect(selectedIds()).toEqual(["cell"]);
+    expect(editor.selection.get("cell")).toEqual({ type: "group", id: "cell" });
+  });
+
+  it("is selected alone by a right-click, unless it is part of the selection", () => {
+    const { interactions, selectedIds } = renderInteractions();
+
+    interactions.selectForMenu("cell");
+    expect(editor.selection.get("cell")).toEqual({ type: "group", id: "cell" });
+
+    // A right-click on a node outside the selection moves the selection there.
+    interactions.selectForMenu("store");
+    expect(selectedIds()).toEqual(["store"]);
+
+    // One on a selected node keeps the others selected: the menu acts on all.
+    editor.selection = new Map([
+      ["store", { type: "place", id: "store" }],
+      ["t", { type: "transition", id: "t" }],
+    ]);
+    interactions.selectForMenu("t");
+    expect(selectedIds()).toEqual(["store", "t"]);
+
+    // What is no node of the net selects nothing.
+    interactions.selectForMenu("nowhere");
+    expect(selectedIds()).toEqual(["store", "t"]);
+  });
+
+  it("carries every node in it as it is dragged, by an offset that snaps", () => {
+    const { interactions, dragPreview } = renderInteractions();
+
+    interactions.moveNodes([], [{ id: "hall", offset: { x: 52, y: -7 } }]);
+
+    // The grid is 15 wide: the offset becomes 45 by 0, for each node.
+    expect(dragPreview()).toEqual({
+      buffer: { x: 145, y: 100 },
+      t: { x: 245, y: 100 },
+      store: { x: 345, y: 100 },
+    });
+  });
+
+  it("carries a node once when it is dragged with its group, and with the group around it", () => {
+    const { interactions, dragPreview } = renderInteractions();
+
+    interactions.moveNodes(
+      [{ id: "buffer", position: { x: 0, y: 0 } }],
+      [
+        { id: "cell", offset: { x: 30, y: 30 } },
+        { id: "hall", offset: { x: 30, y: 30 } },
+      ],
+    );
+
+    expect(dragPreview()).toEqual({
+      buffer: { x: 130, y: 130 },
+      t: { x: 230, y: 130 },
+      store: { x: 330, y: 130 },
+    });
+  });
+
+  it("commits its nodes where the drag left them, in one mutation", () => {
+    const { interactions, dragPreview } = renderInteractions();
+
+    interactions.moveNodes([], [{ id: "cell", offset: { x: 30, y: 15 } }]);
+    interactions.dropNodes([], ["cell"]);
+
+    expect(mutations.commitNodePositions).toHaveBeenCalledExactlyOnceWith({
+      commits: [
+        { id: "buffer", itemType: "place", position: { x: 130, y: 115 } },
+        { id: "t", itemType: "transition", position: { x: 230, y: 115 } },
+      ],
+      targetComponentId: null,
+    });
+    expect(dragPreview()).toEqual({});
+  });
+
+  it("commits nothing for a group that was pressed and not moved", () => {
+    const { interactions } = renderInteractions();
+
+    interactions.dropNodes([], ["cell"]);
+
+    expect(mutations.commitNodePositions).not.toHaveBeenCalled();
   });
 });

@@ -4,6 +4,7 @@ import { ActiveNetContext } from "../../../../../react/document/active-net-conte
 import { UndoRedoContext } from "../../../../../react/document/undo-redo-context";
 import { useComposesOnly } from "../../../../../react/document/use-composes-only";
 import { useDocumentId } from "../../../../../react/document/use-document";
+import { useGroupActions } from "../../../../../react/editing/use-group-actions";
 import { useIsReadOnly } from "../../../../../react/editing/use-is-read-only";
 import { useMutationRefusal } from "../../../../../react/editing/use-mutation-refusal";
 import { usePetrinautCommands } from "../../../../../react/editing/use-petrinaut-commands";
@@ -42,6 +43,7 @@ export const useKeyboardShortcuts = () => {
   const petriNetId = useDocumentId();
   const { deleteItemsByIds } = usePetrinautMutations();
   const { applyClipboardPaste } = usePetrinautCommands();
+  const { groupSelection, ungroupSelection } = useGroupActions();
   const mutationRefusal = useMutationRefusal();
   const isReadonly = useIsReadOnly();
   const composesOnly = useComposesOnly();
@@ -139,6 +141,18 @@ export const useKeyboardShortcuts = () => {
         return;
       }
 
+      // Group the selection, or with Shift ungroup it. The mutations say so
+      // themselves when the editor is read-only.
+      if (key === "g" && !event.altKey) {
+        event.preventDefault();
+        if (event.shiftKey) {
+          ungroupSelection();
+        } else {
+          groupSelection();
+        }
+        return;
+      }
+
       if (key === "a") {
         event.preventDefault();
         const items = new Map<string, SelectionItem>();
@@ -189,6 +203,11 @@ export const useKeyboardShortcuts = () => {
     switch (event.key.toLowerCase()) {
       // If escape is pressed, switch to cursor mode (keep current cursor)
       case "escape":
+        // An open menu takes the Escape that closes it, so the selection a
+        // right-click opened it on is still there once it has closed.
+        if (document.querySelector('[role="menu"][data-state="open"]')) {
+          break;
+        }
         event.preventDefault();
         clearSelection();
         setEditionMode("cursor");

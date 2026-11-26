@@ -49,6 +49,25 @@ const MiniMapNode: React.FC<MiniMapNodeProps> = ({
     return null;
   }
 
+  // The frame of an open group is an outline around the shapes it holds.
+  if (node.data.kind === "group" && !node.data.collapsed) {
+    return (
+      <rect
+        x={x}
+        y={y}
+        width={width}
+        height={height}
+        rx={14}
+        className="minimap-shape"
+        style={{
+          fill: "none",
+          stroke: DEFAULT_TRANSITION_FILL,
+          strokeWidth: FOCUS_STROKE_WIDTH / 2,
+        }}
+      />
+    );
+  }
+
   // Compute colors based on node type and type color
   const fill =
     node.data.kind === "place"
@@ -90,7 +109,11 @@ const MiniMapNode: React.FC<MiniMapNodeProps> = ({
       y={y}
       width={width}
       height={height}
-      rx={node.data.kind === "componentInstance" ? 12 : undefined}
+      rx={
+        node.data.kind === "componentInstance" || node.data.kind === "group"
+          ? 12
+          : undefined
+      }
       className={shapeClass}
       style={shapeStyle}
     />

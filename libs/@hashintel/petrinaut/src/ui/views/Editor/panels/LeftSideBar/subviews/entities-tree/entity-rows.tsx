@@ -52,6 +52,13 @@ const rowStyle = cva({
       {
         display: "flex",
       },
+
+    /* Where rows dragged in the list would land: a group, or the header of
+       the nodes for the top level. */
+    "&[data-drop-target=true]": {
+      backgroundColor: "blue.s20",
+      boxShadow: "[inset 0 0 0 1px var(--colors-blue-s60)]",
+    },
   },
   variants: {
     isSelected: {
@@ -139,6 +146,39 @@ const parameterVarNameStyle = css({
 /** An entity's row sits one level below its group's header. */
 const entityIndent = { paddingLeft: 20 };
 
+/** How far a row moves in for each group of nodes it is nested in. */
+const nestingIndent = 14;
+
+const indentOf = (depth: number | undefined) =>
+  depth === undefined || depth === 0
+    ? entityIndent
+    : { paddingLeft: entityIndent.paddingLeft + depth * nestingIndent };
+
+/**
+ * The chevron of a group of nodes. A press on it opens and closes the group
+ * in the list, where a press anywhere else on the row selects the group. It
+ * is a button so that it says whether the group is open, which the role of
+ * the row cannot: the list handles its press, and the row's arrows do the
+ * same from the keyboard, so it is no tab stop.
+ */
+const disclosureStyle = css({
+  flexShrink: 0,
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  width: "[14px]",
+  height: "[14px]",
+  padding: "0",
+  border: "none",
+  backgroundColor: "[transparent]",
+  cursor: "pointer",
+  // Into the indent: the icon of the group lines up with its siblings'.
+  marginLeft: "[-20px]",
+  borderRadius: "sm",
+  color: "neutral.s80",
+  _hover: { backgroundColor: "neutral.a20", color: "neutral.s110" },
+});
+
 /** Asks the list to mount a row's menu, for the row under the pointer and for the row that holds focus. */
 type ShowRowMenu = (request: ["pointed" | "focused", string]) => void;
 
@@ -175,6 +215,12 @@ interface EntityRowProps extends EntityItem {
   tabIndex: 0 | -1;
   menuMounted: boolean;
   showMenu: ShowRowMenu;
+  /** For a group of nodes: whether the list shows what it holds. */
+  expanded: boolean | undefined;
+  /** Whether the row can be dragged onto a group of nodes. */
+  draggable: boolean;
+  /** Whether the rows being dragged would land in this group. */
+  dropTarget: boolean;
 }
 
 const EntityRowBody: React.FC<EntityRowProps> = ({
@@ -184,9 +230,14 @@ const EntityRowBody: React.FC<EntityRowProps> = ({
   name,
   iconColor,
   variableName,
+  depth,
+  groupId,
   tabIndex,
   menuMounted,
   showMenu,
+  expanded,
+  draggable,
+  dropTarget,
 }) => {
   const selected = useIsSelected(id);
   const TypeIcon = entityIcons[type];
@@ -198,12 +249,28 @@ const EntityRowBody: React.FC<EntityRowProps> = ({
       aria-selected={selected}
       tabIndex={tabIndex}
       className={rowStyle({ isSelected: selected })}
-      style={entityIndent}
+      style={indentOf(depth)}
+      draggable={draggable}
+      data-drop-target={dropTarget}
       onPointerEnter={() => showMenu(["pointed", id])}
       // Focus bubbles, from the row's menu button and from an open menu's
       // items as well.
       onFocus={() => showMenu(["focused", id])}
     >
+      {expanded === undefined ? null : (
+        <button
+          type="button"
+          data-disclosure
+          tabIndex={-1}
+          aria-expanded={expanded}
+          aria-label={expanded ? `Close ${name}` : `Open ${name}`}
+          className={disclosureStyle}
+        >
+          <span className={chevronStyle({ expanded })}>
+            <Icon name="chevronRight" size="xxs" />
+          </span>
+        </button>
+      )}
       <span
         className={iconStyle}
         style={{ color: iconColor ?? ENTITY_ICON_COLOR }}
@@ -222,7 +289,7 @@ const EntityRowBody: React.FC<EntityRowProps> = ({
       </div>
       {menuMounted ? (
         <RowAction>
-          <EntityRowMenu id={id} type={type} />
+          <EntityRowMenu id={id} type={type} groupId={groupId} />
         </RowAction>
       ) : null}
     </div>
@@ -248,6 +315,8 @@ export const GroupRow: React.FC<{
   action: ComponentType | undefined;
   tabIndex: 0 | -1;
   showMenu: ShowRowMenu;
+  /** Whether the rows being dragged would land at the top level, under this header. */
+  dropTarget?: boolean;
 }> = ({
   elementId,
   id,
@@ -256,6 +325,7 @@ export const GroupRow: React.FC<{
   action: Action,
   tabIndex,
   showMenu,
+  dropTarget = false,
 }) => (
   <div
     id={elementId}
@@ -263,6 +333,7 @@ export const GroupRow: React.FC<{
     aria-selected={false}
     tabIndex={tabIndex}
     className={rowStyle({ isSelected: false })}
+    data-drop-target={dropTarget}
     // A header has no menu: when it takes the pointer or the focus, the menu
     // of the row that had it unmounts.
     onPointerEnter={() => showMenu(["pointed", id])}

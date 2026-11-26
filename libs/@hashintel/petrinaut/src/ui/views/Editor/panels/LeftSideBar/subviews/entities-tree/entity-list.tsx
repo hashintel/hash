@@ -5,6 +5,7 @@ import {
   useId,
   useReducer,
   useRef,
+  useState,
 } from "react";
 
 import { css } from "@hashintel/ds-helpers/css";
@@ -16,12 +17,19 @@ import {
 } from "../../../../../../shared/use-kept-state";
 import { focusLands } from "../../../../../../worksheet/focus-flow";
 import { useFocusStops } from "../../../../../../worksheet/use-focus-stops";
-import { entitiesMountedFirst, selectionItemOf } from "./entity-groups";
+import {
+  entitiesInSight,
+  entitiesMountedFirst,
+  groupMemberOf,
+  groupsWithin,
+  isNodeGroup,
+  selectionItemOf,
+} from "./entity-groups";
 import { EmptyGroupRow, EntityRow, GroupRow } from "./entity-rows";
 
 import type { FocusStop } from "../../../../../../worksheet/use-focus-stops";
 import type { EntityGroup, EntityItem } from "./entity-groups";
-import type { SelectionMap } from "@hashintel/petrinaut-core";
+import type { GroupMemberRef, SelectionMap } from "@hashintel/petrinaut-core";
 
 const listContainerStyle = css({
   display: "flex",
@@ -53,6 +61,22 @@ const isGroup = (row: Row): row is EntityGroup => "children" in row;
 const isInRowAction = (target: EventTarget): boolean =>
   target instanceof Element && target.closest("[data-row-action]") !== null;
 
+/** Whether an event came from the chevron that opens and closes a group of nodes. */
+const isInDisclosure = (target: EventTarget): boolean =>
+  target instanceof Element && target.closest("[data-disclosure]") !== null;
+
+/** The header the nodes are listed under: a row dropped on it leaves every group. */
+const nodesHeaderId = "group-nodes";
+
+/** What a drag of rows carries, so a drop elsewhere is not taken for one. */
+const draggedRowsType = "application/x-petrinaut-group-members";
+
+/**
+ * Where rows dragged in the list would land: a group of nodes, or the top
+ * level as `null`. `over` names the row under the pointer, for the highlight.
+ */
+type DropTarget = { over: string; groupId: string | null };
+
 /**
  * The rows whose menu is mounted: the one last pointed at and the one last
  * focused, which are the only two that can show a menu. A menu is a few dozen
@@ -77,14 +101,32 @@ const menuRowsAfter = (
  * headers. Arrows walk the rows and select as they move, Shift extends a
  * range, and a row's menu or a header's action is one ArrowRight away.
  *
+ * The nodes are a tree: a group of nodes is a row that selects like any
+ * other, with the rows it holds one level in under it, and its chevron or
+ * the horizontal arrows close and open it in the list. A row dragged onto a
+ * group moves into it, with the rest of the selection when it is selected,
+ * and one dragged onto the Nodes header leaves every group.
+ *
  * The rows take no click or key handler: the list handles those itself and
  * finds the row by its element, so a row renders only for what it shows. A
  * row only reports that the pointer or the focus reached it, which tells the
  * list whose menu to mount.
  */
-export const EntityList: React.FC<{ groups: EntityGroup[] }> = ({ groups }) => {
+export const EntityList: React.FC<{
+  groups: EntityGroup[];
+  /**
+   * Moves rows into a group of nodes, or out of every group for `null`. The
+   * rows of nodes can be dragged only where this is given.
+   */
+  onMoveToGroup?: (members: GroupMemberRef[], groupId: string | null) => void;
+}> = ({ groups, onMoveToGroup }) => {
   const { selectItem, toggleItem, clearSelection, setSelection } =
     useEditorActions();
+  const rowsMove = onMoveToGroup !== undefined;
+  // The rows being dragged, kept from the start of the drag: a `dragover`
+  // cannot read what a drag carries, only that it carries rows.
+  const dragged = useRef<GroupMemberRef[] | null>(null);
+  const [dropTarget, setDropTarget] = useState<DropTarget | null>(null);
   // Row elements are found by id, which this prefix keeps apart from the ids
   // of any other list.
   const listId = useId();
@@ -120,8 +162,11 @@ export const EntityList: React.FC<{ groups: EntityGroup[] }> = ({ groups }) => {
   // children stay mounted for the height animation; they are out of `stops`,
   // so `tabIndexFor` keeps them out of the tab order.
   const visibleRows = groups.flatMap((group): Row[] =>
-    collapsedGroups.has(group.id) ? [group] : [group, ...group.children],
+    collapsedGroups.has(group.id)
+      ? [group]
+      : [group, ...entitiesInSight(group.children, collapsedGroups)],
   );
+  const everyRow = groups.flatMap((group): Row[] => [group, ...group.children]);
   const stops: FocusStop[] = visibleRows.map((row) => ({
     id: row.id,
     kind: "row",
@@ -191,16 +236,13 @@ export const EntityList: React.FC<{ groups: EntityGroup[] }> = ({ groups }) => {
   const onClick = (event: React.MouseEvent) => {
     // A collapsed group's rows stay mounted while their height animates: a
     // click that still reaches one selects it.
-    const row = rowAt(
-      event.target,
-      groups.flatMap((group): Row[] => [group, ...group.children]),
-    );
+    const row = rowAt(event.target, everyRow);
     if (!row) {
       clear();
       return;
     }
     event.stopPropagation();
-    if (isGroup(row)) {
+    if (isGroup(row) || (isNodeGroup(row) && isInDisclosure(event.target))) {
       toggleGroup(row.id);
     } else if (event.shiftKey && anchorId.current !== null) {
       selectRange(row.id);
@@ -237,9 +279,9 @@ export const EntityList: React.FC<{ groups: EntityGroup[] }> = ({ groups }) => {
     }
     // A group header owns the horizontal arrow that changes its state; the
     // other one falls through to the flow (ArrowRight on an expanded group
-    // reaches its action button).
+    // reaches its action button). So does the row of a group of nodes.
     if (
-      isGroup(row) &&
+      (isGroup(row) || isNodeGroup(row)) &&
       (event.key === "ArrowLeft" || event.key === "ArrowRight")
     ) {
       const collapsed = collapsedGroups.has(row.id);
@@ -264,6 +306,94 @@ export const EntityList: React.FC<{ groups: EntityGroup[] }> = ({ groups }) => {
     }
   };
 
+  /**
+   * Where the dragged rows would land if dropped on `target`: the group of
+   * nodes under the pointer, the group that holds the node under it, or the
+   * top level on the Nodes header. `null` where they cannot land: outside
+   * the nodes, on a group being dragged or nested in one, or where they are.
+   */
+  const dropTargetAt = (target: EventTarget | null): DropTarget | null => {
+    const members = dragged.current;
+    const row = rowAt(target, everyRow);
+    if (!members || !row) {
+      return null;
+    }
+    const nodes = groups.find(({ id }) => id === nodesHeaderId)?.children ?? [];
+    let groupId: string | null;
+    if (isGroup(row)) {
+      if (row.id !== nodesHeaderId) {
+        return null;
+      }
+      groupId = null;
+    } else if (groupMemberOf(row) === null) {
+      return null;
+    } else {
+      groupId = isNodeGroup(row) ? row.id : (row.groupId ?? null);
+    }
+    const movedIds = new Set(members.map(({ id }) => id));
+    if (groupId !== null && groupsWithin(nodes, movedIds).has(groupId)) {
+      return null;
+    }
+    const staysPut = nodes
+      .filter(({ id }) => movedIds.has(id))
+      .every((entity) => (entity.groupId ?? null) === groupId);
+    return staysPut ? null : { over: groupId ?? nodesHeaderId, groupId };
+  };
+
+  const onDragStart = (event: React.DragEvent) => {
+    const row = rowAt(event.target, everyRow);
+    const member = row && !isGroup(row) ? groupMemberOf(row) : null;
+    if (!member || !rowsMove) {
+      event.preventDefault();
+      return;
+    }
+    // A selected row carries the other selected rows with it. The rows say
+    // which they are: the list itself renders for no selection.
+    const selected = [
+      ...event.currentTarget.querySelectorAll(
+        "[role=option][aria-selected=true]",
+      ),
+    ].flatMap((element) => {
+      const selectedRow = everyRow.find(({ id }) => listId + id === element.id);
+      return selectedRow && !isGroup(selectedRow)
+        ? (groupMemberOf(selectedRow) ?? [])
+        : [];
+    });
+    dragged.current = selected.some(({ id }) => id === member.id)
+      ? selected
+      : [member];
+    event.dataTransfer.setData(draggedRowsType, "");
+    // eslint-disable-next-line no-param-reassign
+    event.dataTransfer.effectAllowed = "move";
+  };
+
+  const onDragOver = (event: React.DragEvent) => {
+    const target = dropTargetAt(event.target);
+    if (target) {
+      event.preventDefault();
+      // eslint-disable-next-line no-param-reassign
+      event.dataTransfer.dropEffect = "move";
+    }
+    if (target?.over !== dropTarget?.over) {
+      setDropTarget(target);
+    }
+  };
+
+  const endDrag = () => {
+    dragged.current = null;
+    setDropTarget(null);
+  };
+
+  const onDrop = (event: React.DragEvent) => {
+    const target = dropTargetAt(event.target);
+    const members = dragged.current;
+    endDrag();
+    if (target && members) {
+      event.preventDefault();
+      onMoveToGroup?.(members, target.groupId);
+    }
+  };
+
   return (
     <div
       ref={attach}
@@ -273,6 +403,10 @@ export const EntityList: React.FC<{ groups: EntityGroup[] }> = ({ groups }) => {
       tabIndex={-1}
       onClick={onClick}
       onKeyDown={onKeyDown}
+      onDragStart={onDragStart}
+      onDragOver={onDragOver}
+      onDrop={onDrop}
+      onDragEnd={endDrag}
       onFocus={(event) => {
         // Focus in an open menu, drawn outside the list, finds no row here.
         const row = rowAt(event.target);
@@ -286,7 +420,9 @@ export const EntityList: React.FC<{ groups: EntityGroup[] }> = ({ groups }) => {
     >
       {groups.map((group, index) => {
         const expanded = !collapsedGroups.has(group.id);
-        const entities = firstEntities?.[index] ?? group.children;
+        const entities =
+          firstEntities?.[index] ??
+          entitiesInSight(group.children, collapsedGroups);
         return (
           <Fragment key={group.id}>
             <GroupRow
@@ -297,6 +433,7 @@ export const EntityList: React.FC<{ groups: EntityGroup[] }> = ({ groups }) => {
               expanded={expanded}
               action={group.action}
               tabIndex={tabIndexFor({ stopId: group.id, column: 0 })}
+              dropTarget={dropTarget?.over === group.id}
             />
             <div
               className={groupChildrenStyle}
@@ -308,6 +445,13 @@ export const EntityList: React.FC<{ groups: EntityGroup[] }> = ({ groups }) => {
                     key={entity.id}
                     elementId={listId + entity.id}
                     {...entity}
+                    expanded={
+                      isNodeGroup(entity)
+                        ? !collapsedGroups.has(entity.id)
+                        : undefined
+                    }
+                    draggable={rowsMove && groupMemberOf(entity) !== null}
+                    dropTarget={dropTarget?.over === entity.id}
                     tabIndex={tabIndexFor({ stopId: entity.id, column: 0 })}
                     menuMounted={
                       menuRows.pointed === entity.id ||

@@ -50,3 +50,11 @@ export const DifferentialEquationIcon = ({ size }: EntityIconProps) => (
 export const FusionIcon = ({ size }: EntityIconProps) => (
   <Icon name="diagramNodes" size={sizeToIconSize(size)} />
 );
+
+export const GroupIcon = ({ size }: EntityIconProps) => (
+  <Icon name="layer" size={sizeToIconSize(size)} />
+);
+
+export const ComponentInstanceIcon = ({ size }: EntityIconProps) => (
+  <Icon name="cube" size={sizeToIconSize(size)} />
+);

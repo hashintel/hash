@@ -133,6 +133,8 @@ const DEFAULT_ICON_COLOR = "#9ca3af";
 const categories: Record<EntityItem["type"], string> = {
   place: "Node",
   transition: "Node",
+  componentInstance: "Node",
+  group: "Group",
   type: "Type",
   differentialEquation: "Equation",
   parameter: "Parameter",

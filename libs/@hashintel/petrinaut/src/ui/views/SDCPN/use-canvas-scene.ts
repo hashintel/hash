@@ -71,12 +71,14 @@ export const useCanvasScene = (
     openVisualizerPlaceId,
     focusedVisualizerPlaceId,
     unfoldedComponentInstanceIds,
+    collapsedGroupIds,
   } = useEditorFields(
     "selection",
     "keptOpenVisualizerPlaceIds",
     "openVisualizerPlaceId",
     "focusedVisualizerPlaceId",
     "unfoldedComponentInstanceIds",
+    "collapsedGroupIds",
   );
   const { compactNodes, highlightOnHover } = useUserSettingsFields(
     "compactNodes",
@@ -160,5 +162,6 @@ export const useCanvasScene = (
       ].filter((id) => id !== null),
     ),
     unfoldedInstanceIds: unfoldedComponentInstanceIds,
+    collapsedGroupIds,
   });
 };

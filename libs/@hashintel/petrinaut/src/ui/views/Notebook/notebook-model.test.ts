@@ -19,6 +19,7 @@ const emptyNet: ActiveNetDefinition = {
   parameters: [],
   componentInstances: [],
   fusions: [],
+  groups: [],
 };
 
 const place = (
