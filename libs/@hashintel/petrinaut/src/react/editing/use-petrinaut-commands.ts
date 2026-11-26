@@ -6,7 +6,23 @@ import { useHostRulesFeedback } from "./use-host-rules-feedback";
 import { useIsReadOnly } from "./use-is-read-only";
 import { useReadOnlyFeedback } from "./use-read-only-feedback";
 
-import type { PetrinautCommands } from "@hashintel/petrinaut-core";
+import type {
+  GroupExtraction,
+  PetrinautCommands,
+} from "@hashintel/petrinaut-core";
+
+/**
+ * The commands as the editor calls them. One that the editor does not run,
+ * read-only or refused by the host's rules, answers with nothing done.
+ */
+type GuardedPetrinautCommands = Omit<
+  PetrinautCommands,
+  "convertGroupToComponent"
+> & {
+  convertGroupToComponent: (
+    input: Parameters<PetrinautCommands["convertGroupToComponent"]>[0],
+  ) => GroupExtraction | null;
+};
 
 /**
  * React-facing bundle of composite host commands (clipboard paste,
@@ -18,7 +34,7 @@ import type { PetrinautCommands } from "@hashintel/petrinaut-core";
  * says why it does nothing, where Core itself would throw. Components MUST
  * NOT reach for `usePetrinautInstance().commands` directly.
  */
-export function usePetrinautCommands(): PetrinautCommands {
+export function usePetrinautCommands(): GuardedPetrinautCommands {
   const instance = useCoreInstance("usePetrinautCommands");
   const isReadOnly = useIsReadOnly();
   const notifyReadOnly = useReadOnlyFeedback();
@@ -45,6 +61,16 @@ export function usePetrinautCommands(): PetrinautCommands {
       return refused("applyClipboardPaste", targeted)
         ? { newItemIds: [] }
         : commands.applyClipboardPaste(targeted);
+    },
+    convertGroupToComponent(input) {
+      if (isReadOnly) {
+        notifyReadOnly();
+        return null;
+      }
+      const targeted = { ...input, targetComponentId: activeComponentId };
+      return refused("convertGroupToComponent", targeted)
+        ? null
+        : commands.convertGroupToComponent(targeted);
     },
     async applyAutoLayout() {
       if (isReadOnly) {

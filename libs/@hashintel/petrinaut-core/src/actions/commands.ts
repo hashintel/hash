@@ -1,4 +1,8 @@
 import { pastePayloadIntoSDCPN } from "../clipboard/paste";
+import {
+  extractGroupAsComponent,
+  type GroupExtraction,
+} from "../composition/group-to-component";
 import { toPetrinautId } from "../document/petrinaut-id";
 import {
   DEFAULT_PETRINAUT_EXTENSIONS,
@@ -59,6 +63,18 @@ export type CommandHelperFunctions = {
   applyAutoLayout: (input?: {
     targetComponentId?: string | null;
   }) => Promise<ApplyAutoLayoutResult>;
+
+  /**
+   * Turn a group of the net's nodes into a component of the document, and put
+   * `copies` instances of it where the group was, one unless given. Every
+   * instance is fused with the places around the group. Throws where the
+   * group cannot be taken out: see `planGroupExtraction`.
+   */
+  convertGroupToComponent: (input: {
+    groupId: string;
+    copies?: number;
+    targetComponentId?: string | null;
+  }) => GroupExtraction;
 };
 
 const resolveTargetNet = (
@@ -160,6 +176,26 @@ export function createPetrinautCommands(
         validateNewlyPastedItems(targetNet, newItemIds);
       });
       return { newItemIds };
+    },
+
+    convertGroupToComponent(input) {
+      const { groupId, copies, targetComponentId } =
+        commandActionInputSchemas.convertGroupToComponent.parse(input);
+      if (!extensions.components) {
+        throw new Error("This document cannot hold components.");
+      }
+      let extraction: GroupExtraction | undefined;
+      mutate((sdcpn) => {
+        extraction = extractGroupAsComponent(
+          sdcpn,
+          resolveTargetNet(sdcpn, targetComponentId),
+          { groupId, copies },
+        );
+      });
+      if (extraction === undefined) {
+        throw new Error("The document did not take the change.");
+      }
+      return extraction;
     },
 
     async applyAutoLayout(input) {

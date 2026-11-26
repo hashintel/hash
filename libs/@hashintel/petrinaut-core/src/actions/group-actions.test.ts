@@ -506,3 +506,70 @@ describe("groups on the clipboard", () => {
     expect(target.definition.get().groups).toBeUndefined();
   });
 });
+
+describe("converting a group to a component", () => {
+  test("puts an instance of a new component where the group was", () => {
+    const instance = createInstance();
+
+    const { componentId, instanceIds } =
+      instance.commands.convertGroupToComponent({ groupId: "station" });
+
+    const sdcpn = instance.definition.get();
+    expect(sdcpn.components).toEqual([
+      expect.objectContaining({ id: componentId, name: "Station" }),
+    ]);
+    // The instance takes the place of the group, in the group around it.
+    expect(
+      sdcpn.componentInstances!.map(({ id, name, groupId }) => [
+        id,
+        name,
+        groupId,
+      ]),
+    ).toEqual([[instanceIds[0], "Station", idOf("line")]]);
+    expect(groupsOf(sdcpn)).toEqual([
+      { id: idOf("line"), name: "Line", groupId: undefined },
+    ]);
+    // Supply, which Load took from, stays and is fused with a port of the
+    // instance. Buffer, which Unload takes from, is a port that Unload reaches.
+    expect(sdcpn.fusions!.map(({ name }) => name)).toEqual(["Supply"]);
+    expect(
+      sdcpn.transitions.find(({ name }) => name === "Unload")!.inputArcs,
+    ).toEqual([
+      {
+        weight: 1,
+        type: "standard",
+        endpoint: {
+          kind: "componentPort",
+          componentInstanceId: instanceIds[0],
+          portPlaceId: idOf("buffer"),
+        },
+      },
+    ]);
+  });
+
+  test("is refused where the copies would share a place inside the group", () => {
+    const instance = createInstance();
+
+    expect(() =>
+      instance.commands.convertGroupToComponent({
+        groupId: "line",
+        copies: 2,
+      }),
+    ).toThrow(
+      "With several copies it would act on Buffer in every copy at once",
+    );
+    expect(instance.definition.get().components).toBeUndefined();
+  });
+
+  test("is refused in an editor that only composes", () => {
+    const composing = createPetrinaut({
+      document: createJsonDocHandle({
+        initial: JSON.parse(JSON.stringify(lineNet)) as SDCPN,
+      }),
+      rules: { edit: "compose" },
+    });
+    expect(() =>
+      composing.commands.convertGroupToComponent({ groupId: "station" }),
+    ).toThrow("it makes no component of its own");
+  });
+});

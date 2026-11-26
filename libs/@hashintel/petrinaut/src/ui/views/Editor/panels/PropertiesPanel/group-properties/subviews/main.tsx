@@ -30,6 +30,7 @@ import { DraftFieldInput } from "../../draft-field-input";
 import { GroupField } from "../../group-field";
 import { fieldsSectionStyle, itemTitleStyle } from "../../styles";
 import { useGroup } from "../context";
+import { GroupComponentSection } from "./component-section";
 
 const memberListStyle = css({
   display: "flex",
@@ -210,6 +211,7 @@ export const GroupMainContent: React.FC = () => {
           ))}
         </div>
       </Section>
+      <GroupComponentSection key={group.id} />
     </SectionList>
   );
 };

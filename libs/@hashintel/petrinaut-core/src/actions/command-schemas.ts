@@ -1,6 +1,10 @@
 import { z } from "zod";
 
 import { clipboardPayloadSchema } from "../clipboard/types";
+import { idSchema } from "../schemas/entity-schemas";
+
+/** The most instances one conversion of a group places. */
+export const maxGroupCopies = 64;
 
 /**
  * AI-callable commands. Keys MUST also appear in
@@ -38,6 +42,12 @@ export const commandActionInputSchemas = {
   ...aiCommandActionInputSchemas,
   applyClipboardPaste: z.strictObject({
     payload: clipboardPayloadSchema,
+    targetComponentId: z.string().min(1).nullable().optional(),
+  }),
+  convertGroupToComponent: z.strictObject({
+    groupId: idSchema,
+    /** How many instances of the new component take the group's place. */
+    copies: z.int().positive().max(maxGroupCopies).optional(),
     targetComponentId: z.string().min(1).nullable().optional(),
   }),
 } as const;

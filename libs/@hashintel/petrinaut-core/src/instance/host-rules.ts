@@ -156,6 +156,9 @@ export const commandRefusal = (
   if (name === "applyClipboardPaste") {
     return `${composingOnlyNotice}: nothing can be pasted into it.`;
   }
+  if (name === "convertGroupToComponent") {
+    return `${composingOnlyNotice}: it makes no component of its own.`;
+  }
   return typeof fieldOf(input, "targetComponentId") === "string"
     ? `${composingOnlyNotice}.`
     : null;

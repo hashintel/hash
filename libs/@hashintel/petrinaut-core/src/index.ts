@@ -274,6 +274,17 @@ export {
 } from "./composition/fusions";
 export type { FusionNet, ResolvedFusionMember } from "./composition/fusions";
 export { checkFusion, fusionCheckPass } from "./composition/check-fusions";
+export {
+  extractGroupAsComponent,
+  planGroupExtraction,
+} from "./composition/group-to-component";
+export type {
+  ExtractableNet,
+  GroupExtraction,
+  GroupExtractionPlan,
+  GroupExtractionProblem,
+} from "./composition/group-to-component";
+export { maxGroupCopies } from "./actions/command-schemas";
 export type {
   FusionCheckPass,
   FusionProblem,

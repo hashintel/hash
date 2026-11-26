@@ -234,6 +234,8 @@ A group is a named frame around some of the net's nodes. Use it to keep the part
 - **Delete** -- **Delete** with a group selected deletes the group and every node in it. To remove a group and keep its nodes, ungroup it.
 - **Move between groups** -- once a net has a group, the properties panel of a node has a **Group** field: pick another group, or **None**. A group has the same field as **Nested in**. A group left without a node is removed.
 
+With **Net Components** switched on in [visual settings](visual-settings.md), the properties panel of a group has a **Component** section, which turns the group into a [component](composition.md) and puts an instance of it in the group's place. The places around the group stay in the net, and the instance is fused with each of them. Set **Copies** above 1 for several instances that share those places: each copy has its own nodes, and all take from the same inputs and put into the same outputs. The section says first what stands in the way, and what a component cannot keep.
+
 Copying a group copies the places and transitions in it, and pasting makes a new group of the copies. A node copied and pasted beside its original is in the same group.
 
 Auto-layout arranges nodes without regard to groups, so a frame may come out larger than before.
