@@ -2,7 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import { DEFAULT_PETRINAUT_EXTENSIONS } from "@hashintel/petrinaut-core";
 
-import { entitiesMountedFirst, entityGroups } from "./entity-groups";
+import {
+  entitiesInSight,
+  entitiesMountedFirst,
+  entityGroups,
+  groupsWithin,
+} from "./entity-groups";
 
 import type { Place, Transition } from "@hashintel/petrinaut-core";
 
@@ -134,5 +139,126 @@ describe("entitiesMountedFirst", () => {
       ["e1"],
       [],
     ]);
+  });
+});
+
+describe("the nodes of a net with groups", () => {
+  /**
+   * line
+   * ├── station
+   * │   └── Load
+   * └── Supply
+   * Stock and the instance Cell are in no group.
+   */
+  const grouped = {
+    ...net,
+    places: [
+      { ...place("supply", "Supply"), groupId: "line" },
+      place("stock", "Stock"),
+    ],
+    transitions: [{ ...transition("load", "Load"), groupId: "station" }],
+    componentInstances: [
+      {
+        id: "cell",
+        name: "Cell",
+        component: { id: "machine" },
+        parameterValues: {},
+        x: 0,
+        y: 0,
+      },
+    ],
+    groups: [
+      { id: "line", name: "Line" },
+      { id: "station", name: "Station", groupId: "line" },
+    ],
+  };
+  const [nodes] = entityGroups(grouped, DEFAULT_PETRINAUT_EXTENSIONS);
+  const rows = nodes!.children;
+
+  it("lists each group before what it holds, one level in, then the nodes in no group", () => {
+    expect(rows).toEqual([
+      { id: "line", type: "group", name: "Line" },
+      {
+        id: "station",
+        type: "group",
+        name: "Station",
+        depth: 1,
+        groupId: "line",
+      },
+      {
+        id: "load",
+        type: "transition",
+        name: "Load",
+        depth: 2,
+        groupId: "station",
+      },
+      {
+        id: "supply",
+        type: "place",
+        name: "Supply",
+        depth: 1,
+        groupId: "line",
+      },
+      { id: "stock", type: "place", name: "Stock" },
+      { id: "cell", type: "componentInstance", name: "Cell" },
+    ]);
+  });
+
+  it("lists no component instance with the components extension off", () => {
+    const [withoutComponents] = entityGroups(grouped, {
+      ...DEFAULT_PETRINAUT_EXTENSIONS,
+      components: false,
+    });
+
+    expect(withoutComponents!.children.map(({ id }) => id)).toEqual([
+      "line",
+      "station",
+      "load",
+      "supply",
+      "stock",
+    ]);
+  });
+
+  it("shows no row under a group that is closed in the list", () => {
+    const ids = (...closed: string[]) =>
+      entitiesInSight(rows, new Set(closed)).map(({ id }) => id);
+
+    expect(ids()).toEqual([
+      "line",
+      "station",
+      "load",
+      "supply",
+      "stock",
+      "cell",
+    ]);
+    expect(ids("station")).toEqual([
+      "line",
+      "station",
+      "supply",
+      "stock",
+      "cell",
+    ]);
+    expect(ids("line")).toEqual(["line", "stock", "cell"]);
+    // The id of a closed header, which closes no group of nodes.
+    expect(ids("group-types")).toHaveLength(6);
+  });
+
+  it("counts only the rows in sight among those that mount first", () => {
+    const groups = entityGroups(grouped, DEFAULT_PETRINAUT_EXTENSIONS);
+
+    expect(
+      entitiesMountedFirst(groups, new Set(["line"]), 2)[0]!.map(
+        ({ id }) => id,
+      ),
+    ).toEqual(["line", "stock"]);
+  });
+
+  it("finds the groups a group cannot move into: itself and those nested in it", () => {
+    expect([...groupsWithin(rows, new Set(["line"]))]).toEqual([
+      "line",
+      "station",
+    ]);
+    expect([...groupsWithin(rows, new Set(["station"]))]).toEqual(["station"]);
+    expect([...groupsWithin(rows, new Set(["supply"]))]).toEqual([]);
   });
 });

@@ -13,6 +13,7 @@ import {
   useAutoLayoutAndFrame,
 } from "./shared/use-auto-layout-and-frame";
 import { useCreateEmptyNet } from "./shared/use-create-empty-net";
+import { useGroupActions } from "./shared/use-group-actions";
 
 interface EditorCommandsProps {
   /** Whether the editor, and not its host, starts a net. */
@@ -42,6 +43,8 @@ const useEditorCommands = ({
   } = useEditorActions();
   const undoRedo = use(UndoRedoContext);
   const createEmptyNet = useCreateEmptyNet();
+  const { canGroup, canUngroup, groupSelection, ungroupSelection } =
+    useGroupActions();
   const autoLayoutAndFrame = useAutoLayoutAndFrame();
   const isReadOnly = useIsReadOnly();
   const canEditNet =
@@ -197,6 +200,29 @@ const useEditorCommands = ({
       run: runAutoLayout,
     },
     { when: canEditNet },
+  );
+
+  useCommand(
+    {
+      id: "petrinaut.edit.group",
+      label: "Group the selection",
+      category: "Edit",
+      keywords: ["frame", "nest", "folder"],
+      shortcut: "mod+g",
+      run: groupSelection,
+    },
+    { when: canEditNet && canGroup },
+  );
+  useCommand(
+    {
+      id: "petrinaut.edit.ungroup",
+      label: "Ungroup the selection",
+      category: "Edit",
+      keywords: ["dissolve", "remove from group"],
+      shortcut: "mod+shift+g",
+      run: ungroupSelection,
+    },
+    { when: canEditNet && canUngroup },
   );
 
   useCommand({

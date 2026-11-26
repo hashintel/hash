@@ -10,6 +10,7 @@ import { ArcProperties } from "./arc-properties/main";
 import { ComponentInstanceProperties } from "./component-instance-properties/main";
 import { DifferentialEquationProperties } from "./differential-equation-properties/main";
 import { FusionProperties } from "./fusion-properties/main";
+import { GroupProperties } from "./group-properties/main";
 import { MultiSelectionPanel } from "./multi-selection-properties/main";
 import { ParameterProperties } from "./parameter-properties/main";
 import { PlaceProperties } from "./place-properties/main";
@@ -134,6 +135,13 @@ const SelectedItemPropertiesContent: React.FC<{
           (candidate) => candidate.id === item.id,
         );
         return fusion ? <FusionProperties fusion={fusion} /> : null;
+      }
+
+      case "group": {
+        const group = petriNetDefinition.groups.find(
+          (candidate) => candidate.id === item.id,
+        );
+        return group ? <GroupProperties group={group} /> : null;
       }
     }
   }

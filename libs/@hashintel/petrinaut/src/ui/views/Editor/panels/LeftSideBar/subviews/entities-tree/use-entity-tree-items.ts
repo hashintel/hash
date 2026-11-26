@@ -26,11 +26,13 @@ const addActions: Partial<Record<EntityGroupId, ComponentType>> = {
 /** The groups of the active net's entities, each with its Add button. */
 export const useEntityTreeItems = (): EntityGroup[] => {
   // The lists the groups are made of, and not the net: the net is a new
-  // object when an instance or a fusion changes, which no group shows.
+  // object when a fusion changes, which no group shows.
   const {
     activeNet: {
       places,
       transitions,
+      componentInstances,
+      groups,
       types,
       differentialEquations,
       parameters,
@@ -42,7 +44,15 @@ export const useEntityTreeItems = (): EntityGroup[] => {
   // Adding an entity is a mutation, so a presentation that hides authoring
   // chrome hides a group's Add button with it.
   return entityGroups(
-    { places, transitions, types, differentialEquations, parameters },
+    {
+      places,
+      transitions,
+      componentInstances,
+      groups,
+      types,
+      differentialEquations,
+      parameters,
+    },
     extensions,
   ).map((group) => ({
     ...group,

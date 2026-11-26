@@ -21,6 +21,7 @@ import { ArcItem, ArcList, type PlaceOption } from "../../arc-item";
 import { DeleteItemButton } from "../../delete-item-button";
 import { DescriptionField } from "../../description-field";
 import { DraftFieldInput } from "../../draft-field-input";
+import { GroupField } from "../../group-field";
 import { fieldsSectionStyle } from "../../styles";
 import { useTransitionPropertiesContext } from "../context";
 
@@ -182,6 +183,8 @@ export const TransitionMainContent: React.FC = () => {
           }
         />
       </Form.Section>
+
+      <GroupField member={{ type: "transition", id: transition.id }} />
 
       <ArcsSection direction="input" />
       <ArcsSection direction="output" />

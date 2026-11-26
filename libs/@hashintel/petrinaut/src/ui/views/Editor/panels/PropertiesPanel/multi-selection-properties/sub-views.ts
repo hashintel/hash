@@ -1,7 +1,7 @@
 import {
-  DeleteSelectionAction,
   MultipleIcon,
   MultiSelectionContent,
+  SelectionActions,
 } from "./subviews/main";
 
 import type { SubView } from "../../../../../sub-view/types";
@@ -13,7 +13,7 @@ export const multiSelectionSubViews: SubView[] = [
     icon: MultipleIcon,
     main: true,
     component: MultiSelectionContent,
-    headerAction: DeleteSelectionAction,
+    headerAction: SelectionActions,
     headerActionMutates: true,
   },
 ];

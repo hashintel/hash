@@ -70,7 +70,7 @@ const inputArcId = generateArcId({ inputId: placeKey("p1"), outputId: "t1" });
 const outputArcId = generateArcId({ inputId: "t1", outputId: placeKey("p2") });
 
 const input: CanvasSceneInput = {
-  net: { ...sdcpn, componentInstances: [], fusions: [] },
+  net: { ...sdcpn, componentInstances: [], fusions: [], groups: [] },
   sdcpn,
   libraries: new Map(),
   fusionSeverities: new Map(),
@@ -84,12 +84,14 @@ const input: CanvasSceneInput = {
       ...sdcpn,
       componentInstances: [],
       fusions: [],
+      groups: [],
     }),
     hoveredId: null,
     selectedIds: new Set(),
   }),
   keptOpenVisualizerIds: new Set(),
   unfoldedInstanceIds: new Set(),
+  collapsedGroupIds: new Set(),
 };
 
 describe("buildCanvasScene", () => {
@@ -227,12 +229,14 @@ describe("buildCanvasScene", () => {
       components: [stage],
       componentInstances: [instance("left", -400), instance("right", 900)],
       fusions: [fusionWith("left"), fusionWith("right")],
+      groups: [],
     };
 
     const composedNet = {
       ...composed,
       componentInstances: composed.componentInstances ?? [],
       fusions: composed.fusions ?? [],
+      groups: [],
     };
     const build = (overrides: Partial<CanvasSceneInput> = {}) =>
       buildCanvasScene({
@@ -359,6 +363,7 @@ describe("buildCanvasScene", () => {
       ...document,
       componentInstances: document.componentInstances ?? [],
       fusions: [],
+      groups: [],
     });
 
     it("tells an instance's binding from the component it points at", () => {
@@ -468,6 +473,7 @@ describe("buildCanvasScene", () => {
           ...styled,
           componentInstances: styled.componentInstances ?? [],
           fusions: [],
+          groups: [],
         },
       });
       const card = (id: string) => nodes.find((node) => node.id === id);
@@ -486,6 +492,7 @@ describe("buildCanvasScene", () => {
           ...composed,
           componentInstances: composed.componentInstances ?? [],
           fusions: [],
+          groups: [],
         },
       });
       expect(plain.nodes.find((node) => node.id === "plain")).toMatchObject({
@@ -587,7 +594,7 @@ describe("buildCanvasScene", () => {
       const { nodes } = buildCanvasScene({
         ...input,
         sdcpn: composed,
-        net: { ...iface, componentInstances: [], fusions: [] },
+        net: { ...iface, componentInstances: [], fusions: [], groups: [] },
       });
 
       expect(nodes.find((node) => node.id === "in")).toMatchObject({
@@ -718,7 +725,7 @@ describe("buildCanvasScene", () => {
       const inside = buildCanvasScene({
         ...input,
         sdcpn: many,
-        net: { ...wide, componentInstances: [], fusions: [] },
+        net: { ...wide, componentInstances: [], fusions: [], groups: [] },
       });
 
       expect(
@@ -727,6 +734,157 @@ describe("buildCanvasScene", () => {
         ),
       ).toEqual(names.map((_name, port) => (port % 2 === 0 ? "in" : "out")));
       expect(arcs.reads() - readsBefore).toBeLessThanOrEqual(3 * 160);
+    });
+  });
+});
+
+describe("buildCanvasScene with groups", () => {
+  /**
+   * in ─▶ work ─▶ mid ─▶ pack ─▶ out, with `work`, `mid` and `pack` in the
+   * group `cell`, and `mid` in the group `core` inside it.
+   */
+  const grouped: SDCPN = {
+    ...sdcpn,
+    places: [
+      place("in", 0, 0),
+      { ...place("mid", 400, 0), groupId: "core" },
+      place("out", 800, 0),
+    ],
+    transitions: [
+      { ...transition("work", ["in"], ["mid"]), x: 200, y: 0, groupId: "cell" },
+      {
+        ...transition("pack", ["mid"], ["out"]),
+        x: 600,
+        y: 0,
+        groupId: "cell",
+      },
+    ],
+  };
+  const sceneOf = (
+    groups: NonNullable<SDCPN["groups"]>,
+    overrides: Partial<CanvasSceneInput> = {},
+  ) =>
+    buildCanvasScene({
+      ...input,
+      sdcpn: grouped,
+      net: { ...grouped, componentInstances: [], fusions: [], groups },
+      ...overrides,
+    });
+  const open = [
+    { id: "cell", name: "Cell" },
+    { id: "core", name: "Core", groupId: "cell" },
+  ];
+
+  it("lists the groups before the nodes, outermost first", () => {
+    const { nodes } = sceneOf(open);
+
+    expect(nodes.map(({ id }) => id)).toEqual([
+      "cell",
+      "core",
+      "in",
+      "mid",
+      "out",
+      "work",
+      "pack",
+    ]);
+    expect(nodes.find(({ id }) => id === "core")).toMatchObject({
+      kind: "group",
+      label: "Core",
+      collapsed: false,
+      depth: 1,
+      nodeCount: 1,
+      groupCount: 0,
+    });
+    expect(nodes.find(({ id }) => id === "cell")).toMatchObject({
+      nodeCount: 3,
+      groupCount: 1,
+    });
+  });
+
+  it("leaves a net without groups as it was", () => {
+    const { nodes } = sceneOf([]);
+
+    expect(nodes.every(({ kind }) => kind !== "group")).toBe(true);
+  });
+
+  it("draws a collapsed group as a card, without the nodes and the arcs inside it", () => {
+    const { nodes, arcs } = sceneOf(open, {
+      collapsedGroupIds: new Set(["cell"]),
+    });
+
+    expect(nodes.map(({ id }) => id)).toEqual(["cell", "in", "out"]);
+    expect(nodes[0]).toMatchObject({ kind: "group", collapsed: true });
+    // The arcs that cross into the group end at its card, one per pair of
+    // ends: `work ─▶ mid ─▶ pack` is inside and is not drawn.
+    expect(arcs.map(({ sourceId, targetId }) => [sourceId, targetId])).toEqual([
+      ["in", "cell"],
+      ["cell", "out"],
+    ]);
+    expect(arcs.every(({ selected }) => !selected)).toBe(true);
+  });
+
+  it("ends the arcs of a collapsed inner group at its card, inside the open group around it", () => {
+    const { nodes, arcs } = sceneOf(open, {
+      collapsedGroupIds: new Set(["core"]),
+    });
+
+    expect(nodes.map(({ id }) => id)).toEqual([
+      "cell",
+      "core",
+      "in",
+      "out",
+      "work",
+      "pack",
+    ]);
+    expect(arcs.map(({ sourceId, targetId }) => [sourceId, targetId])).toEqual([
+      ["in", "work"],
+      ["work", "core"],
+      ["core", "pack"],
+      ["pack", "out"],
+    ]);
+  });
+
+  it("says a collapsed group holds the selection, and gives it the role of what it hides", () => {
+    const selectedIds = new Set(["in"]);
+    const net = { ...grouped, componentInstances: [], fusions: [], groups: [] };
+    const collapsedGroupIds = new Set(["cell"]);
+    const { nodes } = sceneOf([{ id: "cell", name: "Cell" }], {
+      collapsedGroupIds,
+      selectedIds: new Set(["work"]),
+    });
+    expect(nodes[0]).toMatchObject({ holdsSelection: true, selected: false });
+
+    const lit = sceneOf([{ id: "cell", name: "Cell" }], {
+      collapsedGroupIds,
+      selectedIds,
+      focus: resolveCanvasFocus({
+        adjacency: buildNetAdjacency(net),
+        hoveredId: null,
+        selectedIds,
+      }),
+    });
+    // `in` feeds `work`, which the card stands for.
+    expect(lit.nodes[0]).toMatchObject({ focus: "downstream" });
+  });
+
+  it("keeps where a group rests while its nodes are dragged", () => {
+    const rest = sceneOf(open).nodes.find(({ id }) => id === "cell")!;
+    const dragged = sceneOf(open, {
+      dragPreview: new Map([
+        ["mid", { x: 500, y: 100 }],
+        ["work", { x: 300, y: 100 }],
+        ["pack", { x: 700, y: 100 }],
+      ]),
+    }).nodes.find(({ id }) => id === "cell")!;
+
+    expect(dragged).toMatchObject({
+      dragging: true,
+      position: { x: rest.position.x + 100, y: rest.position.y + 100 },
+      restPosition: rest.position,
+    });
+    expect(rest).toMatchObject({
+      dragging: false,
+      restPosition: rest.position,
     });
   });
 });

@@ -18,6 +18,7 @@ import {
   copySelectionToClipboard,
   pasteFromClipboard,
 } from "../../shared/clipboard";
+import { useGroupActions } from "../../shared/use-group-actions";
 
 import type { SelectionItem } from "@hashintel/petrinaut-core";
 
@@ -42,6 +43,7 @@ export const useKeyboardShortcuts = () => {
   const petriNetId = useDocumentId();
   const { deleteItemsByIds } = usePetrinautMutations();
   const { applyClipboardPaste } = usePetrinautCommands();
+  const { groupSelection, ungroupSelection } = useGroupActions();
   const mutationRefusal = useMutationRefusal();
   const isReadonly = useIsReadOnly();
   const composesOnly = useComposesOnly();
@@ -136,6 +138,18 @@ export const useKeyboardShortcuts = () => {
             );
           }
         });
+        return;
+      }
+
+      // Group the selection, or with Shift ungroup it. The mutations say so
+      // themselves when the editor is read-only.
+      if (key === "g" && !event.altKey) {
+        event.preventDefault();
+        if (event.shiftKey) {
+          ungroupSelection();
+        } else {
+          groupSelection();
+        }
         return;
       }
 

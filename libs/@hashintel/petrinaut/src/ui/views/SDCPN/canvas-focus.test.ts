@@ -48,6 +48,7 @@ const net: ActiveNetDefinition = {
   parameters: [],
   componentInstances: [],
   fusions: [],
+  groups: [],
 };
 
 const placeKey = (placeId: string) =>

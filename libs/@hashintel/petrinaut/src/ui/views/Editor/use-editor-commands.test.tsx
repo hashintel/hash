@@ -6,9 +6,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createCommandRegistry,
   type PetrinautRules,
+  type SelectionMap,
 } from "@hashintel/petrinaut-core";
 
 import { CommandRegistryProvider } from "../../../react/commands/command-registry-provider";
+import { ActiveNetContext } from "../../../react/document/active-net-context";
 import { CompositionContext } from "../../../react/document/composition-context";
 import { SDCPNContext } from "../../../react/document/sdcpn-context";
 import { NetManagementContext } from "../../../react/host/net-management-context";
@@ -20,6 +22,17 @@ const layout = vi.hoisted(() => vi.fn(async () => {}));
 
 vi.mock("../../../react/editing/use-petrinaut-commands", () => ({
   usePetrinautCommands: () => ({ applyAutoLayout: layout }),
+}));
+
+/** The mutations the group commands run, each saying it went through. */
+const mutations = vi.hoisted(() => ({
+  addGroup: vi.fn(() => true),
+  ungroup: vi.fn(() => true),
+  moveToGroup: vi.fn(() => true),
+}));
+
+vi.mock("../../../react/editing/use-petrinaut-mutations", () => ({
+  usePetrinautMutations: () => mutations,
 }));
 
 const EditableNet = ({ children }: { children: ReactNode }) => {
@@ -34,6 +47,7 @@ const EditableNet = ({ children }: { children: ReactNode }) => {
 afterEach(() => {
   cleanup();
   layout.mockClear();
+  vi.clearAllMocks();
 });
 
 describe("new net command", () => {
@@ -99,6 +113,108 @@ describe("drawing commands", () => {
     expect(composing).toContain("petrinaut.net.auto-layout");
     expect(composing).not.toContain("petrinaut.tool.add-place");
     expect(composing).not.toContain("petrinaut.tool.add-transition");
+  });
+});
+
+describe("group commands", () => {
+  const place = (id: string, groupId?: string) => ({
+    id,
+    name: id,
+    colorId: null,
+    dynamicsEnabled: false,
+    x: 0,
+    y: 0,
+    ...(groupId === undefined ? {} : { groupId }),
+  });
+  /** `inside` is in the group `cell`; `outside` is in no group. */
+  const activeNet = {
+    places: [place("inside", "cell"), place("outside")],
+    transitions: [],
+    types: [],
+    differentialEquations: [],
+    parameters: [],
+    componentInstances: [],
+    fusions: [],
+    groups: [{ id: "cell", name: "Cell" }],
+  };
+  const listWith = (selection: SelectionMap) => {
+    const registry = createCommandRegistry();
+    const selectItem = vi.fn();
+    const Selecting = ({ children }: { children: ReactNode }) => (
+      <ActiveNetContext value={{ ...use(ActiveNetContext), activeNet }}>
+        <EditorContext value={{ ...use(EditorContext), selection, selectItem }}>
+          <EditableNet>{children}</EditableNet>
+        </EditorContext>
+      </ActiveNetContext>
+    );
+    render(
+      <CommandRegistryProvider registry={registry}>
+        <EditorCommands canStartNet={false} />
+      </CommandRegistryProvider>,
+      { wrapper: Selecting },
+    );
+    return {
+      registry,
+      selectItem,
+      ids: registry
+        .list()
+        .map((command) => command.id)
+        .filter((id) => id.includes("group")),
+    };
+  };
+
+  it("are listed for a selection they act on, with their shortcuts", () => {
+    expect(listWith(new Map()).ids).toEqual([]);
+    cleanup();
+
+    const { registry, ids } = listWith(
+      new Map([["outside", { type: "place", id: "outside" }]]),
+    );
+    // A node in no group can be grouped, and has no group to leave.
+    expect(ids).toEqual(["petrinaut.edit.group"]);
+    expect(
+      registry.list().find(({ id }) => id === "petrinaut.edit.group"),
+    ).toMatchObject({ label: "Group the selection", shortcut: "mod+g" });
+    cleanup();
+
+    expect(
+      listWith(new Map([["inside", { type: "place", id: "inside" }]])).ids,
+    ).toEqual(["petrinaut.edit.group", "petrinaut.edit.ungroup"]);
+  });
+
+  it("group the selected nodes and select the new group", () => {
+    const { registry, selectItem } = listWith(
+      new Map([["outside", { type: "place", id: "outside" }]]),
+    );
+
+    registry.execute("petrinaut.edit.group");
+
+    expect(mutations.addGroup).toHaveBeenCalledExactlyOnceWith({
+      id: expect.any(String) as string,
+      members: [{ type: "place", id: "outside" }],
+    });
+    const [{ id }] = mutations.addGroup.mock.calls[0] as unknown as [
+      { id: string },
+    ];
+    expect(selectItem).toHaveBeenCalledExactlyOnceWith({ type: "group", id });
+  });
+
+  it("ungroup a selected group, and take a selected node out of its group", () => {
+    listWith(
+      new Map([["cell", { type: "group", id: "cell" }]]),
+    ).registry.execute("petrinaut.edit.ungroup");
+    expect(mutations.ungroup).toHaveBeenCalledExactlyOnceWith({
+      groupId: "cell",
+    });
+    cleanup();
+
+    listWith(
+      new Map([["inside", { type: "place", id: "inside" }]]),
+    ).registry.execute("petrinaut.edit.ungroup");
+    expect(mutations.moveToGroup).toHaveBeenCalledExactlyOnceWith({
+      members: [{ type: "place", id: "inside" }],
+      groupId: null,
+    });
   });
 });
 

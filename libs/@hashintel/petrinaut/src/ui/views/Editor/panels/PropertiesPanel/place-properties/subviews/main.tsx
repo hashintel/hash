@@ -22,6 +22,7 @@ import { UI_MESSAGES } from "../../../../shared/ui-messages";
 import { DeleteItemButton } from "../../delete-item-button";
 import { DescriptionField } from "../../description-field";
 import { DraftFieldInput } from "../../draft-field-input";
+import { GroupField } from "../../group-field";
 import { PropertyValue } from "../../property-value";
 import { fieldsSectionStyle } from "../../styles";
 import { usePlacePropertiesContext } from "../context";
@@ -181,6 +182,8 @@ export const PlaceMainContent: React.FC = () => {
           )}
         </Section>
       )}
+
+      <GroupField member={{ type: "place", id: place.id }} />
 
       <Section title="Options">
         <div className={optionRowStyle}>

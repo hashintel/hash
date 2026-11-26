@@ -131,6 +131,7 @@ describe("fusionSeverities", () => {
     ...sdcpn,
     componentInstances: sdcpn.componentInstances ?? [],
     fusions: sdcpn.fusions ?? [],
+    groups: [],
   };
 
   it("gives each fusion the worst of its problems", () => {

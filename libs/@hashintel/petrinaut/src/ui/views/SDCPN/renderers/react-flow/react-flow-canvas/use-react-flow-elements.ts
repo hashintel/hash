@@ -22,6 +22,19 @@ import type {
   SelectedArcEdgeType,
 } from "./react-flow-types";
 
+/**
+ * Where React Flow stacks the frame of an open group: under the arcs and
+ * every node, an outer frame under the frames in it. A selected node is
+ * raised by a thousand, which still leaves a frame under the rest.
+ */
+const frameZIndex = (depth: number): number => -2000 + depth;
+
+/**
+ * The wrapper of a frame takes no pointer, so a press inside the frame
+ * reaches the canvas. The frame's label takes it back for itself.
+ */
+const frameStyle = { pointerEvents: "none" } as const;
+
 const toReactFlowNode = (node: CanvasNode): NodeType => {
   const size = { width: node.width, height: node.height };
   const common = {
@@ -45,6 +58,16 @@ const toReactFlowNode = (node: CanvasNode): NodeType => {
         origin: instanceFlowOrigin,
         type: "componentInstance",
         data: node,
+      };
+    case "group":
+      return {
+        ...common,
+        type: "elementGroup",
+        data: node,
+        connectable: false,
+        ...(node.collapsed
+          ? {}
+          : { zIndex: frameZIndex(node.depth), style: frameStyle }),
       };
   }
 };

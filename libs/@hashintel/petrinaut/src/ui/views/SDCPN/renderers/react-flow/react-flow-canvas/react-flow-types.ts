@@ -6,6 +6,8 @@
 import type {
   CanvasComponentInstanceNode,
   CanvasFusionLink,
+  CanvasGroupNode,
+  CanvasNodeKind,
   CanvasPlaceNode,
   CanvasTransitionNode,
 } from "../../../canvas-scene";
@@ -21,10 +23,25 @@ export type ComponentInstanceNodeType = Node<
   "componentInstance"
 >;
 
+/**
+ * The React Flow node type each kind of node is drawn as. Each goes by its
+ * kind but the group: React Flow styles a node of its own type `group`.
+ */
+export const nodeTypeOfKind = {
+  place: "place",
+  transition: "transition",
+  componentInstance: "componentInstance",
+  group: "elementGroup",
+} as const satisfies Record<CanvasNodeKind, string>;
+
+/** A group, as a frame or as a card. */
+export type GroupNodeType = Node<CanvasGroupNode, "elementGroup">;
+
 export type NodeType =
   | TransitionNodeType
   | PlaceNodeType
-  | ComponentInstanceNodeType;
+  | ComponentInstanceNodeType
+  | GroupNodeType;
 
 /**
  * The one edge that draws every arc: see `ArcLayer`. It has no data: the

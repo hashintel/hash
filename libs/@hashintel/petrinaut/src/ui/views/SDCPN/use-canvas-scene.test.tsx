@@ -43,6 +43,7 @@ const net: ActiveNetDefinition = {
   parameters: [],
   componentInstances: [],
   fusions: [],
+  groups: [],
 };
 
 let canvas: HTMLDivElement;

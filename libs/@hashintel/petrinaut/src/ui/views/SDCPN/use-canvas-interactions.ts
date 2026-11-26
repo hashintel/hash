@@ -13,7 +13,10 @@ import {
   DEFAULT_TRANSITION_KERNEL_CODE,
   generateDefaultLambdaCode,
   generatePetrinautId,
+  groupNodes,
+  outermostMembers,
   placeArcEndpoint,
+  readGroupTree,
   resolveComponent,
 } from "@hashintel/petrinaut-core";
 
@@ -72,6 +75,12 @@ export type CanvasLinkRewire = {
 
 export type CanvasNodeMove = { id: string; position: CanvasPoint };
 
+/**
+ * A group being dragged: how far it is from where it rests. Its nodes follow
+ * by that much, so a group moves as one piece and keeps its shape.
+ */
+export type CanvasGroupMove = { id: string; offset: CanvasPoint };
+
 /** A drag that ended; `position` is null when the renderer lost track of it. */
 export type CanvasNodeDrop = { id: string; position: CanvasPoint | null };
 
@@ -128,10 +137,16 @@ type CanvasActions = {
   applySelectionChanges: (changes: CanvasSelectionChange[]) => void;
   beginSelectionGesture: () => void;
   endSelectionGesture: () => void;
-  /** Drag previews; positions snap when the grid is on. */
-  moveNodes: (moves: CanvasNodeMove[]) => void;
-  /** Drags that ended; commits the positions and clears the previews. */
-  dropNodes: (drops: CanvasNodeDrop[]) => void;
+  /**
+   * Drag previews; positions snap when the grid is on. A dragged group
+   * carries every node in it, whatever those nodes report themselves.
+   */
+  moveNodes: (moves: CanvasNodeMove[], groupMoves?: CanvasGroupMove[]) => void;
+  /**
+   * Drags that ended; commits the positions and clears the previews. The
+   * nodes of a dropped group commit where its drag left them.
+   */
+  dropNodes: (drops: CanvasNodeDrop[], groupIds?: string[]) => void;
   isValidConnection: (connection: CanvasConnection) => boolean;
   /**
    * Adds the arc for a valid connection and ignores an invalid one. A
@@ -198,7 +213,8 @@ const isCanvasItemType = (type: string) =>
   type === "transition" ||
   type === "arc" ||
   type === "componentInstance" ||
-  type === "fusion";
+  type === "fusion" ||
+  type === "group";
 
 type ConnectionOutcome =
   | {
@@ -218,7 +234,31 @@ const nodeKindsOf = (
     ...net.componentInstances.map(
       ({ id }) => [id, "componentInstance"] as const,
     ),
+    ...net.groups.map(({ id }) => [id, "group"] as const),
   ]);
+
+/**
+ * The nodes the groups `groupIds` hold, at any depth, each once: a group
+ * dragged with the group around it is carried by that one.
+ */
+const nodesCarriedBy = (
+  net: ActiveNetDefinition,
+  groupIds: readonly string[],
+): Map<string, string[]> => {
+  const tree = readGroupTree(net);
+  const carriers = outermostMembers(
+    tree,
+    groupIds.map((id) => ({ type: "group", id })),
+  );
+  return new Map(
+    carriers.flatMap(({ id }) => {
+      const group = tree.byId.get(id);
+      return group
+        ? [[id, groupNodes(group).map((node) => node.id)] as const]
+        : [];
+    }),
+  );
+};
 
 export const useCanvasInteractions = (): CanvasInteractions => {
   const { petriNetDefinition } = use(SDCPNContext);
@@ -511,28 +551,73 @@ export const useCanvasInteractions = (): CanvasInteractions => {
     );
   };
 
-  const moveNodes = (moves: CanvasNodeMove[]) => {
+  const moveNodes = (
+    moves: CanvasNodeMove[],
+    groupMoves: CanvasGroupMove[] = [],
+  ) => {
     const preview = new Map(pointer.dragPreview.get());
+    const carried = new Set<string>();
+    if (groupMoves.length > 0) {
+      const held = nodesCarriedBy(
+        activeNet,
+        groupMoves.map(({ id }) => id),
+      );
+      const committed = new Map(
+        [
+          ...activeNet.places,
+          ...activeNet.transitions,
+          ...activeNet.componentInstances,
+        ].map(({ id, x, y }) => [id, { x, y }]),
+      );
+      for (const { id, offset } of groupMoves) {
+        // The offset snaps, not the positions: nodes on the grid stay on it.
+        const { x, y } = snap(offset);
+        for (const nodeId of held.get(id) ?? []) {
+          const position = committed.get(nodeId);
+          if (position) {
+            preview.set(nodeId, { x: position.x + x, y: position.y + y });
+            carried.add(nodeId);
+          }
+        }
+      }
+    }
     for (const { id, position } of moves) {
-      preview.set(id, snap(position));
+      if (!carried.has(id)) {
+        preview.set(id, snap(position));
+      }
     }
     pointer.dragPreview.set(preview);
   };
 
   // Positions commit in one mutation and the previews clear in the same tick,
   // so a dropped node never shows its stale committed position in between.
-  const dropNodes = (drops: CanvasNodeDrop[]) => {
-    const commits = drops.flatMap(({ id, position }) => {
+  const dropNodes = (drops: CanvasNodeDrop[], groupIds: string[] = []) => {
+    const preview = pointer.dragPreview.get();
+    const carried = new Set(
+      groupIds.length > 0
+        ? [...nodesCarriedBy(activeNet, groupIds).values()].flat()
+        : [],
+    );
+    const dropped = [
+      ...[...carried].map((id) => ({ id, position: preview.get(id) ?? null })),
+      ...drops
+        .filter(({ id }) => !carried.has(id))
+        .map(({ id, position }) => ({
+          id,
+          position: position && snap(position),
+        })),
+    ];
+
+    const commits = dropped.flatMap(({ id, position }) => {
       const itemType = nodeKinds.get(id);
-      return position && itemType
-        ? [{ id, itemType, position: snap(position) }]
+      return position && itemType && itemType !== "group"
+        ? [{ id, itemType, position }]
         : [];
     });
 
-    const preview = pointer.dragPreview.get();
-    if (drops.some(({ id }) => preview.has(id))) {
+    if (dropped.some(({ id }) => preview.has(id))) {
       const remaining = new Map(preview);
-      for (const { id } of drops) {
+      for (const { id } of dropped) {
         remaining.delete(id);
       }
       pointer.dragPreview.set(remaining);

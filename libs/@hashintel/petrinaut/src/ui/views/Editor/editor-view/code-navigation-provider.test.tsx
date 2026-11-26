@@ -28,6 +28,7 @@ const activeNet = {
   ...definition,
   componentInstances: definition.componentInstances ?? [],
   fusions: definition.fusions ?? [],
+  groups: [],
 };
 
 const Harness = ({

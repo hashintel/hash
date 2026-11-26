@@ -214,6 +214,14 @@ export const createEditorActions = ({
         }
         return { ...prev, unfoldedComponentInstanceIds };
       }),
+    toggleGroupCollapse: (groupId: string) =>
+      setState((prev) => {
+        const collapsedGroupIds = new Set(prev.collapsedGroupIds);
+        if (!collapsedGroupIds.delete(groupId)) {
+          collapsedGroupIds.add(groupId);
+        }
+        return { ...prev, collapsedGroupIds };
+      }),
     collapseAllPanels: () => {
       navigate({ selection: [] }, { cause: "user", action: "selection" });
       patch({

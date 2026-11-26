@@ -86,12 +86,15 @@ const makeSelectionStub = () => {
   return { value, selectedIds: () => [...selection.keys()].sort() };
 };
 
-const renderList = (groups: EntityGroup[]) => {
+const renderList = (
+  groups: EntityGroup[],
+  onMoveToGroup?: React.ComponentProps<typeof EntityList>["onMoveToGroup"],
+) => {
   const stub = makeSelectionStub();
   const view = render(
     <EditorContext value={stub.value}>
       <KeptState>
-        <EntityList groups={groups} />
+        <EntityList groups={groups} onMoveToGroup={onMoveToGroup} />
       </KeptState>
     </EditorContext>,
   );
@@ -377,5 +380,181 @@ describe("entity list renders", () => {
 
     expect(menuButtonOf("Place 9")).not.toBeNull();
     expect(rowRenders.count).toBeLessThanOrEqual(2);
+  });
+});
+
+describe("entity list groups of nodes", () => {
+  /**
+   * Line
+   * ├── Station
+   * │   └── Load
+   * └── Supply
+   * Stock
+   */
+  const TREE = [
+    groupOf([
+      { id: "line", type: "group", name: "Line" },
+      {
+        id: "station",
+        type: "group",
+        name: "Station",
+        depth: 1,
+        groupId: "line",
+      },
+      {
+        id: "load",
+        type: "transition",
+        name: "Load",
+        depth: 2,
+        groupId: "station",
+      },
+      {
+        id: "supply",
+        type: "place",
+        name: "Supply",
+        depth: 1,
+        groupId: "line",
+      },
+      { id: "stock", type: "place", name: "Stock" },
+    ]),
+  ];
+  const disclosureOf = (name: string) =>
+    rowOf(name).querySelector("[data-disclosure]")!;
+  /** The rows by name, without the glyph of a mounted row menu. */
+  const shown = () =>
+    screen
+      .getAllByRole("option")
+      .map((row) => row.textContent.replace("…", "").trim());
+
+  it("selects a group by its row, and closes it by its chevron", () => {
+    const { selectedIds } = renderList(TREE);
+
+    fireEvent.click(rowOf("Station"));
+    expect(selectedIds()).toEqual(["station"]);
+    expect(disclosureOf("Station").getAttribute("aria-expanded")).toBe("true");
+
+    fireEvent.click(disclosureOf("Line"));
+    expect(shown()).toEqual(["Group", "Line", "Stock"]);
+    expect(disclosureOf("Line").getAttribute("aria-expanded")).toBe("false");
+    // The chevron selects nothing.
+    expect(selectedIds()).toEqual(["station"]);
+
+    fireEvent.click(disclosureOf("Line"));
+    expect(shown()).toEqual([
+      "Group",
+      "Line",
+      "Station",
+      "Load",
+      "Supply",
+      "Stock",
+    ]);
+  });
+
+  it("closes and opens a group with the horizontal arrows, and walks past what it hides", () => {
+    const { selectedIds } = renderList(TREE);
+
+    focusRow("Station");
+    key("ArrowLeft");
+    expect(shown()).toEqual(["Group", "Line", "Station", "Supply", "Stock"]);
+    key("ArrowDown");
+    expect(selectedIds()).toEqual(["supply"]);
+    key("ArrowUp");
+    key("ArrowRight");
+    expect(shown()).toContain("Load");
+  });
+
+  it("indents a row by the groups it is nested in", () => {
+    renderList(TREE);
+    const indent = (name: string) => parseFloat(rowOf(name).style.paddingLeft);
+
+    expect(indent("Line")).toBe(indent("Stock"));
+    expect(indent("Supply")).toBeGreaterThan(indent("Line"));
+    expect(indent("Load")).toBeGreaterThan(indent("Supply"));
+  });
+
+  it("moves a dragged row into the group it is dropped on", () => {
+    const onMoveToGroup = vi.fn();
+    renderList(TREE, onMoveToGroup);
+    const dataTransfer = {
+      setData: vi.fn(),
+      effectAllowed: "",
+      dropEffect: "",
+    };
+
+    expect(rowOf("Stock").draggable).toBe(true);
+    fireEvent.dragStart(rowOf("Stock"), { dataTransfer });
+    fireEvent.dragOver(rowOf("Station"), { dataTransfer });
+    expect(rowOf("Station").dataset.dropTarget).toBe("true");
+    fireEvent.drop(rowOf("Station"), { dataTransfer });
+
+    expect(onMoveToGroup).toHaveBeenCalledExactlyOnceWith(
+      [{ type: "place", id: "stock" }],
+      "station",
+    );
+    expect(rowOf("Station").dataset.dropTarget).toBe("false");
+  });
+
+  it("moves the selected rows together, and to the top level on the header", () => {
+    const onMoveToGroup = vi.fn();
+    const { value, view } = renderList(TREE, onMoveToGroup);
+    const dataTransfer = {
+      setData: vi.fn(),
+      effectAllowed: "",
+      dropEffect: "",
+    };
+
+    fireEvent.click(rowOf("Load"));
+    fireEvent.click(rowOf("Supply"), { metaKey: true });
+    // The stub holds the selection outside React: a new context value has
+    // the rows read it, as the editor's own selection does.
+    view.rerender(
+      <EditorContext value={{ ...value }}>
+        <KeptState>
+          <EntityList groups={TREE} onMoveToGroup={onMoveToGroup} />
+        </KeptState>
+      </EditorContext>,
+    );
+    expect(rowOf("Load").getAttribute("aria-selected")).toBe("true");
+    fireEvent.dragStart(rowOf("Supply"), { dataTransfer });
+    fireEvent.dragOver(rowOf("Group"), { dataTransfer });
+    expect(rowOf("Group").dataset.dropTarget).toBe("true");
+    fireEvent.drop(rowOf("Group"), { dataTransfer });
+
+    expect(onMoveToGroup).toHaveBeenCalledExactlyOnceWith(
+      [
+        { type: "transition", id: "load" },
+        { type: "place", id: "supply" },
+      ],
+      null,
+    );
+  });
+
+  it("takes no drop where the rows cannot land", () => {
+    const onMoveToGroup = vi.fn();
+    renderList(TREE, onMoveToGroup);
+    const dataTransfer = {
+      setData: vi.fn(),
+      effectAllowed: "",
+      dropEffect: "",
+    };
+    const dropOn = (from: string, onto: string) => {
+      fireEvent.dragStart(rowOf(from), { dataTransfer });
+      fireEvent.dragOver(rowOf(onto), { dataTransfer });
+      const offered = rowOf(onto).dataset.dropTarget === "true";
+      fireEvent.drop(rowOf(onto), { dataTransfer });
+      return offered;
+    };
+
+    // A group into a group nested in it, and a row where it already is.
+    expect(dropOn("Line", "Station")).toBe(false);
+    expect(dropOn("Supply", "Line")).toBe(false);
+    expect(dropOn("Stock", "Group")).toBe(false);
+    expect(onMoveToGroup).not.toHaveBeenCalled();
+  });
+
+  it("drags no row where rows cannot move", () => {
+    renderList(TREE);
+
+    expect(rowOf("Stock").draggable).toBe(false);
   });
 });
