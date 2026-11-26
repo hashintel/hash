@@ -106,6 +106,11 @@ export const petrinautToolEffects = {
   removeFusionMember: removal("fusion"),
   // The member it replaces leaves the fusion, as `removeFusionMember` takes one out.
   replaceFusionMember: removal("fusion"),
+  addGroup: mutation("group"),
+  updateGroup: mutation("group"),
+  // The group goes and what it held stays, as a fusion's places do.
+  ungroup: removal("group"),
+  moveToGroup: mutation("group"),
   setImplementation: mutation("component"),
   deleteItemsByIds: removal(...selectionItemTypes),
   commitNodePositions: layout,
