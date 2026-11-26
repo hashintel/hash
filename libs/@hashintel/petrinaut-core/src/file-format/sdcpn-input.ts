@@ -10,6 +10,7 @@ import type {
   DefaultImplementation,
   DifferentialEquation,
   Fusion,
+  Group,
   ID,
   Import,
   InputArc,
@@ -58,6 +59,7 @@ export type SDCPNInput = {
   components?: Component[];
   componentInstances?: ComponentInstance[];
   fusions?: Fusion[];
+  groups?: Group[];
   implementations?: DefaultImplementation[];
 };
 
@@ -82,6 +84,7 @@ export type SDCPNPlaceInput = {
   portDirection?: PortDirection;
   visualizerCode?: string;
   showAsInitialState?: boolean;
+  groupId?: ID;
 };
 
 /**
@@ -121,6 +124,7 @@ export type SDCPNTransitionInput = {
   lambdaCode?: string;
   /** @default "" */
   transitionKernelCode?: string;
+  groupId?: ID;
 };
 
 /**
@@ -144,8 +148,8 @@ function arcEndpointFields(arc: SDCPNArcEndpointInput): SDCPNArcEndpointInput {
  * equivalent value.
  *
  * Optional output fields (`dynamics`, `capacity`, `isPort`, `portDirection`, `visualizerCode`,
- * `showAsInitialState`, arc `placeId`/`endpoint`, `scenarios`, `metrics`, `components`,
- * `componentInstances`, `fusions`, `implementations`, `imports`) are only set when present on the input, so the result
+ * `showAsInitialState`, `groupId`, arc `placeId`/`endpoint`, `scenarios`, `metrics`, `components`,
+ * `componentInstances`, `fusions`, `groups`, `implementations`, `imports`) are only set when present on the input, so the result
  * matches the shape the editor itself produces (relevant for structural
  * dirty-tracking via `isSDCPNEqual`). Entity ids and the references to them
  * are converted to Petrinaut ids with {@link canonicalizePetrinautIds}.
@@ -189,6 +193,9 @@ export function normalizeSDCPN(rawInput: SDCPNInput): SDCPN {
       if (place.showAsInitialState !== undefined) {
         normalized.showAsInitialState = place.showAsInitialState;
       }
+      if (place.groupId !== undefined) {
+        normalized.groupId = place.groupId;
+      }
       return normalized;
     }),
     transitions: input.transitions.map((transition) => {
@@ -215,6 +222,9 @@ export function normalizeSDCPN(rawInput: SDCPNInput): SDCPN {
       }
       if (transition.metadata !== undefined) {
         normalized.metadata = transition.metadata;
+      }
+      if (transition.groupId !== undefined) {
+        normalized.groupId = transition.groupId;
       }
       return normalized;
     }),
@@ -246,6 +256,9 @@ export function normalizeSDCPN(rawInput: SDCPNInput): SDCPN {
   }
   if (input.fusions !== undefined) {
     result.fusions = input.fusions;
+  }
+  if (input.groups !== undefined) {
+    result.groups = input.groups;
   }
   if (input.implementations !== undefined) {
     result.implementations = input.implementations;

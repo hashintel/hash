@@ -99,6 +99,9 @@ const rekeyUnlessUnchanged = <Value>(
 const toOptionalPetrinautId = (id: string | null): string | null =>
   id === null ? null : toPetrinautId(id);
 
+const toPetrinautIdIfSet = (id: string | undefined): string | undefined =>
+  id === undefined ? undefined : toPetrinautId(id);
+
 const canonicalizeEndpoint = (endpoint: ArcEndpoint): ArcEndpoint =>
   endpoint.kind === "place"
     ? assignChanged(endpoint, { placeId: toPetrinautId(endpoint.placeId) })
@@ -119,6 +122,7 @@ const canonicalizeArc = <Arc extends InputArc | OutputArc>(arc: Arc): Arc =>
 const canonicalizePlace = (place: Place): Place =>
   assignChanged(place, {
     id: toPetrinautId(place.id),
+    groupId: toPetrinautIdIfSet(place.groupId),
     colorId: toOptionalPetrinautId(place.colorId),
     dynamics: mapOptional(place.dynamics, (term) =>
       assignChanged(term, {
@@ -130,6 +134,7 @@ const canonicalizePlace = (place: Place): Place =>
 const canonicalizeTransition = (transition: Transition): Transition =>
   assignChanged(transition, {
     id: toPetrinautId(transition.id),
+    groupId: toPetrinautIdIfSet(transition.groupId),
     inputArcs: mapUnlessUnchanged(transition.inputArcs, canonicalizeArc),
     outputArcs: mapUnlessUnchanged(transition.outputArcs, canonicalizeArc),
   });
@@ -163,6 +168,7 @@ const canonicalizeComponentInstance = (
 ): ComponentInstance =>
   assignChanged(instance, {
     id: toPetrinautId(instance.id),
+    groupId: toPetrinautIdIfSet(instance.groupId),
     component: canonicalizeReference(instance.component),
     parameterValues: rekeyUnlessUnchanged(instance.parameterValues),
     implementation:
@@ -226,6 +232,7 @@ type PetrinautIdNet = Pick<
       | "metrics"
       | "components"
       | "fusions"
+      | "groups"
       | "implementations"
     >
   >;
@@ -255,6 +262,12 @@ export const canonicalizePetrinautIds = <Net extends PetrinautIdNet>(
       canonicalizeComponentInstance,
     ),
     fusions: mapOptional(net.fusions, canonicalizeFusion),
+    groups: mapOptional(net.groups, (group) =>
+      assignChanged(group, {
+        id: toPetrinautId(group.id),
+        groupId: toPetrinautIdIfSet(group.groupId),
+      }),
+    ),
     implementations: mapOptional(net.implementations, (entry) =>
       assignChanged(entry, {
         interface: canonicalizeReference(entry.interface),

@@ -15,7 +15,8 @@ export type PetrinautNonSemanticPart =
   (typeof petrinautNonSemanticParts)[number];
 
 const fieldsByPart: Record<PetrinautNonSemanticPart, readonly string[]> = {
-  layout: ["x", "y"],
+  // Groups arrange the canvas: the list and every pointer into it go.
+  layout: ["x", "y", "groups", "groupId"],
   descriptions: ["description"],
   appearance: [
     "iconSlug",

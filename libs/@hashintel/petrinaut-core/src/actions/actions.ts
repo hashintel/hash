@@ -26,6 +26,15 @@ import {
   placeArcEndpoint,
 } from "../document/arc-endpoints";
 import { generateArcId } from "../document/arc-id";
+import {
+  addGroupAround,
+  dissolveGroup,
+  groupNodes,
+  groupSubtree,
+  moveIntoGroup,
+  readGroupTree,
+  settleGroups,
+} from "../document/groups";
 import { toPetrinautId } from "../document/petrinaut-id";
 import {
   getPlaceDynamicsEquationIds,
@@ -69,6 +78,7 @@ import type {
   DefaultImplementation,
   Fusion,
   FusionMember,
+  Group,
   ID,
   InputArc,
   OutputArc,
@@ -108,6 +118,7 @@ type MutableNet = Pick<
 > & {
   componentInstances?: ComponentInstance[];
   fusions?: Fusion[];
+  groups?: Group[];
 };
 
 type TransitionTemplateArc = {
@@ -215,6 +226,21 @@ const getComponentInstances = (net: MutableNet): ComponentInstance[] => {
   const targetNet = net;
   targetNet.componentInstances = componentInstances;
   return componentInstances;
+};
+
+/** A node is added to a group the net has, or to none. */
+const assertGroupReference = (
+  net: MutableNet,
+  { groupId }: { groupId?: ID },
+): void => {
+  if (
+    groupId !== undefined &&
+    !(net.groups ?? []).some(({ id }) => id === groupId)
+  ) {
+    throw new Error(
+      `Group ID \`${groupId}\` does not exist in the target net.`,
+    );
+  }
 };
 
 const getFusions = (net: MutableNet): Fusion[] => {
@@ -972,6 +998,7 @@ export function createPetrinautActions(
       mutateWithExtensionGuards((sdcpn) => {
         const net = resolveTargetNet(sdcpn, targetComponentId);
         assertPlaceDynamicsReferences(parsedPlace, net.differentialEquations);
+        assertGroupReference(net, parsedPlace);
         net.places.push(parsedPlace);
       });
     },
@@ -1035,6 +1062,7 @@ export function createPetrinautActions(
                 parsed.placeId,
               );
             }
+            settleGroups(net);
             sanitizeAllTransitions(sdcpn);
             break;
           }
@@ -1047,6 +1075,7 @@ export function createPetrinautActions(
       const parsedTransition = transitionSchema.parse(transition);
       mutateWithExtensionGuards((sdcpn) => {
         const net = resolveTargetNet(sdcpn, targetComponentId);
+        assertGroupReference(net, parsedTransition);
         sanitizeTransition(parsedTransition, net, sdcpn, {
           loadDefaultKernelWhenEmpty: true,
         });
@@ -1088,6 +1117,7 @@ export function createPetrinautActions(
         for (const [index, transition] of net.transitions.entries()) {
           if (transition.id === parsed.transitionId) {
             net.transitions.splice(index, 1);
+            settleGroups(net);
             break;
           }
         }
@@ -1687,6 +1717,7 @@ export function createPetrinautActions(
         assertComponentInstanceReferences(sdcpn, parsedInstance, libraries);
         assertImplementationChoice(sdcpn, parsedInstance, libraries);
         ensureImports(sdcpn, parsedInstance);
+        assertGroupReference(net, parsedInstance);
         getComponentInstances(net).push(parsedInstance);
       });
     },
@@ -1759,6 +1790,7 @@ export function createPetrinautActions(
           if (instance.id === parsed.instanceId) {
             removeReferencesToComponentInstance(net, instance.id);
             instances.splice(index, 1);
+            settleGroups(net);
             break;
           }
         }
@@ -1868,6 +1900,48 @@ export function createPetrinautActions(
         fusionSchema.parse(fusion);
       });
     },
+    addGroup(input) {
+      const parsed = mutationActionInputSchemas.addGroup.parse(input);
+      const [targetComponentId, { description, ...group }] =
+        splitTargetComponentId(parsed);
+      mutateWithExtensionGuards((sdcpn) => {
+        const net = resolveTargetNet(sdcpn, targetComponentId);
+        addGroupAround(net, group);
+        if (description !== undefined) {
+          for (const added of net.groups ?? []) {
+            if (added.id === group.id) {
+              added.description = description;
+            }
+          }
+        }
+      });
+    },
+    updateGroup(input) {
+      const parsed = mutationActionInputSchemas.updateGroup.parse(input);
+      mutateWithExtensionGuards((sdcpn) => {
+        const net = resolveTargetNet(sdcpn, parsed.targetComponentId);
+        for (const group of net.groups ?? []) {
+          if (group.id === parsed.groupId) {
+            assignUpdate(group, parsed.update);
+            break;
+          }
+        }
+      });
+    },
+    ungroup(input) {
+      const parsed = mutationActionInputSchemas.ungroup.parse(input);
+      mutateWithExtensionGuards((sdcpn) => {
+        const net = resolveTargetNet(sdcpn, parsed.targetComponentId);
+        dissolveGroup(net, parsed.groupId);
+      });
+    },
+    moveToGroup(input) {
+      const parsed = mutationActionInputSchemas.moveToGroup.parse(input);
+      mutateWithExtensionGuards((sdcpn) => {
+        const net = resolveTargetNet(sdcpn, parsed.targetComponentId);
+        moveIntoGroup(net, parsed.members, parsed.groupId);
+      });
+    },
     deleteItemsByIds(input) {
       const parsed = mutationActionInputSchemas.deleteItemsByIds.parse(input);
       mutateWithExtensionGuards((sdcpn) => {
@@ -1877,6 +1951,7 @@ export function createPetrinautActions(
         const arcIds = new Set<string>();
         const componentInstanceIds = new Set<string>();
         const fusionIds = new Set<string>();
+        const groupIds = new Set<string>();
         const typeIds = new Set<string>();
         const equationIds = new Set<string>();
         const parameterIds = new Set<string>();
@@ -1899,6 +1974,9 @@ export function createPetrinautActions(
             case "fusion":
               fusionIds.add(id);
               break;
+            case "group":
+              groupIds.add(id);
+              break;
             case "type":
               typeIds.add(id);
               break;
@@ -1908,6 +1986,27 @@ export function createPetrinautActions(
             case "parameter":
               parameterIds.add(id);
               break;
+          }
+        }
+
+        // A deleted group goes with every node in it, at any depth. The
+        // groups themselves go once they are empty, below.
+        if (groupIds.size > 0) {
+          const tree = readGroupTree(net);
+          for (const groupId of groupIds) {
+            const group = tree.byId.get(groupId);
+            for (const { type, id } of group ? groupNodes(group) : []) {
+              if (type === "place") {
+                placeIds.add(id);
+              } else if (type === "transition") {
+                transitionIds.add(id);
+              } else {
+                componentInstanceIds.add(id);
+              }
+            }
+            for (const { group: nested } of group ? groupSubtree(group) : []) {
+              groupIds.add(nested.id);
+            }
           }
         }
 
@@ -1991,6 +2090,12 @@ export function createPetrinautActions(
         }
 
         removeWhere(net.parameters, ({ id }) => parameterIds.has(id));
+
+        if (hasCanvasDeletes || groupIds.size > 0) {
+          // A group named for deletion that held no node goes as well.
+          removeWhere(net.groups ?? [], ({ id }) => groupIds.has(id));
+          settleGroups(net);
+        }
 
         if (hasCanvasDeletes || typeIds.size > 0) {
           sanitizeAllTransitions(sdcpn);

@@ -4,6 +4,7 @@
  */
 
 import { getArcEndpointPlaceId } from "../document/arc-endpoints";
+import { settleGroups } from "../document/groups";
 import { generatePetrinautId } from "../document/petrinaut-id";
 import { remapPlaceDynamics } from "../document/place-dynamics";
 import { deduplicateName } from "./deduplicate-name";
@@ -53,8 +54,39 @@ export function pastePayloadIntoSDCPN(
     ...data.types,
     ...data.differentialEquations,
     ...data.parameters,
+    ...(data.groups ?? []),
   ]) {
     idMap.set(id, generatePetrinautId());
+  }
+
+  // A pasted item stays in its group: the copy of that group when the group
+  // was copied with it, else the group itself when the net pasted into has
+  // it, as a duplicate made next to its original does.
+  const existingGroupIds = new Set((sdcpn.groups ?? []).map(({ id }) => id));
+  const pastedGroupId = ({
+    groupId,
+  }: {
+    groupId?: string;
+  }): { groupId?: string } => {
+    if (groupId === undefined) {
+      return {};
+    }
+    const group =
+      idMap.get(groupId) ?? (existingGroupIds.has(groupId) ? groupId : null);
+    return group === null ? {} : { groupId: group };
+  };
+
+  // Paste groups
+  if (data.groups !== undefined && data.groups.length > 0) {
+    const target = sdcpn;
+    target.groups ??= [];
+    for (const { groupId: _groupId, ...group } of data.groups) {
+      target.groups.push({
+        ...group,
+        id: idMap.get(group.id)!,
+        ...pastedGroupId({ groupId: _groupId }),
+      });
+    }
   }
 
   // Paste types
@@ -119,8 +151,10 @@ export function pastePayloadIntoSDCPN(
     existingPlaceNames.add(newName);
     const newId = idMap.get(place.id)!;
 
+    const { groupId: _groupId, ...placeFields } = place;
     sdcpn.places.push({
-      ...place,
+      ...placeFields,
+      ...pastedGroupId(place),
       id: newId,
       name: newName,
       x: place.x + PASTE_OFFSET,
@@ -144,8 +178,10 @@ export function pastePayloadIntoSDCPN(
     existingTransitionNames.add(newName);
     const newId = idMap.get(transition.id)!;
 
+    const { groupId: _groupId, ...transitionFields } = transition;
     sdcpn.transitions.push({
-      ...transition,
+      ...transitionFields,
+      ...pastedGroupId(transition),
       id: newId,
       name: newName,
       x: transition.x + PASTE_OFFSET,
@@ -176,6 +212,11 @@ export function pastePayloadIntoSDCPN(
         .filter((arc): arc is NonNullable<typeof arc> => arc !== null),
     });
     newItemIds.push({ type: "transition", id: newId });
+  }
+
+  // A copied group whose nodes did not come along is left empty: it goes.
+  if (data.groups !== undefined && data.groups.length > 0) {
+    settleGroups(sdcpn);
   }
 
   return { newItemIds };

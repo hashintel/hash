@@ -10,6 +10,7 @@ import {
   descriptionSchema,
   differentialEquationSchema as currentDifferentialEquationSchema,
   fusionSchema as currentFusionSchema,
+  groupSchema as currentGroupSchema,
   importSchema,
   inputArcSchema as currentInputArcSchema,
   metadataSchema,
@@ -174,6 +175,16 @@ const fusionSchema = z.object({
   members: z.array(currentFusionSchema.shape.members.element),
 });
 
+/**
+ * Any pointer loads: one that names no group, or closes a cycle of groups,
+ * reads as absent (`readGroupTree`).
+ */
+const groupSchema = z.object({
+  ...currentGroupSchema.shape,
+  id: z.string(),
+  name: z.string(),
+});
+
 const componentSchema = z
   .object({
     id: z.string(),
@@ -191,6 +202,7 @@ const componentSchema = z
     parameters: z.array(parameterSchema).default([]),
     componentInstances: z.array(componentInstanceSchema).default([]),
     fusions: z.array(fusionSchema).optional(),
+    groups: z.array(groupSchema).optional(),
   })
   // The flag is `true` or absent in a document: `false` reads as absent.
   .transform(({ interface: isInterface, ...component }) =>
@@ -214,6 +226,8 @@ export const sdcpnSchema = z.object({
   // A net without fusions carries no `fusions` key, here as in the editor, so
   // a file that never had one exports as it was read.
   fusions: z.array(fusionSchema).optional(),
+  // Absent in a net without groups, as `fusions` is.
+  groups: z.array(groupSchema).optional(),
   implementations: z
     .array(
       z.object({

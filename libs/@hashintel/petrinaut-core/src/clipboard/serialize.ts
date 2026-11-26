@@ -1,4 +1,5 @@
 import { getArcEndpointPlaceId } from "../document/arc-endpoints";
+import { groupNodes, groupSubtree, readGroupTree } from "../document/groups";
 import {
   CLIPBOARD_FORMAT_VERSION,
   type ClipboardPayload,
@@ -11,6 +12,8 @@ import type { SDCPN } from "../types/sdcpn";
 /**
  * Collect the selected items from the SDCPN into a clipboard payload.
  * Arcs between selected nodes are automatically included within their transitions.
+ * A selected group is copied with the groups nested in it and with every
+ * place and transition they hold.
  */
 export function serializeSelection(
   sdcpn: SDCPN,
@@ -22,6 +25,8 @@ export function serializeSelection(
   const selectedTypeIds = new Set<string>();
   const selectedEquationIds = new Set<string>();
   const selectedParameterIds = new Set<string>();
+  const copiedGroupIds = new Set<string>();
+  const groupTree = readGroupTree(sdcpn);
 
   for (const [id, item] of selection) {
     switch (item.type) {
@@ -40,6 +45,23 @@ export function serializeSelection(
       case "parameter":
         selectedParameterIds.add(id);
         break;
+      case "group": {
+        const group = groupTree.byId.get(id);
+        if (group === undefined) {
+          break;
+        }
+        for (const nested of groupSubtree(group)) {
+          copiedGroupIds.add(nested.group.id);
+        }
+        for (const node of groupNodes(group)) {
+          if (node.type === "place") {
+            selectedPlaceIds.add(node.id);
+          } else if (node.type === "transition") {
+            selectedTransitionIds.add(node.id);
+          }
+        }
+        break;
+      }
       // Arcs are not independently selected for copy — they come with their transitions
     }
   }
@@ -68,11 +90,22 @@ export function serializeSelection(
       }),
     }));
 
+  const groups = (sdcpn.groups ?? []).filter((group) =>
+    copiedGroupIds.has(group.id),
+  );
+
   return {
     format: "petrinaut-sdcpn",
     version: CLIPBOARD_FORMAT_VERSION,
     documentId,
-    data: { places, transitions, types, differentialEquations, parameters },
+    data: {
+      places,
+      transitions,
+      types,
+      differentialEquations,
+      parameters,
+      ...(groups.length > 0 ? { groups } : {}),
+    },
   };
 }
 

@@ -119,7 +119,7 @@ export type PetrinautDocName = (typeof petrinautDocNames)[number];
 
 export const petrinautDocSummaries: Record<PetrinautDocName, string> = {
   "drawing-a-net":
-    "Top bar (mode selector, menu, version history, active experiments), canvas, sidebars, adding nodes, arcs, selection, keyboard shortcuts, import/export, auto-layout.",
+    "Top bar (mode selector, menu, version history, active experiments), canvas, sidebars, adding nodes, arcs, selection, groups of nodes (grouping, nesting, collapsing to a card, ungrouping, the tree of groups in the left sidebar), keyboard shortcuts, import/export, auto-layout.",
   "petri-net-extensions":
     "Token types, parameters, differential equations, visualizers, transition kernels, distributions, firing rate vs predicate, inhibitor arcs, diagnostics.",
   "useful-patterns":

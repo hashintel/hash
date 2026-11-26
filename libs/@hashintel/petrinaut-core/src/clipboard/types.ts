@@ -5,6 +5,7 @@ import {
   colorElementSchema as currentColorElementSchema,
   colorSchema as currentColorSchema,
   differentialEquationSchema as currentDifferentialEquationSchema,
+  groupSchema as currentGroupSchema,
   inputArcSchema as currentInputArcSchema,
   outputArcSchema as currentOutputArcSchema,
   parameterSchema as currentParameterSchema,
@@ -72,6 +73,12 @@ const parameterSchema = z.object({
   name: z.string(),
 });
 
+const groupSchema = z.object({
+  ...currentGroupSchema.shape,
+  id: z.string(),
+  name: z.string(),
+});
+
 /*
  * The entity schemas above keep their ids as written, while the reference
  * fields they inherit convert. The payload-level overwrite then converts every
@@ -89,6 +96,8 @@ export const clipboardPayloadSchema = z
       types: z.array(colorSchema),
       differentialEquations: z.array(differentialEquationSchema),
       parameters: z.array(parameterSchema),
+      /** The copied groups. Absent in a payload that holds none. */
+      groups: z.array(groupSchema).optional(),
     }),
   })
   .overwrite((payload) => ({

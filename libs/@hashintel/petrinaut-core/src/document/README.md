@@ -1,6 +1,6 @@
 ---
 layer: core.document
-role: Pure functions that read a document and hold no state, for ids, arc endpoints, place dynamics, parameter values, selection, equality and hash
+role: Pure functions that read a document and hold no state, for ids, arc endpoints, place dynamics, parameter values, selection, groups of nodes, equality and hash
 ---
 
 # Document helpers
@@ -26,6 +26,7 @@ one of these.
 | `isSupportedArity`                                      | `equation-arity.ts`          | Whether one differential equation may couple that many tokens                     |
 | `resolveNetParameterValues`                             | `parameter-values.ts`        | The value of each parameter for a run, from its default and the inputs of the run |
 | `canonicalizeSelection`                                 | `selection.ts`               | The one order of a selection, without duplicates                                  |
+| `readGroupTree`                                         | `groups.ts`                  | The groups of a net as a tree, whatever pointers the document holds               |
 | `GRID_SIZE`                                             | `grid-size.ts`               | The grid unit the node positions of the bundled examples are multiples of         |
 | `isSDCPNEqual`                                          | `deep-equal.ts`              | Whether two documents are equal                                                   |
 | `hashPetrinautDocument`                                 | `hash-petrinaut-document.ts` | A hash of a document, or of the part of it that a simulation reads                |
@@ -40,13 +41,14 @@ changes: ids derived from it are stored in documents, URLs and host storage.
 
 ## Rules
 
-| Rule                                                                                | Reason                                                                                              | Held by                                                        |
-| ----------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| The same legacy id converts to the same id, and converting twice changes nothing.   | A document is converted on every load, and a host stores the converted ids.                         | `petrinaut-id.test.ts`, which pins two converted ids           |
-| A selection has one order: by type, then by id in UTF-16 code units.                | The editor compares selections by position, and a server must order one as the browser does.        | `selection.test.ts`                                            |
-| `selection.ts` imports `arc-id.ts` and nothing else.                                | The package entry `./selection` promises a host an import with no dependency.                       | No test: read the imports of `dist/selection.js` after a build |
-| The hash ignores the order of object keys, and the parts a caller excludes.         | Two saves of one net must hash alike, and a moved node must not look like a change to a simulation. | `hash-petrinaut-document.test.ts`                              |
-| Two documents are equal when one has a key set to `undefined` that the other lacks. | A JSON round trip drops such a key.                                                                 | `deep-equal.test.ts`                                           |
+| Rule                                                                                         | Reason                                                                                                | Held by                                                        |
+| -------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| The same legacy id converts to the same id, and converting twice changes nothing.            | A document is converted on every load, and a host stores the converted ids.                           | `petrinaut-id.test.ts`, which pins two converted ids           |
+| A selection has one order: by type, then by id in UTF-16 code units.                         | The editor compares selections by position, and a server must order one as the browser does.          | `selection.test.ts`                                            |
+| `selection.ts` imports `arc-id.ts` and nothing else.                                         | The package entry `./selection` promises a host an import with no dependency.                         | No test: read the imports of `dist/selection.js` after a build |
+| The hash ignores the order of object keys, and the parts a caller excludes.                  | Two saves of one net must hash alike, and a moved node must not look like a change to a simulation.   | `hash-petrinaut-document.test.ts`                              |
+| Two documents are equal when one has a key set to `undefined` that the other lacks.          | A JSON round trip drops such a key.                                                                   | `deep-equal.test.ts`                                           |
+| The groups of a net are read through `readGroupTree`, which gives a forest for any document. | A `groupId` can name no group, or close a cycle of groups, after a hand edit or a merge of two edits. | `groups.test.ts`                                               |
 
 ## Pitfalls
 

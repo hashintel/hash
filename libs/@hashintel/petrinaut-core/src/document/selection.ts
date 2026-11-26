@@ -22,6 +22,7 @@ export const selectionItemTypes = [
   "arc",
   "componentInstance",
   "fusion",
+  "group",
   "type",
   "differentialEquation",
   "parameter",
@@ -35,6 +36,7 @@ export type SelectionItem =
   | { type: "arc"; id: string }
   | { type: "componentInstance"; id: string }
   | { type: "fusion"; id: string }
+  | { type: "group"; id: string }
   | { type: "type"; id: string }
   | { type: "differentialEquation"; id: string }
   | { type: "parameter"; id: string };

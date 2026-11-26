@@ -79,6 +79,12 @@ const composing: {
   addFusionMember: true,
   removeFusionMember: true,
   replaceFusionMember: true,
+  // Grouping arranges the canvas. Deleting a group deletes what it holds,
+  // which may be more than instances, so that stays refused.
+  addGroup: true,
+  updateGroup: true,
+  ungroup: true,
+  moveToGroup: true,
   deleteItemsByIds: ({ items }) =>
     items.every(
       ({ type }) => type === "componentInstance" || type === "fusion",

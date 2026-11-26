@@ -48,6 +48,25 @@ export {
   placeArcEndpoint,
 } from "./document/arc-endpoints";
 export {
+  commonGroup,
+  groupableNodeTypes,
+  groupAncestors,
+  groupNodes,
+  groupSubtree,
+  nextGroupName,
+  outermostCollapsed,
+  outermostMembers,
+  readGroupTree,
+} from "./document/groups";
+export type {
+  GroupableNodeType,
+  GroupedNet,
+  GroupMemberRef,
+  GroupNodeRef,
+  GroupTree,
+  GroupTreeNode,
+} from "./document/groups";
+export {
   isSupportedArity,
   MAX_DIFFERENTIAL_EQUATION_ARITY,
 } from "./document/equation-arity";

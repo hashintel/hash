@@ -604,6 +604,10 @@ const cloneComponent = (
     next.fusions = cloneFusions(component.fusions);
   }
 
+  if (component.groups) {
+    next.groups = component.groups.map((group) => ({ ...group }));
+  }
+
   return next;
 };
 
@@ -693,6 +697,10 @@ export const sanitizeSDCPNForExtensions = (
 
   if (sdcpn.fusions) {
     next.fusions = cloneFusions(sdcpn.fusions);
+  }
+
+  if (sdcpn.groups) {
+    next.groups = sdcpn.groups.map((group) => ({ ...group }));
   }
 
   if (sdcpn.implementations) {

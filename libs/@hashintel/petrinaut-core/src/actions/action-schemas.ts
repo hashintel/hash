@@ -11,6 +11,7 @@ import {
   differentialEquationSchema,
   fusionMemberSchema,
   fusionSchema,
+  groupSchema,
   idSchema,
   inputArcSchema,
   nodePositionCommitSchema,
@@ -24,6 +25,7 @@ import {
 import { metricSchema as simulationMetricSchema } from "../schemas/metric-schema";
 import { scenarioSchema as simulationScenarioSchema } from "../schemas/scenario-schema";
 
+import type { GroupMemberRef } from "../document/groups";
 import type { SelectionItem } from "../document/selection";
 
 export {
@@ -34,6 +36,7 @@ export {
   componentInstanceSchema,
   differentialEquationSchema,
   fusionSchema,
+  groupSchema,
   idSchema,
   nodePositionCommitSchema,
   parameterSchema,
@@ -56,8 +59,9 @@ export {
   simulationScenarioSchema as scenarioSchema,
 };
 
+// A node changes group through `moveToGroup`, which keeps the groups a tree.
 export const placeUpdateSchema = placeSchema
-  .omit({ id: true, x: true, y: true })
+  .omit({ id: true, x: true, y: true, groupId: true })
   .partial()
   .meta({
     description:
@@ -65,7 +69,14 @@ export const placeUpdateSchema = placeSchema
   });
 
 export const transitionUpdateSchema = transitionSchema
-  .omit({ id: true, inputArcs: true, outputArcs: true, x: true, y: true })
+  .omit({
+    id: true,
+    inputArcs: true,
+    outputArcs: true,
+    x: true,
+    y: true,
+    groupId: true,
+  })
   .partial()
   .meta({
     description:
@@ -124,7 +135,7 @@ export const metricUpdateSchema = simulationMetricSchema
 // each take a value that says it. Only an update does: what is stored holds a
 // reference or `true`, or no key.
 export const componentInstanceUpdateSchema = componentInstanceSchema
-  .omit({ id: true, x: true, y: true })
+  .omit({ id: true, x: true, y: true, groupId: true })
   .partial()
   .extend({
     implementation: componentReferenceSchema.nullable().optional().meta({
@@ -147,6 +158,7 @@ export const componentUpdateSchema = componentSchema
     parameters: true,
     componentInstances: true,
     fusions: true,
+    groups: true,
   })
   .partial()
   .extend({
@@ -169,6 +181,28 @@ export const fusionUpdateSchema = fusionSchema
     description:
       "Fields to assign to an existing fusion. Members change through `addFusionMember`, `removeFusionMember` and `replaceFusionMember`.",
   });
+
+// A group keeps a name, as a fusion does.
+export const groupUpdateSchema = groupSchema
+  .omit({ id: true, groupId: true })
+  .partial()
+  .extend({ name: groupSchema.shape.name.exactOptional() })
+  .meta({
+    description:
+      "Fields to assign to an existing group. Its members change through `moveToGroup`.",
+  });
+
+export const groupMemberSchema = z
+  .discriminatedUnion("type", [
+    z.strictObject({ type: z.literal("place"), id: idSchema }),
+    z.strictObject({ type: z.literal("transition"), id: idSchema }),
+    z.strictObject({ type: z.literal("componentInstance"), id: idSchema }),
+    z.strictObject({ type: z.literal("group"), id: idSchema }),
+  ])
+  .meta({
+    description:
+      "Something a group holds: a place, a transition or a component instance of the net, or another group of it.",
+  }) satisfies z.ZodType<GroupMemberRef>;
 
 const targetComponentIdSchema = idSchema.nullable().optional().meta({
   description:
@@ -254,13 +288,14 @@ export const itemTypeAndIdSchema = z
     z.strictObject({ type: z.literal("arc"), id: arcIdSchema }),
     z.strictObject({ type: z.literal("componentInstance"), id: idSchema }),
     z.strictObject({ type: z.literal("fusion"), id: idSchema }),
+    z.strictObject({ type: z.literal("group"), id: idSchema }),
     z.strictObject({ type: z.literal("type"), id: idSchema }),
     z.strictObject({ type: z.literal("differentialEquation"), id: idSchema }),
     z.strictObject({ type: z.literal("parameter"), id: idSchema }),
   ])
   .meta({
     description:
-      "An item to delete. Arc IDs use Petrinaut's generated arc ID format.",
+      "An item to delete. Arc IDs use Petrinaut's generated arc ID format. Deleting a group deletes every node and group in it: use `ungroup` to remove a group and keep what it holds.",
   }) satisfies z.ZodType<SelectionItem>;
 
 export const mutationActionInputSchemas = {
@@ -626,6 +661,55 @@ export const mutationActionInputSchemas = {
       description:
         "Move a fusion from one place or instance port to another, in one step. A replacement already in another fusion of the same net brings that fusion's members along, and that fusion is removed. The replacement must not be a member of this fusion already: use `removeFusionMember` to take a member out.",
     }),
+  addGroup: z
+    .strictObject({
+      id: idSchema,
+      name: groupSchema.shape.name.optional(),
+      description: groupSchema.shape.description,
+      members: z.array(groupMemberSchema).min(1).meta({
+        description:
+          "The places, transitions, component instances and groups to put in the new group. A member that another member already holds stays where it is.",
+      }),
+      targetComponentId: targetComponentIdSchema,
+    })
+    .meta({
+      description:
+        "Group nodes of the net: draws a named rectangle around them on the canvas and lists them under a folder. The new group is nested in the deepest group that holds all the members, so grouping nodes of one group makes a group inside it. Without a `name`, the group is named `Group N`, with the lowest number no group of the net uses. A group left without a node is removed. A group changes nothing in what the net simulates.",
+    }),
+  updateGroup: z
+    .strictObject({
+      groupId: idSchema,
+      update: groupUpdateSchema,
+      targetComponentId: targetComponentIdSchema,
+    })
+    .meta({
+      description: "Rename a group or change its description.",
+    }),
+  ungroup: z
+    .strictObject({
+      groupId: idSchema,
+      targetComponentId: targetComponentIdSchema,
+    })
+    .meta({
+      description:
+        "Remove a group and keep what it holds: its nodes and groups move to the group it was nested in, or to the top level.",
+    }),
+  moveToGroup: z
+    .strictObject({
+      members: z.array(groupMemberSchema).min(1).meta({
+        description:
+          "The places, transitions, component instances and groups to move.",
+      }),
+      groupId: idSchema.nullable().meta({
+        description:
+          "The ID of the group to move them into, or null to take them out of every group.",
+      }),
+      targetComponentId: targetComponentIdSchema,
+    })
+    .meta({
+      description:
+        "Move nodes and groups of the net into a group, or out of every group. A group cannot move into itself or into a group nested in it. A group left without a node is removed.",
+    }),
   setImplementation: z
     .strictObject({
       interfaceId: idSchema.meta({
@@ -673,6 +757,7 @@ export type MetricInput = z.infer<typeof simulationMetricSchema>;
 export type ComponentInstanceInput = z.infer<typeof componentInstanceSchema>;
 export type ComponentInput = z.infer<typeof componentSchema>;
 export type FusionInput = z.infer<typeof fusionSchema>;
+export type GroupInput = z.infer<typeof groupSchema>;
 export type NodePositionCommitInput = z.infer<typeof nodePositionCommitSchema>;
 
 export type MutationActionName = keyof typeof mutationActionInputSchemas;

@@ -111,6 +111,8 @@ export type Transition = {
   lambdaType: "predicate" | "stochastic";
   lambdaCode: string;
   transitionKernelCode: string;
+  /** The group of its net the transition is in; see {@link Group}. */
+  groupId?: ID;
   // UI positioning
   x: number;
   y: number;
@@ -162,6 +164,8 @@ export type Place = {
   portDirection?: PortDirection;
   visualizerCode?: string;
   showAsInitialState?: boolean;
+  /** The group of its net the place is in; see {@link Group}. */
+  groupId?: ID;
   // UI positioning
   x: number;
   y: number;
@@ -443,9 +447,33 @@ export type ComponentInstance = {
    * Absent, the document's default implementation for the interface applies.
    */
   implementation?: ComponentReference;
+  /** The group of its net the instance is in; see {@link Group}. */
+  groupId?: ID;
   // UI positioning
   x: number;
   y: number;
+};
+
+/**
+ * A group: a named set of nodes of one net, drawn as a rectangle around them
+ * and as a folder in the list of the net's nodes. Its members are the places,
+ * transitions, component instances and groups of that net whose `groupId`
+ * names it, so a node is in one group at most and the groups of a net nest
+ * as a tree. The members stay nodes of the net: a group changes nothing in
+ * what the net simulates.
+ *
+ * A group has no position or size of its own: its rectangle is the one that
+ * holds its members. Whether an editor draws it collapsed to one node is the
+ * editor's to remember, and no part of the document. A `groupId` that names
+ * no group of the net, or that closes a cycle of groups, reads as absent (see
+ * `document/groups.ts`).
+ */
+export type Group = {
+  id: ID;
+  name: string;
+  description?: string;
+  /** The group this group is nested in. Absent at the top level of its net. */
+  groupId?: ID;
 };
 
 export type Component = {
@@ -482,6 +510,8 @@ export type Component = {
   componentInstances?: ComponentInstance[];
   /** Fusions among this component's places and its instances' ports. */
   fusions?: Fusion[];
+  /** The groups of this component's nodes. Absent in a net without groups. */
+  groups?: Group[];
 };
 
 export type SDCPN = {
@@ -501,6 +531,8 @@ export type SDCPN = {
   componentInstances?: ComponentInstance[];
   /** Fusions among the root net's places and its instances' ports. */
   fusions?: Fusion[];
+  /** The groups of the root net's nodes. Absent in a net without groups. */
+  groups?: Group[];
   /**
    * The component that runs for instances of each interface, unless an
    * instance chooses its own: one entry per interface.

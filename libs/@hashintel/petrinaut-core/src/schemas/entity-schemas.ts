@@ -25,6 +25,7 @@ import type {
   DifferentialEquation,
   Fusion,
   FusionMember,
+  Group,
   Import,
   InputArc,
   OutputArc,
@@ -76,6 +77,12 @@ export const nodePositionCommitSchema = z
   })
   .meta({
     description: "A pending canvas-position update for one node.",
+  });
+
+/** The group a node is in. Its group mutations check that the group exists. */
+const memberGroupIdSchema = (member: string) =>
+  idSchema.optional().meta({
+    description: `ID of the group of the same net this ${member} is in. Omit for a ${member} outside every group. To move an existing ${member} between groups, use \`moveToGroup\`.`,
   });
 
 export const arcEndpointSchema = z
@@ -253,6 +260,7 @@ export const placeSchema = z
       description:
         "Optional UI hint to show this place in the initial-state view.",
     }),
+    groupId: memberGroupIdSchema("place"),
     x: z.number().meta({
       description: "Horizontal canvas position.",
     }),
@@ -310,6 +318,7 @@ export const transitionSchema = z
         "Leave empty when no coloured outputs exist.",
       ].join(" "),
     }),
+    groupId: memberGroupIdSchema("transition"),
     x: z.number().meta({
       description: "Horizontal canvas position.",
     }),
@@ -473,6 +482,7 @@ export const componentInstanceSchema = z
       description:
         "For an instance of an interface: the component to run, as `{ id }` for a component of the document or `{ from, id }` for a component of an import. Omit to run the document's default implementation for the interface.",
     }),
+    groupId: memberGroupIdSchema("component instance"),
     x: z.number().meta({
       description: "Horizontal canvas position.",
     }),
@@ -531,6 +541,23 @@ export const fusionSchema = z
     description:
       "A fusion set: a place of the net and ports of its component instances that act as one place in simulation.",
   }) satisfies z.ZodType<Fusion>;
+
+export const groupSchema = z
+  .strictObject({
+    id: idSchema,
+    name: displayNameSchema.meta({
+      description: "Human-readable group name.",
+    }),
+    description: descriptionSchema,
+    groupId: idSchema.optional().meta({
+      description:
+        "ID of the group of the same net this group is nested in. Omit for a group at the top level.",
+    }),
+  })
+  .meta({
+    description:
+      "A group of nodes of one net: a named rectangle around the places, transitions, component instances and groups whose `groupId` names it. Groups nest. A group only organises the canvas: it changes nothing in what the net simulates.",
+  }) satisfies z.ZodType<Group>;
 
 /** The longest icon a component may carry, in characters of SVG markup. */
 export const maxComponentIconLength = 16_384;
@@ -639,6 +666,9 @@ export const componentSchema = z
       description:
         "Fusions among this component's places and the ports of the instances inside it.",
     }),
+    groups: z.array(groupSchema).optional().meta({
+      description: "The groups of this component's nodes.",
+    }),
   })
   .meta({
     description:
@@ -653,3 +683,4 @@ export type ParameterSchema = typeof parameterSchema;
 export type ComponentInstanceSchema = typeof componentInstanceSchema;
 export type ComponentSchema = typeof componentSchema;
 export type FusionSchema = typeof fusionSchema;
+export type GroupSchema = typeof groupSchema;
