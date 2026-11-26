@@ -5,6 +5,7 @@ import {
   Icon,
   NumberInput,
   Select,
+  Slider,
   Toggle,
 } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
@@ -15,7 +16,6 @@ import { SimulationContext } from "../../react/simulation/context";
 import { ScrollFade } from "../shared/scroll-fade";
 import { useScrollOverflow } from "../shared/use-scroll-overflow";
 import { clampSimulationParameterValue } from "./simulation-parameter-bounds";
-import { Slider } from "./slider";
 
 import type {
   SimulationParameterBounds,
@@ -126,7 +126,7 @@ const ratioRowStyle = css({
   justifyContent: "flex-end",
   gap: "2",
 });
-const ratioSliderStyle = css({ width: "[120px]", opacity: "1" });
+const ratioSliderStyle = css({ width: "[120px]" });
 
 const emptyMessageStyle = css({
   fontSize: "xs",
@@ -361,15 +361,20 @@ export const SimulationScenarioControls: React.FC<{
                     />
                   ) : parameter.type === "ratio" && selectedScenario ? (
                     <div className={ratioRowStyle}>
-                      <Slider
-                        className={ratioSliderStyle}
-                        min={bounds?.min ?? 0}
-                        max={bounds?.max ?? 1}
-                        step={bounds?.step ?? 0.00001}
-                        value={Number(value)}
-                        onChange={(event) => updateValue(event.target.value)}
-                        disabled={isSimulationActive}
-                      />
+                      <div className={ratioSliderStyle}>
+                        <Slider
+                          aria-label={parameter.variableName}
+                          type="dot"
+                          size="xs"
+                          tone="brand"
+                          min={bounds?.min ?? 0}
+                          max={bounds?.max ?? 1}
+                          step={bounds?.step ?? 0.00001}
+                          value={Number(value)}
+                          onDrag={(nextValue) => updateValue(String(nextValue))}
+                          disabled={isSimulationActive}
+                        />
+                      </div>
                       <NumberInput
                         size="xs"
                         min={bounds?.min}

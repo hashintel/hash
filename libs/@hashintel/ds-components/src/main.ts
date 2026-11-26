@@ -91,11 +91,8 @@ export {
   Select,
   type SelectItem,
 } from "./components/Select/select";
-export {
-  Slider,
-  type SliderProps,
-  type SliderVariant,
-} from "./components/Slider/slider";
+export { Slider } from "./components/Slider/slider";
+export type { SliderMark } from "./components/Slider/slider-util";
 export { type TabItem, Tabs } from "./components/Tabs/tabs";
 export { TagsInput } from "./components/TagsInput/tags-input";
 export { TextArea } from "./components/TextArea/text-area";
