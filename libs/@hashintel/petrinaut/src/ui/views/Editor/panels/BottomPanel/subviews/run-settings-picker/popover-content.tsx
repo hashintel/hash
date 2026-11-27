@@ -1,15 +1,10 @@
 import { use } from "react";
 
-import { Icon, NumberInput, Popover, Select } from "@hashintel/ds-components";
+import { Icon, NumberInput, Popover } from "@hashintel/ds-components";
 import { css, cva } from "@hashintel/ds-helpers/css";
-import { timeUnitNames, timeUnits } from "@hashintel/petrinaut-core";
+import { timeUnitNames } from "@hashintel/petrinaut-core";
 
 import { useTimeUnit } from "../../../../../../../react/document/use-time-unit";
-import { usePetrinautMutations } from "../../../../../../../react/editing/use-petrinaut-mutations";
-import {
-  mutationBlockedBy,
-  useReadOnlyReason,
-} from "../../../../../../../react/editing/use-read-only-reason";
 import { SimulationContext } from "../../../../../../../react/simulation/context";
 import {
   acceptsRunEnd,
@@ -166,19 +161,12 @@ const ARROW_STEPS: Readonly<Record<string, 1 | -1>> = {
 
 const RUNS_ID = "run-settings-runs";
 const END_TIME_ID = "run-settings-end-time";
-const TIME_UNIT_ID = "run-settings-time-unit";
-
-const timeUnitItems = timeUnits.map((timeUnit) => ({
-  value: timeUnit,
-  text: timeUnitNames[timeUnit].title,
-}));
 
 /**
  * What the run settings picker opens: the simulators to pick from, each with
- * what it does or why it cannot compute what the mode shows, then the unit
- * of a timed net's model time, the fields the picked simulator declares, and
- * for a Stochastic simulation how many runs and until when. While a
- * simulation exists everything here is read, not edited.
+ * what it does or why it cannot compute what the mode shows, then the fields
+ * the picked one declares, and for a Stochastic simulation how many runs and
+ * until when. While a simulation exists everything here is read, not edited.
  */
 export const RunSettingsPopoverContent: React.FC<{
   locked: boolean;
@@ -198,12 +186,6 @@ export const RunSettingsPopoverContent: React.FC<{
     setMaxTime,
   } = use(SimulationContext);
   const timeUnit = useTimeUnit();
-  const { setTimeUnit } = usePetrinautMutations();
-  // The unit is the document's, where the rest here is the session's: a
-  // document that cannot be edited keeps its unit.
-  const readOnlyReason = useReadOnlyReason();
-  const timeUnitLocked =
-    locked || mutationBlockedBy("setTimeUnit", readOnlyReason) !== null;
   const selected = findSimulator(registrations, simulatorSelection.simulatorId);
   const inSteps = clock === "steps";
   // A simulator's parameters say how it advances time, which a run in steps
@@ -402,34 +384,6 @@ export const RunSettingsPopoverContent: React.FC<{
       </div>
     </Popover.Body>
   );
-  const timePanel = (
-    <Popover.Body key="time" className={sectionStyle}>
-      <div className={sectionLabelStyle}>Model time</div>
-      <div className={fieldsStyle}>
-        <label htmlFor={TIME_UNIT_ID}>
-          <span className={fieldLabelStyle}>
-            <span>Unit</span>
-            <PointerHelpTooltip content="What one unit of model time stands for. Every stochastic rate and every derivative is per this unit, and a run's time counts in it. It is saved with the net. Changing it converts no number: a rate of 2 then means twice per the new unit." />
-          </span>
-        </label>
-        <Select
-          htmlForId={TIME_UNIT_ID}
-          size="xs"
-          width="fitContent"
-          required
-          value={timeUnit}
-          items={timeUnitItems}
-          onChange={(next) => {
-            const picked = timeUnits.find((candidate) => candidate === next);
-            if (picked !== undefined) {
-              setTimeUnit({ timeUnit: picked });
-            }
-          }}
-          disabled={timeUnitLocked}
-        />
-      </div>
-    </Popover.Body>
-  );
   const steppedPanel = (
     <Popover.Body key="stepped" className={sectionStyle}>
       <div role="note" className={steppedNoteStyle}>
@@ -456,8 +410,6 @@ export const RunSettingsPopoverContent: React.FC<{
         <Popover.Header key="header" title="Simulator" />,
         ...(inSteps ? [steppedPanel] : []),
         simulatorsPanel,
-        // An untimed net has no model time to name a unit for.
-        ...(inSteps ? [] : [timePanel]),
         ...(hasFields ? [fieldsPanel] : []),
         ...(locked ? [lockedPanel] : []),
       ]}

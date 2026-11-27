@@ -10,7 +10,7 @@ The editor is organized around a central canvas where you build your net:
 - **Viewport controls** (bottom right of the canvas) -- zoom, fit and viewport settings buttons. Plugins may add buttons below them; see [Plugins](visual-settings.md#plugins).
 - **Left sidebar** -- the Entities tree: every node, token type, differential equation and parameter in the net, in one hierarchy. See [Left sidebar](#left-sidebar).
 - **Properties panel** (right) -- opens when you select an entity, showing its configurable properties.
-- **Bottom panel** -- tabs for Diagnostics (code errors), Simulation Settings, and Timeline (during simulation).
+- **Bottom panel** -- tabs for [Net Settings](net-settings.md), Diagnostics (code errors), Simulation Settings, and Timeline (during simulation).
 - **Bottom toolbar** -- editing mode buttons, simulation controls, the AI assistant toggle, and a show/hide button for the bottom panel.
 
 Drag the inner edge of the left sidebar, the properties panel, the bottom panel or the docked AI assistant to resize it. Where two of these edges meet, drag the corner to resize both panels at once.

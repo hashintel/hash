@@ -30,6 +30,7 @@ export type CursorMode = "select" | "pan";
 export type PluginBottomPanelTab = `${string}.${string}`;
 
 export type BottomPanelTab =
+  | "net-settings"
   | "compilation"
   | "diagnostics"
   | "simulation-settings"

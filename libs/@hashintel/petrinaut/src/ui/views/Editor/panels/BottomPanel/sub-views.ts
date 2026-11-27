@@ -1,6 +1,7 @@
 import { ActualEventsContent } from "./subviews/actual-events";
 import { CompilationContent } from "./subviews/compilation";
 import { DiagnosticsPanel } from "./subviews/diagnostics";
+import { NetSettingsContent } from "./subviews/net-settings";
 import { SimulationSettingsContent } from "./subviews/simulation-settings";
 import { ActualTimeline } from "./subviews/timeline/actual-timeline";
 import { EventTimeline } from "./subviews/timeline/run-timeline";
@@ -9,6 +10,15 @@ import { EventTimelineHeaderActions } from "./subviews/timeline/timeline-header-
 import type { SubView } from "../../../../sub-view/types";
 
 // The bottom panel's own tabs. `panel.tsx` decides which of them show.
+
+/** What holds for the net as a whole, ahead of the tabs that check it and run it. */
+export const netSettingsSubView: SubView = {
+  id: "net-settings",
+  title: "Net Settings",
+  tooltip:
+    "Set what holds for the whole net and is saved with it, such as the unit its time counts in.",
+  component: NetSettingsContent,
+};
 
 export const diagnosticsSubView: SubView = {
   id: "diagnostics",

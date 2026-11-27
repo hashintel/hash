@@ -101,6 +101,7 @@ export const petrinautDocNames = [
   "petri-net-extensions",
   "useful-patterns",
   "composition",
+  "net-settings",
   "simulation",
   "scenarios",
   "ad-hoc-scenarios",
@@ -126,6 +127,8 @@ export const petrinautDocSummaries: Record<PetrinautDocName, string> = {
     "Duration modelling (exponential / non-exponential), resource pools, mutual exclusion, source / sink transitions, competing/routing transitions, multi-token arcs.",
   composition:
     "Components and instances, marking ports and their direction (input, output, both), fusing a place with instance ports by dragging, what fused places must agree on, interfaces (port-only components) and the components that implement them, choosing an implementation per document or per instance, fusion, port and interface checks in Diagnostics, moving or detaching a fusion by dragging an end of its link, components from the libraries an embedding application offers, the Components panel, imports, what shows while a library resolves or when one fails, exporting with imports inlined, an editor set up to compose those components only.",
+  "net-settings":
+    "Net Settings tab of the bottom panel: what holds for the whole net and is saved with it, the time unit picker, when it is disabled, the unit of an untimed net.",
   simulation:
     "Simulating the open net: initial state, simulation settings (scenario picker, parameters, mode, simulator and its parameters), the class of a net (timed or untimed, its colouring, stochastic or deterministic), Quick Simulation of one run, Stochastic mode across many runs, deadlock, playback controls, timeline, locked editing.",
   scenarios:

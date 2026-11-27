@@ -6,7 +6,7 @@ import type { BottomPanelTab } from "../../../../../react/state/editor-context";
  *
  * A simulation's timeline goes with the simulation, and the panel then
  * returns to the settings the next run starts from. Any other tab that goes
- * gives way to the first one left.
+ * gives way to Diagnostics, or to the first one left in a mode without it.
  */
 export const fallbackBottomPanelTab = (
   activeTab: BottomPanelTab,
@@ -15,8 +15,13 @@ export const fallbackBottomPanelTab = (
   if (availableTabs.includes(activeTab)) {
     return null;
   }
-  return activeTab === "simulation-timeline" &&
+  if (
+    activeTab === "simulation-timeline" &&
     availableTabs.includes("simulation-settings")
-    ? "simulation-settings"
+  ) {
+    return "simulation-settings";
+  }
+  return availableTabs.includes("diagnostics")
+    ? "diagnostics"
     : (availableTabs[0] ?? null);
 };

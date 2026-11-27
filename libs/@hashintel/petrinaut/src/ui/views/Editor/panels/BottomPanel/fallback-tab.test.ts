@@ -15,6 +15,7 @@ describe("fallbackBottomPanelTab", () => {
   it("returns to Simulation Settings when the simulation's timeline goes", () => {
     expect(
       fallbackBottomPanelTab("simulation-timeline", [
+        "net-settings",
         "diagnostics",
         "simulation-settings",
       ]),
@@ -31,9 +32,18 @@ describe("fallbackBottomPanelTab", () => {
     ).toBe("actual-timeline");
   });
 
-  it("takes the first tab left for any other tab that goes", () => {
+  it("goes to Diagnostics for any other tab that goes, though it is not the first", () => {
     expect(
       fallbackBottomPanelTab("compilation", [
+        "net-settings",
+        "diagnostics",
+        "simulation-settings",
+      ]),
+    ).toBe("diagnostics");
+    // Leaving Actual mode.
+    expect(
+      fallbackBottomPanelTab("actual-timeline", [
+        "net-settings",
         "diagnostics",
         "simulation-settings",
       ]),

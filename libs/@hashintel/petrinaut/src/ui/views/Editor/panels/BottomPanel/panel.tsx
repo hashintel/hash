@@ -1,6 +1,6 @@
 /**
  * @layerRoot ui.views.editor.bottom-panel
- * @role Shows diagnostics, compilation, simulation settings and the timeline of a run or a recording as tabs under the canvas
+ * @role Shows net settings, diagnostics, compilation, simulation settings and the timeline of a run or a recording as tabs under the canvas
  *
  * The Timeline tabs are a layer of their own in `subviews/timeline/`, which
  * the preview imports too.
@@ -37,6 +37,7 @@ import {
   compilationSubView,
   diagnosticsSubView,
   eventTimelineSubView,
+  netSettingsSubView,
   simulationSettingsSubView,
 } from "./sub-views";
 import { HorizontalTabPanel, HorizontalTabsHeader } from "./tabs";
@@ -105,6 +106,7 @@ const getBottomPanelSubViews = ({
     : isActualMode
       ? [actualTimelineSubView, actualEventsSubView]
       : [
+          netSettingsSubView,
           diagnosticsSubView,
           simulationSettingsSubView,
           ...(hasRun ? [eventTimelineSubView] : []),
@@ -112,8 +114,8 @@ const getBottomPanelSubViews = ({
         ];
 
 /**
- * BottomPanel shows tabs for Diagnostics and Simulation Settings, then the
- * tabs plugins add.
+ * BottomPanel shows tabs for Net Settings, Diagnostics and Simulation
+ * Settings, then the tabs plugins add.
  * Positioned at the bottom of the viewport.
  * When LeftSideBar is visible, positioned to its right. Otherwise full-width.
  * Resizable from the top edge.

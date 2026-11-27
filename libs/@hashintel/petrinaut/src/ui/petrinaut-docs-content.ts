@@ -12,6 +12,7 @@ import composition from "../../docs/composition.md?raw";
 import drawingANet from "../../docs/drawing-a-net.md?raw";
 import examples from "../../docs/examples.md?raw";
 import experiments from "../../docs/experiments.md?raw";
+import netSettings from "../../docs/net-settings.md?raw";
 import petriNetExtensions from "../../docs/petri-net-extensions.md?raw";
 import preview from "../../docs/preview.md?raw";
 import scenarios from "../../docs/scenarios.md?raw";
@@ -37,6 +38,7 @@ const rawDocsByName: Record<PetrinautDocName, string> = {
   "petri-net-extensions": petriNetExtensions,
   "useful-patterns": usefulPatterns,
   composition,
+  "net-settings": netSettings,
   simulation,
   scenarios,
   "ad-hoc-scenarios": adHocScenarios,

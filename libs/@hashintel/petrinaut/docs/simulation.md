@@ -49,7 +49,7 @@ Each mode keeps its own simulator and parameter values. The switch is locked whi
 
 ### Simulator
 
-Click the simulator in the capsule to open its popover. It opens over the panel, so nothing in the panel moves. The list at the top chooses what computes the next run, each simulator with a line on what it does. Under **Model time** is the net's [time unit](#time-unit). Under **Parameters** are the selected simulator's own fields, so they change with it. Each simulator keeps the values you gave it when you switch to another and back.
+Click the simulator in the capsule to open its popover. It opens over the panel, so nothing in the panel moves. The list at the top chooses what computes the next run, each simulator with a line on what it does. Under **Parameters** are the selected simulator's own fields, so they change with it. Each simulator keeps the values you gave it when you switch to another and back.
 
 | Simulator             | Parameters                    | Modes                        | What it does                                                                                                                                                               |
 | --------------------- | ----------------------------- | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -68,7 +68,7 @@ Whichever simulator runs, it records the state at every transition firing, with 
 
 ### Time unit
 
-A timed net counts its time in a unit that you choose: **Seconds**, **Minutes**, **Hours**, **Days**, **Weeks**, **Months** or **Years**. Open the simulator's popover and pick it under **Model time**. A net that names no unit is in seconds.
+A timed net counts its time in a unit that you choose: **Seconds**, **Minutes**, **Hours**, **Days**, **Weeks**, **Months** or **Years**. Pick it under **Time unit** in the [Net Settings](net-settings.md) tab of the bottom panel. It is a setting of the net, not of a run. A net that names no unit is in seconds.
 
 The unit says what the numbers of the net mean. A [stochastic rate](petri-net-extensions.md#stochastic-rate) of `2` is twice per unit, a [differential equation](petri-net-extensions.md#differential-equations-dynamics) returns a change per unit, and the time step, the end time and the times of a run all count in it. With the unit set to **Days**:
 
@@ -78,7 +78,7 @@ The unit says what the numbers of the net mean. A [stochastic rate](petri-net-ex
 
 Choosing a unit converts nothing. A net written with rates per second and then set to **Days** runs exactly as before, with every rate now read per day. If the rates were meant for the old unit, change them yourself.
 
-The unit is saved with the net and written to its file. A version of Petrinaut from before this setting reads such a file as a net in seconds. The picker is locked while a simulation exists and where the net cannot be edited. An [untimed net](#timed-and-untimed-nets) has no time unit: its runs count steps.
+The unit is saved with the net and written to its file. A version of Petrinaut from before this setting reads such a file as a net in seconds. The picker is disabled while a simulation exists and where the net cannot be edited. An [untimed net](#timed-and-untimed-nets) can name a unit, which is not used while its runs count steps.
 
 A year counts as 365.25 days and a month as a twelfth of a year. These lengths matter only where real time becomes model time, in [Actual mode](actual-mode.md#timeline-and-events).
 
