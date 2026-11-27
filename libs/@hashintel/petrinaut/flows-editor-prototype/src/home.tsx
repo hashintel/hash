@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 
 import {
   Button,
@@ -380,6 +380,71 @@ export const Home = ({
     })
     .map(({ row }) => row);
   const applied = appliedChips(chips);
+  // Chips share the toolbar row while they fit; otherwise they take their own row. The test measures widths that are the same in both states, so it never flips back and forth.
+  const toolbarRef = useRef<HTMLDivElement>(null);
+  const [chipsFit, setChipsFit] = useState(true);
+  useLayoutEffect(() => {
+    const row = toolbarRef.current;
+    const scope = row?.parentElement;
+    if (!row || !scope || chips.length === 0) {
+      return undefined;
+    }
+    const check = () => {
+      const width = (selector: string) => scope.querySelector<HTMLElement>(selector)?.offsetWidth ?? 0;
+      const items = [...scope.querySelectorAll<HTMLElement>("[data-flows-chip]")];
+      const need = items.reduce((sum, item) => sum + item.offsetWidth, 0) + 8 * (items.length - 1);
+      const avail =
+        row.clientWidth -
+        width("[data-flows-left]") -
+        (8 + 1 + 8) -
+        8 -
+        width("[data-flows-clear-save]") -
+        12 -
+        width("[data-flows-new]");
+      setChipsFit(need <= avail);
+    };
+    check();
+    const observer = new ResizeObserver(check);
+    observer.observe(row);
+    return () => observer.disconnect();
+  }, [chips]);
+  const toolbarState = chips.length === 0 ? "none" : chipsFit ? "inline" : "own-row";
+  const chipsRibbon = (layout: "inline" | "own-row") => (
+    <RunsFilterRibbon
+      layout={layout}
+      chips={chips}
+      onChips={setChips}
+      runs={[]}
+      now={0}
+      only={listFilterProperties}
+      operatorsFor={operatorsFor}
+      onSave={() => {
+        savedChips = chips;
+        setSavedToast(true);
+      }}
+    />
+  );
+  const clearSave = (
+    <span
+      data-flows-clear-save
+      className={css({ flex: "none", alignSelf: "flex-start", display: "inline-flex", gap: "2" })}
+    >
+      <Button size="sm" variant="ghost" tone="neutral" onClick={() => setChips([])}>
+        Clear
+      </Button>
+      <Button
+        size="sm"
+        variant="ghost"
+        tone="neutral"
+        onClick={() => {
+          savedChips = chips;
+          setSavedToast(true);
+        }}
+      >
+        Save
+      </Button>
+    </span>
+  );
   const shownCount = oldList ? visible.length : flows.length;
   const rowChoices = flows.map(rowFor);
   const operatorsFor = (property: RunFilterChip["property"]) => {
@@ -673,67 +738,97 @@ export const Home = ({
           </div>
         ) : (
           <>
-            {/* The controls: the Triggers and Logs row (Sort, Filter, search, primary button at the right), the ribbon below. */}
+            {/* The controls: one toolbar row (Search, Sort, Filter, New flow at the right). Chips share the row while they fit, else they take their own row under it. */}
             <div
+              data-flows-toolbar-state={toolbarState}
               className={css({
                 display: "flex",
                 flexDirection: "column",
-                gap: "4",
+                gap: "3",
                 marginBottom: "[-16px]",
               })}
             >
               <div
+                ref={toolbarRef}
                 className={css({
                   display: "flex",
                   alignItems: "center",
-                  gap: "1",
-                  paddingY: "1",
                 })}
               >
-                <span className={css({ flex: "1" })} />
-                <Menu
-                  position="bottom-end"
-                  items={sortItems}
-                  trigger={
-                    <Button
+                <div
+                  data-flows-left
+                  className={css({
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "1",
+                    flex: "none",
+                  })}
+                >
+                  <span className={css({ width: "[200px]", marginRight: "1" })}>
+                    <TextInput
                       size="sm"
-                      variant="ghost"
-                      tone="neutral"
-                      iconName={sort.flipped ? "sortUp" : "sortDown"}
-                      className={cx(rowButtonStyle, (sort.key !== "lastRun" || sort.flipped) && rowButtonActiveStyle)}
-                      data-flows-sort
-                    >
-                      {sort.key !== "lastRun" || sort.flipped ? listSorts[sort.key].label : "Sort"}
-                    </Button>
-                  }
-                />
-                <FilterByMenu
-                  only={listFilterProperties}
-                  onPick={(property) => setChips(newChip(chips, property))}
-                  trigger={
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      tone="neutral"
-                      iconName="filter"
-                      className={cx(rowButtonStyle, applied > 0 && rowButtonActiveStyle)}
-                      data-flows-add-filter
-                    >
-                      {applied > 0 ? `Filter · ${applied}` : "Filter"}
-                    </Button>
-                  }
-                />
-                <span className={css({ width: "[200px]", marginLeft: "2" })}>
-                  <TextInput
-                    size="sm"
-                    value={search}
-                    placeholder="Search flows"
-                    aria-label="Search flows"
-                    prefix={{ iconName: "search", variant: "subtle" }}
-                    onChange={(next) => onSearch(next)}
+                      value={search}
+                      placeholder="Search flows"
+                      aria-label="Search flows"
+                      prefix={{ iconName: "search", variant: "subtle" }}
+                      onChange={(next) => onSearch(next)}
+                    />
+                  </span>
+                  <Menu
+                    position="bottom-end"
+                    items={sortItems}
+                    trigger={
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        tone="neutral"
+                        iconName={sort.flipped ? "sortUp" : "sortDown"}
+                        className={cx(rowButtonStyle, (sort.key !== "lastRun" || sort.flipped) && rowButtonActiveStyle)}
+                        data-flows-sort
+                      >
+                        {sort.key !== "lastRun" || sort.flipped ? listSorts[sort.key].label : "Sort"}
+                      </Button>
+                    }
                   />
-                </span>
-                <span className={css({ marginLeft: "2" })}>
+                  <FilterByMenu
+                    only={listFilterProperties}
+                    onPick={(property) => setChips(newChip(chips, property))}
+                    trigger={
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        tone="neutral"
+                        iconName="filter"
+                        className={cx(rowButtonStyle, applied > 0 && rowButtonActiveStyle)}
+                        data-flows-add-filter
+                      >
+                        {applied > 0 ? `Filter · ${applied}` : "Filter"}
+                      </Button>
+                    }
+                  />
+                </div>
+                {toolbarState === "inline" ? (
+                  <>
+                    <span
+                      aria-hidden
+                      className={css({
+                        flex: "none",
+                        width: "[1px]",
+                        height: "[16px]",
+                        marginX: "2",
+                        backgroundColor: "neutral.bd.subtle",
+                      })}
+                    />
+                    {chipsRibbon("inline")}
+                  </>
+                ) : null}
+                <span className={css({ flex: "1" })} />
+                {toolbarState === "inline" ? (
+                  <span className={css({ marginRight: "3", display: "inline-flex" })}>
+                    {clearSave}
+                  </span>
+                ) : null}
+                <span data-flows-new className={css({ flex: "none", display: "inline-flex" })}>
                   <Button
                     size="sm"
                     variant="subtle"
@@ -745,19 +840,11 @@ export const Home = ({
                   </Button>
                 </span>
               </div>
-              {chips.length > 0 ? (
-                <RunsFilterRibbon
-                  chips={chips}
-                  onChips={setChips}
-                  runs={[]}
-                  now={0}
-                  only={listFilterProperties}
-                  operatorsFor={operatorsFor}
-                  onSave={() => {
-                    savedChips = chips;
-                    setSavedToast(true);
-                  }}
-                />
+              {toolbarState === "own-row" ? (
+                <div className={css({ display: "flex", alignItems: "flex-start", gap: "2" })}>
+                  {chipsRibbon("own-row")}
+                  {clearSave}
+                </div>
               ) : null}
             </div>
             <div className={boxStyle}>

@@ -440,6 +440,29 @@ const ribbonStyle = css({
   },
 });
 
+/** The toolbar's chips and "+", 8 apart: "inline" stays on one line, "own-row" wraps. */
+const inlineChipsStyle = css({
+  "&[class]": {
+    display: "flex",
+    flexWrap: "nowrap",
+    alignItems: "center",
+    gap: "2",
+  },
+});
+
+const ownRowChipsStyle = css({
+  "&[class]": {
+    display: "flex",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: "2",
+    flex: "1",
+    minWidth: "[0]",
+  },
+});
+
+const chipSlotStyle = css({ display: "inline-flex", flex: "none" });
+
 /** The chip and its ⋮ as one chip: the DS chip's right edge squared off, the ⋮ its last segment (Figma 1096:209). */
 const chipStyle = css({
   display: "inline-flex",
@@ -558,16 +581,52 @@ export const RunsFilterRibbon = ({
   operatorsFor,
   groups,
   only,
+  layout = "ribbon",
 }: {
   chips: RunFilterChip[];
   onChips: (chips: RunFilterChip[]) => void;
   runs: RunRecord[];
   now: number;
   onSave: () => void;
+  /** "ribbon" is the row with Clear and Save at its end. "inline" and "own-row" draw only the chips and "+", marked `data-flows-chip`, for a toolbar that places Clear and Save itself. */
+  layout?: "ribbon" | "inline" | "own-row";
   operatorsFor?: (property: RunFilterChip["property"]) => Operator[];
   groups?: readonly PropertyGroup[];
   only?: readonly (FilterProperty | TriggerFilterProperty)[];
-}) => (
+}) => {
+  if (layout !== "ribbon") {
+    return (
+      <FilterGroup className={layout === "inline" ? inlineChipsStyle : ownRowChipsStyle}>
+        {chips.map((chip) => (
+          <span key={chip.id} data-flows-chip className={chipSlotStyle}>
+            <RunFilterChipView
+              chip={chip}
+              runs={runs}
+              now={now}
+              operatorsFor={operatorsFor}
+              onChange={(value) =>
+                onChips(
+                  chips.map((each) =>
+                    each.id === chip.id ? { ...each, value } : each,
+                  ),
+                )
+              }
+              onRemove={() => onChips(chips.filter((each) => each.id !== chip.id))}
+            />
+          </span>
+        ))}
+        <span data-flows-chip className={chipSlotStyle}>
+          <FilterByMenu
+            groups={groups}
+            only={only}
+            onPick={(property) => onChips(newChip(chips, property))}
+            trigger={<FilterGroup.AddFilter />}
+          />
+        </span>
+      </FilterGroup>
+    );
+  }
+  return (
   <FilterGroup className={ribbonStyle}>
     {chips.map((chip) => (
       <RunFilterChipView
@@ -606,4 +665,6 @@ export const RunsFilterRibbon = ({
       Save
     </Button>
   </FilterGroup>
-);
+
+  );
+};
