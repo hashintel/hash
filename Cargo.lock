@@ -6603,6 +6603,7 @@ dependencies = [
  "sentry",
  "serde",
  "serde_json",
+ "serde_plain",
  "stacker",
  "time",
  "tokio",
