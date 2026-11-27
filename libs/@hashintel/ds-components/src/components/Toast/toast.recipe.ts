@@ -123,7 +123,7 @@ export const styles = sva({
       flexShrink: "0",
       display: "flex",
       alignItems: "center",
-      minHeight: "[1.6em]",
+      minHeight: "[1lh]",
       // A 6px gap to the content, within the root's 8px gap.
       marginRight: "[-2px]",
       marginTop: "[var(--toast-title-offset, 0px)]",
