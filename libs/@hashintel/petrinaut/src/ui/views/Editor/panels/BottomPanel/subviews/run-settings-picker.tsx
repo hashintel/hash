@@ -3,6 +3,7 @@ import { use, useRef, useState } from "react";
 import { Icon, Popover, SegmentedControl } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 
+import { useTimeUnit } from "../../../../../../react/document/use-time-unit";
 import { SimulationContext } from "../../../../../../react/simulation/context";
 import {
   findSimulator,
@@ -119,6 +120,7 @@ export const RunSettingsPicker: React.FC<{ locked: boolean }> = ({
   const { registrations } = use(SimulatorsContext);
   const { mode, setMode, clock, simulatorSelection, runs, maxTime } =
     use(SimulationContext);
+  const timeUnit = useTimeUnit();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const pickedSimulatorRef = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
@@ -133,6 +135,7 @@ export const RunSettingsPicker: React.FC<{ locked: boolean }> = ({
     : summarizeRunSettings({
         mode,
         clock,
+        timeUnit,
         specs: selected?.parameters ?? {},
         parameters: simulatorSelection.parameters,
         runs,

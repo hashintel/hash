@@ -3,6 +3,7 @@ import { use, useRef } from "react";
 import { Button } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 
+import { useTimeUnit } from "../../../../../../../../react/document/use-time-unit";
 import { EventPlaybackContext } from "../../../../../../../../react/event-playback/context";
 import { SimulationContext } from "../../../../../../../../react/simulation/context";
 import {
@@ -88,6 +89,7 @@ export const TimelineFrame: React.FC<{
   );
   const { setHiddenTimelineSeriesIds: setHiddenSeries } = useEditorActions();
   const { clock } = use(SimulationContext);
+  const timeUnit = useTimeUnit();
   const {
     coveredTime,
     playbackStore,
@@ -154,6 +156,7 @@ export const TimelineFrame: React.FC<{
             )}
             <EventTimelineChart
               clock={clock}
+              timeUnit={timeUnit}
               className={chartAreaStyle}
               data={chartData}
               firings={firings}

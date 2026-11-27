@@ -4,8 +4,10 @@ import {
   generateDefaultLambdaCode,
   getDocumentUri,
   getEffectiveTransitionLambdaType,
+  timeUnitNames,
 } from "@hashintel/petrinaut-core";
 
+import { useTimeUnit } from "../../../../../../../../react/document/use-time-unit";
 import { useIsReadOnly } from "../../../../../../../../react/editing/use-is-read-only";
 import { usePetrinautMutations } from "../../../../../../../../react/editing/use-petrinaut-mutations";
 import { useEditorState } from "../../../../../../../../react/state/editor-context";
@@ -69,6 +71,7 @@ export const TransitionFiringTimeContent: React.FC = () => {
   const { logicAvailability, transition } = useTransitionPropertiesContext();
   const { updateTransition } = usePetrinautMutations();
   const isReadOnly = useIsReadOnly();
+  const timeUnit = timeUnitNames[useTimeUnit()];
   const lambdaType = getEffectiveTransitionLambdaType(
     transition,
     logicAvailability,
@@ -115,7 +118,7 @@ export const TransitionFiringTimeContent: React.FC = () => {
       <div className={infoBoxStyle}>
         {lambdaType === "predicate"
           ? "Define a boolean guard condition. The transition fires immediately — without stochastic delay — once this function returns true and input tokens are available."
-          : "Return a numeric rate representing the average number of firings per second. The transition fires stochastically according to this rate."}
+          : `Return a numeric rate representing the average number of firings per ${timeUnit.singular}. The transition fires stochastically according to this rate.`}
       </div>
 
       <CodeEditor

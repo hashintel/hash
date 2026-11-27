@@ -9,15 +9,22 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
+import { use } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { defineSimulator } from "@hashintel/petrinaut-core";
 
+import { PetrinautInstanceContext } from "../../../../../../react/document/instance-context";
+import { SDCPNContext } from "../../../../../../react/document/sdcpn-context";
 import { SimulationContext } from "../../../../../../react/simulation/context";
 import { SimulatorsContext } from "../../../../../../react/simulators/context";
 import { RunSettingsPicker } from "./run-settings-picker";
 
 import type { SimulationContextValue } from "../../../../../../react/simulation/context";
+import type { Petrinaut, TimeUnit } from "@hashintel/petrinaut-core";
+
+// jsdom has no `scrollTo`, which the unit's select calls as it opens.
+Element.prototype.scrollTo = () => {};
 
 const neverLoaded = {
   isAvailable: () => true,
@@ -81,39 +88,88 @@ const registrations = [
   ),
 ];
 
+/**
+ * The document around the picker: the unit it names, whether it can be
+ * edited, and the mutation that names another.
+ */
+const Document = ({
+  timeUnit,
+  readonly,
+  setTimeUnit,
+  children,
+}: {
+  timeUnit: TimeUnit | undefined;
+  readonly: boolean;
+  setTimeUnit: (input: { timeUnit: TimeUnit }) => void;
+  children: React.ReactNode;
+}) => {
+  const defaults = use(SDCPNContext);
+  return (
+    <PetrinautInstanceContext
+      value={
+        {
+          mutations: { setTimeUnit },
+          mutationRefusal: () => null,
+        } as unknown as Petrinaut
+      }
+    >
+      <SDCPNContext
+        value={{
+          ...defaults,
+          readonly,
+          petriNetDefinition: {
+            ...defaults.petriNetDefinition,
+            ...(timeUnit === undefined ? {} : { timeUnit }),
+          },
+        }}
+      >
+        {children}
+      </SDCPNContext>
+    </PetrinautInstanceContext>
+  );
+};
+
 const Providers = ({
   simulation,
   locked = false,
+  timeUnit,
+  readonly = false,
+  setTimeUnit = () => {},
 }: {
   simulation: Partial<SimulationContextValue>;
   locked?: boolean;
+  timeUnit?: TimeUnit;
+  readonly?: boolean;
+  setTimeUnit?: (input: { timeUnit: TimeUnit }) => void;
 }) => (
-  <SimulatorsContext
-    value={{
-      registrations,
-      defaultSelections: {
-        quick: { simulatorId: "test.stepped" },
-        stochastic: { simulatorId: "test.stepped" },
-      },
-    }}
-  >
-    <SimulationContext
-      value={
-        {
-          mode: "quick",
-          runs: 100,
-          maxTime: null,
-          simulatorSelection: {
-            simulatorId: "test.stepped",
-            parameters: { dt: 0.01 },
-          },
-          ...simulation,
-        } as SimulationContextValue
-      }
+  <Document timeUnit={timeUnit} readonly={readonly} setTimeUnit={setTimeUnit}>
+    <SimulatorsContext
+      value={{
+        registrations,
+        defaultSelections: {
+          quick: { simulatorId: "test.stepped" },
+          stochastic: { simulatorId: "test.stepped" },
+        },
+      }}
     >
-      <RunSettingsPicker locked={locked} />
-    </SimulationContext>
-  </SimulatorsContext>
+      <SimulationContext
+        value={
+          {
+            mode: "quick",
+            runs: 100,
+            maxTime: null,
+            simulatorSelection: {
+              simulatorId: "test.stepped",
+              parameters: { dt: 0.01 },
+            },
+            ...simulation,
+          } as SimulationContextValue
+        }
+      >
+        <RunSettingsPicker locked={locked} />
+      </SimulationContext>
+    </SimulatorsContext>
+  </Document>
 );
 
 /** Opens the simulator popover and returns its list of simulators. */
@@ -306,6 +362,70 @@ describe("RunSettingsPicker", () => {
     expect(setMaxTime).toHaveBeenCalledWith(120);
   });
 
+  it("names the net's time unit, writes it after the end time, and sets another", async () => {
+    const setTimeUnit = vi.fn();
+    render(
+      <Providers
+        simulation={{ mode: "stochastic", runs: 100, maxTime: 60 }}
+        timeUnit="day"
+        setTimeUnit={setTimeUnit}
+      />,
+    );
+
+    expect(
+      screen.getByRole("button", {
+        name: "Simulator: Stepped, 0.01 s · 100 runs · to 60 d",
+      }),
+    ).toBeTruthy();
+
+    await openPopover();
+    expect(screen.getByLabelText(/^End time \(d\)/)).toBeTruthy();
+    const unit = screen.getByRole("combobox", { name: /^Unit/ });
+    expect(unit.textContent).toBe("Days");
+
+    fireEvent.click(unit);
+    const options = await screen.findAllByRole("option");
+    expect(options.map((option) => option.textContent)).toEqual([
+      "Seconds",
+      "Minutes",
+      "Hours",
+      "Days",
+      "Weeks",
+      "Months",
+      "Years",
+    ]);
+    fireEvent.click(screen.getByRole("option", { name: "Hours" }));
+    await waitFor(() =>
+      expect(setTimeUnit).toHaveBeenCalledWith({ timeUnit: "hour" }),
+    );
+  });
+
+  it("reads a net that names no unit as one in seconds", async () => {
+    render(<Providers simulation={{}} />);
+
+    await openPopover();
+    expect(screen.getByRole("combobox", { name: /^Unit/ }).textContent).toBe(
+      "Seconds",
+    );
+  });
+
+  it("names no unit for a net with no clock", async () => {
+    render(<Providers simulation={{ clock: "steps" }} timeUnit="day" />);
+
+    await openPopover();
+    expect(screen.queryByRole("combobox", { name: /^Unit/ })).toBeNull();
+  });
+
+  it("keeps the unit of a net that cannot be edited", async () => {
+    render(<Providers simulation={{}} readonly />);
+
+    await openPopover();
+    expect(
+      (screen.getByRole("combobox", { name: /^Unit/ }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+  });
+
   it("is read, not edited, while a simulation exists", async () => {
     const selectSimulator = vi.fn();
     render(<Providers simulation={{ selectSimulator }} locked />);
@@ -320,6 +440,10 @@ describe("RunSettingsPicker", () => {
     expect(selectSimulator).not.toHaveBeenCalled();
     expect(
       (screen.getByLabelText(/^Step size/) as HTMLInputElement).disabled,
+    ).toBe(true);
+    expect(
+      (screen.getByRole("combobox", { name: /^Unit/ }) as HTMLButtonElement)
+        .disabled,
     ).toBe(true);
     expect(
       screen.getByText("Reset the simulation to change these."),

@@ -1,5 +1,6 @@
 import { use, useEffect, useRef, useState } from "react";
 
+import { useTimeUnit } from "../../../../../../../react/document/use-time-unit";
 import { ExecutionFrameSourceContext } from "../../../../../../../react/execution-frame/context";
 import {
   useEditorActions,
@@ -32,6 +33,7 @@ export const ActualTimeline: React.FC<{
   const { setHiddenTimelineSeriesIds: setHiddenSeries, setTimelineView } =
     useEditorActions();
   const source = use(ExecutionFrameSourceContext);
+  const timeUnit = useTimeUnit();
 
   // The timeline keeps reading frames and repainting while it is mounted, so
   // a panel that has been slid off the viewport holds still instead.
@@ -80,6 +82,7 @@ export const ActualTimeline: React.FC<{
         <>
           <UPlotChart
             className={chartAreaStyle}
+            timeUnit={timeUnit}
             store={store}
             chartType={chartType}
             hiddenSeries={hiddenSeries}

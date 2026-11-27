@@ -35,6 +35,7 @@ const documentWideMutations: ReadonlySet<keyof PetrinautMutations> = new Set([
   "updateComponent",
   "removeComponent",
   "setImplementation",
+  "setTimeUnit",
 ]);
 
 /**

@@ -12,9 +12,13 @@ import { SettingsIcon } from "@hashintel/ds-icons";
 import {
   formatPlaybackSpeed,
   PLAYBACK_SPEEDS,
+  timeUnitNames,
   type PlaybackSpeed,
+  type RunClock,
+  type TimeUnit,
 } from "@hashintel/petrinaut-core";
 
+import { useTimeUnit } from "../../../../../react/document/use-time-unit";
 import { EventPlaybackContext } from "../../../../../react/event-playback/context";
 import { SimulationContext } from "../../../../../react/simulation/context";
 import {
@@ -157,34 +161,44 @@ type PlaybackSettingsMenuProps = {
   allowedSpeeds?: readonly PlaybackSpeed[];
 };
 
+/** A speed as a count played per second of real time. */
+const formatCountPerSecond = (speed: PlaybackSpeed): string =>
+  speed === Number.POSITIVE_INFINITY ? "Max" : String(speed);
+
+const stepsSettings = {
+  speedLabel: "Steps per second",
+  formatSpeed: formatCountPerSecond,
+  endLabel: "End at step",
+  endUnit: "",
+  endInputLabel: "Step the run ends at",
+  endNeeded: "A Stochastic simulation needs a step to end at",
+  endMin: 1,
+  endStep: 1,
+} as const;
+
 /**
- * What the speeds and the fixed end are called and bounded by, per clock. A
- * timed run plays at a multiple of real time and ends at a time. An untimed
- * run plays a number of steps per second and ends at a step.
+ * What the speeds and the fixed end are called and bounded by. A run in
+ * seconds plays at a multiple of real time. A run in another unit plays a
+ * number of its units per second of real time, as an untimed run plays
+ * steps. A timed run ends at a time, an untimed one at a step.
  */
-const CLOCK_SETTINGS = {
-  time: {
-    speedLabel: "Playback speed",
-    formatSpeed: formatPlaybackSpeed,
+const clockSettings = (clock: RunClock, timeUnit: TimeUnit) => {
+  if (clock === "steps") {
+    return stepsSettings;
+  }
+  const { plural, title, symbol } = timeUnitNames[timeUnit];
+  const inSeconds = timeUnit === "second";
+  return {
+    speedLabel: inSeconds ? "Playback speed" : `${title} per second`,
+    formatSpeed: inSeconds ? formatPlaybackSpeed : formatCountPerSecond,
     endLabel: "End at fixed time",
-    endUnit: "s",
-    endInputLabel: "Maximum simulation time in seconds",
+    endUnit: symbol,
+    endInputLabel: `Maximum simulation time in ${plural}`,
     endNeeded: "A Stochastic simulation needs an end time",
     endMin: 0.1,
     endStep: 0.1,
-  },
-  steps: {
-    speedLabel: "Steps per second",
-    formatSpeed: (speed: PlaybackSpeed) =>
-      speed === Number.POSITIVE_INFINITY ? "Max" : String(speed),
-    endLabel: "End at step",
-    endUnit: "",
-    endInputLabel: "Step the run ends at",
-    endNeeded: "A Stochastic simulation needs a step to end at",
-    endMin: 1,
-    endStep: 1,
-  },
-} as const;
+  };
+};
 
 const toSpeedRows = (speeds: readonly PlaybackSpeed[]): PlaybackSpeed[][] => {
   const rows: PlaybackSpeed[][] = [];
@@ -252,7 +266,7 @@ export const PlaybackSettingsMenu = ({
     maxTime,
     setMaxTime,
   } = use(SimulationContext);
-  const settings = CLOCK_SETTINGS[clock];
+  const settings = clockSettings(clock, useTimeUnit());
 
   const {
     playbackSpeed,

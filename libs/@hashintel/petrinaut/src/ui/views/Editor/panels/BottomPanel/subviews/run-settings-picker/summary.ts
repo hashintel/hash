@@ -1,3 +1,8 @@
+import {
+  parameterUnitSymbol,
+  withTimeUnitSymbol,
+} from "@hashintel/petrinaut-core";
+
 import { runEndOf } from "../../../../../../../react/simulation/run-end";
 import { visibleSimulatorParameters } from "../../../../shared/simulator-parameters";
 
@@ -11,6 +16,7 @@ import type {
   SimulatorParameterSpec,
   SimulatorParameterSpecs,
   StoredSimulatorParameters,
+  TimeUnit,
 } from "@hashintel/petrinaut-core";
 
 /** A number as a field would show it, in exponent form when that is shorter. */
@@ -28,6 +34,7 @@ export const formatSettingNumber = (value: number): string => {
 const parameterDetail = (
   spec: SimulatorParameterSpec,
   stored: number | boolean | string | undefined,
+  timeUnit: TimeUnit,
 ): string | null => {
   if (spec.type === "boolean") {
     return (typeof stored === "boolean" ? stored : spec.default)
@@ -44,9 +51,8 @@ const parameterDetail = (
     typeof stored === "number" ? stored : spec.default,
   );
   // A unit says what the number is; without one, the label has to.
-  return spec.type === "number" && spec.unit
-    ? `${value} ${spec.unit}`
-    : `${spec.label} ${value}`;
+  const unit = parameterUnitSymbol(spec, timeUnit);
+  return unit === null ? `${spec.label} ${value}` : `${value} ${unit}`;
 };
 
 /**
@@ -59,6 +65,7 @@ const parameterDetail = (
 export const summarizeRunSettings = ({
   mode,
   clock,
+  timeUnit,
   specs,
   parameters,
   runs,
@@ -66,6 +73,8 @@ export const summarizeRunSettings = ({
 }: {
   mode: SimulationMode;
   clock: RunClock;
+  /** What one unit of model time stands for, written after a time. */
+  timeUnit: TimeUnit;
   specs: SimulatorParameterSpecs;
   parameters: StoredSimulatorParameters;
   runs: number;
@@ -75,13 +84,18 @@ export const summarizeRunSettings = ({
     clock === "steps"
       ? ["step by step"]
       : visibleSimulatorParameters(specs, parameters).flatMap(
-          ([key, spec]) => parameterDetail(spec, parameters[key]) ?? [],
+          ([key, spec]) =>
+            parameterDetail(spec, parameters[key], timeUnit) ?? [],
         );
   if (mode === "stochastic") {
     details.push(`${runs.toLocaleString("en-US")} runs`);
     if (maxTime !== null) {
       const end = formatSettingNumber(runEndOf(clock, maxTime));
-      details.push(clock === "steps" ? `to step ${end}` : `to ${end} s`);
+      details.push(
+        clock === "steps"
+          ? `to step ${end}`
+          : `to ${withTimeUnitSymbol(end, timeUnit)}`,
+      );
     }
   }
   return details;

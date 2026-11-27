@@ -7,6 +7,7 @@
 import { useEffect, useEffectEvent, useRef } from "react";
 import uPlot from "uplot";
 
+import { useTimeUnit } from "../../../../../../../../react/document/use-time-unit";
 import { createCrossfadeOverlay } from "./use-metric-plot/crossfade-overlay";
 import { attachFrameScrubbing } from "./use-metric-plot/frame-scrubbing";
 import {
@@ -99,6 +100,7 @@ export const useMetricPlot = ({
   /** Called as the pointer picks (or scrubs across) timeline frames. */
   onFrameSelect: (pick: FramePick) => void;
 }): void => {
+  const timeUnit = useTimeUnit();
   const mountedRef = useRef<MountedPlot | null>(null);
   /** The root's last measured size, read when a chart is created. */
   const sizeRef = useRef<PlotSize | null>(null);
@@ -192,6 +194,7 @@ export const useMetricPlot = ({
               distributionView,
               timeTrace,
               timeDomain: [timeDomainStart, timeDomainEnd],
+              timeUnit,
             },
             getContent: () => contentRef.current,
             yCeiling: yCeilingRef.current.ceiling,
@@ -225,5 +228,6 @@ export const useMetricPlot = ({
     timeDomainEnd,
     timeDomainStart,
     timeTrace,
+    timeUnit,
   ]);
 };

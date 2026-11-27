@@ -8,7 +8,9 @@ import { useEffect, useEffectEvent, useRef } from "react";
 
 import { Button, usePortalContainerRef } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
+import { withTimeUnitSymbol } from "@hashintel/petrinaut-core";
 
+import { useTimeUnit } from "../../../../../../../../react/document/use-time-unit";
 import { useElementSize } from "../../../../../../../shared/use-element-size";
 import { formatFixed } from "../format-value";
 import { BinHistogramCanvas } from "./frame-popover/bin-histogram-canvas";
@@ -131,15 +133,18 @@ function popoverPositionFor(
 
 const DistributionFrameHistogram = ({
   frame,
+  time,
 }: {
   frame: DistributionMetricFrame;
+  /** The frame's time as the card's title writes it. */
+  time: string;
 }) => {
   const sampleCount = sampleCountFromBins(frame.bins);
 
   return (
     <div className={detailStyle}>
       <div className={detailHeaderStyle}>
-        <span className={detailTitleStyle}>{formatFixed(frame.time)}s</span>
+        <span className={detailTitleStyle}>{time}</span>
         <span className={detailMetaStyle}>
           Frame {frame.frameNumber} - {sampleCount} sample
           {sampleCount === 1 ? "" : "s"} - {frame.bins.length} bin
@@ -151,10 +156,17 @@ const DistributionFrameHistogram = ({
   );
 };
 
-const ScalarFrameDetail = ({ frame }: { frame: ScalarMetricFrame }) => (
+const ScalarFrameDetail = ({
+  frame,
+  time,
+}: {
+  frame: ScalarMetricFrame;
+  /** The frame's time as the card's title writes it. */
+  time: string;
+}) => (
   <div className={detailStyle}>
     <div className={detailHeaderStyle}>
-      <span className={detailTitleStyle}>{formatFixed(frame.time)}s</span>
+      <span className={detailTitleStyle}>{time}</span>
       <span className={detailMetaStyle}>
         Frame {frame.frameNumber} - {frame.runSampleCount} run
         {frame.runSampleCount === 1 ? "" : "s"}
@@ -180,6 +192,7 @@ export const FramePopover = ({
   onClose: () => void;
 }) => {
   const portalContainerRef = usePortalContainerRef();
+  const time = withTimeUnitSymbol(formatFixed(frame.time), useTimeUnit());
   const popoverRef = useRef<HTMLDivElement>(null);
   // Placement flips and clamps by the popover's real (border-box) height;
   // until the first measurement the popover stays hidden rather than paint
@@ -220,8 +233,8 @@ export const FramePopover = ({
         role="dialog"
         aria-label={
           frame.outputType === "distribution"
-            ? `Distribution at ${formatFixed(frame.time)}s`
-            : `Value at ${formatFixed(frame.time)}s`
+            ? `Distribution at ${time}`
+            : `Value at ${time}`
         }
         style={
           {
@@ -240,9 +253,9 @@ export const FramePopover = ({
           onClick={onClose}
         />
         {frame.outputType === "distribution" ? (
-          <DistributionFrameHistogram frame={frame} />
+          <DistributionFrameHistogram frame={frame} time={time} />
         ) : (
-          <ScalarFrameDetail frame={frame} />
+          <ScalarFrameDetail frame={frame} time={time} />
         )}
       </div>
     </Portal>

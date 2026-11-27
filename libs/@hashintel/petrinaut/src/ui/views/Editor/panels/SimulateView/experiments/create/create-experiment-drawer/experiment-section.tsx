@@ -1,5 +1,7 @@
 import { NumberInput, TextInput } from "@hashintel/ds-components";
+import { timeUnitNames } from "@hashintel/petrinaut-core";
 
+import { useTimeUnit } from "../../../../../../../../react/document/use-time-unit";
 import { Section } from "../../../../../../../shared/section";
 import { FocusControls } from "../../../../../../../worksheet/focus-controls";
 import { fieldStyle, gridStyle, labelStyle } from "./form-field-styles";
@@ -36,6 +38,7 @@ export const ExperimentSection = ({
   clock: RunClock;
   children: ReactNode;
 }) => {
+  const unit = timeUnitNames[useTimeUnit()];
   const inSteps = clock === "steps";
 
   return (
@@ -83,12 +86,12 @@ export const ExperimentSection = ({
                   : undefined
               }
             >
-              {inSteps ? "End at step" : "Max time (s)"}
+              {inSteps ? "End at step" : `Max time (${unit.symbol})`}
             </label>
             <NumberInput
               htmlForId="experiment-max-time"
               aria-label={
-                inSteps ? "Step the runs end at" : "Max time (seconds)"
+                inSteps ? "Step the runs end at" : `Max time (${unit.plural})`
               }
               size="sm"
               min={inSteps ? 1 : 0}

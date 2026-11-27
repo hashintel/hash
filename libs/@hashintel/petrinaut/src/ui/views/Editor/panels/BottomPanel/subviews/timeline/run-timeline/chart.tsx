@@ -9,7 +9,7 @@ import "uplot/dist/uPlot.min.css";
 import { useElementSize } from "../../../../../../../shared/use-element-size";
 import {
   describeRunPosition,
-  formatRunPosition,
+  labelRunPosition,
 } from "../../../../../shared/run-position";
 import { createChartTooltip, type ChartTooltip } from "../shared/chart-tooltip";
 import { formatTick, formatValue } from "./format";
@@ -31,7 +31,11 @@ import {
 } from "./series";
 
 import type { TimeRange } from "./use-event-timeline-data";
-import type { ReadableStore, RunClock } from "@hashintel/petrinaut-core";
+import type {
+  ReadableStore,
+  RunClock,
+  TimeUnit,
+} from "@hashintel/petrinaut-core";
 import type { FC, RefObject } from "react";
 
 /** Pixels around the pointer within which a firing mark is the hovered one. */
@@ -54,15 +58,20 @@ const REFERENCE_MARK_PX = 4;
 const PLAYHEAD_COLOR = "#1e293b";
 const ACCENT_COLOR = "#2563eb";
 
+type PositionUnit = Pick<ChartState, "clock" | "timeUnit">;
+
 /** A position in the tooltip: a time, or the step it falls in. */
-const formatPosition = (clock: RunClock, position: number): string =>
+const formatPosition = (
+  { clock, timeUnit }: PositionUnit,
+  position: number,
+): string =>
   clock === "steps"
-    ? describeRunPosition(clock, position)
-    : `${formatRunPosition(clock, position)}s`;
+    ? describeRunPosition(clock, position, timeUnit)
+    : labelRunPosition(clock, position, timeUnit);
 
 /** A tick of the axis. A run in steps has ticks on whole steps only. */
-const formatAxisPosition = (clock: RunClock, position: number): string =>
-  clock === "steps" ? String(position) : formatPosition(clock, position);
+const formatAxisPosition = (unit: PositionUnit, position: number): string =>
+  unit.clock === "steps" ? String(position) : formatPosition(unit, position);
 
 /** Tick spacings of a run in steps: 1, 2 and 5 times each power of ten. */
 const STEP_INCREMENTS = Array.from({ length: 10 }, (_, power) =>
@@ -73,6 +82,8 @@ const STEP_INCREMENTS = Array.from({ length: 10 }, (_, power) =>
 type ChartState = {
   /** What a position on the time axis counts. */
   clock: RunClock;
+  /** What one unit of a timed run's positions stands for. */
+  timeUnit: TimeUnit;
   data: EventTimelineData;
   firings: readonly FiringMark[];
   references: readonly number[];
@@ -277,7 +288,7 @@ const createOverlay = (
     host?.setAttribute("aria-valuenow", String(time));
     host?.setAttribute(
       "aria-valuetext",
-      describeRunPosition(state.clock, time),
+      describeRunPosition(state.clock, time, state.timeUnit),
     );
   };
   resize();
@@ -329,11 +340,11 @@ const updateTooltip = (
   nodes.name.textContent = showSeries ? series.seriesName : "";
   nodes.value.textContent =
     showSeries && value != null ? formatValue(value) : "";
-  nodes.time.textContent = formatPosition(state.clock, time);
+  nodes.time.textContent = formatPosition(state, time);
   nodes.detail.textContent = firing
     ? `${firing.transitionIds
         .map((id) => state.transitionNames.get(id) ?? id)
-        .join(", ")} fired at ${formatPosition(state.clock, firing.time)}`
+        .join(", ")} fired at ${formatPosition(state, firing.time)}`
     : "";
 
   nodes.root.style.display = "block";
@@ -586,9 +597,7 @@ const buildOptions = (
           ? { incrs: STEP_INCREMENTS }
           : {}),
         values: (_u, values) =>
-          values.map((value) =>
-            formatAxisPosition(stateRef.current.clock, value),
-          ),
+          values.map((value) => formatAxisPosition(stateRef.current, value)),
       },
       laneLabels
         ? {
@@ -672,8 +681,10 @@ const hostStyle = css({
 });
 
 export const EventTimelineChart: FC<{
-  /** What a position on the time axis counts: seconds, or steps. */
+  /** What a position on the time axis counts: model time, or steps. */
   clock: RunClock;
+  /** What one unit of model time stands for. */
+  timeUnit: TimeUnit;
   data: EventTimelineData;
   firings: readonly FiringMark[];
   /** Times of the reference frames recorded between firings. */
@@ -702,6 +713,7 @@ export const EventTimelineChart: FC<{
   paused?: boolean;
 }> = ({
   clock,
+  timeUnit,
   data,
   firings,
   references,
@@ -730,6 +742,7 @@ export const EventTimelineChart: FC<{
 
   const stateRef = useLatest<ChartState>({
     clock,
+    timeUnit,
     data,
     firings,
     references,
@@ -816,7 +829,7 @@ export const EventTimelineChart: FC<{
       chart.destroy();
       chartRef.current = null;
     };
-  }, [clock, dataKind, dataSeries, hiddenSeries, hasSize, stateRef]);
+  }, [clock, timeUnit, dataKind, dataSeries, hiddenSeries, hasSize, stateRef]);
 
   // The playhead follows the viewed time through the store, not a render.
   useEffect(

@@ -1,11 +1,19 @@
 import { describe, expect, it } from "vitest";
 
+import {
+  modelTimeParameterUnit,
+  type SimulatorParameterSpecs,
+} from "@hashintel/petrinaut-core";
+
 import { formatSettingNumber, summarizeRunSettings } from "./summary";
 
-import type { SimulatorParameterSpecs } from "@hashintel/petrinaut-core";
-
 const stepped: SimulatorParameterSpecs = {
-  dt: { type: "number", label: "Time step", unit: "s", default: 0.01 },
+  dt: {
+    type: "number",
+    label: "Time step",
+    unit: modelTimeParameterUnit,
+    default: 0.01,
+  },
 };
 const solved: SimulatorParameterSpecs = {
   tolerance: { type: "number", label: "Max error", default: 1e-6 },
@@ -43,6 +51,7 @@ describe("summarizeRunSettings", () => {
     const base = {
       mode: "quick",
       clock: "time",
+      timeUnit: "second",
       specs: stepped,
       runs: 100,
       maxTime: null,
@@ -59,6 +68,7 @@ describe("summarizeRunSettings", () => {
     const base = {
       mode: "quick",
       clock: "time",
+      timeUnit: "second",
       specs: solved,
       runs: 100,
       maxTime: null,
@@ -81,6 +91,7 @@ describe("summarizeRunSettings", () => {
       summarizeRunSettings({
         mode: "stochastic",
         clock: "time",
+        timeUnit: "second",
         specs: stepped,
         parameters: { dt: 0.1 },
         runs: 1500,
@@ -89,11 +100,26 @@ describe("summarizeRunSettings", () => {
     ).toEqual(["0.1 s", "1,500 runs", "to 60 s"]);
   });
 
+  it("writes the time step and the end in the document's time unit", () => {
+    expect(
+      summarizeRunSettings({
+        mode: "stochastic",
+        clock: "time",
+        timeUnit: "day",
+        specs: stepped,
+        parameters: { dt: 0.1 },
+        runs: 1500,
+        maxTime: 60,
+      }),
+    ).toEqual(["0.1 d", "1,500 runs", "to 60 d"]);
+  });
+
   it("says step by step in place of the parameters on a clock of steps, and ends at a step", () => {
     expect(
       summarizeRunSettings({
         mode: "stochastic",
         clock: "steps",
+        timeUnit: "second",
         specs: stepped,
         parameters: { dt: 0.1 },
         runs: 1500,

@@ -1,6 +1,11 @@
 import { NumberInput, Select, Toggle } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
-import { type SimulatorParameterSpec } from "@hashintel/petrinaut-core";
+import {
+  parameterUnitSymbol,
+  type SimulatorParameterSpec,
+} from "@hashintel/petrinaut-core";
+
+import { useTimeUnit } from "../../../../react/document/use-time-unit";
 
 const unitStyle = css({
   fontWeight: "normal",
@@ -10,14 +15,15 @@ const unitStyle = css({
 /** A parameter's name as a field's label reads, a number's unit after it. */
 export const SimulatorParameterLabel: React.FC<{
   spec: SimulatorParameterSpec;
-}> = ({ spec }) => (
-  <>
-    {spec.label}
-    {spec.type === "number" && spec.unit ? (
-      <span className={unitStyle}> ({spec.unit})</span>
-    ) : null}
-  </>
-);
+}> = ({ spec }) => {
+  const unit = parameterUnitSymbol(spec, useTimeUnit());
+  return (
+    <>
+      {spec.label}
+      {unit === null ? null : <span className={unitStyle}> ({unit})</span>}
+    </>
+  );
+};
 
 /**
  * The control a parameter spec asks for: a toggle, a select or a number

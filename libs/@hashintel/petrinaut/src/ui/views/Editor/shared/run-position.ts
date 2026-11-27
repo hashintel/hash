@@ -1,4 +1,9 @@
-import type { RunClock } from "@hashintel/petrinaut-core";
+import {
+  timeUnitNames,
+  withTimeUnitSymbol,
+  type RunClock,
+  type TimeUnit,
+} from "@hashintel/petrinaut-core";
 
 /**
  * How a position of a run reads for its clock.
@@ -12,15 +17,26 @@ import type { RunClock } from "@hashintel/petrinaut-core";
 /** The step a position has reached. A position a rounding short of a step is on it. */
 export const stepAt = (position: number): number => Math.floor(position + 1e-9);
 
-/** The position as a bare number: seconds to the millisecond, or the step reached. */
+/** The position as a bare number: a time to three decimals, or the step reached. */
 export const formatRunPosition = (clock: RunClock, position: number): string =>
   clock === "steps" ? String(stepAt(position)) : position.toFixed(3);
+
+/** The position as an axis or a tooltip writes it: a time with its unit's symbol, or the step reached. */
+export const labelRunPosition = (
+  clock: RunClock,
+  position: number,
+  timeUnit: TimeUnit,
+): string =>
+  clock === "steps"
+    ? String(stepAt(position))
+    : withTimeUnitSymbol(position.toFixed(3), timeUnit);
 
 /** The position with its unit, as a tooltip or a screen reader says it. */
 export const describeRunPosition = (
   clock: RunClock,
   position: number,
+  timeUnit: TimeUnit,
 ): string =>
   clock === "steps"
     ? `step ${stepAt(position)}`
-    : `${position.toFixed(3)} seconds`;
+    : `${position.toFixed(3)} ${timeUnitNames[timeUnit].plural}`;

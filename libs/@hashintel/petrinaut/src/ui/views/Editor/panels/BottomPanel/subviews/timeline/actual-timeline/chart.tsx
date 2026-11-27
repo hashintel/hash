@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import uPlot from "uplot";
 
+import { withTimeUnitSymbol, type TimeUnit } from "@hashintel/petrinaut-core";
+
 import { useLatest } from "../../../../../../../../react/shared/use-latest";
 import "uplot/dist/uPlot.min.css";
 
@@ -93,12 +95,17 @@ function resolveHoverTarget(
   return { series, value, idx, time: store.columns[0]![idx] ?? 0 };
 }
 
-function positionTooltip(tooltip: ChartTooltip, u: uPlot, hit: HoverHit): void {
+function positionTooltip(
+  tooltip: ChartTooltip,
+  u: uPlot,
+  hit: HoverHit,
+  timeUnit: TimeUnit,
+): void {
   const t = tooltip;
   t.dot.style.background = hit.series.color;
   t.name.textContent = hit.series.seriesName;
   t.value.textContent = String(hit.value);
-  t.time.textContent = `${hit.time.toFixed(3)}s`;
+  t.time.textContent = withTimeUnitSymbol(hit.time.toFixed(3), timeUnit);
   t.detail.textContent = `Frame ${hit.idx}`;
 
   t.root.style.display = "block";
@@ -177,6 +184,8 @@ function drawPlayhead(u: uPlot, frameIdx: number): void {
 }
 
 interface ChartOptions {
+  /** What one unit of the time axis stands for. */
+  timeUnit: TimeUnit;
   store: StreamingStore;
   storeRef: RefObject<StreamingStore>;
   chartType: TimelineChartType;
@@ -189,6 +198,7 @@ interface ChartOptions {
 
 function buildUPlotOptions(opts: ChartOptions): uPlot.Options {
   const {
+    timeUnit,
     store,
     storeRef,
     chartType,
@@ -213,7 +223,7 @@ function buildUPlotOptions(opts: ChartOptions): uPlot.Options {
       t.root.style.display = "none";
       return;
     }
-    positionTooltip(t, u, hit);
+    positionTooltip(t, u, hit, timeUnit);
   };
 
   const series: uPlot.Series[] = [{ label: "Time" }];
@@ -287,7 +297,8 @@ function buildUPlotOptions(opts: ChartOptions): uPlot.Options {
         stroke: "#475569",
         grid: { stroke: "#f3f4f6", width: 1 },
         ticks: { stroke: "#cbd5e1", width: 1, size: 6 },
-        values: (_u, vals) => vals.map((v) => `${v}s`),
+        values: (_u, vals) =>
+          vals.map((v) => withTimeUnitSymbol(String(v), timeUnit)),
       },
       {
         show: true,
@@ -385,6 +396,8 @@ function attachRulerScrubbing(
 }
 
 export const UPlotChart: FC<{
+  /** What one unit of the time axis stands for. */
+  timeUnit: TimeUnit;
   store: StreamingStore;
   chartType: TimelineChartType;
   hiddenSeries: Set<string>;
@@ -398,6 +411,7 @@ export const UPlotChart: FC<{
    */
   paused?: boolean;
 }> = ({
+  timeUnit,
   store,
   chartType,
   hiddenSeries,
@@ -447,6 +461,7 @@ export const UPlotChart: FC<{
     );
 
     const opts = buildUPlotOptions({
+      timeUnit,
       store,
       storeRef,
       chartType,
@@ -482,6 +497,7 @@ export const UPlotChart: FC<{
     storeRef,
     hasSize,
     onScrubFrame,
+    timeUnit,
   ]);
 
   useEffect(() => {

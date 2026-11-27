@@ -2,7 +2,9 @@ import { use } from "react";
 
 import { NumberInput, Select } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
+import { timeUnitNames } from "@hashintel/petrinaut-core";
 
+import { useTimeUnit } from "../../../../../../../../react/document/use-time-unit";
 import {
   findSimulator,
   SimulatorsContext,
@@ -54,6 +56,7 @@ export const ExperimentSimulatorFields: React.FC<{
   refusals: SimulatorRefusals;
   onChange: (draft: ExperimentSimulatorDraft) => void;
 }> = ({ draft, resolved, refusals, onChange }) => {
+  const unitSymbol = timeUnitNames[useTimeUnit()].symbol;
   const { registrations } = use(SimulatorsContext);
   const { registration, parameters, clock, timeStep } = resolved;
   const refusedIds = (pending: boolean) =>
@@ -138,10 +141,10 @@ export const ExperimentSimulatorFields: React.FC<{
           <label
             className={labelStyle}
             htmlFor={SAMPLE_PERIOD_ID}
-            title="Simulated seconds between two samples of the metrics. This simulator chooses its own steps, so the samples are taken at times of their own."
+            title="Model time between two samples of the metrics. This simulator chooses its own steps, so the samples are taken at times of their own."
           >
             Sample every
-            <span className={unitStyle}> (s)</span>
+            <span className={unitStyle}> ({unitSymbol})</span>
           </label>
           <NumberInput
             htmlForId={SAMPLE_PERIOD_ID}

@@ -5,6 +5,8 @@
  */
 import uPlot from "uplot";
 
+import { withTimeUnitSymbol, type TimeUnit } from "@hashintel/petrinaut-core";
+
 import { distributionBandSeries } from "../shared/distribution-bands";
 import { createDistributionHeatmapPlugin } from "./distribution-heatmap";
 import { binValueSummary } from "./shared/bin-value-summary";
@@ -32,6 +34,8 @@ type ChartShape = {
   timeTrace: TimeTrace;
   /** The time window the x axis is pinned to. */
   timeDomain: readonly [number, number];
+  /** What one unit of the x axis stands for. */
+  timeUnit: TimeUnit;
 };
 
 const rangeWithBaseline = (min: number, max: number): [number, number] => {
@@ -84,7 +88,7 @@ export const chartOptions = ({
   yCeiling: YCeiling;
 }): uPlot.Options => {
   const { outputType, aggregateRuns, runAggregation, distributionView } = shape;
-  const { timeTrace, timeDomain } = shape;
+  const { timeTrace, timeDomain, timeUnit } = shape;
   const isDistribution = outputType === "distribution";
   const showsSpread = isDistribution && !aggregateRuns;
   const isHeatmap = showsSpread && distributionView === "heatmap";
@@ -150,7 +154,8 @@ export const chartOptions = ({
         ...xAxis(),
         side: 0,
         size: 26,
-        values: (_u, vals) => vals.map((value) => `${value}s`),
+        values: (_u, vals) =>
+          vals.map((value) => withTimeUnitSymbol(String(value), timeUnit)),
       },
       yAxis(),
     ],

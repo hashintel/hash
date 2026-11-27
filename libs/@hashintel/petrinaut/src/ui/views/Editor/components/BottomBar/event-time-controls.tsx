@@ -2,7 +2,9 @@ import { use } from "react";
 
 import { Icon } from "@hashintel/ds-components";
 import { css, cva } from "@hashintel/ds-helpers/css";
+import { timeUnitNames } from "@hashintel/petrinaut-core";
 
+import { useTimeUnit } from "../../../../../react/document/use-time-unit";
 import { EventPlaybackContext } from "../../../../../react/event-playback/context";
 import { useEventPlaybackFrame } from "../../../../../react/event-playback/use-event-playback-frame";
 import { SimulationContext } from "../../../../../react/simulation/context";
@@ -29,7 +31,8 @@ const WORDING = {
   },
 } as const;
 
-// The readout is wide enough for three decimals of seconds.
+// The readout is wide enough for a time in the thousands, to three decimals,
+// and the longest unit symbol after it.
 const timeReadoutStyle = cva({
   base: {
     display: "flex",
@@ -47,7 +50,7 @@ const timeReadoutStyle = cva({
   },
   variants: {
     compact: {
-      true: { width: "[64px]" },
+      true: { width: "[70px]" },
     },
   },
 });
@@ -122,8 +125,9 @@ const arrowDirection = (key: string): -1 | 1 | null =>
 
 /**
  * The part of the event controls that shows the viewed position: the
- * readout, the scrubber and the event steppers. A timed run reads in
- * seconds; an untimed one in steps, and its scrubber moves a step at a time.
+ * readout, the scrubber and the event steppers. A timed run reads in the
+ * document's time unit; an untimed one in steps, and its scrubber moves a
+ * step at a time.
  * The scrubber of a discrete run lands on its events, and its arrow keys
  * move from one to the next.
  * It re-renders on every animation frame while playing, which is why it is
@@ -138,6 +142,7 @@ export const EventTimeControls: React.FC<{
   const { clock, continuity } = use(SimulationContext);
   const { coveredTime, setTime, stepToEvent } = use(EventPlaybackContext);
   const { time, hasPreviousEvent, hasNextEvent } = useEventPlaybackFrame();
+  const unit = timeUnitNames[useTimeUnit()];
   const inSteps = clock === "steps";
   const elapsed = formatRunPosition(clock, time);
   const total = formatRunPosition(clock, coveredTime);
@@ -171,18 +176,20 @@ export const EventTimeControls: React.FC<{
         aria-label={
           inSteps
             ? `Step ${elapsed} of ${total} computed`
-            : `Elapsed ${elapsed} seconds of ${total} seconds computed`
+            : `Elapsed ${elapsed} ${unit.plural} of ${total} ${unit.plural} computed`
         }
         className={timeReadoutStyle({ compact: presentation.compactControls })}
       >
         <span className={elapsedTimeStyle}>
           {inSteps ? <span className={timeUnitStyle}>Step </span> : null}
           {elapsed}
-          {inSteps ? null : <span className={timeUnitStyle}> s</span>}
+          {inSteps ? null : (
+            <span className={timeUnitStyle}> {unit.symbol}</span>
+          )}
         </span>
         <span className={totalTimeStyle}>
           of {total}
-          {inSteps ? null : " s"}
+          {inSteps ? null : ` ${unit.symbol}`}
         </span>
       </div>
 
