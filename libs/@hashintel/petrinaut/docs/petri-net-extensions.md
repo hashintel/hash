@@ -105,7 +105,7 @@ const { x, y } = token;
 return { x: /* dx/dt */, y: /* dy/dt */ };
 ```
 
-The code is a plain function body ending in `return`, with `token` (the token being integrated) and `parameters` (the global parameters) in scope. It runs once per token in the place and returns one derivative object with entries for the type's **Real** dimensions only. Integer, Boolean, UUID, and String dimensions are discrete: dynamics leave them unchanged (they can be read from the token, but returning a derivative for them is a type error). A type with no Real dimensions has no dynamics to run. The module style declares the token as a parameter: `export default Dynamics((token, parameters) => ({ ... }))`.
+The code is a plain function body ending in `return`, with `token` (the token being integrated) and `parameters` (the global parameters) in scope. Each derivative is a change per unit of the net's [time unit](simulation.md#time-unit). It runs once per token in the place and returns one derivative object with entries for the type's **Real** dimensions only. Integer, Boolean, UUID, and String dimensions are discrete: dynamics leave them unchanged (they can be read from the token, but returning a derivative for them is a type error). A type with no Real dimensions has no dynamics to run. The module style declares the token as a parameter: `export default Dynamics((token, parameters) => ({ ... }))`.
 
 <img width="1707" height="1055" alt="diff-equations" src="https://github.com/user-attachments/assets/bb18dc15-e43c-4233-974a-70ff9a0c1978" />
 
@@ -304,10 +304,10 @@ A predicate takes no time. A net of predicates alone, with no dynamics, is [unti
 
 ### Stochastic rate
 
-The function returns a **number** representing the average firing rate per second:
+The function returns a **number** representing the average firing rate per unit of the net's [time unit](simulation.md#time-unit), which is the second unless you chose another:
 
 - `0` -- disabled (will not fire).
-- Any positive number -- average rate (e.g. `2.0` means roughly twice per second).
+- Any positive number -- average rate (e.g. `2.0` means roughly twice per second in a net in seconds, and twice per day in a net in days).
 - `Infinity` -- fires immediately when enabled.
 
 ```ts

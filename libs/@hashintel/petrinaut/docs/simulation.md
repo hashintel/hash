@@ -49,11 +49,11 @@ Each mode keeps its own simulator and parameter values. The switch is locked whi
 
 ### Simulator
 
-Click the simulator in the capsule to open its popover. It opens over the panel, so nothing in the panel moves. The list at the top chooses what computes the next run, each simulator with a line on what it does. Under **Parameters** are the selected simulator's own fields, so they change with it. Each simulator keeps the values you gave it when you switch to another and back.
+Click the simulator in the capsule to open its popover. It opens over the panel, so nothing in the panel moves. The list at the top chooses what computes the next run, each simulator with a line on what it does. Under **Model time** is the net's [time unit](#time-unit). Under **Parameters** are the selected simulator's own fields, so they change with it. Each simulator keeps the values you gave it when you switch to another and back.
 
 | Simulator             | Parameters                    | Modes                        | What it does                                                                                                                                                               |
 | --------------------- | ----------------------------- | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **JS fixed step**     | **Time step**, in seconds     | Quick simulation, Stochastic | Advances every run in steps of one size, as described in [How a run is computed](#how-a-run-is-computed). The default in both modes.                                       |
+| **JS fixed step**     | **Time step**                 | Quick simulation, Stochastic | Advances every run in steps of one size, as described in [How a run is computed](#how-a-run-is-computed). The default in both modes.                                       |
 | **JS adaptive**       | **Max error**                 | Quick simulation, Stochastic | Integrates every place's dynamics with an error-controlled solver that chooses its own steps, and samples the time of each firing from the transitions' rates.             |
 | **WebGPU fixed step** | **Time step**, **ODE method** | Stochastic                   | Computes all the runs at once on the graphics card. Offered where the browser supports WebGPU; the same limits apply as for [experiments](experiments.md#compute-backend). |
 
@@ -61,10 +61,26 @@ An [untimed net](#timed-and-untimed-nets) is fired step by step, and no simulato
 
 A simulator that cannot compute what the mode shows is greyed in the list, with the reason in place of its description. While a simulation exists the popover still opens, to read the values, but nothing in it can be changed; reset the simulation first.
 
-- **Time step** -- the simulated seconds one step covers. A smaller step is a finer approximation and slower to compute; a larger one is faster and less accurate for continuous dynamics. Default: `0.01` seconds in Quick simulation and `0.1` in Stochastic, where every run pays for it.
+- **Time step** -- the model time one step covers, in the net's [time unit](#time-unit). A smaller step is a finer approximation and slower to compute; a larger one is faster and less accurate for continuous dynamics. Default: `0.01` in Quick simulation and `0.1` in Stochastic, where every run pays for it.
 - **Max error** -- the largest error the adaptive solver may make in one step, as a fraction of an attribute's value and in absolute terms near zero. A place whose equation reads only the token's own attributes integrates each token on its own; one whose derivatives are linear in those attributes with constant coefficients advances exactly. Every recorded state carries the error accumulated so far per place.
 
 Whichever simulator runs, it records the state at every transition firing, with the time it happened, and further states in between so that long stretches without a firing stay accurate. Where those further states go is the simulator's own decision. The continuous evolution of token attributes between two recorded states is interpolated from the values and derivatives stored in them, so playback moves through time and any instant of a [continuous](#coloured-nets-and-continuous-runs) run can be viewed.
+
+### Time unit
+
+A timed net counts its time in a unit that you choose: **Seconds**, **Minutes**, **Hours**, **Days**, **Weeks**, **Months** or **Years**. Open the simulator's popover and pick it under **Model time**. A net that names no unit is in seconds.
+
+The unit says what the numbers of the net mean. A [stochastic rate](petri-net-extensions.md#stochastic-rate) of `2` is twice per unit, a [differential equation](petri-net-extensions.md#differential-equations-dynamics) returns a change per unit, and the time step, the end time and the times of a run all count in it. With the unit set to **Days**:
+
+- the time readout, the Timeline's axis and the experiment charts write **d** after a time;
+- **Time step**, **End time**, **Max time** and **Sample every** show **(d)**;
+- the playback settings read **Days per second**.
+
+Choosing a unit converts nothing. A net written with rates per second and then set to **Days** runs exactly as before, with every rate now read per day. If the rates were meant for the old unit, change them yourself.
+
+The unit is saved with the net and written to its file. A version of Petrinaut from before this setting reads such a file as a net in seconds. The picker is locked while a simulation exists and where the net cannot be edited. An [untimed net](#timed-and-untimed-nets) has no time unit: its runs count steps.
+
+A year counts as 365.25 days and a month as a twelfth of a year. These lengths matter only where real time becomes model time, in [Actual mode](actual-mode.md#timeline-and-events).
 
 ## The class of a net
 
@@ -80,7 +96,7 @@ Petrinaut works out three things about a net from the net itself. None is stored
 
 Petrinaut works out from the net whether time passes in it.
 
-- A net is **timed** when at least one transition has a **Stochastic rate**, or at least one place has [dynamics](petri-net-extensions.md#differential-equations-dynamics) switched on with an equation listed, for tokens with a **Real** attribute. A run of a timed net is read against simulated time, in seconds.
+- A net is **timed** when at least one transition has a **Stochastic rate**, or at least one place has [dynamics](petri-net-extensions.md#differential-equations-dynamics) switched on with an equation listed, for tokens with a **Real** attribute. A run of a timed net is read against simulated time, in the net's [time unit](#time-unit).
 - A net with neither is **untimed**. Every transition is a **Predicate**, which fires as soon as it holds, so nothing separates one firing from the next but their order. A run of an untimed net is a sequence of **steps** and has no clock, in a Quick simulation, a Stochastic simulation and an [experiment](experiments.md) alike.
 
 An extension that is switched off counts as absent: with stochasticity off, a transition set to Stochastic rate does not make the net timed.
@@ -116,11 +132,11 @@ A run of a dynamically coloured net is **continuous**: it can be viewed at any t
 
 A dynamically coloured net is always timed, which leaves three kinds of run:
 
-| Net                             | Example                                                                                    | A run is read              |
-| ------------------------------- | ------------------------------------------------------------------------------------------ | -------------------------- |
-| Untimed                         | [Bicycle Assembly](examples.md#bicycle-assembly), [Wheel Truing](examples.md#wheel-truing) | Step by step               |
-| Timed, not dynamically coloured | [Café Queue](examples.md#café-queue), [SIR](examples.md#sir-epidemic-model)                | In seconds, at its firings |
-| Timed, dynamically coloured     | [Drone Patrol](examples.md#drone-patrol)                                                   | In seconds, at any time    |
+| Net                             | Example                                                                                    | A run is read           |
+| ------------------------------- | ------------------------------------------------------------------------------------------ | ----------------------- |
+| Untimed                         | [Bicycle Assembly](examples.md#bicycle-assembly), [Wheel Truing](examples.md#wheel-truing) | Step by step            |
+| Timed, not dynamically coloured | [Café Queue](examples.md#café-queue), [SIR](examples.md#sir-epidemic-model)                | In time, at its firings |
+| Timed, dynamically coloured     | [Drone Patrol](examples.md#drone-patrol)                                                   | In time, at any time    |
 
 The view of a discrete run rests on a firing, or on the initial state:
 
@@ -129,7 +145,7 @@ The view of a discrete run rests on a firing, or on the initial state:
 - **Pause** rests on the last firing played;
 - the Timeline draws no ticks between the firings.
 
-A timed discrete run still takes its time to play. The readout and the playhead move through the seconds between two firings, and playback that reaches the end of the run stops at its end time.
+A timed discrete run still takes its time to play. The readout and the playhead move through the time between two firings, and playback that reaches the end of the run stops at its end time.
 
 ## Stochastic and deterministic nets
 
@@ -165,9 +181,9 @@ The uppercase section headers stack at the top as you scroll each column. Earlie
 With the mode set to **Stochastic**, the simulator's popover gains two fields after the simulator's own, and the capsule reads them after the simulator's values, such as `0.1 s · 100 runs · to 60 s`:
 
 - **Runs** -- how many independent runs are computed. Default: `100`. More runs give a steadier mean and a truer spread, and take longer.
-- **End time** -- the simulated time every run stops at. Runs are compared at the same times, so a Stochastic simulation needs one; switching to Stochastic sets `60` seconds when none was set.
+- **End time** -- the simulated time every run stops at. Runs are compared at the same times, so a Stochastic simulation needs one; switching to Stochastic sets `60` when none was set. The capsule writes times with the symbol of the net's [time unit](#time-unit).
 
-Press **Play**. The runs are computed in background workers, or on the graphics card with the WebGPU simulator, and the canvas shows what they add up to. A fixed-step simulator is sampled at its time step; the adaptive one, which has none, every tenth of a simulated second. An [untimed net](#timed-and-untimed-nets) is sampled at every step, whichever simulator computes it:
+Press **Play**. The runs are computed in background workers, or on the graphics card with the WebGPU simulator, and the canvas shows what they add up to. A fixed-step simulator is sampled at its time step; the adaptive one, which has none, every tenth of a unit of model time. An [untimed net](#timed-and-untimed-nets) is sampled at every step, whichever simulator computes it:
 
 - **Places** -- each place's badge reads the mean token count across runs at the viewed time, followed by its spread (one standard deviation) when the runs differ, such as `12.9 ±2.9`.
 - **Transitions** -- nothing fires on the canvas: there is no single run to show.
@@ -222,8 +238,8 @@ The bottom toolbar provides playback controls:
 | **Stop / Reset** | Stop playback and reset to the run start.                                                                                    |
 
 The time readout shows the viewed simulation time and the time the run is
-computed up to, to the millisecond. Both values include
-**s** for seconds: the current time is prominent, with **of** and the total below it.
+computed up to, to three decimals. Both values end with the symbol of the net's
+[time unit](#time-unit), **s** for seconds: the current time is prominent, with **of** and the total below it.
 The toolbar expands with a quick start and gentle settle to reveal the time readout and scrubber when a run starts.
 
 A run in [steps](#steps) reads **Step** and the step being viewed, with **of** and the number of steps computed below it.
@@ -236,7 +252,9 @@ it.
 
 ### Speed
 
-Choose a playback speed multiplier via playback settings: **1x**, **2x**, **5x**, **10x**, **30x**, **60x**, **120x**, or **Max** (as fast as possible).
+Choose a playback speed multiplier via playback settings: **1x**, **2x**, **5x**, **10x**, **30x**, **60x**, **120x**, or **Max** (as fast as possible). A net in seconds plays at that multiple of real time.
+
+For a net in another [time unit](#time-unit) the section names the unit, such as **Days per second**, with the same values: `10` plays ten days of the run in each second.
 
 For a run in [steps](#steps) the section reads **Steps per second**, with the same values.
 
@@ -255,7 +273,7 @@ A Stochastic simulation is not paced by the playhead: once started, its runs com
 ### Stopping condition
 
 - **Run indefinitely** -- simulation continues until manually paused or deadlock. Not available for a Stochastic simulation, which needs an end time.
-- **End at fixed time** -- simulation stops after a set number of seconds (simulation time). For a run in [steps](#steps) it reads **End at step**, with a whole number.
+- **End at fixed time** -- simulation stops at a set simulation time, in the net's [time unit](#time-unit). For a run in [steps](#steps) it reads **End at step**, with a whole number.
 
 Stopping conditions are **locked after the simulation starts**. Reset the simulation to change them.
 
