@@ -1,5 +1,7 @@
 import { useMemo } from "react";
 
+import { token } from "@hashintel/ds-helpers/tokens";
+
 import {
   type Item,
   type ItemOrGroup,
@@ -35,7 +37,7 @@ const dropTargetStyle: React.CSSProperties = {
   width: 320,
   height: 160,
   border: "2px dashed currentColor",
-  borderRadius: "var(--radii-lg)",
+  borderRadius: token.var("radii.lg"),
   userSelect: "none",
 };
 

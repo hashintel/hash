@@ -63,18 +63,18 @@ export const overlayPartsStyles = sva({
       backgroundColor: "white",
       borderTop: "[1px solid {colors.neutral.s50}]",
       borderInline: "[1px solid {colors.neutral.s50}]",
-      borderTopRadius: "[var(--panel-card-radius, var(--radii-lg))]",
+      borderTopRadius: "[var(--panel-card-radius, {radii.lg})]",
       borderBottomWidth: "1px",
       borderBottomStyle: "solid",
       borderBottomColor: "neutral.s30",
       paddingX: "[var(--panel-horizontal-padding)]",
       paddingTop: "[var(--panel-top-padding)]",
       paddingBottom: "3.5",
-      '[data-drawer-position="right"] &': { borderTopRightRadius: "none" },
-      '[data-drawer-position="left"] &': { borderTopLeftRadius: "none" },
+      '[data-drawer-position="right"] &': { borderTopRightRadius: "[0]" },
+      '[data-drawer-position="left"] &': { borderTopLeftRadius: "[0]" },
       '[data-drawer-position="top"] &': {
-        borderTopLeftRadius: "none",
-        borderTopRightRadius: "none",
+        borderTopLeftRadius: "[0]",
+        borderTopRightRadius: "[0]",
       },
     },
     hasCustomHeader: {
@@ -138,12 +138,12 @@ export const overlayPartsStyles = sva({
       paddingX: "[var(--panel-horizontal-padding)]",
       paddingTop: "4",
       paddingBottom: "5",
-      '[data-drawer-position="right"] &': { borderBottomRightRadius: "none" },
-      '[data-drawer-position="left"] &': { borderBottomLeftRadius: "none" },
+      '[data-drawer-position="right"] &': { borderBottomRightRadius: "[0]" },
+      '[data-drawer-position="left"] &': { borderBottomLeftRadius: "[0]" },
       '[data-drawer-position="bottom"] &': {
         "&:last-child": {
-          borderBottomLeftRadius: "none",
-          borderBottomRightRadius: "none",
+          borderBottomLeftRadius: "[0]",
+          borderBottomRightRadius: "[0]",
         },
       },
       // While loading, lock the body's scroll so the absolutely-positioned
@@ -165,11 +165,11 @@ export const overlayPartsStyles = sva({
       paddingX: "[var(--panel-horizontal-padding)]",
       paddingTop: "3.5",
       paddingBottom: "3",
-      '[data-drawer-position="right"] &': { borderBottomRightRadius: "none" },
-      '[data-drawer-position="left"] &': { borderBottomLeftRadius: "none" },
+      '[data-drawer-position="right"] &': { borderBottomRightRadius: "[0]" },
+      '[data-drawer-position="left"] &': { borderBottomLeftRadius: "[0]" },
       '[data-drawer-position="bottom"] &': {
-        borderBottomLeftRadius: "none",
-        borderBottomRightRadius: "none",
+        borderBottomLeftRadius: "[0]",
+        borderBottomRightRadius: "[0]",
       },
     },
     footerActions: {
@@ -272,7 +272,7 @@ export const overlayPartsStyles = sva({
     variant: {
       partitionedFooter: {
         body: {
-          borderBottomRadius: "[var(--panel-card-radius, var(--radii-lg))]",
+          borderBottomRadius: "[var(--panel-card-radius, {radii.lg})]",
         },
       },
       plain: {
@@ -282,7 +282,7 @@ export const overlayPartsStyles = sva({
         body: {
           borderBottom: "none",
           "&:last-child": {
-            borderBottomRadius: "[var(--panel-card-radius, var(--radii-lg))]",
+            borderBottomRadius: "[var(--panel-card-radius, {radii.lg})]",
             borderBottom: "[1px solid {colors.neutral.s50}]",
           },
         },
@@ -291,7 +291,7 @@ export const overlayPartsStyles = sva({
           borderTop: "[1px solid {colors.neutral.s20}]",
           borderInline: "[1px solid {colors.neutral.s50}]",
           borderBottom: "[1px solid {colors.neutral.s50}]",
-          borderBottomRadius: "[var(--panel-card-radius, var(--radii-lg))]",
+          borderBottomRadius: "[var(--panel-card-radius, {radii.lg})]",
         },
       },
     },

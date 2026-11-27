@@ -90,7 +90,7 @@ export const styles = sva({
       // (avatar-size.recipe.ts), applied to the root alongside these styles.
       xxs: {
         root: {
-          "--avatar-radius": "var(--radii-sm)",
+          "--avatar-radius": "radii.sm",
         },
         placeholder: {
           fontSize: "[7px]",
@@ -98,7 +98,7 @@ export const styles = sva({
       },
       xs: {
         root: {
-          "--avatar-radius": "var(--radii-sm)",
+          "--avatar-radius": "radii.sm",
         },
         placeholder: {
           fontSize: "[9px]",
@@ -106,7 +106,7 @@ export const styles = sva({
       },
       sm: {
         root: {
-          "--avatar-radius": "var(--radii-md)",
+          "--avatar-radius": "radii.md",
         },
         placeholder: {
           fontSize: "[11px]",
@@ -114,7 +114,7 @@ export const styles = sva({
       },
       md: {
         root: {
-          "--avatar-radius": "var(--radii-md)",
+          "--avatar-radius": "radii.md",
         },
         placeholder: {
           fontSize: "sm",
@@ -122,7 +122,7 @@ export const styles = sva({
       },
       lg: {
         root: {
-          "--avatar-radius": "var(--radii-lg)",
+          "--avatar-radius": "radii.lg",
         },
         placeholder: {
           fontSize: "[20px]",

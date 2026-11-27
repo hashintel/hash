@@ -1,5 +1,7 @@
 import { useState } from "react";
 
+import { token } from "@hashintel/ds-helpers/tokens";
+
 import { formInputSizes } from "../../util/form-shared";
 import { SortMenu } from "./sort-menu";
 import { type SortDirection } from "./sort-menu-util";
@@ -195,7 +197,7 @@ export const Default: Story = {
               style={{
                 font: "inherit",
                 padding: "4px 10px",
-                borderRadius: "var(--radii-full)",
+                borderRadius: token.var("radii.full"),
                 border: "1px dashed #99a",
                 background: "none",
                 cursor: "pointer",

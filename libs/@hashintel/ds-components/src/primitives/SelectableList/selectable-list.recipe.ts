@@ -130,11 +130,10 @@ export const styles = sva({
     },
   },
   variants: {
-    // Each size's content radius is one step above the input radius at that size
     size: {
       xxs: {
         content: {
-          borderRadius: "[calc((var(--radii-md) + var(--radii-lg)) / 2)]",
+          borderRadius: "[calc(({radii.md} + {radii.lg}) / 2)]",
           "--selectable-list-container-padding-x": "var(--spacing-0\\.5)",
           "--selectable-list-container-padding-y": "var(--spacing-0\\.5)",
           "--selectable-list-item-padding-x": "var(--spacing-1\\.5)",
@@ -190,7 +189,7 @@ export const styles = sva({
       },
       sm: {
         content: {
-          borderRadius: "[calc((var(--radii-lg) + var(--radii-lg-xl)) / 2)]",
+          borderRadius: "[calc(({radii.lg} + {radii.xl}) / 2)]",
           "--selectable-list-container-padding-x": "var(--spacing-1)",
           "--selectable-list-container-padding-y": "var(--spacing-1)",
           "--selectable-list-item-padding-x": "var(--spacing-2)",
@@ -217,7 +216,7 @@ export const styles = sva({
       },
       md: {
         content: {
-          borderRadius: "[calc((var(--radii-lg-xl) + var(--radii-xl)) / 2)]",
+          borderRadius: "[calc(({radii.xl} + {radii.2xl}) / 2)]",
           "--selectable-list-container-padding-x": "var(--spacing-1)",
           "--selectable-list-container-padding-y": "var(--spacing-1)",
           "--selectable-list-item-padding-x": "var(--spacing-2\\.5)",
@@ -244,7 +243,7 @@ export const styles = sva({
       },
       lg: {
         content: {
-          borderRadius: "xl",
+          borderRadius: "2xl",
           "--selectable-list-container-padding-x": "var(--spacing-1\\.5)",
           "--selectable-list-container-padding-y": "var(--spacing-1\\.5)",
           "--selectable-list-item-padding-x": "var(--spacing-2\\.5)",
