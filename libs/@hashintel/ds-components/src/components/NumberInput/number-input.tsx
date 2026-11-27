@@ -1,10 +1,17 @@
-import { css, cx } from "@hashintel/ds-helpers/css";
+import { useState } from "react";
+
+import { cx } from "@hashintel/ds-helpers/css";
 
 import {
   flashInvalidInput,
   isRejectedNumberInputKey,
 } from "../../util/form-shared";
 import { BaseInput, type BaseInputProps } from "../TextInput/base-input";
+import {
+  isRejectedNumberInputEdit,
+  toPlainNumberString,
+} from "./number-input-util";
+import { numberInputRecipe } from "./number-input.recipe";
 
 import type { FormInputWidth } from "../../util/form-shared";
 
@@ -16,13 +23,16 @@ const preventWheel = (event: WheelEvent) => {
 };
 
 const getStepPrecision = (step: number): number => {
-  const stepStr = String(step);
+  const stepStr = toPlainNumberString(step);
   const decimalIdx = stepStr.indexOf(".");
   return decimalIdx >= 0 ? stepStr.length - decimalIdx - 1 : 0;
 };
 
 const getMaxNumberCharCount = (max: number, step: number | "any"): number => {
-  const integerDigits = Math.max(1, String(Math.floor(Math.abs(max))).length);
+  const integerDigits = Math.max(
+    1,
+    toPlainNumberString(Math.floor(Math.abs(max))).length,
+  );
   if (step === "any" || Number.isInteger(step)) {
     return integerDigits;
   }
@@ -31,30 +41,27 @@ const getMaxNumberCharCount = (max: number, step: number | "any"): number => {
   return integerDigits + precision + 0.5;
 };
 
-const numberInputStyle = css({
-  // Number inputs can be much smaller than text inputs. Size to fit two digits
-  // (the `0` advance width × 2) plus the input's horizontal padding on each side.
-  "--form-min-width":
-    "[calc(2ch + var(--base-input-padding-x) + var(--base-input-padding-right)) !important]",
-});
+type FieldText = {
+  text: string;
+  value: number | null;
+  /** Whether the browser could not read a number from the field. */
+  badInput: boolean;
+};
 
-const subtleNumberInputStyle = css({
-  // Number inputs can be much smaller than text inputs. Size to fit two digits
-  // (the `0` advance width × 2) plus the input's horizontal padding on each side.
-  "--form-min-width": "[2ch !important]",
-});
-
-// The base recipe only hides spin buttons via `opacity: 0` when unfocused so
-// their layout space is preserved; on focus they reappear. `hideStepper`
-// removes them entirely.
-const hideStepperStyle = css({
-  "& input[type=number]::-webkit-outer-spin-button": {
-    display: "none",
-  },
-  "& input[type=number]::-webkit-inner-spin-button": {
-    display: "none",
-  },
-});
+/**
+ * Sets the text a number input shows. The instance setter keeps React's record
+ * of the value in step. The prototype setter then writes the text itself, past
+ * any wrapper on the instance: testing tools such as user-event install one
+ * that reformats the text as `String(Number(text))`, exponent notation included.
+ */
+const writeInputText = (input: HTMLInputElement, text: string) => {
+  // eslint-disable-next-line no-param-reassign
+  input.value = text;
+  Object.getOwnPropertyDescriptor(
+    window.HTMLInputElement.prototype,
+    "value",
+  )?.set?.call(input, text);
+};
 
 export const NumberInput = ({
   value,
@@ -101,28 +108,40 @@ export const NumberInput = ({
     );
   }
 
-  let style: React.CSSProperties | undefined;
-  if (
+  // The field keeps its own text for as long as that text still stands for
+  // `value`. Rendering `value` back instead would rewrite the text mid-edit:
+  // "1.0" would collapse to "1", and a 22-digit number would become "1e+21".
+  const [fieldText, setFieldText] = useState<FieldText | null>(null);
+  const currentValue = value ?? null;
+  const shown = fieldText?.value === currentValue ? fieldText : null;
+  const text =
+    shown?.text ??
+    (currentValue === null ? "" : toPlainNumberString(currentValue));
+
+  const fitsMaxNumber =
     width === "maxNumber" &&
-    !(max === Number.MAX_SAFE_INTEGER && step === "any")
-  ) {
-    const charCount = getMaxNumberCharCount(max, step);
-    style = {
-      width: `calc(${charCount}ch +${props.variant === "subtle" ? "" : " var(--base-input-padding-x) + var(--base-input-padding-right) +"} ${charCount}px)`,
-    };
-  }
+    !(max === Number.MAX_SAFE_INTEGER && step === "any");
 
   return (
     <BaseInput
       {...props}
       className={cx(
-        props.variant === "subtle" ? subtleNumberInputStyle : numberInputStyle,
-        hideStepper && hideStepperStyle,
+        numberInputRecipe({
+          variant: props.variant,
+          hideStepper,
+          maxNumber: fitsMaxNumber,
+        }),
         className,
       )}
-      style={style}
+      style={
+        fitsMaxNumber
+          ? ({
+              "--number-input-max-chars": getMaxNumberCharCount(max, step),
+            } as React.CSSProperties)
+          : undefined
+      }
       type="number"
-      value={value?.toString() ?? null}
+      value={currentValue === null ? null : text}
       min={min}
       max={max}
       step={step}
@@ -148,15 +167,43 @@ export const NumberInput = ({
           flashInvalidInput(event.currentTarget);
         }
       }}
-      onChange={(newValue, event) => {
-        const parsedRaw = isInteger
-          ? parseInt(newValue, 10)
-          : parseFloat(newValue);
-        const parsed =
-          isInteger && !Number.isNaN(parsedRaw)
-            ? Math.trunc(parsedRaw)
-            : parsedRaw;
-        onChange(Number.isNaN(parsed) ? null : parsed, event);
+      onChange={(newText, event) => {
+        const input = event.target;
+        const { badInput } = input.validity;
+        // Stepping fires a plain event and reports the browser's own formatting of the number
+        const textEdit =
+          event.nativeEvent instanceof InputEvent ? event.nativeEvent : null;
+        const typedValue = Number.parseFloat(newText);
+        const newValue = Number.isNaN(typedValue)
+          ? null
+          : isInteger
+            ? Math.trunc(typedValue)
+            : typedValue;
+
+        // Unreadable text cannot be put back, so an edit made on top of it is never undone
+        if (
+          !shown?.badInput &&
+          isRejectedNumberInputEdit({
+            previousValue: currentValue,
+            nextValue: newValue,
+            insertedText: textEdit?.data ?? null,
+            badInput,
+          })
+        ) {
+          writeInputText(input, text);
+          flashInvalidInput(input);
+          return;
+        }
+
+        const newFieldText =
+          newValue === null || (textEdit !== null && newValue === typedValue)
+            ? newText
+            : toPlainNumberString(newValue);
+        if (newFieldText !== newText) {
+          writeInputText(input, newFieldText);
+        }
+        setFieldText({ text: newFieldText, value: newValue, badInput });
+        onChange(newValue, event);
       }}
     />
   );

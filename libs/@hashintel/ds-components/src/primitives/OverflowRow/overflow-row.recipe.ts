@@ -191,15 +191,31 @@ export const styles = sva({
       left: {},
       right: {
         root: { justifyContent: "flex-end" },
-        input: { flexGrow: "0" },
+        input: { flexGrow: "0", minWidth: "[1px]" },
       },
       center: {
         root: { justifyContent: "center" },
-        input: { flexGrow: "0" },
+        input: { flexGrow: "0", minWidth: "[1px]" },
       },
     },
   },
   compoundVariants: [
+    // An input alone in a row that cannot size to its text fills the row
+    // instead, so its placeholder shows in full.
+    {
+      align: "right",
+      overflow: ["truncate", "summary"],
+      css: {
+        input: { "&:first-child": { flexGrow: "1", textAlign: "end" } },
+      },
+    },
+    {
+      align: "center",
+      overflow: ["truncate", "summary"],
+      css: {
+        input: { "&:first-child": { flexGrow: "1", textAlign: "center" } },
+      },
+    },
     {
       align: "right",
       overflow: "scroll",
@@ -220,8 +236,18 @@ export const styles = sva({
       overflow: "scroll",
       css: {
         scroller: {
-          _before: { content: '""', marginLeft: "auto" },
-          _after: { content: '""', marginRight: "auto" },
+          _before: {
+            content: '""',
+            marginLeft: "auto",
+            marginRight:
+              "[calc(-1 * var(--overflow-row-gap, var(--spacing-1)))]",
+          },
+          _after: {
+            content: '""',
+            marginRight: "auto",
+            marginLeft:
+              "[calc(-1 * var(--overflow-row-gap, var(--spacing-1)))]",
+          },
         },
       },
     },
