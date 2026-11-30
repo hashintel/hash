@@ -284,18 +284,13 @@ export const placeValues = ({
       value.isFlowOutput ||
       value.isWaitedOn ||
       takers.length < value.consumers.length;
-    const [onlyTaker] = takers;
+    const onlyTaker = takers.length === 1 ? takers[0] : undefined;
 
     if (
       value.producer.kind === "port" &&
-      (takers.length === 0 || (onlyTaker && takers.length === 1 && !isShared))
+      (takers.length === 0 || (onlyTaker && !isShared))
     ) {
       if (!isShared && !onlyTaker) {
-        valueLocations.set(value.key, {
-          shared: null,
-          taken: new Map(),
-          producedInto: [],
-        });
         continue;
       }
 

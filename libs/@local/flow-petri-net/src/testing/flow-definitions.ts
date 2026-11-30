@@ -78,19 +78,16 @@ export const forEachFlowDefinition = defineFlow(
 
 /**
  * A `research` step whose `proposedEntities` `persist` consumes and `review` reads, so they get a copy and a shared
- * place, and a `forEach` step, `each`, over the flow's `urls`, which collects each `get`.
+ * place. The flow outputs what `review` persisted.
  */
 export const sharedOutputFlowDefinition = defineFlow(
   {
-    flowDefinitionId: "research-and-get-files",
-    name: "Research and get files",
-    description: "Persist and review research, then get a file from each URL",
-    inputs: {
-      prompt: flowInput("Text"),
-      urls: flowInput("Text", { array: true }),
-    },
+    flowDefinitionId: "research-and-persist",
+    name: "Research and persist",
+    description: "Persist and review research",
+    inputs: { prompt: flowInput("Text") },
   },
-  ({ inputs, step, forEach }) => {
+  ({ inputs, step }) => {
     const research = step("research", actions.researchEntities, {
       description: "Research the prompt",
       inputs: { prompt: inputs.prompt },
@@ -100,22 +97,14 @@ export const sharedOutputFlowDefinition = defineFlow(
       inputs: { proposedEntities: research.outputs.proposedEntities.consume() },
     });
 
-    step("review", actions.persistEntities, {
+    const review = step("review", actions.persistEntities, {
       description: "Persist the same as drafts",
       inputs: { proposedEntities: research.outputs.proposedEntities.read() },
     });
 
-    const files = forEach("each", inputs.urls, {
-      description: "Retrieve each file",
-      collectAs: "files",
-      steps: (url, scope) =>
-        scope.step("get", actions.getFileFromUrl, {
-          description: "Retrieve the file",
-          inputs: { url },
-        }).outputs.fileEntity,
-    });
-
-    return { outputs: { files } };
+    return {
+      outputs: { persistedEntities: review.outputs.persistedEntities },
+    };
   },
 ).flowDefinition;
 

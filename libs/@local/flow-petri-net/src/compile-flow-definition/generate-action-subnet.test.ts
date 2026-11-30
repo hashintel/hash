@@ -19,7 +19,7 @@ import {
 } from "../flow-net-keys.js";
 import { generateActionSubnet } from "./generate-action-subnet.js";
 
-import type { Component } from "@hashintel/petrinaut-core";
+import type { Component, Place } from "@hashintel/petrinaut-core";
 import type {
   ActionDefinition,
   FlowActionDefinitionId,
@@ -92,7 +92,7 @@ describe("generateActionSubnet", () => {
         );
 
         const portDirections = (
-          places: { id: string; portDirection?: string }[],
+          places: readonly Pick<Place, "id" | "portDirection">[],
         ) =>
           Object.fromEntries(
             places.map(({ id, portDirection }) => [id, portDirection]),
@@ -107,14 +107,14 @@ describe("generateActionSubnet", () => {
                   generateInputPortKey(subnetName, name),
                 )
               : [generateStartPortKey(subnetName)]
-            ).map((id) => ({ id, portDirection: "in" })),
+            ).map((id) => ({ id, portDirection: "in" as const })),
             ...[
               ...actionDefinition.outputs.map(({ name }) =>
                 generateOutputPortKey(subnetName, name),
               ),
               generateDonePortKey(subnetName),
               generateGaveUpPortKey(subnetName),
-            ].map((id) => ({ id, portDirection: "out" })),
+            ].map((id) => ({ id, portDirection: "out" as const })),
           ]),
         );
       });

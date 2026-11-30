@@ -110,19 +110,20 @@ export const compileFlowDefinition = async (
   }
 
   /* A step that gives up puts its token straight into `FailedStepRuns`, failing its run. */
-  const gaveUpPorts = steps.entries.flatMap(({ step }) =>
-    step.kind === "action"
-      ? [
-          portEndpoint(
-            generateInstanceKey(step.stepId),
-            generateGaveUpPortKey(steps.getSubnetName(step)),
-          ),
-        ]
-      : [],
+  const [firstGaveUpPort, ...otherGaveUpPorts] = steps.entries.flatMap(
+    ({ step }) =>
+      step.kind === "action"
+        ? [
+            portEndpoint(
+              generateInstanceKey(step.stepId),
+              generateGaveUpPortKey(steps.getSubnetName(step)),
+            ),
+          ]
+        : [],
   );
 
-  if (gaveUpPorts.length > 0) {
-    net.addFusion(failedStepRuns, gaveUpPorts);
+  if (firstGaveUpPort) {
+    net.addFusion(failedStepRuns, [firstGaveUpPort, ...otherGaveUpPorts]);
   }
 
   /* A subnet per action, or per combination of resolved kinds for an action with derived kinds. */

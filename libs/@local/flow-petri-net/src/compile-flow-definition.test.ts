@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   canonicalizePetrinautIds,
   checkComposition,
+  findFusionWithMember,
   getArcEndpoint,
   parseSDCPNFile,
   serializeSDCPN,
@@ -236,36 +237,33 @@ describe("compileFlowDefinition", () => {
 
       expect(sdcpn.fusions?.length).toBeGreaterThan(0);
       expect(
-        checkComposition(sdcpn).filter(({ severity }) => severity === "error"),
+        checkComposition(sdcpn).filter(({ severity }) => severity !== "info"),
       ).toEqual([]);
     },
   );
 
   it("fuses every action step's GaveUp port with FailedStepRuns, including a forEach step's", async () => {
-    const sdcpn = await compileFlowDefinition(sharedOutputFlowDefinition, {
-      layout: false,
-    });
+    const sdcpn = await compileFlowDefinition(
+      ftseInvestorsFlow.flowDefinition,
+      { layout: false },
+    );
 
     expect(
-      sdcpn.fusions?.find(({ members }) =>
-        members.some(
-          (member) =>
-            member.kind === "place" &&
-            member.placeId === toPetrinautId(failedStepRunsPlaceKey),
-        ),
-      )?.members,
+      findFusionWithMember(sdcpn, placeEndpointOf(failedStepRunsPlaceKey))
+        ?.members,
     ).toEqual([
-      placeEndpointOf(failedStepRunsPlaceKey),
       ...(
         [
-          ["research", "researchEntities"],
-          ["persist", "persistEntities"],
-          ["review", "persistEntities"],
-          ["get", "getFileFromUrl"],
+          ["1", "researchEntities"],
+          ["2", "persistEntities"],
+          ["3.1", "researchEntities"],
+          ["3.2", "persistEntities"],
+          ["4", "answerQuestion"],
         ] as const
       ).map(([stepId, actionDefinitionId]) =>
         portEndpointOf(stepId, generateGaveUpPortKey(actionDefinitionId)),
       ),
+      placeEndpointOf(failedStepRunsPlaceKey),
     ]);
   });
 
@@ -620,12 +618,15 @@ describe("compileFlowDefinition", () => {
     expect(pathsOf("afterCheck")).toBeUndefined();
 
     expect(
-      sdcpn.fusions?.find(({ name }) => name === "Done: check")?.members,
+      findFusionWithMember(
+        sdcpn,
+        placeEndpointOf(generateDonePlaceKey("check")),
+      )?.members,
     ).toEqual([
-      placeEndpointOf(generateDonePlaceKey("check")),
       expect.objectContaining({
         componentInstanceId: toPetrinautId(generateInstanceKey("check")),
       }),
+      placeEndpointOf(generateDonePlaceKey("check")),
     ]);
   });
 
@@ -984,22 +985,14 @@ describe("compileFlowDefinition", () => {
         byKey(generateCopyOutputTransitionKey("research", "proposedEntities")),
       );
 
-    /** The members of the fusion the output port is in, if it's in one. */
-    const outputPortFusion = (sdcpn: SDCPN) =>
-      sdcpn.fusions?.find(({ members }) =>
-        members.some(
-          (member) =>
-            member.kind === "componentPort" &&
-            member.componentInstanceId === outputPort.componentInstanceId &&
-            member.portPlaceId === outputPort.portPlaceId,
-        ),
-      )?.members;
-
     it("fuses the output port with a place every reader reads, when nothing consumes it", async () => {
       const sdcpn = await compileWithConsumers(["read", "read"]);
 
       expect(copyTransition(sdcpn)).toBeUndefined();
-      expect(outputPortFusion(sdcpn)).toEqual([sharedPlace, outputPort]);
+      expect(findFusionWithMember(sdcpn, outputPort)?.members).toEqual([
+        outputPort,
+        sharedPlace,
+      ]);
 
       for (const stepId of ["persist0", "persist1"]) {
         expect(routeInputArc(sdcpn, stepId)).toEqual({
@@ -1014,7 +1007,10 @@ describe("compileFlowDefinition", () => {
       const sdcpn = await compileWithConsumers(["consume"]);
 
       expect(copyTransition(sdcpn)).toBeUndefined();
-      expect(outputPortFusion(sdcpn)).toEqual([sharedPlace, outputPort]);
+      expect(findFusionWithMember(sdcpn, outputPort)?.members).toEqual([
+        outputPort,
+        sharedPlace,
+      ]);
 
       expect(routeInputArc(sdcpn, "persist0")).toEqual({
         endpoint: sharedPlace,
@@ -1027,7 +1023,10 @@ describe("compileFlowDefinition", () => {
       const sdcpn = await compileWithConsumers([], { asFlowOutput: true });
 
       expect(copyTransition(sdcpn)).toBeUndefined();
-      expect(outputPortFusion(sdcpn)).toEqual([sharedPlace, outputPort]);
+      expect(findFusionWithMember(sdcpn, outputPort)?.members).toEqual([
+        outputPort,
+        sharedPlace,
+      ]);
       expect(sdcpn.metadata?.flowOutputs).toEqual({
         proposedEntities: sharedPlace,
       });
@@ -1039,7 +1038,7 @@ describe("compileFlowDefinition", () => {
       const copy = copyTransition(sdcpn);
 
       /* `copyOutput` takes the output from the port, so the port can't be fused with a place it puts it in. */
-      expect(outputPortFusion(sdcpn)).toBeUndefined();
+      expect(findFusionWithMember(sdcpn, outputPort)).toBeUndefined();
       expect(copy?.metadata).toMatchObject({
         role: "copyOutput",
         stepId: "research",
