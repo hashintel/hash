@@ -18,6 +18,7 @@ import {
   type HashEntityCountStep,
   type HashEntityReadResult,
   type HashWebScope,
+  hashBaseEntityId,
   hashEntityCountDefaultExamples,
   hashEntityCountDefaultGroups,
   hashEntityCountDefaultJoinEntities,
@@ -167,15 +168,7 @@ export const hashEntityJoinCountPlan = (input: HashEntityCountInput) => {
   };
 };
 
-/**
- * The entity an id names, whichever edition: a HASH entity id is
- * `webId~entityUuid`, or `webId~entityUuid~draftId` for a draft edition, and
- * links name the entity by its live id. Any other id is returned as is.
- */
-const baseEntityId = (entityId: string) => {
-  const parts = entityId.split("~");
-  return parts.length === 3 ? `${parts[0]}~${parts[1]}` : entityId;
-};
+const baseEntityId = hashBaseEntityId;
 
 const isDraftEdition = (entityId: string) =>
   baseEntityId(entityId) !== entityId;
@@ -494,8 +487,9 @@ export const hashEntityJoinCount = (
 
 /**
  * Tracks entities read across counted and link pages against `limit`. Sizes
- * are checked before any page is read, so the total passes `limit` only if
- * HASH grew during the count, stopping each read within one page past.
+ * are checked at the same pinned snapshot before any page is read; this stops
+ * each read within one page past `limit` if paging yields more rows than
+ * sizing reported.
  */
 const joinBudget = (limit: number) => {
   let read = 0;
@@ -634,7 +628,7 @@ const readAllPages = async <Cursor>({
     }
     if (budget !== undefined && budget.add(result.entities.length)) {
       return {
-        reason: `Reading ${readName(name)} took the reads past the ${entityCount(budget.limit)} limit: HASH holds more than it did when the count began.`,
+        reason: `Reading ${readName(name)} took the reads past the ${entityCount(budget.limit)} limit: paging returned more entities than sizing reported at the same snapshot.`,
         entities: [...read.values()],
       };
     }

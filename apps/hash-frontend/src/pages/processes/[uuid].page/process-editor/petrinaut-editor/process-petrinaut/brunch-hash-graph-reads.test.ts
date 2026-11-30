@@ -588,12 +588,18 @@ test("an entity reached by following links is left out when archived by its prop
   ).toEqual(["alice-web~supplier", "alice-web~link", "alice-web~live-page"]);
 });
 
-/** Draft links, as created when either endpoint is a draft, in both directions. */
-const draftSupplierId = "alice-web~supplier~draft-1";
-const otherDraftId = "alice-web~rival~draft-2";
+/**
+ * Draft links, as the graph returns them: entity ids carry `~draftId`, while
+ * `linkData` endpoints always name entities by their base (live) id.
+ */
+const supplierBaseId = "alice-web~supplier";
+const otherBaseId = "alice-web~rival";
+const toProductBaseId = "alice-web~to-product";
+const draftSupplierId = `${supplierBaseId}~draft-1`;
+const otherDraftId = `${otherBaseId}~draft-2`;
 const liveProductId = "alice-web~product";
 const toRivalId = "alice-web~to-rival~draft-ab";
-const toProductId = "alice-web~to-product~draft-ac";
+const toProductId = `${toProductBaseId}~draft-ac`;
 const fromProductId = "alice-web~from-product~draft-ca";
 const unrelatedLinkId = "alice-web~unrelated~draft-bc";
 const linkToLinkId = "alice-web~link-to-link~draft-link";
@@ -624,8 +630,8 @@ const withLinkedDrafts = {
             editionId: "edition-ab",
             properties: {},
             linkData: {
-              leftEntityId: draftSupplierId,
-              rightEntityId: otherDraftId,
+              leftEntityId: supplierBaseId,
+              rightEntityId: otherBaseId,
             },
           }),
           entity({
@@ -633,7 +639,7 @@ const withLinkedDrafts = {
             editionId: "edition-ac",
             properties: {},
             linkData: {
-              leftEntityId: draftSupplierId,
+              leftEntityId: supplierBaseId,
               rightEntityId: liveProductId,
             },
           }),
@@ -643,7 +649,7 @@ const withLinkedDrafts = {
             properties: {},
             linkData: {
               leftEntityId: liveProductId,
-              rightEntityId: draftSupplierId,
+              rightEntityId: supplierBaseId,
             },
           }),
           entity({
@@ -651,7 +657,7 @@ const withLinkedDrafts = {
             editionId: "edition-bc",
             properties: {},
             linkData: {
-              leftEntityId: otherDraftId,
+              leftEntityId: otherBaseId,
               rightEntityId: liveProductId,
             },
           }),
@@ -660,7 +666,7 @@ const withLinkedDrafts = {
             editionId: "edition-link",
             properties: {},
             linkData: {
-              leftEntityId: toProductId,
+              leftEntityId: toProductBaseId,
               rightEntityId: liveProductId,
             },
           }),
@@ -682,7 +688,7 @@ const entityIdsRead = async (input: unknown) =>
   ).entities.map(({ entityId }) => entityId);
 
 test.each([undefined, false])(
-  "a read that names a draft with includeDrafts %s retains its draft links without widening to other drafts or links",
+  "a read that names a draft with includeDrafts %s retains its draft links (whose endpoints carry base ids) without widening to other drafts or links",
   async (includeDrafts) => {
     const query = vi.fn<QueryEntitySubgraph>(() =>
       Promise.resolve(withLinkedDrafts),
@@ -706,15 +712,15 @@ test.each([undefined, false])(
           entityId: toRivalId,
           draft: true,
           linkData: {
-            leftEntityId: draftSupplierId,
-            rightEntityId: otherDraftId,
+            leftEntityId: supplierBaseId,
+            rightEntityId: otherBaseId,
           },
         },
         {
           entityId: toProductId,
           draft: true,
           linkData: {
-            leftEntityId: draftSupplierId,
+            leftEntityId: supplierBaseId,
             rightEntityId: liveProductId,
           },
         },
@@ -723,7 +729,7 @@ test.each([undefined, false])(
           draft: true,
           linkData: {
             leftEntityId: liveProductId,
-            rightEntityId: draftSupplierId,
+            rightEntityId: supplierBaseId,
           },
         },
       ],

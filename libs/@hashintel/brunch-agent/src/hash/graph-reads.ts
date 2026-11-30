@@ -10,6 +10,17 @@ import * as v from "valibot";
 
 import { brunchTools } from "../constants";
 
+/**
+ * The base entity id an entity id names, whichever edition: a HASH entity id is
+ * `webId~entityUuid`, or `webId~entityUuid~draftId` for a draft edition, while
+ * link endpoints always name an entity by its base (live) id. Any other id is
+ * returned as is.
+ */
+export const hashBaseEntityId = (entityId: string) => {
+  const parts = entityId.split("~");
+  return parts.length === 3 ? `${parts[0]}~${parts[1]}` : entityId;
+};
+
 /** How many links an entity read follows when the model names no depth. */
 export const hashEntityReadDefaultTraversalDepth = 1;
 

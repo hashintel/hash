@@ -25,6 +25,7 @@ export {
 } from "./conversation/question-kinds";
 export * from "./client-tools";
 export {
+  hashBaseEntityId,
   hashEntityCountDefaultExamples,
   hashEntityCountDefaultGroups,
   hashEntityCountDefaultJoinEntities,

@@ -798,7 +798,70 @@ test("an empty read says nothing matched, with scope-aware filter hints", () => 
       includeArchived: true,
     }),
   ).toBe(
-    "No entities matched that the signed-in user can see. One may still exist but be hidden from them, or filed under another type title or web.",
+    "No entities matched that the signed-in user can see. One may still exist but be hidden from them.",
+  );
+  expect(
+    hashEntityReadForModel(read([]), [], {
+      entityIds: [person.entityId],
+    }),
+  ).toBe(
+    "No entities matched that the signed-in user can see. One may still exist but be hidden from them, archived (pass includeArchived: true), or a draft (pass includeDrafts: true).",
+  );
+});
+
+test("draft entities match base-id link endpoints in traversal tracking and endpoint rendering", () => {
+  const draftOrder = {
+    ...person,
+    entityId: "alice-web~order-1~draft-1",
+    editionId: "edition-order-draft",
+    draft: true,
+    matched: true,
+  };
+  const draftCustomer = {
+    ...person,
+    entityId: "alice-web~customer-1~draft-2",
+    editionId: "edition-customer-draft",
+    draft: true,
+    matched: false,
+  };
+  const hop1Link = {
+    entityId: "alice-web~link-1~draft-l1",
+    editionId: "edition-l1",
+    webId: "alice-web",
+    entityTypeIds: [person.entityTypeIds[0]!],
+    draft: true,
+    matched: false,
+    linkData: {
+      leftEntityId: "alice-web~order-1",
+      rightEntityId: "alice-web~customer-1",
+    },
+    properties: {},
+  };
+  const hop2Link = {
+    entityId: "alice-web~link-2",
+    editionId: "edition-l2",
+    webId: "alice-web",
+    entityTypeIds: [person.entityTypeIds[0]!],
+    draft: false,
+    matched: false,
+    linkData: {
+      leftEntityId: "alice-web~customer-1",
+      rightEntityId: "alice-web~hidden-account",
+    },
+    properties: {},
+  };
+  const rendered = hashEntityReadForModel(
+    read([draftOrder, draftCustomer, hop1Link, hop2Link]),
+    [],
+    { traversalDepth: 2, includeDrafts: true },
+  );
+  // Both endpoints of hop1Link were read as drafts — neither should be marked unread.
+  expect(rendered).toContain("  linksFrom: alice-web~order-1\n");
+  expect(rendered).toContain("  linksTo: alice-web~customer-1\n");
+  // Hop 2 from the matched draft order through hop1Link reaches hop2Link,
+  // so its truly unread endpoint gets the unread note.
+  expect(rendered).toContain(
+    "  linksTo: alice-web~hidden-account (not read: hidden from the user or archived)",
   );
 });
 

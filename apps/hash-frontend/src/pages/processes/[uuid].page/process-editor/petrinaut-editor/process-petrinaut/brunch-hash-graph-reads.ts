@@ -31,6 +31,7 @@ import {
   type HashReadFailure,
   type HashWebReadResult,
   type HashWebScope,
+  hashBaseEntityId,
   hashEntityReadDefaultLimit,
   hashEntityReadDefaultTraversalDepth,
   hashEntityReadMaxPayloadBytes,
@@ -485,6 +486,11 @@ const hashEntityReadResult = (
       ? undefined
       : new Set(chosenProperties.map(hashPropertyBaseUrl));
 
+  const onlyDraftBaseIds =
+    onlyDrafts === undefined
+      ? undefined
+      : new Set([...onlyDrafts].map(hashBaseEntityId));
+
   const entities = getEntities(subgraph, false)
     .filter(
       (entity) =>
@@ -499,8 +505,9 @@ const hashEntityReadResult = (
         extractDraftIdFromEntityId(entityId) === undefined ||
         onlyDrafts.has(entityId) ||
         (linkData !== undefined &&
-          (onlyDrafts.has(linkData.leftEntityId) ||
-            onlyDrafts.has(linkData.rightEntityId)))
+          onlyDraftBaseIds !== undefined &&
+          (onlyDraftBaseIds.has(hashBaseEntityId(linkData.leftEntityId)) ||
+            onlyDraftBaseIds.has(hashBaseEntityId(linkData.rightEntityId))))
       );
     })
     .map((entity) => {

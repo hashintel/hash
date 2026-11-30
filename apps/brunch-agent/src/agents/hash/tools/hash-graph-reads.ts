@@ -15,6 +15,7 @@ import * as v from "valibot";
 
 import {
   brunchTools,
+  hashBaseEntityId,
   hashEntityCountDefaultExamples,
   hashEntityCountDefaultGroups,
   hashEntityCountDefaultJoinEntities,
@@ -620,19 +621,25 @@ export const hashEntityReadExternalNote =
 const emptyMatchNote = ({
   includeDrafts = false,
   includeArchived = false,
+  byEntityIdsOnly = false,
   scopeNote,
 }: {
   includeDrafts?: boolean;
   includeArchived?: boolean;
+  byEntityIdsOnly?: boolean;
   scopeNote: string;
 }) => {
   const reasons = [
     "hidden from them",
     ...(includeArchived ? [] : ["archived (pass includeArchived: true)"]),
     ...(includeDrafts ? [] : ["a draft (pass includeDrafts: true)"]),
-    "filed under another type title or web",
+    ...(byEntityIdsOnly ? [] : ["filed under another type title or web"]),
   ];
-  return `No entities matched that the signed-in user can see. One may still exist but be ${reasons.slice(0, -1).join(", ")}, or ${reasons.at(-1)}${scopeNote}`;
+  const listing =
+    reasons.length === 1
+      ? reasons[0]
+      : `${reasons.slice(0, -1).join(", ")}, or ${reasons.at(-1)}`;
+  return `No entities matched that the signed-in user can see. One may still exist but be ${listing}${scopeNote}`;
 };
 
 const entityReadEmptyNote = ({
@@ -647,6 +654,7 @@ const entityReadEmptyNote = ({
   emptyMatchNote({
     includeDrafts,
     includeArchived,
+    byEntityIdsOnly: entityIds !== undefined && webIds === undefined,
     scopeNote:
       webIds !== undefined
         ? "; only the webIds named were read."
@@ -889,24 +897,22 @@ const traversedSourceIds = (
 ): ReadonlySet<string> => {
   if (traversalDepth <= 0) return new Set();
   const visited = new Set(
-    entities.filter(({ matched }) => matched).map(({ entityId }) => entityId),
+    entities
+      .filter(({ matched }) => matched)
+      .map(({ entityId }) => hashBaseEntityId(entityId)),
   );
   let frontier = new Set(visited);
   for (let hop = 1; hop < traversalDepth && frontier.size > 0; hop++) {
     const next = new Set<string>();
     for (const { linkData } of entities) {
       if (linkData === undefined) continue;
-      if (
-        frontier.has(linkData.leftEntityId) &&
-        !visited.has(linkData.rightEntityId)
-      ) {
-        next.add(linkData.rightEntityId);
+      const left = hashBaseEntityId(linkData.leftEntityId);
+      const right = hashBaseEntityId(linkData.rightEntityId);
+      if (frontier.has(left) && !visited.has(right)) {
+        next.add(right);
       }
-      if (
-        frontier.has(linkData.rightEntityId) &&
-        !visited.has(linkData.leftEntityId)
-      ) {
-        next.add(linkData.leftEntityId);
+      if (frontier.has(right) && !visited.has(left)) {
+        next.add(left);
       }
     }
     for (const id of next) visited.add(id);
@@ -1051,11 +1057,14 @@ const renderHashEntityRead = (
       ? `${title} (${plainOrQuoted(id)})`
       : title;
   };
+  const readBaseIds = new Set(
+    entities.map(({ entityId }) => hashBaseEntityId(entityId)),
+  );
   const linked = entities.filter(({ matched }) => !matched).length;
   const traversedSources = traversedSourceIds(entities, traversalDepth);
   const endpointMissingNote = unreadEndpointNote({ includeDrafts });
   const renderEndpoint = (entityId: string, endpointsTraversed: boolean) =>
-    endpointsTraversed && !readIds.has(entityId)
+    endpointsTraversed && !readBaseIds.has(hashBaseEntityId(entityId))
       ? `${entityId} ${endpointMissingNote}`
       : entityId;
   const anyExternal = entities.some(({ external }) => external === true);
@@ -1086,8 +1095,8 @@ const renderHashEntityRead = (
       entity.linkData !== undefined &&
       traversalDepth > 0 &&
       (entity.matched ||
-        traversedSources.has(entity.linkData.leftEntityId) ||
-        traversedSources.has(entity.linkData.rightEntityId));
+        traversedSources.has(hashBaseEntityId(entity.linkData.leftEntityId)) ||
+        traversedSources.has(hashBaseEntityId(entity.linkData.rightEntityId)));
     const lines = [
       `- ${[types, ...(entity.label === undefined ? [] : [renderLabel(entity.label)]), ...flags].join(" ")}`,
       `  entityId: ${entity.entityId}`,
@@ -1494,7 +1503,7 @@ export const hashEntityCountDescription = [
   `Web scope: without webIds it counts only in the user's own web and their organizations' webs, as ${brunchTools.hashQueryWebs} lists them; name webIds to count in others. propertyEquals counts only the entities whose properties equal the primitive values given.`,
   `Returns compact text: the total, which webs and draft/archived filters were applied; the property values counted, if any; each direct entity type the counted entities carry, by its count, title and entityTypeId (an entity of several types is counted under each); and each web counted, by its count, kind, name and webId. Output exceeding maxTokens (default ${formattedDefaultMaxTokens}, range ${formattedMinMaxTokens}–${formattedMaxMaxTokens}) is refused with narrowing advice. A count that failed returns { error }.`,
   `To count across links, which plain filters can't (such as "has no such link"), give where, groupBy or both (optionally scoped by entityTypes and propertyEquals). where takes one { path, exists } condition or a list of conditions (all must hold), where path is one or more { linkType, direction } steps. groupBy groups qualifying entities by the entity reached along one step or a multi-step { path: [...] }: an entity reaching several is counted under each, one reaching none under (none). For example, sales orders with nothing delivered, by customer: entityTypes ["Sales Order"], where { path: [{ linkType: "Has Line Item", direction: "outgoing" }, { linkType: "Fulfills", direction: "incoming" }], exists: false }, groupBy { linkType: "Has Customer", direction: "outgoing" }. A link reaches its other end even when that entity can't be read.`,
-  `A count across links reads the counted entities (propertyEquals narrows them) and the links of each type followed only within the counted webs (so links stored in other webs are not seen when evaluating where or groupBy, and exists: false only means no matching link exists in those webs), up to maxJoinEntities counted + link entities (default ${formattedDefaultJoinEntities}, max ${formattedMaxJoinEntities}); over that it is refused before reading, so narrow it or raise maxJoinEntities. Labels are fetched only for the displayed top maxGroups groups (default ${hashEntityCountDefaultGroups}, max ${hashEntityCountMaxGroups}; the rest are summed) and up to maxExamples qualifying entities (default ${hashEntityCountDefaultExamples}, range 0–${hashEntityCountMaxExamples}) listed to cite or read. If a read fails or HASH grows past the limit part-way, it returns Incomplete with no count: that is not an answer, so report no count, group or example from it; repeat the count, narrow it, or tell the user it couldn't be completed.`,
+  `A count across links reads the counted entities (propertyEquals narrows them) and the links of each type followed only within the counted webs (so links stored in other webs are not seen when evaluating where or groupBy, and exists: false only means no matching link exists in those webs), up to maxJoinEntities counted + link entities (default ${formattedDefaultJoinEntities}, max ${formattedMaxJoinEntities}); over that it is refused before reading, so narrow it or raise maxJoinEntities. Labels are fetched only for the displayed top maxGroups groups (default ${hashEntityCountDefaultGroups}, max ${hashEntityCountMaxGroups}; the rest are summed) and up to maxExamples qualifying entities (default ${hashEntityCountDefaultExamples}, range 0–${hashEntityCountMaxExamples}) listed to cite or read. If a read fails or paging exceeds the limit part-way, it returns Incomplete with no count: that is not an answer, so report no count, group or example from it; narrow it, raise maxJoinEntities, or tell the user it couldn't be completed.`,
 ].join("\n\n");
 
 const countFiltersLine = ({

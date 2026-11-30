@@ -869,7 +869,7 @@ describe("the paged read", () => {
       throw new Error(`Expected incomplete outcome, got ${result.outcome}`);
     }
     expect(result.reason).toContain(
-      "took the reads past the 3,000 entities limit: HASH holds more than it did when the count began.",
+      "took the reads past the 3,000 entities limit: paging returned more entities than sizing reported at the same snapshot.",
     );
     expect(
       result.reads.map(({ role, entityTypes }) => ({ role, entityTypes })),
