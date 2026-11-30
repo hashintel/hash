@@ -14,6 +14,7 @@ import { Icon } from "@hashintel/ds-components";
 import { css, cx } from "@hashintel/ds-helpers/css";
 
 import { tableContainerStyle } from "../spreadsheet-kit/form-table";
+import { typeGlyphColor } from "../views/SDCPN/styles/type-colors";
 import { useFocusHeader } from "../worksheet/use-focus-member";
 import { sameParts, useAdHocForm, useAdHocFormFact } from "./form-context";
 import { TokenTable } from "./token-table";
@@ -247,7 +248,7 @@ const ColouredPlaceBlock: React.FC<ColouredPlaceBlockProps> = ({
           <span
             aria-hidden="true"
             className={colourDotStyle}
-            style={{ backgroundColor: colour.displayColor }}
+            style={{ backgroundColor: typeGlyphColor(colour.displayColor) }}
           />
           <span className={placeTitleNameStyle}>{place.name}</span>
         </button>

@@ -18,6 +18,7 @@ import {
 } from "../../../../../../react/state/editor-context";
 import { ComponentGlyph } from "../../../../../shared/component-glyph";
 import { problemTextStyle } from "../../../../../shared/problem-severity";
+import { typeGlyphColor } from "../../../../SDCPN/styles/type-colors";
 import { writeDraggedComponent } from "../../../../shared/canvas-node-drag";
 
 const panelStyle = css({
@@ -139,7 +140,10 @@ const ComponentRow: React.FC<{
         writeDraggedComponent(event.dataTransfer, reference);
       }}
     >
-      <span className={glyphStyle} style={{ color: component.displayColor }}>
+      <span
+        className={glyphStyle}
+        style={{ color: typeGlyphColor(component.displayColor) }}
+      >
         <ComponentGlyph
           iconSvg={component.iconSvg}
           fallback={isInterface(component) ? "puzzlePiece" : "cube"}

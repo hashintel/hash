@@ -72,6 +72,30 @@ import { useReadOnlyNodeDrag } from "./react-flow-canvas/use-read-only-node-drag
 
 import type { Connection } from "@xyflow/react";
 
+/**
+ * The canvas library's own colours, set from the design system's scales in
+ * place of its built-in defaults.
+ */
+const canvasLibraryColors = {
+  "--xy-edge-stroke-default": "var(--colors-neutral-s80)",
+  "--xy-edge-stroke-selected-default": "var(--colors-neutral-s110)",
+  "--xy-connectionline-stroke-default": "var(--colors-neutral-s80)",
+  "--xy-handle-background-color-default": "var(--colors-neutral-s120)",
+  "--xy-handle-border-color-default": "var(--colors-neutral-s00)",
+  "--xy-node-border-default": "1px solid var(--colors-neutral-s120)",
+  "--xy-selection-background-color-default":
+    "color-mix(in srgb, var(--colors-blue-s90) 8%, transparent)",
+  "--xy-selection-border-default":
+    "1px dotted color-mix(in srgb, var(--colors-blue-s90) 80%, transparent)",
+  "--xy-minimap-background-color-default": "var(--colors-neutral-s00)",
+  "--xy-minimap-mask-background-color-default":
+    "color-mix(in srgb, var(--colors-neutral-s30) 60%, transparent)",
+  "--xy-minimap-node-background-color-default": "var(--colors-neutral-s60)",
+  "--xy-controls-button-background-color-default": "var(--colors-neutral-s00)",
+  "--xy-attribution-background-color-default":
+    "color-mix(in srgb, var(--colors-neutral-s00) 50%, transparent)",
+};
+
 const REACTFLOW_EDGE_TYPES = {
   arcs: ArcLayer,
   fusion: FusionEdge,
@@ -246,6 +270,7 @@ const ReactFlowCanvasInner: CanvasRenderer = ({
               }}
             >
               <ReactFlow
+                style={canvasLibraryColors as React.CSSProperties}
                 nodes={nodes}
                 edges={edges}
                 nodeTypes={nodeTypes}

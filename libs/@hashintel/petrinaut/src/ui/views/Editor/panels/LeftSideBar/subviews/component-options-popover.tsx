@@ -22,6 +22,7 @@ import { useIsReadOnly } from "../../../../../../react/editing/use-is-read-only"
 import { usePetrinautMutations } from "../../../../../../react/editing/use-petrinaut-mutations";
 import { OptionalColorSelect } from "../../../../../shared/color-select";
 import { ComponentGlyph } from "../../../../../shared/component-glyph";
+import { typeGlyphColor } from "../../../../SDCPN/styles/type-colors";
 import { pickSvgIcon } from "../../../shared/file-io/pick-svg-icon";
 import { hintTextStyle } from "../../../shared/hint-text";
 import { implementationItems } from "../../shared/implementation-items";
@@ -248,7 +249,7 @@ const AppearanceOptions: React.FC<{ component: Component }> = ({
         <div className={iconRowStyle}>
           <span
             className={iconPreviewStyle}
-            style={{ color: component.displayColor }}
+            style={{ color: typeGlyphColor(component.displayColor) }}
           >
             <ComponentGlyph
               iconSvg={component.iconSvg}

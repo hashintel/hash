@@ -18,6 +18,7 @@ import { usePetrinautMutations } from "../../../../../../../react/editing/use-pe
 import { useEditorActions } from "../../../../../../../react/state/editor-context";
 import { useUserSettings } from "../../../../../../../react/state/user-settings-context";
 import { Section, SectionList } from "../../../../../../shared/section";
+import { typeGlyphColor } from "../../../../../SDCPN/styles/type-colors";
 import { UI_MESSAGES } from "../../../../shared/ui-messages";
 import { DeleteItemButton } from "../../delete-item-button";
 import { DescriptionField } from "../../description-field";
@@ -150,7 +151,9 @@ export const PlaceMainContent: React.FC = () => {
                       {type?.displayColor && (
                         <div
                           className={typeColorDotStyle}
-                          style={{ backgroundColor: type.displayColor }}
+                          style={{
+                            backgroundColor: typeGlyphColor(type.displayColor),
+                          }}
                         />
                       )}
                       {type?.name ?? "None"}

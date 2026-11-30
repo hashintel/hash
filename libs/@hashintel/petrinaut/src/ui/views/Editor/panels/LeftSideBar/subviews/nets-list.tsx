@@ -12,6 +12,7 @@ import { usePetrinautPresentation } from "../../../../../presentation/presentati
 import { ComponentGlyph } from "../../../../../shared/component-glyph";
 import { focusLands } from "../../../../../worksheet/focus-flow";
 import { useFocusStops } from "../../../../../worksheet/use-focus-stops";
+import { typeGlyphColor } from "../../../../SDCPN/styles/type-colors";
 import { UI_MESSAGES } from "../../../shared/ui-messages";
 import { ComponentOptionsPopover } from "./component-options-popover";
 import { RowActionCell } from "./row-action-cell";
@@ -344,7 +345,7 @@ export const NetNavigationList: React.FC<{
           >
             <span
               className={iconStyle}
-              style={{ color: component.displayColor }}
+              style={{ color: typeGlyphColor(component.displayColor) }}
             >
               <ComponentGlyph
                 iconSvg={component.iconSvg}

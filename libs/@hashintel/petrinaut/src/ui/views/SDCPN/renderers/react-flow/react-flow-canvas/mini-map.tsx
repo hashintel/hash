@@ -19,8 +19,8 @@ const miniMapClassName = css({
   },
 });
 
-const DEFAULT_TRANSITION_FILL = "#6b7280";
-const DEFAULT_COMPONENT_FILL = "#0f766e";
+const DEFAULT_TRANSITION_FILL = "var(--colors-neutral-s100)";
+const DEFAULT_COMPONENT_FILL = "var(--colors-green-s100)";
 /** Thick and solid: at map scale a ring has to carry the whole signal. */
 const FOCUS_STROKE_WIDTH = 22;
 
@@ -137,7 +137,7 @@ export const MiniMap = () => {
           width: 116,
           height: 65,
         }}
-        maskColor="rgba(0, 0, 0, 0.15)"
+        maskColor="color-mix(in srgb, var(--colors-neutral-s120) 15%, transparent)"
         maskStrokeWidth={0}
         nodeComponent={MiniMapNode}
         offsetScale={2}

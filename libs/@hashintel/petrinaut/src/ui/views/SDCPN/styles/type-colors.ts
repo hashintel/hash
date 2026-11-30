@@ -6,6 +6,8 @@
  * that the derivations for related roles sit together.
  */
 
+import { tokenColor, type ColorScale } from "../../../shared/token-color";
+
 const UNTYPED_PLACE_FILL = "var(--colors-neutral-s10)";
 const UNTYPED_MINI_MAP_PLACE_FILL = "var(--colors-neutral-s120)";
 const UNTYPED_ARC_STROKE = "var(--colors-neutral-s90)";
@@ -27,7 +29,7 @@ const hueScales = [
  * scale, and a colour with almost no saturation is neutral. A type's colour
  * is then drawn from that scale's steps, so it follows the palette.
  */
-const scaleFor = (typeColor: string): string => {
+const scaleFor = (typeColor: string): ColorScale => {
   const hex = typeColor.replace("#", "");
   const full =
     hex.length === 3 ? [...hex].map((digit) => digit + digit).join("") : hex;
@@ -47,7 +49,7 @@ const scaleFor = (typeColor: string): string => {
         ? (blue - red) / range + 2
         : (red - green) / range + 4;
   const hue = sixth * 60;
-  let nearest: string = "neutral";
+  let nearest: ColorScale = "neutral";
   let nearestDistance = Number.POSITIVE_INFINITY;
   for (const [name, angle] of hueScales) {
     const distance = Math.abs(hue - angle);
@@ -78,3 +80,10 @@ export const arcStrokeColor = (typeColor: string | undefined): string =>
 /** The colour of the glyph that stands for a type in a list. */
 export const typeGlyphColor = (typeColor: string | undefined): string =>
   typeColor ? step(typeColor, "s90") : UNTYPED_ARC_STROKE;
+
+/**
+ * A type's colour for a canvas-drawn chart, which needs a resolved colour
+ * rather than a CSS variable.
+ */
+export const typeSeriesColor = (typeColor: string): string =>
+  tokenColor(scaleFor(typeColor), "s90");

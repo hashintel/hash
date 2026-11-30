@@ -18,6 +18,7 @@ import {
 import { useIsReadOnly } from "../../../../../../../react/editing/use-is-read-only";
 import { usePetrinautMutations } from "../../../../../../../react/editing/use-petrinaut-mutations";
 import { usePetrinautPresentation } from "../../../../../../presentation/presentation-context";
+import { typeGlyphColor } from "../../../../../SDCPN/styles/type-colors";
 import { UI_MESSAGES } from "../../../../shared/ui-messages";
 import { CodeTemplateMenu } from "../../code-template-menu";
 import { DraftFieldInput } from "../../draft-field-input";
@@ -191,7 +192,9 @@ export const DiffEqMainContent: React.FC = () => {
                     <div className={typeOptionStyle}>
                       <div
                         className={colorDotStyle}
-                        style={{ backgroundColor: type?.displayColor }}
+                        style={{
+                          backgroundColor: typeGlyphColor(type?.displayColor),
+                        }}
                       />
                       {type?.name ?? value}
                     </div>

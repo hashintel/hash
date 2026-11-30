@@ -49,7 +49,8 @@ export const iconContainerBaseStyle = cx(
     width: "[40px]",
     height: "[40px]",
     "--node-fill": "var(--colors-neutral-s10)",
-    "--node-border": "rgba(0,0,0,0.06)",
+    "--node-border":
+      "color-mix(in srgb, var(--colors-neutral-s120) 6%, transparent)",
     backgroundColor: "[var(--node-fill)]",
     border: "[1px solid var(--node-border)]",
     display: "flex",
