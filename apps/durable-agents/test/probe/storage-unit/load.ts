@@ -575,7 +575,9 @@ const runScenario = async (
     for (const { nspname } of rows)
       // Each drop takes its own catalog locks.
       // eslint-disable-next-line no-await-in-loop
-      await admin.query(`DROP SCHEMA IF EXISTS "${nspname}" CASCADE`);
+      await admin.query(
+        `DROP SCHEMA IF EXISTS "${nspname.replaceAll('"', '""')}" CASCADE`,
+      );
     await admin.end();
     print(
       `  dropped ${rows.length} schema(s) of run ${runId} (${round(performance.now() - wallStarted)} ms total)`,

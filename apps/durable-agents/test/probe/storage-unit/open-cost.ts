@@ -288,7 +288,9 @@ const main = async () => {
     );
     for (const { nspname } of rows)
       // eslint-disable-next-line no-await-in-loop
-      await pool.query(`DROP SCHEMA IF EXISTS "${nspname}" CASCADE`);
+      await pool.query(
+        `DROP SCHEMA IF EXISTS "${nspname.replaceAll('"', '""')}" CASCADE`,
+      );
     await pool.end();
   }
 };

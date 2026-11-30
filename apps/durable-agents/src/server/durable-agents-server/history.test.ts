@@ -203,7 +203,7 @@ const entryOfKind = (entries: readonly EntryRecord[], kind: string) => {
   return entry;
 };
 
-const userText = "Call the net Laundry line.";
+const promptText = "Call the net Laundry line.";
 const comments = [
   { id: "n1", records: ["N1"], quote: "a dryer", text: "Not a dryer." },
 ];
@@ -227,7 +227,7 @@ test("a reopened conversation's messages are the live stream's: the user's words
         {
           type: "text",
           text: petrinautContextualUserMessageBody({
-            userText,
+            userText: promptText,
             diagnosticsContext: "No diagnostics.",
             submissionContext: { budget: "off" },
           }),
@@ -350,7 +350,7 @@ test("a reopened conversation's messages are the live stream's: the user's words
 
   // The user's words, not the envelope the model read.
   expect(user?.parts).toEqual([
-    { type: "text", text: userText, state: "done" },
+    { type: "text", text: promptText, state: "done" },
   ]);
 
   // The live stream's message, ID and parts alike.
@@ -396,7 +396,7 @@ test("a reopened user message resent follows its first run, and starts no other"
     await send(chat.transport, {
       id: "user-1",
       role: "user",
-      parts: [{ type: "text", text: userText }],
+      parts: [{ type: "text", text: promptText }],
     }),
   );
   const { messages } = await chat.history();
@@ -418,7 +418,7 @@ test("an old pi.user input, admitted under no message ID the history knows, keep
     await send(chat.transport, {
       id: "user-1",
       role: "user",
-      parts: [{ type: "text", text: userText }],
+      parts: [{ type: "text", text: promptText }],
     }),
   );
   // As `POST /chat` admitted before `brunch.user`: the panel's body as a plain input.
@@ -438,7 +438,7 @@ test("an old pi.user input, admitted under no message ID the history knows, keep
   ).toEqual([
     {
       id: "user-1",
-      parts: [{ type: "text", text: userText, state: "done" }],
+      parts: [{ type: "text", text: promptText, state: "done" }],
     },
     {
       id: `durable:user:${entryOfKind(entries, "pi.user").id}`,
