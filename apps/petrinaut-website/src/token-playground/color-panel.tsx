@@ -258,6 +258,9 @@ type ColorPanelProps = {
   scales: ScaleColors;
   tunes: Record<HueName, HueTune>;
   onTuneChange: (hueName: HueName, tune: HueTune) => void;
+  /** Puts the palette, the slider model and every hue back to the defaults. */
+  onReset: () => void;
+  canReset: boolean;
 };
 
 export const ColorPanel = ({
@@ -270,6 +273,8 @@ export const ColorPanel = ({
   scales,
   tunes,
   onTuneChange,
+  onReset,
+  canReset,
 }: ColorPanelProps) => {
   const [openHue, setOpenHue] = useState<HueName | null>(null);
 
@@ -360,6 +365,14 @@ export const ColorPanel = ({
           </div>
         );
       })}
+      <button
+        className="tp-link tp-reset-all"
+        type="button"
+        disabled={!canReset}
+        onClick={onReset}
+      >
+        Reset all colors
+      </button>
     </section>
   );
 };

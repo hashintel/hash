@@ -251,6 +251,16 @@ const TokenPanel = ({ base, root }: { base: BaseTokens; root: Element }) => {
             onTuneChange={(hueName, tune) =>
               setTunes((current) => ({ ...current, [hueName]: tune }))
             }
+            onReset={() => {
+              setPalette(defaults.palette);
+              setSpace(defaults.space);
+              setTunes(defaults.colors);
+            }}
+            canReset={
+              palette !== defaults.palette ||
+              space !== defaults.space ||
+              tunes !== defaults.colors
+            }
           />
           <div className="tp-dial">
             <DialRoot productionEnabled mode="inline" versions="menu" />

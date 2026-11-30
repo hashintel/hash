@@ -300,3 +300,8 @@
   gap: 6px;
   margin-bottom: 12px;
 }
+
+.tp-reset-all {
+  align-self: flex-end;
+  padding: 6px 4px 0;
+}
