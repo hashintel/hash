@@ -43,13 +43,13 @@ import {
   findStep,
   flaggedOutputsOf,
   flattenSteps,
-  stepLabel,
   stepTitle,
 } from "./document";
 import { FLOW_OUTPUTS_ID } from "./flow-outputs";
 import { useFlowOutputTake, useRunStars, useStarCopy } from "./outputs";
 import { type EditorUi, useEditor } from "./editor-context";
 import { useWaitingStepIds } from "./needs-review";
+import { ownLine, outputType } from "./own-line";
 import { useLocation } from "./router";
 import { RunGlyph } from "./run-glyph";
 import { StatusCell } from "./status-cell";
@@ -426,7 +426,7 @@ const FlowList = ({
             </span>
             <Tile icon={look.icon} tone={look.tone} size="steps" />
             <span className={`${labelStyle} ${stepLabelStyle}`}>
-              {stepLabel(step)}
+              {ownLine(document, step)}
             </span>
             {flowMark(step.stepId)}
             {statusFor
@@ -444,14 +444,14 @@ const FlowList = ({
           style={pad}
           aria-current={isCurrent(step.stepId) || undefined}
           data-flow-row={step.stepId}
-          title={`${stepTitle(step)} · ${stepLabel(step)}`}
+          title={outputType(document, step) ?? stepTitle(step)}
           onClick={() => select(step.stepId)}
         >
           {lead(step.stepId)}
           <span className={chevronSlotStyle} style={chevronPad} />
           <Tile icon={look.icon} tone={look.tone} size="steps" />
           <span className={`${labelStyle} ${stepLabelStyle}`}>
-            {stepLabel(step)}
+            {ownLine(document, step)}
           </span>
           {flowMark(step.stepId)}
           {statusFor ? trail(step.stepId) : null}

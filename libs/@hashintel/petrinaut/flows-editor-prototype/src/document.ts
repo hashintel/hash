@@ -49,6 +49,8 @@ export type DraftForEachStep = {
   collect?: { stepId: string; outputName: string; as: string };
   /** What one item is called, renamed in place; unset, the list's entity type in the singular ("supplier"). */
   itemLabel?: string;
+  /** The own line the list's step had when it was deleted, so the List field can say which step is gone. Cleared when `over` changes. */
+  overDeletedLabel?: string;
 };
 
 export type DraftStep = DraftActionStep | DraftForEachStep;
@@ -552,6 +554,20 @@ export const addStep = (
   };
 };
 
+/**
+ * The line a deleted step leaves in a For each's List field. `own-line.ts` reads this module, so it cannot be imported
+ * here: the editor registers `ownLine` once (`properties-panel.tsx`); until then the description or kind stands in.
+ */
+let deletedStepLine: (document: EditorDocument, step: DraftStep) => string = (
+  _document,
+  step,
+) => stepLabel(step);
+export const setDeletedStepLine = (
+  line: (document: EditorDocument, step: DraftStep) => string,
+) => {
+  deletedStepLine = line;
+};
+
 export const removeStep = (
   document: EditorDocument,
   stepId: string,
@@ -565,6 +581,13 @@ export const removeStep = (
   const referencesRemoved = (source: StepInputSource | undefined) =>
     source?.kind === "step-output" && removedIds.has(source.stepId);
 
+  const removedLines = new Map(
+    (removed ? flattenSteps([removed.step]) : []).map(({ step }) => [
+      step.stepId,
+      deletedStepLine(document, step),
+    ]),
+  );
+
   return {
     ...document,
     steps: mapSteps(removeFromSteps(document.steps, stepId), (step) =>
@@ -577,7 +600,12 @@ export const removeStep = (
               ),
             ),
           }
-        : step,
+        : step.over?.kind === "step-output" && removedIds.has(step.over.stepId)
+          ? {
+              ...step,
+              overDeletedLabel: removedLines.get(step.over.stepId),
+            }
+          : step,
     ),
     wires: document.wires.filter(
       (wire) => !removedIds.has(wire.source) && !removedIds.has(wire.target),

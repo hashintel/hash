@@ -32,6 +32,7 @@ import {
   stepLabel,
   stepTitle,
 } from "./document";
+import { ownLine, outputType } from "./own-line";
 import { useEditor } from "./editor-context";
 import { isMockPayloadKind } from "./mock-action-definitions";
 import {
@@ -320,6 +321,8 @@ type SourceItem = {
     selected?: boolean;
     disabled?: boolean;
     hint?: string;
+    /** A DS tooltip right of the row on hover: a step output's type. */
+    tooltip?: React.ReactNode;
     suffix?: React.ReactNode;
     /** The "@" popover draws these data types as a pill after the name (AT-PILL-24-NEUTRAL). */
     types?: string[];
@@ -532,6 +535,7 @@ const toMenuItem = (item: SourceItem): TiledItem => ({
     item.text
   ),
   description: item.description,
+  tooltip: item.tooltip,
   icon: item.icon,
   glyph: item.glyph,
   avatar: item.avatar,
@@ -636,7 +640,8 @@ export const SourceMenu = ({
   const allows = (source: PrdSource) =>
     !input.sources || input.sources.includes(source);
   const fromSteps = allows("Previous step");
-  const lookupAllowed = !listsOnly && allows("HASH graph @lookup");
+  // The For each list menu offers it only when no earlier step gives a list (loop-item-picker STATES, panel 1).
+  const lookupAllowed = allows("HASH graph @lookup");
   const onTypeValue =
     !listsOnly && allows(typeValueSource) ? onTypeValueProp : undefined;
   const typedChoices =
@@ -663,6 +668,14 @@ export const SourceMenu = ({
       ? (findPropertyType(baseUrl)?.dataTypes ?? [])
       : [];
   };
+  // The step's own line (the person's text, else its rule line, else its kind); Start and the loop item keep theirs.
+  const ownerName = (option: SourceOption) => {
+    const owner =
+      option.source.kind === "step-output"
+        ? findStep(document, option.source.stepId)?.step
+        : undefined;
+    return owner ? ownLine(document, owner) : option.ownerLabel;
+  };
   const options = (
     fromSteps ? sourceOptions(document, stepId, input, entry) : []
   )
@@ -676,7 +689,7 @@ export const SourceMenu = ({
       (option) =>
         !text ||
         option.label.toLowerCase().includes(text) ||
-        option.ownerLabel.toLowerCase().includes(text),
+        ownerName(option).toLowerCase().includes(text),
     );
   const typed = typedChoices.filter(
     (choice) => !text || choice.label.toLowerCase().includes(text),
@@ -717,32 +730,56 @@ export const SourceMenu = ({
     )?.pluralTitle;
     return type ? `List of ${type}` : option.label;
   };
-  const optionKindPrefix = (option: SourceOption) => {
-    if (option.source.kind !== "step-output") return "";
-    const owner = findStep(document, option.source.stepId)?.step;
-    if (!owner) return "";
-    const kind = stepTitle(owner);
-    return kind && kind !== option.ownerLabel ? `${kind} · ` : "";
+  // Line 2 of an earlier step's row: its kind, "Flow control" for a For each, or the output's type when line 1 already is
+  // the kind. A step giving two or more rows here names the output instead, so the rows differ.
+  const secondLine = (option: SourceOption) => {
+    const owner =
+      option.source.kind === "step-output"
+        ? findStep(document, option.source.stepId)?.step
+        : undefined;
+    if (!owner) {
+      return option.label;
+    }
+    const sameOwner = options.filter(
+      (other) =>
+        other.group === option.group &&
+        other.source.kind === "step-output" &&
+        other.source.stepId === owner.stepId,
+    );
+    if (sameOwner.length > 1) {
+      return option.label;
+    }
+    if (owner.kind === "for-each") {
+      return "Flow control";
+    }
+    return ownLine(document, owner) === stepTitle(owner)
+      ? (outputType(document, owner) ?? stepTitle(owner))
+      : stepTitle(owner);
   };
   const optionItems = (group: SourceOption["group"]) =>
     (listsOnly ? options.toReversed() : options)
       .filter((option) => option.group === group)
       .map((option) => {
-        const outputText = listsOnly ? listName(option) : option.label;
+        const stepRow = listsOnly || group === "Earlier steps";
         return {
           id: JSON.stringify(option.source),
-          // Earlier-step rows read step first (decided 18 Nov): the step's name, then kind · output under it (25 Nov, KIND-WITH-MENU-KIND).
-          text: listsOnly || group === "Earlier steps" ? option.ownerLabel : option.label,
-          description:
-            listsOnly || group === "Earlier steps"
-              ? `${optionKindPrefix(option)}${outputText}`
-              : option.ownerLabel,
+          // Earlier-step rows read name first (30 Nov, same-kind-steps FINAL): the step's own line, then its kind; the
+          // output's type shows on hover only.
+          text: stepRow ? ownerName(option) : option.label,
+          description: stepRow ? secondLine(option) : option.ownerLabel,
+          ...(stepRow
+            ? {
+                tooltip: listsOnly
+                  ? listName(option)
+                  : kindLabel(option.shape.payloadKind, option.shape.array),
+              }
+            : {}),
           icon: ownerIcon(document, option).icon,
           ...(option.source.kind === "step-output"
             ? { tint: treeTileColor(ownerIcon(document, option).icon) }
             : {}),
           selected: current !== undefined && sameSource(current, option.source),
-          hint: `${option.ownerLabel} › ${option.label} · ${kindLabel(option.shape.payloadKind, option.shape.array)}${option.note ? ` · ${option.note}` : ""}`,
+          hint: `${ownerName(option)} › ${option.label} · ${kindLabel(option.shape.payloadKind, option.shape.array)}${option.note ? ` · ${option.note}` : ""}`,
           onPick: () => onPick(option.source),
         };
       });
@@ -783,7 +820,9 @@ export const SourceMenu = ({
           .filter(
             (property) =>
               !text ||
-              `${property.via ?? ""} ${property.title}`.toLowerCase().includes(text),
+              `${itemName(document, loopId!)} ${property.via ?? ""} ${property.title}`
+                .toLowerCase()
+                .includes(text),
           );
   // Types show only when the rows differ: a field that takes one type lists only that type (Figma 637:23544 C).
   const typesOf = (property: (typeof fittingProperties)[number]) =>
@@ -793,15 +832,19 @@ export const SourceMenu = ({
       .size > 1 || fittingProperties.some((property) => property.via);
   const propertyRow = (property: (typeof fittingProperties)[number], inRecord = false): SourceItem => ({
     id: `item-property:${property.baseUrl}`,
-    text:
-      property.via && !inRecord ? (
-        <>
-          <span className={pathPrefixStyle}>{property.via} › </span>
-          {property.title}
-        </>
-      ) : (
-        property.title
-      ),
+    // PATH-ROWS (30 Nov): every row of the item group reads from the item: "supplier › Name", and a value inside a
+    // linked record "supplier › Primary contact › Work email", all but the last part grey. In a record's side list
+    // the value reads alone.
+    text: inRecord ? (
+      property.title
+    ) : (
+      <>
+        <span className={pathPrefixStyle}>
+          {itemName(document, loopId!)} › {property.via ? `${property.via} › ` : ""}
+        </span>
+        {property.title}
+      </>
+    ),
     hint: `${itemName(document, loopId!)} › ${property.via ? `${property.via} › ` : ""}${property.title} · ${typesOf(property).join(", ")}`,
     suffix: showTypes ? <TypeLabel types={typesOf(property)} /> : undefined,
     types: showTypes ? typesOf(property) : undefined,
@@ -824,7 +867,12 @@ export const SourceMenu = ({
             const values = fittingProperties.filter((property) => property.via === record);
             return {
               id: `item-record:${record}`,
-              text: record,
+              text: (
+                <>
+                  <span className={pathPrefixStyle}>{itemName(document, loopId!)} › </span>
+                  {record}
+                </>
+              ),
               icon: "user",
               hint: `${itemName(document, loopId!)} › ${record}`,
               selected: values.some((property) => currentProperty?.baseUrl === property.baseUrl),
@@ -861,7 +909,9 @@ export const SourceMenu = ({
     !lookupAllowed;
 
   const actionItems: SourceGroup["items"] = [
-    ...(lookupAllowed && (!searching || "add find entities step".includes(text))
+    ...(lookupAllowed &&
+    (!listsOnly || earlier.length === 0) &&
+    (!searching || "add find entities step".includes(text))
       ? [
           {
             id: "lookup",
@@ -953,7 +1003,7 @@ export const SourceMenu = ({
         ]
       : []),
     // With nothing earlier that fits, Earlier steps offers only the way to add one on Start, with no line saying
-    // why (Figma J2.21, 3 Nov). The For each list has no such action, so it keeps its line.
+    // why (Figma J2.21, 3 Nov). The For each list keeps its line, with Add Find entities step under it.
     ...(fromSteps && earlier.length > 0
       ? [{ id: "Earlier steps", label: earlier.length === 1 ? undefined : "Earlier steps", items: earlier }]
       : fromSteps && !searching && listsOnly
@@ -964,7 +1014,7 @@ export const SourceMenu = ({
               items: [
                 {
                   id: "none:earlier",
-                  text: `No earlier step gives ${phrase}`,
+                  text: "No lists in earlier steps",
                   disabled: true,
                 },
               ],

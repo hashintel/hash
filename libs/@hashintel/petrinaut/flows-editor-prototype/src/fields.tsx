@@ -318,6 +318,9 @@ const ownKind = (input: InputView) => {
   return kinds.length === 1 && isTypedKind(kinds[0]) ? kinds[0] : undefined;
 };
 
+/** What an empty optional field reads inside itself, in the control's own placeholder grey (OPT-PLACEHOLDER). */
+const optionalPlaceholder = "Optional";
+
 const typedSelect = (
   options: InputView["options"],
   kind: string | undefined,
@@ -417,6 +420,8 @@ export const ValueField = ({ step, input, entry }: FieldProps) => {
   const isSender =
     step.actionDefinitionId === "sendEmail" && input.name === "senderAddress";
   const value = source?.kind === "constant" ? source.payload.value : undefined;
+  // An optional field says so inside itself while it is empty (required-marks, OPT-PLACEHOLDER).
+  const optionalHint = input.required ? undefined : optionalPlaceholder;
   const select = typedSelect(
     isSender ? mockSenders : input.options,
     typedKind,
@@ -498,7 +503,9 @@ export const ValueField = ({ step, input, entry }: FieldProps) => {
         <TypedSelectTrigger
           label={input.label}
           select={select}
-          placeholder={isSender ? "Choose an address" : undefined}
+          placeholder={
+            optionalHint ?? (isSender ? "Choose an address" : undefined)
+          }
           onClick={() => setOpen(true)}
         />
         {menu}
@@ -513,6 +520,7 @@ export const ValueField = ({ step, input, entry }: FieldProps) => {
         label={input.label}
         format={input.format}
         value={value}
+        placeholder={optionalHint}
         onChange={(nextValue) =>
           set(
             nextValue === "" || nextValue === null || nextValue === undefined
@@ -680,6 +688,7 @@ export const MentionField = ({ step, input, entry }: FieldProps) => {
   const single = input.size === "short";
   const editorRef = useRef<HTMLDivElement>(null);
   const fieldRef = useRef<HTMLDivElement>(null);
+  const emptyHint = input.required ? "Type, or @ to use a value" : optionalPlaceholder;
   const key = fieldKey(step.stepId, input.name);
   const stored = document.templates[key];
   const fallback = step.inputs[input.name];
@@ -894,7 +903,7 @@ export const MentionField = ({ step, input, entry }: FieldProps) => {
               }
             : undefined
         }
-        data-placeholder="Type, or @ to use a value"
+        data-placeholder={emptyHint}
         onPaste={
           single
             ? (event) => {
@@ -1148,8 +1157,10 @@ export const ListSourceField = ({ step, input, entry }: FieldProps) => {
       >
         {source ? (
           <RefField source={source} stepId={step.stepId} />
-        ) : (
+        ) : input.required ? (
           "Choose a list"
+        ) : (
+          optionalPlaceholder
         )}
       </SourceSelectTrigger>
       {open ? (
@@ -1437,9 +1448,11 @@ export const ListField = ({ step, input, entry }: FieldProps) => {
                 item.kind === "constant" ? String(item.payload.value) : "",
               )}
               placeholder={
-                typeBaseUrl
-                  ? `Choose ${(findEntityType(typeBaseUrl)?.pluralTitle ?? "entities").toLowerCase()}`
-                  : "Choose entities"
+                !input.required
+                  ? optionalPlaceholder
+                  : typeBaseUrl
+                    ? `Choose ${(findEntityType(typeBaseUrl)?.pluralTitle ?? "entities").toLowerCase()}`
+                    : "Choose entities"
               }
               onChange={(values) =>
                 setItems([
@@ -1490,7 +1503,13 @@ export const ListField = ({ step, input, entry }: FieldProps) => {
               className={typeInlineStyle}
               value={typing}
               aria-label={`Type an address for ${input.label}`}
-              placeholder={items.length === 0 ? "Type or paste addresses" : ""}
+              placeholder={
+                items.length === 0
+                  ? input.required
+                    ? "Type or paste addresses"
+                    : optionalPlaceholder
+                  : ""
+              }
               onFocus={() => setEditing(true)}
               onChange={(event) => setTyping(event.target.value)}
               onPaste={(event) => {
@@ -1525,11 +1544,13 @@ export const ListField = ({ step, input, entry }: FieldProps) => {
                 color: "neutral.fg.subtle",
               })}
             >
-              {mode === "email"
-                ? "Add addresses"
-                : mode === "file"
-                  ? "Add files"
-                  : "Add from earlier steps"}
+              {!input.required
+                ? optionalPlaceholder
+                : mode === "email"
+                  ? "Add addresses"
+                  : mode === "file"
+                    ? "Add files"
+                    : "Add from earlier steps"}
             </span>
           ) : null}
           <span
@@ -1953,7 +1974,7 @@ export const PropertyField = ({ step, input }: FieldProps) => {
       searchable
       items={groups}
       value={current ?? null}
-      placeholder="Choose a property"
+      placeholder={input.required ? "Choose a property" : optionalPlaceholder}
       renderItem={(value) => {
         const property = findPropertyType(value);
         return property ? <PropertyName property={property} /> : value;

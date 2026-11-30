@@ -65,7 +65,7 @@ import {
 } from "./mock-graph";
 import { selectedLabel } from "./menu-rows";
 import { SourceMenu } from "./source-menu";
-import { conditionLayout, joinerTake } from "./switch-flags";
+import { conditionLayout } from "./switch-flags";
 import { refLook, RefTileOutput } from "./ref-path";
 
 
@@ -423,9 +423,6 @@ export const showConditionOnHover = (event: PointerEvent<HTMLElement>) => {
   element.title = element.innerText.replace(/\s*\n+\s*/g, " ").trim();
 };
 
-/** The joiner as "Where" reads: plain muted lowercase text, its chevron on hover; a click opens the menu. */
-const fullJoinerStyle = css({ "&[class]": { height: "[auto]" } });
-
 /** A row: the chip, then its ⋮ segment, on one line. */
 export const rowStyle = css({
   display: "flex",
@@ -487,10 +484,7 @@ export const filterFitStyle = css({
 
 /** The ⋮ as the chip's last segment: the chip's hairline on three sides, its divider on the left. */
 export const menuSegmentStyle = css({
-  // 2 Nov: a row's ⋮ shows while the row is hovered, focused or its menu is open.
-  "[data-condition-row]:not(:hover):not(:focus-within) &": {
-    "&[class]:not([aria-expanded=true])": { display: "none" },
-  },
+  // The ⋮ shows at rest (lead call 30 Nov, L1T board: the 25 Nov audit flagged a hidden one as a fault).
   "&[class]": {
     alignSelf: "stretch",
     flexShrink: 0,
@@ -1286,7 +1280,8 @@ const rowsStyle = css({
   display: "flex",
   flexDirection: "column",
   alignItems: "flex-start",
-  gap: "2.5",
+  // Filters sit 8 px apart (lead call 30 Nov, L1T board).
+  gap: "2",
   alignSelf: "stretch",
 });
 
@@ -1346,37 +1341,6 @@ const joinerMenuStyle = css({
   "&[class]": { width: "[208px]", minWidth: "[208px]" },
 });
 
-/** `?joiner=j1`: the joiner as a field label, plain muted text; its chevron shows on hover. */
-const joinerTextStyle = css({
-  display: "inline-flex",
-  alignItems: "center",
-  gap: "1",
-  height: "[28px]",
-  padding: "[0]",
-  border: "none",
-  background: "[none]",
-  cursor: "pointer",
-  color: "neutral.fg.muted",
-  fontSize: "[13px]",
-  lineHeight: "[16px]",
-  fontWeight: "normal",
-  "& > svg": { visibility: "hidden" },
-  "&:hover > svg, &:focus-visible > svg, &[aria-expanded=true] > svg": {
-    visibility: "visible",
-  },
-  _hover: { color: "neutral.fg.heading" },
-});
-
-/** `?joiner=j2`: the DS xs ghost Button, lowercase and muted, its text level with "Where" (the xs padding pulled back). */
-const joinerXsStyle = css({
-  "&[class]": {
-    marginLeft: "[-9px]",
-    color: "neutral.fg.muted",
-    fontSize: "[13px]",
-    fontWeight: "normal",
-  },
-});
-
 const joinerItems = (
   conjunction: "and" | "or" | undefined,
   onPick: (conjunction: "and" | "or") => void,
@@ -1403,39 +1367,17 @@ export const Joiner = ({
         className={joinerMenuStyle}
         items={joinerItems(conjunction, onPick, (choice) => choice)}
         trigger={
-          joinerTake === "j1" || !joinerTake ? (
-            <button
-              type="button"
-              className={cx(joinerTextStyle, fullJoinerStyle)}
-              aria-label={`Join with ${conjunction ?? "and"}`}
-            >
-              {conjunction ?? "and"}
-              <Icon name="chevronDown" size="xs" />
-            </button>
-          ) : joinerTake === "j2" ? (
-            <Button
-              size="xs"
-              variant="ghost"
-              className={joinerXsStyle}
-              iconName="chevronDown"
-              iconPosition="right"
-              aria-label={`Join with ${conjunction ?? "and"}`}
-            >
-              {conjunction ?? "and"}
-            </Button>
-          ) : (
-            // Figma's Joiner: the DS Button, outline, neutral, sm (28 px), label then chevron. Code Button's outline is
-            // `subtle`, as for Add filter.
-            <Button
-              size="sm"
-              variant="subtle"
-              iconName="chevronDown"
-              iconPosition="right"
-              aria-label={`Join with ${conjunction ?? "and"}`}
-            >
-              {(conjunction ?? "and").toUpperCase()}
-            </Button>
-          )
+          // PR 10550 panel b: the DS Button, outline (code `subtle`), neutral, sm (28 px), the word in capitals, then a
+          // chevron.
+          <Button
+            size="sm"
+            variant="subtle"
+            iconName="chevronDown"
+            iconPosition="right"
+            aria-label={`Join with ${conjunction ?? "and"}`}
+          >
+            {(conjunction ?? "and").toUpperCase()}
+          </Button>
         }
       />
     ) : (
@@ -1446,59 +1388,6 @@ export const Joiner = ({
         <span className={whereStyle} data-field-label="">Where</span>
       </>
     )}
-  </span>
-);
-
-/** `?joiner=j3`: a row with no joiner keeps the column empty, so its chip stays level with the others. */
-export const EmptyJoiner = () => (
-  <span className={joinerColumnStyle} data-joiner="none" />
-);
-
-const matchLineStyle = css({
-  display: "flex",
-  alignItems: "center",
-  gap: "1",
-  minHeight: "[28px]",
-  color: "neutral.fg.muted",
-  fontSize: "[13px]",
-  lineHeight: "[16px]",
-  "& button": {
-    display: "inline-flex",
-    alignItems: "center",
-    gap: "1",
-    padding: "[0]",
-    border: "none",
-    background: "[none]",
-    cursor: "pointer",
-    color: "neutral.fg.heading",
-    fontSize: "[13px]",
-    fontWeight: "medium",
-  },
-});
-
-/** `?joiner=j3`: "Where all of these match ⌄" once, above two or more rows. */
-export const MatchLine = ({
-  conjunction,
-  onPick,
-}: {
-  conjunction: "and" | "or" | undefined;
-  onPick: (conjunction: "and" | "or") => void;
-}) => (
-  <span className={matchLineStyle} data-joiner-line="">
-    Where
-    <Menu
-      className={joinerMenuStyle}
-      items={joinerItems(conjunction, onPick, (choice) =>
-        choice === "and" ? "all of these match" : "any of these match",
-      )}
-      trigger={
-        <button type="button" aria-label="How the conditions combine">
-          {(conjunction ?? "and") === "and" ? "all" : "any"}
-          <Icon name="chevronDown" size="xs" />
-        </button>
-      }
-    />
-    of these match
   </span>
 );
 
@@ -1637,12 +1526,6 @@ export const ConditionBuilder = ({
     >
       {topRows.length + groups.length > 0 ? (
         <div className={cx(rowsStyle, conditionLayout && takeRowsStyle)}>
-          {joinerTake === "j3" && topRows.length > 1 ? (
-            <MatchLine
-              conjunction={draft.conjunction}
-              onPick={setConjunction}
-            />
-          ) : null}
           {topRows.map((row, index) => (
             <ConditionRowView
               key={row.id}
@@ -1653,14 +1536,10 @@ export const ConditionBuilder = ({
               properties={properties}
               forGraph={forGraph}
               prefix={
-                joinerTake === "j3" && topRows.length > 1 ? (
-                  <EmptyJoiner />
-                ) : (
-                  <Joiner
-                    conjunction={index === 0 ? undefined : draft.conjunction}
-                    onPick={index === 0 ? undefined : setConjunction}
-                  />
-                )
+                <Joiner
+                  conjunction={index === 0 ? undefined : draft.conjunction}
+                  onPick={index === 0 ? undefined : setConjunction}
+                />
               }
               onChange={(change) =>
                 setRows(

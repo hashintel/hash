@@ -45,6 +45,7 @@ import {
   stepTitle,
   updateStep,
 } from "./document";
+import { lineTwo, ownLine } from "./own-line";
 import { FLOW_OUTPUTS_ID, FlowOutputsCard } from "./flow-outputs";
 import { useFlowOutputTake, useRunStars } from "./outputs";
 import {
@@ -1351,6 +1352,76 @@ const CardTitle = ({ title }: { title: string }) => (
   </span>
 );
 
+/** Line 1 of a step card is the person's text, edited in place: the title look, in the field and at rest. */
+const stepLineOneStyle = css({
+  "&[class][class]": {
+    textStyle: "sm",
+    lineHeight: "tight",
+    fontWeight: "medium",
+    color: "neutral.fg.body",
+    marginTop: "[-2px]",
+    marginBottom: "[-2px]",
+  },
+});
+
+/** Line 2 of a step card, plain text: it starts where the card's old description field did (4 px below the title). */
+const stepLineTwoStyle = css({ marginTop: "[4px]" });
+
+/**
+ * A step card's two lines (same-kind-steps FINAL): the step's own line, then its kind (or "Not set up yet"). The
+ * description is edited on line 1; with none, the derived line shows there in the same ink.
+ */
+const StepCardText = ({
+  first,
+  second,
+  description,
+  onDescription,
+  titleEnd,
+}: {
+  first: string;
+  second: string;
+  description: string;
+  onDescription?: (value: string) => void;
+  titleEnd?: React.ReactNode;
+}) => (
+  <span
+    className={css({
+      display: "flex",
+      flexDirection: "column",
+      gap: "0",
+      minWidth: "[0]",
+      flex: "1",
+    })}
+  >
+    {onDescription ? (
+      <span style={{ display: "flex", alignItems: "center", minWidth: 0 }}>
+        <span style={{ display: "block", flex: "1 1 auto", minWidth: 0 }}>
+          <ToggleableTextInput
+            compact
+            className={stepLineOneStyle}
+            value={description}
+            placeholder={first}
+            label="Step description"
+            onSave={onDescription}
+          />
+        </span>
+        {titleEnd}
+      </span>
+    ) : (
+      <span style={{ display: "flex", alignItems: "center", minWidth: 0 }}>
+        <CardTitle title={first} />
+        {titleEnd}
+      </span>
+    )}
+    <span
+      className={cx(oneLineStyle({ tone: "body" }), stepLineTwoStyle)}
+      data-card-line-two
+    >
+      {second}
+    </span>
+  </span>
+);
+
 /** A step just added from a picker fades and grows in, over the canvas's 200 ms pan (Attio's fit-to-view, 4 Nov). */
 const useEnterAnimation = (id: string) => {
   const { ui } = useEditor();
@@ -1737,7 +1808,7 @@ const StepNodeView = ({ id, selected }: NodeProps<StepNode>) => {
   return (
     <div
       ref={enterRef}
-      className={cardStyle({ selected: selected && !runView })}
+      className={cardStyle({ selected })}
       data-run-faint={run && !run.ran.has(id) ? true : undefined}
       // `?nodepaths=chips`: the card grows to hold its chips.
       style={
@@ -1776,14 +1847,15 @@ const StepNodeView = ({ id, selected }: NodeProps<StepNode>) => {
       {/* No tooltip over the card: the title shows its full text on hover only when it is cut off. */}
       <div className={cardHeadStyle}>
         <CardTile icon={entry?.icon ?? "cube"} tone={entry?.tone ?? "green"} />
-        <CardText
-          title={entry?.title ?? step.actionDefinitionId}
-          titleEnd={<TitleMark state={mark?.state} progress={mark?.progress} />}
+        <StepCardText
+          first={ownLine(document, step)}
+          second={lineTwo(document, step)}
           description={
             step.description && step.description !== entry?.title
               ? step.description
-              : undefined
+              : ""
           }
+          titleEnd={<TitleMark state={mark?.state} progress={mark?.progress} />}
           // The same description the panel header edits, so the two stay in step.
           onDescription={
             editable
@@ -1888,7 +1960,7 @@ const StartNodeView = ({ selected }: NodeProps<StepNode>) => {
   return (
     <div
       className={triggerStyle}
-      data-selected={(selected && !runView) || undefined}
+      data-selected={selected || undefined}
       data-source-hover={ui.hoverSourceId === START_ID || undefined}
     >
       {/* The triggers lead into Start: the ghosts in the editor, the one that fired in a run. */}
@@ -2600,7 +2672,7 @@ const GroupNodeView = ({ id, selected }: NodeProps<StepNode>) => {
   return (
     <div
       ref={enterRef}
-      className={groupStyle({ selected: selected && !runView })}
+      className={groupStyle({ selected })}
       data-run-state={mark?.state}
       data-source-hover={ui.hoverSourceId === id || undefined}
     >
@@ -2663,7 +2735,7 @@ const GroupNodeView = ({ id, selected }: NodeProps<StepNode>) => {
               color: "neutral.fg.heading",
             })}
           >
-            {step.description || "For each"}
+            {ownLine(document, step)}
           </span>
         </Tooltip>
         <ForEachBoxSwitch stepId={id} />
@@ -3080,9 +3152,9 @@ const useCanvasMenuItems = (
  * and React Flow's selection box in DS blue rather than its default violet. Keyboard focus on a node keeps the DS ring.
  */
 const canvasStyle = css({
-  // A step selected in a run (Spotlight): every other card and every wire drops to the faint rule; the selected card
-  // keeps its unselected look and its bar in full colour.
-  "&[data-run-spotlight] .react-flow__node:not(.selected) > *, &[data-run-spotlight] .react-flow__edge":
+  // A step selected, in the editor or in a run (RING-DIM): every other card and every wire drops to the faint rule;
+  // the selected card keeps full colour, with its ring (and its bar in a run).
+  "&[data-spotlight] .react-flow__node:not(.selected) > *, &[data-spotlight] .react-flow__edge":
     { opacity: "[0.45]" },
   // A screen state draws the + beside a step on hover only (Figma J2 A and B2 show it beside the selected step).
   "&[data-quiet-port-add] [data-port-add]": { opacity: "[0]" },
@@ -3744,9 +3816,8 @@ export const FlowCanvas = ({
         );
       }}
       data-quiet-port-add={(ui.quietPortAdd && !showFull) || undefined}
-      data-run-spotlight={
-        (runView && ui.selectedId !== null && ui.selectedId !== undefined) ||
-        undefined
+      data-spotlight={
+        (ui.selectedId !== null && ui.selectedId !== undefined) || undefined
       }
       // A click on a port is the + on it (J0.5), not the start of a click-to-connect.
       connectOnClick={false}
