@@ -136,15 +136,16 @@ const newInputTarget: ConnectionTarget = {
 };
 
 const TriggersPanel = ({
+  editorState,
   flowDefinitionEntityId,
   schedules,
-  addBlocker,
 }: {
+  editorState: FlowEditorState;
   flowDefinitionEntityId: EntityId;
   schedules: FlowSchedules;
-  /** Why a trigger can't be added, as a flow that can't run can't be scheduled, or `null` if it can. */
-  addBlocker: string | null;
 }) => {
+  /* A trigger can't be added to a flow that can't run, as it can't be scheduled. */
+  const addBlocker = useRunBlocker(editorState);
   /* The panel is inert under the sheet "Show all" opens, so Tab and Esc stay in the sheet. */
   const [sheetOpen, setSheetOpen] = useState(false);
 
@@ -478,15 +479,13 @@ export const StepPanel = ({
     () => indexValueUses(flowDefinition.steps),
     [flowDefinition.steps],
   );
-  /* A flow that can't run can't be scheduled. */
-  const runBlocker = useRunBlocker(editorState);
 
   if ("triggers" in subject) {
     return (
       <TriggersPanel
+        editorState={editorState}
         flowDefinitionEntityId={flowDefinitionEntityId}
         schedules={schedules}
-        addBlocker={runBlocker}
       />
     );
   }

@@ -69,6 +69,7 @@ import type {
   ForEachLayout,
   TriggerCard,
 } from "./canvas/flow-graph";
+import type { FocusRequest } from "./canvas/use-step-focus";
 import type { FlowSchedules, TriggerKind } from "./shared/flow-triggers";
 import type { FlowEditor } from "@local/hash-isomorphic-utils/flows/flow-editor";
 import type { StepDefinition } from "@local/hash-isomorphic-utils/flows/types";
@@ -182,8 +183,7 @@ type CanvasProps = {
   startSelected: boolean;
   selectedTrigger: TriggerKind | null;
   onSelectionChange: (selection: CanvasSelection) => void;
-  /** A new object each time, so the same step can be focused twice. A `null` step is Start. */
-  focusRequest: { stepId: string | null } | null;
+  focusRequest: FocusRequest | null;
   collapsedStepIds: Set<string>;
   onToggleCollapsed: (stepId: string) => void;
   /** How much of the canvas's right edge a panel covers, in pixels. Steps are centred and fitted in the rest. */
@@ -306,7 +306,7 @@ const FlowCanvas = ({
     }
   }, [nodesInitialized, fitView, fitPadding]);
 
-  /* A step picked in the Steps tab, or Start, replaces any selected connections. */
+  /* Start or a step picked in the Steps tab replaces any selected connections. */
   const [lastFocusRequest, setLastFocusRequest] = useState(focusRequest);
   if (focusRequest !== lastFocusRequest) {
     setLastFocusRequest(focusRequest);

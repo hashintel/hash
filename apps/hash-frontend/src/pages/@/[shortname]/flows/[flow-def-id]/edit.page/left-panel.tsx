@@ -20,6 +20,7 @@ import { notReachedMark, startMark } from "./shared/step-states";
 import type { StepsTreeItem } from "./left-panel/steps-tree";
 import type { StepRunMark } from "./shared/step-states";
 import type { FlowDefinition } from "@local/hash-isomorphic-utils/flows/types";
+import type { ReactNode } from "react";
 
 type LeftPanelTab = "steps" | "add";
 
@@ -133,8 +134,6 @@ type StepsSectionProps = {
   onCollapseAll: (stepIds: string[]) => void;
 };
 
-type StartSelection = { selected: boolean; onClick: () => void };
-
 /** The flow's steps, after Start. In a run, each shows its state, and a group counts its items rather than its steps. */
 const StepsSection = ({
   flowDefinition,
@@ -144,11 +143,10 @@ const StepsSection = ({
   onToggleGroup,
   onCollapseAll,
   run,
-  start,
+  startRow,
 }: StepsSectionProps & {
   run: StepsRun | null;
-  /** `null` where Start can't be selected, as in a run. */
-  start: StartSelection | null;
+  startRow: ReactNode;
 }) => {
   const { steps } = flowDefinition;
   const getItemName = useItemNames(flowDefinition);
@@ -173,15 +171,7 @@ const StepsSection = ({
           onClick={() => onCollapseAll(groupIds)}
         />
       </div>
-      <TreeRow
-        depth={0}
-        icon={startDisplay.icon}
-        tone={startDisplay.tone}
-        label={startDisplay.description}
-        selected={start?.selected}
-        onClick={start?.onClick}
-        status={run && <RunStatus mark={startMark} live={run.live} />}
-      />
+      {startRow}
       <StepsTree
         tree={tree}
         depth={0}
@@ -198,10 +188,13 @@ const StepsSection = ({
 
 /** The flow editor's left panel: the flow's steps, and the steps that can be added to it. */
 export const LeftPanel = ({
+  startSelected,
+  onStartClick,
   onAddStep,
   ...stepsSectionProps
 }: StepsSectionProps & {
-  start: StartSelection;
+  startSelected: boolean;
+  onStartClick: () => void;
   /** Adds a step that runs the action, in view. */
   onAddStep: (actionDefinitionId: string) => void;
 }) => {
@@ -222,7 +215,20 @@ export const LeftPanel = ({
         />
       </div>
       {tab === "steps" ? (
-        <StepsSection {...stepsSectionProps} run={null} />
+        <StepsSection
+          {...stepsSectionProps}
+          run={null}
+          startRow={
+            <TreeRow
+              depth={0}
+              icon={startDisplay.icon}
+              tone={startDisplay.tone}
+              label={startDisplay.description}
+              selected={startSelected}
+              onClick={onStartClick}
+            />
+          }
+        />
       ) : (
         <AddTab onAddStep={onAddStep} />
       )}
@@ -244,7 +250,15 @@ export const RunLeftPanel = ({
     <StepsSection
       {...stepsSectionProps}
       run={{ marks: runMarks, live }}
-      start={null}
+      startRow={
+        <TreeRow
+          depth={0}
+          icon={startDisplay.icon}
+          tone={startDisplay.tone}
+          label={startDisplay.description}
+          status={<RunStatus mark={startMark} live={live} />}
+        />
+      }
     />
   </div>
 );

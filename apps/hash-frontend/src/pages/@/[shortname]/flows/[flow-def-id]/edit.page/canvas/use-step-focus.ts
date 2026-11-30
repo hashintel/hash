@@ -31,13 +31,15 @@ export const getCenterToReveal = (
     : null;
 };
 
+/** Start or a step to bring into view. A new object each time, so the same one can be focused twice. */
+export type FocusRequest = { start: true } | { stepId: string };
+
 /**
- * Pans to centre the step a focus request names, or Start, in the part of the canvas a panel doesn't cover. Retried as
- * nodes appear, until the step can be brought into view.
+ * Pans to centre Start or the step a focus request names, in the part of the canvas a panel doesn't cover. Retried as
+ * nodes appear, until it can be brought into view.
  */
 export const useStepFocus = (
-  /** A new object each time, so the same step can be focused twice. A `null` step is Start. */
-  focusRequest: { stepId: string | null } | null,
+  focusRequest: FocusRequest | null,
   /** How much of the canvas's right edge a panel covers, in pixels. */
   coveredRight: number,
 ) => {
@@ -51,7 +53,7 @@ export const useStepFocus = (
     }
 
     const node = getInternalNode(
-      focusRequest.stepId === null
+      "start" in focusRequest
         ? startNodeId
         : getStepNodeId(focusRequest.stepId),
     );
