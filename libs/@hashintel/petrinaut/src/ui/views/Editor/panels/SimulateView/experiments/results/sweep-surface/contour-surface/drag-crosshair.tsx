@@ -8,7 +8,8 @@ const lineXStyle = css({
   top: "[0]",
   bottom: "[0]",
   width: "[1px]",
-  backgroundColor: "[rgba(217, 119, 6, 0.65)]",
+  backgroundColor:
+    "[color-mix(in srgb, var(--colors-orange-s100) 65%, transparent)]",
   pointerEvents: "none",
 });
 
@@ -17,7 +18,8 @@ const lineYStyle = css({
   left: "[0]",
   right: "[0]",
   height: "[1px]",
-  backgroundColor: "[rgba(217, 119, 6, 0.65)]",
+  backgroundColor:
+    "[color-mix(in srgb, var(--colors-orange-s100) 65%, transparent)]",
   pointerEvents: "none",
 });
 
@@ -28,8 +30,10 @@ const dotStyle = css({
   borderRadius: "full",
   borderWidth: "[2px]",
   borderStyle: "solid",
-  borderColor: "[rgba(217, 119, 6, 0.95)]",
-  backgroundColor: "[rgba(255, 255, 255, 0.6)]",
+  borderColor:
+    "[color-mix(in srgb, var(--colors-orange-s100) 95%, transparent)]",
+  backgroundColor:
+    "[color-mix(in srgb, var(--colors-neutral-s00) 60%, transparent)]",
   transform: "translate(-50%, -50%)",
   pointerEvents: "none",
 });

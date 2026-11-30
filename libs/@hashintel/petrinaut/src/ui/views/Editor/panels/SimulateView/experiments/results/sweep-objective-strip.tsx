@@ -4,6 +4,7 @@ import { Icon } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 
 import { isOptimizationActive } from "../../../../../../../react/optimizations/context";
+import { tokenColor } from "../../../../../../shared/token-color";
 import { Fold } from "./drawer-frame";
 import { formatNumber } from "./format-value";
 import { BestParameters } from "./sweep-objective-strip/best-parameters";
@@ -19,13 +20,39 @@ import type { OptimizationRecord } from "../../../../../../../react/optimization
 /** The chart's height in pixels, x axis included. */
 const SWEEP_OBJECTIVE_PLOT_HEIGHT = 120;
 
-/** The strip's palette: the purple ramp's light hexes, since a canvas cannot read the tokens. */
+/** The strip's palette: steps of the purple scale, read when the chart is built. */
 const sweepObjectiveStyle: ObjectiveHistoryStyle = {
-  step: { fill: "#be93e4", stroke: "#a671d5", size: 5 },
-  best: "#8347b9",
-  axisText: { x: "#5f3289", y: "#5f3289" },
-  grid: "#f2e2fc",
-  ticks: { x: "#e0c4f4", y: "#e0c4f4" },
+  step: {
+    get fill() {
+      return tokenColor("purple", "s80");
+    },
+    get stroke() {
+      return tokenColor("purple", "s90");
+    },
+    size: 5,
+  },
+  get best() {
+    return tokenColor("purple", "s100");
+  },
+  axisText: {
+    get x() {
+      return tokenColor("purple", "s110");
+    },
+    get y() {
+      return tokenColor("purple", "s110");
+    },
+  },
+  get grid() {
+    return tokenColor("purple", "s30");
+  },
+  ticks: {
+    get x() {
+      return tokenColor("purple", "s50");
+    },
+    get y() {
+      return tokenColor("purple", "s50");
+    },
+  },
   axisSize: { x: 22, y: 44 },
   paddingTop: 6,
 };

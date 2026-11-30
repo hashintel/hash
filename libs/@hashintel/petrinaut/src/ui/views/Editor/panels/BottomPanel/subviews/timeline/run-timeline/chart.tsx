@@ -6,6 +6,7 @@ import { css } from "@hashintel/ds-helpers/css";
 import { useLatest } from "../../../../../../../../react/shared/use-latest";
 import "uplot/dist/uPlot.min.css";
 
+import { tokenColor } from "../../../../../../../shared/token-color";
 import { useElementSize } from "../../../../../../../shared/use-element-size";
 import {
   describeRunPosition,
@@ -25,7 +26,7 @@ import {
   findFiringNear,
   stackedBandAt,
   stackedBandValue,
-  FIRING_COLOR,
+  firingColor,
   type EventTimelineData,
   type FiringMark,
 } from "./series";
@@ -51,8 +52,8 @@ const LABEL_GAP_PX = RULER_PX + 2;
 const FIRING_MARK_PX = 9;
 const REFERENCE_MARK_PX = 4;
 
-const PLAYHEAD_COLOR = "#1e293b";
-const ACCENT_COLOR = "#2563eb";
+const playheadColor = () => tokenColor("neutral", "s120");
+const accentColor = () => tokenColor("blue", "s100");
 
 /** A position in the tooltip: a time, or the step it falls in. */
 const formatPosition = (clock: RunClock, position: number): string =>
@@ -106,14 +107,14 @@ const drawRuler = (u: uPlot): void => {
   const { ctx, bbox } = u;
   const dpr = devicePixelRatio;
   ctx.save();
-  ctx.fillStyle = "#f8fafc";
+  ctx.fillStyle = tokenColor("neutral", "s20");
   ctx.fillRect(
     bbox.left,
     bbox.top - RULER_PX * dpr,
     bbox.width,
     RULER_PX * dpr,
   );
-  ctx.strokeStyle = "#e2e8f0";
+  ctx.strokeStyle = tokenColor("neutral", "s60");
   ctx.lineWidth = dpr;
   ctx.beginPath();
   ctx.moveTo(bbox.left, bbox.top - dpr / 2);
@@ -151,7 +152,7 @@ const drawReferences = (u: uPlot, state: ChartState): void => {
   const { ctx } = u;
   ctx.save();
   ctx.lineWidth = devicePixelRatio;
-  ctx.strokeStyle = "rgba(100, 116, 139, 0.35)";
+  ctx.strokeStyle = tokenColor("neutral", "s100", 0.35);
   drawTicks(u, state.references, state.viewRange, REFERENCE_MARK_PX);
   ctx.restore();
 };
@@ -160,7 +161,7 @@ const drawFirings = (u: uPlot, state: ChartState): void => {
   const { ctx } = u;
   ctx.save();
   ctx.lineWidth = 1.5 * devicePixelRatio;
-  ctx.strokeStyle = FIRING_COLOR;
+  ctx.strokeStyle = firingColor();
   drawTicks(
     u,
     state.firings.map((firing) => firing.time),
@@ -193,12 +194,12 @@ const drawPlayhead = (
   const stripTop = bbox.top - RULER_PX * dpr;
   const bottom = bbox.top + bbox.height;
   const raised = feel.hover || feel.active;
-  const color = feel.active ? ACCENT_COLOR : PLAYHEAD_COLOR;
+  const color = feel.active ? accentColor() : playheadColor();
   paint.save();
   if (raised) {
     paint.strokeStyle = feel.active
-      ? "rgba(37, 99, 235, 0.18)"
-      : "rgba(30, 41, 59, 0.12)";
+      ? tokenColor("blue", "s100", 0.18)
+      : tokenColor("neutral", "s120", 0.12);
     paint.lineWidth = 7 * dpr;
     paint.beginPath();
     paint.moveTo(x, stripTop);
@@ -579,8 +580,8 @@ const buildOptions = (
         size: AXIS_PX,
         gap: LABEL_GAP_PX,
         font: "10px system-ui",
-        stroke: "#475569",
-        grid: { stroke: "#f3f4f6", width: 1 },
+        stroke: tokenColor("neutral", "s110"),
+        grid: { stroke: tokenColor("neutral", "s30"), width: 1 },
         ticks: { show: false },
         ...(stateRef.current.clock === "steps"
           ? { incrs: STEP_INCREMENTS }
@@ -594,8 +595,8 @@ const buildOptions = (
         ? {
             size: 96,
             font: "10px system-ui",
-            stroke: "#475569",
-            grid: { stroke: "#f3f4f6", width: 1 },
+            stroke: tokenColor("neutral", "s110"),
+            grid: { stroke: tokenColor("neutral", "s30"), width: 1 },
             ticks: { show: false },
             splits: () => laneLabels.map((_, index) => index),
             values: (_u, splits) =>
@@ -607,9 +608,13 @@ const buildOptions = (
         : {
             size: 54,
             font: "10px system-ui",
-            stroke: "#999",
-            grid: { stroke: "#f3f4f6", width: 1, dash: [4, 4] },
-            ticks: { stroke: "#e5e7eb", width: 1 },
+            stroke: tokenColor("neutral", "s90"),
+            grid: {
+              stroke: tokenColor("neutral", "s30"),
+              width: 1,
+              dash: [4, 4],
+            },
+            ticks: { stroke: tokenColor("neutral", "s60"), width: 1 },
             values: (_u, splits, _axis, _space, increment) =>
               splits.map((split) => formatTick(split, increment)),
           },
@@ -667,7 +672,7 @@ const hostStyle = css({
   outline: "none",
   userSelect: "none",
   _focusVisible: {
-    boxShadow: "[inset 0 0 0 2px rgba(37, 99, 235, 0.35)]",
+    boxShadow: "[inset 0 0 0 2px color-mix(in srgb, var(--colors-blue-s100) 35%, transparent)]",
   },
 });
 

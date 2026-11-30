@@ -1,3 +1,4 @@
+import { tokenColor } from "../../../../../../../../shared/token-color";
 /**
  * The "Percentile lines" view: which statistics are drawn and how each line
  * is styled. The data builder and the uPlot series read
@@ -16,12 +17,56 @@ export const distributionBandSeries: {
   width: number;
   dash?: number[];
 }[] = [
-  { label: "10th", fraction: 0.1, stroke: "#9ca3af", width: 1, dash: [3, 3] },
-  { label: "25th", fraction: 0.25, stroke: "#6b7280", width: 1 },
-  { label: "Median", fraction: 0.5, stroke: "#111827", width: 1.5 },
-  { label: "Mean", fraction: null, stroke: "#d97706", width: 2 },
-  { label: "75th", fraction: 0.75, stroke: "#6b7280", width: 1 },
-  { label: "90th", fraction: 0.9, stroke: "#9ca3af", width: 1, dash: [3, 3] },
+  {
+    label: "10th",
+    fraction: 0.1,
+    get stroke() {
+      return tokenColor("neutral", "s90");
+    },
+    width: 1,
+    dash: [3, 3],
+  },
+  {
+    label: "25th",
+    fraction: 0.25,
+    get stroke() {
+      return tokenColor("neutral", "s100");
+    },
+    width: 1,
+  },
+  {
+    label: "Median",
+    fraction: 0.5,
+    get stroke() {
+      return tokenColor("neutral", "s120");
+    },
+    width: 1.5,
+  },
+  {
+    label: "Mean",
+    fraction: null,
+    get stroke() {
+      return tokenColor("orange", "s100");
+    },
+    width: 2,
+  },
+  {
+    label: "75th",
+    fraction: 0.75,
+    get stroke() {
+      return tokenColor("neutral", "s100");
+    },
+    width: 1,
+  },
+  {
+    label: "90th",
+    fraction: 0.9,
+    get stroke() {
+      return tokenColor("neutral", "s90");
+    },
+    width: 1,
+    dash: [3, 3],
+  },
 ];
 
 export const distributionBandLegend: {
@@ -29,10 +74,34 @@ export const distributionBandLegend: {
   stroke: string;
   dash: boolean;
 }[] = [
-  { label: "Mean", stroke: "#d97706", dash: false },
-  { label: "Median", stroke: "#111827", dash: false },
-  { label: "25–75%", stroke: "#6b7280", dash: false },
-  { label: "10–90%", stroke: "#9ca3af", dash: true },
+  {
+    label: "Mean",
+    get stroke() {
+      return tokenColor("orange", "s100");
+    },
+    dash: false,
+  },
+  {
+    label: "Median",
+    get stroke() {
+      return tokenColor("neutral", "s120");
+    },
+    dash: false,
+  },
+  {
+    label: "25–75%",
+    get stroke() {
+      return tokenColor("neutral", "s100");
+    },
+    dash: false,
+  },
+  {
+    label: "10–90%",
+    get stroke() {
+      return tokenColor("neutral", "s90");
+    },
+    dash: true,
+  },
 ];
 
 export function bandValueFromBins(

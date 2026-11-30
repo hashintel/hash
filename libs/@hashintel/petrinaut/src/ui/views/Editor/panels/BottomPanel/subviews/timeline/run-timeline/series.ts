@@ -12,6 +12,8 @@
  * - `lanes`: one lane per transition with a mark at every event it fired at.
  */
 
+import { tokenColor } from "../../../../../../../shared/token-color";
+
 import type { TimelineSeriesMeta } from "../shared/types";
 import type { EventSimulation } from "@hashintel/petrinaut-core";
 import type uPlot from "uplot";
@@ -26,7 +28,7 @@ export type TraceReader = Pick<
  * Transitions carry no colour of their own, so every firing is marked in
  * this one neutral tone, on the ruler and in the lanes alike.
  */
-export const FIRING_COLOR = "#475569";
+export const firingColor = (): string => tokenColor("neutral", "s110");
 
 export type FiringMark = {
   time: number;

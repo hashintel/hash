@@ -1,4 +1,4 @@
-import { DEFAULT_COLORS } from "./default-colors";
+import { defaultColor } from "./default-colors";
 
 import type { TimelineSeriesConfig } from "../types";
 import type { Color, Place } from "@hashintel/petrinaut-core";
@@ -23,9 +23,7 @@ export function buildPerPlaceSeriesConfig(args: {
       return {
         seriesId: place.id,
         seriesName: place.name,
-        color:
-          tokenType?.displayColor ??
-          DEFAULT_COLORS[index % DEFAULT_COLORS.length]!,
+        color: tokenType?.displayColor ?? defaultColor(index),
       };
     }),
     extract: (frame, seriesIdx) => {

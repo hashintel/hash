@@ -1,3 +1,4 @@
+import { tokenColor } from "../../../../../../../../shared/token-color";
 /**
  * The imperative paint of a contour plot: the filled field blitted as one
  * raster-resolution image, iso-lines on top, dots where samples exist, and
@@ -96,7 +97,7 @@ const drawField = (
   context.imageSmoothingEnabled = false;
   context.drawImage(field.image, 0, 0, width, height);
   context.imageSmoothingEnabled = true;
-  context.strokeStyle = "rgba(15, 23, 42, 0.35)";
+  context.strokeStyle = tokenColor("neutral", "s120", 0.35);
   context.lineWidth = 1;
   for (const levelSegments of field.segments) {
     context.beginPath();
@@ -117,9 +118,9 @@ const drawSamples = (
     const [x, y] = toPixel(sample.x, sample.y);
     context.beginPath();
     context.arc(x, y, 2.5, 0, Math.PI * 2);
-    context.fillStyle = "rgba(15, 23, 42, 0.75)";
+    context.fillStyle = tokenColor("neutral", "s120", 0.75);
     context.fill();
-    context.strokeStyle = "rgba(255, 255, 255, 0.9)";
+    context.strokeStyle = tokenColor("neutral", "s00", 0.9);
     context.lineWidth = 1;
     context.stroke();
   }
@@ -135,19 +136,19 @@ const drawMarkers = (
     if (marker.kind === "navigation") {
       context.beginPath();
       context.arc(x, y, 6, 0, Math.PI * 2);
-      context.strokeStyle = "rgba(15, 23, 42, 0.9)";
+      context.strokeStyle = tokenColor("neutral", "s120", 0.9);
       context.lineWidth = 1.5;
       context.stroke();
       context.beginPath();
       context.arc(x, y, 1.5, 0, Math.PI * 2);
-      context.fillStyle = "rgba(15, 23, 42, 0.9)";
+      context.fillStyle = tokenColor("neutral", "s120", 0.9);
       context.fill();
       continue;
     }
     if (marker.kind === "muted") {
       context.beginPath();
       context.arc(x, y, 3.5, 0, Math.PI * 2);
-      context.strokeStyle = "rgba(100, 116, 139, 0.6)";
+      context.strokeStyle = tokenColor("neutral", "s100", 0.6);
       context.lineWidth = 1;
       context.stroke();
       continue;
@@ -156,10 +157,10 @@ const drawMarkers = (
       context.beginPath();
       context.arc(x, y, marker.emphasis ? 5.5 : 3.5, 0, Math.PI * 2);
       context.fillStyle = marker.emphasis
-        ? "rgba(217, 119, 6, 0.95)"
-        : "rgba(217, 119, 6, 0.8)";
+        ? tokenColor("orange", "s100", 0.95)
+        : tokenColor("orange", "s100", 0.8);
       context.fill();
-      context.strokeStyle = "rgba(255, 255, 255, 0.9)";
+      context.strokeStyle = tokenColor("neutral", "s00", 0.9);
       context.lineWidth = marker.emphasis ? 1.5 : 1;
       context.stroke();
       continue;
@@ -167,8 +168,8 @@ const drawMarkers = (
     context.beginPath();
     context.arc(x, y, marker.emphasis ? 5 : 3.5, 0, Math.PI * 2);
     context.strokeStyle = marker.emphasis
-      ? "rgba(217, 119, 6, 0.95)"
-      : "rgba(217, 119, 6, 0.55)";
+      ? tokenColor("orange", "s100", 0.95)
+      : tokenColor("orange", "s100", 0.55);
     context.lineWidth = marker.emphasis ? 2 : 1.25;
     context.stroke();
   }

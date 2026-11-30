@@ -1,4 +1,4 @@
-import { DEFAULT_COLORS } from "./default-colors";
+import { defaultColor } from "./default-colors";
 
 import type { TimelineSeriesConfig } from "../types";
 import type { Transition } from "@hashintel/petrinaut-core";
@@ -43,7 +43,7 @@ export function buildPerTransitionSeriesConfig(args: {
     series: transitions.map((transition, index) => ({
       seriesId: `transition__${transition.id}`,
       seriesName: transition.name,
-      color: DEFAULT_COLORS[index % DEFAULT_COLORS.length]!,
+      color: defaultColor(index),
     })),
     extract: (frame, seriesIdx, time) => {
       const id = transitionIds[seriesIdx];

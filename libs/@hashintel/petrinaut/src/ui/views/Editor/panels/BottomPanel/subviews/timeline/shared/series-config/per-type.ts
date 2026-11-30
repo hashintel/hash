@@ -1,9 +1,8 @@
-import { DEFAULT_COLORS } from "./default-colors";
+import { tokenColor } from "../../../../../../../../shared/token-color";
+import { defaultColor } from "./default-colors";
 
 import type { TimelineSeriesConfig, TimelineSeriesMeta } from "../types";
 import type { Color, Place } from "@hashintel/petrinaut-core";
-
-const UNTYPED_COLOR = "#94a3b8"; // slate-400
 
 /**
  * Builds the per-type timeline view.
@@ -32,7 +31,7 @@ export function buildPerTypeSeriesConfig(args: {
       series: {
         seriesId: `type__${type.id}`,
         seriesName: type.name,
-        color: type.displayColor || DEFAULT_COLORS[0]!,
+        color: type.displayColor || defaultColor(0),
       },
       placeIds,
     });
@@ -47,7 +46,7 @@ export function buildPerTypeSeriesConfig(args: {
       series: {
         seriesId: "type__untyped",
         seriesName: "Untyped",
-        color: UNTYPED_COLOR,
+        color: tokenColor("neutral", "s90"),
       },
       placeIds: untypedIds,
     });

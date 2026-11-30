@@ -5,6 +5,7 @@
  */
 import uPlot from "uplot";
 
+import { tokenColor } from "../../../../../../../../shared/token-color";
 import { distributionBandSeries } from "../shared/distribution-bands";
 import { createDistributionHeatmapPlugin } from "./distribution-heatmap";
 import { binValueSummary } from "./shared/bin-value-summary";
@@ -55,18 +56,18 @@ const baseOptions = (width: number, height: number) => ({
 const xAxis = (): uPlot.Axis => ({
   show: true,
   font: "10px system-ui",
-  stroke: "#475569",
-  grid: { stroke: "#f3f4f6", width: 1 },
-  ticks: { stroke: "#cbd5e1", width: 1, size: 6 },
+  stroke: tokenColor("neutral", "s110"),
+  grid: { stroke: tokenColor("neutral", "s30"), width: 1 },
+  ticks: { stroke: tokenColor("neutral", "s70"), width: 1, size: 6 },
 });
 
 const yAxis = (): uPlot.Axis => ({
   show: true,
   size: 54,
   font: "10px system-ui",
-  stroke: "#999",
-  grid: { stroke: "#f3f4f6", width: 1, dash: [4, 4] },
-  ticks: { stroke: "#e5e7eb", width: 1 },
+  stroke: tokenColor("neutral", "s90"),
+  grid: { stroke: tokenColor("neutral", "s30"), width: 1, dash: [4, 4] },
+  ticks: { stroke: tokenColor("neutral", "s60"), width: 1 },
 });
 
 export const chartOptions = ({
@@ -108,7 +109,9 @@ export const chartOptions = ({
           label: isDistribution
             ? `${runAggregation}${isTraced ? ` ${timeTrace}` : ""}`
             : "value",
-          stroke: isTraced ? "#d97706" : "#111827",
+          stroke: isTraced
+            ? tokenColor("orange", "s100")
+            : tokenColor("neutral", "s120"),
           width: 2,
           dash: isTraced ? [8, 6] : undefined,
           points: { show: false },
@@ -182,8 +185,8 @@ export const distributionBarChartOptions = (
     {},
     {
       label: "frequency",
-      stroke: "#111827",
-      fill: "#111827",
+      stroke: tokenColor("neutral", "s120"),
+      fill: tokenColor("neutral", "s120"),
       width: 1,
       paths: distributionBarsPath,
       points: { show: false },

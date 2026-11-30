@@ -5,6 +5,7 @@ import {
   useEditorActions,
   useEditorFields,
 } from "../../../../../../../react/state/editor-context";
+import { tokenColor } from "../../../../../../shared/token-color";
 import { UPlotChart } from "./actual-timeline/chart";
 import { useStreamingData } from "./actual-timeline/use-streaming-data";
 import { TimelineLegend } from "./shared/legend";
@@ -73,7 +74,7 @@ export const ActualTimeline: React.FC<{
   return (
     <div className={containerStyle} ref={containerRef}>
       {store.length === 0 || totalFrames === 0 ? (
-        <span style={{ fontSize: 12, color: "#999" }}>
+        <span style={{ fontSize: 12, color: tokenColor("neutral", "s90") }}>
           No actual execution data available
         </span>
       ) : (

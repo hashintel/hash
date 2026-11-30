@@ -1,10 +1,19 @@
-export const DEFAULT_COLORS = [
-  "#3b82f6", // blue
-  "#ef4444", // red
-  "#22c55e", // green
-  "#f59e0b", // amber
-  "#8b5cf6", // violet
-  "#06b6d4", // cyan
-  "#ec4899", // pink
-  "#84cc16", // lime
-];
+import { tokenColor } from "../../../../../../../../shared/token-color";
+
+/** The series colors a chart cycles through, as design system steps. */
+const defaultSeries = [
+  ["blue", "s90"],
+  ["red", "s90"],
+  ["green", "s90"],
+  ["orange", "s90"],
+  ["purple", "s90"],
+  ["blue", "s70"],
+  ["pink", "s90"],
+  ["yellow", "s100"],
+] as const;
+
+/** The color for the series at `index`, cycling through the defaults. */
+export const defaultColor = (index: number): string => {
+  const [scale, step] = defaultSeries[index % defaultSeries.length]!;
+  return tokenColor(scale, step);
+};

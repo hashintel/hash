@@ -1,4 +1,4 @@
-import { DEFAULT_COLORS } from "./default-colors";
+import { defaultColor } from "./default-colors";
 
 import type { SimulationFrameReader } from "../../../../../../../../../react/simulation/context";
 import type { TimelineSeriesConfig } from "../types";
@@ -32,7 +32,7 @@ export function buildMetricSeriesConfig(args: {
       {
         seriesId: metric.id,
         seriesName: metric.name,
-        color: DEFAULT_COLORS[0]!,
+        color: defaultColor(0),
       },
     ],
     extract: (frame) => {

@@ -55,7 +55,8 @@ const legendStyle = css({
   paddingX: "1.5",
   paddingY: "0.5",
   borderRadius: "sm",
-  backgroundColor: "[rgba(255, 255, 255, 0.85)]",
+  backgroundColor:
+    "[color-mix(in srgb, var(--colors-neutral-s00) 85%, transparent)]",
   fontSize: "[11px]",
   color: "neutral.s90",
   pointerEvents: "none",

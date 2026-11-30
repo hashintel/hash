@@ -5,6 +5,7 @@ import { useLatest } from "../../../../../../../../react/shared/use-latest";
 import "uplot/dist/uPlot.min.css";
 
 import { useStableCallback } from "../../../../../../../../react/shared/use-stable-callback";
+import { tokenColor } from "../../../../../../../shared/token-color";
 import { useElementSize } from "../../../../../../../shared/use-element-size";
 import { createChartTooltip, type ChartTooltip } from "../shared/chart-tooltip";
 import { createRunDataBuilder, createStackedDataBuilder } from "./chart-data";
@@ -151,7 +152,7 @@ function drawPlayhead(u: uPlot, frameIdx: number): void {
 
   ctx.save();
 
-  ctx.fillStyle = "#1e293b";
+  ctx.fillStyle = tokenColor("neutral", "s120");
   ctx.beginPath();
   ctx.moveTo(leftX, topY + radius);
   ctx.arcTo(leftX, topY, leftX + radius, topY, radius);
@@ -162,11 +163,11 @@ function drawPlayhead(u: uPlot, frameIdx: number): void {
   ctx.lineTo(leftX, baseY);
   ctx.closePath();
   ctx.fill();
-  ctx.strokeStyle = "#fff";
+  ctx.strokeStyle = tokenColor("neutral", "s00");
   ctx.lineWidth = 1 * dpr;
   ctx.stroke();
 
-  ctx.strokeStyle = "#1e293b";
+  ctx.strokeStyle = tokenColor("neutral", "s120");
   ctx.lineWidth = 1.5 * dpr;
   ctx.beginPath();
   ctx.moveTo(cx, tipY - 4 * dpr);
@@ -284,18 +285,18 @@ function buildUPlotOptions(opts: ChartOptions): uPlot.Options {
         side: 0,
         size: 26,
         font: "10px system-ui",
-        stroke: "#475569",
-        grid: { stroke: "#f3f4f6", width: 1 },
-        ticks: { stroke: "#cbd5e1", width: 1, size: 6 },
+        stroke: tokenColor("neutral", "s110"),
+        grid: { stroke: tokenColor("neutral", "s30"), width: 1 },
+        ticks: { stroke: tokenColor("neutral", "s70"), width: 1, size: 6 },
         values: (_u, vals) => vals.map((v) => `${v}s`),
       },
       {
         show: true,
         size: 54,
         font: "10px system-ui",
-        stroke: "#999",
-        grid: { stroke: "#f3f4f6", width: 1, dash: [4, 4] },
-        ticks: { stroke: "#e5e7eb", width: 1 },
+        stroke: tokenColor("neutral", "s90"),
+        grid: { stroke: tokenColor("neutral", "s30"), width: 1, dash: [4, 4] },
+        ticks: { stroke: tokenColor("neutral", "s60"), width: 1 },
       },
     ],
     scales: {
@@ -312,7 +313,7 @@ function buildUPlotOptions(opts: ChartOptions): uPlot.Options {
           const { left: bx, width: bw, top: by } = u.bbox;
           const dpr = devicePixelRatio;
           ctx.save();
-          ctx.strokeStyle = "#cbd5e1";
+          ctx.strokeStyle = tokenColor("neutral", "s70");
           ctx.lineWidth = dpr;
           ctx.beginPath();
           ctx.moveTo(bx, by - 0.5 * dpr);
