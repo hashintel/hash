@@ -214,15 +214,20 @@ const compactPanelStyle = css({
   "&[class] [data-output-use]": {
     color: "neutral.fg.muted",
     opacity: "1",
-    marginLeft: "[calc(var(--u-px) - 34px)]",
+    // The plus sits under the output name's x (L1T: outputs stacked, Used in indented): 28 px in, less the button's 6 px.
+    marginLeft: "[-6px]",
     gap: "[calc(var(--u-tx) - var(--u-px) - 16px)]",
   },
-  "&[class] [data-used-names]": { paddingLeft: "[calc(var(--u-lx) + 4px)]" },
+  // The open list's tile starts at the output name's x: 28 px in, less the row button's 6 px.
+  "&[class] [data-used-names]": { paddingLeft: "[22px]" },
   "&[class] [data-used-names] > button": { gap: "[calc(var(--u-lt) - var(--u-lx) - 20px)]" },
   "&[class] [data-output] [data-row]": { minHeight: "[var(--u-rh)]" },
   "&[class] [data-output] [data-row] > span.ml_auto": { display: "contents" },
   "&[class] [data-output] [data-row] span:has(> [data-output-flag])": { marginLeft: "[-9px]" },
-  "&[class] [data-output] [data-row] span:has(> button[aria-label^='Used in'])": { marginLeft: "auto" },
+  // "Used in" and its tiles follow the star by 8 px, text to glyph: the row's 10 px gap and the star's 7 px and the
+  // button's 6 px of padding are taken out. With no star it follows the type chip by 8 px (output-row-align d9).
+  "&[class] [data-output] [data-row] span:has(> button[aria-label^='Used in'])": { marginLeft: "[-8px]" },
+  "&[class] [data-output] [data-row] span:has(> [data-output-flag]) + span:has(> button[aria-label^='Used in'])": { marginLeft: "[-15px]" },
   "&[class] [data-output] [data-row] button[aria-label^='Used in']": {
     position: "relative",
     top: "[1px]",
