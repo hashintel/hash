@@ -112,66 +112,43 @@ const TuneSlider = ({
   </label>
 );
 
-/** WCAG 2 AA for body text, and the APCA level commonly used for it. */
-const wcagPass = 4.5;
-const apcaPass = 60;
-
-type ContrastTableProps = {
+type ContrastScoresProps = {
   root: Element;
   /** The scale's strip steps as CSS colors, in strip order. */
   colors: string[];
 };
 
-/**
- * Each step by both methods as text on white, and by APCA as a fill under
- * whichever of white or black text reads better on it.
- */
-const ContrastTable = ({ root, colors }: ContrastTableProps) => {
+const score = (value: number): string =>
+  value >= 10 ? value.toFixed(0) : value.toFixed(1);
+
+/** Each step's contrast against white, lined up under the hue's strip. */
+const ContrastScores = ({ root, colors }: ContrastScoresProps) => {
   const hexes = useMemo(() => cssColorsToHex(root, colors), [root, colors]);
   const white = "#ffffff";
-  const black = "#000000";
 
   return (
-    <details className="tp-contrast">
-      <summary>Contrast</summary>
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">Step</th>
-            <th scope="col">WCAG 2 text</th>
-            <th scope="col">APCA text</th>
-            <th scope="col">APCA fill</th>
-          </tr>
-        </thead>
-        <tbody>
-          {hexes.map((hex, index) => {
-            const ratio = wcagRatio(hex, white);
-            const asText = apcaContrast(hex, white);
-            const whiteOnFill = apcaContrast(white, hex);
-            const blackOnFill = apcaContrast(black, hex);
-            const asFill = Math.max(whiteOnFill, blackOnFill);
-            const fillText = whiteOnFill >= blackOnFill ? "white" : "black";
-            return (
-              <tr key={stripSteps[index]}>
-                <th scope="row">
-                  <span className="tp-chip" style={{ background: hex }} />
-                  {stripSteps[index]}
-                </th>
-                <td data-pass={ratio >= wcagPass}>{ratio.toFixed(1)}</td>
-                <td data-pass={asText >= apcaPass}>{asText.toFixed(0)}</td>
-                <td data-pass={asFill >= apcaPass}>
-                  {asFill.toFixed(0)} {fillText}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+    <div className="tp-scores">
+      <span className="tp-slider-label">WCAG 2</span>
+      <span className="tp-score-row">
+        {hexes.map((hex, index) => (
+          <span key={stripSteps[index]}>{score(wcagRatio(hex, white))}</span>
+        ))}
+      </span>
+      <span className="tp-slider-label">APCA</span>
+      <span className="tp-score-row">
+        {hexes.map((hex, index) => (
+          <span key={stripSteps[index]}>
+            {apcaContrast(hex, white).toFixed(0)}
+          </span>
+        ))}
+      </span>
       <p className="tp-note">
-        Text is the step on white. Fill is white or black text on the step. Bold
-        passes body text: WCAG 2 at 4.5, APCA at Lc 60.
+        Each step against white. WCAG 2 AA pass: 4.5 for text, 3 for large text
+        and UI.
+        <br />
+        APCA has no official pass yet. Its guide: 75 body text, 60 large text.
       </p>
-    </details>
+    </div>
   );
 };
 
@@ -258,7 +235,7 @@ const HueEditor = ({
         )}
         onChange={(hue) => onChange({ ...tune, hue })}
       />
-      <ContrastTable root={root} colors={stepColors} />
+      <ContrastScores root={root} colors={stepColors} />
       <button
         className="tp-link"
         type="button"

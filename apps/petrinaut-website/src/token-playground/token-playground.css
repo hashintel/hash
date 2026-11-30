@@ -226,50 +226,37 @@
   color: #111;
 }
 
-.tp-contrast summary {
-  color: #5b5b5b;
-  cursor: pointer;
+.tp-scores {
+  display: grid;
+  grid-template-columns: 62px 1fr;
+  align-items: center;
+  gap: 3px 8px;
+  margin-top: 4px;
 }
 
-.tp-contrast table {
-  width: 100%;
-  margin-top: 6px;
-  border-collapse: collapse;
-  font-family: ui-monospace, monospace;
-  font-size: 11px;
+.tp-score-row {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
 }
 
-.tp-contrast th {
-  color: #5b5b5b;
-  font-weight: 400;
-  text-align: left;
+.tp-score-swatch {
+  height: 14px;
 }
 
-.tp-contrast thead th {
-  padding-bottom: 4px;
-  font-family: ui-sans-serif, system-ui, sans-serif;
+.tp-score-swatch:first-child {
+  border-radius: 4px 0 0 4px;
 }
 
-.tp-contrast td {
-  color: #9a9a9a;
-}
-
-.tp-contrast td[data-pass="true"] {
-  color: #111;
-  font-weight: 700;
-}
-
-.tp-chip {
-  display: inline-block;
-  width: 10px;
-  height: 10px;
-  margin-right: 6px;
-  border-radius: 3px;
-  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 10%);
-  vertical-align: -1px;
+.tp-score-swatch:last-child {
+  border-radius: 0 4px 4px 0;
 }
 
 .tp-note {
-  margin: 6px 0 0;
+  grid-column: 1 / -1;
+  margin: 4px 0 0;
   color: #5b5b5b;
+  font-size: 11px;
 }
