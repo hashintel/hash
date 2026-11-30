@@ -111,11 +111,8 @@ export const tiledRowsStyle = css({
   },
   // A one-line row's 24 px tile starts on the same 16 px edge as the two-line rows' 32 px tiles (12 Nov).
   "& [data-row-slot]": { justifyContent: "flex-start" },
-  // The Add step menu's rows are 1 px apart, as the TWO-LINE-BIG-COMPACT-C picture draws them (45 px pitch for a 44 px row, 33 for 32).
+  // Rows are 1 px apart in every tiled menu (value menus too, A3), as the TWO-LINE-BIG-COMPACT-C picture draws them (45 px pitch for a 44 px row, 33 for 32).
   "& [role=menuitem]:has([data-menu-row]) + [role=menuitem]": {
-    marginTop: "[4px]",
-  },
-  "& [role=menuitem]:has([data-menu-row][data-lines=step]) + [role=menuitem]": {
     marginTop: "[1px]",
   },
   // The DS text column and its custom-text wrapper hug the row, so a one-line row is its 24 px slot inside (36 px in all).
@@ -206,7 +203,7 @@ const sysTileStyle = css({
     marginTop: "[3.5px]",
     "& svg": { width: "[18px]", height: "[18px]", "--icon-size": "18px" },
   },
-  // The step picker's one-line rows (Browse all and its submenus): 22 px tile, 6 px corners, 14 px icon, 1.5 px stroke.
+  // One-line rows in the step picker and the value menus (A3, 30 Nov): 22 px tile, 6 px corners, 14 px icon, 1.5 px stroke.
   "&[data-step-one]": {
     borderRadius: "md",
     "& svg": { width: "[14px]", height: "[14px]", "--icon-size": "14px", strokeWidth: "[2.57px]" },
@@ -491,7 +488,7 @@ export const MenuRow = ({
             className={sys ? sysTileStyle : sourceTileStyle}
             style={tint}
             data-two-line={twoLine ? "" : undefined}
-            data-step-one={sys && !twoLine && lines === "step" ? "" : undefined}
+            data-step-one={sys && !twoLine ? "" : undefined}
             aria-hidden="true"
           >
             {glyph}
