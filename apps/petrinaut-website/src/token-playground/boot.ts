@@ -1,0 +1,59 @@
+/**
+ * Reads the token playground's URL flag and shared recipe before the router
+ * runs, because the router's redirects drop search params and hashes it does
+ * not know. Both are kept for the tab's lifetime in session storage.
+ *
+ *   ?tune=1          shows the panel
+ *   ?tune=0          hides it again
+ *   #tune=<recipe>   opens a shared recipe
+ */
+
+const enabledKey = "token-playground:enabled";
+const sharedRecipeKey = "token-playground:shared-recipe";
+
+export const tuneSearchParam = "tune";
+export const tuneHashPrefix = "#tune=";
+
+const readStartingUrl = (): void => {
+  try {
+    const flag = new URLSearchParams(window.location.search).get(
+      tuneSearchParam,
+    );
+    if (flag === "0") {
+      window.sessionStorage.removeItem(enabledKey);
+    } else if (flag !== null) {
+      window.sessionStorage.setItem(enabledKey, "1");
+    }
+
+    if (window.location.hash.startsWith(tuneHashPrefix)) {
+      window.sessionStorage.setItem(enabledKey, "1");
+      window.sessionStorage.setItem(
+        sharedRecipeKey,
+        window.location.hash.slice(tuneHashPrefix.length),
+      );
+    }
+  } catch {
+    // Storage is unavailable: the panel stays hidden.
+  }
+};
+
+readStartingUrl();
+
+export const isTokenPlaygroundEnabled = (): boolean => {
+  try {
+    return window.sessionStorage.getItem(enabledKey) === "1";
+  } catch {
+    return false;
+  }
+};
+
+/** The recipe the tab was opened with, returned once. */
+export const takeSharedRecipe = (): string | null => {
+  try {
+    const encoded = window.sessionStorage.getItem(sharedRecipeKey);
+    window.sessionStorage.removeItem(sharedRecipeKey);
+    return encoded;
+  } catch {
+    return null;
+  }
+};

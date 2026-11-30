@@ -10,8 +10,15 @@ import { createRoot } from "react-dom/client";
 import { carryOverWalkthroughDismissal } from "./main/app/plugins/walkthrough/plugin/carry-over-dismissal";
 import { router } from "./router";
 import { SentryErrorTrackerProvider } from "./sentry/sentry-error-tracker-provider";
+import { isTokenPlaygroundEnabled } from "./token-playground/boot";
 
 carryOverWalkthroughDismissal();
+
+if (isTokenPlaygroundEnabled()) {
+  void import("./token-playground/mount").then(({ mountTokenPlayground }) =>
+    mountTokenPlayground(),
+  );
+}
 
 const root = createRoot(document.getElementById("root")!, {
   // Callback called when an error is thrown and not caught by an ErrorBoundary.
