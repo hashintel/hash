@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { css } from "@hashintel/ds-helpers/css";
 
 import { Editor } from "./app";
+import { AllRunsPage } from "./all-runs-page";
 import {
   archiveFlow,
   createFlow,
@@ -221,9 +222,7 @@ export const RoutedApp = () => {
     case "triggers":
       return <TriggersPage flowId={route.flowId} />;
     case "runs":
-      return (
-        <Stub title="All runs" note="Runs across every flow. Not built yet." />
-      );
+      return <AllRunsPage />;
     default:
       return null;
   }
