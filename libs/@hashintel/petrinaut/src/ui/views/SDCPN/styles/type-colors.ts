@@ -6,26 +6,71 @@
  * that the derivations for related roles sit together.
  */
 
-import { hexToHsl } from "./hsl-color";
-
 const UNTYPED_PLACE_FILL = "var(--colors-neutral-s10)";
-const UNTYPED_MINI_MAP_PLACE_FILL = "#0F0F0F";
-const UNTYPED_ARC_STROKE = "#777";
+const UNTYPED_MINI_MAP_PLACE_FILL = "var(--colors-neutral-s120)";
+const UNTYPED_ARC_STROKE = "var(--colors-neutral-s90)";
+
+/** The design system's hue scales, with the hue angle each sits nearest. */
+const hueScales = [
+  ["red", 0],
+  ["orange", 28],
+  ["yellow", 50],
+  ["green", 140],
+  ["blue", 210],
+  ["purple", 265],
+  ["pink", 325],
+  ["red", 360],
+] as const;
+
+/**
+ * The design system scale nearest to a display colour: its hue picks the
+ * scale, and a colour with almost no saturation is neutral. A type's colour
+ * is then drawn from that scale's steps, so it follows the palette.
+ */
+const scaleFor = (typeColor: string): string => {
+  const hex = typeColor.replace("#", "");
+  const full =
+    hex.length === 3 ? [...hex].map((digit) => digit + digit).join("") : hex;
+  const red = Number.parseInt(full.slice(0, 2), 16) / 255;
+  const green = Number.parseInt(full.slice(2, 4), 16) / 255;
+  const blue = Number.parseInt(full.slice(4, 6), 16) / 255;
+  const max = Math.max(red, green, blue);
+  const min = Math.min(red, green, blue);
+  const range = max - min;
+  if (!Number.isFinite(range) || range < 0.08) {
+    return "neutral";
+  }
+  const sixth =
+    max === red
+      ? ((green - blue) / range + 6) % 6
+      : max === green
+        ? (blue - red) / range + 2
+        : (red - green) / range + 4;
+  const hue = sixth * 60;
+  let nearest: string = "neutral";
+  let nearestDistance = Number.POSITIVE_INFINITY;
+  for (const [name, angle] of hueScales) {
+    const distance = Math.abs(hue - angle);
+    if (distance < nearestDistance) {
+      nearest = name;
+      nearestDistance = distance;
+    }
+  }
+  return nearest;
+};
+
+const step = (typeColor: string, stepName: string): string =>
+  `var(--colors-${scaleFor(typeColor)}-${stepName})`;
 
 export const placeBorderColor = (
   typeColor: string | undefined,
-): string | undefined =>
-  typeColor ? hexToHsl(typeColor).lighten(-10).saturate(-30).css(1) : undefined;
+): string | undefined => (typeColor ? step(typeColor, "s100") : undefined);
 
 export const placeFillColor = (typeColor: string | undefined): string =>
-  typeColor ? hexToHsl(typeColor).lighten(30).css(1) : UNTYPED_PLACE_FILL;
+  typeColor ? step(typeColor, "s40") : UNTYPED_PLACE_FILL;
 
 export const miniMapPlaceFillColor = (typeColor: string | undefined): string =>
-  typeColor
-    ? hexToHsl(typeColor).saturation(50).css(1)
-    : UNTYPED_MINI_MAP_PLACE_FILL;
+  typeColor ? step(typeColor, "s80") : UNTYPED_MINI_MAP_PLACE_FILL;
 
 export const arcStrokeColor = (typeColor: string | undefined): string =>
-  typeColor
-    ? hexToHsl(typeColor).lighten(-15).saturate(-30).css(1)
-    : UNTYPED_ARC_STROKE;
+  typeColor ? step(typeColor, "s100") : UNTYPED_ARC_STROKE;
