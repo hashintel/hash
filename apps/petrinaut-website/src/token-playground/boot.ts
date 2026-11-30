@@ -48,6 +48,16 @@ const readStartingUrl = (): void => {
 
 readStartingUrl();
 
+// Asks the editor to start with its node list closed, so the token types,
+// which carry color, are in view.
+try {
+  if (window.sessionStorage.getItem(enabledKey) !== "0") {
+    document.documentElement.dataset.petrinautEntities = "types-first";
+  }
+} catch {
+  // Storage is unavailable: the editor keeps its usual start.
+}
+
 /**
  * Whether the playground's corner button is shown at all. It is on every page
  * of this prototype unless the tab was opened with `?tune=0`.

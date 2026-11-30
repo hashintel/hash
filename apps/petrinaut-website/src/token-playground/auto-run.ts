@@ -1,6 +1,6 @@
 /**
- * Starts a simulation and opens the bottom panel by pressing the editor's own
- * buttons, so the run timeline (one colored line per place) is on screen for
+ * Starts a simulation, opens the bottom panel and pauses after a few seconds
+ * by pressing the editor's own buttons, so the run timeline (one colored line per place) is on screen for
  * judging a palette. The editor has no URL for this state. Prototype only.
  */
 
@@ -11,22 +11,30 @@ const findButton = (root: Element, label: string): HTMLButtonElement | null =>
       !button.disabled,
   ) ?? null;
 
-const attempts = 40;
+const attempts = 60;
 const intervalMs = 250;
+
+/** How long the run plays before it is paused, so the timeline has lines. */
+const playForMs = 3000;
 
 export const startSimulationWithTimeline = (root: Element): (() => void) => {
   let tries = 0;
-  let started = false;
+  let stage: "start" | "open" | "pause" = "start";
+  let pauseAt = 0;
   const timer = window.setInterval(() => {
     tries += 1;
-    if (!started) {
+    if (stage === "start") {
       const start = findButton(root, "Start Simulation");
       if (start) {
         start.click();
-        started = true;
+        stage = "open";
       }
-    } else {
+    } else if (stage === "open") {
       findButton(root, "Show panel")?.click();
+      pauseAt = Date.now() + playForMs;
+      stage = "pause";
+    } else if (Date.now() >= pauseAt) {
+      findButton(root, "Pause Playback")?.click();
       window.clearInterval(timer);
     }
     if (tries >= attempts) {
