@@ -195,6 +195,78 @@ const TokenPanel = ({ base, root }: { base: BaseTokens; root: Element }) => {
     setValues({ type: shared.type, shape: shared.shape });
   }, [defaults, setValues]);
 
+  /**
+   * Undo and redo over the whole recipe. A change is recorded once the
+   * controls have been still for a moment, so one drag is one step. The
+   * shortcuts apply only while the panel was the last thing clicked, which
+   * leaves the app's own undo alone.
+   */
+  const panelRef = useRef<HTMLElement | null>(null);
+  const history = useRef<{ steps: Recipe[]; index: number }>({
+    steps: [],
+    index: -1,
+  });
+  const restoring = useRef(false);
+
+  useEffect(() => {
+    const { steps, index } = history.current;
+    if (restoring.current) {
+      restoring.current = false;
+      return;
+    }
+    if (index === -1) {
+      history.current = { steps: [recipe], index: 0 };
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      history.current = {
+        steps: [...steps.slice(0, index + 1), recipe],
+        index: index + 1,
+      };
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [recipe]);
+
+  useEffect(() => {
+    let panelIsActive = false;
+    const onPointerDown = (event: PointerEvent) => {
+      panelIsActive =
+        event.target instanceof Node &&
+        (panelRef.current?.contains(event.target) ?? false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        !panelIsActive ||
+        event.key.toLowerCase() !== "z" ||
+        !(event.metaKey || event.ctrlKey)
+      ) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      const { steps, index } = history.current;
+      const target = steps[event.shiftKey ? index + 1 : index - 1];
+      if (!target) {
+        return;
+      }
+      history.current = {
+        steps,
+        index: event.shiftKey ? index + 1 : index - 1,
+      };
+      restoring.current = true;
+      setPalette(target.palette);
+      setSpace(target.space);
+      setTunes(target.colors);
+      setValues({ type: target.type, shape: target.shape });
+    };
+    document.addEventListener("pointerdown", onPointerDown, true);
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown, true);
+      document.removeEventListener("keydown", onKeyDown, true);
+    };
+  }, [setValues]);
+
   const styleRef = useRef<HTMLStyleElement | null>(null);
   useEffect(() => {
     const style = document.createElement("style");
@@ -218,7 +290,7 @@ const TokenPanel = ({ base, root }: { base: BaseTokens; root: Element }) => {
   return (
     <>
       {showSpecimens && !collapsed ? <Specimens /> : null}
-      <aside className="tp-panel" data-collapsed={collapsed}>
+      <aside ref={panelRef} className="tp-panel" data-collapsed={collapsed}>
         <header className="tp-header">
           <span>Tokens</span>
           <button
