@@ -33,6 +33,9 @@ import {
 import { useEditor } from "./editor-context";
 import { useRunView } from "./history-view";
 import { MiddleCut } from "./middle-cut";
+import { MenuRow } from "./menu-rows";
+import { StepTile } from "./ref-path";
+import { treeTileColor } from "./status-colors";
 import { pathsTake } from "./paths-flags";
 import { useLocation } from "./router";
 import { pathRenamable } from "./switch-flags";
@@ -291,13 +294,26 @@ const IfTarget = ({
         width="fullWidth"
         aria-label={`${label} leads to`}
         readonly={readOnly}
-        prefix={{ iconName: iconOf(wire.target) }}
         items={items}
+        // The menu rows are tile rows, as Switch's (SYS-TILE-32): 2 px above and below the 28 px the Select gives a 22 px tile.
+        renderItem={(value) => (
+          <span className={css({ display: "block", marginY: "[2px]" })}>
+            <MenuRow
+              icon={iconOf(value)}
+              title={items.find((item) => item.value === value)?.text ?? value}
+              tint={treeTileColor(iconOf(value))}
+              tiles="all"
+            />
+          </span>
+        )}
         // A long name loses its middle, not its end; the full name shows on hover.
         renderSelectedItem={(value) => (
-          <MiddleCut
-            text={items.find((item) => item.value === value)?.text ?? value}
-          />
+          <span className={css({ display: "flex", alignItems: "center", gap: "2", minWidth: "[0]" })}>
+            <StepTile icon={iconOf(value)} />
+            <MiddleCut
+              text={items.find((item) => item.value === value)?.text ?? value}
+            />
+          </span>
         )}
         value={wire.target}
         onChange={(target) => {

@@ -42,6 +42,7 @@ import { useReadOnlyPanel } from "./branches";
 import { MiddleCut } from "./middle-cut";
 import { MenuRow } from "./menu-rows";
 import { treeTileColor } from "./status-colors";
+import { StepTile } from "./ref-path";
 import { useEditor } from "./editor-context";
 import {
   conditionLayout,
@@ -240,7 +241,6 @@ const PathTarget = ({
         aria-label={`${port.label} leads to`}
         placeholder={placeholder}
         readonly={readonly}
-        prefix={wire ? { iconName: iconOf(wire.target) } : undefined}
         items={items}
         // The menu lists steps only, as tile rows (SYS-TILE-32); no "Ends here" row, the empty select says it.
         // A row with an icon is 32 px: 2 px above and below the 28 px the Select gives a 22 px tile.
@@ -256,9 +256,12 @@ const PathTarget = ({
         )}
         // A long name loses its middle, not its end, as on If's select; the full name shows on hover.
         renderSelectedItem={(value) => (
-          <MiddleCut
-            text={items.find((item) => item.value === value)?.text ?? value}
-          />
+          <span className={css({ display: "flex", alignItems: "center", gap: "2", minWidth: "[0]" })}>
+            <StepTile icon={iconOf(value)} />
+            <MiddleCut
+              text={items.find((item) => item.value === value)?.text ?? value}
+            />
+          </span>
         )}
         value={wire?.target}
         onChange={(target) => {

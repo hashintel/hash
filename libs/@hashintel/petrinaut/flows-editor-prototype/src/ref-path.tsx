@@ -109,6 +109,13 @@ const pathStyle = css({
 const textStyle = css({ display: "flex", alignItems: "center", minWidth: "[0]" });
 
 /** The tile and `Step › Output`: inside a field (heading colour) or under a run's value (muted). */
+/** A step's tile as the Collect chip draws it: the group hue behind the icon, in its hue. */
+export const StepTile = ({ icon }: { icon: IconName }) => (
+  <span className={tileStyle} style={treeTileColor(icon)} aria-hidden>
+    <Icon name={icon} size="sm" />
+  </span>
+);
+
 export const RefPath = ({
   look,
   muted = false,
