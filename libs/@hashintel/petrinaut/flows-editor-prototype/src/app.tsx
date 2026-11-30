@@ -13,7 +13,7 @@ import { css, cx } from "@hashintel/ds-helpers/css";
 
 import { AddNodePicker } from "./add-node-picker";
 import { AllRuns } from "./all-runs";
-import { ConfirmDialog, useConfirmTake } from "./confirm-dialog";
+import { archiveCopy, ConfirmDialog, useConfirmTake } from "./confirm-dialog";
 import { restoreVersion, updateDocument, useAppState } from "./app-store";
 import { Briefing, markBriefingSeen, TaskCard } from "./briefing";
 import { FlowCanvas } from "./canvas";
@@ -939,9 +939,8 @@ export const Editor = ({
               ) : null}
               {archiveAsk ? (
                 <ConfirmDialog
-                  title={`Archive ${document.name}?`}
-                  body={`Its ${triggers.items.length} triggers stop. Past runs stay in All runs.`}
-                  action="Archive"
+                  {...archiveCopy(document.name, triggers.items.length)}
+                  plain
                   onClose={() => setArchiveAsk(false)}
                   onConfirm={() => {
                     setArchiveAsk(false);

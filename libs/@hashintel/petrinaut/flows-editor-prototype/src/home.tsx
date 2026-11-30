@@ -12,7 +12,7 @@ import { css, cx } from "@hashintel/ds-helpers/css";
 import { Zap } from "lucide-react";
 
 import { rowButtonActiveStyle, rowButtonStyle } from "./all-runs";
-import { ConfirmDialog, useConfirmTake } from "./confirm-dialog";
+import { archiveCopy, ConfirmDialog, useConfirmTake } from "./confirm-dialog";
 import { Table } from "./ds-parts/table";
 import { Toast } from "./ds-parts/toast";
 import { flowTriggersOf } from "./flow-triggers";
@@ -297,9 +297,6 @@ const flowsTableStyle = css({
   },
   "& tr:last-child td": { borderBottomWidth: "[0]" },
 });
-
-const archiveBody = (triggers: number) =>
-  `${triggers === 0 ? "" : `Its ${triggers} ${triggers === 1 ? "trigger stops" : "triggers stop"}. `}Past runs stay in All runs.`;
 
 const starterIcon = { person: "user", schedule: "calendar", responsive: "lightning" } as const;
 
@@ -973,9 +970,11 @@ export const Home = ({
       </main>
       {archiving ? (
         <ConfirmDialog
-          title={`Archive ${archiving.document.name}?`}
-          body={archiveBody(flowTriggersOf(archiving.document).items.length)}
-          action="Archive"
+          {...archiveCopy(
+            archiving.document.name,
+            flowTriggersOf(archiving.document).items.length,
+          )}
+          plain
           onClose={() => setArchiving(null)}
           onConfirm={() => {
             onArchive?.(archiving.id);
