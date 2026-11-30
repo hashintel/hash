@@ -325,7 +325,11 @@ const ReactFlowCanvasInner: CanvasRenderer = ({
                 zoomOnScroll
                 minZoom={minZoom}
               >
-                <Background gap={SNAP_GRID_SIZE} size={1} />
+                <Background
+                  gap={SNAP_GRID_SIZE}
+                  size={1}
+                  color="var(--colors-neutral-s90)"
+                />
                 {showMinimap && presentation.showMinimap && <MiniMap />}
                 {!isActualMode && <ViewportControls />}
               </ReactFlow>
