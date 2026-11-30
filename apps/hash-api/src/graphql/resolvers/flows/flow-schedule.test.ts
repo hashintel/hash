@@ -228,4 +228,31 @@ describe("resumeFlowScheduleResolver", () => {
     expect(mocks.resumeFlowSchedule).not.toHaveBeenCalled();
     expect(mocks.unpauseSchedule).not.toHaveBeenCalled();
   });
+
+  it("tells an AI schedule to wait for AI steps before it can be resumed", async () => {
+    mocks.describeSchedule.mockResolvedValue({
+      action: {
+        taskQueue: "ai",
+        args: [{ flowDefinitionEntityId: `${webId}~flow` }],
+      },
+    });
+    mocks.getRunnableFlowDefinition.mockResolvedValue({
+      flowDefinition: {
+        name: "Report",
+        description: "",
+        inputs: [],
+        steps: [],
+        outputs: [],
+      },
+    });
+
+    await expect(resume()).rejects.toMatchObject({
+      message: expect.stringContaining(
+        "- the flow needs steps that use AI before this schedule can be resumed. Add them, then try again.",
+      ),
+      extensions: { code: "BAD_REQUEST" },
+    });
+    expect(mocks.resumeFlowSchedule).not.toHaveBeenCalled();
+    expect(mocks.unpauseSchedule).not.toHaveBeenCalled();
+  });
 });

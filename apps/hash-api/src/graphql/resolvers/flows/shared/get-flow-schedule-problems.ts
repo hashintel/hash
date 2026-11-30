@@ -53,9 +53,11 @@ export const getScheduledFlowRun = async (
 export const getFlowTypeProblem = ({
   flowDefinition,
   scheduledFlowType,
+  when,
 }: {
   flowDefinition: FlowDefinition<string>;
   scheduledFlowType: string;
+  when: "saving" | "resuming";
 }): string | null => {
   if (getFlowType(flowDefinition) === scheduledFlowType) {
     return null;
@@ -65,9 +67,13 @@ export const getFlowTypeProblem = ({
     return "it was added when the flow had no steps that use AI, so it can't run a flow that does. Delete it and add it again.";
   }
 
-  return flowDefinition.steps.length === 0
+  if (flowDefinition.steps.length > 0) {
+    return "it was added when the flow had steps that use AI, so it can only run a flow that does. Delete it and add it again.";
+  }
+
+  return when === "saving"
     ? "it can only run the flow once it has steps that use AI again. Pause it to save your changes, and resume it once they're added back."
-    : "it was added when the flow had steps that use AI, so it can only run a flow that does. Delete it and add it again.";
+    : "the flow needs steps that use AI before this schedule can be resumed. Add them, then try again.";
 };
 
 /**
@@ -82,10 +88,12 @@ export const getFlowScheduleProblems = ({
   flowDefinition,
   schedule,
   scheduledFlowType,
+  when,
 }: {
   flowDefinition: FlowDefinition<string>;
   schedule: HashEntity<FlowSchedule>;
   scheduledFlowType: string;
+  when: "saving" | "resuming";
 }): string[] => {
   const { inputs } = simplifyProperties(schedule.properties);
 
@@ -100,6 +108,7 @@ export const getFlowScheduleProblems = ({
   const flowTypeProblem = getFlowTypeProblem({
     flowDefinition,
     scheduledFlowType,
+    when,
   });
 
   return [

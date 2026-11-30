@@ -144,11 +144,13 @@ export const updateFlowDefinitionResolver: ResolverFn<
               flowDefinition: checked.flowDefinition,
               schedule,
               scheduledFlowType,
+              when: "saving",
             })
           : [
               getFlowTypeProblem({
                 flowDefinition: checked.flowDefinition,
                 scheduledFlowType,
+                when: "saving",
               }) ??
                 "it can only run the flow once its problems are fixed. Pause it to save your changes, and resume it once they're fixed.",
             ];

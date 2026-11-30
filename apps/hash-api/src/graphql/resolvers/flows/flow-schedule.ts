@@ -365,6 +365,7 @@ export const resumeFlowScheduleResolver: ResolverFn<
     flowDefinition,
     schedule: existingSchedule,
     scheduledFlowType: taskQueue,
+    when: "resuming",
   });
 
   if (problems.length > 0) {
