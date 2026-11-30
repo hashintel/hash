@@ -142,19 +142,11 @@ const ContrastScores = ({ root, colors }: ContrastScoresProps) => {
           </span>
         ))}
       </span>
-      <p className="tp-note">
-        Each step against white. WCAG 2 AA pass: 4.5 for text, 3 for large text
-        and UI.
-        <br />
-        APCA has no official pass yet. Its guide: 75 body text, 60 large text.
-      </p>
     </div>
   );
 };
 
 type HueEditorProps = {
-  root: Element;
-  stepColors: string[];
   hueName: HueName;
   solid: string;
   tune: HueTune;
@@ -163,8 +155,6 @@ type HueEditorProps = {
 };
 
 const HueEditor = ({
-  root,
-  stepColors,
   hueName,
   solid,
   tune,
@@ -235,7 +225,12 @@ const HueEditor = ({
         )}
         onChange={(hue) => onChange({ ...tune, hue })}
       />
-      <ContrastScores root={root} colors={stepColors} />
+      <p className="tp-note">
+        Each step against white. WCAG 2 AA pass: 4.5 for text, 3 for large text
+        and UI.
+        <br />
+        APCA has no official pass yet. Its guide: 75 body text, 60 large text.
+      </p>
       <button
         className="tp-link"
         type="button"
@@ -346,21 +341,25 @@ export const ColorPanel = ({
               </span>
             </button>
             {isOpen ? (
-              <HueEditor
-                root={root}
-                stepColors={stripSteps.map((step) =>
-                  tunedColor(
-                    scale[colorVariable(hueName, step)] ?? "transparent",
-                    tune,
-                    space,
-                  ),
-                )}
-                hueName={hueName}
-                solid={scale[colorVariable(hueName, solidStep)] ?? "#808080"}
-                tune={tune}
-                space={space}
-                onChange={(next) => onTuneChange(hueName, next)}
-              />
+              <>
+                <ContrastScores
+                  root={root}
+                  colors={stripSteps.map((step) =>
+                    tunedColor(
+                      scale[colorVariable(hueName, step)] ?? "transparent",
+                      tune,
+                      space,
+                    ),
+                  )}
+                />
+                <HueEditor
+                  hueName={hueName}
+                  solid={scale[colorVariable(hueName, solidStep)] ?? "#808080"}
+                  tune={tune}
+                  space={space}
+                  onChange={(next) => onTuneChange(hueName, next)}
+                />
+              </>
             ) : null}
           </div>
         );

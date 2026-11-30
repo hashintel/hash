@@ -230,8 +230,10 @@
   display: grid;
   grid-template-columns: 62px 1fr;
   align-items: center;
-  gap: 3px 8px;
-  margin-top: 4px;
+  gap: 2px 8px;
+  /* The same side padding and columns as the hue row above, so each score
+     sits under its step. */
+  padding: 0 4px 6px;
 }
 
 .tp-score-row {
@@ -255,8 +257,7 @@
 }
 
 .tp-note {
-  grid-column: 1 / -1;
-  margin: 4px 0 0;
+  margin: 2px 0 0;
   color: #5b5b5b;
   font-size: 11px;
 }
