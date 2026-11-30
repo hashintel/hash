@@ -30,6 +30,7 @@ import { addPickedStep, CanvasActionsContext } from "./canvas/canvas-actions";
 import { CanvasToolbar } from "./canvas/canvas-toolbar";
 import { ConnectionEdge } from "./canvas/connection-edge";
 import { getContextMenuItems } from "./canvas/context-menu";
+import { DeleteStepsDialog } from "./canvas/delete-steps-dialog";
 import { getDeletedMessage } from "./canvas/deleted-steps";
 import { DeletedStepsToast } from "./canvas/deleted-steps-toast";
 import {
@@ -263,6 +264,12 @@ const FlowCanvas = ({
   const deleteCountRef = useRef(0);
   /** The key of the last delete undone, so that it isn't undone twice, e.g. by a second key press before the next render. */
   const undoneKeyRef = useRef(0);
+  /** A delete of several steps, waiting for the user to confirm it. */
+  const [deleteToConfirm, setDeleteToConfirm] = useState<{
+    nodes: FlowNode[];
+    edges: ConnectionEdgeType[];
+    stepCount: number;
+  } | null>(null);
   /** Where a step picked from the toolbar's add menu will land, while that menu is open. */
   const [toolbarAddPosition, setToolbarAddPosition] =
     useState<XYPosition | null>(null);
@@ -892,11 +899,10 @@ const FlowCanvas = ({
     });
   };
 
-  /* Deletes go through the editor; React Flow never removes anything itself. */
-  const onBeforeDelete: OnBeforeDelete<FlowNode, ConnectionEdgeType> = ({
-    nodes: deletedNodes,
-    edges: deletedEdges,
-  }) => {
+  const deleteSelected = (
+    deletedNodes: FlowNode[],
+    deletedEdges: ConnectionEdgeType[],
+  ) => {
     /* With a box, React Flow deletes the steps inside it too, which removing the box removes. */
     const removedStepIds = new Set(getStepIds(deletedNodes));
     const before = editor.getState();
@@ -937,6 +943,30 @@ const FlowCanvas = ({
       trigger: selectedTrigger,
     });
     setSelectedEdgeIds(new Set());
+  };
+
+  /* Deletes go through the editor; React Flow never removes anything itself. */
+  const onBeforeDelete: OnBeforeDelete<FlowNode, ConnectionEdgeType> = ({
+    nodes: deletedNodes,
+    edges: deletedEdges,
+  }) => {
+    /* A box counts as one step with the steps inside it. */
+    const stepIds = new Set(getStepIds(deletedNodes));
+    const stepCount = [...stepIds].filter((stepId) => {
+      const parentStepId = getParentStepId(stepId);
+
+      return parentStepId === null || !stepIds.has(parentStepId);
+    }).length;
+
+    if (stepCount > 1) {
+      setDeleteToConfirm({
+        nodes: deletedNodes,
+        edges: deletedEdges,
+        stepCount,
+      });
+    } else {
+      deleteSelected(deletedNodes, deletedEdges);
+    }
 
     return Promise.resolve(false);
   };
@@ -1238,6 +1268,16 @@ const FlowCanvas = ({
             setDeleted((current) => (current?.key === key ? null : current))
           }
         />
+        {deleteToConfirm && (
+          <DeleteStepsDialog
+            stepCount={deleteToConfirm.stepCount}
+            onDelete={() => {
+              deleteSelected(deleteToConfirm.nodes, deleteToConfirm.edges);
+              setDeleteToConfirm(null);
+            }}
+            onClose={() => setDeleteToConfirm(null)}
+          />
+        )}
         {addMenu && (
           <AddStepMenuAt
             anchor={getScreenRect(addMenu.position)}
