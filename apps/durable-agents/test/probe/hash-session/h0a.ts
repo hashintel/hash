@@ -18,7 +18,7 @@
  * `sessionAccount` itself for each session it sees, so the evidence shows
  * what hash-api answered.
  *
- * Usage: `turbo run probe:hash-session --filter @apps/durable-agents`, with
+ * Usage: `turbo run test:manual:hash-session --filter @apps/durable-agents`, with
  * the compose stack, the graph, hash-api and the frontend already running
  * from this slot, and port 4323 free. No model is called. Each run registers
  * one Kratos identity (`h0a-<timestamp>@example.com`, random password) and

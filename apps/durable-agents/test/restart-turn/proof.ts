@@ -4,7 +4,7 @@
  * the server being SIGKILLed mid-call and completes exactly once after a
  * restart.
  *
- * Usage: `turbo run proof:restart-turn --filter @apps/durable-agents`, with
+ * Usage: `turbo run test:manual:restart-turn --filter @apps/durable-agents`, with
  * the compose Postgres up. No model is called (scripted faux models answer);
  * it takes a few seconds.
  *
