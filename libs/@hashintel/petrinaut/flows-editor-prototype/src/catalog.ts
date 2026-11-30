@@ -432,18 +432,14 @@ export const stepGroups: Array<{
     ids: ["queryEntities", "readEntity", "createEntity", "updateEntity"],
   },
   {
+    name: "Lists",
+    icon: "filter",
+    ids: ["filterList", "find", "orderBy", "takeFirst", "aggregate"],
+  },
+  {
     name: "Flow control",
     icon: "rotate",
-    ids: [
-      "if",
-      "switch",
-      "forEach",
-      "filterList",
-      "find",
-      "orderBy",
-      "takeFirst",
-      "aggregate",
-    ],
+    ids: ["if", "switch", "forEach"],
   },
 ];
 

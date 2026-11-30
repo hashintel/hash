@@ -731,18 +731,14 @@ export const groupHues: { group: string; hue: string; icons: string[] }[] = [
     icons: ["search", "memoCircleCheck", "squarePlus", "pencil"],
   },
   {
+    group: "Lists",
+    hue: "purple",
+    icons: ["filter", "bullseye", "sortDown", "list", "function"],
+  },
+  {
     group: "Flow control",
     hue: "purple",
-    icons: [
-      "diagramSubtask",
-      "rotate",
-      "filter",
-      "bullseye",
-      "sortDown",
-      "list",
-      "function",
-      "diagramNested",
-    ],
+    icons: ["diagramSubtask", "rotate", "diagramNested"],
   },
 ];
 
@@ -770,6 +766,7 @@ const meaning: Record<string, string> = {
   Messages: "blue",
   Documents: "orange",
   Entities: "green",
+  Lists: "purple",
   "Flow control": "purple",
   AI: "pink",
 };
@@ -784,6 +781,7 @@ export const groupPalettes: Record<
     Messages: "purple",
     Documents: "yellow",
     Entities: "neutral",
+    Lists: "neutral",
     "Flow control": "neutral",
   },
   c: meaning,
@@ -792,6 +790,7 @@ export const groupPalettes: Record<
     Messages: "neutral",
     Documents: "neutral",
     Entities: "neutral",
+    Lists: "purple",
     "Flow control": "purple",
   },
 };
