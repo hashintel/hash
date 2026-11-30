@@ -8,6 +8,7 @@ import type {
   ActionStepDefinition,
   FlowDefinition,
   FlowInputDefinition,
+  FlowOutputDefinition,
   ForEachStepDefinition,
   StepDefinition,
   StepInputSource,
@@ -95,17 +96,29 @@ const getStepIds = (step: StepDefinition<string>): string[] => [
   ...(step.kind === "for-each" ? step.steps.flatMap(getStepIds) : []),
 ];
 
+/** Every step at any depth. */
+const getAllSteps = (
+  steps: StepDefinition<string>[],
+): StepDefinition<string>[] =>
+  steps.flatMap((step) => [
+    step,
+    ...(step.kind === "for-each" ? getAllSteps(step.steps) : []),
+  ]);
+
 /**
  * A new step id from the step's action id, e.g. `answerQuestion2`. It isn't the id of any step, nor one that
- * anything refers to: an input left referring to a removed step would otherwise take its values from the new one.
+ * anything refers to: an input left referring to a removed step would otherwise take its values from the new one. Nor
+ * is it one of `reservedStepIds`, such as those of removed steps that may be restored.
  */
 const newStepId = (
   flowDefinition: FlowDefinition<string>,
   actionDefinitionId: string,
+  reservedStepIds: ReadonlySet<string>,
 ) => {
-  const usedStepIds = new Set(
-    flowDefinition.outputs.map(({ stepId }) => stepId),
-  );
+  const usedStepIds = new Set([
+    ...reservedStepIds,
+    ...flowDefinition.outputs.map(({ stepId }) => stepId),
+  ]);
 
   const addSource = (source: StepInputSource) => {
     if (source.kind === "step-output") {
@@ -246,6 +259,44 @@ const repointToCollected = (
     ? { ...source, outputName: as }
     : source;
 
+/** `name`, numbered if a flow output already has it: "body", then "body 2". */
+const getFreeOutputName = (outputs: FlowOutputDefinition[], name: string) => {
+  const takenNames = new Set(outputs.map((output) => output.name));
+  let freeName = name;
+
+  for (let index = 2; takenNames.has(freeName); index++) {
+    freeName = `${name} ${index}`;
+  }
+
+  return freeName;
+};
+
+/**
+ * What `removeStep` took out of the flow, for `restoreStep` to put back: the step as it was, with the steps inside it
+ * and its connections from earlier steps, and what else the removal changed. Each index is where the thing was, so a
+ * restore puts it back there, or at the end if later edits left fewer things before it.
+ */
+export type RemovedStep = {
+  step: StepDefinition<string>;
+  /** The for-each step it was directly inside, if any. */
+  parentStepId: string | null;
+  /** Its index among the steps it was with. */
+  index: number;
+  /** The connections from a removed step to a step that stayed, each as that step's `runAfter` entry and its index. */
+  connections: { stepId: string; index: number; entry: RunAfter[number] }[];
+  /** The for-each steps that collected a removed step's output, with what they collected. */
+  collects: {
+    stepId: string;
+    collect: NonNullable<ForEachStepDefinition<string>["collect"]>;
+  }[];
+  /** The flow outputs a removed step gave, in order, with their index among the flow's outputs. */
+  outputs: { index: number; output: FlowOutputDefinition }[];
+};
+
+/** `item` inserted at `index`, or at the end if there are fewer items than that. */
+const insertAt = <T>(items: T[], index: number, item: T) =>
+  items.toSpliced(Math.min(index, items.length), 0, item);
+
 /**
  * Holds a flow definition being edited and applies edits to it, checking it after each one, so that a canvas and
  * panels only draw it and send edits. Each edit replaces the state rather than changing it. Edits apply to steps at
@@ -258,6 +309,8 @@ const repointToCollected = (
 export const createFlowEditor = (flowDefinition: FlowDefinition<string>) => {
   let state = checkFlowDefinition(flowDefinition);
   const listeners = new Set<(change: FlowEditorChange) => void>();
+  /** The ids of steps removed, which new steps don't take, so that removed steps can always be restored. */
+  const removedStepIds = new Set<string>();
 
   const setFlowDefinition = (
     updated: FlowDefinition<string>,
@@ -315,7 +368,7 @@ export const createFlowEditor = (flowDefinition: FlowDefinition<string>) => {
     createStep: (stepId: string) => StepDefinition<string>,
     placement: NewStepPlacement,
   ) => {
-    const stepId = newStepId(state.flowDefinition, idBase);
+    const stepId = newStepId(state.flowDefinition, idBase, removedStepIds);
     let steps = state.flowDefinition.steps;
     let runAfter: RunAfter = [];
     let parent: ForEachStepDefinition<string> | null = null;
@@ -496,11 +549,12 @@ export const createFlowEditor = (flowDefinition: FlowDefinition<string>) => {
     /**
      * Removes a step, with the steps inside it, every connection to and from them, and every flow output they give. A
      * for-each step that collected the output of a removed step collects nothing. Inputs that take a value from a
-     * removed step keep their source, which is then a problem.
+     * removed step keep their source, which is then a problem. Returns what was removed, for `restoreStep`.
      */
-    removeStep: (stepId: string) => {
+    removeStep: (stepId: string): RemovedStep => {
       const { step: removed, parent } = getStepEntry(stepId);
-      const removedStepIds = new Set(getStepIds(removed));
+      const removedIds = new Set(getStepIds(removed));
+      const siblings = parent?.steps ?? state.flowDefinition.steps;
       const withoutStep = (steps: StepDefinition<string>[]) =>
         steps.filter((step) => step.stepId !== stepId);
 
@@ -512,27 +566,130 @@ export const createFlowEditor = (flowDefinition: FlowDefinition<string>) => {
           )
         : withoutStep(state.flowDefinition.steps);
 
+      const removal: RemovedStep = {
+        step: removed,
+        parentStepId: parent?.stepId ?? null,
+        index: siblings.indexOf(removed),
+        connections: [],
+        collects: [],
+        outputs: [],
+      };
+
+      for (const step of getAllSteps(steps)) {
+        for (const [index, entry] of (step.runAfter ?? []).entries()) {
+          if (removedIds.has(entry.stepId)) {
+            removal.connections.push({ stepId: step.stepId, index, entry });
+          }
+        }
+
+        if (
+          step.kind === "for-each" &&
+          step.collect &&
+          removedIds.has(step.collect.stepId)
+        ) {
+          removal.collects.push({ stepId: step.stepId, collect: step.collect });
+        }
+      }
+
+      for (const [index, output] of state.flowDefinition.outputs.entries()) {
+        if (removedIds.has(output.stepId)) {
+          removal.outputs.push({ index, output });
+        }
+      }
+
+      for (const removedId of removedIds) {
+        removedStepIds.add(removedId);
+      }
+
       setFlowDefinition({
         ...state.flowDefinition,
-        steps: mapSteps(
-          removeConnectionsFrom(steps, removedStepIds),
-          (step) => {
-            if (
-              step.kind !== "for-each" ||
-              !step.collect ||
-              !removedStepIds.has(step.collect.stepId)
-            ) {
-              return step;
-            }
+        steps: mapSteps(removeConnectionsFrom(steps, removedIds), (step) => {
+          if (
+            step.kind !== "for-each" ||
+            !step.collect ||
+            !removedIds.has(step.collect.stepId)
+          ) {
+            return step;
+          }
 
-            const { collect: _collect, ...collectingNothing } = step;
+          const { collect: _collect, ...collectingNothing } = step;
 
-            return collectingNothing;
-          },
-        ),
+          return collectingNothing;
+        }),
         outputs: state.flowDefinition.outputs.filter(
-          (output) => !removedStepIds.has(output.stepId),
+          (output) => !removedIds.has(output.stepId),
         ),
+      });
+
+      return removal;
+    },
+
+    /**
+     * Puts back a step that `removeStep` removed, undoing only that removal: edits made since are kept. The step goes
+     * where it was, with the steps inside it. The steps that ran after it do again, and a for-each step that collected
+     * its output does again unless it now collects another. Its flow outputs come back, renamed if a flow output has
+     * since taken the name. Throws if the for-each step it was in is gone, or a step has its id.
+     */
+    restoreStep: (removal: RemovedStep) => {
+      for (const restoredId of getStepIds(removal.step)) {
+        if (findStepEntry(state.flowDefinition.steps, restoredId)) {
+          throw new Error(`The flow already has a step "${restoredId}"`);
+        }
+      }
+
+      const { parentStepId, index, step: restoredStep } = removal;
+      let steps: StepDefinition<string>[];
+
+      if (parentStepId === null) {
+        steps = insertAt(state.flowDefinition.steps, index, restoredStep);
+      } else {
+        const parent = getForEachStep(parentStepId);
+
+        steps = replaceStep(state.flowDefinition.steps, {
+          ...parent,
+          steps: insertAt(parent.steps, index, restoredStep),
+        });
+      }
+
+      let outputs = state.flowDefinition.outputs;
+
+      for (const { index: outputIndex, output } of removal.outputs) {
+        outputs = insertAt(outputs, outputIndex, {
+          ...output,
+          name: getFreeOutputName(outputs, output.name),
+        });
+      }
+
+      setFlowDefinition({
+        ...state.flowDefinition,
+        steps: mapSteps(steps, (step) => {
+          let restored = step;
+          const connections = removal.connections.filter(
+            (connection) => connection.stepId === step.stepId,
+          );
+
+          if (connections.length > 0) {
+            restored = setRunAfter(
+              restored,
+              connections.reduce(
+                (runAfter, connection) =>
+                  insertAt(runAfter, connection.index, connection.entry),
+                step.runAfter ?? [],
+              ),
+            );
+          }
+
+          const collected = removal.collects.find(
+            (candidate) => candidate.stepId === step.stepId,
+          );
+
+          if (collected && restored.kind === "for-each" && !restored.collect) {
+            restored = { ...restored, collect: collected.collect };
+          }
+
+          return restored;
+        }),
+        outputs,
       });
     },
 
@@ -643,16 +800,12 @@ export const createFlowEditor = (flowDefinition: FlowDefinition<string>) => {
         return;
       }
 
-      const takenNames = new Set(outputs.map(({ name }) => name));
-      let name = outputName;
-
-      for (let index = 2; takenNames.has(name); index++) {
-        name = `${outputName} ${index}`;
-      }
-
       setFlowDefinition({
         ...state.flowDefinition,
-        outputs: [...outputs, { name, stepId, outputName }],
+        outputs: [
+          ...outputs,
+          { name: getFreeOutputName(outputs, outputName), stepId, outputName },
+        ],
       });
     },
 

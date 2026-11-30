@@ -22,7 +22,7 @@ import {
 } from "react";
 import "@xyflow/react/dist/style.css";
 
-import { RightClickMenu } from "@hashintel/ds-components";
+import { RightClickMenu, toaster } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 
 import { AddStepMenuAt } from "./canvas/add-step-menu";
@@ -30,6 +30,8 @@ import { addPickedStep, CanvasActionsContext } from "./canvas/canvas-actions";
 import { CanvasToolbar } from "./canvas/canvas-toolbar";
 import { ConnectionEdge } from "./canvas/connection-edge";
 import { getContextMenuItems } from "./canvas/context-menu";
+import { getDeletedMessage, getDeletedToastId } from "./canvas/deleted-steps";
+import { DeletedStepsToast } from "./canvas/deleted-steps-toast";
 import {
   firstPlaceInBox,
   getFlowGraph,
@@ -63,6 +65,7 @@ import { connectFromNewStep, getActionPaths } from "./shared/step-paths";
 import type { CanvasActions } from "./canvas/canvas-actions";
 import type { CanvasTool } from "./canvas/canvas-toolbar";
 import type { AddStepAt, ContextTarget } from "./canvas/context-menu";
+import type { DeletedSteps } from "./canvas/deleted-steps";
 import type {
   ConnectionEdge as ConnectionEdgeType,
   FlowNode,
@@ -70,7 +73,10 @@ import type {
   TriggerCard,
 } from "./canvas/flow-graph";
 import type { FlowSchedules, TriggerKind } from "./shared/flow-triggers";
-import type { FlowEditor } from "@local/hash-isomorphic-utils/flows/flow-editor";
+import type {
+  FlowEditor,
+  RemovedStep,
+} from "@local/hash-isomorphic-utils/flows/flow-editor";
 import type { StepDefinition } from "@local/hash-isomorphic-utils/flows/types";
 import type {
   Connection,
@@ -252,6 +258,9 @@ const FlowCanvas = ({
   const [addMenu, setAddMenu] = useState<AddMenuState | null>(null);
   /** Bumped by each add menu opened and each move by hand, so a menu waiting on its pan doesn't open after either. */
   const addMenuRequestRef = useRef(0);
+  /** The last delete, while its toast offers to undo it. A canvas for another editor starts without one. */
+  const [deleted, setDeleted] = useState<DeletedSteps | null>(null);
+  const deleteCountRef = useRef(0);
   /** Where a step picked from the toolbar's add menu will land, while that menu is open. */
   const [toolbarAddPosition, setToolbarAddPosition] =
     useState<XYPosition | null>(null);
@@ -888,6 +897,7 @@ const FlowCanvas = ({
   }) => {
     /* With a box, React Flow deletes the steps inside it too, which removing the box removes. */
     const removedStepIds = new Set(getStepIds(deletedNodes));
+    const before = editor.getState();
 
     for (const { data } of deletedEdges) {
       if (
@@ -899,12 +909,25 @@ const FlowCanvas = ({
       }
     }
 
+    const removals: RemovedStep[] = [];
+
     for (const stepId of removedStepIds) {
       const parentStepId = getParentStepId(stepId);
 
       if (parentStepId === null || !removedStepIds.has(parentStepId)) {
-        editor.removeStep(stepId);
+        removals.push(editor.removeStep(stepId));
       }
+    }
+
+    /* Only the last delete can be undone, so a new one replaces the toast of the one before, which is then final. */
+    if (removals.length > 0) {
+      deleteCountRef.current += 1;
+      setDeleted({
+        key: deleteCountRef.current,
+        removals,
+        message: getDeletedMessage(removals.length, before, editor.getState()),
+        undone: false,
+      });
     }
 
     onSelectionChange({
@@ -916,6 +939,58 @@ const FlowCanvas = ({
 
     return Promise.resolve(false);
   };
+
+  /** Restores the steps a delete removed, last removed first, and selects them. Edits made since are kept. */
+  const undoDelete = useCallback(
+    (toUndo: DeletedSteps) => {
+      if (toUndo.undone) {
+        return;
+      }
+
+      for (const removal of toUndo.removals.toReversed()) {
+        editor.restoreStep(removal);
+      }
+
+      setDeleted((current) =>
+        current?.key === toUndo.key ? { ...current, undone: true } : current,
+      );
+      onSelectionChange({
+        stepIds: toUndo.removals.map(({ step }) => step.stepId),
+        start: false,
+        trigger: null,
+      });
+      setSelectedEdgeIds(new Set());
+    },
+    [editor, onSelectionChange],
+  );
+
+  /* While its toast shows, Ctrl+Z or Cmd+Z undoes the last delete, anywhere but in a field, which undoes its typing. */
+  useEffect(() => {
+    if (!deleted || deleted.undone) {
+      return;
+    }
+
+    const undoOnKey = (event: KeyboardEvent) => {
+      if (
+        event.key.toLowerCase() !== "z" ||
+        !(event.metaKey || event.ctrlKey) ||
+        event.shiftKey ||
+        event.altKey ||
+        event.defaultPrevented ||
+        (event.target instanceof Element &&
+          event.target.closest("input, textarea, select, [contenteditable]"))
+      ) {
+        return;
+      }
+
+      event.preventDefault();
+      undoDelete(deleted);
+      toaster.close(getDeletedToastId(deleted.key));
+    };
+
+    window.addEventListener("keydown", undoOnKey);
+    return () => window.removeEventListener("keydown", undoOnKey);
+  }, [deleted, undoDelete]);
 
   /*
    * React Flow's own delete key listens on the whole page, so a key pressed in the step panel or its menus would delete
@@ -1146,6 +1221,14 @@ const FlowCanvas = ({
             fitPadding={fitPadding}
           />
         </Panel>
+        <DeletedStepsToast
+          deleted={deleted}
+          coveredRight={coveredRight}
+          onUndo={() => deleted && undoDelete(deleted)}
+          onExit={(key) =>
+            setDeleted((current) => (current?.key === key ? null : current))
+          }
+        />
         {addMenu && (
           <AddStepMenuAt
             anchor={getScreenRect(addMenu.position)}
