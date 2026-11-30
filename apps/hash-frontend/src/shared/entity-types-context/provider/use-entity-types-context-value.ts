@@ -57,6 +57,98 @@ export const useEntityTypesContextValue = (): EntityTypesContextValue => {
 
   const fetched = useRef(false);
 
+  const loadTypes = useCallback(
+    async (controller: AbortController) => {
+      const res = await queryEntityTypes({
+        data: {
+          latestOnly: false,
+          includeArchived: true,
+        },
+      });
+
+      if (controller.signal.aborted) {
+        throw new Error("Request was aborted");
+      }
+
+      const subgraph = res.data;
+      const entityTypes = subgraph ? getEntityTypes(subgraph) : [];
+
+      const typesByVersion: Record<VersionedUrl, EntityTypeWithMetadata> =
+        Object.fromEntries(entityTypes.map((type) => [type.schema.$id, type]));
+
+      const isSpecialEntityTypeLookup = Object.fromEntries(
+        entityTypes.map((type) => [
+          type.schema.$id,
+          isSpecialEntityType(type.schema, typesByVersion),
+        ]),
+      );
+
+      const entityTypeParentIds = Object.fromEntries(
+        entityTypes.map((type) => [
+          type.schema.$id,
+          getParentIds(type.schema, typesByVersion),
+        ]),
+      );
+
+      const includesSpecialEntityTypes = (
+        entityTypeIds: VersionedUrl[],
+      ): SpecialEntityTypeRecord => {
+        const specialTypeRecord: SpecialEntityTypeRecord = {
+          isFile: false,
+          isImage: false,
+          isLink: false,
+        };
+
+        for (const entityTypeId of entityTypeIds) {
+          const record = isSpecialEntityTypeLookup[entityTypeId];
+
+          if (record) {
+            specialTypeRecord.isFile =
+              specialTypeRecord.isFile || record.isFile;
+            specialTypeRecord.isImage =
+              specialTypeRecord.isImage || record.isImage;
+            specialTypeRecord.isLink =
+              specialTypeRecord.isLink || record.isLink;
+          }
+        }
+
+        return specialTypeRecord;
+      };
+
+      setTypes({
+        entityTypes,
+        entityTypeParentIds,
+        isSpecialEntityTypeLookup,
+        includesSpecialEntityTypes,
+        subgraph: subgraph ?? null,
+        loading: false,
+      });
+
+      // Fetch permissions separately so the types above aren't blocked on it
+      const entityTypeIds = entityTypes.map((type) => type.schema.$id);
+      if (entityTypeIds.length === 0) {
+        setEntityTypePermissions({});
+      } else {
+        void checkEntityTypePermissions({
+          variables: { entityTypeIds },
+        }).then(({ data }) => {
+          if (controller.signal.aborted || !data) {
+            return;
+          }
+          setEntityTypePermissions(
+            Object.fromEntries(
+              data.checkUserPermissionsOnEntityTypes.map((record) => [
+                record.entityTypeId,
+                record.permissions,
+              ]),
+            ),
+          );
+        });
+      }
+    },
+    [checkEntityTypePermissions, queryEntityTypes],
+  );
+
   const fetch = useCallback(async () => {
     controllerRef.current?.abort();
     const controller = new AbortController();
@@ -65,91 +157,19 @@ export const useEntityTypesContextValue = (): EntityTypesContextValue => {
 
     setTypes((currentTypes) => ({ ...currentTypes, loading: true }));
 
-    const res = await queryEntityTypes({
-      data: {
-        latestOnly: false,
-        includeArchived: true,
-      },
-    });
-
-    if (controller.signal.aborted) {
-      throw new Error("Request was aborted");
-    }
-
-    const subgraph = res.data;
-    const entityTypes = subgraph ? getEntityTypes(subgraph) : [];
-
-    const typesByVersion: Record<VersionedUrl, EntityTypeWithMetadata> =
-      Object.fromEntries(entityTypes.map((type) => [type.schema.$id, type]));
-
-    const isSpecialEntityTypeLookup = Object.fromEntries(
-      entityTypes.map((type) => [
-        type.schema.$id,
-        isSpecialEntityType(type.schema, typesByVersion),
-      ]),
-    );
-
-    const entityTypeParentIds = Object.fromEntries(
-      entityTypes.map((type) => [
-        type.schema.$id,
-        getParentIds(type.schema, typesByVersion),
-      ]),
-    );
-
-    const includesSpecialEntityTypes = (
-      entityTypeIds: VersionedUrl[],
-    ): SpecialEntityTypeRecord => {
-      const specialTypeRecord: SpecialEntityTypeRecord = {
-        isFile: false,
-        isImage: false,
-        isLink: false,
-      };
-
-      for (const entityTypeId of entityTypeIds) {
-        const record = isSpecialEntityTypeLookup[entityTypeId];
-
-        if (record) {
-          specialTypeRecord.isFile = specialTypeRecord.isFile || record.isFile;
-          specialTypeRecord.isImage =
-            specialTypeRecord.isImage || record.isImage;
-          specialTypeRecord.isLink = specialTypeRecord.isLink || record.isLink;
-        }
+    try {
+      await loadTypes(controller);
+    } catch (error) {
+      /**
+       * Consumers waiting on `loading` would otherwise wait for good. A request
+       * which was replaced leaves this to the one that replaced it.
+       */
+      if (controllerRef.current === controller) {
+        setTypes((currentTypes) => ({ ...currentTypes, loading: false }));
       }
-
-      return specialTypeRecord;
-    };
-
-    setTypes({
-      entityTypes,
-      entityTypeParentIds,
-      isSpecialEntityTypeLookup,
-      includesSpecialEntityTypes,
-      subgraph: subgraph ?? null,
-      loading: false,
-    });
-
-    // Fetch permissions separately so the types above aren't blocked on it
-    const entityTypeIds = entityTypes.map((type) => type.schema.$id);
-    if (entityTypeIds.length === 0) {
-      setEntityTypePermissions({});
-    } else {
-      void checkEntityTypePermissions({
-        variables: { entityTypeIds },
-      }).then(({ data }) => {
-        if (controller.signal.aborted || !data) {
-          return;
-        }
-        setEntityTypePermissions(
-          Object.fromEntries(
-            data.checkUserPermissionsOnEntityTypes.map((record) => [
-              record.entityTypeId,
-              record.permissions,
-            ]),
-          ),
-        );
-      });
+      throw error;
     }
-  }, [checkEntityTypePermissions, queryEntityTypes]);
+  }, [loadTypes]);
 
   const ensureFetched = useCallback(() => {
     if (!fetched.current) {

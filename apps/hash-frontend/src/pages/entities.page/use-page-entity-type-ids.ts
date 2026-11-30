@@ -14,10 +14,13 @@ import type { VersionedUrl } from "@blockprotocol/type-system";
  */
 export const usePageEntityTypeIds = (): {
   loading: boolean;
-  /** Not set while the types are loading, or when no kind of page is usable. */
+  /**
+   * Not set while the types are loading, when they could not be loaded, or
+   * when no kind of page is usable.
+   */
   pageEntityTypeIds?: [VersionedUrl, ...VersionedUrl[]];
 } => {
-  const { entityTypes } = useEntityTypesContextRequired();
+  const { entityTypes, loading } = useEntityTypesContextRequired();
   const enabledPageKinds = useEnabledPageKinds();
 
   const pageEntityTypeIds = useMemo(() => {
@@ -39,5 +42,5 @@ export const usePageEntityTypeIds = (): {
     );
   }, [entityTypes, enabledPageKinds]);
 
-  return { loading: entityTypes === null, pageEntityTypeIds };
+  return { loading: entityTypes === null && loading, pageEntityTypeIds };
 };
