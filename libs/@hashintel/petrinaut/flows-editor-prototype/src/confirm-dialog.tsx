@@ -76,6 +76,33 @@ export const ConfirmDialog = ({
 }) => {
   const buttonTake = useConfirmButtonTake();
   const danger = buttonTake === "solid" || buttonTake === "subtle";
+  // Archive asks as the trigger delete does (triggers-page.tsx): a small dialog, the info icon and the words in the
+  // header, ghost Cancel, and a solid dark main button.
+  if (plain) {
+    return (
+      <Dialog size="sm" onClose={onClose} aria-label={title}>
+        <Dialog.Header title={title} iconName="info" description={body} />
+        <Dialog.Footer
+          actions={
+            <>
+              <Button size="sm" variant="ghost" tone="neutral" onClick={onClose}>
+                Cancel
+              </Button>
+              <Button
+                size="sm"
+                variant="solid"
+                tone="neutral"
+                data-confirm-action
+                onClick={onConfirm}
+              >
+                {action}
+              </Button>
+            </>
+          }
+        />
+      </Dialog>
+    );
+  }
   return (
     <Dialog size="md" onClose={onClose} aria-label={title}>
       <Dialog.Header
@@ -89,29 +116,22 @@ export const ConfirmDialog = ({
       <Dialog.Footer
         actions={
           <>
-            <Button
-              size="sm"
-              variant={plain ? "ghost" : "subtle"}
-              tone="neutral"
-              onClick={onClose}
-            >
+            <Button size="sm" variant="subtle" tone="neutral" onClick={onClose}>
               Cancel
             </Button>
             <Button
               size="sm"
               variant={
-                !plain && (buttonTake === "subtle" || buttonTake === "outline")
+                buttonTake === "subtle" || buttonTake === "outline"
                   ? "subtle"
                   : "solid"
               }
-              tone={danger && !plain ? "error" : "neutral"}
-              {...(plain
-                ? {}
-                : buttonTake === "solid"
-                  ? { className: redSolidStyle }
-                  : buttonTake === "subtle"
-                    ? { className: redSubtleStyle }
-                    : {})}
+              tone={danger ? "error" : "neutral"}
+              {...(buttonTake === "solid"
+                ? { className: redSolidStyle }
+                : buttonTake === "subtle"
+                  ? { className: redSubtleStyle }
+                  : {})}
               data-confirm-action
               onClick={onConfirm}
             >
