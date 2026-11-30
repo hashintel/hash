@@ -1207,6 +1207,16 @@ export const ListField = ({ step, input, entry }: FieldProps) => {
   const kinds = input.kinds ?? [];
   const mode = listModeOf(input);
   const typeBaseUrl = entityTypeFor(input);
+  // A reference to a step that was deleted: the field takes the red border and says which step is gone.
+  const brokenLabels = [
+    ...new Set(
+      items.flatMap((item) =>
+        item.kind === "step-output" && !findStep(document, item.stepId)
+          ? [document.removedLabels?.[item.stepId] ?? item.stepId]
+          : [],
+      ),
+    ),
+  ];
 
   const setItems = (next: StepInputSource[]) =>
     setDocument((current) => ({
@@ -1492,7 +1502,9 @@ export const ListField = ({ step, input, entry }: FieldProps) => {
         <div
           ref={anchorRef}
           className={listFieldStyle}
-          data-invalid={items.some(badEmail) || undefined}
+          data-invalid={
+            items.some(badEmail) || brokenLabels.length > 0 || undefined
+          }
           onClick={(event) => {
             // A click on the field itself (not a chip or "+") opens it for typing.
             if (mode === "email" && event.target === event.currentTarget) {
@@ -1581,6 +1593,11 @@ export const ListField = ({ step, input, entry }: FieldProps) => {
       {items.some(badEmail) ? (
         <span className={errorTextStyle}>Not an email address</span>
       ) : null}
+      {brokenLabels.map((label) => (
+        <span key={label} className={errorTextStyle}>
+          {label} no longer exists
+        </span>
+      ))}
       {mixed ? (
         <Tooltip content="The engine takes one source per input: a list, or one value wrapped as a list. Several sources in one list are kept in the prototype's mock layer.">
           <span className={mutedTextStyle}>Several sources · mock</span>

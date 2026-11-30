@@ -43,7 +43,7 @@ export const refLook = (
   if (source.kind === "step-output") {
     const step = findStep(document, source.stepId)?.step;
     if (!step) {
-      return { icon: entityIcon, step: source.stepId, output: humanize(source.outputName) };
+      return { icon: entityIcon, step: document.removedLabels?.[source.stepId] ?? source.stepId, output: humanize(source.outputName) };
     }
     const entry =
       step.kind === "action" ? getCatalogEntry(step.actionDefinitionId) : undefined;

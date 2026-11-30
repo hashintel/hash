@@ -38,6 +38,7 @@ import {
   START_ID,
   type DraftStep,
   type EditorDocument,
+  brokenSourceLabels,
   findStep,
   flaggedOutputsOf,
   flattenSteps,
@@ -543,6 +544,11 @@ const cardStyle = cva({
     "&[data-flash]": {
       borderColor: "[var(--flows-sel-border)]",
       boxShadow: "[0 0 0 4px var(--flows-sel-halo)]",
+    },
+    // An input reads a step that was deleted: the selected ring's 1.5 px in the failed mark's red, selected or not.
+    "&[data-broken]": {
+      borderColor: "[var(--flows-failed-mark)]",
+      boxShadow: "[inset 0 0 0 0.5px var(--flows-failed-mark)]",
     },
   },
   variants: {
@@ -1826,6 +1832,7 @@ const StepNodeView = ({ id, selected }: NodeProps<StepNode>) => {
       data-read-only={runView ? true : undefined}
       data-flash={ui.flashId === id || undefined}
       data-source-hover={ui.hoverSourceId === id || undefined}
+      data-broken={brokenSourceLabels(document, id).length > 0 || undefined}
     >
       <PortHandle
         stepId={id}

@@ -622,6 +622,39 @@ export const removeStep = (
   };
 };
 
+/** The names of deleted steps that one of this step's inputs still reads (its fields, lists and text), each once. */
+export const brokenSourceLabels = (
+  document: EditorDocument,
+  stepId: string,
+): string[] => {
+  const found = findStep(document, stepId);
+  const gone = new Set<string>();
+  const check = (source: { kind: string; stepId?: string } | undefined) => {
+    if (
+      source?.kind === "step-output" &&
+      source.stepId !== undefined &&
+      !findStep(document, source.stepId)
+    ) {
+      gone.add(source.stepId);
+    }
+  };
+  if (found?.step.kind === "action") {
+    Object.values(found.step.inputs).forEach(check);
+  }
+  const prefix = `${stepId}.`;
+  for (const [key, sources] of Object.entries(document.lists)) {
+    if (key.startsWith(prefix)) {
+      sources.forEach(check);
+    }
+  }
+  for (const [key, parts] of Object.entries(document.templates)) {
+    if (key.startsWith(prefix)) {
+      parts.forEach((part) => part.kind === "ref" && check(part.source));
+    }
+  }
+  return [...gone].map((id) => document.removedLabels?.[id] ?? id);
+};
+
 export const updateStep = (
   document: EditorDocument,
   stepId: string,
