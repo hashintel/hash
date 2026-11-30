@@ -292,7 +292,7 @@ url_api = "https://api.github.com/repos/protocolbuffers/protobuf/releases/assets
 [[tools.rust]]
 version = "nightly-2026-11-30"
 backend = "core:rust"
-specifiers = ["nightly-2026-11-23"]
+specifiers = ["nightly-2026-11-30"]
 
 [tools.rust.options]
 components = "clippy,llvm-tools,miri,rust-analyzer,rust-src,rustc-codegen-cranelift,rustfmt"
