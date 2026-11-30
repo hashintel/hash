@@ -5,7 +5,11 @@ import {
   resumeFlowScheduleResolver,
 } from "./flow-schedule";
 
-import type { FlowInputDefinition } from "@local/hash-isomorphic-utils/flows/types";
+import type { IntegrationFlowActionDefinitionId } from "@local/hash-isomorphic-utils/flows/action-definitions";
+import type {
+  ActionStepDefinition,
+  FlowInputDefinition,
+} from "@local/hash-isomorphic-utils/flows/types";
 
 const mocks = vi.hoisted(() => ({
   createFlowSchedule: vi.fn(),
@@ -44,13 +48,14 @@ vi.mock("./shared/get-runnable-flow-definition", () => ({
 
 const webId = "00000000-0000-0000-0000-000000000001";
 
-const answerStep = {
+/* Not an AI step, so the flow is the integration flow the mocks say it is. */
+const persistStep = {
   kind: "action",
-  stepId: "answer",
-  actionDefinitionId: "answerQuestion",
+  stepId: "persist",
+  actionDefinitionId: "persistIntegrationEntities",
   description: "",
   inputs: {},
-};
+} satisfies ActionStepDefinition<IntegrationFlowActionDefinitionId>;
 
 const graphQLContext = {
   authentication: { actorId: webId },
@@ -68,7 +73,7 @@ const graphQLContext = {
 
 beforeEach(() => {
   mocks.getRunnableFlowDefinition.mockResolvedValue({
-    flowDefinition: { inputs, steps: [answerStep] },
+    flowDefinition: { inputs, steps: [persistStep] },
     flowType: "integration",
   });
 });
@@ -216,7 +221,7 @@ describe("resumeFlowScheduleResolver", () => {
 
     await expect(resume()).rejects.toMatchObject({
       message: expect.stringContaining(
-        "- the values it gives the flow's inputs don't fit them any more",
+        "- the values it gives the flow's inputs don't fit them any more (Flow input \"topic\" is required, but wasn't given)",
       ),
       extensions: { code: "BAD_REQUEST" },
     });

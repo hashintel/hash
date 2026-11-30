@@ -47,7 +47,8 @@ export const getScheduledFlowRun = async (
  * Why a schedule can't run the definition because it's another type of flow than the one the schedule was set up to
  * run, or null if it isn't. Unlike the inputs, this can be checked on a definition that isn't valid yet.
  *
- * In practice a schedule added to an empty flow, which has since got a step: every step the editor adds uses AI.
+ * In practice a schedule added to an empty flow, which has since got a step: every step the editor adds uses AI. Or
+ * the other way round, a flow whose steps have all been deleted, e.g. to replace them, which pausing gets past.
  */
 export const getFlowTypeProblem = ({
   flowDefinition,
@@ -60,9 +61,13 @@ export const getFlowTypeProblem = ({
     return null;
   }
 
-  return scheduledFlowType === "ai"
-    ? "it was added when the flow had steps that use AI, so it can only run a flow that does. Delete it and add it again."
-    : "it was added when the flow had no steps that use AI, so it can't run a flow that does. Delete it and add it again.";
+  if (scheduledFlowType !== "ai") {
+    return "it was added when the flow had no steps that use AI, so it can't run a flow that does. Delete it and add it again.";
+  }
+
+  return flowDefinition.steps.length === 0
+    ? "it can only run the flow once it has steps that use AI again. Pause it to save your changes, and resume it once they're added back."
+    : "it was added when the flow had steps that use AI, so it can only run a flow that does. Delete it and add it again.";
 };
 
 /**
@@ -70,7 +75,8 @@ export const getFlowTypeProblem = ({
  * flow's inputs would fail the check a run makes when it starts, or the definition is another type of flow than the one
  * the schedule was set up to run, whose runs go to another task queue and need other arguments. Empty if it could.
  *
- * Pausing fixes neither: resuming makes the same check, and a schedule's inputs and task queue can't be changed.
+ * Pausing fixes neither, unless the flow has lost all its steps: resuming makes the same check, and a schedule's inputs
+ * and task queue can't be changed.
  */
 export const getFlowScheduleProblems = ({
   flowDefinition,
@@ -99,7 +105,7 @@ export const getFlowScheduleProblems = ({
   return [
     ...(inputsProblem
       ? [
-          "the values it gives the flow's inputs don't fit them any more, and a schedule's values can't be changed. Change the inputs back, or delete the schedule and add it again.",
+          `the values it gives the flow's inputs don't fit them any more (${inputsProblem}), and a schedule's values can't be changed. Change the inputs back, or delete the schedule and add it again.`,
         ]
       : []),
     ...(flowTypeProblem ? [flowTypeProblem] : []),

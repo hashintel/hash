@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { blockedBySchedulesExtension } from "@local/hash-isomorphic-utils/flows/schedule-types";
+
 import {
   archiveFlowDefinitionResolver,
   createFlowDefinitionResolver,
@@ -228,8 +230,8 @@ describe("updateFlowDefinitionResolver", () => {
   };
 
   /* A schedule's values can't be changed, so pausing it can't help. */
-  const inputsChanged =
-    "the values it gives the flow's inputs don't fit them any more, and a schedule's values can't be changed. Change the inputs back, or delete the schedule and add it again.";
+  const inputsChanged = (problem: string) =>
+    `the values it gives the flow's inputs don't fit them any more (${problem}), and a schedule's values can't be changed. Change the inputs back, or delete the schedule and add it again.`;
 
   it.each([
     [
@@ -240,7 +242,9 @@ describe("updateFlowDefinitionResolver", () => {
     ],
     [
       "an input it gives a value of another kind",
-      inputsChanged,
+      inputsChanged(
+        'Flow input "topic" must be of kind Text, but is of kind Number',
+      ),
       {
         ...validDefinition,
         inputs: [question, { ...question, name: "topic", required: false }],
@@ -252,7 +256,7 @@ describe("updateFlowDefinitionResolver", () => {
     ],
     [
       "a required input it doesn't give",
-      inputsChanged,
+      inputsChanged('Flow input "topic" is required, but wasn\'t given'),
       {
         ...validDefinition,
         inputs: [question, { ...question, name: "topic" }],
@@ -261,7 +265,7 @@ describe("updateFlowDefinitionResolver", () => {
     ],
     [
       "an input the flow no longer has",
-      inputsChanged,
+      inputsChanged("Flow input \"topic\" isn't one of the flow's inputs"),
       validDefinition,
       [
         questionValue,
@@ -277,7 +281,7 @@ describe("updateFlowDefinitionResolver", () => {
 
       await expect(update(definition)).rejects.toMatchObject({
         message: expect.stringContaining(`- "Nightly": ${advice}`),
-        extensions: { code: "BAD_REQUEST", blockedBySchedules: true },
+        extensions: { code: "BAD_REQUEST", ...blockedBySchedulesExtension },
       });
       expect(mocks.updateFlowDefinition).not.toHaveBeenCalled();
     },
@@ -295,7 +299,23 @@ describe("updateFlowDefinitionResolver", () => {
       message: expect.stringContaining(
         '- "Nightly": it was added when the flow had no steps that use AI, so it can\'t run a flow that does. Delete it and add it again.',
       ),
-      extensions: { code: "BAD_REQUEST", blockedBySchedules: true },
+      extensions: { code: "BAD_REQUEST", ...blockedBySchedulesExtension },
+    });
+    expect(mocks.updateFlowDefinition).not.toHaveBeenCalled();
+  });
+
+  it("tells a schedule set up to run an AI flow to be paused, not added again, when the flow's steps have all been deleted", async () => {
+    mocks.getActiveFlowSchedulesOfFlowDefinition.mockResolvedValue([
+      activeSchedule([questionValue]),
+    ]);
+
+    await expect(
+      update({ ...validDefinition, steps: [] }),
+    ).rejects.toMatchObject({
+      message: expect.stringContaining(
+        '- "Nightly": it can only run the flow once it has steps that use AI again. Pause it to save your changes, and resume it once they\'re added back.',
+      ),
+      extensions: { code: "BAD_REQUEST", ...blockedBySchedulesExtension },
     });
     expect(mocks.updateFlowDefinition).not.toHaveBeenCalled();
   });

@@ -1,3 +1,4 @@
+import { blockedBySchedulesExtension } from "@local/hash-isomorphic-utils/flows/schedule-types";
 import {
   addStepIdsToDiagnostics,
   formatFlowDefinitionDiagnostics,
@@ -137,7 +138,7 @@ export const updateFlowDefinitionResolver: ResolverFn<
           schedule,
         );
 
-        /* Pausing can't help a schedule set up for another type of flow, which resuming would still refuse. */
+        /* A schedule set up for another type of flow gets its own advice, as resuming it would still be refused. */
         const problems = checked.isRunnable
           ? getFlowScheduleProblems({
               flowDefinition: checked.flowDefinition,
@@ -158,10 +159,9 @@ export const updateFlowDefinitionResolver: ResolverFn<
   ).flat();
 
   if (scheduleProblems.length > 0) {
-    /* Lets the editor link to the flow's triggers. */
     throw GraphQLError.badRequest(
       `This change would stop the flow's schedules from running it:\n${scheduleProblems.join("\n")}`,
-      { blockedBySchedules: true },
+      blockedBySchedulesExtension,
     );
   }
 
