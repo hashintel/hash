@@ -6,6 +6,7 @@
 import {
   hueNames,
   isDefaultHueTune,
+  type ColorSpace,
   type HueName,
   type HueTune,
   type Recipe,
@@ -107,11 +108,25 @@ export const cssColorsToHex = (root: Element, colors: string[]): string[] => {
   return resolved;
 };
 
-/** A base color with a hue's adjustment applied, as a CSS color. */
-export const tunedColor = (baseValue: string, tune: HueTune): string =>
-  isDefaultHueTune(tune)
-    ? baseValue
-    : `oklch(from ${baseValue} clamp(0, calc(l + ${tune.lightness}), 1) calc(c * ${tune.chroma} + ${tune.chromaAdd}) calc(h + ${tune.hue}))`;
+/**
+ * A base color with a hue's adjustment applied, as a CSS color.
+ *
+ * In HSL the same numbers are read on HSL's scales: lightness and saturation
+ * run 0 to 100, so the lightness shift is multiplied by 100 and the added
+ * chroma by 500 (the slider's full 0.06 adds 30 points of saturation).
+ */
+export const tunedColor = (
+  baseValue: string,
+  tune: HueTune,
+  space: ColorSpace,
+): string => {
+  if (isDefaultHueTune(tune)) {
+    return baseValue;
+  }
+  return space === "hsl"
+    ? `hsl(from ${baseValue} calc(h + ${tune.hue}) clamp(0, calc(s * ${tune.chroma} + ${tune.chromaAdd * 500}), 100) clamp(0, calc(l + ${tune.lightness * 100}), 100) / alpha)`
+    : `oklch(from ${baseValue} clamp(0, calc(l + ${tune.lightness}), 1) calc(c * ${tune.chroma} + ${tune.chromaAdd}) calc(h + ${tune.hue}) / alpha)`;
+};
 
 /**
  * Reads the design system's own values from the root element. Call it while
@@ -177,7 +192,7 @@ export const recipeDeclarations = (
       continue;
     }
     for (const [name, baseValue] of Object.entries(scales[hueName])) {
-      declarations.push([name, tunedColor(baseValue, tune)]);
+      declarations.push([name, tunedColor(baseValue, tune, recipe.space)]);
     }
   }
 

@@ -8,9 +8,11 @@ import { useState } from "react";
 
 import {
   codePalette,
+  colorSpaces,
   defaultHueTune,
   hueNames,
   isDefaultHueTune,
+  type ColorSpace,
   type HueName,
   type HueTune,
 } from "./recipe";
@@ -48,6 +50,11 @@ const paletteLabel = (palette: string): string =>
   palette === codePalette
     ? "Code today"
     : `Figma: ${palette.charAt(0).toUpperCase()}${palette.slice(1)}`;
+
+const spaceLabels: Record<ColorSpace, string> = {
+  oklch: "OKLCH",
+  hsl: "HSL",
+};
 
 const signed = (value: number, places: number): string =>
   `${value > 0 ? "+" : ""}${value.toFixed(places)}`;
@@ -103,14 +110,22 @@ type HueEditorProps = {
   hueName: HueName;
   solid: string;
   tune: HueTune;
+  space: ColorSpace;
   onChange: (tune: HueTune) => void;
 };
 
-const HueEditor = ({ hueName, solid, tune, onChange }: HueEditorProps) => {
+const HueEditor = ({
+  hueName,
+  solid,
+  tune,
+  space,
+  onChange,
+}: HueEditorProps) => {
+  const chromaLabel = space === "hsl" ? "Saturation" : "Chroma";
   /** A grey scale has no chroma to multiply, so its slider adds chroma. */
   const startsGrey = hueName === "neutral";
   const trackFor = (values: number[], toTune: (value: number) => HueTune) =>
-    gradient(values.map((value) => tunedColor(solid, toTune(value))));
+    gradient(values.map((value) => tunedColor(solid, toTune(value), space)));
 
   return (
     <div className="tp-editor">
@@ -129,7 +144,7 @@ const HueEditor = ({ hueName, solid, tune, onChange }: HueEditorProps) => {
       />
       {startsGrey ? (
         <TuneSlider
-          label="Chroma"
+          label={chromaLabel}
           readout={signed(tune.chromaAdd, 3)}
           value={tune.chromaAdd}
           min={0}
@@ -143,7 +158,7 @@ const HueEditor = ({ hueName, solid, tune, onChange }: HueEditorProps) => {
         />
       ) : (
         <TuneSlider
-          label="Chroma"
+          label={chromaLabel}
           readout={`×${tune.chroma.toFixed(2)}`}
           value={tune.chroma}
           min={0}
@@ -186,6 +201,8 @@ type ColorPanelProps = {
   palettes: string[];
   palette: string;
   onPaletteChange: (palette: string) => void;
+  space: ColorSpace;
+  onSpaceChange: (space: ColorSpace) => void;
   scales: ScaleColors;
   tunes: Record<HueName, HueTune>;
   onTuneChange: (hueName: HueName, tune: HueTune) => void;
@@ -195,6 +212,8 @@ export const ColorPanel = ({
   palettes,
   palette,
   onPaletteChange,
+  space,
+  onSpaceChange,
   scales,
   tunes,
   onTuneChange,
@@ -217,6 +236,22 @@ export const ColorPanel = ({
           ))}
         </select>
       </label>
+      <div className="tp-field">
+        <span className="tp-field-label">Sliders</span>
+        <span className="tp-segments" role="group" aria-label="Color model">
+          {colorSpaces.map((name) => (
+            <button
+              key={name}
+              className="tp-segment"
+              type="button"
+              aria-pressed={space === name}
+              onClick={() => onSpaceChange(name)}
+            >
+              {spaceLabels[name]}
+            </button>
+          ))}
+        </span>
+      </div>
 
       {hueNames.map((hueName) => {
         const tune = tunes[hueName];
@@ -245,6 +280,7 @@ export const ColorPanel = ({
                       background: tunedColor(
                         scale[colorVariable(hueName, step)] ?? "transparent",
                         tune,
+                        space,
                       ),
                     }}
                   />
@@ -256,6 +292,7 @@ export const ColorPanel = ({
                 hueName={hueName}
                 solid={scale[colorVariable(hueName, solidStep)] ?? "#808080"}
                 tune={tune}
+                space={space}
                 onChange={(next) => onTuneChange(hueName, next)}
               />
             ) : null}

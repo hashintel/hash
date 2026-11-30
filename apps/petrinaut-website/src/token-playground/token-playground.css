@@ -198,3 +198,30 @@
 .tp-dial {
   border-top: 1px solid rgb(0 0 0 / 8%);
 }
+
+.tp-segments {
+  display: flex;
+  flex: 1;
+  max-width: 200px;
+  height: 28px;
+  border: 1px solid rgb(0 0 0 / 12%);
+  border-radius: 7px;
+  padding: 2px;
+  background: #f0f0f0;
+}
+
+.tp-segment {
+  flex: 1;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: #5b5b5b;
+  font: inherit;
+  cursor: pointer;
+}
+
+.tp-segment[aria-pressed="true"] {
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 15%);
+  color: #111;
+}

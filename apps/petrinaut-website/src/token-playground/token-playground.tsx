@@ -20,6 +20,7 @@ import {
   diffRecipe,
   encodeRecipeDiff,
   mergeRecipe,
+  type ColorSpace,
   type HueName,
   type HueTune,
   type Recipe,
@@ -96,6 +97,7 @@ const TokenPanel = ({ base, root }: { base: BaseTokens; root: Element }) => {
 
   const [collapsed, setCollapsed] = useState(false);
   const [palette, setPalette] = useState(codePalette);
+  const [space, setSpace] = useState<ColorSpace>(defaults.space);
   const [tunes, setTunes] = useState<Record<HueName, HueTune>>(defaults.colors);
 
   const actionContext = useRef<ActionContext | null>(null);
@@ -161,8 +163,8 @@ const TokenPanel = ({ base, root }: { base: BaseTokens; root: Element }) => {
   );
 
   const recipe = useMemo<Recipe>(
-    () => ({ palette, colors: tunes, type, shape }),
-    [palette, tunes, type, shape],
+    () => ({ palette, space, colors: tunes, type, shape }),
+    [palette, space, tunes, type, shape],
   );
 
   useEffect(() => {
@@ -173,10 +175,11 @@ const TokenPanel = ({ base, root }: { base: BaseTokens; root: Element }) => {
       reset: () => {
         resetValues();
         setPalette(codePalette);
+        setSpace(defaults.space);
         setTunes(defaults.colors);
       },
     };
-  }, [recipe, scales, scalesAreBase, resetValues, defaults.colors]);
+  }, [recipe, scales, scalesAreBase, resetValues, defaults]);
 
   useEffect(() => {
     const encoded = takeSharedRecipe();
@@ -185,6 +188,7 @@ const TokenPanel = ({ base, root }: { base: BaseTokens; root: Element }) => {
     }
     const shared = mergeRecipe(defaults, decodeRecipeDiff(encoded));
     setPalette(shared.palette);
+    setSpace(shared.space);
     setTunes(shared.colors);
     setValues({ type: shared.type, shape: shared.shape });
   }, [defaults, setValues]);
@@ -226,6 +230,8 @@ const TokenPanel = ({ base, root }: { base: BaseTokens; root: Element }) => {
           palettes={paletteNames}
           palette={palette}
           onPaletteChange={setPalette}
+          space={space}
+          onSpaceChange={setSpace}
           scales={scales}
           tunes={tunes}
           onTuneChange={(hueName, tune) =>
