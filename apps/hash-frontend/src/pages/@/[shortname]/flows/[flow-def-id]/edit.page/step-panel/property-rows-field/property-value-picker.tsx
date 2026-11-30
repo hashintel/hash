@@ -1,8 +1,6 @@
 import { camelCase } from "lodash";
 import { useState } from "react";
 
-import { propertyValueTarget } from "@local/hash-isomorphic-utils/flows/built-sources";
-
 import { getForEachScope } from "../../shared/item-name";
 import { getKindLabel, withArticle } from "../../shared/value-display";
 import { SourceMenu } from "../input-field";
@@ -14,11 +12,11 @@ import {
   getSourceOptions,
   goneSourceCodes,
 } from "../input-sources";
+import { getPropertyValueTarget } from "./property-form";
 import { PropertyValueInput } from "./property-value-input";
 
 import type { EntityProperty } from "../shared/condition-properties";
 import type { RowSource, RowValue } from "./property-form";
-import type { ConnectionTarget } from "@local/hash-isomorphic-utils/flows/can-connect";
 import type { FlowEditor } from "@local/hash-isomorphic-utils/flows/flow-editor";
 import type { FlowDefinition } from "@local/hash-isomorphic-utils/flows/types";
 import type { FlowDefinitionDiagnosticWithStepId } from "@local/hash-isomorphic-utils/flows/validate-flow-definition";
@@ -104,11 +102,7 @@ export const PropertyValuePicker = ({
     );
   }
 
-  /* What the definition lets a property take, narrowed to this property's kind. */
-  const target: ConnectionTarget = {
-    ...propertyValueTarget,
-    oneOfPayloadKinds: [valueKind.kind],
-  };
+  const target = getPropertyValueTarget(valueKind);
   const { item, flowInputs, earlierSteps } = getSourceOptions({
     flowDefinition,
     stepId,

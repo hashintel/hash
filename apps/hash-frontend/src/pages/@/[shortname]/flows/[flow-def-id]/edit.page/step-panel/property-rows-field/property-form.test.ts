@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 
+import { createStepShapeResolver } from "@local/hash-isomorphic-utils/flows/step-shapes";
 import { validateFlowDefinition } from "@local/hash-isomorphic-utils/flows/validate-flow-definition";
 
 import { actionStep, flowWith } from "../../shared/step-fixtures";
 import { getPathInSource } from "../field-problems";
 import {
   getProblemRowIndex,
+  getSourceKindError,
   readPatchesForm,
   readPropertiesForm,
   toPatchesSource,
@@ -379,6 +381,48 @@ describe("getProblemRowIndex", () => {
       getProblemRowIndex(
         ["values", "https://example.com/other/", "from"],
         rows,
+      ),
+    ).toBeUndefined();
+  });
+});
+
+describe("getSourceKindError", () => {
+  /* The flow input the number of employees is taken from was a number when it was picked, and is text now. */
+  const flowDefinition: FlowDefinition<string> = {
+    ...flowTaking([createStep(toPropertiesSource(sourcedRows))]),
+    inputs: [
+      { name: "headcount", payloadKind: "Text", array: false, required: true },
+      {
+        name: "company",
+        payloadKind: "EntityId",
+        array: false,
+        required: true,
+      },
+    ],
+  };
+  const shapes = createStepShapeResolver(flowDefinition);
+
+  it("reports a value of another kind than its property, which the validator accepts", () => {
+    expect(errorsOf(flowDefinition)).toEqual([]);
+    expect(
+      getSourceKindError(
+        { kind: "Number" },
+        shapes.getSourceShape(headcount, []),
+      ),
+    ).toBe("Needs a number value, but this is a text value");
+  });
+
+  it("reports nothing for a value of its property's kind, or one that's gone", () => {
+    expect(
+      getSourceKindError(
+        { kind: "Text", options: ["Lead", "Contacted"] },
+        shapes.getSourceShape(foundName, []),
+      ),
+    ).toBeUndefined();
+    expect(
+      getSourceKindError(
+        { kind: "Number" },
+        shapes.getSourceShape({ kind: "flow-input", inputName: "gone" }, []),
       ),
     ).toBeUndefined();
   });

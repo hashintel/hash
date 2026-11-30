@@ -3,15 +3,21 @@ import { useMemo, useState } from "react";
 import { Button, Form, LoadingSpinner, Select } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 import { isBuiltSource } from "@local/hash-isomorphic-utils/flows/built-sources";
+import { createStepShapeResolver } from "@local/hash-isomorphic-utils/flows/step-shapes";
 
 import { findStep } from "../shared/find-step";
-import { getSourceEntityTypes, useItemNames } from "../shared/item-name";
+import {
+  getForEachScope,
+  getSourceEntityTypes,
+  useItemNames,
+} from "../shared/item-name";
 import { getKindIcon } from "../shared/value-display";
 import { getPathInSource } from "./field-problems";
 import { InputField } from "./input-field";
 import { brokenSourceCodes } from "./input-sources";
 import {
   getProblemRowIndex,
+  getSourceKindError,
   readPatchesForm,
   readPropertiesForm,
   toPatchesSource,
@@ -96,6 +102,10 @@ export const PropertyRowsField = (props: ComponentProps<typeof InputField>) => {
   const ontology = useConditionOntology();
   const { latestEntityTypes } = useEntityTypeItems();
   const getItemName = useItemNames(flowDefinition);
+  const shapes = useMemo(
+    () => createStepShapeResolver(flowDefinition),
+    [flowDefinition],
+  );
 
   const allProperties = useMemo(
     () =>
@@ -277,6 +287,8 @@ export const PropertyRowsField = (props: ComponentProps<typeof InputField>) => {
     }
   };
 
+  const forEachScope = getForEachScope(flowDefinition.steps, stepId) ?? [];
+
   const showsAdd = !newProperty;
   const firstShownIndex = rows.findIndex(({ property }) => property);
   const used = new Set(rows.map(({ property }) => property?.baseUrl));
@@ -313,9 +325,19 @@ export const PropertyRowsField = (props: ComponentProps<typeof InputField>) => {
         const brokenProblem = rowProblems.find(({ code }) =>
           brokenSourceCodes.has(code),
         );
+        const setRow = row?.op === "set" ? row : undefined;
+        /* The validator's problems with a value come first: this is the one it can't tell. */
+        const kindError =
+          setRow?.from && rowProblems.length === 0
+            ? getSourceKindError(
+                property.valueKind,
+                shapes.getSourceShape(setRow.from, forEachScope),
+              )
+            : undefined;
         const errors = [
           ...(rowErrors.has(key) ? [rowErrors.get(key)!] : []),
           ...(notOnTypes ? ["Not on the entity's types"] : []),
+          ...(kindError ? [kindError] : []),
           ...rowProblems
             .filter((problem) => problem !== brokenProblem)
             .map(getError),
@@ -326,7 +348,6 @@ export const PropertyRowsField = (props: ComponentProps<typeof InputField>) => {
           ...(index === firstShownIndex && !showsAdd ? fieldErrors : []),
         ];
 
-        const setRow = row?.op === "set" ? row : undefined;
         const setValue = (next: { value: RowValue } | { from: RowSource }) =>
           commitRow(index, {
             propertyBaseUrl: property.baseUrl,

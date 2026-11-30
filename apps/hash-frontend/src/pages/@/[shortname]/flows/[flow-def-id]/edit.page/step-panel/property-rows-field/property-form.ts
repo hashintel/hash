@@ -1,5 +1,8 @@
 import { validateVersionedUrl } from "@blockprotocol/type-system";
+import { propertyValueTarget } from "@local/hash-isomorphic-utils/flows/built-sources";
+import { canConnect } from "@local/hash-isomorphic-utils/flows/can-connect";
 
+import { getKindLabel, withArticle } from "../../shared/value-display";
 import { isValueOfKind } from "../shared/condition-properties";
 import { hasOnlyKeys, isRecord } from "../shared/condition-targets";
 
@@ -11,6 +14,10 @@ import type {
   PropertyWithMetadata,
   VersionedUrl,
 } from "@blockprotocol/type-system";
+import type {
+  ConnectionSource,
+  ConnectionTarget,
+} from "@local/hash-isomorphic-utils/flows/can-connect";
 import type {
   PropertyValueSource,
   StepInputSource,
@@ -44,6 +51,43 @@ export type PropertyRow = SetRow | RemoveRow;
 
 /** The kind of a property's value, or `undefined` for a property the rows can't show. */
 export type GetValueKind = (baseUrl: BaseUrl) => PropertyValueKind | undefined;
+
+/** What can feed the value of a property of a kind: what the definition lets any property take, of that kind only. */
+export const getPropertyValueTarget = ({
+  kind,
+}: PropertyValueKind): ConnectionTarget => ({
+  ...propertyValueTarget,
+  oneOfPayloadKinds: [kind],
+});
+
+/**
+ * What's wrong with a row taking a value of `shape`, if it's of another kind than its property: a flow input that was
+ * a number when it was picked may be text now. Only the rows can tell, as a flow is validated without the ontology:
+ * the validator checks that the value is one a property can hold, and reports anything else wrong with it.
+ */
+export const getSourceKindError = (
+  valueKind: PropertyValueKind,
+  shape: ConnectionSource | null,
+): string | undefined => {
+  if (!shape) {
+    return undefined;
+  }
+
+  const check = canConnect({
+    source: shape,
+    target: getPropertyValueTarget(valueKind),
+  });
+
+  if (check.ok || check.problem !== "payloadKind") {
+    return undefined;
+  }
+
+  const [needed, given] = [valueKind.kind, shape.payloadKind].map(
+    (payloadKind) => withArticle(getKindLabel({ payloadKind, array: false })),
+  );
+
+  return `Needs ${needed} value, but this is ${given} value`;
+};
 
 /** Whether a row takes no value from elsewhere: its value is typed, or it removes its property. */
 const isTyped = <Row extends PropertyRow>(
