@@ -416,7 +416,7 @@ export const projectResponseEntries = (
 
 /**
  * Committed entries a view's window skipped: those after `after`, through `through`, or through the first input
- * after `after` when `endsAtInput`, as a stopped submission's response ends there.
+ * after `after` when `endsAtInput`, as a settled submission's response ends there.
  */
 export type UnseenEntries = {
   readonly after: EntryId;
@@ -455,7 +455,7 @@ export const createViewProjector = (
       ? {
           after,
           through: view.before,
-          endsAtInput: submission.status === "unanswered",
+          endsAtInput: isSettled(submission),
         }
       : undefined;
   };
@@ -517,10 +517,11 @@ export const createViewProjector = (
       ...view.entries.filter(({ id }) => id > input),
     ];
     for (const entry of entries) {
-      // A stopped submission's response ends at the next input; what follows is a later run's.
-      if (submission.status === "unanswered" && isInputEntry(entry)) break;
+      // A settled submission's response ends at the next input; what follows is a later run's.
+      // A terminating tool round commits tool results after `submission.answer`, so stopping at
+      // `submission.answer` would drop them on replay.
+      if (isSettled(submission) && isInputEntry(entry)) break;
       writer.projectEntry(entry, responseId);
-      if (submission.status === "done" && entry.id === submission.answer) break;
     }
     const newest = entries.at(-1)?.id;
     if (newest !== undefined && newest > after) seenThrough = newest;
