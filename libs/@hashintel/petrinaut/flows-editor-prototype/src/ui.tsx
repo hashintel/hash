@@ -184,59 +184,6 @@ export const keyHoverStyle = css({
   _hover: { textDecoration: "underline dotted", textUnderlineOffset: "[3px]" },
 });
 
-const search = new URLSearchParams(
-  (globalThis as { location?: Location }).location?.search,
-);
-const markOptional = search.get("requiredmark") === "optional";
-const markRequired = search.get("reqmark") === "1";
-
-/** Salt's required mark (`label.recipe.ts`, `required` slot), sized in em from the label text. */
-const RequiredMark = () => (
-  <span
-    aria-hidden
-    data-required-mark
-    className={css({
-      display: "inline-flex",
-      justifyContent: "center",
-      flexShrink: 0,
-      marginLeft: "[0.38em]",
-      width: "[0.9em]",
-      aspectRatio: "1",
-      fontSize: "[0.85em]",
-      lineHeight: "[round(1em * 1.4, 1px)]",
-      fontWeight: "semibold",
-      backgroundColor: "blue.bg.subtle",
-      color: "blue.fg.muted",
-      borderRadius: "sm",
-    })}
-  >
-    *
-  </span>
-);
-
-/** "Optional", grey, after the label of a field that may stay empty. */
-export const OptionalMark = () => (
-  <span
-    data-optional-mark
-    className={css({
-      flexShrink: 0,
-      marginLeft: "1.5",
-      textStyle: "xxs",
-      fontWeight: "medium",
-      color: "neutral.fg.muted",
-    })}
-    // The panel's label rules restyle every span after a label; the mark keeps its own grey.
-    style={{
-      color: "var(--colors-neutral-fg-muted)",
-      fontSize: "var(--font-sizes-xs)",
-      fontWeight: 400,
-      lineHeight: "16px",
-    }}
-  >
-    Optional
-  </span>
-);
-
 /** The DS tooltip trigger sets line-height 0, which would lift the key off the value's baseline. */
 const keyTipStyle = css({ "&[class]": { textStyle: "sm" } });
 
@@ -248,7 +195,6 @@ export const PropertyRow = ({
   label,
   hover,
   required,
-  optional,
   wrapLabel,
   icon,
   children,
@@ -257,7 +203,7 @@ export const PropertyRow = ({
   label: React.ReactNode;
   hover?: string;
   required?: boolean;
-  /** With `?requiredmark=optional`, marks the key "Optional". */
+  /** The field may stay empty; its empty control reads "Optional" (OPT-PLACEHOLDER), the label stays bare. */
   optional?: boolean;
   /** Lets a label too long for the key column wrap instead of truncate. */
   wrapLabel?: boolean;
@@ -273,15 +219,10 @@ export const PropertyRow = ({
       : hover;
   const tip = named && detail ? `${named} · ${detail}` : (detail ?? named);
   const tipKey = Boolean(detail);
-  const marked = markOptional ? optional : markRequired && required;
   const key = (
     <span
       data-property-name
-      className={css(
-        marked
-          ? { display: "flex", alignItems: "center", minWidth: "[0]" }
-          : { display: "block", minWidth: "[0]" },
-      )}
+      className={css({ display: "block", minWidth: "[0]" })}
     >
       {icon ? <span data-input-icon>{icon}</span> : null}
       <span
@@ -293,13 +234,6 @@ export const PropertyRow = ({
       >
         {label}
       </span>
-      {markOptional ? (
-        optional ? (
-          <OptionalMark />
-        ) : null
-      ) : marked ? (
-        <RequiredMark />
-      ) : null}
     </span>
   );
   return (
@@ -570,17 +504,11 @@ export const HeaderTitle = ({
 );
 
 /**
- * `?panelkind=k1..k4` (inbox panel-header-kind, open): what the header's second line says about the step's kind,
- * read from the URL only. k1 (default) "Action · description"; k2 no kind word; k3 the group word of the tile's hue,
- * "Documents · description"; k4 the description as the title, with the type under it, as in the Steps tree.
+ * What a trigger's header says under its title: k3, the group word of the tile's hue, "Documents · description" (inbox
+ * panel-header-kind, decided 10 Nov). Steps take the name-first header and read no take.
  */
-export const panelKindTake = (() => {
-  const value = new URLSearchParams(globalThis.location.search).get(
-    "panelkind",
-  );
-  // k3 is the default (inbox panel-header-kind, decided 10 Nov); `?panelkind=k1` is the old "Action · description".
-  return value === "k1" || value === "k2" || value === "k4" ? value : "k3";
-})();
+export type PanelKindTake = "k1" | "k2" | "k3" | "k4";
+export const panelKindTake: PanelKindTake = "k3";
 
 /** The P-a group an icon's tile takes its hue from (Documents, Entities, Messages, People, Flow control). */
 export const kindGroupOf = (icon: string) =>

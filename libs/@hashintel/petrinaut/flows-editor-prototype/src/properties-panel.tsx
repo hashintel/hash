@@ -41,8 +41,10 @@ import {
   findStep,
   itemName,
   stepLabel,
+  stepTitle,
   findTrigger,
   removeTrigger,
+  setDeletedStepLine,
   updateStep,
   updateTrigger,
   usersOf,
@@ -90,6 +92,9 @@ import {
 import { OutputRows } from "./outputs";
 import { ToggleableTextInput } from "./ds-parts/toggleable-text-input";
 import { lastRunCount, ListSourceBlock } from "./list-source";
+import { lineTwo, ownLine, outputType, ruleLine } from "./own-line";
+
+setDeletedStepLine(ownLine);
 import { RefPath, refLook } from "./ref-path";
 
 import { RunPanel } from "./run-view";
@@ -112,7 +117,6 @@ import {
   mutedTextStyle,
   OriginMark,
   panelHeaderStyle,
-  panelKindTake,
   PropertyRow,
   Section,
   SourceChip,
@@ -374,15 +378,14 @@ const sizeTakeStyle = css({
  * Inputs and Settings of an action step, label left and control right on one line (Dei, 18 Nov; Paper board L1T-TIGHT):
  * the label column is the panel's longest label plus 12 px (`--label-col`, measured by `fitLabelColumn`), no icon sits
  * before a label, controls end on the panel's right padding edge, and a multi-line field keeps its label above.
- * `?layout=stack` brings back the stacked rows from before. Outputs and the Used in list are left as they were.
+ * Outputs and the Used in list are left as they were.
  */
-const stackLayout = sizeQuery.get("layout") === "stack";
 const sideRows = "&[class][class] section:not(:has([data-output]))";
 const labelCol = "[var(--label-col, 104px)]";
 const sideLayoutStyle = css({
   [`${sideRows} > div[class*='grid-tc_']`]: {
     gridTemplateColumns: "[var(--label-col, 104px) minmax(0, 1fr)]",
-    columnGap: "0",
+    columnGap: "[12px]",
     alignItems: "start",
   },
   [`${sideRows} [data-row].d_contents > span[data-scope=tooltip]:first-child, ${sideRows} [data-row].d_contents > [data-property-name], ${sideRows} [data-row].d_contents > span[data-scope=tooltip] > [data-property-name]`]:
@@ -398,15 +401,10 @@ const sideLayoutStyle = css({
     marginTop: "[-8px]",
   },
   "&[class][class] [data-condition-builder]": { "--flows-label-column": labelCol },
-  "&[class][class] [data-condition-builder] div:has(> [data-joiner])": {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: "0",
-  },
+  // "Where" and the joiner sit on their own line above their row (ledger L1254), from the panel's left edge.
   "&[class][class] [data-condition-builder] [data-joiner]": {
-    width: labelCol,
-    flexShrink: 0,
     paddingLeft: "0",
+    width: "auto",
   },
   "&[class][class] [data-condition-builder] [data-condition-row]": {
     marginLeft: "0",
@@ -417,17 +415,17 @@ const sideLayoutStyle = css({
     minWidth: "[0]",
   },
   "&[class][class] [data-condition-builder] > div:last-child > button": {
-    paddingLeft: "[calc(var(--label-col, 104px) + 2px)]",
+    paddingLeft: "[2px]",
   },
 });
 
-/** Sets `--label-col` on the panel: its widest label (a name and its marks, or "Where") plus 12 px. */
+/** Sets `--label-col` on the panel: its widest label plus 12 px. */
 const fitLabelColumn = (panel: HTMLElement) => {
   const fit = () => {
     if (!panel.isConnected) return;
     let widest = 0;
     for (const label of panel.querySelectorAll(
-      "[data-property-name], [data-joiner='where'] [data-field-label]",
+      "section:not(:has([data-output])) [data-property-name]",
     )) {
       const range = globalThis.document.createRange();
       range.selectNodeContents(label);
@@ -435,6 +433,19 @@ const fitLabelColumn = (panel: HTMLElement) => {
     }
     if (widest > 0) {
       panel.style.setProperty("--label-col", `${Math.ceil(widest) + 12}px`);
+    }
+    // Start's own fields (Type, Entity type, Default value) share a column of their own, under the input name.
+    let widestStart = 0;
+    for (const label of panel.querySelectorAll("[data-start-label]")) {
+      const range = globalThis.document.createRange();
+      range.selectNodeContents(label);
+      widestStart = Math.max(widestStart, range.getBoundingClientRect().width);
+    }
+    if (widestStart > 0) {
+      panel.style.setProperty(
+        "--start-label-col",
+        `${Math.ceil(widestStart) + 12}px`,
+      );
     }
   };
   fit();
@@ -447,10 +458,10 @@ const fitLabelColumn = (panel: HTMLElement) => {
 const panelRef = (panel: HTMLElement | null) => {
   if (!panel) return;
   const stopAlign = alignPanelRowIcons(panel);
-  const stopFit = stackLayout ? undefined : fitLabelColumn(panel);
+  const stopFit = fitLabelColumn(panel);
   return () => {
     stopAlign();
-    stopFit?.();
+    stopFit();
   };
 };
 
@@ -703,9 +714,8 @@ const kindWordStyle = css({
 });
 
 /**
- * `?panelkind=k2..k4` (inbox panel-header-kind). With no description: k2 shows the type and "Add a description…";
- * k3 "Documents · Add a description…"; k4 the type as the title (the field's placeholder, as the Steps tree names an
- * undescribed step) with the group word under it.
+ * A trigger's header: the title, then the group word of the tile's hue before the description field ("Documents ·
+ * description", k3, inbox panel-header-kind). A step takes `StepHeader`.
  */
 const KindTakeHeader = ({
   icon,
@@ -725,38 +735,6 @@ const KindTakeHeader = ({
     onChange: (next: string) => void;
   } | null;
 }) => {
-  const described = !!field?.value.trim();
-  if (panelKindTake === "k4") {
-    return (
-      <HueHeader
-        icon={icon}
-        title={
-          <>
-            {field ? (
-              // A div, not a span: the title line clips a leading span for its ellipsis, which would cut the
-              // field's fill and ring.
-              <div
-                className={css({ flex: "1", minWidth: "0", display: "grid" })}
-              >
-                <DescriptionInput
-                  {...field}
-                  className={titleFieldStyle}
-                  placeholder={kind}
-                />
-              </div>
-            ) : (
-              <span>{kind}</span>
-            )}
-            {origin}
-          </>
-        }
-      >
-        {described || group ? (
-          <span className={kindWordStyle}>{described ? kind : group}</span>
-        ) : null}
-      </HueHeader>
-    );
-  }
   const input = field ? (
     <DescriptionInput
       {...field}
@@ -774,7 +752,7 @@ const KindTakeHeader = ({
         </>
       }
     >
-      {panelKindTake === "k3" && group ? (
+      {group ? (
         <span className={css({ display: "flex", alignItems: "baseline" })}>
           <span className={kindWordStyle}>{`${group} · `}</span>
           {input ? <span className={afterPrefixStyle}>{input}</span> : null}
@@ -786,6 +764,50 @@ const KindTakeHeader = ({
   );
 };
 
+const titleFieldCutStyle = css({ "&[class]": { textOverflow: "ellipsis" } });
+
+/**
+ * A step's header, name first (same-kind-steps FINAL): line 1 is the description field in the title look, with the
+ * step's own line behind it in the same ink while it is empty; line 2 is the kind, "Flow control" for a For each, or
+ * "Not set up yet".
+ */
+const StepHeader = ({
+  icon,
+  origin,
+  placeholder,
+  secondLine,
+  description,
+  onChange,
+}: {
+  icon: IconName;
+  origin?: React.ReactNode;
+  placeholder: string;
+  secondLine: string;
+  description: string;
+  onChange: (next: string) => void;
+}) => (
+  <HueHeader
+    icon={icon}
+    title={
+      <>
+        {/* A div, not a span: the title line clips a leading span for its ellipsis, which would cut the field's fill and ring. */}
+        <div className={css({ flex: "1", minWidth: "0", display: "grid" })}>
+          <DescriptionInput
+            label="Step description"
+            value={description}
+            placeholder={placeholder}
+            className={cx(titleFieldStyle, titleFieldCutStyle)}
+            onChange={onChange}
+          />
+        </div>
+        {origin}
+      </>
+    }
+  >
+    <span className={kindWordStyle}>{secondLine}</span>
+  </HueHeader>
+);
+
 const PanelHeader = ({
   icon,
   type,
@@ -793,10 +815,10 @@ const PanelHeader = ({
   stepId,
   description,
   trigger,
-  subtitle,
   kind,
   group,
-  defaultDescription,
+  placeholder,
+  secondLine,
 }: {
   icon: IconName;
   type: string;
@@ -805,14 +827,14 @@ const PanelHeader = ({
   description?: string;
   /** A trigger node: its description and delete act on the trigger. */
   trigger?: TriggerNode;
-  /** Static text under the title, in place of the description field. */
-  subtitle?: string;
-  /** `?panelkind=k2..k4`: the step's type when `type` is its description (For each, triggers). */
+  /** A trigger's kind, when `type` is its description. */
   kind?: string;
-  /** `?panelkind=k3`: the kind word, when the icon's P-a group isn't it (triggers). */
+  /** The kind word before a trigger's description, when the icon's P-a group isn't it. */
   group?: string;
-  /** Shown in the description's place, in the same ink, while the description is empty. */
-  defaultDescription?: string;
+  /** A step's own line, shown in the title field while the description is empty. */
+  placeholder?: string;
+  /** A step's line 2: its kind, "Flow control", or "Not set up yet". */
+  secondLine?: string;
 }) => {
   const { setDocument, setUi, deleteSteps } = useEditor();
   const onDelete = trigger
@@ -826,67 +848,15 @@ const PanelHeader = ({
       ? () => deleteSteps([stepId])
       : null;
   const what = trigger ? "trigger" : "step";
-  const second = subtitle ? (
-    <span
-      className={cx(
-        descriptionInputStyle,
-        // Read-only: the same place as the editable line, without its hover.
-        css({
-          display: "block",
-          cursor: "default",
-          "&:hover:not(:focus)": { backgroundColor: "[transparent]" },
-        }),
-      )}
-    >
-      {subtitle}
-    </span>
-  ) : trigger ? (
-    <DescriptionInput
-      label="Trigger description"
-      value={trigger.description}
-      onChange={(next) =>
-        setDocument((document) =>
-          updateTrigger(document, trigger.id, (current) => ({
-            ...current,
-            description: next,
-          })),
-        )
-      }
-    />
-  ) : stepId && description !== undefined ? (
-    // "Action · description", as in V3 P1 (Figma 118:1748); with no description yet, "Add a description…" alone (J2.1).
-    <span className={css({ display: "flex", alignItems: "baseline" })}>
-      {description.trim() ? (
-        <span
-          className={css({
-            flexShrink: 0,
-            whiteSpace: "pre",
-            textStyle: "sm",
-            color: "neutral.fg.heading",
-          })}
-        >
-          {"Action · "}
-        </span>
-      ) : null}
-      <span
-        className={css({
-          flex: "1",
-          minWidth: "0",
-          display: "grid",
-          // After "Action · " the text sits one space past the dot, as in the run view. The field's inset shrinks to
-          // 3 px (2 padding + 1 border) with a matching −3 px margin, so its hover fill stays inside the space and
-          // never touches the dot.
-          "&[data-after-prefix] input": {
-            marginLeft: "[-3px]",
-            paddingLeft: "[2px]",
-            width: "[calc(100% + 10px)]",
-          },
-        })}
-        data-after-prefix={description.trim() ? true : undefined}
-      >
-        <DescriptionInput
-          label="Step description"
-          value={description}
+  return (
+    <div className={panelHeaderStyle}>
+      {stepId && description !== undefined ? (
+        <StepHeader
+          icon={icon}
+          origin={origin}
+          placeholder={placeholder ?? type}
+          secondLine={secondLine ?? kind ?? type}
+          description={description}
           onChange={(next) =>
             setDocument((document) =>
               updateStep(document, stepId, (step) => ({
@@ -896,12 +866,7 @@ const PanelHeader = ({
             )
           }
         />
-      </span>
-    </span>
-  ) : null;
-  return (
-    <div className={panelHeaderStyle}>
-      {panelKindTake !== "k1" ? (
+      ) : (
         <KindTakeHeader
           icon={icon}
           kind={kind ?? type}
@@ -920,34 +885,9 @@ const PanelHeader = ({
                       })),
                     ),
                 }
-              : stepId && description !== undefined
-                ? {
-                    label: "Step description",
-                    value: description,
-                    placeholder: defaultDescription,
-                    onChange: (next) =>
-                      setDocument((document) =>
-                        updateStep(document, stepId, (step) => ({
-                          ...step,
-                          description: next,
-                        })),
-                      ),
-                  }
-                : null
+              : null
           }
         />
-      ) : (
-        <HueHeader
-          icon={icon}
-          title={
-            <>
-              <span>{type}</span>
-              {origin}
-            </>
-          }
-        >
-          {second}
-        </HueHeader>
       )}
       {onDelete ? (
         <span className={headerActionStyle} data-header-action>
@@ -1244,6 +1184,8 @@ const ActionPanel = ({ step }: { step: DraftActionStep }) => {
         origin={origin}
         stepId={step.stepId}
         description={step.description}
+        placeholder={ruleLine(document, step) ?? entry.title}
+        secondLine={lineTwo(document, step)}
       />
       {/* `?switch=`: the demo Switch's panel per take (`switch-panel.tsx`). */}
       {switchTake && step.actionDefinitionId === "switch" && entry.ports ? (
@@ -1295,6 +1237,23 @@ const ForEachPanel = ({ step }: { step: DraftForEachStep }) => {
   const over = step.over
     ? describeSource(document, step.over, step.stepId)
     : null;
+  // The list's step, or its absence: a deleted step shows as such in the List field.
+  const listStep =
+    step.over?.kind === "step-output"
+      ? findStep(document, step.over.stepId)?.step
+      : undefined;
+  const listDeleted = step.over?.kind === "step-output" && !listStep;
+  const listKind =
+    listStep === undefined
+      ? ""
+      : listStep.kind === "for-each"
+        ? "Flow control"
+        : ownLine(document, listStep) === stepTitle(listStep)
+          ? (outputType(document, listStep) ?? stepTitle(listStep))
+          : stepTitle(listStep);
+  const itemPlural =
+    findEntityType(entityTypeOf(document, step.over, step.stepId))?.pluralTitle.toLowerCase() ??
+    "items";
 
   const openList = () =>
     setUi((current) => ({
@@ -1325,20 +1284,11 @@ const ForEachPanel = ({ step }: { step: DraftForEachStep }) => {
     <>
       <PanelHeader
         icon="rotate"
-        type={step.description || "For each"}
-        kind="For each"
+        type="For each"
         description={step.description}
-        defaultDescription={
-          // With no description, the derived item name reads in its place: "For each supplier".
-          step.over
-            ? `For each ${itemName(document, step.stepId)}`
-            : undefined
-        }
-        subtitle={
-          step.description.startsWith("For each ")
-            ? `Runs its steps once per ${step.description.slice("For each ".length)}`
-            : "Runs its steps once per item of a list"
-        }
+        // With no description, the derived item name reads in its place: "For each supplier".
+        placeholder={ruleLine(document, step) ?? "For each"}
+        secondLine={lineTwo(document, step)}
         stepId={step.stepId}
       />
       <Section title="Inputs">
@@ -1355,6 +1305,15 @@ const ForEachPanel = ({ step }: { step: DraftForEachStep }) => {
             <ListSourceBlock
               look={step.over && over ? refLook(document, step.over, step.stepId) : null}
               count={lastRunCount(step.over)}
+              kind={listKind}
+              plural={itemPlural}
+              deletedLabel={
+                listDeleted && step.over?.kind === "step-output"
+                  ? (step.overDeletedLabel ??
+                    document.removedLabels?.[step.over.stepId] ??
+                    step.over.stepId)
+                  : undefined
+              }
               onClick={openList}
             />
           </div>
@@ -1374,6 +1333,7 @@ const ForEachPanel = ({ step }: { step: DraftForEachStep }) => {
                   updateStep(current, step.stepId, (candidate) => ({
                     ...candidate,
                     over: source,
+                    overDeletedLabel: undefined,
                   })),
                 );
                 setUi((current) => ({ ...current, openField: null }));
@@ -1421,6 +1381,8 @@ const ForEachPanel = ({ step }: { step: DraftForEachStep }) => {
           hover="The engine collects one output from every item into a list"
           required
         >
+          {/* `data-output` keeps the Outputs section stacked, as the other panels' Outputs are (L1T). */}
+          <div data-output="">
           <Select
             size="sm"
             items={collectOptions}
@@ -1460,6 +1422,7 @@ const ForEachPanel = ({ step }: { step: DraftForEachStep }) => {
               );
             }}
           />
+          </div>
           {step.collect ? (
             <UsedBy
               quiet
@@ -1517,11 +1480,13 @@ const rowActionStyle = css({
 /** Type and Default value under an input's name row: label left, control right, like every other panel row (L1T). */
 const inputFieldStyle = css({
   display: "grid",
-  gridTemplateColumns: "[104px minmax(0, 1fr)]",
+  // The label column is the widest of Start's labels plus 12 px (`--start-label-col`, measured by `fitLabelColumn`),
+  // 12 px before the control, which ends on the panel's right padding edge (L1T).
+  gridTemplateColumns: "[var(--start-label-col, 104px) minmax(0, 1fr)]",
+  columnGap: "[12px]",
   alignItems: "center",
   marginTop: "3",
   marginLeft: "[var(--u-dx)]",
-  marginRight: "[var(--u-r)]",
 });
 
 const inputLabelStyle = css({
@@ -1529,8 +1494,6 @@ const inputLabelStyle = css({
   lineHeight: "[20px]",
   color: "neutral.fg.muted",
 });
-
-const tableHeadStyle = css({ textStyle: "xs", color: "neutral.fg.muted" });
 
 const RunFormFields = () => {
   const { document, setDocument } = useEditor();
@@ -1574,53 +1537,6 @@ const RunFormFields = () => {
         ],
       };
     });
-
-  // Figma J4: Start lists its inputs as a Name | Type table; the per-input editor (Default value, Add input) is `?full`.
-  if (inScreenState && !showFull) {
-    const typeChoices = (input: EditorDocument["inputs"][number]) => {
-      const entityType = findEntityType(
-        document.inputEntityTypes[input.name] ?? "",
-      );
-      return inputKindChoices.map((choice) =>
-        choice.value === (input.array ? "EntityId[]" : "EntityId") && entityType
-          ? {
-              ...choice,
-              text: input.array
-                ? `List of ${entityType.pluralTitle}`
-                : entityType.title,
-            }
-          : choice,
-      );
-    };
-    return (
-      <Section title="Inputs">
-        <div className={css({ display: "contents" })} data-row>
-          <span className={tableHeadStyle}>Name</span>
-          <span className={tableHeadStyle}>Type</span>
-        </div>
-        {document.inputs.map((input) => (
-          <PropertyRow key={input.name} label={input.label ?? input.name}>
-            <Select
-              size="sm"
-              aria-label={`${input.label ?? input.name} type`}
-              items={typeChoices(input)}
-              value={`${input.payloadKind}${input.array ? "[]" : ""}`}
-              onChange={(value) => {
-                if (!value) {
-                  return;
-                }
-                updateInput(input.name, {
-                  payloadKind: value.replace("[]", "") as PayloadKind,
-                  array: value.endsWith("[]"),
-                });
-                setDefault(input.name, null);
-              }}
-            />
-          </PropertyRow>
-        ))}
-      </Section>
-    );
-  }
 
   return (
     <Section title="Inputs" gridClassName={css({ rowGap: "[0]" })}>
@@ -1685,7 +1601,7 @@ const RunFormFields = () => {
             </div>
           </div>
           <div className={inputFieldStyle}>
-            <span className={inputLabelStyle}>Type</span>
+            <span className={inputLabelStyle} data-start-label>Type</span>
             <Select
               size="sm"
               aria-label="Input type"
@@ -1707,7 +1623,7 @@ const RunFormFields = () => {
           </div>
           {input.payloadKind === "EntityId" ? (
             <div className={inputFieldStyle}>
-              <span className={inputLabelStyle}>Entity type</span>
+              <span className={inputLabelStyle} data-start-label>Entity type</span>
               <Select<string>
                 size="sm"
                 items={mockEntityTypes.map((type) => ({
@@ -1733,7 +1649,7 @@ const RunFormFields = () => {
           ) : null}
           {input.array && input.payloadKind !== "EntityId" ? null : (
             <div className={inputFieldStyle}>
-              <span className={inputLabelStyle}>Default value</span>
+              <span className={inputLabelStyle} data-start-label>Default value</span>
               {input.array ? (
                 <Select
                   size="sm"
@@ -2217,7 +2133,6 @@ const TriggerPanel = ({ trigger }: { trigger: TriggerNode }) => {
       <PanelHeader
         icon={definition.icon}
         type={trigger.description || definition.title}
-        subtitle="Trigger"
         trigger={trigger}
         kind={definition.title}
         group="Trigger"
@@ -2451,7 +2366,9 @@ export const PropertiesPanel = () => {
         panelStyle,
         sizeTakeStyle,
         compactPanelStyle,
-        !stackLayout && found?.step.kind === "action" && !trigger && sideLayoutStyle,
+        (found?.step.kind === "action" || found?.step.kind === "for-each") &&
+          !trigger &&
+          sideLayoutStyle,
       )}
       data-fieldsize={fieldSizeTake}
       data-labelsize={labelSizeTake}
