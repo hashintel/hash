@@ -39,6 +39,7 @@ import {
   findTokenRoot,
   groupByHue,
   readBaseTokens,
+  withBaseAlpha,
   recipeDeclarations,
   type BaseTokens,
   type ScaleColors,
@@ -46,7 +47,13 @@ import {
 
 /** The Figma design system's `color.core` modes, read on 30 Nov 2026. */
 const palettesByName: Record<string, Record<string, string>> = figmaPalettes;
-const paletteNames = [codePalette, ...Object.keys(palettesByName)];
+// Figma's plain grey mode goes last: its solid steps match the code's own.
+const lastPalette = "Gray";
+const paletteNames = [
+  codePalette,
+  ...Object.keys(palettesByName).filter((name) => name !== lastPalette),
+  ...(lastPalette in palettesByName ? [lastPalette] : []),
+];
 
 type Slider = [value: number, min: number, max: number, step: number];
 
@@ -168,7 +175,10 @@ const TokenPanel = ({ base, root }: { base: BaseTokens; root: Element }) => {
   const paletteColors = palettesByName[palette];
   const scalesAreBase = paletteColors === undefined;
   const scales = useMemo(
-    () => (paletteColors ? groupByHue(paletteColors) : base.colors),
+    () =>
+      paletteColors
+        ? withBaseAlpha(groupByHue(paletteColors), base.colors)
+        : base.colors,
     [paletteColors, base.colors],
   );
 

@@ -19,16 +19,16 @@ const iconContainerStyle = cva({
   variants: {
     status: {
       error: {
-        backgroundColor: "[rgba(239, 68, 68, 0.1)]",
-        color: "[#dc2626]",
+        backgroundColor: "red.a30",
+        color: "red.s100",
       },
       warning: {
-        backgroundColor: "[rgba(245, 158, 11, 0.1)]",
-        color: "[#d97706]",
+        backgroundColor: "orange.a30",
+        color: "orange.s100",
       },
       valid: {
-        backgroundColor: "[rgba(34, 197, 94, 0.1)]",
-        color: "[#16a34a]",
+        backgroundColor: "green.a30",
+        color: "green.s100",
       },
     },
   },

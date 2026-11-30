@@ -250,3 +250,30 @@ export const declarationsToCss = (
     : `${overrideSelector}{${declarations
         .map(([name, value]) => `${name}:${value}`)
         .join(";")}}`;
+
+/**
+ * A palette's transparent steps with the design system's own opacity. The
+ * Figma modes step opacity evenly (5%, 10%, 15%...), while the code's steps
+ * are much lighter at the low end, so taking Figma's opacity as it is would
+ * darken every hairline. The color still comes from the palette.
+ */
+export const withBaseAlpha = <
+  Scales extends Record<string, Record<string, string>>,
+>(
+  scales: Scales,
+  baseScales: Record<string, Record<string, string>>,
+): Scales =>
+  Object.fromEntries(
+    Object.entries(scales).map(([hueName, scale]) => [
+      hueName,
+      Object.fromEntries(
+        Object.entries(scale).map(([name, value]) => {
+          const baseValue = baseScales[hueName]?.[name];
+          if (!/-a\d+$/.test(name) || !baseValue?.startsWith("#")) {
+            return [name, value];
+          }
+          return [name, `${value.slice(0, 7)}${baseValue.slice(7, 9)}`];
+        }),
+      ),
+    ]),
+  ) as Scales;

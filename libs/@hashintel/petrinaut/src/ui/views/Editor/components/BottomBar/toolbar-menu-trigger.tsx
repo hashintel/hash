@@ -34,9 +34,9 @@ const triggerStyle = cva({
   variants: {
     isActive: {
       true: {
-        color: "[#3b82f6]",
+        color: "blue.s90",
         _hover: {
-          color: "[#2563eb]",
+          color: "blue.s100",
         },
       },
     },

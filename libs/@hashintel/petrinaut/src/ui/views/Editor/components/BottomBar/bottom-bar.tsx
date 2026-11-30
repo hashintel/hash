@@ -34,7 +34,8 @@ import { useKeyboardShortcuts } from "./use-keyboard-shortcuts";
 
 const glassPanelStyle = css({
   padding: "1",
-  backgroundColor: "white.a95",
+  backgroundColor:
+    "[color-mix(in srgb, var(--colors-neutral-s00) 75%, transparent)]",
   borderWidth: "thin",
   borderColor: "neutral.a50",
   borderRadius: "[8px]",
@@ -44,7 +45,8 @@ const glassPanelStyle = css({
   // changes and take twice as long doing it as the group itself.
   transition: "[background-color 0.3s ease, box-shadow 0.3s ease]",
   _hover: {
-    backgroundColor: "white.a110",
+    backgroundColor:
+      "[color-mix(in srgb, var(--colors-neutral-s00) 90%, transparent)]",
     boxShadow: "[0 4px 13px rgba(0, 0, 0, 0.15)]",
   },
 });
