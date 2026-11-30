@@ -11,7 +11,7 @@
  * Both Harnesses run in this process on separate pools, so they share
  * nothing but the database.
  *
- * Usage: `turbo run probe:postgres-viewer --filter @apps/durable-agents`, with
+ * Usage: `turbo run test:manual:postgres-viewer --filter @apps/durable-agents`, with
  * the compose Postgres up. No model is called; it takes a few seconds.
  * Required criteria are PASS or FAIL; the observations about how the viewer
  * sees later commits are reported as SEEN or NOT SEEN.

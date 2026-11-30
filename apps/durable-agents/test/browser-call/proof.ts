@@ -3,7 +3,7 @@
  * `SIGKILL` and a long absence, and a panel joining late renders it from
  * committed state.
  *
- * Usage: `turbo run proof:browser-call --filter @apps/durable-agents`.
+ * Usage: `turbo run test:manual:browser-call --filter @apps/durable-agents`.
  * No model is called (a scripted faux model answers); it takes a few seconds.
  *
  * Without arguments this is the driver. It runs two server processes over one

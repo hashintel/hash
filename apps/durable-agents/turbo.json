@@ -18,15 +18,15 @@
       "dependsOn": ["^build"],
       "env": ["TEST_COVERAGE"]
     },
-    "proof:browser-call": {
+    "test:manual:browser-call": {
       "dependsOn": ["^build"],
       "cache": false
     },
-    "probe:async-browser-call": {
+    "test:manual:async-browser-call": {
       "dependsOn": ["^build"],
       "cache": false
     },
-    "probe:postgres-viewer": {
+    "test:manual:postgres-viewer": {
       "dependsOn": ["^build"],
       "cache": false,
       "passThroughEnv": [
@@ -40,7 +40,7 @@
         "POSTGRES_PASSWORD"
       ]
     },
-    "probe:ownership-unit": {
+    "test:manual:ownership-unit": {
       "dependsOn": ["^build"],
       "cache": false,
       "passThroughEnv": [
@@ -54,7 +54,7 @@
         "POSTGRES_PASSWORD"
       ]
     },
-    "probe:two-writers": {
+    "test:manual:two-writers": {
       "dependsOn": ["^build"],
       "cache": false,
       "passThroughEnv": [

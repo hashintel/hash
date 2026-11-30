@@ -17,7 +17,7 @@
  * `settings.restartLimit: Infinity`, to see whether the waiting call then
  * survives every kill.
  *
- * Usage: `turbo run probe:async-browser-call --filter @apps/durable-agents`.
+ * Usage: `turbo run test:manual:async-browser-call --filter @apps/durable-agents`.
  * No model is called (a scripted faux model answers); it takes about 30 s.
  * Async and sync-unlimited criteria must pass; sync lines characterise the
  * waiting tool's behaviour under the same kills and are reported, not required.
