@@ -3,26 +3,44 @@
  * a normalized value grid into pixels through such a table.
  */
 
+import {
+  tokenRgb,
+  type ColorScale,
+} from "../../../../../../shared/token-color";
+
 /** `[position in 0..1, r, g, b]`; positions ascend and span 0 to 1. */
 type RampStop = readonly [number, number, number, number];
 
-/** Matplotlib's magma, subsampled; 0 is lightest, 1 darkest. */
-export const MAGMA_STOPS: readonly RampStop[] = [
-  [0, 252, 253, 191],
-  [0.25, 254, 159, 109],
-  [0.5, 222, 73, 104],
-  [0.75, 129, 37, 129],
-  [1, 11, 9, 36],
-];
+const stopsFrom = (
+  steps: readonly (readonly [ColorScale, string])[],
+): readonly RampStop[] =>
+  steps.map(([scale, step], index) => [
+    index / (steps.length - 1),
+    ...tokenRgb(scale, step),
+  ]);
 
-/** ColorBrewer Blues, the ramp Optuna draws contour surfaces with. */
-export const BLUES_STOPS: readonly RampStop[] = [
-  [0, 247, 251, 255],
-  [0.25, 198, 219, 239],
-  [0.5, 107, 174, 214],
-  [0.75, 33, 113, 181],
-  [1, 8, 48, 107],
-];
+/**
+ * A warm ramp for densities, built from the design system's scales when it is
+ * asked for; 0 is lightest, 1 darkest.
+ */
+export const magmaStops = (): readonly RampStop[] =>
+  stopsFrom([
+    ["yellow", "s30"],
+    ["orange", "s80"],
+    ["red", "s90"],
+    ["purple", "s110"],
+    ["neutral", "s120"],
+  ]);
+
+/** A single-hue ramp from the blue scale; 0 is lightest, 1 darkest. */
+export const bluesStops = (): readonly RampStop[] =>
+  stopsFrom([
+    ["blue", "s10"],
+    ["blue", "s40"],
+    ["blue", "s70"],
+    ["blue", "s100"],
+    ["blue", "s120"],
+  ]);
 
 /**
  * A 256-entry RGBA table over `stops`, alpha from `alphaAt(position)`

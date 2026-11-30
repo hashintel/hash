@@ -7,6 +7,7 @@
 import { useEffect, useEffectEvent, useRef } from "react";
 import uPlot from "uplot";
 
+import { useTokenColorEpoch } from "../../../../../../../shared/token-color";
 import { createCrossfadeOverlay } from "./use-metric-plot/crossfade-overlay";
 import { attachFrameScrubbing } from "./use-metric-plot/frame-scrubbing";
 import {
@@ -168,6 +169,7 @@ export const useMetricPlot = ({
 
   const selectFrame = useEffectEvent(onFrameSelect);
   const hasSize = size !== null;
+  const colorEpoch = useTokenColorEpoch();
   useEffect(() => {
     const viewKey = `${displayMode}|${aggregateRuns}|${runAggregation}|${distributionView}|${timeTrace}`;
     if (yCeilingRef.current.viewKey !== viewKey) {
@@ -216,6 +218,7 @@ export const useMetricPlot = ({
     };
   }, [
     aggregateRuns,
+    colorEpoch,
     chartRootRef,
     displayMode,
     distributionView,

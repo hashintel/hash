@@ -10,7 +10,7 @@ import { tokenColor } from "../../../../../../../../shared/token-color";
  * markers — or, after a restart (the caller clearing `values` for a new
  * slice), the previous field dimmed until the new samples can replace it.
  */
-import { BLUES_STOPS, rampLut, rasterizeNormalized } from "../../color-ramp";
+import { bluesStops, rampLut, rasterizeNormalized } from "../../color-ramp";
 import {
   type ContourSample,
   type ContourSegment,
@@ -54,8 +54,6 @@ const RASTER_SUBDIVISION = 8;
 const FIELD_MIN_SAMPLES = 3;
 
 const ISO_LINE_COUNT = 10;
-
-const BLUES_LUT = rampLut(BLUES_STOPS);
 
 type RetainedField = {
   image: HTMLCanvasElement;
@@ -224,7 +222,7 @@ const updateField = (
   const pixels = rasterizeNormalized(
     raster,
     { columns, rows, sourceStride: rasterWidth },
-    BLUES_LUT,
+    rampLut(bluesStops()),
     { min, max },
   );
   const image = state.field?.image ?? document.createElement("canvas");

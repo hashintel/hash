@@ -1,3 +1,5 @@
+import { useSyncExternalStore } from "react";
+
 /**
  * Design system colors for code that cannot use a CSS variable: a canvas
  * context and uPlot both need a color the browser has already resolved.
@@ -7,7 +9,7 @@
  * at module load.
  */
 
-type ColorScale =
+export type ColorScale =
   | "neutral"
   | "red"
   | "orange"
@@ -69,3 +71,74 @@ export const tokenColor = (
     ? color
     : `color-mix(in srgb, ${color} ${Math.round(alpha * 100)}%, transparent)`;
 };
+
+/** The current value of a color token as 8-bit red, green and blue. */
+export const tokenRgb = (
+  scale: ColorScale,
+  step: string,
+): [red: number, green: number, blue: number] => {
+  const context =
+    typeof document === "undefined"
+      ? null
+      : document.createElement("canvas").getContext("2d");
+  if (!context) {
+    return [128, 128, 128];
+  }
+  context.fillStyle = tokenColor(scale, step);
+  context.fillRect(0, 0, 1, 1);
+  const [red = 128, green = 128, blue = 128] = context.getImageData(
+    0,
+    0,
+    1,
+    1,
+  ).data;
+  return [red, green, blue];
+};
+
+/**
+ * Counts the times the page's stylesheets have changed, which is when token
+ * values may have changed. A chart that reads token colors while it is built
+ * lists this among the things that rebuild it.
+ */
+let colorEpoch = 0;
+const epochListeners = new Set<() => void>();
+let stylesheetObserver: MutationObserver | null = null;
+let pendingBump: number | null = null;
+
+const subscribeToColorEpoch = (listener: () => void): (() => void) => {
+  epochListeners.add(listener);
+  if (!stylesheetObserver && typeof MutationObserver !== "undefined") {
+    stylesheetObserver = new MutationObserver(() => {
+      if (pendingBump !== null) {
+        window.clearTimeout(pendingBump);
+      }
+      pendingBump = window.setTimeout(() => {
+        pendingBump = null;
+        cache = new Map();
+        colorEpoch += 1;
+        for (const notify of epochListeners) {
+          notify();
+        }
+      }, 150);
+    });
+    stylesheetObserver.observe(document.head, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+    });
+  }
+  return () => {
+    epochListeners.delete(listener);
+    if (epochListeners.size === 0) {
+      stylesheetObserver?.disconnect();
+      stylesheetObserver = null;
+    }
+  };
+};
+
+export const useTokenColorEpoch = (): number =>
+  useSyncExternalStore(
+    subscribeToColorEpoch,
+    () => colorEpoch,
+    () => 0,
+  );

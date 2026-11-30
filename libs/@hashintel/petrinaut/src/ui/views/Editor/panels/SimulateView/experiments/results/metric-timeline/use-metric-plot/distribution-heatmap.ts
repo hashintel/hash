@@ -7,7 +7,7 @@
  */
 import uPlot from "uplot";
 
-import { MAGMA_STOPS, rampLut, rasterizeNormalized } from "../../color-ramp";
+import { magmaStops, rampLut, rasterizeNormalized } from "../../color-ramp";
 import { distributionFramesFrom } from "../shared/metric-frames";
 import { buildHeatmapDensityGrid } from "./distribution-heatmap/density-grid";
 import {
@@ -47,7 +47,7 @@ type Raster = {
 export const createDistributionHeatmapPlugin = (
   readContent: () => HeatmapContent,
 ): uPlot.Plugin => {
-  const lut = rampLut(MAGMA_STOPS, heatmapAlpha);
+  const lut = rampLut(magmaStops(), heatmapAlpha);
   // One pixel per grid cell; created on first paint so importing this module
   // stays DOM-free.
   let cells: HTMLCanvasElement | null = null;

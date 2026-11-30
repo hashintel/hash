@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { MAGMA_STOPS, rampLut, rasterizeNormalized } from "../../color-ramp";
+import { magmaStops, rampLut, rasterizeNormalized } from "../../color-ramp";
 import { heatmapAlpha } from "./distribution-heatmap";
 import { buildHeatmapDensityGrid } from "./distribution-heatmap/density-grid";
 
 describe("heatmap raster", () => {
   it("keeps zero density transparent and floors every other alpha", () => {
-    const lut = rampLut(MAGMA_STOPS, heatmapAlpha);
+    const lut = rampLut(magmaStops(), heatmapAlpha);
     expect(lut[3]).toBe(0); // alpha of density 0
     expect(lut[1 * 4 + 3]).toBeGreaterThanOrEqual(Math.round(0.15 * 255));
     expect(lut[255 * 4 + 3]).toBe(255);
@@ -29,7 +29,7 @@ describe("heatmap raster", () => {
     const pixels = rasterizeNormalized(
       grid.densities,
       { columns: grid.columns, rows: grid.rows, flipY: true },
-      rampLut(MAGMA_STOPS, heatmapAlpha),
+      rampLut(magmaStops(), heatmapAlpha),
     );
     // Image row 0 (top) is grid row 1, the column's densest cell.
     expect(pixels[3]).toBe(255);
