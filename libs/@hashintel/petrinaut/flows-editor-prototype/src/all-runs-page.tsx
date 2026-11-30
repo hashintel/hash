@@ -11,6 +11,7 @@ import {
   Button,
   Menu,
   PortalContainerContext,
+  type Sorter,
   TextInput,
 } from "@hashintel/ds-components";
 import { css, cx } from "@hashintel/ds-helpers/css";
@@ -21,7 +22,7 @@ import { Tabs } from "./ds-parts/tabs";
 import { Toast } from "./ds-parts/toast";
 import { Table } from "./ds-parts/table";
 import { HashShell } from "./hash-shell";
-import { selectedLabel } from "./menu-rows";
+import { FlowsSortMenu, sortDirectionIcon } from "./flows-sort-menu";
 import { allRunsRows, type AllRunsRow } from "./mock-all-runs";
 import { navigate, routePath } from "./router";
 import { runId } from "./run-id";
@@ -56,14 +57,14 @@ const tabs: { value: Tab; label: string }[] = [
 
 type SortKey = "started" | "duration" | "status" | "flow";
 
-const sortOrders: Record<SortKey, { label: string; orders: [string, string] }> = {
-  started: { label: "Start time", orders: ["Newest first", "Oldest first"] },
-  duration: { label: "Duration", orders: ["Longest first", "Shortest first"] },
-  status: { label: "Status", orders: ["Failed first", "Done first"] },
-  flow: { label: "Flow", orders: ["A to Z", "Z to A"] },
-};
+const sorters = [
+  { name: "Start time", sortKey: "started", defaultDirection: "DESCENDING", sortIcon: "generic" },
+  { name: "Duration", sortKey: "duration", defaultDirection: "DESCENDING", sortIcon: "numeric" },
+  { name: "Status", sortKey: "status", defaultDirection: "ASCENDING", sortIcon: "generic" },
+  { name: "Flow", sortKey: "flow", defaultDirection: "ASCENDING", sortIcon: "alphabetical" },
+] as const satisfies ReadonlyArray<Sorter<SortKey>>;
 
-const sortKeys: SortKey[] = ["started", "duration", "status", "flow"];
+const sorterOf = (key: SortKey) => sorters.find((sorter) => sorter.sortKey === key)!;
 
 const statusRank: Record<RunOutcome, number> = {
   error: 0,
@@ -226,33 +227,6 @@ const AllRunsContent = () => {
       return (sort.flipped ? -order : order) || left.index - right.index;
     })
     .map(({ row }) => row);
-  const sortItems = [
-    {
-      id: "sort-by",
-      label: "Sort by",
-      items: sortKeys.map((key) => ({
-        id: `sort:${key}`,
-        text: selectedLabel(sortOrders[key].label, sort.key === key),
-        selected: sort.key === key,
-        selectedStyle: "highlight" as const,
-        keepOpenOnSelect: true,
-        onClick: () => setSort({ key, flipped: false }),
-      })),
-    },
-    {
-      id: "order",
-      label: "Order",
-      items: sortOrders[sort.key].orders.map((text, index) => ({
-        id: `order:${index}`,
-        text: selectedLabel(text, sort.flipped === (index === 1)),
-        selected: sort.flipped === (index === 1),
-        selectedStyle: "highlight" as const,
-        keepOpenOnSelect: true,
-        onClick: () =>
-          setSort((current) => ({ ...current, flipped: index === 1 })),
-      })),
-    },
-  ];
   // The run in the store whose id is this row's, else the flow's Logs.
   const open = (row: AllRunsRow) => {
     const run = runsOf(state, row.flowId).find(
@@ -324,20 +298,31 @@ const AllRunsContent = () => {
             onChange={setTab}
           />
           <span className={css({ flex: "1" })} />
-          <Menu
+          <FlowsSortMenu<SortKey>
             position="bottom-end"
-            items={sortItems}
-            trigger={
+            items={sorters}
+            value={{
+              sortKey: sort.key,
+              direction: sort.flipped
+                ? sorterOf(sort.key).defaultDirection === "ASCENDING"
+                  ? "DESCENDING"
+                  : "ASCENDING"
+                : sorterOf(sort.key).defaultDirection,
+            }}
+            onChange={(key, direction) =>
+              setSort({ key, flipped: direction !== sorterOf(key).defaultDirection })
+            }
+            renderTrigger={(sorter, direction) => (
               <Button
                 size="sm"
                 variant="ghost"
                 tone="neutral"
-                iconName={sort.flipped ? "sortUp" : "sortDown"}
+                iconName={sortDirectionIcon(sorter?.sortIcon, direction ?? "DESCENDING")}
                 className={cx(rowButtonStyle, sorted && rowButtonActiveStyle)}
               >
-                {sorted ? sortOrders[sort.key].label : "Sort"}
+                {sorted ? sorterOf(sort.key).name : "Sort"}
               </Button>
-            }
+            )}
           />
           <FilterByMenu
             only={filterProperties}
