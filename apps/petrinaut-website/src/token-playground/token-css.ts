@@ -4,7 +4,6 @@
  */
 
 import {
-  defaultHueTune,
   hueNames,
   isDefaultHueTune,
   type HueName,
@@ -34,11 +33,27 @@ const fontSizeNames = [
   "4xl",
 ] as const;
 
+/** Token variable name to color value, for each hue's scale. */
+export type ScaleColors = Record<HueName, Record<string, string>>;
+
+export const colorVariable = (hueName: HueName, step: string): string =>
+  `--colors-${hueName}-${step}`;
+
+/** Splits a flat map of color variables into one map per hue. */
+export const groupByHue = (flat: Record<string, string>): ScaleColors => {
+  const grouped = {} as ScaleColors;
+  for (const hueName of hueNames) {
+    const prefix = `--colors-${hueName}-`;
+    grouped[hueName] = Object.fromEntries(
+      Object.entries(flat).filter(([name]) => name.startsWith(prefix)),
+    );
+  }
+  return grouped;
+};
+
 export type BaseTokens = {
   /** Token variable name to the value the design system declares for it. */
   colors: Record<HueName, Record<string, string>>;
-  /** Each hue's solid step (`s90`) as hex: the color its swatch starts on. */
-  solids: Record<HueName, string>;
   fontSizes: Record<string, string>;
   fontWeights: { normal: number; medium: number; semibold: number };
 };
@@ -92,11 +107,11 @@ export const cssColorsToHex = (root: Element, colors: string[]): string[] => {
   return resolved;
 };
 
-const solidName = (hueName: HueName): string => `--colors-${hueName}-s90`;
-
 /** A base color with a hue's adjustment applied, as a CSS color. */
 export const tunedColor = (baseValue: string, tune: HueTune): string =>
-  `oklch(from ${baseValue} clamp(0, calc(l + ${tune.lightness}), 1) calc(c * ${tune.chroma} + ${tune.chromaAdd}) calc(h + ${tune.hue}))`;
+  isDefaultHueTune(tune)
+    ? baseValue
+    : `oklch(from ${baseValue} clamp(0, calc(l + ${tune.lightness}), 1) calc(c * ${tune.chroma} + ${tune.chromaAdd}) calc(h + ${tune.hue}))`;
 
 /**
  * Reads the design system's own values from the root element. Call it while
@@ -127,18 +142,8 @@ export const readBaseTokens = (root: Element): BaseTokens => {
     }
   }
 
-  const solids = {} as Record<HueName, string>;
-  const solidHexes = cssColorsToHex(
-    root,
-    hueNames.map((hueName) => colors[hueName][solidName(hueName)] ?? "#808080"),
-  );
-  hueNames.forEach((hueName, index) => {
-    solids[hueName] = solidHexes[index] ?? "#808080";
-  });
-
   return {
     colors,
-    solids,
     fontSizes,
     fontWeights: {
       normal: readNumber(style, "--font-weights-normal", 400),
@@ -151,20 +156,27 @@ export const readBaseTokens = (root: Element): BaseTokens => {
 export const findTokenRoot = (): Element | null =>
   document.querySelector(rootSelector);
 
-/** The CSS declarations a recipe adds, as name and value pairs. */
+/**
+ * The CSS declarations a recipe adds, as name and value pairs.
+ *
+ * `scales` is the palette the recipe starts from. `scalesAreBase` says that
+ * palette is the design system's own, so untouched scales need no override.
+ */
 export const recipeDeclarations = (
   recipe: Recipe,
   base: BaseTokens,
   defaults: Recipe,
+  scales: ScaleColors,
+  scalesAreBase: boolean,
 ): [name: string, value: string][] => {
   const declarations: [string, string][] = [];
 
   for (const hueName of hueNames) {
     const tune = recipe.colors[hueName];
-    if (isDefaultHueTune(tune)) {
+    if (scalesAreBase && isDefaultHueTune(tune)) {
       continue;
     }
-    for (const [name, baseValue] of Object.entries(base.colors[hueName])) {
+    for (const [name, baseValue] of Object.entries(scales[hueName])) {
       declarations.push([name, tunedColor(baseValue, tune)]);
     }
   }
@@ -223,58 +235,3 @@ export const declarationsToCss = (
     : `${overrideSelector}{${declarations
         .map(([name, value]) => `${name}:${value}`)
         .join(";")}}`;
-
-type Oklch = { lightness: number; chroma: number; hue: number };
-
-/** Reads a CSS color's OKLCH components by letting the browser convert it. */
-const cssColorToOklch = (root: Element, color: string): Oklch | null => {
-  const probe = document.createElement("span");
-  probe.style.display = "none";
-  probe.style.color = `oklch(from ${color} l c h)`;
-  root.append(probe);
-  const computed = window.getComputedStyle(probe).color;
-  probe.remove();
-
-  const match = /^oklch\(\s*(\S+)\s+(\S+)\s+([^\s/)]+)/.exec(computed);
-  if (!match) {
-    return null;
-  }
-  const [lightness = 0, chroma = 0, hue = 0] = match
-    .slice(1)
-    .map((part) => Number.parseFloat(part))
-    .map((value) => (Number.isFinite(value) ? value : 0));
-  return { lightness, chroma, hue };
-};
-
-const round = (value: number, places: number): number =>
-  Number(value.toFixed(places));
-
-/** Below this chroma a color is treated as grey: its hue carries no meaning. */
-const greyChroma = 0.01;
-
-/**
- * The adjustment that turns a scale's solid step into the picked color. The
- * same adjustment is then applied to every step of the scale.
- */
-export const tuneFromPickedColor = (
-  root: Element,
-  baseSolid: string,
-  picked: string,
-): HueTune => {
-  const from = cssColorToOklch(root, baseSolid);
-  const to = cssColorToOklch(root, picked);
-  if (!from || !to) {
-    return { ...defaultHueTune };
-  }
-
-  const baseIsGrey = from.chroma < greyChroma;
-  const pickedIsGrey = to.chroma < greyChroma;
-  const hueShift = pickedIsGrey ? 0 : to.hue - (baseIsGrey ? 0 : from.hue);
-
-  return {
-    hue: round(((hueShift + 540) % 360) - 180, 1),
-    chroma: baseIsGrey ? 1 : round(to.chroma / from.chroma, 3),
-    chromaAdd: baseIsGrey ? round(to.chroma, 4) : 0,
-    lightness: round(to.lightness - from.lightness, 4),
-  };
-};

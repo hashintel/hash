@@ -50,7 +50,12 @@ export type ShapeTune = {
   roundness: number;
 };
 
+/** The palette that stands for the design system's own values. */
+export const codePalette = "code";
+
 export type Recipe = {
+  /** The palette the adjustments start from: `code` or a Figma mode name. */
+  palette: string;
   colors: Record<HueName, HueTune>;
   type: TypeTune;
   shape: ShapeTune;
@@ -68,6 +73,7 @@ export const createDefaultRecipe = (weights: {
   medium: number;
   semibold: number;
 }): Recipe => ({
+  palette: codePalette,
   colors: {
     neutral: { ...defaultHueTune },
     red: { ...defaultHueTune },
@@ -96,6 +102,7 @@ export const isDefaultHueTune = (tune: HueTune): boolean =>
   tune.lightness === 0;
 
 type RecipeDiff = {
+  palette?: string;
   colors?: Partial<Record<HueName, Partial<HueTune>>>;
   type?: Partial<TypeTune>;
   shape?: Partial<ShapeTune>;
@@ -124,6 +131,9 @@ export const diffRecipe = (recipe: Recipe, defaults: Recipe): RecipeDiff => {
   }
 
   const diff: RecipeDiff = {};
+  if (recipe.palette !== defaults.palette) {
+    diff.palette = recipe.palette;
+  }
   if (Object.keys(colors).length > 0) {
     diff.colors = colors;
   }
@@ -172,6 +182,8 @@ export const mergeRecipe = (defaults: Recipe, patch: unknown): Recipe => {
     );
   }
   return {
+    palette:
+      typeof patch.palette === "string" ? patch.palette : defaults.palette,
     colors,
     type: mergeGroup(defaults.type, patch.type),
     shape: mergeGroup(defaults.shape, patch.shape),

@@ -1,21 +1,24 @@
 /**
- * The token playground: a DialKit panel over the real app that adjusts the
- * design system's color, type and shape tokens live, and shares the result as
- * a link or as JSON. Prototype only.
+ * The token playground: a panel over the real app that adjusts the design
+ * system's color, type and shape tokens live, and shares the result as a link
+ * or as JSON. Colors use a purpose-built editor; type and shape use DialKit.
+ * Prototype only.
  */
 
 import "dialkit/styles.css";
+import "./token-playground.css";
 import { DialRoot, useDialKitController } from "dialkit";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { takeSharedRecipe, tuneHashPrefix, tuneSearchParam } from "./boot";
+import { ColorPanel } from "./color-panel";
+import figmaPalettes from "./figma-palettes.json";
 import {
+  codePalette,
   createDefaultRecipe,
   decodeRecipeDiff,
-  defaultHueTune,
   diffRecipe,
   encodeRecipeDiff,
-  hueNames,
   mergeRecipe,
   type HueName,
   type HueTune,
@@ -25,33 +28,20 @@ import {
   cssColorsToHex,
   declarationsToCss,
   findTokenRoot,
+  groupByHue,
   readBaseTokens,
   recipeDeclarations,
-  tunedColor,
-  tuneFromPickedColor,
   type BaseTokens,
+  type ScaleColors,
 } from "./token-css";
+
+/** The Figma design system's `color.core` modes, read on 30 Nov 2026. */
+const palettesByName: Record<string, Record<string, string>> = figmaPalettes;
+const paletteNames = [codePalette, ...Object.keys(palettesByName)];
 
 type Slider = [value: number, min: number, max: number, step: number];
 
-const colorControl = (color: string) => ({
-  type: "color" as const,
-  default: color,
-});
-
-/**
- * Each hue is one color control that starts on the scale's solid step.
- * Picking a color moves every step of that scale by the same amount.
- */
-const createPanelConfig = (defaults: Recipe, base: BaseTokens) => ({
-  neutral: colorControl(base.solids.neutral),
-  red: colorControl(base.solids.red),
-  orange: colorControl(base.solids.orange),
-  yellow: colorControl(base.solids.yellow),
-  green: colorControl(base.solids.green),
-  blue: colorControl(base.solids.blue),
-  purple: colorControl(base.solids.purple),
-  pink: colorControl(base.solids.pink),
+const createDialConfig = (defaults: Recipe) => ({
   type: {
     size: [1, 0.8, 1.3, 0.01] satisfies Slider as Slider,
     leading: [1, 0.8, 1.4, 0.01] satisfies Slider as Slider,
@@ -83,11 +73,18 @@ const createPanelConfig = (defaults: Recipe, base: BaseTokens) => ({
   },
   copyLink: { type: "action" as const, label: "Copy link to this recipe" },
   copyJson: { type: "action" as const, label: "Copy as JSON" },
-  reset: { type: "action" as const, label: "Reset" },
+  reset: { type: "action" as const, label: "Reset everything" },
 });
 
 const copyText = (text: string): void => {
   void navigator.clipboard.writeText(text);
+};
+
+type ActionContext = {
+  recipe: Recipe;
+  scales: ScaleColors;
+  scalesAreBase: boolean;
+  reset: () => void;
 };
 
 const TokenPanel = ({ base, root }: { base: BaseTokens; root: Element }) => {
@@ -95,19 +92,22 @@ const TokenPanel = ({ base, root }: { base: BaseTokens; root: Element }) => {
     () => createDefaultRecipe(base.fontWeights),
     [base.fontWeights],
   );
-  const config = useMemo(
-    () => createPanelConfig(defaults, base),
-    [defaults, base],
-  );
+  const dialConfig = useMemo(() => createDialConfig(defaults), [defaults]);
 
-  const recipeRef = useRef<Recipe>(defaults);
-  const resetRef = useRef<() => void>(() => {});
+  const [collapsed, setCollapsed] = useState(false);
+  const [palette, setPalette] = useState(codePalette);
+  const [tunes, setTunes] = useState<Record<HueName, HueTune>>(defaults.colors);
 
-  const dial = useDialKitController("Tokens", config, {
+  const actionContext = useRef<ActionContext | null>(null);
+
+  const dial = useDialKitController("Type and shape", dialConfig, {
     id: "token-playground",
     onAction: (action) => {
-      const recipe = recipeRef.current;
-      const diff = diffRecipe(recipe, defaults);
+      const context = actionContext.current;
+      if (!context) {
+        return;
+      }
+      const diff = diffRecipe(context.recipe, defaults);
 
       if (action === "copyLink") {
         const url = new URL(window.location.href);
@@ -115,7 +115,13 @@ const TokenPanel = ({ base, root }: { base: BaseTokens; root: Element }) => {
         url.hash = `${tuneHashPrefix.slice(1)}${encodeRecipeDiff(diff)}`;
         copyText(url.toString());
       } else if (action === "copyJson") {
-        const declarations = recipeDeclarations(recipe, base, defaults);
+        const declarations = recipeDeclarations(
+          context.recipe,
+          base,
+          defaults,
+          context.scales,
+          context.scalesAreBase,
+        );
         const colorNames = declarations
           .map(([name]) => name)
           .filter((name) => name.startsWith("--colors-"));
@@ -139,54 +145,38 @@ const TokenPanel = ({ base, root }: { base: BaseTokens; root: Element }) => {
           ),
         );
       } else if (action === "reset") {
-        resetRef.current();
+        context.reset();
       }
     },
   });
 
-  const {
-    neutral,
-    red,
-    orange,
-    yellow,
-    green,
-    blue,
-    purple,
-    pink,
-    type,
-    shape,
-  } = dial.values;
-  const recipe = useMemo<Recipe>(() => {
-    const picked = { neutral, red, orange, yellow, green, blue, purple, pink };
-    const colors = {} as Record<HueName, HueTune>;
-    for (const hueName of hueNames) {
-      const solid = base.solids[hueName];
-      colors[hueName] =
-        picked[hueName].toLowerCase() === solid.toLowerCase()
-          ? { ...defaultHueTune }
-          : tuneFromPickedColor(root, solid, picked[hueName]);
-    }
-    return { colors, type, shape };
-  }, [
-    neutral,
-    red,
-    orange,
-    yellow,
-    green,
-    blue,
-    purple,
-    pink,
-    type,
-    shape,
-    base,
-    root,
-  ]);
-
+  const { type, shape } = dial.values;
   const { setValues, resetValues } = dial;
+
+  const paletteColors = palettesByName[palette];
+  const scalesAreBase = paletteColors === undefined;
+  const scales = useMemo(
+    () => (paletteColors ? groupByHue(paletteColors) : base.colors),
+    [paletteColors, base.colors],
+  );
+
+  const recipe = useMemo<Recipe>(
+    () => ({ palette, colors: tunes, type, shape }),
+    [palette, tunes, type, shape],
+  );
+
   useEffect(() => {
-    recipeRef.current = recipe;
-    resetRef.current = resetValues;
-  }, [recipe, resetValues]);
+    actionContext.current = {
+      recipe,
+      scales,
+      scalesAreBase,
+      reset: () => {
+        resetValues();
+        setPalette(codePalette);
+        setTunes(defaults.colors);
+      },
+    };
+  }, [recipe, scales, scalesAreBase, resetValues, defaults.colors]);
 
   useEffect(() => {
     const encoded = takeSharedRecipe();
@@ -194,23 +184,10 @@ const TokenPanel = ({ base, root }: { base: BaseTokens; root: Element }) => {
       return;
     }
     const shared = mergeRecipe(defaults, decodeRecipeDiff(encoded));
-    const solids = cssColorsToHex(
-      root,
-      hueNames.map((hueName) =>
-        tunedColor(base.solids[hueName], shared.colors[hueName]),
-      ),
-    );
-    setValues({
-      ...Object.fromEntries(
-        hueNames.map((hueName, index) => [
-          hueName,
-          solids[index] ?? base.solids[hueName],
-        ]),
-      ),
-      type: shared.type,
-      shape: shared.shape,
-    });
-  }, [defaults, base, root, setValues]);
+    setPalette(shared.palette);
+    setTunes(shared.colors);
+    setValues({ type: shared.type, shape: shared.shape });
+  }, [defaults, setValues]);
 
   const styleRef = useRef<HTMLStyleElement | null>(null);
   useEffect(() => {
@@ -227,12 +204,40 @@ const TokenPanel = ({ base, root }: { base: BaseTokens; root: Element }) => {
   useEffect(() => {
     if (styleRef.current) {
       styleRef.current.textContent = declarationsToCss(
-        recipeDeclarations(recipe, base, defaults),
+        recipeDeclarations(recipe, base, defaults, scales, scalesAreBase),
       );
     }
-  }, [recipe, base, defaults]);
+  }, [recipe, base, defaults, scales, scalesAreBase]);
 
-  return <DialRoot productionEnabled position="bottom-right" versions="menu" />;
+  return (
+    <aside className="tp-panel" data-collapsed={collapsed}>
+      <header className="tp-header">
+        <span>Tokens</span>
+        <button
+          className="tp-link"
+          type="button"
+          onClick={() => setCollapsed(!collapsed)}
+        >
+          {collapsed ? "Show" : "Hide"}
+        </button>
+      </header>
+      <div hidden={collapsed}>
+        <ColorPanel
+          palettes={paletteNames}
+          palette={palette}
+          onPaletteChange={setPalette}
+          scales={scales}
+          tunes={tunes}
+          onTuneChange={(hueName, tune) =>
+            setTunes((current) => ({ ...current, [hueName]: tune }))
+          }
+        />
+        <div className="tp-dial">
+          <DialRoot productionEnabled mode="inline" versions="menu" />
+        </div>
+      </div>
+    </aside>
+  );
 };
 
 /**
