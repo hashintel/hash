@@ -11,14 +11,15 @@ export const loadingOn =
 const barStyle = css({
   display: "block",
   flexShrink: 0,
-  borderRadius: "full",
-  backgroundColor: "neutral.bgSolid.surface.active",
+  borderRadius: "[4px]",
+  // SKELETON (30 Nov): #EBEDEF, which no DS token holds.
+  backgroundColor: "[#EBEDEF]",
 });
 
 /** One grey bar standing in for a line of text. */
 export const GreyBar = ({
   width,
-  height = 8,
+  height = 14,
 }: {
   width: number | string;
   height?: number;
@@ -52,7 +53,7 @@ export const LoadingStepRows = ({ widths }: { widths: number[] }) => (
     className={css({
       display: "flex",
       flexDirection: "column",
-      gap: "3",
+      gap: "[16px]",
       paddingX: "4",
       paddingTop: "5",
     })}
@@ -88,9 +89,9 @@ export const LoadingCard = ({ dashed }: { dashed?: boolean }) => (
     })}
   >
     <GreyTile size={32} />
-    <div className={css({ display: "flex", flexDirection: "column", gap: "2" })}>
-      <GreyBar width={72} />
-      <GreyBar width={48} height={6} />
+    <div className={css({ display: "flex", flexDirection: "column", gap: "[4px]" })}>
+      <GreyBar width={100} />
+      <GreyBar width={64} height={12} />
     </div>
   </div>
 );
@@ -119,7 +120,7 @@ export const LoadingMask = ({
           backgroundColor: "neutral.bgSolid.min",
         })}
       >
-        <LoadingStepRows widths={[110, 80, 125]} />
+        <LoadingStepRows widths={[110, 132, 96]} />
       </div>
     </div>
   ) : (

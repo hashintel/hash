@@ -30,6 +30,7 @@ import {
   Popover,
   PortalContainerContext,
   SegmentedControl,
+  type Sorter,
   TextInput,
   Toggle,
 } from "@hashintel/ds-components";
@@ -69,7 +70,7 @@ import {
   type RunFilterChip,
   RunsFilterRibbon,
 } from "./runs-filter";
-import { selectedLabel } from "./menu-rows";
+import { FlowsSortMenu, sortDirectionIcon } from "./flows-sort-menu";
 import { firstLineIconStyle, tileMenu, tiledRowsStyle } from "./menu-rows";
 import { navigate } from "./router";
 import {
@@ -129,18 +130,13 @@ const defaultSchedulePage = () =>
 
 type TriggerSortKey = "flow" | "trigger" | "web" | "status";
 
-const triggerSortKeys: TriggerSortKey[] = ["flow", "trigger", "web", "status"];
-
-/** Sort by the table's own columns, each with its two orders. */
-const triggerSortLabels: Record<
-  TriggerSortKey,
-  { label: string; orders: [string, string] }
-> = {
-  flow: { label: "Flow", orders: ["A to Z", "Z to A"] },
-  trigger: { label: "Trigger", orders: ["A to Z", "Z to A"] },
-  web: { label: "Web", orders: ["A to Z", "Z to A"] },
-  status: { label: "Status", orders: ["On first", "Off first"] },
-};
+/** Sort by the table's own columns; each opens in its own first direction. */
+const triggerSorters = [
+  { name: "Flow", sortKey: "flow", defaultDirection: "ASCENDING", sortIcon: "alphabetical" },
+  { name: "Trigger", sortKey: "trigger", defaultDirection: "ASCENDING", sortIcon: "alphabetical" },
+  { name: "Web", sortKey: "web", defaultDirection: "ASCENDING", sortIcon: "alphabetical" },
+  { name: "Status", sortKey: "status", defaultDirection: "ASCENDING", sortIcon: "generic" },
+] as const satisfies ReadonlyArray<Sorter<TriggerSortKey>>;
 
 const statusTabs: { value: StatusFilter; label: string }[] = [
   { value: "all", label: "All" },
@@ -2405,37 +2401,6 @@ const Take2 = ({
   const flowFilter = (flowChip?.value?.value as string | undefined) ?? "all";
   const applied = appliedChips(chips);
   const sorted = sort.key !== null;
-  const sortItems = [
-    {
-      id: "sort-by",
-      label: "Sort by",
-      items: triggerSortKeys.map((key) => ({
-        id: `sort:${key}`,
-        text: selectedLabel(triggerSortLabels[key].label, sort.key === key),
-        selected: sort.key === key,
-        selectedStyle: "highlight" as const,
-        keepOpenOnSelect: true,
-        onClick: () => setSort({ key, flipped: false }),
-      })),
-    },
-    ...(sort.key
-      ? [
-          {
-            id: "order",
-            label: "Order",
-            items: triggerSortLabels[sort.key].orders.map((text, index) => ({
-              id: `order:${index}`,
-              text: selectedLabel(text, sort.flipped === (index === 1)),
-              selected: sort.flipped === (index === 1),
-              selectedStyle: "highlight" as const,
-              keepOpenOnSelect: true,
-              onClick: () =>
-                setSort((current) => ({ ...current, flipped: index === 1 })),
-            })),
-          },
-        ]
-      : []),
-  ];
   const hidden = page.flows
     .filter((flow) => flowFilter === "all" || flow.id === flowFilter)
     .reduce((sum, flow) => sum + flow.hidden, 0);
@@ -2467,20 +2432,26 @@ const Take2 = ({
             onChange={setTab}
           />
           <span className={css({ flex: "1" })} />
-          <Menu
+          <FlowsSortMenu<TriggerSortKey>
             position="bottom-end"
-            items={sortItems}
-            trigger={
+            items={triggerSorters}
+            value={
+              sort.key
+                ? { sortKey: sort.key, direction: sort.flipped ? "DESCENDING" : "ASCENDING" }
+                : undefined
+            }
+            onChange={(key, direction) => setSort({ key, flipped: direction === "DESCENDING" })}
+            renderTrigger={(sorter, direction) => (
               <Button
                 size="sm"
                 variant="ghost"
                 tone="neutral"
-                iconName={sort.flipped ? "sortUp" : "sortDown"}
+                iconName={sortDirectionIcon(sorter?.sortIcon, direction ?? "DESCENDING")}
                 className={cx(rowButtonStyle, sorted && rowButtonActiveStyle)}
               >
-                {sort.key ? triggerSortLabels[sort.key].label : "Sort"}
+                {sorter ? sorter.name : "Sort"}
               </Button>
-            }
+            )}
           />
           <FilterByMenu
             groups={["Trigger"]}

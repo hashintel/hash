@@ -5,6 +5,7 @@ import {
   Icon,
   Menu,
   PortalContainerContext,
+  type Sorter,
   TextInput,
 } from "@hashintel/ds-components";
 import { css, cx } from "@hashintel/ds-helpers/css";
@@ -16,8 +17,8 @@ import { Table } from "./ds-parts/table";
 import { Toast } from "./ds-parts/toast";
 import { flowTriggersOf } from "./flow-triggers";
 import { HashShell } from "./hash-shell";
+import { FlowsSortMenu, sortDirectionIcon } from "./flows-sort-menu";
 import { GreyBar, loadingOn } from "./loading-state";
-import { selectedLabel } from "./menu-rows";
 import { iconStroke } from "./thin-icons";
 import { RunGlyph } from "./run-glyph";
 import { RunIdsIn } from "./run-id";
@@ -280,11 +281,13 @@ const listFilterProperties = ["status", "web", "version"] as const;
 
 type ListSortKey = "lastRun" | "name" | "runs";
 
-const listSorts: Record<ListSortKey, { label: string; orders: [string, string] }> = {
-  lastRun: { label: "Last run", orders: ["Newest first", "Oldest first"] },
-  name: { label: "Name", orders: ["A to Z", "Z to A"] },
-  runs: { label: "Runs", orders: ["Most first", "Fewest first"] },
-};
+const listSorts = [
+  { name: "Last run", sortKey: "lastRun", defaultDirection: "DESCENDING", sortIcon: "generic" },
+  { name: "Name", sortKey: "name", defaultDirection: "ASCENDING", sortIcon: "alphabetical" },
+  { name: "Runs", sortKey: "runs", defaultDirection: "DESCENDING", sortIcon: "numeric" },
+] as const satisfies ReadonlyArray<Sorter<ListSortKey>>;
+
+const listSorterOf = (key: ListSortKey) => listSorts.find((sorter) => sorter.sortKey === key)!;
 
 /** The shared table with the Triggers page's row behaviour: a pointer, #F9F9F9 on hover. */
 const flowsTableStyle = css({
@@ -465,32 +468,6 @@ export const Home = ({
       { key: "isNot" as const, label: "is not", input: { type: "select" as const, items: choices } },
     ];
   };
-  const sortItems = [
-    {
-      id: "sort-by",
-      label: "Sort by",
-      items: (Object.keys(listSorts) as ListSortKey[]).map((key) => ({
-        id: `sort:${key}`,
-        text: selectedLabel(listSorts[key].label, sort.key === key),
-        selected: sort.key === key,
-        selectedStyle: "highlight" as const,
-        keepOpenOnSelect: true,
-        onClick: () => setSort({ key, flipped: false }),
-      })),
-    },
-    {
-      id: "order",
-      label: "Order",
-      items: listSorts[sort.key].orders.map((text, index) => ({
-        id: `order:${index}`,
-        text: selectedLabel(text, sort.flipped === (index === 1)),
-        selected: sort.flipped === (index === 1),
-        selectedStyle: "highlight" as const,
-        keepOpenOnSelect: true,
-        onClick: () => setSort((current) => ({ ...current, flipped: index === 1 })),
-      })),
-    },
-  ];
   const openRow = (id: string) => onOpen(id);
   const archiveRow = (id: string) => {
     const flow = flows.find((candidate) => candidate.id === id);
@@ -774,21 +751,32 @@ export const Home = ({
                       onChange={(next) => onSearch(next)}
                     />
                   </span>
-                  <Menu
+                  <FlowsSortMenu<ListSortKey>
                     position="bottom-end"
-                    items={sortItems}
-                    trigger={
+                    items={listSorts}
+                    value={{
+                      sortKey: sort.key,
+                      direction: sort.flipped
+                        ? listSorterOf(sort.key).defaultDirection === "ASCENDING"
+                          ? "DESCENDING"
+                          : "ASCENDING"
+                        : listSorterOf(sort.key).defaultDirection,
+                    }}
+                    onChange={(key, direction) =>
+                      setSort({ key, flipped: direction !== listSorterOf(key).defaultDirection })
+                    }
+                    renderTrigger={(sorter, direction) => (
                       <Button
                         size="sm"
                         variant="ghost"
                         tone="neutral"
-                        iconName={sort.flipped ? "sortUp" : "sortDown"}
+                        iconName={sortDirectionIcon(sorter?.sortIcon, direction ?? "DESCENDING")}
                         className={cx(rowButtonStyle, (sort.key !== "lastRun" || sort.flipped) && rowButtonActiveStyle)}
                         data-flows-sort
                       >
-                        {sort.key !== "lastRun" || sort.flipped ? listSorts[sort.key].label : "Sort"}
+                        {sort.key !== "lastRun" || sort.flipped ? listSorterOf(sort.key).name : "Sort"}
                       </Button>
-                    }
+                    )}
                   />
                   <FilterByMenu
                     only={listFilterProperties}
@@ -865,10 +853,17 @@ export const Home = ({
                   {loadingOn
                     ? [0, 1, 2].map((row) => (
                         <tr key={row} data-loading-row>
-                          {[78, 42, 28, 56, 70, 14, 50, 0].map((width, column) => (
+                          {[150, 64, 64, 96, [88, 48], 20, [88, 56], 0].map((width, column) => (
                             // eslint-disable-next-line react/no-array-index-key -- fixed columns
                             <td key={column}>
-                              {width > 0 ? <GreyBar width={width} /> : null}
+                              {Array.isArray(width) ? (
+                                <span className={css({ display: "flex", flexDirection: "column", gap: "[4px]" })}>
+                                  <GreyBar width={width[0]!} />
+                                  <GreyBar width={width[1]!} height={12} />
+                                </span>
+                              ) : width > 0 ? (
+                                <GreyBar width={width} />
+                              ) : null}
                             </td>
                           ))}
                         </tr>

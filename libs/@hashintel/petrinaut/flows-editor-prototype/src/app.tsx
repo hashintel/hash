@@ -33,7 +33,7 @@ import {
 import { HashShellStrip } from "./hash-shell";
 import { LeftPanel } from "./left-panel";
 import { LoadingCanvas, LoadingMask, loadingOn } from "./loading-state";
-import { viewerHideRun, viewerReadOnly } from "./viewer-mode";
+import { syncViewer, viewerHideRun, viewerReadOnly } from "./viewer-mode";
 import { mockRuns } from "./mock-runs";
 import { needsReviewTake, ReviewSide } from "./needs-review";
 import { ReviewR2Side } from "./needs-review-r2";
@@ -209,6 +209,7 @@ export const Editor = ({
   /** ⋮ › Archive: the flow leaves the list. */
   onArchive?: (document: EditorDocument) => void;
 }) => {
+  syncViewer(flowId);
   const appState = useAppState();
   const stored = flowId
     ? appState.flows.find((flow) => flow.id === flowId)?.document
