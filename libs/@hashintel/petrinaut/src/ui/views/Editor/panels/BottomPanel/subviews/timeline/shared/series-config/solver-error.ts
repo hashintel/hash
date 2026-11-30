@@ -1,6 +1,6 @@
 import { getPlaceDynamicsEquationIds } from "@hashintel/petrinaut-core";
 
-import { typeSeriesColor } from "../../../../../../../SDCPN/styles/type-colors";
+import { typeSeriesVar } from "../../../../../../../SDCPN/styles/type-colors";
 import { defaultColor } from "./default-colors";
 
 import type { TimelineSeriesConfig } from "../types";
@@ -35,7 +35,7 @@ export function buildSolverErrorSeriesConfig(args: {
           seriesId: `solver-error__${place.id}`,
           seriesName: place.name,
           color: tokenType?.displayColor
-            ? typeSeriesColor(tokenType.displayColor)
+            ? typeSeriesVar(tokenType.displayColor)
             : defaultColor(index),
         },
       ];

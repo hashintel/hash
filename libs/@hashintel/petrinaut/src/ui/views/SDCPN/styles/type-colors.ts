@@ -6,7 +6,11 @@
  * that the derivations for related roles sit together.
  */
 
-import { tokenColor, type ColorScale } from "../../../shared/token-color";
+import {
+  tokenColor,
+  type ColorScale,
+  tokenVar,
+} from "../../../shared/token-color";
 
 const UNTYPED_PLACE_FILL = "var(--colors-neutral-s10)";
 const UNTYPED_MINI_MAP_PLACE_FILL = "var(--colors-neutral-s120)";
@@ -87,3 +91,7 @@ export const typeGlyphColor = (typeColor: string | undefined): string =>
  */
 export const typeSeriesColor = (typeColor: string): string =>
   tokenColor(scaleFor(typeColor), "s90");
+
+/** A type's series color as a token reference, for a color that is stored. */
+export const typeSeriesVar = (typeColor: string): string =>
+  tokenVar(scaleFor(typeColor), "s90");

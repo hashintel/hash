@@ -371,3 +371,19 @@
 .tp-button:hover {
   background: #f3f3f3;
 }
+
+/*
+ * A chip drawn the way the Figma design system pairs it: the fill is the
+ * "border-subtle" role (step s30) and the text the "content-emphasis" role
+ * (step s105), at 14px and weight 450.
+ */
+.tp-figma-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 6px;
+  font-size: 14px;
+  line-height: 14px;
+  font-weight: 450;
+}

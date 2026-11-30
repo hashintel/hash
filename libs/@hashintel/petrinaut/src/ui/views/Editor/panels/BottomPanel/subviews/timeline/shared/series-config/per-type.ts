@@ -1,5 +1,5 @@
-import { tokenColor } from "../../../../../../../../shared/token-color";
-import { typeSeriesColor } from "../../../../../../../SDCPN/styles/type-colors";
+import { tokenVar } from "../../../../../../../../shared/token-color";
+import { typeSeriesVar } from "../../../../../../../SDCPN/styles/type-colors";
 import { defaultColor } from "./default-colors";
 
 import type { TimelineSeriesConfig, TimelineSeriesMeta } from "../types";
@@ -33,7 +33,7 @@ export function buildPerTypeSeriesConfig(args: {
         seriesId: `type__${type.id}`,
         seriesName: type.name,
         color: type.displayColor
-          ? typeSeriesColor(type.displayColor)
+          ? typeSeriesVar(type.displayColor)
           : defaultColor(0),
       },
       placeIds,
@@ -49,7 +49,7 @@ export function buildPerTypeSeriesConfig(args: {
       series: {
         seriesId: "type__untyped",
         seriesName: "Untyped",
-        color: tokenColor("neutral", "s90"),
+        color: tokenVar("neutral", "s90"),
       },
       placeIds: untypedIds,
     });

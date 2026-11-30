@@ -13,6 +13,7 @@
  * new samples can replace it. Without `onPickFraction` the plot is
  * display-only: no crosshair cursor, and a drag never arms.
  */
+import { useTokenColorEpoch } from "../../../../../../../shared/token-color";
 import { useEffect, useRef } from "react";
 
 import { css } from "@hashintel/ds-helpers/css";
@@ -114,6 +115,8 @@ export const ContourSurface = ({
 
   // Imperative canvas work driven by measured size. Painting on the next
   // animation frame coalesces a burst of streamed values into one paint.
+  const colorEpoch = useTokenColorEpoch();
+
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || !size || size.width === 0) {
@@ -136,7 +139,17 @@ export const ContourSurface = ({
       });
     });
     return () => cancelAnimationFrame(frame);
-  }, [contentKey, height, markers, nx, ny, sampleMarks, size, values]);
+  }, [
+    colorEpoch,
+    contentKey,
+    height,
+    markers,
+    nx,
+    ny,
+    sampleMarks,
+    size,
+    values,
+  ]);
 
   return (
     <div ref={frameRef} className={frameStyle}>

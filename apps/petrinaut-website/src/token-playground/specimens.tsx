@@ -6,6 +6,8 @@
 
 import { Banner, Button, Chip, type ChipColor } from "@hashintel/ds-components";
 
+import { hueNames } from "./recipe";
+
 const chipColors: ChipColor[] = [
   "grey",
   "red",
@@ -43,6 +45,22 @@ export const Specimens = () => (
         ))}
       </div>
     ))}
+
+    <h2 className="tp-specimens-title">Chips, Figma pairing</h2>
+    <div className="tp-specimens-row">
+      {hueNames.map((hueName) => (
+        <span
+          key={hueName}
+          className="tp-figma-chip"
+          style={{
+            backgroundColor: `var(--colors-${hueName}-s30)`,
+            color: `var(--colors-${hueName}-s105)`,
+          }}
+        >
+          {hueName}
+        </span>
+      ))}
+    </div>
 
     <h2 className="tp-specimens-title">Buttons</h2>
     {buttonVariants.map((variant) => (

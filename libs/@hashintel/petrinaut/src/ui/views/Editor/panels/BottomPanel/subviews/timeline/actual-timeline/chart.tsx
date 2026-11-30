@@ -5,7 +5,11 @@ import { useLatest } from "../../../../../../../../react/shared/use-latest";
 import "uplot/dist/uPlot.min.css";
 
 import { useStableCallback } from "../../../../../../../../react/shared/use-stable-callback";
-import { tokenColor } from "../../../../../../../shared/token-color";
+import {
+  resolveColor,
+  useTokenColorEpoch,
+  tokenColor,
+} from "../../../../../../../shared/token-color";
 import { useElementSize } from "../../../../../../../shared/use-element-size";
 import { createChartTooltip, type ChartTooltip } from "../shared/chart-tooltip";
 import { createRunDataBuilder, createStackedDataBuilder } from "./chart-data";
@@ -227,8 +231,8 @@ function buildUPlotOptions(opts: ChartOptions): uPlot.Options {
     for (const p of visible) {
       series.push({
         label: p.seriesName,
-        stroke: p.color,
-        fill: `color-mix(in srgb, ${p.color} 53%, transparent)`,
+        stroke: resolveColor(p.color),
+        fill: resolveColor(`color-mix(in srgb, ${p.color} 53%, transparent)`),
         width: 2,
       });
     }
@@ -242,7 +246,7 @@ function buildUPlotOptions(opts: ChartOptions): uPlot.Options {
     for (const p of store.series) {
       series.push({
         label: p.seriesName,
-        stroke: p.color,
+        stroke: resolveColor(p.color),
         width: 2,
         show: !hiddenSeries.has(p.seriesId),
       });
@@ -427,6 +431,8 @@ export const UPlotChart: FC<{
     onScrub(Math.max(0, Math.min(idx, totalFrames - 1)));
   });
 
+  const colorEpoch = useTokenColorEpoch();
+
   useEffect(() => {
     const wrapper = wrapperRef.current;
     if (!wrapper || !hasSize) {
@@ -477,6 +483,7 @@ export const UPlotChart: FC<{
     buildRunData,
     buildStackedData,
     chartType,
+    colorEpoch,
     hiddenSeries,
     store,
     store.series.length,

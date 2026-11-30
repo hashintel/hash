@@ -6,7 +6,11 @@ import { css } from "@hashintel/ds-helpers/css";
 import { useLatest } from "../../../../../../../../react/shared/use-latest";
 import "uplot/dist/uPlot.min.css";
 
-import { tokenColor } from "../../../../../../../shared/token-color";
+import {
+  resolveColor,
+  useTokenColorEpoch,
+  tokenColor,
+} from "../../../../../../../shared/token-color";
 import { useElementSize } from "../../../../../../../shared/use-element-size";
 import {
   describeRunPosition,
@@ -530,12 +534,16 @@ const buildSeries = (
   { label: "Time" },
   ...data.series.map((series): uPlot.Series => ({
     label: series.seriesName,
-    stroke: series.color,
+    stroke: resolveColor(series.color),
     // A stacked chart is given its visible series only.
     show: isStacked(data) || !hiddenSeries.has(series.seriesId),
-    ...seriesStyles[data.kind](series.color),
+    ...seriesStyles[data.kind](resolveColor(series.color)),
     ...(isStacked(data)
-      ? { fill: `color-mix(in srgb, ${series.color} 53%, transparent)` }
+      ? {
+          fill: resolveColor(
+            `color-mix(in srgb, ${series.color} 53%, transparent)`,
+          ),
+        }
       : {}),
   })),
 ];
@@ -672,7 +680,8 @@ const hostStyle = css({
   outline: "none",
   userSelect: "none",
   _focusVisible: {
-    boxShadow: "[inset 0 0 0 2px color-mix(in srgb, var(--colors-blue-s100) 35%, transparent)]",
+    boxShadow:
+      "[inset 0 0 0 2px color-mix(in srgb, var(--colors-blue-s100) 35%, transparent)]",
   },
 });
 
@@ -776,6 +785,8 @@ export const EventTimelineChart: FC<{
   // rebuild the chart.
   const dataKind = data.kind;
   const dataSeries = data.series;
+  const colorEpoch = useTokenColorEpoch();
+
   useEffect(() => {
     const wrapper = wrapperRef.current;
     if (!wrapper || !hasSize) {
@@ -821,7 +832,15 @@ export const EventTimelineChart: FC<{
       chart.destroy();
       chartRef.current = null;
     };
-  }, [clock, dataKind, dataSeries, hiddenSeries, hasSize, stateRef]);
+  }, [
+    clock,
+    colorEpoch,
+    dataKind,
+    dataSeries,
+    hiddenSeries,
+    hasSize,
+    stateRef,
+  ]);
 
   // The playhead follows the viewed time through the store, not a render.
   useEffect(

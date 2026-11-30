@@ -4,7 +4,10 @@ import { Icon } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 
 import { isOptimizationActive } from "../../../../../../../react/optimizations/context";
-import { tokenColor } from "../../../../../../shared/token-color";
+import {
+  useTokenColorEpoch,
+  tokenColor,
+} from "../../../../../../shared/token-color";
 import { Fold } from "./drawer-frame";
 import { formatNumber } from "./format-value";
 import { BestParameters } from "./sweep-objective-strip/best-parameters";
@@ -194,6 +197,8 @@ export const SweepObjectiveStrip = ({
   viewingBest: boolean;
   onViewBest: (() => void) | null;
 }) => {
+  // Re-render when the page's color tokens change.
+  useTokenColorEpoch();
   const [expanded, setExpanded] = useState(true);
   const foldId = useId();
   const history = buildSweepObjectiveHistory(study);

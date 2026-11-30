@@ -11,7 +11,7 @@
  * once more events arrive.
  */
 
-import { firingColor } from "./series";
+import { tokenVar } from "../../../../../../../shared/token-color";
 
 import type {
   TimelineSeriesExtractor,
@@ -166,7 +166,7 @@ const createLaneBuilder = ({
   const series = transitions.map((transition) => ({
     seriesId: `transition__${transition.id}`,
     seriesName: transition.name,
-    color: firingColor(),
+    color: tokenVar("neutral", "s110"),
   }));
   const laneLabels = [...transitions]
     .reverse()

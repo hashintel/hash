@@ -1,4 +1,4 @@
-import { typeSeriesColor } from "../../../../../../../SDCPN/styles/type-colors";
+import { typeSeriesVar } from "../../../../../../../SDCPN/styles/type-colors";
 import { defaultColor } from "./default-colors";
 
 import type { TimelineSeriesConfig } from "../types";
@@ -25,7 +25,7 @@ export function buildPerPlaceSeriesConfig(args: {
         seriesId: place.id,
         seriesName: place.name,
         color: tokenType?.displayColor
-          ? typeSeriesColor(tokenType.displayColor)
+          ? typeSeriesVar(tokenType.displayColor)
           : defaultColor(index),
       };
     }),

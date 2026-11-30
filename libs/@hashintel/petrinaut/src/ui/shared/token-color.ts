@@ -72,6 +72,33 @@ export const tokenColor = (
     : `color-mix(in srgb, ${color} ${Math.round(alpha * 100)}%, transparent)`;
 };
 
+/**
+ * A color token as a CSS reference, such as `var(--colors-blue-s90)`. Use it
+ * for a color that is stored and shown later, so it follows the token.
+ */
+export const tokenVar = (scale: ColorScale, step: string): string =>
+  `var(--colors-${scale}-${step})`;
+
+/**
+ * Any CSS color, token references included, as a color a canvas accepts.
+ */
+export const resolveColor = (value: string): string => {
+  if (!value.includes("var(") || typeof document === "undefined") {
+    return value;
+  }
+  const root = document.querySelector(tokenRootSelector);
+  if (!root) {
+    return missingTokenColor;
+  }
+  const probe = document.createElement("span");
+  probe.style.display = "none";
+  probe.style.color = value;
+  root.append(probe);
+  const resolved = window.getComputedStyle(probe).color;
+  probe.remove();
+  return resolved === "" ? missingTokenColor : resolved;
+};
+
 /** The current value of a color token as 8-bit red, green and blue. */
 export const tokenRgb = (
   scale: ColorScale,
