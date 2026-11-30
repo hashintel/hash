@@ -348,3 +348,25 @@
 .tp-panel[hidden] {
   display: none;
 }
+
+.tp-actions {
+  display: flex;
+  gap: 8px;
+  border-top: 1px solid rgb(0 0 0 / 8%);
+  padding: 10px 12px 12px;
+}
+
+.tp-button {
+  flex: 1;
+  height: 30px;
+  border: 1px solid rgb(0 0 0 / 12%);
+  border-radius: 8px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.tp-button:hover {
+  background: #f3f3f3;
+}

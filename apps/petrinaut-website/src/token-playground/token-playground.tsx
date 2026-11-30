@@ -111,54 +111,55 @@ const TokenPanel = ({ base, root }: { base: BaseTokens; root: Element }) => {
 
   const actionContext = useRef<ActionContext | null>(null);
 
+  const runAction = (action: string): void => {
+    const context = actionContext.current;
+    if (!context) {
+      return;
+    }
+    const diff = diffRecipe(context.recipe, defaults);
+
+    if (action === "copyLink") {
+      const url = new URL(window.location.href);
+      url.searchParams.set(tuneSearchParam, "1");
+      url.hash = `${tuneHashPrefix.slice(1)}${encodeRecipeDiff(diff)}`;
+      copyText(url.toString());
+    } else if (action === "copyJson") {
+      const declarations = recipeDeclarations(
+        context.recipe,
+        base,
+        defaults,
+        context.scales,
+        context.scalesAreBase,
+      );
+      const colorNames = declarations
+        .map(([name]) => name)
+        .filter((name) => name.startsWith("--colors-"));
+      const colorHexes = cssColorsToHex(
+        root,
+        colorNames.map((name) => `var(${name})`),
+      );
+      copyText(
+        JSON.stringify(
+          {
+            recipe: diff,
+            colors: Object.fromEntries(
+              colorNames.map((name, index) => [name, colorHexes[index]]),
+            ),
+            other: Object.fromEntries(
+              declarations.filter(([name]) => !name.startsWith("--colors-")),
+            ),
+          },
+          null,
+          2,
+        ),
+      );
+    } else if (action === "reset") {
+      context.reset();
+    }
+  };
+
   const dial = useDialKitController("Type and shape", dialConfig, {
     id: "token-playground",
-    onAction: (action) => {
-      const context = actionContext.current;
-      if (!context) {
-        return;
-      }
-      const diff = diffRecipe(context.recipe, defaults);
-
-      if (action === "copyLink") {
-        const url = new URL(window.location.href);
-        url.searchParams.set(tuneSearchParam, "1");
-        url.hash = `${tuneHashPrefix.slice(1)}${encodeRecipeDiff(diff)}`;
-        copyText(url.toString());
-      } else if (action === "copyJson") {
-        const declarations = recipeDeclarations(
-          context.recipe,
-          base,
-          defaults,
-          context.scales,
-          context.scalesAreBase,
-        );
-        const colorNames = declarations
-          .map(([name]) => name)
-          .filter((name) => name.startsWith("--colors-"));
-        const colorHexes = cssColorsToHex(
-          root,
-          colorNames.map((name) => `var(${name})`),
-        );
-        copyText(
-          JSON.stringify(
-            {
-              recipe: diff,
-              colors: Object.fromEntries(
-                colorNames.map((name, index) => [name, colorHexes[index]]),
-              ),
-              other: Object.fromEntries(
-                declarations.filter(([name]) => !name.startsWith("--colors-")),
-              ),
-            },
-            null,
-            2,
-          ),
-        );
-      } else if (action === "reset") {
-        context.reset();
-      }
-    },
   });
 
   const { type, shape } = dial.values;
@@ -384,8 +385,25 @@ const TokenPanel = ({ base, root }: { base: BaseTokens; root: Element }) => {
               tunes !== defaults.colors
             }
           />
-          <div className="tp-dial">
+          {/* Type and shape controls are kept mounted but hidden for now. */}
+          <div hidden>
             <DialRoot productionEnabled mode="inline" versions="menu" />
+          </div>
+          <div className="tp-actions">
+            <button
+              className="tp-button"
+              type="button"
+              onClick={() => runAction("copyLink")}
+            >
+              Copy link to this recipe
+            </button>
+            <button
+              className="tp-button"
+              type="button"
+              onClick={() => runAction("copyJson")}
+            >
+              Copy as JSON
+            </button>
           </div>
         </div>
       </aside>
