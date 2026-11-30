@@ -14,8 +14,8 @@ import {
   findStep,
   itemName,
   itemPropertyOf,
-  stepLabel,
 } from "./document";
+import { ownLine } from "./own-line";
 import { useEditor } from "./editor-context";
 import { treeTileColor } from "./status-colors";
 
@@ -52,7 +52,7 @@ export const refLook = (
     );
     return {
       icon: (step.kind === "for-each" ? "rotate" : (entry?.icon ?? entityIcon)) as IconName,
-      step: stepLabel(step),
+      step: ownLine(document, step),
       output: output?.label ?? humanize(source.outputName),
     };
   }
@@ -64,7 +64,7 @@ export const refLook = (
       loop?.kind === "for-each" ? itemName(document, loop.stepId) : "item";
     return {
       icon: "rotate",
-      step: loop ? stepLabel(loop) : "For each",
+      step: loop ? ownLine(document, loop) : "For each",
       output: property ? (property.via ? `${property.via} › ${property.title}` : property.title) : name,
     };
   }
