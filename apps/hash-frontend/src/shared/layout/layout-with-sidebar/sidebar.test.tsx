@@ -168,6 +168,33 @@ test("shows no shortcuts when the user prefers links only", () => {
 });
 
 test.each([
+  ["/notifications", 1],
+  ["/processes", 1],
+  ["/entities", 1],
+  ["/types", 1],
+  ["/", 0],
+  ["/environments", 0],
+  ["/supply-chain", 0],
+])(
+  "draws a divided section only under an active link with something to expand: %s",
+  (path, sections) => {
+    state.flags.supplyChain = true;
+    state.path = path;
+    renderSidebar();
+    expect(screen.queryAllByTestId("sidebar-expanded-section")).toHaveLength(
+      sections,
+    );
+  },
+);
+
+test("draws no divided section when the user prefers links only", () => {
+  state.path = "/entities";
+  state.variant = "link";
+  renderSidebar();
+  expect(screen.queryAllByTestId("sidebar-expanded-section")).toHaveLength(0);
+});
+
+test.each([
   ["/supply-chain", "page"],
   ["/supply-chain/site/example?tab=overview", "page"],
   ["/supply-chains", null],

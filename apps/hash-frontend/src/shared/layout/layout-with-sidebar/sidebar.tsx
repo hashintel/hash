@@ -1,5 +1,12 @@
 import { faHome, faTruckFast } from "@fortawesome/free-solid-svg-icons";
-import { Box, Collapse, Drawer, Stack, Typography } from "@mui/material";
+import {
+  Box,
+  Collapse,
+  collapseClasses,
+  Drawer,
+  Stack,
+  Typography,
+} from "@mui/material";
 import { useRouter } from "next/router";
 import { type FunctionComponent, type ReactNode, useMemo } from "react";
 
@@ -66,6 +73,10 @@ const SidebarNavLink: FunctionComponent<{
 }> = ({ definition, currentPath }) => {
   const isActive = isNavLinkActive({ definition, currentPath });
 
+  /** Links such as Home have nothing to expand, so no divider is drawn under them. */
+  const hasExpandedSection =
+    !!definition.shortcuts || !!definition.children?.length;
+
   return (
     <>
       <TopNavLink
@@ -76,33 +87,48 @@ const SidebarNavLink: FunctionComponent<{
         count={definition.count}
         active={isActive}
       />
-      <Collapse in={isActive} unmountOnExit>
-        {definition.shortcuts}
-        {definition.children?.map((child) => {
-          const { path, title, tooltipTitle, count } = child;
+      <Collapse in={isActive && hasExpandedSection} unmountOnExit>
+        {/* The gap under the divider is padding, not margin, so that the Collapse measures it */}
+        <Box sx={{ pb: 0.75 }}>
+          <Box
+            data-testid="sidebar-expanded-section"
+            sx={({ palette }) => ({
+              pb: 0.5,
+              borderBottom: `1px solid ${palette.gray[20]}`,
+              /* A divider with nothing after it separates nothing */
+              [`.${collapseClasses.root}:last-child &`]: {
+                borderBottom: "none",
+              },
+            })}
+          >
+            {definition.shortcuts}
+            {definition.children?.map((child) => {
+              const { path, title, tooltipTitle, count } = child;
 
-          const isChildActive = isNavLinkActive({
-            definition: child,
-            currentPath,
-          });
+              const isChildActive = isNavLinkActive({
+                definition: child,
+                currentPath,
+              });
 
-          return (
-            <TopNavLink
-              key={path}
-              title={title}
-              href={path}
-              tooltipTitle={tooltipTitle ?? ""}
-              count={count}
-              active={isChildActive}
-              sx={{
-                "&:hover": {
-                  background: "transparent",
-                },
-                ...(isChildActive ? { background: "transparent" } : {}),
-              }}
-            />
-          );
-        })}
+              return (
+                <TopNavLink
+                  key={path}
+                  title={title}
+                  href={path}
+                  tooltipTitle={tooltipTitle ?? ""}
+                  count={count}
+                  active={isChildActive}
+                  sx={{
+                    "&:hover": {
+                      background: "transparent",
+                    },
+                    ...(isChildActive ? { background: "transparent" } : {}),
+                  }}
+                />
+              );
+            })}
+          </Box>
+        </Box>
       </Collapse>
     </>
   );
