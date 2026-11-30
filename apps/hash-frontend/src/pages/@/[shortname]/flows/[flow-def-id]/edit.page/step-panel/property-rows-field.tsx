@@ -1,6 +1,5 @@
 import { useMemo, useState } from "react";
 
-import { extractBaseUrl } from "@blockprotocol/type-system";
 import { Button, Form, LoadingSpinner, Select } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 
@@ -15,7 +14,10 @@ import {
   toPropertyPatches,
 } from "./property-rows-field/property-form";
 import { PropertyValueInput } from "./property-rows-field/property-value-input";
-import { getEntityProperties } from "./shared/condition-properties";
+import {
+  getLatestSettableProperties,
+  getSettableProperties,
+} from "./property-rows-field/settable-properties";
 import { AddFilterMenu, UnreadableCondition } from "./shared/condition-rows";
 import { readEntityTypeIds, useEntityTypeItems } from "./shared/entity-types";
 import { useConditionOntology } from "./shared/use-condition-ontology";
@@ -26,13 +28,11 @@ import type {
   RowValue,
   SetRow,
 } from "./property-rows-field/property-form";
+import type { SettableProperty } from "./property-rows-field/settable-properties";
 import type { EntityProperty } from "./shared/condition-properties";
-import type { BaseUrl, VersionedUrl } from "@blockprotocol/type-system";
+import type { BaseUrl } from "@blockprotocol/type-system";
 import type { IconName } from "@hashintel/ds-components";
 import type { ComponentProps } from "react";
-
-/** A property a row can set, with the data type its value is saved as. */
-type SettableProperty = EntityProperty & { dataTypeId: VersionedUrl };
 
 type RowOp = PropertyRow["op"];
 
@@ -82,62 +82,72 @@ export const PropertyRowsField = (props: ComponentProps<typeof InputField>) => {
   const ontology = useConditionOntology();
   const { latestEntityTypes } = useEntityTypeItems();
 
-  const getSettable = useMemo(
-    () =>
-      ontology &&
-      ((entityTypeIds: VersionedUrl[]) =>
-        getEntityProperties(ontology, entityTypeIds).flatMap(
-          (property): SettableProperty[] => {
-            const dataTypeId = ontology.latestDataTypeIds.get(property.baseUrl);
-
-            return dataTypeId ? [{ ...property, dataTypeId }] : [];
-          },
-        )),
-    [ontology],
-  );
-
   const allProperties = useMemo(
     () =>
-      getSettable &&
+      ontology &&
       latestEntityTypes &&
       new Map(
-        getSettable(latestEntityTypes.map(({ schema }) => schema.$id)).map(
-          (property) => [property.baseUrl, property],
-        ),
+        getLatestSettableProperties(
+          ontology,
+          latestEntityTypes.map(({ schema }) => schema.$id),
+        ).map((property) => [property.baseUrl, property]),
       ),
-    [getSettable, latestEntityTypes],
+    [ontology, latestEntityTypes],
   );
 
-  /* Offered: the given types' properties, else on Update entity those of the query the entity comes from, else all. */
   const step = findStep(flowDefinition.steps, stepId)?.step;
   const stepInputs = step?.kind === "action" ? step.inputs : {};
   const typesSource = stepInputs.entityTypeIds;
-  const givenTypeIds =
-    (typesSource?.kind === "constant"
-      ? readEntityTypeIds(typesSource.payload.value)
-      : null) ?? [];
-  const offeredBaseUrls =
-    givenTypeIds.length > 0
-      ? givenTypeIds.map(extractBaseUrl)
-      : patches
-        ? getSourceEntityTypes(flowDefinition, stepId, stepInputs.entityId)
-        : [];
-  const offeredKey = offeredBaseUrls.join(" ");
-  const offeredProperties = useMemo(
+  const givenTypeIds = useMemo(
     () =>
-      offeredKey === ""
+      (typesSource?.kind === "constant"
+        ? readEntityTypeIds(typesSource.payload.value)
+        : null) ?? [],
+    [typesSource],
+  );
+
+  /* By base URL, the properties of the types the entity is given, at exactly the versions the step keeps. */
+  const givenProperties = useMemo(
+    () =>
+      ontology && givenTypeIds.length > 0
+        ? new Map(
+            getSettableProperties(ontology, givenTypeIds).map((property) => [
+              property.baseUrl,
+              property,
+            ]),
+          )
+        : null,
+    [ontology, givenTypeIds],
+  );
+
+  /*
+   * Without given types, Update entity offers the properties of the types the query its entity comes from finds, else
+   * every type's. These are at their latest versions, as the entity's own version isn't known until the step runs.
+   */
+  const sourceKey = (
+    patches && givenTypeIds.length === 0
+      ? getSourceEntityTypes(flowDefinition, stepId, stepInputs.entityId)
+      : []
+  ).join(" ");
+  const sourceProperties = useMemo(
+    () =>
+      sourceKey === ""
         ? null
-        : getSettable &&
+        : ontology &&
           latestEntityTypes &&
-          getSettable(
+          getLatestSettableProperties(
+            ontology,
             latestEntityTypes
               .filter(({ metadata }) =>
-                offeredKey.split(" ").includes(metadata.recordId.baseUrl),
+                sourceKey.split(" ").includes(metadata.recordId.baseUrl),
               )
               .map(({ schema }) => schema.$id),
           ),
-    [offeredKey, getSettable, latestEntityTypes],
+    [sourceKey, ontology, latestEntityTypes],
   );
+  const offeredProperties = givenProperties
+    ? [...givenProperties.values()]
+    : sourceProperties;
 
   if (source && source.kind !== "constant") {
     return <InputField {...props} />;
@@ -156,8 +166,10 @@ export const PropertyRowsField = (props: ComponentProps<typeof InputField>) => {
     );
   }
 
-  const getValueKind = (baseUrl: BaseUrl) =>
-    allProperties.get(baseUrl)?.valueKind;
+  /* A row on a given type's property reads and shows as the kept version has it, any other as the latest. */
+  const getProperty = (baseUrl: BaseUrl) =>
+    givenProperties?.get(baseUrl) ?? allProperties.get(baseUrl);
+  const getValueKind = (baseUrl: BaseUrl) => getProperty(baseUrl)?.valueKind;
   const saved = source?.payload.value;
   const form: PropertyRow[] | null = !source
     ? []
@@ -197,7 +209,7 @@ export const PropertyRowsField = (props: ComponentProps<typeof InputField>) => {
   const rows: ShownRow[] = [
     ...form.map((row) => ({
       saved: row,
-      property: allProperties.get(row.propertyBaseUrl),
+      property: getProperty(row.propertyBaseUrl),
     })),
     ...(newProperty ? [{ saved: undefined, property: newProperty }] : []),
   ];
@@ -241,12 +253,6 @@ export const PropertyRowsField = (props: ComponentProps<typeof InputField>) => {
     }
   };
 
-  /* The graph rejects a property the given types don't have. */
-  const offeredByBaseUrl =
-    givenTypeIds.length > 0 && offeredProperties
-      ? new Set(offeredProperties.map(({ baseUrl }) => baseUrl))
-      : null;
-
   const showsAdd = !newProperty;
   const firstShownIndex = rows.findIndex(({ property }) => property);
   const used = new Set(rows.map(({ property }) => property?.baseUrl));
@@ -272,10 +278,11 @@ export const PropertyRowsField = (props: ComponentProps<typeof InputField>) => {
         }
 
         const op: RowOp = row?.op === "remove" ? "remove" : "set";
+        /* The graph rejects a property the given types don't have. */
         const notOnTypes =
           op === "set" &&
-          offeredByBaseUrl !== null &&
-          !offeredByBaseUrl.has(property.baseUrl);
+          givenProperties !== null &&
+          !givenProperties.has(property.baseUrl);
         const errors = [
           ...(rowErrors.has(key) ? [rowErrors.get(key)!] : []),
           ...(notOnTypes ? ["Not on the entity's types"] : []),
