@@ -9,6 +9,10 @@
  */
 
 const enabledKey = "token-playground:enabled";
+const autoRunKey = "token-playground:auto-run";
+
+/** `?tune=run` also starts a simulation and opens its timeline. */
+const runFlag = "run";
 const sharedRecipeKey = "token-playground:shared-recipe";
 
 export const tuneSearchParam = "tune";
@@ -23,6 +27,11 @@ const readStartingUrl = (): void => {
       window.sessionStorage.setItem(enabledKey, "0");
     } else if (flag !== null) {
       window.sessionStorage.setItem(enabledKey, "1");
+      if (flag === runFlag) {
+        window.sessionStorage.setItem(autoRunKey, "1");
+      } else {
+        window.sessionStorage.removeItem(autoRunKey);
+      }
     }
 
     if (window.location.hash.startsWith(tuneHashPrefix)) {
@@ -68,5 +77,16 @@ export const takeSharedRecipe = (): string | null => {
     return encoded;
   } catch {
     return null;
+  }
+};
+
+/** Whether the tab asked for a simulation to be started, returned once. */
+export const takeAutoRun = (): boolean => {
+  try {
+    const asked = window.sessionStorage.getItem(autoRunKey) === "1";
+    window.sessionStorage.removeItem(autoRunKey);
+    return asked;
+  } catch {
+    return false;
   }
 };

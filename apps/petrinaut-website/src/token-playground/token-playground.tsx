@@ -10,8 +10,10 @@ import "./token-playground.css";
 import { DialRoot, useDialKitController } from "dialkit";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { startSimulationWithTimeline } from "./auto-run";
 import {
   isTokenPlaygroundEnabled,
+  takeAutoRun,
   takeSharedRecipe,
   tuneHashPrefix,
   tuneSearchParam,
@@ -422,6 +424,14 @@ export const TokenPlayground = () => {
     observer.observe(document.body, { childList: true, subtree: true });
     return () => observer.disconnect();
   }, []);
+
+  const root = found?.root;
+  useEffect(() => {
+    if (!root || !takeAutoRun()) {
+      return;
+    }
+    return startSimulationWithTimeline(root);
+  }, [root]);
 
   return found ? <TokenPanel base={found.base} root={found.root} /> : null;
 };
