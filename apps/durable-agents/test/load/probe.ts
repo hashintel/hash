@@ -3,7 +3,7 @@
  * Gate 2): many concurrent conversations on two server instances sharing the
  * compose Postgres, steady and through a rolling restart.
  *
- * Usage: `turbo run probe:load --filter @apps/durable-agents`, with the
+ * Usage: `turbo run test:manual:load --filter @apps/durable-agents`, with the
  * compose Postgres up. No model is called: each server process runs the
  * scripted workload model (`probe/workload.ts`) with 200–800 ms of latency
  * per response. It takes about a minute in all.
