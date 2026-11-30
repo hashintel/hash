@@ -546,3 +546,64 @@ test("a chat whose message ID is a write's request ID is refused, not followed",
   await response.body?.cancel();
   expect(response.status).toBe(409);
 });
+
+test("replaying a completed turn whose terminating tool round wrote results after the answer includes those tool results", async () => {
+  const terminatingTool = defineTool({
+    name: "ledger_commit_probe",
+    description: "Ends the turn after recording its result.",
+    parameters: obj({}),
+    execute: () =>
+      Promise.resolve({
+        output: [{ type: "text", text: "Committed." }],
+        details: { committed: true },
+        control: { terminate: true },
+      }),
+  });
+  const { transport } = openChat({
+    responses: [
+      fauxAssistantMessage(
+        [
+          { type: "text", text: "Recorded." },
+          fauxToolCall("ledger_commit_probe", {}, { id: "commit-1" }),
+        ],
+        { stopReason: "toolUse" },
+      ),
+      fauxAssistantMessage("Second turn."),
+    ],
+    extensions: [
+      defineExtension({ name: "terminating-probe", tools: [terminatingTool] }),
+    ],
+  });
+
+  const live = await drain(
+    await send(transport, userMessage("user-term")),
+    "live terminating turn",
+  );
+  // Follow up with a second turn so replay must stop at the next input, not bleed into it.
+  await drain(
+    await send(transport, userMessage("user-next", "Next")),
+    "second turn",
+  );
+  const replayed = await drain(
+    await send(transport, userMessage("user-term")),
+    "replayed terminating turn",
+  );
+
+  for (const chunks of [live, replayed]) {
+    expect(
+      chunks.filter((chunk) => chunk.type === "tool-output-available"),
+    ).toEqual([
+      expect.objectContaining({
+        type: "tool-output-available",
+        toolCallId: "commit-1",
+      }),
+    ]);
+    expect(chunks.at(-1)).toEqual({ type: "finish", finishReason: "stop" });
+  }
+  expect(
+    replayed
+      .filter((chunk) => chunk.type === "text-delta")
+      .map((chunk) => chunk.delta)
+      .join(""),
+  ).toBe("Recorded.");
+});
