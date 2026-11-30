@@ -267,6 +267,18 @@ const TokenPanel = ({ base, root }: { base: BaseTokens; root: Element }) => {
     };
   }, [setValues]);
 
+  /** Cmd or Ctrl with period shows and hides the panel from anywhere. */
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "." && (event.metaKey || event.ctrlKey)) {
+        event.preventDefault();
+        setCollapsed((current) => !current);
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, []);
+
   const styleRef = useRef<HTMLStyleElement | null>(null);
   useEffect(() => {
     const style = document.createElement("style");
@@ -307,7 +319,7 @@ const TokenPanel = ({ base, root }: { base: BaseTokens; root: Element }) => {
             type="button"
             onClick={() => setCollapsed(!collapsed)}
           >
-            {collapsed ? "Show" : "Hide"}
+            {collapsed ? "Show" : "Hide"} <kbd className="tp-kbd">⌘.</kbd>
           </button>
         </header>
         <div hidden={collapsed}>

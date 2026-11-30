@@ -305,3 +305,19 @@
   align-self: flex-end;
   padding: 6px 4px 0;
 }
+
+.tp-kbd {
+  margin-left: 4px;
+  border: 1px solid rgb(0 0 0 / 15%);
+  border-radius: 4px;
+  padding: 0 4px;
+  color: #5b5b5b;
+  font:
+    11px ui-sans-serif,
+    system-ui,
+    sans-serif;
+}
+
+.tp-panel[data-collapsed="true"] .tp-header {
+  gap: 12px;
+}
