@@ -23,7 +23,7 @@
  * rolling deploy. Affinity and the rolling deploy have required criteria;
  * the alternating scenario's numbers are printed as observations.
  *
- * Usage: `turbo run probe:two-writers --filter @apps/durable-agents`, with
+ * Usage: `turbo run test:manual:two-writers --filter @apps/durable-agents`, with
  * the compose Postgres up. No model is called; it takes about half a minute,
  * most of it the alternating runs waiting out turns they lost.
  */

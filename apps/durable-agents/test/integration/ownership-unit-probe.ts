@@ -14,7 +14,7 @@
  * once, to see whether a pool per storage fits the server's `max_connections`; it stops short of exhausting it,
  * because other work shares the database.
  *
- * Usage: `turbo run probe:ownership-unit --filter @apps/durable-agents`, with the compose Postgres up. No model is
+ * Usage: `turbo run test:manual:ownership-unit --filter @apps/durable-agents`, with the compose Postgres up. No model is
  * called; it takes a minute or two. Every schema it creates starts with `pi_durable_own_<run>_` and is dropped at the
  * end; the counts of such schemas before and after are printed.
  */
@@ -584,7 +584,9 @@ const main = async () => {
       )
     ).rows.map(({ nspname }) => nspname);
     await inBatches(leftovers, 4, (schema) =>
-      admin.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`),
+      admin.query(
+        `DROP SCHEMA IF EXISTS "${schema.replaceAll('"', '""')}" CASCADE`,
+      ),
     );
     print(`\nDropped ${leftovers.length} schemas.`);
     print(`Probe schemas after: ${await countProbeSchemas(admin)}`);
