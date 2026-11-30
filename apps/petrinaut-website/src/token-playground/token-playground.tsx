@@ -227,6 +227,7 @@ const TokenPanel = ({ base, root }: { base: BaseTokens; root: Element }) => {
       </header>
       <div hidden={collapsed}>
         <ColorPanel
+          root={root}
           palettes={paletteNames}
           palette={palette}
           onPaletteChange={setPalette}

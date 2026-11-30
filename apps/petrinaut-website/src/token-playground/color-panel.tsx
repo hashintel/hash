@@ -4,8 +4,9 @@
  * are painted with the colors they produce.
  */
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
+import { apcaContrast, wcagRatio } from "./contrast";
 import {
   codePalette,
   colorSpaces,
@@ -16,7 +17,12 @@ import {
   type HueName,
   type HueTune,
 } from "./recipe";
-import { colorVariable, tunedColor, type ScaleColors } from "./token-css";
+import {
+  colorVariable,
+  cssColorsToHex,
+  tunedColor,
+  type ScaleColors,
+} from "./token-css";
 
 const stripSteps = [
   "s10",
@@ -106,7 +112,72 @@ const TuneSlider = ({
   </label>
 );
 
+/** WCAG 2 AA for body text, and the APCA level commonly used for it. */
+const wcagPass = 4.5;
+const apcaPass = 60;
+
+type ContrastTableProps = {
+  root: Element;
+  /** The scale's strip steps as CSS colors, in strip order. */
+  colors: string[];
+};
+
+/**
+ * Each step by both methods as text on white, and by APCA as a fill under
+ * whichever of white or black text reads better on it.
+ */
+const ContrastTable = ({ root, colors }: ContrastTableProps) => {
+  const hexes = useMemo(() => cssColorsToHex(root, colors), [root, colors]);
+  const white = "#ffffff";
+  const black = "#000000";
+
+  return (
+    <details className="tp-contrast">
+      <summary>Contrast</summary>
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Step</th>
+            <th scope="col">WCAG 2 text</th>
+            <th scope="col">APCA text</th>
+            <th scope="col">APCA fill</th>
+          </tr>
+        </thead>
+        <tbody>
+          {hexes.map((hex, index) => {
+            const ratio = wcagRatio(hex, white);
+            const asText = apcaContrast(hex, white);
+            const whiteOnFill = apcaContrast(white, hex);
+            const blackOnFill = apcaContrast(black, hex);
+            const asFill = Math.max(whiteOnFill, blackOnFill);
+            const fillText = whiteOnFill >= blackOnFill ? "white" : "black";
+            return (
+              <tr key={stripSteps[index]}>
+                <th scope="row">
+                  <span className="tp-chip" style={{ background: hex }} />
+                  {stripSteps[index]}
+                </th>
+                <td data-pass={ratio >= wcagPass}>{ratio.toFixed(1)}</td>
+                <td data-pass={asText >= apcaPass}>{asText.toFixed(0)}</td>
+                <td data-pass={asFill >= apcaPass}>
+                  {asFill.toFixed(0)} {fillText}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <p className="tp-note">
+        Text is the step on white. Fill is white or black text on the step. Bold
+        passes body text: WCAG 2 at 4.5, APCA at Lc 60.
+      </p>
+    </details>
+  );
+};
+
 type HueEditorProps = {
+  root: Element;
+  stepColors: string[];
   hueName: HueName;
   solid: string;
   tune: HueTune;
@@ -115,6 +186,8 @@ type HueEditorProps = {
 };
 
 const HueEditor = ({
+  root,
+  stepColors,
   hueName,
   solid,
   tune,
@@ -185,6 +258,7 @@ const HueEditor = ({
         )}
         onChange={(hue) => onChange({ ...tune, hue })}
       />
+      <ContrastTable root={root} colors={stepColors} />
       <button
         className="tp-link"
         type="button"
@@ -198,6 +272,7 @@ const HueEditor = ({
 };
 
 type ColorPanelProps = {
+  root: Element;
   palettes: string[];
   palette: string;
   onPaletteChange: (palette: string) => void;
@@ -209,6 +284,7 @@ type ColorPanelProps = {
 };
 
 export const ColorPanel = ({
+  root,
   palettes,
   palette,
   onPaletteChange,
@@ -289,6 +365,14 @@ export const ColorPanel = ({
             </button>
             {isOpen ? (
               <HueEditor
+                root={root}
+                stepColors={stripSteps.map((step) =>
+                  tunedColor(
+                    scale[colorVariable(hueName, step)] ?? "transparent",
+                    tune,
+                    space,
+                  ),
+                )}
                 hueName={hueName}
                 solid={scale[colorVariable(hueName, solidStep)] ?? "#808080"}
                 tune={tune}
