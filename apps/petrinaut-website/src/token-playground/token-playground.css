@@ -260,3 +260,43 @@
   color: #5b5b5b;
   font-size: 11px;
 }
+
+.tp-specimens.tp-specimens {
+  position: fixed;
+  right: 352px;
+  bottom: 16px;
+  z-index: 2147483000;
+  width: 560px;
+  height: auto;
+  max-width: calc(100vw - 368px);
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+  border: 1px solid rgb(0 0 0 / 10%);
+  border-radius: 14px;
+  padding: 4px 16px 16px;
+  background: #fff;
+  box-shadow:
+    0 12px 32px rgb(0 0 0 / 14%),
+    0 2px 6px rgb(0 0 0 / 8%);
+}
+
+.tp-specimens-title {
+  margin: 14px 0 8px;
+  color: #5b5b5b;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.tp-specimens-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.tp-specimens-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 12px;
+}

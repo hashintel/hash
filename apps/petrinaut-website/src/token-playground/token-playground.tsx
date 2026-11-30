@@ -25,6 +25,7 @@ import {
   type HueTune,
   type Recipe,
 } from "./recipe";
+import { Specimens } from "./specimens";
 import {
   cssColorsToHex,
   declarationsToCss,
@@ -96,6 +97,7 @@ const TokenPanel = ({ base, root }: { base: BaseTokens; root: Element }) => {
   const dialConfig = useMemo(() => createDialConfig(defaults), [defaults]);
 
   const [collapsed, setCollapsed] = useState(false);
+  const [showSpecimens, setShowSpecimens] = useState(false);
   const [palette, setPalette] = useState(codePalette);
   const [space, setSpace] = useState<ColorSpace>(defaults.space);
   const [tunes, setTunes] = useState<Record<HueName, HueTune>>(defaults.colors);
@@ -214,36 +216,48 @@ const TokenPanel = ({ base, root }: { base: BaseTokens; root: Element }) => {
   }, [recipe, base, defaults, scales, scalesAreBase]);
 
   return (
-    <aside className="tp-panel" data-collapsed={collapsed}>
-      <header className="tp-header">
-        <span>Tokens</span>
-        <button
-          className="tp-link"
-          type="button"
-          onClick={() => setCollapsed(!collapsed)}
-        >
-          {collapsed ? "Show" : "Hide"}
-        </button>
-      </header>
-      <div hidden={collapsed}>
-        <ColorPanel
-          root={root}
-          palettes={paletteNames}
-          palette={palette}
-          onPaletteChange={setPalette}
-          space={space}
-          onSpaceChange={setSpace}
-          scales={scales}
-          tunes={tunes}
-          onTuneChange={(hueName, tune) =>
-            setTunes((current) => ({ ...current, [hueName]: tune }))
-          }
-        />
-        <div className="tp-dial">
-          <DialRoot productionEnabled mode="inline" versions="menu" />
+    <>
+      {showSpecimens && !collapsed ? <Specimens /> : null}
+      <aside className="tp-panel" data-collapsed={collapsed}>
+        <header className="tp-header">
+          <span>Tokens</span>
+          <button
+            className="tp-link"
+            type="button"
+            hidden={collapsed}
+            aria-pressed={showSpecimens}
+            onClick={() => setShowSpecimens(!showSpecimens)}
+          >
+            {showSpecimens ? "Hide components" : "Show components"}
+          </button>
+          <button
+            className="tp-link"
+            type="button"
+            onClick={() => setCollapsed(!collapsed)}
+          >
+            {collapsed ? "Show" : "Hide"}
+          </button>
+        </header>
+        <div hidden={collapsed}>
+          <ColorPanel
+            root={root}
+            palettes={paletteNames}
+            palette={palette}
+            onPaletteChange={setPalette}
+            space={space}
+            onSpaceChange={setSpace}
+            scales={scales}
+            tunes={tunes}
+            onTuneChange={(hueName, tune) =>
+              setTunes((current) => ({ ...current, [hueName]: tune }))
+            }
+          />
+          <div className="tp-dial">
+            <DialRoot productionEnabled mode="inline" versions="menu" />
+          </div>
         </div>
-      </div>
-    </aside>
+      </aside>
+    </>
   );
 };
 
