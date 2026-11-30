@@ -9,6 +9,7 @@ import {
   type ConditionRow,
   type DraftStep,
   type EditorDocument,
+  entityTypeOf,
   fieldKey,
   findStep,
   itemName,
@@ -162,6 +163,17 @@ export const outputType = (
     }
   }
   const output = stepOutputs(step)[0];
+  // A list step's output has its list's item type ("List of Suppliers"; Find in list: "Supplier").
+  if (output?.kindFrom && step.inputs.items) {
+    const itemType = findEntityType(
+      entityTypeOf(document, step.inputs.items, step.stepId),
+    );
+    return itemType
+      ? output.array
+        ? `List of ${itemType.pluralTitle}`
+        : itemType.title
+      : null;
+  }
   return output ? kindLabel(output.payloadKind, output.array) : null;
 };
 

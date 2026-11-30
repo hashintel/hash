@@ -225,7 +225,8 @@ export const toEngineDefinition = (
       const entry = getCatalogEntry(step.actionDefinitionId);
       const inputs: Record<string, StepInputSource> = {};
       for (const input of entry?.inputs ?? []) {
-        if (input.kinds?.some(isMockPayloadKind)) {
+        // An input that accepts every kind (Take first's Items) is not left out for the kinds the PRs added.
+        if (input.kinds?.length && input.kinds.every(isMockPayloadKind)) {
           continue;
         }
         const source = engineSourceFor(document, step, input);

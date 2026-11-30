@@ -36,6 +36,8 @@ export type InputView = {
   entityTypeTitle?: string;
   /** How the panel sizes this input; unset means the default for its kind (`inputSizeOf`). Mirrors PR 10550's optional `size` on a Text input's action definition. */
   size?: InputSize;
+  /** Offered as chips of references from earlier steps (the list field's reference mode), whatever the kind. */
+  references?: boolean;
 };
 
 /** Short: one line beside the label. Medium: a two-line box with Expand. Long: its own line, grows with its text. */
@@ -147,7 +149,11 @@ const presentation: Record<string, Presentation> = {
   orderBy: { title: "Order by", category: "Logic", icon: "sortDown" },
   takeFirst: { title: "Take first", category: "Logic", icon: "list" },
   aggregate: { title: "Aggregate", category: "Logic", icon: "function" },
-  draftMessage: { title: "Draft message", category: "AI", icon: "sparkles" },
+  draftMessage: {
+    title: "Draft message",
+    category: "Messages",
+    icon: "sparkles",
+  },
   answerQuestion: {
     title: "Answer question",
     category: "AI",
@@ -280,8 +286,10 @@ export const forEachEntry: CatalogEntry = {
  */
 const inputHints: Record<
   string,
-  Pick<InputView, "format" | "options" | "entityTypeTitle">
+  Pick<InputView, "format" | "options" | "entityTypeTitle" | "references">
 > = {
+  "draftMessage.context": { references: true },
+  "draftMessage.entities": { references: true },
   "sendEmail.to": { format: "email" },
   "sendEmail.cc": { format: "email" },
   "sendEmail.senderAddress": { options: mockSenders },
@@ -347,10 +355,24 @@ const withPrdPorts = (entry: CatalogEntry): CatalogEntry => {
   };
 };
 
+/**
+ * Draft message's designed panel has one output, Message: the engine's body, with no separate subject. Its inputs
+ * keep the engine's names (Instructions, Context, Entities) over the PRD block's "Prompt" and "Context entities".
+ */
+const withDesignedPanel = (entry: CatalogEntry): CatalogEntry =>
+  entry.id === "draftMessage"
+    ? {
+        ...entry,
+        outputs: entry.outputs
+          .filter((output) => output.name === "body")
+          .map((output) => ({ ...output, label: "Message" })),
+      }
+    : entry;
+
 export const catalog: CatalogEntry[] = [
   ...Object.keys(presentation).flatMap((id) => {
     const entry = fromEngine(id);
-    return entry ? [withHints(withPrdPorts(entry))] : [];
+    return entry ? [withDesignedPanel(withHints(withPrdPorts(entry)))] : [];
   }),
   forEachEntry,
 ];
@@ -402,7 +424,7 @@ export const stepGroups: Array<{
   ids: string[];
 }> = [
   { name: "People", icon: "user", ids: ["requestReview"] },
-  { name: "Messages", icon: "at", ids: ["sendEmail"] },
+  { name: "Messages", icon: "at", ids: ["sendEmail", "draftMessage"] },
   { name: "Documents", icon: "download", ids: ["getFileFromUrl"] },
   {
     name: "Entities",
@@ -412,7 +434,16 @@ export const stepGroups: Array<{
   {
     name: "Flow control",
     icon: "rotate",
-    ids: ["if", "switch", "forEach", "filterList"],
+    ids: [
+      "if",
+      "switch",
+      "forEach",
+      "filterList",
+      "find",
+      "orderBy",
+      "takeFirst",
+      "aggregate",
+    ],
   },
 ];
 
@@ -455,4 +486,11 @@ export const inputLabels: Record<string, string> = {
   "sendEmail.to": "To",
   "getFileFromUrl.url": "URL",
   "getWebPageByUrl.url": "URL",
+  "draftMessage.instructions": "Instructions",
+  "draftMessage.context": "Context",
+  "draftMessage.entities": "Entities",
+  "find.items": "List",
+  "orderBy.items": "List",
+  "takeFirst.items": "List",
+  "aggregate.items": "List",
 };

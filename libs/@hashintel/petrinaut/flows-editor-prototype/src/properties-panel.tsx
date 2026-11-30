@@ -62,8 +62,11 @@ import {
   type StepInputSource,
 } from "./engine";
 import {
+  AggregateRows,
   inputSizeOf,
   isFreeText,
+  ListBlockField,
+  SortByField,
   inputHover,
   ListField,
   ListSourceField,
@@ -905,6 +908,9 @@ const PanelHeader = ({
   );
 };
 
+/** The list steps whose List is For each's List block. */
+const listStepIds = new Set(["find", "orderBy", "takeFirst", "aggregate"]);
+
 const fieldFor = (
   document: EditorDocument,
   step: DraftActionStep,
@@ -913,6 +919,15 @@ const fieldFor = (
   const entry = getCatalogEntry(step.actionDefinitionId)!;
   const kinds = input.kinds ?? [];
   const props = { step, input, entry };
+  if (listStepIds.has(step.actionDefinitionId) && input.name === "items") {
+    return <ListBlockField {...props} />;
+  }
+  if (step.actionDefinitionId === "orderBy" && input.name === "sortBy") {
+    return <SortByField {...props} />;
+  }
+  if (input.references) {
+    return <ListField {...props} />;
+  }
   if (kinds.includes("EntityQuery")) {
     return <QueryField {...props} mode="query" />;
   }
@@ -957,12 +972,25 @@ const ActionSections = ({
   const renderInput = (input: InputView) => {
     const kinds = acceptedKinds(document, step.stepId, input, entry);
     // Query builders stack: key above, builder below (Journey 3).
-    if (kinds.includes("EntityQuery") || kinds.includes("FilterCondition")) {
+    if (
+      (kinds.includes("EntityQuery") || kinds.includes("FilterCondition")) &&
+      !(listStepIds.has(step.actionDefinitionId) && input.name === "items")
+    ) {
       return (
         // Its rows join the section grid; the builder itself spans both columns.
         <div key={input.name} className={css({ display: "contents" })} data-row>
           {fieldFor(document, step, input)}
         </div>
+      );
+    }
+    if (step.actionDefinitionId === "aggregate" && input.name === "aggregation") {
+      return (
+        <AggregateRows
+          key={input.name}
+          step={step}
+          input={input}
+          invalid={validation.mockFields.has(`${step.stepId}.${input.name}`)}
+        />
       );
     }
     const label =
@@ -1031,9 +1059,16 @@ const ActionSections = ({
           ) ?? "",
         )
       : undefined;
+    // Find in list gives one item of the list's type: "Supplier".
+    const itemType =
+      step.actionDefinitionId === "find" && !shape.array
+        ? findEntityType(
+            entityTypeOf(document, step.inputs.items, step.stepId) ?? "",
+          )
+        : undefined;
     return entityType
       ? `List of ${entityType.pluralTitle}`
-      : kindLabel(shape.payloadKind, shape.array);
+      : (itemType?.title ?? kindLabel(shape.payloadKind, shape.array));
   };
 
   // Paths as groups (inbox `paths-no-rail`, B, 12 Nov): Settings, then Paths, each path its condition rows and "Goes
@@ -1112,9 +1147,17 @@ const ActionSections = ({
                   ) ?? "",
                 )
               : undefined;
+            // Find in list gives one item of the list's type: "Supplier".
+            const itemType =
+              step.actionDefinitionId === "find" && !shape.array
+                ? findEntityType(
+                    entityTypeOf(document, step.inputs.items, step.stepId) ??
+                      "",
+                  )
+                : undefined;
             return entityType
               ? `List of ${entityType.pluralTitle}`
-              : kindLabel(shape.payloadKind, shape.array);
+              : (itemType?.title ?? kindLabel(shape.payloadKind, shape.array));
           }}
           iconOf={(id) => nodeLook(document, id).icon}
         />

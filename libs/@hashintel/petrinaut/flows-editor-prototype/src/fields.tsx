@@ -35,6 +35,7 @@ import {
   entityTypeOf,
   fieldKey,
   stepLabel,
+  stepTitle,
   findStep,
   type QueryDraft,
   type RefFallback,
@@ -53,6 +54,8 @@ import {
   TemplatePreview,
 } from "./inline-chips";
 import { iconPackTake } from "./icon-take";
+import { lastRunCount, ListSourceBlock } from "./list-source";
+import { ownLine, outputType } from "./own-line";
 import { MenuRow, tileMenu, type TiledItem, tiledRowsStyle } from "./menu-rows";
 import {
   findEntityType,
@@ -1081,6 +1084,9 @@ type ListMode = "email" | "entity" | "file" | "reference";
  */
 export const listModeOf = (input: InputView): ListMode => {
   const kinds = input.kinds ?? [];
+  if (input.references) {
+    return "reference";
+  }
   if (input.format === "email") {
     return "email";
   }
@@ -2232,6 +2238,307 @@ export const PatchField = ({ step, input }: FieldProps) => {
   );
 };
 
+/* ----------------------------------------------------------------------------------------------------------------
+ * The list steps after Filter list: Find in list, Order by, Take first, Aggregate. Their List is For each's List block
+ * (the source step's tile and own line); Order by and Aggregate pick a field of the list's items.
+ * ------------------------------------------------------------------------------------------------------------- */
+
+/** A list step's List: the source step's tile over its own line, as For each's List field. */
+export const ListBlockField = ({ step, input, entry }: FieldProps) => {
+  const { document, setDocument } = useEditor();
+  const anchorRef = useRef<HTMLDivElement>(null);
+  const { open, setOpen } = useFieldMenu(step.stepId, input.name);
+  const source = step.inputs[input.name];
+  const listStep =
+    source?.kind === "step-output"
+      ? findStep(document, source.stepId)?.step
+      : undefined;
+  const deleted = source?.kind === "step-output" && !listStep;
+  const kind =
+    listStep === undefined
+      ? ""
+      : listStep.kind === "for-each"
+        ? "Flow control"
+        : ownLine(document, listStep) === stepTitle(listStep)
+          ? (outputType(document, listStep) ?? stepTitle(listStep))
+          : stepTitle(listStep);
+  const plural =
+    findEntityType(
+      entityTypeOf(document, source, step.stepId),
+    )?.pluralTitle.toLowerCase() ?? "items";
+  return (
+    <div ref={anchorRef}>
+      <ListSourceBlock
+        look={source ? refLook(document, source, step.stepId) : null}
+        count={lastRunCount(source)}
+        kind={kind}
+        plural={plural}
+        deletedLabel={
+          deleted && source?.kind === "step-output"
+            ? (document.removedLabels?.[source.stepId] ?? source.stepId)
+            : undefined
+        }
+        onClick={() => setOpen(true)}
+      />
+      {open ? (
+        <SourceMenu
+          anchor={anchorRef}
+          stepId={step.stepId}
+          input={input}
+          entry={entry}
+          listsOnly
+          position="bottom-start"
+          onClose={() => setOpen(false)}
+          onPick={(picked) => {
+            setDocument((current) =>
+              setInputSource(current, step.stepId, input.name, picked),
+            );
+            setOpen(false);
+          }}
+        />
+      ) : null}
+    </div>
+  );
+};
+
+type ItemFieldKind = "Text" | "Number" | "Boolean" | "Date";
+
+/**
+ * The fields of a list's items a step can sort or total by: the item type's properties of those kinds, or the item
+ * itself ("Value") for a list that is not of entities. None until a list is chosen.
+ */
+const itemFieldChoices = (
+  document: EditorDocument,
+  step: DraftActionStep,
+  kinds: readonly ItemFieldKind[],
+): { value: string; text: string; payloadKind: ItemFieldKind }[] => {
+  const items = step.inputs.items;
+  if (!items) {
+    return [];
+  }
+  const entityType = findEntityType(entityTypeOf(document, items, step.stepId));
+  if (entityType) {
+    return entityType.properties.flatMap((property) =>
+      (kinds as readonly string[]).includes(property.payloadKind)
+        ? [
+            {
+              value: property.baseUrl as string,
+              text: property.title,
+              payloadKind: property.payloadKind as ItemFieldKind,
+            },
+          ]
+        : [],
+    );
+  }
+  const itemKind = getSourceShape(document, items, step.stepId)?.payloadKind;
+  return itemKind && (kinds as readonly string[]).includes(itemKind)
+    ? [{ value: VALUE_SUBJECT, text: "Value", payloadKind: itemKind as ItemFieldKind }]
+    : [];
+};
+
+type ItemSubject =
+  | { kind: "input"; payloadKind: ItemFieldKind }
+  | {
+      kind: "entityProperty";
+      propertyTypeBaseUrl: string;
+      payloadKind: ItemFieldKind;
+    };
+
+const subjectOf = (choice: {
+  value: string;
+  payloadKind: ItemFieldKind;
+}): ItemSubject =>
+  choice.value === VALUE_SUBJECT
+    ? { kind: "input", payloadKind: choice.payloadKind }
+    : {
+        kind: "entityProperty",
+        propertyTypeBaseUrl: choice.value,
+        payloadKind: choice.payloadKind,
+      };
+
+const subjectValue = (subject: ItemSubject | undefined) =>
+  subject
+    ? subject.kind === "entityProperty"
+      ? subject.propertyTypeBaseUrl
+      : VALUE_SUBJECT
+    : null;
+
+/** Sort directions by field type: text reads A–Z, dates oldest first (the runs table's words), the rest ascending. */
+const directionTexts = (kind: ItemFieldKind | undefined): [string, string] =>
+  kind === "Text"
+    ? ["A–Z", "Z–A"]
+    : kind === "Date"
+      ? ["Oldest first", "Newest first"]
+      : ["Ascending", "Descending"];
+
+const fieldPlaceholder = "Choose a field";
+
+const setConstant = (
+  document: EditorDocument,
+  step: DraftActionStep,
+  inputName: string,
+  kind: "SortKey" | "Aggregation",
+  value: unknown,
+) =>
+  setInputSource(document, step.stepId, inputName, {
+    kind: "constant",
+    payload: { kind, value } as never,
+  });
+
+/** Order by's Sort by: the field to sort the items by, and the direction, side by side. */
+export const SortByField = ({ step, input }: FieldProps) => {
+  const { document, setDocument } = useEditor();
+  const source = step.inputs[input.name];
+  const current =
+    source?.kind === "constant"
+      ? (source.payload.value as unknown as {
+          subject?: ItemSubject;
+          direction?: "ascending" | "descending";
+        })
+      : undefined;
+  const choices = itemFieldChoices(document, step, [
+    "Text",
+    "Number",
+    "Boolean",
+    "Date",
+  ]);
+  const chosen = subjectValue(current?.subject);
+  const kind = choices.find((choice) => choice.value === chosen)?.payloadKind;
+  const direction = current?.direction ?? "ascending";
+  const [ascending, descending] = directionTexts(kind);
+  const save = (subject: ItemSubject | undefined, next: typeof direction) =>
+    setDocument((doc) =>
+      setConstant(doc, step, input.name, "SortKey", { subject, direction: next }),
+    );
+  return (
+    <div className={css({ display: "flex", gap: "1", alignItems: "center" })}>
+      <div className={css({ flex: "1", minWidth: "[0]" })}>
+        <Select
+          size="sm"
+          aria-label="Sort by field"
+          items={choices.map((choice) => ({
+            value: choice.value,
+            text: choice.text,
+          }))}
+          value={chosen}
+          placeholder={fieldPlaceholder}
+          disabled={choices.length === 0}
+          onChange={(value) => {
+            const choice = choices.find((candidate) => candidate.value === value);
+            if (choice) {
+              save(subjectOf(choice), direction);
+            }
+          }}
+        />
+      </div>
+      <div className={css({ flexShrink: 0, width: "[132px]" })}>
+        <Select
+          size="sm"
+          aria-label="Sort direction"
+          items={[
+            { value: "ascending", text: ascending },
+            { value: "descending", text: descending },
+          ]}
+          value={direction}
+          onChange={(value) => {
+            if (value === "ascending" || value === "descending") {
+              save(current?.subject, value);
+            }
+          }}
+        />
+      </div>
+    </div>
+  );
+};
+
+const calculations = [
+  { value: "count", text: "Count" },
+  { value: "sum", text: "Sum" },
+  { value: "average", text: "Average" },
+  { value: "min", text: "Minimum" },
+  { value: "max", text: "Maximum" },
+];
+
+/** Aggregate's two rows: Calculate, and Of (the Number field it reads from each item), which Count has no use for. */
+export const AggregateRows = ({
+  step,
+  input,
+  invalid,
+}: {
+  step: DraftActionStep;
+  input: InputView;
+  invalid?: boolean;
+}) => {
+  const { document, setDocument } = useEditor();
+  const source = step.inputs[input.name];
+  const current =
+    source?.kind === "constant"
+      ? (source.payload.value as unknown as {
+          operation?: string;
+          subject?: ItemSubject;
+        })
+      : undefined;
+  const operation = current?.operation ?? null;
+  const choices = itemFieldChoices(document, step, ["Number"]);
+  const save = (next: { operation: string; subject?: ItemSubject }) =>
+    setDocument((doc) => setConstant(doc, step, input.name, "Aggregation", next));
+  return (
+    <>
+      <PropertyRow
+        label="Calculate"
+        hover="What to work out from the list · required"
+        required
+        invalid={invalid}
+      >
+        <Select
+          size="sm"
+          aria-label="Calculate"
+          items={calculations}
+          value={operation}
+          placeholder="Choose"
+          onChange={(value) => {
+            if (value) {
+              save(
+                value === "count"
+                  ? { operation: value }
+                  : { operation: value, subject: current?.subject },
+              );
+            }
+          }}
+        />
+      </PropertyRow>
+      {operation === "count" ? null : (
+        <PropertyRow
+          label="Of"
+          hover="The number to read from each item; items without one are ignored · required"
+          required
+        >
+          <Select
+            size="sm"
+            aria-label="Of"
+            items={choices.map((choice) => ({
+              value: choice.value,
+              text: choice.text,
+            }))}
+            value={subjectValue(current?.subject)}
+            placeholder={fieldPlaceholder}
+            disabled={choices.length === 0}
+            onChange={(value) => {
+              const choice = choices.find((candidate) => candidate.value === value);
+              if (choice) {
+                save({
+                  operation: operation ?? "sum",
+                  subject: subjectOf(choice),
+                });
+              }
+            }}
+          />
+        </PropertyRow>
+      )}
+    </>
+  );
+};
+
 export const kindHover = (input: InputView, kinds: readonly string[]) =>
   `${kindLabel(kinds[0], input.array)}${
     kinds.length > 1
@@ -2250,6 +2557,7 @@ export const inputHover = (input: InputView, kinds: readonly string[]) =>
 
 export const isFreeText = (input: InputView) =>
   !input.array &&
+  !input.references &&
   input.kinds?.length === 1 &&
   input.kinds[0] === "Text" &&
   [
