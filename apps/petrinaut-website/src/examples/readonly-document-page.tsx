@@ -4,6 +4,8 @@ import { css } from "@hashintel/ds-helpers/css";
 import { Petrinaut } from "@hashintel/petrinaut/ui";
 import { type PetrinautPlugin } from "@hashintel/petrinaut/ui/plugin";
 
+import { isTokenPlaygroundEnabled } from "../token-playground/boot";
+import { seedExperimentPlugin } from "../token-playground/seed-experiment-plugin";
 import { localCopyPlugin } from "./local-copy-plugin";
 import { useSharedSearchNavigation } from "./use-shared-search-navigation";
 
@@ -18,7 +20,10 @@ const pageStyle = css({
   overflow: "hidden",
 });
 
-const readonlyDocumentPlugins: readonly PetrinautPlugin[] = [localCopyPlugin];
+const readonlyDocumentPlugins: readonly PetrinautPlugin[] =
+  isTokenPlaygroundEnabled()
+    ? [localCopyPlugin, seedExperimentPlugin]
+    : [localCopyPlugin];
 
 export type ReadonlyDocumentPageProps = {
   handle: PetrinautDocHandle;
