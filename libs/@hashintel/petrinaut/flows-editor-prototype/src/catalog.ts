@@ -485,6 +485,7 @@ export const inputLabels: Record<string, string> = {
   "draftMessage.instructions": "Instructions",
   "draftMessage.context": "Context",
   "draftMessage.entities": "Entities",
+  "filterList.items": "List",
   "find.items": "List",
   "orderBy.items": "List",
   "takeFirst.items": "List",

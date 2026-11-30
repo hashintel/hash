@@ -914,7 +914,13 @@ const PanelHeader = ({
 };
 
 /** The list steps whose List is For each's List block. */
-const listStepIds = new Set(["find", "orderBy", "takeFirst", "aggregate"]);
+const listStepIds = new Set([
+  "filterList",
+  "find",
+  "orderBy",
+  "takeFirst",
+  "aggregate",
+]);
 
 const fieldFor = (
   document: EditorDocument,
