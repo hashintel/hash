@@ -12,38 +12,46 @@ import { takeSharedRecipe, tuneHashPrefix, tuneSearchParam } from "./boot";
 import {
   createDefaultRecipe,
   decodeRecipeDiff,
+  defaultHueTune,
   diffRecipe,
   encodeRecipeDiff,
+  hueNames,
   mergeRecipe,
+  type HueName,
+  type HueTune,
   type Recipe,
 } from "./recipe";
 import {
+  cssColorsToHex,
   declarationsToCss,
   findTokenRoot,
   readBaseTokens,
   recipeDeclarations,
-  resolveColorsToHex,
+  tunedColor,
+  tuneFromPickedColor,
   type BaseTokens,
 } from "./token-css";
 
 type Slider = [value: number, min: number, max: number, step: number];
 
-const hueFolder = () => ({
-  hue: [0, -180, 180, 1] satisfies Slider as Slider,
-  chroma: [1, 0, 2, 0.01] satisfies Slider as Slider,
-  lightness: [0, -0.3, 0.3, 0.005] satisfies Slider as Slider,
-  _collapsed: true,
+const colorControl = (color: string) => ({
+  type: "color" as const,
+  default: color,
 });
 
-const createPanelConfig = (defaults: Recipe) => ({
-  neutral: hueFolder(),
-  red: hueFolder(),
-  orange: hueFolder(),
-  yellow: hueFolder(),
-  green: hueFolder(),
-  blue: hueFolder(),
-  purple: hueFolder(),
-  pink: hueFolder(),
+/**
+ * Each hue is one color control that starts on the scale's solid step.
+ * Picking a color moves every step of that scale by the same amount.
+ */
+const createPanelConfig = (defaults: Recipe, base: BaseTokens) => ({
+  neutral: colorControl(base.solids.neutral),
+  red: colorControl(base.solids.red),
+  orange: colorControl(base.solids.orange),
+  yellow: colorControl(base.solids.yellow),
+  green: colorControl(base.solids.green),
+  blue: colorControl(base.solids.blue),
+  purple: colorControl(base.solids.purple),
+  pink: colorControl(base.solids.pink),
   type: {
     size: [1, 0.8, 1.3, 0.01] satisfies Slider as Slider,
     leading: [1, 0.8, 1.4, 0.01] satisfies Slider as Slider,
@@ -87,7 +95,10 @@ const TokenPanel = ({ base, root }: { base: BaseTokens; root: Element }) => {
     () => createDefaultRecipe(base.fontWeights),
     [base.fontWeights],
   );
-  const config = useMemo(() => createPanelConfig(defaults), [defaults]);
+  const config = useMemo(
+    () => createPanelConfig(defaults, base),
+    [defaults, base],
+  );
 
   const recipeRef = useRef<Recipe>(defaults);
   const resetRef = useRef<() => void>(() => {});
@@ -108,11 +119,17 @@ const TokenPanel = ({ base, root }: { base: BaseTokens; root: Element }) => {
         const colorNames = declarations
           .map(([name]) => name)
           .filter((name) => name.startsWith("--colors-"));
+        const colorHexes = cssColorsToHex(
+          root,
+          colorNames.map((name) => `var(${name})`),
+        );
         copyText(
           JSON.stringify(
             {
               recipe: diff,
-              colors: resolveColorsToHex(root, colorNames),
+              colors: Object.fromEntries(
+                colorNames.map((name, index) => [name, colorHexes[index]]),
+              ),
               other: Object.fromEntries(
                 declarations.filter(([name]) => !name.startsWith("--colors-")),
               ),
@@ -139,14 +156,31 @@ const TokenPanel = ({ base, root }: { base: BaseTokens; root: Element }) => {
     type,
     shape,
   } = dial.values;
-  const recipe = useMemo<Recipe>(
-    () => ({
-      colors: { neutral, red, orange, yellow, green, blue, purple, pink },
-      type,
-      shape,
-    }),
-    [neutral, red, orange, yellow, green, blue, purple, pink, type, shape],
-  );
+  const recipe = useMemo<Recipe>(() => {
+    const picked = { neutral, red, orange, yellow, green, blue, purple, pink };
+    const colors = {} as Record<HueName, HueTune>;
+    for (const hueName of hueNames) {
+      const solid = base.solids[hueName];
+      colors[hueName] =
+        picked[hueName].toLowerCase() === solid.toLowerCase()
+          ? { ...defaultHueTune }
+          : tuneFromPickedColor(root, solid, picked[hueName]);
+    }
+    return { colors, type, shape };
+  }, [
+    neutral,
+    red,
+    orange,
+    yellow,
+    green,
+    blue,
+    purple,
+    pink,
+    type,
+    shape,
+    base,
+    root,
+  ]);
 
   const { setValues, resetValues } = dial;
   useEffect(() => {
@@ -160,8 +194,23 @@ const TokenPanel = ({ base, root }: { base: BaseTokens; root: Element }) => {
       return;
     }
     const shared = mergeRecipe(defaults, decodeRecipeDiff(encoded));
-    setValues({ ...shared.colors, type: shared.type, shape: shared.shape });
-  }, [defaults, setValues]);
+    const solids = cssColorsToHex(
+      root,
+      hueNames.map((hueName) =>
+        tunedColor(base.solids[hueName], shared.colors[hueName]),
+      ),
+    );
+    setValues({
+      ...Object.fromEntries(
+        hueNames.map((hueName, index) => [
+          hueName,
+          solids[index] ?? base.solids[hueName],
+        ]),
+      ),
+      type: shared.type,
+      shape: shared.shape,
+    });
+  }, [defaults, base, root, setValues]);
 
   const styleRef = useRef<HTMLStyleElement | null>(null);
   useEffect(() => {

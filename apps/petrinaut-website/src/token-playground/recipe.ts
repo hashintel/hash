@@ -22,6 +22,11 @@ export type HueTune = {
   hue: number;
   /** Factor applied to the OKLCH chroma of every step. */
   chroma: number;
+  /**
+   * Amount added to the OKLCH chroma of every step. Used for a scale that
+   * starts grey, where a factor has nothing to multiply.
+   */
+  chromaAdd: number;
   /** Amount added to the OKLCH lightness (0 to 1) of every step. */
   lightness: number;
 };
@@ -51,7 +56,12 @@ export type Recipe = {
   shape: ShapeTune;
 };
 
-const defaultHueTune: HueTune = { hue: 0, chroma: 1, lightness: 0 };
+export const defaultHueTune: HueTune = {
+  hue: 0,
+  chroma: 1,
+  chromaAdd: 0,
+  lightness: 0,
+};
 
 export const createDefaultRecipe = (weights: {
   normal: number;
@@ -80,7 +90,10 @@ export const createDefaultRecipe = (weights: {
 });
 
 export const isDefaultHueTune = (tune: HueTune): boolean =>
-  tune.hue === 0 && tune.chroma === 1 && tune.lightness === 0;
+  tune.hue === 0 &&
+  tune.chroma === 1 &&
+  tune.chromaAdd === 0 &&
+  tune.lightness === 0;
 
 type RecipeDiff = {
   colors?: Partial<Record<HueName, Partial<HueTune>>>;
