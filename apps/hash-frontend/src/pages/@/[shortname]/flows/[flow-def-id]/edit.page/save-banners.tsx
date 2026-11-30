@@ -8,12 +8,15 @@ import type { EntityId } from "@blockprotocol/type-system";
 export const SaveBanners = ({
   flowDefinitionEntityId,
   saveRefusal,
+  saving,
   onSaveAgain,
   changedElsewhere,
   onDismissChangedElsewhere,
 }: {
   flowDefinitionEntityId: EntityId;
   saveRefusal: FlowSaveRefusedError | null;
+  /** Whether a save is on its way, which saving again would only repeat. */
+  saving: boolean;
   /** E.g. once the schedules that stopped the edits are paused or deleted. */
   onSaveAgain: () => void;
   changedElsewhere: boolean;
@@ -39,7 +42,7 @@ export const SaveBanners = ({
             >
               Edit flow triggers
             </Banner.ActionButton>
-            <Banner.ActionButton onClick={onSaveAgain}>
+            <Banner.ActionButton loading={saving} onClick={onSaveAgain}>
               Save again
             </Banner.ActionButton>
           </Banner.Actions>

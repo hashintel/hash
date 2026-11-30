@@ -15,6 +15,7 @@ import {
 import { LoadingSpinner } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 import { generateFlowEditorPath } from "@local/hash-isomorphic-utils/flows/frontend-paths";
+import { isBlockedBySchedules } from "@local/hash-isomorphic-utils/flows/schedule-types";
 
 import { useSnackbar } from "../../../../../components/hooks/use-snackbar";
 import {
@@ -83,17 +84,6 @@ const editorHeight = `calc(100vh - ${HEADER_HEIGHT}px)`;
 
 const editorBody = css({ display: "flex", flex: "1", minHeight: "0" });
 const canvasArea = css({ position: "relative", flex: "1" });
-/* Above the runs, lined up with their page's padding. */
-const logsNotices = css({
-  display: "flex",
-  flexDirection: "column",
-  gap: "2",
-  width: "full",
-  maxWidth: "[608px]",
-  mx: "auto",
-  px: "6",
-  pt: "6",
-});
 
 /**
  * Collapses the app sidebar while the editor is open, and opens it again on leaving if it was open before. The
@@ -200,8 +190,7 @@ const FlowEditor = ({
         throw refusal === undefined
           ? error
           : new FlowSaveRefusedError(refusal.message, {
-              blockedBySchedules:
-                refusal.extensions.blockedBySchedules === true,
+              blockedBySchedules: isBlockedBySchedules(refusal.extensions),
             });
       }
     },
@@ -421,6 +410,7 @@ const FlowEditor = ({
       <SaveBanners
         flowDefinitionEntityId={flowDefinitionEntityId}
         saveRefusal={saveRefusal}
+        saving={status === "saving"}
         onSaveAgain={() => {
           void flush();
         }}
@@ -469,20 +459,18 @@ const FlowEditor = ({
             onBackToLogs={() => showView("logs")}
           />
         ) : (
-          <>
-            {saveBanners && <div className={logsNotices}>{saveBanners}</div>}
-            <LogsView
-              flowRuns={flowRuns}
-              onRetry={retryFlowRuns}
-              getRunPath={getRunPath}
-              runner={{
-                webId,
-                editorState,
-                saveRefusedReason,
-                onRun: runFlow,
-              }}
-            />
-          </>
+          <LogsView
+            flowRuns={flowRuns}
+            notices={saveBanners}
+            onRetry={retryFlowRuns}
+            getRunPath={getRunPath}
+            runner={{
+              webId,
+              editorState,
+              saveRefusedReason,
+              onRun: runFlow,
+            }}
+          />
         )
       ) : shape === "net" ? (
         <EditorNetView

@@ -33,7 +33,7 @@ import type { FlowShape } from "./run-path";
 import type { FlowSchedules } from "./shared/flow-triggers";
 import type { EntityId } from "@blockprotocol/type-system";
 import type { FlowDefinition } from "@local/hash-isomorphic-utils/flows/types";
-import type { ReactElement } from "react";
+import type { ReactNode } from "react";
 
 const body = css({ display: "flex", flex: "1", minHeight: "0" });
 const canvasArea = css({ position: "relative", flex: "1" });
@@ -96,7 +96,7 @@ export const RunView = ({
   shape: FlowShape;
   onShapeChange: (shape: FlowShape) => void;
   /** Banners shown over the canvas before the run's own, e.g. why the latest edits weren't saved. */
-  notices?: ReactElement | null;
+  notices: ReactNode;
   onBackToLogs: () => void;
 }) => {
   const run = useRun({
@@ -208,7 +208,6 @@ export const RunView = ({
 
   const noticeBanners = (
     <>
-      {notices}
       {ranDefinition === null ? (
         <Banner tone="warning">
           <Banner.Title>Shown on the flow as it is now</Banner.Title>
@@ -267,10 +266,11 @@ export const RunView = ({
             </div>
           </div>
         )}
-        {/* Without a net, its message says why, which the banners would contradict. */}
-        {netDefinition ? (
-          <CanvasNotices overNet>{noticeBanners}</CanvasNotices>
-        ) : null}
+        <CanvasNotices overNet={!!netDefinition}>
+          {notices}
+          {/* Without a net, its message says why, which the run's banners would contradict. */}
+          {netDefinition ? noticeBanners : null}
+        </CanvasNotices>
         <NetSwitch
           shape="net"
           overNet={!!netDefinition}
@@ -321,6 +321,7 @@ export const RunView = ({
       />
       <div className={canvasArea}>
         <CanvasNotices coveredRight={coveredRight}>
+          {notices}
           {noticeBanners}
         </CanvasNotices>
         <RunCanvas

@@ -54,12 +54,10 @@ const dialogText = css({ textStyle: "sm" });
 
 const SaveStatus = ({
   status,
-  refused,
   onRetry,
 }: {
-  status: FlowSaveStatus;
-  /** Whether the API refused the edits, so that trying again would be refused too. A banner says why. */
-  refused: boolean;
+  /** `refused` when the API refused the edits, so that trying again would be refused too. A banner says why. */
+  status: FlowSaveStatus | "refused";
   onRetry: () => void;
 }) => {
   switch (status) {
@@ -75,8 +73,8 @@ const SaveStatus = ({
           Saved
         </Chip>
       );
-    case "failed":
-      return refused ? (
+    case "refused":
+      return (
         <Chip
           size="xs"
           variant="ghost"
@@ -85,7 +83,9 @@ const SaveStatus = ({
         >
           Can't be saved
         </Chip>
-      ) : (
+      );
+    case "failed":
+      return (
         <Chip
           size="xs"
           variant="ghost"
@@ -257,8 +257,11 @@ export const TopBar = ({
       </div>
       <div className={barGroup}>
         <SaveStatus
-          status={saveStatus}
-          refused={saveRefusedReason !== null}
+          status={
+            saveStatus === "failed" && saveRefusedReason !== null
+              ? "refused"
+              : saveStatus
+          }
           onRetry={onRetrySave}
         />
         {flowRunEntityId && (

@@ -255,6 +255,32 @@ describe("useAutosavedFlowEditor", () => {
     expect(result.current.saveRefusal).toBeNull();
   });
 
+  it("saves edits the flow's schedules stopped when flushed again without another edit, e.g. once they're paused", async () => {
+    const saveFlowDefinition = vi
+      .fn()
+      .mockRejectedValueOnce(
+        new FlowSaveRefusedError("Refused", { blockedBySchedules: true }),
+      )
+      .mockResolvedValueOnce(editionId("edition-2"));
+    const { result, addStep } = renderEditor({ saveFlowDefinition });
+
+    addStep("first");
+    await act(() => vi.advanceTimersByTimeAsync(autosaveDelayMs));
+    expect(result.current.status).toBe("failed");
+    expect(result.current.saveRefusal?.blockedBySchedules).toBe(true);
+
+    let flushed: boolean | undefined;
+    await act(async () => {
+      flushed = await result.current.flush();
+    });
+    expect(flushed).toBe(true);
+    expect(saveFlowDefinition).toHaveBeenCalledTimes(2);
+    expect(stepIdsOf(saveFlowDefinition.mock.calls[1]![0])).toEqual(["first"]);
+    expect(saveFlowDefinition.mock.calls[1]![1]).toBe("edition-1");
+    expect(result.current.status).toBe("saved");
+    expect(result.current.saveRefusal).toBeNull();
+  });
+
   it("counts refused edits as saved when flushing with acceptRefusedEdits, still retries them, and stops once they're discarded", async () => {
     const saveFlowDefinition = vi
       .fn()
