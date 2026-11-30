@@ -134,6 +134,14 @@ export const notSetUp = (document: EditorDocument, step: DraftStep): boolean => 
       (draft?.conditions.length ?? 0) === 0
     );
   }
+  // If and Switch keep their paths as wires: a path that leads somewhere is set up.
+  if (
+    step.kind === "action" &&
+    ["If", "Switch"].includes(getCatalogEntry(step.actionDefinitionId)?.title ?? "") &&
+    document.wires.some((wire) => wire.source === step.stepId)
+  ) {
+    return false;
+  }
   const prefix = `${step.stepId}.`;
   const holds = (record: Record<string, unknown>) =>
     Object.keys(record).some((key) => key.startsWith(prefix));
@@ -178,12 +186,12 @@ export const outputType = (
 };
 
 /**
- * Line 2 of a step: its kind ("Find entities", "For each"), as the Add step menu names it, or "Not set up yet" when
+ * Line 2 of a step: its kind ("Find entities"; For each reads "Flow control", FE-COUNT-HOVER), as the Add step menu names it, or "Not set up yet" when
  * nothing is set (same-kind-steps FINAL, NAME-FIRST). The output's type shows on the output rows.
  */
 export const lineTwo = (document: EditorDocument, step: DraftStep): string => {
   if (step.kind === "for-each") {
-    return stepTitle(step);
+    return "Flow control";
   }
   return notSetUp(document, step) ? "Not set up yet" : stepTitle(step);
 };

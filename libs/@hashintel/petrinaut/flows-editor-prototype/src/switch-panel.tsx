@@ -86,7 +86,7 @@ const renameStyle = css({
 });
 
 const headingRenameStyle = css({
-  "&[class]": { fontWeight: "medium", color: "neutral.fg.heading" },
+  "&[class][class]": { fontWeight: "medium", color: "neutral.fg.heading" },
 });
 
 /** The target: a 32 px Select across the value column, as on the If panel (I1). */
@@ -857,7 +857,9 @@ export const GoesToRow = ({
   const readOnly = useReadOnlyPanel();
   return (
     <div className={goesToRowStyle} data-row>
-      <span className={keyStyle}>Goes to</span>
+      <span className={keyStyle} data-field-label>
+        Goes to
+      </span>
       <PathTarget
         stepId={stepId}
         port={port}
@@ -955,7 +957,7 @@ const PathConditionRows = ({
         </div>
       ))}
       {readOnly ? null : (
-        <span className={css({ display: "flex" })}>
+        <div>
           <Button
             size="sm"
             variant="ghost"
@@ -964,7 +966,7 @@ const PathConditionRows = ({
           >
             Add condition
           </Button>
-        </span>
+        </div>
       )}
     </div>
   );
@@ -996,6 +998,7 @@ export const IfPathGroups = ({
   return (
     <Section title="Paths">
       <div className={pathGroupsStyle} data-paths="groups">
+        <PathHairline />
         <PathHead stepId={stepId} port={yes} renamable={renamable(yes)} />
         <PathConditionRows
           group={group}
@@ -1035,6 +1038,7 @@ export const SwitchPathGroups = ({
         Checked top to bottom. The first match runs.
       </span>
       <div className={pathGroupsStyle} data-paths="groups">
+        <PathHairline />
         {cases.map((port, index) => {
           const group = conditions[port.outputName] ?? {
             join: "or",
@@ -1112,6 +1116,7 @@ export const AnswerPathGroups = ({
   return (
     <Section title="Paths">
       <div className={pathGroupsStyle} data-paths="answers">
+        <PathHairline />
         {namedPorts(step, ports).map((port, index) => (
           <Fragment key={port.outputName}>
             {index > 0 ? <PathHairline /> : null}

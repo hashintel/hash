@@ -3,7 +3,7 @@
  * has no place for. Each extra is named for the hole it fills (see the holes log).
  */
 import { getCatalogEntry, stepOutputs } from "./catalog";
-import { findEntityType, findPropertyType } from "./mock-graph";
+import { findEntityType, findPropertyType, mockEntityTypes } from "./mock-graph";
 import {
   type TriggerKind,
   type TriggerNode,
@@ -314,6 +314,15 @@ export const entityTypeOf = (
       if (producer.actionDefinitionId === "queryEntities") {
         return document.queries[fieldKey(producer.stepId, "query")]
           ?.entityTypeBaseUrl;
+      }
+      // Create entity makes an entity of the type it was given.
+      if (producer.actionDefinitionId === "createEntity") {
+        const given = producer.inputs.entityTypeId;
+        return given?.kind === "constant"
+          ? mockEntityTypes.find(
+              (type) => type.entityTypeId === given.payload.value,
+            )?.baseUrl
+          : undefined;
       }
       // List steps pass on their items' kind.
       const passOn =

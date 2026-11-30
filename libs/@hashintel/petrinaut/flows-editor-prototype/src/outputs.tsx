@@ -610,6 +610,9 @@ export const OutputRows = ({
   const readOnly = Boolean(runView) || viewingVersion || viewerReadOnly || !!ui.run;
   const take = useFlowOutputTake();
   const oldUsedIn = useOldUsedIn();
+  if (outputs.length === 0) {
+    return null;
+  }
   if (!oldUsedIn) {
     return (
       <div className={outputsStackStyle}>

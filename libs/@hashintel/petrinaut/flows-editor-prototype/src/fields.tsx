@@ -329,7 +329,7 @@ const typedSelect = (
   kind: string | undefined,
   value: unknown,
   entityTypeBaseUrl?: string,
-): { choices: TypedChoice[]; placeholder: string } | undefined => {
+): { choices: TypedChoice[]; placeholder: string; icon?: IconName } | undefined => {
   if (options) {
     return {
       choices: options.map((option) => ({
@@ -354,6 +354,8 @@ const typedSelect = (
         selected: value === entityType.entityTypeId,
       })),
       placeholder: "Choose a type",
+      // An entity type reads with the asterisk, as on Find entities.
+      icon: entityIcon,
     };
   }
   if (kind === "EntityId") {
@@ -396,9 +398,21 @@ const TypedSelectTrigger = ({
     type="button"
     className={selectTriggerStyle}
     aria-label={label}
+    data-placeholder={
+      select.choices.some((choice) => choice.selected) ? undefined : ""
+    }
     onClick={onClick}
   >
-    <span>
+    <span
+      className={
+        select.icon
+          ? css({ display: "flex", alignItems: "center", gap: "1.5" })
+          : undefined
+      }
+    >
+      {select.icon && select.choices.some((choice) => choice.selected) ? (
+        <Icon name={select.icon} size="xs" />
+      ) : null}
       {select.choices.find((choice) => choice.selected)?.label ??
         placeholder ??
         select.placeholder}
@@ -1420,9 +1434,16 @@ export const ListField = ({ step, input, entry }: FieldProps) => {
       {mode === "entity" ? (
         <div
           ref={anchorRef}
-          className={css({ display: "flex", gap: "1", alignItems: "center" })}
+          className={css({ position: "relative", display: "flex", alignItems: "center" })}
         >
-          <div className={css({ flex: "1", minWidth: "[0]" })}>
+          <div
+            className={css({
+              flex: "1",
+              minWidth: "[0]",
+              // Room inside the field for the trailing "+" beside the chevron.
+              "& [data-part='trigger']": { paddingRight: "[60px]" },
+            })}
+          >
             <Select
               size="sm"
               multiple
@@ -1481,7 +1502,17 @@ export const ListField = ({ step, input, entry }: FieldProps) => {
               }
             />
           </div>
-          {addButton}
+          <span
+            className={css({
+              position: "absolute",
+              right: "[30px]",
+              display: "flex",
+              alignItems: "center",
+              zIndex: "[1]",
+            })}
+          >
+            {addButton}
+          </span>
         </div>
       ) : null}
       {mode === "entity" ? (
@@ -1559,7 +1590,7 @@ export const ListField = ({ step, input, entry }: FieldProps) => {
               className={css({
                 paddingX: "2",
                 textStyle: "sm",
-                color: "neutral.fg.subtle",
+                color: "neutral.fg.muted",
               })}
             >
               {!input.required
@@ -2245,7 +2276,10 @@ export const PatchField = ({ step, input }: FieldProps) => {
             size="sm"
             variant="ghost"
             iconName="plus"
-            className={css({ alignSelf: "flex-start" })}
+            className={css({
+              alignSelf: "flex-start",
+              "&[class]": { color: "neutral.fg.muted", fontWeight: "normal" },
+            })}
           >
             Add property
           </Button>

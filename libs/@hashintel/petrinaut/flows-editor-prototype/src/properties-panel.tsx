@@ -714,11 +714,31 @@ const afterPrefixStyle = css({
   },
 });
 
+/** For each's Collect row sits on the other outputs' grid: its name at 45 px, its select out to the panel's right edge. */
+const collectFitStyle = css({
+  display: "contents",
+  "&[class] [data-row][data-row][data-row][data-row] > span[data-scope=tooltip]:first-child": {
+    paddingLeft: "[calc(var(--u-nx) - 6px)]",
+  },
+  "&[class] [data-row][data-row][data-row][data-row] > span[data-scope=tooltip]:first-child + div": {
+    marginLeft: "[calc(var(--u-dx) - 6px)]",
+    marginRight: "[0px]",
+  },
+});
+
 const kindWordStyle = css({
   flexShrink: 0,
   whiteSpace: "pre",
   textStyle: "sm",
   color: "neutral.fg.heading",
+});
+
+/** A step header's line 2 (its kind, "Flow control" or "Not set up yet"): muted, as the canvas card's line 2. */
+const secondLineStyle = css({
+  flexShrink: 0,
+  whiteSpace: "pre",
+  textStyle: "sm",
+  color: "neutral.fg.muted",
 });
 
 /**
@@ -812,7 +832,7 @@ const StepHeader = ({
       </>
     }
   >
-    <span className={kindWordStyle}>{secondLine}</span>
+    <span className={secondLineStyle}>{secondLine}</span>
   </HueHeader>
 );
 
@@ -1165,7 +1185,16 @@ const ActionSections = ({
                     entityTypeOf(document, step.inputs.items, step.stepId) ??
                       "",
                   )
-                : undefined;
+                : // Create and Update entity give one entity: the badge names its type ("Shipment"), not "Entity".
+                  !shape.array && kindLabel(shape.payloadKind, false) === "Entity"
+                  ? findEntityType(
+                      entityTypeOf(
+                        document,
+                        { kind: "step-output", stepId: step.stepId, outputName },
+                        step.stepId,
+                      ) ?? "",
+                    )
+                  : undefined;
             return entityType
               ? `List of ${entityType.pluralTitle}`
               : (itemType?.title ?? kindLabel(shape.payloadKind, shape.array));
@@ -1425,10 +1454,8 @@ const ForEachPanel = ({ step }: { step: DraftForEachStep }) => {
           </PropertyRow>
         ) : null}
       </Section>
-      <Section title="Settings">
-        <span className={emptyValueStyle}>None</span>
-      </Section>
       <Section title="Outputs">
+        <div className={collectFitStyle}>
         <PropertyRow
           label="Collect"
           icon={<ListChecks size={16} strokeWidth={1.25} />}
@@ -1488,6 +1515,7 @@ const ForEachPanel = ({ step }: { step: DraftForEachStep }) => {
             />
           ) : null}
         </PropertyRow>
+        </div>
       </Section>
       <Checks stepId={step.stepId} />
     </>
@@ -2156,21 +2184,11 @@ const InputMapping = ({ trigger }: { trigger: TriggerNode }) => {
 
 /** Start: the flow's inputs, which the Run button's form and every trigger fill. Nothing about triggers (4 Nov). */
 const StartPanel = () => {
-  const { document, setDocument } = useEditor();
-  const startDescription = (
-    <DescriptionInput
-      label="Start description"
-      value={document.startDescription}
-      onChange={(next) =>
-        setDocument((current) => ({ ...current, startDescription: next }))
-      }
-    />
-  );
   return (
     <>
       <div className={panelHeaderStyle}>
-        <HueHeader icon="play" title={<span>Start</span>}>
-          {startDescription}
+        <HueHeader icon="play" title={<span>Flow inputs</span>}>
+          <span className={secondLineStyle}>Start</span>
         </HueHeader>
       </div>
       {/* Triggers are read-only here (4 Nov): they show as ghost nodes left of Start, and open their own panel. */}
