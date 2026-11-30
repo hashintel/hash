@@ -22,7 +22,12 @@ import {
 } from "react";
 import "@xyflow/react/dist/style.css";
 
-import { RightClickMenu, toaster } from "@hashintel/ds-components";
+import {
+  Button,
+  Dialog,
+  RightClickMenu,
+  toaster,
+} from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 
 import { AddStepMenuAt } from "./canvas/add-step-menu";
@@ -104,6 +109,7 @@ const nodeTypes = {
 const edgeTypes = { connection: ConnectionEdge };
 
 const canvas = css({ position: "relative", width: "full", height: "full" });
+const dialogText = css({ textStyle: "sm" });
 const ghostCard = css({
   position: "absolute",
   boxSizing: "border-box",
@@ -261,6 +267,12 @@ const FlowCanvas = ({
   /** The last delete, while its toast offers to undo it. A canvas for another editor starts without one. */
   const [deleted, setDeleted] = useState<DeletedSteps | null>(null);
   const deleteCountRef = useRef(0);
+  /** A delete of several steps, waiting for the user to confirm it. */
+  const [deleteToConfirm, setDeleteToConfirm] = useState<{
+    nodes: FlowNode[];
+    edges: ConnectionEdgeType[];
+    stepCount: number;
+  } | null>(null);
   /** Where a step picked from the toolbar's add menu will land, while that menu is open. */
   const [toolbarAddPosition, setToolbarAddPosition] =
     useState<XYPosition | null>(null);
@@ -890,11 +902,10 @@ const FlowCanvas = ({
     });
   };
 
-  /* Deletes go through the editor; React Flow never removes anything itself. */
-  const onBeforeDelete: OnBeforeDelete<FlowNode, ConnectionEdgeType> = ({
-    nodes: deletedNodes,
-    edges: deletedEdges,
-  }) => {
+  const deleteSelected = (
+    deletedNodes: FlowNode[],
+    deletedEdges: ConnectionEdgeType[],
+  ) => {
     /* With a box, React Flow deletes the steps inside it too, which removing the box removes. */
     const removedStepIds = new Set(getStepIds(deletedNodes));
     const before = editor.getState();
@@ -936,6 +947,30 @@ const FlowCanvas = ({
       trigger: selectedTrigger,
     });
     setSelectedEdgeIds(new Set());
+  };
+
+  /* Deletes go through the editor; React Flow never removes anything itself. */
+  const onBeforeDelete: OnBeforeDelete<FlowNode, ConnectionEdgeType> = ({
+    nodes: deletedNodes,
+    edges: deletedEdges,
+  }) => {
+    /* A box counts as one step with the steps inside it. */
+    const stepIds = new Set(getStepIds(deletedNodes));
+    const stepCount = [...stepIds].filter((stepId) => {
+      const parentStepId = getParentStepId(stepId);
+
+      return parentStepId === null || !stepIds.has(parentStepId);
+    }).length;
+
+    if (stepCount > 1) {
+      setDeleteToConfirm({
+        nodes: deletedNodes,
+        edges: deletedEdges,
+        stepCount,
+      });
+    } else {
+      deleteSelected(deletedNodes, deletedEdges);
+    }
 
     return Promise.resolve(false);
   };
@@ -1229,6 +1264,42 @@ const FlowCanvas = ({
             setDeleted((current) => (current?.key === key ? null : current))
           }
         />
+        {deleteToConfirm && (
+          <Dialog size="xs" onClose={() => setDeleteToConfirm(null)}>
+            <Dialog.Header
+              title={`Delete ${deleteToConfirm.stepCount} steps?`}
+            />
+            <Dialog.Body>
+              <p className={dialogText}>
+                Their connections and the steps inside them are deleted too.
+              </p>
+            </Dialog.Body>
+            <Dialog.Footer
+              actions={
+                <>
+                  <Button
+                    variant="subtle"
+                    onClick={() => setDeleteToConfirm(null)}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    tone="error"
+                    onClick={() => {
+                      deleteSelected(
+                        deleteToConfirm.nodes,
+                        deleteToConfirm.edges,
+                      );
+                      setDeleteToConfirm(null);
+                    }}
+                  >
+                    Delete
+                  </Button>
+                </>
+              }
+            />
+          </Dialog>
+        )}
         {addMenu && (
           <AddStepMenuAt
             anchor={getScreenRect(addMenu.position)}
