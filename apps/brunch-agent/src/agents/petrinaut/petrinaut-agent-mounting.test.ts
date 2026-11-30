@@ -15,7 +15,6 @@ import { petrinautAiTools } from "@hashintel/petrinaut-core/ai";
 
 import { offerAnswersToolDescription } from "../shared/offer-answers.ts";
 
-
 const mounted = vi.hoisted(() => ({
   initialData: undefined as unknown,
   body: "Four agents",
