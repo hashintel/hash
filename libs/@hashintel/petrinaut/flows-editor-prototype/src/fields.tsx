@@ -2431,7 +2431,7 @@ export const SortByField = ({ step, input }: FieldProps) => {
           }}
         />
       </div>
-      <div className={css({ flexShrink: 0, width: "[132px]" })}>
+      <div className={css({ flexShrink: 0, width: "[122px]" })}>
         <Select
           size="sm"
           aria-label="Sort direction"

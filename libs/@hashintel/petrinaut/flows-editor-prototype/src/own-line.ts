@@ -178,18 +178,12 @@ export const outputType = (
 };
 
 /**
- * Line 2 of a step: its kind ("Find entities"), "Flow control" for a For each, "Not set up yet" when nothing is set.
- * When line 1 already is the kind, line 2 is the output's type instead (lead call 30 Nov 19:15).
+ * Line 2 of a step: its kind ("Find entities", "For each"), as the Add step menu names it, or "Not set up yet" when
+ * nothing is set (same-kind-steps FINAL, NAME-FIRST). The output's type shows on the output rows.
  */
 export const lineTwo = (document: EditorDocument, step: DraftStep): string => {
   if (step.kind === "for-each") {
-    return "Flow control";
+    return stepTitle(step);
   }
-  if (notSetUp(document, step)) {
-    return "Not set up yet";
-  }
-  const kind = stepTitle(step);
-  return ownLine(document, step) === kind
-    ? (outputType(document, step) ?? kind)
-    : kind;
+  return notSetUp(document, step) ? "Not set up yet" : stepTitle(step);
 };
