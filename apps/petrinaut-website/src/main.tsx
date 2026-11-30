@@ -10,11 +10,11 @@ import { createRoot } from "react-dom/client";
 import { carryOverWalkthroughDismissal } from "./main/app/plugins/walkthrough/plugin/carry-over-dismissal";
 import { router } from "./router";
 import { SentryErrorTrackerProvider } from "./sentry/sentry-error-tracker-provider";
-import { isTokenPlaygroundEnabled } from "./token-playground/boot";
+import { isTokenPlaygroundAvailable } from "./token-playground/boot";
 
 carryOverWalkthroughDismissal();
 
-if (isTokenPlaygroundEnabled()) {
+if (isTokenPlaygroundAvailable()) {
   void import("./token-playground/mount").then(({ mountTokenPlayground }) =>
     mountTokenPlayground(),
   );

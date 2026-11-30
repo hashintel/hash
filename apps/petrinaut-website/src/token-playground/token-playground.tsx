@@ -10,7 +10,12 @@ import "./token-playground.css";
 import { DialRoot, useDialKitController } from "dialkit";
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { takeSharedRecipe, tuneHashPrefix, tuneSearchParam } from "./boot";
+import {
+  isTokenPlaygroundEnabled,
+  takeSharedRecipe,
+  tuneHashPrefix,
+  tuneSearchParam,
+} from "./boot";
 import { ColorPanel } from "./color-panel";
 import figmaPalettes from "./figma-palettes.json";
 import {
@@ -96,7 +101,7 @@ const TokenPanel = ({ base, root }: { base: BaseTokens; root: Element }) => {
   );
   const dialConfig = useMemo(() => createDialConfig(defaults), [defaults]);
 
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => !isTokenPlaygroundEnabled());
   const [showSpecimens, setShowSpecimens] = useState(false);
   const [palette, setPalette] = useState(codePalette);
   const [space, setSpace] = useState<ColorSpace>(defaults.space);
@@ -302,7 +307,38 @@ const TokenPanel = ({ base, root }: { base: BaseTokens; root: Element }) => {
   return (
     <>
       {showSpecimens && !collapsed ? <Specimens /> : null}
-      <aside ref={panelRef} className="tp-panel" data-collapsed={collapsed}>
+      <button
+        className="tp-fab"
+        type="button"
+        hidden={!collapsed}
+        aria-label="Show the token playground"
+        title="Tokens (⌘.)"
+        onClick={() => setCollapsed(false)}
+      >
+        <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">
+          <circle
+            cx="7"
+            cy="7.5"
+            r="4.5"
+            fill="var(--colors-blue-s90, #3b82f6)"
+          />
+          <circle
+            cx="13"
+            cy="7.5"
+            r="4.5"
+            fill="var(--colors-red-s90, #ef4444)"
+            opacity="0.85"
+          />
+          <circle
+            cx="10"
+            cy="12.5"
+            r="4.5"
+            fill="var(--colors-yellow-s90, #f5d90a)"
+            opacity="0.85"
+          />
+        </svg>
+      </button>
+      <aside ref={panelRef} className="tp-panel" hidden={collapsed}>
         <header className="tp-header">
           <span>Tokens</span>
           <button

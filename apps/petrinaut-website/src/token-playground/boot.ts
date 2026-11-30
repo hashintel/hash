@@ -20,7 +20,7 @@ const readStartingUrl = (): void => {
       tuneSearchParam,
     );
     if (flag === "0") {
-      window.sessionStorage.removeItem(enabledKey);
+      window.sessionStorage.setItem(enabledKey, "0");
     } else if (flag !== null) {
       window.sessionStorage.setItem(enabledKey, "1");
     }
@@ -39,6 +39,19 @@ const readStartingUrl = (): void => {
 
 readStartingUrl();
 
+/**
+ * Whether the playground's corner button is shown at all. It is on every page
+ * of this prototype unless the tab was opened with `?tune=0`.
+ */
+export const isTokenPlaygroundAvailable = (): boolean => {
+  try {
+    return window.sessionStorage.getItem(enabledKey) !== "0";
+  } catch {
+    return false;
+  }
+};
+
+/** Whether the tab asked for the playground, so its panel starts open. */
 export const isTokenPlaygroundEnabled = (): boolean => {
   try {
     return window.sessionStorage.getItem(enabledKey) === "1";
