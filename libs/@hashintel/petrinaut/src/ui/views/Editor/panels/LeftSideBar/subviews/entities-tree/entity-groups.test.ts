@@ -77,7 +77,12 @@ describe("entityGroups", () => {
     );
 
     expect(types!.children).toEqual([
-      { id: "c1", type: "type", name: "Pallet", iconColor: "#f00" },
+      {
+        id: "c1",
+        type: "type",
+        name: "Pallet",
+        iconColor: "var(--colors-red-s90)",
+      },
     ]);
     expect(equations!.children).toEqual([
       { id: "e1", type: "differentialEquation", name: "Decay" },

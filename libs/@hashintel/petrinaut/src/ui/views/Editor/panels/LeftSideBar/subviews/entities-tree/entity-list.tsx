@@ -45,6 +45,17 @@ const firstMountLimit = 80;
 
 const noGroups: ReadonlySet<string> = new Set();
 
+/**
+ * The groups that start collapsed. A host page can ask for the long list of
+ * nodes to start closed, which brings the token types into view, by setting
+ * `data-petrinaut-entities="types-first"` on the document element.
+ */
+const groupsCollapsedAtFirst = (): ReadonlySet<string> =>
+  typeof document !== "undefined" &&
+  document.documentElement.dataset.petrinautEntities === "types-first"
+    ? new Set(["group-nodes"])
+    : noGroups;
+
 type Row = EntityItem | EntityGroup;
 
 const isGroup = (row: Row): row is EntityGroup => "children" in row;
@@ -91,7 +102,7 @@ export const EntityList: React.FC<{ groups: EntityGroup[] }> = ({ groups }) => {
   // Kept while the sidebar is closed, which unmounts the list.
   const [collapsedGroups, setCollapsedGroups] = useKeptState<
     ReadonlySet<string>
-  >("collapsed-entity-groups", noGroups);
+  >("collapsed-entity-groups", groupsCollapsedAtFirst());
   const toggleGroup = (groupId: string) =>
     setCollapsedGroups((previous) => {
       const next = new Set(previous);

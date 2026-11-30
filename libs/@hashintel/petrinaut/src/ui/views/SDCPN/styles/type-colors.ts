@@ -74,3 +74,7 @@ export const miniMapPlaceFillColor = (typeColor: string | undefined): string =>
 
 export const arcStrokeColor = (typeColor: string | undefined): string =>
   typeColor ? step(typeColor, "s100") : UNTYPED_ARC_STROKE;
+
+/** The colour of the glyph that stands for a type in a list. */
+export const typeGlyphColor = (typeColor: string | undefined): string =>
+  typeColor ? step(typeColor, "s90") : UNTYPED_ARC_STROKE;

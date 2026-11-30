@@ -5,6 +5,7 @@ import {
   TokenTypeIcon,
   TransitionIcon,
 } from "../../../../../../shared/entity-icons";
+import { typeGlyphColor } from "../../../../../SDCPN/styles/type-colors";
 
 import type { ActiveNetDefinition } from "../../../../../../../react/document/active-net-context";
 import type {
@@ -119,7 +120,7 @@ export const entityGroups = (
             id: type.id,
             type: "type" as const,
             name: type.name,
-            iconColor: type.displayColor,
+            iconColor: typeGlyphColor(type.displayColor),
           })),
         },
       ]
