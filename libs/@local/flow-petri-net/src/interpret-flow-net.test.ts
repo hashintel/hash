@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   applyActualModeTransitionFiring,
+  checkComposition,
+  findFusionWithMember,
   getArcEndpoint,
   toPetrinautId,
 } from "@hashintel/petrinaut-core";
@@ -734,6 +736,75 @@ describe("startFlowNetRun", () => {
     expect(run.attemptInputs(startAttempt!).inputs).toMatchObject({
       url: { kind: "flowInput", inputName: "url" },
       description: { kind: "flowInput", inputName: "url" },
+    });
+    expectFiringsFollowArcs(net, run);
+    expectActualModeReplays(run);
+  });
+
+  it("starts a step whose inputs read the same fused step output", async () => {
+    const net = await compileFlowDefinition(
+      defineFlow(
+        {
+          flowDefinitionId: "get-summarized-file",
+          name: "Get summarized file",
+          description: "Get a file, described by a summary of its page",
+          inputs: { url: flowInput("Text") },
+        },
+        ({ inputs, step }) => {
+          const summarize = step("summarize", actions.getWebPageSummary, {
+            description: "Summarize the page",
+            inputs: { url: inputs.url },
+          });
+          const getFile = step("get", actions.getFileFromUrl, {
+            description: "Retrieve the file, described by its page's summary",
+            inputs: {
+              url: inputs.url,
+              description: summarize.outputs.summary,
+              displayName: summarize.outputs.summary,
+            },
+          });
+
+          return { outputs: { file: getFile.outputs.fileEntity } };
+        },
+      ).flowDefinition,
+    );
+    const summaryPlaceId = toPetrinautId(
+      generateValuePlaceKey(generateOutputValueKey("summarize", "summary")),
+    );
+
+    expect(
+      findFusionWithMember(net, { kind: "place", placeId: summaryPlaceId }),
+    ).toBeDefined();
+    expect(
+      checkComposition(net).filter(({ severity }) => severity !== "info"),
+    ).toEqual([]);
+
+    const run = startFlowNetRun(net, { flowInputNames: ["url"] });
+
+    const [succeedAttempt, startStep, startAttempt] = run.fire({
+      role: "succeedAttempt",
+      stepRun: { stepId: "summarize", itemPath: [] },
+      outputNames: actions.getWebPageSummary.outputs.map(({ name }) => name),
+    });
+
+    expect(
+      [succeedAttempt, startStep, startAttempt].map((firing) => firing?.role),
+    ).toEqual(["succeedAttempt", "startStep", "startAttempt"]);
+    expect(
+      startStep?.read.filter(({ path }) =>
+        isSameFlowNetPath(path, [summaryPlaceId]),
+      ),
+    ).toHaveLength(1);
+
+    const summary = {
+      kind: "stepOutput",
+      stepId: "summarize",
+      outputName: "summary",
+    };
+
+    expect(run.attemptInputs(startAttempt!).inputs).toMatchObject({
+      description: summary,
+      displayName: summary,
     });
     expectFiringsFollowArcs(net, run);
     expectActualModeReplays(run);

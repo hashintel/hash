@@ -16,10 +16,7 @@ import { getFlowRunRecordFromHistory } from "./run-record.js";
 
 import type { FlowRunHistoryRecord } from "./run-record.js";
 import type { FlowNetMetadata } from "@local/flow-petri-net/flow-net-metadata";
-import type {
-  FlowNetPath,
-  FlowNetStepRun,
-} from "@local/flow-petri-net/interpret-flow-net";
+import type { FlowNetStepRun } from "@local/flow-petri-net/interpret-flow-net";
 import type { FlowRunReplay } from "@local/flow-petri-net/replay-flow-run-events";
 import type { FlowDefinition } from "@local/hash-isomorphic-utils/flows/types";
 
@@ -189,12 +186,6 @@ const netStatusOf = (status: FlowStepStatus): NetStepRunStatus => {
   }
 };
 
-/** Whether a token is at a flow output's place. */
-const isAt = (
-  path: FlowNetPath,
-  { placeId }: FlowNetMetadata["flowOutputs"][string],
-) => isSameFlowNetPath(path, [placeId]);
-
 const replayFixture = async (fixtureName: string) => {
   const fixture = loadFixture(fixtureName);
   const workflowId = workflowIdOf(fixture);
@@ -312,7 +303,7 @@ describe("replayFlowRunEvents on recorded runs", () => {
         return replay.marking.some(
           ({ path, token }) =>
             endpoint &&
-            isAt(path, endpoint) &&
+            isSameFlowNetPath(path, [endpoint.placeId]) &&
             token.kind === "value" &&
             token.present,
         );

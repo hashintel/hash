@@ -285,6 +285,10 @@ export const toRootNetActualModeExecution = (
       Object.keys(output).length > 0
       ? [
           {
+            /*
+             * Every transition of an instance shares its id, and Actual mode only resolves the root net's
+             * `transitions`, so it can't yet name, chart or animate a subnet's firing.
+             */
             transitionId: firing.transitionPath[0],
             input,
             output,
