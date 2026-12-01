@@ -218,6 +218,7 @@ export const Editor = ({
   const draftDocument = stored ?? localDocument;
   const [uiState, setUiState] = useState(initialUi);
   const location = useLocation();
+  const simulateOn = location.query.get("simulate") === "on";
   // `?version=N` opens that published version read-only: the flow as it was published, when it kept a snapshot.
   const viewedVersion = Number(location.query.get("version"));
   const viewedFlowVersion = flowId
@@ -761,8 +762,13 @@ export const Editor = ({
                               tone="neutral"
                               className={simulateStyle}
                               iconName="flask"
+                              // simulate-scope UNAVAILABLE (30 Nov; lead call 1 Dec): shown but not usable, no tooltip,
+                              // until the simulation spec exists. `?simulate=on` brings back the dry-run form.
+                              disabled={!simulateOn}
                               tooltip={
-                                errorCount > 0
+                                !simulateOn
+                                  ? undefined
+                                  : errorCount > 0
                                   ? allMessages.slice(0, 6).join(" · ") ||
                                     "Some steps are not set up yet"
                                   : mockCount > 0

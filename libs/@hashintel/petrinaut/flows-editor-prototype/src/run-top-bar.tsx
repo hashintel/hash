@@ -303,6 +303,9 @@ const statusWord: Record<ReturnType<typeof outcomeOf>, string> = {
 };
 
 /** ⋮ in a run under `?runbar=`: Simulate and Publish join the run's own items. MOCK: Download log and Delete run do nothing yet. */
+/** simulate-scope UNAVAILABLE (30 Nov): Simulate is shown but not usable unless `?simulate=on`. */
+const simulateOn = () => new URLSearchParams(globalThis.location.search).get("simulate") === "on";
+
 const RunBarMoreMenu = ({ onSimulate }: { onSimulate: () => void }) => (
   <Menu
     position="bottom-end"
@@ -316,6 +319,8 @@ const RunBarMoreMenu = ({ onSimulate }: { onSimulate: () => void }) => (
             id: "simulate",
             text: "Simulate with these inputs",
             icon: "flask",
+            // simulate-scope UNAVAILABLE: shown but not usable until the simulation spec exists (`?simulate=on`).
+            disabled: !simulateOn(),
             onClick: onSimulate,
           },
           {
@@ -489,7 +494,8 @@ export const RunTopBar = ({
       tone="neutral"
       className={quietStyle}
       iconName="flask"
-      tooltip="Open the editor and simulate with this run's inputs"
+      disabled={!simulateOn()}
+      tooltip={simulateOn() ? "Open the editor and simulate with this run's inputs" : undefined}
       onClick={onSimulate}
     >
       Simulate
