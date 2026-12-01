@@ -22,7 +22,6 @@ import {
   filterFitStyle,
   Joiner,
   labelColumnStyle,
-  menuSegmentStyle,
   rowStackStyle,
   fullChipStyle,
   fullRowStackStyle,
@@ -90,13 +89,13 @@ const headingRenameStyle = css({
 });
 
 /** The target: a 32 px Select across the value column, as on the If panel (I1). */
+// condition-row-menu A2: a condition row has no ⋮; the chip ends in a × segment that deletes the condition.
 const targetStyle = css({
   display: "flex",
   minWidth: "[0]",
   "& > *": { flex: "1", minWidth: "[0]" },
   "& button, & [data-part='trigger']": { height: "[30px]" },
-  // The × on a chosen step stays in view, as drawn; the DS shows it only on hover.
-  "& [data-part='clear']:not([data-hidden])": { opacity: "1", visibility: "visible" },
+  // condition-row-menu A2: Goes to's × shows only on hover or focus, the DS default.
 });
 
 /** A stacked case (S2, S3): its rows, then a hairline before the next. Delete shows on hover. */
@@ -574,10 +573,13 @@ const uncovered = (conditions: Record<string, CaseConditions>) => {
 const ConditionChip = ({
   row,
   onChange,
+  onRemove,
   className = filterStyle,
 }: {
   row: Condition;
   onChange: (value: string) => void;
+  /** condition-row-menu A2: the chip's last segment is a × that deletes the condition (no ⋮). */
+  onRemove?: () => void;
   className?: string;
 }) => {
   const operator = operatorOf(row.field);
@@ -603,6 +605,7 @@ const ConditionChip = ({
           onChange(value);
         }
       }}
+      removeable={onRemove ? { onRemove } : false}
     />
   );
 };
@@ -948,34 +951,15 @@ const PathConditionRows = ({
                   ),
                 })
               }
-            />
-            {readOnly ? null : (
-              <Menu
-                position="bottom-end"
-                items={[
-                  {
-                    id: "delete",
-                    text: "Delete condition",
-                    onClick: () =>
+              onRemove={readOnly ? undefined : () =>
                       onChange({
                         ...group,
                         rows: group.rows.filter(
                           (_row, candidateIndex) => candidateIndex !== rowIndex,
                         ),
-                      }),
-                  },
-                ]}
-                trigger={
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className={menuSegmentStyle}
-                    iconName="ellipsisVertical"
-                    aria-label="Condition options"
-                  />
-                }
-              />
-            )}
+                      })
+              }
+            />
           </div>
         </div>
       ))}
@@ -1339,31 +1323,14 @@ const LayoutConditionCases = ({
                               ),
                             })
                           }
-                        />
-                        <Menu
-                          position="bottom-end"
-                          items={[
-                            {
-                              id: "delete",
-                              text: "Delete condition",
-                              onClick: () =>
-                                setGroup(port.outputName, {
-                                  ...group,
-                                  rows: group.rows.filter(
-                                    (_row, candidateIndex) =>
-                                      candidateIndex !== rowIndex,
-                                  ),
-                                }),
-                            },
-                          ]}
-                          trigger={
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              className={menuSegmentStyle}
-                              iconName="ellipsisVertical"
-                              aria-label="Condition options"
-                            />
+                          onRemove={() =>
+                            setGroup(port.outputName, {
+                              ...group,
+                              rows: group.rows.filter(
+                                (_row, candidateIndex) =>
+                                  candidateIndex !== rowIndex,
+                              ),
+                            })
                           }
                         />
                       </div>

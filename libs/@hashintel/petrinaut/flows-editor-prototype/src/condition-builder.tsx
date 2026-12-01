@@ -465,6 +465,8 @@ export const filterFitStyle = css({
     minWidth: "[0]",
     maxWidth: "[100%]",
   },
+  // condition-row-menu A2: the × segment fills the chip's height, so the chip reads as one box to its right edge.
+  "&[class] > [data-part='remove']": { alignSelf: "stretch", height: "auto" },
   // The DS pads a select value twice (its button and its label); Figma draws it once.
   "&[class] > [data-part='input-slot'] button > [data-part='trigger']": {
     paddingInline: "[0]",
