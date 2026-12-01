@@ -1,7 +1,9 @@
 use core::assert_matches;
 
+use hashql_diagnostics::source::SourceId;
+
 use crate::{
-    heap::Heap,
+    heap::{Heap, SymbolAllocator as _},
     span::SpanId,
     symbol::Ident,
     r#type::{
@@ -755,6 +757,63 @@ fn simplify_with_supertypes() {
 }
 
 #[test]
+fn simplify_with_equivalent_variants() {
+    let heap = Heap::new();
+    let env = Environment::new(&heap);
+
+    // Create two lists of the same type whose element types come from different spans, the
+    // lists are subtypes of each other without sharing a kind
+    let [list_a, list_b] = [0, 1].map(|index| {
+        let element = env.intern_type(PartialType {
+            span: SpanId::new(SourceId::new_unchecked(0), index),
+            kind: env.intern_kind(TypeKind::Primitive(PrimitiveType::Integer)),
+        });
+
+        list!(env, element)
+    });
+    intersection!(env, intersection_type, [list_a, list_b]);
+
+    let mut simplify_env = SimplifyEnvironment::new(&env);
+
+    // Simplifying should keep one of them
+    assert_equiv!(
+        env,
+        [intersection_type.simplify(&mut simplify_env)],
+        [list_a]
+    );
+}
+
+#[test]
+fn is_equivalent_matching_variants_diagnostics() {
+    let heap = Heap::new();
+    let env = Environment::new(&heap);
+
+    intersection!(
+        env,
+        intersection_a,
+        [
+            primitive!(env, PrimitiveType::Integer),
+            primitive!(env, PrimitiveType::String)
+        ]
+    );
+    intersection!(
+        env,
+        intersection_b,
+        [
+            primitive!(env, PrimitiveType::String),
+            primitive!(env, PrimitiveType::Integer)
+        ]
+    );
+
+    let mut analysis_env = AnalysisEnvironment::new(&env);
+    analysis_env.with_diagnostics();
+
+    // `Integer` is not equivalent to `String`, but every variant has a match
+    assert!(intersection_a.is_equivalent(intersection_b, &mut analysis_env));
+    assert_eq!(analysis_env.fatal_diagnostics(), 0);
+}
+
+#[test]
 fn lattice_laws() {
     let heap = Heap::new();
     let env = Environment::new(&heap);
@@ -1476,7 +1535,7 @@ fn instantiate_intersection() {
         opaque!(env, "A", param1),
         [GenericArgument {
             id: argument1,
-            name: heap.intern_symbol("T"),
+            name: heap.alloc_symbol("T"),
             constraint: None
         }]
     );
@@ -1486,7 +1545,7 @@ fn instantiate_intersection() {
         opaque!(env, "A", param2),
         [GenericArgument {
             id: argument2,
-            name: heap.intern_symbol("T"),
+            name: heap.alloc_symbol("T"),
             constraint: None
         }]
     );
@@ -1539,7 +1598,7 @@ fn projection_empty() {
     let intersection = intersection!(env, []);
 
     let mut lattice = LatticeEnvironment::new(&env);
-    let projection = lattice.projection(intersection, Ident::synthetic(heap.intern_symbol("foo")));
+    let projection = lattice.projection(intersection, Ident::synthetic(heap.alloc_symbol("foo")));
     assert_eq!(projection, Projection::Error);
 
     let diagnostics = lattice.take_diagnostics().into_vec();
@@ -1560,7 +1619,7 @@ fn projection_single_variant() {
     let intersection = intersection!(env, [r#struct!(env, [struct_field!(env, "foo", string)])]);
 
     let mut lattice = LatticeEnvironment::new(&env);
-    let projection = lattice.projection(intersection, Ident::synthetic(heap.intern_symbol("foo")));
+    let projection = lattice.projection(intersection, Ident::synthetic(heap.alloc_symbol("foo")));
     assert_eq!(lattice.diagnostics.len(), 0);
 
     assert_eq!(projection, Projection::Resolved(string));
@@ -1577,7 +1636,7 @@ fn projection_propagate_error() {
     let intersection = intersection!(env, [integer, string]);
 
     let mut lattice = LatticeEnvironment::new(&env);
-    let projection = lattice.projection(intersection, Ident::synthetic(heap.intern_symbol("foo")));
+    let projection = lattice.projection(intersection, Ident::synthetic(heap.alloc_symbol("foo")));
     assert_eq!(lattice.diagnostics.len(), 2);
     assert_eq!(projection, Projection::Error);
 }
@@ -1593,7 +1652,7 @@ fn projection_propagate_pending() {
     let intersection = intersection!(env, [instantiate_infer(&env, hole), string]);
 
     let mut lattice = LatticeEnvironment::new(&env);
-    let projection = lattice.projection(intersection, Ident::synthetic(heap.intern_symbol("foo")));
+    let projection = lattice.projection(intersection, Ident::synthetic(heap.alloc_symbol("foo")));
     assert_eq!(lattice.diagnostics.len(), 1);
     assert_eq!(projection, Projection::Pending);
 }
@@ -1615,7 +1674,7 @@ fn projection_intersection_values() {
     );
 
     let mut lattice = LatticeEnvironment::new(&env);
-    let projection = lattice.projection(intersection, Ident::synthetic(heap.intern_symbol("foo")));
+    let projection = lattice.projection(intersection, Ident::synthetic(heap.alloc_symbol("foo")));
     assert_eq!(lattice.diagnostics.len(), 0);
     let Projection::Resolved(id) = projection else {
         panic!("expected resolved projection")
