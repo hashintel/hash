@@ -847,7 +847,7 @@ const PanelHeader = ({
           const after = removeTrigger(before, trigger.id);
           setDocument(() => after);
           setUi((ui) => ({ ...ui, selectedId: START_ID, triggerId: null }));
-          announce(`Removed trigger ${type}`, before, after);
+          announce(`Deleted trigger ${type}`, before, after);
         }
     : stepId
       ? () => deleteSteps([stepId])

@@ -2547,7 +2547,7 @@ const Take2 = ({
         ) : null}
         {page.removed ? (
           <Toast
-            text={`Removed trigger ${page.removed.name || page.removed.label}`}
+            text={`Deleted trigger ${page.removed.name || page.removed.label}`}
             action="Undo"
             onAction={page.undoRemove}
             onDone={page.clearRemoved}
