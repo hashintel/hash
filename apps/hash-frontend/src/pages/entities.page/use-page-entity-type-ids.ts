@@ -15,8 +15,8 @@ import type { VersionedUrl } from "@blockprotocol/type-system";
 export const usePageEntityTypeIds = (): {
   loading: boolean;
   /**
-   * Not set while the types are loading, when they could not be loaded, or
-   * when no kind of page is usable.
+   * Not set while the types or the instance settings are loading, when the
+   * types could not be loaded, or when no kind of page is usable.
    */
   pageEntityTypeIds?: [VersionedUrl, ...VersionedUrl[]];
 } => {
@@ -24,6 +24,12 @@ export const usePageEntityTypeIds = (): {
   const enabledPageKinds = useEnabledPageKinds();
 
   const pageEntityTypeIds = useMemo(() => {
+    // Listing before the settings arrive would query without block pages and
+    // then re-query with them.
+    if (enabledPageKinds.loading) {
+      return undefined;
+    }
+
     const enabledBaseUrls = [
       ...(enabledPageKinds.blockPages
         ? [systemEntityTypes.page.entityTypeBaseUrl]
@@ -42,5 +48,8 @@ export const usePageEntityTypeIds = (): {
     );
   }, [entityTypes, enabledPageKinds]);
 
-  return { loading: entityTypes === null && loading, pageEntityTypeIds };
+  return {
+    loading: (entityTypes === null && loading) || enabledPageKinds.loading,
+    pageEntityTypeIds,
+  };
 };
