@@ -1,31 +1,23 @@
 import dedent from "dedent";
 
-import { isEntityId, splitEntityId } from "@blockprotocol/type-system";
 import {
   getStorageProvider,
   resolvePayloadValue,
 } from "@local/hash-backend-utils/flows/payload-storage";
-import { getSimpleGraph } from "@local/hash-backend-utils/simplified-graph";
-import { queryEntitySubgraph } from "@local/hash-graph-sdk/entity";
 import { getSimplifiedFlowActionInputs } from "@local/hash-isomorphic-utils/flows/action-definitions";
 import { maxDraftMessageEntities } from "@local/hash-isomorphic-utils/flows/limits";
 import { getArrayPayloadLength } from "@local/hash-isomorphic-utils/flows/stored-payload-refs";
-import {
-  almostFullOntologyResolveDepths,
-  currentTimeInstantTemporalAxes,
-  generateEntityEditionFilter,
-} from "@local/hash-isomorphic-utils/graph-queries";
 import { StatusCode } from "@local/status";
 
 import { getFlowContext } from "../shared/get-flow-context.js";
 import { getLlmResponse } from "../shared/get-llm-response.js";
 import { getToolCallsFromLlmAssistantMessage } from "../shared/get-llm-response/llm-message.js";
 import { graphApiClient } from "../shared/graph-api-client.js";
+import { loadEntitiesForModel } from "../shared/load-entities-for-model.js";
 
 import type { PermittedAnthropicModel } from "../shared/get-llm-response/anthropic-client.js";
 import type { LlmMessage } from "../shared/get-llm-response/llm-message.js";
 import type { LlmToolDefinition } from "../shared/get-llm-response/types.js";
-import type { EntityId, UserId } from "@blockprotocol/type-system";
 import type { FlowActionActivity } from "@local/hash-backend-utils/flows";
 import type { FlowActionStepOutput } from "@local/hash-isomorphic-utils/flows/action-definitions";
 import type { Status } from "@local/status";
@@ -88,34 +80,6 @@ const failure = (code: StatusCode, message: string): Status<never> => ({
 });
 
 /**
- * Loads the entities as the user running the flow, in the form the model reads best: their properties keyed by
- * property title, with the titles of their types. Each entity ID loads exactly the edition it names: the draft for one
- * with a draft ID, otherwise the live edition.
- */
-const loadEntities = async (
-  entityIds: EntityId[],
-  authentication: { actorId: UserId },
-) => {
-  const { subgraph } = await queryEntitySubgraph(
-    { graphApi: graphApiClient },
-    authentication,
-    {
-      filter: { any: entityIds.map(generateEntityEditionFilter) },
-      graphResolveDepths: almostFullOntologyResolveDepths,
-      traversalPaths: [],
-      includeDrafts: true,
-      temporalAxes: currentTimeInstantTemporalAxes,
-      includePermissions: false,
-    },
-  );
-
-  return {
-    foundEntityIds: new Set(subgraph.roots.map(({ baseId }) => baseId)),
-    simpleEntities: getSimpleGraph(subgraph).entities,
-  };
-};
-
-/**
  * Drafts a message with a subject and a plain-text body, following the instructions and drawing on the context text
  * and the properties of the entities given.
  *
@@ -166,65 +130,21 @@ export const draftMessageAction: FlowActionActivity<"draftMessage"> = async ({
       ]
     : [];
 
-  for (const entityId of entityIds) {
-    if (!isEntityId(entityId)) {
-      return failure(
-        StatusCode.InvalidArgument,
-        `${String(entityId)} is not a valid EntityId.`,
-      );
-    }
-
-    if (splitEntityId(entityId)[0] !== webId) {
-      return failure(
-        StatusCode.InvalidArgument,
-        `Entity ${entityId} isn't in the web the flow runs in.`,
-      );
-    }
-  }
-
   let entitiesText: string | undefined;
 
   if (entityIds.length > 0) {
-    const { foundEntityIds, simpleEntities } = await loadEntities(
+    const loaded = await loadEntitiesForModel({
       entityIds,
+      use: "draft a message",
+      webId,
       userAuthentication,
-    );
+    });
 
-    const missingEntityId = entityIds.find(
-      (entityId) => !foundEntityIds.has(entityId),
-    );
-
-    if (missingEntityId) {
-      return failure(
-        StatusCode.NotFound,
-        `Entity ${missingEntityId} wasn't found or you don't have access to it.`,
-      );
+    if ("failure" in loaded) {
+      return loaded.failure;
     }
 
-    /* The simple graph only describes a link as part of the entity it starts from, which isn't loaded here. */
-    const linkEntityId = entityIds.find(
-      (entityId) =>
-        !simpleEntities.some((entity) => entity.entityId === entityId),
-    );
-
-    if (linkEntityId) {
-      return failure(
-        StatusCode.InvalidArgument,
-        `Entity ${linkEntityId} is a link, which can't be used to draft a message.`,
-      );
-    }
-
-    entitiesText = JSON.stringify(
-      entityIds.map((entityId) => {
-        const { entityTypes, properties } = simpleEntities.find(
-          (entity) => entity.entityId === entityId,
-        )!;
-
-        return { entityTypes, properties };
-      }),
-      null,
-      2,
-    );
+    entitiesText = JSON.stringify(loaded.entities, null, 2);
   }
 
   const prompt = [
