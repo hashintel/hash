@@ -8,7 +8,6 @@ import {
   createSystemEntityTypeIfNotExists,
   createSystemPropertyTypeIfNotExists,
   getCurrentHashDataTypeId,
-  getCurrentHashPropertyTypeId,
   getCurrentHashSystemEntityTypeId,
 } from "../util";
 
@@ -23,7 +22,9 @@ import type { ConstructDataTypeParams } from "@local/hash-graph-sdk/ontology";
  * of a flow, and a `Webhook Subscription` delivers the change to a URL as a Standard Webhooks event.
  *
  * A change is the entity's ID, the operation and the time it happened, and carries none of the entity's contents.
- * Whatever a change triggers reads the entity at that time, and before it, from the graph.
+ * Whatever a change triggers reads the entity at that time, and before it, from the graph. A delete leaves nothing to
+ * read, because the graph removes the entity's editions and its types. Subscriptions that list entity types therefore
+ * never match a delete. Changes to drafts are changes like any other, and their entity IDs name the draft.
  */
 const migrate: MigrationFunction = async ({
   context,
@@ -68,7 +69,7 @@ const migrate: MigrationFunction = async ({
     allOf: [{ $ref: blockProtocolDataTypes.text.dataTypeId }],
     title: "Graph Operation",
     description: "An operation on an entity in the graph.",
-    enum: ["create", "update", "archive", "delete"],
+    enum: ["create", "update", "archive", "unarchive", "delete"],
     type: "string",
   });
 
@@ -137,8 +138,11 @@ const migrate: MigrationFunction = async ({
 
   /**
    * Step 3: Create the `Input Mapping` a flow subscription holds, which names the change field one of the flow's
-   * inputs receives. The `properties` field is the changed entity's properties, so a flow can read them even though a
-   * subscription's filter cannot match on them.
+   * inputs receives. One list of mappings serves every operation.
+   *
+   * The `properties` field is the changed entity's properties after the change. A delete leaves no properties to read,
+   * so after a delete the input is not given, and a flow that a delete can start has to make that input optional. A
+   * flow can read the properties even though a subscription's filter cannot match on them.
    */
   const changeFieldDataType = await createDataType({
     allOf: [{ $ref: blockProtocolDataTypes.text.dataTypeId }],
@@ -211,25 +215,26 @@ const migrate: MigrationFunction = async ({
   });
 
   /**
-   * Standard Webhooks asks a sender to disable an endpoint that answers `410 Gone` or keeps failing. A disabled
-   * subscription is not triggered, and stays in the graph so that its owner can see why and enable it again.
+   * Step 5: Create the `Subscription Status`. A disabled subscription triggers nothing and stays in the graph, so that
+   * it can be enabled again. Standard Webhooks asks a sender to disable an endpoint that answers `410 Gone` or keeps
+   * failing.
    */
-  const webhookStatusDataType = await createDataType({
+  const subscriptionStatusDataType = await createDataType({
     allOf: [{ $ref: blockProtocolDataTypes.text.dataTypeId }],
-    title: "Webhook Status",
-    description: "Whether a webhook is delivered to.",
+    title: "Subscription Status",
+    description: "Whether a subscription is triggered.",
     enum: ["enabled", "disabled"],
     type: "string",
   });
 
-  const webhookStatusPropertyType = await createPropertyType({
-    title: "Webhook Status",
-    description: "Whether a webhook is delivered to.",
-    possibleValues: [{ dataTypeId: webhookStatusDataType.schema.$id }],
+  const subscriptionStatusPropertyType = await createPropertyType({
+    title: "Subscription Status",
+    description: "Whether a subscription is triggered.",
+    possibleValues: [{ dataTypeId: subscriptionStatusDataType.schema.$id }],
   });
 
   /**
-   * Step 5: Create the link types a subscription has to what it triggers and to how it signs.
+   * Step 6: Create the `Runs` link type, from a flow subscription to the flow it starts.
    */
   const runsLinkEntityType = await createEntityType({
     allOf: [blockProtocolEntityTypes.link.entityTypeId],
@@ -240,48 +245,24 @@ const migrate: MigrationFunction = async ({
     properties: [],
   });
 
-  const signsWithLinkEntityType = await createEntityType({
-    allOf: [blockProtocolEntityTypes.link.entityTypeId],
-    title: "Signs With",
-    titlePlural: "Signs With",
-    inverse: { title: "Signs For" },
-    description: "Something that signs what it sends with a secret.",
-    properties: [],
-  });
-
   /**
-   * A webhook secret's value is the `whsec_` secret itself, which is held in Vault and never stored as a property.
-   */
-  const webhookSecretEntityType = await createEntityType({
-    title: "Webhook Secret",
-    titlePlural: "Webhook Secrets",
-    description:
-      "Where the secret that signs a webhook's deliveries is stored.",
-    properties: [
-      {
-        propertyType: getCurrentHashPropertyTypeId({
-          propertyTypeKey: "vaultPath",
-          migrationState,
-        }),
-        required: true,
-      },
-    ],
-  });
-
-  /**
-   * Step 6: Create `Graph Subscription` and its subtypes. Every entity of this type or of a subtype is a
-   * subscription, and one without a filter matches every change, by the same rule as a filter without a field.
+   * Step 7: Create `Graph Subscription` and its subtypes. Every entity of this type or of a subtype is a
+   * subscription, and one without a filter matches every change, by the same rule as a filter without a field. A
+   * draft subscription triggers nothing, because a draft can lack the properties its type requires.
    */
   const graphSubscriptionEntityType = await createEntityType({
     title: "Graph Subscription",
     titlePlural: "Graph Subscriptions",
     description: "Interest in changes to entities in the graph.",
-    properties: [{ propertyType: subscriptionFilterPropertyType }],
+    properties: [
+      { propertyType: subscriptionFilterPropertyType },
+      { propertyType: subscriptionStatusPropertyType, required: true },
+    ],
   });
 
   /**
-   * The `Runs` link points at the flow definition entity rather than at one of its editions, so a run starts the flow
-   * as it is when the change happens.
+   * The `Runs` link points at the flow definition entity rather than at one of its editions, so a run uses the flow as
+   * it is when the run starts.
    */
   await createEntityType({
     allOf: [graphSubscriptionEntityType.schema.$id],
@@ -310,12 +291,18 @@ const migrate: MigrationFunction = async ({
    * and each of them receives a matching change.
    *
    * Every delivery has the same payload: `type` is the operation's event type (`entity.created`, `entity.updated`,
-   * `entity.archived` or `entity.deleted`), `timestamp` is the time of the change, and `data` holds the entity's ID.
+   * `entity.archived`, `entity.unarchived` or `entity.deleted`), `timestamp` is the time of the change, and `data`
+   * holds the entity's ID.
    * Standard Webhooks ties each event type to one payload schema, so a webhook subscription has no input mapping.
    *
-   * Deliveries are signed with HMAC-SHA256 (the `v1` scheme), with a secret unique to the endpoint. During a
-   * rotation, deliveries are signed with both the current and the previous secret, so a subscription can sign with
-   * more than one.
+   * Deliveries are signed with ed25519 (the `v2a` scheme), using one key pair per environment that every
+   * subscription shares, so a subscription holds no key. The receiver verifies a delivery with the environment's
+   * public key, and cannot sign one itself.
+   *
+   * The endpoint ID a `v2a` signature covers is the subscription's web ID and entity UUID joined by `~`, which is
+   * unique, never changes and contains no `.`. The entity UUID alone is not enough. Whoever creates an entity may
+   * choose its UUID, so entities in two webs can have the same one. The subscription's owner already knows its ID,
+   * so no property holds it.
    */
   await createEntityType({
     allOf: [graphSubscriptionEntityType.schema.$id],
@@ -323,17 +310,7 @@ const migrate: MigrationFunction = async ({
     titlePlural: "Webhook Subscriptions",
     description:
       "A graph subscription that delivers each matching change to a URL.",
-    properties: [
-      { propertyType: webhookUrlPropertyType, required: true },
-      { propertyType: webhookStatusPropertyType, required: true },
-    ],
-    outgoingLinks: [
-      {
-        linkEntityType: signsWithLinkEntityType,
-        destinationEntityTypes: [webhookSecretEntityType],
-        minItems: 1,
-      },
-    ],
+    properties: [{ propertyType: webhookUrlPropertyType, required: true }],
   });
 
   return migrationState;

@@ -103,6 +103,12 @@ static HAS_AGENT_CONVERSATION_FOCUS: LazyLock<EntityTypeConfig> = LazyLock::new(
     EntityTypeConfig::new("https://hash.ai/@h/types/entity-type/has-agent-conversation-focus/")
 });
 
+static GRAPH_SUBSCRIPTION: LazyLock<EntityTypeConfig> = LazyLock::new(|| {
+    EntityTypeConfig::new("https://hash.ai/@h/types/entity-type/graph-subscription/")
+});
+static RUNS: LazyLock<EntityTypeConfig> =
+    LazyLock::new(|| EntityTypeConfig::new("https://hash.ai/@h/types/entity-type/runs/"));
+
 static SYNC_LINEAR_DATA_WITH: LazyLock<EntityTypeConfig> = LazyLock::new(|| {
     EntityTypeConfig::new("https://hash.ai/@h/types/entity-type/sync-linear-data-with/")
 });
@@ -634,6 +640,8 @@ fn creator_private_types() -> impl Iterator<Item = EntityResourceFilter> {
     [
         AGENT_CONVERSATION.entity_is_of_base_type(),
         HAS_AGENT_CONVERSATION_FOCUS.entity_is_of_base_type(),
+        GRAPH_SUBSCRIPTION.entity_is_of_base_type(),
+        RUNS.entity_is_of_base_type(),
     ]
     .into_iter()
 }
