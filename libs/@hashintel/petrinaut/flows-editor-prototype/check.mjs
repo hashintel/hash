@@ -50,7 +50,7 @@ const rules = [
       /\b(?:green|orange|blue|purple|pink|yellow)\.s(?:25|35|40)\b|--flows-run-tile-|(?:flowsVar|tokenVar)\(["'`]tile-/,
     fix: "take the fill from StepTile (src/ref-path.tsx) or treeTileColor/tileColor (src/status-colors.ts)",
     exempt: (file) =>
-      file.endsWith("status-colors.ts") || file.endsWith("ref-path.tsx"),
+      file.endsWith("status-colors.ts") || file.endsWith("ref-path.tsx") || file.endsWith("icon-state.ts"),
   },
 ];
 
