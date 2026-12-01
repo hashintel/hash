@@ -4,7 +4,7 @@
  * action as a 28 px white button with a border 16 px after the text, and a round 24 px × centred on the right. One
  * line; the width follows the content. It closes itself after six seconds.
  */
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 
 import { Icon } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
@@ -115,6 +115,34 @@ const closeStyle = css({
   _focusVisible: { outline: "[2px solid var(--colors-neutral-bd-solid)]", outlineOffset: "[-2px]" },
 });
 
+/**
+ * The canvas's horizontal centre in the window, so a toast on a page with a canvas sits on the zoom toolbar's centre
+ * line (toast-one-line, Aakarsh 1 Dec: "how are super simple things like this not being centered getting missed").
+ * Null on a page with no canvas, which keeps the window's centre.
+ */
+const useCanvasCentre = () => {
+  const [centre, setCentre] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const canvas = globalThis.document.querySelector(".react-flow");
+    if (!canvas) {
+      return;
+    }
+    const measure = () => {
+      const box = canvas.getBoundingClientRect();
+      setCentre(box.left + box.width / 2);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(canvas);
+    globalThis.addEventListener("resize", measure);
+    return () => {
+      observer.disconnect();
+      globalThis.removeEventListener("resize", measure);
+    };
+  }, []);
+  return centre;
+};
+
 export const Toast = ({
   text,
   description,
@@ -133,8 +161,14 @@ export const Toast = ({
     const timer = setTimeout(onDone, 6000);
     return () => clearTimeout(timer);
   }, [onDone]);
+  const canvasCentre = useCanvasCentre();
   return (
-    <div className={toastStyle} role="status" data-toast>
+    <div
+      className={toastStyle}
+      role="status"
+      data-toast
+      style={canvasCentre === null ? undefined : { left: canvasCentre }}
+    >
       <div className={bodyStyle}>
         <div className={messageStyle}>
           <span className={iconStyle}>
