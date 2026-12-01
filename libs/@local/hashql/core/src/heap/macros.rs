@@ -86,6 +86,39 @@ macro_rules! delegate_phase_allocator {
         // SAFETY: The selected allocator supplies the allocations for the same lifetime.
         unsafe impl<$alloc> $crate::heap::PhaseAllocator<$alloc> for $wrapper {
             #[inline]
+            unsafe fn try_alloc_clone_unchecked<T>(
+                self,
+                value: &T,
+            ) -> Result<&$alloc mut T, ::core::alloc::AllocError>
+            where
+                T: ::core::clone::CloneToUninit + ?Sized,
+            {
+                // SAFETY: The caller upholds the same requirements for the inner allocator.
+                unsafe {
+                    $crate::heap::PhaseAllocator::try_alloc_clone_unchecked(&self.$field, value)
+                }
+            }
+
+            #[inline]
+            fn try_alloc_clone<T>(
+                self,
+                value: &T,
+            ) -> Result<&$alloc mut T, ::core::alloc::AllocError>
+            where
+                T: ::core::clone::CloneToUninit + ?Sized,
+            {
+                $crate::heap::PhaseAllocator::try_alloc_clone(&self.$field, value)
+            }
+
+            #[inline]
+            fn alloc_clone<T>(self, value: &T) -> &$alloc mut T
+            where
+                T: ::core::clone::CloneToUninit + ?Sized,
+            {
+                $crate::heap::PhaseAllocator::alloc_clone(&self.$field, value)
+            }
+
+            #[inline]
             unsafe fn try_alloc_with_unchecked<T>(
                 self,
                 value: impl FnOnce() -> T,
@@ -203,6 +236,23 @@ macro_rules! delegate_scope_allocator {
         {
             type Scoped<'nested> =
                 <$inner as $crate::heap::ScopeAllocator<$alloc>>::Scoped<'nested>;
+
+            #[inline]
+            unsafe fn try_alloc_clone_unchecked<T>(
+                this: &Self,
+                value: &T,
+            ) -> Result<&$alloc mut T, ::core::alloc::AllocError>
+            where
+                T: ::core::clone::CloneToUninit + ?Sized,
+            {
+                // SAFETY: The caller upholds the same requirements for the inner arena.
+                unsafe {
+                    <$inner as $crate::heap::ScopeAllocator<$alloc>>::try_alloc_clone_unchecked(
+                        &*this.$field,
+                        value,
+                    )
+                }
+            }
 
             #[inline]
             unsafe fn try_alloc_with_unchecked<T>(

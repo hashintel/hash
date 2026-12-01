@@ -46,6 +46,7 @@
     lock_value_accessors,
     maybe_uninit_fill,
     nonpoison_mutex,
+    ptr_metadata,
     slice_partition_dedup,
     slice_swap_unchecked,
     step_trait,

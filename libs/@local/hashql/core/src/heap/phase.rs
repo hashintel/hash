@@ -1,6 +1,7 @@
 use alloc::alloc::handle_alloc_error;
 use core::{
     alloc::{AllocError, Allocator, AllocatorClone, AllocatorNightly, Layout},
+    clone::CloneToUninit,
     marker::Destruct,
     mem,
 };
@@ -77,6 +78,38 @@ impl<A> AllocatorPointer for &A where A: Allocator + ?Sized {}
 /// [scope]: super::ScopeAllocator
 /// [`try_alloc_slice_copy`]: Self::try_alloc_slice_copy
 pub const unsafe trait PhaseAllocator<'alloc>: AllocatorPointer {
+    /// Clones `value` into the arena, without checking that `T` needs no destructor.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`AllocError`] if the arena cannot provide the memory.
+    ///
+    /// # Safety
+    ///
+    /// [`mem::needs_drop`] must return `false` for `T`. The arena releases the value without
+    /// running its destructor.
+    unsafe fn try_alloc_clone_unchecked<T>(self, value: &T) -> Result<&'alloc mut T, AllocError>
+    where
+        T: CloneToUninit + ?Sized;
+
+    /// Clones `value` into the arena.
+    ///
+    /// Works for both sized [`Clone`] types and unsized [`CloneToUninit`] types such as `str`,
+    /// slices, and [`IdSlice`](crate::id::IdSlice).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`AllocError`] if the arena cannot provide the memory.
+    #[inline]
+    fn try_alloc_clone<T>(self, value: &T) -> Result<&'alloc mut T, AllocError>
+    where
+        T: CloneToUninit + ?Sized,
+    {
+        const { assert!(!mem::needs_drop::<T>()) };
+        // SAFETY: The assertion above compiles only if `mem::needs_drop::<T>()` is `false`.
+        unsafe { self.try_alloc_clone_unchecked(value) }
+    }
+
     /// Allocates the result of calling `value`, without checking that `T` needs no destructor.
     ///
     /// # Errors
@@ -120,6 +153,51 @@ pub const unsafe trait PhaseAllocator<'alloc>: AllocatorPointer {
         const { assert!(!mem::needs_drop::<T>()) };
         // SAFETY: The assertion above compiles only if `mem::needs_drop::<T>()` is `false`.
         unsafe { self.try_alloc_with_unchecked(const || value) }
+    }
+
+    /// Clones `value` into the arena.
+    ///
+    /// Works for both sized [`Clone`] types and unsized [`CloneToUninit`] types such as `str`,
+    /// slices, and [`IdSlice`](crate::id::IdSlice).
+    ///
+    /// If the arena cannot provide the memory, this calls [`handle_alloc_error`]. Use
+    /// [`try_alloc_clone`] to handle that failure yourself.
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// use hashql_core::heap::{PhaseAllocator as _, Scratch};
+    ///
+    /// let scratch = Scratch::new();
+    /// let text: &mut str = (&scratch).alloc_clone("hello");
+    /// text.make_ascii_uppercase();
+    /// assert_eq!(text, "HELLO");
+    /// ```
+    ///
+    /// Types that need drop fail to compile:
+    ///
+    /// ```compile_fail
+    /// use hashql_core::heap::{PhaseAllocator as _, Scratch};
+    ///
+    /// let scratch = Scratch::new();
+    /// let owned = String::from("hello");
+    /// let _ = (&scratch).alloc_clone(&owned);
+    /// ```
+    ///
+    /// [`try_alloc_clone`]: Self::try_alloc_clone
+    #[expect(clippy::single_match_else, reason = "clarity")]
+    #[inline]
+    fn alloc_clone<T>(self, value: &T) -> &'alloc mut T
+    where
+        T: CloneToUninit + ?Sized,
+    {
+        match self.try_alloc_clone(value) {
+            Ok(value) => value,
+            Err(_) => {
+                let layout = Layout::for_value(value);
+                handle_alloc_error(layout)
+            }
+        }
     }
 
     /// Allocates the result of calling `value`.
