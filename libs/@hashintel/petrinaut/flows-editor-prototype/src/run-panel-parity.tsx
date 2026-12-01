@@ -31,6 +31,7 @@ import { RunGlyph } from "./run-glyph";
 import { AllItemsOutputsLink, RunOutputBody, type RunOutputs } from "./run-outputs";
 import { approverName } from "./run-step-status";
 import { kindLabel, PropertyRow, Section } from "./ui";
+import { EmptyLine } from "./empty-line";
 
 import type { StepInputSource } from "./engine";
 
@@ -180,7 +181,9 @@ const Outputs = ({ children }: { children: React.ReactNode }) => (
 );
 
 const NoneYet = () => (
-  <span className={css({ textStyle: "sm", color: "neutral.fg.muted", paddingLeft: "[34px]" })}>None yet</span>
+  <EmptyLine size="sm" inset>
+    None yet
+  </EmptyLine>
 );
 
 /** For each's Items addition (Q8 a), drawn by the run panel right under the item list. */

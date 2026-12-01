@@ -76,6 +76,7 @@ import { chartColor, statusColor } from "./status-colors";
 import { Table } from "./ds-parts/table";
 import { Tabs } from "./ds-parts/tabs";
 import { Toast } from "./ds-parts/toast";
+import { EmptyLine } from "./empty-line";
 
 import type { HistoryValue } from "./history-view";
 
@@ -1636,12 +1637,9 @@ const Overview = ({ history }: { history: HistoryValue }) => {
           className={css({ display: "flex", flexDirection: "column", gap: "2" })}
         >
           <span className={headingStyle}>All runs</span>
-          <span
-            data-empty-line
-            className={css({ textStyle: "sm", color: "neutral.fg.muted" })}
-          >
+          <EmptyLine data-empty-line size="sm">
             No runs yet
-          </span>
+          </EmptyLine>
           <div className={css({ display: "flex", flexDirection: "column" })}>
             <StatRow label="Next run">
               <StatValue

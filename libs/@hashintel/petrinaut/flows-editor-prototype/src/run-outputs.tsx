@@ -58,6 +58,7 @@ import { RunGlyph } from "./run-glyph";
 import { Table } from "./ds-parts/table";
 import { RunIdsIn, runLabel } from "./run-id";
 import { ShowAllRow } from "./show-all-row";
+import { EmptyLine } from "./empty-line";
 import { TextLink } from "./text-link";
 import {
   clockPlus,
@@ -1112,7 +1113,7 @@ const FileList = ({
   if (files.length === 0) {
     return (
       <Block title={title} flagged={flagged}>
-        <span className={quietStyle}>None yet</span>
+        <EmptyLine size="xs">None yet</EmptyLine>
       </Block>
     );
   }

@@ -21,6 +21,7 @@ import { FlowsSortMenu, sortDirectionIcon } from "./flows-sort-menu";
 import { GreyBar, loadingOn } from "./loading-state";
 import { iconStroke } from "./thin-icons";
 import { RunGlyph } from "./run-glyph";
+import { EmptyLine } from "./empty-line";
 import { RunIdsIn } from "./run-id";
 import {
   appliedChips,
@@ -674,17 +675,7 @@ export const Home = ({
                           />
                         </span>
                       ) : (
-                        <span
-                          className={css({
-                            display: "inline-flex",
-                            alignItems: "center",
-                            gap: "2",
-                            color: "neutral.fg.muted",
-                          })}
-                        >
-                          <RunGlyph state="notReached" tooltip={false} />
-                          No runs yet
-                        </span>
+                        <EmptyLine glyph>No runs yet</EmptyLine>
                       )}
                     </td>
                     <td className={css({ color: "neutral.fg.heading" })}>
@@ -906,17 +897,7 @@ export const Home = ({
                             {row.status.word}
                           </span>
                         ) : (
-                          <span
-                            className={css({
-                              display: "inline-flex",
-                              alignItems: "center",
-                              gap: "2",
-                              color: "neutral.fg.muted",
-                            })}
-                          >
-                            <RunGlyph state="notReached" tooltip={false} />
-                            No runs yet
-                          </span>
+                          <EmptyLine glyph>No runs yet</EmptyLine>
                         )}
                       </td>
                       <td>
