@@ -26,10 +26,7 @@ const entityTypeInputs: Partial<
     label: "Entity type",
     changes: {
       inputName: "properties",
-      none: {
-        kind: "constant",
-        payload: { kind: "PropertyObjectWithMetadata", value: { value: {} } },
-      },
+      none: { kind: "properties", values: [] },
     },
   },
   /* The types replace the entity's own. */
@@ -38,10 +35,7 @@ const entityTypeInputs: Partial<
     placeholder: "Keep its types",
     changes: {
       inputName: "propertyPatches",
-      none: {
-        kind: "constant",
-        payload: { kind: "PropertyPatch", value: [] },
-      },
+      none: { kind: "property-patches", patches: [] },
     },
   },
 };
