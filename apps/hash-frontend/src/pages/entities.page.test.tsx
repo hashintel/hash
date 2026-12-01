@@ -15,6 +15,7 @@ import type { VersionedUrl } from "@blockprotocol/type-system";
 const state = vi.hoisted(() => ({
   flags: { pages: true, dashboards: true, documents: true, canvases: true },
   pagesAreEnabled: true,
+  hashInstanceLoaded: true,
   entityTypeIds: null as VersionedUrl[] | null,
   entityTypesFailedToLoad: false,
   router: {
@@ -37,7 +38,10 @@ vi.mock("../components/hooks/use-create-page", () => ({
   useCreatePage: () => [vi.fn()],
 }));
 vi.mock("../components/hooks/use-hash-instance", () => ({
-  useHashInstance: () => ({ hashInstance: { properties: state } }),
+  useHashInstance: () => ({
+    hashInstance: state.hashInstanceLoaded ? { properties: state } : undefined,
+    loading: !state.hashInstanceLoaded,
+  }),
 }));
 vi.mock("../shared/entity-types-context/hooks", () => ({
   useLatestEntityTypesOptional: () => ({
@@ -100,6 +104,7 @@ beforeEach(() => {
   state.flags.pages = true;
   state.flags.dashboards = true;
   state.pagesAreEnabled = true;
+  state.hashInstanceLoaded = true;
   state.entityTypesFailedToLoad = false;
   state.entityTypeIds = [
     systemEntityTypes.page.entityTypeId,
@@ -167,6 +172,23 @@ test("waits for all type versions before querying pages", () => {
   expect(
     vi.mocked(EntitiesVisualizer).mock.lastCall?.[0].entityTypeIds,
   ).toEqual(entityTypeIds?.slice(0, 4));
+});
+
+test("waits for the instance settings before querying pages", () => {
+  state.hashInstanceLoaded = false;
+  const { rerender } = renderPage();
+  expect(EntitiesVisualizer).not.toHaveBeenCalled();
+  expect(screen.getByText("Loading pages…")).toBeTruthy();
+
+  state.hashInstanceLoaded = true;
+  rerender(
+    <ThemeProvider theme={theme}>
+      <EntitiesPage />
+    </ThemeProvider>,
+  );
+  expect(
+    vi.mocked(EntitiesVisualizer).mock.lastCall?.[0].entityTypeIds,
+  ).toEqual(state.entityTypeIds?.slice(0, 4));
 });
 
 test("stops waiting when the types could not be loaded", () => {
