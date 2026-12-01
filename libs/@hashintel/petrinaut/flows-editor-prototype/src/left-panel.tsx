@@ -23,7 +23,7 @@ const flowGlyphStyle = css({
   display: "inline-flex",
   color: "neutral.fg.subtle",
   "& svg": { width: "[12px]", height: "[12px]" },
-  // A run's read-only star (?runstars=a): filled, one step darker.
+  // The star is filled, #8D8D8D (steps-list-star).
   "&[data-filled]": { color: "neutral.fg.muted", "& svg": { fill: "[currentColor]" } },
 });
 
@@ -220,7 +220,8 @@ const FlowList = ({
       <span
         className={flowGlyphStyle}
         data-flow-output-glyph
-        data-filled={(inRun && runStars === "a") || undefined}
+        // steps-list-star (25 Nov, "we are going with a filled star please"): filled in the editor and in a run.
+        data-filled={flowTake === 1 || (inRun && runStars === "a") || undefined}
       >
         <Icon name={flowTake === 1 ? "star" : "rightToLine"} size="xs" />
       </span>
