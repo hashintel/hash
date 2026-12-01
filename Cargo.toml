@@ -142,7 +142,6 @@ anstyle-lossy                      = { version = "1.1.4", default-features = fal
 anstyle-svg                        = { version = "1.0.0", default-features = false }
 arc-swap                           = { version = "1.9.1", default-features = false }
 arrow-array                        = { version = "60.0.0", default-features = false }
-async-scoped                       = { version = "0.9.0", default-features = false }
 aws-config                         = { version = "1.12.0" }
 aws-credential-types               = { version = "1.3.0", default-features = false }
 aws-lc-rs                          = { version = "1.18.1", default-features = false, features = ["non-fips"] }

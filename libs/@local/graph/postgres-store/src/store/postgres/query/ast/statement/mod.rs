@@ -4,7 +4,7 @@ mod select;
 use core::fmt;
 
 pub use self::{
-    insert::{OnConflict, bulk_insert},
+    insert::bulk_insert,
     select::{SelectClause, SelectQuantifier, SelectStatement, SetOperator, SimpleSelect},
 };
 use crate::store::postgres::query::Transpile;
