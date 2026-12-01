@@ -380,9 +380,8 @@ const typeGlyph = (
 const sourceMenuWidthStyle = css({
   "&[class]": { minWidth: "[208px]" },
   maxWidth: "[380px]",
-  // DS DIFF: rows end 20 px from the edge, not the DS 12 px, so types and chevrons on the right can breathe
-  // (Aakarsh, 30 Oct). Raise at the DS crit before it ships.
-  "& [role=menuitem]": { paddingRight: "[16px !important]" },
+  // Rows keep the DS 8 px on the right, so a type pill ends 16 px from the menu's inner edge (ledger L582, Aakarsh
+  // 11 Nov: menu padding 8 + 8 inside the row); this replaces the 30 Oct 20 px rows.
   // A row with no icon takes no icon slot, so its text lines up with the group title (Figma J3 · C1).
   // ...unless the group has a ticked row: then every row keeps the tick's column, as the DS Menu draws it.
   "& [role=group]:not(:has([data-selected])) [role=menuitem] > span[aria-hidden=true]:empty":
