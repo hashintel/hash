@@ -1,5 +1,6 @@
 import { cva, sva } from "@hashintel/ds-helpers/css";
 
+import { srOnly } from "../../util/css-mixins";
 import { formSizes } from "../../util/form-size.recipe";
 import { formWidths } from "../../util/form-width.recipe";
 
@@ -219,19 +220,7 @@ export const comboboxMultiRecipe = sva({
     readonly: {
       display: "inline",
     },
-    // zag's visually-hidden style, for the hidden form-mirror select
-    formMirror: {
-      position: "absolute",
-      width: "[1px]",
-      height: "[1px]",
-      margin: "[-1px]",
-      padding: "0",
-      overflow: "hidden",
-      border: "[0]",
-      clip: "[rect(0 0 0 0)]",
-      whiteSpace: "nowrap",
-      overflowWrap: "[normal]",
-    },
+    formMirror: srOnly,
   },
   variants: {
     variant: {
