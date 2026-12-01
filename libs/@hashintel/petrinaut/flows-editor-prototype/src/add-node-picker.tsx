@@ -154,6 +154,14 @@ const pickerWidthStyle = css({
   "&:has([data-menu-row=two])": { width: "[288px]" },
   // A group's chevron sits at the right edge, as in Figma.
   "& [role=menuitem] > svg:last-child": { marginLeft: "auto" },
+  // add-step-picker-tiles TWO-LINE-BIG-COMPACT-C (30 Nov): the picker's one-line Browse all tiles keep 22 px but take
+  // 6 px corners and a 14 px icon, bigger than other menus' one-line tiles.
+  "& [data-step-one]": { borderRadius: "[6px !important]" },
+  "& [data-step-one] svg": {
+    "--icon-size": "14px",
+    width: "[14px !important]",
+    height: "[14px !important]",
+  },
 });
 
 /** `?pickercolour=2`: a Browse all group's name with its swatch 8 px after it. */
