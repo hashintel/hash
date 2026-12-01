@@ -25,14 +25,22 @@ const codeEditorBoxStyle = css({
  * The metric's code, checked in a language session named after the metric,
  * so the editor's document stays the same one while the metric is selected.
  */
-export const MetricCodeField: React.FC = () => {
+export const MetricCodeField: React.FC<{
+  labelActions?: React.ReactNode;
+}> = ({ labelActions }) => {
   const { metric } = useMetricPropertiesContext();
   const { updateMetric } = usePetrinautMutations();
   const isReadOnly = useIsReadOnly();
   const sessionId = useMetricLspSession(metric.code, metric.id);
 
   return (
-    <Form.Field as="legend" label="Code" size="sm" className={codeFieldStyle}>
+    <Form.Field
+      as="legend"
+      label="Code"
+      size="sm"
+      className={codeFieldStyle}
+      labelActions={labelActions}
+    >
       <div className={codeEditorBoxStyle}>
         <CodeEditor
           path={getMetricDocumentUri(sessionId)}

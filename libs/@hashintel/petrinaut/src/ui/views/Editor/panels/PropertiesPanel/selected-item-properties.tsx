@@ -139,10 +139,11 @@ const SelectedItemPropertiesContent: React.FC<{
 
       // A metric belongs to the document, not to the net that is open.
       case "metric": {
-        const metric = (fullSdcpn.metrics ?? []).find(
-          (candidate) => candidate.id === item.id,
-        );
-        return metric ? <MetricProperties metric={metric} /> : null;
+        const metrics = fullSdcpn.metrics ?? [];
+        const metric = metrics.find((candidate) => candidate.id === item.id);
+        return metric ? (
+          <MetricProperties metric={metric} metrics={metrics} />
+        ) : null;
       }
     }
   }

@@ -7,7 +7,7 @@ import { usePetrinautPresentation } from "../../../../../../presentation/present
 import { DescriptionField } from "../../description-field";
 import { EntityIdField } from "../../entity-id-field";
 import { useMetricPropertiesContext } from "../context";
-import { MetricCodeField } from "./code-field";
+import { MetricCodeSection } from "./code-section";
 
 // the section fills the panel; the last row (Code) takes the remaining height
 const metricFieldsStyle = css({
@@ -36,7 +36,7 @@ export const MetricMainContent: React.FC = () => {
         disabled={isReadOnly}
       />
 
-      {presentation.showSourceCode && <MetricCodeField />}
+      {presentation.showSourceCode && <MetricCodeSection />}
     </Form.Section>
   );
 };
