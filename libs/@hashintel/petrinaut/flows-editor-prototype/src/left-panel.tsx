@@ -164,7 +164,7 @@ const stepLook = (step: DraftStep): { icon: IconName; tone: Tone } => {
 const listHeadStyle = css({
   display: "flex",
   alignItems: "center",
-  justifyContent: "space-between",
+  justifyContent: "flex-end",
   height: "[32px]",
   paddingLeft: "4",
   marginTop: "1",
@@ -304,8 +304,6 @@ const FlowList = ({
     .map((step) => step.stepId);
   const allClosed =
     groups.length > 0 && groups.every((id) => closed.includes(id));
-  // Start is a row of the list too.
-  const total = flattenSteps(document.steps).length + 1;
 
   const stepRows = (
     steps: DraftStep[],
@@ -384,10 +382,10 @@ const FlowList = ({
 
   return (
     <div className={css({ display: "flex", flexDirection: "column" })}>
-      {/* The editor's header has the + and no count line; the run view keeps its count and Collapse all. */}
+      {/* The editor's header has the + and no count line; the run view has Collapse all and no count either
+          (steps-count, "Yes, remove it", 1 Dec). */}
       {statusFor ? (
       <div className={listHeadStyle}>
-        <span>{total === 1 ? "1 step" : `${total} steps`}</span>
         {/* 2 Nov: a DS IconButton (ghost, xs, neutral), not a blue link. Figma draws lucide fold-vertical; ds-components
             has no fold icon, so its collapse / expand glyphs stand in. */}
         <Button
