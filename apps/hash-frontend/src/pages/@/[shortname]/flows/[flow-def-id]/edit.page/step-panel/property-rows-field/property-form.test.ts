@@ -12,7 +12,6 @@ import {
   toPropertyPatches,
 } from "./property-form";
 
-import type { PropertyValueKind } from "../shared/condition-properties";
 import type { PropertyRow, SetRow } from "./property-form";
 import type { BaseUrl, VersionedUrl } from "@blockprotocol/type-system";
 
@@ -31,14 +30,6 @@ const statusId =
   "https://example.com/@acme/types/data-type/status/v/2" as VersionedUrl;
 const integerId =
   "https://example.com/@acme/types/data-type/integer/v/1" as VersionedUrl;
-
-const valueKinds = new Map<BaseUrl, PropertyValueKind>([
-  [nameUrl, { kind: "Text" }],
-  [statusUrl, { kind: "Text", options: ["Lead", "Contacted"] }],
-  [employeesUrl, { kind: "Number" }],
-  [foundedUrl, { kind: "Date" }],
-]);
-const getValueKind = (baseUrl: BaseUrl) => valueKinds.get(baseUrl);
 
 const setRows: SetRow[] = [
   { propertyBaseUrl: nameUrl, op: "set", value: "Acme", dataTypeId: textId },
@@ -63,7 +54,7 @@ describe("toPropertiesWithMetadata", () => {
       },
     });
     expect(validatePropertiesWithMetadata(properties)).toBeUndefined();
-    expect(readPropertiesForm(properties, getValueKind)).toEqual(setRows);
+    expect(readPropertiesForm(properties)).toEqual(setRows);
   });
 });
 
@@ -89,7 +80,7 @@ describe("toPropertyPatches", () => {
       { op: "remove", path: [foundedUrl] },
     ]);
     expect(validatePropertyPatches(patches)).toBeUndefined();
-    expect(readPatchesForm(patches, getValueKind)).toEqual(rows);
+    expect(readPatchesForm(patches)).toEqual(rows);
   });
 });
 
@@ -108,17 +99,7 @@ describe("readPropertiesForm", () => {
         },
       },
       { value: { [nameUrl]: { value: [{ value: "Acme", metadata: text }] } } },
-      /* A number given as text, and a date that isn't one. */
-      { value: { [employeesUrl]: { value: "12", metadata: text } } },
-      { value: { [foundedUrl]: { value: "2026-13-01", metadata: text } } },
-      {
-        value: {
-          "https://example.com/@acme/types/property-type/unknown/": {
-            value: "Acme",
-            metadata: text,
-          },
-        },
-      },
+      { value: { name: { value: "Acme", metadata: text } } },
       {
         value: {
           [nameUrl]: { value: "Acme", metadata: { dataTypeId: "text" } },
@@ -128,7 +109,7 @@ describe("readPropertiesForm", () => {
     ];
 
     for (const properties of unreadable) {
-      expect(readPropertiesForm(properties, getValueKind)).toBeNull();
+      expect(readPropertiesForm(properties)).toBeNull();
     }
   });
 });
@@ -151,12 +132,12 @@ describe("readPatchesForm", () => {
         { op: "add", path: [nameUrl], property },
         { op: "remove", path: [nameUrl] },
       ],
-      [{ op: "remove", path: ["https://example.com/other/"] }],
+      [{ op: "remove", path: ["not-a-base-url"] }],
       { op: "remove", path: [nameUrl] },
     ];
 
     for (const patches of unreadable) {
-      expect(readPatchesForm(patches, getValueKind)).toBeNull();
+      expect(readPatchesForm(patches)).toBeNull();
     }
   });
 });

@@ -1,9 +1,10 @@
-import { validateVersionedUrl } from "@blockprotocol/type-system";
+import {
+  validateBaseUrl,
+  validateVersionedUrl,
+} from "@blockprotocol/type-system";
 
-import { isValueOfKind } from "../shared/condition-properties";
 import { hasOnlyKeys, isRecord } from "../shared/condition-targets";
 
-import type { PropertyValueKind } from "../shared/condition-properties";
 import type {
   BaseUrl,
   PropertyObjectWithMetadata,
@@ -28,27 +29,23 @@ export type RemoveRow = { propertyBaseUrl: BaseUrl; op: "remove" };
 
 export type PropertyRow = SetRow | RemoveRow;
 
-/** The kind of a property's value, or `undefined` for a property the rows can't show. */
-export type GetValueKind = (baseUrl: BaseUrl) => PropertyValueKind | undefined;
-
 const toPropertyWithMetadata = ({
   value,
   dataTypeId,
 }: SetRow): PropertyWithMetadata => ({ value, metadata: { dataTypeId } });
 
-/** Reads one value the rows made: a value of the property's kind with its data type ID, and nothing else. */
 const readSetRow = (
   propertyBaseUrl: BaseUrl,
   property: unknown,
-  getValueKind: GetValueKind,
 ): SetRow | undefined => {
-  const valueKind = getValueKind(propertyBaseUrl);
-
   if (
-    !valueKind ||
     !isRecord(property) ||
     !hasOnlyKeys(property, ["value", "metadata"]) ||
-    !isValueOfKind(valueKind, property.value) ||
+    (typeof property.value !== "string" &&
+      typeof property.value !== "boolean" &&
+      !(
+        typeof property.value === "number" && Number.isFinite(property.value)
+      )) ||
     !isRecord(property.metadata) ||
     !hasOnlyKeys(property.metadata, ["dataTypeId"]) ||
     typeof property.metadata.dataTypeId !== "string" ||
@@ -75,10 +72,7 @@ export const toPropertiesWithMetadata = (
 });
 
 /** Reads Create entity's saved properties back into rows, or `null` if the rows can't show them. */
-export const readPropertiesForm = (
-  properties: unknown,
-  getValueKind: GetValueKind,
-): SetRow[] | null => {
+export const readPropertiesForm = (properties: unknown): SetRow[] | null => {
   if (
     !isRecord(properties) ||
     !hasOnlyKeys(properties, ["value"]) ||
@@ -87,9 +81,12 @@ export const readPropertiesForm = (
     return null;
   }
 
-  const rows = Object.entries(properties.value).map(([baseUrl, property]) =>
-    readSetRow(baseUrl as BaseUrl, property, getValueKind),
-  );
+  const rows = Object.entries(properties.value).map(([baseUrl, property]) => {
+    const parsed = validateBaseUrl(baseUrl);
+    return parsed.type === "Ok"
+      ? readSetRow(parsed.inner, property)
+      : undefined;
+  });
 
   return rows.every((row) => row !== undefined) ? rows : null;
 };
@@ -109,10 +106,7 @@ export const toPropertyPatches = (
   );
 
 /** Reads Update entity's saved patches back into rows, or `null` if the rows can't show them. */
-export const readPatchesForm = (
-  patches: unknown,
-  getValueKind: GetValueKind,
-): PropertyRow[] | null => {
+export const readPatchesForm = (patches: unknown): PropertyRow[] | null => {
   if (!Array.isArray(patches)) {
     return null;
   }
@@ -134,18 +128,19 @@ export const readPatchesForm = (
       return null;
     }
 
-    if (patch.op === "remove" && hasOnlyKeys(patch, ["op", "path"])) {
-      if (!getValueKind(propertyBaseUrl as BaseUrl)) {
-        return null;
-      }
+    const parsed = validateBaseUrl(propertyBaseUrl);
+    if (parsed.type !== "Ok") {
+      return null;
+    }
 
-      rows.push({ propertyBaseUrl: propertyBaseUrl as BaseUrl, op: "remove" });
+    if (patch.op === "remove" && hasOnlyKeys(patch, ["op", "path"])) {
+      rows.push({ propertyBaseUrl: parsed.inner, op: "remove" });
       continue;
     }
 
     const row =
       patch.op === "add" && hasOnlyKeys(patch, ["op", "path", "property"])
-        ? readSetRow(propertyBaseUrl as BaseUrl, patch.property, getValueKind)
+        ? readSetRow(parsed.inner, patch.property)
         : undefined;
 
     if (!row) {
