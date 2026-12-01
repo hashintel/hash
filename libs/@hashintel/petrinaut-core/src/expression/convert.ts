@@ -12,6 +12,9 @@ type Row = { token: string | null; accumulator: string | null };
 /** A node made by the conversion stands nowhere in a text. */
 const nowhere = { from: 0, to: 0 };
 
+const inReduce = (rows: readonly Row[]): boolean =>
+  rows.some((entry) => entry.accumulator !== null);
+
 /** Said by a part one style cannot write: the conversion gives null. */
 class NotWritable extends Error {}
 
@@ -45,17 +48,28 @@ export const convertExpression = (
       case "binary":
         return { ...node, left: sub(node.left), right: sub(node.right) };
       case "let":
+        // Inside a REDUCE a formula's `acc` is the result so far: no other name can be it.
+        if (
+          to === "formula" &&
+          node.name === accumulatorWord &&
+          inReduce(rows)
+        ) {
+          throw new NotWritable();
+        }
         return { ...node, value: sub(node.value), body: sub(node.body) };
       case "lambda":
         throw new NotWritable();
       case "reference": {
+        if (to === "fluent") {
+          return node;
+        }
         // The result so far is `acc` in a formula, whatever a function named it.
-        const row = rows.toReversed().find((entry) => entry.accumulator);
-        if (to === "formula" && row?.accumulator === node.name) {
+        const row = rows.findLast((entry) => entry.accumulator);
+        if (row?.accumulator === node.name) {
           return { ...node, name: accumulatorWord };
         }
         if (
-          to === "formula" &&
+          (node.name === accumulatorWord && inReduce(rows)) ||
           rows.some(
             (entry) =>
               entry.accumulator === node.name || entry.token === node.name,
@@ -106,20 +120,17 @@ export const convertExpression = (
               token: null,
               accumulator: perToken.accumulator ? accumulatorWord : null,
             };
-        // A formula has no functions: what one computes is written in its place.
-        const written: ExpressionNode | undefined =
-          lambda && to === "fluent"
-            ? { ...lambda, body: convert(lambda.body, [...rows, row]) }
-            : argument
-              ? convert(lambda ? lambda.body : argument, [...rows, row])
-              : undefined;
+        const args = list ? [sub(list)] : [];
+        if (lambda) {
+          const body = convert(lambda.body, [...rows, row]);
+          // A formula has no functions: what one computes is written in its place.
+          args.push(to === "fluent" ? { ...lambda, body } : body);
+        } else if (argument) {
+          args.push(convert(argument, [...rows, row]));
+        }
         return {
           ...call,
-          args: [
-            ...(list ? [sub(list)] : []),
-            ...(written ? [written] : []),
-            ...others.map(sub),
-          ],
+          args: [...args, ...others.map(sub)],
           ...(to === "fluent" ? { method: { dot: 0 } } : {}),
         };
       }

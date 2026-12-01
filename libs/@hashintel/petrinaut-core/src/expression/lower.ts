@@ -1,29 +1,33 @@
-import { accumulatorWord } from "./functions";
+import { targetOf, type CheckedTree } from "./check";
+import {
+  functionNamed,
+  tokenRow,
+  type PercentileMethod,
+  type TokenRow,
+} from "./functions";
 
-import type { ResolvedReference } from "./check";
-import type { BinaryOperator, ExpressionNode } from "./syntax";
+import type { BinaryOperator, ExpressionNode, LetNode } from "./syntax";
 
-/** The token of one loop around a part, with the names it is read by. */
-type Row = {
-  /** The token as the loop names it in TypeScript. */
-  token: string;
-  /** The name of the token, where a function of the fluent style gives it one. */
-  name: string | null;
-  /** The result so far, in a REDUCE: the name it has, and what the loop calls it. */
-  accumulator: { name: string; text: string } | null;
-};
+/** The token of one loop as the loop names it, and the result so far as the loop calls it. */
+type Row = TokenRow<string, string>;
 
 /**
  * What a value named around a tree is written as: a text to put in its
  * place, or its expression, lowered again wherever the name is read.
  */
-export type NamedValue =
+type NamedValue =
   | { text: string }
-  | {
-      node: ExpressionNode;
-      named: ReadonlyMap<string, NamedValue>;
-      rows: readonly Row[];
-    };
+  | { node: ExpressionNode; named: Scope; rows: readonly Row[] };
+
+/** The values named around a part, by their names. */
+export type Scope = ReadonlyMap<string, NamedValue>;
+
+/** The scope inside `let`: its name stands for its value, read where the `let` is. */
+export const bind = (
+  node: LetNode,
+  named: Scope,
+  rows: readonly Row[],
+): Scope => new Map([...named, [node.name, { node: node.value, named, rows }]]);
 
 /**
  * A list of tokens on the way to one number. The metric surface loops over
@@ -39,7 +43,6 @@ type Collection = {
   where: readonly ((token: string) => string)[];
 };
 
-/** The TypeScript operator each operator of the language is written as. */
 const operators: Record<Exclude<BinaryOperator, "=>">, string> = {
   "+": "+",
   "-": "-",
@@ -56,65 +59,12 @@ const operators: Record<Exclude<BinaryOperator, "=>">, string> = {
   or: "||",
 };
 
-const mathFunctions: Record<string, string> = {
-  MIN: "min",
-  MAX: "max",
-  ABS: "abs",
-  SQRT: "sqrt",
-  EXP: "exp",
-  LN: "log",
-  LOG10: "log10",
-  ROUND: "round",
-  FLOOR: "floor",
-  CEILING: "ceil",
-};
-
 /** How each way of choosing a percentile rounds the rank it falls on. */
 const rankRounding = { lower: "floor", higher: "ceil", nearest: "round" };
 
-/** Whether a part is a list of tokens, by its shape: the check has passed. */
-const isCollection = (
-  node: ExpressionNode,
-  references: readonly ResolvedReference[],
-  named: ReadonlyMap<string, NamedValue>,
-): boolean => {
-  switch (node.kind) {
-    case "group":
-      return isCollection(node.inner, references, named);
-    case "let":
-      return isCollection(
-        node.body,
-        references,
-        new Map([...named, [node.name, { node: node.value, named, rows: [] }]]),
-      );
-    case "call":
-      return node.callee === "FILTER";
-    case "reference": {
-      const target = references.find(
-        (reference) =>
-          reference.from === node.from && reference.name === node.name,
-      )?.target;
-      if (target === "local") {
-        const value = named.get(node.name);
-        return (
-          value !== undefined &&
-          "node" in value &&
-          isCollection(value.node, references, value.named)
-        );
-      }
-      return target === "place";
-    }
-    case "number":
-    case "boolean":
-    case "unary":
-    case "binary":
-    case "access":
-    case "path":
-    case "lambda":
-    case "missing":
-      return false;
-  }
-};
+/** Whether a part of a checked tree is a list of tokens. */
+const isCollection = (checked: CheckedTree, node: ExpressionNode): boolean =>
+  checked.types.get(node)?.type === "tokens";
 
 /**
  * Writes a checked tree that reads one instant as a TypeScript expression of
@@ -126,11 +76,12 @@ const isCollection = (
  */
 export const lowerToTypeScript = (
   tree: ExpressionNode,
-  references: readonly ResolvedReference[],
+  checked: CheckedTree,
   inlineMetric: (name: string) => string,
   /** What each value named around the tree is written as. */
-  namedAround: ReadonlyMap<string, NamedValue> = new Map(),
+  namedAround: Scope = new Map(),
 ): string => {
+  const { references } = checked;
   let loops = 0;
   /**
    * The names of one loop: its token and its running result, unlike those
@@ -141,22 +92,9 @@ export const lowerToTypeScript = (
     return { token: `$token${loops}`, running: `$acc${loops}` };
   };
 
-  const referenceOf = (node: { from: number; name: string }) =>
-    references.find(
-      (reference) =>
-        reference.from === node.from && reference.name === node.name,
-    );
-
-  const bind = (
-    node: Extract<ExpressionNode, { kind: "let" }>,
-    named: ReadonlyMap<string, NamedValue>,
-    rows: readonly Row[],
-  ): ReadonlyMap<string, NamedValue> =>
-    new Map([...named, [node.name, { node: node.value, named, rows }]]);
-
   type Write = (
     node: ExpressionNode,
-    named: ReadonlyMap<string, NamedValue>,
+    named: Scope,
     rows: readonly Row[],
   ) => string;
 
@@ -168,35 +106,19 @@ export const lowerToTypeScript = (
   const perToken =
     (
       argument: ExpressionNode,
-      named: ReadonlyMap<string, NamedValue>,
+      named: Scope,
       rows: readonly Row[],
       write: Write,
-      reduces = false,
     ) =>
     (token: string, running?: string): string => {
-      const lambda = argument.kind === "lambda" ? argument : null;
-      return write(lambda ? lambda.body : argument, named, [
-        ...rows,
-        {
-          token,
-          name: lambda ? (lambda.params[reduces ? 1 : 0]?.name ?? null) : null,
-          accumulator:
-            running === undefined
-              ? null
-              : {
-                  name: lambda
-                    ? (lambda.params[0]?.name ?? accumulatorWord)
-                    : accumulatorWord,
-                  text: running,
-                },
-        },
-      ]);
+      const { body, row } = tokenRow(argument, token, running);
+      return write(body, named, [...rows, row]);
     };
 
   /** A list of tokens, as the place it comes from and the conditions it kept them by. */
   const collect = (
     node: ExpressionNode,
-    named: ReadonlyMap<string, NamedValue>,
+    named: Scope,
     rows: readonly Row[],
     write: Write,
   ): Collection => {
@@ -207,7 +129,11 @@ export const lowerToTypeScript = (
         return collect(node.body, bind(node, named, rows), rows, write);
       case "reference": {
         const value = named.get(node.name);
-        if (referenceOf(node)?.target === "local" && value && "node" in value) {
+        if (
+          targetOf(references, node) === "local" &&
+          value &&
+          "node" in value
+        ) {
           return collect(value.node, value.named, value.rows, write);
         }
         const place = `state.places[${JSON.stringify(node.name)}]`;
@@ -299,20 +225,17 @@ export const lowerToTypeScript = (
       return `(${ranked("<")} <= ${rank} && ${rank} < ${ranked("<=")} ? ${value(token)} : ${running})`;
     });
 
+  /** `share` is from 0 to 1. */
   const percentileOf = (
     collection: Collection,
     value: (token: string) => string,
     share: string,
-    method: string,
+    method: PercentileMethod,
     otherwise: string,
   ): string => {
-    // A share written out is known to be from 0 to 1: the check has passed.
-    const bounded = /^[\d.e+-]+$/iu.test(share)
-      ? share
-      : `Math.min(Math.max(${share}, 0), 1)`;
-    const rank = `(${bounded} * (${countOf(collection)} - 1))`;
+    const rank = `(${share} * (${countOf(collection)} - 1))`;
     if (method !== "linear") {
-      const rounding = rankRounding[method as keyof typeof rankRounding];
+      const rounding = rankRounding[method];
       return unlessEmpty(
         collection,
         otherwise,
@@ -327,12 +250,6 @@ export const lowerToTypeScript = (
       `(${lower} + (${higher} - ${lower}) * (${rank} - Math.floor(${rank})))`,
     );
   };
-
-  /** The innermost row a name is given in. */
-  const rowNamed = (
-    rows: readonly Row[],
-    matches: (row: Row) => boolean,
-  ): Row | undefined => rows.toReversed().find(matches);
 
   const write: Write = (node, named, rows) => {
     const sub = (part: ExpressionNode) => write(part, named, rows);
@@ -349,8 +266,7 @@ export const lowerToTypeScript = (
       case "let":
         return write(node.body, bind(node, named, rows), rows);
       case "reference": {
-        const reference = referenceOf(node);
-        switch (reference?.target) {
+        switch (targetOf(references, node)) {
           case "local": {
             const value = named.get(node.name);
             if (!value) {
@@ -361,12 +277,11 @@ export const lowerToTypeScript = (
               : `(${write(value.node, value.named, value.rows)})`;
           }
           case "accumulator": {
-            const row = rowNamed(
-              rows,
+            const row = rows.findLast(
               (entry) => entry.accumulator?.name === node.name,
             );
             if (row?.accumulator) {
-              return row.accumulator.text;
+              return row.accumulator.value;
             }
             break;
           }
@@ -393,9 +308,9 @@ export const lowerToTypeScript = (
         const { target } = node;
         if (
           target.kind === "reference" &&
-          referenceOf(target)?.target === "token"
+          targetOf(references, target) === "token"
         ) {
-          const row = rowNamed(rows, (entry) => entry.name === target.name);
+          const row = rows.findLast((entry) => entry.name === target.name);
           if (row) {
             return `${row.token}.${node.attribute}`;
           }
@@ -405,8 +320,11 @@ export const lowerToTypeScript = (
         }
         throw new Error(`.${node.attribute} is no number`);
       }
+      // Parenthesized, or `- -a` would be written `--a`, and `(-2) ^ 2` a syntax error.
       case "unary":
-        return `${node.operator === "-" ? "-" : "!"}${sub(node.operand)}`;
+        return node.operator === "-"
+          ? `(-${sub(node.operand)})`
+          : `!${sub(node.operand)}`;
       case "binary":
         return node.operator === "=>"
           ? `(!${sub(node.left)} || ${sub(node.right)})`
@@ -422,7 +340,7 @@ export const lowerToTypeScript = (
         }
 
         // The form on a list of tokens: one loop over the tokens of its place.
-        if (first && second && isCollection(first, references, named)) {
+        if (first && second && isCollection(checked, first)) {
           const tokens = collection(first);
           const value = perToken(second, named, rows, write);
           switch (callee) {
@@ -430,7 +348,7 @@ export const lowerToTypeScript = (
               return loop(
                 tokens,
                 sub(third!),
-                perToken(second, named, rows, write, true),
+                perToken(second, named, rows, write),
               );
             case "SUM":
               return sumOf(tokens, value);
@@ -449,7 +367,7 @@ export const lowerToTypeScript = (
                   tokens,
                   callee === "MIN" ? "Infinity" : "-Infinity",
                   (token, running) =>
-                    `Math.${mathFunctions[callee]}(${running}, ${value(token)})`,
+                    `Math.${functionNamed(callee)?.math}(${running}, ${value(token)})`,
                 ),
               );
             case "MEDIAN":
@@ -464,9 +382,12 @@ export const lowerToTypeScript = (
               return percentileOf(
                 tokens,
                 value,
-                sub(third!),
+                // A share written as a number is from 0 to 1: the check has passed.
+                third!.kind === "number"
+                  ? sub(third!)
+                  : `Math.min(Math.max(${sub(third!)}, 0), 1)`,
                 fourth?.kind === "reference"
-                  ? fourth.name.toLowerCase()
+                  ? (fourth.name.toLowerCase() as PercentileMethod)
                   : "linear",
                 otherwise(fifth),
               );
@@ -488,7 +409,7 @@ export const lowerToTypeScript = (
           case "OR":
             return `(${args.join(" || ")})`;
           default: {
-            const math = mathFunctions[callee];
+            const math = functionNamed(callee)?.math;
             if (!math) {
               throw new Error(`${callee} does not come to one number`);
             }
@@ -527,10 +448,12 @@ const takenNames = new Set([
  */
 export const lowerMetricBody = (
   tree: ExpressionNode,
-  references: readonly ResolvedReference[],
+  checked: CheckedTree,
   inlineMetric: (name: string) => string,
+  /** The tree as `lowerToTypeScript` writes it. */
+  expression: string,
 ): string => {
-  const bindings: Extract<ExpressionNode, { kind: "let" }>[] = [];
+  const bindings: LetNode[] = [];
   let result = tree;
   while (result.kind === "let") {
     bindings.push(result);
@@ -538,15 +461,16 @@ export const lowerMetricBody = (
   }
   const names = bindings.map((binding) => binding.name);
   if (
+    bindings.length === 0 ||
     new Set(names).size !== names.length ||
     names.some((name) => takenNames.has(name))
   ) {
-    return `return ${lowerToTypeScript(tree, references, inlineMetric)};`;
+    return `return ${expression};`;
   }
   const named = new Map<string, NamedValue>();
   const lines: string[] = [];
   for (const binding of bindings) {
-    if (isCollection(binding.value, references, named)) {
+    if (isCollection(checked, binding.value)) {
       named.set(binding.name, {
         node: binding.value,
         named: new Map(named),
@@ -554,13 +478,13 @@ export const lowerMetricBody = (
       });
     } else {
       lines.push(
-        `const ${binding.name} = ${lowerToTypeScript(binding.value, references, inlineMetric, named)};`,
+        `const ${binding.name} = ${lowerToTypeScript(binding.value, checked, inlineMetric, named)};`,
       );
       named.set(binding.name, { text: binding.name });
     }
   }
   return [
     ...lines,
-    `return ${lowerToTypeScript(result, references, inlineMetric, named)};`,
+    `return ${lowerToTypeScript(result, checked, inlineMetric, named)};`,
   ].join("\n");
 };

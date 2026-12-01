@@ -56,11 +56,14 @@ export type ReferenceTarget =
 export const resolveName = (
   model: ExpressionModel,
   name: string,
-): "place" | "parameter" | "metric" | "unknown" =>
-  model.places.some((place) => place.name === name)
-    ? "place"
-    : model.parameters.some((parameter) => parameter.variableName === name)
-      ? "parameter"
-      : model.metrics.some((metric) => metric.name === name)
-        ? "metric"
-        : "unknown";
+): "place" | "parameter" | "metric" | "unknown" => {
+  if (model.places.some((place) => place.name === name)) {
+    return "place";
+  }
+  if (model.parameters.some((parameter) => parameter.variableName === name)) {
+    return "parameter";
+  }
+  return model.metrics.some((metric) => metric.name === name)
+    ? "metric"
+    : "unknown";
+};

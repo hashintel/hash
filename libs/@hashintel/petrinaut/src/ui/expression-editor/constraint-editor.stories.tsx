@@ -23,24 +23,9 @@ type Story = StoryObj<typeof meta>;
 
 const epidemic = { model: epidemicModel, simulate: simulateEpidemic };
 
-/** A condition on one instant: no function that reads a run. */
-export const OneInstant: Story = {
-  args: { preset: { ...epidemic, expression: "Infected.count < 500" } },
-};
-
 export const Always: Story = {
   args: {
     preset: { ...epidemic, expression: "ALWAYS(Infected.count < 400)" },
-  },
-};
-
-/** A window counts from the instant the condition is judged at. */
-export const EventuallyInAWindow: Story = {
-  args: {
-    preset: {
-      ...epidemic,
-      expression: 'EVENTUALLY("Infected share" < 0.05, 0, 60)',
-    },
   },
 };
 
@@ -60,16 +45,6 @@ export const Until: Story = {
     preset: {
       ...epidemic,
       expression: "UNTIL(Susceptible.count > 100, Recovered.count > 500)",
-    },
-  },
-};
-
-export const SeveralConditions: Story = {
-  args: {
-    preset: {
-      ...epidemic,
-      expression:
-        "ALWAYS(Infected.count < 600 AND Susceptible.count >= 0) AND EVENTUALLY(Infected.count < 50)",
     },
   },
 };

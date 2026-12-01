@@ -6,7 +6,6 @@ import {
   parameterAt,
   parametersOf,
   signatureOf,
-  tokenWord,
   writeFunctionName,
   type ExpressionFunction,
   type ValueType,
@@ -17,17 +16,18 @@ import {
   type ExpressionTarget,
   type ReferenceTarget,
 } from "./model";
-import { parseExpression } from "./parse";
 import {
-  walkExpression,
+  isArithmetic,
   writeName,
+  type AccessNode,
   type CallNode,
   type ExpressionDiagnostic,
   type ExpressionDialect,
   type ExpressionNode,
+  type PathNode,
+  type ReferenceNode,
   type Span,
 } from "./syntax";
-import { tokenizeExpression } from "./tokenize";
 
 export type ResolvedReference = {
   name: string;
@@ -35,6 +35,21 @@ export type ResolvedReference = {
   to: number;
   target: ReferenceTarget;
 };
+
+/** What lowering reads of a tree that checks: what each name stands for, and the type of each part. */
+export type CheckedTree = {
+  references: readonly ResolvedReference[];
+  types: ReadonlyMap<ExpressionNode, ExpressionType>;
+};
+
+/** What the name a node reads was resolved to. */
+export const targetOf = (
+  references: readonly ResolvedReference[],
+  node: { from: number; name: string },
+): ReferenceTarget | undefined =>
+  references.find(
+    (reference) => reference.from === node.from && reference.name === node.name,
+  )?.target;
 
 /** What an expression is: its type at one instant, and whether it reads a whole run. */
 export type ExpressionType = {
@@ -94,8 +109,15 @@ const editDistance = (left: string, right: string, limit: number): number => {
   return previous[right.length]!;
 };
 
-/** The name nearest to a word nobody has, if one is near. */
-const nearestName = (word: string, names: readonly string[]): string | null => {
+/**
+ * The fix that writes the name nearest to a word nobody has, if one is near.
+ * `write` gives the name as the text writes it.
+ */
+const suggestion = (
+  word: string,
+  names: readonly string[],
+  write: (name: string) => string = (name) => name,
+): ExpressionDiagnostic["fix"] => {
   const lowered = word.toLowerCase();
   let best: string | null = null;
   let bestDistance = 3;
@@ -106,53 +128,37 @@ const nearestName = (word: string, names: readonly string[]): string | null => {
       bestDistance = distance;
     }
   }
-  return best;
-};
-
-/** The metrics a metric's expression names, read from its text alone. */
-const metricsReadBy = (model: ExpressionModel, name: string): string[] => {
-  const metric = model.metrics.find((candidate) => candidate.name === name);
-  if (!metric?.expression) {
-    return [];
-  }
-  const { tree } = parseExpression(
-    tokenizeExpression(metric.expression),
-    metric.expression.length,
-    metric.dialect,
-  );
-  const names: string[] = [];
-  if (tree) {
-    walkExpression(tree, (node) => {
-      if (
-        node.kind === "reference" &&
-        resolveName(model, node.name) === "metric"
-      ) {
-        names.push(node.name);
-      }
-    });
-  }
-  return names;
+  return best === null
+    ? undefined
+    : { label: `Use ${write(best)}`, replacement: write(best) };
 };
 
 /**
  * The chain of metrics from `start` back to one already on the chain, or to
  * `self`: the proof that reading `start` never ends. Null where it does end.
+ * `readsOf` gives the metrics a metric's expression reads.
  */
 const circularChain = (
-  model: ExpressionModel,
   start: string,
   self: string | undefined,
+  readsOf: (name: string) => readonly string[],
 ): string[] | null => {
+  /** The metrics whose reading is known to end. */
+  const ends = new Set<string>();
   const visit = (name: string, chain: string[]): string[] | null => {
     if (name === self || chain.includes(name)) {
       return [...chain, name];
     }
-    for (const read of metricsReadBy(model, name)) {
+    if (ends.has(name)) {
+      return null;
+    }
+    for (const read of readsOf(name)) {
       const found = visit(read, [...chain, name]);
       if (found) {
         return found;
       }
     }
+    ends.add(name);
     return null;
   };
   return visit(start, self === undefined ? [] : [self]);
@@ -165,10 +171,9 @@ const articles: Record<ValueType | "token", string> = {
   token: "one token",
 };
 
-const isArithmetic = (operator: string): boolean => "+-*/^".includes(operator);
-
-const isLogical = (operator: string): boolean =>
-  operator === "and" || operator === "or" || operator === "=>";
+/** How a message names a logical operator, in each style. */
+const logicalInFormula = { and: "AND", or: "OR", "=>": "=>" };
+const logicalInFluent = { and: "&&", or: "||", "=>": "=>" };
 
 const unknown: ExpressionType = { type: "unknown", temporal: false };
 const number: ExpressionType = { type: "number", temporal: false };
@@ -188,13 +193,15 @@ type Row = {
  * Resolves each name of a tree against the model, gives every part its type,
  * and reports what does not fit: a name nobody has, a metric that reads
  * itself, a function given the wrong arguments, a list where a number is
- * needed, and a result that is not what the target is.
+ * needed, and a result that is not what the target is. A chain of metrics
+ * that never ends is looked for where `metricsReadBy` is given.
  */
 export const checkExpression = (
   tree: ExpressionNode,
   model: ExpressionModel,
   target: ExpressionTarget,
-  dialect: ExpressionDialect = "formula",
+  dialect: ExpressionDialect,
+  metricsReadBy?: (name: string) => readonly string[],
 ): {
   references: ResolvedReference[];
   diagnostics: ExpressionDiagnostic[];
@@ -203,6 +210,7 @@ export const checkExpression = (
   rowScopes: RowScope[];
   /** Where the name of each call of the form on a list of tokens starts. */
   overTokens: number[];
+  types: Map<ExpressionNode, ExpressionType>;
 } => {
   const diagnostics: ExpressionDiagnostic[] = [];
   const references: ResolvedReference[] = [];
@@ -210,7 +218,7 @@ export const checkExpression = (
   const rowScopes: RowScope[] = [];
   const overTokens: number[] = [];
   /** The values named by the `let`s around the part being checked. */
-  const locals = new Map<string, ExpressionType>();
+  const locals = new Map<string, { type: ExpressionType; depth: number }>();
   /** The functions computing per token around the part, outermost first. */
   const rows: Row[] = [];
   const self = target.kind === "metric" ? target.self : undefined;
@@ -277,7 +285,6 @@ export const checkExpression = (
       : "";
   };
 
-  /** Reports a part whose type is not the one wanted. */
   const expectType = (
     node: ExpressionNode,
     found: ExpressionType,
@@ -310,31 +317,28 @@ export const checkExpression = (
     const attributes = attributesOf(place);
     const type = attributes.get(attribute);
     if (type === undefined) {
-      const nearest = nearestName(attribute, [...attributes.keys()]);
       error(
         span,
         attributes.size === 0
           ? `The tokens of "${place}" carry no attributes.`
           : `The tokens of "${place}" have no attribute "${attribute}".`,
-        nearest === null
-          ? undefined
-          : { label: `Use ${nearest}`, replacement: nearest },
+        suggestion(attribute, [...attributes.keys()]),
       );
       return unknown;
     }
     return { type, temporal: false };
   };
 
-  const checkReference = (
-    node: Extract<ExpressionNode, { kind: "reference" }>,
-  ): ExpressionType => {
+  const checkReference = (node: ReferenceNode): ExpressionType => {
     const { name, from, to } = node;
+    // The innermost binding wins: a `let` inside a function, or a name the
+    // function gives inside the `let`. `depth` is how many functions were around the `let`.
     const local = locals.get(name);
-    if (local) {
-      references.push({ name, from, to, target: "local" });
-      return local;
-    }
-    for (let level = rows.length - 1; level >= 0; level -= 1) {
+    for (
+      let level = rows.length - 1;
+      level >= (local?.depth ?? 0);
+      level -= 1
+    ) {
       const row = rows[level]!;
       if (row.token === name) {
         references.push({ name, from, to, target: "token" });
@@ -348,6 +352,10 @@ export const checkExpression = (
         references.push({ name, from, to, target: "accumulator" });
         return number;
       }
+    }
+    if (local) {
+      references.push({ name, from, to, target: "local" });
+      return local.type;
     }
     const resolved = resolveName(model, name);
     references.push({ name, from, to, target: resolved });
@@ -363,22 +371,23 @@ export const checkExpression = (
         });
         return unknown;
       }
-      const nearest = nearestName(name, [
-        ...locals.keys(),
-        ...rows.flatMap((candidate) => [
-          ...(candidate.token === null ? [] : [candidate.token]),
-          ...(candidate.accumulator === null ? [] : [candidate.accumulator]),
-        ]),
-        ...allNames,
-      ]);
+      const asFunction = writeFunctionName(name.toUpperCase(), dialect);
       error(
         node,
         functionNamed(name)
-          ? `${writeFunctionName(name.toUpperCase(), dialect)} is a function: write ${writeFunctionName(name.toUpperCase(), dialect)}(…).`
+          ? `${asFunction} is a function: write ${asFunction}(…).`
           : `No place, parameter or metric named "${name}".`,
-        nearest === null
-          ? undefined
-          : { label: `Use ${nearest}`, replacement: writeName(nearest) },
+        suggestion(
+          name,
+          [
+            ...locals.keys(),
+            ...rows
+              .flatMap((around) => [around.token, around.accumulator])
+              .filter((candidate) => candidate !== null),
+            ...allNames,
+          ],
+          writeName,
+        ),
       );
       return unknown;
     }
@@ -394,8 +403,8 @@ export const checkExpression = (
           node,
           `"${name}" is written in TypeScript: an expression reads metrics written as expressions.`,
         );
-      } else {
-        const chain = circularChain(model, name, self);
+      } else if (metricsReadBy) {
+        const chain = circularChain(name, self, metricsReadBy);
         if (chain) {
           error(
             node,
@@ -407,9 +416,7 @@ export const checkExpression = (
     return number;
   };
 
-  const checkPath = (
-    node: Extract<ExpressionNode, { kind: "path" }>,
-  ): ExpressionType => {
+  const checkPath = (node: PathNode): ExpressionType => {
     const row = rows.at(-1);
     if (!row) {
       error(
@@ -423,7 +430,7 @@ export const checkExpression = (
   };
 
   const checkAccess = (
-    node: Extract<ExpressionNode, { kind: "access" }>,
+    node: AccessNode,
     typeOf: (node: ExpressionNode) => ExpressionType,
   ): ExpressionType => {
     const found = typeOf(node.target);
@@ -475,22 +482,17 @@ export const checkExpression = (
         `"${node.attribute}" belongs to one token, and this is the whole list: read it inside a function, as in ${exampleOf(found.place, node.attribute)}.`,
       );
     } else {
-      const nearest = nearestName(node.attribute, [
-        "count",
-        ...(fluent
-          ? listFunctions.map((entry) => entry.name.toLowerCase())
-          : []),
-      ]);
       error(
         node.attributeSpan,
         fluent
           ? `A list of tokens has .count and its methods, and "${node.attribute}" is neither.`
           : `A list of tokens has .count and nothing else.`,
-        node.attribute === "length"
-          ? { label: "Use count", replacement: "count" }
-          : nearest === null
-            ? undefined
-            : { label: `Use ${nearest}`, replacement: nearest },
+        suggestion(node.attribute === "length" ? "count" : node.attribute, [
+          "count",
+          ...(fluent
+            ? listFunctions.map((entry) => entry.name.toLowerCase())
+            : []),
+        ]),
       );
     }
     return unknown;
@@ -526,8 +528,8 @@ export const checkExpression = (
             ? arg
             : { from: arg.params[0]!.from, to: arg.params.at(-1)!.to },
           parameter.accumulator
-            ? `${owner} takes a function of the result so far and the token: (${accumulatorWord}, ${tokenWord}) => …`
-            : `${owner} takes a function of one token: ${tokenWord} => …`,
+            ? `${owner} takes a function of the result so far and the token: (${accumulatorWord}, token) => …`
+            : `${owner} takes a function of one token: token => …`,
         );
       }
       // The last name is the token, whatever the count: the body still
@@ -560,10 +562,7 @@ export const checkExpression = (
         to,
         place,
         token: row.token,
-        names: [
-          ...(row.accumulator === null ? [] : [row.accumulator]),
-          ...(row.token === null ? [] : [row.token]),
-        ],
+        names: [row.accumulator, row.token].filter((name) => name !== null),
       });
     }
     rows.push(row);
@@ -587,23 +586,18 @@ export const checkExpression = (
     const [first, ...others] = node.args;
     if (!entry || (asMethod && !entry.overTokens)) {
       const written = writeFunctionName(node.callee, dialect);
-      const nearest = nearestName(
-        node.callee,
-        (asMethod ? listFunctions : expressionFunctions).map(
-          (candidate) => candidate.name,
-        ),
-      );
       error(
         node.calleeSpan,
         asMethod
           ? `A list of tokens has no method named ${written}.`
           : `No function named ${written}.`,
-        nearest === null
-          ? undefined
-          : {
-              label: `Use ${writeFunctionName(nearest, dialect)}`,
-              replacement: writeFunctionName(nearest, dialect),
-            },
+        suggestion(
+          node.callee,
+          (asMethod ? listFunctions : expressionFunctions).map(
+            (candidate) => candidate.name,
+          ),
+          (name) => writeFunctionName(name, dialect),
+        ),
       );
       for (const arg of node.args) {
         typeOf(arg.kind === "lambda" ? arg.body : arg);
@@ -623,13 +617,15 @@ export const checkExpression = (
     const owner = shown(entry, asMethod);
     const { required, optional, rest } = parametersOf(entry, listForm);
     const given = node.args.length;
-    const fits = rest
-      ? given >= required.length
-      : given === required.length ||
-        (entry.optionalInOrder || listForm
-          ? given > required.length &&
-            given <= required.length + optional.length
-          : optional.length > 0 && given === required.length + optional.length);
+    const most = required.length + optional.length;
+    let fits = given === required.length;
+    if (rest) {
+      fits = given >= required.length;
+    } else if (entry.optionalInOrder || listForm) {
+      fits ||= given > required.length && given <= most;
+    } else {
+      fits ||= optional.length > 0 && given === most;
+    }
     const whole = node.args.every((arg) => arg.kind !== "missing");
     if (!fits && whole) {
       diagnostics.push({
@@ -762,7 +758,10 @@ export const checkExpression = (
     };
   };
 
-  const typeOf = (node: ExpressionNode): ExpressionType => {
+  const typeOfKind = (
+    node: ExpressionNode,
+    typeOf: (node: ExpressionNode) => ExpressionType,
+  ): ExpressionType => {
     switch (node.kind) {
       case "number":
         return number;
@@ -791,7 +790,7 @@ export const checkExpression = (
         const value = typeOf(node.value);
         const shadowed = locals.get(node.name);
         if (node.name !== "") {
-          locals.set(node.name, value);
+          locals.set(node.name, { type: value, depth: rows.length });
         }
         const body = typeOf(node.body);
         if (shadowed) {
@@ -816,13 +815,8 @@ export const checkExpression = (
         const { operator } = node;
         const left = typeOf(node.left);
         const right = typeOf(node.right);
-        if (isLogical(operator)) {
-          const owner =
-            operator === "=>"
-              ? "=>"
-              : fluent
-                ? { and: "&&", or: "||" }[operator as "and" | "or"]
-                : operator.toUpperCase();
+        if (operator === "and" || operator === "or" || operator === "=>") {
+          const owner = (fluent ? logicalInFluent : logicalInFormula)[operator];
           expectType(node.left, left, "boolean", owner);
           expectType(node.right, right, "boolean", owner);
           return {
@@ -837,6 +831,13 @@ export const checkExpression = (
           : { type: "boolean", temporal: false };
       }
     }
+  };
+
+  const types = new Map<ExpressionNode, ExpressionType>();
+  const typeOf = (node: ExpressionNode): ExpressionType => {
+    const found = typeOfKind(node, typeOf);
+    types.set(node, found);
+    return found;
   };
 
   const type = typeOf(tree);
@@ -874,5 +875,6 @@ export const checkExpression = (
     memberScopes,
     rowScopes,
     overTokens,
+    types,
   };
 };

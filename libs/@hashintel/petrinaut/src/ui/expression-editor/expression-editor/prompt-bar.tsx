@@ -10,6 +10,9 @@ import {
   type ExpressionTarget,
 } from "@hashintel/petrinaut-core";
 
+import { iconButtonStyle } from "./icon-button";
+import { Row } from "./result-row";
+
 import type { ExpressionAssistant } from "./assistant";
 
 const barStyle = css({
@@ -45,36 +48,6 @@ const inputStyle = css({
   _readOnly: { color: "neutral.s80" },
 });
 
-const iconButtonStyle = css({
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "center",
-  flexShrink: "0",
-  width: "[28px]",
-  height: "[28px]",
-  borderRadius: "md",
-  color: "neutral.s90",
-  cursor: "pointer",
-  _hover: { backgroundColor: "neutral.a20", color: "neutral.s120" },
-  _focusVisible: {
-    outlineWidth: "[2px]",
-    outlineStyle: "solid",
-    outlineColor: "blue.s60",
-  },
-});
-
-const rowStyle = css({
-  display: "flex",
-  alignItems: "baseline",
-  gap: "2",
-  minHeight: "[20px]",
-  marginTop: "1.5",
-  fontSize: "xs",
-  lineHeight: "[1.4]",
-  color: "neutral.s80",
-  '&[data-tone="error"]': { color: "red.s90" },
-});
-
 const currentStyle = css({
   minWidth: "[0]",
   overflow: "hidden",
@@ -84,7 +57,7 @@ const currentStyle = css({
   color: "neutral.s100",
 });
 
-type Run =
+type RequestState =
   | { kind: "idle" }
   /** `attempts` expressions were written and did not check, the last for `problem`. */
   | { kind: "writing"; attempts: number; problem: string | null }
@@ -94,14 +67,57 @@ const placeholderOf = (
   target: ExpressionTarget,
   hasCurrent: boolean,
   fixable: boolean,
-): string =>
-  fixable
-    ? "Say what to change, or press Enter to fix it"
-    : hasCurrent
-      ? "Say what to change"
-      : target.kind === "metric"
-        ? "Say what the metric should give"
-        : "Say what should hold";
+): string => {
+  if (fixable) {
+    return "Say what to change, or press Enter to fix it";
+  }
+  if (hasCurrent) {
+    return "Say what to change";
+  }
+  return target.kind === "metric"
+    ? "Say what the metric should give"
+    : "Say what should hold";
+};
+
+/** The row under the request: what is missing, how the request is going, or the expression held now. */
+const StatusRow: React.FC<{
+  assistant: ExpressionAssistant;
+  state: RequestState;
+  current: string;
+}> = ({ assistant, state, current }) => {
+  if (!assistant.ready) {
+    return <Row role="status">{assistant.reason}</Row>;
+  }
+  switch (state.kind) {
+    case "stopped":
+      return (
+        <Row tone="error" role="alert">
+          {state.message}
+        </Row>
+      );
+    case "writing":
+      return (
+        <Row role="status">
+          {state.problem === null
+            ? "Writing…"
+            : `Attempt ${state.attempts} did not pass the check: ${state.problem} Writing it again…`}
+        </Row>
+      );
+    case "idle":
+      return (
+        <Row>
+          {current.trim() === "" ? (
+            "Enter writes it. Esc goes back."
+          ) : (
+            <>
+              <span>Now</span>
+              <span className={currentStyle}>{current}</span>
+            </>
+          )}
+        </Row>
+      );
+  }
+};
 
 /**
  * The field as a request in words: what is typed here is given to the
@@ -120,7 +136,9 @@ export const PromptBar: React.FC<{
   onClose: () => void;
 }> = ({ assistant, current, model, target, dialect, onWritten, onClose }) => {
   const [request, setRequest] = useState("");
-  const [run, setRun] = useState<Run>({ kind: "idle" });
+  const [requestState, setRequestState] = useState<RequestState>({
+    kind: "idle",
+  });
   const inputRef = useRef<HTMLInputElement>(null);
   const controllerRef = useRef<AbortController | null>(null);
 
@@ -133,7 +151,7 @@ export const PromptBar: React.FC<{
 
   const hasCurrent = current.trim() !== "";
   const fixable = canAssist("", current, model, target, dialect);
-  const writing = run.kind === "writing";
+  const writing = requestState.kind === "writing";
   const askable =
     assistant.ready &&
     !writing &&
@@ -142,18 +160,19 @@ export const PromptBar: React.FC<{
   const stop = () => {
     controllerRef.current?.abort();
     controllerRef.current = null;
-    setRun({ kind: "idle" });
-    // The button that stopped it becomes the one that closes the request.
+    setRequestState({ kind: "idle" });
+    // The stop button gives way to the close button: the keyboard goes back
+    // to the request rather than to nothing.
     inputRef.current?.focus();
   };
 
   const ask = async () => {
-    if (!assistant.ready || !askable) {
+    if (!askable) {
       return;
     }
     const controller = new AbortController();
     controllerRef.current = controller;
-    setRun({ kind: "writing", attempts: 0, problem: null });
+    setRequestState({ kind: "writing", attempts: 0, problem: null });
     try {
       const result = await assistExpression({
         request,
@@ -166,7 +185,11 @@ export const PromptBar: React.FC<{
         onAttempt: (attempt, attempts) => {
           const [problem] = attempt.diagnostics;
           if (problem && !controller.signal.aborted) {
-            setRun({ kind: "writing", attempts, problem: problem.message });
+            setRequestState({
+              kind: "writing",
+              attempts,
+              problem: problem.message,
+            });
           }
         },
       });
@@ -178,7 +201,7 @@ export const PromptBar: React.FC<{
         return;
       }
       const last = result.attempts.at(-1)?.diagnostics[0]?.message;
-      setRun({
+      setRequestState({
         kind: "stopped",
         message:
           result.kind === "declined"
@@ -187,7 +210,7 @@ export const PromptBar: React.FC<{
       });
     } catch (error) {
       if (!controller.signal.aborted) {
-        setRun({
+        setRequestState({
           kind: "stopped",
           message:
             error instanceof Error
@@ -216,8 +239,8 @@ export const PromptBar: React.FC<{
           placeholder={placeholderOf(target, hasCurrent, fixable)}
           onChange={(event) => {
             setRequest(event.target.value);
-            if (run.kind === "stopped") {
-              setRun({ kind: "idle" });
+            if (requestState.kind === "stopped") {
+              setRequestState({ kind: "idle" });
             }
           }}
           onKeyDown={(event) => {
@@ -257,35 +280,7 @@ export const PromptBar: React.FC<{
           </button>
         )}
       </div>
-      {assistant.ready ? null : (
-        <div className={rowStyle} role="status">
-          {assistant.reason}
-        </div>
-      )}
-      {assistant.ready && run.kind === "stopped" ? (
-        <div className={rowStyle} data-tone="error" role="alert">
-          {run.message}
-        </div>
-      ) : null}
-      {assistant.ready && run.kind === "writing" ? (
-        <div className={rowStyle} role="status">
-          {run.problem === null
-            ? "Writing…"
-            : `Attempt ${run.attempts} did not pass the check: ${run.problem} Writing it again…`}
-        </div>
-      ) : null}
-      {assistant.ready && run.kind === "idle" ? (
-        <div className={rowStyle}>
-          {hasCurrent ? (
-            <>
-              <span>Now</span>
-              <span className={currentStyle}>{current}</span>
-            </>
-          ) : (
-            "Enter writes it. Esc goes back."
-          )}
-        </div>
-      ) : null}
+      <StatusRow assistant={assistant} state={requestState} current={current} />
     </div>
   );
 };

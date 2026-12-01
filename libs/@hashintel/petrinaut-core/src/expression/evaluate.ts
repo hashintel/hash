@@ -1,9 +1,19 @@
-import { accumulatorWord } from "./functions";
+import { targetOf, type ResolvedReference } from "./check";
+import {
+  functionNamed,
+  tokenRow,
+  type PercentileMethod,
+  type TokenRow,
+} from "./functions";
+import {
+  windowOf,
+  type BinaryOperator,
+  type ExpressionNode,
+  type LetNode,
+  type TimeWindow,
+} from "./syntax";
 
-import type { ResolvedReference } from "./check";
-import type { PercentileMethod } from "./functions";
-import type { TokenValues } from "./model";
-import type { ExpressionNode, LetNode } from "./syntax";
+import type { ReferenceTarget, TokenValues } from "./model";
 
 /** A place at one instant: its tokens one by one where known, or only how many. */
 export type PlaceValue = {
@@ -36,14 +46,7 @@ export type ExpressionValue =
   | PlaceValue
   | { token: TokenValues };
 
-/** The token a function computing per token is on, with the names it is read by. */
-type Row = {
-  token: TokenValues;
-  /** The name of the token, where a function of the fluent style gives it one. */
-  name: string | null;
-  /** The result so far, in a REDUCE, by the name it has. */
-  accumulator: { name: string; value: number } | null;
-};
+type Row = TokenRow<TokenValues, number>;
 
 /**
  * The values named by the `let`s around a part. A name stands for its
@@ -73,26 +76,19 @@ const tokenOf = (value: ExpressionValue): TokenValues | null =>
     ? value.token
     : null;
 
-/** The innermost row a name is given in. */
-const rowNamed = (
-  rows: readonly Row[],
-  matches: (row: Row) => boolean,
-): Row | undefined => rows.toReversed().find(matches);
-
-const numericFunctions: Record<string, (args: number[]) => number> = {
-  MIN: (args) => Math.min(...args),
-  MAX: (args) => Math.max(...args),
-  SUM: (args) => args.reduce((total, value) => total + value, 0),
-  AVERAGE: (args) =>
-    args.reduce((total, value) => total + value, 0) / args.length,
-  ABS: ([value = Number.NaN]) => Math.abs(value),
-  SQRT: ([value = Number.NaN]) => Math.sqrt(value),
-  EXP: ([value = Number.NaN]) => Math.exp(value),
-  LN: ([value = Number.NaN]) => Math.log(value),
-  LOG10: ([value = Number.NaN]) => Math.log10(value),
-  ROUND: ([value = Number.NaN]) => Math.round(value),
-  FLOOR: ([value = Number.NaN]) => Math.floor(value),
-  CEILING: ([value = Number.NaN]) => Math.ceil(value),
+/** A function of numbers on the numbers given, or null for a function that is none. */
+const computeNumbers = (callee: string, numbers: number[]): number | null => {
+  const total = numbers.reduce((sum, value) => sum + value, 0);
+  if (callee === "SUM") {
+    return total;
+  }
+  if (callee === "AVERAGE") {
+    return total / numbers.length;
+  }
+  const math = functionNamed(callee)?.math;
+  return math
+    ? (Math[math] as (...values: number[]) => number)(...numbers)
+    : null;
 };
 
 /**
@@ -121,6 +117,57 @@ const percentileOf = (
   }
 };
 
+const computeBinary = (
+  operator: BinaryOperator,
+  left: ExpressionValue,
+  right: ExpressionValue,
+): ExpressionValue => {
+  if (operator === "and" || operator === "or" || operator === "=>") {
+    const first = booleanOf(left);
+    const second = booleanOf(right);
+    if (first === null || second === null) {
+      return null;
+    }
+    switch (operator) {
+      case "and":
+        return first && second;
+      case "or":
+        return first || second;
+      case "=>":
+        return !first || second;
+    }
+  }
+  const first = numberOf(left);
+  const second = numberOf(right);
+  if (first === null || second === null) {
+    return null;
+  }
+  switch (operator) {
+    case "+":
+      return first + second;
+    case "-":
+      return first - second;
+    case "*":
+      return first * second;
+    case "/":
+      return first / second;
+    case "^":
+      return first ** second;
+    case "<":
+      return first < second;
+    case "<=":
+      return first <= second;
+    case ">":
+      return first > second;
+    case ">=":
+      return first >= second;
+    case "=":
+      return first === second;
+    case "<>":
+      return first !== second;
+  }
+};
+
 /** Makes the function that reads one part of a tree at one sample. */
 const createReader = (
   references: readonly ResolvedReference[],
@@ -134,24 +181,48 @@ const createReader = (
   const trace = "trace" in on ? on.trace : null;
 
   /** The samples a window covers, counted from the sample `at`. */
-  const samplesIn = (at: number, window: [number, number] | null): number[] => {
+  const samplesIn = (at: number, window: TimeWindow | null): number[] => {
     const times = trace!.times;
     const now = times[at] ?? 0;
     const samples: number[] = [];
     for (let sample = at; sample < times.length; sample += 1) {
       const elapsed = times[sample]! - now;
-      if (window === null || (elapsed >= window[0] && elapsed <= window[1])) {
+      if (window === null || (elapsed >= window.from && elapsed <= window.to)) {
         samples.push(sample);
       }
     }
     return samples;
   };
 
-  const windowOf = (args: ExpressionNode[]): [number, number] | null => {
-    const [from, to] = args;
-    return from?.kind === "number" && to?.kind === "number"
-      ? [from.value, to.value]
-      : null;
+  const valuesAt = (at: number): ExpressionValues =>
+    trace ? trace.valuesAt(at) : (on as ExpressionValues);
+
+  /** A name that is no value named by a `let`. */
+  const readName = (
+    name: string,
+    target: Exclude<ReferenceTarget, "local"> | undefined,
+    at: number,
+    rows: readonly Row[],
+  ): ExpressionValue => {
+    switch (target) {
+      case "token": {
+        const row = rows.findLast((entry) => entry.name === name);
+        return row ? { token: row.token } : null;
+      }
+      case "accumulator":
+        return (
+          rows.findLast((entry) => entry.accumulator?.name === name)
+            ?.accumulator?.value ?? null
+        );
+      case "place":
+        return valuesAt(at).place(name) ?? null;
+      case "parameter":
+      case "metric":
+        return valuesAt(at)[target](name) ?? null;
+      case "unknown":
+      case undefined:
+        return null;
+    }
   };
 
   const read = (
@@ -161,7 +232,6 @@ const createReader = (
     /** The token each function computing per token around the part is on, outermost first. */
     rows: readonly Row[],
   ): ExpressionValue => {
-    const values = trace ? trace.valuesAt(at) : (on as ExpressionValues);
     const sub = (part: ExpressionNode) => read(part, at, scope, rows);
     /** The fallback of a function that has nothing to compute from: its argument, or 0. */
     const otherwise = (part: ExpressionNode | undefined) =>
@@ -183,35 +253,13 @@ const createReader = (
           rows,
         );
       case "reference": {
-        const reference = references.find(
-          (candidate) =>
-            candidate.from === node.from && candidate.name === node.name,
-        );
-        switch (reference?.target) {
-          case "local": {
-            const named = scope.get(node.name);
-            return named ? read(named.node, at, named.scope, named.rows) : null;
-          }
-          case "token": {
-            const row = rowNamed(rows, (entry) => entry.name === node.name);
-            return row ? { token: row.token } : null;
-          }
-          case "accumulator":
-            return (
-              rowNamed(rows, (entry) => entry.accumulator?.name === node.name)
-                ?.accumulator?.value ?? null
-            );
-          case "place":
-            return values.place(node.name) ?? null;
-          case "parameter":
-          case "metric":
-            return values[reference.target](node.name) ?? null;
-          case "unknown":
-          case undefined:
-            return null;
+        const target = targetOf(references, node);
+        if (target !== "local") {
+          return readName(node.name, target, at, rows);
         }
+        const named = scope.get(node.name);
+        return named ? read(named.node, at, named.scope, named.rows) : null;
       }
-      // falls through: every target returns above
       case "path":
         return rows.at(-1)?.token[node.attribute] ?? null;
       case "lambda":
@@ -236,58 +284,8 @@ const createReader = (
         const condition = booleanOf(operand);
         return condition === null ? null : !condition;
       }
-      case "binary": {
-        const left = sub(node.left);
-        const right = sub(node.right);
-        switch (node.operator) {
-          case "and":
-          case "or":
-          case "=>": {
-            const first = booleanOf(left);
-            const second = booleanOf(right);
-            if (first === null || second === null) {
-              return null;
-            }
-            return node.operator === "and"
-              ? first && second
-              : node.operator === "or"
-                ? first || second
-                : !first || second;
-          }
-          default: {
-            const first = numberOf(left);
-            const second = numberOf(right);
-            if (first === null || second === null) {
-              return null;
-            }
-            switch (node.operator) {
-              case "+":
-                return first + second;
-              case "-":
-                return first - second;
-              case "*":
-                return first * second;
-              case "/":
-                return first / second;
-              case "^":
-                return first ** second;
-              case "<":
-                return first < second;
-              case "<=":
-                return first <= second;
-              case ">":
-                return first > second;
-              case ">=":
-                return first >= second;
-              case "=":
-                return first === second;
-              case "<>":
-                return first !== second;
-            }
-          }
-        }
-      }
-      // falls through: every operator returns above
+      case "binary":
+        return computeBinary(node.operator, sub(node.left), sub(node.right));
       case "call": {
         const { callee, args } = node;
         const [first, second, third, fourth, fifth] = args;
@@ -328,30 +326,12 @@ const createReader = (
          * What the argument computed per token comes to for each token of
          * the list: one value per token, in their order.
          */
-        const perToken = (
-          argument: ExpressionNode,
-          reduces = false,
-        ): ((token: TokenValues, soFar?: number) => ExpressionValue) => {
-          const lambda = argument.kind === "lambda" ? argument : null;
-          const tokenName = lambda
-            ? (lambda.params[reduces ? 1 : 0]?.name ?? null)
-            : null;
-          const accumulatorName = lambda
-            ? (lambda.params[0]?.name ?? accumulatorWord)
-            : accumulatorWord;
-          return (token, soFar) =>
-            read(lambda ? lambda.body : argument, at, scope, [
-              ...rows,
-              {
-                token,
-                name: tokenName,
-                accumulator:
-                  soFar === undefined
-                    ? null
-                    : { name: accumulatorName, value: soFar },
-              },
-            ]);
-        };
+        const perToken =
+          (argument: ExpressionNode) =>
+          (token: TokenValues, soFar?: number): ExpressionValue => {
+            const { body, row } = tokenRow(argument, token, soFar);
+            return read(body, at, scope, [...rows, row]);
+          };
 
         const list = first ? tokensOf(sub(first)) : null;
         if (list && second) {
@@ -369,7 +349,7 @@ const createReader = (
             if (initial === null) {
               return null;
             }
-            const step = perToken(second, true);
+            const step = perToken(second);
             let result: number | null = initial;
             for (const token of tokens) {
               result = numberOf(step(token, result));
@@ -386,25 +366,29 @@ const createReader = (
           }
           const perTokenValues = numbers as number[];
           if (callee === "SUM") {
-            return numericFunctions.SUM!(perTokenValues);
+            return computeNumbers(callee, perTokenValues);
           }
-          const percentile = callee === "PERCENTILE";
-          const share =
-            callee === "MEDIAN" ? 0.5 : third ? numberOf(sub(third)) : null;
-          if (percentile && share === null) {
-            return null;
-          }
-          if (perTokenValues.length === 0) {
-            return otherwise(percentile ? fifth : third);
-          }
-          if (percentile || callee === "MEDIAN") {
+          if (callee === "PERCENTILE") {
+            const share = third ? numberOf(sub(third)) : null;
+            if (share === null) {
+              return null;
+            }
+            if (perTokenValues.length === 0) {
+              return otherwise(fifth);
+            }
             const method =
-              percentile && fourth?.kind === "reference"
+              fourth?.kind === "reference"
                 ? (fourth.name.toLowerCase() as PercentileMethod)
                 : "linear";
-            return percentileOf(perTokenValues, share!, method);
+            return percentileOf(perTokenValues, share, method);
           }
-          return numericFunctions[callee]?.(perTokenValues) ?? null;
+          if (perTokenValues.length === 0) {
+            return otherwise(third);
+          }
+          if (callee === "MEDIAN") {
+            return percentileOf(perTokenValues, 0.5, "linear");
+          }
+          return computeNumbers(callee, perTokenValues);
         }
 
         if (callee === "RATIO") {
@@ -433,10 +417,9 @@ const createReader = (
             : conditions.includes(true);
         }
         const numbers = computed.map(numberOf);
-        const compute = numericFunctions[callee];
-        return !compute || numbers.includes(null)
+        return numbers.includes(null)
           ? null
-          : compute(numbers as number[]);
+          : computeNumbers(callee, numbers as number[]);
       }
     }
   };

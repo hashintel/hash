@@ -1,6 +1,6 @@
-import { EditorState } from "@codemirror/state";
+import { EditorState, Transaction } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { Icon } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
@@ -15,15 +15,14 @@ import {
   type ExpressionTrace,
 } from "@hashintel/petrinaut-core";
 
-import {
-  expressionExtensions,
-  setContext,
-} from "./expression-editor/extensions";
+import { expressionExtensions } from "./expression-editor/extensions";
+import { iconButtonStyle } from "./expression-editor/icon-button";
 import { PromptBar } from "./expression-editor/prompt-bar";
 import {
   ResultRow,
   type ExpressionResult,
 } from "./expression-editor/result-row";
+import { setContext } from "./expression-editor/state";
 
 import type { ExpressionAssistant } from "./expression-editor/assistant";
 
@@ -31,30 +30,17 @@ const fieldStyle = css({
   position: "relative",
   // The text ends before the button that stands at the end of the field.
   '&[data-assist="true"] .cm-content': { paddingRight: "[38px]" },
-});
-
-const assistButtonStyle = css({
-  position: "absolute",
-  top: "[8px]",
-  right: "[8px]",
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "center",
-  width: "[28px]",
-  height: "[28px]",
-  borderRadius: "md",
-  color: "neutral.s90",
-  cursor: "pointer",
-  _hover: { backgroundColor: "neutral.a30", color: "neutral.s120" },
-  _focusVisible: {
-    outlineWidth: "[2px]",
-    outlineStyle: "solid",
-    outlineColor: "blue.s60",
+  // On the text, the button takes a stronger hover than in the request bar.
+  "& > button": {
+    position: "absolute",
+    top: "[8px]",
+    right: "[8px]",
+    _hover: { backgroundColor: "neutral.a30" },
   },
 });
 
 /** A run a constraint is judged on, with what the row under the field calls it. */
-export type ExpressionRun = { trace: ExpressionTrace; name: string };
+type ExpressionRun = { trace: ExpressionTrace; name: string };
 
 /** How long a text must rest before the row under the field raises its error. */
 const errorDelay = 600;
@@ -116,7 +102,11 @@ const resultOf = ({
   }
   if (target.kind === "metric") {
     const value = evaluateExpression(tree, references, valuesOfModel(model));
-    return { kind: "number", value: typeof value === "number" ? value : null };
+    return {
+      kind: "number",
+      value: typeof value === "number" ? value : null,
+      on: valueContext,
+    };
   }
   if (run) {
     const holds = evaluateExpression(tree, references, {
@@ -144,7 +134,7 @@ const resultOf = ({
 };
 
 /**
- * One line of text for an expression: a metric or a constraint, by `target`.
+ * A text field for an expression: a metric or a constraint, by `target`.
  * Names the model has are drawn as chips, a list completes names and
  * functions, a hint shows the arguments of the function being written, a
  * part that does not check is underlined, and the row under the field gives
@@ -192,13 +182,16 @@ export const ExpressionEditor: React.FC<{
   const settledText = useSettled(value, errorDelay);
   const [typingAt, setTypingAt] = useState<number | null>(null);
   const [focused, setFocused] = useState(false);
-  const [prompting, setPrompting] = useState(false);
+  const [promptRequested, setPromptRequested] = useState(false);
+  const rowId = useId();
   const targetKind = target.kind;
   const assists = assistant !== undefined && !readOnly;
+  // A field that turns read-only while the request is open shows its text.
+  const prompting = assists && promptRequested;
 
   // CodeMirror is the external system here: the view is made once per
-  // mount, read-only state and kind of target, and told of the props that
-  // change after it.
+  // mount, label, read-only state, style and kind of target, and told of the
+  // props that change after it.
   useEffect(() => {
     onChangeRef.current = onChange;
   });
@@ -216,6 +209,7 @@ export const ExpressionEditor: React.FC<{
           context: { model, target, dialect },
           readOnly,
           label,
+          describedBy: rowId,
           onChange: (text) => onChangeRef.current(text),
           onTypingChange: setTypingAt,
           onFocusChange: setFocused,
@@ -226,17 +220,26 @@ export const ExpressionEditor: React.FC<{
     return () => {
       view.destroy();
       viewRef.current = null;
+      // A destroyed view sends no blur: the next one starts unfocused.
+      setTypingAt(null);
+      setFocused(false);
     };
     // The view is created for a mount; `value`, `model` and `target` reach
     // it below.
     // oxlint-disable-next-line react/exhaustive-deps
-  }, [readOnly, label, targetKind, dialect]);
+  }, [readOnly, label, rowId, targetKind, dialect]);
 
   useEffect(() => {
     const view = viewRef.current;
     if (view && view.state.doc.toString() !== value) {
+      // The text the owner gave is neither reported back to it as an edit
+      // nor undone by the undo of the field.
       view.dispatch({
         changes: { from: 0, to: view.state.doc.length, insert: value },
+        annotations: [
+          Transaction.remote.of(true),
+          Transaction.addToHistory.of(false),
+        ],
       });
     }
   }, [value]);
@@ -276,7 +279,7 @@ export const ExpressionEditor: React.FC<{
 
   const showText = () => {
     refocusRef.current = true;
-    setPrompting(false);
+    setPromptRequested(false);
   };
 
   /** The expression the assistant wrote replaces the text, as one edit that can be undone. */
@@ -298,15 +301,15 @@ export const ExpressionEditor: React.FC<{
         {assists && !prompting ? (
           <button
             type="button"
-            className={assistButtonStyle}
+            className={iconButtonStyle}
             aria-label="Write with the assistant"
             title="Write with the assistant"
-            onClick={() => setPrompting(true)}
+            onClick={() => setPromptRequested(true)}
           >
             <Icon name="sparkles" size="xs" />
           </button>
         ) : null}
-        {assists && prompting ? (
+        {prompting ? (
           <PromptBar
             assistant={assistant}
             current={value}
@@ -320,6 +323,7 @@ export const ExpressionEditor: React.FC<{
       </div>
       {prompting ? null : (
         <ResultRow
+          id={rowId}
           result={resultOf({
             text: value,
             model,
@@ -332,7 +336,6 @@ export const ExpressionEditor: React.FC<{
             typingAt,
             focused,
           })}
-          valueContext={valueContext}
           onFix={applyFix}
         />
       )}

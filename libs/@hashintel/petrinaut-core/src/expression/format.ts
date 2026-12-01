@@ -6,14 +6,13 @@ import {
   type ExpressionNode,
 } from "./syntax";
 
-const writeNumber = (value: number): string => String(value);
-
-/** The operators the fluent style writes as TypeScript does. */
-const fluentOperators: Partial<Record<BinaryOperator, string>> = {
-  and: "&&",
-  or: "||",
-  "=": "==",
-  "<>": "!=",
+/** The operators each style writes otherwise than the tree names them. */
+const spellings: Record<
+  ExpressionDialect,
+  Partial<Record<BinaryOperator, string>>
+> = {
+  formula: { and: "AND", or: "OR" },
+  fluent: { and: "&&", or: "||", "=": "==", "<>": "!=" },
 };
 
 /**
@@ -31,9 +30,10 @@ const formatInline = (
   const format = (node: ExpressionNode) => formatInline(node, dialect);
   switch (tree.kind) {
     case "number":
-      return writeNumber(tree.value);
+      // A number too large for a double reads as Infinity, which is no number in the text.
+      return Number.isFinite(tree.value) ? String(tree.value) : "1e999";
     case "boolean":
-      return fluent ? String(tree.value) : tree.value ? "TRUE" : "FALSE";
+      return fluent ? String(tree.value) : String(tree.value).toUpperCase();
     case "reference":
       return writeName(tree.name);
     case "group":
@@ -62,20 +62,19 @@ const formatInline = (
         : `!${format(operand)}`;
     }
     case "binary": {
-      const { operator } = tree;
-      const written = fluent
-        ? (fluentOperators[operator] ?? operator)
-        : operator === "and" || operator === "or"
-          ? operator.toUpperCase()
-          : operator;
+      const written = spellings[dialect][tree.operator] ?? tree.operator;
       return `${format(tree.left)} ${written} ${format(tree.right)}`;
     }
     case "call": {
       const name = writeFunctionName(tree.callee, dialect);
       const [receiver, ...rest] = tree.args;
-      return tree.method && receiver
-        ? `${format(receiver)}.${name}(${rest.map(format).join(", ")})`
-        : `${name}(${tree.args.map(format).join(", ")})`;
+      if (!tree.method || !receiver) {
+        return `${name}(${tree.args.map(format).join(", ")})`;
+      }
+      // A receiver an operator or a `let` ends nowhere before the dot: it is parenthesized.
+      const bare = !["let", "binary", "unary"].includes(receiver.kind);
+      const list = bare ? format(receiver) : `(${format(receiver)})`;
+      return `${list}.${name}(${rest.map(format).join(", ")})`;
     }
     case "missing":
       throw new Error("An expression with a missing operand has no format");

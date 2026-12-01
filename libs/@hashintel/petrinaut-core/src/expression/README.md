@@ -92,7 +92,7 @@ A place is the list of its tokens, not how many there are. A list has `.count` a
 
 ## Names
 
-A name is looked up among the values the `let`s around it name, then the names the functions around it give their token and their result so far, innermost first, then the places, then the parameters, then the metrics. A place stands for the list of its tokens, a parameter for its value, a metric for its value.
+A name is looked up among the names around it, innermost first: the values `let`s name, and the names functions give their token and their result so far. Then it is looked up among the places, then the parameters, then the metrics. A place stands for the list of its tokens, a parameter for its value, a metric for its value.
 
 A metric reads another metric by its name, whichever style either is written in. Reading must end: a metric that reads itself, straight or through others, is an error at the name that starts the chain. A metric written in TypeScript cannot be read.
 
@@ -111,9 +111,9 @@ Other blocks import `expression.ts`:
 - `analyzeExpression(text, model, target, dialect)` tokenizes, parses, checks and lowers a text. It answers the tokens, the tree, each name with what it stands for, the diagnostics, the type, the formatted text and the lowered form.
 - `evaluateExpression(tree, references, on)` computes a tree on the values of one instant, or on a trace of samples for a constraint that reads a run. `evaluateBindings` gives the value of each `let` an expression opens with.
 - `valuesOfModel(model)` gives the values of a model, a metric's computed from its expression.
-- `formatExpression(tree, dialect)` writes a tree the way the editor leaves it, and `convertExpressionText` writes a text in the other style.
+- `convertExpressionText` writes a text in the other style.
 - `readMetricExpression(code)`, `writeMetricExpression(text, body, previousCode, dialect)` and `staleMetricCodes(metrics, names)` read and write the expression kept in a metric's code.
-- `expressionFunctions`, `listFunctions`, `functionNamed`, `parameterAt` and `signatureOf` describe the functions.
+- `expressionFunctions`, `listFunctions`, `functionNamed`, `parametersOf`, `parameterAt`, `signatureOf` and `writeFunctionName` describe the functions, and `walkExpression` and `writeName` read and write a tree.
 
 And `assist.ts`, for writing an expression from a request in words:
 

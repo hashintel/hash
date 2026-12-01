@@ -63,6 +63,10 @@ export const MetricCodeSection: React.FC = () => {
   return form === "typescript" ? (
     <MetricCodeField labelActions={formSwitch} />
   ) : (
-    <MetricExpressionField dialect={form} labelActions={formSwitch} />
+    <MetricExpressionField
+      dialect={form}
+      replacesCode={formOf(metric.code) === "typescript"}
+      labelActions={formSwitch}
+    />
   );
 };

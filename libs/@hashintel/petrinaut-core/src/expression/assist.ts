@@ -110,29 +110,46 @@ const describeFunction = (
     : []),
 ];
 
+/**
+ * Whether a name can go in the instructions. One with a backtick, a quote or
+ * a line break cannot be written in an expression, and could break out of
+ * the backticks it is shown in.
+ */
+const isWritable = (name: string): boolean =>
+  !/[`"\n\r\u2028\u2029]/u.test(name);
+
 const describeNet = (
   model: ExpressionModel,
   target: ExpressionTarget,
 ): string => {
   const self = target.kind === "metric" ? target.self : undefined;
-  const places = model.places.map((place) => {
-    const attributes = place.attributes ?? [];
-    return `- \`${writeName(place.name)}\`: ${
-      attributes.length === 0
-        ? "tokens with no attributes"
-        : `tokens with ${attributes
-            .map(
-              (attribute) =>
-                `\`.${attribute.name}\` (${attribute.type === "number" ? "a number" : "a condition"})`,
-            )
-            .join(", ")}`
-    }`;
-  });
-  const parameters = model.parameters.map(
-    (parameter) => `- \`${writeName(parameter.variableName)}\``,
-  );
+  const places = model.places
+    .filter((place) => isWritable(place.name))
+    .map((place) => {
+      const attributes = (place.attributes ?? []).filter((attribute) =>
+        isWritable(attribute.name),
+      );
+      return `- \`${writeName(place.name)}\`: ${
+        attributes.length === 0
+          ? "tokens with no attributes"
+          : `tokens with ${attributes
+              .map(
+                (attribute) =>
+                  `\`.${attribute.name}\` (${attribute.type === "number" ? "a number" : "a condition"})`,
+              )
+              .join(", ")}`
+      }`;
+    });
+  const parameters = model.parameters
+    .filter((parameter) => isWritable(parameter.variableName))
+    .map((parameter) => `- \`${writeName(parameter.variableName)}\``);
   const metrics = model.metrics
-    .filter((metric) => metric.expression !== null && metric.name !== self)
+    .filter(
+      (metric) =>
+        metric.expression !== null &&
+        metric.name !== self &&
+        isWritable(metric.name),
+    )
     .map((metric) => `- \`${writeName(metric.name)}\``);
   const section = (title: string, lines: string[]): string =>
     `${title}\n${lines.length > 0 ? lines.join("\n") : "- none"}`;
@@ -189,11 +206,17 @@ const describeProblems = (
   expression: string,
   diagnostics: readonly ExpressionDiagnostic[],
 ): string =>
-  diagnostics.length > 0
-    ? diagnostics
-        .map((diagnostic) => describeDiagnostic(expression, diagnostic))
-        .join("\n")
-    : "- The expression is empty.";
+  diagnostics
+    .map((diagnostic) => describeDiagnostic(expression, diagnostic))
+    .join("\n");
+
+/** What the check says of an empty expression, which has no diagnostic of its own. */
+const emptyExpression: ExpressionDiagnostic = {
+  severity: "error",
+  message: "The expression is empty.",
+  from: 0,
+  to: 0,
+};
 
 const fixRequest =
   "Fix the expression so that it checks. Keep what it computes.";
@@ -206,18 +229,22 @@ const openingMessage = (
   request: string,
   current: string,
   diagnostics: readonly ExpressionDiagnostic[],
-): string =>
-  [
-    `<request>\n${request.trim() === "" ? fixRequest : request.trim()}\n</request>`,
-    current.trim() === ""
-      ? "The field is empty."
-      : `<current_expression>\n${current}\n</current_expression>`,
-    ...(current.trim() !== "" && diagnostics.length > 0
+): string => {
+  const words = request.trim();
+  const asked = `<request>\n${words === "" ? fixRequest : words}\n</request>`;
+  if (current.trim() === "") {
+    return `${asked}\n\nThe field is empty.`;
+  }
+  return [
+    asked,
+    `<current_expression>\n${current}\n</current_expression>`,
+    ...(diagnostics.length > 0
       ? [
           `The editor's check says of the current expression:\n${describeProblems(current, diagnostics)}`,
         ]
       : []),
   ].join("\n\n");
+};
 
 /** Whether a request is one the model can be asked: words, or an expression with something to fix. */
 export const canAssist = (
@@ -274,12 +301,17 @@ export const assistExpression = async <Signal extends AbortSignalLike>({
   ];
   const attempts: AssistAttempt[] = [];
 
-  while (attempts.length < maxAttempts) {
-    // One call is made at a time: each one answers what the check said of the last.
-    const reply = await call({ system, messages, signal });
+  const stopIfAborted = () => {
     if (signal?.aborted) {
       throw new Error("The request was stopped.");
     }
+  };
+
+  while (attempts.length < maxAttempts) {
+    stopIfAborted();
+    // One call is made at a time: each one answers what the check said of the last.
+    const reply = await call({ system, messages, signal });
+    stopIfAborted();
     if (reply.expression === null) {
       return { kind: "declined", note: reply.note, attempts };
     }
@@ -291,7 +323,11 @@ export const assistExpression = async <Signal extends AbortSignalLike>({
       dialect,
     );
     const checks = lowered !== null;
-    const attempt = { expression, diagnostics: checks ? [] : diagnostics };
+    let problems: ExpressionDiagnostic[] = [];
+    if (!checks) {
+      problems = diagnostics.length > 0 ? diagnostics : [emptyExpression];
+    }
+    const attempt = { expression, diagnostics: problems };
     attempts.push(attempt);
     onAttempt?.(attempt, attempts.length);
     if (checks) {
@@ -306,7 +342,7 @@ export const assistExpression = async <Signal extends AbortSignalLike>({
       { role: "assistant", content: JSON.stringify(reply) },
       {
         role: "user",
-        content: `The editor's check does not pass this expression:\n${describeProblems(expression, diagnostics)}\n\nWrite the whole expression again so that it checks.`,
+        content: `The editor's check does not pass this expression:\n${describeProblems(expression, problems)}\n\nWrite the whole expression again so that it checks.`,
       },
     );
   }

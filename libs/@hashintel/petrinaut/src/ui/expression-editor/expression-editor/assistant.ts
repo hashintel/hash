@@ -37,8 +37,16 @@ const replySchema = {
   additionalProperties: false,
 };
 
+const unreadable = "Claude answered in a shape the editor cannot read.";
+
 const readReply = (text: string): AssistReply => {
-  const parsed: unknown = JSON.parse(text);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch (error) {
+    // The parser's message quotes the reply: the row shows a sentence instead.
+    throw new Error(unreadable, { cause: error });
+  }
   if (typeof parsed === "object" && parsed !== null) {
     const { expression, note } = parsed as Record<string, unknown>;
     if (
@@ -48,7 +56,7 @@ const readReply = (text: string): AssistReply => {
       return { expression, note };
     }
   }
-  throw new Error("Claude answered in a shape the editor cannot read.");
+  throw new Error(unreadable);
 };
 
 /**
@@ -56,7 +64,7 @@ const readReply = (text: string): AssistReply => {
  * from this browser straight to the API, with the instructions, the names of
  * the net and the expression. The SDK is loaded on the first call.
  */
-export const anthropicModelCall =
+const anthropicModelCall =
   (apiKey: string): ExpressionModelCall<AbortSignal> =>
   async ({ system, messages, signal }) => {
     const { default: Anthropic } = await import("@anthropic-ai/sdk");
@@ -94,37 +102,34 @@ export const anthropicModelCall =
       }
       return readReply(text.text);
     } catch (error) {
-      if (error instanceof Anthropic.APIUserAbortError) {
+      if (
+        !(error instanceof Anthropic.APIError) ||
+        error instanceof Anthropic.APIUserAbortError
+      ) {
         throw error;
       }
-      if (error instanceof Anthropic.AuthenticationError) {
-        throw new Error("The Anthropic API key was not accepted.", {
-          cause: error,
-        });
-      }
-      if (error instanceof Anthropic.PermissionDeniedError) {
-        throw new Error("This Anthropic API key may not use Claude Opus.", {
-          cause: error,
-        });
-      }
-      if (error instanceof Anthropic.RateLimitError) {
-        throw new Error(
+      const known: [new (...args: never[]) => Error, string][] = [
+        [
+          Anthropic.AuthenticationError,
+          "The Anthropic API key was not accepted.",
+        ],
+        [
+          Anthropic.PermissionDeniedError,
+          "This Anthropic API key may not use Claude Opus.",
+        ],
+        [
+          Anthropic.RateLimitError,
           "The Anthropic API is rate limiting this key. Try again in a moment.",
-          { cause: error },
-        );
-      }
-      if (error instanceof Anthropic.APIConnectionError) {
-        throw new Error("The Anthropic API could not be reached.", {
-          cause: error,
-        });
-      }
-      if (error instanceof Anthropic.APIError) {
-        throw new Error(
-          `The Anthropic API answered with an error (${error.status ?? "no status"}).`,
-          { cause: error },
-        );
-      }
-      throw error;
+        ],
+        [
+          Anthropic.APIConnectionError,
+          "The Anthropic API could not be reached.",
+        ],
+      ];
+      const message =
+        known.find(([kind]) => error instanceof kind)?.[1] ??
+        `The Anthropic API answered with an error (${error.status ?? "no status"}).`;
+      throw new Error(message, { cause: error });
     }
   };
 
