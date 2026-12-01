@@ -688,7 +688,8 @@ const groupOrder = (left: CountedGroup, right: CountedGroup) => {
  * `hashEntityCountMaxJoinLinkTypes` link types; counts the counted and link
  * entities, and refuses before reading when that exceeds `maxJoinEntities`
  * (default 20,000); else reads every page, joins them, and with `groupBy` slices to the top `maxGroups`
- * (default 25, max 500) before reading labels for those displayed groups only.
+ * (default 25, max 500) entity groups, always keeping the `(none)` group, before
+ * reading labels for those displayed groups only.
  * Sizes and reads run at most `hashEntityCountJoinConcurrency` at a time, and
  * the call makes at most `hashEntityCountMaxJoinRequests` requests. A failed
  * page, or the entity or request budget spent part-way, settles `incomplete`
@@ -891,16 +892,24 @@ export const runHashEntityJoinCount = async <Cursor>(
     dedupeByBaseEntityId(entities).map(
       (entity) => [baseEntityId(entity.entityId), entity] as const,
     );
-  const known = new Map(
-    knownByBase([counted, ...links].flatMap(({ read }) => read)),
+  const allRead = [counted, ...links].flatMap(({ read }) => read);
+  const known = new Map(knownByBase(allRead));
+  // Examples cite the exact edition the join counted, so their labels come
+  // only from that edition, never from another edition of the same entity.
+  const byEditionId = new Map(
+    allRead.map((entity) => [entity.entityId, entity] as const),
   );
 
   let topGroups: readonly (readonly [string | null, number])[] | undefined;
   let otherGroups: CountedResult["otherGroups"];
   if (joined.groups !== undefined) {
+    // `maxGroups` limits entity groups only: the `(none)` group, if any, is
+    // always kept so the reader can see that some counted entities link to none.
     const sorted = [...joined.groups.entries()].sort(rawGroupOrder);
-    topGroups = sorted.slice(0, maxGroups);
-    const rest = sorted.slice(maxGroups);
+    const entityGroups = sorted.filter(([id]) => id !== null);
+    const noneGroup = sorted.filter(([id]) => id === null);
+    topGroups = [...entityGroups.slice(0, maxGroups), ...noneGroup];
+    const rest = entityGroups.slice(maxGroups);
     if (rest.length > 0) {
       otherGroups = {
         groups: rest.length,
@@ -926,12 +935,13 @@ export const runHashEntityJoinCount = async <Cursor>(
     }
   }
   for (const example of joined.examples) {
-    if (example.label === undefined) {
-      const base = baseEntityId(example.entityId);
-      if (known.get(base)?.label === undefined) {
-        needsExampleLabels = true;
-        addUnlabelled(base);
-      }
+    if (
+      example.label === undefined &&
+      byEditionId.get(example.entityId)?.label === undefined
+    ) {
+      // By base id: with drafts that reads every edition, this one among them.
+      needsExampleLabels = true;
+      addUnlabelled(baseEntityId(example.entityId));
     }
   }
 
@@ -948,6 +958,9 @@ export const runHashEntityJoinCount = async <Cursor>(
     }
     for (const [id, entity] of knownByBase(labelled.read)) {
       known.set(id, entity);
+    }
+    for (const entity of labelled.read) {
+      byEditionId.set(entity.entityId, entity);
     }
   }
 
@@ -966,10 +979,9 @@ export const runHashEntityJoinCount = async <Cursor>(
           })
           .sort(groupOrder);
 
-  const examples = joined.examples.map((example) => {
-    const hydrated = known.get(baseEntityId(example.entityId));
-    return entityRef(hydrated ?? example);
-  });
+  const examples = joined.examples.map((example) =>
+    entityRef(byEditionId.get(example.entityId) ?? example),
+  );
 
   return {
     outcome: "counted",

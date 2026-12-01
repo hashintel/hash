@@ -278,21 +278,59 @@ export type HashEntityReadCursor = {
   readonly temporalAxes?: QueryTemporalAxes;
 };
 
+/**
+ * What decides which entities a read matches, written canonically so that the
+ * same read restated (arrays reordered or repeated, defaults given or omitted,
+ * a property by base URL or versioned id, the default webs or the same webs
+ * named) gives the same key. Built from the parsed input and the webs the read
+ * resolved to, so it also changes when the signed-in user's webs do. Leaves
+ * out what only shapes the page: `limit`, `properties`, `fullValuesFor`,
+ * `maxTokens`, and `traversalDepth`, which adds linked entities to a page but
+ * never changes the matched roots the graph's cursor pages through.
+ */
+const hashEntityReadKey = (
+  input: HashEntityReadInput,
+  webIds: readonly string[] | undefined,
+): string => {
+  const sortedSet = (values: readonly string[] = []) =>
+    [...new Set(values)].sort();
+  return JSON.stringify({
+    entityTypes: sortedSet(input.entityTypes),
+    propertyEquals: sortedSet(
+      (input.propertyEquals ?? []).map(({ property, value }) =>
+        JSON.stringify([hashPropertyBaseUrl(property), value]),
+      ),
+    ),
+    webIds: webIds === undefined ? null : sortedSet(webIds),
+    entityIds: sortedSet(input.entityIds),
+    includeDrafts: input.includeDrafts === true,
+    includeArchived: input.includeArchived === true,
+  });
+};
+
+/** An issued entity-read cursor and the key of the read that issued it. */
+type HashEntityReadCursorEntry = {
+  readonly pageCursor: HashEntityReadCursor;
+  readonly readKey: string;
+};
+
 /** How many issued entity-read cursors one read tool remembers. */
 export const hashEntityReadMaxCursors = 64;
 
 /**
  * The page's memory of the cursors an entity read gave: each issued token is
- * an unguessable id standing for the graph's cursor and the snapshot time
- * page 1 resolved, so the model can neither edit a timestamp to read older
- * state nor forge a cursor. Past `maxEntries`, the oldest token is forgotten.
+ * an unguessable id standing for the graph's cursor, the snapshot time page 1
+ * resolved, and the key of the read that issued it (`hashEntityReadKey`), so
+ * the model can neither edit a timestamp to read older state, forge a cursor,
+ * nor carry one over to a different read. Past `maxEntries`, the oldest token
+ * is forgotten.
  */
 const createHashEntityReadCursorStore = ({
   maxEntries = hashEntityReadMaxCursors,
 }: { readonly maxEntries?: number } = {}) => {
-  const entries = new Map<string, HashEntityReadCursor>();
+  const entries = new Map<string, HashEntityReadCursorEntry>();
   return {
-    issue: (pageCursor: HashEntityReadCursor): string => {
+    issue: (entry: HashEntityReadCursorEntry): string => {
       while (entries.size >= maxEntries) {
         const oldest = entries.keys().next().value;
         if (oldest === undefined) {
@@ -301,10 +339,10 @@ const createHashEntityReadCursorStore = ({
         entries.delete(oldest);
       }
       const token = `c_${crypto.randomUUID()}`;
-      entries.set(token, pageCursor);
+      entries.set(token, entry);
       return token;
     },
-    resolve: (token: string): HashEntityReadCursor | undefined =>
+    resolve: (token: string): HashEntityReadCursorEntry | undefined =>
       entries.get(token),
     revoke: (token: string): void => {
       entries.delete(token);
@@ -315,6 +353,11 @@ const createHashEntityReadCursorStore = ({
 const malformedCursor: HashReadFailure = {
   error:
     "The cursor is expired or wasn't issued by this read. Repeat the read without a cursor to start from the first page.",
+};
+
+const cursorFromAnotherRead: HashReadFailure = {
+  error:
+    "The cursor belongs to a different read: only limit, properties, fullValuesFor, traversalDepth and maxTokens may change between pages. Repeat the read without a cursor to start from the first page.",
 };
 
 const malformedTypeCursor: HashReadFailure = {
@@ -687,7 +730,8 @@ const settlingQueryFailure = async <Result>(
  * this tool issued and still remembers (the last `hashEntityReadMaxCursors`),
  * standing for the graph's cursor and page 1's snapshot time, both of which
  * stay in the page. An input the agent's contract doesn't allow rejects; a
- * failed query, a cursor this tool didn't give (or has forgotten), or a read
+ * failed query, a cursor this tool didn't give (or has forgotten), a cursor
+ * given by a read that matched differently (`hashEntityReadKey`), or a read
  * that names neither webs nor entities with no user to scope to, settles
  * `{ error }`. A serialized result exceeding the 12 MiB browser transport
  * guard settles `{ refused: true, ... }`.
@@ -703,11 +747,11 @@ export const createHashEntityReadTool = (
     outputParser: { parse: (value) => value },
     execute: async ({ input, signal }) => {
       const readInput = parseHashEntityReadInput(input);
-      const pageCursor =
+      const cursorEntry =
         readInput.cursor === undefined
           ? undefined
           : cursors.resolve(readInput.cursor);
-      if (readInput.cursor !== undefined && pageCursor === undefined) {
+      if (readInput.cursor !== undefined && cursorEntry === undefined) {
         return malformedCursor;
       }
       const user = currentUser();
@@ -715,6 +759,11 @@ export const createHashEntityReadTool = (
       if ("error" in webScope) {
         return webScope;
       }
+      const readKey = hashEntityReadKey(readInput, webScope.webIds);
+      if (cursorEntry !== undefined && cursorEntry.readKey !== readKey) {
+        return cursorFromAnotherRead;
+      }
+      const pageCursor = cursorEntry?.pageCursor;
       const request = hashEntityReadRequest(
         readInput,
         webScope.webIds,
@@ -727,7 +776,8 @@ export const createHashEntityReadTool = (
             await queryEntitySubgraph(request, signal),
             ownWebIdsOf(user),
             {
-              issueCursor: cursors.issue,
+              issueCursor: (issued) =>
+                cursors.issue({ pageCursor: issued, readKey }),
               onlyDrafts: hashEntityReadOnlyDrafts(readInput),
               includeArchived: readInput.includeArchived === true,
               properties: readInput.properties,

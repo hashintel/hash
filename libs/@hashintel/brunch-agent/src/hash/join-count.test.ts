@@ -706,8 +706,12 @@ describe("the paged read", () => {
       outcome: "counted",
       ofType: 3,
       count: 3,
-      groups: [{ entity: { entityId: "c1", label: "Acme" }, count: 2 }],
-      otherGroups: { groups: 2, count: 2 },
+      // maxGroups limits entity groups; (none) is always kept, never summed.
+      groups: [
+        { entity: { entityId: "c1", label: "Acme" }, count: 2 },
+        { count: 1 },
+      ],
+      otherGroups: { groups: 1, count: 1 },
       examples: [],
       reads: [
         { role: "counted", entityTypes: [], entities: 3 },
@@ -1244,6 +1248,112 @@ describe("the paged read", () => {
       ],
       examples: [{ entityId: "w~o1~d1" }],
     });
+  });
+
+  test("with drafts, cites the live edition that matched, with its own label, when its draft did not match", async () => {
+    // propertyEquals matched only the live edition, so only it is counted; the
+    // by-id label read returns its draft edition too.
+    const graph = fakeGraph(
+      new Map([
+        ["Sales Order", [record("w~o1")]],
+        ["Has Customer", []],
+        [
+          "Unmatched",
+          [record("w~o1", "SO-1"), record("w~o1~d1", "SO-1 (draft)")],
+        ],
+      ]),
+      { pageSize: 1000 },
+    );
+    const result = await runHashEntityJoinCount(
+      {
+        ...salesOrders,
+        includeDrafts: true,
+        where: { path: [hasCustomer], exists: false },
+      },
+      "default",
+      graph,
+      signal,
+    );
+    expect(result).toMatchObject({
+      outcome: "counted",
+      count: 1,
+      examples: [{ entityId: "w~o1", label: "SO-1" }],
+    });
+  });
+
+  test("with drafts, cites the one draft that matched, with its own label, when another draft did not", async () => {
+    const graph = fakeGraph(
+      new Map([
+        ["Sales Order", [record("w~o1~d2")]],
+        ["Has Customer", []],
+        [
+          "Unmatched",
+          [
+            record("w~o1", "SO-1"),
+            record("w~o1~d1", "SO-1 (first draft)"),
+            record("w~o1~d2", "SO-1 (second draft)"),
+          ],
+        ],
+      ]),
+      { pageSize: 1000 },
+    );
+    const result = await runHashEntityJoinCount(
+      {
+        ...salesOrders,
+        includeDrafts: true,
+        where: { path: [hasCustomer], exists: false },
+      },
+      "default",
+      graph,
+      signal,
+    );
+    expect(result).toMatchObject({
+      outcome: "counted",
+      count: 1,
+      examples: [{ entityId: "w~o1~d2", label: "SO-1 (second draft)" }],
+    });
+  });
+
+  test("always keeps the (none) group, outside maxGroups and otherGroups", async () => {
+    const graph = fakeGraph(
+      new Map([
+        [
+          "Sales Order",
+          [record("o1"), record("o2"), record("o3"), record("o4")],
+        ],
+        [
+          "Has Customer",
+          [
+            link("hc1", "o1", "c1"),
+            link("hc2", "o2", "c1"),
+            link("hc3", "o3", "c2"),
+          ],
+        ],
+        ["Customer", [record("c1", "Acme"), record("c2", "Globex")]],
+      ]),
+      { pageSize: 1000 },
+    );
+    const result = await runHashEntityJoinCount(
+      { ...salesOrders, groupBy: hasCustomer, maxGroups: 1, maxExamples: 0 },
+      "default",
+      graph,
+      signal,
+    );
+    expect(result).toMatchObject({
+      outcome: "counted",
+      count: 4,
+      groups: [
+        { entity: { entityId: "c1", label: "Acme" }, count: 2 },
+        { count: 1 },
+      ],
+      otherGroups: { groups: 1, count: 1 },
+    });
+    expect(graph.page).toHaveBeenCalledWith(
+      { entityIds: ["c1"] },
+      hashEntityReadMaxLimit,
+      undefined,
+      signal,
+    );
   });
 
   test("refuses a join following more distinct link types than the cap before sizing anything", async () => {

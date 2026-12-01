@@ -1588,12 +1588,46 @@ test("a count by links renders how many qualified of the type, its path, the lar
     '- 5 "Globex" entityId: other-web~c9 (external web)',
     "- 2 entityId: far-web~c7 (not read: hidden from the user, archived, or a draft left out)",
     "- 1 (none): linked to no such entity",
-    "- 110 in 30 more groups (showing top 4 of 34; pass maxGroups up to 500 to see more)",
+    "- 110 in 30 more groups (showing top 3 of 33 linked groups, plus (none), which is always listed; pass maxGroups up to 500 to see more)",
     "examples (2 of 128; pass maxExamples up to 100, or 0 for none):",
     '- "SO-1" entityId: acme-web~o1',
     "- entityId: acme-web~o2",
     'read: 520 "Sales Order", 1,500 "Has Line Item" links, 1,200 Fulfills links, 520 "Has Customer" links, 40 grouped entities, in 9 graph requests',
   ]);
+});
+
+test("a count by links lists (none) whatever maxGroups is, and the more-groups line counts linked groups only", () => {
+  const render = (withNone: boolean) =>
+    hashEntityCountJoinForModel(
+      {
+        outcome: "counted",
+        webScope: "default",
+        ofType: 20,
+        count: 20,
+        groups: [
+          { entity: { entityId: "w~c1", label: "Acme" }, count: 6 },
+          { entity: { entityId: "w~c2", label: "Globex" }, count: 4 },
+          ...(withNone ? [{ count: 3 }] : []),
+        ],
+        otherGroups: { groups: 5, count: withNone ? 7 : 10 },
+        examples: [],
+        reads: joinReads,
+        requests: 9,
+      },
+      { ...undeliveredByCustomer, maxExamples: 0 },
+    ).split("\n");
+
+  const withNone = render(true);
+  expect(withNone).toContain("- 3 (none): linked to no such entity");
+  expect(withNone).toContain(
+    "- 7 in 5 more groups (showing top 2 of 7 linked groups, plus (none), which is always listed; pass maxGroups up to 500 to see more)",
+  );
+
+  const withoutNone = render(false);
+  expect(withoutNone.some((line) => line.includes("(none)"))).toBe(false);
+  expect(withoutNone).toContain(
+    "- 10 in 5 more groups (showing top 2 of 7 linked groups; pass maxGroups up to 500 to see more)",
+  );
 });
 
 test("a count by links with where alone, in named webs, shows no groups, and one of an empty type says nothing matched", () => {

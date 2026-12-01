@@ -100,7 +100,7 @@ export const hashEntityCountMaxJoinLinkTypes = 12;
  */
 export const hashEntityCountMaxJoinRequests = 150;
 
-/** Default and maximum groups a count by links lists before summing the rest. */
+/** Default and maximum entity groups a count by links lists before summing the rest; `(none)` is always listed besides. */
 export const hashEntityCountDefaultGroups = 25;
 export const hashEntityCountMaxGroups = 500;
 
@@ -129,7 +129,7 @@ const entityTypeReadLimitMessage = `limit is how many entity types one page hold
 
 const maxTokensMessage = `maxTokens is the estimated token budget for this tool's output: a whole number from ${formattedMinMaxTokens} to ${formattedMaxMaxTokens}. Omit it for ${formattedDefaultMaxTokens}.`;
 
-const maxGroupsMessage = `maxGroups is how many groups to list before summing the rest: a whole number from 1 to ${formatInt(hashEntityCountMaxGroups)}. Omit it for ${formatInt(hashEntityCountDefaultGroups)}.`;
+const maxGroupsMessage = `maxGroups is how many entity groups to list before summing the rest ((none) is always listed besides): a whole number from 1 to ${formatInt(hashEntityCountMaxGroups)}. Omit it for ${formatInt(hashEntityCountDefaultGroups)}.`;
 
 const maxExamplesMessage = `maxExamples is how many qualifying entities to list as examples: a whole number from 0 to ${formatInt(hashEntityCountMaxExamples)} (0 for none). Omit it for ${formatInt(hashEntityCountDefaultExamples)}.`;
 
@@ -417,7 +417,7 @@ export const hashEntityReadInputSchema = v.strictObject({
       v.string(),
       v.minLength(1),
       v.description(
-        "The cursor a full page gave, copied exactly, to read the next page of the same read at the same snapshot time; a cursor from another read skips or repeats matches. Omit it to read the first page.",
+        "The cursor a full page gave, copied exactly, to read the next page of the same read at the same snapshot time. Only limit, properties, fullValuesFor, traversalDepth and maxTokens may change between pages; a cursor given with different entityTypes, propertyEquals, webIds, entityIds, includeDrafts or includeArchived is refused with an error. Omit it to read the first page.",
       ),
     ),
   ),
@@ -633,7 +633,7 @@ export const hashEntityCountInputSchema = v.strictObject({
       v.minValue(1, maxGroupsMessage),
       v.maxValue(hashEntityCountMaxGroups, maxGroupsMessage),
       v.description(
-        `How many largest groups to list before summing the rest, from 1 to ${formatInt(hashEntityCountMaxGroups)}. Defaults to ${formatInt(hashEntityCountDefaultGroups)}.`,
+        `How many largest entity groups to list before summing the rest, from 1 to ${formatInt(hashEntityCountMaxGroups)}. Defaults to ${formatInt(hashEntityCountDefaultGroups)}. The (none) group, for entities linked to none, is always listed and never summed.`,
       ),
     ),
   ),
@@ -937,7 +937,7 @@ export const hashEntityCountJoinResultSchema = v.variant("outcome", [
         }),
       ),
     ),
-    /** The groups past those listed: how many, and their counts summed. */
+    /** The entity groups past those listed: how many, and their counts summed. Never includes the `(none)` group, which `groups` always lists. */
     otherGroups: v.optional(
       v.object({ groups: countSchema, count: countSchema }),
     ),

@@ -891,6 +891,106 @@ test("a read given a cursor its tool issued passes page 1's graph cursor and pin
   );
 });
 
+const cursorFromAnotherRead = {
+  error:
+    "The cursor belongs to a different read: only limit, properties, fullValuesFor, traversalDepth and maxTokens may change between pages. Repeat the read without a cursor to start from the first page.",
+};
+
+test.each([
+  {
+    change: "entityTypes",
+    page1: { entityTypes: ["Supplier"] },
+    page2: { entityTypes: ["Customer"] },
+  },
+  {
+    change: "propertyEquals",
+    page1: {
+      entityTypes: ["Supplier"],
+      propertyEquals: [
+        {
+          property: "https://hash.ai/@alice/types/property-type/status/",
+          value: "open",
+        },
+      ],
+    },
+    page2: {
+      entityTypes: ["Supplier"],
+      propertyEquals: [
+        {
+          property: "https://hash.ai/@alice/types/property-type/status/",
+          value: "closed",
+        },
+      ],
+    },
+  },
+  {
+    change: "includeDrafts",
+    page1: { entityTypes: ["Supplier"] },
+    page2: { entityTypes: ["Supplier"], includeDrafts: true },
+  },
+  {
+    change: "webIds",
+    page1: { entityTypes: ["Supplier"] },
+    page2: { entityTypes: ["Supplier"], webIds: ["alice-web"] },
+  },
+])(
+  "a cursor given with a changed $change belongs to another read and settles an error without querying",
+  async ({ page1: page1Input, page2: page2Input }) => {
+    const query = vi
+      .fn<QueryEntitySubgraph>()
+      .mockResolvedValueOnce(pageEndingAt(graphCursor));
+    const tool = readTool(query);
+    const page1 = (await runTool(tool, page1Input)) as HashEntityReadResult;
+    query.mockClear();
+    await expect(
+      runTool(tool, { ...page2Input, cursor: page1.cursor }),
+    ).resolves.toEqual(cursorFromAnotherRead);
+    expect(query).not.toHaveBeenCalled();
+    // The cursor is still good for the read that issued it.
+    query.mockResolvedValueOnce(response);
+    await expect(
+      runTool(tool, { ...page1Input, cursor: page1.cursor }),
+    ).resolves.not.toHaveProperty("error");
+  },
+);
+
+test("the same read restated, or with only its page shape changed, keeps paging", async () => {
+  const status = "https://hash.ai/@alice/types/property-type/status/";
+  const region = "https://hash.ai/@alice/types/property-type/region/";
+  const query = vi
+    .fn<QueryEntitySubgraph>()
+    .mockResolvedValue(pageEndingAt(graphCursor));
+  const tool = readTool(query);
+  const page1 = (await runTool(tool, {
+    entityTypes: ["Supplier", "Customer"],
+    propertyEquals: [
+      { property: status, value: "open" },
+      { property: region, value: "EU" },
+    ],
+  })) as HashEntityReadResult;
+
+  const page2 = (await runTool(tool, {
+    entityTypes: ["Customer", "Supplier"],
+    propertyEquals: [
+      { property: `${region}v/1`, value: "EU" },
+      { property: status, value: "open" },
+    ],
+    webIds: ["org-web", "alice-web"],
+    includeDrafts: false,
+    includeArchived: false,
+    limit: 10,
+    properties: [status],
+    traversalDepth: 0,
+    cursor: page1.cursor,
+  })) as HashEntityReadResult;
+  expect(page2).not.toHaveProperty("error");
+  expect(page2.cursor).toBeDefined();
+  expect(query).toHaveBeenLastCalledWith(
+    expect.objectContaining({ cursor: graphCursor, limit: 10 }),
+    expect.any(AbortSignal),
+  );
+});
+
 test("a tampered, forged or self-encoded cursor settles malformedCursor without querying", async () => {
   const query = vi
     .fn<QueryEntitySubgraph>()
