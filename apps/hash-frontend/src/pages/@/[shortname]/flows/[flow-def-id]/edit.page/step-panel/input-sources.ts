@@ -287,6 +287,7 @@ const canBeTyped = {
   ActorType: false,
   Aggregation: false,
   Boolean: false,
+  Category: false,
   DateTime: false,
   Duration: false,
   EntityId: false,

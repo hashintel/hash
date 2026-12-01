@@ -29,6 +29,7 @@ const kindSizes: Record<PayloadKind, InputSize> = {
    * Each is made in a builder, which lays out its own rows.
    */
   Aggregation: "long",
+  Category: "long",
   EntityQuery: "long",
   FilterCondition: "long",
   PropertyObjectWithMetadata: "long",

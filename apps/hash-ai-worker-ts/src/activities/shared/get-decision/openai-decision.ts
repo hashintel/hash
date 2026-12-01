@@ -1,0 +1,132 @@
+import type { ChoiceQuestion, VendorDecision } from "./types.js";
+
+/** The only model the Decisions API supports. */
+const model = "gpt-6-luna";
+
+const url = "https://api.openai.com/v1/decisions";
+
+/** Decisions take about a second; one that takes this long has stalled, and is retried with the step. */
+const timeoutMs = 60_000;
+
+/** The parts of a response this reads, each checked before it's used. */
+type OpenAiDecisionResponse = {
+  model?: unknown;
+  answers?: unknown;
+  usage?: { input_tokens?: unknown; output_tokens?: unknown };
+};
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null;
+
+/**
+ * Asks OpenAI's Decisions API one choice question about the input.
+ *
+ * A rate limit, a server error, a timeout or a network failure throws, as it's likely to pass on a retry. Another
+ * error response is returned as one: the request won't do better if repeated.
+ *
+ * @see https://developers.openai.com/api/reference/resources/decisions/methods/create
+ */
+export const getOpenAiDecision = async ({
+  input,
+  question,
+}: {
+  input: string;
+  question: ChoiceQuestion;
+}): Promise<VendorDecision> => {
+  const apiKey = process.env.OPENAI_API_KEY;
+
+  if (!apiKey) {
+    throw new Error("OPENAI_API_KEY environment variable not set.");
+  }
+
+  const response = await fetch(url, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${apiKey}`,
+    },
+    body: JSON.stringify({
+      model,
+      input,
+      questions: [
+        {
+          type: "choice",
+          name: "question",
+          instructions: question.instructions,
+          choices: question.options.map(({ value, description }) => ({
+            value,
+            ...(description ? { description } : {}),
+          })),
+        },
+      ],
+    }),
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+
+  if (!response.ok) {
+    /* OpenAI's errors say what was wrong with the request, not what it contained. */
+    const body = await response.text();
+    const message = `OpenAI's Decisions API responded ${response.status}: ${body.slice(0, 1_000)}`;
+
+    if (response.status === 429 || response.status >= 500) {
+      throw new Error(message);
+    }
+
+    return { status: "error", message, model };
+  }
+
+  const body = (await response.json()) as unknown;
+
+  const {
+    model: modelUsed,
+    answers,
+    usage,
+  } = (isRecord(body) ? body : {}) as OpenAiDecisionResponse;
+
+  const decision = {
+    model: typeof modelUsed === "string" ? modelUsed : model,
+    usage: {
+      inputTokens:
+        typeof usage?.input_tokens === "number" ? usage.input_tokens : 0,
+      outputTokens:
+        typeof usage?.output_tokens === "number" ? usage.output_tokens : 0,
+    },
+  };
+
+  const answer: unknown = Array.isArray(answers)
+    ? (answers as unknown[])[0]
+    : undefined;
+
+  if (isRecord(answer) && answer.type === "refusal") {
+    return { status: "refusal", ...decision };
+  }
+
+  if (
+    !isRecord(answer) ||
+    answer.type !== "choice" ||
+    typeof answer.choice !== "string" ||
+    !Array.isArray(answer.probabilities) ||
+    !(answer.probabilities as unknown[]).every(
+      (entry) =>
+        isRecord(entry) &&
+        typeof entry.value === "string" &&
+        typeof entry.probability === "number",
+    )
+  ) {
+    return {
+      status: "error",
+      message: "OpenAI's Decisions API returned no choice answer.",
+      ...decision,
+    };
+  }
+
+  return {
+    status: "ok",
+    choice: answer.choice,
+    probabilities: answer.probabilities as {
+      value: string;
+      probability: number;
+    }[],
+    ...decision,
+  };
+};

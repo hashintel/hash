@@ -1,0 +1,250 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { logger } from "./activity-logger.js";
+import { getDecision } from "./get-decision.js";
+
+import type { ChoiceQuestion } from "./get-decision/types.js";
+
+vi.mock("./activity-logger.js", () => ({
+  logger: { info: vi.fn(), warn: vi.fn() },
+}));
+
+const question: ChoiceQuestion = {
+  instructions: "Which category does this text belong in?",
+  options: [
+    { value: "Person", description: "Someone's own address" },
+    { value: "Organisation" },
+    { value: "Other" },
+  ],
+};
+
+const input = "ada@example.edu";
+
+const choiceAnswer = (
+  choice: string,
+  probabilities: [string, number][],
+  confidence = 0.99,
+) => ({
+  type: "choice",
+  name: "question",
+  choice,
+  /* OpenAI lists them in its own order, and its confidence is ignored for HASH's own. */
+  probabilities: probabilities.map(([value, probability]) => ({
+    value,
+    probability,
+  })),
+  confidence,
+});
+
+const respondWith = (status: number, body: unknown) => {
+  const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
+    new Response(typeof body === "string" ? body : JSON.stringify(body), {
+      status,
+    }),
+  );
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+};
+
+const decision = (answer: object) => ({
+  model: "gpt-6-luna",
+  answers: [answer],
+  usage: { input_tokens: 57, output_tokens: 0 },
+});
+
+describe("getDecision", () => {
+  beforeEach(() => {
+    vi.stubEnv("OPENAI_API_KEY", "test-key");
+    vi.mocked(logger.info).mockReset();
+    vi.mocked(logger.warn).mockReset();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  it("asks OpenAI's Decisions API a choice question, with the options as given", async () => {
+    const fetchMock = respondWith(
+      200,
+      decision(
+        choiceAnswer("Organisation", [
+          ["Other", 0.1],
+          ["Organisation", 0.7],
+          ["Person", 0.2],
+        ]),
+      ),
+    );
+
+    await getDecision({ input, question });
+
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url).toBe("https://api.openai.com/v1/decisions");
+    expect(init?.headers).toMatchObject({ Authorization: "Bearer test-key" });
+    expect(JSON.parse(init?.body as string)).toEqual({
+      model: "gpt-6-luna",
+      input,
+      questions: [
+        {
+          type: "choice",
+          name: "question",
+          instructions: question.instructions,
+          choices: [
+            { value: "Person", description: "Someone's own address" },
+            { value: "Organisation" },
+            { value: "Other" },
+          ],
+        },
+      ],
+    });
+  });
+
+  it("returns the choice, each option's probability in the question's order, and a confidence above an even split", async () => {
+    respondWith(
+      200,
+      decision(
+        choiceAnswer("Organisation", [
+          ["Other", 0.1],
+          ["Organisation", 0.7],
+          ["Person", 0.2],
+        ]),
+      ),
+    );
+
+    const answer = await getDecision({ input, question });
+
+    expect(answer).toEqual({
+      status: "ok",
+      choice: "Organisation",
+      probabilities: [
+        { value: "Person", probability: 0.2 },
+        { value: "Organisation", probability: 0.7 },
+        { value: "Other", probability: 0.1 },
+      ],
+      /* (0.7 − 1/3) / (1 − 1/3) */
+      confidence: expect.closeTo(0.55, 10) as number,
+    });
+  });
+
+  it.each([
+    { name: "is certain", probability: 1, confidence: 1 },
+    {
+      name: "is no more likely than an even split",
+      probability: 1 / 3,
+      confidence: 0,
+    },
+    {
+      name: "is less likely than an even split",
+      probability: 0.3,
+      confidence: 0,
+    },
+  ])(
+    "gives a confidence of $confidence for a choice that $name",
+    async ({ probability, confidence }) => {
+      respondWith(
+        200,
+        decision(
+          choiceAnswer("Person", [
+            ["Person", probability],
+            ["Organisation", (1 - probability) / 2],
+            ["Other", (1 - probability) / 2],
+          ]),
+        ),
+      );
+
+      expect(await getDecision({ input, question })).toMatchObject({
+        status: "ok",
+        confidence: expect.closeTo(confidence, 10) as number,
+      });
+    },
+  );
+
+  it("returns a refusal", async () => {
+    respondWith(200, decision({ type: "refusal", name: "question" }));
+
+    expect(await getDecision({ input, question })).toEqual({
+      status: "refusal",
+    });
+  });
+
+  it("rejects a choice that differs from every option, even only in case", async () => {
+    respondWith(
+      200,
+      decision(
+        choiceAnswer("organisation", [
+          ["organisation", 0.9],
+          ["Person", 0.05],
+          ["Other", 0.05],
+        ]),
+      ),
+    );
+
+    expect(await getDecision({ input, question })).toEqual({
+      status: "error",
+      message: `The model chose "organisation", which isn't one of the options.`,
+    });
+  });
+
+  it("returns an error for a request OpenAI rejects, which repeating it won't fix", async () => {
+    respondWith(400, { error: { message: "Choices must be unique." } });
+
+    expect(await getDecision({ input, question })).toEqual({
+      status: "error",
+      message: expect.stringContaining(
+        'responded 400: {"error":{"message":"Choices must be unique."}}',
+      ) as string,
+    });
+  });
+
+  it.each([429, 500, 503])(
+    "throws for a %i response, so that the step is retried, and logs the failed call without its input",
+    async (status) => {
+      respondWith(status, "Try again later");
+
+      await expect(getDecision({ input, question })).rejects.toThrow(
+        `responded ${status}`,
+      );
+
+      expect(logger.warn).toHaveBeenCalledTimes(1);
+      expect(JSON.stringify(vi.mocked(logger.warn).mock.calls)).not.toContain(
+        input,
+      );
+    },
+  );
+
+  it("returns an error for a response without a choice answer", async () => {
+    respondWith(200, decision({ type: "predicate", probability: 0.4 }));
+
+    expect(await getDecision({ input, question })).toMatchObject({
+      status: "error",
+    });
+  });
+
+  it("logs the model, latency and tokens of a call, but not its input", async () => {
+    respondWith(
+      200,
+      decision(
+        choiceAnswer("Person", [
+          ["Person", 0.8],
+          ["Organisation", 0.1],
+          ["Other", 0.1],
+        ]),
+      ),
+    );
+
+    await getDecision({ input, question });
+
+    expect(logger.info).toHaveBeenCalledTimes(1);
+    const [, meta] = vi.mocked(logger.info).mock.calls[0]!;
+    expect(meta).toEqual({
+      model: "gpt-6-luna",
+      status: "ok",
+      latencyMs: expect.any(Number) as number,
+      inputTokens: 57,
+      outputTokens: 0,
+    });
+    expect(JSON.stringify(vi.mocked(logger.info).mock.calls)).not.toContain(
+      input,
+    );
+  });
+});
