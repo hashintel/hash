@@ -14,6 +14,11 @@ import {
 
 import type { PetrinautAiAutomaticToolExecuteParams } from "@hashintel/brunch-agent/ui";
 
+/** Synthetic web ids and entity uuids: ids are `webId~entityUuid[~draftId]`, each part a UUID. */
+const memberWebId = "00000000-0000-4000-8000-000000000001";
+const acmeWebId = "00000000-0000-4000-8000-000000000002";
+const ownUuid = "00000000-0000-4000-9000-000000000001";
+
 const apollo = vi.hoisted(() => ({
   query: vi.fn<(options: unknown) => Promise<unknown>>(),
 }));
@@ -30,14 +35,28 @@ vi.mock("../../../../../shared/auth-info-context", () => ({
   useAuthInfo: () => auth,
 }));
 
+/** The web id of each synthetic user or org, by its shortname. */
+const webIds = new Map([
+  ["member", memberWebId],
+  ["acme", acmeWebId],
+]);
+const webIdOf = (shortname: string) => {
+  const webId = webIds.get(shortname);
+  if (webId === undefined) {
+    throw new Error(`No web id for ${shortname}.`);
+  }
+  return webId;
+};
+
 const userWith = (shortname: string, orgs: string[]): HashWebReadUser => ({
-  accountId: `${shortname}-web` as HashWebReadUser["accountId"],
+  accountId: webIdOf(shortname) as HashWebReadUser["accountId"],
   shortname,
   displayName: shortname.toUpperCase(),
   memberOf: orgs.map((org) => ({
     org: {
-      webId:
-        `${org}-web` as HashWebReadUser["memberOf"][number]["org"]["webId"],
+      webId: webIdOf(
+        org,
+      ) as HashWebReadUser["memberOf"][number]["org"]["webId"],
       shortname: org,
       name: org.toUpperCase(),
     },
@@ -83,13 +102,13 @@ test("the page gives Brunch all four HASH reads, and keeps the list while the us
   await expect(execute(first, brunchTools.hashQueryWebs, {})).resolves.toEqual({
     webs: [
       {
-        webId: "member-web",
+        webId: memberWebId,
         kind: "user",
         shortname: "member",
         name: "MEMBER",
       },
       {
-        webId: "acme-web",
+        webId: acmeWebId,
         kind: "organization",
         shortname: "acme",
         name: "ACME",
@@ -102,7 +121,7 @@ test("the page gives Brunch all four HASH reads, and keeps the list while the us
   await expect(execute(first, brunchTools.hashQueryWebs, {})).resolves.toEqual({
     webs: [
       {
-        webId: "member-web",
+        webId: memberWebId,
         kind: "user",
         shortname: "member",
         name: "MEMBER",
@@ -124,7 +143,7 @@ test("the type read asks the page's Apollo client for the graph's types now, and
   });
   await expect(
     execute(result.current, brunchTools.hashQueryEntityTypes, {
-      webIds: ["member-web"],
+      webIds: [memberWebId],
     }),
   ).resolves.toEqual({ entityTypes: [] });
   expect(apollo.query).toHaveBeenCalledWith(
@@ -159,7 +178,7 @@ test("the type read marks types outside the webs of the user signed in when it r
   apollo.query.mockResolvedValueOnce({
     data: {
       queryEntityTypes: {
-        entityTypes: [typeIn("own", "member-web"), typeIn("left", "acme-web")],
+        entityTypes: [typeIn("own", memberWebId), typeIn("left", acmeWebId)],
         closedEntityTypes: [],
         definitions: { dataTypes: {}, propertyTypes: {}, entityTypes: {} },
       },
@@ -197,7 +216,7 @@ test("the count asks the page's Apollo client for a summary now, in the webs of 
   ).resolves.toMatchObject({
     count: 2,
     webScope: "default",
-    webs: [{ webId: "member-web", count: 0 }],
+    webs: [{ webId: memberWebId, count: 0 }],
   });
   expect(apollo.query).toHaveBeenLastCalledWith(
     expect.objectContaining({
@@ -209,7 +228,7 @@ test("the count asks the page's Apollo client for a summary now, in the webs of 
             all: expect.arrayContaining([
               {
                 any: [
-                  { equal: [{ path: ["webId"] }, { parameter: "member-web" }] },
+                  { equal: [{ path: ["webId"] }, { parameter: memberWebId }] },
                 ],
               },
             ]),
@@ -229,23 +248,25 @@ test("the entity read asks the page's Apollo client for entities in the webs of 
         subgraph: {
           roots: [],
           vertices: Object.fromEntries(
-            ["member-web~own", "acme-web~former"].map((entityId) => [
-              entityId,
-              {
-                "2026-10-26T00:00:00Z": {
-                  kind: "entity",
-                  inner: {
-                    metadata: {
-                      recordId: { entityId, editionId: `${entityId}-1` },
-                      entityTypeIds: [
-                        "https://hash.ai/@h/types/entity-type/thing/v/1",
-                      ],
+            [`${memberWebId}~${ownUuid}`, `${acmeWebId}~former`].map(
+              (entityId) => [
+                entityId,
+                {
+                  "2026-10-26T00:00:00Z": {
+                    kind: "entity",
+                    inner: {
+                      metadata: {
+                        recordId: { entityId, editionId: `${entityId}-1` },
+                        entityTypeIds: [
+                          "https://hash.ai/@h/types/entity-type/thing/v/1",
+                        ],
+                      },
+                      properties: {},
                     },
-                    properties: {},
                   },
                 },
-              },
-            ]),
+              ],
+            ),
           ),
           edges: {},
           temporalAxes: {},
@@ -260,8 +281,8 @@ test("the entity read asks the page's Apollo client for entities in the webs of 
   });
   expect(output).toMatchObject({
     entities: [
-      { entityId: "member-web~own" },
-      { entityId: "acme-web~former", external: true },
+      { entityId: `${memberWebId}~${ownUuid}` },
+      { entityId: `${acmeWebId}~former`, external: true },
     ],
   });
   expect(output).not.toHaveProperty(["entities", 0, "external"]);
@@ -274,7 +295,7 @@ test("the entity read asks the page's Apollo client for entities in the webs of 
             all: expect.arrayContaining([
               {
                 any: [
-                  { equal: [{ path: ["webId"] }, { parameter: "member-web" }] },
+                  { equal: [{ path: ["webId"] }, { parameter: memberWebId }] },
                 ],
               },
             ]),

@@ -38,6 +38,42 @@ import type {
 } from "@hashintel/brunch-agent/ui";
 import type { EntityQueryCursor } from "@local/hash-graph-client";
 
+/** Synthetic web ids and entity uuids: ids are `webId~entityUuid[~draftId]`, each part a UUID. */
+const aliceWebId = "00000000-0000-4000-8000-000000000001";
+const orgWebId = "00000000-0000-4000-8000-000000000002";
+const hashWebId = "00000000-0000-4000-8000-000000000003";
+const strangerWebId = "00000000-0000-4000-8000-000000000004";
+const hWebId = "00000000-0000-4000-8000-000000000005";
+const bobWebId = "00000000-0000-4000-8000-000000000006";
+const acmeWebId = "00000000-0000-4000-8000-000000000007";
+const partnerWebId = "00000000-0000-4000-8000-000000000008";
+const supplierUuid = "00000000-0000-4000-9000-000000000001";
+const draft1Uuid = "00000000-0000-4000-9000-000000000002";
+const productUuid = "00000000-0000-4000-9000-000000000003";
+const linkUuid = "00000000-0000-4000-9000-000000000004";
+const otherUuid = "00000000-0000-4000-9000-000000000005";
+const pageUuid = "00000000-0000-4000-9000-000000000006";
+const livePageUuid = "00000000-0000-4000-9000-000000000007";
+const rivalUuid = "00000000-0000-4000-9000-000000000008";
+const toProductUuid = "00000000-0000-4000-9000-000000000009";
+const draft2Uuid = "00000000-0000-4000-9000-00000000000a";
+const toRivalUuid = "00000000-0000-4000-9000-00000000000b";
+const draftAbUuid = "00000000-0000-4000-9000-00000000000c";
+const draftAcUuid = "00000000-0000-4000-9000-00000000000d";
+const fromProductUuid = "00000000-0000-4000-9000-00000000000e";
+const draftCaUuid = "00000000-0000-4000-9000-00000000000f";
+const unrelatedUuid = "00000000-0000-4000-9000-000000000010";
+const draftBcUuid = "00000000-0000-4000-9000-000000000011";
+const linkToLinkUuid = "00000000-0000-4000-9000-000000000012";
+const draftLinkUuid = "00000000-0000-4000-9000-000000000013";
+const archivedMetaUuid = "00000000-0000-4000-9000-000000000014";
+const archivedPropUuid = "00000000-0000-4000-9000-000000000015";
+const sharedLinkUuid = "00000000-0000-4000-9000-000000000016";
+const ownUuid = "00000000-0000-4000-9000-000000000017";
+const orgUuid = "00000000-0000-4000-9000-000000000018";
+const namedUuid = "00000000-0000-4000-9000-000000000019";
+const reachedUuid = "00000000-0000-4000-9000-00000000001a";
+
 const archivedUrl = "https://hash.ai/@h/types/property-type/archived/";
 /** Neither archived by the metadata flag, nor, as pages are, by the `archived` property. */
 const notArchived = [
@@ -69,7 +105,7 @@ const linkEndpoints = [
 const oneLinkDeep = [{ edges: forward }, { edges: backward }, ...linkEndpoints];
 
 /** The reader's own web and their org's: the entity read's default scope. */
-const readerWebs = ["alice-web", "org-web"];
+const readerWebs = [aliceWebId, orgWebId];
 const inWebs = (webIds: readonly string[]) => ({
   any: webIds.map((webId) => ({
     equal: [{ path: ["webId"] }, { parameter: webId }],
@@ -91,8 +127,8 @@ test("each given filter must match, and within one any listed value matches", ()
   const typeUrl = "https://hash.ai/@alice/types/entity-type/supplier/v/1";
   const input = {
     entityTypes: ["Supplier", typeBaseUrl, typeUrl],
-    entityIds: ["alice-web~supplier"],
-    webIds: ["alice-web", "org-web"],
+    entityIds: [`${aliceWebId}~${supplierUuid}`],
+    webIds: [aliceWebId, orgWebId],
     includeDrafts: true,
   };
   const request = hashEntityReadRequest(input, input.webIds);
@@ -115,16 +151,16 @@ test("each given filter must match, and within one any listed value matches", ()
         any: [
           {
             all: [
-              { equal: [{ path: ["uuid"] }, { parameter: "supplier" }] },
-              { equal: [{ path: ["webId"] }, { parameter: "alice-web" }] },
+              { equal: [{ path: ["uuid"] }, { parameter: supplierUuid }] },
+              { equal: [{ path: ["webId"] }, { parameter: aliceWebId }] },
             ],
           },
         ],
       },
       {
         any: [
-          { equal: [{ path: ["webId"] }, { parameter: "alice-web" }] },
-          { equal: [{ path: ["webId"] }, { parameter: "org-web" }] },
+          { equal: [{ path: ["webId"] }, { parameter: aliceWebId }] },
+          { equal: [{ path: ["webId"] }, { parameter: orgWebId }] },
         ],
       },
       ...notArchived,
@@ -135,7 +171,7 @@ test("each given filter must match, and within one any listed value matches", ()
 
 test("an entity id that names a draft reads that draft, even when drafts weren't asked for", () => {
   const request = hashEntityReadRequest(
-    { entityIds: ["alice-web~supplier~draft-1"] },
+    { entityIds: [`${aliceWebId}~${supplierUuid}~${draft1Uuid}`] },
     undefined,
   );
   expect(request.filter).toEqual({
@@ -144,9 +180,9 @@ test("an entity id that names a draft reads that draft, even when drafts weren't
         any: [
           {
             all: [
-              { equal: [{ path: ["uuid"] }, { parameter: "supplier" }] },
-              { equal: [{ path: ["webId"] }, { parameter: "alice-web" }] },
-              { equal: [{ path: ["draftId"] }, { parameter: "draft-1" }] },
+              { equal: [{ path: ["uuid"] }, { parameter: supplierUuid }] },
+              { equal: [{ path: ["webId"] }, { parameter: aliceWebId }] },
+              { equal: [{ path: ["draftId"] }, { parameter: draft1Uuid }] },
             ],
           },
         ],
@@ -159,7 +195,12 @@ test("an entity id that names a draft reads that draft, even when drafts weren't
 
 test("an id without a draft part, read beside a draft id, still reads only the live entity", () => {
   const request = hashEntityReadRequest(
-    { entityIds: ["alice-web~supplier~draft-1", "alice-web~product"] },
+    {
+      entityIds: [
+        `${aliceWebId}~${supplierUuid}~${draft1Uuid}`,
+        `${aliceWebId}~${productUuid}`,
+      ],
+    },
     undefined,
   );
   expect(request.filter).toEqual({
@@ -168,15 +209,15 @@ test("an id without a draft part, read beside a draft id, still reads only the l
         any: [
           {
             all: [
-              { equal: [{ path: ["uuid"] }, { parameter: "supplier" }] },
-              { equal: [{ path: ["webId"] }, { parameter: "alice-web" }] },
-              { equal: [{ path: ["draftId"] }, { parameter: "draft-1" }] },
+              { equal: [{ path: ["uuid"] }, { parameter: supplierUuid }] },
+              { equal: [{ path: ["webId"] }, { parameter: aliceWebId }] },
+              { equal: [{ path: ["draftId"] }, { parameter: draft1Uuid }] },
             ],
           },
           {
             all: [
-              { equal: [{ path: ["uuid"] }, { parameter: "product" }] },
-              { equal: [{ path: ["webId"] }, { parameter: "alice-web" }] },
+              { equal: [{ path: ["uuid"] }, { parameter: productUuid }] },
+              { equal: [{ path: ["webId"] }, { parameter: aliceWebId }] },
               { not: { exists: { path: ["draftId"] } } },
             ],
           },
@@ -312,24 +353,27 @@ const responseWith = (closedMultiEntityTypes: object) =>
       },
       subgraph: {
         roots: [
-          { baseId: "alice-web~supplier", revisionId: "2026-10-26T00:00:00Z" },
+          {
+            baseId: `${aliceWebId}~${supplierUuid}`,
+            revisionId: "2026-10-26T00:00:00Z",
+          },
         ],
         vertices: {
-          "alice-web~supplier": {
+          [`${aliceWebId}~${supplierUuid}`]: {
             "2026-10-26T00:00:00Z": entity({
-              entityId: "alice-web~supplier",
+              entityId: `${aliceWebId}~${supplierUuid}`,
               editionId: "edition-2",
               properties: { [nameUrl]: "Acme Parts" },
             }),
           },
-          "alice-web~link": {
+          [`${aliceWebId}~${linkUuid}`]: {
             "2026-10-25T00:00:00Z": entity({
-              entityId: "alice-web~link",
+              entityId: `${aliceWebId}~${linkUuid}`,
               editionId: "edition-7",
               properties: {},
               linkData: {
-                leftEntityId: "alice-web~supplier",
-                rightEntityId: "alice-web~product",
+                leftEntityId: `${aliceWebId}~${supplierUuid}`,
+                rightEntityId: `${aliceWebId}~${productUuid}`,
               },
             }),
           },
@@ -356,11 +400,11 @@ const runTool = (
   );
 /** The user reading: their own web, alice-web, and their org's, org-web. */
 const reader: HashWebReadUser = {
-  accountId: "alice-web" as HashWebReadUser["accountId"],
+  accountId: aliceWebId as HashWebReadUser["accountId"],
   memberOf: [
     {
       org: {
-        webId: "org-web" as HashWebReadUser["memberOf"][number]["org"]["webId"],
+        webId: orgWebId as HashWebReadUser["memberOf"][number]["org"]["webId"],
         shortname: "org",
         name: "Org",
       },
@@ -403,9 +447,9 @@ test("the read runs the request it built and returns each entity from its own ed
     ],
     entities: [
       {
-        entityId: "alice-web~supplier",
+        entityId: `${aliceWebId}~${supplierUuid}`,
         editionId: "edition-2",
-        webId: "alice-web",
+        webId: aliceWebId,
         entityTypeIds: [
           "https://hash.ai/@alice/types/entity-type/supplier/v/1",
         ],
@@ -415,17 +459,18 @@ test("the read runs the request it built and returns each entity from its own ed
         matched: true,
       },
       {
-        entityId: "alice-web~link",
+        entityId: `${aliceWebId}~${linkUuid}`,
         editionId: "edition-7",
-        webId: "alice-web",
+        webId: aliceWebId,
         entityTypeIds: ["https://hash.ai/@h/types/entity-type/has/v/1"],
-        label: "Has-lin",
+        // A link with no label property is labelled by its type and uuid.
+        label: `Has-${linkUuid.slice(0, 3)}`,
         properties: {},
         draft: false,
         matched: false,
         linkData: {
-          leftEntityId: "alice-web~supplier",
-          rightEntityId: "alice-web~product",
+          leftEntityId: `${aliceWebId}~${supplierUuid}`,
+          rightEntityId: `${aliceWebId}~${productUuid}`,
         },
       },
     ],
@@ -455,16 +500,16 @@ test("the host preserves both returned property versions with their distinct uni
       subgraph: {
         ...response.queryEntitySubgraph.subgraph,
         vertices: {
-          "alice-web~supplier": {
+          [`${aliceWebId}~${supplierUuid}`]: {
             "2026-10-26T00:00:00Z": entity({
-              entityId: "alice-web~supplier",
+              entityId: `${aliceWebId}~${supplierUuid}`,
               editionId: "edition-2",
               properties: { [durationUrl]: 5 },
             }),
           },
-          "alice-web~other": {
+          [`${aliceWebId}~${otherUuid}`]: {
             "2026-10-26T00:00:00Z": entity({
-              entityId: "alice-web~other",
+              entityId: `${aliceWebId}~${otherUuid}`,
               editionId: "edition-other",
               properties: { [durationUrl]: 120 },
             }),
@@ -520,9 +565,9 @@ test("nested property definitions retain units through arrays without defining o
       subgraph: {
         ...response.queryEntitySubgraph.subgraph,
         vertices: {
-          "alice-web~supplier": {
+          [`${aliceWebId}~${supplierUuid}`]: {
             "2026-10-26T00:00:00Z": entity({
-              entityId: "alice-web~supplier",
+              entityId: `${aliceWebId}~${supplierUuid}`,
               editionId: "edition-2",
               properties,
             }),
@@ -560,16 +605,16 @@ test("an entity reached by following links is left out when archived by its prop
         ...subgraph,
         vertices: {
           ...subgraph.vertices,
-          "alice-web~page": {
+          [`${aliceWebId}~${pageUuid}`]: {
             "2026-10-24T00:00:00Z": entity({
-              entityId: "alice-web~page",
+              entityId: `${aliceWebId}~${pageUuid}`,
               editionId: "edition-3",
               properties: { [archivedUrl]: true },
             }),
           },
-          "alice-web~live-page": {
+          [`${aliceWebId}~${livePageUuid}`]: {
             "2026-10-24T00:00:00Z": entity({
-              entityId: "alice-web~live-page",
+              entityId: `${aliceWebId}~${livePageUuid}`,
               editionId: "edition-4",
               properties: { [archivedUrl]: false },
             }),
@@ -585,24 +630,28 @@ test("an entity reached by following links is left out when archived by its prop
     (output as { entities: { entityId: string }[] }).entities.map(
       ({ entityId }) => entityId,
     ),
-  ).toEqual(["alice-web~supplier", "alice-web~link", "alice-web~live-page"]);
+  ).toEqual([
+    `${aliceWebId}~${supplierUuid}`,
+    `${aliceWebId}~${linkUuid}`,
+    `${aliceWebId}~${livePageUuid}`,
+  ]);
 });
 
 /**
  * Draft links, as the graph returns them: entity ids carry `~draftId`, while
  * `linkData` endpoints always name entities by their base (live) id.
  */
-const supplierBaseId = "alice-web~supplier";
-const otherBaseId = "alice-web~rival";
-const toProductBaseId = "alice-web~to-product";
-const draftSupplierId = `${supplierBaseId}~draft-1`;
-const otherDraftId = `${otherBaseId}~draft-2`;
-const liveProductId = "alice-web~product";
-const toRivalId = "alice-web~to-rival~draft-ab";
-const toProductId = `${toProductBaseId}~draft-ac`;
-const fromProductId = "alice-web~from-product~draft-ca";
-const unrelatedLinkId = "alice-web~unrelated~draft-bc";
-const linkToLinkId = "alice-web~link-to-link~draft-link";
+const supplierBaseId = `${aliceWebId}~${supplierUuid}`;
+const otherBaseId = `${aliceWebId}~${rivalUuid}`;
+const toProductBaseId = `${aliceWebId}~${toProductUuid}`;
+const draftSupplierId = `${supplierBaseId}~${draft1Uuid}`;
+const otherDraftId = `${otherBaseId}~${draft2Uuid}`;
+const liveProductId = `${aliceWebId}~${productUuid}`;
+const toRivalId = `${aliceWebId}~${toRivalUuid}~${draftAbUuid}`;
+const toProductId = `${toProductBaseId}~${draftAcUuid}`;
+const fromProductId = `${aliceWebId}~${fromProductUuid}~${draftCaUuid}`;
+const unrelatedLinkId = `${aliceWebId}~${unrelatedUuid}~${draftBcUuid}`;
+const linkToLinkId = `${aliceWebId}~${linkToLinkUuid}~${draftLinkUuid}`;
 const withLinkedDrafts = {
   queryEntitySubgraph: {
     ...response.queryEntitySubgraph,
@@ -775,7 +824,7 @@ test("a read that names no draft returns whatever the graph returns", async () =
 const graphCursor = [
   "2026-10-26T00:00:00Z",
   "supplier",
-  "alice-web",
+  aliceWebId,
 ] as unknown as EntityQueryCursor;
 
 const resolvedTimestamp = "2026-10-26T12:00:00Z" as Timestamp;
@@ -893,7 +942,7 @@ test("a read given a cursor its tool issued passes page 1's graph cursor and pin
 
 const cursorFromAnotherRead = {
   error:
-    "The cursor belongs to a different read: only limit, properties, fullValuesFor, traversalDepth and maxTokens may change between pages. Repeat the read without a cursor to start from the first page.",
+    "The cursor belongs to a different read: its filters changed, or, for a read without webIds, the user's webs it covers did. Only limit, properties, fullValuesFor, traversalDepth and maxTokens may change between pages. Repeat the read without a cursor to start from the first page.",
 };
 
 test.each([
@@ -931,7 +980,7 @@ test.each([
   {
     change: "webIds",
     page1: { entityTypes: ["Supplier"] },
-    page2: { entityTypes: ["Supplier"], webIds: ["alice-web"] },
+    page2: { entityTypes: ["Supplier"], webIds: [aliceWebId] },
   },
 ])(
   "a cursor given with a changed $change belongs to another read and settles an error without querying",
@@ -954,6 +1003,25 @@ test.each([
   },
 );
 
+test("an unchanged read without webIds is refused once the user's webs change between pages, and the error names that cause", async () => {
+  let user: HashWebReadUser = reader;
+  const query = vi
+    .fn<QueryEntitySubgraph>()
+    .mockResolvedValueOnce(pageEndingAt(graphCursor));
+  const tool = createHashEntityReadTool(query, () => user);
+  const input = { entityTypes: ["Supplier"] };
+  const page1 = (await runTool(tool, input)) as HashEntityReadResult;
+  user = { ...reader, memberOf: [] };
+  query.mockClear();
+  await expect(
+    runTool(tool, { ...input, cursor: page1.cursor }),
+  ).resolves.toEqual(cursorFromAnotherRead);
+  expect(cursorFromAnotherRead.error).toMatch(
+    /its filters changed, or, for a read without webIds, the user's webs it covers did\..*Repeat the read without a cursor/u,
+  );
+  expect(query).not.toHaveBeenCalled();
+});
+
 test("the same read restated, or with only its page shape changed, keeps paging", async () => {
   const status = "https://hash.ai/@alice/types/property-type/status/";
   const region = "https://hash.ai/@alice/types/property-type/region/";
@@ -975,7 +1043,7 @@ test("the same read restated, or with only its page shape changed, keeps paging"
       { property: `${region}v/1`, value: "EU" },
       { property: status, value: "open" },
     ],
-    webIds: ["org-web", "alice-web"],
+    webIds: [orgWebId, aliceWebId],
     includeDrafts: false,
     includeArchived: false,
     limit: 10,
@@ -1084,13 +1152,13 @@ test("includeArchived controls both the request filter and traversed metadata/pr
         ...response.queryEntitySubgraph.subgraph,
         vertices: {
           ...response.queryEntitySubgraph.subgraph.vertices,
-          "alice-web~archived-meta": {
+          [`${aliceWebId}~${archivedMetaUuid}`]: {
             "2026-10-26T00:00:00Z": {
               kind: "entity",
               inner: {
                 metadata: {
                   recordId: {
-                    entityId: "alice-web~archived-meta",
+                    entityId: `${aliceWebId}~${archivedMetaUuid}`,
                     editionId: "edition-arch-meta",
                   },
                   entityTypeIds: [supplierTypeId],
@@ -1100,9 +1168,9 @@ test("includeArchived controls both the request filter and traversed metadata/pr
               },
             },
           },
-          "alice-web~archived-prop": {
+          [`${aliceWebId}~${archivedPropUuid}`]: {
             "2026-10-26T00:00:00Z": entity({
-              entityId: "alice-web~archived-prop",
+              entityId: `${aliceWebId}~${archivedPropUuid}`,
               editionId: "edition-arch-prop",
               properties: { [nameUrl]: "Retired Prop", [archivedUrl]: true },
             }),
@@ -1117,8 +1185,8 @@ test("includeArchived controls both the request filter and traversed metadata/pr
     {},
   )) as HashEntityReadResult;
   expect(defaultRead.entities.map(({ entityId }) => entityId)).toEqual([
-    "alice-web~supplier",
-    "alice-web~link",
+    `${aliceWebId}~${supplierUuid}`,
+    `${aliceWebId}~${linkUuid}`,
   ]);
 
   const withArchived = (await run(() => Promise.resolve(archivedTraversed), {
@@ -1126,10 +1194,10 @@ test("includeArchived controls both the request filter and traversed metadata/pr
   })) as HashEntityReadResult;
   expect(withArchived.entities.map(({ entityId }) => entityId)).toEqual(
     expect.arrayContaining([
-      "alice-web~supplier",
-      "alice-web~link",
-      "alice-web~archived-meta",
-      "alice-web~archived-prop",
+      `${aliceWebId}~${supplierUuid}`,
+      `${aliceWebId}~${linkUuid}`,
+      `${aliceWebId}~${archivedMetaUuid}`,
+      `${aliceWebId}~${archivedPropUuid}`,
     ]),
   );
 });
@@ -1151,12 +1219,15 @@ test("browser-side properties projection drops unselected properties and their p
       },
       subgraph: {
         roots: [
-          { baseId: "alice-web~supplier", revisionId: "2026-10-26T00:00:00Z" },
+          {
+            baseId: `${aliceWebId}~${supplierUuid}`,
+            revisionId: "2026-10-26T00:00:00Z",
+          },
         ],
         vertices: {
-          "alice-web~supplier": {
+          [`${aliceWebId}~${supplierUuid}`]: {
             "2026-10-26T00:00:00Z": entity({
-              entityId: "alice-web~supplier",
+              entityId: `${aliceWebId}~${supplierUuid}`,
               editionId: "e1",
               properties: {
                 [nameUrl]: "Acme Parts",
@@ -1165,9 +1236,9 @@ test("browser-side properties projection drops unselected properties and their p
               },
             }),
           },
-          "alice-web~other": {
+          [`${aliceWebId}~${otherUuid}`]: {
             "2026-10-26T00:00:00Z": entity({
-              entityId: "alice-web~other",
+              entityId: `${aliceWebId}~${otherUuid}`,
               editionId: "e2",
               properties: {
                 [nameUrl]: "Beta Parts",
@@ -1185,14 +1256,16 @@ test("browser-side properties projection drops unselected properties and their p
 
   const projected = (await run(() => Promise.resolve(multiPropResponse), {
     properties: [codeUrl],
-    fullValuesFor: [{ entityId: "alice-web~supplier", path: ["notes"] }],
+    fullValuesFor: [
+      { entityId: `${aliceWebId}~${supplierUuid}`, path: ["notes"] },
+    ],
   })) as HashEntityReadResult;
 
   const supplier = projected.entities.find(
-    ({ entityId }) => entityId === "alice-web~supplier",
+    ({ entityId }) => entityId === `${aliceWebId}~${supplierUuid}`,
   );
   const other = projected.entities.find(
-    ({ entityId }) => entityId === "alice-web~other",
+    ({ entityId }) => entityId === `${aliceWebId}~${otherUuid}`,
   );
   // Label still derives from `name` even though `name` was not selected.
   expect(supplier?.label).toBe("Acme Parts");
@@ -1208,12 +1281,12 @@ test("browser-side properties projection drops unselected properties and their p
 
   const wholeEntity = (await run(() => Promise.resolve(multiPropResponse), {
     properties: [codeUrl],
-    fullValuesFor: ["alice-web~supplier"],
+    fullValuesFor: [`${aliceWebId}~${supplierUuid}`],
   })) as HashEntityReadResult;
   expect(
     Object.keys(
       wholeEntity.entities.find(
-        ({ entityId }) => entityId === "alice-web~supplier",
+        ({ entityId }) => entityId === `${aliceWebId}~${supplierUuid}`,
       )?.properties ?? {},
     ).toSorted(),
   ).toEqual([codeUrl, nameUrl, notesUrl].toSorted());
@@ -1228,9 +1301,9 @@ test("an entity read whose wire payload exceeds 12 MiB returns an oversized refu
         ...response.queryEntitySubgraph.subgraph,
         vertices: {
           ...response.queryEntitySubgraph.subgraph.vertices,
-          "alice-web~supplier": {
+          [`${aliceWebId}~${supplierUuid}`]: {
             "2026-10-26T00:00:00Z": entity({
-              entityId: "alice-web~supplier",
+              entityId: `${aliceWebId}~${supplierUuid}`,
               editionId: "e-huge",
               properties: { [notesUrl]: "x".repeat(12 * 1024 * 1024 + 1024) },
             }),
@@ -1263,9 +1336,9 @@ test("browser property projection preserves own __proto__ keys without mutating 
       subgraph: {
         ...response.queryEntitySubgraph.subgraph,
         vertices: {
-          "alice-web~supplier": {
+          [`${aliceWebId}~${supplierUuid}`]: {
             "2026-10-26T00:00:00Z": entity({
-              entityId: "alice-web~supplier",
+              entityId: `${aliceWebId}~${supplierUuid}`,
               editionId: "e-proto",
               properties: protoProps,
             }),
@@ -1277,7 +1350,9 @@ test("browser property projection preserves own __proto__ keys without mutating 
 
   const output = (await run(() => Promise.resolve(protoResponse), {
     properties: [codeUrl],
-    fullValuesFor: [{ entityId: "alice-web~supplier", path: ["__proto__"] }],
+    fullValuesFor: [
+      { entityId: `${aliceWebId}~${supplierUuid}`, path: ["__proto__"] },
+    ],
   })) as HashEntityReadResult;
   const projected = output.entities[0]?.properties;
   expect(projected).toBeDefined();
@@ -1307,9 +1382,9 @@ test.each([
   async (matches, limit) => {
     const ids = Array.from(
       { length: matches },
-      (_, index) => `alice-web~supplier-${String(index).padStart(3, "0")}`,
+      (_, index) => `${aliceWebId}~supplier-${String(index).padStart(3, "0")}`,
     );
-    const linkId = "alice-web~shared-link";
+    const linkId = `${aliceWebId}~${sharedLinkUuid}`;
     /**
      * A graph over `ids` in a fixed order, cursoring by the last match a
      * page holds and giving a cursor whenever a page holds its limit, as the
@@ -1350,7 +1425,7 @@ test.each([
                     properties: {},
                     linkData: {
                       leftEntityId: ids[0]!,
-                      rightEntityId: "alice-web~product",
+                      rightEntityId: `${aliceWebId}~${productUuid}`,
                     },
                   }),
                 },
@@ -1417,8 +1492,8 @@ test("each entity is labelled from its closed type, and an entity whose closed t
   expect(output).toMatchObject({
     entityTypes: [{ entityTypeId: supplierTypeId, title: "Supplier" }],
     entities: [
-      { entityId: "alice-web~supplier", label: "Acme Parts" },
-      { entityId: "alice-web~link" },
+      { entityId: `${aliceWebId}~${supplierUuid}`, label: "Acme Parts" },
+      { entityId: `${aliceWebId}~${linkUuid}` },
     ],
   });
   expect(output).not.toHaveProperty(["entities", 1, "label"]);
@@ -1426,10 +1501,10 @@ test("each entity is labelled from its closed type, and an entity whose closed t
 
 test("the agent's own keys, such as which values it shows in full, are accepted and don't change what is read", async () => {
   const query = vi.fn<QueryEntitySubgraph>(() => Promise.resolve(response));
-  const input = { entityIds: ["alice-web~supplier"] };
+  const input = { entityIds: [`${aliceWebId}~${supplierUuid}`] };
   const output = await run(query, {
     ...input,
-    fullValuesFor: ["alice-web~supplier"],
+    fullValuesFor: [`${aliceWebId}~${supplierUuid}`],
   });
   expect(query).toHaveBeenCalledWith(
     hashEntityReadRequest(input, undefined),
@@ -1483,7 +1558,7 @@ test("a read by property values adds one equal condition per value on its base U
 
 test("properties does not change the graph request, but projects the returned entity properties and propertyTypes", async () => {
   const query = vi.fn<QueryEntitySubgraph>(() => Promise.resolve(response));
-  const input = { entityIds: ["alice-web~supplier"] };
+  const input = { entityIds: [`${aliceWebId}~${supplierUuid}`] };
   const output = (await run(query, {
     ...input,
     properties: [orderNumberUrl],
@@ -1518,8 +1593,8 @@ const supplierIdFilter = {
   any: [
     {
       all: [
-        { equal: [{ path: ["uuid"] }, { parameter: "supplier" }] },
-        { equal: [{ path: ["webId"] }, { parameter: "hash-web" }] },
+        { equal: [{ path: ["uuid"] }, { parameter: supplierUuid }] },
+        { equal: [{ path: ["webId"] }, { parameter: hashWebId }] },
         { not: { exists: { path: ["draftId"] } } },
       ],
     },
@@ -1528,7 +1603,7 @@ const supplierIdFilter = {
 
 test("a read naming no webs or entities reads only the user's own web and each org web, never every web they can see", async () => {
   expect(await filterRead({})).toEqual({
-    all: [inWebs(["alice-web", "org-web"]), ...notArchived],
+    all: [inWebs([aliceWebId, orgWebId]), ...notArchived],
   });
   expect(await filterRead({ entityTypes: ["Supplier"] })).toEqual({
     all: [
@@ -1537,26 +1612,31 @@ test("a read naming no webs or entities reads only the user's own web and each o
           { equal: [{ path: ["type", "title"] }, { parameter: "Supplier" }] },
         ],
       },
-      inWebs(["alice-web", "org-web"]),
+      inWebs([aliceWebId, orgWebId]),
       ...notArchived,
     ],
   });
 });
 
 test("a read naming webs reads exactly those, wherever they are", async () => {
-  expect(await filterRead({ webIds: ["hash-web", "hash-web"] })).toEqual({
-    all: [inWebs(["hash-web"]), ...notArchived],
+  expect(await filterRead({ webIds: [hashWebId, hashWebId] })).toEqual({
+    all: [inWebs([hashWebId]), ...notArchived],
   });
 });
 
 test("a read by entity ids alone adds no web filter, since each id names its web; with webIds too, both filters must match", async () => {
-  expect(await filterRead({ entityIds: ["hash-web~supplier"] })).toEqual({
+  expect(
+    await filterRead({ entityIds: [`${hashWebId}~${supplierUuid}`] }),
+  ).toEqual({
     all: [supplierIdFilter, ...notArchived],
   });
   expect(
-    await filterRead({ entityIds: ["hash-web~supplier"], webIds: ["org-web"] }),
+    await filterRead({
+      entityIds: [`${hashWebId}~${supplierUuid}`],
+      webIds: [orgWebId],
+    }),
   ).toEqual({
-    all: [supplierIdFilter, inWebs(["org-web"]), ...notArchived],
+    all: [supplierIdFilter, inWebs([orgWebId]), ...notArchived],
   });
 });
 
@@ -1570,11 +1650,14 @@ test("with no user signed in, a read naming neither webs nor entities settles { 
   ).resolves.toEqual({ error: "No user is signed in to HASH." });
   expect(query).not.toHaveBeenCalled();
 
-  expect(hashEntityReadWebIds({ webIds: ["hash-web"] }, undefined)).toEqual({
-    webIds: ["hash-web"],
+  expect(hashEntityReadWebIds({ webIds: [hashWebId] }, undefined)).toEqual({
+    webIds: [hashWebId],
   });
   expect(
-    hashEntityReadWebIds({ entityIds: ["hash-web~supplier"] }, undefined),
+    hashEntityReadWebIds(
+      { entityIds: [`${hashWebId}~${supplierUuid}`] },
+      undefined,
+    ),
   ).toEqual({});
 });
 
@@ -1587,34 +1670,40 @@ const acrossWebs = {
   queryEntitySubgraph: {
     ...response.queryEntitySubgraph,
     subgraph: {
-      roots: ["alice-web~own", "org-web~org", "hash-web~named"].map(
-        (baseId) => ({ baseId, revisionId: "2026-10-26T00:00:00Z" }),
-      ),
+      roots: [
+        `${aliceWebId}~${ownUuid}`,
+        `${orgWebId}~${orgUuid}`,
+        `${hashWebId}~${namedUuid}`,
+      ].map((baseId) => ({ baseId, revisionId: "2026-10-26T00:00:00Z" })),
       vertices: Object.fromEntries(
         [
           entity({
-            entityId: "alice-web~own",
+            entityId: `${aliceWebId}~${ownUuid}`,
             editionId: "e1",
             properties: {},
           }),
-          entity({ entityId: "org-web~org", editionId: "e2", properties: {} }),
           entity({
-            entityId: "hash-web~named",
+            entityId: `${orgWebId}~${orgUuid}`,
+            editionId: "e2",
+            properties: {},
+          }),
+          entity({
+            entityId: `${hashWebId}~${namedUuid}`,
             editionId: "e3",
             properties: {},
           }),
           entity({
-            entityId: "stranger-web~reached",
+            entityId: `${strangerWebId}~${reachedUuid}`,
             editionId: "e4",
             properties: {},
           }),
           entity({
-            entityId: "stranger-web~link",
+            entityId: `${strangerWebId}~${linkUuid}`,
             editionId: "e5",
             properties: {},
             linkData: {
-              leftEntityId: "alice-web~own",
-              rightEntityId: "stranger-web~reached",
+              leftEntityId: `${aliceWebId}~${ownUuid}`,
+              rightEntityId: `${strangerWebId}~${reachedUuid}`,
             },
           }),
         ].map((vertex) => [
@@ -1641,17 +1730,31 @@ const externality = async (input: unknown, signedIn = true) =>
 
 test("every entity outside the user's own and org webs is marked external, whether named, matched in a named web, or reached by links", async () => {
   const marked = [
-    { entityId: "alice-web~own", matched: true, external: undefined },
-    { entityId: "org-web~org", matched: true, external: undefined },
-    { entityId: "hash-web~named", matched: true, external: true },
-    { entityId: "stranger-web~reached", matched: false, external: true },
-    { entityId: "stranger-web~link", matched: false, external: true },
+    {
+      entityId: `${aliceWebId}~${ownUuid}`,
+      matched: true,
+      external: undefined,
+    },
+    { entityId: `${orgWebId}~${orgUuid}`, matched: true, external: undefined },
+    { entityId: `${hashWebId}~${namedUuid}`, matched: true, external: true },
+    {
+      entityId: `${strangerWebId}~${reachedUuid}`,
+      matched: false,
+      external: true,
+    },
+    {
+      entityId: `${strangerWebId}~${linkUuid}`,
+      matched: false,
+      external: true,
+    },
   ];
   expect(
-    await externality({ entityIds: ["alice-web~own", "hash-web~named"] }),
+    await externality({
+      entityIds: [`${aliceWebId}~${ownUuid}`, `${hashWebId}~${namedUuid}`],
+    }),
   ).toEqual(marked);
   expect(
-    await externality({ webIds: ["alice-web", "org-web", "hash-web"] }),
+    await externality({ webIds: [aliceWebId, orgWebId, hashWebId] }),
   ).toEqual(marked);
 
   const output = await run(() => Promise.resolve(acrossWebs), {});
@@ -1661,9 +1764,9 @@ test("every entity outside the user's own and org webs is marked external, wheth
 
 test("with no user signed in, every entity read by id is external, since none is known to be the user's", async () => {
   expect(
-    (await externality({ entityIds: ["alice-web~own"] }, false)).every(
-      ({ external }) => external === true,
-    ),
+    (
+      await externality({ entityIds: [`${aliceWebId}~${ownUuid}`] }, false)
+    ).every(({ external }) => external === true),
   ).toBe(true);
 });
 
@@ -1759,14 +1862,14 @@ test("a type read supports titles, base URLs, mixed base/versioned URLs (single 
 
 test("a type read limited to webs matches a type in any of them", () => {
   expect(
-    hashEntityTypeReadRequest({ webIds: ["alice-web", "org-web"] }).filter,
+    hashEntityTypeReadRequest({ webIds: [aliceWebId, orgWebId] }).filter,
   ).toEqual({
     all: [
       latestOnly,
       {
         any: [
-          { equal: [{ path: ["webId"] }, { parameter: "alice-web" }] },
-          { equal: [{ path: ["webId"] }, { parameter: "org-web" }] },
+          { equal: [{ path: ["webId"] }, { parameter: aliceWebId }] },
+          { equal: [{ path: ["webId"] }, { parameter: orgWebId }] },
         ],
       },
     ],
@@ -1779,7 +1882,7 @@ test("a type read by the entities' type ids matches exactly those versions, not 
   expect(
     hashEntityTypeReadRequest({
       entityTypeIds: [supplierV1, productV3],
-      webIds: ["h-web"],
+      webIds: [hWebId],
     }),
   ).toMatchObject({
     filter: {
@@ -1790,7 +1893,7 @@ test("a type read by the entities' type ids matches exactly those versions, not 
             { equal: [{ path: ["versionedUrl"] }, { parameter: productV3 }] },
           ],
         },
-        { any: [{ equal: [{ path: ["webId"] }, { parameter: "h-web" }] }] },
+        { any: [{ equal: [{ path: ["webId"] }, { parameter: hWebId }] }] },
       ],
     },
     includeEntityTypes: "resolved",
@@ -1820,7 +1923,7 @@ const typesResponse = {
           },
           links: {},
         },
-        metadata: { webId: "alice-web" },
+        metadata: { webId: aliceWebId },
       },
     ],
     closedEntityTypes: [
@@ -1861,7 +1964,7 @@ const typesResponse = {
 
 test("the type read runs the request it built and returns each type closed, with titled/described properties and links", async () => {
   const query = vi.fn<QueryEntityTypes>(() => Promise.resolve(typesResponse));
-  const input = { webIds: ["alice-web"] };
+  const input = { webIds: [aliceWebId] };
 
   const output = await runTool(
     createHashEntityTypeReadTool(query, () => reader),
@@ -1976,7 +2079,7 @@ test("a type read input the agent's contract doesn't allow is refused before any
   await expect(
     runTool(
       createHashEntityTypeReadTool(query, () => reader),
-      { webIds: "alice-web" },
+      { webIds: aliceWebId },
     ),
   ).rejects.toThrow();
   expect(query).not.toHaveBeenCalled();
@@ -1990,10 +2093,10 @@ test("the type read marks each type outside the reader's own and org webs extern
   const webTypesResponse = {
     queryEntityTypes: {
       entityTypes: [
-        typeIn("own", { webId: "alice-web" }),
-        typeIn("org", { webId: "org-web" }),
-        typeIn("shared", { webId: "h-web" }),
-        typeIn("other-user", { webId: "bob-web" }),
+        typeIn("own", { webId: aliceWebId }),
+        typeIn("org", { webId: orgWebId }),
+        typeIn("shared", { webId: hWebId }),
+        typeIn("other-user", { webId: bobWebId }),
         typeIn("fetched", { fetchedAt: "2026-01-01T00:00:00.000Z" }),
       ],
       closedEntityTypes: [],
@@ -2033,13 +2136,13 @@ test("the type read marks each type outside the reader's own and org webs extern
 });
 
 const alice: HashWebReadUser = {
-  accountId: "alice-web" as HashWebReadUser["accountId"],
+  accountId: aliceWebId as HashWebReadUser["accountId"],
   shortname: "alice",
   displayName: "Alice",
   memberOf: [
     {
       org: {
-        webId: "org-web" as HashWebReadUser["memberOf"][number]["org"]["webId"],
+        webId: orgWebId as HashWebReadUser["memberOf"][number]["org"]["webId"],
         shortname: "acme",
         name: "Acme",
       },
@@ -2053,9 +2156,9 @@ test("the web read lists the signed-in user's own web, then their orgs', from th
 
   await expect(runTool(tool, {})).resolves.toEqual({
     webs: [
-      { webId: "alice-web", kind: "user", shortname: "alice", name: "Alice" },
+      { webId: aliceWebId, kind: "user", shortname: "alice", name: "Alice" },
       {
-        webId: "org-web",
+        webId: orgWebId,
         kind: "organization",
         shortname: "acme",
         name: "Acme",
@@ -2065,7 +2168,7 @@ test("the web read lists the signed-in user's own web, then their orgs', from th
 
   user = { accountId: alice.accountId, memberOf: [] };
   await expect(runTool(tool, {})).resolves.toEqual({
-    webs: [{ webId: "alice-web", kind: "user" }],
+    webs: [{ webId: aliceWebId, kind: "user" }],
   });
 
   user = undefined;
@@ -2075,14 +2178,13 @@ test("the web read lists the signed-in user's own web, then their orgs', from th
 });
 
 const countUser: HashWebReadUser = {
-  accountId: "alice-web" as HashWebReadUser["accountId"],
+  accountId: aliceWebId as HashWebReadUser["accountId"],
   shortname: "alice",
   displayName: "Alice",
   memberOf: [
     {
       org: {
-        webId:
-          "acme-web" as HashWebReadUser["memberOf"][number]["org"]["webId"],
+        webId: acmeWebId as HashWebReadUser["memberOf"][number]["org"]["webId"],
         shortname: "acme",
         name: "Acme",
       },
@@ -2106,15 +2208,15 @@ const countFlags = {
 test("a read naming no webs covers the user's own web and each org web; one naming webs covers exactly those", () => {
   expect(hashReadWebScope(undefined, countUser)).toEqual({
     scope: "default",
-    webIds: ["alice-web", "acme-web"],
+    webIds: [aliceWebId, acmeWebId],
   });
-  expect(hashReadWebScope(["hash-web", "hash-web"], countUser)).toEqual({
+  expect(hashReadWebScope([hashWebId, hashWebId], countUser)).toEqual({
     scope: "named",
-    webIds: ["hash-web"],
+    webIds: [hashWebId],
   });
-  expect(hashReadWebScope(["hash-web"], undefined)).toEqual({
+  expect(hashReadWebScope([hashWebId], undefined)).toEqual({
     scope: "named",
-    webIds: ["hash-web"],
+    webIds: [hashWebId],
   });
   expect(hashReadWebScope(undefined, undefined)).toEqual({
     error: "No user is signed in to HASH.",
@@ -2124,8 +2226,8 @@ test("a read naming no webs covers the user's own web and each org web; one nami
 test("a count asks for the total, by type with titles and by web, of the entity read's unarchived, non-draft matches in the webs given", () => {
   expect(
     hashEntityCountRequest({ entityTypes: ["Sales Order", customerTypeId] }, [
-      "alice-web",
-      "acme-web",
+      aliceWebId,
+      acmeWebId,
     ]),
   ).toEqual({
     filter: {
@@ -2146,7 +2248,7 @@ test("a count asks for the total, by type with titles and by web, of the entity 
             },
           ],
         },
-        { any: [webIs("alice-web"), webIs("acme-web")] },
+        { any: [webIs(aliceWebId), webIs(acmeWebId)] },
         ...notArchived,
       ],
     },
@@ -2157,7 +2259,7 @@ test("a count asks for the total, by type with titles and by web, of the entity 
   const typed = {
     entityTypes: ["Sales Order"],
     propertyEquals: [{ property: orderNumberUrl, value: "1000000283" }],
-    webIds: ["alice-web"],
+    webIds: [aliceWebId],
   };
   expect(hashEntityCountRequest(typed, typed.webIds).filter).toEqual(
     hashEntityReadRequest(typed, typed.webIds).filter,
@@ -2173,7 +2275,7 @@ test("a count by property values adds one equal condition per value on its base 
           { property: `${orderNumberUrl}v/1`, value: "1000000283" },
         ],
       },
-      ["alice-web"],
+      [aliceWebId],
     ).filter,
   ).toEqual({
     all: [
@@ -2185,7 +2287,7 @@ test("a count by property values adds one equal condition per value on its base 
         ],
       },
       orderNumberIs("1000000283"),
-      { any: [webIs("alice-web")] },
+      { any: [webIs(aliceWebId)] },
       ...notArchived,
     ],
   });
@@ -2195,10 +2297,10 @@ test("a count never runs with an empty web scope and forwards includeDrafts and 
   expect(() => hashEntityCountRequest({}, [])).toThrow(/can't be empty/u);
   expect(
     hashEntityCountRequest({ includeDrafts: true, includeArchived: true }, [
-      "alice-web",
+      aliceWebId,
     ]),
   ).toMatchObject({
-    filter: { all: [{ any: [webIs("alice-web")] }] },
+    filter: { all: [{ any: [webIs(aliceWebId)] }] },
     includeDrafts: true,
   });
 });
@@ -2232,7 +2334,7 @@ test("a count naming no webs is limited to the user's own and org webs, and retu
         typeIds: { [customerTypeId]: 100, [salesOrderTypeId]: 1400 },
         typeTitles: { [salesOrderTypeId]: "Sales Order" },
         webIds: {
-          ["alice-web" as HashWebReadUser["accountId"]]: 1500,
+          [aliceWebId as HashWebReadUser["accountId"]]: 1500,
         },
       }),
     ),
@@ -2246,14 +2348,14 @@ test("a count naming no webs is limited to the user's own and org webs, and retu
     ],
     webs: [
       {
-        webId: "alice-web",
+        webId: aliceWebId,
         kind: "user",
         shortname: "alice",
         name: "Alice",
         count: 1500,
       },
       {
-        webId: "acme-web",
+        webId: acmeWebId,
         kind: "organization",
         shortname: "acme",
         name: "Acme",
@@ -2265,7 +2367,7 @@ test("a count naming no webs is limited to the user's own and org webs, and retu
   expect(summarize).toHaveBeenCalledWith(
     {
       filter: {
-        all: [{ any: [webIs("alice-web"), webIs("acme-web")] }, ...notArchived],
+        all: [{ any: [webIs(aliceWebId), webIs(acmeWebId)] }, ...notArchived],
       },
       temporalAxes: hashEntityReadRequest({}, readerWebs).temporalAxes,
       ...countFlags,
@@ -2279,26 +2381,26 @@ test("a count naming webs counts in exactly those, naming those the user's own o
     Promise.resolve(summary({ count: 0, typeIds: {}, webIds: {} })),
   );
   await expect(
-    count(summarize, { webIds: ["acme-web", "hash-web"] }),
+    count(summarize, { webIds: [acmeWebId, hashWebId] }),
   ).resolves.toEqual({
     count: 0,
     webScope: "named",
     entityTypes: [],
     webs: [
       {
-        webId: "acme-web",
+        webId: acmeWebId,
         kind: "organization",
         shortname: "acme",
         name: "Acme",
         count: 0,
       },
-      { webId: "hash-web", count: 0 },
+      { webId: hashWebId, count: 0 },
     ],
   });
   expect(summarize).toHaveBeenCalledWith(
     expect.objectContaining({
       filter: {
-        all: [{ any: [webIs("acme-web"), webIs("hash-web")] }, ...notArchived],
+        all: [{ any: [webIs(acmeWebId), webIs(hashWebId)] }, ...notArchived],
       },
     }),
     expect.any(AbortSignal),
@@ -2384,9 +2486,9 @@ const joinPage = (
  */
 const joinData: Record<string, Record<string, unknown>[]> = {
   "Sales Order": [
-    joinVertex("acme-web~o1", "SO-1"),
-    joinVertex("acme-web~o2", "SO-2"),
-    joinVertex("acme-web~o3", "SO-3"),
+    joinVertex(`${acmeWebId}~o1`, "SO-1"),
+    joinVertex(`${acmeWebId}~o2`, "SO-2"),
+    joinVertex(`${acmeWebId}~o3`, "SO-3"),
   ],
   "Has Line Item": [
     ["o1", "i1"],
@@ -2394,15 +2496,15 @@ const joinData: Record<string, Record<string, unknown>[]> = {
     ["o2", "i3"],
     ["o3", "i4"],
   ].map(([order, item]) =>
-    joinVertex(`acme-web~l-${item}`, undefined, {
-      leftEntityId: `acme-web~${order}`,
-      rightEntityId: `acme-web~${item}`,
+    joinVertex(`${acmeWebId}~l-${item}`, undefined, {
+      leftEntityId: `${acmeWebId}~${order}`,
+      rightEntityId: `${acmeWebId}~${item}`,
     }),
   ),
   Fulfills: ["i2", "i4"].map((item) =>
-    joinVertex(`acme-web~f-${item}`, undefined, {
-      leftEntityId: `acme-web~d-${item}`,
-      rightEntityId: `acme-web~${item}`,
+    joinVertex(`${acmeWebId}~f-${item}`, undefined, {
+      leftEntityId: `${acmeWebId}~d-${item}`,
+      rightEntityId: `${acmeWebId}~${item}`,
     }),
   ),
   "Has Customer": [
@@ -2410,17 +2512,17 @@ const joinData: Record<string, Record<string, unknown>[]> = {
     ["o2", "c1"],
     ["o2", "c2"],
   ].map(([order, customer]) =>
-    joinVertex(`acme-web~h-${order}-${customer}`, undefined, {
-      leftEntityId: `acme-web~${order}`,
-      rightEntityId: `${customer === "c2" ? "partner-web" : "acme-web"}~${customer}`,
+    joinVertex(`${acmeWebId}~h-${order}-${customer}`, undefined, {
+      leftEntityId: `${acmeWebId}~${order}`,
+      rightEntityId: `${customer === "c2" ? partnerWebId : acmeWebId}~${customer}`,
     }),
   ),
   ids: [
-    joinVertex("acme-web~c1", "Acme"),
-    joinVertex("partner-web~c2", "Globex"),
-    joinVertex("acme-web~o1", "SO-1"),
-    joinVertex("acme-web~o2", "SO-2"),
-    joinVertex("acme-web~o3", "SO-3"),
+    joinVertex(`${acmeWebId}~c1`, "Acme"),
+    joinVertex(`${partnerWebId}~c2`, "Globex"),
+    joinVertex(`${acmeWebId}~o1`, "SO-1"),
+    joinVertex(`${acmeWebId}~o2`, "SO-2"),
+    joinVertex(`${acmeWebId}~o3`, "SO-3"),
   ],
 };
 
@@ -2502,11 +2604,11 @@ test("a count by links reads every page of the counted type and of each link typ
     count: 1,
     groups: [
       {
-        entity: { entityId: "acme-web~c1", label: "Acme" },
+        entity: { entityId: `${acmeWebId}~c1`, label: "Acme" },
         count: 1,
       },
     ],
-    examples: [{ entityId: "acme-web~o1", label: "SO-1" }],
+    examples: [{ entityId: `${acmeWebId}~o1`, label: "SO-1" }],
     reads: [
       { role: "counted", entityTypes: ["Sales Order"], entities: 3 },
       { role: "link", entityTypes: ["Has Line Item"], entities: 4 },
@@ -2518,7 +2620,7 @@ test("a count by links reads every page of the counted type and of each link typ
     requests: 12,
   });
 
-  const scoped = { any: [webIs("alice-web"), webIs("acme-web")] };
+  const scoped = { any: [webIs(aliceWebId), webIs(acmeWebId)] };
   const [snapshotProbe, ...pageCalls] = query.mock.calls;
   expect(snapshotProbe?.[0]).toMatchObject({
     filter: { all: [] },
@@ -2555,7 +2657,7 @@ test("a count by links reads every page of the counted type and of each link typ
         traversalDepth: 0,
         limit: 1000,
       },
-      ["alice-web", "acme-web"],
+      [aliceWebId, acmeWebId],
     );
   expect(query).toHaveBeenCalledWith(
     {
@@ -2606,7 +2708,7 @@ test("a count by links reads every page of the counted type and of each link typ
     {
       filter: hashEntityCountRequest(
         { entityTypes: ["Sales Order"], propertyEquals: openOrder },
-        ["alice-web", "acme-web"],
+        [aliceWebId, acmeWebId],
       ).filter,
       temporalAxes: resolvedTemporalAxes,
       includeDrafts: false,
@@ -2617,8 +2719,8 @@ test("a count by links reads every page of the counted type and of each link typ
   expect(joinSizes).toHaveBeenCalledWith(
     {
       filter: hashEntityCountRequest({ entityTypes: ["Fulfills"] }, [
-        "alice-web",
-        "acme-web",
+        aliceWebId,
+        acmeWebId,
       ]).filter,
       temporalAxes: resolvedTemporalAxes,
       includeDrafts: false,
@@ -2650,8 +2752,8 @@ test("a count by links supports untyped joins and forwards includeDrafts and inc
     ofType: 3,
     count: 2,
     examples: [
-      { entityId: "acme-web~o1", label: "SO-1" },
-      { entityId: "acme-web~o2", label: "SO-2" },
+      { entityId: `${acmeWebId}~o1`, label: "SO-1" },
+      { entityId: `${acmeWebId}~o2`, label: "SO-2" },
     ],
     reads: [
       { role: "counted", entityTypes: [], entities: 3 },
@@ -2686,11 +2788,11 @@ test("a count with includeDrafts: true labels draft-only displayed entities via 
   const sizes = vi.fn<SummarizeEntities>(() =>
     Promise.resolve(summary({ count: 1 })),
   );
-  const draftOrder = joinVertex("acme-web~o-draft~d1", "Draft Order 1");
-  const draftCustomer = joinVertex("acme-web~c-draft~d2", "Draft Customer");
-  const draftLink = joinVertex("acme-web~hc-draft~d3", undefined, {
-    leftEntityId: "acme-web~o-draft",
-    rightEntityId: "acme-web~c-draft",
+  const draftOrder = joinVertex(`${acmeWebId}~o-draft~d1`, "Draft Order 1");
+  const draftCustomer = joinVertex(`${acmeWebId}~c-draft~d2`, "Draft Customer");
+  const draftLink = joinVertex(`${acmeWebId}~hc-draft~d3`, undefined, {
+    leftEntityId: `${acmeWebId}~o-draft`,
+    rightEntityId: `${acmeWebId}~c-draft`,
   });
   const query = vi.fn<QueryEntitySubgraph>((request) => {
     if (request.limit === 0) {
@@ -2725,17 +2827,20 @@ test("a count with includeDrafts: true labels draft-only displayed entities via 
     count: 1,
     groups: [
       {
-        entity: { entityId: "acme-web~c-draft~d2", label: "Draft Customer" },
+        entity: {
+          entityId: `${acmeWebId}~c-draft~d2`,
+          label: "Draft Customer",
+        },
         count: 1,
       },
     ],
-    examples: [{ entityId: "acme-web~o-draft~d1", label: "Draft Order 1" }],
+    examples: [{ entityId: `${acmeWebId}~o-draft~d1`, label: "Draft Order 1" }],
   });
   expect(query).toHaveBeenCalledWith(
     {
       ...hashEntityReadRequest(
         {
-          entityIds: ["acme-web~c-draft", "acme-web~o-draft"],
+          entityIds: [`${acmeWebId}~c-draft`, `${acmeWebId}~o-draft`],
           includeDrafts: true,
           traversalDepth: 0,
           limit: 1000,
@@ -2762,17 +2867,21 @@ test("a count grouped by links reads the grouped entities by id in any web, so o
     outcome: "counted",
     webScope: "default",
     groups: [
-      { entity: { entityId: "acme-web~c1", label: "Acme" }, count: 2 },
+      { entity: { entityId: `${acmeWebId}~c1`, label: "Acme" }, count: 2 },
       {
-        entity: { entityId: "partner-web~c2", label: "Globex", external: true },
+        entity: {
+          entityId: `${partnerWebId}~c2`,
+          label: "Globex",
+          external: true,
+        },
         count: 1,
       },
       { count: 1 },
     ],
     examples: [
-      { entityId: "acme-web~o1", label: "SO-1" },
-      { entityId: "acme-web~o2", label: "SO-2" },
-      { entityId: "acme-web~o3", label: "SO-3" },
+      { entityId: `${acmeWebId}~o1`, label: "SO-1" },
+      { entityId: `${acmeWebId}~o2`, label: "SO-2" },
+      { entityId: `${acmeWebId}~o3`, label: "SO-3" },
     ],
   });
   expect(query).toHaveBeenCalledWith(
@@ -2780,11 +2889,11 @@ test("a count grouped by links reads the grouped entities by id in any web, so o
       ...hashEntityReadRequest(
         {
           entityIds: [
-            "acme-web~c1",
-            "partner-web~c2",
-            "acme-web~o1",
-            "acme-web~o2",
-            "acme-web~o3",
+            `${acmeWebId}~c1`,
+            `${partnerWebId}~c2`,
+            `${acmeWebId}~o1`,
+            `${acmeWebId}~o2`,
+            `${acmeWebId}~o3`,
           ],
           traversalDepth: 0,
           limit: 1000,
@@ -2795,6 +2904,39 @@ test("a count grouped by links reads the grouped entities by id in any web, so o
     },
     expect.any(AbortSignal),
   );
+});
+
+test("a count by links marks a group it couldn't read external when its id names a web outside the user's own and org webs", async () => {
+  const joined = joinQuery();
+  // Id reads find nothing, as for entities hidden from the user.
+  const query = vi.fn<QueryEntitySubgraph>((request, signal) =>
+    JSON.stringify(request.filter).includes('"uuid"')
+      ? Promise.resolve(joinPage([]))
+      : joined(request, signal),
+  );
+  const output = await count(
+    joinSizes,
+    {
+      entityTypes: ["Sales Order"],
+      groupBy: { linkType: "Has Customer", direction: "outgoing" },
+      maxExamples: 0,
+    },
+    { query },
+  );
+  expect(output).toMatchObject({
+    outcome: "counted",
+    groups: [
+      { entity: { entityId: `${acmeWebId}~c1` }, unread: true, count: 2 },
+      {
+        entity: { entityId: `${partnerWebId}~c2`, external: true },
+        unread: true,
+        count: 1,
+      },
+      { count: 1 },
+    ],
+  });
+  // The user's org web is their own: its unread group stays unmarked.
+  expect(output).not.toHaveProperty("groups.0.entity.external");
 });
 
 test("a count by links whose page fails settles incomplete, with no count", async () => {
@@ -2862,7 +3004,7 @@ test("a count by links pins one server-resolved temporal snapshot across every s
     expect(request.temporalAxes).toEqual(snapshotAxes);
     const filter = JSON.stringify(request.filter);
     if (filter.includes('"Sales Order"') && !filter.includes('"leftEntity"')) {
-      return Promise.resolve(joinPage([joinVertex("acme-web~o1", "SO-1")]));
+      return Promise.resolve(joinPage([joinVertex(`${acmeWebId}~o1`, "SO-1")]));
     }
     if (filter.includes('"Has Line Item"')) {
       // Simulate a concurrent edit occurring right after Has Line Item is read:
@@ -2870,9 +3012,9 @@ test("a count by links pins one server-resolved temporal snapshot across every s
       mutated = true;
       return Promise.resolve(
         joinPage([
-          joinVertex("acme-web~l-i1", undefined, {
-            leftEntityId: "acme-web~o1",
-            rightEntityId: "acme-web~i1",
+          joinVertex(`${acmeWebId}~l-i1`, undefined, {
+            leftEntityId: `${acmeWebId}~o1`,
+            rightEntityId: `${acmeWebId}~i1`,
           }),
         ]),
       );
@@ -2885,9 +3027,9 @@ test("a count by links pins one server-resolved temporal snapshot across every s
       const vertices =
         mutated && !atSnapshot
           ? [
-              joinVertex("acme-web~f-i1", undefined, {
-                leftEntityId: "acme-web~d-i1",
-                rightEntityId: "acme-web~i1",
+              joinVertex(`${acmeWebId}~f-i1`, undefined, {
+                leftEntityId: `${acmeWebId}~d-i1`,
+                rightEntityId: `${acmeWebId}~i1`,
               }),
             ]
           : [];
@@ -2941,7 +3083,7 @@ test("entity type reads exceeding 12 MiB settle a structured oversized refusal, 
             description: "d".repeat(12 * 1024 * 1024 + 1024),
             properties: {},
           },
-          metadata: { webId: "alice-web" },
+          metadata: { webId: aliceWebId },
         },
       ],
       closedEntityTypes: [],
@@ -2974,7 +3116,7 @@ test("entity type reads exceeding 12 MiB settle a structured oversized refusal, 
           title: `Type ${index}`,
           properties: { [sharedPropUrl]: { $ref: sharedPropVersioned } },
         },
-        metadata: { webId: "h-web" },
+        metadata: { webId: hWebId },
       })),
       closedEntityTypes: [],
       definitions: {
@@ -3029,20 +3171,22 @@ test("entity type reads exceeding 12 MiB settle a structured oversized refusal, 
     if (filter.includes('"Has Customer"')) {
       return Promise.resolve(
         joinPage([
-          joinVertex("acme-web~h1", undefined, {
-            leftEntityId: "acme-web~o1",
-            rightEntityId: "acme-web~c1",
+          joinVertex(`${acmeWebId}~h1`, undefined, {
+            leftEntityId: `${acmeWebId}~o1`,
+            rightEntityId: `${acmeWebId}~c1`,
           }),
         ]),
       );
     }
     if (filter.includes('"Sales Order"')) {
-      return Promise.resolve(joinPage([joinVertex("acme-web~o1", hugeLabel)]));
+      return Promise.resolve(
+        joinPage([joinVertex(`${acmeWebId}~o1`, hugeLabel)]),
+      );
     }
     return Promise.resolve(
       joinPage([
-        joinVertex("acme-web~c1", hugeLabel),
-        joinVertex("acme-web~o1", hugeLabel),
+        joinVertex(`${acmeWebId}~c1`, hugeLabel),
+        joinVertex(`${acmeWebId}~o1`, hugeLabel),
       ]),
     );
   });

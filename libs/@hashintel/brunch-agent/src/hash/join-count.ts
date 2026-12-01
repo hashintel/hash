@@ -151,10 +151,9 @@ export const hashEntityJoinCountPlan = (input: HashEntityCountInput) => {
         entityTypes: countedTypes,
       };
     }
-    return {
-      linkType,
-      ...(endpointAnchor === undefined ? {} : { endpointAnchor }),
-    };
+    return endpointAnchor === undefined
+      ? { linkType }
+      : { linkType, endpointAnchor };
   });
 
   return {
@@ -604,6 +603,7 @@ const readAllPages = async <Cursor>({
     }
     let result: Awaited<ReturnType<HashJoinGraph<Cursor>["page"]>>;
     try {
+      // eslint-disable-next-line no-await-in-loop -- Each page starts from the cursor the previous one gave.
       result = await graph.page(
         selector,
         hashEntityReadMaxLimit,

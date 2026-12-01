@@ -23,6 +23,7 @@ import {
   hashEntityReadExternalNote,
   hashEntityReadForModel,
   hashEntityReadUnreadEndpointNote,
+  hashEntityTypeReadDescription,
   hashEntityTypeReadExternalNote,
   hashEntityTypeReadForModel,
   hashWebReadForModel,
@@ -126,11 +127,18 @@ const read = (entities: ReadEntity[]): HashEntityReadResult => ({
   entities,
 });
 
+/**
+ * An entity read's first line: the matches on this page, never a total, and
+ * apart from them the entities reached by links at the default depth.
+ */
+const matchedLine = (matched: number, linked = 0) =>
+  `matched on this page: ${matched.toLocaleString("en-US")} (one page of matches, not a total: count with hash_count_entities)${linked === 0 ? "" : `; also shown: ${linked.toLocaleString("en-US")} reached by links at traversalDepth 1, not matches (pass traversalDepth: 0 for matches only)`}`;
+
 test("a user entity renders compactly, with readable names and its identifiers", () => {
   const text = hashEntityReadForModel(read([person]));
   expect(text).toBe(
     [
-      "entities: 1",
+      matchedLine(1),
       "properties:",
       `  email (${property("email")}v/1): Email — An email address`,
       `  display_name (${displayName}v/1): Display Name`,
@@ -438,9 +446,7 @@ test("links, drafts and entities reached by links are marked, and an entity with
     linkData: { leftEntityId: person.entityId, rightEntityId: net.entityId },
   };
   const text = hashEntityReadForModel(read([person, link]));
-  expect(text).toContain(
-    "entities: 2 (1 reached by links at traversalDepth 1; pass traversalDepth: 0 for matches only)",
-  );
+  expect(text).toContain(matchedLine(1, 1));
   expect(text).toContain(
     [
       "- has (linked) (draft)",
@@ -510,7 +516,7 @@ test("an entity from a web outside the user's is marked external in its heading,
     read([person, outsider, outsideLink]),
   ).split("\n");
   expect(lines.slice(0, 2)).toEqual([
-    "entities: 3 (1 reached by links at traversalDepth 1; pass traversalDepth: 0 for matches only)",
+    matchedLine(2, 1),
     hashEntityReadExternalNote,
   ]);
   expect(
@@ -866,14 +872,14 @@ test("draft entities match base-id link endpoints in traversal tracking and endp
 });
 
 const nextPageLine = (cursor: string, limit = 100) =>
-  `This page is full (limit ${limit.toLocaleString("en-US")}, max 1,000), so more may match. To read the next page, repeat the same read with cursor: ${cursor}`;
+  `This page is full (limit ${limit.toLocaleString("en-US")}, max 1,000), so more may match. To read the next page, repeat the same read, changing at most limit, properties, fullValuesFor, traversalDepth or maxTokens, with cursor: ${cursor}`;
 
 test("a full page shows its cursor, unread, after the count; the last page shows none", () => {
   const cursor = "WyIyMDI2LTEwLTI2Il0";
   const lines = hashEntityReadForModel({ ...read([person]), cursor }).split(
     "\n",
   );
-  expect(lines.slice(0, 2)).toEqual(["entities: 1", nextPageLine(cursor)]);
+  expect(lines.slice(0, 2)).toEqual([matchedLine(1), nextPageLine(cursor)]);
 
   const last = hashEntityReadForModel(read([person]));
   expect(last).not.toContain("more may match");
@@ -967,7 +973,7 @@ test("a read within the budget is shown whole, however many entities it holds", 
     entityId: `web~${index}`,
   }));
   const text = hashEntityReadForModel(read(many));
-  expect(text.split("\n")[0]).toBe("entities: 50");
+  expect(text.split("\n")[0]).toBe(matchedLine(50));
   expect(text).not.toContain("Refused");
 });
 
@@ -1198,9 +1204,9 @@ test("an entity type read whose text would be too large is refused whole, with i
   expect(rest).toEqual([
     "It held 400 entity types (with more matching types available).",
     "Narrow it (or raise maxTokens) and read again:",
-    "- pass a smaller limit (default 50, max 1,000); to paginate with cursor, also pass allVersions: true",
     "- filter by entityTypeIds (from hash_count_entities or hash_query_entities) or by titles",
     "- filter by webIds only when you know which web defines the types",
+    "- only if you need every version: allVersions: true with a smaller limit, paging with cursor (allVersions: true returns every version of each type, so the same type appears once per version)",
   ]);
   // Final empty cursor page for type reads reports end-of-pagination.
   expect(
@@ -1259,7 +1265,7 @@ test("chosen properties alone are shown, with only their legend lines; ids, edit
   });
   expect(text).toBe(
     [
-      "entities: 2 (1 reached by links at traversalDepth 1; pass traversalDepth: 0 for matches only)",
+      matchedLine(1, 1),
       "properties:",
       `  email (${property("email")}v/1): Email — An email address`,
       `  display_name (${displayName}v/1): Display Name`,
@@ -2258,7 +2264,7 @@ test("an oversized inventory page refusal suggests a smaller limit that fits on 
     [],
     { traversalDepth: 0, limit: suggestedLimit },
   );
-  expect(page.split("\n")[0]).toBe(`entities: ${suggestedLimit}`);
+  expect(page.split("\n")[0]).toBe(matchedLine(suggestedLimit));
   expect(page).not.toContain("Refused:");
 
   // A failed browser read reaches the model as `{ error, note }`, never as an empty read.
@@ -2280,7 +2286,7 @@ test("an oversized inventory page refusal suggests a smaller limit that fits on 
   );
   expect(envelope?.output).toEqual({
     error: "GraphQL timeout",
-    note: "The read failed; the document is unchanged.",
+    note: "The read failed and returned nothing: no entities, types, webs or counts.",
   });
 });
 
@@ -2441,4 +2447,167 @@ test("many large path reads are refused before their text is built", () => {
   } finally {
     stringify.mockRestore();
   }
+});
+
+test("a plain count with drafts calls its total editions and says an entity with a live and a draft edition is counted twice", () => {
+  const result = {
+    count: 4,
+    webScope: "default" as const,
+    entityTypes: [
+      { entityTypeId: salesOrderTypeId, title: "Sales Order", count: 4 },
+    ],
+    webs: [{ webId: personWebId, kind: "user" as const, count: 4 }],
+  };
+  const [withDrafts] = hashEntityCountForModel(result, {
+    includeDrafts: true,
+  }).split("\n");
+  expect(withDrafts).toBe(
+    "editions: 4 (live and draft editions counted separately, so an entity with a live and a draft edition is counted twice: not a count of entities)",
+  );
+  expect(hashEntityCountForModel(result).split("\n")[0]).toBe("entities: 4");
+  // The refusal's total says the same.
+  expect(
+    hashEntityCountForModel(result, { includeDrafts: true, maxTokens: 1 }),
+  ).toContain(
+    "Total matched: 4 editions (an entity with a live and a draft edition is counted twice)",
+  );
+});
+
+test("an empty read by entity ids alone names the type and property filters combined with them as causes, only when given", () => {
+  const empty = { propertyTypes: [], entityTypes: [], entities: [] };
+  const entityIds = [person.entityId];
+  const propertyEquals = [{ property: displayName, value: "Alice" }];
+  const both = hashEntityReadForModel(empty, [], {
+    entityIds,
+    entityTypes: ["Supplier"],
+    propertyEquals,
+  });
+  expect(both).toContain("of none of the entityTypes given");
+  expect(both).toContain("holding other values than propertyEquals gives");
+  const typeOnly = hashEntityReadForModel(empty, [], {
+    entityIds,
+    entityTypes: ["Supplier"],
+  });
+  expect(typeOnly).toContain("of none of the entityTypes given");
+  expect(typeOnly).not.toContain("propertyEquals gives");
+  const idsOnly = hashEntityReadForModel(empty, [], { entityIds });
+  expect(idsOnly).not.toContain("entityTypes given");
+  expect(idsOnly).not.toContain("propertyEquals gives");
+});
+
+test("a count by links settled without reading, because a followed link type has no links, says so rather than claiming entities were read", () => {
+  const text = hashEntityCountJoinForModel(
+    {
+      outcome: "counted",
+      webScope: "default",
+      ofType: 500,
+      count: 0,
+      examples: [],
+      reads: [
+        { role: "counted", entityTypes: ["Sales Order"], entities: 0 },
+        { role: "link", entityTypes: ["Has Customer"], entities: 0 },
+      ],
+      requests: 2,
+    },
+    {
+      entityTypes: ["Sales Order"],
+      where: {
+        path: [{ linkType: "Has Customer", direction: "outgoing" }],
+        exists: true,
+      },
+    },
+  );
+  const lines = text.split("\n");
+  expect(lines[0]).toBe(
+    'entities: 0 of 500 "Sales Order" (known without reading them: a link type that an exists: true condition follows has no links in the counted webs, so no entity can qualify)',
+  );
+  expect(lines.at(-1)).toBe(
+    "read: no entities, only sizes, in 2 graph requests",
+  );
+  expect(text).not.toContain("read)");
+});
+
+test("the count tool says a link reaches an archived entity at its other end", () => {
+  expect(hashEntityCountDescription).toContain(
+    "A link reaches its other end even when that entity is archived (includeArchived applies to the counted entities and the links, not to the entities links reach)",
+  );
+});
+
+test("an unread group in an external web is marked (external web), with the note once", () => {
+  const text = hashEntityCountJoinForModel(
+    {
+      outcome: "counted",
+      webScope: "default",
+      ofType: 3,
+      count: 3,
+      groups: [
+        {
+          entity: { entityId: "partner~c2", external: true },
+          unread: true,
+          count: 2,
+        },
+        { entity: { entityId: "own~c1" }, unread: true, count: 1 },
+      ],
+      examples: [],
+      reads: [{ role: "counted", entityTypes: ["Sales Order"], entities: 3 }],
+      requests: 3,
+    },
+    {
+      entityTypes: ["Sales Order"],
+      groupBy: { linkType: "Has Customer", direction: "outgoing" },
+      maxExamples: 0,
+    },
+  );
+  expect(text).toContain(
+    `- 2 entityId: partner~c2 (external web) ${hashEntityReadUnreadEndpointNote}`,
+  );
+  expect(text).toContain(
+    `- 1 entityId: own~c1 ${hashEntityReadUnreadEndpointNote}`,
+  );
+  expect(
+    text.split("\n").filter((line) => line === hashEntityReadExternalNote),
+  ).toHaveLength(1);
+});
+
+test("an empty type read by titles says titles match exactly and how to find the exact title; one without titles doesn't", () => {
+  const empty = { entityTypes: [] };
+  expect(
+    hashEntityTypeReadForModel(empty, { titles: ["sales orders"] }),
+  ).toMatch(
+    /^No entity types matched that the signed-in user can see\.\ntitles match exactly, with case, plural and spacing as the type has them .*read types by webIds\.$/u,
+  );
+  expect(hashEntityTypeReadForModel(empty)).toBe(
+    "No entity types matched that the signed-in user can see.",
+  );
+});
+
+test("type-read paging text offers latest-only narrowing before allVersions, says what allVersions returns, and that a cursor is not an entityTypeId", () => {
+  const type = {
+    entityTypeId: salesOrderTypeId,
+    title: "Sales Order",
+    properties: [],
+    links: [],
+  };
+  const hasMore = hashEntityTypeReadForModel(
+    { entityTypes: [type], hasMore: true },
+    { limit: 1 },
+  );
+  expect(hasMore).toContain(
+    "To keep latest versions only, raise limit up to 1,000 or narrow by titles, entityTypeIds or webIds. Only if you need every version, pass allVersions: true and page with cursor: allVersions: true returns every version of each type, so the same type appears once per version.",
+  );
+  const cursor = `${salesOrderTypeId}`;
+  expect(
+    hashEntityTypeReadForModel(
+      { entityTypes: [type], cursor },
+      { allVersions: true, limit: 1 },
+    ),
+  ).toContain(
+    `with cursor: ${cursor} (pass it only as cursor: it is a position in this read, not an entityTypeId)`,
+  );
+  expect(hashEntityTypeReadDescription).toContain(
+    "allVersions: true returns every version of each type, so the same type appears once per version",
+  );
+  expect(hashEntityTypeReadDescription).toContain(
+    "pass it only as cursor, never as an entityTypeId",
+  );
 });

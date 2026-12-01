@@ -38,6 +38,15 @@ import {
   settleBrowserCall,
 } from "../../shared/conversation/browser-call-rendezvous.ts";
 
+/** Synthetic web ids and entity uuids: ids are `webId~entityUuid[~draftId]`, each part a UUID. */
+const aliceWebId = "00000000-0000-4000-8000-000000000001";
+const orgWebId = "00000000-0000-4000-8000-000000000002";
+const acmeWebId = "00000000-0000-4000-8000-000000000003";
+const supplierUuid = "00000000-0000-4000-9000-000000000001";
+const netUuid = "00000000-0000-4000-9000-000000000002";
+const otherUuid = "00000000-0000-4000-9000-000000000003";
+const linkUuid = "00000000-0000-4000-9000-000000000004";
+
 // Only the Flue build packages skills; the read doesn't depend on their content.
 vi.mock("./skills/eliciting/SKILL.md", () => ({
   default: { name: "eliciting", description: "Eliciting.", instructions: "." },
@@ -138,10 +147,10 @@ const claimed = async (
 
 const readInput = { entityTypes: ["Supplier"], traversalDepth: 1 };
 const supplier = {
-  entityId: "alice-web~supplier",
+  entityId: `${aliceWebId}~${supplierUuid}`,
   label: "Acme Parts",
   editionId: "edition-1",
-  webId: "alice-web",
+  webId: aliceWebId,
   entityTypeIds: ["https://hash.ai/@alice/types/entity-type/supplier/v/1"],
   properties: {
     "https://hash.ai/@alice/types/property-type/name/": "Acme Parts",
@@ -167,14 +176,14 @@ const supplierRead = {
 } satisfies HashEntityReadResult;
 /** What the model is shown of `supplierRead`. */
 const supplierText = [
-  "entities: 1",
+  "matched on this page: 1 (one page of matches, not a total: count with hash_count_entities)",
   "properties:",
   "  name (https://hash.ai/@alice/types/property-type/name/v/1): Name",
   "entity types:",
   "  Supplier: https://hash.ai/@alice/types/entity-type/supplier/v/1",
   "entities:",
   '- Supplier "Acme Parts"',
-  "  entityId: alice-web~supplier",
+  `  entityId: ${aliceWebId}~${supplierUuid}`,
   "  editionId: edition-1",
   '  name: "Acme Parts"',
 ].join("\n");
@@ -310,7 +319,7 @@ test("a read that finds nothing the user may see shows the model the empty resul
         [
           fauxToolCall(
             brunchTools.hashQueryEntities,
-            { webIds: ["alice-web"] },
+            { webIds: [aliceWebId] },
             { id: "r2" },
           ),
         ],
@@ -449,7 +458,7 @@ const supplierType = {
 test("the entity type read is offered, issued as a read in a fresh conversation with the entities' type ids as given, and the model next sees the page's types", async () => {
   const input = {
     entityTypeIds: ["https://hash.ai/@alice/types/entity-type/supplier/v/2"],
-    webIds: ["alice-web"],
+    webIds: [aliceWebId],
   };
   const { claim, declared, seen } = await readOnce(
     brunchTools.hashQueryEntityTypes,
@@ -478,8 +487,8 @@ test("the entity type read is offered, issued as a read in a fresh conversation 
 
 test("the web read is offered, issued as a read in a fresh conversation, and the model next sees the page's webs", async () => {
   const webs = [
-    { webId: "alice-web", kind: "user", shortname: "alice", name: "Alice" },
-    { webId: "org-web", kind: "organization", shortname: "acme", name: "Acme" },
+    { webId: aliceWebId, kind: "user", shortname: "alice", name: "Alice" },
+    { webId: orgWebId, kind: "organization", shortname: "acme", name: "Acme" },
   ];
   const { claim, declared, seen } = await readOnce(
     brunchTools.hashQueryWebs,
@@ -496,8 +505,8 @@ test("the web read is offered, issued as a read in a fresh conversation, and the
   expect(seen).toBe(
     [
       "webs: 2",
-      '- user "Alice" @alice webId: alice-web',
-      '- organization "Acme" @acme webId: org-web',
+      `- user "Alice" @alice webId: ${aliceWebId}`,
+      `- organization "Acme" @acme webId: ${orgWebId}`,
     ].join("\n"),
   );
 });
@@ -505,7 +514,7 @@ test("the web read is offered, issued as a read in a fresh conversation, and the
 test("the entity count is offered, issued as a read in a fresh conversation with its filters as given, and the model next sees the page's count", async () => {
   const input = {
     entityTypes: ["Sales Order"],
-    webIds: ["alice-web", "org-web"],
+    webIds: [aliceWebId, orgWebId],
   };
   const salesOrder = "https://hash.ai/@acme/types/entity-type/sales-order/v/1";
   const { claim, declared, seen } = await readOnce(
@@ -519,14 +528,14 @@ test("the entity count is offered, issued as a read in a fresh conversation with
       ],
       webs: [
         {
-          webId: "alice-web",
+          webId: aliceWebId,
           kind: "user",
           shortname: "alice",
           name: "Alice",
           count: 1200,
         },
         {
-          webId: "org-web",
+          webId: orgWebId,
           kind: "organization",
           shortname: "acme",
           name: "Acme",
@@ -550,8 +559,8 @@ test("the entity count is offered, issued as a read in a fresh conversation with
       "by entity type:",
       `- 1,234 Sales Order: ${salesOrder}`,
       "by web:",
-      '- 1,200 user "Alice" @alice webId: alice-web',
-      '- 34 organization "Acme" @acme webId: org-web',
+      `- 1,200 user "Alice" @alice webId: ${aliceWebId}`,
+      `- 34 organization "Acme" @acme webId: ${orgWebId}`,
     ].join("\n"),
   );
 });
@@ -564,7 +573,7 @@ test("an entity read asking for an entity's full values is issued as asked, and 
   };
   const net = {
     ...supplier,
-    entityId: "alice-web~net",
+    entityId: `${aliceWebId}~${netUuid}`,
     properties: { [definitionUrl]: definition },
   };
   const output = { propertyTypes: [], entityTypes: [], entities: [net] };
@@ -616,7 +625,7 @@ test("a full page of the type read shows the model its cursor (allVersions) or h
     },
   );
   expect(paged.seen?.split("\n")[1]).toBe(
-    `This page is full (limit 25, max 1,000), so more entity types may match. To read the next page, repeat the same read with cursor: ${cursor}`,
+    `This page is full (limit 25, max 1,000), so more entity types may match. To read the next page, repeat the same read with cursor: ${cursor} (pass it only as cursor: it is a position in this read, not an entityTypeId)`,
   );
 
   const latestMore = await readOnce(
@@ -628,7 +637,7 @@ test("a full page of the type read shows the model its cursor (allVersions) or h
     },
   );
   expect(latestMore.seen?.split("\n")[1]).toBe(
-    "More latest entity types matched than limit (25, max 1,000). Raise limit up to 1,000, filter by titles, entityTypeIds or webIds, or pass allVersions: true to paginate across all versions with cursor.",
+    "More latest entity types matched than limit (25, max 1,000), and a latest-only read can't page with cursor. To keep latest versions only, raise limit up to 1,000 or narrow by titles, entityTypeIds or webIds. Only if you need every version, pass allVersions: true and page with cursor: allVersions: true returns every version of each type, so the same type appears once per version.",
   );
 
   const whole = await readOnce(brunchTools.hashQueryEntityTypes, {}, output);
@@ -646,9 +655,11 @@ test("a full page of the entity read shows the model its cursor, as given, and h
   // The page gets the limit and cursor exactly as the model gave them.
   expect(partial.claim.input).toEqual(pageInput);
   const [count, next, ...rest] = partial.seen?.split("\n") ?? [];
-  expect(count).toBe("entities: 1");
+  expect(count).toBe(
+    "matched on this page: 1 (one page of matches, not a total: count with hash_count_entities)",
+  );
   expect(next).toBe(
-    `This page is full (limit 1, max 1,000), so more may match. To read the next page, repeat the same read with cursor: ${cursor}`,
+    `This page is full (limit 1, max 1,000), so more may match. To read the next page, repeat the same read, changing at most limit, properties, fullValuesFor, traversalDepth or maxTokens, with cursor: ${cursor}`,
   );
   expect(rest.join("\n")).toBe(supplierText.split("\n").slice(1).join("\n"));
 
@@ -662,11 +673,15 @@ test("a full page of the entity read shows the model its cursor, as given, and h
 
 test("an entity read whose text would be too large reaches the model as a refusal, with none of the read and no cursor", async () => {
   const large = "words ".repeat(15_000);
-  const other = { ...supplier, entityId: "alice-web~other", label: "Other" };
+  const other = {
+    ...supplier,
+    entityId: `${aliceWebId}~${otherUuid}`,
+    label: "Other",
+  };
   const { label: _label, ...unlabelled } = supplier;
   const link = {
     ...unlabelled,
-    entityId: "alice-web~link",
+    entityId: `${aliceWebId}~${linkUuid}`,
     matched: false,
     properties: {},
     linkData: {
@@ -746,7 +761,7 @@ test("an entity count by a property value is issued as asked, and the model sees
     entityTypes: [
       { entityTypeId: supplierTypeId, title: "Supplier", count: 1 },
     ],
-    webs: [{ webId: "alice-web", kind: "user", count: 1 }],
+    webs: [{ webId: aliceWebId, kind: "user", count: 1 }],
   });
   expect(claim.input).toEqual(input);
   expect(seen).toBe(
@@ -758,7 +773,7 @@ test("an entity count by a property value is issued as asked, and the model sees
       "by entity type:",
       `- 1 Supplier: ${supplierTypeId}`,
       "by web:",
-      "- 1 user webId: alice-web",
+      `- 1 user webId: ${aliceWebId}`,
     ].join("\n"),
   );
 });
@@ -791,9 +806,9 @@ test("an entity count across links is issued to the page as asked, and the model
       ofType: 3,
       count: 1,
       groups: [
-        { entity: { entityId: "acme-web~c1", label: "Acme" }, count: 1 },
+        { entity: { entityId: `${acmeWebId}~c1`, label: "Acme" }, count: 1 },
       ],
-      examples: [{ entityId: "acme-web~o1", label: "SO-1" }],
+      examples: [{ entityId: `${acmeWebId}~o1`, label: "SO-1" }],
       reads: [
         ...salesOrderJoinReads,
         { role: "grouped", entityTypes: [], entities: 1 },
@@ -808,9 +823,9 @@ test("an entity count across links is issued to the page as asked, and the model
     "filters: drafts excluded (pass includeDrafts: true), archived excluded (pass includeArchived: true)",
     'where: following "Has Line Item" (outgoing), then Fulfills (incoming) reaches no entity',
     'groups, by the entity one "Has Customer" (outgoing) link away (an entity linked to several is counted under each, so these may sum to more than the total):',
-    '- 1 "Acme" entityId: acme-web~c1',
+    `- 1 "Acme" entityId: ${acmeWebId}~c1`,
     "examples (1 of 1; pass maxExamples up to 100, or 0 for none):",
-    '- "SO-1" entityId: acme-web~o1',
+    `- "SO-1" entityId: ${acmeWebId}~o1`,
     'read: 3 "Sales Order", 4 "Has Line Item" links, 2 Fulfills links, 3 "Has Customer" links, 1 grouped entity, in 12 graph requests',
   ]);
 });
@@ -882,7 +897,7 @@ test.each([
     });
     expect(JSON.parse(seen ?? "null")).toEqual({
       error: "Response not successful: GraphQL error",
-      note: "The read failed; the document is unchanged.",
+      note: "The read failed and returned nothing: no entities, types, webs or counts.",
     });
   },
 );
@@ -910,7 +925,10 @@ test("an entity type read whose text exceeds maxTokens reaches the model as a re
   expect(seen).toContain(
     "over the 20,000 token limit (default 20,000, max 60,000)",
   );
-  expect(seen).toContain("pass a smaller limit");
+  // A latest-only read can't page, so only the every-version route pages.
+  expect(seen).toContain(
+    "only if you need every version: allVersions: true with a smaller limit, paging with cursor",
+  );
   expect(seen).not.toContain("type-119/v/1");
 });
 

@@ -34,8 +34,15 @@ import {
   parseHashEntityCountInput,
   parseHashEntityReadInput,
   parseHashEntityTypeReadInput,
+  hashEntityCountInputSchema,
+  hashEntityReadInputSchema,
+  hashEntityTypeReadInputSchema,
   parseHashWebReadInput,
 } from "./graph-reads";
+
+const webId = "7bb3aed2-1d4c-447b-bc75-6ca7028a9b5a";
+const entityUuid = "00205302-75cd-5859-a8ac-e276c00dd6bf";
+const draftId = "4d7c1a2e-9b3f-4c8e-a1d2-5e6f7a8b9c0d";
 
 test("an entity read follows whole numbers of links, from none up to the maximum, with an actionable error", () => {
   for (const traversalDepth of [0, hashEntityReadMaxTraversalDepth])
@@ -49,8 +56,8 @@ test("an entity read follows whole numbers of links, from none up to the maximum
 });
 
 test.each([
-  ["entity read", parseHashEntityReadInput, { webIds: ["web"] }, "webIds"],
-  ["entity count", parseHashEntityCountInput, { webIds: ["web"] }, "webIds"],
+  ["entity read", parseHashEntityReadInput, { webIds: [webId] }, "webIds"],
+  ["entity count", parseHashEntityCountInput, { webIds: [webId] }, "webIds"],
   [
     "entity type read",
     parseHashEntityTypeReadInput,
@@ -94,7 +101,7 @@ test("an entity read accepts entityTypes by title, base URL or published version
 });
 
 test("an entity read names values to show by entity id, or by entity id and path with optional offset and limit", () => {
-  const entityId = "web~entity";
+  const entityId = `${webId}~${entityUuid}`;
   const byPath = { entityId, path: ["definition_object", "places", "0"] };
   const byPagedPath = {
     entityId,
@@ -120,17 +127,65 @@ test("an entity read names values to show by entity id, or by entity id and path
     "",
   ])
     expect(() => parseHashEntityReadInput({ fullValuesFor: [entry] })).toThrow(
-      /Invalid|offset|limit|at least one step/u,
+      /Invalid|offset|limit|at least one step|is not an entity id/u,
     );
   expect(() => parseHashEntityReadInput({ fullValuesFor: [] })).toThrow(
     /omit it instead/u,
   );
 });
 
+test.each([
+  ["no tilde", "foo"],
+  ["an empty entity part", `${webId}~`],
+  ["an entity part that is not a UUID", `${webId}~notauuid`],
+  ["a draft part that is not a UUID", `${webId}~${entityUuid}~x`],
+  ["four parts", `${webId}~${entityUuid}~${draftId}~${draftId}`],
+  ["a web part that is not a UUID", `alice-web~${entityUuid}`],
+  ["an empty string", ""],
+])(
+  "an entity read refuses an entity id with %s in entityIds and both forms of fullValuesFor, naming the value and the accepted shapes",
+  (_shape, malformed) => {
+    // A substring: the message names the value exactly, then the shapes.
+    const message = `${JSON.stringify(malformed)} is not an entity id. An entity id is webId~entityUuid, or webId~entityUuid~draftId for a draft, each part a UUID; copy it exactly from a read.`;
+    for (const input of [
+      { entityIds: [malformed] },
+      { fullValuesFor: [malformed] },
+      { fullValuesFor: [{ entityId: malformed, path: ["notes"] }] },
+    ])
+      expect(() => parseHashEntityReadInput(input)).toThrow(message);
+  },
+);
+
+test("an entity read accepts a live or draft entity id and lower-cases it, wherever it names one", () => {
+  const live = `${webId}~${entityUuid}`;
+  const draft = `${webId}~${entityUuid}~${draftId}`;
+  expect(
+    parseHashEntityReadInput({
+      entityIds: [live, draft],
+      fullValuesFor: [live, { entityId: draft, path: ["notes"] }],
+    }),
+  ).toEqual({
+    entityIds: [live, draft],
+    fullValuesFor: [live, { entityId: draft, path: ["notes"] }],
+  });
+  expect(
+    parseHashEntityReadInput({
+      entityIds: [draft.toUpperCase()],
+      fullValuesFor: [
+        live.toUpperCase(),
+        { entityId: draft.toUpperCase(), path: ["notes"] },
+      ],
+    }),
+  ).toEqual({
+    entityIds: [draft],
+    fullValuesFor: [live, { entityId: draft, path: ["notes"] }],
+  });
+});
+
 test(`an entity read names at most ${hashEntityReadMaxFullValuesFor} values to show`, () => {
   const entries = (count: number) =>
     Array.from({ length: count }, (_, index) => ({
-      entityId: "web~entity",
+      entityId: `${webId}~${entityUuid}`,
       path: ["notes"],
       offset: index,
     }));
@@ -678,4 +733,57 @@ test("browser oversized entity-read and type-read refusal schemas validate paylo
     oversizedTypes,
   );
   expect(hashReadLabelPreviewLength).toBe(200);
+});
+
+/** The description an optional input field carries. */
+const descriptionOf = (field: v.GenericSchema) =>
+  v.getDescription(
+    "wrapped" in field ? (field.wrapped as v.GenericSchema) : field,
+  ) ?? "";
+
+test("includeDrafts says a named draft keeps every draft link at the entity it belongs to, whichever draft the link is", () => {
+  expect(
+    descriptionOf(hashEntityReadInputSchema.entries.includeDrafts),
+  ).toContain(
+    "every reached draft link that has the entity that draft belongs to at either end, whichever draft the link itself is",
+  );
+});
+
+test("a count's where says a link reaches an archived far end", () => {
+  expect(descriptionOf(hashEntityCountInputSchema.entries.where)).toContain(
+    "A link reaches its other end even when that entity is archived (includeArchived doesn't apply to it)",
+  );
+});
+
+test("the entity cursor is refused only when the read would match a different set, and a restated read is accepted", () => {
+  const cursor = descriptionOf(hashEntityReadInputSchema.entries.cursor);
+  expect(cursor).toContain(
+    "refused with an error when the read would match a different set of entities",
+  );
+  expect(cursor).toContain(
+    "for a read without webIds, a change in the user's webs",
+  );
+  expect(cursor).toContain(
+    "The same read restated (lists reordered or repeated, a default spelled out) is accepted.",
+  );
+});
+
+test("type-read paging text says allVersions returns every version and the cursor is not an entityTypeId", () => {
+  const { entries } = hashEntityTypeReadInputSchema;
+  expect(descriptionOf(entries.allVersions)).toContain(
+    "so the same type appears once per version",
+  );
+  expect(descriptionOf(entries.allVersions)).toContain(
+    "to keep latest versions only, raise limit up to 1,000 or narrow by titles, entityTypeIds or webIds instead",
+  );
+  expect(descriptionOf(entries.cursor)).toContain(
+    "not an entityTypeId: pass it only as cursor, never in entityTypeIds or as a type",
+  );
+  expect(() =>
+    parseHashEntityTypeReadInput({
+      cursor: "https://hash.ai/@h/types/entity-type/user/v/7",
+    }),
+  ).toThrow(
+    "To keep latest versions only, raise limit up to 1,000 or narrow by titles, entityTypeIds or webIds instead; allVersions: true returns every version of each type, so the same type appears once per version.",
+  );
 });

@@ -17,6 +17,7 @@ import {
 import {
   brunchTools,
   type HashEntityCountInput,
+  type HashEntityCountJoinResult,
   type HashEntityCountResult,
   type HashEntityReadInput,
   type HashEntityReadOversized,
@@ -357,7 +358,7 @@ const malformedCursor: HashReadFailure = {
 
 const cursorFromAnotherRead: HashReadFailure = {
   error:
-    "The cursor belongs to a different read: only limit, properties, fullValuesFor, traversalDepth and maxTokens may change between pages. Repeat the read without a cursor to start from the first page.",
+    "The cursor belongs to a different read: its filters changed, or, for a read without webIds, the user's webs it covers did. Only limit, properties, fullValuesFor, traversalDepth and maxTokens may change between pages. Repeat the read without a cursor to start from the first page.",
 };
 
 const malformedTypeCursor: HashReadFailure = {
@@ -1410,6 +1411,30 @@ const hashJoinGraph = (
   };
 };
 
+/**
+ * A count by links' result with each group whose entity couldn't be read
+ * marked `external` when the web its id names is outside `ownWebIds`, as a
+ * read entity would be: an entity id's first part is its web.
+ */
+export const markUnreadGroupsExternal = (
+  result: HashEntityCountJoinResult,
+  ownWebIds: ReadonlySet<WebId>,
+): HashEntityCountJoinResult =>
+  result.outcome !== "counted" || result.groups === undefined
+    ? result
+    : {
+        ...result,
+        groups: result.groups.map((group) =>
+          group.unread === true &&
+          group.entity !== undefined &&
+          !ownWebIds.has(
+            extractWebIdFromEntityId(group.entity.entityId as EntityId),
+          )
+            ? { ...group, entity: { ...group.entity, external: true as const } }
+            : group,
+        ),
+      };
+
 const guardCountPayload = <Result>(
   result: Result,
 ): Result | HashReadFailure => {
@@ -1446,20 +1471,23 @@ export const createHashEntityCountTool = (
     if (countInput.where !== undefined || countInput.groupBy !== undefined) {
       return settlingQueryFailure(signal, async () =>
         guardCountPayload(
-          await runHashEntityJoinCount(
-            countInput,
-            webScope.scope,
-            hashJoinGraph(
-              summarizeEntities,
-              queryEntitySubgraph,
-              webScope,
-              user,
-              {
-                includeDrafts: countInput.includeDrafts === true,
-                includeArchived: countInput.includeArchived === true,
-              },
+          markUnreadGroupsExternal(
+            await runHashEntityJoinCount(
+              countInput,
+              webScope.scope,
+              hashJoinGraph(
+                summarizeEntities,
+                queryEntitySubgraph,
+                webScope,
+                user,
+                {
+                  includeDrafts: countInput.includeDrafts === true,
+                  includeArchived: countInput.includeArchived === true,
+                },
+              ),
+              signal,
             ),
-            signal,
+            ownWebIdsOf(user),
           ),
         ),
       );

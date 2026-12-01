@@ -125,7 +125,7 @@ const traversalDepthMessage = `traversalDepth is how many links to follow from m
 
 const entityReadLimitMessage = `limit is how many matched entities one page holds: a whole number from 1 to ${formattedMaxLimit} (use cursor for later pages, or ${brunchTools.hashCountEntities} to count). Omit it for ${formattedDefaultLimit}.`;
 
-const entityTypeReadLimitMessage = `limit is how many entity types one page holds: a whole number from 1 to ${formattedMaxLimit} (with allVersions: true or exact versioned entityTypeIds, use cursor for later pages). Omit it for ${formattedTypeDefaultLimit}.`;
+const entityTypeReadLimitMessage = `limit is how many entity types one page holds: a whole number from 1 to ${formattedMaxLimit} (cursor pages a read only with allVersions: true, which lists every version of each type, or with exact versioned entityTypeIds). Omit it for ${formattedTypeDefaultLimit}.`;
 
 const maxTokensMessage = `maxTokens is the estimated token budget for this tool's output: a whole number from ${formattedMinMaxTokens} to ${formattedMaxMaxTokens}. Omit it for ${formattedDefaultMaxTokens}.`;
 
@@ -170,6 +170,40 @@ const identifiersSchemaWith = ({
       v.description(description),
     ),
   );
+
+const uuidPattern =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
+
+/**
+ * Whether `value` has the shape of a HASH entity id: `webId~entityUuid`, or
+ * `webId~entityUuid~draftId` for a draft edition, each part a UUID, as the
+ * graph's `EntityId` deserializer requires. The graph fails a whole read on a
+ * part that isn't a UUID and silently drops a fourth part.
+ */
+const isHashEntityIdShape = (value: string) => {
+  const parts = value.split("~");
+  return (
+    (parts.length === 2 || parts.length === 3) &&
+    parts.every((part) => uuidPattern.test(part))
+  );
+};
+
+const entityIdMessage = (value: unknown) =>
+  `${JSON.stringify(value)} is not an entity id. An entity id is webId~entityUuid, or webId~entityUuid~draftId for a draft, each part a UUID; copy it exactly from a read.`;
+
+/**
+ * One entity id an input names, in either accepted shape, lower-cased: the
+ * graph matches ids in any case but returns them in lower case, so ids the
+ * tools compare by exact string (a `fullValuesFor` target, a named draft)
+ * match what the read returns. Lower-cased before the check, since a failed
+ * check followed by a transformation would leave `fullValuesFor`'s union
+ * with no option's message to report; the refusal quotes the id lower-cased.
+ */
+const hashEntityIdSchema = v.pipe(
+  v.string((issue) => entityIdMessage(issue.input)),
+  v.toLowerCase(),
+  v.check(isHashEntityIdShape, (issue) => entityIdMessage(issue.input)),
+);
 
 const baseUrlPattern = /^https?:\/\/\S+\/$/u;
 const publishedVersionedUrlPattern = /^https?:\/\/\S+\/v\/[1-9]\d*$/u;
@@ -307,11 +341,15 @@ export const hashEntityReadInputSchema = v.strictObject({
     name: "webIds",
     description: `Web ids to read from, each the web of a user or organization. Omit for the user's own web and their organizations' webs, as ${brunchTools.hashQueryWebs} lists them.`,
   }),
-  entityIds: identifiersSchemaWith({
-    name: "entityIds",
-    description:
-      "Entity ids to read, as earlier reads gave them: `webId~entityUuid`, or `webId~entityUuid~draftId`, which reads that draft. Each is read in the web it names; given webIds too, an entity must also be in one of them.",
-  }),
+  entityIds: v.optional(
+    v.pipe(
+      v.array(hashEntityIdSchema),
+      v.minLength(1, "entityIds cannot be empty; omit it instead."),
+      v.description(
+        "Entity ids to read, copied exactly as earlier reads gave them: `webId~entityUuid`, or `webId~entityUuid~draftId`, which reads that draft. Each is read in the web it names; given webIds too, an entity must also be in one of them.",
+      ),
+    ),
+  ),
   propertyEquals: propertyEqualsSchemaWith({
     subject: "a matched entity's properties",
   }),
@@ -339,7 +377,7 @@ export const hashEntityReadInputSchema = v.strictObject({
     v.pipe(
       v.boolean(),
       v.description(
-        "Whether to include draft entities. Defaults to false. An entity id with a draft part reads that draft either way, along with reached draft links whose left or right endpoint is an explicitly named draft. This exception does not include other draft endpoint records or recursively include further draft links; link endpoint ids remain intact.",
+        "Whether to include draft entities. Defaults to false. An entity id with a draft part reads that draft either way, along with every reached draft link that has the entity that draft belongs to at either end, whichever draft the link itself is (links name the entity, not one of its editions). No other draft is kept, including drafts at those links' other ends, and no draft link is followed from them; link endpoint ids remain intact.",
       ),
     ),
   ),
@@ -355,9 +393,9 @@ export const hashEntityReadInputSchema = v.strictObject({
     v.pipe(
       v.array(
         v.union([
-          v.pipe(v.string(), v.minLength(1)),
+          hashEntityIdSchema,
           v.strictObject({
-            entityId: v.pipe(v.string(), v.minLength(1)),
+            entityId: hashEntityIdSchema,
             path: v.pipe(
               v.array(v.pipe(v.string(), v.minLength(1))),
               v.minLength(
@@ -417,7 +455,7 @@ export const hashEntityReadInputSchema = v.strictObject({
       v.string(),
       v.minLength(1),
       v.description(
-        "The cursor a full page gave, copied exactly, to read the next page of the same read at the same snapshot time. Only limit, properties, fullValuesFor, traversalDepth and maxTokens may change between pages; a cursor given with different entityTypes, propertyEquals, webIds, entityIds, includeDrafts or includeArchived is refused with an error. Omit it to read the first page.",
+        "The cursor a full page gave, copied exactly, to read the next page of the same read at the same snapshot time. Only limit, properties, fullValuesFor, traversalDepth and maxTokens may change between pages. A cursor is refused with an error when the read would match a different set of entities: a changed entityTypes, propertyEquals, webIds, entityIds, includeDrafts or includeArchived, or, for a read without webIds, a change in the user's webs. The same read restated (lists reordered or repeated, a default spelled out) is accepted. Omit it to read the first page.",
       ),
     ),
   ),
@@ -431,8 +469,14 @@ export type HashEntityReadInput = v.InferOutput<
 export const parseHashEntityReadInput = (input: unknown): HashEntityReadInput =>
   v.parse(hashEntityReadInputSchema, input);
 
-const typeCursorRequiresAllVersionsMessage =
-  "Cursor pagination on entity types requires allVersions: true (or exact published versioned entityTypeIds), because the graph does not support cursors with latest-version filtering. Otherwise raise limit up to 1,000 or filter by titles or entityTypeIds.";
+/**
+ * What paging a type read with `allVersions: true` costs: it no longer reads
+ * latest versions only.
+ */
+const allVersionsPagingCaveat =
+  "allVersions: true returns every version of each type, so the same type appears once per version";
+
+const typeCursorRequiresAllVersionsMessage = `A type read takes a cursor only with allVersions: true or exact published versioned entityTypeIds, because the graph does not support cursors with latest-version filtering. To keep latest versions only, raise limit up to ${formattedMaxLimit} or narrow by titles, entityTypeIds or webIds instead; ${allVersionsPagingCaveat}.`;
 
 export const hashEntityTypeReadInputSchema = v.pipe(
   v.strictObject({
@@ -459,7 +503,7 @@ export const hashEntityTypeReadInputSchema = v.pipe(
       v.pipe(
         v.boolean(),
         v.description(
-          "Whether to include historical versions of matching types instead of only the latest version. Defaults to false. Required to paginate with cursor across latest-eligible queries (the graph does not support cursors with latest-version filtering).",
+          `Whether to include historical versions of matching types instead of only the latest version, so the same type appears once per version. Defaults to false. Paging with cursor needs it (or exact versioned entityTypeIds), because the graph does not support cursors with latest-version filtering; to keep latest versions only, raise limit up to ${formattedMaxLimit} or narrow by titles, entityTypeIds or webIds instead.`,
         ),
       ),
     ),
@@ -479,7 +523,7 @@ export const hashEntityTypeReadInputSchema = v.pipe(
         v.string(),
         v.minLength(1),
         v.description(
-          "The cursor a full type-read page gave (when allVersions: true or reading exact versioned entityTypeIds), copied exactly, to read the next page. Omit it to read the first page.",
+          "The cursor a full type-read page gave (when allVersions: true or reading exact versioned entityTypeIds), copied exactly, to read the next page of the same read. It looks like a versioned type URL but is a position in the read, not an entityTypeId: pass it only as cursor, never in entityTypeIds or as a type. Omit it to read the first page.",
         ),
       ),
     ),
@@ -614,7 +658,7 @@ export const hashEntityCountInputSchema = v.strictObject({
         ),
       ]),
       v.description(
-        `Count only the entities for which a path of links (or every condition in a list of up to ${hashEntityCountMaxWhereConditions} paths) does, or does not, reach some entity. A link reaches its other end even when that entity can't be read. Paths take at most ${hashEntityCountMaxPathSteps} steps; where and groupBy together follow at most ${hashEntityCountMaxJoinLinkTypes} distinct link types.`,
+        `Count only the entities for which a path of links (or every condition in a list of up to ${hashEntityCountMaxWhereConditions} paths) does, or does not, reach some entity. A link reaches its other end even when that entity is archived (includeArchived doesn't apply to it) or otherwise can't be read. Paths take at most ${hashEntityCountMaxPathSteps} steps; where and groupBy together follow at most ${hashEntityCountMaxJoinLinkTypes} distinct link types.`,
       ),
     ),
   ),
