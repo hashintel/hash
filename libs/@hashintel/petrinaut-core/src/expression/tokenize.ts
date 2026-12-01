@@ -1,0 +1,78 @@
+import { keywordOf, type ExpressionToken } from "./syntax";
+
+const numberPattern = /^(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/u;
+const namePattern = /^[A-Za-z_][A-Za-z0-9_]*/u;
+const quotedPattern = /^"[^"\n]*"/u;
+/** Longest first: `<=` is read before `<`. */
+const operators = [
+  "<=",
+  ">=",
+  "<>",
+  "=>",
+  "==",
+  "!=",
+  "&&",
+  "||",
+  "!",
+  "+",
+  "-",
+  "*",
+  "/",
+  "^",
+  "<",
+  ">",
+  "=",
+  ".",
+];
+
+/** Cuts an expression into tokens. A character it cannot read is a token of its own. */
+export const tokenizeExpression = (text: string): ExpressionToken[] => {
+  const tokens: ExpressionToken[] = [];
+  let position = 0;
+  const push = (kind: ExpressionToken["kind"], length: number) => {
+    tokens.push({
+      kind,
+      text: text.slice(position, position + length),
+      from: position,
+      to: position + length,
+    });
+    position += length;
+  };
+
+  while (position < text.length) {
+    const character = text.charAt(position);
+    const rest = text.slice(position);
+    if (/\s/u.test(character)) {
+      position += 1;
+      continue;
+    }
+    const numberMatch = numberPattern.exec(rest);
+    const nameMatch = namePattern.exec(rest);
+    const quotedMatch = quotedPattern.exec(rest);
+    const operator = operators.find((candidate) => rest.startsWith(candidate));
+    if (numberMatch) {
+      push("number", numberMatch[0].length);
+    } else if (nameMatch) {
+      push(
+        keywordOf(nameMatch[0]) === null ? "name" : "keyword",
+        nameMatch[0].length,
+      );
+    } else if (quotedMatch) {
+      push("quotedName", quotedMatch[0].length);
+    } else if (operator) {
+      push("operator", operator.length);
+    } else if (character === "(") {
+      push("open", 1);
+    } else if (character === ")") {
+      push("close", 1);
+    } else if (character === ",") {
+      push("comma", 1);
+    } else if (character === '"') {
+      // An opening quote with no closing one: the rest of the text is the name.
+      push("unknown", rest.length);
+    } else {
+      push("unknown", 1);
+    }
+  }
+  return tokens;
+};
