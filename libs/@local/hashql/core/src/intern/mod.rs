@@ -10,7 +10,7 @@ use core::{
 };
 
 pub use self::{
-    beef::{Beef, BeefAllocator},
+    beef::Beef,
     map::{Decompose, InternMap, Provisioned},
     set::InternSet,
 };
