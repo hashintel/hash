@@ -877,11 +877,9 @@ export const SourceMenu = ({
   const currentItemName = loopId
     ? itemName(document, loopId)
     : options.find((option) => option.group === "This item")?.label;
+  // empty-source-menu TODAY: the grey row shows above the actions, Add Find entities step among them.
   const nothingFits =
-    options.length === 0 &&
-    typed.length === 0 &&
-    propertyItems.length === 0 &&
-    !lookupAllowed;
+    options.length === 0 && typed.length === 0 && propertyItems.length === 0;
 
   const actionItems: SourceGroup["items"] = [
     ...(lookupAllowed &&
