@@ -1,30 +1,45 @@
+use alloc::alloc::Global;
+
 use hash_graph_authorization::policies::action::ActionName;
-use hashql_ast::error::AstDiagnosticCategory;
+use hashql_ast::{error::AstDiagnosticCategory, node::expr::Expr};
 use hashql_core::{
-    heap::{self, Heap, ResetAllocator as _, Scratch},
+    heap::{self, CollectIn as _, Heap, ScopeAllocator as _, Scratch},
     module::ModuleRegistry,
     span::{SpanId, SpanTable},
-    symbol::sym,
+    symbol::{Symbol, sym},
     r#type::environment::Environment,
 };
-use hashql_diagnostics::{DiagnosticIssues, IntoStatus as _, Status, StatusExt as _, Success};
+use hashql_diagnostics::{
+    DiagnosticIssues, IteratorStatusExt as _, Status, StatusExt as _, Success,
+};
 use hashql_eval::{
     context::{CodeExecutionContext, CodeGenerationContext},
     postgres::{PostgresCompiler, PreparedQueries},
 };
-use hashql_hir::error::HirDiagnosticCategory;
+use hashql_hir::{error::HirDiagnosticCategory, lower::LoweringResidual};
 use hashql_mir::{
     body::Body,
     def::{DefId, DefIdVec},
     error::MirDiagnosticCategory,
+    interpret::Inputs,
     pass::{
         LowerConfig,
         execution::{ExecutionAnalysisResidual, VertexType},
     },
+    reify::from_hir_value_in,
 };
-use hashql_syntax_jexpr::span::Span;
+use hashql_syntax_jexpr::{
+    JsonPointers, ParserOptions, error::JExprDiagnosticCategory, span::Span,
+};
 
 use super::error::HashQlDiagnosticCategory;
+
+/// Free stack below which a query is compiled on a stack of its own.
+const COMPILE_STACK_RED_ZONE: usize = 4 * 1024 * 1024;
+
+/// Size of the stack a query is compiled on when the thread has less than
+/// [`COMPILE_STACK_RED_ZONE`] free.
+const COMPILE_STACK_SIZE: usize = 8 * 1024 * 1024;
 
 pub(crate) struct CodeCompilationArtifact<'heap> {
     pub assignment: DefIdVec<Option<ExecutionAnalysisResidual<&'heap Heap>>, &'heap Heap>,
@@ -46,27 +61,51 @@ pub(crate) struct Compilation<'heap> {
     pub env: Environment<'heap>,
 
     pub entrypoint: DefId,
+    pub inputs: Inputs<'heap, Global>,
     pub artifact: CodeCompilationArtifact<'heap>,
     pub permissions: CodeExecutionPermissions<'heap>,
 }
 
 impl<'heap> Compilation<'heap> {
-    #[expect(clippy::too_many_lines, reason = "orchestration of sequential tasks")]
     pub(crate) fn compile(
         heap: &'heap Heap,
         scratch: &mut Scratch,
         spans: &mut SpanTable<Span>,
-        query: &[u8],
+        source: &str,
+    ) -> (Status<Self, HashQlDiagnosticCategory, SpanId>, JsonPointers) {
+        // The passes after the parser recurse once per level of nesting. A query nested to the
+        // default limit of the parser needs more stack than a worker thread of the query pool
+        // has, which is the 2 MiB default of a spawned thread.
+        stacker::maybe_grow(COMPILE_STACK_RED_ZONE, COMPILE_STACK_SIZE, || {
+            let mut parser =
+                hashql_syntax_jexpr::Parser::new(heap, spans, ParserOptions::default());
+
+            let (parsed, pointers) = scratch
+                .as_mut_scope()
+                .scoped(|scope| parser.parse_expr_with_pointers_in(source, &scope));
+
+            let status = Self::compile_parsed(heap, scratch, parsed, Status::success(Vec::new()));
+            (status, pointers)
+        })
+    }
+
+    #[expect(clippy::too_many_lines, reason = "orchestration of sequential tasks")]
+    fn compile_parsed(
+        heap: &'heap Heap,
+        scratch: &mut Scratch,
+        parsed: Status<Expr<'heap>, JExprDiagnosticCategory, SpanId>,
+        inputs: Status<
+            Vec<(Symbol<'heap>, hashql_ast::node::value::Value<'heap>)>,
+            JExprDiagnosticCategory,
+            SpanId,
+        >,
     ) -> Status<Self, HashQlDiagnosticCategory, SpanId> {
-        // Parse the query
-        let mut parser = hashql_syntax_jexpr::Parser::new(heap, spans);
+        let scope = scratch.as_mut_scope();
+
         let Success {
-            value: mut ast,
+            value: (mut ast, inputs),
             advisories,
-        } = parser
-            .parse_expr(query)
-            .into_status()
-            .map_category(HashQlDiagnosticCategory::JExpr)?;
+        } = Status::zip(parsed, inputs).map_category(HashQlDiagnosticCategory::JExpr)?;
 
         let root_span = ast.span;
 
@@ -77,7 +116,10 @@ impl<'heap> Compilation<'heap> {
         let Success {
             value: types,
             advisories,
-        } = hashql_ast::lower::lower(sym::path::main, &mut ast, &env, &modules, &mut *scratch)
+        } = scope
+            .scoped(|scope| {
+                hashql_ast::lower::lower(sym::path::main, &mut ast, &env, &modules, scope)
+            })
             .map_category(|category| {
                 HashQlDiagnosticCategory::Ast(AstDiagnosticCategory::Lowering(category))
             })
@@ -86,11 +128,25 @@ impl<'heap> Compilation<'heap> {
         let interner = hashql_hir::intern::Interner::new(heap);
         let mut hir_context = hashql_hir::context::HirContext::new(&interner, &modules);
 
-        // Reify the HIR from the AST
+        // Reify the HIR from the AST (value)
+        let value_status = scope.scoped(|scope| {
+            hashql_hir::node::NodeData::from_ast_in(ast, &mut hir_context, &types, scope)
+        });
+        let inputs_status = inputs
+            .into_iter()
+            .map(|(name, input)| {
+                scope
+                    .scoped(|scope| {
+                        hashql_hir::node::Value::from_ast_in(input, &mut hir_context, scope)
+                    })
+                    .map_value(|input| (name, input))
+            })
+            .collect_status::<Vec<_>>();
+
         let Success {
-            value: hir,
+            value: (hir, inputs),
             advisories,
-        } = hashql_hir::node::NodeData::from_ast(ast, &mut hir_context, &types)
+        } = Status::zip(value_status, inputs_status)
             .map_category(|category| {
                 HashQlDiagnosticCategory::Hir(HirDiagnosticCategory::Reification(category))
             })
@@ -98,9 +154,27 @@ impl<'heap> Compilation<'heap> {
 
         // Lower the HIR
         let Success {
-            value: hir,
+            value: (hir, LoweringResidual { inputs: parameters }),
             advisories,
         } = hashql_hir::lower::lower(hir, &types, &mut env, &mut hir_context)
+            .map_category(|category| {
+                HashQlDiagnosticCategory::Hir(HirDiagnosticCategory::Lowering(category))
+            })
+            .with_diagnostics(advisories)?;
+
+        // now that we're HIR (pun intended), ensure that the inputs have the correct subtypes.
+        let Success {
+            value: (),
+            advisories,
+        } = scope
+            .scoped(|scope| {
+                hashql_hir::lower::checking::check_inputs(
+                    &env,
+                    &parameters,
+                    inputs.iter().copied(),
+                    scope,
+                )
+            })
             .map_category(|category| {
                 HashQlDiagnosticCategory::Hir(HirDiagnosticCategory::Lowering(category))
             })
@@ -114,64 +188,80 @@ impl<'heap> Compilation<'heap> {
             interner: &interner,
             diagnostics: DiagnosticIssues::new(),
         };
-        let mut reify_context = hashql_mir::reify::ReifyContext {
-            bodies: &mut bodies,
-            mir: &mut mir_context,
-            hir: &hir_context,
-            scratch: &*scratch,
-        };
 
         // Reify the MIR from the HIR
+        let mir_value = scope.scoped(|scope| {
+            let mut reify_context = hashql_mir::reify::ReifyContext {
+                bodies: &mut bodies,
+                mir: &mut mir_context,
+                hir: &hir_context,
+                scratch: &scope,
+            };
+
+            hashql_mir::reify::from_hir(hir, &mut reify_context)
+                .map_category(|category| {
+                    HashQlDiagnosticCategory::Mir(MirDiagnosticCategory::Reify(category))
+                })
+                .with_diagnostics(advisories)
+        });
+
         let Success {
             value: entrypoint,
             advisories,
-        } = hashql_mir::reify::from_hir(hir, &mut reify_context)
-            .map_category(|category| {
-                HashQlDiagnosticCategory::Mir(MirDiagnosticCategory::Reify(category))
+        } = mir_value?;
+
+        let inputs: Inputs<_> = inputs
+            .into_iter()
+            .map(|(name, value)| {
+                (
+                    name,
+                    scope
+                        .scoped(|scope| from_hir_value_in(value, &interner.symbols, Global, scope)),
+                )
             })
-            .with_diagnostics(advisories)?;
+            .collect_in(Global);
 
         // Lower the MIR
         let Success {
             value: (),
             advisories,
-        } = hashql_mir::pass::lower(
-            &mut mir_context,
-            scratch,
-            &mut bodies,
-            &LowerConfig::default(),
-        )
-        .map_category(HashQlDiagnosticCategory::Mir)
-        .with_diagnostics(advisories)?;
+        } = scope
+            .scoped(|scope| {
+                hashql_mir::pass::lower(
+                    &mut mir_context,
+                    scope,
+                    &mut bodies,
+                    &LowerConfig::default(),
+                )
+            })
+            .map_category(HashQlDiagnosticCategory::Mir)
+            .with_diagnostics(advisories)?;
 
         // Plan the execution
         let Success {
             value: execution,
             advisories,
-        } = hashql_mir::pass::place(&mut mir_context, scratch, &mut bodies)
+        } = scope
+            .scoped(|scope| hashql_mir::pass::place(&mut mir_context, scope, &mut bodies))
             .map_category(HashQlDiagnosticCategory::Mir)
             .with_diagnostics(advisories)?;
 
         // Build the postgres artifacts
         let interner = interner.into();
-        let mut context = CodeGenerationContext::new_in(
-            &env,
-            &interner,
-            &bodies,
-            &execution,
-            heap,
-            &mut *scratch,
-        );
+        let mut context =
+            CodeGenerationContext::new_in(&env, &interner, &bodies, &execution, heap, scope);
 
-        let mut postgres = PostgresCompiler::new_in(&mut context, &mut *scratch);
-        let queries = postgres.compile();
-        scratch.reset();
+        let queries = scope.scoped(|scope| {
+            let mut postgres = PostgresCompiler::new_in(&mut context, scope);
+            postgres.compile()
+        });
 
         let mut actions = heap::Vec::new_in(heap);
         for query in queries.iter() {
             let action = match query.vertex_type {
                 VertexType::Entity => ActionName::ViewEntity,
             };
+
             actions.push(action);
         }
 
@@ -190,6 +280,7 @@ impl<'heap> Compilation<'heap> {
             env,
             interner,
             entrypoint,
+            inputs,
             artifact: CodeCompilationArtifact {
                 assignment: execution,
                 interpreter: bodies,
