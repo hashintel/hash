@@ -1330,6 +1330,14 @@ const unmatchedTitlesLines = ({
 const hashEntityTypeReadLatestTitlesNote =
   "this read matched titles against each type's latest version only: an older version may still carry one of these titles (allVersions: true reads older versions)";
 
+/**
+ * The same line for a read that mixes base and versioned entityTypeIds: each
+ * versioned id was matched at the version it names, so only the base-URL
+ * selectors were latest-only.
+ */
+const hashEntityTypeReadMixedLatestTitlesNote =
+  "this read's base-URL selectors matched titles against latest versions only: an older version may still carry one of these titles (allVersions: true reads older versions)";
+
 const hashEntityTypeReadEmptyPageNote =
   "This page holds no entity types the signed-in user can see.";
 
@@ -1424,6 +1432,13 @@ export const hashEntityTypeReadForModel = (
   // Without allVersions, the page reads only latest versions unless every
   // entityTypeId names an exact version (`hashEntityTypeReadRequest`).
   const latestOnly = !allVersions && !allExactVersions;
+  const hasMixedBaseAndVersioned =
+    !allVersions &&
+    entityTypeIds !== undefined &&
+    entityTypeIds.some((id) => hashEntityTypeSelectorKind(id) === "baseUrl") &&
+    entityTypeIds.some(
+      (id) => hashEntityTypeSelectorKind(id) === "versionedUrl",
+    );
   const oversized = v.safeParse(hashEntityTypeReadOversizedSchema, output);
   if (oversized.success) {
     return hashEntityTypeReadOversizedRefusal({
@@ -1449,17 +1464,14 @@ export const hashEntityTypeReadForModel = (
       ? hashEntityTypeReadEmptyNote
       : [
           hashEntityTypeReadEmptyNote,
-          ...(latestOnly ? [hashEntityTypeReadLatestTitlesNote] : []),
+          ...(!latestOnly
+            ? []
+            : hasMixedBaseAndVersioned
+              ? [hashEntityTypeReadMixedLatestTitlesNote]
+              : [hashEntityTypeReadLatestTitlesNote]),
           hashEntityTypeReadTitlesNote,
         ].join("\n");
   }
-  const hasMixedBaseAndVersioned =
-    !allVersions &&
-    entityTypeIds !== undefined &&
-    entityTypeIds.some((id) => hashEntityTypeSelectorKind(id) === "baseUrl") &&
-    entityTypeIds.some(
-      (id) => hashEntityTypeSelectorKind(id) === "versionedUrl",
-    );
   const versionScopeNote = !latestOnly
     ? ""
     : hasMixedBaseAndVersioned

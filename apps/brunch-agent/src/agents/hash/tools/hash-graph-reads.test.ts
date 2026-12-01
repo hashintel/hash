@@ -2588,6 +2588,19 @@ test("an empty type read by titles says titles match exactly and how to find the
       /^No entity types matched that the signed-in user can see\.\ntitles match exactly, with case, plural and spacing as the type has them .*read types by webIds\.$/u,
     );
   }
+  // A read mixing base and versioned ids was latest-only for the base URLs
+  // alone: each versioned id was matched at the version it names.
+  expect(
+    hashEntityTypeReadForModel(empty, {
+      titles: ["sales orders"],
+      entityTypeIds: [
+        "http://localhost:3000/@example-web/types/entity-type/order/",
+        "http://localhost:3000/@example-web/types/entity-type/supplier/v/1",
+      ],
+    }),
+  ).toMatch(
+    /^No entity types matched that the signed-in user can see\.\nthis read's base-URL selectors matched titles against latest versions only: an older version may still carry one of these titles \(allVersions: true reads older versions\)\ntitles match exactly, with case, plural and spacing as the type has them .*read types by webIds\.$/u,
+  );
   expect(hashEntityTypeReadForModel(empty)).toBe(
     "No entity types matched that the signed-in user can see.",
   );
