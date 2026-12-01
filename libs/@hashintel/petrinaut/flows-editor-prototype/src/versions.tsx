@@ -792,6 +792,19 @@ const MinimapBelowBanner = () => (
   <style>{`[data-canvas-area] .react-flow__minimap{transform:translateY(62px)}`}</style>
 );
 
+/** A banner across the top of the canvas: positioned, on a white base, and (unless `minimapBelow` is off) with the minimap moved below it. */
+const CanvasBanner = ({
+  minimapBelow = true,
+  ...banner
+}: Omit<React.ComponentProps<typeof InlineBanner>, "className"> & {
+  minimapBelow?: boolean;
+}) => (
+  <>
+    {minimapBelow ? <MinimapBelowBanner /> : null}
+    <InlineBanner {...banner} className={bannerStyle} />
+  </>
+);
+
 export const clashOf = (query: URLSearchParams): Clash | null => {
   const value = query.get("clash");
   return value === "draft" || value === "refused" ? value : null;
@@ -813,9 +826,7 @@ export const ClashBanner = ({
   };
   return (
     <>
-      <MinimapBelowBanner />
-      <InlineBanner
-        className={bannerStyle}
+      <CanvasBanner
         role="status"
         data-edit-clash-banner={clash}
         icon
@@ -872,10 +883,7 @@ export const VersionBanner = ({
   const draft =
     version.state === "draft" ? version.current : version.current + 1;
   return (
-    <>
-    <MinimapBelowBanner />
-    <InlineBanner
-      className={bannerStyle}
+    <CanvasBanner
       role="status"
       data-version-banner
       title={
@@ -902,7 +910,6 @@ export const VersionBanner = ({
         </span>
       }
     />
-    </>
   );
 };
 
@@ -910,8 +917,8 @@ export const VersionBanner = ({
 export const ViewerBanner = ({ version }: { version: FlowVersion }) => {
   const labelCase = useVersionLabelCase();
   return (
-    <InlineBanner
-      className={bannerStyle}
+    <CanvasBanner
+      minimapBelow={false}
       role="status"
       data-viewer-banner
       title={
