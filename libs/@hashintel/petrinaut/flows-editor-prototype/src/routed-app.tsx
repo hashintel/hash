@@ -24,6 +24,7 @@ import { navigate, routePath, useLocation } from "./router";
 import { runLabel } from "./run-id";
 import { outcomeOf, outcomeState, runProgress, runWhen } from "./run-history";
 import { monthlyReviewId } from "./seed-flows";
+import { useOpenState } from "./open-states";
 import { TextLink } from "./text-link";
 import { TriggersPage } from "./triggers-page";
 import { versionLabel } from "./versions";
@@ -123,6 +124,8 @@ export const RoutedApp = () => {
   // The flows list reads each newest run once, when it opens.
   const [listedAt] = useState(() => Date.now());
   useOpenMenu(query.get("menu"));
+  // ?open=<name>: a named state the pick checks open without clicks (open-states.ts).
+  useOpenState();
   // ?confirm=undo: Archive acts at once and the flows list shows a toast with Undo.
   const confirmTake = useConfirmTake();
   const [archived, setArchived] = useState<{
