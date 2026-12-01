@@ -2611,3 +2611,188 @@ test("type-read paging text offers latest-only narrowing before allVersions, say
     "pass it only as cursor, never as an entityTypeId",
   );
 });
+
+test("an exists: false condition whose link type had no links says it holds for every counted entity, and why", () => {
+  const counted = (linkEntities: number, count = 40) =>
+    ({
+      outcome: "counted",
+      webScope: "default",
+      ofType: 40,
+      count,
+      examples: [],
+      reads: [
+        { role: "counted", entityTypes: ["Crate"], entities: 40 },
+        { role: "link", entityTypes: ["Holds"], entities: linkEntities },
+      ],
+      requests: 3,
+    }) satisfies HashEntityCountJoinResult;
+  const holdsIncoming = {
+    entityTypes: ["Crate"],
+    where: {
+      path: [{ linkType: "Holds", direction: "incoming" }],
+      exists: false,
+    },
+    maxExamples: 0,
+  } satisfies HashEntityCountInput;
+
+  // Anchored to the counted type: no such link ends at any of them.
+  const lines = hashEntityCountJoinForModel(counted(0), holdsIncoming).split(
+    "\n",
+  );
+  const whereIndex = lines.indexOf(
+    "where: following Holds (incoming) reaches no entity",
+  );
+  expect(lines[whereIndex + 1]).toBe(
+    "note: no Holds link ends at any Crate in the webs counted (0 read), so this path reaches no entity from any counted entity and this exists: false condition holds for every one of them. Before using this count, check that Holds (incoming) is the direction you meant and which types Holds joins: an entity type read with hash_query_entity_types lists under links: each link type its entities may have outgoing and the types it may point to.",
+  );
+  expect(lines[0]).toBe("entities: 40 (of 40 Crate read)");
+  expect(lines.at(-1)).toBe(
+    "read: 40 Crate, 0 Holds links, in 3 graph requests",
+  );
+
+  // Outgoing and anchored: no such link starts at them.
+  expect(
+    hashEntityCountJoinForModel(counted(0), {
+      ...holdsIncoming,
+      where: {
+        path: [{ linkType: "Holds", direction: "outgoing" }],
+        exists: false,
+      },
+    }),
+  ).toContain("note: no Holds link starts at any Crate in the webs counted");
+
+  // A later step is read unanchored: none of that type in the counted webs.
+  const laterStep = hashEntityCountJoinForModel(
+    {
+      ...counted(0),
+      reads: [
+        { role: "counted", entityTypes: ["Crate"], entities: 40 },
+        { role: "link", entityTypes: ["Packs"], entities: 12 },
+        { role: "link", entityTypes: ["Holds"], entities: 0 },
+      ],
+    },
+    {
+      ...holdsIncoming,
+      where: {
+        path: [
+          { linkType: "Packs", direction: "outgoing" },
+          { linkType: "Holds", direction: "incoming" },
+        ],
+        exists: false,
+      },
+    },
+  );
+  expect(laterStep).toContain(
+    "note: the webs counted hold no Holds links (0 read), so this path reaches no entity from any counted entity and this exists: false condition holds for every one of them. Before using this count, check that Holds (incoming) is the direction you meant",
+  );
+
+  // Not when the link read found links.
+  expect(
+    hashEntityCountJoinForModel(counted(7, 33), holdsIncoming),
+  ).not.toContain("note:");
+  // Not for exists: true (drafts skip the shortcut, so the counted set is read).
+  expect(
+    hashEntityCountJoinForModel(counted(0, 0), {
+      ...holdsIncoming,
+      includeDrafts: true,
+      where: { ...holdsIncoming.where, exists: true },
+    }),
+  ).not.toContain("note:");
+  // Not when nothing was counted.
+  expect(
+    hashEntityCountJoinForModel(
+      {
+        outcome: "counted",
+        webScope: "default",
+        ofType: 0,
+        count: 0,
+        examples: [],
+        reads: [{ role: "counted", entityTypes: ["Crate"], entities: 0 }],
+        requests: 1,
+      },
+      holdsIncoming,
+    ),
+  ).not.toContain("note:");
+});
+
+test("a type read by titles names the titles that matched no type, and claims no miss on a page that may not hold every match", () => {
+  const crate = {
+    entityTypeId: "https://example.test/@acme/types/entity-type/crate/v/1",
+    title: "Crate",
+    properties: [],
+    links: [],
+  };
+  const titles = ["Crate", "Crate Lid", "Crate"];
+  const titlesNote =
+    'titles match exactly, with case, plural and spacing as the type has them ("Sales Order" matches neither "sales order" nor "Sales Orders"). To find a type\'s exact title, read an entity of it with hash_query_entities, whose entity types show their titles, or read types by webIds.';
+
+  const partial = hashEntityTypeReadForModel(
+    { entityTypes: [crate] },
+    { titles },
+  ).split("\n");
+  expect(partial.slice(1, 3)).toEqual([
+    'titles that matched no type: "Crate Lid"',
+    titlesNote,
+  ]);
+
+  // Every title matched: nothing is added.
+  expect(
+    hashEntityTypeReadForModel({ entityTypes: [crate] }, { titles: ["Crate"] }),
+  ).toBe(hashEntityTypeReadForModel({ entityTypes: [crate] }));
+
+  // Other filters narrowed the read: the miss is under them.
+  expect(
+    hashEntityTypeReadForModel(
+      { entityTypes: [crate] },
+      { titles, webIds: ["acme-web"] },
+    ),
+  ).toContain(
+    'titles that matched no type under the other filters given (webIds): "Crate Lid"',
+  );
+  expect(
+    hashEntityTypeReadForModel(
+      { entityTypes: [crate] },
+      {
+        titles,
+        entityTypeIds: ["https://example.test/@acme/types/entity-type/crate/"],
+      },
+    ),
+  ).toContain(
+    'titles that matched no type under the other filters given (entityTypeIds): "Crate Lid"',
+  );
+
+  // A page that may not hold every match only says the title isn't on it.
+  const pageOnly =
+    'titles not among the types on this page: "Crate Lid" (this page doesn\'t hold every matching type, so these may still match one)';
+  for (const text of [
+    hashEntityTypeReadForModel(
+      { entityTypes: [crate], hasMore: true },
+      { titles, limit: 1 },
+    ),
+    hashEntityTypeReadForModel(
+      { entityTypes: [crate], cursor: crate.entityTypeId },
+      { titles, allVersions: true, limit: 1 },
+    ),
+    hashEntityTypeReadForModel(
+      { entityTypes: [crate] },
+      { titles, allVersions: true, hadCursor: true },
+    ),
+  ]) {
+    expect(text).toContain(pageOnly);
+    expect(text).not.toContain("matched no type");
+    expect(text).not.toContain(titlesNote);
+  }
+
+  // The all-empty read keeps its text.
+  expect(
+    hashEntityTypeReadForModel(
+      { entityTypes: [] },
+      { titles, webIds: ["acme-web"] },
+    ),
+  ).toBe(
+    [
+      "No entity types matched that the signed-in user can see.",
+      titlesNote,
+    ].join("\n"),
+  );
+});

@@ -28,6 +28,7 @@ import {
   hashEntityCountResultSchema,
   hashEntityCountToolResultSchema,
   hashEntityCountWhereConditions,
+  hashEntityJoinCountPlan,
   hashEntityReadDefaultLimit,
   hashEntityReadDefaultTraversalDepth,
   hashEntityReadInputSchema,
@@ -1282,8 +1283,42 @@ export const hashEntityTypeReadExternalNote =
 const hashEntityTypeReadEmptyNote =
   "No entity types matched that the signed-in user can see.";
 
-/** The line an empty type read by `titles` adds: how titles match. */
+/** The line a type read by `titles` adds when a title matched no type: how titles match. */
 const hashEntityTypeReadTitlesNote = `titles match exactly, with case, plural and spacing as the type has them ("Sales Order" matches neither "sales order" nor "Sales Orders"). To find a type's exact title, read an entity of it with ${brunchTools.hashQueryEntities}, whose entity types show their titles, or read types by webIds.`;
+
+/**
+ * The lines a type read by `titles` adds for the requested titles that equal
+ * no returned type's title. A page that may not hold every match (one of
+ * several cursor pages, or a latest-only read past `limit`) can't show that a
+ * title matched nothing, so it says only that the title isn't on this page.
+ */
+const unmatchedTitlesLines = ({
+  titles,
+  returnedTitles,
+  partialPage,
+  otherFilters,
+}: {
+  titles: readonly string[];
+  returnedTitles: ReadonlySet<string>;
+  partialPage: boolean;
+  otherFilters: readonly string[];
+}) => {
+  const unmatched = [...new Set(titles)].filter(
+    (title) => !returnedTitles.has(title),
+  );
+  if (unmatched.length === 0) return [];
+  const named = unmatched
+    .map((title) => JSON.stringify(oneLine(title)))
+    .join(", ");
+  if (partialPage)
+    return [
+      `titles not among the types on this page: ${named} (this page doesn't hold every matching type, so these may still match one)`,
+    ];
+  return [
+    `titles that matched no type${otherFilters.length === 0 ? "" : ` under the other filters given (${otherFilters.join(", ")})`}: ${named}`,
+    hashEntityTypeReadTitlesNote,
+  ];
+};
 
 const hashEntityTypeReadEmptyPageNote =
   "This page holds no entity types the signed-in user can see.";
@@ -1352,7 +1387,7 @@ const hashEntityTypeReadOversizedRefusal = ({
 
 export type HashEntityTypeReadFormatOptions = Pick<
   HashEntityTypeReadInput,
-  "entityTypeIds" | "titles" | "allVersions" | "limit" | "maxTokens"
+  "entityTypeIds" | "titles" | "webIds" | "allVersions" | "limit" | "maxTokens"
 > & {
   /** Whether the request that produced this page carried a `cursor`. */
   readonly hadCursor?: boolean;
@@ -1364,6 +1399,7 @@ export const hashEntityTypeReadForModel = (
   {
     entityTypeIds,
     titles,
+    webIds,
     allVersions = false,
     limit = hashEntityTypeReadDefaultLimit,
     maxTokens = hashReadDefaultMaxTokens,
@@ -1419,8 +1455,21 @@ export const hashEntityTypeReadForModel = (
     ),
   );
   const anyExternal = entityTypes.some(({ external }) => external === true);
+  const titleLines =
+    titles === undefined
+      ? []
+      : unmatchedTitlesLines({
+          titles,
+          returnedTitles: new Set(entityTypes.map(({ title }) => title)),
+          partialPage: hadCursor || cursor !== undefined || hasMore === true,
+          otherFilters: [
+            ...(webIds === undefined ? [] : ["webIds"]),
+            ...(entityTypeIds === undefined ? [] : ["entityTypeIds"]),
+          ],
+        });
   const text = [
     `entity types: ${entityTypes.length}${versionScopeNote}`,
+    ...titleLines,
     ...(anyExternal ? [hashEntityTypeReadExternalNote] : []),
     ...nextTypePageNote(cursor, limit),
     ...(hasMore === true ? [latestTypesHasMoreNote(limit)] : []),
@@ -1493,6 +1542,7 @@ export const createHashEntityTypeReadTool = (execute: BrowserToolExecutor) =>
           hashEntityTypeReadForModel(output, {
             entityTypeIds: data.entityTypeIds,
             titles: data.titles,
+            webIds: data.webIds,
             allVersions: data.allVersions,
             limit: data.limit,
             maxTokens: data.maxTokens,
@@ -1832,6 +1882,50 @@ export const hashEntityCountJoinForModel = (
   const countedRead = result.reads.find(({ role }) => role === "counted");
   const knownWithoutReading =
     result.count === 0 && result.ofType > 0 && countedRead?.entities === 0;
+  // An exists: false condition holds for every counted entity when a link type
+  // on its path had no links: the path reaches nothing from any of them. A
+  // link read anchored to the counted types found none at them in that
+  // direction; an unanchored one found none of that type in the counted webs.
+  const linksReadByType = new Map(
+    result.reads.flatMap(({ role, entityTypes: [linkType], entities }) =>
+      role === "link" && linkType !== undefined
+        ? [[linkType, entities] as const]
+        : [],
+    ),
+  );
+  const anchoredLinkTypes = new Set(
+    hashEntityJoinCountPlan({
+      ...(entityTypes.length === 0 ? {} : { entityTypes }),
+      where,
+      groupBy,
+    })
+      .links.filter(({ endpointAnchor }) => endpointAnchor !== undefined)
+      .map(({ linkType }) => linkType),
+  );
+  const holdsForEveryNote = (
+    condition: ReturnType<typeof hashEntityCountWhereConditions>[number],
+  ) => {
+    if (condition.exists || result.ofType === 0 || knownWithoutReading)
+      return undefined;
+    const emptyStep = condition.path.find(
+      ({ linkType }) => linksReadByType.get(linkType) === 0,
+    );
+    if (emptyStep === undefined) return undefined;
+    const link = plainOrQuoted(emptyStep.linkType);
+    const noLinks = anchoredLinkTypes.has(emptyStep.linkType)
+      ? `no ${link} link ${emptyStep.direction === "incoming" ? "ends" : "starts"} at any ${entityTypes.length === 1 ? typeNames : `of ${typeNames}`} in the webs counted`
+      : `the webs counted hold no ${link} links`;
+    return `note: ${noLinks} (0 read), so this path reaches no entity from any counted entity and this exists: false condition holds for every one of them. Before using this count, check that ${renderStep(emptyStep)} is the direction you meant and which types ${link} joins: an entity type read with ${brunchTools.hashQueryEntityTypes} lists under links: each link type its entities may have outgoing and the types it may point to.`;
+  };
+  const whereLines: string[] = [];
+  for (const condition of hashEntityCountWhereConditions(where)) {
+    whereLines.push(
+      `where: following ${condition.path.map(renderStep).join(", then ")} reaches ${condition.exists ? "some entity" : "no entity"}`,
+    );
+    const note = holdsForEveryNote(condition);
+    if (note !== undefined) whereLines.push(note);
+  }
+
   const text = [
     knownWithoutReading
       ? `entities: 0 of ${formatInt(result.ofType)} ${typeNames} (known without reading them: a link type that an exists: true condition follows has no links in the counted webs, so no entity can qualify)`
@@ -1843,10 +1937,7 @@ export const hashEntityCountJoinForModel = (
       : [
           `counted where: ${propertyEquals.map(renderPropertyCondition).join(", ")}`,
         ]),
-    ...hashEntityCountWhereConditions(where).map(
-      (condition) =>
-        `where: following ${condition.path.map(renderStep).join(", then ")} reaches ${condition.exists ? "some entity" : "no entity"}`,
-    ),
+    ...whereLines,
     ...(result.ofType === 0
       ? [
           entityCountEmptyNote({ includeDrafts, includeArchived }),
