@@ -2,19 +2,17 @@
 //!
 //! [`Beef`] transforms elements of an [`Interned<'heap, [T]>`] slice without copying or
 //! allocating unless an element actually changes. With a zero-sized allocator of at most pointer
-//! alignment (such as [`BeefAllocator`] or [`Global`]), its stack footprint is two pointer-sized
-//! words (16 bytes on 64-bit targets), independent of `size_of::<T>()`.
+//! alignment (such as [`Global`]), its stack footprint is two pointer-sized words (16 bytes on
+//! 64-bit targets), independent of `size_of::<T>()`.
 //!
-//! [`Beef::new`] uses [`BeefAllocator`], a thread-local LIFO slab allocator with fallback to
-//! [`Global`]. [`Beef::new_in`] accepts any caller-supplied [`Allocator`], such as a [`Scratch`]
-//! arena or an open [`Scoped`] arena.
+//! [`Beef::new`] allocates mutated buffers from [`Global`]. [`Beef::new_in`] accepts any
+//! caller-supplied [`Allocator`], such as a [`Scratch`] arena or an open [`Scoped`] arena.
 //!
-//! [`Global`]: alloc::alloc::Global
 //! [`Scratch`]: crate::heap::Scratch
 //! [`Scoped`]: crate::heap::Scoped
 #![expect(unsafe_code)]
 
-use alloc::alloc::handle_alloc_error;
+use alloc::alloc::{Global, handle_alloc_error};
 use core::{
     alloc::{Allocator, Layout},
     fmt::{self, Debug},
@@ -26,11 +24,9 @@ use core::{
     slice,
 };
 
-mod allocator;
 #[cfg(test)]
 mod tests;
 
-pub use self::allocator::BeefAllocator;
 use super::{InternSet, Interned};
 use crate::heap::PhaseAllocator;
 
@@ -161,7 +157,7 @@ where
 /// [`len`]: Self::len
 /// [`is_empty`]: Self::is_empty
 /// [`as_slice`]: Self::as_slice
-pub struct Beef<'heap, T, A: Allocator = BeefAllocator> {
+pub struct Beef<'heap, T, A: Allocator = Global> {
     ptr: NonNull<T>,
     tagged_len: usize,
     alloc: A,
@@ -172,11 +168,10 @@ const _: () = {
     assert!(size_of::<Beef<'_, u32>>() == 2 * size_of::<usize>());
     assert!(size_of::<Option<Beef<'_, u32>>>() == 2 * size_of::<usize>());
     assert!(size_of::<Beef<'_, [u64; 8]>>() == 2 * size_of::<usize>());
-    assert!(size_of::<Beef<'_, u32, alloc::alloc::Global>>() == 2 * size_of::<usize>());
 };
 
-impl<'heap, T> Beef<'heap, T, BeefAllocator> {
-    /// Creates a [`Beef`] borrowing `slice`, using [`BeefAllocator`] if a mutation occurs.
+impl<'heap, T> Beef<'heap, T, Global> {
+    /// Creates a [`Beef`] borrowing `slice`, using [`Global`] if a mutation occurs.
     ///
     /// # Panics
     ///
@@ -200,7 +195,7 @@ impl<'heap, T> Beef<'heap, T, BeefAllocator> {
     #[inline]
     #[must_use]
     pub const fn new(slice: Interned<'heap, [T]>) -> Self {
-        Self::new_in(slice, BeefAllocator::new())
+        Self::new_in(slice, Global)
     }
 }
 
@@ -447,7 +442,7 @@ impl<'heap, T, A: Allocator> Beef<'heap, T, A> {
     /// Creates a [`Beef`] borrowing `slice` that allocates any owned buffer from `alloc`.
     ///
     /// Pass a [`Scratch`] reference or an open [`Scoped`] arena to keep owned transitions inside
-    /// an existing arena instead of [`BeefAllocator`].
+    /// an existing arena instead of [`Global`].
     ///
     /// # Panics
     ///

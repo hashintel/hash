@@ -51,8 +51,8 @@ fn layout_size_and_send_sync() {
     const fn assert_send<T: Send>() {}
     const fn assert_sync<T: Sync>() {}
 
-    assert_send::<Beef<'_, u32, Global>>();
-    assert_sync::<Beef<'_, u32, Global>>();
+    assert_send::<Beef<'_, u32>>();
+    assert_sync::<Beef<'_, u32>>();
 
     assert_eq!(size_of::<Beef<'_, u32>>(), 2 * size_of::<usize>());
     assert_eq!(size_of::<Option<Beef<'_, u32>>>(), 2 * size_of::<usize>());
@@ -645,7 +645,7 @@ fn zst_len_overflow() {
 }
 
 #[test]
-fn slab_overflow_fallback() {
+fn large_slice_map() {
     let heap = Heap::new();
     let interner = InternSet::new(&heap);
     let data: Vec<i32> = (0..4096).collect();
@@ -689,32 +689,4 @@ fn debug_format() {
 
     beef.map(|value| value * 2);
     assert_eq!(format!("{beef:?}"), "Beef([2, 4, 6])");
-}
-
-#[test]
-#[cfg(not(miri))] // intentionally leaks one slab on thread exit to exercise TLS teardown order
-fn tls_teardown_order() {
-    use core::cell::RefCell;
-
-    static STATIC_SLICE: [u32; 4] = [1, 2, 3, 4];
-
-    let handle = std::thread::spawn(|| {
-        std::thread_local! {
-            static EARLY_TLS: RefCell<Option<Beef<'static, u32>>> = const { RefCell::new(None) };
-            static LATE_TLS: RefCell<Option<Beef<'static, u32>>> = const { RefCell::new(None) };
-        }
-
-        // Register EARLY_TLS before initializing BEEF_SLAB, then touch BEEF_SLAB, then LATE_TLS.
-        EARLY_TLS.with(|slot| slot.borrow_mut().take());
-
-        let mut early = Beef::new(Interned::new_unchecked(&STATIC_SLICE[..]));
-        early.map(|value| value + 10);
-        let mut late = Beef::new(Interned::new_unchecked(&STATIC_SLICE[..]));
-        late.map(|value| value + 20);
-
-        EARLY_TLS.with(|slot| *slot.borrow_mut() = Some(early));
-        LATE_TLS.with(|slot| *slot.borrow_mut() = Some(late));
-    });
-
-    handle.join().expect("thread exits cleanly");
 }
