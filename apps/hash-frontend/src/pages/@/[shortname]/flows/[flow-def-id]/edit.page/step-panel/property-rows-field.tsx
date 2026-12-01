@@ -151,7 +151,8 @@ export const PropertyRowsField = (props: ComponentProps<typeof InputField>) => {
 
   /*
    * Without given types, Update entity offers the properties of the types the query its entity comes from finds, else
-   * every type's. These are at their latest versions, as the entity's own version isn't known until the step runs.
+   * every type's. These are at their latest versions, as the entity's own version isn't known until the step runs, when
+   * Update entity sets each value's data type to the one the entity's own types allow.
    */
   const sourceKey = (
     patches && givenTypeIds.length === 0
