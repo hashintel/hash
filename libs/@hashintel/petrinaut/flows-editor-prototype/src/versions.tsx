@@ -767,6 +767,16 @@ const bannerStyle = css({
   left: "4",
   right: "4",
   zIndex: "[5]",
+  // The banner's fill is see-through; a white base under it keeps the canvas (its minimap) from showing behind.
+  isolation: "isolate",
+  "&::before": {
+    content: '""',
+    position: "absolute",
+    inset: "0",
+    zIndex: "[-1]",
+    borderRadius: "[inherit]",
+    backgroundColor: "neutral.bgSolid.min",
+  },
 });
 
 /* ----------------------------------------------------------------------------------------------------------------
@@ -776,6 +786,11 @@ const bannerStyle = css({
  * ------------------------------------------------------------------------------------------------------------- */
 
 export type Clash = "draft" | "refused";
+
+/** While a banner spans the top of the canvas, the minimap moves below it (54 px banner + 8 px), so nothing sits behind. */
+const MinimapBelowBanner = () => (
+  <style>{`[data-canvas-area] .react-flow__minimap{transform:translateY(62px)}`}</style>
+);
 
 export const clashOf = (query: URLSearchParams): Clash | null => {
   const value = query.get("clash");
@@ -798,6 +813,7 @@ export const ClashBanner = ({
   };
   return (
     <>
+      <MinimapBelowBanner />
       <InlineBanner
         className={bannerStyle}
         role="status"
@@ -856,6 +872,8 @@ export const VersionBanner = ({
   const draft =
     version.state === "draft" ? version.current : version.current + 1;
   return (
+    <>
+    <MinimapBelowBanner />
     <InlineBanner
       className={bannerStyle}
       role="status"
@@ -884,6 +902,7 @@ export const VersionBanner = ({
         </span>
       }
     />
+    </>
   );
 };
 

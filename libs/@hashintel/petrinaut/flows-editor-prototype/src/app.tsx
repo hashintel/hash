@@ -176,7 +176,8 @@ const barButtonStyle = css({
 
 /** Simulate (J4.4): the DS outline sm button, its label muted, after Start's 14 px grey play tile. */
 const simulateStyle = css({
-  "&[class]": { color: "neutral.fg.heading" },
+  // Only while usable: disabled (simulate-scope UNAVAILABLE) keeps the DS's faint disabled look.
+  "&[class]:not(:disabled)": { color: "neutral.fg.heading" },
 });
 
 const squareStyle = css({
