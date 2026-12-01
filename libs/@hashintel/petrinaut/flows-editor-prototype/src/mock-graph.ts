@@ -274,6 +274,12 @@ export const mockSenders: { value: string; text: string }[] = [
   { value: "noreply@acme.example", text: "noreply@acme.example" },
 ];
 
+/** sender-address-rows AVATAR: who connected each sender address, shown as their avatar on its menu row. */
+export const senderConnectedBy: Record<string, string> = {
+  "quality@acme.example": "Maya Patel",
+  "noreply@acme.example": "Tom Okafor",
+};
+
 /** File entities in the graph, for file fields (Send email Attachments). */
 export const mockFiles: { entityId: EntityId; label: string }[] = [
   {

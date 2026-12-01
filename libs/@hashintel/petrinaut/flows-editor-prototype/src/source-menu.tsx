@@ -40,6 +40,7 @@ import {
   findPropertyType,
   mockEntities,
   supersededByPathValues,
+  senderConnectedBy,
   supplierPathValues,
 } from "./mock-graph";
 import {
@@ -951,15 +952,20 @@ export const SourceMenu = ({
             label:
               typedGroupLabel ??
               (kinds.includes("EntityId") ? "Entities" : "Values"),
-            items: typed.map((choice) => ({
+            items: typed.map((choice) => {
+              // sender-address-rows AVATAR: a connected address shows who connected it, where a tile would stand.
+              const person =
+                typedGroupLabel === "People"
+                  ? choice.label
+                  : typedGroupLabel === "Connected addresses"
+                    ? senderConnectedBy[choice.label]
+                    : undefined;
+              return {
               id: `typed:${choice.label}`,
               text: choice.label,
-              glyph:
-                typedGroupLabel === "People" ? (
-                  <PersonAvatar name={choice.label} row />
-                ) : undefined,
-              avatar: typedGroupLabel === "People",
-              plain: typedPlain,
+              glyph: person ? <PersonAvatar name={person} row /> : undefined,
+              avatar: Boolean(person),
+              plain: typedPlain && !person,
               icon: iconsEverywhere && !typedPlain
                 ? typedGroupLabel === "People"
                   ? undefined
@@ -970,7 +976,8 @@ export const SourceMenu = ({
               selected: choice.selected,
               hint: choice.hint,
               onPick: () => onPick(choice.source),
-            })),
+              };
+            }),
           },
         ]
       : []),
