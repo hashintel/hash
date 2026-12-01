@@ -467,17 +467,6 @@ export const SearchHeader = ({
   );
 };
 
-/** The type pill sits 8 px after the name (AT-PILL-24-NEUTRAL); the name gives way first when the row is narrow. */
-const pillGapStyle = css({ marginLeft: "[8px]" });
-
-const popoverTitleStyle = css({
-  display: "flex",
-  maxWidth: "[100%]",
-  alignItems: "center",
-  minWidth: "[0]",
-  "& > span:first-child": { minWidth: "[0]", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
-});
-
 const typeLabelStyle = css({
   flexShrink: 0,
   marginLeft: "auto",
@@ -507,7 +496,7 @@ const TypeLabel = ({ types, pill = false }: { types: string[]; pill?: boolean })
   const rest = types.length - shown;
   const words = `${types.slice(0, shown).join(", ")}${rest > 0 ? ` +${rest}` : ""}`;
   const label = pill ? (
-    <TypePill className={pillGapStyle}>{words}</TypePill>
+    <TypePill>{words}</TypePill>
   ) : (
     <span className={typeLabelStyle}>{words}</span>
   );
@@ -521,15 +510,9 @@ const TypeLabel = ({ types, pill = false }: { types: string[]; pill?: boolean })
 /** The model as DS Menu groups and items. The fill marks a picked value; a disabled row says why a list is empty. */
 const toMenuItem = (item: SourceItem): TiledItem => ({
   id: item.id,
-  // A property's type is a pill after its name, as in the "@" popover (AT-PILL-24-NEUTRAL).
-  text: item.types ? (
-    <span className={popoverTitleStyle}>
-      <span>{item.text}</span>
-      <TypeLabel types={item.types} pill />
-    </span>
-  ) : (
-    item.text
-  ),
+  text: item.text,
+  // A value's type is a pill at the row's right edge, one column down the menu (menu-type-placement PILL-RIGHT).
+  end: item.types ? <TypeLabel types={item.types} pill /> : undefined,
   description: item.description,
   tooltip: item.tooltip,
   icon: item.icon,
@@ -759,17 +742,14 @@ export const SourceMenu = ({
         const stepRow = listsOnly || group === "Earlier steps";
         return {
           id: JSON.stringify(option.source),
-          // Earlier-step rows read name first (30 Nov, same-kind-steps FINAL): the step's own line, then its kind; the
-          // output's type shows on hover only.
+          // Earlier-step rows read name first (30 Nov, same-kind-steps FINAL): the step's own line, then its kind. The
+          // output's type is the row's pill at the right edge, as on every value row (menu-type-placement PILL-RIGHT,
+          // 1 Dec); a For each's list menu keeps the list's name on hover.
           text: stepRow ? ownerName(option) : option.label,
           description: stepRow ? secondLine(option) : option.ownerLabel,
-          ...(stepRow
-            ? {
-                tooltip: listsOnly
-                  ? listName(option)
-                  : kindLabel(option.shape.payloadKind, option.shape.array),
-              }
-            : {}),
+          ...(listsOnly
+            ? { tooltip: listName(option) }
+            : { types: [kindLabel(option.shape.payloadKind, option.shape.array)] }),
           icon: ownerIcon(document, option).icon,
           ...(option.source.kind === "step-output"
             ? { tint: treeTileColor(ownerIcon(document, option).icon) }
@@ -825,12 +805,8 @@ export const SourceMenu = ({
                 .toLowerCase()
                 .includes(text),
           );
-  // Types show only when the rows differ: a field that takes one type lists only that type (Figma 637:23544 C).
   const typesOf = (property: (typeof fittingProperties)[number]) =>
     property.dataTypes ?? [kindLabel(property.payloadKind, false)];
-  const showTypes =
-    new Set(fittingProperties.map((property) => typesOf(property).join()))
-      .size > 1 || fittingProperties.some((property) => property.via);
   const propertyRow = (property: (typeof fittingProperties)[number], inRecord = false): SourceItem => ({
     id: `item-property:${property.baseUrl}`,
     // PATH-ROWS (30 Nov): every row of the item group reads from the item: "supplier › Name", and a value inside a
@@ -847,8 +823,7 @@ export const SourceMenu = ({
       </>
     ),
     hint: `${itemName(document, loopId!)} › ${property.via ? `${property.via} › ` : ""}${property.title} · ${typesOf(property).join(", ")}`,
-    suffix: showTypes ? <TypeLabel types={typesOf(property)} /> : undefined,
-    types: showTypes ? typesOf(property) : undefined,
+    types: typesOf(property),
     ...(iconsEverywhere ? typeGlyph(typesOf(property)) : {}),
     selected: currentProperty?.baseUrl === property.baseUrl,
     onPick: () => onPick(itemPropertySource(property.baseUrl)),
@@ -1169,16 +1144,8 @@ export const SourceMenu = ({
                     {tiledPopover ? (
                       <MenuRow
                         icon={item.glyph ?? item.icon}
-                        title={
-                          item.types ? (
-                            <span className={popoverTitleStyle}>
-                              <span>{item.text}</span>
-                              <TypeLabel types={item.types} pill />
-                            </span>
-                          ) : (
-                            item.text
-                          )
-                        }
+                        title={item.text}
+                        end={item.types ? <TypeLabel types={item.types} pill /> : undefined}
                         description={item.description}
                         tiles={valueTiles}
                         action={item.action}

@@ -222,6 +222,16 @@ const iconColumnStyle = css({
 });
 
 /** Both lines 2 px apart (20 + 2 + 16 px, ledger 11 Nov ~19:20). */
+/** The row's end column: pushed to the right edge, centred on one- and two-line rows, never shrinking. */
+const rowEndStyle = css({
+  display: "flex",
+  alignItems: "center",
+  alignSelf: "center",
+  flexShrink: 0,
+  marginLeft: "auto",
+  paddingLeft: "[8px]",
+});
+
 const textStyle = cva({
   base: {
     display: "flex",
@@ -332,6 +342,7 @@ export const MenuRow = ({
   plain = false,
   action = false,
   legacy = false,
+  end,
 }: {
   /** A plain row: text only, no tile or slot (a field's own options). */
   plain?: boolean;
@@ -349,6 +360,8 @@ export const MenuRow = ({
   tint?: React.CSSProperties;
   /** A value menu's tiles (`?srcicons=`); without it, the layout from before. */
   tiles?: TileMode;
+  /** At the row's right edge, one column down the menu: a value's type pill (menu-type-placement PILL-RIGHT). */
+  end?: React.ReactNode;
 }) => {
   const twoLine = description !== undefined && description !== null && description !== "";
   const glyph = typeof icon === "string" ? <Icon name={icon} size="sm" /> : icon;
@@ -419,6 +432,11 @@ export const MenuRow = ({
           </span>
         ) : null}
       </span>
+      {end ? (
+        <span className={rowEndStyle} data-row-end>
+          {end}
+        </span>
+      ) : null}
     </span>
   );
 };
@@ -436,6 +454,8 @@ export type TiledItem = MenuItem & {
   tint?: React.CSSProperties;
   /** A DS tooltip right of the menu while the row is hovered (the Add step menu's description and inputs → outputs). */
   tooltip?: React.ReactNode;
+  /** See `MenuRow`'s `end`. */
+  end?: React.ReactNode;
 };
 
 /** The tooltip's trigger fills the row, so hovering anywhere on it opens the tooltip. */
@@ -468,7 +488,7 @@ export const tileMenu = (
   const tiles = lines === "value" ? valueTiles : undefined;
   const tiled = always || tiles !== undefined || rows.some(hasDescription);
   const convert = (item: TiledItem): MenuItem => {
-    const { glyph, avatar, plain, action, tint, tooltip, ...rest } = item;
+    const { glyph, avatar, plain, action, tint, tooltip, end, ...rest } = item;
     const withTooltip = (row: React.ReactNode) =>
       tooltip ? (
         <Tooltip
@@ -518,6 +538,7 @@ export const tileMenu = (
           plain={plain}
           action={action}
           legacy={legacy}
+          end={end}
         />,
       ),
       icon: undefined,
