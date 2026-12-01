@@ -11,6 +11,16 @@
         margin: 0;
         height: 100%;
       }
+      /* Select clear: Salt's close icon at the caret size (12 px), as the Filter remove draws it,
+         in place of the stroked line (decision salt-close-marks, P2). */
+      [data-scope="select"] [data-part="clear"] {
+        --select-clear-size: 12px;
+      }
+      [data-scope="select"] [data-part="clear"] > svg {
+        stroke: transparent;
+        background-color: currentColor;
+        mask: url('data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"%3E%3Cpath fill="currentColor" d="M135.5 169C126.1 159.6 126.1 144.4 135.5 135.1C144.9 125.8 160.1 125.7 169.4 135.1L320.4 286.1L471.4 135.1C480.8 125.7 496 125.7 505.3 135.1C514.6 144.5 514.7 159.7 505.3 169L354.3 320L505.3 471C514.7 480.4 514.7 495.6 505.3 504.9C495.9 514.2 480.7 514.3 471.4 504.9L320.4 353.9L169.4 504.9C160 514.3 144.8 514.3 135.5 504.9C126.2 495.5 126.1 480.3 135.5 471L286.5 320L135.5 169z"%3E%3C/path%3E%3C/svg%3E') center / contain no-repeat;
+      }
     </style>
   </head>
   <body>
