@@ -1120,7 +1120,7 @@ const ConditionRowView = ({
           propertyMenu={[
             {
               id: "attributes",
-              label: properties.length === 1 ? "" : "Attributes",
+              label: "Attributes",
               items: properties.map((candidate) => ({
                 id: candidate.baseUrl,
                 text: selectedLabel(
@@ -1385,7 +1385,7 @@ const AddCondition = ({
     items={[
       {
         id: "attributes",
-        label: properties.length === 1 ? "" : "Attributes",
+        label: "Attributes",
         items: properties.map((property) => ({
           id: property.baseUrl,
           text: property.title,

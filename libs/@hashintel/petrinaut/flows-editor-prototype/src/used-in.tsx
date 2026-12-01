@@ -756,7 +756,7 @@ const LaterStepsMenu = ({
       items={tileMenu([
         {
           id: "later",
-          label: items.length === 1 ? "" : "Later steps",
+          label: "Later steps",
           items:
             items.length > 0
               ? items

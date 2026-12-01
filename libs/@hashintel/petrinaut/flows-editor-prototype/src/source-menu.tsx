@@ -44,7 +44,6 @@ import {
 } from "./mock-graph";
 import {
   MenuRow,
-  noLoneHeadings,
   srcIconsTake,
   type TiledItem,
   tileMenu,
@@ -963,8 +962,7 @@ export const SourceMenu = ({
       ? [
           {
             id: "item-properties",
-            // A group of one row (the loop item alone) shows no heading.
-            label: itemRows.length === 1 ? undefined : currentItemName,
+            label: currentItemName,
             items: itemRows,
           },
         ]
@@ -1002,7 +1000,7 @@ export const SourceMenu = ({
     // With nothing earlier that fits, Earlier steps offers only the way to add one on Start, with no line saying
     // why (Figma J2.21, 3 Nov). The For each list keeps its line, with Add Find entities step under it.
     ...(fromSteps && earlier.length > 0
-      ? [{ id: "Earlier steps", label: earlier.length === 1 ? undefined : "Earlier steps", items: earlier }]
+      ? [{ id: "Earlier steps", label: "Earlier steps", items: earlier }]
       : fromSteps && !searching && listsOnly
         ? [
             {
@@ -1042,7 +1040,7 @@ export const SourceMenu = ({
     allGroups.sort((left, right) => Number(right.id === "typed") - Number(left.id === "typed"));
   }
   // Inside a For each with item properties to pick, the "No earlier step gives…" rows would only add noise.
-  const fullGroups = noLoneHeadings(
+  const fullGroups =
     propertyItems.length > 0
       ? allGroups
           .map((group) => ({
@@ -1050,8 +1048,7 @@ export const SourceMenu = ({
             items: group.items.filter((item) => !item.disabled),
           }))
           .filter((group) => group.items.length > 0)
-      : allGroups,
-  );
+      : allGroups;
   // The first rows of a long group, then "Show more", which opens the rest in place (ledger 2 Nov call). A search
   // lists every match, and a group whose picked value is further down opens whole.
   const groupsModel = fullGroups.map((group): SourceGroup => {
