@@ -47,8 +47,9 @@ export const getScheduledFlowRun = async (
  * Why a schedule can't run the definition because it's another type of flow than the one the schedule was set up to
  * run, or null if it isn't. Unlike the inputs, this can be checked on a definition that isn't valid yet.
  *
- * In practice a schedule added to an empty flow, which has since got a step: every step the editor adds uses AI. Or
- * the other way round, a flow whose steps have all been deleted, e.g. to replace them, which pausing gets past.
+ * In practice a schedule added to an empty flow, which has since got a step: every step the editor adds is in
+ * `aiActionDefinitions`, so the messages talk about steps, not AI. Or the other way round, a flow whose steps have all
+ * been deleted, e.g. to replace them, which pausing gets past.
  */
 export const getFlowTypeProblem = ({
   flowDefinition,
@@ -64,16 +65,16 @@ export const getFlowTypeProblem = ({
   }
 
   if (scheduledFlowType !== "ai") {
-    return "it was added when the flow had no steps that use AI, so it can't run a flow that does. Delete it and add it again.";
+    return "it was added when the flow had no steps, so it can't run the flow now that it has some. Delete it and add it again.";
   }
 
   if (flowDefinition.steps.length > 0) {
-    return "it was added when the flow had steps that use AI, so it can only run a flow that does. Delete it and add it again.";
+    return "it was added for another kind of flow than this one is now, so it can't run it. Delete it and add it again.";
   }
 
   return when === "saving"
-    ? "it can only run the flow once it has steps that use AI again. Pause it to save your changes, and resume it once they're added back."
-    : "the flow needs steps that use AI before this schedule can be resumed. Add them, then try again.";
+    ? "it can't run the flow while it has no steps. Pause it to save your changes, and resume it once steps are added back."
+    : "the flow needs at least one step before this schedule can be resumed. Add one, then try again.";
 };
 
 /**

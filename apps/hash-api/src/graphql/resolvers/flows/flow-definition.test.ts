@@ -297,7 +297,7 @@ describe("updateFlowDefinitionResolver", () => {
 
     await expect(update(validDefinition)).rejects.toMatchObject({
       message: expect.stringContaining(
-        '- "Nightly": it was added when the flow had no steps that use AI, so it can\'t run a flow that does. Delete it and add it again.',
+        '- "Nightly": it was added when the flow had no steps, so it can\'t run the flow now that it has some. Delete it and add it again.',
       ),
       extensions: { code: "BAD_REQUEST", ...blockedBySchedulesExtension },
     });
@@ -313,7 +313,7 @@ describe("updateFlowDefinitionResolver", () => {
       update({ ...validDefinition, steps: [] }),
     ).rejects.toMatchObject({
       message: expect.stringContaining(
-        '- "Nightly": it can only run the flow once it has steps that use AI again. Pause it to save your changes, and resume it once they\'re added back.',
+        '- "Nightly": it can\'t run the flow while it has no steps. Pause it to save your changes, and resume it once steps are added back.',
       ),
       extensions: { code: "BAD_REQUEST", ...blockedBySchedulesExtension },
     });
@@ -330,7 +330,7 @@ describe("updateFlowDefinitionResolver", () => {
 
     await expect(update(unfinishedDefinition)).rejects.toMatchObject({
       message: expect.stringContaining(
-        '- "Nightly": it was added when the flow had no steps that use AI, so it can\'t run a flow that does. Delete it and add it again.',
+        '- "Nightly": it was added when the flow had no steps, so it can\'t run the flow now that it has some. Delete it and add it again.',
       ),
     });
   });
