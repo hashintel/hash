@@ -49,6 +49,8 @@ import {
   type TiledItem,
   tileMenu,
   iconRowsStyle,
+  nothingGroup,
+  nothingMatches,
   valueTiles,
 } from "./menu-rows";
 import { OpenMenu } from "./open-menu";
@@ -1003,18 +1005,9 @@ export const SourceMenu = ({
     // A menu with nothing to pick says so in one grey row above the actions (the For each list already has its own line).
     ...(nothingFits && (searching || !(fromSteps && listsOnly))
       ? [
-          {
-            id: "nothing",
-            items: [
-              {
-                id: "nothing",
-                text: text
-                  ? `Nothing matches “${query ?? search}”`
-                  : `Nothing earlier gives ${phrase}`,
-                disabled: true,
-              },
-            ],
-          },
+          nothingGroup(
+            text ? nothingMatches(query ?? search) : `Nothing earlier gives ${phrase}`,
+          ),
         ]
       : []),
     // Actions sit together in one last group: no heading, a bare icon in the tile's slot, one line each.

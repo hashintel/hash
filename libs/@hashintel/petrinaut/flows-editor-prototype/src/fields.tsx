@@ -57,7 +57,14 @@ import { iconPackTake } from "./icon-take";
 import { lastRunCount, ListSourceBlock } from "./list-source";
 import { ownLine, outputType } from "./own-line";
 import { TypePill, typePillWords } from "./type-pill";
-import { MenuRow, tileMenu, type TiledItem, iconRowsStyle } from "./menu-rows";
+import {
+  MenuRow,
+  tileMenu,
+  type TiledItem,
+  iconRowsStyle,
+  nothingGroup,
+  nothingMatches,
+} from "./menu-rows";
 import {
   findEntityType,
   findPropertyType,
@@ -1904,20 +1911,7 @@ const EntityTypeField = ({
       ? [{ id: "earlier", label: "From earlier steps", items: earlierItems }]
       : []),
     ...(typeItems.length + earlierItems.length === 0
-      ? [
-          {
-            id: "nothing",
-            label: "",
-            items: [
-              {
-                id: "nothing",
-                text: `Nothing matches “${search}”`,
-                disabled: true,
-                onClick: () => {},
-              },
-            ],
-          },
-        ]
+      ? [nothingGroup(nothingMatches(search), "")]
       : []),
   ];
 

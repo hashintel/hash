@@ -25,6 +25,16 @@ export const selectedLabelStyle = css({
   color: "neutral.fg.max",
 });
 
+/** The one grey, disabled row a menu shows when nothing fits: its own group, no heading unless `label` is given. */
+export const nothingGroup = (text: string, label?: string) => ({
+  id: "nothing",
+  ...(label === undefined ? {} : { label }),
+  items: [{ id: "nothing", text, disabled: true }],
+});
+
+/** The words of that row when a search finds nothing. */
+export const nothingMatches = (query: string) => `Nothing matches “${query}”`;
+
 /**
  * A group of one row has no heading (ACT-OWN-ICONS, L1138; re-checked across every menu, 23 Nov): the row stands on
  * its own. Disabled "nothing here" rows keep theirs, as the heading says what is missing.
