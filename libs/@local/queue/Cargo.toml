@@ -1,0 +1,39 @@
+[package]
+name              = "hash-queue"
+description       = "RabbitMQ topology, publisher and consumer for HASH jobs"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+authors.workspace = true
+
+[dependencies]
+# Public workspace dependencies
+error-stack = { workspace = true, public = true }
+
+# Public third-party dependencies
+serde      = { workspace = true, public = true, features = ["derive"] }
+serde_core = { workspace = true, public = true }
+uuid       = { workspace = true, public = true, features = ["serde", "std", "v7"] }
+
+# Private workspace dependencies
+
+# Private third-party dependencies
+derive_more    = { workspace = true, features = ["display", "error"] }
+futures-util   = { workspace = true }
+lapin          = { workspace = true, features = ["default-runtime"] }
+serde_json     = { workspace = true }
+simple-mermaid = { workspace = true }
+tracing        = { workspace = true }
+
+[dev-dependencies]
+# Private workspace dependencies
+hash-temporal-client = { workspace = true }
+
+# Private third-party dependencies
+tokio              = { workspace = true, features = ["macros", "rt-multi-thread"] }
+tracing-subscriber = { workspace = true, features = ["ansi", "fmt"] }
+url                = { workspace = true }
+
+[lints]
+workspace = true
