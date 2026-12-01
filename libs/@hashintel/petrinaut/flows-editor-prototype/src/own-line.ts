@@ -186,12 +186,19 @@ export const outputType = (
 };
 
 /**
- * Line 2 of a step: its kind ("Find entities"; For each reads "Flow control", FE-COUNT-HOVER), as the Add step menu names it, or "Not set up yet" when
- * nothing is set (same-kind-steps FINAL, NAME-FIRST). The output's type shows on the output rows.
+ * Line 2 of a step: its kind ("Find entities"; For each reads "Flow control", FE-COUNT-HOVER), as the Add step menu names it, "Not set up yet" when
+ * nothing is set, or "Add a description…" when line 1 is already the kind (same-kind-steps FINAL, NAME-FIRST). The output's type shows on the output rows.
  */
 export const lineTwo = (document: EditorDocument, step: DraftStep): string => {
   if (step.kind === "for-each") {
     return "Flow control";
   }
-  return notSetUp(document, step) ? "Not set up yet" : stepTitle(step);
+  if (notSetUp(document, step)) {
+    return "Not set up yet";
+  }
+  // Set up, but nobody described it and no rule names it: line 1 is already the kind, so line 2 prompts for a
+  // description instead of repeating it (header-kind-repeat ATTIO-PROMPT, 1 Dec).
+  return !step.description.trim() && ruleLine(document, step) === null
+    ? "Add a description…"
+    : stepTitle(step);
 };
