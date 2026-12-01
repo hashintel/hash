@@ -14,7 +14,6 @@ import {
   toPropertiesSource,
 } from "./property-form";
 
-import type { PropertyValueKind } from "../shared/condition-properties";
 import type { PropertyRow, SetRow } from "./property-form";
 import type { BaseUrl, VersionedUrl } from "@blockprotocol/type-system";
 import type {
@@ -38,14 +37,6 @@ const statusId =
   "https://example.com/@acme/types/data-type/status/v/2" as VersionedUrl;
 const integerId =
   "https://example.com/@acme/types/data-type/integer/v/1" as VersionedUrl;
-
-const valueKinds = new Map<BaseUrl, PropertyValueKind>([
-  [nameUrl, { kind: "Text" }],
-  [statusUrl, { kind: "Text", options: ["Lead", "Contacted"] }],
-  [employeesUrl, { kind: "Number" }],
-  [foundedUrl, { kind: "Date" }],
-]);
-const getValueKind = (baseUrl: BaseUrl) => valueKinds.get(baseUrl);
 
 const setRows: SetRow[] = [
   { propertyBaseUrl: nameUrl, op: "set", value: "Acme", dataTypeId: textId },
@@ -147,7 +138,7 @@ describe("toPropertiesSource", () => {
       }),
     );
     expect(errorsOf(flowTaking([createStep(source)]))).toEqual([]);
-    expect(readPropertiesForm(source, getValueKind)).toEqual(setRows);
+    expect(readPropertiesForm(source)).toEqual(setRows);
   });
 
   it("gives each value a source of its own once one comes from a flow input or an earlier step, and reads back as it was set", () => {
@@ -162,7 +153,7 @@ describe("toPropertiesSource", () => {
       },
     });
     expect(errorsOf(flowTaking([createStep(source)]))).toEqual([]);
-    expect(readPropertiesForm(source, getValueKind)).toEqual(sourcedRows);
+    expect(readPropertiesForm(source)).toEqual(sourcedRows);
   });
 });
 
@@ -190,7 +181,7 @@ describe("toPatchesSource", () => {
       ]),
     );
     expect(errorsOf(flowTaking([updateStep(source)]))).toEqual([]);
-    expect(readPatchesForm(source, getValueKind)).toEqual(rows);
+    expect(readPatchesForm(source)).toEqual(rows);
   });
 
   it("gives each value a source of its own once one comes from a flow input or an earlier step, and reads back as it was set", () => {
@@ -220,7 +211,7 @@ describe("toPatchesSource", () => {
       ],
     });
     expect(errorsOf(flowTaking([updateStep(source)]))).toEqual([]);
-    expect(readPatchesForm(source, getValueKind)).toEqual(rows);
+    expect(readPatchesForm(source)).toEqual(rows);
   });
 });
 
@@ -239,17 +230,7 @@ describe("readPropertiesForm", () => {
         },
       },
       { value: { [nameUrl]: { value: [{ value: "Acme", metadata: text }] } } },
-      /* A number given as text, and a date that isn't one. */
-      { value: { [employeesUrl]: { value: "12", metadata: text } } },
-      { value: { [foundedUrl]: { value: "2026-13-01", metadata: text } } },
-      {
-        value: {
-          "https://example.com/@acme/types/property-type/unknown/": {
-            value: "Acme",
-            metadata: text,
-          },
-        },
-      },
+      { value: { name: { value: "Acme", metadata: text } } },
       {
         value: {
           [nameUrl]: { value: "Acme", metadata: { dataTypeId: "text" } },
@@ -260,28 +241,35 @@ describe("readPropertiesForm", () => {
 
     for (const properties of unreadable) {
       expect(
-        readPropertiesForm(
-          fixed("PropertyObjectWithMetadata", properties),
-          getValueKind,
-        ),
+        readPropertiesForm(fixed("PropertyObjectWithMetadata", properties)),
       ).toBeNull();
     }
 
     /* Changes aren't properties. */
+    expect(readPropertiesForm(fixed("PropertyPatch", []))).toBeNull();
+  });
+
+  it("keeps a saved scalar available when the property type changes", () => {
+    const row: SetRow = {
+      propertyBaseUrl: employeesUrl,
+      op: "set",
+      value: "12",
+      dataTypeId: textId,
+    };
+
+    expect(readPropertiesForm(toPropertiesSource([row]))).toEqual([row]);
     expect(
-      readPropertiesForm(fixed("PropertyPatch", []), getValueKind),
-    ).toBeNull();
+      readPropertiesForm(toPropertiesSource([row, sourcedRows[2]!])),
+    ).toEqual([row, sourcedRows[2]]);
   });
 
   it("can't show values with sources that the rows never give", () => {
     const unreadable = [
       /* A value wrapped into a list. */
       { [nameUrl]: { dataTypeId: textId, from: { ...foundName, wrap: true } } },
-      /* A fixed number given as text. */
-      { [employeesUrl]: { dataTypeId: integerId, from: fixed("Text", "12") } },
       { [nameUrl]: { dataTypeId: "text", from: foundName } },
       {
-        "https://example.com/@acme/types/property-type/unknown/": {
+        name: {
           dataTypeId: textId,
           from: foundName,
         },
@@ -290,10 +278,7 @@ describe("readPropertiesForm", () => {
 
     for (const values of unreadable) {
       expect(
-        readPropertiesForm(
-          { kind: "properties", values } as StepInputSource,
-          getValueKind,
-        ),
+        readPropertiesForm({ kind: "properties", values } as StepInputSource),
       ).toBeNull();
     }
   });
@@ -317,14 +302,12 @@ describe("readPatchesForm", () => {
         { op: "add", path: [nameUrl], property },
         { op: "remove", path: [nameUrl] },
       ],
-      [{ op: "remove", path: ["https://example.com/other/"] }],
+      [{ op: "remove", path: ["not-a-base-url"] }],
       { op: "remove", path: [nameUrl] },
     ];
 
     for (const patches of unreadable) {
-      expect(
-        readPatchesForm(fixed("PropertyPatch", patches), getValueKind),
-      ).toBeNull();
+      expect(readPatchesForm(fixed("PropertyPatch", patches))).toBeNull();
     }
   });
 
@@ -342,10 +325,10 @@ describe("readPatchesForm", () => {
 
     for (const patches of unreadable) {
       expect(
-        readPatchesForm(
-          { kind: "property-patches", patches } as StepInputSource,
-          getValueKind,
-        ),
+        readPatchesForm({
+          kind: "property-patches",
+          patches,
+        } as StepInputSource),
       ).toBeNull();
     }
   });

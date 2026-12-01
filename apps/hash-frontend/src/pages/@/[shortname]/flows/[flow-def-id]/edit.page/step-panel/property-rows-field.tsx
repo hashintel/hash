@@ -1,3 +1,4 @@
+import { Typography } from "@mui/material";
 import { useMemo, useState } from "react";
 
 import { Button, Form, LoadingSpinner, Select } from "@hashintel/ds-components";
@@ -5,6 +6,8 @@ import { css } from "@hashintel/ds-helpers/css";
 import { isBuiltSource } from "@local/hash-isomorphic-utils/flows/built-sources";
 import { createStepShapeResolver } from "@local/hash-isomorphic-utils/flows/step-shapes";
 
+import { useLatestEntityTypesOptional } from "../../../../../../../shared/entity-types-context/hooks";
+import { isTypeArchived } from "../../../../../../../shared/is-archived";
 import { findStep } from "../shared/find-step";
 import {
   getForEachScope,
@@ -28,10 +31,10 @@ import {
   getLatestSettableProperties,
   getSettableProperties,
 } from "./property-rows-field/settable-properties";
+import { isValueOfKind } from "./shared/condition-properties";
 import { AddFilterMenu, UnreadableCondition } from "./shared/condition-rows";
-import { readEntityTypeIds, useEntityTypeItems } from "./shared/entity-types";
+import { readEntityTypeIds } from "./shared/entity-types";
 import { useConditionOntology } from "./shared/use-condition-ontology";
-import { useRowKeys } from "./shared/use-row-keys";
 
 import type {
   PropertyRow,
@@ -46,6 +49,10 @@ import type { IconName } from "@hashintel/ds-components";
 import type { ComponentProps } from "react";
 
 type RowOp = PropertyRow["op"];
+type RowError = { inputKey: string; message: string };
+
+const getValueInputKey = (property: SettableProperty) =>
+  `${property.dataTypeId}/${property.valueKind.kind}`;
 
 const opItems: { value: RowOp; text: string }[] = [
   { value: "set", text: "Set to" },
@@ -69,11 +76,6 @@ const getIcon = ({ valueKind }: EntityProperty): IconName =>
     ? "list"
     : getKindIcon({ payloadKind: valueKind.kind, array: false });
 
-/** A saved row, or the one being added, which has no value yet. */
-type ShownRow =
-  | { saved: PropertyRow; property: SettableProperty | undefined }
-  | { saved: undefined; property: SettableProperty };
-
 /**
  * Create entity's properties and Update entity's changes, one row per property: a value, typed or taken from a flow
  * input or an earlier step, or on Update entity, a removal. Saved values the rows can't show are read-only. Lists and
@@ -94,13 +96,13 @@ export const PropertyRowsField = (props: ComponentProps<typeof InputField>) => {
     "oneOfPayloadKinds" in input &&
     input.oneOfPayloadKinds.includes("PropertyPatch");
 
-  /* Picked under Add property, until its row has a value. */
-  const [newProperty, setNewProperty] = useState<SettableProperty>();
-  const [rowErrors, setRowErrors] = useState<Map<number, string>>(new Map());
-  const { getRowKey, forgetRowKey } = useRowKeys();
+  const [draftProperties, setDraftProperties] = useState<BaseUrl[]>([]);
+  const [rowErrors, setRowErrors] = useState(new Map<BaseUrl, RowError>());
 
   const ontology = useConditionOntology();
-  const { latestEntityTypes } = useEntityTypeItems();
+  const { latestEntityTypes } = useLatestEntityTypesOptional({
+    includeArchived: true,
+  });
   const getItemName = useItemNames(flowDefinition);
   const shapes = useMemo(
     () => createStepShapeResolver(flowDefinition),
@@ -114,7 +116,9 @@ export const PropertyRowsField = (props: ComponentProps<typeof InputField>) => {
       new Map(
         getLatestSettableProperties(
           ontology,
-          latestEntityTypes.map(({ schema }) => schema.$id),
+          latestEntityTypes
+            .filter((type) => !isTypeArchived(type))
+            .map(({ schema }) => schema.$id),
         ).map((property) => [property.baseUrl, property]),
       ),
     [ontology, latestEntityTypes],
@@ -154,25 +158,24 @@ export const PropertyRowsField = (props: ComponentProps<typeof InputField>) => {
       ? getSourceEntityTypes(flowDefinition, stepId, stepInputs.entityId)
       : []
   ).join(" ");
-  const sourceProperties = useMemo(
-    () =>
-      sourceKey === ""
-        ? null
-        : ontology &&
-          latestEntityTypes &&
-          getLatestSettableProperties(
-            ontology,
-            latestEntityTypes
-              .filter(({ metadata }) =>
-                sourceKey.split(" ").includes(metadata.recordId.baseUrl),
-              )
-              .map(({ schema }) => schema.$id),
-          ),
-    [sourceKey, ontology, latestEntityTypes],
-  );
-  const offeredProperties = givenProperties
-    ? [...givenProperties.values()]
-    : sourceProperties;
+  const sourceProperties = useMemo(() => {
+    if (!sourceKey || !ontology || !latestEntityTypes) {
+      return null;
+    }
+
+    const sourceBaseUrls = new Set(sourceKey.split(" "));
+    const sourceTypeIds = latestEntityTypes
+      .filter(({ metadata }) => sourceBaseUrls.has(metadata.recordId.baseUrl))
+      .map(({ schema }) => schema.$id);
+
+    return new Map(
+      getLatestSettableProperties(ontology, sourceTypeIds).map((property) => [
+        property.baseUrl,
+        property,
+      ]),
+    );
+  }, [sourceKey, ontology, latestEntityTypes]);
+  const offeredProperties = givenProperties ?? sourceProperties;
 
   /* The whole input connected to one value shows as any connected input does. */
   if (source && source.kind !== "constant" && !isBuiltSource(source)) {
@@ -191,15 +194,22 @@ export const PropertyRowsField = (props: ComponentProps<typeof InputField>) => {
     );
   }
 
-  /* A row on a given type's property reads and shows as the kept version has it, any other as the latest. */
   const getProperty = (baseUrl: BaseUrl) =>
-    givenProperties?.get(baseUrl) ?? allProperties.get(baseUrl);
-  const getValueKind = (baseUrl: BaseUrl) => getProperty(baseUrl)?.valueKind;
+    offeredProperties?.get(baseUrl) ?? allProperties.get(baseUrl);
+  const currentErrors = Array.from(rowErrors).filter(([baseUrl, error]) => {
+    const property = getProperty(baseUrl);
+    return property && getValueInputKey(property) === error.inputKey;
+  });
+
+  if (currentErrors.length !== rowErrors.size) {
+    setRowErrors(new Map(currentErrors));
+  }
+
   const form: PropertyRow[] | null = !source
     ? []
     : patches
-      ? readPatchesForm(source, getValueKind)
-      : readPropertiesForm(source, getValueKind);
+      ? readPatchesForm(source)
+      : readPropertiesForm(source);
 
   if (!form) {
     return (
@@ -235,90 +245,82 @@ export const PropertyRowsField = (props: ComponentProps<typeof InputField>) => {
           ),
     );
 
-  const rows: ShownRow[] = [
-    ...form.map((row) => ({
-      saved: row,
-      property: getProperty(row.propertyBaseUrl),
-    })),
-    ...(newProperty ? [{ saved: undefined, property: newProperty }] : []),
+  const rows = [
+    ...form.map((row) => ({ baseUrl: row.propertyBaseUrl, row })),
+    ...draftProperties.map((baseUrl) => ({ baseUrl, row: undefined })),
   ];
 
-  const setRowError = (index: number, error: string | undefined) =>
+  const setRowError = (baseUrl: BaseUrl, error: RowError | undefined) =>
     setRowErrors((errors) => {
-      const key = getRowKey(index);
-
-      if (errors.get(key) === error) {
+      const previous = errors.get(baseUrl);
+      if (
+        previous?.inputKey === error?.inputKey &&
+        previous?.message === error?.message
+      ) {
         return errors;
       }
 
       const next = new Map(errors);
-
       if (error === undefined) {
-        next.delete(key);
+        next.delete(baseUrl);
       } else {
-        next.set(key, error);
+        next.set(baseUrl, error);
       }
-
       return next;
     });
 
+  const removeDraft = (baseUrl: BaseUrl) =>
+    setDraftProperties((drafts) => drafts.filter((draft) => draft !== baseUrl));
+
   const commitRow = (index: number, row: PropertyRow) => {
-    if (index === form.length) {
-      setNewProperty(undefined);
+    if (index >= form.length) {
+      removeDraft(row.propertyBaseUrl);
       save([...form, row]);
     } else {
       save(form.with(index, row));
     }
   };
 
-  /** Drops the row at `index`, or with `keepProperty`, only its value: its property is then the one being added. */
-  const removeRow = (index: number, keepProperty?: SettableProperty) => {
-    setRowError(index, undefined);
-    forgetRowKey(index, rows.length);
-
-    if (index < form.length) {
+  const removeRow = (index: number, baseUrl: BaseUrl) => {
+    setRowError(baseUrl, undefined);
+    if (index >= form.length) {
+      removeDraft(baseUrl);
+    } else {
       save(form.toSpliced(index, 1));
     }
+  };
 
-    if (keepProperty || index === form.length) {
-      /* A property being added gives way to the kept one, with whatever was wrong with what was typed for it. */
-      setRowError(form.length, undefined);
-      setNewProperty(keepProperty);
-    }
+  const clearRowValue = (index: number, baseUrl: BaseUrl) => {
+    removeRow(index, baseUrl);
+    setDraftProperties((drafts) =>
+      drafts.includes(baseUrl) ? drafts : [...drafts, baseUrl],
+    );
   };
 
   const forEachScope = getForEachScope(flowDefinition.steps, stepId) ?? [];
 
-  const showsAdd = !newProperty;
-  const firstShownIndex = rows.findIndex(({ property }) => property);
-  const used = new Set(rows.map(({ property }) => property?.baseUrl));
+  const showsAdd = draftProperties.length === 0;
+  const used = new Set(rows.map(({ baseUrl }) => baseUrl));
   const options = (
-    offeredProperties ?? (patches ? [...allProperties.values()] : [])
+    offeredProperties
+      ? [...offeredProperties.values()]
+      : patches
+        ? [...allProperties.values()]
+        : []
   )
     .filter(({ baseUrl }) => !used.has(baseUrl))
     .map((property) => ({ ...property, key: property.baseUrl }));
 
   return (
     <>
-      {/* Problems with the whole input show under the add button, or under the first row when it isn't shown. */}
-      {!showsAdd && firstShownIndex === -1 && fieldErrors.length > 0 && (
-        <Form.Field layout="inline" label={label} errors={fieldErrors}>
-          {null}
-        </Form.Field>
-      )}
-      {rows.map(({ saved: row, property }, index) => {
-        const key = getRowKey(index);
-
-        if (!property) {
-          return null;
-        }
-
+      {rows.map(({ row, baseUrl }, index) => {
+        const property = getProperty(baseUrl);
+        const title = property?.title ?? baseUrl;
         const op: RowOp = row?.op === "remove" ? "remove" : "set";
-        /* The graph rejects a property the given types don't have. */
         const notOnTypes =
           op === "set" &&
           givenProperties !== null &&
-          !givenProperties.has(property.baseUrl);
+          !givenProperties.has(baseUrl);
         const rowProblems = problemRows.flatMap(({ problem, rowIndex }) =>
           rowIndex === index ? [problem] : [],
         );
@@ -326,73 +328,105 @@ export const PropertyRowsField = (props: ComponentProps<typeof InputField>) => {
           brokenSourceCodes.has(code),
         );
         const setRow = row?.op === "set" ? row : undefined;
-        /* The validator's problems with a value come first: this is the one it can't tell. */
+        const valueMismatch =
+          property &&
+          setRow &&
+          ((setRow.value !== undefined &&
+            !isValueOfKind(property.valueKind, setRow.value)) ||
+            (givenProperties?.has(baseUrl) &&
+              property.dataTypeId !== setRow.dataTypeId));
         const kindError =
-          setRow?.from && rowProblems.length === 0
+          property && setRow?.from && rowProblems.length === 0
             ? getSourceKindError(
                 property.valueKind,
                 shapes.getSourceShape(setRow.from, forEachScope),
               )
             : undefined;
+        const rowError = rowErrors.get(baseUrl)?.message;
         const errors = [
-          ...(rowErrors.has(key) ? [rowErrors.get(key)!] : []),
+          ...(rowError ? [rowError] : []),
           ...(notOnTypes ? ["Not on the entity's types"] : []),
+          ...(!property && !notOnTypes
+            ? ["This property is unavailable. Remove this row."]
+            : []),
+          ...(valueMismatch ? ["Enter a new value for this property"] : []),
           ...(kindError ? [kindError] : []),
           ...rowProblems
-            .filter((problem) => problem !== brokenProblem)
+            .filter((problem) => !property || problem !== brokenProblem)
             .map(getError),
         ];
 
         const shownErrors = [
           ...errors,
-          ...(index === firstShownIndex && !showsAdd ? fieldErrors : []),
+          ...(index === 0 && !showsAdd ? fieldErrors : []),
         ];
 
-        const setValue = (next: { value: RowValue } | { from: RowSource }) =>
+        const setValue = (next: { value: RowValue } | { from: RowSource }) => {
+          if (!property) {
+            return;
+          }
+          setRowError(baseUrl, undefined);
           commitRow(index, {
-            propertyBaseUrl: property.baseUrl,
+            propertyBaseUrl: baseUrl,
             op: "set",
-            /* A value read back keeps its own data type. */
-            dataTypeId: setRow?.dataTypeId ?? property.dataTypeId,
+            dataTypeId: valueMismatch
+              ? property.dataTypeId
+              : (setRow?.dataTypeId ?? property.dataTypeId),
             ...next,
           });
+        };
 
         const valueInput = (
-          <PropertyValuePicker
-            /* A row that takes the place of the one being added doesn't take over what was being typed for it. */
-            key={property.baseUrl}
-            editor={editor}
-            flowDefinition={flowDefinition}
-            stepId={stepId}
-            property={property}
-            value={setRow?.value}
-            from={setRow?.from}
-            brokenProblem={brokenProblem}
-            invalid={errors.length > 0}
-            getItemName={getItemName}
-            onPick={(from) => setValue({ from })}
-            onType={(value) => setValue({ value })}
-            onClear={() => removeRow(index, property)}
-            onError={(error) => setRowError(index, error)}
-            onSelectStart={onSelectStart}
-          />
+          <>
+            {setRow?.value !== undefined && (!property || valueMismatch) && (
+              <Typography component="span" variant="inherit">
+                {String(setRow.value)}
+              </Typography>
+            )}
+            {property && (
+              <PropertyValuePicker
+                key={getValueInputKey(property)}
+                editor={editor}
+                flowDefinition={flowDefinition}
+                stepId={stepId}
+                property={property}
+                value={valueMismatch ? undefined : setRow?.value}
+                from={setRow?.from}
+                brokenProblem={brokenProblem}
+                invalid={errors.length > 0}
+                getItemName={getItemName}
+                onPick={(from) => setValue({ from })}
+                onType={(value) => setValue({ value })}
+                onClear={() => clearRowValue(index, baseUrl)}
+                onError={(message) =>
+                  setRowError(
+                    baseUrl,
+                    message === undefined
+                      ? undefined
+                      : { inputKey: getValueInputKey(property), message },
+                  )
+                }
+                onSelectStart={onSelectStart}
+              />
+            )}
+          </>
         );
 
         return (
           <Form.Field
-            key={key}
+            key={baseUrl}
             layout="inline"
             as="legend"
-            label={property.title}
+            label={title}
             errors={shownErrors.length > 0 ? shownErrors : undefined}
             labelActions={
               <Button
                 variant="ghost"
                 size="xs"
                 iconName="close"
-                aria-label={`Don't ${patches ? "change" : "set"} ${property.title}`}
+                aria-label={`Don't ${patches ? "change" : "set"} ${title}`}
                 tooltip={patches ? "Don't change" : "Don't set"}
-                onClick={() => removeRow(index)}
+                onClick={() => removeRow(index, baseUrl)}
               />
             }
           >
@@ -400,20 +434,21 @@ export const PropertyRowsField = (props: ComponentProps<typeof InputField>) => {
               <div className={rowControl}>
                 <Select<RowOp>
                   required
+                  disabled={!property}
                   width="fitContent"
                   items={opItems}
                   value={op}
-                  aria-label={`What to do with ${property.title}`}
+                  aria-label={`What to do with ${title}`}
                   onChange={(nextOp) => {
                     if (nextOp === "remove") {
-                      setRowError(index, undefined);
+                      setRowError(baseUrl, undefined);
                       commitRow(index, {
-                        propertyBaseUrl: property.baseUrl,
+                        propertyBaseUrl: baseUrl,
                         op: "remove",
                       });
                     } else {
                       /* The removal is dropped, so a run before a value is given doesn't remove the property. */
-                      removeRow(index, property);
+                      clearRowValue(index, baseUrl);
                     }
                   }}
                 />
@@ -450,7 +485,7 @@ export const PropertyRowsField = (props: ComponentProps<typeof InputField>) => {
                 Add property
               </Button>
             }
-            onPick={setNewProperty}
+            onPick={({ baseUrl }) => setDraftProperties([baseUrl])}
           />
         </Form.Field>
       )}

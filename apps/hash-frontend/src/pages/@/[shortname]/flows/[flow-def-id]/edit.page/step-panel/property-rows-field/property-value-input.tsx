@@ -76,6 +76,7 @@ export const PropertyValueInput = ({
           if (picked === null) {
             onClear();
           } else {
+            onError(undefined);
             onCommit(valueKind.kind === "Boolean" ? picked === "true" : picked);
           }
         }}
