@@ -86,7 +86,7 @@ const rowStyle = css({
   width: "[100%]",
   height: "[32px]",
   paddingLeft: "0",
-  // The count at the right keeps 8 px inside the selected fill.
+  // The mark at the right keeps 8 px inside the selected fill.
   paddingRight: "2",
   borderRadius: "md",
   textAlign: "left",
@@ -134,31 +134,12 @@ const labelStyle = css({
 const countStyle = css({ textStyle: "xxs", color: "neutral.fg.muted" });
 
 /**
- * The text at a Steps-tree row's right ("6 steps", "19 of 20", "Needs review"), inbox `picks/row-text`: a is the
- * default (Aakarsh, 5 Nov: "push this no text thing"). ?rowtext=b|c|d shows the other takes and ?rowtext=today the
- * text on every row, URL only.
- * - a: the text shows only while the row is hovered or selected.
- * - b: no text; the mark's tooltip carries the count or reason.
- * - c: no text, and a step done for only some items draws the progress ring, so the mark itself says "not all".
- * - d: a failed or needs-review row keeps its word; counts show only while the row is hovered or selected.
+ * `?rowtext=c` (inbox `picks/row-text`, URL only): in a run, a step done for only some items draws the progress ring,
+ * so the mark itself says "not all". The editor's group rows show no step count (steps-count, Aakarsh 1 Dec: "Yes,
+ * remove it"), so the takes that only placed that count are gone.
  */
-type RowTextTake = "a" | "b" | "c" | "d";
-
-const useRowTextTake = (): RowTextTake | null => {
-  const value = useLocation().query.get("rowtext");
-  if (value === "today") {
-    return null;
-  }
-  return value === "b" || value === "c" || value === "d" ? value : "a";
-};
-
-/** Hidden until its row is hovered or selected (takes a and d). */
-const onRowHoverStyle = css({
-  display: "none",
-  "button:hover &": { display: "inline" },
-  "button:focus-visible &": { display: "inline" },
-  "button[aria-current=true] &": { display: "inline" },
-});
+const useRowTextTake = (): "c" | null =>
+  useLocation().query.get("rowtext") === "c" ? "c" : null;
 
 export const Tile = ({
   icon,
@@ -227,19 +208,6 @@ const FlowList = ({
       </span>
     ) : null;
   const rowText = useRowTextTake();
-  /** The editor's "6 steps" count, per the ?rowtext= take. */
-  const groupCount = (text: string) =>
-    rowText === "b" || rowText === "c" ? null : (
-      <span
-        className={
-          rowText === "a" || rowText === "d"
-            ? `${countStyle} ${onRowHoverStyle}`
-            : countStyle
-        }
-      >
-        {text}
-      </span>
-    );
   // One status cell per row: the count or reason only where it adds something, then the glyph at the right edge.
   const mark = (stepId: string) => {
     if (!statusFor) {
@@ -350,7 +318,6 @@ const FlowList = ({
       const chevronPad = indent(depth).chevron;
       if (step.kind === "for-each") {
         const open = !closed.includes(step.stepId);
-        const inside = flattenSteps(step.steps).length;
         const row = (
           <button
             key={step.stepId}
@@ -383,9 +350,7 @@ const FlowList = ({
               {ownLine(document, step)}
             </span>
             {flowMark(step.stepId)}
-            {statusFor
-              ? trail(step.stepId)
-              : groupCount(inside === 1 ? "1 step" : `${inside} steps`)}
+            {statusFor ? trail(step.stepId) : null}
           </button>
         );
         return open ? [row, ...nested(step.steps, depth + 1)] : [row];
