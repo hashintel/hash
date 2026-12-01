@@ -982,13 +982,17 @@ const ActionSections = ({
   const iconOf = (id: string) => nodeLook(document, id).icon;
   const renderInput = (input: InputView) => {
     const kinds = acceptedKinds(document, step.stepId, input, entry);
+    // A list step's List is a labelled row of its own, even when it accepts every kind (Take first).
+    const isListInput =
+      listStepIds.has(step.actionDefinitionId) && input.name === "items";
     // Query builders stack: key above, builder below (Journey 3).
     if (
-      ((kinds.includes("EntityQuery") || kinds.includes("FilterCondition")) &&
-        !(listStepIds.has(step.actionDefinitionId) && input.name === "items")) ||
-      // property-values-rows: each set property is a row of its own in the section grid.
-      kinds.includes("PropertyPatch") ||
-      kinds.includes("PropertyObjectWithMetadata")
+      !isListInput &&
+      (kinds.includes("EntityQuery") ||
+        kinds.includes("FilterCondition") ||
+        // property-values-rows: each set property is a row of its own in the section grid.
+        kinds.includes("PropertyPatch") ||
+        kinds.includes("PropertyObjectWithMetadata"))
     ) {
       return (
         // Its rows join the section grid; the builder itself spans both columns.
