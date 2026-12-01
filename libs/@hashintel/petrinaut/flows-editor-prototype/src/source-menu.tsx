@@ -785,8 +785,13 @@ export const SourceMenu = ({
   const itemType = loopId
     ? findEntityType(entityTypeOf(document, { kind: "item" }, stepId))
     : undefined;
+  // A For each's list sits in `over`, not in an input, so its picked step is marked as well.
   const current =
-    found?.step.kind === "action" ? found.step.inputs[input.name] : undefined;
+    found?.step.kind === "action"
+      ? found.step.inputs[input.name]
+      : found?.step.kind === "for-each" && listsOnly
+        ? found.step.over
+        : undefined;
   const currentProperty = current ? itemPropertyOf(current) : undefined;
   const fittingProperties =
     listsOnly || !loopId || !itemType || (input.array && !wantedDataType)
