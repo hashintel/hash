@@ -1296,11 +1296,13 @@ const unmatchedTitlesLines = ({
   titles,
   returnedTitles,
   partialPage,
+  latestOnly,
   otherFilters,
 }: {
   titles: readonly string[];
   returnedTitles: ReadonlySet<string>;
   partialPage: boolean;
+  latestOnly: boolean;
   otherFilters: readonly string[];
 }) => {
   const unmatched = [...new Set(titles)].filter(
@@ -1315,10 +1317,18 @@ const unmatchedTitlesLines = ({
       `titles not among the types on this page: ${named} (this page doesn't hold every matching type, so these may still match one)`,
     ];
   return [
-    `titles that matched no type${otherFilters.length === 0 ? "" : ` under the other filters given (${otherFilters.join(", ")})`}: ${named}`,
+    `titles that matched no type${latestOnly ? "'s latest version" : ""}${otherFilters.length === 0 ? "" : ` under the other filters given (${otherFilters.join(", ")})`}: ${named}${latestOnly ? " (an older version of a type may still carry one; allVersions: true reads older versions)" : ""}`,
     hashEntityTypeReadTitlesNote,
   ];
 };
+
+/**
+ * The line a latest-only type read by `titles` adds where a title matched no
+ * type: the read saw only each type's latest version, so a title an older
+ * version carries (a type since renamed) went unseen.
+ */
+const hashEntityTypeReadLatestTitlesNote =
+  "this read matched titles against each type's latest version only: an older version may still carry one of these titles (allVersions: true reads older versions)";
 
 const hashEntityTypeReadEmptyPageNote =
   "This page holds no entity types the signed-in user can see.";
@@ -1411,6 +1421,9 @@ export const hashEntityTypeReadForModel = (
     entityTypeIds.every(
       (id) => hashEntityTypeSelectorKind(id) === "versionedUrl",
     );
+  // Without allVersions, the page reads only latest versions unless every
+  // entityTypeId names an exact version (`hashEntityTypeReadRequest`).
+  const latestOnly = !allVersions && !allExactVersions;
   const oversized = v.safeParse(hashEntityTypeReadOversizedSchema, output);
   if (oversized.success) {
     return hashEntityTypeReadOversizedRefusal({
@@ -1434,7 +1447,11 @@ export const hashEntityTypeReadForModel = (
     if (hadCursor) return hashEntityTypeReadEndOfPagesNote;
     return titles === undefined
       ? hashEntityTypeReadEmptyNote
-      : [hashEntityTypeReadEmptyNote, hashEntityTypeReadTitlesNote].join("\n");
+      : [
+          hashEntityTypeReadEmptyNote,
+          ...(latestOnly ? [hashEntityTypeReadLatestTitlesNote] : []),
+          hashEntityTypeReadTitlesNote,
+        ].join("\n");
   }
   const hasMixedBaseAndVersioned =
     !allVersions &&
@@ -1443,12 +1460,11 @@ export const hashEntityTypeReadForModel = (
     entityTypeIds.some(
       (id) => hashEntityTypeSelectorKind(id) === "versionedUrl",
     );
-  const versionScopeNote =
-    allVersions || allExactVersions
-      ? ""
-      : hasMixedBaseAndVersioned
-        ? " (base-URL selectors return latest versions only; pass allVersions: true for older versions)"
-        : " (latest versions only; pass versioned entityTypeIds for older versions, or allVersions: true for all versions)";
+  const versionScopeNote = !latestOnly
+    ? ""
+    : hasMixedBaseAndVersioned
+      ? " (base-URL selectors return latest versions only; pass allVersions: true for older versions)"
+      : " (latest versions only; pass versioned entityTypeIds for older versions, or allVersions: true for all versions)";
   const nameOf = propertyNamer(
     entityTypes.flatMap(({ properties }) =>
       properties.map(({ baseUrl }) => baseUrl),
@@ -1462,6 +1478,7 @@ export const hashEntityTypeReadForModel = (
           titles,
           returnedTitles: new Set(entityTypes.map(({ title }) => title)),
           partialPage: hadCursor || cursor !== undefined || hasMore === true,
+          latestOnly,
           otherFilters: [
             ...(webIds === undefined ? [] : ["webIds"]),
             ...(entityTypeIds === undefined ? [] : ["entityTypeIds"]),
@@ -1913,9 +1930,9 @@ export const hashEntityCountJoinForModel = (
     if (emptyStep === undefined) return undefined;
     const link = plainOrQuoted(emptyStep.linkType);
     const noLinks = anchoredLinkTypes.has(emptyStep.linkType)
-      ? `no ${link} link ${emptyStep.direction === "incoming" ? "ends" : "starts"} at any ${entityTypes.length === 1 ? typeNames : `of ${typeNames}`} in the webs counted`
+      ? `no ${link} link in the webs counted ${emptyStep.direction === "incoming" ? "ends" : "starts"} at any ${entityTypes.length === 1 ? typeNames : `of ${typeNames}`}`
       : `the webs counted hold no ${link} links`;
-    return `note: ${noLinks} (0 read), so this path reaches no entity from any counted entity and this exists: false condition holds for every one of them. Before using this count, check that ${renderStep(emptyStep)} is the direction you meant and which types ${link} joins: an entity type read with ${brunchTools.hashQueryEntityTypes} lists under links: each link type its entities may have outgoing and the types it may point to.`;
+    return `note: ${noLinks} (0 read; this speaks of the links this count read, so of drafts and archived links only if includeDrafts or includeArchived included them), so this path reaches no entity from any counted entity and this exists: false condition holds for every one of them. Before using this count, check that ${renderStep(emptyStep)} is the direction you meant and which types ${link} joins: an entity type read with ${brunchTools.hashQueryEntityTypes} lists under links: each link type its entities may have outgoing and the types it may point to.`;
   };
   const whereLines: string[] = [];
   for (const condition of hashEntityCountWhereConditions(where)) {

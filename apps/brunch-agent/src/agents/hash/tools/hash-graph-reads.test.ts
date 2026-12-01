@@ -2574,8 +2574,20 @@ test("an empty type read by titles says titles match exactly and how to find the
   expect(
     hashEntityTypeReadForModel(empty, { titles: ["sales orders"] }),
   ).toMatch(
-    /^No entity types matched that the signed-in user can see\.\ntitles match exactly, with case, plural and spacing as the type has them .*read types by webIds\.$/u,
+    /^No entity types matched that the signed-in user can see\.\nthis read matched titles against each type's latest version only: an older version may still carry one of these titles \(allVersions: true reads older versions\)\ntitles match exactly, with case, plural and spacing as the type has them .*read types by webIds\.$/u,
   );
+  // A read that covered every version has no latest-only line.
+  for (const options of [
+    { titles: ["sales orders"], allVersions: true },
+    {
+      titles: ["sales orders"],
+      entityTypeIds: [salesOrderTypeId],
+    },
+  ]) {
+    expect(hashEntityTypeReadForModel(empty, options)).toMatch(
+      /^No entity types matched that the signed-in user can see\.\ntitles match exactly, with case, plural and spacing as the type has them .*read types by webIds\.$/u,
+    );
+  }
   expect(hashEntityTypeReadForModel(empty)).toBe(
     "No entity types matched that the signed-in user can see.",
   );
@@ -2643,7 +2655,7 @@ test("an exists: false condition whose link type had no links says it holds for 
     "where: following Holds (incoming) reaches no entity",
   );
   expect(lines[whereIndex + 1]).toBe(
-    "note: no Holds link ends at any Crate in the webs counted (0 read), so this path reaches no entity from any counted entity and this exists: false condition holds for every one of them. Before using this count, check that Holds (incoming) is the direction you meant and which types Holds joins: an entity type read with hash_query_entity_types lists under links: each link type its entities may have outgoing and the types it may point to.",
+    "note: no Holds link in the webs counted ends at any Crate (0 read; this speaks of the links this count read, so of drafts and archived links only if includeDrafts or includeArchived included them), so this path reaches no entity from any counted entity and this exists: false condition holds for every one of them. Before using this count, check that Holds (incoming) is the direction you meant and which types Holds joins: an entity type read with hash_query_entity_types lists under links: each link type its entities may have outgoing and the types it may point to.",
   );
   expect(lines[0]).toBe("entities: 40 (of 40 Crate read)");
   expect(lines.at(-1)).toBe(
@@ -2659,7 +2671,9 @@ test("an exists: false condition whose link type had no links says it holds for 
         exists: false,
       },
     }),
-  ).toContain("note: no Holds link starts at any Crate in the webs counted");
+  ).toContain(
+    "note: no Holds link in the webs counted starts at any Crate (0 read;",
+  );
 
   // A later step is read unanchored: none of that type in the counted webs.
   const laterStep = hashEntityCountJoinForModel(
@@ -2683,7 +2697,7 @@ test("an exists: false condition whose link type had no links says it holds for 
     },
   );
   expect(laterStep).toContain(
-    "note: the webs counted hold no Holds links (0 read), so this path reaches no entity from any counted entity and this exists: false condition holds for every one of them. Before using this count, check that Holds (incoming) is the direction you meant",
+    "note: the webs counted hold no Holds links (0 read; this speaks of the links this count read, so of drafts and archived links only if includeDrafts or includeArchived included them), so this path reaches no entity from any counted entity and this exists: false condition holds for every one of them. Before using this count, check that Holds (incoming) is the direction you meant",
   );
 
   // Not when the link read found links.
@@ -2698,6 +2712,43 @@ test("an exists: false condition whose link type had no links says it holds for 
       where: { ...holdsIncoming.where, exists: true },
     }),
   ).not.toContain("note:");
+  // One link type used in two directions is read unanchored.
+  expect(
+    hashEntityCountJoinForModel(counted(0), {
+      ...holdsIncoming,
+      groupBy: { linkType: "Holds", direction: "outgoing" },
+    }),
+  ).toContain(
+    "note: the webs counted hold no Holds links (0 read; this speaks of the links this count read, so of drafts and archived links only if includeDrafts or includeArchived included them), so this path reaches no entity",
+  );
+  // Not when the exists: true shortcut settled the count without reading.
+  const shortcut = hashEntityCountJoinForModel(
+    {
+      outcome: "counted",
+      webScope: "default",
+      ofType: 40,
+      count: 0,
+      examples: [],
+      reads: [
+        { role: "counted", entityTypes: ["Crate"], entities: 0 },
+        { role: "link", entityTypes: ["Packs"], entities: 0 },
+        { role: "link", entityTypes: ["Holds"], entities: 0 },
+      ],
+      requests: 2,
+    },
+    {
+      ...holdsIncoming,
+      where: [
+        { path: [{ linkType: "Packs", direction: "outgoing" }], exists: true },
+        holdsIncoming.where,
+      ],
+    },
+  );
+  expect(shortcut).toContain("known without reading them");
+  expect(shortcut).toContain(
+    "where: following Holds (incoming) reaches no entity",
+  );
+  expect(shortcut).not.toContain("note:");
   // Not when nothing was counted.
   expect(
     hashEntityCountJoinForModel(
@@ -2731,9 +2782,46 @@ test("a type read by titles names the titles that matched no type, and claims no
     { titles },
   ).split("\n");
   expect(partial.slice(1, 3)).toEqual([
-    'titles that matched no type: "Crate Lid"',
+    `titles that matched no type's latest version: "Crate Lid" (an older version of a type may still carry one; allVersions: true reads older versions)`,
     titlesNote,
   ]);
+
+  // A read that covered every version, or exact versions only, says the
+  // title matched no type at all.
+  expect(
+    hashEntityTypeReadForModel(
+      { entityTypes: [crate] },
+      { titles, allVersions: true },
+    )
+      .split("\n")
+      .slice(1, 3),
+  ).toEqual(['titles that matched no type: "Crate Lid"', titlesNote]);
+  expect(
+    hashEntityTypeReadForModel(
+      { entityTypes: [crate] },
+      { titles, entityTypeIds: [crate.entityTypeId] },
+    )
+      .split("\n")
+      .slice(1, 3),
+  ).toEqual([
+    'titles that matched no type under the other filters given (entityTypeIds): "Crate Lid"',
+    titlesNote,
+  ]);
+  // Mixed base and versioned ids still read base URLs latest-only.
+  expect(
+    hashEntityTypeReadForModel(
+      { entityTypes: [crate] },
+      {
+        titles,
+        entityTypeIds: [
+          crate.entityTypeId,
+          "https://example.test/@acme/types/entity-type/lid/",
+        ],
+      },
+    ),
+  ).toContain(
+    `titles that matched no type's latest version under the other filters given (entityTypeIds): "Crate Lid" (an older version of a type may still carry one; allVersions: true reads older versions)`,
+  );
 
   // Every title matched: nothing is added.
   expect(
@@ -2747,7 +2835,7 @@ test("a type read by titles names the titles that matched no type, and claims no
       { titles, webIds: ["acme-web"] },
     ),
   ).toContain(
-    'titles that matched no type under the other filters given (webIds): "Crate Lid"',
+    `titles that matched no type's latest version under the other filters given (webIds): "Crate Lid" (an older version of a type may still carry one; allVersions: true reads older versions)`,
   );
   expect(
     hashEntityTypeReadForModel(
@@ -2758,7 +2846,7 @@ test("a type read by titles names the titles that matched no type, and claims no
       },
     ),
   ).toContain(
-    'titles that matched no type under the other filters given (entityTypeIds): "Crate Lid"',
+    `titles that matched no type's latest version under the other filters given (entityTypeIds): "Crate Lid" (an older version of a type may still carry one; allVersions: true reads older versions)`,
   );
 
   // A page that may not hold every match only says the title isn't on it.
@@ -2783,11 +2871,24 @@ test("a type read by titles names the titles that matched no type, and claims no
     expect(text).not.toContain(titlesNote);
   }
 
-  // The all-empty read keeps its text.
+  // The all-empty read keeps its text, qualified when it read latest
+  // versions only.
   expect(
     hashEntityTypeReadForModel(
       { entityTypes: [] },
       { titles, webIds: ["acme-web"] },
+    ),
+  ).toBe(
+    [
+      "No entity types matched that the signed-in user can see.",
+      "this read matched titles against each type's latest version only: an older version may still carry one of these titles (allVersions: true reads older versions)",
+      titlesNote,
+    ].join("\n"),
+  );
+  expect(
+    hashEntityTypeReadForModel(
+      { entityTypes: [] },
+      { titles, webIds: ["acme-web"], allVersions: true },
     ),
   ).toBe(
     [
