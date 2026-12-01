@@ -981,8 +981,11 @@ const ActionSections = ({
     const kinds = acceptedKinds(document, step.stepId, input, entry);
     // Query builders stack: key above, builder below (Journey 3).
     if (
-      (kinds.includes("EntityQuery") || kinds.includes("FilterCondition")) &&
-      !(listStepIds.has(step.actionDefinitionId) && input.name === "items")
+      ((kinds.includes("EntityQuery") || kinds.includes("FilterCondition")) &&
+        !(listStepIds.has(step.actionDefinitionId) && input.name === "items")) ||
+      // property-values-rows: each set property is a row of its own in the section grid.
+      kinds.includes("PropertyPatch") ||
+      kinds.includes("PropertyObjectWithMetadata")
     ) {
       return (
         // Its rows join the section grid; the builder itself spans both columns.

@@ -56,6 +56,7 @@ import {
 import { iconPackTake } from "./icon-take";
 import { lastRunCount, ListSourceBlock } from "./list-source";
 import { ownLine, outputType } from "./own-line";
+import { TypePill } from "./type-pill";
 import { MenuRow, tileMenu, type TiledItem, iconRowsStyle } from "./menu-rows";
 import {
   findEntityType,
@@ -237,7 +238,8 @@ const TokenChip = ({
   source: StepInputSource;
   stepId: string;
   onClick: () => void;
-  onRemove: () => void;
+  /** Left out where the row's own clear × removes the value (Update entity's property rows). */
+  onRemove?: () => void;
 }) => {
   const { document, ui } = useEditor();
   const parts = tokenPath(document, source, stepId);
@@ -256,7 +258,7 @@ const TokenChip = ({
           onClick={onClick}
           // J2's Figma frame draws the item chip with no ×.
           removeable={
-            ui.plainQuery && source.kind === "item"
+            !onRemove || (ui.plainQuery && source.kind === "item")
               ? false
               : { onRemove, "aria-label": "Clear" }
           }
@@ -402,6 +404,32 @@ const clearButtonStyle = css({
   _hover: { color: "neutral.s125" },
   "& svg": { width: "[10px]", height: "[10px]", overflow: "visible", strokeWidth: "[1px]" },
 });
+
+/** The Select's clear × on a control with no arrow (a reference chip or a typed value): 8 px in from its right edge. */
+const ClearWrap = ({
+  label,
+  onClear,
+  children,
+}: {
+  label: string;
+  onClear: () => void;
+  children: React.ReactNode;
+}) => (
+  <div className={clearWrapStyle} data-select-clear>
+    {children}
+    <button
+      type="button"
+      data-part="clear"
+      className={cx(clearButtonStyle, css({ "&[class]": { right: "[8px]" } }))}
+      aria-label={`Clear ${label}`}
+      onClick={onClear}
+    >
+      <svg viewBox="0 0 10 10" aria-hidden="true" fill="none" stroke="currentColor">
+        <path d="M0 0L10 10M10 0L0 10" vectorEffect="non-scaling-stroke" />
+      </svg>
+    </button>
+  </div>
+);
 
 const TypedSelectTrigger = ({
   label,
@@ -2118,12 +2146,15 @@ const PatchValue = ({
   input,
   source,
   onChange,
+  onRemove,
   entityTypeBaseUrl,
 }: {
   step: DraftActionStep;
   input: InputView;
   source: StepInputSource | null;
   onChange: (source: StepInputSource | null) => void;
+  /** property-values-rows BESIDE-KEBAB: the row's clear × removes the property itself. */
+  onRemove: () => void;
   /** A link property picks entities of the type it links to. */
   entityTypeBaseUrl?: string;
 }) => {
@@ -2140,12 +2171,13 @@ const PatchValue = ({
     >
       {source && source.kind !== "constant" ? (
         <>
-          <TokenChip
-            source={source}
-            stepId={step.stepId}
-            onClick={() => setOpen(true)}
-            onRemove={() => onChange(null)}
-          />
+          <ClearWrap label={input.label ?? input.name} onClear={onRemove}>
+            <TokenChip
+              source={source}
+              stepId={step.stepId}
+              onClick={() => setOpen(true)}
+            />
+          </ClearWrap>
           <SourceLine source={source} />
         </>
       ) : select ? (
@@ -2153,10 +2185,11 @@ const PatchValue = ({
           label={input.label}
           select={select}
           onClick={() => setOpen(true)}
-          onClear={source?.kind === "constant" ? () => onChange(null) : undefined}
+          onClear={onRemove}
           open={open}
         />
       ) : (
+        <ClearWrap label={input.label ?? input.name} onClear={onRemove}>
         <TypedValue
           kind={kind}
           label={input.label}
@@ -2172,6 +2205,7 @@ const PatchValue = ({
             )
           }
         />
+        </ClearWrap>
       )}
       {open ? (
         <SourceMenu
@@ -2217,15 +2251,20 @@ export const PatchField = ({ step, input }: FieldProps) => {
 
   const nextId = Math.max(0, ...patches.map((patch) => patch.id)) + 1;
 
+  const set = new Set(patches.map((patch) => patch.propertyBaseUrl));
+  const remove = (id: number) =>
+    setPatches(patches.filter((other) => other.id !== id));
+
+  // property-values-rows BESIDE-KEBAB (1 Dec): each set property is its own row, its name in the label column like
+  // Entity; the value's clear × removes it; + Add property under the rows lists only the type's unset properties.
   return (
-    <div
-      className={css({ display: "flex", flexDirection: "column", gap: "2" })}
-    >
+    <>
       {patches.map((patch) => {
         const property = findPropertyType(patch.propertyBaseUrl);
+        const title = property?.title ?? "Property";
         const patchInput: InputView = {
           name: `${input.name}:${patch.id}`,
-          label: property?.title ?? "Value",
+          label: title,
           array: false,
           required: true,
           hasDefault: false,
@@ -2236,46 +2275,13 @@ export const PatchField = ({ step, input }: FieldProps) => {
           })),
         };
         return (
-          <div
-            key={patch.id}
-            className={css({
-              display: "flex",
-              flexDirection: "column",
-              gap: "1",
-            })}
-          >
-            <div
-              className={css({
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-              })}
-            >
-              <span
-                className={css({
-                  textStyle: "xs",
-                  fontWeight: "medium",
-                  color: "neutral.fg.muted",
-                })}
-              >
-                {property?.title ?? "Property"}
-              </span>
-              <Button
-                size="xs"
-                variant="ghost"
-                iconName="close"
-                aria-label={`Remove ${property?.title ?? "change"}`}
-                tooltip="Remove"
-                onClick={() =>
-                  setPatches(patches.filter((other) => other.id !== patch.id))
-                }
-              />
-            </div>
+          <PropertyRow key={patch.id} label={title}>
             <PatchValue
               step={step}
               input={patchInput}
               entityTypeBaseUrl={property?.linksTo}
               source={patch.source}
+              onRemove={() => remove(patch.id)}
               onChange={(source) =>
                 setPatches(
                   patches.map((other) =>
@@ -2284,36 +2290,50 @@ export const PatchField = ({ step, input }: FieldProps) => {
                 )
               }
             />
-          </div>
+          </PropertyRow>
         );
       })}
-      <Menu
-        items={available.map(({ type, property }) => ({
-          id: property.baseUrl,
-          text: entityType
-            ? property.title
-            : `${type.title} › ${property.title}`,
-          onClick: () =>
-            setPatches([
-              ...patches,
-              { id: nextId, propertyBaseUrl: property.baseUrl, source: null },
-            ]),
-        }))}
-        trigger={
-          <Button
-            size="sm"
-            variant="ghost"
-            iconName="plus"
-            className={css({
-              alignSelf: "flex-start",
-              "&[class]": { color: "neutral.fg.muted", fontWeight: "normal" },
-            })}
-          >
-            Add property
-          </Button>
-        }
-      />
-    </div>
+      <span aria-hidden />
+      <div>
+        <Menu
+          className={iconRowsStyle}
+          items={tileMenu(available
+            .filter(({ property }) => !set.has(property.baseUrl))
+            .map(({ type, property }) => ({
+              id: property.baseUrl,
+              text: entityType
+                ? property.title
+                : `${type.title} › ${property.title}`,
+              // menu-type-placement PILL-RIGHT: the type is a pill at the row's right edge.
+              end: (
+                <TypePill>
+                  {property.dataTypes && property.dataTypes.length > 1
+                    ? `${property.dataTypes[0]} +${property.dataTypes.length - 1}`
+                    : (property.dataTypes?.[0] ?? kindLabel(property.payloadKind, false))}
+                </TypePill>
+              ),
+              plain: true,
+              onClick: () =>
+                setPatches([
+                  ...patches,
+                  { id: nextId, propertyBaseUrl: property.baseUrl, source: null },
+                ]),
+            })))}
+          trigger={
+            <Button
+              size="sm"
+              variant="ghost"
+              iconName="plus"
+              className={css({
+                "&[class]": { color: "neutral.fg.muted", fontWeight: "normal" },
+              })}
+            >
+              Add property
+            </Button>
+          }
+        />
+      </div>
+    </>
   );
 };
 
