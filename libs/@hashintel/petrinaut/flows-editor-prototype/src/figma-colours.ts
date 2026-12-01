@@ -41,7 +41,7 @@ const solidSurface: Record<string, string> = {
  * - Input and Select trigger: fill `bg/subtle` (s05), stroke `bd/solid`; hover fill s20, stroke `bd/solid/hover`.
  *   Invalid and disabled inputs keep their own colours.
  * - Menu: content stroke `bd/subtle` (a25; the menu borders on the palette-less `bd.subtle`, which the layer does not
- *   remap); item hover `bg/subtle/hover` (s20), selected `bg/subtle/active` (s25).
+ *   remap); item hover `bg/subtle/hover` (s20), selected Salt s35 (menu-selected GREY-ROW, "Keep Salt", 1 Dec).
  * - Checkbox: stroke `bd/solid`, hover fill s20 and stroke `bd/solid/hover`. Figma draws no inset shadow; it stays as
  *   faint as the code's (black a10).
  * - Switch: on `bg/solid` (s120), off `bg/surface/active` (s30), stroke `bd/min` (a15).
@@ -88,25 +88,26 @@ const componentRules: [string, Record<string, string>][] = [
     {
       "--colors-bd-subtle": "var(--colors-neutral-bd-subtle)",
       "--colors-neutral-a25": "var(--colors-neutral-bg-subtle-hover)",
-      "--colors-neutral-a35": "var(--colors-neutral-bg-subtle-active)",
+      "--colors-neutral-a35": "var(--colors-neutral-s35)",
     },
   ],
-  // A selected row keeps its #f4f4f4 fill under the pointer (11 Nov, conv-selected-row): the DS lightens it to a25.
+  // A selected row keeps its #ECECEC (Salt s35) fill under the pointer (menu-selected GREY-ROW, "Keep Salt", 1 Dec):
+  // the DS lightens it to a25.
   [
     `[data-part="item"][data-selected]`,
-    { "--colors-neutral-a25": "var(--colors-neutral-bg-subtle-active)" },
+    { "--colors-neutral-a25": "var(--colors-neutral-s35)" },
   ],
   // The Select dropdown marks its picked option with the same fill as a Menu, no tick.
   [
     `[data-scope="select"][data-part="content"]`,
     {
       "--colors-neutral-a25": "var(--colors-neutral-bg-subtle-hover)",
-      "--colors-neutral-a35": "var(--colors-neutral-bg-subtle-active)",
+      "--colors-neutral-a35": "var(--colors-neutral-s35)",
     },
   ],
   [
     `[data-scope="select"][data-part="item"][data-state="checked"]`,
-    { "--colors-neutral-a25": "var(--colors-neutral-bg-subtle-active)" },
+    { "--colors-neutral-a25": "var(--colors-neutral-s35)" },
   ],
   // A single Select's picked row has the same weight as its neighbours (GREY-ROW, ledger L1019, 20 Nov: grey fill, no
   // tick, no bold).
