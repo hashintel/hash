@@ -31,7 +31,6 @@ export const styles = sva({
       paddingY: "[var(--selectable-list-container-padding-y)]",
       backgroundColor: "white",
       border: "1px solid {colors.bd.subtle}",
-      borderRadius: "lg",
       boxShadow: "lg",
       outline: "0",
       maxHeight: "[var(--available-height)]",
@@ -134,6 +133,7 @@ export const styles = sva({
     size: {
       xxs: {
         content: {
+          borderRadius: "[calc(({radii.md} + {radii.lg}) / 2)]",
           "--selectable-list-container-padding-x": "var(--spacing-0\\.5)",
           "--selectable-list-container-padding-y": "var(--spacing-0\\.5)",
           "--selectable-list-item-padding-x": "var(--spacing-1\\.5)",
@@ -162,6 +162,7 @@ export const styles = sva({
       },
       xs: {
         content: {
+          borderRadius: "lg",
           "--selectable-list-container-padding-x": "var(--spacing-0\\.5)",
           "--selectable-list-container-padding-y": "var(--spacing-0\\.5)",
           "--selectable-list-item-padding-x": "var(--spacing-2)",
@@ -188,6 +189,7 @@ export const styles = sva({
       },
       sm: {
         content: {
+          borderRadius: "[calc(({radii.lg} + {radii.xl}) / 2)]",
           "--selectable-list-container-padding-x": "var(--spacing-1)",
           "--selectable-list-container-padding-y": "var(--spacing-1)",
           "--selectable-list-item-padding-x": "var(--spacing-2)",
@@ -214,6 +216,7 @@ export const styles = sva({
       },
       md: {
         content: {
+          borderRadius: "[calc(({radii.xl} + {radii.2xl}) / 2)]",
           "--selectable-list-container-padding-x": "var(--spacing-1)",
           "--selectable-list-container-padding-y": "var(--spacing-1)",
           "--selectable-list-item-padding-x": "var(--spacing-2\\.5)",
@@ -240,6 +243,7 @@ export const styles = sva({
       },
       lg: {
         content: {
+          borderRadius: "2xl",
           "--selectable-list-container-padding-x": "var(--spacing-1\\.5)",
           "--selectable-list-container-padding-y": "var(--spacing-1\\.5)",
           "--selectable-list-item-padding-x": "var(--spacing-2\\.5)",
