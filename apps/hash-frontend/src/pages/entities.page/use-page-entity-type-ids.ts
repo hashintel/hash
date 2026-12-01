@@ -20,17 +20,21 @@ export const usePageEntityTypeIds = (): {
    */
   pageEntityTypeIds?: [VersionedUrl, ...VersionedUrl[]];
 } => {
-  const { entityTypes, loading } = useEntityTypesContextRequired();
-  const enabledPageKinds = useEnabledPageKinds();
+  const { entityTypes, loading: entityTypesLoading } =
+    useEntityTypesContextRequired();
+  const {
+    blockPages,
+    dashboards,
+    loading: pageKindsLoading,
+  } = useEnabledPageKinds();
+
+  const loading =
+    (entityTypes === null && entityTypesLoading) || pageKindsLoading;
 
   const pageEntityTypeIds = useMemo(() => {
     const enabledBaseUrls = [
-      ...(enabledPageKinds.blockPages
-        ? [systemEntityTypes.page.entityTypeBaseUrl]
-        : []),
-      ...(enabledPageKinds.dashboards
-        ? [systemEntityTypes.dashboard.entityTypeBaseUrl]
-        : []),
+      ...(blockPages ? [systemEntityTypes.page.entityTypeBaseUrl] : []),
+      ...(dashboards ? [systemEntityTypes.dashboard.entityTypeBaseUrl] : []),
     ];
 
     return atLeastOne(
@@ -40,7 +44,10 @@ export const usePageEntityTypeIds = (): {
           enabledBaseUrls.includes(extractBaseUrl(entityTypeId)),
         ),
     );
-  }, [entityTypes, enabledPageKinds]);
+  }, [entityTypes, blockPages, dashboards]);
 
-  return { loading: entityTypes === null && loading, pageEntityTypeIds };
+  return {
+    loading,
+    pageEntityTypeIds: loading ? undefined : pageEntityTypeIds,
+  };
 };

@@ -12,13 +12,23 @@ import { useEnabledSections } from "./use-enabled-sections";
 export const useEnabledPageKinds = (): {
   blockPages: boolean;
   dashboards: boolean;
+  /**
+   * Whether the instance settings `blockPages` depends on are still being
+   * fetched, in which case `blockPages` may yet become true.
+   */
+  loading: boolean;
 } => {
   const enabledFeatureFlags = useEnabledFeatureFlags();
   const { dashboards } = useEnabledSections();
-  const { hashInstance } = useHashInstance();
+  const { hashInstance, loading: hashInstanceLoading } = useHashInstance();
 
   const blockPages =
     enabledFeatureFlags.pages && !!hashInstance?.properties.pagesAreEnabled;
 
-  return useMemo(() => ({ blockPages, dashboards }), [blockPages, dashboards]);
+  const loading = hashInstanceLoading && !hashInstance;
+
+  return useMemo(
+    () => ({ blockPages, dashboards, loading }),
+    [blockPages, dashboards, loading],
+  );
 };
