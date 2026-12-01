@@ -267,6 +267,7 @@ services:
   rabbitmq:
     profiles:
       - dev
+      - hgres
     image: rabbitmq:4.4-management
     # RabbitMQ names its data directory after the node, which is named after the hostname.
     hostname: rabbitmq
