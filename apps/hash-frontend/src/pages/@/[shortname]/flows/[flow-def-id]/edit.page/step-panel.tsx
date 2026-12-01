@@ -20,6 +20,8 @@ import { StepIconTile } from "./shared/step-icon-tile";
 import { getStepPaths } from "./shared/step-paths";
 import { indexValueUses } from "./shared/value-uses";
 import { AggregationField } from "./step-panel/aggregation-field";
+import { CategoriesField } from "./step-panel/categories-field";
+import { ClassifySubjectField } from "./step-panel/classify-subject-field";
 import { ConditionField } from "./step-panel/condition-field";
 import { EntityTypeField } from "./step-panel/entity-type-field";
 import {
@@ -36,6 +38,7 @@ import { PropertyRowsField } from "./step-panel/property-rows-field";
 import { QueryField } from "./step-panel/query-field";
 import { SortKeyField } from "./step-panel/sort-key-field";
 import { TriggersPanelBody } from "./step-panel/triggers-panel";
+import { VendorField } from "./step-panel/vendor-field";
 
 import type { FlowSchedules } from "./shared/flow-triggers";
 import type { StepTone } from "./shared/step-display";
@@ -67,8 +70,8 @@ const takesOnly = (input: InputDefinition, kind: PayloadKind) =>
   input.oneOfPayloadKinds[0] === kind;
 
 /**
- * The field for an input: a builder for a query, a condition, a sort, an aggregation, or an entity's properties or
- * changes to them, a picker for entity types, otherwise a menu of values.
+ * The field for an input: a builder for a query, a condition, a sort, an aggregation, an entity's properties or
+ * changes to them, or categories, a picker for entity types, otherwise a menu of values.
  */
 const getFieldFor = (input: InputDefinition) =>
   takesKind(input, "EntityQuery")
@@ -84,7 +87,9 @@ const getFieldFor = (input: InputDefinition) =>
             ? PropertyRowsField
             : takesOnly(input, "VersionedUrl") && input.array
               ? EntityTypeField
-              : InputField;
+              : takesKind(input, "Category")
+                ? CategoriesField
+                : InputField;
 
 /** What the panel shows: the flow's triggers, the start step, or one step at any depth. */
 export type StepPanelSubject =
@@ -341,7 +346,17 @@ const SelectedStepPanel = ({
       return null;
     }
 
-    const Field = getFieldFor(input);
+    /* Classify's text and entities are one field, which shows either. */
+    const classify = actionDefinition.actionDefinitionId === "classify";
+
+    if (classify && input.name === "entities") {
+      return null;
+    }
+
+    const Field =
+      classify && input.name === "text"
+        ? ClassifySubjectField
+        : getFieldFor(input);
 
     return (
       <Field
@@ -390,6 +405,9 @@ const SelectedStepPanel = ({
             {actionDefinition.inputs
               .filter((input) => input !== pathConditionInput)
               .map(renderField)}
+            {actionDefinition.actionDefinitionId === "classify" && (
+              <VendorField />
+            )}
           </Form.Section>
         </PanelSection>
       )}

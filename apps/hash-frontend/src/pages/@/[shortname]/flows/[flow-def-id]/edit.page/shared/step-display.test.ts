@@ -23,7 +23,7 @@ describe("getListedActionGroups", () => {
       ["Documents", ["Fetch file"]],
       ["Entities", ["Find entities", "Create entity", "Update entity"]],
       ["Lists", ["Filter list", "Find", "Order by", "Take first", "Aggregate"]],
-      ["Flow control", ["If", "For each"]],
+      ["Flow control", ["If", "Classify with AI", "For each"]],
     ]);
   });
 
@@ -40,7 +40,7 @@ describe("getListedActionGroups", () => {
   it("leaves For each out inside a for-each step, also from a search", () => {
     expect(
       getListedActionGroups({ insideForEach: true }).at(-1)?.actions,
-    ).toMatchObject([{ label: "If" }]);
+    ).toMatchObject([{ label: "If" }, { label: "Classify with AI" }]);
     expect(searchListedActions("each", { insideForEach: true })).toEqual([]);
   });
 });
@@ -69,6 +69,7 @@ describe("searchListedActions", () => {
       "Find",
       "Take first",
       "If",
+      "Classify with AI",
       "For each",
     ]);
   });
