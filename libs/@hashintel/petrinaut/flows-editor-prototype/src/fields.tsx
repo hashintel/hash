@@ -380,17 +380,47 @@ const typedSelect = (
   return undefined;
 };
 
+/* The DS Select's clear ×: a 10 px stroked cross left of the arrow, shown on hover or focus while a value is picked
+   (value-menu-mixed-rows todo, 1 Dec; condition-row-menu A2). It replaces the menu's "Clear" row. */
+const clearWrapStyle = css({
+  position: "relative",
+  "&:hover [data-part=clear], &:focus-within [data-part=clear], &[data-open] [data-part=clear]": { opacity: "1", visibility: "visible" },
+});
+const clearButtonStyle = css({
+  position: "absolute",
+  top: "[50%]",
+  right: "[32px]",
+  transform: "translateY(-50%)",
+  display: "flex",
+  alignItems: "center",
+  padding: "[5px]",
+  opacity: "0",
+  visibility: "hidden",
+  transition: "[opacity 0.08s ease]",
+  color: "neutral.s110",
+  cursor: "pointer",
+  _hover: { color: "neutral.s125" },
+  "& svg": { width: "[10px]", height: "[10px]", overflow: "visible", strokeWidth: "[1px]" },
+});
+
 const TypedSelectTrigger = ({
   label,
   select,
   placeholder,
   onClick,
+  onClear,
+  open,
 }: {
   label: string;
   select: NonNullable<ReturnType<typeof typedSelect>>;
   placeholder?: string;
   onClick: () => void;
-}) => (
+  onClear?: () => void;
+  /** The menu is open: the × shows, as on a focused DS Select. */
+  open?: boolean;
+}) => {
+  const picked = select.choices.some((choice) => choice.selected);
+  const trigger = (
   <button
     type="button"
     className={selectTriggerStyle}
@@ -398,6 +428,7 @@ const TypedSelectTrigger = ({
     data-placeholder={
       select.choices.some((choice) => choice.selected) ? undefined : ""
     }
+    data-typed-select
     onClick={onClick}
   >
     <span
@@ -416,7 +447,20 @@ const TypedSelectTrigger = ({
     </span>
     <Icon name="chevronDown" size="sm" />
   </button>
-);
+  );
+  return onClear && picked ? (
+    <div className={clearWrapStyle} data-open={open || undefined} data-select-clear>
+      {trigger}
+      <button type="button" data-part="clear" className={clearButtonStyle} aria-label="Clear input" onClick={onClear}>
+        <svg viewBox="0 0 10 10" aria-hidden="true" fill="none" stroke="currentColor">
+          <path d="M0 0L10 10M10 0L0 10" vectorEffect="non-scaling-stroke" />
+        </svg>
+      </button>
+    </div>
+  ) : (
+    trigger
+  );
+};
 
 export const ValueField = ({ step, input, entry }: FieldProps) => {
   const { document, setDocument } = useEditor();
@@ -462,18 +506,11 @@ export const ValueField = ({ step, input, entry }: FieldProps) => {
         setOpen(false);
       }}
       onTypeValue={
-        typedKind && (!select || isSender || source)
+        typedKind && (!select || isSender)
           ? () => {
               set(null);
               setOpen(false);
             }
-          : undefined
-      }
-      typeValueLabel={select && !isSender ? "Clear" : undefined}
-      typeValueIcon={select && !isSender ? "close" : undefined}
-      typeValueSource={
-        select && !isSender && input.sources?.includes("HASH graph @lookup")
-          ? "HASH graph @lookup"
           : undefined
       }
       typedChoices={
@@ -521,6 +558,8 @@ export const ValueField = ({ step, input, entry }: FieldProps) => {
             optionalHint ?? (isSender ? "Choose an address" : undefined)
           }
           onClick={() => setOpen(true)}
+          onClear={!isSender && source ? () => set(null) : undefined}
+          open={open}
         />
         {menu}
       </div>
@@ -2114,6 +2153,8 @@ const PatchValue = ({
           label={input.label}
           select={select}
           onClick={() => setOpen(true)}
+          onClear={source?.kind === "constant" ? () => onChange(null) : undefined}
+          open={open}
         />
       ) : (
         <TypedValue
@@ -2143,16 +2184,6 @@ const PatchValue = ({
             onChange(picked);
             setOpen(false);
           }}
-          onTypeValue={
-            select && source?.kind === "constant"
-              ? () => {
-                  onChange(null);
-                  setOpen(false);
-                }
-              : undefined
-          }
-          typeValueLabel="Clear"
-          typeValueIcon="close"
           typedChoices={select?.choices}
           typedPlain={Boolean(select)}
           typedFirst={Boolean(select)}
