@@ -1,14 +1,10 @@
-/** One of the options a choice question picks from. */
-type DecisionOption = {
-  value: string;
-  /** What the option means, for the model. */
-  description?: string;
-};
-
-/** A question that picks one of its options for the input. */
 export type ChoiceQuestion = {
   instructions: string;
-  options: DecisionOption[];
+  options: {
+    value: string;
+    /** What the option means, for the model. */
+    description?: string;
+  }[];
 };
 
 type OptionProbability = { value: string; probability: number };
@@ -26,7 +22,6 @@ export type ChoiceAnswer =
        */
       confidence: number;
     }
-  /** The model declined to answer. */
   | { status: "refusal" }
   /** The request or the answer was wrong in a way that repeating it wouldn't fix. */
   | { status: "error"; message: string };

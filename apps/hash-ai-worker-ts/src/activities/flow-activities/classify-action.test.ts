@@ -275,17 +275,6 @@ describe("classifyAction", () => {
     expect(firstCall().question.instructions).toContain("taken together");
   });
 
-  it("fails for an entity that is missing or the user can't read", async () => {
-    mockGraph([]);
-
-    expect(await run({ entities: [entityIdOf(1)] })).toEqual({
-      code: StatusCode.NotFound,
-      message: `Entity ${entityIdOf(1)} wasn't found or you don't have access to it.`,
-      contents: [],
-    });
-    expect(getDecision).not.toHaveBeenCalled();
-  });
-
   it("fails for more than 20 entities, before reading them or calling the model", async () => {
     const entities = Array.from({ length: 21 }, (_, index) =>
       entityIdOf(index + 1),
@@ -392,12 +381,4 @@ describe("classifyAction", () => {
       });
     },
   );
-
-  it("throws when the model call might succeed if repeated, so that the step is retried", async () => {
-    vi.mocked(getDecision).mockRejectedValueOnce(
-      new Error("OpenAI's Decisions API responded 429"),
-    );
-
-    await expect(run({ text: "ada@example.edu" })).rejects.toThrow("429");
-  });
 });

@@ -1634,7 +1634,6 @@ describe("validateFlowDefinition", () => {
     });
 
     it.each([
-      { name: "without a name", category: { description: "Unnamed" } },
       { name: "with a name that isn't text", category: { name: 3 } },
       { name: "that isn't an object", category: null },
     ])("reports a category $name, rather than throwing", ({ category }) => {

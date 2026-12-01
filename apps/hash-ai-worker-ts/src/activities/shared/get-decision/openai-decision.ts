@@ -64,7 +64,6 @@ export const getOpenAiDecision = async ({
   });
 
   if (!response.ok) {
-    /* OpenAI's errors say what was wrong with the request, not what it contained. */
     const body = await response.text();
     const message = `OpenAI's Decisions API responded ${response.status}: ${body.slice(0, 1_000)}`;
 
