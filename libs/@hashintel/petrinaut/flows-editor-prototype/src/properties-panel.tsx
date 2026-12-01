@@ -214,12 +214,15 @@ const compactPanelStyle = css({
   "&[class] [data-output-use]": {
     color: "neutral.fg.muted",
     opacity: "1",
-    // The plus sits under the output name's x (L1T: outputs stacked, Used in indented): 28 px in, less the button's 6 px.
-    marginLeft: "[-6px]",
-    gap: "[calc(var(--u-tx) - var(--u-px) - 16px)]",
+    // output-row-indent OPEN-LIST-ON-NAME: the 14 px + sits under the output name's first letter, 6 px from its words.
+    marginLeft: "[-14px]",
+    gap: "[6px]",
   },
+  "&[class] [data-output-use] svg": { "--icon-size": "14px", width: "[14px]", height: "[14px]" },
+  // output-row-indent: the output icon's left edge is on the Outputs heading's x (no lead padding).
+  "&[class] [data-output]": { "--lead-pad": "0px" },
   // The open list's tile starts at the output name's x: 28 px in, less the row button's 6 px.
-  "&[class] [data-used-names]": { paddingLeft: "[22px]" },
+  "&[class] [data-used-names]": { paddingLeft: "[14px]" },
   "&[class] [data-used-names] > button": { gap: "[calc(var(--u-lt) - var(--u-lx) - 20px)]" },
   "&[class] [data-output] [data-row]": { minHeight: "[var(--u-rh)]" },
   "&[class] [data-output] [data-row] > span.ml_auto": { display: "contents" },
