@@ -275,10 +275,7 @@ describe("PropertyRowsField", () => {
 
     expect(screen.getByLabelText("First")).toBeTruthy();
     expect(screen.getByLabelText("Second")).toBeTruthy();
-    expect(getPatches()).toEqual({
-      kind: "constant",
-      payload: { kind: "PropertyPatch", value: [] },
-    });
+    expect(getPatches()).toEqual({ kind: "property-patches", patches: [] });
 
     fireEvent.click(screen.getByRole("button", { name: "Second" }));
     fireEvent.change(screen.getByRole("textbox", { name: "Second" }), {

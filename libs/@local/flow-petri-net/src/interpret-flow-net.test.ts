@@ -1022,8 +1022,9 @@ describe("startFlowNetRun", () => {
             },
             properties: {
               kind: "properties",
-              values: {
-                [nameUrl]: {
+              values: [
+                {
+                  propertyBaseUrl: nameUrl,
                   dataTypeId: textId,
                   from: {
                     kind: "flow-input",
@@ -1031,7 +1032,8 @@ describe("startFlowNetRun", () => {
                     whenMissing: "skip",
                   },
                 },
-                [bioUrl]: {
+                {
+                  propertyBaseUrl: bioUrl,
                   dataTypeId: textId,
                   from: {
                     kind: "step-output",
@@ -1039,7 +1041,7 @@ describe("startFlowNetRun", () => {
                     outputName: "explanation",
                   },
                 },
-              },
+              ],
             },
           },
         },
@@ -1076,8 +1078,8 @@ describe("startFlowNetRun", () => {
         stepId: "create",
         inputName: "properties",
         parts: {
-          [nameUrl]: { kind: "flowInput", inputName: "nickname" },
-          [bioUrl]: {
+          0: { kind: "flowInput", inputName: "nickname" },
+          1: {
             kind: "stepOutput",
             stepId: "answer",
             outputName: "explanation",

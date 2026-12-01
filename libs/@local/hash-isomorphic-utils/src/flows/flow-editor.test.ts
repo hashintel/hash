@@ -222,12 +222,13 @@ describe("createFlowEditor", () => {
       const create = editor.addStep("createEntity", { after: "first" });
       editor.setInputSource(create, "properties", {
         kind: "properties",
-        values: {
-          "https://example.com/types/property-type/bio/": {
+        values: [
+          {
+            propertyBaseUrl: "https://example.com/types/property-type/bio/",
             dataTypeId: "https://example.com/types/data-type/text/v/1",
             from: explanationOf("answerQuestion3"),
           },
-        },
+        ],
       });
       editor.removeStep("answerQuestion3");
 
@@ -757,8 +758,9 @@ describe("createFlowEditor", () => {
       const create = editor.addStep("createEntity", { after: "each" });
       editor.setInputSource(create, "properties", {
         kind: "properties",
-        values: {
-          [bioUrl]: {
+        values: [
+          {
+            propertyBaseUrl: bioUrl,
             dataTypeId,
             from: {
               kind: "step-output",
@@ -767,8 +769,12 @@ describe("createFlowEditor", () => {
               access: "consume",
             },
           },
-          [nameUrl]: { dataTypeId, from: explanationOf("first") },
-        },
+          {
+            propertyBaseUrl: nameUrl,
+            dataTypeId,
+            from: explanationOf("first"),
+          },
+        ],
       });
 
       editor.setForEachCollect("each", {
@@ -787,8 +793,9 @@ describe("createFlowEditor", () => {
         inputs: {
           properties: {
             kind: "properties",
-            values: {
-              [bioUrl]: {
+            values: [
+              {
+                propertyBaseUrl: bioUrl,
                 dataTypeId,
                 from: {
                   kind: "step-output",
@@ -797,8 +804,12 @@ describe("createFlowEditor", () => {
                   access: "consume",
                 },
               },
-              [nameUrl]: { dataTypeId, from: explanationOf("first") },
-            },
+              {
+                propertyBaseUrl: nameUrl,
+                dataTypeId,
+                from: explanationOf("first"),
+              },
+            ],
           },
         },
       });

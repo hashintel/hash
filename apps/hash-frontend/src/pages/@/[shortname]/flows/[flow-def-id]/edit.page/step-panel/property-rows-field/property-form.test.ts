@@ -122,38 +122,62 @@ const updateStep = (propertyPatches: StepInputSource) =>
   });
 
 describe("toPropertiesSource", () => {
-  it("gives typed values as one fixed value, each with its data type ID, as the graph takes them, and reads back as it was set", () => {
+  it("gives each typed value as a fixed value of its kind with its data type ID, in the rows' order, and reads back as it was set", () => {
     const source = toPropertiesSource(setRows);
 
-    expect(source).toEqual(
-      fixed("PropertyObjectWithMetadata", {
-        value: {
-          [nameUrl]: { value: "Acme", metadata: { dataTypeId: textId } },
-          [statusUrl]: {
-            value: "Contacted",
-            metadata: { dataTypeId: statusId },
-          },
-          [employeesUrl]: { value: 0, metadata: { dataTypeId: integerId } },
+    expect(source).toEqual({
+      kind: "properties",
+      values: [
+        {
+          propertyBaseUrl: nameUrl,
+          dataTypeId: textId,
+          from: fixed("Text", "Acme"),
         },
-      }),
-    );
+        {
+          propertyBaseUrl: statusUrl,
+          dataTypeId: statusId,
+          from: fixed("Text", "Contacted"),
+        },
+        {
+          propertyBaseUrl: employeesUrl,
+          dataTypeId: integerId,
+          from: fixed("Number", 0),
+        },
+      ],
+    });
     expect(errorsOf(flowTaking([createStep(source)]))).toEqual([]);
     expect(readPropertiesForm(source)).toEqual(setRows);
   });
 
-  it("gives each value a source of its own once one comes from a flow input or an earlier step, and reads back as it was set", () => {
+  it("gives a value from a flow input or an earlier step its source, beside typed ones, and reads back as it was set", () => {
     const source = toPropertiesSource(sourcedRows);
 
     expect(source).toEqual({
       kind: "properties",
-      values: {
-        [statusUrl]: { dataTypeId: statusId, from: fixed("Text", "Contacted") },
-        [employeesUrl]: { dataTypeId: integerId, from: headcount },
-        [nameUrl]: { dataTypeId: textId, from: foundName },
-      },
+      values: [
+        {
+          propertyBaseUrl: statusUrl,
+          dataTypeId: statusId,
+          from: fixed("Text", "Contacted"),
+        },
+        {
+          propertyBaseUrl: employeesUrl,
+          dataTypeId: integerId,
+          from: headcount,
+        },
+        { propertyBaseUrl: nameUrl, dataTypeId: textId, from: foundName },
+      ],
     });
     expect(errorsOf(flowTaking([createStep(source)]))).toEqual([]);
     expect(readPropertiesForm(source)).toEqual(sourcedRows);
+  });
+
+  it("gives no values for no rows, which a step can still take", () => {
+    const source = toPropertiesSource([]);
+
+    expect(source).toEqual({ kind: "properties", values: [] });
+    expect(errorsOf(flowTaking([createStep(source)]))).toEqual([]);
+    expect(readPropertiesForm(source)).toEqual([]);
   });
 });
 
@@ -170,21 +194,23 @@ describe("toPatchesSource", () => {
     ];
     const source = toPatchesSource(rows);
 
-    expect(source).toEqual(
-      fixed("PropertyPatch", [
+    expect(source).toEqual({
+      kind: "property-patches",
+      patches: [
         {
           op: "add",
           path: [statusUrl],
-          property: { value: "Contacted", metadata: { dataTypeId: statusId } },
+          dataTypeId: statusId,
+          from: fixed("Text", "Contacted"),
         },
         { op: "remove", path: [foundedUrl] },
-      ]),
-    );
+      ],
+    });
     expect(errorsOf(flowTaking([updateStep(source)]))).toEqual([]);
     expect(readPatchesForm(source)).toEqual(rows);
   });
 
-  it("gives each value a source of its own once one comes from a flow input or an earlier step, and reads back as it was set", () => {
+  it("gives a value from a flow input or an earlier step its source, beside typed ones, and reads back as it was set", () => {
     const rows: PropertyRow[] = [
       ...sourcedRows,
       { propertyBaseUrl: foundedUrl, op: "remove" },
@@ -216,6 +242,25 @@ describe("toPatchesSource", () => {
 });
 
 describe("readPropertiesForm", () => {
+  it("reads properties saved as one fixed value, in the order of their base URLs whatever order they come in", () => {
+    const [name, status, employees] = setRows;
+
+    expect(
+      readPropertiesForm(
+        fixed("PropertyObjectWithMetadata", {
+          value: {
+            [statusUrl]: {
+              value: "Contacted",
+              metadata: { dataTypeId: statusId },
+            },
+            [nameUrl]: { value: "Acme", metadata: { dataTypeId: textId } },
+            [employeesUrl]: { value: 0, metadata: { dataTypeId: integerId } },
+          },
+        }),
+      ),
+    ).toEqual([employees, name, status]);
+  });
+
   it("can't show properties it didn't make", () => {
     const text = { dataTypeId: textId };
     const unreadable = [
@@ -264,16 +309,18 @@ describe("readPropertiesForm", () => {
   });
 
   it("can't show values with sources that the rows never give", () => {
+    const name = {
+      propertyBaseUrl: nameUrl,
+      dataTypeId: textId,
+      from: foundName,
+    };
     const unreadable = [
       /* A value wrapped into a list. */
-      { [nameUrl]: { dataTypeId: textId, from: { ...foundName, wrap: true } } },
-      { [nameUrl]: { dataTypeId: "text", from: foundName } },
-      {
-        name: {
-          dataTypeId: textId,
-          from: foundName,
-        },
-      },
+      [{ ...name, from: { ...foundName, wrap: true } }],
+      [{ ...name, dataTypeId: "text" }],
+      [{ ...name, propertyBaseUrl: "name" }],
+      /* A row is one property's value, so two values for one property aren't two rows. */
+      [name, { ...name, from: fixed("Text", "Acme") }],
     ];
 
     for (const values of unreadable) {
@@ -285,6 +332,32 @@ describe("readPropertiesForm", () => {
 });
 
 describe("readPatchesForm", () => {
+  it("reads patches saved as one fixed list, in the list's order", () => {
+    expect(
+      readPatchesForm(
+        fixed("PropertyPatch", [
+          { op: "remove", path: [foundedUrl] },
+          {
+            op: "add",
+            path: [statusUrl],
+            property: {
+              value: "Contacted",
+              metadata: { dataTypeId: statusId },
+            },
+          },
+        ]),
+      ),
+    ).toEqual([
+      { propertyBaseUrl: foundedUrl, op: "remove" },
+      {
+        propertyBaseUrl: statusUrl,
+        op: "set",
+        value: "Contacted",
+        dataTypeId: statusId,
+      },
+    ]);
+  });
+
   it("can't show patches it didn't make", () => {
     const property = { value: "Acme", metadata: { dataTypeId: textId } };
     const unreadable = [
@@ -361,10 +434,7 @@ describe("getProblemRowIndex", () => {
     expect(getProblemRowIndex([], rows)).toBeUndefined();
     expect(getProblemRowIndex(["payload", "value"], rows)).toBeUndefined();
     expect(
-      getProblemRowIndex(
-        ["values", "https://example.com/other/", "from"],
-        rows,
-      ),
+      getProblemRowIndex(["values", rows.length, "from"], rows),
     ).toBeUndefined();
   });
 });

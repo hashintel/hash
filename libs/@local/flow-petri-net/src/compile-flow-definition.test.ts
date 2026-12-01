@@ -44,6 +44,7 @@ import type {
   ActionStepDefinition,
   FlowDefinition,
   PayloadKind,
+  StepInputSource,
 } from "@local/hash-isomorphic-utils/flows/types";
 
 const roleOf = (transition: SDCPN["transitions"][number]) =>
@@ -486,13 +487,15 @@ describe("compileFlowDefinition", () => {
 
     const properties = {
       kind: "properties",
-      values: {
-        [nameUrl]: {
+      values: [
+        {
+          propertyBaseUrl: nameUrl,
           dataTypeId: textId,
           from: { kind: "flow-input", inputName: "name" },
         },
         /* Consumed, and a flow output too, so the step takes its own copy. */
-        [bioUrl]: {
+        {
+          propertyBaseUrl: bioUrl,
           dataTypeId: textId,
           from: {
             kind: "step-output",
@@ -501,12 +504,13 @@ describe("compileFlowDefinition", () => {
             access: "consume",
           },
         },
-        [scoreUrl]: {
+        {
+          propertyBaseUrl: scoreUrl,
           dataTypeId: "https://example.com/types/data-type/number/v/1",
           from: { kind: "constant", payload: { kind: "Number", value: 3 } },
         },
-      },
-    } as const;
+      ],
+    } satisfies StepInputSource;
 
     const sdcpn = await compileFlowDefinition({
       name: "Create from an answer",
@@ -564,7 +568,7 @@ describe("compileFlowDefinition", () => {
       [name, "read"],
       [bioCopy, "standard"],
     ]);
-    /* The fixed score isn't a part the step takes: the source gives it. */
+    /* Each by its position among the values. The fixed score isn't a part the step takes: the source gives it. */
     expect(
       (startCreate?.metadata as { inputSources: Record<string, unknown> })
         .inputSources.properties,
@@ -572,8 +576,8 @@ describe("compileFlowDefinition", () => {
       kind: "built",
       source: properties,
       parts: {
-        [nameUrl]: { kind: "value", from: name, access: "read" },
-        [bioUrl]: { kind: "value", from: bioCopy, access: "consume" },
+        0: { kind: "value", from: name, access: "read" },
+        1: { kind: "value", from: bioCopy, access: "consume" },
       },
     });
     expect(() => compilePetrinautModel({ sdcpn })).not.toThrow();

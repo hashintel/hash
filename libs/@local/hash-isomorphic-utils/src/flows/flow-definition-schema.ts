@@ -63,7 +63,12 @@ const stepInputSourceSchema = z.discriminatedUnion("kind", [
   ...valueSourceSchema.options,
   z.strictObject({
     kind: z.literal("properties"),
-    values: z.record(z.string(), z.strictObject(propertyValueSourceShape)),
+    values: z.array(
+      z.strictObject({
+        propertyBaseUrl: z.string(),
+        ...propertyValueSourceShape,
+      }),
+    ),
   }),
   z.strictObject({
     kind: z.literal("property-patches"),

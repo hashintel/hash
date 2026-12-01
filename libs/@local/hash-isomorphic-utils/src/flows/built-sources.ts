@@ -60,22 +60,23 @@ export const isBuiltSource = (source: StepInputSource): source is BuiltSource =>
 type SourcePart = {
   /** Identifies the part within its source. */
   key: string;
-  /** Where the part's own source is within the built source, e.g. `["values", "https://…/name/", "from"]`. */
+  /** Where the part's own source is within the built source, e.g. `["values", 0, "from"]`. */
   path: (string | number)[];
   from: ValueSource;
 };
 
-const getPropertyPartKey = (propertyBaseUrl: string) => propertyBaseUrl;
-
-/* A patch is identified by its position, as an invalid list may patch one property twice. */
-const getPatchPartKey = (patchIndex: number) => String(patchIndex);
+/*
+ * A part is identified by its position in its source's list, as an invalid list may give one property two values, or
+ * patch it twice.
+ */
+const getPartKey = (index: number) => String(index);
 
 /** The values a built source takes, in the order it lists them. A removal takes none. */
 export const getSourceParts = (source: BuiltSource): SourcePart[] =>
   source.kind === "properties"
-    ? Object.entries(source.values).map(([propertyBaseUrl, { from }]) => ({
-        key: getPropertyPartKey(propertyBaseUrl),
-        path: ["values", propertyBaseUrl, "from"],
+    ? source.values.map(({ from }, valueIndex) => ({
+        key: getPartKey(valueIndex),
+        path: ["values", valueIndex, "from"],
         from,
       }))
     : source.patches.flatMap((patch, patchIndex) =>
@@ -83,7 +84,7 @@ export const getSourceParts = (source: BuiltSource): SourcePart[] =>
           ? []
           : [
               {
-                key: getPatchPartKey(patchIndex),
+                key: getPartKey(patchIndex),
                 path: ["patches", patchIndex, "from"],
                 from: patch.from,
               },
@@ -115,17 +116,11 @@ export const mapValueSources = (
   };
 
   if (source.kind === "properties") {
-    const values = Object.entries(source.values).map(
-      ([propertyBaseUrl, valueSource]) =>
-        [propertyBaseUrl, mapPart(valueSource)] as const,
-    );
+    const values = source.values.map(mapPart);
 
-    return values.every(
-      ([propertyBaseUrl, valueSource]) =>
-        valueSource === source.values[propertyBaseUrl],
-    )
+    return values.every((value, index) => value === source.values[index])
       ? source
-      : { ...source, values: Object.fromEntries(values) };
+      : { ...source, values };
   }
 
   const patches = source.patches.map((patch) =>
@@ -167,12 +162,10 @@ export const buildSourcePayload = (
       kind: "PropertyObjectWithMetadata",
       value: {
         value: Object.fromEntries(
-          Object.entries(source.values).map(
-            ([propertyBaseUrl, valueSource]) => [
-              propertyBaseUrl,
-              toProperty(getPropertyPartKey(propertyBaseUrl), valueSource),
-            ],
-          ),
+          source.values.map((value, valueIndex) => [
+            value.propertyBaseUrl,
+            toProperty(getPartKey(valueIndex), value),
+          ]),
         ),
       } as PropertyObjectWithMetadata,
     };
@@ -186,7 +179,7 @@ export const buildSourcePayload = (
         : {
             op: patch.op,
             path: patch.path,
-            property: toProperty(getPatchPartKey(patchIndex), patch),
+            property: toProperty(getPartKey(patchIndex), patch),
           },
     ) as PropertyPatchOperation[],
   };
@@ -194,14 +187,27 @@ export const buildSourcePayload = (
 
 /**
  * Checks a built source apart from where its values come from, returning why it's invalid: what it builds must pass
- * the check a constant does, whatever values it's given.
+ * the check a constant does, whatever values it's given. Properties are also checked for one given two values, which
+ * the object they're built into can't show.
  */
 export const validateBuiltSource = (
   source: BuiltSource,
 ): string | undefined => {
   const { value } = buildSourcePayload(source, () => null);
 
-  return source.kind === "properties"
-    ? validatePropertiesWithMetadata(value as PropertyObjectWithMetadata)
-    : validatePropertyPatches(value as PropertyPatchOperation[]);
+  if (source.kind === "property-patches") {
+    return validatePropertyPatches(value as PropertyPatchOperation[]);
+  }
+
+  const givenBaseUrls = new Set<string>();
+
+  for (const { propertyBaseUrl } of source.values) {
+    if (givenBaseUrls.has(propertyBaseUrl)) {
+      return `Property ${propertyBaseUrl} is given a value more than once: give one value per property.`;
+    }
+
+    givenBaseUrls.add(propertyBaseUrl);
+  }
+
+  return validatePropertiesWithMetadata(value as PropertyObjectWithMetadata);
 };

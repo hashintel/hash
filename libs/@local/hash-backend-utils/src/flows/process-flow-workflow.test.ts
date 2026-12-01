@@ -419,12 +419,14 @@ describe("an input built from several values", () => {
   /** Takes the name from a flow input, the bio from the step before, and a fixed score. */
   const properties: StepInputSource = {
     kind: "properties",
-    values: {
-      [nameUrl]: {
+    values: [
+      {
+        propertyBaseUrl: nameUrl,
         dataTypeId: textId,
         from: { kind: "flow-input", inputName: "name" },
       },
-      [bioUrl]: {
+      {
+        propertyBaseUrl: bioUrl,
         dataTypeId: textId,
         from: {
           kind: "step-output",
@@ -432,11 +434,12 @@ describe("an input built from several values", () => {
           outputName: "explanation",
         },
       },
-      [scoreUrl]: {
+      {
+        propertyBaseUrl: scoreUrl,
         dataTypeId: numberId,
         from: { kind: "constant", payload: { kind: "Number", value: 3 } },
       },
-    },
+    ],
   };
 
   const definitionWith = (steps: FlowDefinition["steps"]): FlowDefinition => ({
@@ -545,12 +548,13 @@ describe("an input built from several values", () => {
       definitionWith([
         createStep({
           kind: "properties",
-          values: {
-            [nameUrl]: {
+          values: [
+            {
+              propertyBaseUrl: nameUrl,
               dataTypeId: textId,
               from: { kind: "flow-input", inputName: "name" },
             },
-          },
+          ],
         }),
       ]),
     );
@@ -592,8 +596,9 @@ describe("an input built from several values", () => {
     const flowDefinition = definitionWith([
       createStep({
         kind: "properties",
-        values: {
-          [nameUrl]: {
+        values: [
+          {
+            propertyBaseUrl: nameUrl,
             dataTypeId: textId,
             from: {
               kind: "flow-input",
@@ -601,7 +606,7 @@ describe("an input built from several values", () => {
               whenMissing: "skip",
             },
           },
-        },
+        ],
       }),
     ]);
 
@@ -687,9 +692,14 @@ describe("an input built from several values", () => {
   it("takes each item's own values inside a for-each step", () => {
     const itemProperties: StepInputSource = {
       kind: "properties",
-      values: {
-        [nameUrl]: { dataTypeId: textId, from: { kind: "item" } },
-        [bioUrl]: {
+      values: [
+        {
+          propertyBaseUrl: nameUrl,
+          dataTypeId: textId,
+          from: { kind: "item" },
+        },
+        {
+          propertyBaseUrl: bioUrl,
           dataTypeId: textId,
           from: {
             kind: "step-output",
@@ -697,7 +707,7 @@ describe("an input built from several values", () => {
             outputName: "explanation",
           },
         },
-      },
+      ],
     };
     const create = createStep(itemProperties);
     const flowDefinition = definitionWith([

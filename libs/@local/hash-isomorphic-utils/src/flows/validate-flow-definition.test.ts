@@ -1519,21 +1519,23 @@ describe("validateFlowDefinition", () => {
       inputs: { entityId: flowInput("person"), propertyPatches },
     });
 
-    const properties = (values: Record<string, unknown>) => ({
+    /** Properties that give each of `valuesByBaseUrl` in the order it lists them. */
+    const properties = (valuesByBaseUrl: Record<string, object>) => ({
       kind: "properties",
-      values,
+      values: Object.entries(valuesByBaseUrl).map(
+        ([propertyBaseUrl, valueSource]) => ({
+          propertyBaseUrl,
+          ...valueSource,
+        }),
+      ),
     });
 
     const text = (from: unknown) => ({ dataTypeId: textId, from });
 
     /* The step under test is the second, after the step whose outputs it takes. */
     const inputPath = (inputName: string) => ["steps", 1, "inputs", inputName];
-    const nameFromPath = [
-      ...inputPath("properties"),
-      "values",
-      nameUrl,
-      "from",
-    ];
+    /* Where the tests below that give one property give its value. */
+    const nameFromPath = [...inputPath("properties"), "values", 0, "from"];
 
     it("accepts properties that each take a flow input, a step's output or a fixed value", () => {
       expect(
@@ -1739,6 +1741,51 @@ describe("validateFlowDefinition", () => {
         ]);
       },
     );
+
+    it("reports a problem with a property's value where it's given, whatever comes before it", () => {
+      expect(
+        diagnosticsOf(
+          definitionWith([
+            createStep(
+              properties({
+                [bioUrl]: text(flowInput("name")),
+                [nameUrl]: text(flowInput("gone")),
+              }),
+            ),
+          ]),
+        ),
+      ).toEqual([
+        {
+          severity: "error",
+          code: "unknownFlowInput",
+          path: [...inputPath("properties"), "values", 1, "from"],
+        },
+      ]);
+    });
+
+    it("rejects two values for one property, which the properties they build couldn't both hold", () => {
+      expect(
+        validateFlowDefinition(
+          definitionWith([
+            createStep({
+              kind: "properties",
+              values: [
+                { propertyBaseUrl: nameUrl, ...text(flowInput("name")) },
+                { propertyBaseUrl: bioUrl, ...text(fixed("Text", "Poet")) },
+                { propertyBaseUrl: nameUrl, ...text(fixed("Text", "Ada")) },
+              ],
+            }),
+          ]),
+        ).diagnostics,
+      ).toEqual([
+        {
+          severity: "error",
+          code: "invalidBuiltSource",
+          message: `Property ${nameUrl} is given a value more than once: give one value per property.`,
+          path: inputPath("properties"),
+        },
+      ]);
+    });
 
     it("rejects an updateEntity step that neither patches properties nor changes types", () => {
       expect(

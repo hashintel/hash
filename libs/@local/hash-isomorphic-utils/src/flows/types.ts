@@ -643,8 +643,11 @@ export type PropertyValueSource = { dataTypeId: string; from: ValueSource };
  */
 type PropertiesSource = {
   kind: "properties";
-  /** Each property's value, by property type base URL. */
-  values: Record<string, PropertyValueSource>;
+  /**
+   * Each property's value, in the order they were given: one per property. A list, as where a definition is stored
+   * doesn't keep the order of an object's keys.
+   */
+  values: ({ propertyBaseUrl: string } & PropertyValueSource)[];
 };
 
 /** A change to one of an entity's properties: the graph's patch, with a source in place of its value. */
