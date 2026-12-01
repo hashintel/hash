@@ -423,11 +423,11 @@ export const showConditionOnHover = (event: PointerEvent<HTMLElement>) => {
   element.title = element.innerText.replace(/\s*\n+\s*/g, " ").trim();
 };
 
-/** A row: the chip, then its ⋮ segment, on one line. */
+/** A row: the chip, then its ⋮ button 8 px away (the DS group gap), on one line. */
 export const rowStyle = css({
   display: "flex",
-  alignItems: "stretch",
-  gap: "[0]",
+  alignItems: "center",
+  gap: "2",
   flex: "1",
   minWidth: "[0]",
   "& [data-part=filter-root], & [role=group][data-property]": {
@@ -469,37 +469,16 @@ export const filterFitStyle = css({
   "&[class] > [data-part='input-slot'] button > [data-part='trigger']": {
     paddingInline: "[0]",
   },
-  // The DS Filter draws its outline on the segments and clips them with the root's radius, so the root and its last
-  // segment square off together, and only while the ⋮ shows; otherwise the clip cuts the square border's corners.
-  "[data-condition-row]:is(:hover, :focus-within) &[class], [data-condition-row]:has([aria-label='Condition options'][aria-expanded=true]) &[class]":
-    {
-      borderStartEndRadius: "[0]",
-      borderEndEndRadius: "[0]",
-      "& > :last-child": {
-        borderStartEndRadius: "[0]",
-        borderEndEndRadius: "[0]",
-      },
-    },
 });
 
-/** The ⋮ as the chip's last segment: the chip's hairline on three sides, its divider on the left. */
+/**
+ * The row menu: the DS group's action button, a ghost `sm` icon button with no border (FilterGroup.AddFilter, filter-group.tsx),
+ * centred on the 32 px row. It sits 8 px from the chip, as the DS group spaces its members (filter-group.recipe.ts, gap 2).
+ */
 export const menuSegmentStyle = css({
-  // The ⋮ shows at rest (lead call 30 Nov, L1T board: the 25 Nov audit flagged a hidden one as a fault).
   "&[class]": {
-    alignSelf: "stretch",
+    alignSelf: "center",
     flexShrink: 0,
-    height: "[auto]",
-    minHeight: "[0]",
-    width: "[22px]",
-    minWidth: "[0]",
-    paddingInline: "[0]",
-    borderRadius: "[0]",
-    borderStartEndRadius: "[5px]",
-    borderEndEndRadius: "[5px]",
-    borderWidth: "thin",
-    borderStyle: "solid",
-    borderColor: "neutral.bd.subtle",
-    borderInlineStartWidth: "[0]",
   },
 });
 
@@ -1265,12 +1244,13 @@ const ConditionRowView = ({
  * The builder
  * ------------------------------------------------------------------------------------------------------------- */
 
-/** The builder (Figma Q8): rows 8 px apart, then the footer 16 px below, flush with the panel text. */
+/** The builder: rows 8 px apart, then the add action 8 px below (DS FilterGroup gap), flush with the panel text. */
 const builderStyle = css({
   display: "flex",
   flexDirection: "column",
   alignItems: "flex-start",
-  gap: "4",
+  // The rows and the add action are 8 px apart, as in the DS FilterGroup (gap 2).
+  gap: "2",
   borderRadius: "lg",
   backgroundColor: "neutral.bgSolid.min",
 });

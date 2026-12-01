@@ -869,20 +869,21 @@ export const groupSwatch = (group: string) => {
   return hue ? tokenVar(`${hue}.s70`) : undefined;
 };
 
-const groupTileColor = (icon: string, stronger = false) => {
+/**
+ * One step stronger than the P-a equal step (decision step-icon-stroke, 1 Dec: hue s25 to s35, yellow s35 to s40). Every
+ * step tile in the editor, the run view and Logs takes it; neutral (triggers) stays as it is.
+ */
+const strongerTile = (tile: string) =>
+  tile === "yellow.s35" ? "yellow.s40" : tile.replace(".s25", ".s35");
+
+const groupTileColor = (icon: string, _stronger = false) => {
   const group = groupHues.find((entry) => entry.icons.includes(icon))?.group;
   const swatch = group ? paletteSwatch(group) : null;
   if (swatch) {
     return {
       backgroundColor: runTile(
         "bg",
-        tokenVar(
-          stronger
-            ? swatch.tile === "yellow.s35"
-              ? "yellow.s40"
-              : swatch.tile.replace(".s25", ".s35")
-            : swatch.tile,
-        ),
+        tokenVar(strongerTile(swatch.tile)),
       ),
       color: runTile("icon", tokenVar(swatch.icon)),
     };
@@ -982,7 +983,10 @@ export const tileColor = (icon: string, ghost = false): CSSProperties =>
 export const panelTileColor = (icon: string, neutral = false): CSSProperties => {
   const group = neutral ? undefined : groupHues.find((entry) => entry.icons.includes(icon))?.group;
   const steps = (group ? paletteSwatch(group) : null) ?? equalSteps.neutral!;
-  return shaped({ backgroundColor: tokenVar(steps.tile), color: tokenVar(steps.icon) });
+  return shaped({
+    backgroundColor: tokenVar(group ? strongerTile(steps.tile) : steps.tile),
+    color: tokenVar(steps.icon),
+  });
 };
 
 /**

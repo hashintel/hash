@@ -82,7 +82,7 @@ const tileStyle = css({
   width: "[20px]",
   height: "[20px]",
   borderRadius: "[4px]",
-  "& svg": { width: "[12px !important]", height: "[12px !important]" },
+  "& svg": { width: "[12px !important]", minWidth: "[12px !important]", height: "[12px !important]" },
 });
 
 const pathStyle = css({

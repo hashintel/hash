@@ -203,10 +203,12 @@ const sysTileStyle = css({
     marginTop: "[3.5px]",
     "& svg": { width: "[18px]", height: "[18px]", "--icon-size": "18px" },
   },
-  // One-line rows in the step picker and the value menus (A3, 30 Nov): 22 px tile, 6 px corners, 14 px icon, 1.5 px stroke.
+  // A step's tile on a one-line row (left-tile-match k12, step-icon-stroke): 20 px, 4 px corners, a 12 px icon, 1.25 px stroke.
   "&[data-step-one]": {
-    borderRadius: "md",
-    "& svg": { width: "[14px]", height: "[14px]", "--icon-size": "14px", strokeWidth: "[2.57px]" },
+    width: "[20px]",
+    height: "[20px]",
+    borderRadius: "[4px]",
+    "& svg": { width: "[12px]", height: "[12px]", "--icon-size": "12px", strokeWidth: "[1.25px]" },
   },
 });
 

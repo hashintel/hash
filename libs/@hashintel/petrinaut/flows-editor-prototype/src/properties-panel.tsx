@@ -196,7 +196,6 @@ const compactPanelStyle = css({
     width: "[auto]",
     alignSelf: "stretch",
   },
-  "&[class] [data-condition-builder] > div:last-child": { marginTop: "[-12px]" },
   "&[class] [data-condition-builder] > div:last-child > button": {
     border: "none",
     background: "[transparent]",
