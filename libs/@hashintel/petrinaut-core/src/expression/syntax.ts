@@ -8,33 +8,36 @@
  */
 export type ExpressionDialect = "formula" | "fluent";
 
-export type ExpressionTokenKind =
-  | "number"
-  | "name"
-  | "quotedName"
-  /** `and`, `or`, `not`, `true`, `false`, `let`, `in`, in any case. */
-  | "keyword"
-  | "operator"
-  | "open"
-  | "close"
-  | "comma"
-  | "unknown";
-
 export type ExpressionToken = {
-  kind: ExpressionTokenKind;
+  kind:
+    | "number"
+    | "name"
+    | "quotedName"
+    /** `and`, `or`, `not`, `true`, `false`, `let`, `in`, in any case. */
+    | "keyword"
+    | "operator"
+    | "open"
+    | "close"
+    | "comma"
+    | "unknown";
   /** The text as written, quotes included. */
   text: string;
   from: number;
   to: number;
 };
 
-export type ArithmeticOperator = "+" | "-" | "*" | "/" | "^";
+type ArithmeticOperator = "+" | "-" | "*" | "/" | "^";
 export type ComparisonOperator = "<" | "<=" | ">" | ">=" | "=" | "<>";
-export type LogicalOperator = "and" | "or" | "=>";
 export type BinaryOperator =
   | ArithmeticOperator
   | ComparisonOperator
-  | LogicalOperator;
+  | "and"
+  | "or"
+  | "=>";
+
+export const isArithmetic = (
+  operator: BinaryOperator,
+): operator is ArithmeticOperator => "+-*/^".includes(operator);
 
 export type Span = { from: number; to: number };
 
@@ -126,17 +129,22 @@ export type ExpressionDiagnostic = Span & {
   fix?: { label: string; replacement: string };
 };
 
-export const keywords = [
-  "and",
-  "or",
-  "not",
-  "true",
-  "false",
-  "let",
-  "in",
-] as const;
+const keywords = ["and", "or", "not", "true", "false", "let", "in"] as const;
 
-export type Keyword = (typeof keywords)[number];
+type Keyword = (typeof keywords)[number];
+
+/** A stretch of time counted from the instant a condition is judged at. */
+export type TimeWindow = { from: number; to: number };
+
+/** The window two bounds written as numbers give, or null for the rest of the run. */
+export const windowOf = (
+  bounds: readonly ExpressionNode[],
+): TimeWindow | null => {
+  const [from, to] = bounds;
+  return from?.kind === "number" && to?.kind === "number"
+    ? { from: from.value, to: to.value }
+    : null;
+};
 
 export const keywordOf = (word: string): Keyword | null => {
   const lowered = word.toLowerCase();
@@ -144,10 +152,6 @@ export const keywordOf = (word: string): Keyword | null => {
     ? (lowered as Keyword)
     : null;
 };
-
-/** The name a token stands for: a quoted name without its quotes. */
-export const nameOfToken = (token: ExpressionToken): string =>
-  token.kind === "quotedName" ? token.text.slice(1, -1) : token.text;
 
 const bareName = /^[A-Za-z_][A-Za-z0-9_]*$/u;
 

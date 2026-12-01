@@ -1,6 +1,5 @@
 import {
   keywordOf,
-  nameOfToken,
   type BinaryOperator,
   type CallNode,
   type ExpressionDiagnostic,
@@ -125,51 +124,52 @@ export const parseExpression = (
   const parseLambda = (
     parseBinary: (minimum: number) => ExpressionNode,
   ): LambdaNode | null => {
-    const first = peek()!;
+    const first = peek();
     const isArrow = (token: ExpressionToken | undefined) =>
       token?.kind === "operator" && token.text === "=>";
     const params: LambdaNode["params"] = [];
-    if (first.kind === "name" && isArrow(tokens[index + 1])) {
+    const lambda = (from: number): LambdaNode => {
+      const body = parseBinary(0);
+      return { kind: "lambda", params, body, from, to: body.to };
+    };
+    if (first?.kind === "name" && isArrow(tokens[index + 1])) {
       params.push({ name: first.text, from: first.from, to: first.to });
       index += 2;
-    } else if (first.kind === "open") {
-      let end = index + 1;
-      while (
-        tokens[end]?.kind === "name" &&
-        tokens[end + 1]?.kind === "comma"
-      ) {
-        end += 2;
-      }
-      const listed = end > index + 1;
-      if (tokens[end]?.kind === "name") {
-        end += 1;
-      }
-      const closed = tokens[end]?.kind === "close";
-      if (!(closed && isArrow(tokens[end + 1])) && !listed) {
-        return null;
-      }
-      for (let at = index + 1; at < end; at += 1) {
-        const token = tokens[at]!;
-        if (token.kind === "name") {
-          params.push({ name: token.text, from: token.from, to: token.to });
-        }
-      }
-      index = end;
-      if (closed) {
-        index += 1;
-      } else {
-        expected('")"');
-      }
-      if (isArrow(peek())) {
-        index += 1;
-      } else {
-        expected('"=>", then what to compute');
-      }
-    } else {
+      return lambda(first.from);
+    }
+    if (first?.kind !== "open") {
       return null;
     }
-    const body = parseBinary(0);
-    return { kind: "lambda", params, body, from: first.from, to: body.to };
+    let end = index + 1;
+    while (tokens[end]?.kind === "name" && tokens[end + 1]?.kind === "comma") {
+      end += 2;
+    }
+    const listed = end > index + 1;
+    if (tokens[end]?.kind === "name") {
+      end += 1;
+    }
+    const closed = tokens[end]?.kind === "close";
+    if (!listed && !(closed && isArrow(tokens[end + 1]))) {
+      return null;
+    }
+    for (let at = index + 1; at < end; at += 1) {
+      const token = tokens[at]!;
+      if (token.kind === "name") {
+        params.push({ name: token.text, from: token.from, to: token.to });
+      }
+    }
+    index = end;
+    if (closed) {
+      index += 1;
+    } else {
+      expected('")"');
+    }
+    if (isArrow(peek())) {
+      index += 1;
+    } else {
+      expected('"=>", then what to compute');
+    }
+    return lambda(first.from);
   };
 
   /**
@@ -238,6 +238,18 @@ export const parseExpression = (
       return missing();
     }
     const next = tokens[index + 1];
+    /** The operator at hand, applied to the operand after it. */
+    const unary = (operator: "-" | "not", minimum: number): ExpressionNode => {
+      index += 1;
+      const operand = parseBinary(minimum);
+      return {
+        kind: "unary",
+        operator,
+        operand,
+        from: token.from,
+        to: operand.to,
+      };
+    };
     switch (token.kind) {
       case "number":
         index += 1;
@@ -248,34 +260,14 @@ export const parseExpression = (
           to: token.to,
         };
       case "operator": {
-        // `.name`: an attribute of the token at hand.
         if (token.text === ".") {
           index += 1;
           return { kind: "path", ...parseMember(token), from: token.from };
         }
         if (token.text === "!") {
-          index += 1;
-          const operand = parseBinary(bangOperand);
-          return {
-            kind: "unary",
-            operator: "not",
-            operand,
-            from: token.from,
-            to: operand.to,
-          };
+          return unary("not", bangOperand);
         }
-        if (token.text !== "-") {
-          return missing();
-        }
-        index += 1;
-        const operand = parseBinary(negateOperand);
-        return {
-          kind: "unary",
-          operator: "-",
-          operand,
-          from: token.from,
-          to: operand.to,
-        };
+        return token.text === "-" ? unary("-", negateOperand) : missing();
       }
       case "keyword": {
         const keyword = keywordOf(token.text)!;
@@ -289,24 +281,12 @@ export const parseExpression = (
           };
         }
         if (keyword === "not") {
-          index += 1;
-          const operand = parseBinary(notOperand);
-          return {
-            kind: "unary",
-            operator: "not",
-            operand,
-            from: token.from,
-            to: operand.to,
-          };
+          return unary("not", notOperand);
         }
         if (keyword === "let") {
           index += 1;
-          const named = peek();
-          const nameSpan =
-            named?.kind === "name"
-              ? { from: named.from, to: named.to }
-              : { from: token.to, to: token.to };
-          if (named?.kind === "name") {
+          const named = peek()?.kind === "name" ? peek() : undefined;
+          if (named) {
             index += 1;
           } else {
             expected("a name for the value");
@@ -327,8 +307,10 @@ export const parseExpression = (
           const body = parseBinary(0);
           return {
             kind: "let",
-            name: named?.kind === "name" ? named.text : "",
-            nameSpan,
+            name: named?.text ?? "",
+            nameSpan: named
+              ? { from: named.from, to: named.to }
+              : { from: token.to, to: token.to },
             value,
             body,
             from: token.from,
@@ -364,7 +346,7 @@ export const parseExpression = (
         index += 1;
         return {
           kind: "reference",
-          name: nameOfToken(token),
+          name: token.text.slice(1, -1),
           from: token.from,
           to: token.to,
         };
@@ -435,20 +417,19 @@ export const parseExpression = (
 
   const tree = parseBinary(0);
   // What follows a whole expression has no place in it: report each token once.
-  while (index < tokens.length) {
-    const token = tokens[index]!;
+  for (const token of tokens.slice(index)) {
+    let message = `Expected an operator before "${token.text}".`;
+    if (token.kind === "unknown") {
+      message = token.text.startsWith('"')
+        ? 'A quoted name needs a closing ".'
+        : `"${token.text}" is not part of an expression.`;
+    }
     diagnostics.push({
       severity: "error",
-      message:
-        token.kind === "unknown" && token.text.startsWith('"')
-          ? 'A quoted name needs a closing ".'
-          : token.kind === "unknown"
-            ? `"${token.text}" is not part of an expression.`
-            : `Expected an operator before "${token.text}".`,
+      message,
       from: token.from,
       to: token.to,
     });
-    index += 1;
   }
   return { tree, diagnostics };
 };

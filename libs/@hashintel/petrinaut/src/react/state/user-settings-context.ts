@@ -50,9 +50,8 @@ export type UserSettings = {
   partialSelection: boolean;
   enableNetComponents: boolean;
   /**
-   * Offers a metric's code as one line of arithmetic over place and parameter
-   * names, with chips and completion, beside the TypeScript editor. A
-   * prototype, off by default.
+   * Offers a metric's code as an expression, in either of its two styles,
+   * beside the TypeScript editor. A prototype, off by default.
    */
   enableMetricExpressions: boolean;
   /**

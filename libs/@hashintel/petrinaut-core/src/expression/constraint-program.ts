@@ -1,11 +1,13 @@
-import { functionNamed } from "./functions";
-import { lowerToTypeScript, type NamedValue } from "./lower";
+import { bind, lowerToTypeScript, type Scope } from "./lower";
+import {
+  isArithmetic,
+  windowOf,
+  type ComparisonOperator,
+  type ExpressionNode,
+  type TimeWindow,
+} from "./syntax";
 
-import type { ResolvedReference } from "./check";
-import type { ComparisonOperator, ExpressionNode } from "./syntax";
-
-/** A stretch of time counted from the instant a condition is judged at. */
-export type TimeWindow = { from: number; to: number };
+import type { CheckedTree } from "./check";
 
 /**
  * One comparison of a constraint: the only part that reads the state. Both
@@ -18,7 +20,11 @@ export type ConstraintAtom = {
   to: number;
   /** True where the comparison holds. */
   condition: string;
-  /** How far it is from changing: zero or more where it holds, less where it does not. */
+  /**
+   * How far it is from changing: zero where the two sides are equal, and
+   * otherwise more than zero where it holds and less where it does not. At
+   * zero `<=`, `>=` and `=` hold, and `<`, `>` and `<>` do not.
+   */
   margin: string;
 };
 
@@ -55,15 +61,6 @@ export type ConstraintProgram = {
    * one instant, null where it reads to the end of the run.
    */
   horizon: number | null;
-};
-
-/**
- * The values named by the `let`s around a part: a number as the TypeScript
- * it is written as, a condition as the expression to lower where it is read.
- */
-type Scope = {
-  numbers: ReadonlyMap<string, NamedValue>;
-  conditions: ReadonlyMap<string, { node: ExpressionNode; scope: Scope }>;
 };
 
 const marginOf = (
@@ -117,17 +114,10 @@ const horizonOf = (node: ConstraintNode): number => {
  */
 export const lowerConstraint = (
   tree: ExpressionNode,
-  references: readonly ResolvedReference[],
+  checked: CheckedTree,
   inlineMetric: (name: string) => string,
 ): ConstraintProgram => {
   const atoms: ConstraintAtom[] = [];
-
-  const windowOf = (bounds: ExpressionNode[]): TimeWindow | null => {
-    const [from, to] = bounds;
-    return from?.kind === "number" && to?.kind === "number"
-      ? { from: from.value, to: to.value }
-      : null;
-  };
 
   /** Operands of one kind, with the same kind nested in them brought up a level. */
   const flatten = (
@@ -140,35 +130,9 @@ export const lowerConstraint = (
     ),
   });
 
-  /** Whether a part is a condition, by its shape: the check has passed. */
-  const isCondition = (node: ExpressionNode, scope: Scope): boolean => {
-    switch (node.kind) {
-      case "boolean":
-        return true;
-      case "group":
-        return isCondition(node.inner, scope);
-      case "let":
-        return isCondition(node.body, scope);
-      case "unary":
-        return node.operator === "not";
-      case "binary":
-        return !"+-*/^".includes(node.operator);
-      case "call":
-        return !node.method && functionNamed(node.callee)?.result === "boolean";
-      case "reference":
-        return scope.conditions.has(node.name);
-      case "access":
-      case "path":
-      case "lambda":
-      case "number":
-      case "missing":
-        return false;
-    }
-  };
-
   const lower = (node: ExpressionNode, scope: Scope): ConstraintNode => {
     const write = (part: ExpressionNode) =>
-      lowerToTypeScript(part, references, inlineMetric, scope.numbers);
+      lowerToTypeScript(part, checked, inlineMetric, scope);
     switch (node.kind) {
       case "group":
         return lower(node.inner, scope);
@@ -177,31 +141,12 @@ export const lowerConstraint = (
       // A named number is written out in the atoms that read it, and a named
       // condition is lowered again wherever its name stands.
       case "let":
-        return lower(
-          node.body,
-          isCondition(node.value, scope)
-            ? {
-                ...scope,
-                conditions: new Map([
-                  ...scope.conditions,
-                  [node.name, { node: node.value, scope }],
-                ]),
-              }
-            : {
-                ...scope,
-                numbers: new Map([
-                  ...scope.numbers,
-                  [
-                    node.name,
-                    { node: node.value, named: scope.numbers, rows: [] },
-                  ],
-                ]),
-              },
-        );
+        return lower(node.body, bind(node, scope, []));
       case "reference": {
-        const named = scope.conditions.get(node.name);
-        if (named) {
-          return lower(named.node, named.scope);
+        const named = scope.get(node.name);
+        const isCondition = checked.types.get(node)?.type === "boolean";
+        if (isCondition && named && "node" in named) {
+          return lower(named.node, named.named);
         }
         break;
       }
@@ -225,23 +170,19 @@ export const lowerConstraint = (
             right: lower(node.right, scope),
           };
         }
-        if ("+-*/^".includes(operator)) {
+        if (isArithmetic(operator)) {
           break;
         }
         atoms.push({
           from: node.from,
           to: node.to,
           condition: write(node),
-          margin: marginOf(
-            operator as ComparisonOperator,
-            write(node.left),
-            write(node.right),
-          ),
+          margin: marginOf(operator, write(node.left), write(node.right)),
         });
         return { kind: "atom", atom: atoms.length - 1 };
       }
       case "call": {
-        const [first, second, ...rest] = node.args;
+        const [first, second] = node.args;
         const operands = () => node.args.map((arg) => lower(arg, scope));
         switch (node.callee) {
           case "AND":
@@ -252,13 +193,13 @@ export const lowerConstraint = (
           case "EVENTUALLY":
             return {
               kind: node.callee === "ALWAYS" ? "always" : "eventually",
-              window: windowOf(second ? [second, ...rest] : []),
+              window: windowOf(node.args.slice(1)),
               operand: lower(first!, scope),
             };
           case "UNTIL":
             return {
               kind: "until",
-              window: windowOf(rest),
+              window: windowOf(node.args.slice(2)),
               hold: lower(first!, scope),
               release: lower(second!, scope),
             };
@@ -277,7 +218,7 @@ export const lowerConstraint = (
     throw new Error("A constraint is built from conditions");
   };
 
-  const formula = lower(tree, { numbers: new Map(), conditions: new Map() });
+  const formula = lower(tree, new Map());
   const horizon = horizonOf(formula);
   return {
     atoms,

@@ -584,7 +584,13 @@ export const UserSettingsDialog = ({
                             label="Metric expressions"
                             description="Write a metric as a formula over places, parameters and other metrics, with chips and completion."
                             value={settings.enableMetricExpressions}
-                            onChange={settings.setEnableMetricExpressions}
+                            onChange={(enabled) => {
+                              settings.setEnableMetricExpressions(enabled);
+                              // The key is kept only while it can be seen.
+                              if (!enabled) {
+                                settings.setAnthropicApiKey("");
+                              }
+                            }}
                           />
                           {settings.enableMetricExpressions && (
                             <SettingRow

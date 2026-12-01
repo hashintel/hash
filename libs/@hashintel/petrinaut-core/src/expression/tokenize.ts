@@ -2,7 +2,7 @@ import { keywordOf, type ExpressionToken } from "./syntax";
 
 const numberPattern = /^(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/u;
 const namePattern = /^[A-Za-z_][A-Za-z0-9_]*/u;
-const quotedPattern = /^"[^"\n]*"/u;
+const quotedPattern = /^"[^"\n\r\u2028\u2029]*"/u;
 /** Longest first: `<=` is read before `<`. */
 const operators = [
   "<=",

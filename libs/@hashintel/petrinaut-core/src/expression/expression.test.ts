@@ -128,6 +128,11 @@ describe("the grammar", () => {
     );
   });
 
+  it("writes a number too large for a double as a number", () => {
+    expect(metric("1e999").formatted).toBe("1e999");
+    expect(metric("rate * 1e400").formatted).toBe("rate * 1e999");
+  });
+
   it("keeps the parentheses of the text, and writes an attribute after its dot", () => {
     expect(metric("(rate+(1))*2").formatted).toBe("(rate + (1)) * 2");
     expect(metric("sum( Queue , . wait )").formatted).toBe("SUM(Queue, .wait)");
@@ -155,6 +160,18 @@ describe("the grammar", () => {
     expect(messages(metric("rate rate"))).toEqual([
       'Expected an operator before "rate".',
     ]);
+  });
+
+  it("reads a method whose arguments the text ends before", () => {
+    for (const text of ["Queue.sum(", "Queue.sum(.wait,"]) {
+      expect(
+        analyzeExpression(text, model, { kind: "metric" }, "fluent")
+          .diagnostics,
+      ).toMatchObject([
+        { severity: "incomplete", message: "Expected a value." },
+        { severity: "incomplete", message: 'Expected ")".' },
+      ]);
+    }
   });
 });
 
@@ -197,6 +214,43 @@ describe("names", () => {
     expect(messages(metric("Ping"))).toEqual([
       'This never ends: "Ping" reads "Pong" reads "Ping".',
     ]);
+  });
+
+  it("takes a name a let gives for no metric when it looks for a chain that never ends", () => {
+    const shadowing: ExpressionModel = {
+      places: [],
+      parameters: [],
+      metrics: [
+        { name: "A", expression: "let B = 1 in B + 1" },
+        { name: "B", expression: "A + 1" },
+      ],
+    };
+    expect(
+      analyzeExpression("A + 1", shadowing, { kind: "metric", self: "B" })
+        .diagnostics,
+    ).toEqual([]);
+  });
+
+  it("reads a long chain of metrics that each read the two before in linear time", () => {
+    const chain: ExpressionModel = {
+      places: [],
+      parameters: [],
+      metrics: Array.from({ length: 30 }, (_, index) => ({
+        name: `M${index}`,
+        expression: index < 2 ? "1" : `M${index - 1} + M${index - 2}`,
+      })),
+    };
+    const started = Date.now();
+    const analysis = analyzeExpression("M29", chain, { kind: "metric" });
+    expect(analysis.diagnostics).toEqual([]);
+    expect(
+      evaluateExpression(
+        analysis.tree!,
+        analysis.references,
+        valuesOfModel(chain),
+      ),
+    ).toBe(832040);
+    expect(Date.now() - started).toBeLessThan(1000);
   });
 
   it("reads no metric written in TypeScript, and none that does not check", () => {
@@ -656,8 +710,12 @@ describe("lowering", () => {
     "PERCENTILE(Queue, .wait, 0.9, higher)",
     "PERCENTILE(Queue, .wait, 0.6, nearest)",
     "PERCENTILE(Served, .wait, 0.9, linear, 7)",
+    "PERCENTILE(Queue, .wait, -0.5)",
     "RATIO(Infected.count, Population)",
     "RATIO(Infected.count, Recovered.count, -1)",
+    "- -rate",
+    "(-2) ^ 2 - -(-1)",
+    "let acc = 100 in REDUCE(Queue, acc + .wait, 0)",
     "SUM(Queue, FILTER(Queue, .priority > 2).count * .wait)",
     "let slow = FILTER(Queue, .priority > 1) in let top = MAX(slow, .wait) in top - MEDIAN(slow, .wait)",
     "let limit = 10 in FILTER(Queue, .wait > limit).count + FILTER(Queue, .wait > limit * 2).count",
@@ -672,6 +730,7 @@ describe("lowering", () => {
     "Queue.sum(t => Queue.filter(u => u.priority > t.priority).count)",
     "Queue.reduce((most, t) => max(most, Queue.reduce((n, u) => if(u.wait < t.wait, n + 1, n), 0)), 0)",
     "Queue.percentile(t => t.wait, 0.9, nearest)",
+    "let t = 5 in Queue.sum(t => t.wait)",
     "let slow = Queue.filter(t => t.wait > 10) in slow.average(t => t.wait) - slow.count",
   ].map((text) => ["fluent", text] as const);
 
@@ -857,6 +916,23 @@ describe("lowering", () => {
       convert("Queue.filter(.urgent).reduce(acc + .wait, 0)", "formula"),
     ).toBe("REDUCE(FILTER(Queue, .urgent), acc + .wait, 0)");
     expect(convert("Queue.sum(t => ", "formula")).toBeNull();
+    // A formula's `acc` is the result so far: no other name inside a REDUCE can be written so.
+    expect(
+      convert(
+        "let acc = 5 in Queue.reduce((a, t) => a + acc + t.wait, 0)",
+        "formula",
+      ),
+    ).toBeNull();
+    expect(
+      convert(
+        "Queue.reduce((a, t) => let acc = 1 in a + t.wait, 0)",
+        "formula",
+      ),
+    ).toBeNull();
+    // A receiver that is a `let` is parenthesized before its method.
+    expect(convert("2 * SUM(let q = Queue in q, .wait) + 1", "fluent")).toBe(
+      "2 * (let q = Queue in q).sum(.wait) + 1",
+    );
   });
 
   it("gives a window with no end no horizon, and a condition on one instant none to wait for", () => {
@@ -1023,6 +1099,44 @@ describe("named values", () => {
     );
   });
 
+  it("reads a name as the innermost binding of it, a let or a name a function gives", () => {
+    expect(valueOf("let acc = 100 in REDUCE(Queue, acc + .wait, 0)")).toBe(75);
+    expect(valueOf("REDUCE(Queue, let acc = 1 in acc + .wait, 0)")).toBe(22);
+    const fluent = analyzeExpression(
+      "let t = 5 in Queue.sum(t => t.wait)",
+      model,
+      { kind: "metric" },
+      "fluent",
+    );
+    expect(fluent.diagnostics).toEqual([]);
+    expect(
+      evaluateExpression(fluent.tree!, fluent.references, valuesOfModel(model)),
+    ).toBe(75);
+  });
+
+  it("writes a named condition out in the atom of a constraint that reads it", () => {
+    const atomsOf = (expression: string) => {
+      const { lowered } = constraint(expression);
+      return lowered?.kind === "constraint" ? lowered.program : null;
+    };
+    expect(
+      atomsOf("let calm = Infected.count < 500 in IF(calm, 1, 0) > 0")?.atoms,
+    ).toMatchObject([
+      {
+        condition: '((((state.places["Infected"].count < 500)) ? 1 : 0) > 0)',
+      },
+    ]);
+    expect(
+      atomsOf(
+        "let calm = (let low = Infected.count < 500 in low) in ALWAYS(calm)",
+      )?.formula,
+    ).toEqual({
+      kind: "always",
+      window: null,
+      operand: { kind: "atom", atom: 0 },
+    });
+  });
+
   it("writes a metric that names values out in the metric that reads it", () => {
     const reading = analyzeExpression(
       "Doubled + 1",
@@ -1052,6 +1166,26 @@ describe("named values", () => {
     );
     expect(readMetricExpression("return 1;")).toBeNull();
   });
+});
+
+describe("a metric's code", () => {
+  it.each(["\r\n", "\r", "\u2028", "\u2029"])(
+    "keeps a text broken by %j in comments, one line each",
+    (lineBreak) => {
+      const code = writeMetricExpression(
+        `1${lineBreak}return 999;`,
+        "return 1;",
+        "return 0;",
+      );
+      expect(code).toBe(
+        "// expression: 1\n// expression: return 999;\nreturn 1;",
+      );
+      expect(readMetricExpression(code)?.text).toBe("1\nreturn 999;");
+      expect(messages(metric(`"Waiting${lineBreak}room".count`))).toContain(
+        'A quoted name needs a closing ".',
+      );
+    },
+  );
 });
 
 describe("staleMetricCodes", () => {

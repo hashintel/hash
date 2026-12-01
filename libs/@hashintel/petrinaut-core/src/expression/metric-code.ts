@@ -9,6 +9,8 @@ const markers: Record<ExpressionDialect, string> = {
   fluent: "// expression (fluent): ",
 };
 const bodyOfNothing = "return 0;";
+/** Every character that ends a `//` comment in TypeScript. */
+const lineTerminator = /\r\n|[\n\r\u2028\u2029]/u;
 
 /** How the first line of a metric's code says its expression is written, if it holds one. */
 const dialectOf = (lines: readonly string[]): ExpressionDialect | null =>
@@ -65,7 +67,7 @@ export const writeMetricExpression = (
           .slice(expressionLines(previousLines, markers[previousDialect]))
           .join("\n");
   return [
-    ...text.split("\n").map((line) => `${markers[dialect]}${line}`),
+    ...text.split(lineTerminator).map((line) => `${markers[dialect]}${line}`),
     body ?? previousBody,
   ].join("\n");
 };

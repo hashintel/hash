@@ -933,23 +933,18 @@ export type {
 } from "./ai";
 
 export {
-  accumulatorWord,
   analyzeExpression,
   convertExpressionText,
   evaluateBindings,
   evaluateExpression,
   expressionFunctions,
-  formatExpression,
   functionNamed,
   listFunctions,
-  nameOfToken,
   parameterAt,
   parametersOf,
-  percentileMethods,
   readMetricExpression,
   signatureOf,
   staleMetricCodes,
-  tokenWord,
   valuesOfModel,
   walkExpression,
   writeFunctionName,
@@ -957,11 +952,7 @@ export {
   writeName,
 } from "./expression/expression";
 export type {
-  AccessNode,
   CallNode,
-  ConstraintAtom,
-  ConstraintNode,
-  ConstraintProgram,
   ExpressionAnalysis,
   ExpressionDiagnostic,
   ExpressionDialect,
@@ -969,36 +960,9 @@ export type {
   ExpressionModel,
   ExpressionNode,
   ExpressionTarget,
-  ExpressionToken,
   ExpressionTrace,
-  ExpressionType,
   ExpressionValue,
-  ExpressionValues,
-  FunctionGroup,
-  FunctionParameter,
-  LambdaNode,
-  LetNode,
-  LoweredExpression,
-  MemberScope,
-  PathNode,
-  PercentileMethod,
-  PlaceValue,
   ReferenceTarget,
-  ResolvedReference,
-  RowScope,
-  TimeWindow,
-  TokenValues,
-  ValueType,
 } from "./expression/expression";
-export {
-  assistExpression,
-  assistInstructions,
-  canAssist,
-} from "./expression/assist";
-export type {
-  AssistAttempt,
-  AssistMessage,
-  AssistReply,
-  AssistResult,
-  ExpressionModelCall,
-} from "./expression/assist";
+export { assistExpression, canAssist } from "./expression/assist";
+export type { AssistReply, ExpressionModelCall } from "./expression/assist";

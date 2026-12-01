@@ -1,9 +1,5 @@
 import { ExpressionPlayground } from "./expression-editor/playground";
-import {
-  epidemicModel,
-  serviceModel,
-  simulateEpidemic,
-} from "./expression-editor/presets";
+import { serviceModel } from "./expression-editor/presets";
 
 import type { ExpressionAssistant } from "./expression-editor/assistant";
 import type { AssistReply } from "@hashintel/petrinaut-core";
@@ -56,18 +52,6 @@ const scripted = (replies: AssistReply[], pause = 900): ExpressionAssistant => {
 export const Claude: Story = {
   args: {
     preset: { model: serviceModel, self: "Longest wait", expression: "" },
-  },
-};
-
-/** The same on a constraint, which may read a run. */
-export const ClaudeOnAConstraint: Story = {
-  args: {
-    kind: "constraint",
-    preset: {
-      model: epidemicModel,
-      simulate: simulateEpidemic,
-      expression: "ALWAYS(Infected.count < 400)",
-    },
   },
 };
 

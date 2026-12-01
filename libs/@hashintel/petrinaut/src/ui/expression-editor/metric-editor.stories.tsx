@@ -47,40 +47,6 @@ export const PlaceWhereANumberIsNeeded: Story = {
   },
 };
 
-/** RATIO divides, and gives 0 where the whole is 0: set the three counts to 0 to see it. */
-export const Ratio: Story = {
-  args: {
-    preset: {
-      model: epidemicModel,
-      self: "Infected share",
-      expression:
-        "RATIO(Infected.count, Susceptible.count + Infected.count + Recovered.count)",
-    },
-  },
-};
-
-/** A function on a list reads each token: `.wait` is the wait of the token at hand. */
-export const TokenAttributes: Story = {
-  args: {
-    preset: {
-      model: serviceModel,
-      self: "Average wait",
-      expression: "AVERAGE(Queue, .wait)",
-    },
-  },
-};
-
-/** FILTER keeps the tokens a condition holds for, and the result is a list again. */
-export const Filter: Story = {
-  args: {
-    preset: {
-      model: serviceModel,
-      self: "Late or urgent",
-      expression: "FILTER(Queue, .wait > target_wait OR .urgent).count",
-    },
-  },
-};
-
 export const FilterThenAggregate: Story = {
   args: {
     preset: {
@@ -105,16 +71,6 @@ export const Reduce: Story = {
   },
 };
 
-export const ReduceWithACondition: Story = {
-  args: {
-    preset: {
-      model: serviceModel,
-      self: "Urgent backlog",
-      expression: "REDUCE(Queue, IF(.urgent, acc + .wait, acc), 0)",
-    },
-  },
-};
-
 /** MEDIAN and PERCENTILE, on a list named once and used twice. */
 export const Percentiles: Story = {
   args: {
@@ -123,28 +79,6 @@ export const Percentiles: Story = {
       self: "Wait spread",
       expression:
         "let slow = FILTER(Queue, .wait > 5) in\nlet typical = MEDIAN(slow, .wait) in\nPERCENTILE(slow, .wait, 0.9) - typical",
-    },
-  },
-};
-
-/** An empty list: the last argument says what an aggregate gives then, and without one it gives 0. */
-export const NothingToComputeFrom: Story = {
-  args: {
-    preset: {
-      model: serviceModel,
-      self: "Slowest of the very late",
-      expression: "MAX(FILTER(Queue, .wait > 100), .wait, -1)",
-    },
-  },
-};
-
-/** A metric reads another by its name, and the body it lowers to writes that one out. */
-export const ReadsOtherMetrics: Story = {
-  args: {
-    preset: {
-      model: epidemicModel,
-      self: "Infected percent",
-      expression: 'ROUND("Infected share" * 100)',
     },
   },
 };

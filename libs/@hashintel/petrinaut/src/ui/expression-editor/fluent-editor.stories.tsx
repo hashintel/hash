@@ -29,40 +29,6 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-/** A place is the list of its tokens, and `.count` is how many it holds. */
-export const Counting: Story = {
-  args: {
-    preset: {
-      model: epidemicModel,
-      self: "Infected share",
-      expression:
-        "ratio(Infected.count, Susceptible.count + Infected.count + Recovered.count)",
-    },
-  },
-};
-
-/** A method is given what to compute for each token: `.wait` is the wait of the token at hand. */
-export const TokenAttributes: Story = {
-  args: {
-    preset: {
-      model: serviceModel,
-      self: "Average wait",
-      expression: "Queue.average(.wait)",
-    },
-  },
-};
-
-/** `filter` gives a list again, so `.count` and the other methods follow it. */
-export const Filter: Story = {
-  args: {
-    preset: {
-      model: serviceModel,
-      self: "Late or urgent",
-      expression: "Queue.filter(.wait > target_wait || .urgent).count",
-    },
-  },
-};
-
 export const FilterThenAggregate: Story = {
   args: {
     preset: {
@@ -84,16 +50,6 @@ export const Reduce: Story = {
   },
 };
 
-export const ReduceWithACondition: Story = {
-  args: {
-    preset: {
-      model: serviceModel,
-      self: "Urgent backlog",
-      expression: "Queue.reduce(if(.urgent, acc + .wait, acc), 0)",
-    },
-  },
-};
-
 /**
  * A function that names its token is still read, for the one thing `.name`
  * cannot say: a function inside another reading the token of the one around.
@@ -109,39 +65,6 @@ export const TokenOfTheFunctionAround: Story = {
   },
 };
 
-export const Percentiles: Story = {
-  args: {
-    preset: {
-      model: serviceModel,
-      self: "Wait spread",
-      expression:
-        "let slow = Queue.filter(.wait > 5) in\nlet typical = slow.median(.wait) in\nslow.percentile(.wait, 0.9) - typical",
-    },
-  },
-};
-
-/** An empty list: the last argument says what an aggregate gives then. */
-export const NothingToComputeFrom: Story = {
-  args: {
-    preset: {
-      model: serviceModel,
-      self: "Slowest of the very late",
-      expression: "Queue.filter(.wait > 100).max(.wait, -1)",
-    },
-  },
-};
-
-export const NestedFunctions: Story = {
-  args: {
-    preset: {
-      model: serviceModel,
-      self: "Pressure",
-      expression:
-        'if(Queue.count > 4 && "Idle desks".count < 3, round(max(Queue.average(.wait) - 10, 0) * sqrt(Queue.count)), min(Queue.count, 10))',
-    },
-  },
-};
-
 /** An attribute without its dot is an error, with the fix that adds it. */
 export const AttributeWithoutItsDot: Story = {
   args: {
@@ -151,10 +74,6 @@ export const AttributeWithoutItsDot: Story = {
       expression: "Queue.sum(wait)",
     },
   },
-};
-
-export const Empty: Story = {
-  args: { preset: { model: serviceModel, self: "New metric", expression: "" } },
 };
 
 /** A constraint in the same style: the functions that read a run stay functions. */

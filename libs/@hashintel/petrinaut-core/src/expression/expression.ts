@@ -23,63 +23,30 @@ import type {
   ExpressionToken,
 } from "./syntax";
 
-export type {
-  ExpressionType,
-  MemberScope,
-  ResolvedReference,
-  RowScope,
-} from "./check";
-export type {
-  ConstraintAtom,
-  ConstraintNode,
-  ConstraintProgram,
-  TimeWindow,
-} from "./constraint-program";
 export { evaluateBindings, evaluateExpression } from "./evaluate";
-export type {
-  ExpressionTrace,
-  ExpressionValue,
-  ExpressionValues,
-  PlaceValue,
-} from "./evaluate";
-export { formatExpression } from "./format";
+export type { ExpressionTrace, ExpressionValue } from "./evaluate";
 export {
-  accumulatorWord,
   expressionFunctions,
   functionNamed,
   listFunctions,
   parameterAt,
   parametersOf,
-  percentileMethods,
   signatureOf,
-  tokenWord,
   writeFunctionName,
 } from "./functions";
-export type {
-  ExpressionFunction,
-  FunctionGroup,
-  FunctionParameter,
-  PercentileMethod,
-  ValueType,
-} from "./functions";
+export type { ExpressionFunction } from "./functions";
 export { readMetricExpression, writeMetricExpression } from "./metric-code";
 export type {
   ExpressionModel,
   ExpressionTarget,
   ReferenceTarget,
-  TokenValues,
 } from "./model";
-export { nameOfToken, walkExpression, writeName } from "./syntax";
+export { walkExpression, writeName } from "./syntax";
 export type {
-  AccessNode,
   CallNode,
   ExpressionDiagnostic,
   ExpressionDialect,
   ExpressionNode,
-  ExpressionToken,
-  LambdaNode,
-  LetNode,
-  PathNode,
 } from "./syntax";
 
 /** What an expression lowers to, by what it is for. */
@@ -116,16 +83,63 @@ export type ExpressionAnalysis = {
   lowered: LoweredExpression | null;
 };
 
-/**
- * Tokenizes, parses, checks and lowers an expression against a model. A
- * metric it reads is analyzed in turn: one that does not check is reported
- * at the name that reads it.
- */
-export const analyzeExpression = (
+/** What is known of each metric of a model object, computed once by name. */
+type MetricCache<Value> = WeakMap<ExpressionModel, Map<string, Value>>;
+
+const cached = <Value>(
+  cache: MetricCache<Value>,
+  model: ExpressionModel,
+  name: string,
+  compute: () => Value,
+): Value => {
+  let byName = cache.get(model);
+  if (!byName) {
+    byName = new Map();
+    cache.set(model, byName);
+  }
+  if (!byName.has(name)) {
+    byName.set(name, compute());
+  }
+  return byName.get(name)!;
+};
+
+const metricOf = (model: ExpressionModel, name: string) =>
+  model.metrics.find((metric) => metric.name === name);
+
+const readsCache: MetricCache<string[]> = new WeakMap();
+
+/** The metrics a metric's expression reads, as the check resolves its names. */
+const metricsReadBy = (model: ExpressionModel, name: string): string[] =>
+  cached(readsCache, model, name, () => {
+    const metric = metricOf(model, name);
+    if (typeof metric?.expression !== "string") {
+      return [];
+    }
+    const { tree } = parseExpression(
+      tokenizeExpression(metric.expression),
+      metric.expression.length,
+      metric.dialect,
+    );
+    if (tree === null) {
+      return [];
+    }
+    return checkExpression(
+      tree,
+      model,
+      { kind: "metric", self: name },
+      metric.dialect ?? "formula",
+    )
+      .references.filter((reference) => reference.target === "metric")
+      .map((reference) => reference.name);
+  });
+
+/** `analyzeRead` gives the analysis of a metric the text reads. */
+const analyze = (
   text: string,
   model: ExpressionModel,
   target: ExpressionTarget,
-  dialect: ExpressionDialect = "formula",
+  dialect: ExpressionDialect,
+  analyzeRead: (name: string) => ExpressionAnalysis | null,
 ): ExpressionAnalysis => {
   const tokens = tokenizeExpression(text);
   const { tree, diagnostics: syntaxDiagnostics } = parseExpression(
@@ -147,15 +161,15 @@ export const analyzeExpression = (
       lowered: null,
     };
   }
-  const {
-    references,
-    diagnostics: checkDiagnostics,
-    type,
-    memberScopes,
-    rowScopes,
-    overTokens,
-  } = checkExpression(tree, model, target, dialect);
-  const diagnostics = [...syntaxDiagnostics, ...checkDiagnostics];
+  const { types, ...checked } = checkExpression(
+    tree,
+    model,
+    target,
+    dialect,
+    (name) => metricsReadBy(model, name),
+  );
+  const { references } = checked;
+  const diagnostics = [...syntaxDiagnostics, ...checked.diagnostics];
 
   // The check has found every chain that never ends, so reading on ends.
   const inlined = new Map<string, string | null>();
@@ -164,23 +178,10 @@ export const analyzeExpression = (
       if (reference.target !== "metric" || inlined.has(reference.name)) {
         continue;
       }
-      const read = model.metrics.find(
-        (metric) => metric.name === reference.name,
-      );
-      const lowered =
-        typeof read?.expression === "string"
-          ? analyzeExpression(
-              read.expression,
-              model,
-              { kind: "metric", self: reference.name },
-              read.dialect,
-            ).lowered
-          : null;
-      inlined.set(
-        reference.name,
-        lowered?.kind === "metric" ? lowered.expression : null,
-      );
-      if (!inlined.get(reference.name)) {
+      const lowered = analyzeRead(reference.name)?.lowered;
+      const expression = lowered?.kind === "metric" ? lowered.expression : null;
+      inlined.set(reference.name, expression);
+      if (expression === null) {
         diagnostics.push({
           severity: "error",
           message: `"${reference.name}" does not check: it needs fixing first.`,
@@ -194,33 +195,64 @@ export const analyzeExpression = (
 
   const inlineMetric = (name: string) => inlined.get(name) ?? "Number.NaN";
   const lower = (): LoweredExpression => {
+    const checkedTree = { references, types };
     if (target.kind === "constraint") {
       return {
         kind: "constraint",
-        program: lowerConstraint(tree, references, inlineMetric),
+        program: lowerConstraint(tree, checkedTree, inlineMetric),
       };
     }
+    const expression = lowerToTypeScript(tree, checkedTree, inlineMetric);
     return {
       kind: "metric",
-      expression: lowerToTypeScript(tree, references, inlineMetric),
-      body: lowerMetricBody(tree, references, inlineMetric),
+      expression,
+      body: lowerMetricBody(tree, checkedTree, inlineMetric, expression),
     };
   };
 
   return {
+    ...checked,
     tokens,
     tree,
-    references,
     diagnostics,
-    type,
-    memberScopes,
-    rowScopes,
-    overTokens,
     formatted:
       syntaxDiagnostics.length === 0 ? formatExpression(tree, dialect) : null,
     lowered: diagnostics.length === 0 ? lower() : null,
   };
 };
+
+const analysisCache: MetricCache<ExpressionAnalysis | null> = new WeakMap();
+
+/** The analysis of a metric's expression, or null for one written in TypeScript. */
+const analyzeMetric = (
+  model: ExpressionModel,
+  name: string,
+): ExpressionAnalysis | null =>
+  cached(analysisCache, model, name, () => {
+    const metric = metricOf(model, name);
+    return typeof metric?.expression === "string"
+      ? analyze(
+          metric.expression,
+          model,
+          { kind: "metric", self: name },
+          metric.dialect ?? "formula",
+          (read) => analyzeMetric(model, read),
+        )
+      : null;
+  });
+
+/**
+ * Tokenizes, parses, checks and lowers an expression against a model. A
+ * metric it reads is analyzed in turn, once per model object: one that does
+ * not check is reported at the name that reads it.
+ */
+export const analyzeExpression = (
+  text: string,
+  model: ExpressionModel,
+  target: ExpressionTarget,
+  dialect: ExpressionDialect = "formula",
+): ExpressionAnalysis =>
+  analyze(text, model, target, dialect, (name) => analyzeMetric(model, name));
 
 /**
  * A text written in one style, as the other style writes it. Null where the
@@ -249,6 +281,8 @@ export const convertExpressionText = (
   return converted === null ? null : formatExpression(converted, to);
 };
 
+const valueCache: MetricCache<number | null> = new WeakMap();
+
 /**
  * The values of a model at the instant its counts and parameter values
  * describe. A metric's value is computed from its expression, and is null
@@ -268,21 +302,15 @@ export const valuesOfModel = (model: ExpressionModel): ExpressionValues => {
     parameter: (name) =>
       model.parameters.find((parameter) => parameter.variableName === name)
         ?.value,
-    metric: (name) => {
-      const metric = model.metrics.find((candidate) => candidate.name === name);
-      if (typeof metric?.expression !== "string") {
-        return null;
-      }
-      const { tree, references, lowered } = analyzeExpression(
-        metric.expression,
-        model,
-        { kind: "metric", self: name },
-        metric.dialect,
-      );
-      const value =
-        tree && lowered ? evaluateExpression(tree, references, values) : null;
-      return typeof value === "number" ? value : null;
-    },
+    metric: (name) =>
+      cached(valueCache, model, name, () => {
+        const analysis = analyzeMetric(model, name);
+        const value =
+          analysis?.tree && analysis.lowered
+            ? evaluateExpression(analysis.tree, analysis.references, values)
+            : null;
+        return typeof value === "number" ? value : null;
+      }),
   };
   return values;
 };
@@ -295,19 +323,19 @@ export const staleMetricCodes = (
   metrics: readonly { id: string; name: string; code: string }[],
   names: Pick<ExpressionModel, "places" | "parameters">,
 ): { id: string; code: string }[] => {
+  const read = metrics.map((metric) => ({
+    metric,
+    expression: readMetricExpression(metric.code),
+  }));
   const model: ExpressionModel = {
     ...names,
-    metrics: metrics.map((metric) => {
-      const expression = readMetricExpression(metric.code);
-      return {
-        name: metric.name,
-        expression: expression?.text ?? null,
-        ...(expression ? { dialect: expression.dialect } : {}),
-      };
-    }),
+    metrics: read.map(({ metric, expression }) => ({
+      name: metric.name,
+      expression: expression?.text ?? null,
+      ...(expression ? { dialect: expression.dialect } : {}),
+    })),
   };
-  return metrics.flatMap((metric) => {
-    const expression = readMetricExpression(metric.code);
+  return read.flatMap(({ metric, expression }) => {
     if (expression === null) {
       return [];
     }
