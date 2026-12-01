@@ -61,6 +61,7 @@ export const PropertyValueInput = ({
         aria-label={label}
         onChange={(picked) => {
           if (picked !== null) {
+            onError(undefined);
             onCommit(valueKind.kind === "Boolean" ? picked === "true" : picked);
           }
         }}

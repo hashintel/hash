@@ -31,12 +31,17 @@ import type {
   RowValue,
   SetRow,
 } from "./property-rows-field/property-form";
+import type { SettableProperty } from "./property-rows-field/settable-properties";
 import type { EntityProperty } from "./shared/condition-properties";
 import type { BaseUrl } from "@blockprotocol/type-system";
 import type { IconName } from "@hashintel/ds-components";
 import type { ComponentProps } from "react";
 
 type RowOp = PropertyRow["op"];
+type RowError = { inputKey: string; message: string };
+
+const getValueInputKey = (property: SettableProperty) =>
+  `${property.dataTypeId}/${property.valueKind.kind}`;
 
 const opItems: { value: RowOp; text: string }[] = [
   { value: "set", text: "Set to" },
@@ -72,7 +77,7 @@ export const PropertyRowsField = (props: ComponentProps<typeof InputField>) => {
   const payloadKind = patches ? "PropertyPatch" : "PropertyObjectWithMetadata";
 
   const [draftProperties, setDraftProperties] = useState<BaseUrl[]>([]);
-  const [rowErrors, setRowErrors] = useState<Map<BaseUrl, string>>(new Map());
+  const [rowErrors, setRowErrors] = useState(new Map<BaseUrl, RowError>());
 
   const ontology = useConditionOntology();
   const { latestEntityTypes } = useLatestEntityTypesOptional({
@@ -166,6 +171,15 @@ export const PropertyRowsField = (props: ComponentProps<typeof InputField>) => {
 
   const getProperty = (baseUrl: BaseUrl) =>
     offeredProperties?.get(baseUrl) ?? allProperties.get(baseUrl);
+  const currentErrors = Array.from(rowErrors).filter(([baseUrl, error]) => {
+    const property = getProperty(baseUrl);
+    return property && getValueInputKey(property) === error.inputKey;
+  });
+
+  if (currentErrors.length !== rowErrors.size) {
+    setRowErrors(new Map(currentErrors));
+  }
+
   const saved = source?.payload.value;
   const form: PropertyRow[] | null = !source
     ? []
@@ -207,9 +221,13 @@ export const PropertyRowsField = (props: ComponentProps<typeof InputField>) => {
     ...draftProperties.map((baseUrl) => ({ baseUrl, row: undefined })),
   ];
 
-  const setRowError = (baseUrl: BaseUrl, error: string | undefined) =>
+  const setRowError = (baseUrl: BaseUrl, error: RowError | undefined) =>
     setRowErrors((errors) => {
-      if (errors.get(baseUrl) === error) {
+      const previous = errors.get(baseUrl);
+      if (
+        previous?.inputKey === error?.inputKey &&
+        previous?.message === error?.message
+      ) {
         return errors;
       }
 
@@ -275,7 +293,7 @@ export const PropertyRowsField = (props: ComponentProps<typeof InputField>) => {
           (!isValueOfKind(property.valueKind, setRow.value) ||
             (givenProperties?.has(baseUrl) &&
               property.dataTypeId !== setRow.dataTypeId));
-        const rowError = rowErrors.get(baseUrl);
+        const rowError = rowErrors.get(baseUrl)?.message;
         const errors = [
           ...(rowError ? [rowError] : []),
           ...(notOnTypes ? ["Not on the entity's types"] : []),
@@ -299,7 +317,7 @@ export const PropertyRowsField = (props: ComponentProps<typeof InputField>) => {
             )}
             {property && (
               <PropertyValueInput
-                key={`${property.dataTypeId}/${property.valueKind.kind}`}
+                key={getValueInputKey(property)}
                 valueKind={property.valueKind}
                 value={valueMismatch ? undefined : setRow?.value}
                 label={title}
@@ -315,7 +333,14 @@ export const PropertyRowsField = (props: ComponentProps<typeof InputField>) => {
                       : (setRow?.dataTypeId ?? property.dataTypeId),
                   })
                 }
-                onError={(error) => setRowError(baseUrl, error)}
+                onError={(message) =>
+                  setRowError(
+                    baseUrl,
+                    message === undefined
+                      ? undefined
+                      : { inputKey: getValueInputKey(property), message },
+                  )
+                }
               />
             )}
           </>

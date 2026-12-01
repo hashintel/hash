@@ -233,6 +233,9 @@ describe("PropertyRowsField", () => {
     };
     const { editor, getPatches } = renderField([first, second]);
 
+    fireEvent.change(screen.getByLabelText("First"), { target: { value: "" } });
+    expect(screen.getByText("Enter a value")).toBeTruthy();
+
     act(() => {
       editor.setInputSource(stepId, "entityTypeIds", {
         kind: "constant",
@@ -247,6 +250,7 @@ describe("PropertyRowsField", () => {
       screen.getByText("Enter a new value for this property"),
     ).toBeTruthy();
     expect(screen.getByText("Before")).toBeTruthy();
+    expect(screen.queryByText("Enter a value")).toBeNull();
     fireEvent.change(screen.getByLabelText("Second"), {
       target: { value: "Edited" },
     });
