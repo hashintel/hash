@@ -40,10 +40,11 @@ export const DashboardList = ({ webId }: { webId: WebId }) => {
         filter: {
           all: [
             { equal: [{ path: ["webId"] }, { parameter: webId }] },
+            /* Dashboards created before the current version of `Dashboard` keep theirs until next updated, and /pages lists every version. */
             {
               equal: [
-                { path: ["type", "versionedUrl"] },
-                { parameter: systemEntityTypes.dashboard.entityTypeId },
+                { path: ["type", "baseUrl"] },
+                { parameter: systemEntityTypes.dashboard.entityTypeBaseUrl },
               ],
             },
             { equal: [{ path: ["archived"] }, { parameter: false }] },

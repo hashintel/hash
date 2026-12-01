@@ -356,7 +356,7 @@ const EntitiesPage: NextPageWithLayout = () => {
                   <CreateButtons entityType={entityType} />
                 </Box>
               </Fade>
-              {isViewAllPagesPage &&
+              {isPagesRoute &&
                 enabledSections.dashboards &&
                 activeWorkspaceWebId && (
                   <CreateDashboard
