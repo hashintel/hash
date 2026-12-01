@@ -5,7 +5,16 @@ import { metricMainSubView } from "./sub-views";
 import type { SubView } from "../../../../../sub-view/types";
 import type { Metric } from "@hashintel/petrinaut-core";
 
-export const MetricProperties: React.FC<{ metric: Metric }> = ({ metric }) => {
+interface MetricPropertiesProps {
+  metric: Metric;
+  /** Every metric of the document, the shown one included. */
+  metrics: readonly Metric[];
+}
+
+export const MetricProperties: React.FC<MetricPropertiesProps> = ({
+  metric,
+  metrics,
+}) => {
   const subViews: SubView[] = [
     {
       ...metricMainSubView,
@@ -14,7 +23,7 @@ export const MetricProperties: React.FC<{ metric: Metric }> = ({ metric }) => {
   ];
 
   return (
-    <MetricPropertiesContext value={{ metric }}>
+    <MetricPropertiesContext value={{ metric, metrics }}>
       <VerticalSubViewsContainer
         key={metric.id}
         name="metric-properties"

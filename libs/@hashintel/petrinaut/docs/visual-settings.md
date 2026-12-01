@@ -255,3 +255,9 @@ Shows the tools that build a net from [components](composition.md): the Nets pan
 ### Compilation output (experimental)
 
 Off by default. Adds a [Compilation](compilation-output.md) tab to the bottom panel.
+
+### Metric expressions (experimental)
+
+Off by default. A metric's properties gain two forms beside **TypeScript**: **Formula**, written like a spreadsheet formula over the names of places, parameters and other metrics, and **Fluent**, which writes the same expression with methods as TypeScript does. Both are described under [metrics](drawing-a-net.md).
+
+While it is on, **Anthropic API key** appears below it. With a key, the sparkles button at the end of the expression field asks Claude to write the expression from a request in words. The key is kept in this browser with the other settings and is sent to the Anthropic API only, together with the request, the expression, and the names of the net's places, parameters and metrics.
