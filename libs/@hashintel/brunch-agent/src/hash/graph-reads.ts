@@ -205,6 +205,34 @@ const hashEntityIdSchema = v.pipe(
   v.check(isHashEntityIdShape, (issue) => entityIdMessage(issue.input)),
 );
 
+const webIdMessage = (value: unknown) =>
+  `${JSON.stringify(value)} is not a web id. A web id is a UUID; ${brunchTools.hashQueryWebs} lists the user's webs and their organizations'.`;
+
+/**
+ * One web id an input names, lower-cased: the graph fails a whole read on a
+ * web id that isn't a UUID, matches one in any case, but keys its results and
+ * the user's webs in lower case, which the page compares by exact string
+ * (a count's per-web totals, the user's own web). Lower-cased before the
+ * check, as `hashEntityIdSchema` is, so the refusal quotes it lower-cased.
+ */
+const hashWebIdSchema = v.pipe(
+  v.string((issue) => webIdMessage(issue.input)),
+  v.toLowerCase(),
+  v.check(
+    (value) => uuidPattern.test(value),
+    (issue) => webIdMessage(issue.input),
+  ),
+);
+
+const webIdsSchemaWith = ({ description }: { description: string }) =>
+  v.optional(
+    v.pipe(
+      v.array(hashWebIdSchema),
+      v.minLength(1, "webIds cannot be empty; omit it instead."),
+      v.description(description),
+    ),
+  );
+
 const baseUrlPattern = /^https?:\/\/\S+\/$/u;
 const publishedVersionedUrlPattern = /^https?:\/\/\S+\/v\/[1-9]\d*$/u;
 const propertyTypeIdPattern =
@@ -337,8 +365,7 @@ export const hashEntityReadInputSchema = v.strictObject({
       ),
     ),
   ),
-  webIds: identifiersSchemaWith({
-    name: "webIds",
+  webIds: webIdsSchemaWith({
     description: `Web ids to read from, each the web of a user or organization. Omit for the user's own web and their organizations' webs, as ${brunchTools.hashQueryWebs} lists them.`,
   }),
   entityIds: v.optional(
@@ -494,8 +521,7 @@ export const hashEntityTypeReadInputSchema = v.pipe(
       description:
         "Entity type titles to match, for example `Sales Order`. Matches the latest version of each type by default (or every version when allVersions: true).",
     }),
-    webIds: identifiersSchemaWith({
-      name: "webIds",
+    webIds: webIdsSchemaWith({
       description:
         "Web ids whose own entity types to list. Most types live in HASH's shared webs, not the user's or their organizations'.",
     }),
@@ -626,8 +652,7 @@ export const hashEntityCountInputSchema = v.strictObject({
   propertyEquals: propertyEqualsSchemaWith({
     subject: "a counted entity's properties",
   }),
-  webIds: identifiersSchemaWith({
-    name: "webIds",
+  webIds: webIdsSchemaWith({
     description: `Web ids to count in. Omit for the user's own web and their organizations' webs, as ${brunchTools.hashQueryWebs} lists them. With where or groupBy, the links followed are read in the same webs; the grouped entities are read by id, in whichever web each is.`,
   }),
   includeDrafts: v.optional(

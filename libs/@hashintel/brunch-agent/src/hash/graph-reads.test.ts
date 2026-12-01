@@ -1,6 +1,7 @@
 import * as v from "valibot";
 import { expect, test } from "vitest";
 
+import { brunchTools } from "../constants";
 import {
   hashEntityCountDefaultExamples,
   hashEntityCountDefaultGroups,
@@ -75,8 +76,38 @@ test.each([
   (_read, parse, valid, listKey) => {
     expect(parse(valid)).toEqual(valid);
     expect(() => parse({ [listKey]: [] })).toThrow(/omit it instead/u);
-    expect(() => parse({ [listKey]: [""] })).toThrow(/non-empty|base URL/u);
+    expect(() => parse({ [listKey]: [""] })).toThrow(
+      /non-empty|base URL|is not a web id/u,
+    );
     expect(() => parse({ ...valid, unknown: true })).toThrow(/Invalid key/u);
+  },
+);
+
+test.each([
+  ["entity read", parseHashEntityReadInput],
+  ["entity count", parseHashEntityCountInput],
+  ["entity type read", parseHashEntityTypeReadInput],
+] as const)(
+  "an %s refuses a web id that is not a UUID, naming the value and where valid ones are listed",
+  (_read, parse) => {
+    for (const malformed of ["alice-web", "", `${webId}~${entityUuid}`])
+      expect(() => parse({ webIds: [webId, malformed] })).toThrow(
+        `${JSON.stringify(malformed)} is not a web id. A web id is a UUID; ${brunchTools.hashQueryWebs} lists the user's webs and their organizations'.`,
+      );
+  },
+);
+
+test.each([
+  ["entity read", parseHashEntityReadInput],
+  ["entity count", parseHashEntityCountInput],
+  ["entity type read", parseHashEntityTypeReadInput],
+] as const)(
+  "an %s accepts a web id in either case and lower-cases it",
+  (_read, parse) => {
+    expect(parse({ webIds: [webId] })).toEqual({ webIds: [webId] });
+    expect(parse({ webIds: [webId.toUpperCase()] })).toEqual({
+      webIds: [webId],
+    });
   },
 );
 

@@ -47,6 +47,8 @@ const hWebId = "00000000-0000-4000-8000-000000000005";
 const bobWebId = "00000000-0000-4000-8000-000000000006";
 const acmeWebId = "00000000-0000-4000-8000-000000000007";
 const partnerWebId = "00000000-0000-4000-8000-000000000008";
+/** A web id with hex letters, so its upper-case spelling differs. */
+const carolWebId = "00000000-0000-4000-8000-00000000000a";
 const supplierUuid = "00000000-0000-4000-9000-000000000001";
 const draft1Uuid = "00000000-0000-4000-9000-000000000002";
 const productUuid = "00000000-0000-4000-9000-000000000003";
@@ -2407,6 +2409,49 @@ test("a count naming webs counts in exactly those, naming those the user's own o
   );
 });
 
+test("a count naming the user's own web in upper case counts it as their own web, by the id the graph keys it under", async () => {
+  const carol: HashWebReadUser = {
+    accountId: carolWebId as HashWebReadUser["accountId"],
+    shortname: "carol",
+    displayName: "Carol",
+    memberOf: [],
+  };
+  const summarize = vi.fn<SummarizeEntities>(() =>
+    Promise.resolve(
+      summary({
+        count: 3,
+        typeIds: {},
+        webIds: { [carolWebId as HashWebReadUser["accountId"]]: 3 },
+      }),
+    ),
+  );
+  await expect(
+    runTool(
+      createHashEntityCountTool(summarize, () => carol, vi.fn()),
+      { webIds: [carolWebId.toUpperCase()] },
+    ),
+  ).resolves.toEqual({
+    count: 3,
+    webScope: "named",
+    entityTypes: [],
+    webs: [
+      {
+        webId: carolWebId,
+        kind: "user",
+        shortname: "carol",
+        name: "Carol",
+        count: 3,
+      },
+    ],
+  });
+  expect(summarize).toHaveBeenCalledWith(
+    expect.objectContaining({
+      filter: { all: [{ any: [webIs(carolWebId)] }, ...notArchived] },
+    }),
+    expect.any(AbortSignal),
+  );
+});
+
 test("a count settles { error } when its query fails, when the graph returns no count, or when it has no web to count in", async () => {
   await expect(
     count(
@@ -3150,15 +3195,15 @@ test("entity type reads exceeding 12 MiB settle a structured oversized refusal, 
     stringifySpy.mockRestore();
   }
 
-  // Plain count with prototype key in webIds returns 0 (never inherited Object.prototype method).
-  const protoCount = await count(
-    () => Promise.resolve(summary({ count: 0, webIds: {} })),
-    { webIds: ["toString"] },
+  // A prototype key in webIds is refused as not a web id, so it never reaches
+  // the per-web count lookup (which would otherwise read an inherited method).
+  const protoSummarize = vi.fn<SummarizeEntities>(() =>
+    Promise.resolve(summary({ count: 0, webIds: {} })),
   );
-  expect(protoCount).toMatchObject({
-    count: 0,
-    webs: [{ webId: "toString", count: 0 }],
-  });
+  await expect(count(protoSummarize, { webIds: ["toString"] })).rejects.toThrow(
+    '"tostring" is not a web id.',
+  );
+  expect(protoSummarize).not.toHaveBeenCalled();
 
   // Join count bounds huge entity labels in the browser to labelPreviewLength + 1 (201 chars),
   // preserving server-side clipping detection while preventing multi-MB label payloads.
