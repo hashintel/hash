@@ -62,6 +62,7 @@ import {
   tileMenu,
   type TiledItem,
   iconRowsStyle,
+  FlowsMenu,
   nothingGroup,
   nothingMatches,
 } from "./menu-rows";
@@ -2299,9 +2300,8 @@ export const PatchField = ({ step, input }: FieldProps) => {
       })}
       <span aria-hidden />
       <div>
-        <Menu
-          className={iconRowsStyle}
-          items={tileMenu(available
+        <FlowsMenu
+          items={available
             .filter(({ property }) => !set.has(property.baseUrl))
             .map(({ type, property }) => ({
               id: property.baseUrl,
@@ -2324,7 +2324,7 @@ export const PatchField = ({ step, input }: FieldProps) => {
                   ...patches,
                   { id: nextId, propertyBaseUrl: property.baseUrl, source: null },
                 ]),
-            })))}
+            }))}
           trigger={
             <Button
               size="sm"

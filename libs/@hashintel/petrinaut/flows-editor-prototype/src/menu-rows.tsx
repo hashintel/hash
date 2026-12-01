@@ -6,8 +6,8 @@
  * DS gap G77: the DS Menu item's icon is an `IconName` drawn at the item size (14 px), so it cannot hold the tile.
  * The rows stay DS Menu items (keyboard, submenus, highlight) and carry this content as their `text`.
  */
-import { Icon, type IconName, type ItemOrGroup, type MenuItem, Tooltip } from "@hashintel/ds-components";
-import { css, cva } from "@hashintel/ds-helpers/css";
+import { Icon, type IconName, type ItemOrGroup, Menu, type MenuItem, Tooltip } from "@hashintel/ds-components";
+import { css, cva, cx } from "@hashintel/ds-helpers/css";
 
 import { StepTile } from "./ref-path";
 
@@ -560,3 +560,24 @@ export const tileMenu = (
     isGroup(entry) ? { ...entry, items: entry.items.map(convert) } : convert(entry),
   );
 };
+
+/** The DS Menu with Flows' tile rows: its entries go through `tileMenu` (same `lines`, `always` and `legacy`) and its panel takes `iconRowsStyle`. */
+export const FlowsMenu = ({
+  items,
+  className,
+  lines,
+  always,
+  legacy,
+  ...menu
+}: Omit<React.ComponentProps<typeof Menu>, "items"> & {
+  items: Array<ItemOrGroup<TiledItem>>;
+  lines?: RowLines;
+  always?: boolean;
+  legacy?: boolean;
+}) => (
+  <Menu
+    {...menu}
+    className={cx(iconRowsStyle, className)}
+    items={tileMenu(items, lines, always, legacy)}
+  />
+);

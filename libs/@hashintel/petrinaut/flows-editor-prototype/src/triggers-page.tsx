@@ -71,7 +71,7 @@ import {
   RunsFilterRibbon,
 } from "./runs-filter";
 import { FlowsSortMenu, sortDirectionIcon } from "./flows-sort-menu";
-import { firstLineIconStyle, tileMenu, iconRowsStyle } from "./menu-rows";
+import { firstLineIconStyle, FlowsMenu } from "./menu-rows";
 import { navigate } from "./router";
 import {
   dayLetter,
@@ -1517,10 +1517,11 @@ const AddMenu = ({
   onPick: (kind: Kind) => void;
   trigger: React.ReactElement;
 }) => (
-  <Menu
+  <FlowsMenu
     position="bottom-end"
-    className={cx(css({ minWidth: "[320px]" }), iconRowsStyle)}
-    items={tileMenu([
+    className={css({ minWidth: "[320px]" })}
+    legacy
+    items={[
       {
         id: "schedule",
         text: "On a schedule",
@@ -1535,7 +1536,7 @@ const AddMenu = ({
         icon: "cube",
         onClick: () => onPick("responsive"),
       },
-    ], "value", false, true)}
+    ]}
     trigger={trigger}
   />
 );
