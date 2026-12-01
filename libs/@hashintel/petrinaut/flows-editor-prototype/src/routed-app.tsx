@@ -15,7 +15,6 @@ import {
   runsOf,
   useAppState,
 } from "./app-store";
-import { useConfirmTake } from "./confirm-dialog";
 import { Toast } from "./ds-parts/toast";
 import { type EditorUi, initialUi } from "./editor-context";
 import { HashShell } from "./hash-shell";
@@ -126,8 +125,8 @@ export const RoutedApp = () => {
   useOpenMenu(query.get("menu"));
   // ?open=<name>: a named state the pick checks open without clicks (open-states.ts).
   useOpenState();
-  // ?confirm=undo: Archive acts at once and the flows list shows a toast with Undo.
-  const confirmTake = useConfirmTake();
+  // Archive is followed by a toast with Undo on the flows list (undo-scope MORE, 30 Nov); `?confirm=undo` only skips
+  // the confirm dialog before it.
   const [archived, setArchived] = useState<{
     flow: (typeof state.flows)[number];
     index: number;
@@ -175,7 +174,7 @@ export const RoutedApp = () => {
           onNew={() => navigate(routePath({ page: "newFlow" }))}
           onArchive={(flowId) => {
             const flow = state.flows.find((candidate) => candidate.id === flowId);
-            if (flow && confirmTake === "undo") {
+            if (flow) {
               setArchived({ flow, index: state.flows.indexOf(flow) });
             }
             archiveFlow(flowId);
@@ -213,9 +212,7 @@ export const RoutedApp = () => {
           }
           onBack={() => navigate("/flows")}
           onArchive={() => {
-            if (confirmTake === "undo") {
-              setArchived({ flow, index: state.flows.indexOf(flow) });
-            }
+            setArchived({ flow, index: state.flows.indexOf(flow) });
             archiveFlow(flow.id);
             navigate("/flows");
           }}

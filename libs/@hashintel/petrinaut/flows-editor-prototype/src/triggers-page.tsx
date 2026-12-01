@@ -1708,14 +1708,38 @@ const usePage = (routeFlowId: string | null) => {
         trigger.id === id ? { ...trigger, version } : trigger,
       ),
     }));
+  // undo-scope MORE (30 Nov): a removed trigger can come back from the toast's Undo, in its old place.
+  const [removed, setRemoved] = useState<{
+    trigger: (typeof data.triggers)[number];
+    index: number;
+  } | null>(null);
   const remove = (id: string) => {
+    const index = data.triggers.findIndex((trigger) => trigger.id === id);
+    const trigger = data.triggers[index];
+    if (trigger) {
+      setRemoved({ trigger, index });
+    }
     setData((current) => ({
       ...current,
-      triggers: current.triggers.filter((trigger) => trigger.id !== id),
+      triggers: current.triggers.filter((candidate) => candidate.id !== id),
     }));
     if (opened === id) {
       setOpened(null);
     }
+  };
+  const undoRemove = () => {
+    if (!removed) {
+      return;
+    }
+    setData((current) => ({
+      ...current,
+      triggers: [
+        ...current.triggers.slice(0, removed.index),
+        removed.trigger,
+        ...current.triggers.slice(removed.index),
+      ],
+    }));
+    setRemoved(null);
   };
   return {
     flows,
@@ -1743,6 +1767,9 @@ const usePage = (routeFlowId: string | null) => {
     flip,
     setVersion,
     remove,
+    removed: removed?.trigger ?? null,
+    undoRemove,
+    clearRemoved: () => setRemoved(null),
   };
 };
 
@@ -2517,6 +2544,14 @@ const Take2 = ({
         ) : null}
         {savedToast ? (
           <Toast text="Filters saved" onDone={() => setSavedToast(false)} />
+        ) : null}
+        {page.removed ? (
+          <Toast
+            text={`Removed trigger ${page.removed.name || page.removed.label}`}
+            action="Undo"
+            onAction={page.undoRemove}
+            onDone={page.clearRemoved}
+          />
         ) : null}
         <Table className={rowsStyle}>
           <colgroup>

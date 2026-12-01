@@ -837,13 +837,17 @@ const PanelHeader = ({
   /** A step's line 2: its kind, "Flow control", or "Not set up yet". */
   secondLine?: string;
 }) => {
-  const { setDocument, setUi, deleteSteps } = useEditor();
+  const { document, setDocument, setUi, deleteSteps, announce } = useEditor();
   const onDelete = trigger
     ? trigger.id === START_ID
       ? null
       : () => {
-          setDocument((document) => removeTrigger(document, trigger.id));
+          // undo-scope MORE (30 Nov): removing a trigger gets a toast with Undo, as deleting a step does.
+          const before = document;
+          const after = removeTrigger(before, trigger.id);
+          setDocument(() => after);
           setUi((ui) => ({ ...ui, selectedId: START_ID, triggerId: null }));
+          announce(`Removed trigger ${type}`, before, after);
         }
     : stepId
       ? () => deleteSteps([stepId])
