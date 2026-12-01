@@ -573,7 +573,7 @@ const CardTile = ({
   tone?: "green" | "orange" | "neutral" | "blue";
   ghost?: boolean;
 }) => (
-  <StepTile icon={icon} size={24} tint={tileColor(icon, ghost)} />
+  <StepTile icon={icon} size={28} tint={tileColor(icon, ghost)} />
 );
 
 // The tile sits centred on the title and description block (Aakarsh, 4 Nov).
@@ -1311,9 +1311,15 @@ const CardText = ({
   </span>
 );
 
-const CardTitle = ({ title }: { title: string }) => (
+const CardTitle = ({
+  title,
+  className,
+}: {
+  title: string;
+  className?: string;
+}) => (
   <span
-    className={oneLineStyle({ tone: "title" })}
+    className={cx(oneLineStyle({ tone: "title" }), className)}
     // The full title on hover only when it is cut off.
     onMouseEnter={(event) => {
       const element = event.currentTarget;
@@ -1324,20 +1330,29 @@ const CardTitle = ({ title }: { title: string }) => (
   </span>
 );
 
-/** Line 1 of a step card is the person's text, edited in place: the title look, in the field and at rest. */
+/**
+ * Line 1 of a step card is the person's text, edited in place: 14 / 17.5 Medium in #404040 (same-kind-steps FINAL,
+ * faint-text-contrast K5), in the field and at rest, with or without a description. No vertical offsets, so line 2
+ * sits directly under it and the card stays 58.5 px.
+ */
 const stepLineOneStyle = css({
-  "&[class][class]": {
+  "&[class][class], &[class][class][data-empty]": {
     textStyle: "sm",
     lineHeight: "tight",
     fontWeight: "medium",
-    color: "neutral.fg.body",
-    marginTop: "[-2px]",
-    marginBottom: "[-2px]",
+    color: "neutral.fg.heading",
+    marginTop: "0",
+    marginBottom: "0",
+    paddingTop: "0",
+    paddingBottom: "0",
   },
 });
 
-/** Line 2 of a step card, plain text: it starts where the card's old description field did (4 px below the title). */
-const stepLineTwoStyle = css({ marginTop: "[4px]" });
+/** Line 1 read-only (a run, a past version): the same #404040 ink as the editable line. */
+const stepLineOneReadStyle = css({ "&[class]": { color: "neutral.fg.heading" } });
+
+/** Line 2 of a step card, the kind: 12 px muted, directly under line 1. */
+const stepLineTwoStyle = css({ marginTop: "0" });
 
 /**
  * A step card's two lines (same-kind-steps FINAL): the step's own line, then its kind (or "Not set up yet"). The
@@ -1381,7 +1396,7 @@ const StepCardText = ({
       </span>
     ) : (
       <span style={{ display: "flex", alignItems: "center", minWidth: 0 }}>
-        <CardTitle title={first} />
+        <CardTitle title={first} className={stepLineOneReadStyle} />
         {titleEnd}
       </span>
     )}
