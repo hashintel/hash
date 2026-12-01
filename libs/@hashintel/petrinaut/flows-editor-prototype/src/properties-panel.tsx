@@ -9,6 +9,7 @@ import {
   NumberInput,
   SegmentedControl,
   TextInput,
+  Toggle,
 } from "@hashintel/ds-components";
 import { css, cx } from "@hashintel/ds-helpers/css";
 
@@ -1743,6 +1744,18 @@ const RunFormFields = () => {
               )}
             </div>
           )}
+          {/* start-input-required REQ-SWITCH (30 Nov): a Required row with a small Salt Toggle under Default value. */}
+          <div className={inputFieldStyle}>
+            <span className={inputLabelStyle} data-start-label>Required</span>
+            <div className={css({ display: "flex", alignItems: "center" })}>
+              <Toggle
+                size="sm"
+                value={Boolean(input.required)}
+                aria-label={`${input.label ?? input.name} required`}
+                onChange={(next) => updateInput(input.name, { required: next })}
+              />
+            </div>
+          </div>
           {usersOf(
             document,
             (source) =>
