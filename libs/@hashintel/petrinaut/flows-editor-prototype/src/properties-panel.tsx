@@ -223,18 +223,8 @@ const compactPanelStyle = css({
   "&[class] [data-output] [data-row]": { minHeight: "[var(--u-rh)]" },
   "&[class] [data-output] [data-row] > span.ml_auto": { display: "contents" },
   "&[class] [data-output] [data-row] span:has(> [data-output-flag])": { marginLeft: "[-9px]" },
-  // "Used in" and its tiles follow the star by 8 px, text to glyph: the row's 10 px gap and the star's 7 px and the
-  // button's 6 px of padding are taken out. With no star it follows the type chip by 8 px (output-row-align d9).
-  "&[class] [data-output] [data-row] span:has(> button[aria-label^='Used in'])": { marginLeft: "[-8px]" },
-  "&[class] [data-output] [data-row] span:has(> [data-output-flag]) + span:has(> button[aria-label^='Used in'])": { marginLeft: "[-15px]" },
-  "&[class] [data-output] [data-row] button[aria-label^='Used in']": {
-    position: "relative",
-    top: "[1px]",
-  },
-  "&[class] [data-output] [data-row] button[aria-label^='Used in'] [data-stack-tile]": {
-    position: "relative",
-    top: "[-1px]",
-  },
+  // The star stays beside the type chip; "Used in" and its tiles sit at the row's right edge (output-row-align d9, L1T).
+  "&[class] [data-output] [data-row] span:has(> button[aria-label^='Used in'])": { marginLeft: "auto" },
   "&[class] [data-output] [data-row] > span[class*='h_[16px]']": {
     height: "[18px]",
     paddingTop: "[2px]",
