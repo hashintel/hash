@@ -1,5 +1,7 @@
 import { css } from "@hashintel/ds-helpers/css";
 
+import { formatNumber } from "./decorations";
+
 import type { ExpressionDiagnostic } from "@hashintel/petrinaut-core";
 
 const rowStyle = css({
@@ -34,23 +36,15 @@ const fixStyle = css({
   _hover: { backgroundColor: "neutral.a20" },
 });
 
-const formatValue = (value: number): string =>
-  Number.isFinite(value) ? String(Number(value.toPrecision(6))) : String(value);
-
 /** What the row under the field says, by what the text is. */
 export type ExpressionResult =
   | { kind: "empty"; target: "metric" | "constraint" }
   | { kind: "error"; diagnostic: ExpressionDiagnostic }
   | { kind: "incomplete"; diagnostic: ExpressionDiagnostic }
   /** A metric: its value, or null where the model gives none. */
-  | { kind: "number"; value: number | null }
+  | { kind: "number"; value: number | null; on: string }
   /** A constraint judged on one instant, or on a run where one is given. */
-  | {
-      kind: "condition";
-      holds: boolean | null;
-      /** What it was judged on: "the initial marking", "the sample run". */
-      on: string;
-    }
+  | { kind: "condition"; holds: boolean | null; on: string }
   /** A constraint that reads a run, with no run to judge it on. */
   | { kind: "awaitsRun"; horizon: number | null };
 
@@ -60,25 +54,50 @@ const emptyHints = {
     "Type a condition, such as Infected.count < 500. Ctrl+Space lists names and functions.",
 };
 
-/**
- * The one row under the field: the value where the text is valid, the first
- * error where it is not, and what is expected next where it is unfinished.
- */
-export const ResultRow: React.FC<{
+/** A row under the field, in its colour for an error. */
+export const Row: React.FC<{
+  id?: string;
+  tone?: "error";
+  role?: "status" | "alert";
+  children: React.ReactNode;
+}> = ({ id, tone, role, children }) => (
+  <div id={id} className={rowStyle} data-tone={tone} role={role}>
+    {children}
+  </div>
+);
+
+const NumberResult: React.FC<{ value: number | null; on: string }> = ({
+  value,
+  on,
+}) => {
+  if (value === null) {
+    return "Returns a number.";
+  }
+  if (!Number.isFinite(value)) {
+    return <span>Not a finite number on {on}: a division by zero.</span>;
+  }
+  return (
+    <>
+      <span className={valueStyle}>= {formatNumber(value)}</span>
+      <span>on {on}</span>
+    </>
+  );
+};
+
+/** What the row says for a result. */
+const ResultText: React.FC<{
   result: ExpressionResult;
-  /** What a metric's value was computed on, such as "the initial marking". */
-  valueContext: string;
   onFix: (diagnostic: ExpressionDiagnostic) => void;
-}> = ({ result, valueContext, onFix }) => {
+}> = ({ result, onFix }) => {
   switch (result.kind) {
     case "empty":
-      return <div className={rowStyle}>{emptyHints[result.target]}</div>;
+      return emptyHints[result.target];
     case "incomplete":
-      return <div className={rowStyle}>… {result.diagnostic.message}</div>;
+      return `… ${result.diagnostic.message}`;
     case "error": {
       const { diagnostic } = result;
       return (
-        <div className={rowStyle} data-tone="error" role="alert">
+        <>
           <span>{diagnostic.message}</span>
           {diagnostic.fix ? (
             <button
@@ -89,49 +108,50 @@ export const ResultRow: React.FC<{
               {diagnostic.fix.label}
             </button>
           ) : null}
-        </div>
+        </>
       );
     }
     case "number":
-      return (
-        <div className={rowStyle}>
-          {result.value === null ? (
-            "Returns a number."
-          ) : Number.isFinite(result.value) ? (
-            <>
-              <span className={valueStyle}>= {formatValue(result.value)}</span>
-              <span>on {valueContext}</span>
-            </>
-          ) : (
-            <span>
-              Not a finite number on {valueContext}: a division by zero.
-            </span>
-          )}
-        </div>
-      );
+      return <NumberResult value={result.value} on={result.on} />;
     case "condition":
+      if (result.holds === null) {
+        return "Returns a condition.";
+      }
       return (
-        <div className={rowStyle}>
-          {result.holds === null ? (
-            "Returns a condition."
-          ) : (
-            <>
-              <span className={valueStyle} data-holds={result.holds}>
-                {result.holds ? "Holds" : "Does not hold"}
-              </span>
-              <span>on {result.on}</span>
-            </>
-          )}
-        </div>
+        <>
+          <span className={valueStyle} data-holds={result.holds}>
+            {result.holds ? "Holds" : "Does not hold"}
+          </span>
+          <span>on {result.on}</span>
+        </>
       );
     case "awaitsRun":
-      return (
-        <div className={rowStyle}>
-          Judged over a run.{" "}
-          {result.horizon === null
-            ? "Reads to the end of it."
-            : `Reads ${formatValue(result.horizon)} time units ahead.`}
-        </div>
-      );
+      return `Judged over a run. ${
+        result.horizon === null
+          ? "Reads to the end of it."
+          : `Reads ${formatNumber(result.horizon)} time units ahead.`
+      }`;
   }
+};
+
+/**
+ * The one row under the field: the value where the text is valid, the first
+ * error where it is not, and what is expected next where it is unfinished.
+ * The text of the field names it by `id` as what describes it.
+ */
+export const ResultRow: React.FC<{
+  id: string;
+  result: ExpressionResult;
+  onFix: (diagnostic: ExpressionDiagnostic) => void;
+}> = ({ id, result, onFix }) => {
+  const error = result.kind === "error";
+  return (
+    <Row
+      id={id}
+      tone={error ? "error" : undefined}
+      role={error ? "status" : undefined}
+    >
+      <ResultText result={result} onFix={onFix} />
+    </Row>
+  );
 };

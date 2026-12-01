@@ -2,7 +2,7 @@
  * The functions of the expression language, as one table: checking,
  * completion, the argument hint and lowering all read it.
  */
-import type { ExpressionDialect } from "./syntax";
+import type { ExpressionDialect, ExpressionNode } from "./syntax";
 
 /**
  * What an expression is at one instant: one number, one condition, or a
@@ -32,6 +32,19 @@ export type FunctionParameter = {
 
 export type FunctionGroup = "math" | "logic" | "time" | "tokens";
 
+/** The functions of `Math` the language has, by their names there. */
+type MathName =
+  | "min"
+  | "max"
+  | "abs"
+  | "sqrt"
+  | "exp"
+  | "log"
+  | "log10"
+  | "round"
+  | "floor"
+  | "ceil";
+
 export type ExpressionFunction = {
   /** In capitals. A text may write it in any case. */
   name: string;
@@ -59,6 +72,8 @@ export type ExpressionFunction = {
   description: string;
   /** What the form on a list does, where the function has both forms. */
   overTokensDescription?: string;
+  /** The function of `Math` that computes the form that takes values, where one does. */
+  math?: MathName;
 };
 
 const value: FunctionParameter = { name: "value", type: "number" };
@@ -68,12 +83,7 @@ const otherwise: FunctionParameter = { name: "otherwise", type: "number" };
 const valuePerToken: FunctionParameter = { ...value, perToken: true };
 
 /** How a percentile that falls between two numbers is chosen. */
-export const percentileMethods = [
-  "linear",
-  "lower",
-  "higher",
-  "nearest",
-] as const;
+const percentileMethods = ["linear", "lower", "higher", "nearest"] as const;
 
 export type PercentileMethod = (typeof percentileMethods)[number];
 
@@ -82,119 +92,91 @@ const window: FunctionParameter[] = [
   { name: "to", type: "number", literal: true },
 ];
 
+/** A function of numbers that also has the form on a list. */
+const aggregate = (
+  name: string,
+  description: string,
+  overTokensDescription: string,
+  {
+    math,
+    emptyGivesOtherwise = true,
+  }: { math?: MathName; emptyGivesOtherwise?: boolean } = {},
+): ExpressionFunction => ({
+  name,
+  group: "math",
+  required: [value],
+  rest: value,
+  overTokens: {
+    required: [valuePerToken],
+    ...(emptyGivesOtherwise ? { optional: [otherwise] } : {}),
+    result: "number",
+  },
+  result: "number",
+  description,
+  overTokensDescription,
+  ...(math ? { math } : {}),
+});
+
+const ofOneNumber = (
+  name: string,
+  math: MathName,
+  description: string,
+): ExpressionFunction => ({
+  name,
+  group: "math",
+  required: [value],
+  result: "number",
+  description,
+  math,
+});
+
+/** A function that reads a whole run, with its window. */
+const temporal = (
+  name: string,
+  required: FunctionParameter[],
+  description: string,
+): ExpressionFunction => ({
+  name,
+  group: "time",
+  required,
+  optional: window,
+  result: "boolean",
+  temporal: true,
+  description,
+});
+
 export const expressionFunctions: readonly ExpressionFunction[] = [
-  {
-    name: "MIN",
-    group: "math",
-    required: [value],
-    rest: value,
-    overTokens: {
-      required: [valuePerToken],
-      optional: [otherwise],
-      result: "number",
-    },
-    result: "number",
-    description: "The smallest of the values.",
-    overTokensDescription:
-      "The smallest value among the tokens. For none it gives the last argument, or 0 without one.",
-  },
-  {
-    name: "MAX",
-    group: "math",
-    required: [value],
-    rest: value,
-    overTokens: {
-      required: [valuePerToken],
-      optional: [otherwise],
-      result: "number",
-    },
-    result: "number",
-    description: "The largest of the values.",
-    overTokensDescription:
-      "The largest value among the tokens. For none it gives the last argument, or 0 without one.",
-  },
-  {
-    name: "SUM",
-    group: "math",
-    required: [value],
-    rest: value,
-    overTokens: { required: [valuePerToken], result: "number" },
-    result: "number",
-    description: "The values added up.",
-    overTokensDescription:
-      "The value of each token, added up. No token adds up to 0.",
-  },
-  {
-    name: "AVERAGE",
-    group: "math",
-    required: [value],
-    rest: value,
-    overTokens: {
-      required: [valuePerToken],
-      optional: [otherwise],
-      result: "number",
-    },
-    result: "number",
-    description: "The mean of the values.",
-    overTokensDescription:
-      "The mean value of the tokens. For none it gives the last argument, or 0 without one.",
-  },
-  {
-    name: "ABS",
-    group: "math",
-    required: [value],
-    result: "number",
-    description: "The value without its sign.",
-  },
-  {
-    name: "SQRT",
-    group: "math",
-    required: [value],
-    result: "number",
-    description: "The square root.",
-  },
-  {
-    name: "EXP",
-    group: "math",
-    required: [value],
-    result: "number",
-    description: "e raised to the value.",
-  },
-  {
-    name: "LN",
-    group: "math",
-    required: [value],
-    result: "number",
-    description: "The natural logarithm.",
-  },
-  {
-    name: "LOG10",
-    group: "math",
-    required: [value],
-    result: "number",
-    description: "The logarithm in base 10.",
-  },
-  {
-    name: "ROUND",
-    group: "math",
-    required: [value],
-    result: "number",
-    description: "The nearest whole number.",
-  },
-  {
-    name: "FLOOR",
-    group: "math",
-    required: [value],
-    result: "number",
-    description: "The whole number at or below the value.",
-  },
-  {
-    name: "CEILING",
-    group: "math",
-    required: [value],
-    result: "number",
-    description: "The whole number at or above the value.",
-  },
+  aggregate(
+    "MIN",
+    "The smallest of the values.",
+    "The smallest value among the tokens. For none it gives the last argument, or 0 without one.",
+    { math: "min" },
+  ),
+  aggregate(
+    "MAX",
+    "The largest of the values.",
+    "The largest value among the tokens. For none it gives the last argument, or 0 without one.",
+    { math: "max" },
+  ),
+  aggregate(
+    "SUM",
+    "The values added up.",
+    "The value of each token, added up. No token adds up to 0.",
+    { emptyGivesOtherwise: false },
+  ),
+  aggregate(
+    "AVERAGE",
+    "The mean of the values.",
+    "The mean value of the tokens. For none it gives the last argument, or 0 without one.",
+  ),
+  ofOneNumber("ABS", "abs", "The value without its sign."),
+  ofOneNumber("SQRT", "sqrt", "The square root."),
+  ofOneNumber("EXP", "exp", "e raised to the value."),
+  ofOneNumber("LN", "log", "The natural logarithm."),
+  ofOneNumber("LOG10", "log10", "The logarithm in base 10."),
+  ofOneNumber("ROUND", "round", "The nearest whole number."),
+  ofOneNumber("FLOOR", "floor", "The whole number at or below the value."),
+  ofOneNumber("CEILING", "ceil", "The whole number at or above the value."),
   {
     name: "IF",
     group: "logic",
@@ -290,36 +272,21 @@ export const expressionFunctions: readonly ExpressionFunction[] = [
     description:
       "The value below which the share of the tokens lies, the share from 0 to 1: 0.95 is the 95th percentile. Between two values it is linear unless the method says lower, higher or nearest.",
   },
-  {
-    name: "ALWAYS",
-    group: "time",
-    required: [condition],
-    optional: window,
-    result: "boolean",
-    temporal: true,
-    description:
-      "Holds where the condition holds at every instant: of the rest of the run, or of the window from..to counted from now.",
-  },
-  {
-    name: "EVENTUALLY",
-    group: "time",
-    required: [condition],
-    optional: window,
-    result: "boolean",
-    temporal: true,
-    description:
-      "Holds where the condition holds at some instant: of the rest of the run, or of the window from..to counted from now.",
-  },
-  {
-    name: "UNTIL",
-    group: "time",
-    required: [condition, { name: "release", type: "boolean" }],
-    optional: window,
-    result: "boolean",
-    temporal: true,
-    description:
-      "Holds where the release condition comes true, in the window if one is given, and the first condition holds at every instant before.",
-  },
+  temporal(
+    "ALWAYS",
+    [condition],
+    "Holds where the condition holds at every instant: of the rest of the run, or of the window from..to counted from now.",
+  ),
+  temporal(
+    "EVENTUALLY",
+    [condition],
+    "Holds where the condition holds at some instant: of the rest of the run, or of the window from..to counted from now.",
+  ),
+  temporal(
+    "UNTIL",
+    [condition, { name: "release", type: "boolean" }],
+    "Holds where the release condition comes true, in the window if one is given, and the first condition holds at every instant before.",
+  ),
 ];
 
 const byName = new Map(
@@ -372,10 +339,41 @@ export const parameterAt = (
   return required[index] ?? rest ?? optional[index - required.length];
 };
 
-/** The name of the token in the messages that show a function of it. */
-export const tokenWord = "token";
 /** The name of the result so far, where no function gives it another. */
 export const accumulatorWord = "acc";
+
+/** The token a function computing per token is on, with the names it is read by. */
+export type TokenRow<Token, Value> = {
+  token: Token;
+  /** The name of the token, where a function of the fluent style gives it one. */
+  name: string | null;
+  /** The result so far, in a REDUCE, by the name it has. */
+  accumulator: { name: string; value: Value } | null;
+};
+
+/**
+ * What an argument computed per token reads for one token: its body, and the
+ * row the token and the result so far `soFar` of a REDUCE are named in.
+ */
+export const tokenRow = <Token, Value>(
+  argument: ExpressionNode,
+  token: Token,
+  soFar: Value | undefined,
+): { body: ExpressionNode; row: TokenRow<Token, Value> } => {
+  const lambda = argument.kind === "lambda" ? argument : null;
+  return {
+    body: lambda ? lambda.body : argument,
+    row: {
+      token,
+      // A REDUCE names the result so far first, then the token.
+      name: lambda?.params[soFar === undefined ? 0 : 1]?.name ?? null,
+      accumulator:
+        soFar === undefined
+          ? null
+          : { name: lambda?.params[0]?.name ?? accumulatorWord, value: soFar },
+    },
+  };
+};
 
 /** A function's name as a text of the style writes it. */
 export const writeFunctionName = (
@@ -397,11 +395,11 @@ export const signatureOf = (
   const names = (asMethod ? required.slice(1) : required).map(
     (parameter) => parameter.name,
   );
-  const tail = rest
-    ? ["…"]
-    : optional.length > 0
-      ? [`[${optional.map((parameter) => parameter.name).join(", ")}]`]
-      : [];
-  const written = `${writeFunctionName(entry.name, dialect)}(${[...names, ...tail].join(", ")})`;
+  if (rest) {
+    names.push("…");
+  } else if (optional.length > 0) {
+    names.push(`[${optional.map((parameter) => parameter.name).join(", ")}]`);
+  }
+  const written = `${writeFunctionName(entry.name, dialect)}(${names.join(", ")})`;
   return asMethod ? `${tokens.name}.${written}` : written;
 };

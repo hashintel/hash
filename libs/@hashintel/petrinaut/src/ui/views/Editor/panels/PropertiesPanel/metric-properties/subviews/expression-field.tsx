@@ -4,13 +4,17 @@ import { Form } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 import {
   convertExpressionText,
-  DEFAULT_METRIC_CODE,
   readMetricExpression,
   staleMetricCodes,
   writeMetricExpression,
+  type ColorElementType,
   type ExpressionDialect,
   type ExpressionModel,
   type ExpressionTarget,
+  type InitialMarking,
+  type InitialPlaceMarking,
+  type Metric,
+  type SDCPN,
 } from "@hashintel/petrinaut-core";
 
 import { SDCPNContext } from "../../../../../../../react/document/sdcpn-context";
@@ -33,55 +37,35 @@ type TokenAttribute = NonNullable<
   ExpressionModel["places"][number]["attributes"]
 >[number];
 
-const finite = (value: number): number | null =>
-  Number.isFinite(value) ? value : null;
+/** The attributes an expression can read: numbers and conditions. */
+const attributeTypes: Partial<
+  Record<ColorElementType, TokenAttribute["type"]>
+> = { real: "number", integer: "number", boolean: "boolean" };
 
-/**
- * The metric as an expression over the names of the root net and the other
- * metrics, in the style asked for. The metric's code keeps the text in its
- * first lines and the body lowered from it, so the simulator compiles what
- * it always did. A text kept in the other style is shown converted, and is
- * kept in this one from the first edit.
- */
-export const MetricExpressionField: React.FC<{
-  dialect: ExpressionDialect;
-  labelActions?: React.ReactNode;
-}> = ({ dialect, labelActions }) => {
-  const { metric, metrics } = useMetricPropertiesContext();
-  const { updateMetric } = usePetrinautMutations();
-  const isReadOnly = useIsReadOnly();
-  const { petriNetDefinition } = use(SDCPNContext);
-  const { initialMarking } = use(SimulationContext);
-  const anthropicApiKey = useUserSettings(
-    (settings) => settings.anthropicApiKey,
-  );
-  const assistant = anthropicAssistant(
-    anthropicApiKey,
-    "Add an Anthropic API key in Settings, under Labs, to have Claude write the expression.",
-  );
+const countOf = (marking: InitialPlaceMarking | undefined): number => {
+  if (marking === undefined) {
+    return 0;
+  }
+  return typeof marking === "number" ? marking : marking.length;
+};
 
-  const tokenTypes = new Map(
-    petriNetDefinition.types.map((type) => [type.id, type.elements]),
-  );
-  const model: ExpressionModel = {
-    places: petriNetDefinition.places.map((place) => {
+/** The names an expression of the root net reads, with their values in the initial marking. */
+const expressionModelOf = (
+  net: SDCPN,
+  initialMarking: InitialMarking,
+  metrics: readonly Metric[],
+): ExpressionModel => {
+  const tokenTypes = new Map(net.types.map((type) => [type.id, type.elements]));
+  return {
+    places: net.places.map((place) => {
       const marking = initialMarking[place.id];
-      const count =
-        marking === undefined
-          ? 0
-          : typeof marking === "number"
-            ? marking
-            : marking.length;
-      // An expression reads the attributes that are numbers or conditions.
+      const count = countOf(marking);
       const attributes = (
         place.colorId === null ? [] : (tokenTypes.get(place.colorId) ?? [])
-      ).flatMap<TokenAttribute>(({ name, type }) =>
-        type === "real" || type === "integer"
-          ? [{ name, type: "number" }]
-          : type === "boolean"
-            ? [{ name, type: "boolean" }]
-            : [],
-      );
+      ).flatMap(({ name, type }): TokenAttribute[] => {
+        const read = attributeTypes[type];
+        return read ? [{ name, type: read }] : [];
+      });
       if (attributes.length === 0) {
         return { name: place.name, count };
       }
@@ -103,10 +87,13 @@ export const MetricExpressionField: React.FC<{
           : null,
       };
     }),
-    parameters: petriNetDefinition.parameters.map((parameter) => ({
-      variableName: parameter.variableName,
-      value: finite(Number(parameter.defaultValue)),
-    })),
+    parameters: net.parameters.map((parameter) => {
+      const value = Number(parameter.defaultValue);
+      return {
+        variableName: parameter.variableName,
+        value: Number.isFinite(value) ? value : null,
+      };
+    }),
     metrics: metrics.map((entry) => {
       const kept = readMetricExpression(entry.code);
       return {
@@ -116,26 +103,93 @@ export const MetricExpressionField: React.FC<{
       };
     }),
   };
+};
+
+/**
+ * The text the editor shows in `dialect`. A text the other style cannot
+ * write stays as it is, for the editor to say what does not fit.
+ */
+const textIn = (
+  code: string,
+  dialect: ExpressionDialect,
+  model: ExpressionModel,
+  target: ExpressionTarget,
+): string => {
+  const expression = readMetricExpression(code);
+  if (expression === null) {
+    return "";
+  }
+  if (expression.dialect === dialect) {
+    return expression.text;
+  }
+  return (
+    convertExpressionText(
+      expression.text,
+      model,
+      target,
+      expression.dialect,
+      dialect,
+    ) ?? expression.text
+  );
+};
+
+/**
+ * The metrics whose code changes when `metricId` takes `text`: the text goes
+ * in first with the body it had, then every body that no longer follows from
+ * its text is written again, this metric's and those of the metrics that
+ * read it.
+ */
+const codeUpdates = (
+  metrics: readonly Metric[],
+  metricId: string,
+  text: string,
+  dialect: ExpressionDialect,
+  model: ExpressionModel,
+): { id: string; code: string }[] => {
+  const written = metrics.map((entry) =>
+    entry.id === metricId
+      ? {
+          ...entry,
+          code: writeMetricExpression(text, null, entry.code, dialect),
+        }
+      : entry,
+  );
+  const stale = staleMetricCodes(written, model);
+  return written.flatMap((entry, index) => {
+    const code =
+      stale.find((update) => update.id === entry.id)?.code ?? entry.code;
+    return code === metrics[index]?.code ? [] : [{ id: entry.id, code }];
+  });
+};
+
+/**
+ * The metric as an expression over the names of the root net and the other
+ * metrics, in the style asked for. The metric's code keeps the text in its
+ * first lines and the body lowered from it, so the simulator compiles what
+ * it always did. A text kept in the other style is shown converted, and is
+ * kept in this one from the first edit.
+ */
+export const MetricExpressionField: React.FC<{
+  dialect: ExpressionDialect;
+  /** Whether the metric's code is TypeScript written by hand, which an expression replaces. */
+  replacesCode: boolean;
+  labelActions?: React.ReactNode;
+}> = ({ dialect, replacesCode, labelActions }) => {
+  const { metric, metrics } = useMetricPropertiesContext();
+  const { updateMetric } = usePetrinautMutations();
+  const isReadOnly = useIsReadOnly();
+  const { petriNetDefinition } = use(SDCPNContext);
+  const { initialMarking } = use(SimulationContext);
+  const anthropicApiKey = useUserSettings(
+    (settings) => settings.anthropicApiKey,
+  );
+
+  const assistant = anthropicAssistant(
+    anthropicApiKey,
+    "Add an Anthropic API key in Settings, under Labs, to have Claude write the expression.",
+  );
+  const model = expressionModelOf(petriNetDefinition, initialMarking, metrics);
   const target: ExpressionTarget = { kind: "metric", self: metric.name };
-  const expression = readMetricExpression(metric.code);
-  // A text the other style cannot write stays as it is, for the editor to
-  // say what does not fit.
-  const text =
-    expression === null
-      ? ""
-      : expression.dialect === dialect
-        ? expression.text
-        : (convertExpressionText(
-            expression.text,
-            model,
-            target,
-            expression.dialect,
-            dialect,
-          ) ?? expression.text);
-  const replacesCode =
-    expression === null &&
-    metric.code.trim() !== "" &&
-    metric.code !== DEFAULT_METRIC_CODE;
 
   return (
     <Form.Field
@@ -146,33 +200,22 @@ export const MetricExpressionField: React.FC<{
     >
       <ExpressionEditor
         label="Metric expression"
-        value={text}
+        value={textIn(metric.code, dialect, model, target)}
         model={model}
         target={target}
         dialect={dialect}
         valueContext="the initial marking"
         readOnly={isReadOnly}
         assistant={assistant}
-        onChange={(typed) => {
-          // The text goes in first with the body it had, then every body that
-          // no longer follows from its text is written again: this metric's,
-          // and those of the metrics that read it.
-          const written = metrics.map((entry) =>
-            entry.id === metric.id
-              ? {
-                  ...entry,
-                  code: writeMetricExpression(typed, null, entry.code, dialect),
-                }
-              : entry,
-          );
-          const stale = staleMetricCodes(written, model);
-          for (const entry of written) {
-            const code =
-              stale.find((update) => update.id === entry.id)?.code ??
-              entry.code;
-            if (code !== metrics.find(({ id }) => id === entry.id)?.code) {
-              updateMetric({ metricId: entry.id, update: { code } });
-            }
+        onChange={(text) => {
+          for (const { id, code } of codeUpdates(
+            metrics,
+            metric.id,
+            text,
+            dialect,
+            model,
+          )) {
+            updateMetric({ metricId: id, update: { code } });
           }
         }}
       />

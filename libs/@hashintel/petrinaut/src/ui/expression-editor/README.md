@@ -9,7 +9,7 @@ A prototype of a code input that is not Monaco. `ExpressionEditor` is a short te
 
 ## Interface
 
-`expression-editor.tsx` exports `ExpressionEditor`. It takes the text, the style it is written in, the model the text reads with the value each name has now, and a target: a metric, or a constraint. It reports the text on every change and owns no document state.
+`expression-editor.tsx` exports `ExpressionEditor`. It takes the text, the style it is written in, the model the text reads with the value each name has now, and a target: a metric, or a constraint. It reports the text on every edit, not on a text it is given, and owns no document state.
 
 `metric-editor.stories.tsx` and `constraint-editor.stories.tsx` show the editor of a formula beside a model that can be edited in the story, and `fluent-editor.stories.tsx` the editor of the fluent style. Each story also shows the text as the other style writes it. The constraint stories compute a sample run from that model, so a constraint that reads a run has one to be judged on.
 
@@ -41,6 +41,6 @@ A prototype of a code input that is not Monaco. `ExpressionEditor` is a short te
 
 **The assistant is given, not built in.** `ExpressionEditor` takes who writes as a prop: a function that reaches a model, or the reason there is none. `expression-editor/assistant.ts` has the one this prototype uses, Claude Opus through the Anthropic API, called from the page with a key the user gives. It loads the SDK on the first request.
 
-**Leaving the field formats the text.** A text that parses is rewritten with its spaces set and its functions in capitals, as a spreadsheet does on Enter.
+**Leaving the field formats the text.** A text that parses and was edited in the field is rewritten with its spaces set and its functions in capitals, as a spreadsheet does on Enter. A field only looked at changes nothing.
 
-**The field is built on CodeMirror.** `expression-editor/extensions.ts` holds the editor state: the model and target, the analysis, the chips as atomic ranges, the function nodes, the marks, the completion source and the argument hint.
+**The field is built on CodeMirror.** `expression-editor/extensions.ts` lists its extensions. `state.ts` holds the model and target, the analysis and the name being typed; `decorations.ts` the chips as atomic ranges, the function nodes and the marks; `completion.ts` the completion source and the argument hint; `theme.ts` the look.
