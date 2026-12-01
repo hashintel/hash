@@ -19,7 +19,8 @@ import { css, cx } from "@hashintel/ds-helpers/css";
 import { selectedLabelStyle } from "./menu-rows";
 import { RunIdsIn, runLabel } from "./run-id";
 import { publishFlow, setVersionNotes } from "./app-store";
-import { setQuery, useLocation } from "./router";
+import { navigate, routePath, setQuery, useLocation } from "./router";
+import { ConfirmDialog } from "./confirm-dialog";
 import { statusColor } from "./status-colors";
 import { triggerNoneTake } from "./trigger-flags";
 import { NoTriggerWarning } from "./trigger-none";
@@ -353,6 +354,20 @@ export const DraftSaveNote = ({ document }: { document: unknown }) => {
     const timer = setTimeout(() => setFlash(false), flashMs);
     return () => clearTimeout(timer);
   }, [savedAt]);
+  // edit-clash (Figma J4.4g, J4.4h): the bar's red mark while a clash or a refused save keeps the draft unsaved.
+  const clash = clashOf(query);
+  if (clash) {
+    return (
+      <SaveStatusIndicator
+        status="error"
+        errorText={clash === "draft" ? "Not saved" : undefined}
+        data-draft-save="error"
+        data-edit-clash={clash}
+        // MOCK: nothing to retry against; the banner under the bar says what to do.
+        retry={<RetryControl onRetry={() => undefined} />}
+      />
+    );
+  }
   if (take !== "dora" && take !== "dei" && take !== "steady") {
     return null;
   }
@@ -753,6 +768,79 @@ const bannerStyle = css({
   right: "4",
   zIndex: "[5]",
 });
+
+/* ----------------------------------------------------------------------------------------------------------------
+ * edit-clash (Figma J4.4g `2400:75196`, J4.4h `2400:75714`): `?clash=draft` is someone else's change landing while you
+ * edit (your draft kept, unsaved); `?clash=refused` is a save the server refused, with its reason. Both show the red
+ * mark in the bar and one banner across the top of the canvas.
+ * ------------------------------------------------------------------------------------------------------------- */
+
+export type Clash = "draft" | "refused";
+
+export const clashOf = (query: URLSearchParams): Clash | null => {
+  const value = query.get("clash");
+  return value === "draft" || value === "refused" ? value : null;
+};
+
+export const ClashBanner = ({
+  clash,
+  flowId,
+}: {
+  clash: Clash;
+  flowId: string | null;
+}) => {
+  const [confirming, setConfirming] = useState(false);
+  // OPEN (lead, 1 Dec): what Load latest version does to the kept draft. Today: after a confirm, the saved version
+  // loads and the draft is gone. Change only this handler.
+  const loadLatest = () => {
+    setConfirming(false);
+    setQuery("clash", null);
+  };
+  return (
+    <>
+      <InlineBanner
+        className={bannerStyle}
+        role="status"
+        data-edit-clash-banner={clash}
+        icon
+        // J4.4g/h draw the one line in regular weight, not the banner title's semibold.
+        title={
+          <span className={css({ fontWeight: "normal" })}>
+            {clash === "draft"
+              ? "This flow changed while you were editing. Your draft is kept here, unsaved."
+              : "Not saved: 2 active schedules use the input Review month. Turn them off or keep the input."}
+          </span>
+        }
+        action={
+          clash === "draft" ? (
+            <Button size="sm" variant="subtle" tone="neutral" onClick={() => setConfirming(true)}>
+              Load latest version
+            </Button>
+          ) : (
+            <Button
+              size="sm"
+              variant="subtle"
+              tone="neutral"
+              onClick={() => navigate(routePath({ page: "triggers", flowId }))}
+            >
+              Open Triggers
+            </Button>
+          )
+        }
+      />
+      {confirming ? (
+        <ConfirmDialog
+          plain
+          title="Load the latest version?"
+          body="Your unsaved draft will be gone."
+          action="Load latest version"
+          onClose={() => setConfirming(false)}
+          onConfirm={loadLatest}
+        />
+      ) : null}
+    </>
+  );
+};
 
 export const VersionBanner = ({
   version,

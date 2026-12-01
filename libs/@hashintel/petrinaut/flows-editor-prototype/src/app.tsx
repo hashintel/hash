@@ -53,6 +53,8 @@ import {
   DraftSaveNote,
   PublishButton,
   VersionBanner,
+  ClashBanner,
+  clashOf,
   ViewerBanner,
   VersionButton,
 } from "./versions";
@@ -218,6 +220,8 @@ export const Editor = ({
   const draftDocument = stored ?? localDocument;
   const [uiState, setUiState] = useState(initialUi);
   const location = useLocation();
+  // edit-clash: ?clash=draft|refused (versions.tsx).
+  const clash = clashOf(location.query);
   const simulateOn = location.query.get("simulate") === "on";
   // `?version=N` opens that published version read-only: the flow as it was published, when it kept a snapshot.
   const viewedVersion = Number(location.query.get("version"));
@@ -1000,6 +1004,9 @@ export const Editor = ({
                     viewingVersion === null &&
                     !inHistory ? (
                       <ViewerBanner version={version} />
+                    ) : null}
+                    {clash && !inHistory ? (
+                      <ClashBanner clash={clash} flowId={flowId ?? null} />
                     ) : null}
                     {version && viewingVersion !== null && !inHistory ? (
                       <VersionBanner
