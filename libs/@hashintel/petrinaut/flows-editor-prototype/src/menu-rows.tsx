@@ -284,11 +284,12 @@ const twoLineTitleStyle = cva({
   },
 });
 
-/** A long line wraps, as Figma draws Send email's (J0.10), to two lines at most; the tile stays at the top. */
+/**
+ * A value menu's second line stays one line and ends in an ellipsis before the end column, like the title; row heights
+ * never change. The Add step picker (`step`) keeps its decided wrap to two lines, as Figma draws Send email's (J0.10).
+ */
 const descriptionStyle = cva({
   base: {
-    whiteSpace: "normal",
-    lineClamp: "2",
     textStyle: "xs",
     // Figma sets the line with no tracking; the DS xs style's 0.12 px clips the longest step line.
     letterSpacing: "[0]",
@@ -297,8 +298,8 @@ const descriptionStyle = cva({
   variants: {
     lines: {
       // #8d8d8d in a value menu (playground and Figma 770:33030).
-      value: { lineHeight: "[16px]", color: "neutral.fg.muted" },
-      step: { lineHeight: "[16px]", color: "neutral.fg.muted" },
+      value: { ...ellipsis, lineHeight: "[16px]", color: "neutral.fg.muted" },
+      step: { whiteSpace: "normal", lineClamp: "2", lineHeight: "[16px]", color: "neutral.fg.muted" },
     },
   },
 });
