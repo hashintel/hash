@@ -377,8 +377,9 @@ export const MenuRow = ({
         tiled ? (
           <StepTile
             icon={glyphNode}
-            size={twoLine ? 32 : sys ? 20 : 32}
-            radius={sys && !twoLine ? 4 : 6}
+            // SYS-TILE-32 / GT-EMPTY: a one-line tile row's tile is 22 px with 5.5 px corners, so the row is 32 px.
+            size={twoLine ? 32 : sys ? 22 : 32}
+            radius={sys && !twoLine ? 5.5 : 6}
             iconSize={twoLine ? 18 : sys ? 12 : 16}
             tint={tint ?? greyTint}
             style={

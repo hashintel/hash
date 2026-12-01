@@ -83,6 +83,7 @@ export const stepTileSizes = {
   14: { icon: 10, radius: 3 },
   16: { icon: 10, radius: 4 },
   20: { icon: 12, radius: 4 },
+  22: { icon: 12, radius: 5.5 },
   24: { icon: 14, radius: 4 },
   28: { icon: 16, radius: 6 },
   32: { icon: 18, radius: 6 },
