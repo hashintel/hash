@@ -490,6 +490,68 @@ const projectEntityProperties = (
   );
 };
 
+type EditionRecord = {
+  readonly metadata: {
+    readonly recordId: {
+      readonly entityId: string;
+      readonly editionId: string;
+    };
+  };
+};
+
+/**
+ * Each matched edition's position in the graph's page order: `getRoots`
+ * follows `subgraph.roots`, the list the cursor continues.
+ */
+const rootOrderOf = (
+  subgraph: ReturnType<
+    typeof deserializeQueryEntitySubgraphResponse
+  >["subgraph"],
+): ReadonlyMap<string, number> =>
+  new Map(
+    getRoots(subgraph).map(({ metadata }, index) => [
+      metadata.recordId.editionId,
+      index,
+    ]),
+  );
+
+const compareText = (left: string, right: string) =>
+  left < right ? -1 : left > right ? 1 : 0;
+
+/**
+ * `editions` in an order that depends only on which editions they are, not on
+ * the order the graph serialised its vertices (a hash map, so a different
+ * order on every call): matched editions first, in `rootOrder`, then every
+ * other edition by entity id and edition id. Fixing the order here keeps the
+ * payload guard, the refusal's counts and Brunch's text in step: a read past
+ * Brunch's render stop estimates its tokens from the entities rendered first,
+ * so the order alone could move a read between refused and shown.
+ */
+const inPageOrder = <Edition extends EditionRecord>(
+  editions: readonly Edition[],
+  rootOrder: ReadonlyMap<string, number>,
+): Edition[] =>
+  [...editions].sort((left, right) => {
+    const leftRoot = rootOrder.get(left.metadata.recordId.editionId);
+    const rightRoot = rootOrder.get(right.metadata.recordId.editionId);
+    if (leftRoot !== undefined && rightRoot !== undefined) {
+      return leftRoot - rightRoot;
+    }
+    if (leftRoot !== undefined || rightRoot !== undefined) {
+      return leftRoot === undefined ? 1 : -1;
+    }
+    return (
+      compareText(
+        left.metadata.recordId.entityId,
+        right.metadata.recordId.entityId,
+      ) ||
+      compareText(
+        left.metadata.recordId.editionId,
+        right.metadata.recordId.editionId,
+      )
+    );
+  });
+
 /**
  * Every entity edition in the response, each described only from itself, so
  * its edition id is the edition whose properties it carries, and labelled
@@ -500,6 +562,8 @@ const projectEntityProperties = (
  * filter applies only to matched roots, not traversed entities). Given
  * `onlyDrafts`, retain named drafts and draft links touching them without
  * expanding that set. Entities outside `ownWebIds` are marked `external`.
+ * Matched entities come first, in the graph's page order, then those reached
+ * by links (`inPageOrder`), so identical reads give identical results.
  * When more follow, the result's `cursor` is the token `issueCursor` gives
  * for the graph's cursor and the snapshot time this page resolved.
  */
@@ -522,9 +586,7 @@ const hashEntityReadResult = (
 ): HashEntityReadResult => {
   const { subgraph, closedMultiEntityTypes, definitions, cursor } =
     deserializeQueryEntitySubgraphResponse(response.queryEntitySubgraph);
-  const matched = new Set(
-    getRoots(subgraph).map(({ metadata }) => metadata.recordId.editionId),
-  );
+  const matched = rootOrderOf(subgraph);
   const selectedBaseUrls =
     chosenProperties === undefined
       ? undefined
@@ -535,7 +597,7 @@ const hashEntityReadResult = (
       ? undefined
       : new Set([...onlyDrafts].map(hashBaseEntityId));
 
-  const entities = getEntities(subgraph, false)
+  const entities = inPageOrder(getEntities(subgraph, false), matched)
     .filter(
       (entity) =>
         includeArchived ||
@@ -575,12 +637,13 @@ const hashEntityReadResult = (
 
   // Key matches select candidate definitions, not ownership or applicability.
   // Preserve every returned version rather than choosing one global definition.
+  // The graph keys definitions by a hash map, so sort them by id.
   const usedBaseUrls = new Set<string>();
   for (const { properties } of entities) {
     collectPropertyKeys(properties, usedBaseUrls);
   }
-  const propertyTypes = Object.values(definitions?.propertyTypes ?? {}).flatMap(
-    ({ $id, title, description }) => {
+  const propertyTypes = Object.values(definitions?.propertyTypes ?? {})
+    .flatMap(({ $id, title, description }) => {
       const baseUrl = extractBaseUrl($id);
       return usedBaseUrls.has(baseUrl)
         ? [
@@ -592,8 +655,12 @@ const hashEntityReadResult = (
             },
           ]
         : [];
-    },
-  );
+    })
+    .sort(
+      (left, right) =>
+        compareText(left.baseUrl, right.baseUrl) ||
+        compareText(left.propertyTypeId, right.propertyTypeId),
+    );
   const typeTitles = new Map(
     entities.flatMap(({ closedType }) =>
       (closedType?.allOf ?? []).map(({ $id, title }) => [$id, title] as const),
@@ -1356,7 +1423,10 @@ const hashJoinGraph = (
       } = deserializeQueryEntitySubgraphResponse(
         (await queryEntitySubgraph(request, signal)).queryEntitySubgraph,
       );
-      const entities: HashJoinEntity[] = getEntities(subgraph, false)
+      const entities: HashJoinEntity[] = inPageOrder(
+        getEntities(subgraph, false),
+        rootOrderOf(subgraph),
+      )
         .filter(
           (entity) =>
             includeArchived ||

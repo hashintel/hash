@@ -479,6 +479,118 @@ test("the read runs the request it built and returns each entity from its own ed
   });
 });
 
+/**
+ * Two matched suppliers, in page order `other` then `supplier`, and the link
+ * and product the traversal reached, with the vertices and property
+ * definitions in the order given, as the graph's hash maps deliver them.
+ */
+const deliveredInOrder = (
+  vertexOrder: readonly string[],
+  propertyTypeOrder: readonly string[],
+) => {
+  const vertices = Object.fromEntries(
+    [
+      entity({
+        entityId: `${aliceWebId}~${supplierUuid}`,
+        editionId: "edition-supplier",
+        properties: { [nameUrl]: "Acme Parts" },
+      }),
+      entity({
+        entityId: `${aliceWebId}~${otherUuid}`,
+        editionId: "edition-other",
+        properties: { [nameUrl]: "Globex" },
+      }),
+      entity({
+        entityId: `${aliceWebId}~${productUuid}`,
+        editionId: "edition-product",
+        properties: { [nameUrl]: "Widget" },
+      }),
+      entity({
+        entityId: `${aliceWebId}~${linkUuid}`,
+        editionId: "edition-link",
+        properties: {},
+        linkData: {
+          leftEntityId: `${aliceWebId}~${supplierUuid}`,
+          rightEntityId: `${aliceWebId}~${productUuid}`,
+        },
+      }),
+    ].map((vertex) => [
+      vertex.inner.metadata.recordId.entityId,
+      { "2026-10-26T00:00:00Z": vertex },
+    ]),
+  );
+  const { propertyTypes = {} } = response.queryEntitySubgraph.definitions ?? {};
+  return {
+    queryEntitySubgraph: {
+      ...response.queryEntitySubgraph,
+      definitions: {
+        ...response.queryEntitySubgraph.definitions,
+        propertyTypes: Object.fromEntries(
+          propertyTypeOrder.map((id) => [
+            id,
+            propertyTypes[id as keyof typeof propertyTypes],
+          ]),
+        ),
+      },
+      subgraph: {
+        ...response.queryEntitySubgraph.subgraph,
+        roots: [otherUuid, supplierUuid].map((uuid) => ({
+          baseId: `${aliceWebId}~${uuid}`,
+          revisionId: "2026-10-26T00:00:00Z",
+        })),
+        vertices: Object.fromEntries(
+          vertexOrder.map((uuid) => [
+            `${aliceWebId}~${uuid}`,
+            vertices[`${aliceWebId}~${uuid}`],
+          ]),
+        ),
+      },
+    },
+  } as unknown as QueryEntitySubgraphQuery;
+};
+
+test("identical reads give identical results whatever order the graph delivers vertices and definitions in: matched entities in page order, then the rest by entity id", async () => {
+  const input = { entityTypes: ["Supplier"], traversalDepth: 1 };
+  const first = await run(
+    () =>
+      Promise.resolve(
+        deliveredInOrder(
+          [linkUuid, supplierUuid, productUuid, otherUuid],
+          [`${nameUrl}v/2`, `${nameUrl}v/1`],
+        ),
+      ),
+    input,
+  );
+  const second = await run(
+    () =>
+      Promise.resolve(
+        deliveredInOrder(
+          [productUuid, otherUuid, linkUuid, supplierUuid],
+          [`${nameUrl}v/1`, `${nameUrl}v/2`],
+        ),
+      ),
+    input,
+  );
+
+  expect(second).toEqual(first);
+  const read = first as HashEntityReadResult;
+  expect(
+    read.entities.map(({ entityId, matched }) => [entityId, matched]),
+  ).toEqual([
+    [`${aliceWebId}~${otherUuid}`, true],
+    [`${aliceWebId}~${supplierUuid}`, true],
+    [`${aliceWebId}~${productUuid}`, false],
+    [`${aliceWebId}~${linkUuid}`, false],
+  ]);
+  expect(
+    read.propertyTypes.map(({ propertyTypeId }) => propertyTypeId),
+  ).toEqual([`${nameUrl}v/1`, `${nameUrl}v/2`]);
+  expect(read.entityTypes.map(({ entityTypeId }) => entityTypeId)).toEqual([
+    supplierTypeId,
+    hasTypeId,
+  ]);
+});
+
 test("the host preserves both returned property versions with their distinct units", async () => {
   const durationUrl = "https://hash.ai/@alice/types/property-type/duration/";
   const mixedResponse = {
@@ -581,17 +693,17 @@ test("nested property definitions retain units through arrays without defining o
   const output = await run(() => Promise.resolve(nestedResponse), {});
   expect(output).toMatchObject({
     propertyTypes: [
+      {
+        baseUrl: durationUrl,
+        title: "Duration",
+        description: "Elapsed time in days.",
+      },
       { baseUrl: nameUrl, propertyTypeId: `${nameUrl}v/1`, title: "Old name" },
       {
         baseUrl: nameUrl,
         propertyTypeId: `${nameUrl}v/2`,
         title: "Name",
         description: "What it's called.",
-      },
-      {
-        baseUrl: durationUrl,
-        title: "Duration",
-        description: "Elapsed time in days.",
       },
     ],
     entities: [{ properties }],
@@ -760,19 +872,19 @@ test.each([undefined, false])(
         { entityId: draftSupplierId, draft: true, matched: true },
         { entityId: liveProductId, draft: false, matched: false },
         {
-          entityId: toRivalId,
-          draft: true,
-          linkData: {
-            leftEntityId: supplierBaseId,
-            rightEntityId: otherBaseId,
-          },
-        },
-        {
           entityId: toProductId,
           draft: true,
           linkData: {
             leftEntityId: supplierBaseId,
             rightEntityId: liveProductId,
+          },
+        },
+        {
+          entityId: toRivalId,
+          draft: true,
+          linkData: {
+            leftEntityId: supplierBaseId,
+            rightEntityId: otherBaseId,
           },
         },
         {
@@ -798,10 +910,10 @@ test("an explicitly named draft link is retained without retaining its unnamed d
 test("a read that asks for drafts returns every draft reached by following links", async () => {
   const everyEntity = [
     draftSupplierId,
-    otherDraftId,
     liveProductId,
-    toRivalId,
+    otherDraftId,
     toProductId,
+    toRivalId,
     fromProductId,
     unrelatedLinkId,
     linkToLinkId,
@@ -1740,12 +1852,12 @@ test("every entity outside the user's own and org webs is marked external, wheth
     { entityId: `${orgWebId}~${orgUuid}`, matched: true, external: undefined },
     { entityId: `${hashWebId}~${namedUuid}`, matched: true, external: true },
     {
-      entityId: `${strangerWebId}~${reachedUuid}`,
+      entityId: `${strangerWebId}~${linkUuid}`,
       matched: false,
       external: true,
     },
     {
-      entityId: `${strangerWebId}~${linkUuid}`,
+      entityId: `${strangerWebId}~${reachedUuid}`,
       matched: false,
       external: true,
     },
@@ -2623,6 +2735,66 @@ const joinSizes = vi.fn<SummarizeEntities>((request) => {
       ),
     ) ?? "Sales Order";
   return Promise.resolve(summary({ count: joinData[title]!.length }));
+});
+
+test("a count by links lists as examples the first counted entities in page order, whatever order the graph delivers vertices in", async () => {
+  const orders = ["o3", "o1", "o2"].map((id) =>
+    joinVertex(`${acmeWebId}~${id}`, `SO-${id.slice(1)}`),
+  );
+  const countWithVertexOrder = async (vertexOrder: readonly string[]) => {
+    const query = vi.fn<QueryEntitySubgraph>((request) => {
+      const filter = JSON.stringify(request.filter);
+      const records =
+        request.limit === 0 || filter.includes('"Has Line Item"')
+          ? []
+          : orders.filter(
+              (vertex) =>
+                !filter.includes('"uuid"') ||
+                filter.includes(`"${Object.keys(vertex)[0]!.split("~")[1]}"`),
+            );
+      const page = joinPage(records);
+      const { subgraph } = page.queryEntitySubgraph;
+      const vertices = subgraph.vertices as Record<string, unknown>;
+      return Promise.resolve({
+        queryEntitySubgraph: {
+          ...page.queryEntitySubgraph,
+          subgraph: {
+            ...subgraph,
+            vertices: Object.fromEntries(
+              vertexOrder.flatMap((id) => {
+                const entityId = `${acmeWebId}~${id}`;
+                return entityId in vertices
+                  ? [[entityId, vertices[entityId]]]
+                  : [];
+              }),
+            ),
+          },
+        },
+      } as unknown as QueryEntitySubgraphQuery);
+    });
+    return count(
+      joinSizes,
+      {
+        entityTypes: ["Sales Order"],
+        where: {
+          path: [{ linkType: "Has Line Item", direction: "outgoing" }],
+          exists: false,
+        },
+        maxExamples: 2,
+      },
+      { query },
+    );
+  };
+
+  const first = await countWithVertexOrder(["o1", "o2", "o3"]);
+  expect(await countWithVertexOrder(["o2", "o3", "o1"])).toEqual(first);
+  expect(first).toMatchObject({
+    count: 3,
+    examples: [
+      { entityId: `${acmeWebId}~o3`, label: "SO-3" },
+      { entityId: `${acmeWebId}~o1`, label: "SO-1" },
+    ],
+  });
 });
 
 const openOrder = [{ property: orderNumberUrl, value: "1000000283" }];
