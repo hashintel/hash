@@ -405,22 +405,30 @@ const clearButtonStyle = css({
   "& svg": { width: "[10px]", height: "[10px]", overflow: "visible", strokeWidth: "[1px]" },
 });
 
-/** The Select's clear × on a control with no arrow (a reference chip or a typed value): 8 px in from its right edge. */
+/** The Select's clear ×. With no arrow on the control (a reference chip or a typed value) it sits 8 px in from the right edge; `open` keeps it shown while the menu is open. */
 const ClearWrap = ({
   label,
   onClear,
   children,
+  open,
+  noArrow,
 }: {
   label: string;
   onClear: () => void;
   children: React.ReactNode;
+  open?: boolean;
+  noArrow?: boolean;
 }) => (
-  <div className={clearWrapStyle} data-select-clear>
+  <div className={clearWrapStyle} data-open={open || undefined} data-select-clear>
     {children}
     <button
       type="button"
       data-part="clear"
-      className={cx(clearButtonStyle, css({ "&[class]": { right: "[8px]" } }))}
+      className={
+        noArrow
+          ? cx(clearButtonStyle, css({ "&[class]": { right: "[8px]" } }))
+          : clearButtonStyle
+      }
       aria-label={`Clear ${label}`}
       onClick={onClear}
     >
@@ -477,14 +485,9 @@ const TypedSelectTrigger = ({
   </button>
   );
   return onClear && picked ? (
-    <div className={clearWrapStyle} data-open={open || undefined} data-select-clear>
+    <ClearWrap label="input" onClear={onClear} open={open}>
       {trigger}
-      <button type="button" data-part="clear" className={clearButtonStyle} aria-label="Clear input" onClick={onClear}>
-        <svg viewBox="0 0 10 10" aria-hidden="true" fill="none" stroke="currentColor">
-          <path d="M0 0L10 10M10 0L0 10" vectorEffect="non-scaling-stroke" />
-        </svg>
-      </button>
-    </div>
+    </ClearWrap>
   ) : (
     trigger
   );
@@ -2178,7 +2181,7 @@ const PatchValue = ({
     >
       {source && source.kind !== "constant" ? (
         <>
-          <ClearWrap label={input.label ?? input.name} onClear={onRemove}>
+          <ClearWrap label={input.label ?? input.name} onClear={onRemove} noArrow>
             <TokenChip
               source={source}
               stepId={step.stepId}
@@ -2196,7 +2199,7 @@ const PatchValue = ({
           open={open}
         />
       ) : (
-        <ClearWrap label={input.label ?? input.name} onClear={onRemove}>
+        <ClearWrap label={input.label ?? input.name} onClear={onRemove} noArrow>
         <TypedValue
           kind={kind}
           label={input.label}
