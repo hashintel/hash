@@ -56,7 +56,7 @@ import {
 import { iconPackTake } from "./icon-take";
 import { lastRunCount, ListSourceBlock } from "./list-source";
 import { ownLine, outputType } from "./own-line";
-import { TypePill } from "./type-pill";
+import { TypePill, typePillWords } from "./type-pill";
 import { MenuRow, tileMenu, type TiledItem, iconRowsStyle } from "./menu-rows";
 import {
   findEntityType,
@@ -2317,9 +2317,11 @@ export const PatchField = ({ step, input }: FieldProps) => {
               // menu-type-placement PILL-RIGHT: the type is a pill at the row's right edge.
               end: (
                 <TypePill>
-                  {property.dataTypes && property.dataTypes.length > 1
-                    ? `${property.dataTypes[0]} +${property.dataTypes.length - 1}`
-                    : (property.dataTypes?.[0] ?? kindLabel(property.payloadKind, false))}
+                  {typePillWords(
+                    property.dataTypes?.length
+                      ? property.dataTypes
+                      : [kindLabel(property.payloadKind, false)],
+                  )}
                 </TypePill>
               ),
               plain: true,

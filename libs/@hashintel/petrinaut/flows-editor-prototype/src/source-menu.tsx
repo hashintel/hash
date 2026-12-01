@@ -56,7 +56,7 @@ import { entityIcon, kindIcon } from "./kind-icon";
 import { acceptedKinds, type SourceOption, sourceOptions } from "./shapes";
 import { iconStroke } from "./thin-icons";
 import { treeTileColor } from "./status-colors";
-import { TypePill } from "./type-pill";
+import { TypePill, typePillWords } from "./type-pill";
 import { kindLabel } from "./ui";
 
 import type { StepInputSource } from "./engine";
@@ -494,7 +494,7 @@ const TypeLabel = ({ types, pill = false }: { types: string[]; pill?: boolean })
     shown += 1;
   }
   const rest = types.length - shown;
-  const words = `${types.slice(0, shown).join(", ")}${rest > 0 ? ` +${rest}` : ""}`;
+  const words = typePillWords(types, shown);
   const label = pill ? (
     <TypePill>{words}</TypePill>
   ) : (

@@ -20,6 +20,12 @@ export const typePillStyle = css({
   whiteSpace: "nowrap",
 });
 
+/** A property's types in words: the first `shown` types, then "+N" for the rest (Aakarsh, 30 Oct: fit what you can, then +N). The pill shows one. */
+export const typePillWords = (types: readonly string[], shown = 1) => {
+  const rest = types.length - shown;
+  return `${types.slice(0, shown).join(", ")}${rest > 0 ? ` +${rest}` : ""}`;
+};
+
 export const TypePill = ({
   children,
   className,
