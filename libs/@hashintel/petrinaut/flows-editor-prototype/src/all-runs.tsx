@@ -1609,23 +1609,53 @@ const Overview = ({ history }: { history: HistoryValue }) => {
       }
       return [];
     });
+  const asideStyle = css({
+    flexShrink: 0,
+    width: "[344px]",
+    height: "[100%]",
+    overflowY: "auto",
+    padding: "6",
+    display: "flex",
+    flexDirection: "column",
+    gap: "6",
+    borderLeftWidth: "thin",
+    borderLeftStyle: "solid",
+    borderLeftColor: "neutral.bd.subtle",
+  });
+  const headingStyle = css({
+    textStyle: "sm",
+    fontWeight: "medium",
+    color: "neutral.fg.heading",
+  });
+  // empty-states LINE (30 Nov): with no runs, All runs is one grey line and Next run; Last failure, Average run time,
+  // the chart and Recent failures have nothing to say, so they are left out.
+  if (runs.length === 0) {
+    return (
+      <aside aria-label="Runs overview" className={asideStyle}>
+        <section
+          className={css({ display: "flex", flexDirection: "column", gap: "2" })}
+        >
+          <span className={headingStyle}>All runs</span>
+          <span
+            data-empty-line
+            className={css({ textStyle: "sm", color: "neutral.fg.muted" })}
+          >
+            No runs yet
+          </span>
+          <div className={css({ display: "flex", flexDirection: "column" })}>
+            <StatRow label="Next run">
+              <StatValue
+                stat={{ label: "Next run", text: "1 Dec, 09:00" }}
+                className={statValueStyle}
+              />
+            </StatRow>
+          </div>
+        </section>
+      </aside>
+    );
+  }
   return (
-    <aside
-      aria-label="Runs overview"
-      className={css({
-        flexShrink: 0,
-        width: "[344px]",
-        height: "[100%]",
-        overflowY: "auto",
-        padding: "6",
-        display: "flex",
-        flexDirection: "column",
-        gap: "6",
-        borderLeftWidth: "thin",
-        borderLeftStyle: "solid",
-        borderLeftColor: "neutral.bd.subtle",
-      })}
-    >
+    <aside aria-label="Runs overview" className={asideStyle}>
       <section
         className={css({ display: "flex", flexDirection: "column", gap: "2" })}
       >
