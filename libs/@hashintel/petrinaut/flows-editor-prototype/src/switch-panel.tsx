@@ -784,13 +784,36 @@ const ConditionCases = ({
  * Switch, the condition builder for If): that look and the and/or joiner are not part of the pick.
  * ------------------------------------------------------------------------------------------------------------- */
 
-/** The hairline between two paths: 16 px on each side (8 px row gap + 8 px margin). */
+/** The line above a path: 16 px on each side (8 px row gap + 8 px margin), inside the panel's side padding. */
 const pathHairlineStyle = css({
   gridColumn: "1 / -1",
   height: "[1px]",
   marginBlock: "2",
   backgroundColor: "neutral.bd.subtle",
 });
+
+/** The first line sits 4 px under the "Paths" heading's own 12 px gap. */
+const firstPathHairlineStyle = css({ "&[class]": { marginBlockStart: "[4px]" } });
+
+/** A path's name: 14 px / medium in a 20 px row, as typed (no capitals). */
+const pathHeadStyle = css({
+  "&[class]": { minHeight: "[20px]", height: "[20px]", textTransform: "none" },
+  "&[class] *": { height: "[20px]", minHeight: "[0]", textTransform: "none" },
+});
+
+/** "Where" is a 16 px label row above a path's first condition. */
+const pathConditionsStyle = css({
+  "&[class][class][class] [data-joiner=where]": {
+    height: "[16px]",
+    minHeight: "[0]",
+  },
+  "&[class][class][class] [data-joiner=where] [data-field-label]": {
+    lineHeight: "[16px]",
+  },
+});
+
+/** Add case / Add answer: 12 px under the last path's Goes to (8 px row gap + 4 px). */
+const addPathStyle = css({ gridColumn: "1 / -1", marginTop: "[4px]" });
 
 /** A Switch's groups on the panel grid, rows centred as in S3's cases. */
 const pathGroupsStyle = css({
@@ -809,8 +832,12 @@ const goesToRowStyle = css({
   "& > *": { alignSelf: "center" },
 });
 
-export const PathHairline = () => (
-  <div className={pathHairlineStyle} aria-hidden="true" data-path-hairline />
+export const PathHairline = ({ first = false }: { first?: boolean }) => (
+  <div
+    className={cx(pathHairlineStyle, first && firstPathHairlineStyle)}
+    aria-hidden="true"
+    data-path-hairline
+  />
 );
 
 /** A path's name, medium, as a case title; renamed in place on hover unless the panel is read-only. */
@@ -827,7 +854,7 @@ export const PathHead = ({
 }) => {
   const readOnly = useReadOnlyPanel();
   return (
-    <span className={caseHeadStyle} data-path-head>
+    <span className={cx(caseHeadStyle, pathHeadStyle)} data-path-head>
       <PathName
         stepId={stepId}
         port={port}
@@ -838,11 +865,6 @@ export const PathHead = ({
     </span>
   );
 };
-
-/** One muted line under a catch-all path's name: when it runs. */
-export const PathHelp = ({ children }: { children: React.ReactNode }) => (
-  <span className={helpStyle}>{children}</span>
-);
 
 /** "Goes to" and the next-step select; a path with no next step reads "Ends here". */
 export const GoesToRow = ({
@@ -890,6 +912,7 @@ const PathConditionRows = ({
       className={cx(
         css({ gridColumn: "1 / -1", display: "flex", flexDirection: "column", gap: "2" }),
         labelColumnStyle,
+        pathConditionsStyle,
       )}
       data-condition-builder
     >
@@ -998,7 +1021,7 @@ export const IfPathGroups = ({
   return (
     <Section title="Paths">
       <div className={pathGroupsStyle} data-paths="groups">
-        <PathHairline />
+        <PathHairline first />
         <PathHead stepId={stepId} port={yes} renamable={renamable(yes)} />
         <PathConditionRows
           group={group}
@@ -1008,7 +1031,6 @@ export const IfPathGroups = ({
         <GoesToRow stepId={stepId} port={yes} iconOf={iconOf} />
         <PathHairline />
         <PathHead stepId={stepId} port={no} renamable={renamable(no)} />
-        <PathHelp>When the condition doesn't match</PathHelp>
         <GoesToRow stepId={stepId} port={no} iconOf={iconOf} />
       </div>
     </Section>
@@ -1034,11 +1056,8 @@ export const SwitchPathGroups = ({
     setConditions((current) => ({ ...current, [outputName]: group }));
   return (
     <Section title="Paths">
-      <span className={helpStyle}>
-        Checked top to bottom. The first match runs.
-      </span>
       <div className={pathGroupsStyle} data-paths="groups">
-        <PathHairline />
+        <PathHairline first />
         {cases.map((port, index) => {
           const group = conditions[port.outputName] ?? {
             join: "or",
@@ -1058,7 +1077,7 @@ export const SwitchPathGroups = ({
           );
         })}
         {readOnly ? null : (
-          <div className={css({ gridColumn: "1 / -1", marginTop: "2" })}>
+          <div className={addPathStyle}>
             <Button size="sm" variant="subtle" iconName="plus">
               Add case
             </Button>
@@ -1072,7 +1091,6 @@ export const SwitchPathGroups = ({
               port={fallback}
               renamable={defaultRenamable}
             />
-            <PathHelp>When no case matches</PathHelp>
             <GoesToRow stepId={step.stepId} port={fallback} iconOf={iconOf} />
           </>
         ) : null}
@@ -1116,7 +1134,7 @@ export const AnswerPathGroups = ({
   return (
     <Section title="Paths">
       <div className={pathGroupsStyle} data-paths="answers">
-        <PathHairline />
+        <PathHairline first />
         {namedPorts(step, ports).map((port, index) => (
           <Fragment key={port.outputName}>
             {index > 0 ? <PathHairline /> : null}
@@ -1130,7 +1148,7 @@ export const AnswerPathGroups = ({
           </Fragment>
         ))}
         {readOnly ? null : (
-          <div className={css({ gridColumn: "1 / -1", marginTop: "2" })}>
+          <div className={addPathStyle}>
             <Button size="sm" variant="subtle" iconName="plus" onClick={addAnswer}>
               Add answer
             </Button>
