@@ -38,6 +38,7 @@ import { StepTile } from "./ref-path";
 import { treeTileColor } from "./status-colors";
 import { sourceOptions } from "./shapes";
 import { SearchHeader } from "./source-menu";
+import { TypePill } from "./type-pill";
 import { kindLabel } from "./ui";
 
 import type { StepInputSource } from "./engine";
@@ -256,6 +257,9 @@ const headNameStyle = css({
   whiteSpace: "nowrap",
 });
 
+/** The output row's pill sits 2 px closer to its name, as the playground's `.tb` drew it. */
+const pillTuckStyle = css({ marginLeft: "[-2px]" });
+
 /** The output's type as a chip after its name (playground `.tb`): 16 px, 4 px in, 4 px corners, faint fill, 12 px muted. */
 const typeChipStyle = css({
   display: "inline-flex",
@@ -312,7 +316,7 @@ const OutputName = ({ label, kind }: { label: string; kind: string | null | unde
   return (
     <>
       {name}
-      {kind ? <span className={typeChipStyle}>{kind}</span> : null}
+      {kind ? <TypePill className={pillTuckStyle}>{kind}</TypePill> : null}
     </>
   );
 };
@@ -539,7 +543,8 @@ const addStyle = css({
 const namedStyle = css({
   display: "flex",
   alignItems: "center",
-  gap: "2.5",
+  // 8 px from the name to its type pill, as in the source and "@" menus (menu-at).
+  gap: "2",
   minWidth: "[0]",
 });
 
@@ -692,11 +697,6 @@ const inputsTaking = (
   });
 };
 
-const typeSuffix = (kinds: readonly string[] | null, array: boolean) => {
-  const kind = kinds?.[0];
-  return kind ? <span className={typeSuffixStyle}>{kindLabel(kind, array)}</span> : undefined;
-};
-
 const LaterStepsMenu = ({
   anchor,
   stepId,
@@ -729,7 +729,7 @@ const LaterStepsMenu = ({
       text: (
         <span className={namedStyle}>
           <span className={headNameStyle}>{input.label}</span>
-          <span className={typeChipStyle}>{typeWords(input)}</span>
+          <TypePill>{typeWords(input)}</TypePill>
         </span>
       ),
       // Playground `ctxOf`: the innermost loop the step sits in, then the step.
@@ -791,10 +791,17 @@ const UseMenu = ({
   const inputs: MenuItem[] = inputsTaking(document, userId, match).map(
     ({ input, source, filled }) => ({
       id: input.name,
-      text: input.label,
+      // The type as the pill right after the name, as the later-steps menu (ledger L585, menu-at).
+      text: input.kinds?.[0] ? (
+        <span className={namedStyle}>
+          <span className={headNameStyle}>{input.label}</span>
+          <TypePill>{kindLabel(input.kinds[0], input.array)}</TypePill>
+        </span>
+      ) : (
+        input.label
+      ),
       selected: filled,
       selectedStyle: "highlight" as const,
-      suffix: typeSuffix(input.kinds, input.array),
       onClick: () => {
         if (!filled) {
           setDocument((current) =>

@@ -56,6 +56,7 @@ import { entityIcon, kindIcon } from "./kind-icon";
 import { acceptedKinds, type SourceOption, sourceOptions } from "./shapes";
 import { iconStroke } from "./thin-icons";
 import { treeTileColor } from "./status-colors";
+import { TypePill } from "./type-pill";
 import { kindLabel } from "./ui";
 
 import type { StepInputSource } from "./engine";
@@ -467,20 +468,16 @@ export const SearchHeader = ({
   );
 };
 
-/** The "@" popover's type pill (AT-PILL-24-NEUTRAL): a grey chip right after the name. */
-const typePillStyle = css({
-  flexShrink: 0,
-  marginLeft: "[8px]",
-  paddingX: "[6px]",
-  paddingY: "[1px]",
-  borderRadius: "md",
-  backgroundColor: "neutral.a25",
-  textStyle: "xs",
-  lineHeight: "[16px]",
-  color: "neutral.fg.muted",
-});
+/** The type pill sits 8 px after the name (AT-PILL-24-NEUTRAL); the name gives way first when the row is narrow. */
+const pillGapStyle = css({ marginLeft: "[8px]" });
 
-const popoverTitleStyle = css({ display: "inline-flex", alignItems: "center", minWidth: "[0]" });
+const popoverTitleStyle = css({
+  display: "flex",
+  maxWidth: "[100%]",
+  alignItems: "center",
+  minWidth: "[0]",
+  "& > span:first-child": { minWidth: "[0]", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+});
 
 const typeLabelStyle = css({
   flexShrink: 0,
@@ -509,11 +506,11 @@ const TypeLabel = ({ types, pill = false }: { types: string[]; pill?: boolean })
     shown += 1;
   }
   const rest = types.length - shown;
-  const label = (
-    <span className={pill ? typePillStyle : typeLabelStyle}>
-      {types.slice(0, shown).join(", ")}
-      {rest > 0 ? ` +${rest}` : ""}
-    </span>
+  const words = `${types.slice(0, shown).join(", ")}${rest > 0 ? ` +${rest}` : ""}`;
+  const label = pill ? (
+    <TypePill className={pillGapStyle}>{words}</TypePill>
+  ) : (
+    <span className={typeLabelStyle}>{words}</span>
   );
   return rest > 0 ? (
     <Tooltip content={types.join(", ")}>{label}</Tooltip>

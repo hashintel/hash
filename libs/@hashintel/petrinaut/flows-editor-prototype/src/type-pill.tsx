@@ -1,0 +1,33 @@
+/**
+ * A value's type as a grey pill right after its name (output-row-align D9 badge: 18 px high, 4 px corners, 12 / 16,
+ * the faint fill, muted words). One part for every place a type sits beside a name: output rows, the later-steps and
+ * Use in a step menus, and the source and "@" menus (menu-at AT-PILL-24-NEUTRAL, ledger L585: after the name, not at
+ * the row's right edge).
+ */
+import { css, cx } from "@hashintel/ds-helpers/css";
+
+export const typePillStyle = css({
+  display: "inline-flex",
+  alignItems: "center",
+  flexShrink: 0,
+  height: "[18px]",
+  paddingX: "1",
+  borderRadius: "sm",
+  backgroundColor: "neutral.a10",
+  textStyle: "xs",
+  lineHeight: "[16px]",
+  color: "neutral.fg.muted",
+  whiteSpace: "nowrap",
+});
+
+export const TypePill = ({
+  children,
+  className,
+}: {
+  children: React.ReactNode;
+  className?: string;
+}) => (
+  <span className={cx(typePillStyle, className)} data-type-pill>
+    {children}
+  </span>
+);

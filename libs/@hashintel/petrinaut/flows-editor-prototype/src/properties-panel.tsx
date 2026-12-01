@@ -225,11 +225,6 @@ const compactPanelStyle = css({
   "&[class] [data-output] [data-row] span:has(> [data-output-flag])": { marginLeft: "[-9px]" },
   // The star stays beside the type chip; "Used in" and its tiles sit at the row's right edge (output-row-align d9, L1T).
   "&[class] [data-output] [data-row] span:has(> button[aria-label^='Used in'])": { marginLeft: "auto" },
-  "&[class] [data-output] [data-row] > span[class*='h_[16px]']": {
-    height: "[18px]",
-    paddingTop: "[2px]",
-    boxSizing: "border-box",
-  },
   "&[class] [data-input-icon] svg, &[class] [data-output] [data-row] > [data-type-icon] svg": {
     "--icon-size": "14px",
     width: "[14px]",
