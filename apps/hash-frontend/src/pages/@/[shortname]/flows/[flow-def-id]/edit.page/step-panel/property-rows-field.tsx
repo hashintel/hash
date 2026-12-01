@@ -62,7 +62,7 @@ const addButton = css({ alignSelf: "flex-start" });
 const getIcon = ({ valueKind }: EntityProperty): IconName =>
   valueKind.kind === "Text" && valueKind.options
     ? "list"
-    : getKindIcon({ payloadKind: valueKind.kind, array: false });
+    : getKindIcon({ payloadKind: valueKind.kind });
 
 /**
  * Create entity's properties and Update entity's changes, one row per property: a value, or on Update entity, a
