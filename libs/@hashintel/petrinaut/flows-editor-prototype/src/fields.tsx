@@ -271,9 +271,6 @@ const TokenChip = ({
 /** D27 A: how a value is read, under its token, only when it is read in a special way (the token names the step). */
 const SourceLine = ({ source }: { source: StepInputSource }) => {
   const notes = [
-    "whenMissing" in source && source.whenMissing === "skip"
-      ? "Skips this step when missing"
-      : null,
     "wrap" in source && source.wrap ? "As a list of one" : null,
   ].filter(Boolean);
   if (notes.length === 0) {

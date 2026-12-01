@@ -714,18 +714,6 @@ const afterPrefixStyle = css({
   },
 });
 
-/** For each's Collect row sits on the other outputs' grid: its name at 45 px, its select out to the panel's right edge. */
-const collectFitStyle = css({
-  display: "contents",
-  "&[class] [data-row][data-row][data-row][data-row] > span[data-scope=tooltip]:first-child": {
-    paddingLeft: "[calc(var(--u-nx) - 6px)]",
-  },
-  "&[class] [data-row][data-row][data-row][data-row] > span[data-scope=tooltip]:first-child + div": {
-    marginLeft: "[calc(var(--u-dx) - 6px)]",
-    marginRight: "[0px]",
-  },
-});
-
 const kindWordStyle = css({
   flexShrink: 0,
   whiteSpace: "pre",
@@ -1455,15 +1443,11 @@ const ForEachPanel = ({ step }: { step: DraftForEachStep }) => {
         ) : null}
       </Section>
       <Section title="Outputs">
-        <div className={collectFitStyle}>
         <PropertyRow
           label="Collect"
-          icon={<ListChecks size={16} strokeWidth={1.25} />}
           hover="The engine collects one output from every item into a list"
           required
         >
-          {/* `data-output` keeps the Outputs section stacked, as the other panels' Outputs are (L1T). */}
-          <div data-output="">
           <Select
             size="sm"
             items={collectOptions}
@@ -1503,7 +1487,6 @@ const ForEachPanel = ({ step }: { step: DraftForEachStep }) => {
               );
             }}
           />
-          </div>
           {step.collect ? (
             <UsedBy
               quiet
@@ -1515,7 +1498,6 @@ const ForEachPanel = ({ step }: { step: DraftForEachStep }) => {
             />
           ) : null}
         </PropertyRow>
-        </div>
       </Section>
       <Checks stepId={step.stepId} />
     </>
