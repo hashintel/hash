@@ -16,7 +16,6 @@ import { type PointerEvent, useEffect, useRef, useState } from "react";
 
 import {
   Button,
-  Filter,
   type FilterOperator,
   Icon,
   Menu,
@@ -56,6 +55,7 @@ import {
   stepLabel,
   VALUE_SUBJECT,
 } from "./document";
+import { ConditionFilter } from "./condition-filter";
 import { useEditor, useSourceHover } from "./editor-context";
 import {
   findPropertyType,
@@ -470,17 +470,6 @@ export const filterFitStyle = css({
   // The DS pads a select value twice (its button and its label); Figma draws it once.
   "&[class] > [data-part='input-slot'] button > [data-part='trigger']": {
     paddingInline: "[0]",
-  },
-});
-
-/**
- * The row menu: the DS group's action button, a ghost `sm` icon button with no border (FilterGroup.AddFilter, filter-group.tsx),
- * centred on the 32 px row. It sits 8 px from the chip, as the DS group spaces its members (filter-group.recipe.ts, gap 2).
- */
-export const menuSegmentStyle = css({
-  "&[class]": {
-    alignSelf: "center",
-    flexShrink: 0,
   },
 });
 
@@ -1113,7 +1102,7 @@ const ConditionRowView = ({
         onClickCapture={takeDateSlot}
         onKeyDownCapture={takeDateSlot}
       >
-        <Filter
+        <ConditionFilter
           key={`${resetCount}:${row.propertyBaseUrl}:${row.valueSource ? "token" : "typed"}`}
           size="md"
           className={filterFitStyle}
@@ -1147,7 +1136,7 @@ const ConditionRowView = ({
           ]}
           operators={filterOperators}
           value={row.operator ? { key: row.operator, value: committed } : null}
-          removeable={false}
+          rowMenu={rowMenu}
           onChange={(operatorKey, value) => apply(operatorKey, value)}
           onInput={(operatorKey, value) => {
             // Text is stored as it is typed ("@" opens the variable picker); other values when committed.
@@ -1161,19 +1150,6 @@ const ConditionRowView = ({
               apply(operatorKey, value);
             }
           }}
-        />
-        <Menu
-          position="bottom-end"
-          items={rowMenu}
-          trigger={
-            <Button
-              size="sm"
-              variant="ghost"
-              className={menuSegmentStyle}
-              iconName="ellipsisVertical"
-              aria-label="Condition options"
-            />
-          }
         />
 
         {openPart === "value" && type === "date" && row.operator !== "isIn" ? (

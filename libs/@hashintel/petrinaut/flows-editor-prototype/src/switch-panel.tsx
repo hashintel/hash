@@ -9,7 +9,6 @@ import { Fragment, useState } from "react";
 import {
   Button,
   Chip,
-  Filter,
   type FilterOperator,
   Icon,
   type IconName,
@@ -30,6 +29,7 @@ import {
   takeColumnStyle,
   takeFooterAtEdge,
 } from "./condition-builder";
+import { ConditionFilter } from "./condition-filter";
 import {
   type DraftActionStep,
   flattenSteps,
@@ -593,7 +593,7 @@ const ConditionChip = ({
     },
   ];
   return (
-    <Filter<{ is: string; gt: string }>
+    <ConditionFilter<{ is: string; gt: string }>
       size="md"
       className={className}
       property={row.field}
@@ -605,7 +605,7 @@ const ConditionChip = ({
           onChange(value);
         }
       }}
-      removeable={onRemove ? { onRemove } : false}
+      onRemove={onRemove}
     />
   );
 };
