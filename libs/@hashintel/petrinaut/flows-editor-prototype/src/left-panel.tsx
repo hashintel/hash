@@ -6,7 +6,7 @@ import {
   type IconName,
   TextInput,
 } from "@hashintel/ds-components";
-import { css, cva, cx } from "@hashintel/ds-helpers/css";
+import { css, cx } from "@hashintel/ds-helpers/css";
 
 import { OverlayScrollArea } from "../../src/ui/components/overlay-scroll-area";
 import {
@@ -54,7 +54,7 @@ import { useLocation } from "./router";
 import { RunGlyph } from "./run-glyph";
 import { StatusCell } from "./status-cell";
 import { STATUS_MARK_SIZE, statusSlotStyle, useStatusSide } from "./status-side";
-import { treeTileColor } from "./status-colors";
+import { StepTile } from "./ref-path";
 import { InlineStepPicker, pickerTake } from "./step-picker";
 import { viewerReadOnly } from "./viewer-mode";
 
@@ -123,48 +123,6 @@ const chevronSlotStyle = css({
   "& svg": { width: "[12px]", height: "[12px]" },
 });
 
-const tileStyle = cva({
-  base: {
-    display: "inline-flex",
-    alignItems: "center",
-    justifyContent: "center",
-    flexShrink: 0,
-    // D19 A tile (2 Nov): 14 px, 3 px corners, grey for every type; only the 10 px glyph keeps its colour.
-    width: "[14px]",
-    height: "[14px]",
-    borderRadius: "[3px]",
-    backgroundColor: "neutral.bgSolid.surface",
-    "&[class] svg": {
-      width: "[10px]",
-      height: "[10px]",
-      "--icon-size": "10px",
-    },
-  },
-  variants: {
-    size: {
-      steps: {
-        width: "[20px]",
-        height: "[20px]",
-        minWidth: "[20px]",
-        borderRadius: "[4px]",
-        "&[class] svg": {
-          width: "[12px]",
-          height: "[12px]",
-          minWidth: "[12px]",
-          "--icon-size": "12px",
-        },
-      },
-    },
-    tone: {
-      // Neutral for every type (Aakarsh, 4 Nov); `tone` stays for when the Flows palette is picked.
-      green: { color: "neutral.fg.muted" },
-      orange: { color: "neutral.fg.muted" },
-      blue: { color: "neutral.fg.muted" },
-      neutral: { color: "neutral.fg.muted" },
-    },
-  },
-});
-
 const labelStyle = css({
   flex: "1",
   minWidth: "[0]",
@@ -204,17 +162,12 @@ const onRowHoverStyle = css({
 
 export const Tile = ({
   icon,
-  tone,
   size,
 }: {
   icon: IconName;
-  tone: Tone;
+  tone?: Tone;
   size?: "steps";
-}) => (
-  <span className={tileStyle({ tone, size })} style={treeTileColor(icon, size === "steps")}>
-    <Icon name={icon} size="sm" />
-  </span>
-);
+}) => <StepTile icon={icon} size={size === "steps" ? 20 : 14} />;
 
 const stepLook = (step: DraftStep): { icon: IconName; tone: Tone } => {
   if (step.kind === "for-each") {

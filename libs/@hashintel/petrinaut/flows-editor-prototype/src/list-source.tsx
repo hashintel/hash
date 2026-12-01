@@ -11,7 +11,7 @@ import { Icon, type IconName, Tooltip } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 
 import { suppliers } from "./run-history";
-import { treeTileColor } from "./status-colors";
+import { StepTile } from "./ref-path";
 
 import type { StepInputSource } from "./engine";
 import type { RefLook } from "./ref-path";
@@ -51,18 +51,8 @@ const blockStyle = css({
   },
 });
 
-const tileStyle = css({
-  display: "inline-flex",
-  alignItems: "center",
-  justifyContent: "center",
-  flexShrink: 0,
-  alignSelf: "flex-start",
-  marginTop: "[2.5px]",
-  width: "[32px]",
-  height: "[32px]",
-  borderRadius: "md",
-  "& svg": { width: "[18px !important]", height: "[18px !important]" },
-});
+/** The tile sits on the ink of both lines, 2.5 px under the block's top. */
+const inkOffsetStyle = css({ alignSelf: "flex-start", marginTop: "[2.5px]" });
 
 /** The two lines are centred in the block; the tile sits on the ink of both lines (cap top of line 1 to baseline of line 2). */
 const linesStyle = css({
@@ -134,22 +124,31 @@ export const ListSourceBlock = ({
   const icon: IconName = look ? look.icon : "cube";
   const content = (
     <>
-      <span
-        className={tileStyle}
-        style={
-          look && !deleted
-            ? treeTileColor(look.icon)
-            : {
-                background: "var(--colors-neutral-bg-solid-surface-active)",
-                color: deleted
-                  ? "var(--colors-red-fg-link)"
-                  : "var(--colors-neutral-fg-muted)",
-              }
-        }
-        aria-hidden
-      >
-        {deleted ? <CircleAlert size={18} strokeWidth={1.5} /> : <Icon name={icon} size="sm" />}
-      </span>
+      {deleted ? (
+        <StepTile
+          icon={<CircleAlert size={18} strokeWidth={1.5} />}
+          size={32}
+          tint={{
+            background: "var(--colors-neutral-bg-solid-surface-active)",
+            color: "var(--colors-red-fg-link)",
+          }}
+          className={inkOffsetStyle}
+        />
+      ) : (
+        <StepTile
+          icon={icon}
+          size={32}
+          tint={
+            look
+              ? undefined
+              : {
+                  background: "var(--colors-neutral-bg-solid-surface-active)",
+                  color: "var(--colors-neutral-fg-muted)",
+                }
+          }
+          className={inkOffsetStyle}
+        />
+      )}
       <span className={linesStyle}>
         <span
           className={lineOneStyle}

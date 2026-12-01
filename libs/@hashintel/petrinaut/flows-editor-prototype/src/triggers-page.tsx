@@ -71,7 +71,7 @@ import {
   RunsFilterRibbon,
 } from "./runs-filter";
 import { FlowsSortMenu, sortDirectionIcon } from "./flows-sort-menu";
-import { firstLineIconStyle, tileMenu, tiledRowsStyle } from "./menu-rows";
+import { firstLineIconStyle, tileMenu, iconRowsStyle } from "./menu-rows";
 import { navigate } from "./router";
 import {
   dayLetter,
@@ -1519,7 +1519,7 @@ const AddMenu = ({
 }) => (
   <Menu
     position="bottom-end"
-    className={cx(css({ minWidth: "[320px]" }), tiledRowsStyle)}
+    className={cx(css({ minWidth: "[320px]" }), iconRowsStyle)}
     items={tileMenu([
       {
         id: "schedule",

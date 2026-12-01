@@ -24,7 +24,7 @@ import {
   updateStep,
 } from "./document";
 import { showDebug, useEditor } from "./editor-context";
-import { noLoneHeadings, type TiledItem, tileMenu, tiledRowsStyle } from "./menu-rows";
+import { noLoneHeadings, type TiledItem, tileMenu, iconRowsStyle } from "./menu-rows";
 import { OpenMenu } from "./open-menu";
 import {
   type Fit,
@@ -429,7 +429,7 @@ export const AddNodePicker = ({
                 group.name
               ),
           }),
-      menuClassName: cx(stepSubmenuStyle, tiledRowsStyle),
+      menuClassName: cx(stepSubmenuStyle, iconRowsStyle),
       subItems:
         groupSteps.length > 0
           ? groupSteps.map((entry) => entryItem(entry, "browse"))
@@ -636,7 +636,7 @@ export const AddNodePicker = ({
 
   const menuClassName = cx(
     pickerWidthStyle,
-    tiledRowsStyle,
+    iconRowsStyle,
     pickerRowTake === "clamp" && clampRowsStyle,
   );
   // H2 (hover-fit, 13 Nov): what comes before the hovered step here, and where its list can go. MOCK copy: the lines

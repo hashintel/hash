@@ -56,7 +56,7 @@ import {
 import { iconPackTake } from "./icon-take";
 import { lastRunCount, ListSourceBlock } from "./list-source";
 import { ownLine, outputType } from "./own-line";
-import { MenuRow, tileMenu, type TiledItem, tiledRowsStyle } from "./menu-rows";
+import { MenuRow, tileMenu, type TiledItem, iconRowsStyle } from "./menu-rows";
 import {
   findEntityType,
   findPropertyType,
@@ -1874,7 +1874,7 @@ const EntityTypeField = ({
           anchor={anchorRef}
           position="bottom-end"
           label="Choose Entity type"
-          className={cx(entityTypeMenuStyle, tiledRowsStyle)}
+          className={cx(entityTypeMenuStyle, iconRowsStyle)}
           onClose={() => setOpen(false)}
           header={
             <SearchHeader

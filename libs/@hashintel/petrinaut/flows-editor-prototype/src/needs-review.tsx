@@ -39,6 +39,7 @@ import { HashShell } from "./hash-shell";
 import { navigate } from "./router";
 import { outcomeOf, type RunRecord, signOffId } from "./run-history";
 import { RunGlyph } from "./run-glyph";
+import { StepTile } from "./ref-path";
 import { statusColor } from "./status-colors";
 
 export type NeedsReviewTake =
@@ -841,18 +842,6 @@ const headerRowStyle = css({
   minWidth: "[0]",
 });
 
-const tileStyle = css({
-  display: "inline-flex",
-  alignItems: "center",
-  justifyContent: "center",
-  flexShrink: 0,
-  width: "[28px]",
-  height: "[28px]",
-  borderRadius: "md",
-  backgroundColor: "neutral.bg.surface.active",
-  color: "neutral.fg.muted",
-});
-
 const RequestHeader = ({
   request,
   onClose,
@@ -879,9 +868,15 @@ const RequestHeader = ({
             onClick={onClose}
           />
         ) : (
-          <span className={tileStyle} aria-hidden>
-            <Icon name={icon} size="sm" />
-          </span>
+          <StepTile
+            icon={icon}
+            size={28}
+            radius={6}
+            tint={{
+              backgroundColor: "var(--colors-neutral-bg-surface-active)",
+              color: "var(--colors-neutral-fg-muted)",
+            }}
+          />
         )}
         <span
           className={css({

@@ -105,6 +105,7 @@ import {
   strongBarColor,
   tileColor,
 } from "./status-colors";
+import { StepTile } from "./ref-path";
 import {
   ghostLayout,
   triggerDistinctTake,
@@ -563,51 +564,16 @@ const cardStyle = cva({
   },
 });
 
-const neutralTile = {
-  backgroundColor: "neutral.bgSolid.surface",
-  color: "neutral.fg.muted",
-} as const;
-
-const cardTileStyle = cva({
-  base: {
-    display: "inline-flex",
-    alignItems: "center",
-    justifyContent: "center",
-    flexShrink: 0,
-    width: "[24px]",
-    height: "[24px]",
-    borderRadius: "sm",
-    "&[class] svg": {
-      width: "[14px]",
-      height: "[14px]",
-      "--icon-size": "14px",
-    },
-  },
-  // Icons are neutral, on an almost invisible tile (Aakarsh, 4 Nov: "too heavy"); `tone` stays for when the
-  // Flows palette is picked.
-  variants: {
-    tone: {
-      green: neutralTile,
-      orange: neutralTile,
-      blue: neutralTile,
-      neutral: neutralTile,
-    },
-  },
-});
-
 /** The V7 card's tile: a 14 px icon on a 24 px tile with a pale wash of the step's colour. */
 const CardTile = ({
   icon,
-  tone,
   ghost = false,
 }: {
   icon: IconName;
-  tone: "green" | "orange" | "neutral" | "blue";
+  tone?: "green" | "orange" | "neutral" | "blue";
   ghost?: boolean;
 }) => (
-  <span className={cardTileStyle({ tone })} style={tileColor(icon, ghost)}>
-    <Icon name={icon} size="sm" />
-  </span>
+  <StepTile icon={icon} size={24} tint={tileColor(icon, ghost)} />
 );
 
 // The tile sits centred on the title and description block (Aakarsh, 4 Nov).

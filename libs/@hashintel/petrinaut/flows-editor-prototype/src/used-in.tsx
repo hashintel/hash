@@ -31,9 +31,10 @@ import {
   stepLabel,
 } from "./document";
 import { useEditor } from "./editor-context";
-import { type TiledItem, tileMenu, tiledRowsStyle } from "./menu-rows";
+import { type TiledItem, tileMenu, iconRowsStyle } from "./menu-rows";
 import { OpenMenu } from "./open-menu";
 import { useLocation } from "./router";
+import { StepTile } from "./ref-path";
 import { treeTileColor } from "./status-colors";
 import { sourceOptions } from "./shapes";
 import { SearchHeader } from "./source-menu";
@@ -446,23 +447,12 @@ const stepLineStyle = css({
   color: "neutral.fg.heading",
 });
 
-const stepTileStyle = css({
-  display: "inline-flex",
-  alignItems: "center",
-  justifyContent: "center",
-  width: "[14px]",
-  height: "[14px]",
+/** The step tile in a Used in line sits beside the name: 8 px to it, a hair below the text's baseline. */
+const lineOffsetStyle = css({
   marginRight: "2",
-  borderRadius: "[3px]",
   // The playground K3 value (outputs playground v26 `.lt.tk .t1 .st`), ported as is.
   verticalAlign: "[-2px]",
   textIndent: "[0]",
-  "& svg": {
-    width: "[10px !important]",
-    minWidth: "[10px]",
-    maxWidth: "[10px]",
-    height: "[10px !important]",
-  },
 });
 
 const Names = ({ names }: { names: string[] }) => (
@@ -759,7 +749,7 @@ const LaterStepsMenu = ({
       position="bottom-start"
       onClose={onClose}
       label="Use in a step"
-      className={`${menuWidthStyle} ${tiledRowsStyle} ${laterMenuStyle}`}
+      className={`${menuWidthStyle} ${iconRowsStyle} ${laterMenuStyle}`}
       header={
         <SearchHeader value={search} onChange={setSearch} placeholder="Search inputs" focusOnOpen />
       }
@@ -2199,9 +2189,12 @@ export const UsedInBlock = ({
                     </span>
                   ) : null}
                   <span className={stepLineStyle}>
-                    <span className={stepTileStyle} style={kTile(document, use.stepId)}>
-                      <Icon name={icon} size="sm" />
-                    </span>
+                    <StepTile
+                      icon={icon}
+                      size={14}
+                      tint={kTile(document, use.stepId)}
+                      className={lineOffsetStyle}
+                    />
                     {step ? stepLabel(step) : use.stepId}
                   </span>
                   <span className={inputsLineStyle}>

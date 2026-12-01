@@ -48,7 +48,7 @@ import {
   srcIconsTake,
   type TiledItem,
   tileMenu,
-  tiledRowsStyle,
+  iconRowsStyle,
   valueTiles,
 } from "./menu-rows";
 import { OpenMenu } from "./open-menu";
@@ -94,7 +94,7 @@ export const menuRowStyle = css({
 });
 
 /** An "@" popover row when the menu has two-line rows: the tile layout of `menu-rows.tsx`, 4 px apart. */
-const tiledPopoverRowStyle = css({
+const iconPopoverRowStyle = css({
   display: "flex",
   alignItems: "center",
   width: "[100%]",
@@ -1096,7 +1096,7 @@ export const SourceMenu = ({
         label={`Choose ${input.label}`}
         className={cx(
           listsOnly ? listMenuWidthStyle : sourceMenuWidthStyle,
-          tiledRowsStyle,
+          iconRowsStyle,
         )}
         header={
           hideSearch || !longList ? undefined : (
@@ -1156,7 +1156,7 @@ export const SourceMenu = ({
                     key={item.id}
                     type="button"
                     className={
-                      tiledPopover ? tiledPopoverRowStyle : menuRowStyle
+                      tiledPopover ? iconPopoverRowStyle : menuRowStyle
                     }
                     title={item.hint}
                     // "Show more" keeps the caret in the field the "@" was typed in.

@@ -6,63 +6,31 @@ import {
   type IconName,
   Tooltip,
 } from "@hashintel/ds-components";
-import { css, cva, cx } from "@hashintel/ds-helpers/css";
+import { css, cx } from "@hashintel/ds-helpers/css";
 
 import { useSourceHover } from "./editor-context";
+import { StepTile } from "./ref-path";
 import { groupHues, panelTileColor, tileColor } from "./status-colors";
 
 import type { StepInputSource } from "./engine";
 import type { EditorPayloadKind } from "./mock-action-definitions";
 
-const tile = cva({
-  base: {
-    display: "inline-flex",
-    alignItems: "center",
-    justifyContent: "center",
-    flexShrink: 0,
-    borderRadius: "md",
-  },
-  variants: {
-    // Neutral for every type (Aakarsh, 4 Nov); `tone` stays for when the Flows palette is picked.
-    tone: {
-      green: {
-        backgroundColor: "neutral.bgSolid.surface",
-        color: "neutral.fg.muted",
-      },
-      orange: {
-        backgroundColor: "neutral.bgSolid.surface",
-        color: "neutral.fg.muted",
-      },
-      blue: {
-        backgroundColor: "neutral.bgSolid.surface",
-        color: "neutral.fg.muted",
-      },
-      neutral: {
-        backgroundColor: "neutral.bgSolid.surface",
-        color: "neutral.fg.muted",
-      },
-    },
-    size: {
-      sm: { width: "[24px]", height: "[24px]" },
-      md: { width: "[32px]", height: "[32px]" },
-    },
-  },
-  defaultVariants: { tone: "green", size: "md" },
-});
-
 /** D21 grammar: an action-type icon on a coloured tile. */
 export const IconTile = ({
   icon,
-  tone = "green",
   size = "md",
 }: {
   icon: IconName;
   tone?: "green" | "orange" | "neutral" | "blue";
   size?: "sm" | "md";
 }) => (
-  <span className={tile({ tone, size })} style={tileColor(icon)}>
-    <Icon name={icon} size="sm" />
-  </span>
+  <StepTile
+    icon={icon}
+    size={size === "sm" ? 24 : 32}
+    iconSize={16}
+    radius={6}
+    tint={tileColor(icon)}
+  />
 );
 
 const kindNames: Partial<Record<EditorPayloadKind, string>> = {
@@ -530,16 +498,6 @@ const hueHeaderStyle = css({
   alignItems: "center",
 });
 
-const hueTileStyle = css({
-  display: "inline-flex",
-  alignItems: "center",
-  justifyContent: "center",
-  width: "[40px]",
-  height: "[40px]",
-  borderRadius: "[8px]",
-  "&[class] svg": { width: "[20px]", height: "[20px]", "--icon-size": "20px" },
-});
-
 /** Both lines on a 20 px line, the editable description too, so together they are the tile's 40 px. */
 const hueLinesStyle = css({
   display: "flex",
@@ -583,13 +541,7 @@ export const HueHeader = ({
   neutral?: boolean;
 }) => (
   <div className={hueHeaderStyle}>
-    <span
-      className={hueTileStyle}
-      style={panelTileColor(icon, neutral)}
-      aria-hidden="true"
-    >
-      <Icon name={icon} size="sm" />
-    </span>
+    <StepTile icon={icon} size={40} tint={panelTileColor(icon, neutral)} />
     <div className={hueLinesStyle}>
       <div className={hueTitleStyle}>{title}</div>
       {children}

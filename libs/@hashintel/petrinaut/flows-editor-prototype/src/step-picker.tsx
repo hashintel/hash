@@ -19,6 +19,7 @@ import { css, cx } from "@hashintel/ds-helpers/css";
 
 import { type CatalogEntry, groupEntries, stepGroups } from "./catalog";
 import { RowTile } from "./menu-rows";
+import { StepTile } from "./ref-path";
 import {
   groupIconColour,
   groupRowColour,
@@ -78,21 +79,8 @@ export const stepLine = (entry: CatalogEntry) =>
   entry.description.split(/(?<=\.)\s/)[0]?.replace(/\.$/, "");
 
 /** The Add tab's tile: 14 px, 3 px corners, a 10 px icon, in the step kind's tint with the icon tinted to match. */
-const kindTileStyle = css({
-  display: "inline-flex",
-  alignItems: "center",
-  justifyContent: "center",
-  flexShrink: 0,
-  width: "[14px]",
-  height: "[14px]",
-  borderRadius: "[3px]",
-  "& svg": { width: "[10px]", height: "[10px]", "--icon-size": "10px" },
-});
-
 export const KindTile = ({ icon }: { icon: IconName }) => (
-  <span className={kindTileStyle} style={tileColor(icon)} aria-hidden="true">
-    <Icon name={icon} size="sm" />
-  </span>
+  <StepTile icon={icon} size={14} tint={tileColor(icon)} />
 );
 
 /** A group's icon: in `?pickercolour=1` the hue its steps take, so a group and its steps match; otherwise neutral. */

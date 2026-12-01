@@ -9,6 +9,8 @@
 import { Icon, type IconName, type ItemOrGroup, type MenuItem, Tooltip } from "@hashintel/ds-components";
 import { css, cva } from "@hashintel/ds-helpers/css";
 
+import { StepTile } from "./ref-path";
+
 /**
  * A two-line row's leading icon outside the tiled menus (trigger rows, output rows): the G77 tile, 32 px with an
  * 18 px icon (11 Nov), centred across both lines (Aakarsh, 9 Nov: "one big icon that spans 2 lines"). It replaces B′
@@ -71,7 +73,7 @@ export const headerIconStyle = css({
  * 8 px under the search border; a two-line row 5 px above and below (48 px in all), a one-line row 6 px; 4 px between
  * rows; 8 px after the last row. Wider than the figma-ds menu (12 px in): a recorded Flows break.
  */
-export const tiledRowsStyle = css({
+export const iconRowsStyle = css({
   "&[data-part=content]": { padding: "[8px]" },
   "& [data-menu-search]": {
     height: "[40px]",
@@ -160,58 +162,6 @@ export const valueTiles: TileMode | undefined =
         ? "twoLine"
         : "all";
 
-/** The value menus' tile (approved-parts G77): 32 px, 6 px corners, across both lines of a two-line row. */
-const sourceTileStyle = css({
-  display: "inline-flex",
-  alignItems: "center",
-  justifyContent: "center",
-  flexShrink: 0,
-  width: "[32px]",
-  height: "[32px]",
-  borderRadius: "md",
-  backgroundColor: "neutral.a25",
-  color: "neutral.fg.muted",
-  // Centred on the row: across both lines of a two-line row.
-  alignSelf: "center",
-  "& svg": { width: "[16px]", height: "[16px]", "--icon-size": "16px" },
-  // A two-line row's icon is 18 px (G77, 11 Nov); a one-line row keeps 16.
-  "&[data-two-line] svg": { width: "[18px]", height: "[18px]", "--icon-size": "18px" },
-  // A two-line row's tile top is 5 px below the title line's top, as the Add step results measure (17 Nov, TODAY-KEPT-CAPTOP).
-  "&[data-two-line]": { alignSelf: "flex-start", marginTop: "[5px]" },
-});
-
-/** SYS-TILE-32 tile (20 Nov): 22 px, 5.5 px corners, a 10 px icon, centred on the row across one or two lines. */
-const sysTileStyle = css({
-  display: "inline-flex",
-  alignItems: "center",
-  justifyContent: "center",
-  flexShrink: 0,
-  alignSelf: "center",
-  width: "[22px]",
-  height: "[22px]",
-  borderRadius: "[5.5px]",
-  backgroundColor: "neutral.a25",
-  color: "neutral.fg.muted",
-  "& svg": { width: "[10px]", height: "[10px]", "--icon-size": "10px" },
-  // TWO-LINE-BIG-COMPACT-C (30 Nov): a two-line row's tile is 32 px with an 18 px icon, hung 3.5 px below the row's
-  // padding edge so it is centred on the text ink (cap top of line 1 to baseline of line 2).
-  "&[data-two-line]": {
-    width: "[32px]",
-    height: "[32px]",
-    borderRadius: "md",
-    alignSelf: "flex-start",
-    marginTop: "[3.5px]",
-    "& svg": { width: "[18px]", height: "[18px]", "--icon-size": "18px" },
-  },
-  // A step's tile on a one-line row (left-tile-match k12, step-icon-stroke): 20 px, 4 px corners, a 12 px icon, 1.25 px stroke.
-  "&[data-step-one]": {
-    width: "[20px]",
-    height: "[20px]",
-    borderRadius: "[4px]",
-    "& svg": { width: "[12px]", height: "[12px]", "--icon-size": "12px", strokeWidth: "[1.25px]" },
-  },
-});
-
 /** A person's avatar stands where the tile would: a 22 px circle in a 22 px slot, no tile behind it. */
 const avatarSlotStyle = css({
   display: "inline-flex",
@@ -263,55 +213,12 @@ const slotStyle = css({
   height: "[24px]",
 });
 
-/** A one-line row's tile: 24 px, 6 px corners, the two-line tile's grey, a 14 px icon. */
-const smallTileStyle = css({
-  display: "inline-flex",
-  alignItems: "center",
-  justifyContent: "center",
-  width: "[24px]",
-  height: "[24px]",
-  borderRadius: "md",
-  backgroundColor: "neutral.a25",
-  color: "neutral.fg.muted",
-  "& svg": { width: "[14px]", height: "[14px]", "--icon-size": "14px" },
-});
-
 /** A two-line row's 32 px column, so its text lines up with the one-line rows; the tile is centred in it. */
-const tileColumnStyle = css({
+const iconColumnStyle = css({
   display: "flex",
   justifyContent: "center",
   flexShrink: 0,
   width: "[32px]",
-});
-
-/**
- * The tile runs from the title's cap height to the description's baseline (Figma, 3 Nov): 28 px, 1 px down, in a
- * value menu (`?srcicons=old`); 32 px (G77), 2 px down, for a step (14 px and 18 px lines).
- * 8 px corners, the step-tile grey, a 16 px icon (18 px on a step's 32 px tile).
- */
-const tileStyle = cva({
-  base: {
-    display: "inline-flex",
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: "lg",
-    backgroundColor: "neutral.a25",
-    color: "neutral.fg.muted",
-    "& svg": { width: "[16px]", height: "[16px]", "--icon-size": "16px" },
-  },
-  variants: {
-    lines: {
-      value: { width: "[28px]", height: "[28px]", marginTop: "[1px]" },
-      // G77: 32 px across the 38 px of lines (20 + 2 + 16), 3 px down so it is centred on them.
-      step: {
-        width: "[32px]",
-        height: "[32px]",
-        marginTop: "[5px]",
-        borderRadius: "[6px]",
-        "& svg": { width: "[18px]", height: "[18px]", "--icon-size": "18px" },
-      },
-    },
-  },
 });
 
 /** Both lines 2 px apart (20 + 2 + 16 px, ledger 11 Nov ~19:20). */
@@ -376,31 +283,11 @@ const descriptionStyle = cva({
   },
 });
 
-/** G77's tile for a list that lays out its own rows (the step picker takes): 32 px, an 18 px icon, across both lines. */
-const ownRowTileStyle = cva({
-  base: {
-    display: "inline-flex",
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: "md",
-    backgroundColor: "neutral.a25",
-    color: "neutral.fg.muted",
-  },
-  variants: {
-    lines: {
-      two: {
-        width: "[32px]",
-        height: "[32px]",
-        "& svg": { width: "[18px]", height: "[18px]", "--icon-size": "18px" },
-      },
-      one: {
-        width: "[24px]",
-        height: "[24px]",
-        "& svg": { width: "[14px]", height: "[14px]", "--icon-size": "14px" },
-      },
-    },
-  },
-});
+/** The fill and icon colour of a tile that is not a step's: the grey the menus draw their type icons on. */
+const greyTint = {
+  backgroundColor: "var(--colors-neutral-a25)",
+  color: "var(--colors-neutral-fg-muted)",
+} as const;
 
 /**
  * The leading tile of a row the caller lays out itself (approved-parts G77, "Two-line rows"): a row with a second
@@ -417,16 +304,17 @@ export const RowTile = ({
   tint?: React.CSSProperties;
 }) => (
   <span
-    className={tileColumnStyle}
+    className={iconColumnStyle}
     style={{ alignSelf: "center" }}
     aria-hidden="true"
   >
-    <span
-      className={ownRowTileStyle({ lines: twoLine ? "two" : "one" })}
-      style={tint}
-    >
-      {typeof icon === "string" ? <Icon name={icon} size="sm" /> : icon}
-    </span>
+    <StepTile
+      icon={icon}
+      size={twoLine ? 32 : 24}
+      radius={6}
+      iconSize={twoLine ? 18 : 14}
+      tint={tint ?? greyTint}
+    />
   </span>
 );
 
@@ -464,6 +352,7 @@ export const MenuRow = ({
 }) => {
   const twoLine = description !== undefined && description !== null && description !== "";
   const glyph = typeof icon === "string" ? <Icon name={icon} size="sm" /> : icon;
+  const glyphNode = icon as IconName | React.ReactElement;
   // The new rule covers the default tile mode only; the other `?srcicons=` takes keep today's layout.
   const sys = !legacy && srcIconsTake === "a";
   const rowTiles = tiles ?? (sys ? "all" : undefined);
@@ -486,28 +375,36 @@ export const MenuRow = ({
         </span>
       ) : rowTiles ? (
         tiled ? (
-          <span
-            className={sys ? sysTileStyle : sourceTileStyle}
-            style={tint}
+          <StepTile
+            icon={glyphNode}
+            size={twoLine ? 32 : sys ? 20 : 32}
+            radius={sys && !twoLine ? 4 : 6}
+            iconSize={twoLine ? 18 : sys ? 12 : 16}
+            tint={tint ?? greyTint}
+            style={
+              twoLine
+                ? { alignSelf: "flex-start", marginTop: sys ? 3.5 : 5 }
+                : { alignSelf: "center" }
+            }
             data-two-line={twoLine ? "" : undefined}
             data-step-one={sys && !twoLine ? "" : undefined}
-            aria-hidden="true"
-          >
-            {glyph}
-          </span>
+          />
         ) : null
       ) : twoLine ? (
-        <span className={tileColumnStyle} aria-hidden="true">
-          <span className={tileStyle({ lines })} style={tint}>
-            {glyph}
-          </span>
+        <span className={iconColumnStyle} aria-hidden="true">
+          <StepTile
+            icon={glyphNode}
+            size={lines === "step" ? 32 : 28}
+            radius={lines === "step" ? 6 : 8}
+            iconSize={lines === "step" ? 18 : 16}
+            tint={tint ?? greyTint}
+            style={{ marginTop: lines === "step" ? 5 : 1 }}
+          />
         </span>
       ) : (
         <span className={slotStyle} aria-hidden="true" data-row-slot>
           {glyph ? (
-            <span className={smallTileStyle} style={tint}>
-              {glyph}
-            </span>
+            <StepTile icon={glyphNode} size={24} radius={6} iconSize={14} tint={tint ?? greyTint} />
           ) : null}
         </span>
       )}

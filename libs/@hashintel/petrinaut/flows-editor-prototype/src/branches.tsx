@@ -629,21 +629,6 @@ const slotButtonStyle = css({
   },
 });
 
-const slotTileStyle = css({
-  display: "inline-flex",
-  alignItems: "center",
-  justifyContent: "center",
-  flexShrink: 0,
-  width: "[14px]",
-  height: "[14px]",
-  borderRadius: "[3px]",
-  "& svg": {
-    width: "[10px !important]",
-    minWidth: "[10px]",
-    height: "[10px !important]",
-  },
-});
-
 const slotRemoveStyle = css({
   display: "inline-flex",
   alignItems: "center",
@@ -716,16 +701,15 @@ const NextStepSection = ({
                         }))
                       }
                     >
-                      <span
-                        className={slotTileStyle}
-                        style={slotTile(
+                      <StepTile
+                        icon={iconOf(wire.target)}
+                        size={14}
+                        tint={slotTile(
                           target?.kind === "action"
                             ? target.actionDefinitionId
                             : undefined,
                         )}
-                      >
-                        <Icon name={iconOf(wire.target)} size="sm" />
-                      </span>
+                      />
                       <span data-name>
                         {target ? stepLabel(target) : wire.target}
                       </span>

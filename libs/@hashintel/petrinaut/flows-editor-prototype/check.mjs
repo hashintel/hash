@@ -31,6 +31,27 @@ const rules = [
     pattern: /type=\{?\s*["'](?:date|time|datetime-local|month|week)["']/,
     fix: "use TypedValue (DateField: DS datePicker surface) for a date, TimeField (DS Select) for a time",
   },
+  {
+    // 1 Dec: one step tile, so its hue, icon weight and sizes cannot drift between places again.
+    name: "step tile outside StepTile",
+    pattern: /\bconst\s+\w*[Tt]ile\w*\s*=\s*(?:css|cva)\(/,
+    fix: "draw step tiles only with StepTile (src/ref-path.tsx); pass a size from stepTileSizes",
+    // StepTile itself; the stat cards and the loading skeleton's grey tile are not step tiles.
+    exempt: (file, line) =>
+      file.endsWith("ref-path.tsx") ||
+      file.endsWith("stat-tiles.tsx") ||
+      file.endsWith("loading-state.tsx") ||
+      (file.endsWith("all-runs.tsx") && /\bstatTile\w*Style\b/.test(line)),
+  },
+  {
+    // The step tile's hue steps (s25 to s35, yellow s35 to s40) are named in status-colors.ts only; StepTile reads them.
+    name: "step tile hue token outside status-colors",
+    pattern:
+      /\b(?:green|orange|blue|purple|pink|yellow)\.s(?:25|35|40)\b|--flows-run-tile-|(?:flowsVar|tokenVar)\(["'`]tile-/,
+    fix: "take the fill from StepTile (src/ref-path.tsx) or treeTileColor/tileColor (src/status-colors.ts)",
+    exempt: (file) =>
+      file.endsWith("status-colors.ts") || file.endsWith("ref-path.tsx"),
+  },
 ];
 
 const files = readdirSync(src, { recursive: true })
@@ -46,8 +67,9 @@ for (const file of files) {
     for (const rule of rules) {
       // The Flows palettes (status-colors.ts) are the one place scale steps are named; everything else reads them.
       const exempt =
-        rule.name === "raw neutral/blue scale colour" &&
-        file.endsWith("status-colors.ts");
+        (rule.name === "raw neutral/blue scale colour" &&
+          file.endsWith("status-colors.ts")) ||
+        (rule.exempt?.(file, line) ?? false);
       if (rule.pattern.test(line) && !allowed && !exempt) {
         problems.push(
           `${relative(here, file)}:${index + 1}  ${rule.name}: ${line.trim()}\n    → ${rule.fix}`,
