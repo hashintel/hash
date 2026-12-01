@@ -1844,18 +1844,25 @@ const EntityTypeField = ({
           {
             id: "type:any",
             text: "Any",
+            plain: true,
             selected: !source && !selected,
             selectedStyle: "highlight" as const,
             onClick: () => pickType(undefined),
           },
         ]
       : []),
+    // menu-entity-type ETC-PLAIN (1 Dec, for now): the type's name only, no icon; the web (@acme-quality) joins a row
+    // only when two listed types share a name.
     ...mockEntityTypes
       .filter((type) => matches(type.title))
-      .map((type) => ({
+      .map((type, _index, listed) => ({
         id: `type:${type.baseUrl}`,
         text: type.title,
-        icon: entityIcon,
+        description:
+          listed.filter((other) => other.title === type.title).length > 1
+            ? /\/(@[^/]+)\//.exec(type.baseUrl)?.[1]
+            : undefined,
+        plain: true,
         selected: !source && type.baseUrl === draft.entityTypeBaseUrl,
         selectedStyle: "highlight" as const,
         onClick: () => pickType(type.baseUrl),
