@@ -287,7 +287,7 @@ const typeLineStyle = css({
   display: "block",
   textStyle: "xs",
   lineHeight: "[16px]",
-  color: "neutral.fg.subtle",
+  color: "neutral.fg.muted",
   whiteSpace: "nowrap",
 });
 
@@ -382,7 +382,7 @@ const linkStyle = css({
   _focusVisible: { backgroundColor: "neutral.bg.surface.hover", outline: "none" },
 });
 
-const sepStyle = css({ color: "neutral.fg.subtle", paddingX: "1.5" });
+const sepStyle = css({ color: "neutral.fg.muted", paddingX: "1.5" });
 
 /** The loops line and the inputs line: 12 / 16 px, faint, 22 px in, joined to the tile by the K3 line. */
 const smallLine = {
@@ -390,7 +390,7 @@ const smallLine = {
   paddingLeft: "[22px]",
   textStyle: "xs",
   lineHeight: "[16px]",
-  color: "neutral.fg.subtle",
+  color: "neutral.fg.muted",
   overflowWrap: "normal",
   "& [data-name]": { whiteSpace: "nowrap" },
   "&::after": {
@@ -577,7 +577,7 @@ const typeSuffixStyle = css({
   marginLeft: "auto",
   paddingLeft: "3",
   textStyle: "xs",
-  color: "neutral.fg.subtle",
+  color: "neutral.fg.muted",
 });
 
 /**
@@ -1013,7 +1013,7 @@ const nameRowStyle = css({
   textStyle: "sm",
   lineHeight: "[20px]",
   color: "neutral.fg.muted",
-  "& [data-input]": { visibility: "hidden", marginLeft: "auto", textStyle: "xs", color: "neutral.fg.subtle" },
+  "& [data-input]": { visibility: "hidden", marginLeft: "auto", textStyle: "xs", color: "neutral.fg.muted" },
   _hover: {
     color: "neutral.fg.heading",
     backgroundColor: "neutral.bg.surface.hover",
@@ -1041,7 +1041,7 @@ const inlineNamesStyle = css({
     font: "inherit",
     _hover: { color: "neutral.fg.heading", textDecoration: "underline", textUnderlineOffset: "[3px]" },
   },
-  "& [data-dot]": { color: "neutral.fg.subtle", paddingX: "1.5" },
+  "& [data-dot]": { color: "neutral.fg.muted", paddingX: "1.5" },
 });
 
 const addNameStyle = css({
@@ -1381,7 +1381,7 @@ const usedRowsStyle = css({
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
   },
-  "& [data-proprow] > [data-propinput]": { flexShrink: 0, whiteSpace: "nowrap", color: "neutral.fg.subtle" },
+  "& [data-proprow] > [data-propinput]": { flexShrink: 0, whiteSpace: "nowrap", color: "neutral.fg.muted" },
   "& [data-proprow][data-kind=leader] > [data-propinput]": { textStyle: "xs" },
   // 1 px dots 4 px apart on the text's baseline, the panel's hairline colour, 6 px clear of each name.
   "& [data-proprow] > [data-leader]": {
@@ -1492,7 +1492,7 @@ const structStyle = css({
     display: "block",
     textStyle: "xs",
     lineHeight: "[16px]",
-    color: "neutral.fg.subtle",
+    color: "neutral.fg.muted",
     paddingX: "1.5",
     marginBottom: "[2px]",
   },
@@ -1513,7 +1513,7 @@ const flatRowStyle = css({
   textStyle: "sm",
   lineHeight: "[20px]",
   color: "neutral.fg.body",
-  "& [data-input]": { marginLeft: "auto", textStyle: "xs", color: "neutral.fg.subtle", whiteSpace: "nowrap" },
+  "& [data-input]": { marginLeft: "auto", textStyle: "xs", color: "neutral.fg.muted", whiteSpace: "nowrap" },
   _hover: { color: "neutral.fg.heading", backgroundColor: "neutral.bg.surface.hover" },
   "&[data-pinned]": { color: "neutral.fg.heading", backgroundColor: "neutral.bg.surface.active" },
 });
@@ -1521,7 +1521,7 @@ const flatRowStyle = css({
 const tableStyle = css({
   display: "grid",
   gridTemplateColumns: "[minmax(0, 1fr) auto]",
-  "& [data-th]": { textStyle: "xs", lineHeight: "[16px]", color: "neutral.fg.subtle", paddingX: "1.5", paddingBottom: "1" },
+  "& [data-th]": { textStyle: "xs", lineHeight: "[16px]", color: "neutral.fg.muted", paddingX: "1.5", paddingBottom: "1" },
   "& [data-tr]": { display: "contents" },
   "& [data-td]": {
     display: "flex",
@@ -1791,7 +1791,7 @@ const stackStyle = css({
     "& svg": { width: "[10px !important]", height: "[10px !important]" },
   },
   "& [data-stack-tile] + [data-stack-tile]": { marginLeft: "[-4px]" },
-  "& [data-stack-more]": { marginLeft: "1", textStyle: "xs", color: "neutral.fg.subtle" },
+  "& [data-stack-more]": { marginLeft: "1", textStyle: "xs", color: "neutral.fg.muted" },
 });
 
 const restLineStyle = css({
@@ -1805,7 +1805,7 @@ const restLineStyle = css({
   cursor: "pointer",
   textStyle: "xs",
   lineHeight: "[16px]",
-  color: "neutral.fg.subtle",
+  color: "neutral.fg.muted",
   fontVariantNumeric: "tabular-nums",
   _hover: { color: "neutral.fg.heading" },
   "&[aria-expanded=true]": { color: "neutral.fg.body" },

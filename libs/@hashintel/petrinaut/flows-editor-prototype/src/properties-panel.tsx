@@ -2233,7 +2233,7 @@ export const FixPanel = ({ items }: { items: FixItem[] }) => {
                 <span className={css({ textStyle: "base", fontWeight: "medium", color: "neutral.fg.heading" })}>
                   {document.name}
                 </span>
-                <span className={css({ textStyle: "sm", color: "neutral.fg.subtle" })}>Add a description…</span>
+                <span className={css({ textStyle: "sm", color: "neutral.fg.muted" })}>Add a description…</span>
               </div>
               <Button
                 size="sm"

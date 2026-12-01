@@ -490,7 +490,7 @@ const tokenValueStyle = css({
   minWidth: "[0]",
   "& > svg": { flexShrink: 0, color: "neutral.fg.muted" },
   "& > span": { overflow: "hidden", textOverflow: "ellipsis" },
-  "&[data-empty] > span": { color: "neutral.fg.subtle" },
+  "&[data-empty] > span": { color: "neutral.fg.muted" },
 });
 
 /**

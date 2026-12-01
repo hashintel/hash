@@ -84,7 +84,7 @@ const compactTextStyle = css({
     outline: "none",
     backgroundColor: "neutral.bg.subtle.hover",
   },
-  "&[data-empty]": { color: "neutral.fg.subtle" },
+  "&[data-empty]": { color: "neutral.fg.muted" },
 });
 
 const compactInputStyle = css({

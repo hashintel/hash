@@ -90,7 +90,7 @@ const runDay = (date: Date) =>
 
 const labelText = css({ textStyle: "sm", color: "neutral.fg.muted" });
 const bodyText = css({ textStyle: "sm", color: "neutral.fg.heading" });
-const faintLine = css({ textStyle: "sm", color: "neutral.fg.subtle" });
+const faintLine = css({ textStyle: "sm", color: "neutral.fg.muted" });
 /** The Triggers panel group title ("Schedules · 4"): sm Medium heading. */
 const groupTitle = css({
   textStyle: "sm",

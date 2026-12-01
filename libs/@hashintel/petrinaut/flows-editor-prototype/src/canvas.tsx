@@ -1248,7 +1248,7 @@ const oneLineStyle = cva({
       muted: {
         textStyle: "xs",
         lineHeight: "tight",
-        color: "neutral.fg.subtle",
+        color: "neutral.fg.muted",
       },
     },
   },
@@ -1461,7 +1461,7 @@ const pathFootStyle = css({
   borderTopStyle: "solid",
   borderTopColor: "neutral.bd.subtle",
   textStyle: "xs",
-  color: "neutral.fg.subtle",
+  color: "neutral.fg.muted",
 });
 
 /** `?nodepaths=wires`: an open path's name beside its hollow port, where its wire would start. */
@@ -1471,7 +1471,7 @@ const openPathLabelStyle = css({
   transform: "[translateY(-50%)]",
   textStyle: "xs",
   lineHeight: "[16px]",
-  color: "neutral.fg.subtle",
+  color: "neutral.fg.muted",
   whiteSpace: "nowrap",
   pointerEvents: "none",
 });
@@ -1556,7 +1556,7 @@ const NodePaths = ({
               justifyContent: "flex-end",
               paddingRight: "3",
               textStyle: "xs",
-              color: "neutral.fg.subtle",
+              color: "neutral.fg.muted",
             })}
             {...runText(port.outputName)}
           >
@@ -1879,7 +1879,7 @@ const StepNodeView = ({ id, selected }: NodeProps<StepNode>) => {
                 justifyContent: "flex-end",
                 paddingRight: "3",
                 textStyle: "xs",
-                color: "neutral.fg.subtle",
+                color: "neutral.fg.muted",
               })}
               {...pathRun(port.outputName)}
             >
@@ -2249,7 +2249,7 @@ const GhostTakeView = ({ id, selected }: NodeProps<StepNode>) => {
                 className={css({
                   textStyle: "xxs",
                   lineHeight: "tight",
-                  color: "neutral.fg.subtle",
+                  color: "neutral.fg.muted",
                   paddingBottom: "0.5",
                 })}
               >

@@ -206,7 +206,7 @@ const headingStyle = css({
   paddingBottom: "1",
   flexShrink: 0,
   textStyle: "xs",
-  color: "neutral.fg.subtle",
+  color: "neutral.fg.muted",
   borderRadius: "md",
   "&:first-child": { paddingTop: "1" },
 });
@@ -246,7 +246,7 @@ const titleStyle = css({
 
 const lineStyle = css({
   textStyle: "xs",
-  color: "neutral.fg.subtle",
+  color: "neutral.fg.muted",
   lineHeight: "[16px]",
 });
 
@@ -257,10 +257,10 @@ const inlineLineStyle = css({
   textOverflow: "ellipsis",
   whiteSpace: "nowrap",
   textStyle: "xs",
-  color: "neutral.fg.subtle",
+  color: "neutral.fg.muted",
 });
 
-const metaStyle = css({ textStyle: "xs", color: "neutral.fg.subtle" });
+const metaStyle = css({ textStyle: "xs", color: "neutral.fg.muted" });
 
 type RowLook = "one" | "hoverLine" | "two" | "inline";
 
@@ -313,7 +313,7 @@ const emptyStyle = css({
   paddingX: "2",
   paddingY: "3",
   textStyle: "sm",
-  color: "neutral.fg.subtle",
+  color: "neutral.fg.muted",
 });
 
 const contextStyle = css({
@@ -321,7 +321,7 @@ const contextStyle = css({
   alignItems: "center",
   gap: "2",
   textStyle: "xs",
-  color: "neutral.fg.subtle",
+  color: "neutral.fg.muted",
 });
 
 /* ---------- the four bodies ---------- */
@@ -609,7 +609,7 @@ const footerStyle = css({
   borderTopStyle: "solid",
   borderTopColor: "neutral.bd.subtle",
   textStyle: "xs",
-  color: "neutral.fg.subtle",
+  color: "neutral.fg.muted",
 });
 
 /** K3: a command palette; suggested and recent steps first, then every step with its line beside it. */

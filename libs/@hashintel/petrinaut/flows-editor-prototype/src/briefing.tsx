@@ -183,7 +183,7 @@ export const TaskCard = ({
           className={css({
             textStyle: "xs",
             fontWeight: "semibold",
-            color: "neutral.fg.subtle",
+            color: "neutral.fg.muted",
             textTransform: "uppercase",
             letterSpacing: "[0.04em]",
           })}
