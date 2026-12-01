@@ -65,12 +65,14 @@ where
             .allocate(layout)
             .unwrap_or_else(|_| handle_alloc_error(layout))
             .cast::<T>();
+
         Self { ptr, len, alloc }
     }
 
     #[inline]
     fn with_prefix(source: &[T], index: usize, mapped: T, alloc: &'alloc A) -> Self {
         debug_assert!(index < source.len());
+
         let guard = Self::alloc_uninit(source.len(), alloc);
         let destination = guard.as_ptr();
 
@@ -78,7 +80,7 @@ where
             // SAFETY: `destination` is a fresh buffer of `source.len()` elements disjoint from
             // `source`, and `index < source.len()`.
             unsafe {
-                ptr::copy_nonoverlapping(source.as_ptr(), destination, index);
+                ptr::copy_nonoverlapping(source.as_ptr(), destination.as_ptr(), index);
             }
         }
 
@@ -92,14 +94,15 @@ where
     }
 
     #[inline]
-    const fn as_ptr(&self) -> *mut T {
-        self.ptr.as_ptr()
+    const fn as_ptr(&self) -> NonNull<T> {
+        self.ptr
     }
 
     #[inline]
     fn finish_with_suffix(self, source: &[T], offset: usize) -> NonNull<T> {
         debug_assert_eq!(source.len(), self.len);
         debug_assert!(offset <= self.len);
+
         let remaining = self.len - offset;
         if remaining > 0 {
             // SAFETY: `self.ptr` and `source` are disjoint buffers of length `self.len`, and
@@ -112,6 +115,7 @@ where
                 );
             }
         }
+
         self.into_ptr()
     }
 
@@ -130,6 +134,7 @@ where
     fn drop(&mut self) {
         if size_of::<T>() != 0 && self.len != 0 {
             let layout = Layout::array::<T>(self.len).expect("valid allocated layout");
+
             // SAFETY: `self.alloc.allocate` produced `self.ptr` with `layout`, and `T: Copy`
             // requires no element destructors.
             unsafe {
@@ -218,6 +223,7 @@ impl<'heap, T, A: Allocator> Beef<'heap, T, A> {
     #[inline]
     const unsafe fn interned_slice(&self) -> &'heap [T] {
         debug_assert!(!self.is_owned());
+
         // SAFETY: Caller guarantees `OWNED_BIT` is clear, ensuring `self.ptr` and
         // `self.tagged_len` came directly from the original `Interned<'heap, [T]>` valid for
         // `'heap`.
@@ -232,6 +238,7 @@ impl<'heap, T, A: Allocator> Beef<'heap, T, A> {
     #[inline]
     const unsafe fn owned_slice_mut(&mut self) -> &mut [T] {
         debug_assert!(self.is_owned());
+
         // SAFETY: Caller guarantees `OWNED_BIT` is active, ensuring `self.ptr` points to a
         // uniquely owned, initialized buffer of `self.raw_len()` elements.
         unsafe { slice::from_raw_parts_mut(self.ptr.as_ptr(), self.raw_len()) }
@@ -248,6 +255,7 @@ impl<'heap, T, A: Allocator> Beef<'heap, T, A> {
     unsafe fn commit_owned(&mut self, ptr: NonNull<T>, len: usize) {
         debug_assert!(!self.is_owned());
         debug_assert!(len <= LEN_MASK);
+
         self.ptr = ptr;
         self.tagged_len = len | OWNED_BIT;
     }
@@ -270,6 +278,7 @@ impl<'heap, T, A: Allocator> Beef<'heap, T, A> {
         let tail_start = index + 1;
         for (step, &value) in source[tail_start..].iter().enumerate() {
             let next = closure(value);
+
             // SAFETY: `tail_start + step < len`, and `destination` holds `len` exclusively owned
             // elements.
             unsafe {
@@ -316,6 +325,7 @@ impl<'heap, T, A: Allocator> Beef<'heap, T, A> {
                 }
                 ControlFlow::Break(residual) => {
                     let ptr = guard.finish_with_suffix(source, offset);
+
                     // SAFETY: `try_map` calls `try_map_transition` only from the borrowed arm,
                     // `len` came from `source`, and `finish_with_suffix` populated `offset..len`.
                     unsafe {
@@ -327,6 +337,7 @@ impl<'heap, T, A: Allocator> Beef<'heap, T, A> {
         }
 
         let ptr = guard.into_ptr();
+
         // SAFETY: `try_map` calls `try_map_transition` only from the borrowed arm, `len` came from
         // `source`, and the loop populated every slot `0..len` in the `self.alloc` buffer.
         unsafe {
@@ -356,10 +367,11 @@ impl<'heap, T, A: Allocator> Beef<'heap, T, A> {
         let tail_start = index + 1;
         for (step, &current) in source[tail_start..].iter().enumerate() {
             let offset = tail_start + step;
+
             // SAFETY: `destination[..offset]` is fully initialized from `[0..index)`, `index`,
             // and prior iterations `[index + 1..offset)`. The shared borrow does not outlive the
             // closure call below.
-            let previous = unsafe { slice::from_raw_parts(destination, offset) };
+            let previous = unsafe { slice::from_raw_parts(destination.as_ptr(), offset) };
             match closure(previous, current).branch() {
                 ControlFlow::Continue(next) => {
                     // SAFETY: `offset < len`, `previous` is no longer live, and `destination`
@@ -370,6 +382,7 @@ impl<'heap, T, A: Allocator> Beef<'heap, T, A> {
                 }
                 ControlFlow::Break(residual) => {
                     let ptr = guard.finish_with_suffix(source, offset);
+
                     // SAFETY: `try_scan` calls `try_scan_transition` only from the borrowed arm,
                     // `len` came from `source`, and `finish_with_suffix` populated `offset..len`.
                     unsafe {
@@ -415,12 +428,13 @@ impl<'heap, T, A: Allocator> Beef<'heap, T, A> {
     #[cold]
     #[inline(never)]
     fn drop_owned(&mut self) {
+        const { assert!(!core::mem::needs_drop::<T>()) };
         debug_assert!(self.is_owned());
-        debug_assert!(!core::mem::needs_drop::<T>());
 
         let len = self.raw_len();
         if size_of::<T>() != 0 && len != 0 {
             let layout = Layout::array::<T>(len).expect("valid allocated layout");
+
             // SAFETY: `OWNED_BIT` guarantees `self.alloc.allocate` produced `self.ptr` with
             // `layout`. Only `T: Copy` operations can enter the owned state, requiring no element
             // destructors.
@@ -471,6 +485,7 @@ impl<'heap, T, A: Allocator> Beef<'heap, T, A> {
             assert!(len <= LEN_MASK, "slice length exceeds isize::MAX");
         } else {
             debug_assert!(len <= LEN_MASK, "slice length exceeds isize::MAX");
+
             // SAFETY: Every valid Rust slice `&[T]` with `size_of::<T>() > 0` has byte length at
             // most `isize::MAX`, ensuring `len <= LEN_MASK`.
             unsafe {
@@ -530,6 +545,7 @@ impl<'heap, T, A: Allocator> Beef<'heap, T, A> {
             for element in slice {
                 *element = closure(*element);
             }
+
             return;
         }
 
@@ -537,6 +553,7 @@ impl<'heap, T, A: Allocator> Beef<'heap, T, A> {
         let source = unsafe { self.interned_slice() };
         for (index, &value) in source.iter().enumerate() {
             let mapped = closure(value);
+
             if value != mapped {
                 self.map_transition(source, index, mapped, closure);
                 return;
@@ -605,6 +622,7 @@ impl<'heap, T, A: Allocator> Beef<'heap, T, A> {
             for element in slice {
                 *element = closure(*element)?;
             }
+
             return Try::from_output(());
         }
 
@@ -612,6 +630,7 @@ impl<'heap, T, A: Allocator> Beef<'heap, T, A> {
         let source = unsafe { self.interned_slice() };
         for (index, &value) in source.iter().enumerate() {
             let mapped = closure(value)?;
+
             if value != mapped {
                 return self.try_map_transition(source, index, mapped, closure);
             }
@@ -682,6 +701,7 @@ impl<'heap, T, A: Allocator> Beef<'heap, T, A> {
                 let next = closure(&slice[..index], slice[index])?;
                 slice[index] = next;
             }
+
             return Try::from_output(());
         }
 
@@ -761,6 +781,7 @@ impl<'heap, T, A: Allocator> Beef<'heap, T, A> {
             // SAFETY: Branch checked `!self.is_owned()`.
             return Interned::new_unchecked(unsafe { self.interned_slice() });
         }
+
         Self::finish_owned(self, interner)
     }
 
@@ -801,6 +822,7 @@ impl<'heap, T, A: Allocator> Beef<'heap, T, A> {
             // SAFETY: Branch checked `!self.is_owned()`.
             return Interned::new_unchecked(unsafe { self.interned_slice() });
         }
+
         Self::finish_with_owned(self, intern)
     }
 }
@@ -815,7 +837,7 @@ where
 }
 
 // SAFETY: Shared access through `&Beef` reads `&[T]` and shares `&A`, which is sound across
-// threads when `T: Sync` and `A: Sync`.
+// threads when `T: Sync` and `A: Sync`
 unsafe impl<T, A> Sync for Beef<'_, T, A>
 where
     T: Sync,
@@ -842,11 +864,12 @@ where
 
         let len = self.raw_len();
         let guard = OwnedBufferGuard::<T, A>::alloc_uninit(len, &alloc);
+
         if len > 0 {
             // SAFETY: `self.ptr` holds `len` initialized `Copy` elements, and `guard.as_ptr()` is
             // a fresh disjoint buffer of `len` elements.
             unsafe {
-                ptr::copy_nonoverlapping(self.ptr.as_ptr(), guard.as_ptr(), len);
+                ptr::copy_nonoverlapping(self.ptr.as_ptr(), guard.as_ptr().as_ptr(), len);
             }
         }
 
