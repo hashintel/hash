@@ -22,7 +22,6 @@ import {
   Button,
   ButtonGroup,
   Checkbox,
-  Dialog,
   NumberInput,
   Icon,
   type IconName,
@@ -36,6 +35,7 @@ import {
 } from "@hashintel/ds-components";
 import { css, cx } from "@hashintel/ds-helpers/css";
 
+import { ConfirmDialog } from "./confirm-dialog";
 import { DatePopover } from "./date-picker";
 import { emptyDocument } from "./document";
 import { Table } from "./ds-parts/table";
@@ -2241,40 +2241,15 @@ const RowMenu = ({ page, row }: { page: Page; row: Row }) => {
         }
       />
       {deleting && row.kind === "trigger" ? (
-        <Dialog
-          size="sm"
-          aria-label="Delete this trigger?"
+        <ConfirmDialog
+          plain
+          destructive
+          title="Delete this trigger?"
+          body={`“${row.trigger.name || row.trigger.label}” stops running. Its past runs stay readable.`}
+          action="Delete"
           onClose={() => setDeleting(false)}
-        >
-          <Dialog.Header
-            title="Delete this trigger?"
-            iconName="info"
-            description={`“${row.trigger.name || row.trigger.label}” stops running. Its past runs stay readable.`}
-          />
-          <Dialog.Footer
-            actions={
-              <>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  tone="neutral"
-                  onClick={() => setDeleting(false)}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  size="sm"
-                  variant="solid"
-                  tone="error"
-                  data-confirm-action
-                  onClick={() => page.remove(row.id)}
-                >
-                  Delete
-                </Button>
-              </>
-            }
-          />
-        </Dialog>
+          onConfirm={() => page.remove(row.id)}
+        />
       ) : null}
     </span>
   );

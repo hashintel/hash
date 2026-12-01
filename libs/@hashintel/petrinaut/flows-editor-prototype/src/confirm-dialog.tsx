@@ -62,6 +62,7 @@ export const ConfirmDialog = ({
   body,
   action,
   plain = false,
+  destructive = false,
   onClose,
   onConfirm,
 }: {
@@ -71,6 +72,8 @@ export const ConfirmDialog = ({
   action: string;
   /** Archive's look: ghost Cancel and a solid dark main button, not red. */
   plain?: boolean;
+  /** With `plain`: the main button is red, for a delete. */
+  destructive?: boolean;
   onClose: () => void;
   onConfirm: () => void;
 }) => {
@@ -91,7 +94,7 @@ export const ConfirmDialog = ({
               <Button
                 size="sm"
                 variant="solid"
-                tone="neutral"
+                tone={destructive ? "error" : "neutral"}
                 data-confirm-action
                 onClick={onConfirm}
               >
