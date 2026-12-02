@@ -22,17 +22,26 @@ describe("toCategories", () => {
     expect(readCategories(categories)).toEqual(categories);
   });
 
+  it("saves each name once and without surrounding spaces, as the step reads it", () => {
+    expect(toCategories([" Other ", "Other", "  ", "other"], [])).toEqual([
+      { name: "Other" },
+      { name: "other" },
+    ]);
+  });
+
   it("keeps a description while its category's name stays, in the order of the names", () => {
     const saved = [
       { name: "Organisation", description: "A company's domain" },
-      { name: "Personal", description: "A personal provider" },
+      { name: "Personal ", description: "A personal provider" },
     ];
 
-    expect(toCategories(["Other", "Personal", "organisation"], saved)).toEqual([
-      { name: "Other" },
-      { name: "Personal", description: "A personal provider" },
-      { name: "organisation" },
-    ]);
+    expect(toCategories(["Other", "Personal ", "organisation"], saved)).toEqual(
+      [
+        { name: "Other" },
+        { name: "Personal", description: "A personal provider" },
+        { name: "organisation" },
+      ],
+    );
   });
 });
 
