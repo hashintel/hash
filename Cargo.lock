@@ -7428,6 +7428,7 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+ "type-system",
  "url",
  "uuid",
 ]
