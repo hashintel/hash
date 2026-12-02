@@ -2,6 +2,12 @@ import {
   actionDefinitions as defaultActionDefinitions,
   getKindSources,
 } from "./action-definitions.js";
+import {
+  getBuiltSourceShape,
+  getSourceParts,
+  propertyValueTarget,
+  validateBuiltSource,
+} from "./built-sources.js";
 import { type ConnectionSource, canConnect } from "./can-connect.js";
 import { flowDefinitionSchema } from "./flow-definition-schema.js";
 import { validatePayloadValue } from "./payload-schemas.js";
@@ -42,10 +48,16 @@ export type FlowDefinitionDiagnosticCode =
   | "unknownStepOutput"
   | "itemOutsideForEach"
   | "invalidConstant"
+  /** A source built from several values (see `BuiltSource`) that would build an invalid one, whatever its values. */
+  | "invalidBuiltSource"
   | "incompatibleConnection"
+  /** A for-each step with no list. */
+  | "missingOver"
   | "overNotArray"
   | "overNotRequired"
   | "nestedForEach"
+  /** A for-each step that collects nothing. */
+  | "missingCollect"
   | "invalidCollect"
   | "cycle"
   | "unusedFlowInput"
@@ -283,16 +295,7 @@ export const validateFlowDefinition = (
       ? (getActionDefinition(step.actionDefinitionId)?.outputs.some(
           ({ name }) => name === outputName,
         ) ?? false)
-      : outputName === step.collect.as;
-
-  /**
-   * The step a for-each step collects from, if it's directly inside the for-each step.
-   */
-  const getCollectedStep = (step: ForEachStepDefinition<string>) => {
-    const collected = stepsById.get(step.collect.stepId);
-
-    return collected?.scope.at(-1) === step.stepId ? collected : undefined;
-  };
+      : outputName === step.collect?.as;
 
   const resolveStepOutput = ({
     stepId,
@@ -355,6 +358,13 @@ export const validateFlowDefinition = (
     /* `null` when the output's kind can't be resolved, which the producing step reports. */
     return shapes.getStepOutputShape(stepId, outputName);
   };
+
+  /* Only a connected value can be wrapped, or skip its step when missing: a constant or a built value is always there. */
+  const wrapOf = (source: StepInputSource) =>
+    "wrap" in source && source.wrap === true;
+
+  const skipsWhenMissing = (source: StepInputSource) =>
+    "whenMissing" in source && source.whenMissing === "skip";
 
   /**
    * Resolves the shape of a source as seen from a consumer, reporting any problem with the reference itself.
@@ -448,14 +458,51 @@ export const validateFlowDefinition = (
           required: true,
         };
       }
+
+      case "properties":
+      case "property-patches": {
+        for (const part of getSourceParts(source)) {
+          const partPath = [...path, ...part.path];
+
+          const partShape = resolveSource({
+            source: part.from,
+            consumer,
+            path: partPath,
+          });
+
+          if (!partShape) {
+            continue;
+          }
+
+          const check = canConnect({
+            source: partShape,
+            target: propertyValueTarget,
+            wrap: wrapOf(part.from),
+            skipWhenMissing: skipsWhenMissing(part.from),
+          });
+
+          if (!check.ok) {
+            report(
+              "incompatibleConnection",
+              check.problem === "payloadKind"
+                ? `A ${partShape.payloadKind} value can't be a property's value`
+                : check.message,
+              partPath,
+            );
+          }
+        }
+
+        const problem = validateBuiltSource(source);
+
+        if (problem) {
+          report("invalidBuiltSource", problem, path);
+          return null;
+        }
+
+        return getBuiltSourceShape(source);
+      }
     }
   };
-
-  const wrapOf = (source: StepInputSource) =>
-    source.kind !== "constant" && source.wrap === true;
-
-  const skipsWhenMissing = (source: StepInputSource) =>
-    source.kind !== "constant" && source.whenMissing === "skip";
 
   const checkForEachStep = (
     entry: StepEntry,
@@ -469,28 +516,35 @@ export const validateFlowDefinition = (
       );
     }
 
-    const parallelizeOnShape = resolveSource({
-      source: step.over,
-      consumer: { stepId: step.stepId, scope: entry.scope },
-      path: [...entry.path, "over"],
-    });
+    const { over, collect } = step;
 
-    if (
-      parallelizeOnShape &&
-      (!parallelizeOnShape.array || wrapOf(step.over))
-    ) {
-      report("overNotArray", "A for-each step must iterate over an array", [
-        ...entry.path,
-        "over",
-      ]);
-    } else if (
-      parallelizeOnShape &&
-      !parallelizeOnShape.required &&
-      !skipsWhenMissing(step.over)
-    ) {
+    if (over) {
+      const parallelizeOnShape = resolveSource({
+        source: over,
+        consumer: { stepId: step.stepId, scope: entry.scope },
+        path: [...entry.path, "over"],
+      });
+
+      if (parallelizeOnShape && (!parallelizeOnShape.array || wrapOf(over))) {
+        report("overNotArray", "A for-each step must iterate over an array", [
+          ...entry.path,
+          "over",
+        ]);
+      } else if (
+        parallelizeOnShape &&
+        !parallelizeOnShape.required &&
+        !skipsWhenMissing(over)
+      ) {
+        report(
+          "overNotRequired",
+          "A for-each step can only iterate over a value that may be missing if it is skipped when the value is missing",
+          [...entry.path, "over"],
+        );
+      }
+    } else {
       report(
-        "overNotRequired",
-        "A for-each step can only iterate over a value that may be missing if it is skipped when the value is missing",
+        "missingOver",
+        "This for-each step has no list yet: set the list first",
         [...entry.path, "over"],
       );
     }
@@ -499,38 +553,50 @@ export const validateFlowDefinition = (
       addDependency(step.stepId, child.stepId);
     }
 
-    if (step.collect.as === "") {
+    const collectPath = [...entry.path, "collect"];
+
+    if (!collect) {
+      report(
+        "missingCollect",
+        step.steps.length === 0
+          ? "This for-each step collects nothing yet: add a step inside it first"
+          : "This for-each step collects nothing yet: choose an output of a step inside it",
+        collectPath,
+      );
+      return;
+    }
+
+    if (collect.as === "") {
       report(
         "unnamedOutput",
         `The output for-each step "${step.stepId}" collects into has no name`,
-        [...entry.path, "collect", "as"],
+        [...collectPath, "as"],
       );
     }
 
-    const collected = getCollectedStep(step);
-    const collectPath = [...entry.path, "collect"];
+    const collected = stepsById.get(collect.stepId);
 
-    if (!collected) {
+    if (collected?.scope.at(-1) !== step.stepId) {
       report(
         "invalidCollect",
-        `A for-each step can only collect the output of a step directly inside it, and "${step.collect.stepId}" is not`,
+        `A for-each step can only collect the output of a step directly inside it, and "${collect.stepId}" is not`,
         [...collectPath, "stepId"],
       );
       return;
     }
 
-    if (!hasStepOutput(collected.step, step.collect.outputName)) {
+    if (!hasStepOutput(collected.step, collect.outputName)) {
       report(
         "unknownStepOutput",
-        `Step "${step.collect.stepId}" has no output "${step.collect.outputName}"`,
+        `Step "${collect.stepId}" has no output "${collect.outputName}"`,
         [...collectPath, "outputName"],
       );
       return;
     }
 
     const collectedShape = shapes.getStepOutputShape(
-      step.collect.stepId,
-      step.collect.outputName,
+      collect.stepId,
+      collect.outputName,
     );
 
     if (collectedShape && !collectedShape.required) {
@@ -762,7 +828,7 @@ export const getValidFlowDefinition = ({
 }: ReturnType<typeof validateFlowDefinition>): FlowDefinition | null =>
   flowDefinition !== null &&
   !diagnostics.some(({ severity }) => severity === "error")
-    ? /* Every action id was checked against `actionDefinitions`. */
+    ? /* Every action id was checked against `actionDefinitions`, and every for-each step is complete. */
       (flowDefinition as FlowDefinition)
     : null;
 

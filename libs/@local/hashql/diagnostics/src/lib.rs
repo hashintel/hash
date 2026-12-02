@@ -10,11 +10,8 @@
 
     // Library Features
     variant_count,
+    impl_restriction
 )]
-#![cfg_attr(feature = "serde", feature(
-    // Library Features
-    int_from_ascii,
-))]
 
 extern crate alloc;
 
@@ -35,5 +32,5 @@ pub use self::{
     issues::{DiagnosticIssues, DiagnosticSink},
     severity::Severity,
     source::{Source, Sources},
-    status::{Failure, IntoStatus, Status, StatusExt, Success},
+    status::{Failure, IntoStatus, IteratorStatusExt, Status, StatusExt, Success},
 };

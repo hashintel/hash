@@ -330,21 +330,15 @@ const leftoverKinds = (run: FlowNetRun) =>
 describe("flow net paths", () => {
   const placeId = toPetrinautId("p.place");
   const instanceId = toPetrinautId(generateInstanceKey("a"));
-  const otherInstanceId = toPetrinautId(generateInstanceKey("b"));
+  const otherPlaceId = toPetrinautId("p.otherPlace");
 
-  it("keys a root place apart from the place with its id in an instance", () => {
-    expect(flowNetPathKey([placeId])).not.toBe(
-      flowNetPathKey([instanceId, placeId]),
-    );
-    expect(isSameFlowNetPath([placeId], [instanceId, placeId])).toBe(false);
-  });
-
-  it("keys the same place in two instances apart", () => {
-    expect(flowNetPathKey([instanceId, placeId])).not.toBe(
-      flowNetPathKey([otherInstanceId, placeId]),
-    );
+  it("tells a path apart from its prefix and from a path that differs after it", () => {
     expect(
-      isSameFlowNetPath([instanceId, placeId], [otherInstanceId, placeId]),
+      isSameFlowNetPath([instanceId, placeId], [instanceId, placeId]),
+    ).toBe(true);
+    expect(isSameFlowNetPath([instanceId], [instanceId, placeId])).toBe(false);
+    expect(
+      isSameFlowNetPath([instanceId, placeId], [instanceId, otherPlaceId]),
     ).toBe(false);
   });
 
@@ -1291,6 +1285,142 @@ describe("startFlowNetRun", () => {
     const run = startFlowNetRun(net, { flowInputNames: ["url"] });
 
     expect(run.isPending({ stepId: "get", itemPath: [] })).toBe(false);
+  });
+
+  describe("a step whose properties are built from several values", () => {
+    const nameUrl = "https://example.com/types/property-type/name/";
+    const displayNameUrl =
+      "https://example.com/types/property-type/display-name/";
+    const bioUrl = "https://example.com/types/property-type/bio/";
+    const textId = "https://example.com/types/data-type/text/v/1";
+
+    /* Create an entity named by an optional flow input, which it skips on, with the answer step's explanation. */
+    const flowDefinition: FlowDefinition = {
+      name: "Create from an answer",
+      description: "",
+      inputs: [
+        { name: "name", payloadKind: "Text", array: false, required: true },
+        {
+          name: "nickname",
+          payloadKind: "Text",
+          array: false,
+          required: false,
+        },
+      ],
+      steps: [
+        {
+          kind: "action",
+          stepId: "answer",
+          actionDefinitionId: "answerQuestion",
+          description: "",
+          inputs: { question: { kind: "flow-input", inputName: "name" } },
+        },
+        {
+          kind: "action",
+          stepId: "create",
+          actionDefinitionId: "createEntity",
+          description: "",
+          inputs: {
+            entityTypeIds: {
+              kind: "constant",
+              payload: {
+                kind: "VersionedUrl",
+                value: ["https://example.com/types/entity-type/person/v/1"],
+              },
+            },
+            properties: {
+              kind: "properties",
+              values: [
+                {
+                  propertyBaseUrl: nameUrl,
+                  dataTypeId: textId,
+                  from: {
+                    kind: "flow-input",
+                    inputName: "nickname",
+                    whenMissing: "skip",
+                  },
+                },
+                {
+                  propertyBaseUrl: displayNameUrl,
+                  dataTypeId: textId,
+                  from: {
+                    kind: "flow-input",
+                    inputName: "nickname",
+                    whenMissing: "skip",
+                  },
+                },
+                {
+                  propertyBaseUrl: bioUrl,
+                  dataTypeId: textId,
+                  from: {
+                    kind: "step-output",
+                    stepId: "answer",
+                    outputName: "explanation",
+                  },
+                },
+              ],
+            },
+          },
+        },
+      ],
+      outputs: [],
+    };
+
+    const answer = { stepId: "answer", itemPath: [] };
+    const create = { stepId: "create", itemPath: [] };
+
+    it("starts once it has every value, and refers its action to each value its input is built from", async () => {
+      const net = await compileFlowDefinition(flowDefinition);
+      const run = startFlowNetRun(net, {
+        flowInputNames: ["name", "nickname"],
+      });
+
+      expect(run.isPending(create)).toBe(true);
+
+      const firings = run.fire({
+        role: "succeedAttempt",
+        stepRun: answer,
+        outputNames: ["explanation"],
+      });
+
+      expect(
+        firings.map(({ role, stepRun }) => [role, stepRun.stepId]),
+      ).toEqual([
+        ["succeedAttempt", "answer"],
+        ["startStep", "create"],
+        ["startAttempt", "create"],
+      ]);
+      expect(run.attemptInputs(firings[2]!).inputs.properties).toEqual({
+        kind: "built",
+        stepId: "create",
+        inputName: "properties",
+        parts: {
+          0: { kind: "flowInput", inputName: "nickname" },
+          1: { kind: "flowInput", inputName: "nickname" },
+          2: {
+            kind: "stepOutput",
+            stepId: "answer",
+            outputName: "explanation",
+            itemPath: [],
+          },
+        },
+      });
+      expectFiringsFollowArcs(net, run);
+    });
+
+    it("holds it while a value it skips on is missing", async () => {
+      const net = await compileFlowDefinition(flowDefinition);
+      const run = startFlowNetRun(net, { flowInputNames: ["name"] });
+
+      run.fire({
+        role: "succeedAttempt",
+        stepRun: answer,
+        outputNames: ["explanation"],
+      });
+
+      expect(run.isPending(create)).toBe(true);
+      expect(run.held()).toEqual([]);
+    });
   });
 
   describe.each(flowDefinitionsThatRunToEnd)(

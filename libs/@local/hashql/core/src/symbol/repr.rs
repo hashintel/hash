@@ -26,15 +26,13 @@
 //! provenance / Stacked Borrows.
 #![expect(unsafe_code)]
 
-use alloc::alloc::handle_alloc_error;
 use core::{
-    alloc::{AllocError, Layout},
+    alloc::{AllocError, Allocator, Layout},
     num::NonZero,
     ptr::{self, NonNull},
 };
 
 use super::sym::SYMBOLS;
-use crate::heap::BumpAllocator;
 
 unsafe extern "C" {
     /// A dummy type used to force `RuntimeRepr` to be unsized while not requiring
@@ -42,9 +40,9 @@ unsafe extern "C" {
     type Unsize;
 }
 
-#[repr(C, align(2))]
+#[repr(C, align(4))]
 struct RuntimeReprSkeleton {
-    len: usize,
+    len: u32,
     data: [u8; 0],
 }
 
@@ -54,7 +52,7 @@ struct RuntimeReprSkeleton {
 ///
 /// ```text
 /// ┌──────────────┬──────────────────────┐
-/// │ len: usize   │ data: [u8; len]      │
+/// │ len: u32     │ data: [u8; len]      │
 /// └──────────────┴──────────────────────┘
 /// ```
 ///
@@ -64,10 +62,10 @@ struct RuntimeReprSkeleton {
 ///
 /// # Provenance
 ///
-/// References to this type (`&RuntimeSymbol`) only have provenance for the header,
-/// not the trailing bytes. All access must go through [`*mut RuntimeSymbol`] to
+/// References to this type (`&RuntimeRepr`) only have provenance for the header,
+/// not the trailing bytes. All access must go through `*mut RuntimeRepr` to
 /// preserve full allocation provenance.
-#[repr(C, align(2))]
+#[repr(C, align(4))]
 pub(crate) struct RuntimeRepr {
     skel: RuntimeReprSkeleton,
     unsize: Unsize,
@@ -76,40 +74,37 @@ pub(crate) struct RuntimeRepr {
 impl RuntimeRepr {
     /// Computes the allocation layout for a runtime symbol with `len` bytes of data.
     #[inline]
-    fn layout(len: usize) -> Layout {
-        let (layout, _offset) = Layout::new::<RuntimeReprSkeleton>()
-            .extend(Layout::array::<u8>(len).expect("should not overflow"))
-            .expect("valid RuntimeSymbol layout");
+    fn try_layout(len: usize) -> Result<Layout, AllocError> {
+        let size = size_of::<RuntimeReprSkeleton>()
+            .checked_add(len)
+            .ok_or(AllocError)?;
 
-        layout
-    }
-
-    /// Allocates a runtime symbol containing `value` on the given allocator.
-    ///
-    /// Returns a [`NonNull`] pointer with provenance for the entire allocation,
-    /// including the trailing string bytes.
-    ///
-    /// # Panics
-    ///
-    /// Panics if allocation fails.
-    pub(crate) fn alloc<A: BumpAllocator>(alloc: &A, value: &str) -> NonNull<Self> {
-        let Ok(value) = Self::try_alloc(alloc, value) else {
-            handle_alloc_error(Self::layout(value.len()))
-        };
-
-        value
+        Layout::from_size_align(size, align_of::<RuntimeReprSkeleton>())
+            .ok()
+            .ok_or(AllocError)
     }
 
     /// Attempts to allocate a runtime symbol containing `value`.
     ///
+    /// Returns a [`NonNull`] pointer with provenance for the entire allocation, including the
+    /// trailing string bytes.
+    ///
     /// # Errors
     ///
-    /// Returns [`AllocError`] if the allocator cannot satisfy the request.
-    #[expect(clippy::cast_ptr_alignment)]
-    fn try_alloc<A: BumpAllocator>(alloc: &A, value: &str) -> Result<NonNull<Self>, AllocError> {
-        let len = value.len();
+    /// Returns [`AllocError`] if `value.len()` exceeds `u32::MAX`, the layout overflows, or the
+    /// allocator cannot satisfy the request.
+    #[expect(
+        clippy::cast_ptr_alignment,
+        reason = "layout aligns the allocation to RuntimeReprSkeleton"
+    )]
+    #[inline]
+    pub(crate) fn try_alloc_in<A: Allocator>(
+        value: &str,
+        alloc: A,
+    ) -> Result<NonNull<Self>, AllocError> {
+        let len = u32::try_from(value.len()).ok().ok_or(AllocError)?;
 
-        let layout = Self::layout(value.len());
+        let layout = Self::try_layout(value.len())?;
 
         let ptr = alloc.allocate(layout)?.as_ptr() as *mut Self;
 
@@ -133,15 +128,15 @@ impl RuntimeRepr {
     /// # Safety
     ///
     /// - `this` must point to a valid, initialized [`RuntimeRepr`] allocation.
-    /// - The allocation must remain live for the lifetime `'a`.
-    /// - The returned slice must not be mutated for the lifetime `'a`.
+    /// - The allocation must remain live for the lifetime `'bytes`.
+    /// - The returned slice must not be mutated for the lifetime `'bytes`.
     #[inline]
-    const unsafe fn as_bytes<'a>(this: *mut Self) -> &'a [u8] {
-        // SAFETY: Caller guarantees `this` is valid and the allocation outlives `'a`.
+    pub(crate) const unsafe fn as_bytes<'bytes>(this: *mut Self) -> &'bytes [u8] {
+        // SAFETY: Caller guarantees `this` is valid and the allocation outlives `'bytes`.
         // `data_ptr` has provenance over the full allocation (no reborrow narrowing).
         unsafe {
             let data_ptr = (&raw const (*this).skel.data).cast::<u8>();
-            let len = (&raw const (*this).skel.len).read();
+            let len = (&raw const (*this).skel.len).read() as usize;
 
             core::slice::from_raw_parts(data_ptr, len)
         }
@@ -152,11 +147,12 @@ impl RuntimeRepr {
     /// # Safety
     ///
     /// - `this` must point to a valid, initialized [`RuntimeRepr`] allocation.
-    /// - The allocation must remain live for the lifetime `'a`.
-    /// - The returned string must not be mutated for the lifetime `'a`.
+    /// - The allocation must remain live for the lifetime `'str`.
+    /// - The returned string must not be mutated for the lifetime `'str`.
     #[inline]
-    const unsafe fn as_str<'a>(this: *mut Self) -> &'a str {
-        // SAFETY: The bytes are valid UTF-8 because they were copied from a `&str` in `try_alloc`.
+    pub(crate) const unsafe fn as_str<'str>(this: *mut Self) -> &'str str {
+        // SAFETY: The bytes are valid UTF-8 because they were copied from a `&str` in
+        // `try_alloc_in`.
         unsafe { core::str::from_utf8_unchecked(Self::as_bytes(this)) }
     }
 }
@@ -206,6 +202,7 @@ impl ConstantRepr {
 /// `Repr` is exactly one pointer in size. Thanks to [`NonNull`], `Option<Repr>`
 /// is also one pointer in size (niche optimization).
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
+#[repr(transparent)]
 pub(crate) struct Repr {
     ptr: NonNull<u8>,
 }
@@ -367,8 +364,14 @@ const _: () = {
 mod tests {
     #![expect(clippy::non_ascii_literal)]
 
+    use core::ptr::NonNull;
+
     use super::{ConstantRepr, Repr, RuntimeRepr, SYMBOLS};
     use crate::heap::Scratch;
+
+    fn alloc(alloc: &Scratch, value: &str) -> NonNull<RuntimeRepr> {
+        RuntimeRepr::try_alloc_in(value, alloc).expect("should allocate the symbol")
+    }
 
     #[test]
     fn constant_symbol_first_entry() {
@@ -399,7 +402,7 @@ mod tests {
     #[test]
     fn runtime_symbol_empty_string() {
         let heap = Scratch::new();
-        let symbol = RuntimeRepr::alloc(&heap, "");
+        let symbol = alloc(&heap, "");
         let repr = Repr::runtime(symbol);
 
         // SAFETY: `heap` is live for the duration of this assertion.
@@ -409,7 +412,7 @@ mod tests {
     #[test]
     fn runtime_symbol_simple_string() {
         let heap = Scratch::new();
-        let symbol = RuntimeRepr::alloc(&heap, "hello");
+        let symbol = alloc(&heap, "hello");
         let repr = Repr::runtime(symbol);
 
         // SAFETY: `heap` is live for the duration of this assertion.
@@ -419,7 +422,7 @@ mod tests {
     #[test]
     fn runtime_symbol_unicode() {
         let heap = Scratch::new();
-        let symbol = RuntimeRepr::alloc(&heap, "日本語 🎉 émojis");
+        let symbol = alloc(&heap, "日本語 🎉 émojis");
         let repr = Repr::runtime(symbol);
 
         // SAFETY: `heap` is live for the duration of this assertion.
@@ -430,7 +433,7 @@ mod tests {
     fn runtime_symbol_long_string() {
         let heap = Scratch::new();
         let long_string = "a".repeat(10_000);
-        let symbol = RuntimeRepr::alloc(&heap, &long_string);
+        let symbol = alloc(&heap, &long_string);
         let repr = Repr::runtime(symbol);
 
         // SAFETY: `heap` is live for the duration of this assertion.
@@ -441,9 +444,9 @@ mod tests {
     fn multiple_runtime_symbols() {
         let heap = Scratch::new();
 
-        let symbol1 = RuntimeRepr::alloc(&heap, "first");
-        let symbol2 = RuntimeRepr::alloc(&heap, "second");
-        let symbol3 = RuntimeRepr::alloc(&heap, "third");
+        let symbol1 = alloc(&heap, "first");
+        let symbol2 = alloc(&heap, "second");
+        let symbol3 = alloc(&heap, "third");
 
         let repr1 = Repr::runtime(symbol1);
         let repr2 = Repr::runtime(symbol2);
@@ -462,7 +465,7 @@ mod tests {
         let heap = Scratch::new();
 
         let constant = Repr::constant(ConstantRepr(0));
-        let runtime = Repr::runtime(RuntimeRepr::alloc(&heap, "test"));
+        let runtime = Repr::runtime(alloc(&heap, "test"));
 
         assert_eq!(constant.tag(), Repr::TAG_CONSTANT);
         assert_eq!(runtime.tag(), Repr::TAG_RUNTIME);
@@ -471,7 +474,7 @@ mod tests {
     #[test]
     fn runtime_symbol_stores_correct_length() {
         let heap = Scratch::new();
-        let symbol = RuntimeRepr::alloc(&heap, "hello");
+        let symbol = alloc(&heap, "hello");
 
         // SAFETY: `symbol` points to a valid allocation and `heap` is live.
         unsafe {
