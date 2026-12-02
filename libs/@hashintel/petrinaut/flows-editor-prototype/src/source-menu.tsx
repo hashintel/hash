@@ -547,6 +547,107 @@ export type TypedChoice = {
   hint?: string;
 };
 
+/** The step's own line (the person's text, else its rule line, else its kind); Start and the loop item keep theirs. */
+const ownerNameOf = (document: EditorDocument, option: SourceOption) => {
+  const owner =
+    option.source.kind === "step-output"
+      ? findStep(document, option.source.stepId)?.step
+      : undefined;
+  return owner ? ownLine(document, owner) : option.ownerLabel;
+};
+
+type SourceRowContext = {
+  document: EditorDocument;
+  stepId: string;
+  /** The options being listed: a step giving two or more of them names the output on line 2. */
+  options: SourceOption[];
+  listsOnly?: boolean;
+  current: StepInputSource | undefined;
+  onPick: (source: StepInputSource) => void;
+};
+
+/**
+ * The rows the source menu draws for the options of one group: an earlier step's row reads the step on top, its kind
+ * under, a tile in the step's hue and the output's type as a pill at the right edge (earlier-steps-step-first,
+ * menu-at, menu-type-placement). Every menu that lists earlier steps builds them here.
+ */
+const sourceOptionRows = (
+  { document, stepId, options, listsOnly = false, current, onPick }: SourceRowContext,
+  group: SourceOption["group"],
+): SourceItem[] => {
+  // A list reads "List of Shipments" under its step's name.
+  const listName = (option: SourceOption) => {
+    const type = findEntityType(
+      entityTypeOf(document, option.source, stepId),
+    )?.pluralTitle;
+    return type ? `List of ${type}` : option.label;
+  };
+  // Line 2 of an earlier step's row: its kind, "Flow control" for a For each, or the output's type when line 1 already is
+  // the kind. A step giving two or more rows here names the output instead, so the rows differ.
+  const secondLine = (option: SourceOption) => {
+    const owner =
+      option.source.kind === "step-output"
+        ? findStep(document, option.source.stepId)?.step
+        : undefined;
+    if (!owner) {
+      return option.label;
+    }
+    const sameOwner = options.filter(
+      (other) =>
+        other.group === option.group &&
+        other.source.kind === "step-output" &&
+        other.source.stepId === owner.stepId,
+    );
+    if (sameOwner.length > 1) {
+      return option.label;
+    }
+    if (owner.kind === "for-each") {
+      return "Flow control";
+    }
+    return ownLine(document, owner) === stepTitle(owner)
+      ? (outputType(document, owner) ?? stepTitle(owner))
+      : stepTitle(owner);
+  };
+  return (listsOnly ? options.toReversed() : options)
+    .filter((option) => option.group === group)
+    .map((option) => {
+      const stepRow = listsOnly || group === "Earlier steps";
+      return {
+        id: JSON.stringify(option.source),
+        // Earlier-step rows read name first (30 Nov, same-kind-steps FINAL): the step's own line, then its kind. The
+        // output's type is the row's pill at the right edge, as on every value row (menu-type-placement PILL-RIGHT,
+        // 1 Dec); a For each's list menu keeps the list's name on hover.
+        text: stepRow ? ownerNameOf(document, option) : option.label,
+        description: stepRow ? secondLine(option) : option.ownerLabel,
+        ...(listsOnly
+          ? { tooltip: listName(option) }
+          : { types: [kindLabel(option.shape.payloadKind, option.shape.array)] }),
+        icon: ownerIcon(document, option).icon,
+        ...(option.source.kind === "step-output"
+          ? { tint: treeTileColor(ownerIcon(document, option).icon) }
+          : {}),
+        selected: current !== undefined && sameSource(current, option.source),
+        hint: `${ownerNameOf(document, option)} › ${option.label} · ${kindLabel(option.shape.payloadKind, option.shape.array)}${option.note ? ` · ${option.note}` : ""}`,
+        onPick: () => onPick(option.source),
+      };
+    });
+};
+
+/** Flow inputs are earlier-step rows with "Start · Flow inputs" under them, first, as Start comes first (Figma 770:33030). */
+const earlierSourceRows = (context: SourceRowContext): SourceItem[] => [
+  ...sourceOptionRows(context, "Flow inputs").map((row) => ({
+    ...row,
+    description: "Start · Flow inputs",
+  })),
+  ...sourceOptionRows(context, "Earlier steps"),
+];
+
+/** The earlier-steps rows of any menu that lists them, as DS menu items (the Entity type menu uses these too). */
+export const earlierStepRows = (context: SourceRowContext): TiledItem[] =>
+  earlierSourceRows(context).map(toMenuItem);
+
+export type { SourceRowContext };
+
 /**
  * The source menu of a field: flow inputs, the current item, earlier steps' outputs, typed choices, and the two ways
  * out when nothing fits. Only compatible values appear.
@@ -649,14 +750,7 @@ export const SourceMenu = ({
       ? (findPropertyType(baseUrl)?.dataTypes ?? [])
       : [];
   };
-  // The step's own line (the person's text, else its rule line, else its kind); Start and the loop item keep theirs.
-  const ownerName = (option: SourceOption) => {
-    const owner =
-      option.source.kind === "step-output"
-        ? findStep(document, option.source.stepId)?.step
-        : undefined;
-    return owner ? ownLine(document, owner) : option.ownerLabel;
-  };
+  const ownerName = (option: SourceOption) => ownerNameOf(document, option);
   const options = (
     fromSteps ? sourceOptions(document, stepId, input, entry) : []
   )
@@ -704,63 +798,8 @@ export const SourceMenu = ({
     listsOnly ||
     typedChoicesProp.length + options.length > 8;
 
-  // A list reads "List of Shipments" under its step's name.
-  const listName = (option: SourceOption) => {
-    const type = findEntityType(
-      entityTypeOf(document, option.source, stepId),
-    )?.pluralTitle;
-    return type ? `List of ${type}` : option.label;
-  };
-  // Line 2 of an earlier step's row: its kind, "Flow control" for a For each, or the output's type when line 1 already is
-  // the kind. A step giving two or more rows here names the output instead, so the rows differ.
-  const secondLine = (option: SourceOption) => {
-    const owner =
-      option.source.kind === "step-output"
-        ? findStep(document, option.source.stepId)?.step
-        : undefined;
-    if (!owner) {
-      return option.label;
-    }
-    const sameOwner = options.filter(
-      (other) =>
-        other.group === option.group &&
-        other.source.kind === "step-output" &&
-        other.source.stepId === owner.stepId,
-    );
-    if (sameOwner.length > 1) {
-      return option.label;
-    }
-    if (owner.kind === "for-each") {
-      return "Flow control";
-    }
-    return ownLine(document, owner) === stepTitle(owner)
-      ? (outputType(document, owner) ?? stepTitle(owner))
-      : stepTitle(owner);
-  };
   const optionItems = (group: SourceOption["group"]) =>
-    (listsOnly ? options.toReversed() : options)
-      .filter((option) => option.group === group)
-      .map((option) => {
-        const stepRow = listsOnly || group === "Earlier steps";
-        return {
-          id: JSON.stringify(option.source),
-          // Earlier-step rows read name first (30 Nov, same-kind-steps FINAL): the step's own line, then its kind. The
-          // output's type is the row's pill at the right edge, as on every value row (menu-type-placement PILL-RIGHT,
-          // 1 Dec); a For each's list menu keeps the list's name on hover.
-          text: stepRow ? ownerName(option) : option.label,
-          description: stepRow ? secondLine(option) : option.ownerLabel,
-          ...(listsOnly
-            ? { tooltip: listName(option) }
-            : { types: [kindLabel(option.shape.payloadKind, option.shape.array)] }),
-          icon: ownerIcon(document, option).icon,
-          ...(option.source.kind === "step-output"
-            ? { tint: treeTileColor(ownerIcon(document, option).icon) }
-            : {}),
-          selected: current !== undefined && sameSource(current, option.source),
-          hint: `${ownerName(option)} › ${option.label} · ${kindLabel(option.shape.payloadKind, option.shape.array)}${option.note ? ` · ${option.note}` : ""}`,
-          onPick: () => onPick(option.source),
-        };
-      });
+    sourceOptionRows({ document, stepId, options, listsOnly, current, onPick }, group);
   // Inside a For each: the item's own properties first, under the loop variable's name (Figma J2 · D2).
   const found = findStep(document, stepId);
   const loopId = found?.parentId ?? null;
@@ -863,10 +902,7 @@ export const SourceMenu = ({
   const searching = text !== "";
   // X (Figma 770:33030, ledger 2 Nov "Menu rows"): flow inputs are earlier-step rows with "Start · Flow inputs" under
   // them, first, as Start comes first; the current item's rows are one line, in the group named after the item.
-  const flowInputs = optionItems("Flow inputs").map((row) =>
-    ({ ...row, description: "Start · Flow inputs" }),
-  );
-  const earlier = [...flowInputs, ...optionItems("Earlier steps")];
+  const earlier = earlierSourceRows({ document, stepId, options, listsOnly, current, onPick });
   const thisItem = optionItems("This item");
   const itemRows = [
         ...thisItem.map((row) => ({

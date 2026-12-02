@@ -27,7 +27,6 @@ import {
   collapsePath,
   ConditionBuilder,
   tokenPath,
-  VariableIcon,
 } from "./condition-builder";
 import {
   type DraftActionStep,
@@ -80,7 +79,7 @@ import { PropertyName, PropertyPath } from "./property-path";
 import { RefChipText, refLook, RefPath, refText } from "./ref-path";
 import { OpenMenu } from "./open-menu";
 import { describeSource, getSourceShape, sourceOptions } from "./shapes";
-import { entityChoices, SearchHeader, SourceMenu, type TypedChoice } from "./source-menu";
+import { earlierStepRows, entityChoices, SearchHeader, SourceMenu, type TypedChoice } from "./source-menu";
 import {
   errorTextStyle,
   firstAndMore,
@@ -1879,37 +1878,26 @@ const EntityTypeField = ({
         onClick: () => pickType(type.baseUrl),
       })),
   ];
-  const earlierItems: TiledItem[] = sourceOptions(
+  // The same earlier-steps rows as the source menu (step on top, tile, type pill), listing only what matches the search.
+  const earlierOptions = sourceOptions(document, step.stepId, typeInput, entry).filter(
+    (option) => matches(option.label) || matches(option.ownerLabel),
+  );
+  const earlierItems: TiledItem[] = earlierStepRows({
     document,
-    step.stepId,
-    typeInput,
-    entry,
-  )
-    .filter((option) => matches(option.label) || matches(option.ownerLabel))
-    .map((option) => {
-      const from =
-        option.group === "Flow inputs"
-          ? `Flow inputs · ${option.ownerLabel}`
-          : option.ownerLabel;
-      return {
-        id: `earlier:${JSON.stringify(option.source)}`,
-        text: option.label,
-        description: from,
-        glyph: <VariableIcon size={16} />,
-        selected: JSON.stringify(option.source) === JSON.stringify(source),
-        selectedStyle: "highlight" as const,
-        onClick: () => {
-          update({ ...draft, entityTypeSource: option.source });
-          setOpen(false);
-        },
-      };
-    });
+    stepId: step.stepId,
+    options: earlierOptions,
+    current: source,
+    onPick: (picked) => {
+      update({ ...draft, entityTypeSource: picked });
+      setOpen(false);
+    },
+  });
   const items: Array<ItemOrGroup<TiledItem>> = [
     ...(typeItems.length > 0
       ? [{ id: "types", label: "", items: typeItems }]
       : []),
     ...(earlierItems.length > 0
-      ? [{ id: "earlier", label: "From earlier steps", items: earlierItems }]
+      ? [{ id: "earlier", label: "Earlier steps", items: earlierItems }]
       : []),
     ...(typeItems.length + earlierItems.length === 0
       ? [nothingGroup(nothingMatches(search), "")]
