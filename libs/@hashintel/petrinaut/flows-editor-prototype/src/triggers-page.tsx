@@ -2295,8 +2295,9 @@ const Take2 = ({
   const [savedToast, setSavedToast] = useState(false);
   const [showAllRows, setShowAllRows] = useState(false);
   const [tab, setTab] = useState<StatusFilter>("all");
+  // The table opens sorted by Flow, so the sort menu always has a picked column and its direction arrow.
   const [sort, setSort] = useState<{ key: TriggerSortKey | null; flipped: boolean }>({
-    key: null,
+    key: "flow",
     flipped: false,
   });
   const rows: Row[] = page.flows.flatMap((flow) => [
@@ -2403,7 +2404,7 @@ const Take2 = ({
   );
   const flowFilter = (flowChip?.value?.value as string | undefined) ?? "all";
   const applied = appliedChips(chips);
-  const sorted = sort.key !== null;
+  const sorted = sort.key !== "flow" || sort.flipped;
   const hidden = page.flows
     .filter((flow) => flowFilter === "all" || flow.id === flowFilter)
     .reduce((sum, flow) => sum + flow.hidden, 0);
@@ -2438,11 +2439,10 @@ const Take2 = ({
           <FlowsSortMenu<TriggerSortKey>
             position="bottom-end"
             items={triggerSorters}
-            value={
-              sort.key
-                ? { sortKey: sort.key, direction: sort.flipped ? "DESCENDING" : "ASCENDING" }
-                : undefined
-            }
+            value={{
+              sortKey: sort.key ?? "flow",
+              direction: sort.flipped ? "DESCENDING" : "ASCENDING",
+            }}
             onChange={(key, direction) => setSort({ key, flipped: direction === "DESCENDING" })}
             renderTrigger={(sorter, direction) => (
               <Button
@@ -2452,7 +2452,7 @@ const Take2 = ({
                 iconName={sortDirectionIcon(sorter?.sortIcon, direction ?? "DESCENDING")}
                 className={cx(rowButtonStyle, sorted && rowButtonActiveStyle)}
               >
-                {sorter ? sorter.name : "Sort"}
+                {sorted && sorter ? sorter.name : "Sort"}
               </Button>
             )}
           />
