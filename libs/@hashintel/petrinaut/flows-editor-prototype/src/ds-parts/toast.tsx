@@ -1,12 +1,12 @@
 /**
  * The design system's light toast, sized to its content (TOAST-DS-FIT, Paper 2BYM-0): a flat #F9F9F9 card, 1 px
  * border, 12 px padding and radius, an 8 px gap, a 16 px info icon 6 px before 14/22 semibold #404040 text, the
- * action as a 28 px white button with a border 16 px after the text, and a round 24 px × centred on the right. One
+ * action as the DS Button, sm (28 px), subtle, 16 px after the text, and a round 24 px × centred on the right. One
  * line; the width follows the content. It closes itself after six seconds.
  */
 import { useEffect, useLayoutEffect, useState } from "react";
 
-import { Icon } from "@hashintel/ds-components";
+import { Button, Icon } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 
 const toastStyle = css({
@@ -70,32 +70,6 @@ const textStyle = css({
 });
 
 const descriptionStyle = css({ fontWeight: "normal", color: "neutral.fg.muted" });
-
-/** The action: a 28 px white button, 1 px border, 8 px radius, 14/22 medium. */
-const actionStyle = css({
-  all: "unset",
-  display: "inline-flex",
-  alignItems: "center",
-  justifyContent: "center",
-  boxSizing: "border-box",
-  height: "[28px]",
-  paddingX: "[9px]",
-  paddingY: "[2px]",
-  borderWidth: "thin",
-  borderStyle: "solid",
-  // token-guard: allow Paper 2BYM-0 action border #00000026.
-  borderColor: "[#00000026]",
-  borderRadius: "lg",
-  backgroundColor: "neutral.bgSolid.min",
-  color: "neutral.fg.heading",
-  fontSize: "[14px]",
-  lineHeight: "[22px]",
-  fontWeight: "medium",
-  whiteSpace: "nowrap",
-  cursor: "pointer",
-  _hover: { backgroundColor: "neutral.bg.subtle.hover" },
-  _focusVisible: { outline: "[2px solid var(--colors-neutral-bd-solid)]", outlineOffset: "[1px]" },
-});
 
 const closeStyle = css({
   all: "unset",
@@ -182,16 +156,16 @@ export const Toast = ({
           </span>
         </div>
         {action ? (
-          <button
-            type="button"
-            className={actionStyle}
+          <Button
+            size="sm"
+            variant="subtle"
             onClick={() => {
               onAction?.();
               onDone();
             }}
           >
             {action}
-          </button>
+          </Button>
         ) : null}
       </div>
       <button
