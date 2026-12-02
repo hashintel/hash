@@ -24,6 +24,7 @@ base64      = { workspace = true }
 derive_more = { workspace = true, features = ["display", "error"] }
 
 [dev-dependencies]
+aws-lc-rs        = { workspace = true }
 proptest         = { workspace = true, features = ["attr-macro", "std"] }
 rstest           = { workspace = true }
 similar-asserts  = { workspace = true }
