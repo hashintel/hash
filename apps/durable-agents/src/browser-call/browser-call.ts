@@ -266,10 +266,7 @@ export const unfinishedError = (
   cause: "expired" | "stopped",
 ) =>
   mayHaveStarted(record)
-    ? browserCallEndedWithoutResult(
-        cause,
-        !browserToolFacts(record.toolName).effectUnknownOnFailure,
-      )
+    ? browserCallEndedWithoutResult(cause, record.toolName)
     : browserCallUnstartedRefusal;
 
 /** The model-facing error for a call the browser failed, as Brunch's `outcomeError` words it. */
@@ -279,10 +276,7 @@ const failureError = (
 ) => {
   if (disposition === "stale") return browserCallStaleRefusal;
   if (disposition === "unstarted") return browserCallUnstartedRefusal;
-  return browserCallEndedWithoutResult(
-    "failed",
-    !browserToolFacts(toolName).effectUnknownOnFailure,
-  );
+  return browserCallEndedWithoutResult("failed", toolName);
 };
 
 // The lifecycle's categories that more than one reader asks. A new status

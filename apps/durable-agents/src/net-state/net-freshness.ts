@@ -13,9 +13,8 @@
  */
 import {
   browserCallStaleRefusal,
-  noNetViewRefusalNaming,
+  petrinautNoNetViewRefusal,
 } from "@hashintel/brunch-agent";
-import { getLatestNetDefinitionToolName } from "@hashintel/petrinaut-core/ai";
 
 import { visibleNetView } from "./visible-net-view";
 
@@ -28,9 +27,7 @@ import type {
 } from "@earendil-works/pi-durable";
 
 /** The website's refusal for a change with no current view of the net, naming its three net reads; the default of every waiting tool. */
-export const noNetViewRefusal = noNetViewRefusalNaming(
-  `readNetOutline, readNetStructure or ${getLatestNetDefinitionToolName}`,
-);
+export const noNetViewRefusal = petrinautNoNetViewRefusal;
 
 export type NetFreshness =
   | { readonly revision: string }
