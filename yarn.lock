@@ -400,8 +400,8 @@ __metadata:
     "@tsconfig/bases": "catalog:"
     "@types/node": "catalog:"
     "@types/pg": "npm:8.23.1"
-    "@types/react": "npm:19.2.14"
-    "@types/react-dom": "npm:19.2.3"
+    "@types/react": "npm:19.3.0"
+    "@types/react-dom": "npm:19.3.0"
     "@valibot/to-json-schema": "npm:1.7.1"
     ai: "npm:6.0.286"
     dependency-cruiser: "npm:18.0.0"
@@ -686,9 +686,9 @@ __metadata:
     "@types/lodash": "npm:4.17.23"
     "@types/papaparse": "npm:5.3.16"
     "@types/prismjs": "npm:1.26.6"
-    "@types/react": "npm:19.2.14"
+    "@types/react": "npm:19.3.0"
     "@types/react-beautiful-dnd": "npm:13.1.8"
-    "@types/react-dom": "npm:19.2.3"
+    "@types/react-dom": "npm:19.3.0"
     "@types/react-grid-layout": "npm:2.1.0"
     "@types/react-resizable": "npm:^3"
     "@types/react-window": "npm:1.8.8"
@@ -831,7 +831,7 @@ __metadata:
     "@local/tsconfig": "workspace:*"
     "@tsconfig/bases": "catalog:"
     "@types/node": "catalog:"
-    "@types/react": "npm:19.2.14"
+    "@types/react": "npm:19.3.0"
     react: "npm:19.2.6"
     typescript: "catalog:"
     vitest: "catalog:"
@@ -864,8 +864,8 @@ __metadata:
     "@testing-library/react": "npm:16.3.2"
     "@tsconfig/bases": "catalog:"
     "@types/node": "catalog:"
-    "@types/react": "npm:19.2.14"
-    "@types/react-dom": "npm:19.2.3"
+    "@types/react": "npm:19.3.0"
+    "@types/react-dom": "npm:19.3.0"
     "@typescript/typescript6": "catalog:"
     "@vitejs/plugin-react": "npm:6.1.1"
     "@whatwg-node/server": "npm:0.10.18"
@@ -917,8 +917,8 @@ __metadata:
     "@sentry/webpack-plugin": "npm:11.12.0"
     "@tsconfig/bases": "catalog:"
     "@types/lodash.debounce": "npm:4.0.9"
-    "@types/react": "npm:19.2.14"
-    "@types/react-dom": "npm:19.2.3"
+    "@types/react": "npm:19.3.0"
+    "@types/react-dom": "npm:19.3.0"
     "@types/webextension-polyfill": "npm:0.12.4"
     "@types/ws": "npm:8.18.2"
     "@typescript/typescript6": "catalog:"
@@ -3801,7 +3801,7 @@ __metadata:
     "@local/tsconfig": "workspace:*"
     "@tsconfig/bases": "catalog:"
     "@types/node": "catalog:"
-    "@types/react": "npm:19.2.14"
+    "@types/react": "npm:19.3.0"
     "@typescript/typescript6": "catalog:"
     ajv: "npm:8.18.0"
     ajv-formats: "npm:3.0.1"
@@ -3856,7 +3856,7 @@ __metadata:
     "@rollup/plugin-wasm": "npm:6.2.2"
     "@tsconfig/bases": "catalog:"
     "@types/node": "catalog:"
-    "@types/react": "npm:19.2.14"
+    "@types/react": "npm:19.3.0"
     "@types/semver": "npm:7.7.1"
     "@vitest/coverage-istanbul": "catalog:"
     eslint: "npm:9.39.4"
@@ -6901,8 +6901,8 @@ __metadata:
     "@mui/material": "npm:5.18.0"
     "@mui/system": "npm:5.18.0"
     "@tsconfig/bases": "catalog:"
-    "@types/react": "npm:19.2.14"
-    "@types/react-dom": "npm:19.2.3"
+    "@types/react": "npm:19.3.0"
+    "@types/react-dom": "npm:19.3.0"
     "@types/react-syntax-highlighter": "npm:15.5.13"
     eslint: "npm:9.39.4"
     lowlight: "npm:2.9.0"
@@ -6940,8 +6940,8 @@ __metadata:
     "@testing-library/react": "npm:16.3.2"
     "@tsconfig/bases": "catalog:"
     "@types/node": "catalog:"
-    "@types/react": "npm:19.2.14"
-    "@types/react-dom": "npm:19.2.3"
+    "@types/react": "npm:19.3.0"
+    "@types/react-dom": "npm:19.3.0"
     "@vitejs/plugin-react": "npm:6.1.1"
     "@whatwg-node/server": "npm:0.10.18"
     ai: "npm:6.0.286"
@@ -6985,8 +6985,8 @@ __metadata:
     "@mui/material": "npm:5.18.0"
     "@mui/system": "npm:5.18.0"
     "@tsconfig/bases": "catalog:"
-    "@types/react": "npm:19.2.14"
-    "@types/react-dom": "npm:19.2.3"
+    "@types/react": "npm:19.3.0"
+    "@types/react-dom": "npm:19.3.0"
     clsx: "npm:2.1.1"
     echarts: "npm:6.1.0"
     eslint: "npm:9.39.4"
@@ -7041,8 +7041,8 @@ __metadata:
     "@types/hast": "npm:^3.0.5"
     "@types/mdast": "npm:^4.0.4"
     "@types/node": "catalog:"
-    "@types/react": "npm:19.2.14"
-    "@types/react-dom": "npm:19.2.3"
+    "@types/react": "npm:19.3.0"
+    "@types/react-dom": "npm:19.3.0"
     "@typescript/typescript6": "catalog:"
     "@vitejs/plugin-react": "npm:6.1.1"
     "@zag-js/dom-query": "npm:1.47.0"
@@ -7098,8 +7098,8 @@ __metadata:
     "@testing-library/dom": "npm:10.4.2"
     "@testing-library/react": "npm:16.3.2"
     "@types/node": "catalog:"
-    "@types/react": "npm:19.2.14"
-    "@types/react-dom": "npm:19.2.3"
+    "@types/react": "npm:19.3.0"
+    "@types/react-dom": "npm:19.3.0"
     "@vitejs/plugin-react": "npm:6.1.1"
     jsdom: "npm:24.1.3"
     oxc-transform-react: "npm:0.152.0"
@@ -7141,7 +7141,7 @@ __metadata:
     "@tsconfig/bases": "catalog:"
     "@types/js-yaml": "npm:^4"
     "@types/node": "catalog:"
-    "@types/react": "npm:19.2.14"
+    "@types/react": "npm:19.3.0"
     "@typescript/typescript6": "catalog:"
     "@webgpu/types": "npm:0.1.71"
     elkjs: "npm:0.11.1"
@@ -7191,8 +7191,8 @@ __metadata:
     "@testing-library/dom": "npm:10.4.2"
     "@testing-library/react": "npm:16.3.2"
     "@tsconfig/bases": "catalog:"
-    "@types/react": "npm:19.2.14"
-    "@types/react-dom": "npm:19.2.3"
+    "@types/react": "npm:19.3.0"
+    "@types/react-dom": "npm:19.3.0"
     "@types/use-sync-external-store": "npm:0.0.6"
     "@typescript/typescript6": "catalog:"
     "@vitejs/plugin-react": "npm:6.1.1"
@@ -7264,8 +7264,8 @@ __metadata:
     "@local/tsconfig": "workspace:*"
     "@storybook/react-vite": "npm:10.4.6"
     "@tsconfig/bases": "catalog:"
-    "@types/react": "npm:19.2.14"
-    "@types/react-dom": "npm:19.2.3"
+    "@types/react": "npm:19.3.0"
+    "@types/react-dom": "npm:19.3.0"
     "@vitejs/plugin-react": "npm:6.1.1"
     jsdom: "npm:24.1.3"
     oxc-transform-react: "npm:0.152.0"
@@ -9154,8 +9154,8 @@ __metadata:
     "@tsconfig/bases": "catalog:"
     "@types/js-yaml": "npm:^4"
     "@types/node": "catalog:"
-    "@types/react": "npm:19.2.14"
-    "@types/react-dom": "npm:19.2.3"
+    "@types/react": "npm:19.3.0"
+    "@types/react-dom": "npm:19.3.0"
     "@vitejs/plugin-react": "npm:6.1.1"
     github-slugger: "npm:2.0.0"
     hast-util-from-html: "npm:2.0.3"
@@ -9516,8 +9516,8 @@ __metadata:
     "@types/mdast": "npm:^4.0.4"
     "@types/mdx": "npm:2.0.13"
     "@types/node": "catalog:"
-    "@types/react": "npm:19.2.14"
-    "@types/react-dom": "npm:19.2.3"
+    "@types/react": "npm:19.3.0"
+    "@types/react-dom": "npm:19.3.0"
     beautiful-mermaid: "npm:1.1.3"
     effect: "catalog:"
     fumadocs-core: "npm:16.17.8"
@@ -16979,8 +16979,8 @@ __metadata:
     "@testing-library/dom": "npm:10.4.2"
     "@testing-library/react": "npm:16.3.2"
     "@types/node": "catalog:"
-    "@types/react": "npm:19.2.14"
-    "@types/react-dom": "npm:19.2.3"
+    "@types/react": "npm:19.3.0"
+    "@types/react-dom": "npm:19.3.0"
     ai: "npm:6.0.286"
     jsdom: "npm:24.1.3"
     oxlint: "catalog:"
@@ -18059,16 +18059,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/react-dom@npm:19.2.3":
-  version: 19.2.3
-  resolution: "@types/react-dom@npm:19.2.3"
-  peerDependencies:
-    "@types/react": ^19.2.0
-  checksum: 10c0/b486ebe0f4e2fb35e2e108df1d8fc0927ca5d6002d5771e8a739de11239fe62d0e207c50886185253c99eb9dedfeeb956ea7429e5ba17f6693c7acb4c02f8cd1
-  languageName: node
-  linkType: hard
-
-"@types/react-dom@npm:^19.2.3":
+"@types/react-dom@npm:19.3.0, @types/react-dom@npm:^19.2.3":
   version: 19.3.0
   resolution: "@types/react-dom@npm:19.3.0"
   peerDependencies:
@@ -18134,21 +18125,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/react@npm:*, @types/react@npm:^19.2.17":
+"@types/react@npm:*, @types/react@npm:19.3.0, @types/react@npm:^19.2.17":
   version: 19.3.0
   resolution: "@types/react@npm:19.3.0"
   dependencies:
     csstype: "npm:^3.2.2"
   checksum: 10c0/fbcabf303f935ca9f36ed2dcf81751cf84744098c5a683c8a62a0fa7edd31714b48d5c46b12fd0014f7f2dfe4d9ec6de428a850748eec719a70294e51029551b
-  languageName: node
-  linkType: hard
-
-"@types/react@npm:19.2.14":
-  version: 19.2.14
-  resolution: "@types/react@npm:19.2.14"
-  dependencies:
-    csstype: "npm:^3.2.2"
-  checksum: 10c0/7d25bf41b57719452d86d2ac0570b659210402707313a36ee612666bf11275a1c69824f8c3ee1fdca077ccfe15452f6da8f1224529b917050eb2d861e52b59b7
   languageName: node
   linkType: hard
 

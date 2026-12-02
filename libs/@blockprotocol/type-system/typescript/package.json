@@ -61,7 +61,7 @@
     "@rollup/plugin-wasm": "6.2.2",
     "@tsconfig/bases": "catalog:",
     "@types/node": "catalog:",
-    "@types/react": "19.2.14",
+    "@types/react": "19.3.0",
     "@types/semver": "7.7.1",
     "@vitest/coverage-istanbul": "catalog:",
     "eslint": "9.39.4",
