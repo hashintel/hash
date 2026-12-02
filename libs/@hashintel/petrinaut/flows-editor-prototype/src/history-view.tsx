@@ -17,11 +17,15 @@ import { runIdMono, runIdStyled, RunIdText, runLabel } from "./run-id";
 import { runsOf, startRun, stopRun, useAppState } from "./app-store";
 import { getCatalogEntry } from "./catalog";
 import {
+  type DraftStep,
+  type EditorDocument,
   flattenSteps,
   itemName,
   START_ID,
   stepLabel,
+  stepTitle,
 } from "./document";
+import { lineTwo, ownLine } from "./own-line";
 import { type EditorUi, useEditor } from "./editor-context";
 import { navigate, routePath } from "./router";
 import { RunGlyph } from "./run-glyph";
@@ -483,6 +487,14 @@ const headerLineStyle = css({
   textOverflow: "ellipsis",
 });
 
+const headerKindStyle = css({
+  textStyle: "sm",
+  color: "neutral.fg.muted",
+  whiteSpace: "nowrap",
+  overflow: "hidden",
+  textOverflow: "ellipsis",
+});
+
 const valueStyle = css({
   textStyle: "sm",
   color: "neutral.fg.heading",
@@ -832,15 +844,25 @@ const RunHeader = ({
   description,
   today,
   neutral = false,
+  own,
 }: {
   icon: IconName;
   kind: string;
   group?: string;
   description: string;
   today: string;
+  /** A step: its own line goes first and its kind second, muted, as the editor's step header (step-name-vs-kind). */
+  own?: string;
   /** A trigger: not a step, so a neutral grey tile (ledger 11 Nov ~20:00). */
   neutral?: boolean;
 }) => {
+  if (own !== undefined) {
+    return (
+      <HueHeader icon={icon} neutral={neutral} title={<span>{own}</span>}>
+        <span className={headerKindStyle}>{kind}</span>
+      </HueHeader>
+    );
+  }
   const described = description.trim() ? description : "";
   const second =
     panelKindTake === "k1"
@@ -863,6 +885,14 @@ const RunHeader = ({
       {second ? <span className={headerLineStyle}>{second}</span> : null}
     </HueHeader>
   );
+};
+
+/** A step's line 2 is the editor's rule; its two editing prompts mean nothing in a read-only run, so those read the kind. */
+const runLineTwo = (document: EditorDocument, step: DraftStep) => {
+  const line = lineTwo(document, step);
+  return line === "Not set up yet" || line === "Add a description…"
+    ? stepTitle(step)
+    : line;
 };
 
 export const RunStepPanel = ({
@@ -912,7 +942,8 @@ export const RunStepPanel = ({
       <RunHeader
           icon={entry?.icon ?? detail.icon}
           neutral={stepId === runTriggerId}
-          kind={entry?.title ?? detail.type}
+          own={step ? ownLine(document, step) : undefined}
+          kind={step ? runLineTwo(document, step) : (entry?.title ?? detail.type)}
           group={
             stepId === runTriggerId
               ? "Trigger"
