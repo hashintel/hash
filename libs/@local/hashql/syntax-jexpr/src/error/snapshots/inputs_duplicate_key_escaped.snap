@@ -1,0 +1,13 @@
+---
+source: libs/@local/hashql/syntax-jexpr/src/error/tests.rs
+expression: "{\"a\": {\"#literal\": 1}, \"\\u0061\": {\"#literal\": 2}}"
+---
+error[jexpr::parser::object::duplicate-key]: Duplicate key in object
+  ╭▸ 
+1 │ {"a": {"#literal": 1}, "\u0061": {"#literal": 2}}
+  │  ┬──                   ━━━━━━━━ duplicate key `a`
+  │  │
+  │  first occurrence of `a` here
+  │
+  ├ help: remove one of the duplicate `a` entries
+  ╰ note: object keys must be unique within the same object

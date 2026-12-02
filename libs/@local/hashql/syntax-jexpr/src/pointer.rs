@@ -384,7 +384,8 @@ mod tests {
         let mut spans = SpanTable::new(SourceId::new_unchecked(0));
         let (status, pointers) = Parser::new(&heap, &mut spans, ParserOptions::default())
             .parse_inputs_with_pointers_in(source, Global);
-        assert!(status.is_ok());
+        let inputs = status.expect("valid inputs document should parse").value;
+        assert_eq!(inputs.len(), 2);
 
         let resolve = |needle: &str| {
             let start = source.find(needle).expect("needle must exist in source");
@@ -405,7 +406,7 @@ mod tests {
             Some("/limit/#literal")
         );
         assert_eq!(
-            resolve(r#"{"#literal": 1}"#).as_ref().map(AsRef::as_ref),
+            resolve(r##"{"#literal": 1}"##).as_ref().map(AsRef::as_ref),
             Some("/a~1b~0c/#struct/x")
         );
     }
