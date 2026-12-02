@@ -256,8 +256,8 @@ Shows the tools that build a net from [components](composition.md): the Nets pan
 
 Off by default. Adds a [Compilation](compilation-output.md) tab to the bottom panel.
 
-### Metric expressions (experimental)
+### Metrics and constraints (experimental)
 
-Off by default. A metric's properties gain two forms beside **TypeScript**: **Formula**, written like a spreadsheet formula over the names of places, parameters and other metrics, and **Fluent**, which writes the same expression with methods as TypeScript does. Both are described under [metrics](drawing-a-net.md).
+**Expression field** chooses the version of the field a [metric or a constraint](drawing-a-net.md) is written in: the first version, **A** where a long text breaks between arguments, **B** where the text is laid out by the formatter, and **C** where the expression is edited as slots on its tree. The same menu is above each field.
 
-While it is on, **Anthropic API key** appears below it. With a key, the sparkles button at the end of the expression field asks Claude to write the expression from a request in words. The key is kept in this browser with the other settings and is sent to the Anthropic API only, together with the request, the expression, and the names of the net's places, parameters and metrics. Switching Metric expressions off forgets the key.
+With an **Anthropic API key**, the sparkles button at the end of the expression field asks Claude to write the expression from a request in words. The key is kept in this browser with the other settings and is sent to the Anthropic API only, together with the request, the expression, and the names of the net's places, parameters and metrics. Version **C** has no sparkles button.

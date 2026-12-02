@@ -1,5 +1,6 @@
 import { Form } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
+import { isTypeScriptMetric } from "@hashintel/petrinaut-core";
 
 import { useIsReadOnly } from "../../../../../../../react/editing/use-is-read-only";
 import { usePetrinautMutations } from "../../../../../../../react/editing/use-petrinaut-mutations";
@@ -22,10 +23,12 @@ export const MetricMainContent: React.FC = () => {
   const { updateMetric } = usePetrinautMutations();
   const presentation = usePetrinautPresentation();
   const isReadOnly = useIsReadOnly();
+  // A metric written in TypeScript is shown as it was saved: none of it is edited.
+  const isFrozen = isTypeScriptMetric(metric.code);
 
   return (
     <Form.Section className={metricFieldsStyle}>
-      <EntityIdField kind="metric" id={metric.id} />
+      <EntityIdField kind="metric" id={metric.id} disabled={isFrozen} />
 
       <DescriptionField
         sourceId={metric.id}
@@ -33,7 +36,7 @@ export const MetricMainContent: React.FC = () => {
         onCommit={(description) =>
           updateMetric({ metricId: metric.id, update: { description } })
         }
-        disabled={isReadOnly}
+        disabled={isReadOnly || isFrozen}
       />
 
       {presentation.showSourceCode && <MetricCodeSection />}

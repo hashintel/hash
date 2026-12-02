@@ -33,11 +33,9 @@ type ChipTarget = "place" | "parameter" | "metric" | "local" | "attribute";
  */
 type ChipError = "own" | "within" | null;
 
-/** What a name is drawn as a chip for. The token and the result so far of a function are not. */
+/** What a name is drawn as a chip for. The result so far of a REDUCE is not. */
 const chipTargetOf = (target: ReferenceTarget): ChipTarget | null =>
-  target === "unknown" || target === "token" || target === "accumulator"
-    ? null
-    : target;
+  target === "unknown" || target === "accumulator" ? null : target;
 
 const chipTitles: Record<ChipTarget, string> = {
   place: "Place: the list of its tokens",
@@ -53,6 +51,8 @@ type Chip = {
   error: ChipError;
   /** Whether `.count` is written straight after: the two are one pill. */
   joined: boolean;
+  /** Whether the chip also stands for the dot written straight before the name. */
+  dotted: boolean;
 };
 
 class ChipWidget extends WidgetType {
@@ -64,17 +64,18 @@ class ChipWidget extends WidgetType {
   }
 
   override eq(other: ChipWidget): boolean {
-    const { name, target, error, joined } = this.chip;
+    const { name, target, error, joined, dotted } = this.chip;
     return (
       other.chip.name === name &&
       other.chip.target === target &&
       other.chip.error === error &&
-      other.chip.joined === joined
+      other.chip.joined === joined &&
+      other.chip.dotted === dotted
     );
   }
 
   override toDOM(): HTMLElement {
-    const { name, target, error, joined } = this.chip;
+    const { name, target, error, joined, dotted } = this.chip;
     const dom = document.createElement("span");
     dom.className = "cm-expression-chip";
     dom.dataset.target = target;
@@ -83,6 +84,9 @@ class ChipWidget extends WidgetType {
     }
     if (joined) {
       dom.dataset.joined = "true";
+    }
+    if (dotted) {
+      dom.dataset.dotted = "true";
     }
     dom.textContent = name;
     dom.title = chipTitles[target];
@@ -163,11 +167,13 @@ const chipsOf = (state: EditorState): DecorationSet => {
       : null;
   };
   const chips: Range<Decoration>[] = [];
+  /** `from` and `to` are where the name is. A dotted chip also covers the dot before it. */
   const addChip = (
     name: string,
     target: ChipTarget,
     from: number,
     to: number,
+    dotted = false,
   ) => {
     if (to === typingAt) {
       return;
@@ -177,9 +183,13 @@ const chipsOf = (state: EditorState): DecorationSet => {
       target,
       error: errorOn(from, to),
       joined: joints.has(to),
+      dotted,
     };
     chips.push(
-      Decoration.replace({ widget: new ChipWidget(chip) }).range(from, to),
+      Decoration.replace({ widget: new ChipWidget(chip) }).range(
+        dotted ? from - 1 : from,
+        to,
+      ),
     );
   };
   for (const reference of references) {
@@ -188,7 +198,8 @@ const chipsOf = (state: EditorState): DecorationSet => {
       addChip(reference.name, target, reference.from, reference.to);
     }
   }
-  // An attribute a token has is a chip wherever it is read.
+  // An attribute a token has is a chip wherever it is read, and the dot it
+  // is read by is drawn in the chip where the two are written together.
   for (const scope of memberScopes) {
     const name = state.sliceDoc(scope.from, scope.to);
     if (
@@ -197,7 +208,13 @@ const chipsOf = (state: EditorState): DecorationSet => {
         .find((place) => place.name === scope.place)
         ?.attributes?.some((attribute) => attribute.name === name)
     ) {
-      addChip(name, "attribute", scope.from, scope.to);
+      addChip(
+        name,
+        "attribute",
+        scope.from,
+        scope.to,
+        state.sliceDoc(scope.from - 1, scope.from) === ".",
+      );
     }
   }
   // The name a `let` gives is drawn as the chip its uses are drawn as.
@@ -238,11 +255,18 @@ const propertyMark = markOf("cm-expression-property");
 const pathDotMark = markOf("cm-expression-path-dot");
 const errorMark = markOf("cm-expression-error");
 
-/** `.count` as the second half of the pill of the chip before it. */
-const joinedPropertyMark = (target: ChipTarget): Decoration =>
+/**
+ * `.count` as the second half of the pill of the chip before it, in two
+ * marks side by side: its dot, drawn as the dot of an attribute is, and its
+ * name.
+ */
+const joinedPropertyMark = (
+  target: ChipTarget,
+  part: "dot" | "name",
+): Decoration =>
   Decoration.mark({
     class: "cm-expression-property cm-expression-property-joined",
-    attributes: { "data-target": target },
+    attributes: { "data-target": target, "data-part": part },
   });
 
 /**
@@ -270,7 +294,7 @@ export const syntaxMarks = EditorView.decorations.compute(
       }
     }
     for (const reference of references) {
-      if (reference.target === "token" || reference.target === "accumulator") {
+      if (reference.target === "accumulator") {
         marks.push(parameterMark.range(reference.from, reference.to));
       }
     }
@@ -279,15 +303,18 @@ export const syntaxMarks = EditorView.decorations.compute(
         scope.of === "tokens" &&
         state.sliceDoc(scope.from, scope.to) === "count"
       ) {
-        // With its dot, where the two are written together.
-        const dotted = state.sliceDoc(scope.from - 1, scope.from) === ".";
-        const joinedTo = joints.get(scope.from - 1);
-        marks.push(
-          (joinedTo ? joinedPropertyMark(joinedTo) : propertyMark).range(
-            scope.from - (dotted ? 1 : 0),
-            scope.to,
-          ),
-        );
+        const dot = scope.from - 1;
+        const joinedTo = joints.get(dot);
+        if (joinedTo) {
+          marks.push(
+            joinedPropertyMark(joinedTo, "dot").range(dot, scope.from),
+            joinedPropertyMark(joinedTo, "name").range(scope.from, scope.to),
+          );
+        } else {
+          // With its dot, where the two are written together.
+          const dotted = state.sliceDoc(dot, scope.from) === ".";
+          marks.push(propertyMark.range(dotted ? dot : scope.from, scope.to));
+        }
       }
     }
     if (tree) {
@@ -380,9 +407,6 @@ export const functionNodes = EditorView.decorations.compute(
         case "access":
           visit(node.target, depth);
           break;
-        case "lambda":
-          visit(node.body, depth);
-          break;
         case "let":
           visit(node.value, depth);
           visit(node.body, depth);
@@ -453,7 +477,7 @@ export const writeValue = (
   if (typeof value === "number") {
     return Number.isFinite(value) ? formatNumber(value) : null;
   }
-  if (value === null || "token" in value || value.count === null) {
+  if (value === null || value.count === null) {
     return null;
   }
   return `${value.count} token${value.count === 1 ? "" : "s"}`;

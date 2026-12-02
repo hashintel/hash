@@ -1,4 +1,5 @@
 import {
+  ConstraintIcon,
   DifferentialEquationIcon,
   MetricIcon,
   ParameterIcon,
@@ -10,6 +11,7 @@ import {
 import type { ActiveNetDefinition } from "../../../../../../../react/document/active-net-context";
 import type {
   Metric,
+  ModelConstraint,
   PetrinautExtensionSettings,
   SelectionItem,
 } from "@hashintel/petrinaut-core";
@@ -24,7 +26,8 @@ export interface EntityItem {
     | "type"
     | "differentialEquation"
     | "parameter"
-    | "metric";
+    | "metric"
+    | "constraint";
   /**
    * What the sidebar lists the entity by: its id, or for a parameter its
    * name, with its id beside it.
@@ -38,7 +41,8 @@ export type EntityGroupId =
   | "group-types"
   | "group-equations"
   | "group-parameters"
-  | "group-metrics";
+  | "group-metrics"
+  | "group-constraints";
 
 /** A collapsible header row of the tree with the entities below it. */
 export interface EntityGroup {
@@ -61,6 +65,7 @@ export const entityIcons: Record<
   differentialEquation: DifferentialEquationIcon,
   parameter: ParameterIcon,
   metric: MetricIcon,
+  constraint: ConstraintIcon,
 };
 
 export const selectionItemOf = ({ type, id }: EntityItem): SelectionItem => ({
@@ -90,9 +95,9 @@ export const entitiesMountedFirst = (
 
 /**
  * The entities of a net in the order the sidebar lists them, under the groups
- * the document's extensions allow. Metrics belong to the document and not to
- * a net: the caller passes them where the net shown is the root net, and
- * leaves them out inside a component.
+ * the document's extensions allow. Metrics and constraints belong to the
+ * document and not to a net: the caller passes them where the net shown is
+ * the root net, and leaves them out inside a component.
  */
 export const entityGroups = (
   {
@@ -107,6 +112,7 @@ export const entityGroups = (
   >,
   extensions: PetrinautExtensionSettings,
   metrics?: readonly Metric[],
+  constraints?: readonly ModelConstraint[],
 ): EntityGroup[] => [
   {
     id: "group-nodes",
@@ -178,6 +184,20 @@ export const entityGroups = (
             id: metric.id,
             type: "metric" as const,
             label: metric.id,
+          })),
+        },
+      ]
+    : []),
+  ...(constraints
+    ? [
+        {
+          id: "group-constraints" as const,
+          name: "Constraints",
+          emptyGroupMessage: "No constraints",
+          children: constraints.map((constraint) => ({
+            id: constraint.id,
+            type: "constraint" as const,
+            label: constraint.id,
           })),
         },
       ]

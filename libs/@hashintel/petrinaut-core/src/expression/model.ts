@@ -46,8 +46,6 @@ export type ReferenceTarget =
   | "metric"
   /** A value named by a `let` around the name. */
   | "local"
-  /** The token a function of the fluent style names. */
-  | "token"
   /** The result so far in a REDUCE. */
   | "accumulator"
   | "unknown";

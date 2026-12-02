@@ -64,6 +64,8 @@ const elementIds = (net: SDCPN, kind: NetElementAddress["kind"]): string[] => {
       return (net.scenarios ?? []).map(({ id }) => id);
     case "metric":
       return (net.metrics ?? []).map(({ id }) => id);
+    case "constraint":
+      return (net.constraints ?? []).map(({ id }) => id);
     case "component":
       return (net.components ?? []).map(({ id }) => id);
   }

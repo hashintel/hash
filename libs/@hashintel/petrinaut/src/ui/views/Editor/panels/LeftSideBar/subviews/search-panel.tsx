@@ -137,6 +137,7 @@ const categories: Record<EntityItem["type"], string> = {
   differentialEquation: "Equation",
   parameter: "Parameter",
   metric: "Metric",
+  constraint: "Constraint",
 };
 
 interface SearchResult {

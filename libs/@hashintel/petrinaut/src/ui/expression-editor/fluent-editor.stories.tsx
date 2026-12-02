@@ -50,21 +50,6 @@ export const Reduce: Story = {
   },
 };
 
-/**
- * A function that names its token is still read, for the one thing `.name`
- * cannot say: a function inside another reading the token of the one around.
- */
-export const TokenOfTheFunctionAround: Story = {
-  args: {
-    preset: {
-      model: serviceModel,
-      self: "Outranked pairs",
-      expression:
-        "Queue.sum(token => Queue.filter(other => other.priority > token.priority).count)",
-    },
-  },
-};
-
 /** An attribute without its dot is an error, with the fix that adds it. */
 export const AttributeWithoutItsDot: Story = {
   args: {

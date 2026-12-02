@@ -31,6 +31,16 @@ const ownerOf = {
     entityLabel: "Place",
     part: "Visualizer",
   },
+  metric: {
+    entityType: "metric",
+    entityLabel: "Metric",
+    part: null,
+  },
+  constraint: {
+    entityType: "constraint",
+    entityLabel: "Constraint",
+    part: null,
+  },
 } as const satisfies Record<
   CodeItemType,
   {

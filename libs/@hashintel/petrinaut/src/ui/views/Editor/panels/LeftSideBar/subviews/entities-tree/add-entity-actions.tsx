@@ -3,9 +3,9 @@ import { use } from "react";
 import { Button } from "@hashintel/ds-components";
 import {
   DEFAULT_DIFFERENTIAL_EQUATION_CODE,
-  DEFAULT_METRIC_CODE,
   newEntityId,
   takenEntityIds,
+  writeMetricExpression,
   type EntityIdKind,
 } from "@hashintel/petrinaut-core";
 
@@ -174,8 +174,31 @@ export const AddMetricAction: React.FC = () => {
           "metric",
           takenEntityIds(instance.definition.get(), null),
         );
-        addMetric({ id, code: DEFAULT_METRIC_CODE });
+        // A metric starts as an expression with nothing in it yet.
+        addMetric({ id, code: writeMetricExpression("", null, "") });
         selectItem({ type: "metric", id });
+      }}
+    />
+  );
+};
+
+/** Adds a constraint to the document from the tree's Constraints group header. */
+export const AddConstraintAction: React.FC = () => {
+  const instance = usePetrinautInstance();
+  const { addConstraint } = usePetrinautMutations();
+  const { selectItem } = useEditorActions();
+
+  return (
+    <AddEntityButton
+      label="Add constraint"
+      onClick={() => {
+        // A constraint belongs to the document, as a metric does.
+        const id = newEntityId(
+          "constraint",
+          takenEntityIds(instance.definition.get(), null),
+        );
+        addConstraint({ id, expression: "" });
+        selectItem({ type: "constraint", id });
       }}
     />
   );

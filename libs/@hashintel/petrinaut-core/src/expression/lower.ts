@@ -1,15 +1,10 @@
 import { targetOf, type CheckedTree } from "./check";
-import {
-  functionNamed,
-  tokenRow,
-  type PercentileMethod,
-  type TokenRow,
-} from "./functions";
+import { functionNamed, type PercentileMethod } from "./functions";
 
 import type { BinaryOperator, ExpressionNode, LetNode } from "./syntax";
 
-/** The token of one loop as the loop names it, and the result so far as the loop calls it. */
-type Row = TokenRow<string, string>;
+/** The token of one loop as the loop names it, and in a REDUCE the result so far as the loop calls it. */
+type Row = { token: string; running: string | undefined };
 
 /**
  * What a value named around a tree is written as: a text to put in its
@@ -98,11 +93,7 @@ export const lowerToTypeScript = (
     rows: readonly Row[],
   ) => string;
 
-  /**
-   * The argument a function computes per token, as what it is written as for
-   * one token of a loop: a formula reads the token as `.name`, and a
-   * function of the fluent style by the name it gives it.
-   */
+  /** The argument a function computes per token, as what it is written as for one token of a loop. */
   const perToken =
     (
       argument: ExpressionNode,
@@ -110,10 +101,8 @@ export const lowerToTypeScript = (
       rows: readonly Row[],
       write: Write,
     ) =>
-    (token: string, running?: string): string => {
-      const { body, row } = tokenRow(argument, token, running);
-      return write(body, named, [...rows, row]);
-    };
+    (token: string, running?: string): string =>
+      write(argument, named, [...rows, { token, running }]);
 
   /** A list of tokens, as the place it comes from and the conditions it kept them by. */
   const collect = (
@@ -159,7 +148,6 @@ export const lowerToTypeScript = (
       case "binary":
       case "access":
       case "path":
-      case "lambda":
       case "missing":
         break;
     }
@@ -277,11 +265,11 @@ export const lowerToTypeScript = (
               : `(${write(value.node, value.named, value.rows)})`;
           }
           case "accumulator": {
-            const row = rows.findLast(
-              (entry) => entry.accumulator?.name === node.name,
-            );
-            if (row?.accumulator) {
-              return row.accumulator.value;
+            const running = rows.findLast(
+              (entry) => entry.running !== undefined,
+            )?.running;
+            if (running !== undefined) {
+              return running;
             }
             break;
           }
@@ -290,7 +278,6 @@ export const lowerToTypeScript = (
           case "metric":
             return inlineMetric(node.name);
           case "place":
-          case "token":
           case "unknown":
           case undefined:
             break;
@@ -305,18 +292,8 @@ export const lowerToTypeScript = (
         return `${row.token}.${node.attribute}`;
       }
       case "access": {
-        const { target } = node;
-        if (
-          target.kind === "reference" &&
-          targetOf(references, target) === "token"
-        ) {
-          const row = rows.findLast((entry) => entry.name === target.name);
-          if (row) {
-            return `${row.token}.${node.attribute}`;
-          }
-        }
         if (node.attribute === "count") {
-          return countOf(collection(target));
+          return countOf(collection(node.target));
         }
         throw new Error(`.${node.attribute} is no number`);
       }
@@ -417,8 +394,6 @@ export const lowerToTypeScript = (
           }
         }
       }
-      case "lambda":
-        throw new Error("A function of a token is no number");
       case "missing":
         throw new Error("An expression with a missing operand has no body");
     }

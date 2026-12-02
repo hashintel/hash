@@ -6,7 +6,6 @@ import {
   type ExpressionDialect,
   type ExpressionNode,
   type ExpressionToken,
-  type LambdaNode,
 } from "./syntax";
 
 /** How tightly an operator binds: a higher one is read first. */
@@ -114,62 +113,6 @@ export const parseExpression = (
     }
     expected('")"');
     return { to: token ? token.from : textLength, closed: false };
-  };
-
-  /**
-   * A function of a token, where one starts here: `name =>`, or names in
-   * parentheses before `=>`. Parentheses that hold a comma can only be its
-   * parameters, so they are read as such before the arrow is written.
-   */
-  const parseLambda = (
-    parseBinary: (minimum: number) => ExpressionNode,
-  ): LambdaNode | null => {
-    const first = peek();
-    const isArrow = (token: ExpressionToken | undefined) =>
-      token?.kind === "operator" && token.text === "=>";
-    const params: LambdaNode["params"] = [];
-    const lambda = (from: number): LambdaNode => {
-      const body = parseBinary(0);
-      return { kind: "lambda", params, body, from, to: body.to };
-    };
-    if (first?.kind === "name" && isArrow(tokens[index + 1])) {
-      params.push({ name: first.text, from: first.from, to: first.to });
-      index += 2;
-      return lambda(first.from);
-    }
-    if (first?.kind !== "open") {
-      return null;
-    }
-    let end = index + 1;
-    while (tokens[end]?.kind === "name" && tokens[end + 1]?.kind === "comma") {
-      end += 2;
-    }
-    const listed = end > index + 1;
-    if (tokens[end]?.kind === "name") {
-      end += 1;
-    }
-    const closed = tokens[end]?.kind === "close";
-    if (!listed && !(closed && isArrow(tokens[end + 1]))) {
-      return null;
-    }
-    for (let at = index + 1; at < end; at += 1) {
-      const token = tokens[at]!;
-      if (token.kind === "name") {
-        params.push({ name: token.text, from: token.from, to: token.to });
-      }
-    }
-    index = end;
-    if (closed) {
-      index += 1;
-    } else {
-      expected('")"');
-    }
-    if (isArrow(peek())) {
-      index += 1;
-    } else {
-      expected('"=>", then what to compute');
-    }
-    return lambda(first.from);
   };
 
   /**
@@ -375,12 +318,10 @@ export const parseExpression = (
         open?.kind === "open"
       ) {
         index += 2;
-        left = parseCall(
-          named,
-          open,
-          () => parseLambda(parseBinary) ?? parseBinary(0),
-          { receiver: left, dot: dot.from },
-        );
+        left = parseCall(named, open, () => parseBinary(0), {
+          receiver: left,
+          dot: dot.from,
+        });
         continue;
       }
       left = {
