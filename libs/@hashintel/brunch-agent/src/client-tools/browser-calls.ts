@@ -6,6 +6,7 @@
 
 import * as v from "valibot";
 
+import { browserToolFacts } from "../petrinaut/browser-executed-tools";
 import { browserToolResultSchema } from "./browser-tool-result";
 
 /** Why a claimed call ended without a result: never started, refused as stale, or failed. */
@@ -70,13 +71,15 @@ export const browserCallStaleRefusal =
 
 /**
  * What the model is told of a started call that ended without a result: it
- * failed in the browser, its lease expired, or it was stopped. `unchanged`
- * says the call's tool cannot have changed the document when it fails.
+ * failed in the browser, its lease expired, or it was stopped. Looks up
+ * `browserToolFacts(toolName).effectUnknownOnFailure` so callers do not
+ * re-derive or invert whether the tool can have changed the document.
  */
 export const browserCallEndedWithoutResult = (
   cause: "failed" | "expired" | "stopped",
-  unchanged: boolean,
+  toolName: string,
 ): string => {
+  const unchanged = !browserToolFacts(toolName).effectUnknownOnFailure;
   switch (cause) {
     case "failed":
       return unchanged

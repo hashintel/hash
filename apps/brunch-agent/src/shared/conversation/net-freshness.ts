@@ -5,8 +5,7 @@
  * it if the document has since moved by other means.
  */
 
-import { noNetViewRefusalNaming } from "@hashintel/brunch-agent";
-import { getLatestNetDefinitionToolName } from "@hashintel/petrinaut-core";
+import { petrinautNoNetViewRefusal } from "@hashintel/brunch-agent";
 
 import type { NetShown } from "../context-projection.ts";
 
@@ -59,9 +58,7 @@ export const createNetViewTracker = () => {
 export const netViews = createNetViewTracker();
 
 /** Why a change with no current view of the net in context was not started, naming the website's reads. */
-export const noNetViewRefusal = noNetViewRefusalNaming(
-  `readNetOutline, readNetStructure or ${getLatestNetDefinitionToolName}`,
-);
+export const noNetViewRefusal = petrinautNoNetViewRefusal;
 
 /**
  * The revision of the view of the net the model was last shown: what a read

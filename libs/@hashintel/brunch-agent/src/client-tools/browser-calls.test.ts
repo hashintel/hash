@@ -89,8 +89,8 @@ test("what the model is told of a call that ends without a result is pinned", ()
   );
   expect(
     (["failed", "expired", "stopped"] as const).flatMap((cause) => [
-      browserCallEndedWithoutResult(cause, true),
-      browserCallEndedWithoutResult(cause, false),
+      browserCallEndedWithoutResult(cause, "getLatestNetDefinition"),
+      browserCallEndedWithoutResult(cause, "addPlace"),
     ]),
   ).toMatchInlineSnapshot(`
     [

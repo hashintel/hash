@@ -4,7 +4,6 @@ import {
   browserCallEndedWithoutResult,
   browserCallStaleRefusal,
   browserCallUnstartedRefusal,
-  browserToolFacts,
 } from "@hashintel/brunch-agent";
 
 import type {
@@ -55,12 +54,7 @@ const outcomeError = (
     return new BrowserCallNotStartedError(browserCallStaleRefusal);
   if (!entry.claimed || cause === "unstarted")
     return new BrowserCallNotStartedError(browserCallUnstartedRefusal);
-  return new Error(
-    browserCallEndedWithoutResult(
-      cause,
-      !browserToolFacts(entry.toolName).effectUnknownOnFailure,
-    ),
-  );
+  return new Error(browserCallEndedWithoutResult(cause, entry.toolName));
 };
 // Instance ids are unique only within an agent name, so the issuing agent is part of the key.
 const keyFor = (agentName: string, instanceId: string, toolCallId: string) =>
