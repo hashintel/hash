@@ -26,12 +26,13 @@ impl Grammar for ValueGrammar {
     }
 }
 
-fn parse_value<A>(parser: &mut Parser<'_, ValueGrammar, A>)
+pub(crate) fn parse_value<G, A>(parser: &mut Parser<'_, G, A>)
 where
+    G: Grammar,
     A: Allocator + Clone,
 {
     let Some(token) = parser.peek() else {
-        parser.record_eof(ValueGrammar::ITEM_FIRST, EofContext::Document);
+        parser.record_eof(G::ITEM_FIRST, EofContext::Document);
         return;
     };
 

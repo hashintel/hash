@@ -503,3 +503,29 @@ pub(crate) fn lower_value_in<'heap, A: Allocator>(
         Value::new_unchecked(expr)
     })
 }
+
+pub(crate) fn lower_inputs_in<'heap, A: Allocator>(
+    heap: &'heap Heap,
+    spans: &mut SpanTable<Span>,
+    options: ParserOptions,
+    parse: &Document<cst::InputsRoot, A>,
+    alloc: A,
+) -> Status<Value<'heap>, JExprDiagnosticCategory, SpanId> {
+    let mut lowerer = Lowerer::new_in(heap, spans, options, alloc);
+
+    for error in parse.errors() {
+        let diagnostic = error
+            .to_diagnostic_in(lowerer.heap, lowerer.spans, GrammarKind::Inputs)
+            .generalize();
+        lowerer.diagnostics.push(diagnostic);
+    }
+
+    let root = parse.tree();
+    let inputs = root.item().and_then(|item| lowerer.lower_input(item));
+
+    lowerer.sort_diagnostics();
+    lowerer.diagnostics.into_status_with(|| {
+        let expr = inputs.expect("valid CST with no critical diagnostics must lower to a value");
+        Inputs::new_unchecked(expr)
+    })
+}

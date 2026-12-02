@@ -358,6 +358,7 @@ pub(crate) enum EofContext<A: Allocator> {
 pub(crate) enum GrammarKind {
     Expr,
     Value,
+    Inputs,
 }
 
 /// Syntactic context at an unexpected token.

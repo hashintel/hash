@@ -217,4 +217,19 @@ impl<'heap, 'spans> Parser<'heap, 'spans> {
     ) -> Status<Value<'heap>, JExprDiagnosticCategory, SpanId> {
         self.parse_value_with_pointers_in(source, alloc).0
     }
+
+    pub fn parse_inputs_with_pointers_in<A: Allocator>(
+        &mut self,
+        source: &str,
+        alloc: A,
+    ) -> Status<Expr<'heap>, JExprDiagnosticCategory, SpanId> {
+        let parse = parser::Parser::<parser::inputs::InputsGrammar, _>::parse_cst_in(
+            source,
+            self.options,
+            &alloc,
+        );
+
+        let status = lower::lower_inputs_in(self.heap, self.spans, self.options, &parse, &alloc);
+        status
+    }
 }

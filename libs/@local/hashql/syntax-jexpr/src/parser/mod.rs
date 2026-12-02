@@ -19,6 +19,7 @@ use crate::{
 pub(crate) mod dict;
 mod document;
 pub(crate) mod expr;
+pub(crate) mod inputs;
 pub(crate) mod json;
 pub(crate) mod object;
 pub(crate) mod recovery;
@@ -75,6 +76,14 @@ pub(crate) trait Grammar {
 
     /// Tokens an item starts with.
     const ITEM_FIRST: SyntaxKindSet;
+
+    fn parse_root<A>(parser: &mut Parser<'_, Self, A>)
+    where
+        Self: Sized,
+        A: Allocator + Clone,
+    {
+        Grammar::parse_item(parser);
+    }
 
     /// Parses the item at the current token.
     ///
