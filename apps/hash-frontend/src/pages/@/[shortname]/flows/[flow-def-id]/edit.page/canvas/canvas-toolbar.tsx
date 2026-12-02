@@ -102,7 +102,7 @@ export const CanvasToolbar = ({
                 {
                   id: "zoom-to-100",
                   text: "Zoom to 100%",
-                  icon: "search",
+                  icon: "oneHundred",
                   onClick: () => {
                     void zoomTo(1);
                   },

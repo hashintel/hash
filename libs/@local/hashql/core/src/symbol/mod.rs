@@ -30,11 +30,6 @@
 //! }
 //! ```
 
-mod lookup;
-mod repr;
-pub mod sym;
-mod table;
-
 use core::{
     cmp::Ordering,
     fmt::{self, Debug, Display, Formatter},
@@ -42,10 +37,17 @@ use core::{
     marker::PhantomData,
 };
 
-pub use self::lookup::SymbolLookup;
 use self::repr::{ConstantRepr, Repr};
-pub(crate) use self::table::SymbolTable;
 use crate::span::{SpanId, Spanned};
+
+mod constant;
+mod lookup;
+mod repr;
+pub mod sym;
+mod table;
+
+pub use self::lookup::SymbolLookup;
+pub(crate) use self::table::SymbolTable;
 
 /// A predefined symbol that can be used in pattern matching.
 ///
@@ -106,6 +108,7 @@ impl ConstantSymbol {
 // We can rely on the derives for PartialEq, Eq, and Hash, as `_marker` is ignored, and the
 // internal representation makes a pointer comparison.
 #[derive(Copy, Clone, PartialEq, Eq, Hash)]
+#[repr(transparent)]
 pub struct Symbol<'heap> {
     repr: Repr,
     _marker: PhantomData<&'heap ()>,
@@ -139,6 +142,7 @@ impl<'heap> Symbol<'heap> {
         }
     }
 
+    #[cfg(test)] // `sym::LOOKUP` compares predefined symbols by raw `Repr` in static lookup tests.
     #[inline]
     const fn into_repr(self) -> Repr {
         self.repr
@@ -179,9 +183,9 @@ impl<'heap> Symbol<'heap> {
     /// ```
     ///
     /// ```
-    /// # use hashql_core::heap::Heap;
+    /// # use hashql_core::heap::{Heap, SymbolAllocator as _};
     /// let heap = Heap::new();
-    /// let symbol = heap.intern_symbol("hello");
+    /// let symbol = heap.alloc_symbol("hello");
     /// assert_eq!(symbol.as_str(), "hello");
     /// ```
     #[must_use]
@@ -237,16 +241,16 @@ impl<'heap> Symbol<'heap> {
     /// # Examples
     ///
     /// ```
-    /// # use hashql_core::heap::Heap;
+    /// # use hashql_core::heap::{Heap, SymbolAllocator as _};
     /// let heap = Heap::new();
     ///
-    /// let mangled = heap.intern_symbol("variable:42");
+    /// let mangled = heap.alloc_symbol("variable:42");
     /// assert_eq!(mangled.demangle(), "variable");
     ///
-    /// let plain = heap.intern_symbol("plain_name");
+    /// let plain = heap.alloc_symbol("plain_name");
     /// assert_eq!(plain.demangle(), "plain_name");
     ///
-    /// let multiple = heap.intern_symbol("a:b:c");
+    /// let multiple = heap.alloc_symbol("a:b:c");
     /// assert_eq!(multiple.demangle(), "a:b");
     /// ```
     #[must_use]
@@ -255,6 +259,13 @@ impl<'heap> Symbol<'heap> {
         let value = self.unwrap();
 
         value.rsplit_once(':').map_or(value, |(name, _)| name)
+    }
+}
+
+impl From<ConstantSymbol> for Symbol<'_> {
+    #[inline]
+    fn from(value: ConstantSymbol) -> Self {
+        Self::from_constant(value)
     }
 }
 
@@ -505,14 +516,14 @@ mod tests {
     use std::hash::RandomState;
 
     use super::sym;
-    use crate::heap::Heap;
+    use crate::heap::{Heap, SymbolAllocator as _};
 
     #[test]
     fn symbol_equality() {
         let heap = Heap::new();
-        let a = heap.intern_symbol("foo");
-        let b = heap.intern_symbol("bar");
-        let c = heap.intern_symbol("bar");
+        let a = heap.alloc_symbol("foo");
+        let b = heap.alloc_symbol("bar");
+        let c = heap.alloc_symbol("bar");
         let d = sym::Integer;
         let e = sym::String;
         let f = sym::String;
@@ -527,9 +538,9 @@ mod tests {
     #[test]
     fn symbol_ordering() {
         let heap = Heap::new();
-        let a = heap.intern_symbol("aaa");
+        let a = heap.alloc_symbol("aaa");
         let b = sym::bar;
-        let c = heap.intern_symbol("ccc");
+        let c = heap.alloc_symbol("ccc");
 
         assert_eq!(a.cmp(&b), Ordering::Less);
         assert_eq!(b.cmp(&c), Ordering::Less);
@@ -540,7 +551,7 @@ mod tests {
     #[test]
     fn symbol_consistent_hashing() {
         let heap = Heap::new();
-        let a = heap.intern_symbol("test");
+        let a = heap.alloc_symbol("test");
 
         let hasher = RandomState::new();
 
@@ -550,7 +561,7 @@ mod tests {
     #[test]
     fn interned_predefined_returns_constant() {
         let heap = Heap::new();
-        let interned = heap.intern_symbol("let");
+        let interned = heap.alloc_symbol("let");
 
         assert_eq!(interned.as_constant(), Some(sym::r#let::CONST));
     }
@@ -558,7 +569,7 @@ mod tests {
     #[test]
     fn runtime_symbol_returns_no_constant() {
         let heap = Heap::new();
-        let runtime = heap.intern_symbol("not_a_keyword");
+        let runtime = heap.alloc_symbol("not_a_keyword");
 
         assert!(runtime.as_constant().is_none());
     }

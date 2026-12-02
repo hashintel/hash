@@ -12,9 +12,10 @@ import {
   entityIdFromComponents,
   extractWebIdFromEntityId,
 } from "@blockprotocol/type-system";
-import { Banner, LoadingSpinner } from "@hashintel/ds-components";
+import { LoadingSpinner } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 import { generateFlowEditorPath } from "@local/hash-isomorphic-utils/flows/frontend-paths";
+import { isBlockedBySchedules } from "@local/hash-isomorphic-utils/flows/schedule-types";
 
 import { useSnackbar } from "../../../../../components/hooks/use-snackbar";
 import {
@@ -46,6 +47,7 @@ import {
   withAsParam,
 } from "./edit.page/run-path";
 import { RunView } from "./edit.page/run-view";
+import { SaveBanners } from "./edit.page/save-banners";
 import { findStep } from "./edit.page/shared/find-step";
 import { toScheduleTriggerRow } from "./edit.page/shared/flow-triggers";
 import { editorRunDataSources } from "./edit.page/shared/run-form";
@@ -108,12 +110,12 @@ const isConflictError = (error: unknown) =>
   error instanceof ApolloError &&
   error.graphQLErrors.some(({ extensions }) => extensions.code === "CONFLICT");
 
-/** The API's reason for refusing a definition, e.g. because it would stop the flow's active schedules from running. */
-const getRefusalReason = (error: unknown) =>
+/** The API's refusal of a definition, e.g. because it would stop the flow's active schedules from running. */
+const getRefusal = (error: unknown) =>
   error instanceof ApolloError
     ? error.graphQLErrors.find(
         ({ extensions }) => extensions.code === "BAD_REQUEST",
-      )?.message
+      )
     : undefined;
 
 const noSelection: CanvasSelection = {
@@ -155,7 +157,7 @@ const FlowEditor = ({
   const {
     editor,
     status,
-    saveRefusedReason,
+    saveRefusal,
     changedElsewhere,
     dismissChangedElsewhere,
     flush,
@@ -183,11 +185,13 @@ const FlowEditor = ({
           throw new FlowChangedElsewhereError();
         }
 
-        const refusalReason = getRefusalReason(error);
+        const refusal = getRefusal(error);
 
-        throw refusalReason === undefined
+        throw refusal === undefined
           ? error
-          : new FlowSaveRefusedError(refusalReason);
+          : new FlowSaveRefusedError(refusal.message, {
+              blockedBySchedules: isBlockedBySchedules(refusal.extensions),
+            });
       }
     },
     reloadFlow,
@@ -377,34 +381,6 @@ const FlowEditor = ({
     return true;
   };
 
-  /* Shown over the flow and the net alike, as an autosave can be refused or overwritten in either. */
-  const saveBanners = (saveRefusedReason !== null || changedElsewhere) && (
-    <>
-      {saveRefusedReason !== null && (
-        <Banner tone="error">
-          <Banner.Title>Your latest edits can't be saved</Banner.Title>
-          <Banner.Description as="div">
-            {saveRefusedReason.split("\n").map((line) => (
-              <div key={line}>{line}</div>
-            ))}
-          </Banner.Description>
-        </Banner>
-      )}
-      {changedElsewhere && (
-        <Banner
-          tone="warning"
-          dismissible={{ onDismiss: dismissChangedElsewhere }}
-        >
-          <Banner.Title>This flow changed elsewhere</Banner.Title>
-          <Banner.Description>
-            It was saved from somewhere else, so it now shows the latest
-            version. Your latest edits weren't saved.
-          </Banner.Description>
-        </Banner>
-      )}
-    </>
-  );
-
   /* One read of the flow's runs for the Logs table and the run switcher, so they agree. */
   const { flowRuns, retry: retryFlowRuns } = useFlowRuns(
     view === "logs" ? flowDefinitionEntityId : null,
@@ -426,6 +402,22 @@ const FlowEditor = ({
     discardUnsavedEdits();
     void router.push("/flows");
   };
+
+  const saveRefusedReason = saveRefusal?.message ?? null;
+  /* In every view, as an edit made in one can be refused, or overwritten, after another opens. */
+  const saveBanners =
+    saveRefusal !== null || changedElsewhere ? (
+      <SaveBanners
+        flowDefinitionEntityId={flowDefinitionEntityId}
+        saveRefusal={saveRefusal}
+        saving={status === "saving"}
+        onSaveAgain={() => {
+          void flush();
+        }}
+        changedElsewhere={changedElsewhere}
+        onDismissChangedElsewhere={dismissChangedElsewhere}
+      />
+    ) : null;
 
   return (
     <DsComponentsScope
@@ -463,11 +455,13 @@ const FlowEditor = ({
             schedules={schedules}
             shape={shape}
             onShapeChange={showShape}
+            notices={saveBanners}
             onBackToLogs={() => showView("logs")}
           />
         ) : (
           <LogsView
             flowRuns={flowRuns}
+            notices={saveBanners}
             onRetry={retryFlowRuns}
             getRunPath={getRunPath}
             runner={{
