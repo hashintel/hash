@@ -7309,6 +7309,7 @@ dependencies = [
 name = "hash-webhooks"
 version = "0.0.0"
 dependencies = [
+ "aws-lc-rs",
  "base64 0.22.1",
  "derive_more",
  "error-stack",

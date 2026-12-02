@@ -15,6 +15,7 @@ mod buffer;
 #[cfg(feature = "clap")]
 mod cli;
 pub mod digest;
+pub mod ed25519;
 mod hex;
 pub mod hkdf;
 pub mod hmac;

@@ -1,41 +1,50 @@
 //! Signs webhook deliveries as [Standard Webhooks] specifies.
 //!
-//! A [`SigningSecret`] is the secret an endpoint is told, and a [`SigningKey`] is made from it.
+//! Two schemes sign a message:
+//!
+//! - `v1`: HMAC-SHA-256 under a [`SymmetricSecret`] that each endpoint is told.
+//! - `v2a`: Ed25519 under an [`AsymmetricSecret`] that every endpoint of an environment shares.
+//!   Consumers verify it with its [`PublicKey`] and the [`EndpointId`] they were given.
+//!
 //! [`SigningKeys`] signs a [`WebhookMessage`], one attempt to deliver a message, into the headers
 //! of its request as an [`http::HeaderMap`]. It signs with the current key of the endpoint and,
-//! while its secret is rotated, the keys that the current one replaced. The caller adds the headers
-//! to a request of its HTTP client, with the payload as the body.
+//! while a key is rotated, the keys that the current one replaced. The caller adds the headers to a
+//! request of its HTTP client, with the payload as the body.
 //!
 //! # Examples
 //!
 //! ```
 //! use hash_webhooks::{
-//!     MessageId, SigningKey, SigningKeys, SigningSecret, WEBHOOK_ID, WEBHOOK_SIGNATURE,
-//!     WEBHOOK_TIMESTAMP, WebhookMessage,
+//!     AsymmetricKey, AsymmetricSecret, EndpointId, MessageId, SigningKey, SigningKeys,
+//!     WEBHOOK_ID, WEBHOOK_SIGNATURE, WEBHOOK_TIMESTAMP, WebhookMessage,
 //! };
 //! use time::UtcDateTime;
 //!
-//! let secret = "whsec_C2FVsBQIhrscChlQIMV+b5sSYspob7oD"
-//!     .parse::<SigningSecret>()
+//! let secret = "whsk_4uKPjji/dhB8w6GW3YYDnIMYvXcdHrvH6lidTr4Z+EY="
+//!     .parse::<AsymmetricSecret>()
 //!     .expect("the secret should parse");
-//! let keys = SigningKeys::new(SigningKey::from(secret));
-//! let id = "msg_27UH4WbU6Z5A5EzD8u03UvzRbpk"
+//! let keys = SigningKeys::new(SigningKey::from(AsymmetricKey::from(secret)));
+//! let endpoint_id = "ep_2fVZdC8Kx9TR4ZoCqHWt3NnLgRb"
+//!     .parse::<EndpointId>()
+//!     .expect("the endpoint ID should parse");
+//! let id = "msg_2KWPBgLlAfxdpx2AI54pPJ85f4W"
 //!     .parse::<MessageId>()
 //!     .expect("the ID should parse");
-//! let payload = br#"{"email":"test@example.com","username":"test_user"}"#;
+//! let payload = br#"{"type":"contact.created","timestamp":"2022-11-03T20:26:10.344522Z","data":{"id":"1f81eb52-5198-4599-803e-771906343485"}}"#;
 //!
 //! let headers = keys.sign(&WebhookMessage {
+//!     endpoint_id: &endpoint_id,
 //!     id: &id,
-//!     timestamp: UtcDateTime::from_unix_timestamp(1_649_367_553)
+//!     timestamp: UtcDateTime::from_unix_timestamp(1_674_087_231)
 //!         .expect("the timestamp should be in range"),
 //!     payload,
 //! });
 //!
-//! assert_eq!(headers[WEBHOOK_ID], "msg_27UH4WbU6Z5A5EzD8u03UvzRbpk");
-//! assert_eq!(headers[WEBHOOK_TIMESTAMP], "1649367553");
+//! assert_eq!(headers[WEBHOOK_ID], "msg_2KWPBgLlAfxdpx2AI54pPJ85f4W");
+//! assert_eq!(headers[WEBHOOK_TIMESTAMP], "1674087231");
 //! assert_eq!(
 //!     headers[WEBHOOK_SIGNATURE],
-//!     "v1,tZ1I4/hDygAJgO5TYxiSd6Sd0kDW6hPenDe+bTa3Kkw="
+//!     "v2a,kG9XaxZjAEpKB8KeQQb5G1Xp73YH5Rf5gxoWe7cg1kYMiyspdtZXe9w+dAwKeOurAwxfqmlOG/QR4m9s37DzAg=="
 //! );
 //! ```
 //!
@@ -46,15 +55,18 @@
 
 extern crate alloc;
 
+mod asymmetric;
 mod headers;
-mod key;
+mod keys;
 mod message;
+mod secret;
+mod symmetric;
 
 pub use self::{
+    asymmetric::{AsymmetricKey, AsymmetricSecret, PublicKey},
     headers::{WEBHOOK_ID, WEBHOOK_SIGNATURE, WEBHOOK_TIMESTAMP},
-    key::{
-        SigningKey, SigningKeys, SigningSecret, SigningSecretGenerationError,
-        SigningSecretParseError,
-    },
-    message::{MessageId, MessageIdParseError, WebhookMessage},
+    keys::{SigningKey, SigningKeys},
+    message::{EndpointId, IdParseError, MessageId, WebhookMessage},
+    secret::{SecretGenerationError, SecretParseError},
+    symmetric::{SymmetricKey, SymmetricSecret},
 };
