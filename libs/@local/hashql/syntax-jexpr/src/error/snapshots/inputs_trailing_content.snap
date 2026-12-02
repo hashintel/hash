@@ -1,0 +1,11 @@
+---
+source: libs/@local/hashql/syntax-jexpr/src/error/tests.rs
+expression: "{\"a\": {\"#literal\": 1}} {\"b\": {\"#literal\": 2}}"
+---
+error[jexpr::parser::expected-eof]: Unexpected trailing content
+  ╭▸ 
+1 │ {"a": {"#literal": 1}} {"b": {"#literal": 2}}
+  │                        ━━━━━━━━━━━━━━━━━━━━━━ unexpected trailing content after inputs object
+  │
+  ├ help: remove the trailing content, or check for an extra closing delimiter in the preceding inputs object
+  ╰ note: a J-Expr inputs document must contain a single top-level JSON object

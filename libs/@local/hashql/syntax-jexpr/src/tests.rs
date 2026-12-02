@@ -9,6 +9,7 @@ use hashql_ast::{
 use hashql_core::{
     heap::{Heap, SymbolAllocator as _},
     span::{SpanId, SpanTable},
+    symbol::Symbol,
 };
 use hashql_diagnostics::{
     Diagnostic, Failure, Success,
@@ -1276,13 +1277,13 @@ fn parse_inputs_object() {
         "caf\u00e9": {"#list": [{"#literal": "hi"}]}
     }"##;
     let (status, pointers) = parser.parse_inputs_with_pointers_in(source, Global);
-    let inputs = status.expect("valid inputs object should parse").value;
+    let mut inputs = status.expect("valid inputs object should parse").value;
 
-    let keys: Vec<&str> = inputs.keys().map(|symbol| symbol.as_str()).collect();
-    assert_eq!(keys, ["a/b", "café", "limit"]);
+    let keys: Vec<&str> = inputs.keys().map(Symbol::as_str).collect();
+    assert_eq!(keys, ["a/b", "caf\u{e9}", "limit"]);
 
     let limit_expr = inputs
-        .get(&heap.alloc_symbol("limit"))
+        .remove(&heap.alloc_symbol("limit"))
         .expect("limit key should exist");
     let limit_range = spans
         .absolute(limit_expr.into_expr().span)
@@ -1333,7 +1334,11 @@ fn parse_inputs_duplicate_keys() {
     );
     assert_eq!(failure.secondary.len(), 1);
     assert_eq!(
-        failure.secondary.iter().next().map(|d| d.category),
+        failure
+            .secondary
+            .iter()
+            .next()
+            .map(|diagnostic| diagnostic.category),
         Some(JExprDiagnosticCategory::Parser(
             ParserDiagnosticCategory::Lexer(LexerDiagnosticCategory::UnexpectedToken)
         ))
@@ -1402,11 +1407,10 @@ fn parse_inputs_nesting_limit() {
     let mut spans = SpanTable::new(SourceId::new_unchecked(0));
     let options = ParserOptions { nesting_limit: 1 };
 
-    assert!(
-        Parser::new(&heap, &mut spans, options)
-            .parse_inputs_in("{}", Global)
-            .is_ok()
-    );
+    let empty = Parser::new(&heap, &mut spans, options)
+        .parse_inputs_in("{}", Global)
+        .expect("empty inputs object at nesting limit 1 should parse");
+    assert!(empty.value.is_empty());
 
     let failure = Parser::new(&heap, &mut spans, options)
         .parse_inputs_in(r##"{"a": {"#literal": 1}}"##, Global)
