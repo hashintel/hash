@@ -1,3 +1,4 @@
+use alloc::collections::BTreeMap;
 use core::{alloc::Allocator, ops::ControlFlow};
 
 use hashql_ast::node::{
@@ -11,8 +12,10 @@ use hashql_ast::node::{
     value::Value,
 };
 use hashql_core::{
-    heap::{self, Heap},
+    collections::fast_hash_map_in,
+    heap::{self, Heap, SymbolAllocator as _},
     span::{SpanAncestors, SpanId, SpanTable},
+    symbol::Symbol,
 };
 use hashql_diagnostics::{DiagnosticIssues, Severity, Status};
 use text_size::{TextRange, TextSize};
@@ -24,7 +27,7 @@ use crate::{
         EmbeddedString, parse_expr_from_string_in, parse_ident_labelled_argument_from_string_in,
         parse_type_from_string_in,
     },
-    error::{GrammarKind, JExprDiagnosticCategory, array},
+    error::{GrammarKind, JExprDiagnosticCategory, array, object},
     parser::Document,
     span::Span,
     stack::ensure_sufficient_stack,
@@ -435,6 +438,55 @@ impl<'heap, 'spans, A: Allocator> Lowerer<'heap, 'spans, A> {
         })
     }
 
+    fn lower_inputs<S: Allocator>(
+        &mut self,
+        node: cst::Inputs<'_, cst::Value<'_>>,
+        seen_alloc: S,
+    ) -> Option<BTreeMap<Symbol<'heap>, Value<'heap>>> {
+        let mut inputs = BTreeMap::new();
+        let mut seen = fast_hash_map_in::<Symbol<'heap>, TextRange, _>(seen_alloc);
+        let mut ok = true;
+
+        for entry in node.entries() {
+            let key = entry.key().and_then(|token| {
+                let Ok(decoded) = token.decode() else {
+                    return None;
+                };
+
+                let symbol = self.heap.alloc_symbol(&decoded);
+                let key_range = token.text_range();
+                if let Some(&first_range) = seen.get(&symbol) {
+                    let first_span = self.insert_range(first_range);
+                    let duplicate_span = self.insert_range(key_range);
+                    self.diagnostics.push(
+                        object::duplicate_key(first_span, duplicate_span, &decoded)
+                            .map_category(JExprDiagnosticCategory::object)
+                            .generalize(),
+                    );
+
+                    return None;
+                }
+
+                seen.insert(symbol, key_range);
+                Some(symbol)
+            });
+
+            let value = entry
+                .value()
+                .and_then(|item| self.lower_value(item))
+                .map(Value::new_unchecked);
+
+            match (key, value) {
+                (Some(name), Some(value)) => {
+                    inputs.insert(name, value);
+                }
+                _ => ok = false,
+            }
+        }
+
+        ok.then_some(inputs)
+    }
+
     fn sort_diagnostics(&mut self) {
         // Orders accumulated diagnostics by primary span start offset so multi-phase errors appear
         // in source order.
@@ -510,8 +562,8 @@ pub(crate) fn lower_inputs_in<'heap, A: Allocator>(
     options: ParserOptions,
     parse: &Document<cst::InputsRoot, A>,
     alloc: A,
-) -> Status<Value<'heap>, JExprDiagnosticCategory, SpanId> {
-    let mut lowerer = Lowerer::new_in(heap, spans, options, alloc);
+) -> Status<BTreeMap<Symbol<'heap>, Value<'heap>>, JExprDiagnosticCategory, SpanId> {
+    let mut lowerer = Lowerer::new_in(heap, spans, options, &alloc);
 
     for error in parse.errors() {
         let diagnostic = error
@@ -521,11 +573,12 @@ pub(crate) fn lower_inputs_in<'heap, A: Allocator>(
     }
 
     let root = parse.tree();
-    let inputs = root.item().and_then(|item| lowerer.lower_input(item));
+    let inputs = root
+        .item()
+        .and_then(|item| lowerer.lower_inputs(item, &alloc));
 
     lowerer.sort_diagnostics();
     lowerer.diagnostics.into_status_with(|| {
-        let expr = inputs.expect("valid CST with no critical diagnostics must lower to a value");
-        Inputs::new_unchecked(expr)
+        inputs.expect("valid CST with no critical diagnostics must lower to an inputs map")
     })
 }

@@ -1,13 +1,13 @@
 use core::{alloc::Allocator, ops::ControlFlow};
 
 use super::{
-    Grammar, Parser, PeekToken,
+    Grammar, Parser, PeekToken, json,
     recovery::{self, ObjectEntry},
     value::{ValueGrammar, parse_value},
 };
 use crate::{
     cst,
-    error::{EofContext, GrammarKind},
+    error::{EofContext, GrammarKind, UnexpectedTokenContext},
     syntax_kind::{SyntaxKind, T},
     syntax_kind_set::SyntaxKindSet,
 };
@@ -19,7 +19,7 @@ impl Grammar for InputsGrammar {
 
     const ALLOW_TYPE_ANNOTATIONS: bool = ValueGrammar::ALLOW_TYPE_ANNOTATIONS;
     const ITEM_FIRST: SyntaxKindSet = ValueGrammar::ITEM_FIRST;
-    const KIND: GrammarKind = GrammarKind::Value;
+    const KIND: GrammarKind = GrammarKind::Inputs;
 
     fn parse_root<A>(parser: &mut Parser<'_, Self, A>)
     where
@@ -34,7 +34,7 @@ impl Grammar for InputsGrammar {
         Self: Sized,
         A: Allocator + Clone,
     {
-        parse_value(parser)
+        parse_value(parser);
     }
 }
 
@@ -44,7 +44,7 @@ where
     A: Allocator + Clone,
 {
     let Some(token) = parser.peek() else {
-        parser.record_eof(G::ITEM_FIRST, EofContext::Document);
+        parser.record_eof(SyntaxKindSet::from_kind(T!['{']), EofContext::Document);
         return;
     };
 
@@ -52,7 +52,17 @@ where
     if kind == T!['{'] {
         parse_inputs_body(token);
     } else {
-        recovery::recover_unexpected_item(parser);
+        let range = token.range();
+        recovery::report_unexpected(
+            parser,
+            range,
+            kind,
+            SyntaxKindSet::from_kind(T!['{']),
+            UnexpectedTokenContext::InputsRoot,
+        );
+        if !SyntaxKindSet::ITEM_BOUNDARY.contains(kind) {
+            json::parse_json_value(parser);
+        }
     }
 }
 
