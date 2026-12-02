@@ -528,6 +528,15 @@ export const hueTitleStyle = css({
  * H4 (decided 5 Nov): a 40 px tile in the step's group hue spans both header lines; the title, then
  * "Action · description", start at the same x 12 px to its right.
  */
+/**
+ * The run view's field labels take the editor's 14 px (the DS sm step; ledger L791, 17 Nov "yes to 14px labels"): the
+ * editor panel gets it from its root's `data-labelsize` take in properties-panel.tsx, this does the same for the
+ * panel's PropertyRow labels, which draw 13 px themselves.
+ */
+export const runLabelSizeStyle = css({
+  "&[class] [data-property-name] > span:not([data-input-icon])": { fontSize: "sm" },
+});
+
 export const HueHeader = ({
   icon,
   title,

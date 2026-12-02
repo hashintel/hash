@@ -74,6 +74,7 @@ import {
   kindGroupOf,
   panelKindTake,
   PropertyRow,
+  runLabelSizeStyle,
   Section,
 } from "./ui";
 
@@ -938,7 +939,7 @@ export const RunStepPanel = ({
     return <FiredTriggerPanel run={run} />;
   }
   return (
-    <aside className={runPanelStyle} aria-label="Step in this run">
+    <aside className={cx(runPanelStyle, runLabelSizeStyle)} aria-label="Step in this run">
       <RunHeader
           icon={entry?.icon ?? detail.icon}
           neutral={stepId === runTriggerId}
