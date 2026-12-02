@@ -168,7 +168,7 @@ export const EntityInput = ({
       options.get(entityId)?.label ?? entityId,
     loading,
     prefix: {
-      iconName: getKindIcon({ payloadKind: "EntityId", array: value.array }),
+      iconName: getKindIcon({ payloadKind: "EntityId" }),
       variant: "subtle",
     } as const,
     emptyState: loading

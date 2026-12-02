@@ -24,7 +24,7 @@
     "lint:eslint": "eslint --report-unused-disable-directives ."
   },
   "dependencies": {
-    "@eslint/eslintrc": "3.3.3",
+    "@eslint/eslintrc": "3.3.5",
     "@typescript-eslint/eslint-plugin": "8.71.0",
     "@typescript-eslint/parser": "8.71.0",
     "effect": "catalog:",
@@ -42,8 +42,8 @@
     "eslint-plugin-react-x": "1.17.2",
     "eslint-plugin-storybook": "10.3.1",
     "eslint-plugin-unicorn": "63.0.0",
-    "globals": "16.4.0",
-    "type-fest": "5.3.1",
+    "globals": "16.5.0",
+    "type-fest": "5.10.0",
     "typescript": "catalog:typescript6"
   },
   "devDependencies": {
