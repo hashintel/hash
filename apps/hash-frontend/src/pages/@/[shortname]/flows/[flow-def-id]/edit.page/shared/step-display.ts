@@ -198,7 +198,7 @@ const listedActions: ListedAction[] = [
   },
   {
     actionDefinitionId: "classify",
-    label: "Classify with AI",
+    label: "Classify",
     description: "Sort text or entities into categories you choose",
     groupId: "flowControl",
     icon: "sparkles",
