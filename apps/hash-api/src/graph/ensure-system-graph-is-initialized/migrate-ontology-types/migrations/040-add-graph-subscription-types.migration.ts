@@ -19,8 +19,9 @@ import type { ConstructDataTypeParams } from "@local/hash-graph-sdk/ontology";
 
 /**
  * Adds the types that record which changes to entities in the graph trigger something. A `Graph Subscription`
- * filters changes, and each of its subtypes says what a matching change triggers: a `Flow Subscription` starts a run
- * of a flow, and a `Webhook Subscription` delivers the change to a URL as a Standard Webhooks event.
+ * filters the changes in the web it belongs to, and each of its subtypes says what a matching change triggers: a
+ * `Flow Subscription` starts a run of a flow, and a `Webhook Subscription` delivers the change to a URL as a Standard
+ * Webhooks event.
  *
  * A change is the entity's ID, the operation and the time it happened, and carries none of the entity's contents.
  * Whatever a change triggers reads the entity at that time, and before it, from the graph. A purge or an erase leaves
@@ -75,14 +76,6 @@ const migrate: MigrationFunction = async ({
     type: "string",
   });
 
-  const webIdDataType = await createDataType({
-    allOf: [{ $ref: blockProtocolDataTypes.text.dataTypeId }],
-    title: "Web ID",
-    description: "The identifier of a web.",
-    format: "uuid",
-    type: "string",
-  });
-
   const baseUrlDataType = await createDataType({
     allOf: [{ $ref: uriDataTypeId }],
     title: "Base URL",
@@ -94,8 +87,10 @@ const migrate: MigrationFunction = async ({
 
   /**
    * Step 2: Create the `Subscription Filter`. Each field lists the values it accepts, and a change matches the filter
-   * when it matches every field present. A list cannot be empty, so leaving a field out is how a filter accepts any
-   * value for it. No field can be negated, so matching a field is a membership test.
+   * when it matches every field present. Lists cannot be empty, so leaving a field out is how a filter accepts any
+   * value for it. Filters cannot negate a field, so matching a field is a membership test. For entity types, a change
+   * matches when its entity has a listed type, at any version, or a type that inherits from one. The filter has no
+   * field for the web, because a subscription only sees changes in its own web.
    */
   const operationPropertyType = await createPropertyType({
     title: "Operation",
@@ -103,16 +98,10 @@ const migrate: MigrationFunction = async ({
     possibleValues: [{ dataTypeId: graphOperationDataType.schema.$id }],
   });
 
-  const webIdPropertyType = await createPropertyType({
-    title: "Web ID",
-    description: "The web a change happened in.",
-    possibleValues: [{ dataTypeId: webIdDataType.schema.$id }],
-  });
-
   const entityTypeBaseUrlPropertyType = await createPropertyType({
     title: "Entity Type Base URL",
     description:
-      "An entity type, at any version, that the changed entity has or that one of its types inherits from.",
+      "The base URL of an entity type, which identifies it across all of its versions.",
     possibleValues: [{ dataTypeId: baseUrlDataType.schema.$id }],
   });
 
@@ -124,15 +113,14 @@ const migrate: MigrationFunction = async ({
 
   const subscriptionFilterPropertyType = await createPropertyType({
     title: "Subscription Filter",
-    description: "The changes a subscription reacts to.",
+    description:
+      "The changes a subscription reacts to. Each field that is present limits them to the values it lists, and a listed entity type also matches its subtypes.",
     possibleValues: [
       {
         propertyTypeObjectProperties: Object.fromEntries(
-          [
-            operationPropertyType,
-            webIdPropertyType,
-            entityTypeBaseUrlPropertyType,
-          ].map(nonEmptyListOf),
+          [operationPropertyType, entityTypeBaseUrlPropertyType].map(
+            nonEmptyListOf,
+          ),
         ),
       },
     ],
@@ -149,11 +137,9 @@ const migrate: MigrationFunction = async ({
   const changeFieldDataType = await createDataType({
     allOf: [{ $ref: blockProtocolDataTypes.text.dataTypeId }],
     title: "Change Field",
-    description:
-      "A value that a flow input can receive from a change in the graph.",
+    description: "A value that a change to an entity in the graph determines.",
     enum: [
       "entity-id",
-      "web-id",
       "operation",
       "actor-id",
       "transaction-time",
@@ -165,14 +151,13 @@ const migrate: MigrationFunction = async ({
 
   const inputNamePropertyType = await createPropertyType({
     title: "Input Name",
-    description: "The name of one of a flow's inputs.",
+    description: "The name of an input.",
     possibleValues: [{ primitiveDataType: "text" }],
   });
 
   const changeFieldPropertyType = await createPropertyType({
     title: "Change Field",
-    description:
-      "A value that a flow input can receive from a change in the graph.",
+    description: "A value that a change to an entity in the graph determines.",
     possibleValues: [{ dataTypeId: changeFieldDataType.schema.$id }],
   });
 
@@ -198,13 +183,13 @@ const migrate: MigrationFunction = async ({
   });
 
   /**
-   * Step 4: Create the properties of a webhook endpoint. Standard Webhooks advises HTTPS, and it is required here
+   * Step 4: Create the properties of a webhook endpoint. Standard Webhooks advises HTTPS, and these types require it,
    * because a delivery's signature proves who sent it without hiding what it says.
    */
   const httpsUrlDataType = await createDataType({
     allOf: [{ $ref: uriDataTypeId }],
     title: "HTTPS URL",
-    description: "A URL that is reached over HTTPS.",
+    description: "A URL that uses HTTPS.",
     format: "uri",
     pattern: "^https://",
     type: "string",
@@ -217,28 +202,94 @@ const migrate: MigrationFunction = async ({
   });
 
   /**
+   * A `Webhook Signature Scheme` has exactly one key, and the key names the scheme. Each scheme has a property type of
+   * its own for that key, and its value is the configuration the scheme needs. A value therefore cannot name one
+   * scheme and carry the configuration of another. A new scheme is a new property type and a new branch of the
+   * `oneOf`.
+   *
+   * `v1` signs with HMAC-SHA256 and secrets the receiver also has. Its value lists the Vault path of each secret and
+   * never a secret itself. It can list more than one, because a rotation signs with the current and the previous
+   * secret for a while. Standard Webhooks requires a `v1` secret to belong to one endpoint, and no type can stop two
+   * subscriptions from listing the same path.
+   *
+   * `v2a` signs with ed25519 and one key pair per environment that every subscription shares, so its value is empty.
+   */
+  const vaultPathBaseUrl = systemPropertyTypes.vaultPath.propertyTypeBaseUrl;
+
+  const webhookSignatureSchemeV1PropertyType = await createPropertyType({
+    title: "Webhook Signature Scheme V1",
+    description:
+      "The Standard Webhooks v1 scheme, which signs with HMAC-SHA256 and secrets the receiver also has.",
+    possibleValues: [
+      {
+        propertyTypeObjectProperties: {
+          [vaultPathBaseUrl]: {
+            type: "array",
+            items: {
+              $ref: getCurrentHashPropertyTypeId({
+                propertyTypeKey: "vaultPath",
+                migrationState,
+              }),
+            },
+            minItems: 1,
+          },
+        },
+        propertyTypeObjectRequiredProperties: [vaultPathBaseUrl],
+      },
+    ],
+  });
+
+  const webhookSignatureSchemeV2aPropertyType = await createPropertyType({
+    title: "Webhook Signature Scheme V2a",
+    description:
+      "The Standard Webhooks v2a scheme, which signs with ed25519 and a key pair that every webhook in an environment shares.",
+    possibleValues: [{ propertyTypeObjectProperties: {} }],
+  });
+
+  const keyedBy = (propertyType: PropertyTypeWithMetadata) => ({
+    propertyTypeObjectProperties: {
+      [propertyType.metadata.recordId.baseUrl]: {
+        $ref: propertyType.schema.$id,
+      },
+    },
+    propertyTypeObjectRequiredProperties: [
+      propertyType.metadata.recordId.baseUrl,
+    ],
+  });
+
+  const webhookSignatureSchemePropertyType = await createPropertyType({
+    title: "Webhook Signature Scheme",
+    description:
+      "The scheme a webhook signs its deliveries with. Its one key names the scheme, and the value of that key is the configuration the scheme needs.",
+    possibleValues: [
+      webhookSignatureSchemeV1PropertyType,
+      webhookSignatureSchemeV2aPropertyType,
+    ].map(keyedBy),
+  });
+
+  /**
    * Step 5: Create the `Subscription Status`, and the `Subscription Disabled State` that records when and why a
-   * subscription was disabled. A disabled subscription triggers nothing and stays in the graph, so that it can be
-   * enabled again. Enabling it removes its disabled state. Standard Webhooks asks a sender to disable an endpoint that
-   * answers `410 Gone` or keeps failing.
+   * subscription stopped. A subscription whose status is `disabled` triggers nothing and stays in the graph, so that
+   * its owner can enable it again. Enabling it removes its `Subscription Disabled State`. Standard Webhooks asks a
+   * sender to disable an endpoint that answers `410 Gone` or keeps failing.
    */
   const subscriptionStatusDataType = await createDataType({
     allOf: [{ $ref: blockProtocolDataTypes.text.dataTypeId }],
     title: "Subscription Status",
-    description: "Whether a subscription is triggered.",
+    description: "Whether a subscription reacts to changes.",
     enum: ["enabled", "disabled"],
     type: "string",
   });
 
   const subscriptionStatusPropertyType = await createPropertyType({
     title: "Subscription Status",
-    description: "Whether a subscription is triggered.",
+    description: "Whether a subscription reacts to changes.",
     possibleValues: [{ dataTypeId: subscriptionStatusDataType.schema.$id }],
   });
 
   const disabledAtPropertyType = await createPropertyType({
     title: "Disabled At",
-    description: "The time something was disabled.",
+    description: "The time at which something stopped operating.",
     possibleValues: [
       {
         dataTypeId: getCurrentHashDataTypeId({
@@ -254,7 +305,7 @@ const migrate: MigrationFunction = async ({
 
   const subscriptionDisabledStatePropertyType = await createPropertyType({
     title: "Subscription Disabled State",
-    description: "When and why a subscription was disabled.",
+    description: "When and why a subscription stopped reacting to changes.",
     possibleValues: [
       {
         propertyTypeObjectProperties: {
@@ -278,13 +329,14 @@ const migrate: MigrationFunction = async ({
 
   /**
    * Step 6: Create `Graph Subscription` and its subtypes. Every entity of this type or of a subtype is a
-   * subscription, and one without a filter matches every change, by the same rule as a filter without a field. A
-   * draft subscription triggers nothing, because a draft can lack the properties its type requires.
+   * subscription, and one without a filter matches every change in its web, by the same rule as a filter without a
+   * field. A draft subscription triggers nothing, because a draft can lack the properties its type requires.
    */
   const graphSubscriptionEntityType = await createEntityType({
     title: "Graph Subscription",
     titlePlural: "Graph Subscriptions",
-    description: "Interest in changes to entities in the graph.",
+    description:
+      "Interest in changes to the entities of the web it belongs to.",
     properties: [
       { propertyType: subscriptionFilterPropertyType },
       { propertyType: subscriptionStatusPropertyType, required: true },
@@ -325,13 +377,13 @@ const migrate: MigrationFunction = async ({
    * and `data` holds the entity's ID.
    * Standard Webhooks ties each event type to one payload schema, so a webhook subscription has no input mapping.
    *
-   * Deliveries are signed with ed25519 (the `v2a` scheme), using one key pair per environment that every
-   * subscription shares, so a subscription holds no key. The receiver verifies a delivery with the environment's
-   * public key, and cannot sign one itself.
+   * Each delivery's signature follows the subscription's `Webhook Signature Scheme`. Under `v1` the receiver verifies
+   * with the same secrets the sender signs with. Under `v2a` it verifies with the environment's public key and cannot
+   * sign a delivery itself.
    *
    * The endpoint ID a `v2a` signature covers is the subscription's web ID and entity UUID joined by `~`, which is
    * unique, never changes and contains no `.`. The subscription's owner already knows its ID, so no property holds
-   * it.
+   * it. A `v1` signature covers no endpoint ID, because its secret already belongs to one endpoint.
    */
   await createEntityType({
     allOf: [graphSubscriptionEntityType.schema.$id],
@@ -339,7 +391,10 @@ const migrate: MigrationFunction = async ({
     titlePlural: "Webhook Subscriptions",
     description:
       "A graph subscription that delivers each matching change to a URL.",
-    properties: [{ propertyType: webhookUrlPropertyType, required: true }],
+    properties: [
+      { propertyType: webhookUrlPropertyType, required: true },
+      { propertyType: webhookSignatureSchemePropertyType, required: true },
+    ],
   });
 
   return migrationState;
