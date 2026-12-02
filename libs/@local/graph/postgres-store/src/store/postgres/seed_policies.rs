@@ -244,16 +244,16 @@ fn subscription_types() -> impl Iterator<Item = EntityResourceFilter> {
     iter::once(GRAPH_SUBSCRIPTION.entity_is_of_base_type())
 }
 
-fn system_actor_view_graph_subscription_policies(
+fn system_actor_graph_subscription_policies(
     system_machine_actor: MachineId,
 ) -> impl Iterator<Item = PolicyCreationParams> {
     iter::once(PolicyCreationParams {
-        name: Some("system-machine-view-graph-subscription".to_owned()),
+        name: Some("system-machine-graph-subscription".to_owned()),
         effect: Effect::Permit,
         principal: Some(PrincipalConstraint::Actor {
             actor: ActorId::Machine(system_machine_actor),
         }),
-        actions: vec![ActionName::ViewEntity],
+        actions: vec![ActionName::ViewEntity, ActionName::UpdateEntity],
         resource: Some(ResourceConstraint::Entity(EntityResourceConstraint::Any {
             filter: EntityResourceFilter::Any {
                 filters: subscription_types().collect(),
@@ -273,7 +273,7 @@ pub(crate) fn system_actor_policies(
         .chain(system_actor_create_prospective_user_entity_policies(
             system_machine_actor,
         ))
-        .chain(system_actor_view_graph_subscription_policies(
+        .chain(system_actor_graph_subscription_policies(
             system_machine_actor,
         ))
         .chain(iter::once(system_actor_meta_policy(system_machine_actor)))
