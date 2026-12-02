@@ -1046,6 +1046,12 @@ where
             let (counts, drafts) = self
                 .delete_target_data(DeletionTarget::Drafts(&draft_target))
                 .await?;
+            if drafts.len() != draft_deletions {
+                return Err(Report::new(DeletionError::InconsistentEntityDrafts {
+                    expected: draft_deletions as u64,
+                    actual: drafts.len() as u64,
+                }));
+            }
             satellite_counts += counts;
             deleted.extend(drafts);
         }
