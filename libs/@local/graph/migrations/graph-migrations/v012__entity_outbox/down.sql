@@ -1,0 +1,2 @@
+DROP TABLE entity_outbox;
+DROP TYPE ENTITY_CHANGE_KIND;
