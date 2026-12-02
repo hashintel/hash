@@ -1,5 +1,5 @@
-//! Consumes jobs from the webhook and Temporal trigger queues, or publishes them when run with
-//! `publish`.
+//! Consumes jobs from the webhook, Temporal trigger and entity embedding queues, or publishes them
+//! when run with `publish`.
 //!
 //! Start the consumer, then publish from a second terminal:
 //!
@@ -10,19 +10,30 @@
 //!
 //! Webhook jobs for entity IDs that start with `fail` fail every attempt, so they retry and then
 //! land in `webhook.delivery.failed`. Temporal trigger jobs start a placeholder workflow that no
-//! worker runs; Temporal times it out after a minute.
+//! worker runs; Temporal times it out after a minute. The 1,100 entity embedding jobs arrive in
+//! batches: two of 500 right away, because they fill up, and one of 100 five seconds later.
 
-use core::time::Duration;
+use core::{convert::Infallible, time::Duration};
 use std::env;
 
 use error_stack::Report;
-use futures_util::future::try_join;
+use futures_util::future::try_join3;
 use hash_queue::{
     Broker, Job, QueueError,
-    queues::{temporal_trigger::TemporalTrigger, webhook_delivery::WebhookDelivery},
+    queues::{
+        entity_embedding::EntityEmbedding, temporal_trigger::TemporalTrigger,
+        webhook_delivery::WebhookDelivery,
+    },
 };
 use hash_temporal_client::{TemporalClient, TemporalClientConfig, WorkflowError};
+use type_system::{
+    knowledge::entity::{EntityId, id::EntityUuid},
+    principal::{actor::ActorEntityUuid, actor_group::WebId},
+};
 use url::Url;
+use uuid::Uuid;
+
+const EMBEDDING_JOBS: usize = 1_100;
 
 async fn publish(broker: &Broker) -> Result<(), Report<QueueError>> {
     for entity_id in ["entity-1", "fail-entity"] {
@@ -38,6 +49,20 @@ async fn publish(broker: &Broker) -> Result<(), Report<QueueError>> {
     };
     let id = broker.publish(&job).await?;
     tracing::info!(%id, "published Temporal trigger job");
+
+    let actor_id = ActorEntityUuid::new(Uuid::now_v7());
+    for _ in 0..EMBEDDING_JOBS {
+        let job = EntityEmbedding {
+            entity_id: EntityId {
+                web_id: WebId::new(Uuid::now_v7()),
+                entity_uuid: EntityUuid::new(Uuid::now_v7()),
+                draft_id: None,
+            },
+            actor_id,
+        };
+        broker.publish(&job).await?;
+    }
+    tracing::info!(count = EMBEDDING_JOBS, "published entity embedding jobs");
     Ok(())
 }
 
@@ -76,6 +101,11 @@ async fn start_workflows(
     Ok(())
 }
 
+async fn embed_entities(jobs: Vec<Job<EntityEmbedding>>) -> Result<(), Report<Infallible>> {
+    tracing::info!(size = jobs.len(), "handling entity embedding batch");
+    Ok(())
+}
+
 async fn consume(broker: &Broker) -> Result<(), Report<QueueError>> {
     let temporal = TemporalClientConfig::new(
         Url::parse("http://localhost:7233").expect("Temporal address should be a valid URL"),
@@ -83,9 +113,10 @@ async fn consume(broker: &Broker) -> Result<(), Report<QueueError>> {
     .await
     .expect("should connect to the Temporal server");
 
-    try_join(
+    try_join3(
         broker.consume(deliver_webhooks),
         broker.consume(|jobs| start_workflows(&temporal, jobs)),
+        broker.consume(embed_entities),
     )
     .await?;
     Ok(())

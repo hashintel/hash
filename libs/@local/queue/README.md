@@ -120,7 +120,7 @@ Giving each worker a different priority fills one worker's batches before the ne
 
 ## Running the example
 
-[`examples/demo.rs`](examples/demo.rs) consumes both queues, or publishes to them when run with `publish`. Start the broker, then run the consumer and the publisher in separate terminals:
+[`examples/demo.rs`](examples/demo.rs) consumes every queue, or publishes to them when run with `publish`. Start the broker, then run the consumer and the publisher in separate terminals:
 
 ```bash
 docker compose -f libs/@local/queue/compose.yml up -d --wait
@@ -134,6 +134,6 @@ cargo run -p hash-queue --example demo
 cargo run -p hash-queue --example demo -- publish
 ```
 
-The consumer starts a Temporal workflow, so the Temporal server from the main compose stack must be running on port 7233. Publishing sends a webhook job for `entity-1`, which succeeds, one for `fail-entity`, which fails every attempt and ends in `webhook.delivery.failed`, and a Temporal trigger job.
+The consumer starts a Temporal workflow, so the Temporal server from the main compose stack must be running on port 7233. Publishing sends a webhook job for `entity-1`, which succeeds, one for `fail-entity`, which fails every attempt and ends in `webhook.delivery.failed`, a Temporal trigger job, and 1,100 entity embedding jobs. The embedding jobs are handled in three batches: two of 500 as soon as they fill up, and one of 100 five seconds later.
 
 The management UI is at http://localhost:15672 (user `guest`, password `guest`).
