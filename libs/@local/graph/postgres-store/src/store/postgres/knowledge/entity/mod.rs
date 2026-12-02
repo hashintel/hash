@@ -109,7 +109,7 @@ use crate::store::{
         BeginReadOnlyTransaction, InTransaction, TransactionState, TraversalContext,
         crud::{QueryIndices, TypedRow},
         knowledge::entity::{
-            outbox::EntityChangeKind,
+            outbox::{EntityChange, EntityChangeKind},
             patch::{EntityPatchPreparation, PreparedEntityPatch},
             provenance::{SqlEntityEditionProvenance, SqlEntityProvenance},
             read::EntityEdgeTraversalData,
@@ -1544,7 +1544,11 @@ where
                     OpenTemporalBound::Unbounded,
                 ),
             };
-            entity_outbox_events.push((entity_id, decision_time));
+            entity_outbox_events.push(EntityChange {
+                kind: EntityChangeKind::Created,
+                entity_id,
+                decision_time,
+            });
             entity_temporal_metadata_rows.push(EntityTemporalMetadataRow {
                 web_id: entity_id.web_id,
                 entity_uuid: entity_id.entity_uuid,
@@ -1745,12 +1749,7 @@ where
         }
 
         transaction
-            .insert_entity_outbox_events(
-                actor_id,
-                EntityChangeKind::Created,
-                transaction_time,
-                &entity_outbox_events,
-            )
+            .insert_entity_outbox_events(actor_id, transaction_time, &entity_outbox_events)
             .await
             .change_context(EntityCreationError::Store)?;
 
@@ -2193,6 +2192,7 @@ where
 
         let mut patched_entities = Vec::with_capacity(params.len());
         let mut embedding_entity_ids = Vec::new();
+        let mut entity_outbox_events = Vec::new();
 
         for (index, params) in params.into_iter().enumerate() {
             let decision_time = params
@@ -2234,6 +2234,7 @@ where
                             locked_row,
                             transaction_time,
                             decision_time,
+                            &mut entity_outbox_events,
                         )
                         .await?;
                     validation
@@ -2245,6 +2246,10 @@ where
             }
         }
 
+        transaction
+            .insert_entity_outbox_events(actor_id, transaction_time, &entity_outbox_events)
+            .await
+            .change_context(UpdateError)?;
         transaction.commit().await.change_context(UpdateError)?;
 
         if !embedding_entity_ids.is_empty()

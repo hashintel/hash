@@ -1,4 +1,4 @@
-use core::ops::AddAssign;
+use core::{iter, ops::AddAssign};
 use std::collections::{HashMap, HashSet, hash_map::Entry};
 
 use error_stack::{Report, ResultExt as _};
@@ -20,11 +20,12 @@ use tracing::Instrument as _;
 use type_system::{
     knowledge::{
         Entity,
-        entity::id::{DraftId, EntityEditionId, EntityUuid},
+        entity::id::{DraftId, EntityEditionId, EntityId, EntityUuid},
     },
     principal::{actor::ActorId, actor_group::WebId},
 };
 
+use super::outbox::{EntityChange, EntityChangeKind};
 use crate::store::{
     AsClient, InTransaction, PostgresStore,
     postgres::query::{Distinctness, SelectCompiler},
@@ -439,16 +440,20 @@ where
     async fn delete_entity_drafts(
         &mut self,
         target: DeletionTarget<'_>,
-    ) -> Result<u64, Report<DeletionError>> {
-        match target {
+    ) -> Result<Vec<EntityId>, Report<DeletionError>> {
+        let rows = match target {
             DeletionTarget::Full(entities) => self
                 .as_mut_client()
-                .execute(
+                .query_raw(
                     "DELETE FROM entity_drafts
                      WHERE (web_id, entity_uuid) IN (
                          SELECT * FROM UNNEST($1::UUID[], $2::UUID[])
-                     )",
-                    &[&entities.web_ids, &entities.entity_uuids],
+                     )
+                     RETURNING web_id, entity_uuid, draft_id",
+                    [
+                        &entities.web_ids as &(dyn ToSql + Sync),
+                        &entities.entity_uuids,
+                    ],
                 )
                 .instrument(tracing::info_span!(
                     "DELETE entity_drafts",
@@ -457,13 +462,14 @@ where
                     peer.service = "Postgres",
                 ))
                 .await
-                .change_context(DeletionError::Store),
+                .change_context(DeletionError::Store)?,
             DeletionTarget::Drafts(drafts) => self
                 .as_mut_client()
-                .execute(
+                .query_raw(
                     "DELETE FROM entity_drafts
-                     WHERE draft_id = ANY($1::UUID[])",
-                    &[&drafts.draft_ids],
+                     WHERE draft_id = ANY($1::UUID[])
+                     RETURNING web_id, entity_uuid, draft_id",
+                    [&drafts.draft_ids as &(dyn ToSql + Sync)],
                 )
                 .instrument(tracing::info_span!(
                     "DELETE entity_drafts",
@@ -472,8 +478,16 @@ where
                     peer.service = "Postgres",
                 ))
                 .await
-                .change_context(DeletionError::Store),
-        }
+                .change_context(DeletionError::Store)?,
+        };
+        rows.map_ok(|row| EntityId {
+            web_id: row.get(0),
+            entity_uuid: row.get(1),
+            draft_id: Some(row.get(2)),
+        })
+        .try_collect()
+        .await
+        .change_context(DeletionError::Store)
     }
 
     /// Removes all `entity_edge` rows belonging to entities in the deletion batch.
@@ -545,16 +559,18 @@ where
     /// closed `transaction_time` range, and sets `archivedById` provenance.
     ///
     /// All operations run in a single CTE within the caller's transaction.
+    ///
+    /// Returns the id of every archived link entity, drafts included.
     async fn archive_incoming_link_edges(
         &mut self,
         actor_id: ActorId,
         target: &FullEntityDeletionTarget,
         transaction_time: Timestamp<TransactionTime>,
         decision_time: Timestamp<DecisionTime>,
-    ) -> Result<u64, Report<DeletionError>> {
-        let row = self
+    ) -> Result<Vec<EntityId>, Report<DeletionError>> {
+        let archived: Vec<_> = self
             .as_mut_client()
-            .query_one(
+            .query_raw(
                 "
                 WITH to_archive AS (
                     SELECT DISTINCT e.source_web_id AS web_id,
@@ -613,8 +629,8 @@ where
                         SELECT entity_edition_id FROM closed
                     )
                 )
-                SELECT count(DISTINCT (web_id, entity_uuid)) FROM closed",
-                &[
+                SELECT DISTINCT web_id, entity_uuid, draft_id FROM closed",
+                [
                     &target.web_ids as &(dyn ToSql + Sync),
                     &target.entity_uuids,
                     &transaction_time,
@@ -629,12 +645,15 @@ where
                 peer.service = "Postgres",
             ))
             .await
+            .change_context(DeletionError::Store)?
+            .map_ok(|row| EntityId {
+                web_id: row.get(0),
+                entity_uuid: row.get(1),
+                draft_id: row.get(2),
+            })
+            .try_collect()
+            .await
             .change_context(DeletionError::Store)?;
-
-        let archived = row.get::<_, i64>(0).cast_unsigned();
-        if archived > 0 {
-            tracing::info!(archived, "archived incoming link entities");
-        }
         Ok(archived)
     }
 
@@ -654,14 +673,14 @@ where
         target: &FullEntityDeletionTarget,
         transaction_time: Timestamp<TransactionTime>,
         decision_time: Timestamp<DecisionTime>,
-    ) -> Result<u64, Report<DeletionError>> {
+    ) -> Result<Vec<EntityId>, Report<DeletionError>> {
         match scope {
             DeletionScope::Erase => {
                 let count = self.count_incoming_link_edges(target, None).await?;
                 if count > 0 {
                     return Err(Report::new(DeletionError::IncomingLinksExist { count }));
                 }
-                Ok(0)
+                Ok(Vec::new())
             }
             DeletionScope::Purge {
                 link_behavior: LinkDeletionBehavior::Error,
@@ -672,7 +691,7 @@ where
                 if count > 0 {
                     return Err(Report::new(DeletionError::IncomingLinksExist { count }));
                 }
-                Ok(0)
+                Ok(Vec::new())
             }
             DeletionScope::Purge {
                 link_behavior: LinkDeletionBehavior::Archive,
@@ -682,7 +701,7 @@ where
             }
             DeletionScope::Purge {
                 link_behavior: LinkDeletionBehavior::Ignore,
-            } => Ok(0),
+            } => Ok(Vec::new()),
         }
     }
 
@@ -761,6 +780,9 @@ where
     /// columns mirror [`EntityDeletionProvenance`], and the partial index on
     /// `deleted_at_transaction_time` makes deletions queryable by recency.
     ///
+    /// A row that already carries a tombstone is skipped: of two concurrent purges of an entity,
+    /// the later one affects no row.
+    ///
     /// [`EntityDeletionProvenance`]: type_system::knowledge::entity::provenance::EntityDeletionProvenance
     async fn update_entity_ids_provenance(
         &mut self,
@@ -777,7 +799,8 @@ where
                      deleted_at_decision_time = $5
                  WHERE (web_id, entity_uuid) IN (
                      SELECT * FROM UNNEST($1::UUID[], $2::UUID[])
-                 )",
+                 )
+                 AND deleted_at_transaction_time IS NULL",
                 &[
                     &target.web_ids,
                     &target.entity_uuids,
@@ -862,11 +885,11 @@ where
 
     /// Deletes per-table data in FK-safe order for a single [`DeletionTarget`].
     ///
-    /// Returns per-table row counts for the caller to log.
+    /// Returns the per-table row counts and the ids of the deleted drafts.
     async fn delete_target_data(
         &mut self,
         target: DeletionTarget<'_>,
-    ) -> Result<SatelliteDeletionCounts, Report<DeletionError>> {
+    ) -> Result<(SatelliteDeletionCounts, Vec<EntityId>), Report<DeletionError>> {
         let edition_ids = self.collect_entity_edition_ids(target).await?;
         let is_of_type = self.delete_entity_is_of_type(&edition_ids).await?;
         let embeddings = self.delete_entity_embeddings(target).await?;
@@ -874,13 +897,57 @@ where
         let editions = self.delete_entity_editions(&edition_ids).await?;
         let drafts = self.delete_entity_drafts(target).await?;
 
-        Ok(SatelliteDeletionCounts {
-            is_of_type,
-            embeddings,
-            temporal_metadata,
-            editions,
+        Ok((
+            SatelliteDeletionCounts {
+                is_of_type,
+                embeddings,
+                temporal_metadata,
+                editions,
+                drafts: drafts.len() as u64,
+            },
             drafts,
-        })
+        ))
+    }
+
+    /// Records a deletion in the outbox: `archived` for each archived link id, and `purged` or
+    /// `erased` for each deleted entity and draft.
+    async fn record_entity_deletion(
+        &self,
+        actor_id: ActorId,
+        scope: DeletionScope,
+        archived_links: Vec<EntityId>,
+        deleted: Vec<EntityId>,
+        transaction_time: Timestamp<TransactionTime>,
+        decision_time: Timestamp<DecisionTime>,
+    ) -> Result<(), Report<DeletionError>> {
+        let deletion_kind = match scope {
+            DeletionScope::Purge { .. } => EntityChangeKind::Purged,
+            DeletionScope::Erase => {
+                // Runs before the insert: the delete matches on the entity id alone and would
+                // remove the `erased` events as well.
+                self.delete_entity_outbox_events(&deleted)
+                    .await
+                    .change_context(DeletionError::Store)?;
+                EntityChangeKind::Erased
+            }
+        };
+        let changes = archived_links
+            .into_iter()
+            .map(|entity_id| (EntityChangeKind::Archived, entity_id))
+            .chain(
+                deleted
+                    .into_iter()
+                    .map(|entity_id| (deletion_kind, entity_id)),
+            )
+            .map(|(kind, entity_id)| EntityChange {
+                kind,
+                entity_id,
+                decision_time,
+            })
+            .collect::<Vec<_>>();
+        self.insert_entity_outbox_events(actor_id, transaction_time, &changes)
+            .await
+            .change_context(DeletionError::Store)
     }
 
     /// Selects matching entities, validates link constraints, deletes all associated data,
@@ -891,6 +958,10 @@ where
     /// axis from unbounded to "now" also finds archived entities. Once found, an entity is always
     /// deleted completely (all temporal versions).
     ///
+    /// The deletion is recorded in the outbox. An erase also deletes the outbox events recorded
+    /// earlier for the entities and drafts it erases, so its `erased` events are the only ones
+    /// left about them.
+    ///
     /// # Errors
     ///
     /// - [`IncomingLinksExist`] if incoming links exist and [`LinkDeletionBehavior::Error`] or
@@ -899,6 +970,7 @@ where
     ///
     /// [`IncomingLinksExist`]: DeletionError::IncomingLinksExist
     /// [`Store`]: DeletionError::Store
+    #[expect(clippy::too_many_lines)]
     pub(super) async fn execute_entity_deletion(
         &mut self,
         actor_id: ActorId,
@@ -930,7 +1002,7 @@ where
             });
         }
 
-        let links_archived = if full_entities > 0 {
+        let archived_links = if full_entities > 0 {
             if matches!(params.scope, DeletionScope::Erase) {
                 self.lock_entity_ids_for_erase(&full_target).await?;
             }
@@ -944,19 +1016,38 @@ where
             )
             .await?
         } else {
-            0
+            Vec::new()
         };
+        let links_archived = archived_links
+            .iter()
+            .map(|link| (link.web_id, link.entity_uuid))
+            .collect::<HashSet<_>>()
+            .len() as u64;
+        if links_archived > 0 {
+            tracing::info!(archived = links_archived, "archived incoming link entities");
+        }
 
         let mut satellite_counts = SatelliteDeletionCounts::default();
+        let mut deleted = iter::zip(&full_target.web_ids, &full_target.entity_uuids)
+            .map(|(&web_id, &entity_uuid)| EntityId {
+                web_id,
+                entity_uuid,
+                draft_id: None,
+            })
+            .collect::<Vec<_>>();
         if full_entities > 0 {
-            satellite_counts += self
+            let (counts, drafts) = self
                 .delete_target_data(DeletionTarget::Full(&full_target))
                 .await?;
+            satellite_counts += counts;
+            deleted.extend(drafts);
         }
         if draft_deletions > 0 {
-            satellite_counts += self
+            let (counts, drafts) = self
                 .delete_target_data(DeletionTarget::Drafts(&draft_target))
                 .await?;
+            satellite_counts += counts;
+            deleted.extend(drafts);
         }
 
         let mut entity_edge = 0_u64;
@@ -988,6 +1079,16 @@ where
                 }));
             }
         }
+
+        self.record_entity_deletion(
+            actor_id,
+            params.scope,
+            archived_links,
+            deleted,
+            transaction_time,
+            decision_time,
+        )
+        .await?;
 
         tracing::trace!(
             full_entities = full_entities,
