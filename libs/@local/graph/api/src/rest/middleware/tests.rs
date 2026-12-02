@@ -883,30 +883,36 @@ async fn hashql_invalid_input() {
     let body = response_json(response).await;
     assert_eq!(
         body["diagnostics"][0]["labels"]["labels"][0]["span"],
-        json!({"location": "inputs.x", "range": {"start": 12, "end": 15}, "pointer": "/#literal"}),
-        "a span in a value should name the input of the value, got {body}"
+        json!({"location": "inputs", "range": {"start": 17, "end": 20}, "pointer": "/x/#literal"}),
+        "a span in a value should point into the inputs object, got {body}"
     );
 }
 
 #[tokio::test]
-async fn hashql_inputs_over_limit() {
+async fn hashql_duplicate_input_key() {
     let router = hashql_router(StaticAuthenticationProvider::Verified(ActorId::new(
         Uuid::from_u128(1),
         ActorType::User,
     )));
 
-    let inputs: serde_json::Map<_, _> = (0..4095)
-        .map(|index| (index.to_string(), json!({"#literal": 1})))
-        .collect();
-    let response = send_request(
-        &router,
-        hashql_request_with_inputs(&json!({"#literal": 1}), &inputs.into()),
-    )
-    .await;
+    let mut request = hashql_request(&json!({"#literal": 1}));
+    *request.body_mut() = Body::from(
+        r##"{"query": {"#literal": 1}, "inputs": {"x": {"#literal": 1}, "x": {"#literal": 2}}}"##,
+    );
+    let response = send_request(&router, request).await;
     assert_eq!(
         response.status(),
-        StatusCode::UNPROCESSABLE_ENTITY,
-        "more values than a request can hold should be refused with the body"
+        StatusCode::BAD_REQUEST,
+        "duplicate input keys should be answered 400 with a diagnostic"
+    );
+    let body = response_json(response).await;
+    assert_eq!(
+        body["diagnostics"][0]["category"],
+        json!("hashql::jexpr::parser::object::duplicate-key"),
+    );
+    assert_eq!(
+        body["diagnostics"][0]["labels"]["labels"][0]["span"],
+        json!({"location": "inputs", "range": {"start": 23, "end": 26}, "pointer": "/x"}),
     );
 }
 
