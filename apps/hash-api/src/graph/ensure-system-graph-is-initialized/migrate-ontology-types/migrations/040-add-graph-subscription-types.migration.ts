@@ -1,6 +1,5 @@
 import {
   blockProtocolDataTypes,
-  blockProtocolEntityTypes,
   systemPropertyTypes,
 } from "@local/hash-isomorphic-utils/ontology-type-ids";
 
@@ -278,19 +277,7 @@ const migrate: MigrationFunction = async ({
   });
 
   /**
-   * Step 6: Create the `Invokes` link type, from a flow subscription to the flow it starts.
-   */
-  const invokesLinkEntityType = await createEntityType({
-    allOf: [blockProtocolEntityTypes.link.entityTypeId],
-    title: "Invokes",
-    titlePlural: "Invokes",
-    inverse: { title: "Invoked By" },
-    description: "Something that invokes something else.",
-    properties: [],
-  });
-
-  /**
-   * Step 7: Create `Graph Subscription` and its subtypes. Every entity of this type or of a subtype is a
+   * Step 6: Create `Graph Subscription` and its subtypes. Every entity of this type or of a subtype is a
    * subscription, and one without a filter matches every change, by the same rule as a filter without a field. A
    * draft subscription triggers nothing, because a draft can lack the properties its type requires.
    */
@@ -306,29 +293,27 @@ const migrate: MigrationFunction = async ({
   });
 
   /**
-   * The `Invokes` link points at the flow definition entity rather than at one of its editions, so a run uses the flow as
+   * A flow subscription is also a `Flow Trigger`, as a `Flow Schedule` is. It inherits the trigger's `Uses` link to the
+   * flow it starts, and its `Inputs`, which give some of the flow's inputs fixed values. An input mapping gives an
+   * input a value from the change instead, and no input takes a value from both. Runs it starts link back to it through
+   * `Triggered By`.
+   *
+   * The `Uses` link points at the flow definition entity rather than at one of its editions, so a run uses the flow as
    * it is when the run starts.
    */
   await createEntityType({
-    allOf: [graphSubscriptionEntityType.schema.$id],
+    allOf: [
+      graphSubscriptionEntityType.schema.$id,
+      getCurrentHashSystemEntityTypeId({
+        entityTypeKey: "flowTrigger",
+        migrationState,
+      }),
+    ],
     title: "Flow Subscription",
     titlePlural: "Flow Subscriptions",
     description:
       "A graph subscription that invokes a flow for each matching change.",
     properties: [{ propertyType: inputMappingPropertyType, array: true }],
-    outgoingLinks: [
-      {
-        linkEntityType: invokesLinkEntityType,
-        destinationEntityTypes: [
-          getCurrentHashSystemEntityTypeId({
-            entityTypeKey: "flowDefinition",
-            migrationState,
-          }),
-        ],
-        minItems: 1,
-        maxItems: 1,
-      },
-    ],
   });
 
   /**
