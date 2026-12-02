@@ -37,5 +37,29 @@ tokio              = { workspace = true, features = ["macros", "rt-multi-thread"
 tracing-subscriber = { workspace = true, features = ["ansi", "fmt"] }
 url                = { workspace = true }
 
+[[example]]
+name = "webhook-delivery-producer"
+path = "examples/webhook-delivery/producer.rs"
+
+[[example]]
+name = "webhook-delivery-consumer"
+path = "examples/webhook-delivery/consumer.rs"
+
+[[example]]
+name = "temporal-trigger-producer"
+path = "examples/temporal-trigger/producer.rs"
+
+[[example]]
+name = "temporal-trigger-consumer"
+path = "examples/temporal-trigger/consumer.rs"
+
+[[example]]
+name = "entity-embedding-producer"
+path = "examples/entity-embedding/producer.rs"
+
+[[example]]
+name = "entity-embedding-consumer"
+path = "examples/entity-embedding/consumer.rs"
+
 [lints]
 workspace = true
