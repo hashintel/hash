@@ -28,17 +28,13 @@ export type CreateEmailTransporterParams = {
    * of which the `aws` and `smtp` transporters then need.
    */
   from?: string;
-  /** Put before the subject of every email. */
   subjectPrefix?: string;
   /**
    * Where the `dummy` transporter writes the emails it's given, relative to the monorepo root. It empties the file
    * when it starts, so each service that creates a transporter needs a file of its own.
    */
   dummyFilePath?: string;
-  /**
-   * For a caller that decides itself whether a failed send is tried again (see `EmailSendError`): the transporter
-   * tries each send once, and gives up on it after this long.
-   */
+  /** Tries each send once and gives up on it after this long, for a caller that decides itself whether to retry. */
   singleAttempt?: SendTimeout;
 };
 

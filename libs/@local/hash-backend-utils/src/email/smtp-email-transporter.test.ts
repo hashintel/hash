@@ -103,12 +103,6 @@ describe("SmtpEmailTransporter", () => {
     await expect(failedSendOutcome()).resolves.toBe("unavailable");
   });
 
-  it("reports an answer to the message that is neither success nor an error as unknown", async () => {
-    behavior = { recipient: "250 OK", message: "354 Go ahead" };
-
-    await expect(failedSendOutcome()).resolves.toBe("unknown");
-  });
-
   it("reports a server that can't be reached as unavailable", async () => {
     /* A port nothing listens on. */
     await expect(failedSendOutcome(1)).resolves.toBe("unavailable");

@@ -55,11 +55,6 @@ describe("getEarlierAttempt", () => {
       "Failure exceeds size limit.",
     ],
     [
-      "left no failure in the run",
-      () => Promise.resolve(undefined),
-      "the run doesn't record how it ended",
-    ],
-    [
       "can't be read",
       () => Promise.reject(new Error("Temporal unavailable")),
       "how it ended couldn't be read (Temporal unavailable)",

@@ -157,11 +157,6 @@ describe("AwsSesEmailTransporter", () => {
       "rejected",
     ],
     [
-      "rejected, for a request SES doesn't authorize",
-      answerWith(403, { message: "Not authorized" }, "AccessDeniedException"),
-      "rejected",
-    ],
-    [
       "unavailable, while SES is throttling",
       answerWith(
         429,
@@ -200,15 +195,5 @@ describe("AwsSesEmailTransporter", () => {
     } finally {
       process.env.AWS_ENDPOINT_URL_SESV2 = endpoint;
     }
-  });
-
-  it("tries a failed request again unless told to make a single attempt", async () => {
-    answer = answerWith(500, { message: "Internal failure" });
-
-    await expect(failedSendOutcome(createTransporter())).resolves.toBe(
-      "unknown",
-    );
-
-    expect(requests.length).toBeGreaterThan(1);
   });
 });

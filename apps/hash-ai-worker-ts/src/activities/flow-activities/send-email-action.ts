@@ -18,9 +18,8 @@ import type { FlowActionStepOutput } from "@local/hash-isomorphic-utils/flows/ac
 import type { Status } from "@local/status";
 
 /**
- * The only domain emails can be sent to outside production, where flows are still being tried out by HASH's own team.
- * Every environment but one that says it is production is restricted, so that a deployment that doesn't say which it
- * is can't email anyone else.
+ * The only domain emails can be sent to unless `ENVIRONMENT` is `production`, so that a deployment that doesn't say
+ * which it is can't email anyone outside HASH.
  */
 const restrictedRecipientDomain = "hash.ai";
 
@@ -33,12 +32,8 @@ const failure = (code: StatusCode, message: string): Status<never> => ({
 const maxFailureMessageLength = 500;
 
 /**
- * Thrown by an attempt that didn't send the email, for Temporal to start another: `getEarlierAttempt` tells the next
- * attempt by its type that it can send.
- *
- * Temporal only keeps how an attempt failed for the next one to read if the failure is small (4 KB by default), and
- * otherwise replaces it with one that has no type. So the failure has a short message, and neither a stack trace nor
- * the error that caused it.
+ * Thrown by an attempt that didn't send the email, for Temporal to start another (see `getEarlierAttempt`). Temporal
+ * drops the type of a failure over 4 KB, so this one has a short message, no stack trace and no cause.
  */
 const emailNotSent = (error: unknown) => {
   const notSent = ApplicationFailure.create({
@@ -63,23 +58,19 @@ const escapeHtml = (text: string) =>
     .replaceAll('"', "&quot;")
     .replaceAll("'", "&#39;");
 
-/**
- * The HTML alternative to a plain-text body: the same text, escaped so that none of it is read as markup, with its
- * line breaks kept. The body can come from a model or an entity, so it's never sent as HTML.
- */
+/** The body as HTML, escaped: it can come from a model or an entity, so none of it is sent as markup. */
 const plainTextToHtml = (text: string) =>
   `<div style="white-space: pre-wrap">${escapeHtml(text)}</div>`;
 
 /**
- * Sends one plain-text email to one address, from the worker's sender, and returns the ID the provider gave it.
- * Replies go to the address given, or to the person who started the run. A run a schedule started has no such person,
- * so it needs the address.
+ * Sends one plain-text email to one address and returns the ID the provider gave it. Replies go to the address given,
+ * or to the person who started the run.
  *
  * SES can't tell an email it is sent again from a new one, so the step never sends an email that may already have been
  * sent:
- * - An attempt that didn't send it, because the provider was unreachable or throttling, or the step couldn't get as
- *   far as sending, throws for Temporal to start another.
- * - An email the provider refused fails the step, as sending it again would fail the same way.
+ * - An attempt that didn't send it (the provider was unreachable or throttling, or the step failed before sending)
+ *   throws for Temporal to start another.
+ * - An email the provider refused fails the step.
  * - A send that ended without an answer, or an earlier attempt that ended without saying whether it sent, fails the
  *   step saying the email may have been sent.
  */

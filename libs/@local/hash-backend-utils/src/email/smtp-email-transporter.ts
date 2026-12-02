@@ -26,11 +26,8 @@ export type SmtpEmailTransporterConfig = {
 const rejectedCodes = new Set(["EAUTH", "EENVELOPE", "ENOAUTH"]);
 
 /**
- * What became of an email whose send threw `error`.
- *
  * A server that answers with an error didn't accept the email: for good with a 5xx, for now with a 4xx. Without such
- * an answer, the email wasn't sent if no connection was made or nodemailer refused it, and otherwise may have been: a
- * connection can drop once the server has the message.
+ * an answer, the email wasn't sent if no connection was made or nodemailer refused it, and otherwise may have been.
  */
 const getSmtpSendFailureOutcome = (error: unknown): EmailSendFailureOutcome => {
   const { code, responseCode } = (

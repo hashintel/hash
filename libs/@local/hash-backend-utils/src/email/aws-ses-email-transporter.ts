@@ -22,20 +22,15 @@ export type AwsSesEmailTransporterConfig = {
   region: string;
   subjectPrefix?: string;
   /**
-   * For a caller that decides itself whether a failed send is tried again: each send is one request to SES, given up
-   * on after this long. SES can't tell a request it is sent again from a new email, so the AWS SDK trying again after
-   * a timeout can send an email twice.
-   *
-   * By default, the AWS SDK tries a request up to three times, with no timeout.
+   * Each send is one request to SES, given up on after this long. By default, the AWS SDK tries a request up to three
+   * times with no timeout, which can send an email twice.
    */
   singleAttempt?: SendTimeout;
 };
 
 /**
- * What became of an email whose send threw `error`.
- *
- * SES answering that the request is at fault means it didn't accept the email. Anything else leaves that unknown: SES
- * failing while handling the request, or no answer at all, unless the request was never made.
+ * SES answering that the request is at fault means it didn't accept the email. Anything else leaves that unknown,
+ * unless the request was never made.
  */
 const getSesSendFailureOutcome = (error: unknown): EmailSendFailureOutcome => {
   if (error instanceof SESv2ServiceException) {

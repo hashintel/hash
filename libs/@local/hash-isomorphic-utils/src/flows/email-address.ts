@@ -9,8 +9,7 @@ const maxEmailAddressLength = 254;
 
 /**
  * Checks that a value is one bare email address, such as `ada@example.com`: not a list of them, and without a
- * display name, angle brackets or spaces, so that a value can't add a recipient or a header to an email. Run when the
- * flow is defined for a typed address, and by the step for one from a flow input or an earlier step.
+ * display name, angle brackets or spaces, so that a value can't add a recipient or a header to an email.
  */
 export const validateEmailAddress = (address: string): string | undefined =>
   address.length <= maxEmailAddressLength && emailAddressPattern.test(address)

@@ -10,16 +10,11 @@ export type EmailTransporterSendMailOptions = {
 };
 
 export type SentEmail = {
-  /** The ID the email provider gave the email. */
   messageId: string;
 };
 
 export type EmailTransporter = {
-  /**
-   * Sends one email.
-   *
-   * @throws {EmailSendError} if the email wasn't sent, or may not have been.
-   */
+  /** @throws {EmailSendError} if the email wasn't sent, or may not have been. */
   sendMail(options: EmailTransporterSendMailOptions): Promise<SentEmail>;
 };
 
@@ -43,7 +38,6 @@ export class EmailSendError extends Error {
   }
 }
 
-/** Codes Node.js gives a connection that was never made, so nothing was written to the provider. */
 const neverConnectedCodes = new Set(["EAI_AGAIN", "ECONNREFUSED", "ENOTFOUND"]);
 
 /** Whether `error` says no connection to the provider was made. `originalCode` is the code nodemailer replaced. */
@@ -56,8 +50,7 @@ export const neverConnected = (error: unknown) =>
 
 /** How long a send may take, for a transporter that gives up on a send that takes longer. */
 export type SendTimeout = {
-  /** How long connecting to the provider may take. */
   connectionTimeoutMs: number;
-  /** How long the provider may take to answer, once connected. */
+  /** Counted from when the connection is made. */
   responseTimeoutMs: number;
 };

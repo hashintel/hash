@@ -32,7 +32,6 @@ let _temporalClient: TemporalClient | undefined;
 type AiWorkflowParams = {
   createEntitiesAsDraft: boolean;
   dataSources: FlowDataSources;
-  /** The `Flow Trigger` entity that started the run, e.g. a `Flow Schedule`. Unset for a run a person started. */
   flowTriggerEntityId?: EntityId;
   userAuthentication: { actorId: UserId };
   webId: WebId;
