@@ -497,7 +497,8 @@ export const ValueField = ({ step, input, entry }: FieldProps) => {
 
   const isSender =
     step.actionDefinitionId === "sendEmail" && input.name === "senderAddress";
-  const value = source?.kind === "constant" ? source.payload.value : undefined;
+  const value =
+    source?.kind === "constant" ? source.payload.value : input.shownDefault;
   // An optional field says so inside itself while it is empty (required-marks, OPT-PLACEHOLDER).
   const optionalHint = input.required ? undefined : optionalPlaceholder;
   const select = typedSelect(

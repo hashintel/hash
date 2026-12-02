@@ -45,9 +45,7 @@ export const prdBlocks: Record<string, PrdBlock> = {
     },
     missing: [
       "Webs",
-      "Sort by",
       "Sort direction",
-      "Limit (as its own port)",
       "Count (output)",
     ],
   },

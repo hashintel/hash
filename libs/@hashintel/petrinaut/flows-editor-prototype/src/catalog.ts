@@ -38,6 +38,8 @@ export type InputView = {
   size?: InputSize;
   /** Offered as chips of references from earlier steps (the list field's reference mode), whatever the kind. */
   references?: boolean;
+  /** MOCK: the value the field shows while the step holds none (Find entities' Sort and Limit, Figma J2.12). */
+  shownDefault?: string | number;
 };
 
 /** Short: one line beside the label. Medium: a two-line box with Expand. Long: its own line, grows with its text. */
@@ -369,10 +371,44 @@ const withDesignedPanel = (entry: CatalogEntry): CatalogEntry =>
       }
     : entry;
 
+/**
+ * MOCK: Find entities' Sort and Limit (Figma J2.12; the engine's Find entities has them built in, Kostandin, Slack
+ * #hash-app 2 Dec 08:55, but `main`'s definition lists neither). Sort offers only what J2.12 shows, "Not sorted";
+ * Limit shows 100.
+ */
+const withFindSortAndLimit = (entry: CatalogEntry): CatalogEntry =>
+  entry.id === "queryEntities"
+    ? {
+        ...entry,
+        inputs: [
+          ...entry.inputs,
+          {
+            name: "sortBy",
+            label: "Sort",
+            array: false,
+            required: false,
+            hasDefault: true,
+            kinds: ["Text"],
+            options: [{ value: "none", text: "Not sorted" }],
+            shownDefault: "none",
+          },
+          {
+            name: "limit",
+            label: "Limit",
+            array: false,
+            required: false,
+            hasDefault: true,
+            kinds: ["Number"],
+            shownDefault: 100,
+          },
+        ],
+      }
+    : entry;
+
 export const catalog: CatalogEntry[] = [
   ...Object.keys(presentation).flatMap((id) => {
     const entry = fromEngine(id);
-    return entry ? [withDesignedPanel(withHints(withPrdPorts(entry)))] : [];
+    return entry ? [withDesignedPanel(withFindSortAndLimit(withHints(withPrdPorts(entry))))] : [];
   }),
   forEachEntry,
 ];
