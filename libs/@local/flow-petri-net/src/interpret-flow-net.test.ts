@@ -23,7 +23,6 @@ import {
 } from "./flow-net-keys.js";
 import {
   flowNetPathKey,
-  formatFlowNetPath,
   heldRoles,
   isSameFlowNetPath,
   startFlowNetRun,
@@ -219,7 +218,7 @@ const expectFiringsFollowArcs = (net: SDCPN, run: FlowNetRun) => {
 
     if (!transition) {
       throw new Error(
-        `Firing of unknown transition ${formatFlowNetPath(transitionPath)}`,
+        `Firing of unknown transition ${flowNetPathKey(transitionPath)}`,
       );
     }
 
@@ -325,12 +324,6 @@ describe("flow net paths", () => {
     expect(flowNetPathKey([placeId])).toBe(placeId);
     expect(flowNetPathKey([instanceId, placeId])).toBe(
       `${instanceId}::${placeId}`,
-    );
-  });
-
-  it("writes a path with dots", () => {
-    expect(formatFlowNetPath([instanceId, placeId])).toBe(
-      `${instanceId}.${placeId}`,
     );
   });
 
