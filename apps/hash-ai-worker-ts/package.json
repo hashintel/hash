@@ -46,7 +46,7 @@
   },
   "dependencies": {
     "@anthropic-ai/bedrock-sdk": "0.26.3",
-    "@anthropic-ai/sdk": "0.74.0",
+    "@anthropic-ai/sdk": "0.129.0",
     "@aws-sdk/credential-providers": "3.1117.0",
     "@blockprotocol/core": "0.1.5",
     "@blockprotocol/graph": "workspace:*",

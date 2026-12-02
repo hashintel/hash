@@ -88,7 +88,7 @@
     "oxfmt": "0.79.0"
   },
   "resolutions": {
-    "@anthropic-ai/bedrock-sdk/@anthropic-ai/sdk": "0.74.0",
+    "@anthropic-ai/bedrock-sdk/@anthropic-ai/sdk": "0.129.0",
     "@blockprotocol/core": "0.1.5",
     "@earendil-works/pi-agent-core@npm:^1.1.0": "patch:@earendil-works/pi-agent-core@npm%3A1.2.0#~/.yarn/patches/@earendil-works-pi-agent-core-npm-1.2.0-brunch.patch",
     "@earendil-works/pi-ai@npm:1.2.0": "patch:@earendil-works/pi-ai@npm%3A1.2.0#~/.yarn/patches/@earendil-works-pi-ai-npm-1.2.0-brunch-anthropic-schema.patch",
