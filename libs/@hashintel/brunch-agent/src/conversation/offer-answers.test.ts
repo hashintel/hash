@@ -2,6 +2,7 @@ import { describe, expect, expectTypeOf, test } from "vitest";
 
 import {
   brunchTools,
+  offerAnswersToolDescription,
   type OfferedQuestions,
   zOfferAnswersInput,
 } from "../index";
@@ -50,6 +51,12 @@ const opening = {
 describe("offer_answers input", () => {
   test("names the tool", () => {
     expect(brunchTools.offerAnswers).toBe("offer_answers");
+  });
+
+  test("pins the tool description", () => {
+    expect(offerAnswersToolDescription).toMatchInlineSnapshot(
+      `"Shows the user this turn's questions on their message box, one at a time: each with its text and a button for every answer it offers. The user picks or types an answer to each, and their answers arrive together as their next message. Returns at once. Beside the closing ledger_commit with endTurn it ends the turn; on its own it does not."`,
+    );
   });
 
   test.each([

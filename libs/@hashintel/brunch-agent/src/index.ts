@@ -15,7 +15,11 @@ export {
   previewConversationIdPrefix,
 } from "./constants";
 export * from "./conversation-identity";
-export { offerIn, zOfferAnswersInput } from "./conversation/offer-answers";
+export {
+  offerAnswersToolDescription,
+  offerIn,
+  zOfferAnswersInput,
+} from "./conversation/offer-answers";
 export {
   optionsFor,
   questionKinds,
@@ -115,7 +119,10 @@ export {
   type PetrinautSubmissionContext,
   type VersionLoad,
 } from "./petrinaut/submission-context";
-export { noNetViewRefusalNaming } from "./petrinaut/no-net-view-refusal";
+export {
+  noNetViewRefusalNaming,
+  petrinautNoNetViewRefusal,
+} from "./petrinaut/no-net-view-refusal";
 export {
   netReaderDescriptions,
   netReaderInputSchema,
@@ -147,6 +154,7 @@ export {
   draftPetrinautExperimentDescription,
   draftPetrinautExperimentInputSchema,
   draftPetrinautExperimentOutputSchema,
+  draftPetrinautExperimentRequiresNetReadRefusal,
   type DraftPetrinautExperimentInput,
   type DraftPetrinautExperimentOutput,
 } from "./petrinaut/draft-experiment";

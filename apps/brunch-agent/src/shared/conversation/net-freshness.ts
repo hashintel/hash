@@ -5,8 +5,7 @@
  * the browser refuses it if the document has since moved by other means.
  */
 
-import { noNetViewRefusalNaming } from "@hashintel/brunch-agent";
-import { getLatestNetDefinitionToolName } from "@hashintel/petrinaut-core";
+import { petrinautNoNetViewRefusal } from "@hashintel/brunch-agent";
 
 import { mayShowNet, netResultView } from "./net-view.ts";
 
@@ -53,9 +52,7 @@ export const createNetViewTracker = () => {
 };
 
 /** Why a change with no current view of the net in context was not started, naming the website's reads. */
-export const noNetViewRefusal = noNetViewRefusalNaming(
-  `readNetOutline, readNetStructure or ${getLatestNetDefinitionToolName}`,
-);
+export const noNetViewRefusal = petrinautNoNetViewRefusal;
 
 /**
  * The revision of the latest net result before `toolCallId` that the model

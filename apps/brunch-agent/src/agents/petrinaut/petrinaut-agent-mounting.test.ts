@@ -7,13 +7,12 @@ import {
   brunchTools,
   commitToolDescription,
   compileToolDescription,
+  offerAnswersToolDescription,
   petrinautContextualUserMessageBody,
   queryBasisToolDescription,
   sdcpnInitialDataSchema,
 } from "@hashintel/brunch-agent";
 import { petrinautAiTools } from "@hashintel/petrinaut-core/ai";
-
-import { offerAnswersToolDescription } from "../shared/offer-answers.ts";
 
 const mounted = vi.hoisted(() => ({
   initialData: undefined as unknown,
