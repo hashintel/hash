@@ -24,9 +24,10 @@ import type { ConstructDataTypeParams } from "@local/hash-graph-sdk/ontology";
  * of a flow, and a `Webhook Subscription` delivers the change to a URL as a Standard Webhooks event.
  *
  * A change is the entity's ID, the operation and the time it happened, and carries none of the entity's contents.
- * Whatever a change triggers reads the entity at that time, and before it, from the graph. A delete leaves nothing to
- * read, because the graph removes the entity's editions and its types. Subscriptions that list entity types therefore
- * never match a delete. Changes to drafts are changes like any other, and their entity IDs name the draft.
+ * Whatever a change triggers reads the entity at that time, and before it, from the graph. A purge or an erase leaves
+ * nothing to read, because both remove the entity's editions and its types. Subscriptions that list entity types
+ * therefore never match a purge or an erase. Changes to drafts are changes like any other, and their entity IDs name
+ * the draft.
  */
 const migrate: MigrationFunction = async ({
   context,
@@ -71,7 +72,7 @@ const migrate: MigrationFunction = async ({
     allOf: [{ $ref: blockProtocolDataTypes.text.dataTypeId }],
     title: "Graph Operation",
     description: "An operation on an entity in the graph.",
-    enum: ["create", "update", "archive", "unarchive", "delete"],
+    enum: ["create", "update", "archive", "unarchive", "purge", "erase"],
     type: "string",
   });
 
@@ -142,9 +143,9 @@ const migrate: MigrationFunction = async ({
    * Step 3: Create the `Input Mapping` a flow subscription holds, which names the change field one of the flow's
    * inputs receives. One list of mappings serves every operation.
    *
-   * The `properties` field is the changed entity's properties after the change. A delete leaves no properties to read,
-   * so after a delete the input is not given, and a flow that a delete can start has to make that input optional. A
-   * flow can read the properties even though a subscription's filter cannot match on them.
+   * The `properties` field is the changed entity's properties after the change. A purge or an erase leaves no
+   * properties to read, so after either the input is not given, and a flow that either can start has to make that input
+   * optional. A flow can read the properties even though a subscription's filter cannot match on them.
    */
   const changeFieldDataType = await createDataType({
     allOf: [{ $ref: blockProtocolDataTypes.text.dataTypeId }],
@@ -277,14 +278,14 @@ const migrate: MigrationFunction = async ({
   });
 
   /**
-   * Step 6: Create the `Runs` link type, from a flow subscription to the flow it starts.
+   * Step 6: Create the `Invokes` link type, from a flow subscription to the flow it starts.
    */
-  const runsLinkEntityType = await createEntityType({
+  const invokesLinkEntityType = await createEntityType({
     allOf: [blockProtocolEntityTypes.link.entityTypeId],
-    title: "Runs",
-    titlePlural: "Runs",
-    inverse: { title: "Run By" },
-    description: "Something that starts runs of something else.",
+    title: "Invokes",
+    titlePlural: "Invokes",
+    inverse: { title: "Invoked By" },
+    description: "Something that invokes something else.",
     properties: [],
   });
 
@@ -305,7 +306,7 @@ const migrate: MigrationFunction = async ({
   });
 
   /**
-   * The `Runs` link points at the flow definition entity rather than at one of its editions, so a run uses the flow as
+   * The `Invokes` link points at the flow definition entity rather than at one of its editions, so a run uses the flow as
    * it is when the run starts.
    */
   await createEntityType({
@@ -313,11 +314,11 @@ const migrate: MigrationFunction = async ({
     title: "Flow Subscription",
     titlePlural: "Flow Subscriptions",
     description:
-      "A graph subscription that starts a run of a flow for each matching change.",
+      "A graph subscription that invokes a flow for each matching change.",
     properties: [{ propertyType: inputMappingPropertyType, array: true }],
     outgoingLinks: [
       {
-        linkEntityType: runsLinkEntityType,
+        linkEntityType: invokesLinkEntityType,
         destinationEntityTypes: [
           getCurrentHashSystemEntityTypeId({
             entityTypeKey: "flowDefinition",
@@ -335,8 +336,8 @@ const migrate: MigrationFunction = async ({
    * and each of them receives a matching change.
    *
    * Every delivery has the same payload: `type` is the operation's event type (`entity.created`, `entity.updated`,
-   * `entity.archived`, `entity.unarchived` or `entity.deleted`), `timestamp` is the time of the change, and `data`
-   * holds the entity's ID.
+   * `entity.archived`, `entity.unarchived`, `entity.purged` or `entity.erased`), `timestamp` is the time of the change,
+   * and `data` holds the entity's ID.
    * Standard Webhooks ties each event type to one payload schema, so a webhook subscription has no input mapping.
    *
    * Deliveries are signed with ed25519 (the `v2a` scheme), using one key pair per environment that every
