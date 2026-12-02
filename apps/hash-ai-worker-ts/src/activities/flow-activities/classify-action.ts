@@ -4,7 +4,7 @@ import {
 } from "@local/hash-backend-utils/flows/payload-storage";
 import { getSimplifiedFlowActionInputs } from "@local/hash-isomorphic-utils/flows/action-definitions";
 import {
-  classifySubjectMessage,
+  classifyBothSubjectsMessage,
   validateCategories,
 } from "@local/hash-isomorphic-utils/flows/category";
 import { maxClassifyEntities } from "@local/hash-isomorphic-utils/flows/limits";
@@ -54,7 +54,7 @@ export const classifyAction: FlowActionActivity<"classify"> = async ({
   } = getSimplifiedFlowActionInputs({ inputs, actionType: "classify" });
 
   if (text !== undefined && entitiesInput !== undefined) {
-    return failure(StatusCode.InvalidArgument, classifySubjectMessage);
+    return failure(StatusCode.InvalidArgument, classifyBothSubjectsMessage);
   }
 
   /* The flow's definition connects one of them, so the value it's connected to is missing in this run. */

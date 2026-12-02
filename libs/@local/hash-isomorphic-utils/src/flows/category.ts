@@ -50,15 +50,19 @@ export const validateCategories = (
   return undefined;
 };
 
-export const classifySubjectMessage =
+export const classifyBothSubjectsMessage =
   "Give either text or entities to classify, not both.";
+
+export const classifyNoSubjectMessage = "Give text or entities to classify.";
 
 /** Checks a Classify step's inputs when the flow is defined. */
 export const checkClassifyStep: ActionStepCheck = ({ step, report }) => {
   const { text, entities, categories } = step.inputs;
 
-  if (!text === !entities) {
-    report(text ? "entities" : "text", classifySubjectMessage);
+  if (text && entities) {
+    report("entities", classifyBothSubjectsMessage);
+  } else if (!text && !entities) {
+    report("text", classifyNoSubjectMessage);
   }
 
   /* Categories of another shape are reported as an incompatible connection. */

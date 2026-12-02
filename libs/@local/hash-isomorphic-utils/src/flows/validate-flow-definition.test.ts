@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 
-import { classifySubjectMessage } from "./category.js";
 import { ftseInvestorsFlow } from "./definitions/ftse-investors-flow-definition.js";
 import { goalFlow } from "./definitions/goal-flow-definitions.js";
 import { linkEndsMessage, noEntityChangesMessage } from "./entity-steps.js";
@@ -1579,14 +1578,20 @@ describe("validateFlowDefinition", () => {
         name: "both text and entities",
         subject: { text, entities },
         input: "entities",
+        message: "Give either text or entities to classify, not both.",
       },
-      { name: "neither text nor entities", subject: {}, input: "text" },
-    ])("rejects $name", ({ subject, input }) => {
+      {
+        name: "neither text nor entities",
+        subject: {},
+        input: "text",
+        message: "Give text or entities to classify.",
+      },
+    ])("rejects $name", ({ subject, input, message }) => {
       expect(errorsOf({ ...subject, categories: twoCategories })).toEqual([
         {
           severity: "error",
           code: "invalidInput",
-          message: classifySubjectMessage,
+          message,
           path: ["steps", 0, "inputs", input],
         },
       ]);
