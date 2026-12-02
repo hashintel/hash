@@ -65,6 +65,30 @@ describe("validateFlowDefinition", () => {
     ]);
   });
 
+  it("names a payload kind it doesn't know, without listing those it does", () => {
+    const result = validateFlowDefinition({
+      ...baseDefinition,
+      steps: [
+        answerStep("answer", {
+          question: {
+            kind: "constant",
+            payload: { kind: "NotAKind", value: "Personal" },
+          },
+        }),
+      ],
+    });
+
+    expect(result.diagnostics).toEqual([
+      {
+        severity: "error",
+        code: "schema",
+        message:
+          'Values of kind "NotAKind" aren\'t supported by this version of HASH',
+        path: ["steps", 0, "inputs", "question", "payload", "kind"],
+      },
+    ]);
+  });
+
   it('rejects "~" in step ids wherever a step is named, which the engine uses to name branch steps', () => {
     expect(
       diagnosticsOf({
