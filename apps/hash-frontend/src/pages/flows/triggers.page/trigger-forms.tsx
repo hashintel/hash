@@ -204,7 +204,11 @@ export const NewTriggerForm = ({
     : null;
   const blocker =
     aiFlagBlocker ??
-    getNewTriggerBlocker({ ...values, inputValues }, inputs, nextRuns);
+    getNewTriggerBlocker(
+      { ...values, inputValues },
+      flow?.flowDefinition ?? null,
+      nextRuns,
+    );
 
   const add = async () => {
     if (!flow || !inputs) {

@@ -3,13 +3,13 @@
 extern crate alloc;
 extern crate proc_macro;
 
-mod grammar;
-mod id;
-mod sym;
-
 use core::fmt::Display;
 
 use proc_macro::{Diagnostic, Level, Span, TokenStream};
+
+mod grammar;
+mod id;
+mod sym;
 
 /// Derives [`Id`] trait implementations for an enum with unit variants.
 ///
@@ -17,12 +17,14 @@ use proc_macro::{Diagnostic, Level, Span, TokenStream};
 /// implementations. For struct-based Id types, use [`define_id!`] instead.
 ///
 /// The enum must have `#[repr(u8)]` (or the appropriate integer type for the
-/// variant count) and derive the standard traits required by [`Id`].
+/// variant count) and derive [`Debug`](core::fmt::Debug), [`Copy`] and [`Clone`]. The expansion
+/// implements [`PartialEq`], [`Eq`], [`PartialOrd`], [`Ord`] and [`Hash`] over the discriminant. An
+/// enum that derives or implements one of them as well does not compile.
 ///
 /// # Example
 ///
 /// ```ignore
-/// #[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, hashql_macros::Id)]
+/// #[derive(Debug, Copy, Clone, hashql_macros::Id)]
 /// #[repr(u8)]
 /// pub enum TargetId {
 ///     Interpreter,
@@ -77,7 +79,7 @@ pub fn derive_id(item: TokenStream) -> TokenStream {
 /// }
 /// ```
 ///
-/// Supported backing types: `u8`, `u16`, `u32`, `u64`, `u128`. `usize` is
+/// Supported backing types: `u8`, `u16`, `u32`, `u64`. `usize` is
 /// intentionally excluded: proc macros are compiled for and run on the host,
 /// so they cannot determine the target's pointer width. This makes it
 /// impossible to select the correct widening cast for range assertions during
@@ -142,11 +144,11 @@ pub fn define_id(item: TokenStream) -> TokenStream {
 
 /// Generates a pre-interned symbol table.
 ///
-/// Produces three artifacts from a symbol definition list:
+/// Produces three groups of items from a symbol definition list:
 ///
-/// 1. `SYMBOLS` — a static slice of string values for interner pre-population
-/// 2. Symbol constants — `Symbol<'static>` constants with companion `ConstantSymbol` modules
-/// 3. `LOOKUP` — a static slice mapping string values to their `Repr` for fast lookup
+/// 1. `SYMBOLS`: a fixed-size static array of string values indexed by constant symbols
+/// 2. Symbol constants: `Symbol<'static>` constants with companion `ConstantSymbol` modules
+/// 3. `LOOKUP` (under `#[cfg(test)]`): a static slice mapping string values to their `Repr`
 ///
 /// # Syntax
 ///
@@ -158,9 +160,9 @@ pub fn define_id(item: TokenStream) -> TokenStream {
 /// }
 /// ```
 ///
-/// The call site must have `Symbol` and `ConstantSymbol` in scope (e.g. via
-/// `use super::{ConstantSymbol, Symbol}`). The generated `LOOKUP` references
-/// `super::repr::Repr`.
+/// The call site must have `Symbol` and `ConstantSymbol` in scope (for example via
+/// `use super::{ConstantSymbol, Symbol}`). Under `#[cfg(test)]`, the generated `LOOKUP`
+/// references `super::repr::Repr`.
 #[proc_macro]
 pub fn define_symbols(item: TokenStream) -> TokenStream {
     sym::expand(item.into()).into()

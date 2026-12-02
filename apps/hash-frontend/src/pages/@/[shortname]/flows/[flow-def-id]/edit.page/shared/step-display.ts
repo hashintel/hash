@@ -37,7 +37,7 @@ const actionGroups = {
   people: { label: "People", icon: "user", tone: "yellow" },
   messages: { label: "Messages", icon: "at", tone: "blue" },
   documents: { label: "Documents", icon: "download", tone: "orange" },
-  entities: { label: "Entities", icon: "cube", tone: "green" },
+  entities: { label: "Entities", icon: "asterisk", tone: "green" },
   /* The palette has no hue left for these, so they share Flow control's. */
   lists: { label: "Lists", icon: "list", tone: "purple" },
   flowControl: { label: "Flow control", icon: "rotate", tone: "purple" },
@@ -95,7 +95,7 @@ const forEachListing = {
   description:
     "Run the steps inside once per item of a list, in parallel, and collect one output from every item.",
   groupId: "flowControl",
-  icon: "refresh",
+  icon: "rotate",
 } as const satisfies ForEachListing;
 
 /**
@@ -151,7 +151,7 @@ const listedActions: ListedAction[] = [
     label: "Update entity",
     description: "Change properties on an existing entity",
     groupId: "entities",
-    icon: "edit",
+    icon: "pencil",
   },
   {
     actionDefinitionId: "filterList",
@@ -194,7 +194,7 @@ const listedActions: ListedAction[] = [
     label: "If",
     description: "Send a value to Yes or No by a condition",
     groupId: "flowControl",
-    icon: "diagramNodes",
+    icon: "diagramSubtask",
   },
   forEachListing,
 ];
