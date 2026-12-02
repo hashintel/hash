@@ -57,20 +57,44 @@ const signalRun = async <Payload>(
   }
 };
 
+export type PreviousAttemptFailure = {
+  message?: string;
+  /** The `type` of the `ApplicationFailure` the attempt threw, or the name of another error. Unset for a timeout. */
+  applicationFailureType?: string;
+};
+
 /**
  * How the attempt before this one failed, from the activity's pending state in its run, which Temporal updates when it
- * retries. Logs rather than failing the action if it can't be read.
+ * retries. It covers an attempt that timed out or whose worker stopped, which threw nothing.
+ *
+ * @returns `undefined` if the run records no failure for the attempt before this one, as on a first attempt.
+ * @throws if the run can't be read.
  */
+export const getPreviousAttemptFailure = async (
+  info: Info,
+): Promise<PreviousAttemptFailure | undefined> => {
+  const description = await (await getRunHandle(info))?.describe();
+  const lastFailure = description?.raw.pendingActivities?.find(
+    (pendingActivity) =>
+      pendingActivity.activityId === info.activityId &&
+      pendingActivity.attempt === info.attempt,
+  )?.lastFailure;
+
+  return lastFailure
+    ? {
+        message: lastFailure.message ?? undefined,
+        applicationFailureType:
+          lastFailure.applicationFailureInfo?.type ?? undefined,
+      }
+    : undefined;
+};
+
+/** The message of `getPreviousAttemptFailure`, logging rather than failing the action if it can't be read. */
 const getPreviousAttemptError = async (
   info: Info,
 ): Promise<{ message: string } | undefined> => {
   try {
-    const description = await (await getRunHandle(info))?.describe();
-    const message = description?.raw.pendingActivities?.find(
-      (pendingActivity) =>
-        pendingActivity.activityId === info.activityId &&
-        pendingActivity.attempt === info.attempt,
-    )?.lastFailure?.message;
+    const message = (await getPreviousAttemptFailure(info))?.message;
 
     return message ? { message } : undefined;
   } catch (error) {
