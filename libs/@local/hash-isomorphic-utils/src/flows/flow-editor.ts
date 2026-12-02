@@ -278,6 +278,7 @@ const getFreeOutputName = (outputs: FlowOutputDefinition[], name: string) => {
  */
 export type RemovedStep = {
   step: StepDefinition<string>;
+  pathTargetRevision: number;
   /** The for-each step it was directly inside, if any. */
   parentStepId: string | null;
   /** Its index among the steps it was with. */
@@ -311,6 +312,8 @@ export const createFlowEditor = (flowDefinition: FlowDefinition<string>) => {
   const listeners = new Set<(change: FlowEditorChange) => void>();
   /** The ids of steps removed, which new steps don't take, so that removed steps can always be restored. */
   const reservedStepIds = new Set<string>();
+  let pathTargetRevision = 0;
+  const pathTargetRevisions = new Map<string, Map<string, number>>();
 
   const setFlowDefinition = (
     updated: FlowDefinition<string>,
@@ -568,6 +571,7 @@ export const createFlowEditor = (flowDefinition: FlowDefinition<string>) => {
 
       const removal: RemovedStep = {
         step: removed,
+        pathTargetRevision,
         parentStepId: parent?.stepId ?? null,
         index: siblings.indexOf(removed),
         connections: [],
@@ -637,7 +641,9 @@ export const createFlowEditor = (flowDefinition: FlowDefinition<string>) => {
      * can be lost.
      */
     restoreStep: (removal: RemovedStep) => {
-      for (const restoredId of getStepIds(removal.step)) {
+      const restoredIds = new Set(getStepIds(removal.step));
+
+      for (const restoredId of restoredIds) {
         if (findStepEntry(state.flowDefinition.steps, restoredId)) {
           throw new Error(`The flow already has a step "${restoredId}"`);
         }
@@ -670,6 +676,22 @@ export const createFlowEditor = (flowDefinition: FlowDefinition<string>) => {
         ...state.flowDefinition,
         steps: mapSteps(steps, (step) => {
           let restored = step;
+
+          if (restoredIds.has(step.stepId) && step.runAfter) {
+            const runAfter = step.runAfter.filter(({ stepId, outputName }) => {
+              const revision =
+                outputName === undefined
+                  ? undefined
+                  : pathTargetRevisions.get(stepId)?.get(outputName);
+
+              return (revision ?? 0) <= removal.pathTargetRevision;
+            });
+
+            if (runAfter.length !== step.runAfter.length) {
+              restored = setRunAfter(step, runAfter);
+            }
+          }
+
           const connections = removal.connections.filter(
             (connection) => connection.stepId === step.stepId,
           );
@@ -680,7 +702,7 @@ export const createFlowEditor = (flowDefinition: FlowDefinition<string>) => {
               connections.reduce(
                 (runAfter, connection) =>
                   insertAt(runAfter, connection.index, connection.entry),
-                step.runAfter ?? [],
+                restored.runAfter ?? [],
               ),
             );
           }
@@ -907,6 +929,12 @@ export const createFlowEditor = (flowDefinition: FlowDefinition<string>) => {
       if (to !== null) {
         getStep(to);
       }
+
+      const revisions =
+        pathTargetRevisions.get(stepId) ?? new Map<string, number>();
+      pathTargetRevision += 1;
+      revisions.set(outputName, pathTargetRevision);
+      pathTargetRevisions.set(stepId, revisions);
 
       const isOnPath = isEntryFor(stepId, outputName);
 

@@ -262,7 +262,6 @@ const FlowCanvas = ({
   /** The last delete, while its toast offers to undo it. A canvas for another editor starts without one. */
   const [deleted, setDeleted] = useState<DeletedSteps | null>(null);
   const deleteCountRef = useRef(0);
-  /** The key of the last delete undone, so that it isn't undone twice, e.g. by a second key press before the next render. */
   const undoneKeyRef = useRef(0);
   /** A delete of several steps, waiting for the user to confirm it. */
   const [deleteToConfirm, setDeleteToConfirm] = useState<{
@@ -993,40 +992,6 @@ const FlowCanvas = ({
     },
     [editor, onSelectionChange],
   );
-
-  /*
-   * While its toast shows, Ctrl+Z or Cmd+Z undoes the last delete, anywhere but in a field, which undoes its typing, or
-   * in a dialog, which covers the canvas.
-   */
-  useEffect(() => {
-    if (!deleted) {
-      return;
-    }
-
-    const undoOnKey = (event: KeyboardEvent) => {
-      if (
-        event.key.toLowerCase() !== "z" ||
-        !(event.metaKey || event.ctrlKey) ||
-        event.shiftKey ||
-        event.altKey ||
-        event.defaultPrevented ||
-        (event.target instanceof Element &&
-          event.target.closest(
-            "input, textarea, select, [contenteditable], [role=dialog]",
-          ))
-      ) {
-        return;
-      }
-
-      event.preventDefault();
-      undoDelete(deleted);
-      /* The toast's own Undo closes it; here it's removed. */
-      setDeleted(null);
-    };
-
-    window.addEventListener("keydown", undoOnKey);
-    return () => window.removeEventListener("keydown", undoOnKey);
-  }, [deleted, undoDelete]);
 
   /*
    * React Flow's own delete key listens on the whole page, so a key pressed in the step panel or its menus would delete

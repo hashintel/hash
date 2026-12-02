@@ -342,6 +342,34 @@ describe("createFlowEditor", () => {
       ]);
     });
 
+    it.each(["each", null])(
+      "keeps the path destination set to %s after the step was removed",
+      (target) => {
+        const editor = loadFlow();
+        const check = editor.addStep("if", { after: "first" });
+        editor.setPathTarget(check, "true", "second");
+        const removed = editor.removeStep("second");
+        editor.setPathTarget(check, "true", "each");
+
+        if (target === null) {
+          editor.setPathTarget(check, "true", null);
+        }
+
+        editor.restoreStep(removed);
+
+        expect(stepOf(editor, "second")?.runAfter).toEqual([
+          { stepId: "first" },
+        ]);
+        expect(
+          (stepOf(editor, "each")?.runAfter ?? []).filter(
+            ({ stepId }) => stepId === check,
+          ),
+        ).toEqual(
+          target === null ? [] : [{ stepId: check, outputName: "true" }],
+        );
+      },
+    );
+
     it("doesn't give a removed step's id to a new step, so the removed step can still be restored", () => {
       const editor = loadFlow();
       const removal = editor.removeStep("answerQuestion");
