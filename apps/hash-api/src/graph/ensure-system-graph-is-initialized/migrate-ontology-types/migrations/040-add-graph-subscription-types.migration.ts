@@ -344,9 +344,8 @@ const migrate: MigrationFunction = async ({
    * public key, and cannot sign one itself.
    *
    * The endpoint ID a `v2a` signature covers is the subscription's web ID and entity UUID joined by `~`, which is
-   * unique, never changes and contains no `.`. The entity UUID alone is not enough. Whoever creates an entity may
-   * choose its UUID, so entities in two webs can have the same one. The subscription's owner already knows its ID,
-   * so no property holds it.
+   * unique, never changes and contains no `.`. The subscription's owner already knows its ID, so no property holds
+   * it.
    */
   await createEntityType({
     allOf: [graphSubscriptionEntityType.schema.$id],
