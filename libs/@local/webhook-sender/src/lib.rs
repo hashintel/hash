@@ -5,9 +5,8 @@
 //! Webhooks leaves retrying to the producer, and whether and when to try again, and what to do
 //! about an endpoint that is gone, is up to the caller.
 //!
-//! A webhook URL comes from a user, so a sender with [`Destinations::Public`] refuses to send to
-//! an address that is not on the public internet, whether the URL names it or a name resolves to
-//! it.
+//! The sender sends to whichever address a webhook URL resolves to. A webhook URL comes from a
+//! user, so the network the sender runs in has to keep it away from internal services.
 //!
 //! # Examples
 //!
@@ -49,17 +48,14 @@
 //!
 //! ## Workspace dependencies
 #![doc = hash_doc_mermaid::mermaid!("../docs/dependency-diagram.mmd")]
-#![feature(ip)]
 
 extern crate alloc;
 
-mod destination;
 mod outcome;
 mod sender;
 mod url;
 
 pub use self::{
-    destination::Destinations,
     outcome::{Attempt, MAX_RETRY_AFTER, Outcome},
     sender::{Endpoint, Message, SenderConfig, SenderError, TrustedCertificates, WebhookSender},
     url::{WebhookUrl, WebhookUrlParseError},

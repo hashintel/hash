@@ -9,7 +9,7 @@ use std::sync::Mutex;
 
 use bytes::Bytes;
 use hash_webhook_sender::{
-    Destinations, Endpoint, Message, Outcome, SenderConfig, TrustedCertificates, WebhookSender,
+    Endpoint, Message, Outcome, SenderConfig, TrustedCertificates, WebhookSender,
 };
 use hash_webhooks::{
     AsymmetricKey, AsymmetricSecret, EndpointId, SigningKey, SigningKeys, SymmetricKey,
@@ -138,11 +138,10 @@ impl Receiver {
         }
     }
 
-    fn sender(&self, destinations: Destinations, timeout: Duration) -> WebhookSender {
+    fn sender(&self, timeout: Duration) -> WebhookSender {
         WebhookSender::new(SenderConfig {
             timeout,
             connect_timeout: Duration::from_secs(5),
-            destinations,
             certificates: TrustedCertificates::Only(vec![self.certificate.clone()]),
         })
         .expect("the sender should be set up")
@@ -264,7 +263,7 @@ async fn delivers_symmetric() {
     let endpoint = receiver.endpoint("127.0.0.1", SigningKeys::new(key.key));
 
     let attempt = receiver
-        .sender(Destinations::Any, Duration::from_secs(5))
+        .sender(Duration::from_secs(5))
         .send(&endpoint, &message(PAYLOAD))
         .await;
 
@@ -292,7 +291,7 @@ async fn delivers_asymmetric() {
     let endpoint = receiver.endpoint("127.0.0.1", SigningKeys::new(key.key));
 
     let attempt = receiver
-        .sender(Destinations::Any, Duration::from_secs(5))
+        .sender(Duration::from_secs(5))
         .send(&endpoint, &message(PAYLOAD))
         .await;
 
@@ -324,7 +323,7 @@ async fn delivers_both_schemes() {
     );
 
     receiver
-        .sender(Destinations::Any, Duration::from_secs(5))
+        .sender(Duration::from_secs(5))
         .send(&endpoint, &message(PAYLOAD))
         .await;
 
@@ -341,26 +340,6 @@ async fn delivers_both_schemes() {
         .expect("the reference should verify the `v1` signature");
 }
 
-/// Spec: "Server side request forgery (SSRF)".
-#[tokio::test]
-async fn delivers_to_name_when_any_destination_is_permitted() {
-    let receiver = Receiver::start(ok).await;
-    let endpoint = receiver.endpoint("localhost", SigningKeys::new(symmetric().key));
-
-    let attempt = receiver
-        .sender(Destinations::Any, Duration::from_secs(5))
-        .send(&endpoint, &message(PAYLOAD))
-        .await;
-
-    assert_eq!(
-        attempt.outcome,
-        Outcome::Delivered {
-            status: StatusCode::OK
-        },
-        "a sender that permits any address should send to a name of a private address"
-    );
-}
-
 /// Spec: sending the payload that was signed, in "Signature scheme".
 #[tokio::test]
 async fn sends_payload_as_signed() {
@@ -370,7 +349,7 @@ async fn sends_payload_as_signed() {
     let endpoint = receiver.endpoint("127.0.0.1", SigningKeys::new(key.key));
 
     receiver
-        .sender(Destinations::Any, Duration::from_secs(5))
+        .sender(Duration::from_secs(5))
         .send(&endpoint, &message(BINARY))
         .await;
 
@@ -402,7 +381,7 @@ async fn attempts_keep_message_id() {
     let receiver = Receiver::start(ok).await;
     let key = symmetric();
     let endpoint = receiver.endpoint("127.0.0.1", SigningKeys::new(key.key));
-    let sender = receiver.sender(Destinations::Any, Duration::from_secs(5));
+    let sender = receiver.sender(Duration::from_secs(5));
     let message = message(PAYLOAD);
 
     let first = sender.send(&endpoint, &message).await;
@@ -456,7 +435,7 @@ async fn reports_status(#[case] path: &str, #[case] expected: Outcome) {
         .expect("the URL should be a webhook URL");
 
     let attempt = receiver
-        .sender(Destinations::Any, Duration::from_secs(5))
+        .sender(Duration::from_secs(5))
         .send(&endpoint, &message(PAYLOAD))
         .await;
 
@@ -487,7 +466,7 @@ async fn reports_timeout() {
     let endpoint = receiver.endpoint("127.0.0.1", SigningKeys::new(symmetric().key));
 
     let attempt = receiver
-        .sender(Destinations::Any, Duration::from_millis(300))
+        .sender(Duration::from_millis(300))
         .send(&endpoint, &message(PAYLOAD))
         .await;
 
@@ -517,7 +496,7 @@ async fn reports_unreachable_endpoint() {
         .expect("the URL should be a webhook URL");
 
     let attempt = receiver
-        .sender(Destinations::Any, Duration::from_secs(5))
+        .sender(Duration::from_secs(5))
         .send(&endpoint, &message(PAYLOAD))
         .await;
 
@@ -533,11 +512,7 @@ async fn reports_unreachable_endpoint() {
 async fn rejects_untrusted_certificate() {
     let receiver = Receiver::start(ok).await;
     let endpoint = receiver.endpoint("127.0.0.1", SigningKeys::new(symmetric().key));
-    let sender = WebhookSender::new(SenderConfig {
-        destinations: Destinations::Any,
-        ..SenderConfig::default()
-    })
-    .expect("the sender should be set up");
+    let sender = WebhookSender::new(SenderConfig::default()).expect("the sender should be set up");
 
     let attempt = sender.send(&endpoint, &message(PAYLOAD)).await;
 
@@ -549,32 +524,5 @@ async fn rejects_untrusted_certificate() {
     assert!(
         receiver.received().is_empty(),
         "nothing should reach a receiver whose certificate is not trusted"
-    );
-}
-
-/// Spec: "Server side request forgery (SSRF)".
-#[rstest]
-#[case::loopback("127.0.0.1")]
-#[case::loopback_v6("[::1]")]
-#[case::name_of_loopback("localhost")]
-#[case::nat64_metadata("[64:ff9b::a9fe:a9fe]")]
-#[tokio::test]
-async fn refuses_private_destination(#[case] host: &str) {
-    let receiver = Receiver::start(ok).await;
-    let endpoint = receiver.endpoint(host, SigningKeys::new(symmetric().key));
-
-    let attempt = receiver
-        .sender(Destinations::Public, Duration::from_secs(5))
-        .send(&endpoint, &message(PAYLOAD))
-        .await;
-
-    assert_eq!(
-        attempt.outcome,
-        Outcome::DestinationRefused,
-        "a public-only sender should refuse {host}"
-    );
-    assert!(
-        receiver.received().is_empty(),
-        "nothing should be sent to {host}"
     );
 }

@@ -25,7 +25,6 @@ hash-doc-mermaid = { workspace = true }
 # Private third-party dependencies
 derive_more = { workspace = true, features = ["display", "error"] }
 httpdate    = { workspace = true }
-tokio       = { workspace = true, features = ["net"] }
 tracing     = { workspace = true, features = ["attributes"] }
 
 [dev-dependencies]
