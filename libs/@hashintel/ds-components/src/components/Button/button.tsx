@@ -1,4 +1,4 @@
-import { useContext } from "react";
+import { use } from "react";
 
 /* eslint-disable react/destructuring-assignment, react/button-has-type, @typescript-eslint/prefer-nullish-coalescing */
 import { cx } from "@hashintel/ds-helpers/css";
@@ -153,7 +153,7 @@ export const Button = (props: ButtonProps) => {
   const isIconOnly =
     ((suffixHasIcon && !prefixHasIcon) || (prefixHasIcon && !suffixHasIcon)) &&
     !children;
-  const triggerPressed = useContext(TriggerPressedContext);
+  const triggerPressed = use(TriggerPressedContext);
 
   const classes = styles({
     size,

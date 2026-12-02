@@ -286,9 +286,9 @@ const PopoverRoot = ({
             ref={contentRef}
             className={cx(contentStyles, className)}
           >
-            <OverlayContext.Provider value={overlayContextValue}>
+            <OverlayContext value={overlayContextValue}>
               {children}
-            </OverlayContext.Provider>
+            </OverlayContext>
           </ArkPopover.Content>
         </ArkPopover.Positioner>
       </Portal>
