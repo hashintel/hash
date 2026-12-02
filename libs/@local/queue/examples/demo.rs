@@ -45,28 +45,34 @@ async fn publish(broker: &Broker) -> Result<(), Report<QueueError>> {
 #[display("the webhook endpoint could not be reached")]
 struct EndpointUnreachable;
 
-async fn deliver_webhook(job: Job<WebhookDelivery>) -> Result<(), Report<EndpointUnreachable>> {
-    tracing::info!(id = %job.id, entity_id = job.payload.entity_id, "delivering webhook");
-    if job.payload.entity_id.starts_with("fail") {
-        return Err(Report::new(EndpointUnreachable));
+async fn deliver_webhooks(
+    jobs: Vec<Job<WebhookDelivery>>,
+) -> Result<(), Report<EndpointUnreachable>> {
+    for job in jobs {
+        tracing::info!(id = %job.id, entity_id = job.payload.entity_id, "delivering webhook");
+        if job.payload.entity_id.starts_with("fail") {
+            return Err(Report::new(EndpointUnreachable));
+        }
     }
     Ok(())
 }
 
-async fn start_workflow(
+async fn start_workflows(
     temporal: &TemporalClient,
-    job: Job<TemporalTrigger>,
+    jobs: Vec<Job<TemporalTrigger>>,
 ) -> Result<(), Report<WorkflowError>> {
-    let start = temporal
-        .start_workflow_with_id(
-            job.id.to_string(),
-            "queue-placeholder",
-            "queuePlaceholder",
-            &job.payload,
-            Some(Duration::from_secs(60)),
-        )
-        .await?;
-    tracing::info!(id = %job.id, ?start, "started workflow");
+    for job in jobs {
+        let start = temporal
+            .start_workflow_with_id(
+                job.id.to_string(),
+                "queue-placeholder",
+                "queuePlaceholder",
+                &job.payload,
+                Some(Duration::from_secs(60)),
+            )
+            .await?;
+        tracing::info!(id = %job.id, ?start, "started workflow");
+    }
     Ok(())
 }
 
@@ -78,8 +84,8 @@ async fn consume(broker: &Broker) -> Result<(), Report<QueueError>> {
     .expect("should connect to the Temporal server");
 
     try_join(
-        broker.consume(deliver_webhook),
-        broker.consume(|job| start_workflow(&temporal, job)),
+        broker.consume(deliver_webhooks),
+        broker.consume(|jobs| start_workflows(&temporal, jobs)),
     )
     .await?;
     Ok(())

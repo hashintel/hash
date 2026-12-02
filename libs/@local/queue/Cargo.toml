@@ -24,6 +24,7 @@ derive_more  = { workspace = true, features = ["display", "error"] }
 futures-util = { workspace = true }
 lapin        = { workspace = true, features = ["default-runtime"] }
 serde_json   = { workspace = true }
+tokio        = { workspace = true, features = ["time"] }
 tracing      = { workspace = true }
 
 [dev-dependencies]

@@ -9,7 +9,7 @@
 pub use self::{
     broker::{Broker, Job},
     error::QueueError,
-    topology::Queue,
+    topology::{BatchPolicy, Queue},
 };
 
 pub mod queues;
