@@ -7306,6 +7306,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "hash-webhooks"
+version = "0.0.0"
+dependencies = [
+ "base64 0.22.1",
+ "derive_more",
+ "error-stack",
+ "hash-crypto",
+ "http 1.4.2",
+ "proptest",
+ "rstest",
+ "similar-asserts",
+ "simple-mermaid",
+ "standardwebhooks",
+ "time",
+]
+
+[[package]]
 name = "hashbrown"
 version = "0.12.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7744,6 +7761,12 @@ checksum = "6303bc9732ae41b04cb554b844a762b4115a61bfaa81e3e83050991eeb56863f"
 dependencies = [
  "digest 0.11.3",
 ]
+
+[[package]]
+name = "hmac-sha256"
+version = "1.1.15"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1ad320b3b96fb2a455a0726d16efe0a5afdbd34b71dea5bc53b05ea057714d4e"
 
 [[package]]
 name = "home"
@@ -14719,6 +14742,19 @@ dependencies = [
  "libc",
  "psm",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "standardwebhooks"
+version = "1.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ca0476284408cba80764ef46b87a479225c97b4171b59e7eb89244c7f7cf8c9d"
+dependencies = [
+ "base64 0.23.1",
+ "hmac-sha256",
+ "http 1.4.2",
+ "thiserror 2.0.18",
+ "time",
 ]
 
 [[package]]

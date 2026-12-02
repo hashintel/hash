@@ -11,7 +11,7 @@ use core::{
 use aws_lc_rs::{constant_time, hmac};
 use error_stack::Report;
 
-use crate::{Secret, random::RandomError};
+use crate::{Secret, SecretBuffer, random::RandomError};
 
 const TAG_LEN: usize = 32;
 
@@ -81,7 +81,16 @@ pub struct HmacSha256Key<P> {
 }
 
 impl<P: HmacPurpose> HmacSha256Key<P> {
-    fn from_secret(key: &Secret<[u8; 32]>) -> Self {
+    /// The key with the bytes of `key`.
+    ///
+    /// HMAC accepts a key of any length, an empty one too, so the caller sets the shortest it
+    /// accepts. A key longer than 64 bytes is hashed down to 32 bytes first.
+    ///
+    /// # Panics
+    ///
+    /// Panics if AWS-LC cannot set up the HMAC state.
+    #[must_use]
+    pub fn from_secret<T: ?Sized + SecretBuffer<View = [u8]>>(key: &Secret<T>) -> Self {
         Self {
             key: Box::new(hmac::Key::new(hmac::HMAC_SHA256, key.expose())),
             purpose: PhantomData,
@@ -125,6 +134,17 @@ impl<P> fmt::Debug for HmacSha256Key<P> {
 pub struct HmacSha256Tag<P> {
     tag: [u8; TAG_LEN],
     purpose: PhantomData<fn() -> P>,
+}
+
+impl<P> HmacSha256Tag<P> {
+    /// The bytes of the tag, to encode it where the message is delivered.
+    ///
+    /// `==` on two tags takes constant time. `==` on the arrays this returns stops at the first
+    /// byte that differs.
+    #[must_use]
+    pub const fn as_bytes(&self) -> &[u8; TAG_LEN] {
+        &self.tag
+    }
 }
 
 impl<P> Clone for HmacSha256Tag<P> {
