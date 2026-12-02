@@ -219,7 +219,8 @@ X-Session-Token: {{session_token}}
   });
   client.test("span names the input", function() {
     var span = response.body.diagnostics[0].labels.labels[0].span;
-    client.assert(span.location === "inputs.limit", "Expected the span to name the input, got: " + span.location);
+    client.assert(span.location === "inputs", "Expected the span to name inputs, got: " + span.location);
+    client.assert(span.pointer === "/limit/#literal", "Expected the span pointer to point to /limit/#literal, got: " + span.pointer);
   });
 %}
 

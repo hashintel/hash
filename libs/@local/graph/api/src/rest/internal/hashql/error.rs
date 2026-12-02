@@ -381,14 +381,14 @@ mod tests {
     };
     use crate::rest::{
         extract::Json,
-        internal::hashql::{compile::Compilation, source::InputValues, value::OwnedValue},
+        internal::hashql::{compile::Compilation, value::OwnedValue},
         test_utils::response_json,
     };
 
     /// Answers the query `source` with the outcome that `run` gives its compilation.
     fn answer(
         source: &str,
-        inputs: &InputValues,
+        inputs: &str,
         options: &CompilationOutputOptions,
         run: impl for<'heap> FnOnce(
             Status<Compilation<'heap>, HashQlDiagnosticCategory, SpanId>,
@@ -406,7 +406,7 @@ mod tests {
     fn response_value(json_compat: bool) -> serde_json::Value {
         let Ok(Json(response)) = answer(
             r##"{"#literal": 1}"##,
-            &InputValues::default(),
+            "{}",
             &CompilationOutputOptions {
                 interactive: false,
                 json_compat,
@@ -449,7 +449,7 @@ mod tests {
         ] {
             let Err(rejection) = answer(
                 r#"{"not": "a query"}"#,
-                &InputValues::default(),
+                "{}",
                 &CompilationOutputOptions {
                     interactive,
                     json_compat: false,
@@ -471,12 +471,9 @@ mod tests {
 
     /// Rejects the query `["input", "x", "Integer"]` for the value `"a"` of `x`.
     fn mistyped_input(interactive: bool) -> QueryRejection {
-        let inputs =
-            serde_json::from_str(r##"{"x": {"#literal": "a"}}"##).expect("the values should parse");
-
         let Err(rejection) = answer(
             r#"["input", "x", "Integer"]"#,
-            &inputs,
+            r##"{"x": {"#literal": "a"}}"##,
             &CompilationOutputOptions {
                 interactive,
                 json_compat: false,
@@ -503,7 +500,7 @@ mod tests {
         assert_eq!(
             json!(spans),
             json!([
-                {"location": "inputs.x", "range": {"start": 13, "end": 16}, "pointer": "/#literal"},
+                {"location": "inputs", "range": {"start": 19, "end": 22}, "pointer": "/x/#literal"},
                 {"location": "query", "range": {"start": 16, "end": 23}, "pointer": "/2"},
             ])
         );
@@ -516,7 +513,7 @@ mod tests {
             .expect("the response body should be readable");
         let page = String::from_utf8(page.into()).expect("the page should be UTF-8");
 
-        assert!(page.contains("inputs.x:1:14"));
+        assert!(page.contains("inputs:1:20"));
         assert!(page.contains("query:1:17"));
     }
 }

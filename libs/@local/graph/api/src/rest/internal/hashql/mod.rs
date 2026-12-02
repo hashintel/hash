@@ -38,7 +38,7 @@ use self::{
         HashQlDiagnosticCategory, QueryError, QueryFailure, QueryRejection, QueryResponse,
         status_to_response,
     },
-    source::{InputValues, RequestSources},
+    source::RequestSources,
     value::OwnedValue,
 };
 use super::Credentials;
@@ -124,7 +124,7 @@ where
     let mut scratch = ctx.scratches.get();
     let heap = ctx.heaps.get();
 
-    let (compiled, sources) = Compilation::compile(&heap, &mut scratch, query.get(), inputs);
+    let (compiled, sources) = Compilation::compile(&heap, &mut scratch, query.get(), inputs.get());
     let status = async {
         let Success {
             value: mut compilation,
@@ -227,7 +227,8 @@ pub(crate) struct HashQlRequest {
     #[schemars(with = "hashql_syntax_jexpr::schema::Expr")]
     query: Arc<RawValue>,
     /// The value of each input that the query declares.
-    inputs: InputValues,
+    #[schemars(with = "hashql_syntax_jexpr::schema::Inputs")]
+    inputs: Arc<RawValue>,
 }
 
 impl Outcome for Result<Json<QueryResponse>, QueryRejection> {}

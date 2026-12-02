@@ -31,7 +31,7 @@ use hashql_mir::{
 
 use super::{
     error::HashQlDiagnosticCategory,
-    source::{InputValues, ParsedRequest, RequestSources},
+    source::{ParsedRequest, RequestSources},
 };
 
 /// Free stack below which a query is compiled on a stack of its own.
@@ -69,7 +69,7 @@ impl<'heap> Compilation<'heap> {
         heap: &'heap Heap,
         scratch: &mut Scratch,
         query: &'request str,
-        inputs: &'request InputValues,
+        inputs: &'request str,
     ) -> (
         Status<Self, HashQlDiagnosticCategory, SpanId>,
         RequestSources<'request>,
@@ -307,20 +307,14 @@ mod tests {
     use hashql_syntax_jexpr::error::{JExprDiagnosticCategory, ParserDiagnosticCategory};
 
     use super::Compilation;
-    use crate::rest::internal::hashql::source::{InputValues, RequestSources};
+    use crate::rest::internal::hashql::source::RequestSources;
 
     #[test]
     fn parser_advisory() {
-        let inputs: InputValues = serde_json::from_str("{}").expect("the values should parse");
-
         let heap = Heap::new();
         let mut scratch = Scratch::new();
-        let (_sources, mut parsed) = RequestSources::parse_in(
-            &heap,
-            r##"{"#literal": 1}"##,
-            &inputs,
-            scratch.as_mut_scope(),
-        );
+        let (_sources, mut parsed) =
+            RequestSources::parse_in(&heap, r##"{"#literal": 1}"##, "{}", scratch.as_mut_scope());
 
         parsed
             .query
@@ -343,15 +337,12 @@ mod tests {
 
     #[test]
     fn input_value() {
-        let inputs: InputValues =
-            serde_json::from_str(r##"{"x": {"#literal": 1}}"##).expect("the values should parse");
-
         let heap = Heap::new();
         let (compiled, _) = Compilation::compile(
             &heap,
             &mut Scratch::new(),
             r#"["input", "x", "Integer"]"#,
-            &inputs,
+            r##"{"x": {"#literal": 1}}"##,
         );
         let Success {
             value: compilation, ..

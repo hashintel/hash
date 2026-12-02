@@ -4,8 +4,8 @@
 //!
 //! Start with [`Parser`] for parsing a J-Expr document into a [`hashql_ast::node::expr::Expr`],
 //! [`hashql_ast::node::value::Value`], or an inputs map, or [`JsonPointers`] for RFC 6901 JSON
-//! Pointer resolution. With the `schemars` feature, `schema` describes the expression and value
-//! documents as JSON Schemas.
+//! Pointer resolution. With the `schemars` feature, `schema` describes all three document kinds as
+//! JSON Schemas.
 //!
 //! # Example
 //!

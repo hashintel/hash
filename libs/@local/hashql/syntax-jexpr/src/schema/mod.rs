@@ -1,7 +1,8 @@
 //! JSON Schemas for J-Expr documents.
 //!
 //! [`Expr`] describes the documents that [`Parser::parse_expr_in`] reads, such as a HashQL query,
-//! and [`Value`] the documents that [`Parser::parse_value_in`] reads. Use with `#[schemars(with =
+//! [`Value`] describes the documents that [`Parser::parse_value_in`] reads, and [`Inputs`]
+//! describes the input objects that [`Parser::parse_inputs_in`] reads. Use with `#[schemars(with =
 //! "...")]` to document the schema of a field that holds the JSON text of a document to be parsed
 //! by the parser.
 //!
@@ -12,8 +13,8 @@
 //!
 //! - **Strings.** The parser checks the HashQL syntax inside paths, type annotations, field names,
 //!   and argument labels.
-//! - **Repeated keys.** The parser rejects repeated constructor keys. Schema validation sees the
-//!   parsed object, not the repeated keys in the source.
+//! - **Repeated keys.** The parser rejects repeated constructor and input keys. Schema validation
+//!   sees the parsed object, not the repeated keys in the source.
 //! - **Nesting.** The schema allows for arbitrarily nested JSON, but the parser enforces a nesting
 //!   depth limit.
 //!
@@ -29,17 +30,22 @@
 //! struct Request {
 //!     #[schemars(with = "hashql_syntax_jexpr::schema::Expr")]
 //!     query: Box<RawValue>,
-//!     #[schemars(with = "Vec<hashql_syntax_jexpr::schema::Value>")]
-//!     inputs: Vec<Box<RawValue>>,
+//!     #[schemars(with = "hashql_syntax_jexpr::schema::Inputs")]
+//!     inputs: Box<RawValue>,
 //! }
 //!
 //! let schema = schemars::schema_for!(Request);
 //! let definitions = &schema.as_value()["$defs"];
-//! assert!(definitions["JExpr"].is_object() && definitions["JExprValue"].is_object());
+//! assert!(
+//!     definitions["JExpr"].is_object()
+//!         && definitions["JExprValue"].is_object()
+//!         && definitions["JExprInputs"].is_object()
+//! );
 //! ```
 //!
 //! [`Parser::parse_expr_in`]: crate::Parser::parse_expr_in
 //! [`Parser::parse_value_in`]: crate::Parser::parse_value_in
+//! [`Parser::parse_inputs_in`]: crate::Parser::parse_inputs_in
 //! [`ParserOptions::nesting_limit`]: crate::ParserOptions::nesting_limit
 
 use alloc::borrow::Cow;
@@ -250,6 +256,43 @@ impl JsonSchema for Value {
                         "name": { "#literal": "Alice" },
                         "tags": { "#list": [{ "#literal": "admin" }] },
                     },
+                },
+            ],
+        })
+    }
+}
+
+/// JSON Schema of a J-Expr inputs object, the document [`Parser::parse_inputs_in`] reads.
+///
+/// A JSON object mapping input names to J-Expr [`Value`]s.
+///
+/// The schema is named `JExprInputs`.
+///
+/// [`Parser::parse_inputs_in`]: crate::Parser::parse_inputs_in
+pub struct Inputs(!);
+
+impl JsonSchema for Inputs {
+    fn schema_name() -> Cow<'static, str> {
+        Cow::Borrowed("JExprInputs")
+    }
+
+    fn schema_id() -> Cow<'static, str> {
+        Cow::Borrowed(concat!(module_path!(), "::Inputs"))
+    }
+
+    fn json_schema(generator: &mut SchemaGenerator) -> Schema {
+        let value = generator.subschema_for::<Value>();
+
+        json_schema!({
+            "title": "J-Expr inputs",
+            "description": "Values supplied for the inputs of a HashQL query, keyed by input \
+                            name. Each entry is a J-Expr value.",
+            "type": "object",
+            "additionalProperties": value,
+            "examples": [
+                {
+                    "limit": { "#literal": 10 },
+                    "tags": { "#list": [{ "#literal": "admin" }] },
                 },
             ],
         })
