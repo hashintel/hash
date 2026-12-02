@@ -1,6 +1,7 @@
 mod admin_server;
 mod atlas;
 mod completions;
+mod embedding_worker;
 mod migrate;
 mod reindex_cache;
 mod server;
@@ -20,6 +21,7 @@ pub use self::{
     admin_server::{AdminServerArgs, admin_server},
     atlas::{AtlasArgs, AtlasCommand, atlas_fit, atlas_serve},
     completions::{CompletionsArgs, completions},
+    embedding_worker::{EmbeddingWorkerArgs, embedding_worker},
     migrate::{MigrateArgs, migrate},
     server::{ServerArgs, server},
     snapshot::{SnapshotArgs, snapshot},
@@ -216,6 +218,8 @@ pub enum Subcommand {
     /// `atlas serve` serves the read API over the root's active generation. `atlas fit` runs one
     /// production generation over the live store.
     Atlas(Box<AtlasArgs>),
+    /// Run the worker that starts entity embedding workflows for batches of queued entities.
+    EmbeddingWorker(Box<EmbeddingWorkerArgs>),
     /// Generate a completion script for the given shell and outputs it to stdout.
     Completions(Box<CompletionsArgs>),
     /// Snapshot API for the database.
@@ -312,9 +316,11 @@ impl Subcommand {
                 )),
                 AtlasCommand::Serve(_) | AtlasCommand::Fit(_) => None,
             },
-            Self::Migrate(_) | Self::Completions(_) | Self::Snapshot(_) | Self::ReindexCache(_) => {
-                None
-            }
+            Self::Migrate(_)
+            | Self::EmbeddingWorker(_)
+            | Self::Completions(_)
+            | Self::Snapshot(_)
+            | Self::ReindexCache(_) => None,
         }
     }
 
@@ -365,6 +371,12 @@ impl Subcommand {
                     unreachable!("healthchecks should run through `Subcommand::healthcheck`")
                 }
             },
+            Self::EmbeddingWorker(args) => block_on(
+                async |_telemetry| embedding_worker(*args).await,
+                "Embedding Worker",
+                tracing_config,
+                worker_threads,
+            ),
             Self::Completions(ref args) => {
                 completions(args);
                 Ok(())
