@@ -21,6 +21,7 @@ hash-graph-embeddings     = { workspace = true }
 hash-graph-postgres-store = { workspace = true, features = ["clap"] }
 hash-graph-store          = { workspace = true }
 hash-graph-type-fetcher   = { workspace = true }
+hash-queue                = { workspace = true }
 hash-telemetry            = { workspace = true, features = ["clap"] }
 hash-temporal-client      = { workspace = true }
 type-system               = { workspace = true }

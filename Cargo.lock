@@ -6702,6 +6702,7 @@ dependencies = [
  "hash-graph-postgres-store",
  "hash-graph-store",
  "hash-graph-type-fetcher",
+ "hash-queue",
  "hash-telemetry",
  "hash-temporal-client",
  "jsonwebtoken",
