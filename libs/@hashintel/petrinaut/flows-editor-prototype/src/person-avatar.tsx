@@ -11,6 +11,8 @@ const avatarSizeStyle = css({
 const rowAvatarStyle = css({
   "--avatar-size": "22px",
   fontSize: "[9px]", // token-guard: allow initials fit the 22 px row avatar
+  // The DS sizes the initials at 45cqw of the avatar (9.9 px here), so the 9 px has to go on its placeholder slot.
+  "&[class] > span": { fontSize: "[9px]" }, // token-guard: allow initials fit the 22 px row avatar
   fontWeight: "medium",
   borderWidth: "[0]",
   backgroundColor: "neutral.a25",
