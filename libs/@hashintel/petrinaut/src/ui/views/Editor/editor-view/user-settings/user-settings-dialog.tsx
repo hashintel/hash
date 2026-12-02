@@ -1,4 +1,4 @@
-import { Tabs } from "@ark-ui/react/tabs";
+import { motionValue } from "motion";
 import {
   use,
   useId,
@@ -8,13 +8,21 @@ import {
   type ReactNode,
 } from "react";
 
-import { Chip, Dialog, Icon, Select, Toggle } from "@hashintel/ds-components";
+import {
+  Chip,
+  Dialog,
+  Icon,
+  Select,
+  Tabs,
+  Toggle,
+} from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 
-import { SDCPNContext } from "../../../../../react/state/sdcpn-context";
+import { useSDCPNState } from "../../../../../react/document/sdcpn-context";
 import { UserSettingsContext } from "../../../../../react/state/user-settings-context";
 import { useAssistantChoice } from "../../../../plugins/plugin-assistant";
 import { PluginSettingsRows } from "../../../../plugins/plugin-settings-rows";
+import { PetrinautSlotsContext } from "../../../../slots-context";
 import { FocusControls } from "../../../../worksheet/focus-controls";
 import { focusLands } from "../../../../worksheet/focus-flow";
 import { FocusRoot, FocusStack } from "../../../../worksheet/focus-stack";
@@ -25,7 +33,7 @@ import { PluginsSection } from "./user-settings-dialog/plugins-section";
 import { SettingsHeading } from "./user-settings-dialog/settings-heading";
 import { SettingsPanel } from "./user-settings-dialog/settings-panel";
 
-import type { PetrinautSettingsSection } from "../../../../../react/navigation";
+import type { PetrinautSettingsSection } from "../../../../../react/navigation/navigation";
 import type { IconName } from "@hashintel/ds-components";
 
 const settingsDialogStyles = {
@@ -86,59 +94,60 @@ const layoutStyle = css({
     cursor: "grab",
     touchAction: "none",
   },
-  display: "grid",
-  gridTemplateColumns: "[160px minmax(0, 1fr)]",
   height: "full",
   overflow: "hidden",
   borderRadius: "[inherit]",
   minHeight: "0",
-  "@media (max-width: 600px)": {
-    gridTemplateColumns: "[124px minmax(0, 1fr)]",
-  },
+});
+
+const tabsStyle = css({
+  display: "flex",
+  height: "full",
+  minHeight: "0",
 });
 
 const sidebarStyle = css({
-  userSelect: "none",
-  gridArea: "[1 / 1]",
-  display: "flex",
-  flexDirection: "column",
-  gap: "1",
-  padding: "3",
-  background: "neutral.s10",
-  borderRight: "[1px solid {colors.neutral.s40}]",
-  overflowY: "auto",
-  "@media (max-width: 600px)": { padding: "2" },
+  "&&": {
+    flexShrink: "0",
+    width: "[160px]",
+    background: "neutral.s10",
+    borderRight: "[1px solid {colors.neutral.s40}]",
+    "@media (max-width: 600px)": { width: "[124px]" },
+  },
+  "&& > [data-scope='tabs'][data-part='list']": {
+    padding: "3",
+    "@media (max-width: 600px)": { padding: "2" },
+  },
+  "& [data-scope='tabs'][data-part='indicator']": { display: "none" },
 });
 
 const tabStyle = css({
-  userSelect: "none",
-  display: "flex",
-  alignItems: "center",
-  gap: "2.5",
-  paddingX: "3",
-  paddingY: "2",
-  borderRadius: "lg",
-  fontSize: "sm",
-  fontWeight: "medium",
-  textAlign: "left",
-  color: "neutral.fg.body",
-  cursor: "pointer",
-  position: "relative",
-  transition:
-    "[background-color 140ms ease, color 140ms ease, box-shadow 140ms ease]",
-  _hover: { background: "neutral.s20", color: "neutral.fg.heading" },
-  _selected: {
+  "&&": {
+    gap: "2.5",
+    paddingX: "3",
+    paddingY: "2",
+    borderRadius: "lg",
+    fontSize: "sm",
+    color: "neutral.fg.body",
+    transition:
+      "[background-color 140ms ease, color 140ms ease, box-shadow 140ms ease]",
+    "@media (max-width: 600px)": { paddingX: "2", gap: "2", fontSize: "xs" },
+    "@media (prefers-reduced-motion: reduce)": { transition: "[none]" },
+  },
+  "&&:hover:not([data-disabled]):not([data-selected])": {
+    background: "neutral.s20",
+    color: "neutral.fg.heading",
+  },
+  "&&[data-selected]": {
     background: "neutral.s00",
     color: "neutral.fg.heading",
     boxShadow:
       "[0 1px 3px rgba(0, 0, 0, 0.06), 0 0 0 1px {colors.neutral.s40}]",
   },
-  _focusVisible: {
+  "&&:focus-visible": {
     outline: "[2px solid {colors.blue.s70}]",
     outlineOffset: "[2px]",
   },
-  "@media (max-width: 600px)": { paddingX: "2", gap: "2", fontSize: "xs" },
-  "@media (prefers-reduced-motion: reduce)": { transition: "[none]" },
 });
 
 const descriptionStyle = css({
@@ -148,7 +157,7 @@ const descriptionStyle = css({
 });
 const groupStyle = css({
   border: "[1px solid {colors.neutral.s40}]",
-  borderRadius: "xl",
+  borderRadius: "2xl",
   overflow: "hidden",
   marginTop: "3",
 });
@@ -198,6 +207,8 @@ const SettingsGroup = ({
     {children}
   </section>
 );
+
+const experimentalChipStyle = css({ display: "flex", flexShrink: "0" });
 
 const SettingRow = ({
   label,
@@ -264,10 +275,7 @@ const SettingRow = ({
         <div className={labelStyle}>
           <span id={`${id}-label`}>{label}</span>
           {experimental && (
-            <div
-              id={`${id}-experimental`}
-              className={css({ display: "flex", flexShrink: "0" })}
-            >
+            <div id={`${id}-experimental`} className={experimentalChipStyle}>
               <Chip size="xs" color="orange" variant="outline" shape="round">
                 Experimental
               </Chip>
@@ -291,32 +299,16 @@ const SettingRow = ({
 const SettingToggle = ({
   label,
   description,
-  experimental,
   value,
   onChange,
-  disabled,
 }: {
   label: string;
   description: string;
-  experimental?: boolean;
   value: boolean;
   onChange: (value: boolean) => void;
-  disabled?: boolean;
 }) => (
-  <SettingRow
-    label={label}
-    description={description}
-    experimental={experimental}
-  >
-    {(aria) => (
-      <Toggle
-        {...aria}
-        value={value}
-        onChange={onChange}
-        disabled={disabled}
-        size="sm"
-      />
-    )}
+  <SettingRow label={label} description={description}>
+    {(aria) => <Toggle {...aria} value={value} onChange={onChange} size="sm" />}
   </SettingRow>
 );
 
@@ -363,8 +355,8 @@ const SettingsTabs = () => {
   );
 
   return (
-    <Tabs.List
-      ref={(element) => {
+    <Tabs.TabList
+      tabsRef={(element) => {
         elementRef.current = element;
         member.attach(element);
       }}
@@ -384,38 +376,72 @@ const SettingsTabs = () => {
           member.moveFrom(event.key === "ArrowRight" ? "right" : "left");
         }
       }}
-    >
-      {sections.map((item) => (
-        <Tabs.Trigger key={item.id} value={item.id} className={tabStyle}>
-          <Icon name={item.icon} size="sm" />
-          {item.label}
-        </Tabs.Trigger>
-      ))}
-    </Tabs.List>
+      items={sections.map((item) => ({
+        id: item.id,
+        className: tabStyle,
+        children: (
+          <>
+            <Icon name={item.icon} size="sm" />
+            {item.label}
+          </>
+        ),
+      }))}
+    />
   );
 };
 
+/**
+ * What the host adds to the Labs section. The slot is read here, where it
+ * shows: a host may pass a new node on every render, and nothing else should
+ * render for it.
+ */
+const HostLabsSettings = () => {
+  const { settingsLabs } = use(PetrinautSlotsContext);
+
+  return settingsLabs === undefined || settingsLabs === null ? null : (
+    <FocusControls>{settingsLabs}</FocusControls>
+  );
+};
+
+const dialogHeaderStyle = css({
+  position: "absolute",
+  top: "3",
+  right: "3",
+  "&": {
+    padding: "0",
+    border: "[0]",
+    background: "[transparent]",
+  },
+  zIndex: "[1]",
+  "& button": { margin: "0" },
+});
+
+const dialogBodyStyle = css({
+  "&": {
+    overflow: "visible",
+    border: "[0]",
+    borderRadius: "[inherit]",
+  },
+});
+
 export const UserSettingsDialog = ({
   section,
-  settingsLabs,
   onSectionChange,
   onClose,
 }: {
   section: PetrinautSettingsSection;
-  settingsLabs?: ReactNode;
   onSectionChange: (section: PetrinautSettingsSection) => void;
   onClose: () => void;
 }) => {
   const settings = use(UserSettingsContext);
-  const { extensions } = use(SDCPNContext);
+  const extensions = useSDCPNState((document) => document.extensions);
   const item =
     sections.find((candidate) => candidate.id === section) ?? sections[0];
   const headingRef = useRef<HTMLElement>(null);
-  const [width, setWidth] = useState(760);
-  const { panelRef, handleProps, getResizeHandleProps, style } =
+  const [width] = useState(() => motionValue(760));
+  const { bindPanel, handleProps, getResizeHandleProps, box } =
     useFloatingPanel<HTMLDivElement>({
       width,
-      onWidthChange: setWidth,
       initialHeight: 480,
       initialPosition: "center",
       limits: { minWidth: 520, maxWidth: Infinity, gap: 20 },
@@ -423,51 +449,22 @@ export const UserSettingsDialog = ({
 
   return (
     <Dialog
-      ref={panelRef}
-      style={style}
+      ref={bindPanel()}
+      style={box}
       size="lg"
       aria-label="User settings"
       className={settingsDialogStyle}
       onClose={onClose}
       onKeyDown={(event) => event.stopPropagation()}
     >
-      <Dialog.Header
-        className={css({
-          position: "absolute",
-          top: "3",
-          right: "3",
-          "&": {
-            padding: "0",
-            border: "[0]",
-            background: "[transparent]",
-          },
-          zIndex: "[1]",
-          "& button": { margin: "0" },
-        })}
-      />
-      <Dialog.Body
-        withPadding={false}
-        className={css({
-          "&": {
-            overflow: "visible",
-            border: "[0]",
-            borderRadius: "[inherit]",
-          },
-        })}
-      >
+      <Dialog.Header className={dialogHeaderStyle} />
+      <Dialog.Body withPadding={false} className={dialogBodyStyle}>
         <FloatingResizeHandles
           label="User settings"
           getHandleProps={getResizeHandleProps}
         />
-        <Tabs.Root
-          value={section}
-          orientation="vertical"
-          onValueChange={({ value }) => {
-            const selected = sections.find(
-              (candidate) => candidate.id === value,
-            );
-            if (selected) onSectionChange(selected.id);
-          }}
+        <div
+          role="presentation"
           className={layoutStyle}
           {...handleProps}
           onKeyDown={undefined}
@@ -488,125 +485,120 @@ export const UserSettingsDialog = ({
         >
           <FocusRoot>
             <FocusStack axis="horizontal" contain>
-              <SettingsTabs />
-              <SettingsPanel
-                section={section}
-                headingRef={headingRef}
-                animated={settings.showAnimations}
-                heading={
-                  <SettingsHeading
-                    section={item}
-                    animated={settings.showAnimations}
-                  />
-                }
+              <Tabs
+                value={section}
+                onChange={onSectionChange}
+                orientation="vertical"
+                variant="pill"
+                size="sm"
+                className={tabsStyle}
               >
-                <FocusStack key={section} axis="vertical">
-                  {item.id === "general" && (
-                    <>
-                      <SettingsGroup title="Interface">
-                        <SettingToggle
-                          label="Animations"
-                          description="Animate panel transitions and interface interactions."
-                          value={settings.showAnimations}
-                          onChange={settings.setShowAnimations}
-                        />
-                        <SettingToggle
-                          label="Keep panels mounted"
-                          description="Keep hidden panels ready for faster switching. Uses more memory."
-                          value={settings.keepPanelsMounted}
-                          onChange={settings.setKeepPanelsMounted}
-                        />
-                      </SettingsGroup>
-                      <AssistantGroup />
-                      <PluginSettingsRows
-                        section="general"
-                        components={pluginRowComponents}
-                      />
-                    </>
-                  )}
-                  {item.id === "viewport" && (
-                    <>
-                      <SettingsGroup title="Appearance">
-                        <SettingToggle
-                          label="Minimap"
-                          description="Show an overview of your net in the top-right corner."
-                          value={settings.showMinimap}
-                          onChange={settings.setShowMinimap}
-                        />
-                        <SettingToggle
-                          label="Compact nodes"
-                          description="Use smaller nodes to fit more of your net on screen."
-                          value={settings.compactNodes}
-                          onChange={settings.setCompactNodes}
-                        />
-                        <SettingToggle
-                          label="Petricon"
-                          description="Use Petrinaut's custom icon pack across the editor."
-                          value={settings.enableExperimentalIconPack}
-                          onChange={settings.setEnableExperimentalIconPack}
-                        />
-                      </SettingsGroup>
-                      <SettingsGroup title="Interaction">
-                        <SettingToggle
-                          label="Highlight on hover"
-                          description="Highlight a node's neighborhood when the pointer rests on it."
-                          value={settings.highlightOnHover}
-                          onChange={settings.setHighlightOnHover}
-                        />
-                        <SettingToggle
-                          label="Snap to grid"
-                          description="Align nodes to the grid when placing or dragging them."
-                          value={settings.snapToGrid}
-                          onChange={settings.setSnapToGrid}
-                        />
-                        <SettingToggle
-                          label="Partial selection"
-                          description="Select nodes that are only partly inside the selection box."
-                          value={settings.partialSelection}
-                          onChange={settings.setPartialSelection}
-                        />
-                      </SettingsGroup>
-                      <PluginSettingsRows
-                        section="viewport"
-                        components={pluginRowComponents}
-                      />
-                    </>
-                  )}
-                  {item.id === "plugins" && <PluginsSection />}
-                  {item.id === "labs" && (
-                    <>
-                      {extensions.components && (
-                        <SettingsGroup title="Modeling">
+                <SettingsTabs />
+                <SettingsPanel
+                  section={section}
+                  headingRef={headingRef}
+                  animated={settings.showAnimations}
+                  heading={
+                    <SettingsHeading
+                      section={item}
+                      animated={settings.showAnimations}
+                    />
+                  }
+                >
+                  <FocusStack key={section} axis="vertical">
+                    {item.id === "general" && (
+                      <>
+                        <SettingsGroup title="Interface">
                           <SettingToggle
-                            label="Net Components"
-                            description="Build hierarchical nets from components and their instances."
-                            value={settings.enableNetComponents}
-                            onChange={settings.setEnableNetComponents}
+                            label="Animations"
+                            description="Animate panel transitions and interface interactions."
+                            value={settings.showAnimations}
+                            onChange={settings.setShowAnimations}
                           />
                         </SettingsGroup>
-                      )}
-                      <SettingsGroup title="Developer tools">
-                        <SettingToggle
-                          label="Compilation output"
-                          description="Add a Compilation tab to inspect generated code and GPU compatibility."
-                          value={settings.showCompilationOutput}
-                          onChange={settings.setShowCompilationOutput}
+                        <AssistantGroup />
+                        <PluginSettingsRows
+                          section="general"
+                          components={pluginRowComponents}
                         />
-                      </SettingsGroup>
-                      <PluginSettingsRows
-                        section="labs"
-                        components={pluginRowComponents}
-                      />
-                      {settingsLabs !== undefined && settingsLabs !== null && (
-                        <FocusControls>{settingsLabs}</FocusControls>
-                      )}
-                    </>
-                  )}
-                </FocusStack>
-              </SettingsPanel>
+                      </>
+                    )}
+                    {item.id === "viewport" && (
+                      <>
+                        <SettingsGroup title="Appearance">
+                          <SettingToggle
+                            label="Minimap"
+                            description="Show an overview of your net in the top-right corner."
+                            value={settings.showMinimap}
+                            onChange={settings.setShowMinimap}
+                          />
+                          <SettingToggle
+                            label="Compact nodes"
+                            description="Use smaller nodes to fit more of your net on screen."
+                            value={settings.compactNodes}
+                            onChange={settings.setCompactNodes}
+                          />
+                        </SettingsGroup>
+                        <SettingsGroup title="Interaction">
+                          <SettingToggle
+                            label="Highlight on hover"
+                            description="Highlight a node's neighborhood when the pointer rests on it."
+                            value={settings.highlightOnHover}
+                            onChange={settings.setHighlightOnHover}
+                          />
+                          <SettingToggle
+                            label="Snap to grid"
+                            description="Align nodes to the grid when placing or dragging them."
+                            value={settings.snapToGrid}
+                            onChange={settings.setSnapToGrid}
+                          />
+                          <SettingToggle
+                            label="Partial selection"
+                            description="Select nodes that are only partly inside the selection box."
+                            value={settings.partialSelection}
+                            onChange={settings.setPartialSelection}
+                          />
+                        </SettingsGroup>
+                        <PluginSettingsRows
+                          section="viewport"
+                          components={pluginRowComponents}
+                        />
+                      </>
+                    )}
+                    {item.id === "plugins" && <PluginsSection />}
+                    {item.id === "labs" && (
+                      <>
+                        {extensions.components && (
+                          <SettingsGroup title="Modeling">
+                            <SettingToggle
+                              label="Net Components"
+                              description="Build hierarchical nets from components and their instances."
+                              value={settings.enableNetComponents}
+                              onChange={settings.setEnableNetComponents}
+                            />
+                          </SettingsGroup>
+                        )}
+                        <SettingsGroup title="Developer tools">
+                          <SettingToggle
+                            label="Compilation output"
+                            description="Add a Compilation tab to inspect generated code and GPU compatibility."
+                            value={settings.showCompilationOutput}
+                            onChange={settings.setShowCompilationOutput}
+                          />
+                        </SettingsGroup>
+                        <PluginSettingsRows
+                          section="labs"
+                          components={pluginRowComponents}
+                        />
+                        <HostLabsSettings />
+                      </>
+                    )}
+                  </FocusStack>
+                </SettingsPanel>
+              </Tabs>
             </FocusStack>
           </FocusRoot>
-        </Tabs.Root>
+        </div>
       </Dialog.Body>
     </Dialog>
   );

@@ -14,6 +14,8 @@ export type TabContentProps<Value extends string = string> = {
   items: Array<{
     id: Value;
     children: React.ReactNode;
+    onScroll?: React.UIEventHandler<HTMLDivElement>;
+    ref?: React.Ref<HTMLDivElement>;
   }>;
   /**
    * The visual style of the tabs the panels attach to. Falls back to the
@@ -47,11 +49,13 @@ export const TabContent = <const Value extends string = string>({
   });
   return (
     <>
-      {items.map(({ id, children }) => (
+      {items.map(({ id, children, onScroll, ref }) => (
         <ArkTabs.Content
           key={id}
+          ref={ref}
           value={id}
           className={cx(classes.content, className)}
+          onScroll={onScroll}
         >
           {children}
         </ArkTabs.Content>

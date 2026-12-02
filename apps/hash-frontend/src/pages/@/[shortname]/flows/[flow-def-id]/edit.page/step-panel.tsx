@@ -21,12 +21,18 @@ import { getStepPaths } from "./shared/step-paths";
 import { indexValueUses } from "./shared/value-uses";
 import { AggregationField } from "./step-panel/aggregation-field";
 import { ConditionField } from "./step-panel/condition-field";
-import { getFieldProblems } from "./step-panel/field-problems";
+import { EntityTypeField } from "./step-panel/entity-type-field";
+import {
+  getFieldProblems,
+  getForEachFieldProblems,
+} from "./step-panel/field-problems";
 import { FlowInputCard } from "./step-panel/flow-input-card";
+import { CollectField, ListField } from "./step-panel/for-each-fields";
 import { InputField } from "./step-panel/input-field";
 import { getNewFlowInput } from "./step-panel/input-sources";
 import { OutputField } from "./step-panel/output-field";
 import { PathsField } from "./step-panel/paths-field";
+import { PropertyRowsField } from "./step-panel/property-rows-field";
 import { QueryField } from "./step-panel/query-field";
 import { SortKeyField } from "./step-panel/sort-key-field";
 import { TriggersPanelBody } from "./step-panel/triggers-panel";
@@ -54,7 +60,16 @@ type UsesOf = (value: FlowValue) => ValueUse[];
 const takesKind = (input: InputDefinition, kind: PayloadKind) =>
   "oneOfPayloadKinds" in input && input.oneOfPayloadKinds.includes(kind);
 
-/** The field for an input: a builder for a query, a condition, a sort or an aggregation, otherwise a menu of values. */
+/* Not an input of any kind, such as Find's items. */
+const takesOnly = (input: InputDefinition, kind: PayloadKind) =>
+  "oneOfPayloadKinds" in input &&
+  input.oneOfPayloadKinds.length === 1 &&
+  input.oneOfPayloadKinds[0] === kind;
+
+/**
+ * The field for an input: a builder for a query, a condition, a sort, an aggregation, or an entity's properties or
+ * changes to them, a picker for entity types, otherwise a menu of values.
+ */
 const getFieldFor = (input: InputDefinition) =>
   takesKind(input, "EntityQuery")
     ? QueryField
@@ -64,7 +79,12 @@ const getFieldFor = (input: InputDefinition) =>
         ? SortKeyField
         : takesKind(input, "Aggregation")
           ? AggregationField
-          : InputField;
+          : takesOnly(input, "PropertyObjectWithMetadata") ||
+              takesOnly(input, "PropertyPatch")
+            ? PropertyRowsField
+            : takesOnly(input, "VersionedUrl") && input.array
+              ? EntityTypeField
+              : InputField;
 
 /** What the panel shows: the flow's triggers, the start step, or one step at any depth. */
 export type StepPanelSubject =
@@ -262,7 +282,6 @@ const SelectedStepPanel = ({
   problemsByStepId,
   usesOf,
   step,
-  inner,
   onSelectStart,
   onSelectStep,
 }: {
@@ -271,8 +290,6 @@ const SelectedStepPanel = ({
   problemsByStepId: FlowEditorState["problemsByStepId"];
   usesOf: UsesOf;
   step: StepDefinition<string>;
-  /** Inside a for-each step, so read-only (FE-1915). */
-  inner: boolean;
   onSelectStart: () => void;
   onSelectStep: (stepId: string) => void;
 }) => {
@@ -289,7 +306,9 @@ const SelectedStepPanel = ({
   const { outputNames, availableToFlow } = useMemo(() => {
     const names =
       step.kind === "for-each"
-        ? [step.collect.as]
+        ? step.collect
+          ? [step.collect.as]
+          : []
         : (actionDefinition?.outputs.map(({ name }) => name) ?? []);
 
     return {
@@ -302,10 +321,13 @@ const SelectedStepPanel = ({
     };
   }, [actionDefinition, flowDefinition, step]);
 
-  const { byInputName, stepProblems } = getFieldProblems(
-    problemsByStepId.get(step.stepId) ?? [],
+  const problems = problemsByStepId.get(step.stepId) ?? [];
+  const { byInputName, stepProblems: otherProblems } = getFieldProblems(
+    problems,
     actionDefinition?.inputs.map(({ name }) => name) ?? [],
   );
+  const { listProblems, collectProblems, stepProblems } =
+    getForEachFieldProblems(otherProblems);
 
   /* A step that branches on its condition, as If does, sets it on the path it's for, not with its inputs. */
   const pathConditionInput = paths.some(({ showsCondition }) => showsCondition)
@@ -331,7 +353,6 @@ const SelectedStepPanel = ({
         actionDefinition={actionDefinition}
         source={step.kind === "action" ? step.inputs[input.name] : undefined}
         problems={byInputName.get(input.name) ?? []}
-        readOnly={inner}
         onSelectStart={onSelectStart}
       />
     );
@@ -352,7 +373,6 @@ const SelectedStepPanel = ({
           }
           className={step.kind === "for-each" ? derivedDescription : undefined}
           aria-label="Description"
-          readonly={inner}
           onChange={(description) =>
             editor.setStepDescription(step.stepId, description)
           }
@@ -381,13 +401,32 @@ const SelectedStepPanel = ({
             step={step}
             paths={paths}
             condition={pathConditionInput && renderField(pathConditionInput)}
-            readOnly={inner}
           />
         </PanelSection>
       )}
-      {/* TODO(FE-1915): edit a for-each step's list and what it collects */}
-      {outputNames.length > 0 && (
+      {step.kind === "for-each" && (
+        <PanelSection title="Inputs">
+          <Form.Section>
+            <ListField
+              editor={editor}
+              flowDefinition={flowDefinition}
+              step={step}
+              problems={listProblems}
+            />
+          </Form.Section>
+        </PanelSection>
+      )}
+      {(outputNames.length > 0 || step.kind === "for-each") && (
         <PanelSection title="Outputs">
+          {step.kind === "for-each" && (
+            <Form.Section>
+              <CollectField
+                editor={editor}
+                step={step}
+                problems={collectProblems}
+              />
+            </Form.Section>
+          )}
           <Form.Section>
             {outputNames.map((outputName) => {
               const marked = flowDefinition.outputs.some(
@@ -488,7 +527,6 @@ export const StepPanel = ({
       problemsByStepId={problemsByStepId}
       usesOf={usesOf}
       step={found.step}
-      inner={found.inner}
       onSelectStart={onSelectStart}
       onSelectStep={onSelectStep}
     />
