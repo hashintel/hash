@@ -24,6 +24,7 @@ futures-util   = { workspace = true }
 lapin          = { workspace = true, features = ["default-runtime"] }
 serde_json     = { workspace = true }
 simple-mermaid = { workspace = true }
+tokio          = { workspace = true, features = ["time"] }
 tracing        = { workspace = true }
 
 [dev-dependencies]

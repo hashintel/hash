@@ -81,16 +81,42 @@ let broker = Broker::connect("amqp://localhost:5672").await?;
 broker.publish(&WebhookDelivery { entity_id }).await?;
 
 broker
-    .consume(|job: Job<WebhookDelivery>| deliver(job))
+    .consume(|jobs: Vec<Job<WebhookDelivery>>| deliver(jobs))
     .await?;
 ```
 
-The job type selects the queue: `publish` sends a `WebhookDelivery` to `webhook.delivery`, and a handler that takes `Job<WebhookDelivery>` consumes from it.
+The job type selects the queue: `publish` sends a `WebhookDelivery` to `webhook.delivery`, and a handler that takes `Vec<Job<WebhookDelivery>>` consumes from it.
 
 - `publish` returns after the broker has stored the job.
-- `consume` runs one job at a time. Run more consumers to process more jobs in parallel.
+- `consume` hands its handler one batch at a time, as the queue's `BATCH` describes. A queue that sets no `BATCH` hands over one job at a time. Run more consumers to process more jobs in parallel.
 - Delivery is at least once. `job.id` stays the same across retries, so a handler can use it to skip work it has already done.
 - `consume` returns an error when the connection drops. The process should exit and be restarted by its supervisor. The broker delivers unacknowledged jobs again.
+
+## Batches
+
+A queue sets `BATCH` in its `Queue` implementation to have its jobs handled in batches. `consume` then hands its handler a batch once it holds `max_size` jobs, or once `max_wait` has passed since its first job arrived. The consumer's prefetch is `max_size`, so the broker never holds back jobs a batch could take.
+
+```rust
+impl Queue for EntityEmbedding {
+    const NAME: &'static str = "embedding.entity";
+    const RETRY_DELAYS: &'static [Duration] = &[Duration::from_secs(5)];
+    const BATCH: BatchPolicy = BatchPolicy {
+        max_size: NonZeroU16::new(500).expect("batch size should not be zero"),
+        max_wait: Duration::from_secs(5),
+    };
+}
+```
+
+- A batch has one outcome. When the handler fails, every job in the batch moves to its next retry queue, or is parked once its retries are used. Each job keeps its own attempt count, so a retried job joins a later batch.
+- A job that cannot be parsed goes through the retries on its own and is left out of the batch.
+- Every job is acknowledged on its own once its batch is handled.
+- Each worker builds its own batches from the jobs the broker gives it. With several workers and little traffic, batches are smaller and are handed over after `max_wait`.
+
+## Consumer priority
+
+`Broker::with_consumer_priority` sets the priority of the consumers a broker starts. The broker hands a queue's jobs to its highest-priority consumer until that consumer holds `max_size` unacknowledged jobs. Only then do lower-priority consumers receive jobs. Consumers with the same priority, which is 0 unless set, take turns.
+
+Giving each worker a different priority fills one worker's batches before the next worker receives jobs. The priority is an argument of the consumer, not of the queue, so it can change on every deploy.
 
 ## Running the example
 
