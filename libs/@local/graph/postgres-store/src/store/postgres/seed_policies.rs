@@ -106,8 +106,6 @@ static HAS_AGENT_CONVERSATION_FOCUS: LazyLock<EntityTypeConfig> = LazyLock::new(
 static GRAPH_SUBSCRIPTION: LazyLock<EntityTypeConfig> = LazyLock::new(|| {
     EntityTypeConfig::new("https://hash.ai/@h/types/entity-type/graph-subscription/")
 });
-static INVOKES: LazyLock<EntityTypeConfig> =
-    LazyLock::new(|| EntityTypeConfig::new("https://hash.ai/@h/types/entity-type/invokes/"));
 
 static SYNC_LINEAR_DATA_WITH: LazyLock<EntityTypeConfig> = LazyLock::new(|| {
     EntityTypeConfig::new("https://hash.ai/@h/types/entity-type/sync-linear-data-with/")
@@ -240,14 +238,10 @@ fn system_actor_create_prospective_user_entity_policies(
     })
 }
 
-/// Graph subscriptions and their links. Default web policies keep each one private to the member
+/// Graph subscriptions, of every subtype. Default web policies keep each one private to the member
 /// that created it, and let administrators view, update and archive every one in their web.
 fn subscription_types() -> impl Iterator<Item = EntityResourceFilter> {
-    [
-        GRAPH_SUBSCRIPTION.entity_is_of_base_type(),
-        INVOKES.entity_is_of_base_type(),
-    ]
-    .into_iter()
+    iter::once(GRAPH_SUBSCRIPTION.entity_is_of_base_type())
 }
 
 fn system_actor_view_graph_subscription_policies(
