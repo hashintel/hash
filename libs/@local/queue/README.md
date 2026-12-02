@@ -118,22 +118,12 @@ impl Queue for EntityEmbedding {
 
 Giving each worker a different priority fills one worker's batches before the next worker receives jobs. The priority is an argument of the consumer, not of the queue, so it can change on every deploy.
 
-## Running the example
+## Examples
 
-[`examples/demo.rs`](examples/demo.rs) consumes every queue, or publishes to them when run with `publish`. Start the broker, then run the consumer and the publisher in separate terminals:
+Each queue has an example with a producer and a consumer, and a README on how to run them:
 
-```bash
-docker compose -f libs/@local/queue/compose.yml up -d --wait
-```
-
-```bash
-cargo run -p hash-queue --example demo
-```
-
-```bash
-cargo run -p hash-queue --example demo -- publish
-```
-
-The consumer starts a Temporal workflow, so the Temporal server from the main compose stack must be running on port 7233. Publishing sends a webhook job for `entity-1`, which succeeds, one for `fail-entity`, which fails every attempt and ends in `webhook.delivery.failed`, a Temporal trigger job, and 1,100 entity embedding jobs. The embedding jobs are handled in three batches: two of 500 as soon as they fill up, and one of 100 five seconds later.
+- [`examples/webhook-delivery`](examples/webhook-delivery): a job that is delivered, and one that is retried and parked.
+- [`examples/temporal-trigger`](examples/temporal-trigger): a job that starts a Temporal workflow.
+- [`examples/entity-embedding`](examples/entity-embedding): jobs handled in batches, by one worker or by several, with and without consumer priorities.
 
 The management UI is at http://localhost:15672 (user `guest`, password `guest`).
