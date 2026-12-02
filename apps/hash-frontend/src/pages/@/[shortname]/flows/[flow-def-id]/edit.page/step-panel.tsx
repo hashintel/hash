@@ -9,7 +9,6 @@ import { getOutputsAvailableToFlow } from "@local/hash-isomorphic-utils/flows/va
 import { findStep } from "./shared/find-step";
 import { useItemNames } from "./shared/item-name";
 import { getOutputLabel } from "./shared/name-label";
-import { getRunBlocker } from "./shared/run-form";
 import { PanelSection, PanelTitle, SidePanel } from "./shared/side-panel";
 import {
   getActionDefinition,
@@ -18,6 +17,7 @@ import {
 } from "./shared/step-display";
 import { StepIconTile } from "./shared/step-icon-tile";
 import { getStepPaths } from "./shared/step-paths";
+import { useRunBlocker } from "./shared/use-run-blocker";
 import { indexValueUses } from "./shared/value-uses";
 import { AggregationField } from "./step-panel/aggregation-field";
 import { ConditionField } from "./step-panel/condition-field";
@@ -152,15 +152,16 @@ const newInputTarget: ConnectionTarget = {
 };
 
 const TriggersPanel = ({
+  editorState,
   flowDefinitionEntityId,
   schedules,
-  addBlocker,
 }: {
+  editorState: FlowEditorState;
   flowDefinitionEntityId: EntityId;
   schedules: FlowSchedules;
-  /** Why a trigger can't be added, as a flow that can't run can't be scheduled, or `null` if it can. */
-  addBlocker: string | null;
 }) => {
+  /* A trigger can't be added to a flow that can't run, as it can't be scheduled. */
+  const addBlocker = useRunBlocker(editorState);
   /* The panel is inert under the sheet "Show all" opens, so Tab and Esc stay in the sheet. */
   const [sheetOpen, setSheetOpen] = useState(false);
 
@@ -498,9 +499,9 @@ export const StepPanel = ({
   if ("triggers" in subject) {
     return (
       <TriggersPanel
+        editorState={editorState}
         flowDefinitionEntityId={flowDefinitionEntityId}
         schedules={schedules}
-        addBlocker={getRunBlocker(editorState)}
       />
     );
   }
