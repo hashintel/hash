@@ -133,7 +133,6 @@
     "react": "19.2.6",
     "react-docgen-typescript@npm:^2.2.2": "patch:react-docgen-typescript@npm%3A2.2.2#~/.yarn/patches/react-docgen-typescript-npm-2.2.2-afb9698a32.patch",
     "react-dom": "19.2.6",
-    "tsup/esbuild": "^0.28.1",
     "underscore": "1.13.8"
   },
   "engines": {
