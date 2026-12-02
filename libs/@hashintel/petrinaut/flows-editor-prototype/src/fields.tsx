@@ -236,47 +236,6 @@ const refChipWrapStyle = css({
   "&:hover [data-ref-more], &:focus-within [data-ref-more], & [data-ref-more][aria-expanded=true]": { display: "flex" },
 });
 
-const TokenChip = ({
-  source,
-  stepId,
-  onClick,
-  onRemove,
-}: {
-  source: StepInputSource;
-  stepId: string;
-  onClick: () => void;
-  /** Left out where the row's own clear × removes the value (Update entity's property rows). */
-  onRemove?: () => void;
-}) => {
-  const { document, ui } = useEditor();
-  const parts = tokenPath(document, source, stepId);
-  const look = refLook(document, source, stepId);
-  return (
-    <Tooltip content={look ? refText(look) : parts.join(" › ")}>
-      <SourceHover source={source} stepId={stepId}>
-        <Chip
-          // Square md, as references inside text (26 Oct chip rule, L141; 11 Nov convergence A4).
-          size="md"
-          color="grey"
-          prefix={{
-            iconName: ownerLook(document, source)?.icon ?? "rotate",
-            variant: "naked",
-          }}
-          onClick={onClick}
-          // J2's Figma frame draws the item chip with no ×.
-          removeable={
-            !onRemove || (ui.plainQuery && source.kind === "item")
-              ? false
-              : { onRemove, "aria-label": "Clear" }
-          }
-        >
-          {look ? <RefChipText look={look} /> : collapsePath(parts)}
-        </Chip>
-      </SourceHover>
-    </Tooltip>
-  );
-};
-
 /** D27 A: how a value is read, under its token, only when it is read in a special way (the token names the step). */
 const SourceLine = ({ source }: { source: StepInputSource }) => {
   const notes = [
@@ -500,8 +459,31 @@ const TypedSelectTrigger = ({
   );
 };
 
+/** A value that references an earlier step: the select with its tile and path and the chevron (the Entity field, a property's value). */
+const RefSelect = ({
+  source,
+  stepId,
+  onClick,
+}: {
+  source: StepInputSource;
+  stepId: string;
+  onClick: () => void;
+}) => {
+  const { document } = useEditor();
+  return (
+    <SourceSelectTrigger
+      source={source}
+      stepId={stepId}
+      hover={refHover(document, source, stepId)}
+      onClick={onClick}
+    >
+      <RefField source={source} stepId={stepId} />
+    </SourceSelectTrigger>
+  );
+};
+
 export const ValueField = ({ step, input, entry }: FieldProps) => {
-  const { document, setDocument } = useEditor();
+  const { setDocument } = useEditor();
   const anchorRef = useRef<HTMLDivElement>(null);
   const { open, setOpen } = useFieldMenu(step.stepId, input.name);
   const source = step.inputs[input.name];
@@ -572,14 +554,11 @@ export const ValueField = ({ step, input, entry }: FieldProps) => {
         ref={anchorRef}
         className={css({ display: "flex", flexDirection: "column", gap: "1" })}
       >
-        <SourceSelectTrigger
+        <RefSelect
           source={source}
           stepId={step.stepId}
-          hover={refHover(document, source, step.stepId)}
           onClick={() => setOpen(true)}
-        >
-          <RefField source={source} stepId={step.stepId} />
-        </SourceSelectTrigger>
+        />
         <SourceLine source={source} />
         {menu}
       </div>
@@ -2164,8 +2143,8 @@ const PatchValue = ({
     >
       {source && source.kind !== "constant" ? (
         <>
-          <ClearWrap label={input.label ?? input.name} onClear={onRemove} noArrow>
-            <TokenChip
+          <ClearWrap label={input.label ?? input.name} onClear={onRemove} open={open}>
+            <RefSelect
               source={source}
               stepId={step.stepId}
               onClick={() => setOpen(true)}
