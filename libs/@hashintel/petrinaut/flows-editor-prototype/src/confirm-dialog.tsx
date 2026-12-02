@@ -70,7 +70,7 @@ export const ConfirmDialog = ({
   body: string;
   /** The main button's words. */
   action: string;
-  /** Archive's look: ghost Cancel and a solid dark main button, not red. */
+  /** The small look: ghost Cancel and a solid dark main button (Load latest version; red with `destructive`, Delete trigger). Archive uses the default red dialog (2 Dec, "Red"). */
   plain?: boolean;
   /** With `plain`: the main button is red, for a delete. */
   destructive?: boolean;
@@ -79,8 +79,7 @@ export const ConfirmDialog = ({
 }) => {
   const buttonTake = useConfirmButtonTake();
   const danger = buttonTake === "solid" || buttonTake === "subtle";
-  // Archive asks as the trigger delete does (triggers-page.tsx): a small dialog, the info icon and the words in the
-  // header, ghost Cancel, and a solid dark main button.
+  // The small dialog: the info icon and the words in the header, ghost Cancel, and a solid main button.
   if (plain) {
     return (
       <Dialog size="sm" onClose={onClose} aria-label={title}>

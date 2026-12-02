@@ -955,7 +955,6 @@ export const Home = ({
             archiving.document.name,
             flowTriggersOf(archiving.document).items.length,
           )}
-          plain
           onClose={() => setArchiving(null)}
           onConfirm={() => {
             onArchive?.(archiving.id);

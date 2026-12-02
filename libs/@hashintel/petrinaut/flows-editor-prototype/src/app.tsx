@@ -951,7 +951,6 @@ export const Editor = ({
               {archiveAsk ? (
                 <ConfirmDialog
                   {...archiveCopy(document.name, triggers.items.length)}
-                  plain
                   onClose={() => setArchiveAsk(false)}
                   onConfirm={() => {
                     setArchiveAsk(false);
