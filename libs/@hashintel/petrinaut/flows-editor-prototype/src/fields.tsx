@@ -2266,7 +2266,9 @@ export const PatchField = ({ step, input }: FieldProps) => {
           </PropertyRow>
         );
       })}
-      <div className={css({ gridColumn: "1 / -1" })}>
+      {/* The panel styles the last div's button inside [data-condition-builder] as the plain "+ Add" row (borderless, muted, at the label column): Add filter and Add condition use it, so this does too. */}
+      <div className={css({ gridColumn: "1 / -1" })} data-condition-builder>
+      <div>
         <FlowsMenu
           items={available
             .filter(({ property }) => !set.has(property.baseUrl))
@@ -2298,6 +2300,7 @@ export const PatchField = ({ step, input }: FieldProps) => {
             </Button>
           }
         />
+      </div>
       </div>
     </>
   );
