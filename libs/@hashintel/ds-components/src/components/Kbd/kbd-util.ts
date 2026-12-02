@@ -138,7 +138,7 @@ const splitKeys = (keys: KbdKeyName | readonly KbdKeyName[]): string[] =>
  * unknown names keep their casing beyond an initial capital (`f2` → `F2`,
  * `CapsLock` → `CapsLock`).
  */
-export const resolveKeys = (
+export const resolveKbdKeys = (
   keys: KbdKeyName | readonly KbdKeyName[],
   platform: KbdPlatform,
 ): KbdKey[] => {
