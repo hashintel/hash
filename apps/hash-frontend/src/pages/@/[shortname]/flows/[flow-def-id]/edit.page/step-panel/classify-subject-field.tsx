@@ -1,7 +1,7 @@
 import { useState, useSyncExternalStore } from "react";
 
 import { Form, SegmentedControl } from "@hashintel/ds-components";
-import { classifySubjectMessage } from "@local/hash-isomorphic-utils/flows/category";
+import { classifyNoSubjectMessage } from "@local/hash-isomorphic-utils/flows/category";
 
 import { findStep } from "../shared/find-step";
 import { getFieldProblems } from "./field-problems";
@@ -51,9 +51,7 @@ export const ClassifySubjectField = (
   const problems = subjectInputNames
     .flatMap((name) => byInputName.get(name) ?? [])
     .map((problem) =>
-      !sources.text &&
-      !sources.entities &&
-      problem.message === classifySubjectMessage
+      problem.message === classifyNoSubjectMessage
         ? { ...problem, code: "missingInput" as const }
         : problem,
     );
