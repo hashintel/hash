@@ -4,8 +4,6 @@ use std::time::SystemTime;
 use http::{HeaderMap, StatusCode, header::RETRY_AFTER};
 use time::UtcDateTime;
 
-use crate::destination::PrivateDestination;
-
 /// The longest delay that a `retry-after` header can ask for. A longer one is cut to this, so an
 /// endpoint cannot push a time past what the caller can represent.
 pub const MAX_RETRY_AFTER: Duration = Duration::from_hours(24);
@@ -56,8 +54,6 @@ pub enum Outcome {
     /// TLS handshake failed or took longer than the connect timeout, or the connection broke. If
     /// it broke after the request was written, the endpoint may have received the message.
     Unreachable,
-    /// The endpoint's address is not one the sender may send to. Nothing was sent.
-    DestinationRefused,
 }
 
 impl Outcome {
@@ -86,9 +82,7 @@ impl Outcome {
 
     /// The outcome of a request that failed with `error` before a response arrived.
     pub(crate) fn of_error(error: &reqwest::Error) -> Self {
-        if PrivateDestination::caused(error) {
-            Self::DestinationRefused
-        } else if error.is_timeout() && !error.is_connect() {
+        if error.is_timeout() && !error.is_connect() {
             Self::TimedOut
         } else {
             Self::Unreachable

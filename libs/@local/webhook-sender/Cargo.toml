@@ -25,7 +25,6 @@ url     = { workspace = true, public = true }
 derive_more    = { workspace = true, features = ["display", "error"] }
 httpdate       = { workspace = true }
 simple-mermaid = { workspace = true }
-tokio          = { workspace = true, features = ["net"] }
 tracing        = { workspace = true, features = ["attributes"] }
 
 [dev-dependencies]

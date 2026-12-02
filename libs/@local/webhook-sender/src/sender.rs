@@ -1,4 +1,4 @@
-use alloc::{sync::Arc, vec::Vec};
+use alloc::vec::Vec;
 use core::{fmt, time::Duration};
 use std::time::{Instant, SystemTime};
 
@@ -9,7 +9,7 @@ use http::{HeaderValue, header::CONTENT_TYPE};
 use reqwest::{Certificate, Client, redirect::Policy};
 use time::UtcDateTime;
 
-use crate::{Attempt, Destinations, Outcome, WebhookUrl, destination::PublicResolver};
+use crate::{Attempt, Outcome, WebhookUrl};
 
 const USER_AGENT: &str = "HASH-Webhooks";
 const JSON: HeaderValue = HeaderValue::from_static("application/json");
@@ -31,8 +31,7 @@ pub enum TrustedCertificates {
 /// How a [`WebhookSender`] sends.
 ///
 /// The default has a timeout of 15 seconds, within the 15 to 30 seconds that Standard Webhooks
-/// recommends, a connect timeout of 5 seconds, public destinations only, and the roots of the
-/// platform.
+/// recommends, a connect timeout of 5 seconds, and the roots of the platform.
 #[derive(Debug, Clone)]
 pub struct SenderConfig {
     /// How long an attempt may take, connecting included, until the response's status and headers
@@ -40,7 +39,6 @@ pub struct SenderConfig {
     pub timeout: Duration,
     /// How long resolving an endpoint's name, connecting to it and the TLS handshake may take.
     pub connect_timeout: Duration,
-    pub destinations: Destinations,
     pub certificates: TrustedCertificates,
 }
 
@@ -49,7 +47,6 @@ impl Default for SenderConfig {
         Self {
             timeout: Duration::from_secs(15),
             connect_timeout: Duration::from_secs(5),
-            destinations: Destinations::Public,
             certificates: TrustedCertificates::Platform,
         }
     }
@@ -89,7 +86,6 @@ impl fmt::Debug for Message {
 #[derive(Debug)]
 pub struct WebhookSender {
     client: Client,
-    destinations: Destinations,
 }
 
 impl WebhookSender {
@@ -115,9 +111,6 @@ impl WebhookSender {
             .timeout(config.timeout)
             .connect_timeout(config.connect_timeout)
             .user_agent(USER_AGENT);
-        if config.destinations == Destinations::Public {
-            builder = builder.dns_resolver(Arc::new(PublicResolver));
-        }
         if let TrustedCertificates::Only(certificates) = config.certificates {
             if certificates.is_empty() {
                 return Err(Report::new(SenderError).attach("no certificate is trusted"));
@@ -127,14 +120,12 @@ impl WebhookSender {
 
         Ok(Self {
             client: builder.build().change_context(SenderError)?,
-            destinations: config.destinations,
         })
     }
 
     /// Signs `message` for `endpoint` and sends it, once.
     ///
-    /// Every failure is an [`Outcome`]. If the sender may not send to the address of the
-    /// endpoint's URL, the outcome is [`Outcome::DestinationRefused`], and nothing is sent.
+    /// Every failure is an [`Outcome`].
     #[tracing::instrument(
         level = "debug",
         skip_all,
@@ -144,11 +135,7 @@ impl WebhookSender {
         let timestamp = UtcDateTime::now();
         let started = Instant::now();
 
-        let outcome = if self.destinations.permits(&endpoint.url) {
-            self.post(endpoint, message, timestamp).await
-        } else {
-            Outcome::DestinationRefused
-        };
+        let outcome = self.post(endpoint, message, timestamp).await;
 
         Attempt {
             timestamp,
