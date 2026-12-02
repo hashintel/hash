@@ -31,6 +31,7 @@ import {
   emitBufferLambdaJs,
   emitBufferMetricJs,
 } from "./emit-buffer-js";
+import { linkMetricReads, metricContextOf } from "./link-metrics";
 import { lowerTypeScriptToHir } from "./lower-typescript";
 import { inferMetricShape } from "./metric-shape";
 import {
@@ -78,7 +79,14 @@ function notCompilableDiagnostic(fn: HirFunction): HirDiagnostic {
 }
 
 type ItemResult =
-  | { ok: true; fn: HirFunction }
+  | {
+      ok: true;
+      /** The function a program is emitted from: the metrics it reads are
+       * bound in it (see `link-metrics.ts`). */
+      fn: HirFunction;
+      /** The function as the code writes it, each read of a metric a node. */
+      authored: HirFunction;
+    }
   | { ok: false; diagnostics: HirDiagnostic[] };
 
 export function lowerAndCheck(
@@ -103,7 +111,8 @@ export function lowerAndCheck(
       return { ok: false, diagnostics: errors };
     }
   }
-  return { ok: true, fn: lowered.fn };
+  const linked = linkMetricReads(lowered.fn, metricContextOf(context));
+  return linked.ok ? { ok: true, fn: linked.fn, authored: lowered.fn } : linked;
 }
 
 /**
@@ -245,7 +254,9 @@ export function compileHirArtifacts(
               diagnostics: [notCompilableDiagnostic(item.fn)],
             });
           } else {
-            const { dependencies } = analyzeHir(item.fn);
+            // What the code itself reads: a metric is the same number for
+            // every combination of tokens.
+            const { dependencies } = analyzeHir(item.authored);
             const readsNoInputTokens =
               dependencies.tokenReads.length === 0 &&
               !dependencies.readsTokenCounts &&
@@ -255,6 +266,9 @@ export function compileHirArtifacts(
               source: program.source,
               inputSlotCount: program.inputSlotCount,
               ...(readsNoInputTokens ? { readsNoInputTokens: true } : {}),
+              ...(program.placeNames.length > 0
+                ? { placeNames: program.placeNames }
+                : {}),
             };
           }
         }
@@ -293,6 +307,9 @@ export function compileHirArtifacts(
               source: program.source,
               inputSlotCount: program.inputSlotCount,
               outputByteCount: program.outputByteCount,
+              ...(program.placeNames.length > 0
+                ? { placeNames: program.placeNames }
+                : {}),
               ...(options.includeHir ? { hir: item.fn } : {}),
             };
           }

@@ -21,6 +21,7 @@ import { css } from "@hashintel/ds-helpers/css";
 
 import { useSDCPNState } from "../../../../../react/document/sdcpn-context";
 import { UserSettingsContext } from "../../../../../react/state/user-settings-context";
+import { expressionFieldVersions } from "../../../../expression-editor/expression-field-versions";
 import { useAssistantChoice } from "../../../../plugins/plugin-assistant";
 import { PluginSettingsRows } from "../../../../plugins/plugin-settings-rows";
 import { PetrinautSlotsContext } from "../../../../slots-context";
@@ -579,40 +580,43 @@ export const UserSettingsDialog = ({
                             />
                           </SettingsGroup>
                         )}
-                        <SettingsGroup title="Metrics">
-                          <SettingToggle
-                            label="Metric expressions"
-                            description="Write a metric as a formula over places, parameters and other metrics, with chips and completion."
-                            value={settings.enableMetricExpressions}
-                            onChange={(enabled) => {
-                              settings.setEnableMetricExpressions(enabled);
-                              // The key is kept only while it can be seen.
-                              if (!enabled) {
-                                settings.setAnthropicApiKey("");
-                              }
-                            }}
-                          />
-                          {settings.enableMetricExpressions && (
-                            <SettingRow
-                              label="Anthropic API key"
-                              description="Lets Claude write a metric expression from a request in words. The key is kept in this browser and sent to the Anthropic API, with the names of the net."
-                              wideControl
-                            >
-                              {(aria) => (
-                                <TextInput
-                                  {...aria}
-                                  type="password"
-                                  size="sm"
-                                  className={selectStyle}
-                                  placeholder="sk-ant-…"
-                                  autocomplete={false}
-                                  clearable
-                                  value={settings.anthropicApiKey}
-                                  onChange={settings.setAnthropicApiKey}
-                                />
-                              )}
-                            </SettingRow>
-                          )}
+                        <SettingsGroup title="Metrics and constraints">
+                          <SettingRow
+                            label="Expression field"
+                            description="Which version of the field a metric and a constraint are written in. The same switch is above each field."
+                            wideControl
+                          >
+                            {(aria) => (
+                              <Select
+                                {...aria}
+                                size="sm"
+                                className={selectStyle}
+                                required
+                                value={settings.expressionField}
+                                onChange={settings.setExpressionField}
+                                items={expressionFieldVersions}
+                              />
+                            )}
+                          </SettingRow>
+                          <SettingRow
+                            label="Anthropic API key"
+                            description="Lets Claude write an expression from a request in words. The key is kept in this browser and sent to the Anthropic API, with the names of the net."
+                            wideControl
+                          >
+                            {(aria) => (
+                              <TextInput
+                                {...aria}
+                                type="password"
+                                size="sm"
+                                className={selectStyle}
+                                placeholder="sk-ant-…"
+                                autocomplete={false}
+                                clearable
+                                value={settings.anthropicApiKey}
+                                onChange={settings.setAnthropicApiKey}
+                              />
+                            )}
+                          </SettingRow>
                         </SettingsGroup>
                         <SettingsGroup title="Developer tools">
                           <SettingToggle

@@ -678,6 +678,12 @@ export const sanitizeSDCPNForExtensions = (
     next.metrics = sdcpn.metrics.map((metric) => ({ ...metric }));
   }
 
+  if (sdcpn.constraints) {
+    next.constraints = sdcpn.constraints.map((constraint) => ({
+      ...constraint,
+    }));
+  }
+
   if (sdcpn.imports) {
     next.imports = sdcpn.imports.map((entry) => ({ ...entry }));
   }

@@ -16,7 +16,8 @@ A quick map of the things you'll encounter:
 
 - **Net** -- the document you're editing: places, transitions, arcs, types, parameters, differential equations.
 - **Scenario** -- a saved, named configuration for running the net (initial markings, scenario parameters, parameter overrides). Optional.
-- **Metric** -- a built-in or user-authored function over simulation state that returns a number to plot on the Timeline.
+- **Metric** -- a built-in or user-authored expression over simulation state that gives a number to plot on the Timeline.
+- **Constraint** -- a condition the model is meant to keep, written over its places, parameters and metrics.
 - **Experiment** -- a Monte Carlo batch: many independent simulation runs of the current net, optionally against one scenario, aggregated as distributions over time.
 - **Parameter sweep** -- an experiment over intervals of scenario parameters,
   whose sliders the in-browser optimizer can drive to maximize or minimize one metric.

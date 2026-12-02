@@ -24,6 +24,7 @@ import type {
 } from "./syntax";
 
 export { evaluateBindings, evaluateExpression } from "./evaluate";
+export { layoutExpression } from "./format";
 export type { ExpressionTrace, ExpressionValue } from "./evaluate";
 export {
   expressionFunctions,
@@ -35,7 +36,11 @@ export {
   writeFunctionName,
 } from "./functions";
 export type { ExpressionFunction } from "./functions";
-export { readMetricExpression, writeMetricExpression } from "./metric-code";
+export {
+  isTypeScriptMetric,
+  readMetricExpression,
+  writeMetricExpression,
+} from "./metric-code";
 export type {
   ExpressionModel,
   ExpressionTarget,
@@ -178,8 +183,15 @@ const analyze = (
       if (reference.target !== "metric" || inlined.has(reference.name)) {
         continue;
       }
+      // A metric written in TypeScript is read where the body runs, through
+      // the `metrics` object of the metric surface.
       const lowered = analyzeRead(reference.name)?.lowered;
-      const expression = lowered?.kind === "metric" ? lowered.expression : null;
+      const expression =
+        metricOf(model, reference.name)?.expression === null
+          ? `metrics[${JSON.stringify(reference.name)}]`
+          : lowered?.kind === "metric"
+            ? lowered.expression
+            : null;
       inlined.set(reference.name, expression);
       if (expression === null) {
         diagnostics.push({
@@ -254,10 +266,7 @@ export const analyzeExpression = (
 ): ExpressionAnalysis =>
   analyze(text, model, target, dialect, (name) => analyzeMetric(model, name));
 
-/**
- * A text written in one style, as the other style writes it. Null where the
- * text does not parse, or where the other style has no way to write it.
- */
+/** A text written in one style, as the other style writes it. Null where the text does not parse. */
 export const convertExpressionText = (
   text: string,
   model: ExpressionModel,
@@ -277,8 +286,7 @@ export const convertExpressionText = (
   if (from === to) {
     return formatted;
   }
-  const converted = convertExpression(tree, overTokens, to);
-  return converted === null ? null : formatExpression(converted, to);
+  return formatExpression(convertExpression(tree, overTokens, to), to);
 };
 
 const valueCache: MetricCache<number | null> = new WeakMap();
@@ -352,5 +360,34 @@ export const staleMetricCodes = (
       expression.dialect,
     );
     return code === metric.code ? [] : [{ id: metric.id, code }];
+  });
+};
+
+/**
+ * The metrics whose code changes when the metric `metricId` takes `text`:
+ * the text goes in first with the body it had, then every body that no
+ * longer follows from its text is written again, this metric's and those of
+ * the metrics that read it.
+ */
+export const metricCodesAfterEdit = (
+  metrics: readonly { id: string; name: string; code: string }[],
+  metricId: string,
+  text: string,
+  dialect: ExpressionDialect,
+  names: Pick<ExpressionModel, "places" | "parameters">,
+): { id: string; code: string }[] => {
+  const written = metrics.map((entry) =>
+    entry.id === metricId
+      ? {
+          ...entry,
+          code: writeMetricExpression(text, null, entry.code, dialect),
+        }
+      : entry,
+  );
+  const stale = staleMetricCodes(written, names);
+  return written.flatMap((entry, index) => {
+    const code =
+      stale.find((update) => update.id === entry.id)?.code ?? entry.code;
+    return code === metrics[index]?.code ? [] : [{ id: entry.id, code }];
   });
 };

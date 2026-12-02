@@ -407,6 +407,22 @@ export type Metric = {
 };
 
 /**
+ * A constraint is a condition the model is meant to keep, written in the
+ * expression language over the places, parameters and metrics of the root
+ * net. It holds at one instant, or reads a whole run through `ALWAYS`,
+ * `EVENTUALLY` and `UNTIL`.
+ */
+export type ModelConstraint = {
+  id: ID;
+  name: string;
+  description?: string;
+  /** The condition, as text of the expression language. */
+  expression: string;
+  /** How the text is written: `formula` where it is not said. */
+  dialect?: "formula" | "fluent";
+};
+
+/**
  * A library the document takes components from, under the id its publisher
  * gives it. The id is kept as written. What the library holds is resolved
  * when the document is opened: nothing of it is stored here.
@@ -499,6 +515,8 @@ export type SDCPN = {
   parameters: Parameter[];
   scenarios?: Scenario[];
   metrics?: Metric[];
+  /** Conditions the model is meant to keep. Absent in a net without one. */
+  constraints?: ModelConstraint[];
   /** The libraries the document's instances and bindings take components from. */
   imports?: Import[];
   components?: Component[];

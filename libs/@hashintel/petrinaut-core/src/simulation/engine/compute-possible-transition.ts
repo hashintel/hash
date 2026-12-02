@@ -27,6 +27,10 @@ import type {
 type PlaceID = ID;
 
 const EMPTY_TOKEN_BYTES = new Uint8Array(0);
+const NO_PLACE_ARRAYS = {
+  placeCounts: new Uint32Array(0),
+  placeByteOffsets: new Uint32Array(0),
+};
 
 /**
  * Takes an EngineFrame, a SimulationInstance, a TransitionID, and computes the possible transition.
@@ -128,6 +132,13 @@ export function computePossibleTransition(
   // One uniform draw per evaluated enabled transition, fired or not.
   const [U1, newRngState] = nextRandom(rngState);
 
+  // The frame's dense per-place arrays, for the metrics a lambda or a kernel
+  // reads: read only for a transition that reads one. The snapshot's buffer
+  // is a copy of the frame's token region, so the frame's offsets address it.
+  const { placeCounts, placeByteOffsets } = transition.readsMetrics
+    ? readEngineFrame(simulation.frameLayout, frame)
+    : NO_PLACE_ARRAYS;
+
   // Shared views over the frame's token byte region.
   const tokenViews = createTokenRegionViews(
     snapshot.buffer.buffer,
@@ -178,6 +189,8 @@ export function computePossibleTransition(
         transition.placeBases,
         transition.indices,
         transition.inputCounts,
+        placeCounts,
+        placeByteOffsets,
       );
     } catch (err) {
       throw new SDCPNItemError(
@@ -228,6 +241,8 @@ export function computePossibleTransition(
           const { add, newRngState: rngAfterKernel } = executeBufferKernel({
             transition,
             views: tokenViews,
+            placeCounts,
+            placeOffsets: placeByteOffsets,
             rngState: newRngState,
           });
           addMap = add;

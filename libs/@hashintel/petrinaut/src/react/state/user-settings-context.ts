@@ -17,6 +17,13 @@ import type {
   TimelineChartType,
 } from "./editor-context";
 
+/**
+ * A version of the field a metric and a constraint are written in: the
+ * field as it first shipped, text that breaks between arguments, text laid
+ * out by the formatter, and slots over the tree.
+ */
+export type ExpressionFieldVersion = "classic" | "inline" | "block" | "slots";
+
 export type SubViewSectionSettings = {
   collapsed: boolean;
   /** Last known panel height in pixels */
@@ -50,10 +57,11 @@ export type UserSettings = {
   partialSelection: boolean;
   enableNetComponents: boolean;
   /**
-   * Offers a metric's code as an expression, in either of its two styles,
-   * beside the TypeScript editor. A prototype, off by default.
+   * Which version of the expression field a metric and a constraint are
+   * written in. The versions are prototypes compared side by side; the
+   * setting chooses one for the whole editor.
    */
-  enableMetricExpressions: boolean;
+  expressionField: ExpressionFieldVersion;
   /**
    * A key of the Anthropic API, for the assistant that writes a metric
    * expression from a request in words. Empty where there is none. It is
@@ -102,7 +110,7 @@ const plainSettingKeys = [
   "highlightOnHover",
   "partialSelection",
   "enableNetComponents",
-  "enableMetricExpressions",
+  "expressionField",
   "anthropicApiKey",
   "showCompilationOutput",
 ] as const satisfies (keyof UserSettings)[];
@@ -158,7 +166,7 @@ export const defaultUserSettings: UserSettings = {
   highlightOnHover: true,
   partialSelection: true,
   enableNetComponents: false,
-  enableMetricExpressions: false,
+  expressionField: "classic",
   anthropicApiKey: "",
   showCompilationOutput: false,
   disabledPluginIds: [],

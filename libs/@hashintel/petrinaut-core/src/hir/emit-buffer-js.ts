@@ -26,7 +26,7 @@ import {
   type TokenSlotLayout,
 } from "../tokens/token-layout";
 import { foldHir } from "./analyze";
-import { walkHir } from "./hir";
+import { HIR_METRIC_STATE_NAME, walkHir } from "./hir";
 
 import type { HirExpr, HirFunction, HirLetBinding } from "./hir";
 import type {
@@ -43,6 +43,12 @@ export type BufferProgram = {
   source: string;
   /** Expected `indices.length` — engine-side sanity check. */
   inputSlotCount: number;
+  /**
+   * The places the program reads through the metrics it reads, in
+   * emitted-ordinal order: the instantiation binds `__places[ordinal]` to
+   * the frame's place index. Empty for a program that reads no metric.
+   */
+  placeNames: string[];
 };
 
 export type BufferKernelProgram = BufferProgram & {
@@ -824,8 +830,14 @@ class BufferEmitter {
   }
 }
 
+/**
+ * The names a lambda or kernel starts with: its input, and the net as the
+ * metrics it reads see it (see `link-metrics.ts`). The input wins where a
+ * module-form function names its own parameter `state`.
+ */
 function initialEnv(fn: HirFunction): Map<string, Value> {
   const env = new Map<string, Value>();
+  env.set(HIR_METRIC_STATE_NAME, { kind: "metricState" });
   const tokensParam = fn.params[0];
   if (tokensParam) {
     env.set(tokensParam.name, { kind: "inputRecord" });
@@ -840,9 +852,11 @@ function slotCount(inputSlots: HirArcSlot[]): number {
 /**
  * Emits a buffer-ABI lambda:
  *
- *   (f64, u64, u8, placeBases, indices, inputCounts) => number | boolean
+ *   (f64, u64, u8, placeBases, indices, inputCounts, placeCounts, placeOffsets) => number | boolean
  *
- * Reads `__params` for model parameters (bound at instantiation). Returns
+ * Reads `__params` for model parameters (bound at instantiation). The last
+ * two arguments are the frame's dense per-place counts and byte offsets,
+ * read only by the metrics the lambda reads, through `__places`. Returns
  * `null` when the function shape cannot be scalarized.
  */
 export function emitBufferLambdaJs(
@@ -852,7 +866,7 @@ export function emitBufferLambdaJs(
   try {
     const emitter = new BufferEmitter(
       context.inputSlots,
-      null,
+      context.metricContext ?? null,
       context.inputCounts,
     );
     const result = emitter.eval(foldHir(fn.body), initialEnv(fn));
@@ -860,12 +874,16 @@ export function emitBufferLambdaJs(
       return null;
     }
     const source = [
-      `(f64, u64, u8, placeBases, indices, inputCounts) => {`,
+      `(f64, u64, u8, placeBases, indices, inputCounts, placeCounts, placeOffsets) => {`,
       ...emitter.lines.map((line) => `  ${line}`),
       `  return ${result.code};`,
       `}`,
     ].join("\n");
-    return { source, inputSlotCount: slotCount(context.inputSlots) };
+    return {
+      source,
+      inputSlotCount: slotCount(context.inputSlots),
+      placeNames: emitter.placeNames,
+    };
   } catch (error) {
     if (error instanceof BailError) {
       return null;
@@ -877,7 +895,7 @@ export function emitBufferLambdaJs(
 /**
  * Emits a buffer-ABI kernel (token format v2):
  *
- *   (f64, u64, u8, placeBases, indices, outF64, outU64, outU8, sink, inputCounts) => void
+ *   (f64, u64, u8, placeBases, indices, outF64, outU64, outU8, sink, inputCounts, placeCounts, placeOffsets) => void
  *
  * Output attributes are written into per-transition staging bytes at
  * compile-time-constant offsets (colored output arcs place-major, tokens
@@ -897,7 +915,7 @@ export function emitBufferKernelJs(
   try {
     const emitter = new BufferEmitter(
       context.inputSlots,
-      null,
+      context.metricContext ?? null,
       context.inputCounts,
     );
     const result = emitter.eval(foldHir(fn.body), initialEnv(fn));
@@ -1031,7 +1049,7 @@ export function emitBufferKernelJs(
     }
 
     const source = [
-      `(f64, u64, u8, placeBases, indices, outF64, outU64, outU8, __sink, inputCounts) => {`,
+      `(f64, u64, u8, placeBases, indices, outF64, outU64, outU8, __sink, inputCounts, placeCounts, placeOffsets) => {`,
       ...emitter.lines.map((line) => `  ${line}`),
       ...writes.map((line) => `  ${line}`),
       `}`,
@@ -1040,6 +1058,7 @@ export function emitBufferKernelJs(
       source,
       inputSlotCount: slotCount(context.inputSlots),
       outputByteCount: byteBase,
+      placeNames: emitter.placeNames,
     };
   } catch (error) {
     if (error instanceof BailError) {

@@ -361,11 +361,8 @@ export const completeNames = (
   const [row] = rows;
   const self = target.kind === "metric" ? target.self : undefined;
   const options: Completion[] = [
-    // The attributes of the token at hand, written whole: `.wait`, or
-    // `token.wait` where a function names its token.
-    ...(row
-      ? attributesOf(row.place, row.token === null ? "." : `${row.token}.`)
-      : []),
+    // The attributes of the token at hand, written whole: `.wait`.
+    ...(row ? attributesOf(row.place, ".") : []),
     ...rows.flatMap((scope) =>
       scope.names.map((name): Completion => ({
         label: name,

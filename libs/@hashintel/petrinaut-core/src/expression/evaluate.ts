@@ -1,10 +1,5 @@
 import { targetOf, type ResolvedReference } from "./check";
-import {
-  functionNamed,
-  tokenRow,
-  type PercentileMethod,
-  type TokenRow,
-} from "./functions";
+import { functionNamed, type PercentileMethod } from "./functions";
 import {
   windowOf,
   type BinaryOperator,
@@ -36,17 +31,12 @@ export type ExpressionTrace = {
 
 /**
  * What a part of an expression comes to: a number, a condition, a list of
- * tokens, the one token a function is on, or null where it cannot be
- * computed.
+ * tokens, or null where it cannot be computed.
  */
-export type ExpressionValue =
-  | number
-  | boolean
-  | null
-  | PlaceValue
-  | { token: TokenValues };
+export type ExpressionValue = number | boolean | null | PlaceValue;
 
-type Row = TokenRow<TokenValues, number>;
+/** The token a function computing per token is on, and in a REDUCE the result so far. */
+type Row = { token: TokenValues; soFar: number | undefined };
 
 /**
  * The values named by the `let`s around a part. A name stands for its
@@ -69,11 +59,6 @@ const booleanOf = (value: ExpressionValue): boolean | null =>
 const tokensOf = (value: ExpressionValue): PlaceValue | null =>
   typeof value === "object" && value !== null && "tokens" in value
     ? value
-    : null;
-
-const tokenOf = (value: ExpressionValue): TokenValues | null =>
-  typeof value === "object" && value !== null && "token" in value
-    ? value.token
     : null;
 
 /** A function of numbers on the numbers given, or null for a function that is none. */
@@ -205,14 +190,9 @@ const createReader = (
     rows: readonly Row[],
   ): ExpressionValue => {
     switch (target) {
-      case "token": {
-        const row = rows.findLast((entry) => entry.name === name);
-        return row ? { token: row.token } : null;
-      }
       case "accumulator":
         return (
-          rows.findLast((entry) => entry.accumulator?.name === name)
-            ?.accumulator?.value ?? null
+          rows.findLast((entry) => entry.soFar !== undefined)?.soFar ?? null
         );
       case "place":
         return valuesAt(at).place(name) ?? null;
@@ -262,15 +242,8 @@ const createReader = (
       }
       case "path":
         return rows.at(-1)?.token[node.attribute] ?? null;
-      case "lambda":
-        return null;
       case "access": {
-        const target = sub(node.target);
-        const token = tokenOf(target);
-        if (token) {
-          return token[node.attribute] ?? null;
-        }
-        const list = tokensOf(target);
+        const list = tokensOf(sub(node.target));
         return list && node.attribute === "count"
           ? (list.tokens?.length ?? list.count)
           : null;
@@ -328,10 +301,8 @@ const createReader = (
          */
         const perToken =
           (argument: ExpressionNode) =>
-          (token: TokenValues, soFar?: number): ExpressionValue => {
-            const { body, row } = tokenRow(argument, token, soFar);
-            return read(body, at, scope, [...rows, row]);
-          };
+          (token: TokenValues, soFar?: number): ExpressionValue =>
+            read(argument, at, scope, [...rows, { token, soFar }]);
 
         const list = first ? tokensOf(sub(first)) : null;
         if (list && second) {

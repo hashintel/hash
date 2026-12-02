@@ -51,6 +51,10 @@ export const MetricIcon = ({ size }: EntityIconProps) => (
   <Icon name="chartLine" size={sizeToIconSize(size)} />
 );
 
+export const ConstraintIcon = ({ size }: EntityIconProps) => (
+  <Icon name="ruler" size={sizeToIconSize(size)} />
+);
+
 export const FusionIcon = ({ size }: EntityIconProps) => (
   <Icon name="diagramNodes" size={sizeToIconSize(size)} />
 );

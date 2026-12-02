@@ -10,10 +10,12 @@ import {
   convertExpressionText,
   evaluateBindings,
   evaluateExpression,
+  layoutExpression,
   readMetricExpression,
   staleMetricCodes,
   valuesOfModel,
   writeMetricExpression,
+  type ExpressionDialect,
   type ExpressionModel,
   type ExpressionTrace,
 } from "./expression";
@@ -253,10 +255,13 @@ describe("names", () => {
     expect(Date.now() - started).toBeLessThan(1000);
   });
 
-  it("reads no metric written in TypeScript, and none that does not check", () => {
-    expect(messages(metric("Handwritten + 1"))).toEqual([
-      '"Handwritten" is written in TypeScript: an expression reads metrics written as expressions.',
-    ]);
+  it("reads a metric written in TypeScript through the metrics of the body, and none that does not check", () => {
+    const { diagnostics, lowered } = metric("Handwritten + 1");
+    expect(diagnostics).toEqual([]);
+    expect(lowered).toMatchObject({
+      kind: "metric",
+      body: 'return (metrics["Handwritten"] + 1);',
+    });
     expect(messages(metric("Broken + 1"))).toEqual([
       '"Broken" does not check: it needs fixing first.',
     ]);
@@ -372,8 +377,8 @@ describe("lists of tokens", () => {
       { name: "Queue", target: "place" },
     ]);
     expect(summed.rowScopes).toEqual([
-      { from: 17, to: 40, place: "Queue", token: null, names: [] },
-      { from: 42, to: 48, place: "Queue", token: null, names: [] },
+      { from: 17, to: 40, place: "Queue", names: [] },
+      { from: 42, to: 48, place: "Queue", names: [] },
     ]);
     expect(summed.memberScopes).toEqual([
       { from: 19, to: 23, of: "token", place: "Queue" },
@@ -519,93 +524,59 @@ describe("the fluent style", () => {
     return lowered?.kind === "metric" ? lowered.body : null;
   };
 
-  it("writes what works on a list as a method of it, given a function of the token", () => {
-    const text = "Queue.filter(t => t.wait > 10 && !t.urgent).sum(t => t.wait)";
+  it("writes what works on a list as a method of it", () => {
+    const text = "Queue.filter(.wait > 10 && !.urgent).sum(.wait)";
     const analysis = fluent(text);
     expect(analysis.diagnostics).toEqual([]);
+    expect(analysis.formatted).toBe(text);
     expect(
       analysis.references.map((reference) => [
         reference.name,
         reference.target,
       ]),
-    ).toEqual([
-      ["Queue", "place"],
-      ["t", "token"],
-      ["t", "token"],
-      ["t", "token"],
-      ["t", "token"],
-      ["t", "token"],
-    ]);
+    ).toEqual([["Queue", "place"]]);
     expect(analysis.rowScopes).toMatchObject([
-      { place: "Queue", names: ["t"] },
-      { place: "Queue", names: ["t"] },
+      { place: "Queue", names: [] },
+      { place: "Queue", names: [] },
     ]);
     expect(fluentValue(text)).toBe(51);
-    expect(fluentValue("Queue.filter(t => t.urgent).count")).toBe(2);
-    expect(fluentValue("Queue.percentile(t => t.wait, 0.9, lower)")).toBe(21);
-    expect(fluentValue("max(Queue.max(t => t.wait), 100)")).toBe(100);
-    expect(fluentValue("Served.average(t => t.wait, -1)")).toBe(-1);
+    expect(fluentValue("Queue.filter(.urgent).count")).toBe(2);
+    expect(fluentValue("Queue.percentile(.wait, 0.9, lower)")).toBe(21);
+    expect(fluentValue("max(Queue.max(.wait), 100)")).toBe(100);
+    expect(fluentValue("Served.average(.wait, -1)")).toBe(-1);
+    expect(fluentValue("Queue.sum(5)")).toBe(25);
   });
 
-  it("reduces with a function of the result so far and the token", () => {
-    const text = "Queue.reduce((total, t) => total + t.wait, 0)";
+  it("reduces with `acc` as the result so far", () => {
+    const text = "Queue.reduce(acc + .wait, 0)";
     expect(fluent(text).diagnostics).toEqual([]);
-    expect(fluent(text).rowScopes).toMatchObject([{ names: ["total", "t"] }]);
+    expect(fluent(text).rowScopes).toMatchObject([{ names: ["acc"] }]);
     expect(fluentValue(text)).toBe(75);
+    expect(fluentValue("Queue.reduce(max(acc, .wait), 0)")).toBe(30);
     expect(fluentBody(text)).toBe(bodyOf("REDUCE(Queue, acc + .wait, 0)"));
   });
 
   it("is the same tree as a formula: the two lower to one body", () => {
-    expect(
-      fluentBody("Queue.filter(t => t.priority > 1).sum(t => t.wait)"),
-    ).toBe(bodyOf("SUM(FILTER(Queue, .priority > 1), .wait)"));
-    expect(fluentBody("round(Queue.median(t => t.wait)) + rate")).toBe(
+    expect(fluentBody("Queue.filter(.priority > 1).sum(.wait)")).toBe(
+      bodyOf("SUM(FILTER(Queue, .priority > 1), .wait)"),
+    );
+    expect(fluentBody("round(Queue.median(.wait)) + rate")).toBe(
       bodyOf("ROUND(MEDIAN(Queue, .wait)) + rate"),
     );
   });
 
-  it("reads the token of a function around from the one inside", () => {
-    const text =
-      "Queue.sum(t => Queue.filter(u => u.priority > t.priority).count)";
-    expect(fluent(text).diagnostics).toEqual([]);
-    expect(fluentValue(text)).toBe(8);
-  });
-
   it("leaves the text in lower case, with the operators of TypeScript", () => {
     expect(
-      fluent(
-        "Queue . FILTER( t=>t.wait>10 and not t.urgent ).count = 2 or TRUE",
-      ).formatted,
-    ).toBe("Queue.filter(t => t.wait > 10 && !t.urgent).count == 2 || true");
+      fluent("Queue . FILTER( .wait>10 and not .urgent ).count = 2 or TRUE")
+        .formatted,
+    ).toBe("Queue.filter(.wait > 10 && !.urgent).count == 2 || true");
     expect(fluent("NOT rate > 1").formatted).toBe("!(rate > 1)");
     expect(fluent("!(rate > 1) && rate != 2").formatted).toBe(
       "!(rate > 1) && rate != 2",
     );
-    expect(fluent("Queue.reduce(( a,t )=>MAX(a,t.wait),0)").formatted).toBe(
-      "Queue.reduce((a, t) => max(a, t.wait), 0)",
+    expect(fluent("Queue.reduce( MAX(acc,.wait),0 )").formatted).toBe(
+      "Queue.reduce(max(acc, .wait), 0)",
     );
-  });
-
-  it("reads an attribute of the token at hand as a name after a dot, with no function", () => {
-    const text = "Queue.filter(.wait > 10 && !.urgent).sum(.wait)";
-    const analysis = fluent(text);
-    expect(analysis.diagnostics).toEqual([]);
-    expect(analysis.formatted).toBe(text);
-    expect(analysis.rowScopes).toMatchObject([
-      { place: "Queue", token: null, names: [] },
-      { place: "Queue", token: null, names: [] },
-    ]);
-    expect(fluentValue(text)).toBe(51);
-    expect(fluentValue("Queue.reduce(max(acc, .wait), 0)")).toBe(30);
-    expect(fluentValue("Queue.sum(5)")).toBe(25);
-    expect(fluentBody(text)).toBe(
-      bodyOf("SUM(FILTER(Queue, .wait > 10 AND NOT .urgent), .wait)"),
-    );
-    // A function that names its token reads the same attribute by that name.
-    expect(fluentBody("Queue.sum(t => t.wait)")).toBe(
-      fluentBody("Queue.sum(.wait)"),
-    );
-    expect(fluentValue("Queue.sum(t => .wait)")).toBe(75);
   });
 
   it("reports what is not written as a method, and an attribute without its dot", () => {
@@ -614,13 +585,9 @@ describe("the fluent style", () => {
       message: "An attribute of the token is written .wait.",
       fix: { replacement: ".wait" },
     });
-    expect(first("Queue.sum(t => wait)")).toMatchObject({
-      message: "An attribute of the token is written t.wait.",
-      fix: { replacement: "t.wait" },
-    });
-    expect(first("Queue.sum(t => t)")).toMatchObject({
-      message:
-        ".sum takes a number, and this is one token. Read one of its attributes, after a dot.",
+    // The token has no name: an arrow is the implication it is everywhere else.
+    expect(first("Queue.sum(t => t.wait)")).toMatchObject({
+      message: 'No place, parameter or metric named "t".',
     });
     expect(first("Queue.filter")).toMatchObject({
       message: ".filter is a method: write .filter(condition).",
@@ -628,10 +595,6 @@ describe("the fluent style", () => {
     expect(first("Queue.wait")).toMatchObject({
       message:
         '"wait" belongs to one token, and this is the whole list: read it inside a function, as in Queue.sum(.wait).',
-    });
-    expect(first("Queue.reduce(t => t.wait, 0)")).toMatchObject({
-      message:
-        ".reduce takes a function of the result so far and the token: (acc, token) => …",
     });
     expect(first("sum(Queue, 1)")).toMatchObject({
       message:
@@ -646,13 +609,13 @@ describe("the fluent style", () => {
     expect(first("Queue.sum(.wait")).toMatchObject({
       severity: "incomplete",
     });
-    expect(first("Queue.reduce((acc, ")).toMatchObject({
+    expect(first("Queue.reduce(acc + .wait, ")).toMatchObject({
       severity: "incomplete",
     });
   });
 
   it("is kept in a metric's code as what it is, and read by a formula", () => {
-    const text = "Queue.sum(t => t.wait)";
+    const text = "Queue.sum(.wait)";
     const code = writeMetricExpression(
       text,
       "return 1;",
@@ -725,13 +688,9 @@ describe("lowering", () => {
     "Queue.filter(.wait > 10 && !.urgent).sum(.wait * .priority)",
     "Queue.reduce(max(acc, .wait), 0)",
     "Queue.sum(Queue.filter(.priority > 2).count * .wait)",
-    "Queue.filter(t => t.wait > 10 && !t.urgent).sum(t => t.wait)",
-    "Queue.reduce((total, t) => total + t.wait, 0)",
-    "Queue.sum(t => Queue.filter(u => u.priority > t.priority).count)",
-    "Queue.reduce((most, t) => max(most, Queue.reduce((n, u) => if(u.wait < t.wait, n + 1, n), 0)), 0)",
-    "Queue.percentile(t => t.wait, 0.9, nearest)",
-    "let t = 5 in Queue.sum(t => t.wait)",
-    "let slow = Queue.filter(t => t.wait > 10) in slow.average(t => t.wait) - slow.count",
+    "Queue.reduce(max(acc, Queue.filter(.priority > 2).reduce(acc + 1, 0)), 0)",
+    "Queue.percentile(.wait, 0.9, nearest)",
+    "let slow = Queue.filter(.wait > 10) in slow.average(.wait) - slow.count",
   ].map((text) => ["fluent", text] as const);
 
   /** The net the model stands for, as the metric surface is checked against it. */
@@ -879,7 +838,7 @@ describe("lowering", () => {
     },
   );
 
-  it("writes a formula as methods of the list, and a function that names its token as a formula", () => {
+  it("writes a formula as methods of the list, and methods as a formula", () => {
     const convert = (text: string, to: "formula" | "fluent") =>
       convertExpressionText(
         text,
@@ -903,32 +862,13 @@ describe("lowering", () => {
         "fluent",
       ),
     ).toBe("Queue.sum(Queue.filter(.priority > 2).count * .wait)");
-    expect(
-      convert("Queue.reduce((total, t) => total + t.wait, rate)", "formula"),
-    ).toBe("REDUCE(Queue, acc + .wait, rate)");
-    expect(
-      convert(
-        "Queue.sum(t => Queue.filter(u => u.priority > t.priority).count)",
-        "formula",
-      ),
-    ).toBeNull();
+    expect(convert("Queue.reduce(acc + .wait, rate)", "formula")).toBe(
+      "REDUCE(Queue, acc + .wait, rate)",
+    );
     expect(
       convert("Queue.filter(.urgent).reduce(acc + .wait, 0)", "formula"),
     ).toBe("REDUCE(FILTER(Queue, .urgent), acc + .wait, 0)");
-    expect(convert("Queue.sum(t => ", "formula")).toBeNull();
-    // A formula's `acc` is the result so far: no other name inside a REDUCE can be written so.
-    expect(
-      convert(
-        "let acc = 5 in Queue.reduce((a, t) => a + acc + t.wait, 0)",
-        "formula",
-      ),
-    ).toBeNull();
-    expect(
-      convert(
-        "Queue.reduce((a, t) => let acc = 1 in a + t.wait, 0)",
-        "formula",
-      ),
-    ).toBeNull();
+    expect(convert("Queue.sum(", "formula")).toBeNull();
     // A receiver that is a `let` is parenthesized before its method.
     expect(convert("2 * SUM(let q = Queue in q, .wait) + 1", "fluent")).toBe(
       "2 * (let q = Queue in q).sum(.wait) + 1",
@@ -1099,19 +1039,9 @@ describe("named values", () => {
     );
   });
 
-  it("reads a name as the innermost binding of it, a let or a name a function gives", () => {
+  it("reads `acc` as the innermost binding of it, a let or a REDUCE", () => {
     expect(valueOf("let acc = 100 in REDUCE(Queue, acc + .wait, 0)")).toBe(75);
     expect(valueOf("REDUCE(Queue, let acc = 1 in acc + .wait, 0)")).toBe(22);
-    const fluent = analyzeExpression(
-      "let t = 5 in Queue.sum(t => t.wait)",
-      model,
-      { kind: "metric" },
-      "fluent",
-    );
-    expect(fluent.diagnostics).toEqual([]);
-    expect(
-      evaluateExpression(fluent.tree!, fluent.references, valuesOfModel(model)),
-    ).toBe(75);
   });
 
   it("writes a named condition out in the atom of a constraint that reads it", () => {
@@ -1219,5 +1149,72 @@ describe("staleMetricCodes", () => {
         entry.code,
     }));
     expect(staleMetricCodes(fresh, model)).toEqual([]);
+  });
+});
+
+describe("the layout over lines", () => {
+  const laidOut = (
+    text: string,
+    columns: number,
+    dialect: ExpressionDialect = "formula",
+  ) => {
+    const { tree } = analyzeExpression(
+      text,
+      model,
+      { kind: "constraint" },
+      dialect,
+    );
+    return layoutExpression(tree!, dialect, columns);
+  };
+  const response =
+    "ALWAYS(Infected.count > 300 => EVENTUALLY(Infected.count < 150, 0, 30))";
+
+  it("leaves on one line what fits", () => {
+    expect(laidOut(response, 80)).toBe(response);
+  });
+
+  it("gives a call that does not fit a line per argument, and what an implication leads to a step in", () => {
+    expect(laidOut(response, 44)).toBe(
+      [
+        "ALWAYS(",
+        "  Infected.count > 300 =>",
+        "    EVENTUALLY(Infected.count < 150, 0, 30)",
+        ")",
+      ].join("\n"),
+    );
+    expect(laidOut(response, 30)).toBe(
+      [
+        "ALWAYS(",
+        "  Infected.count > 300 =>",
+        "    EVENTUALLY(",
+        "      Infected.count < 150,",
+        "      0,",
+        "      30",
+        "    )",
+        ")",
+      ].join("\n"),
+    );
+  });
+
+  it("keeps a short operand on the line a call closes on", () => {
+    expect(laidOut("SUM(FILTER(Queue, NOT .urgent), .wait) > 100", 30)).toBe(
+      ["SUM(", "  FILTER(Queue, NOT .urgent),", "  .wait", ") > 100"].join(
+        "\n",
+      ),
+    );
+  });
+
+  it("breaks a method after its opening parenthesis, with the list before it", () => {
+    expect(
+      laidOut("Queue.filter(!.urgent).sum(.wait * .priority)", 30, "fluent"),
+    ).toBe(
+      ["Queue.filter(!.urgent).sum(", "  .wait * .priority", ")"].join("\n"),
+    );
+  });
+
+  it("reads back as the same expression", () => {
+    for (const columns of [10, 24, 40]) {
+      expect(constraint(laidOut(response, columns)).formatted).toBe(response);
+    }
   });
 });

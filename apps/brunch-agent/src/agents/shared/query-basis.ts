@@ -82,13 +82,17 @@ const elements = (
 ): ElementCandidate[] => {
   if (kind === "scenario") return definition.scenarios ?? [];
   if (kind === "metric") return definition.metrics ?? [];
+  if (kind === "constraint") return definition.constraints ?? [];
   if (kind === "component") return definition.components ?? [];
   return netsOf(definition).flatMap((net) => netElements(net, kind));
 };
 
 const netElements = (
   net: ReturnType<typeof netsOf>[number],
-  kind: Exclude<Selector["kind"], "scenario" | "metric" | "component">,
+  kind: Exclude<
+    Selector["kind"],
+    "scenario" | "metric" | "constraint" | "component"
+  >,
 ): ElementCandidate[] => {
   if (kind === "place") return net.places;
   if (kind === "transition") return net.transitions;

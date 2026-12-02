@@ -5,7 +5,7 @@
 import { EditorView } from "@codemirror/view";
 
 const surface = "var(--colors-neutral-s00, #ffffff)";
-const textColor = "var(--colors-neutral-s120, #202020)";
+export const textColor = "var(--colors-neutral-s120, #202020)";
 
 /**
  * The colours of a chip, as the custom properties its parts read. `solid` is
@@ -31,6 +31,33 @@ const nodeColors = (color: string, [solid, dark]: [string, string]) => ({
   "--node-ink": `color-mix(in oklab, var(--colors-${color}-s110, ${dark}) 60%, ${textColor})`,
 });
 
+/** The colours of each kind of function, on what `selector` matches. */
+export const nodeGroupColors = (selector: string) => ({
+  [`${selector}[data-group="math"]`]: nodeColors("orange", [
+    "#ef5f00",
+    "#cc4e00",
+  ]),
+  [`${selector}[data-group="logic"]`]: nodeColors("pink", [
+    "#cf3897",
+    "#c2298a",
+  ]),
+  [`${selector}[data-group="tokens"]`]: nodeColors("blue", [
+    "#0588f0",
+    "#0d74ce",
+  ]),
+  [`${selector}[data-group="time"]`]: nodeColors("yellow", [
+    "#ffdc00",
+    "#9e6c00",
+  ]),
+});
+
+/** The colours of a function of no known kind. */
+export const plainNodeColors = {
+  "--node-tint": "var(--colors-neutral-a30, rgba(0, 0, 0, 0.06))",
+  "--node-line": "var(--colors-neutral-a40, rgba(0, 0, 0, 0.09))",
+  "--node-ink": textColor,
+};
+
 /** The line under what is in error, on text and on a chip alike. */
 const errorLine = {
   textDecoration: "underline wavy var(--colors-red-s90, #dc2626)",
@@ -54,6 +81,8 @@ export const theme = EditorView.theme({
   "&.cm-editor": {
     fontFamily: "var(--fonts-mono, 'JetBrains Mono Variable', monospace)",
     fontSize: "13px",
+    // No ligature: `=>`, `<=` and `<>` are read as the characters they are.
+    fontVariantLigatures: "none",
     borderRadius: "8px",
     border: "1px solid var(--colors-neutral-a40)",
     backgroundColor: "var(--colors-neutral-s00)",
@@ -64,7 +93,9 @@ export const theme = EditorView.theme({
     outline: "1px solid var(--colors-neutral-s80, #bbbbbb)",
     outlineOffset: "-1px",
   },
-  ".cm-scroller": { lineHeight: "30px" },
+  // CodeMirror gives its scroller a font of its own: the text takes the
+  // font of the field from here.
+  ".cm-scroller": { fontFamily: "inherit", lineHeight: "30px" },
   ".cm-content": { padding: "6px 8px", caretColor: "currentColor" },
   ".cm-line": { padding: "0" },
   ".cm-placeholder": { color: "var(--colors-neutral-s70)" },
@@ -101,8 +132,31 @@ export const theme = EditorView.theme({
   },
   ".cm-expression-property.cm-expression-property-joined": {
     // The ink of the chip, a little lighter: the name is what is read first.
-    color: "color-mix(in oklab, var(--chip-ink) 78%, transparent)",
-    padding: "0 7px 0 5px",
+    "--half-ink": "color-mix(in oklab, var(--chip-ink) 78%, transparent)",
+    color: "var(--half-ink)",
+    boxShadow: "inset 0 1px var(--chip-line), inset 0 -1px var(--chip-line)",
+  },
+  // The dot of `.count`: the glyph keeps its place for the caret, and the
+  // round dot of an attribute's chip is drawn over it.
+  '.cm-expression-property.cm-expression-property-joined[data-part="dot"]': {
+    boxSizing: "content-box",
+    width: "3px",
+    padding: "0 3.5px 0 5px",
+    color: "transparent",
+  },
+  '.cm-expression-property-joined[data-part="dot"]::after': {
+    content: '""',
+    position: "absolute",
+    left: "6.5px",
+    top: "50%",
+    width: "3px",
+    height: "3px",
+    borderRadius: "50%",
+    transform: "translate(-50%, -50%)",
+    backgroundColor: "var(--half-ink)",
+  },
+  '.cm-expression-property.cm-expression-property-joined[data-part="name"]': {
+    paddingRight: "7px",
     marginRight: "1px",
     borderRadius: "0 999px 999px 0",
     boxShadow:
@@ -149,6 +203,20 @@ export const theme = EditorView.theme({
     "--chip-fill": "transparent",
   },
   '.cm-expression-chip[data-target="attribute"]::before': { display: "none" },
+  // The dot an attribute is read by, drawn in its chip: a round dot at the
+  // centre of the curve the chip starts with, which is half its height.
+  ".cm-expression-chip[data-dotted]": { paddingLeft: "14px" },
+  '.cm-expression-chip[data-target="attribute"][data-dotted]::before': {
+    display: "block",
+    position: "absolute",
+    left: "9px",
+    top: "50%",
+    width: "3px",
+    height: "3px",
+    margin: "0",
+    transform: "translate(-50%, -50%)",
+    backgroundColor: "var(--chip-ink)",
+  },
   // A chip in a stretch in error carries the line on, and the chip that is
   // the error itself also takes its colour.
   ".cm-expression-chip[data-error]": errorLine,
@@ -163,9 +231,7 @@ export const theme = EditorView.theme({
     "--node-inset": "6px",
     // Set on every node: a node of no known kind inside another does not
     // take its colours.
-    "--node-tint": "var(--colors-neutral-a30, rgba(0, 0, 0, 0.06))",
-    "--node-line": "var(--colors-neutral-a40, rgba(0, 0, 0, 0.09))",
-    "--node-ink": textColor,
+    ...plainNodeColors,
     paddingBlock: "var(--node-inset)",
     backgroundColor: "var(--node-tint)",
     // The top and bottom edges of the frame, drawn by every part of it.
@@ -173,22 +239,7 @@ export const theme = EditorView.theme({
   },
   '.cm-expression-node[data-depth="1"]': { "--node-inset": "4px" },
   '.cm-expression-node[data-depth="2"]': { "--node-inset": "2.5px" },
-  '.cm-expression-node[data-group="math"]': nodeColors("orange", [
-    "#ef5f00",
-    "#cc4e00",
-  ]),
-  '.cm-expression-node[data-group="logic"]': nodeColors("pink", [
-    "#cf3897",
-    "#c2298a",
-  ]),
-  '.cm-expression-node[data-group="tokens"]': nodeColors("blue", [
-    "#0588f0",
-    "#0d74ce",
-  ]),
-  '.cm-expression-node[data-group="time"]': nodeColors("yellow", [
-    "#ffdc00",
-    "#9e6c00",
-  ]),
+  ...nodeGroupColors(".cm-expression-node"),
   // The name and the closing parenthesis are written in the ink of the kind.
   ".cm-expression-node-head, .cm-expression-node-tail": {
     color: "var(--node-ink)",

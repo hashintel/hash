@@ -2,6 +2,8 @@
  * How a metric keeps its expression: in the first lines of its code, as
  * comments, followed by the function body the expression stands for.
  */
+import { DEFAULT_METRIC_CODE } from "../actions/default-codes";
+
 import type { ExpressionDialect } from "./syntax";
 
 const markers: Record<ExpressionDialect, string> = {
@@ -71,3 +73,13 @@ export const writeMetricExpression = (
     body ?? previousBody,
   ].join("\n");
 };
+
+/**
+ * Whether a metric's code is TypeScript written by hand: it holds no
+ * expression, and it is more than the template a metric used to start with.
+ * Such a metric still runs and can be read, and it is not edited any more.
+ */
+export const isTypeScriptMetric = (code: string): boolean =>
+  readMetricExpression(code) === null &&
+  code.trim() !== "" &&
+  code !== DEFAULT_METRIC_CODE;

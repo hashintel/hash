@@ -53,10 +53,9 @@ export const targetOf = (
 
 /** What an expression is: its type at one instant, and whether it reads a whole run. */
 export type ExpressionType = {
-  /** `token` is the token a function of the fluent style names: only its attributes are values. */
-  type: ValueType | "token" | "unknown";
+  type: ValueType | "unknown";
   temporal: boolean;
-  /** For a list of tokens and for one token: the place they are of. */
+  /** For a list of tokens: the place they are of. */
   place?: string;
 };
 
@@ -73,13 +72,11 @@ export type MemberScope = Span & {
 
 /**
  * The argument a function computes per token: where the attributes of the
- * tokens of `place` can be read, and the names that stand for the token and
- * for the result so far there.
+ * tokens of `place` can be read, and the names that can be read there
+ * beside those of the model.
  */
 export type RowScope = Span & {
   place: string;
-  /** The name a function gives the token. Null where it is read as `.name`. */
-  token: string | null;
   names: string[];
 };
 
@@ -164,11 +161,10 @@ const circularChain = (
   return visit(start, self === undefined ? [] : [self]);
 };
 
-const articles: Record<ValueType | "token", string> = {
+const articles: Record<ValueType, string> = {
   number: "a number",
   boolean: "a condition",
   tokens: "a list of tokens",
-  token: "one token",
 };
 
 /** How a message names a logical operator, in each style. */
@@ -183,10 +179,8 @@ type Row = {
   /** Null where the list is not known to be the tokens of a place. */
   place: string | null;
   attributes: ReadonlyMap<string, "number" | "boolean">;
-  /** The name the token has. Null in a formula, which reads it as `.name`. */
-  token: string | null;
-  /** The name the result so far has, in a REDUCE. */
-  accumulator: string | null;
+  /** Whether the function is a REDUCE, where `acc` is the result so far. */
+  accumulator: boolean;
 };
 
 /**
@@ -276,14 +270,8 @@ export const checkExpression = (
       : undefined;
 
   /** What to add to a message about a part that is no number. */
-  const numberHint = (found: ExpressionType): string => {
-    if (found.type === "tokens") {
-      return " Its .count is how many there are.";
-    }
-    return found.type === "token"
-      ? " Read one of its attributes, after a dot."
-      : "";
-  };
+  const numberHint = (found: ExpressionType): string =>
+    found.type === "tokens" ? " Its .count is how many there are." : "";
 
   const expectType = (
     node: ExpressionNode,
@@ -331,27 +319,15 @@ export const checkExpression = (
 
   const checkReference = (node: ReferenceNode): ExpressionType => {
     const { name, from, to } = node;
-    // The innermost binding wins: a `let` inside a function, or a name the
-    // function gives inside the `let`. `depth` is how many functions were around the `let`.
+    // The innermost binding wins: a `let` inside a REDUCE, or the `acc` of a
+    // REDUCE inside the `let`. `depth` is how many functions were around the `let`.
     const local = locals.get(name);
-    for (
-      let level = rows.length - 1;
-      level >= (local?.depth ?? 0);
-      level -= 1
+    if (
+      name === accumulatorWord &&
+      rows.slice(local?.depth ?? 0).some((row) => row.accumulator)
     ) {
-      const row = rows[level]!;
-      if (row.token === name) {
-        references.push({ name, from, to, target: "token" });
-        return {
-          type: "token",
-          temporal: false,
-          ...(row.place === null ? {} : { place: row.place }),
-        };
-      }
-      if (row.accumulator === name) {
-        references.push({ name, from, to, target: "accumulator" });
-        return number;
-      }
+      references.push({ name, from, to, target: "accumulator" });
+      return number;
     }
     if (local) {
       references.push({ name, from, to, target: "local" });
@@ -361,10 +337,9 @@ export const checkExpression = (
     references.push({ name, from, to, target: resolved });
     if (resolved === "unknown") {
       const row = rows.at(-1);
-      // A bare attribute name: what it lacks is its dot, or the name of
-      // the token where a function gives it one.
+      // A bare attribute name: what it lacks is its dot.
       if (row?.attributes.has(name)) {
-        const written = `${row.token ?? ""}.${name}`;
+        const written = `.${name}`;
         error(node, `An attribute of the token is written ${written}.`, {
           label: `Use ${written}`,
           replacement: written,
@@ -381,9 +356,9 @@ export const checkExpression = (
           name,
           [
             ...locals.keys(),
-            ...rows
-              .flatMap((around) => [around.token, around.accumulator])
-              .filter((candidate) => candidate !== null),
+            ...(rows.some((around) => around.accumulator)
+              ? [accumulatorWord]
+              : []),
             ...allNames,
           ],
           writeName,
@@ -398,12 +373,7 @@ export const checkExpression = (
       const metric = model.metrics.find((entry) => entry.name === name)!;
       if (name === self) {
         error(node, "A metric cannot read itself.");
-      } else if (metric.expression === null) {
-        error(
-          node,
-          `"${name}" is written in TypeScript: an expression reads metrics written as expressions.`,
-        );
-      } else if (metricsReadBy) {
+      } else if (metric.expression !== null && metricsReadBy) {
         const chain = circularChain(name, self, metricsReadBy);
         if (chain) {
           error(
@@ -436,18 +406,6 @@ export const checkExpression = (
     const found = typeOf(node.target);
     if (found.type === "unknown") {
       return unknown;
-    }
-    if (found.type === "token") {
-      memberScopes.push({
-        ...node.attributeSpan,
-        of: "token",
-        place: found.place ?? null,
-      });
-      return attributeOf(
-        found.place ?? null,
-        node.attribute,
-        node.attributeSpan,
-      );
     }
     if (found.type !== "tokens") {
       error(
@@ -516,40 +474,8 @@ export const checkExpression = (
     const row: Row = {
       place,
       attributes: place === null ? new Map() : attributesOf(place),
-      token: null,
-      accumulator: null,
+      accumulator: parameter.accumulator === true,
     };
-    let body = arg;
-    if (arg.kind === "lambda") {
-      const wanted = parameter.accumulator ? 2 : 1;
-      if (arg.params.length !== wanted) {
-        error(
-          arg.params.length === 0
-            ? arg
-            : { from: arg.params[0]!.from, to: arg.params.at(-1)!.to },
-          parameter.accumulator
-            ? `${owner} takes a function of the result so far and the token: (${accumulatorWord}, token) => …`
-            : `${owner} takes a function of one token: token => …`,
-        );
-      }
-      // The last name is the token, whatever the count: the body still
-      // resolves where the names are too few or too many.
-      const [first] = arg.params;
-      const reduces = parameter.accumulator === true && arg.params.length > 1;
-      row.token = arg.params.at(-1)?.name ?? null;
-      row.accumulator = reduces ? (first?.name ?? null) : null;
-      for (const param of arg.params) {
-        references.push({
-          name: param.name,
-          from: param.from,
-          to: param.to,
-          target: reduces && param === first ? "accumulator" : "token",
-        });
-      }
-      body = arg.body;
-    } else {
-      row.accumulator = parameter.accumulator ? accumulatorWord : null;
-    }
     // Where the argument can be written, whether or not it is yet.
     const written = node.method ? index - 1 : index;
     const from =
@@ -561,17 +487,16 @@ export const checkExpression = (
         from,
         to,
         place,
-        token: row.token,
-        names: [row.accumulator, row.token].filter((name) => name !== null),
+        names: row.accumulator ? [accumulatorWord] : [],
       });
     }
     rows.push(row);
-    const found = typeOf(body);
+    const found = typeOf(arg);
     rows.pop();
-    expectType(body, found, parameter.type as ValueType, owner);
+    expectType(arg, found, parameter.type as ValueType, owner);
     if (found.temporal) {
       error(
-        body,
+        arg,
         `${owner} computes on the tokens of one instant, and this reads a whole run.`,
       );
     }
@@ -599,9 +524,7 @@ export const checkExpression = (
           (name) => writeFunctionName(name, dialect),
         ),
       );
-      for (const arg of node.args) {
-        typeOf(arg.kind === "lambda" ? arg.body : arg);
-      }
+      node.args.forEach(typeOf);
       return unknown;
     }
 
@@ -672,7 +595,7 @@ export const checkExpression = (
       const parameter = parameterAt(entry, index, listForm);
       if (!parameter) {
         if (index > 0) {
-          typeOf(arg.kind === "lambda" ? arg.body : arg);
+          typeOf(arg);
         }
         return;
       }
@@ -683,14 +606,6 @@ export const checkExpression = (
           entry,
           listFits ? firstType : unknown,
           typeOf,
-        );
-        return;
-      }
-      if (arg.kind === "lambda") {
-        typeOf(arg.body);
-        error(
-          arg,
-          `The ${parameter.name} of ${owner} is a value, not a function.`,
         );
         return;
       }
@@ -777,15 +692,6 @@ export const checkExpression = (
         return checkPath(node);
       case "access":
         return checkAccess(node, typeOf);
-      case "lambda":
-        // A function that is no argument computed per token: its body is
-        // still read, so the names in it resolve.
-        typeOf(node.body);
-        error(
-          node,
-          "A function of a token is the argument of a method of a list.",
-        );
-        return unknown;
       case "let": {
         const value = typeOf(node.value);
         const shadowed = locals.get(node.name);
@@ -847,15 +753,13 @@ export const checkExpression = (
       `A metric is a number, and this is a condition. ${writeFunctionName("IF", dialect)}(…, 1, 0) makes a number of it.`,
     );
   }
-  if (type.type === "tokens" || type.type === "token") {
+  if (type.type === "tokens") {
     error(
       tree,
       target.kind === "metric"
-        ? `A metric is one number, and this is ${articles[type.type]}.${numberHint(type)}`
-        : `A constraint is a condition, and this is ${articles[type.type]}.`,
-      target.kind === "metric" && type.type === "tokens"
-        ? countFix(tree)
-        : undefined,
+        ? `A metric is one number, and this is ${articles.tokens}.${numberHint(type)}`
+        : `A constraint is a condition, and this is ${articles.tokens}.`,
+      target.kind === "metric" ? countFix(tree) : undefined,
     );
   }
   if (target.kind === "constraint" && type.type === "number") {

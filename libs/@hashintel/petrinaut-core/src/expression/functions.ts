@@ -2,7 +2,7 @@
  * The functions of the expression language, as one table: checking,
  * completion, the argument hint and lowering all read it.
  */
-import type { ExpressionDialect, ExpressionNode } from "./syntax";
+import type { ExpressionDialect } from "./syntax";
 
 /**
  * What an expression is at one instant: one number, one condition, or a
@@ -339,41 +339,8 @@ export const parameterAt = (
   return required[index] ?? rest ?? optional[index - required.length];
 };
 
-/** The name of the result so far, where no function gives it another. */
+/** The name the result so far has inside a REDUCE. */
 export const accumulatorWord = "acc";
-
-/** The token a function computing per token is on, with the names it is read by. */
-export type TokenRow<Token, Value> = {
-  token: Token;
-  /** The name of the token, where a function of the fluent style gives it one. */
-  name: string | null;
-  /** The result so far, in a REDUCE, by the name it has. */
-  accumulator: { name: string; value: Value } | null;
-};
-
-/**
- * What an argument computed per token reads for one token: its body, and the
- * row the token and the result so far `soFar` of a REDUCE are named in.
- */
-export const tokenRow = <Token, Value>(
-  argument: ExpressionNode,
-  token: Token,
-  soFar: Value | undefined,
-): { body: ExpressionNode; row: TokenRow<Token, Value> } => {
-  const lambda = argument.kind === "lambda" ? argument : null;
-  return {
-    body: lambda ? lambda.body : argument,
-    row: {
-      token,
-      // A REDUCE names the result so far first, then the token.
-      name: lambda?.params[soFar === undefined ? 0 : 1]?.name ?? null,
-      accumulator:
-        soFar === undefined
-          ? null
-          : { name: lambda?.params[0]?.name ?? accumulatorWord, value: soFar },
-    },
-  };
-};
 
 /** A function's name as a text of the style writes it. */
 export const writeFunctionName = (

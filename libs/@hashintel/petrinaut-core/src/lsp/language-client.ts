@@ -1,6 +1,6 @@
 import { DiagnosticSeverity } from "vscode-languageserver-types";
 
-import { parseDocumentUri } from "./document-uris";
+import { observingItemTypes, parseDocumentUri } from "./document-uris";
 import {
   createWorkerLspTransport,
   type LspTransport,
@@ -45,9 +45,10 @@ export type DiagnosticsSnapshot = {
   /**
    * Error-severity diagnostics in the documents that gate a run. Use this
    * (not `total`) to decide whether the net is simulatable — warnings/hints
-   * (e.g. HIR semantic lints) don't block running, and neither does a place
-   * visualizer's error: a broken picture draws nothing, it never stops a
-   * simulation. `total` and `byUri` carry the visualizer's diagnostics.
+   * (e.g. HIR semantic lints) don't block running, and neither does the error
+   * of a place visualizer, a metric or a constraint: a broken picture draws
+   * nothing and a broken measure measures nothing, neither stops a
+   * simulation. `total` and `byUri` carry their diagnostics.
    */
   errorCount: number;
 };
@@ -265,7 +266,8 @@ function buildSnapshot(
         : param.diagnostics,
     );
     total += param.diagnostics.length;
-    if (parseDocumentUri(param.uri)?.itemType === "place-visualizer") {
+    const itemType = parseDocumentUri(param.uri)?.itemType;
+    if (itemType !== undefined && observingItemTypes.has(itemType)) {
       continue;
     }
     for (const diagnostic of param.diagnostics) {

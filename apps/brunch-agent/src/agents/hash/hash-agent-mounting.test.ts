@@ -297,6 +297,7 @@ test("a document binding mounts the guidance, the Ledger, HASH's graph reads and
         "parameter",
         "scenario",
         "metric",
+        "constraint",
         "component",
         "component_instance",
         "fusion",

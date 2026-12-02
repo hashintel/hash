@@ -5,9 +5,8 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 
 /**
  * The editor of a constraint: one line that returns a condition, on one
- * instant or over a run. The lists on the left are the model it reads; the
- * sample run is computed from them, so changing a count or a rate changes
- * the verdict.
+ * instant or over a run. The lists on the left are the model it reads, and
+ * the sample run is computed from them.
  */
 const meta = {
   title: "Components/Expression editor/Constraint",

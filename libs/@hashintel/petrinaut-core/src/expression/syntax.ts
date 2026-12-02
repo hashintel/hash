@@ -73,7 +73,7 @@ export type LetNode = Span & {
   body: ExpressionNode;
 };
 
-/** `target.name`: the `.count` of a list, or an attribute of a named token. */
+/** `target.name`: the `.count` of a list of tokens. */
 export type AccessNode = Span & {
   kind: "access";
   target: ExpressionNode;
@@ -90,13 +90,6 @@ export type PathNode = Span & {
   attributeSpan: Span;
 };
 
-/** `token => body` or `(acc, token) => body`: what a method computes per token. */
-export type LambdaNode = Span & {
-  kind: "lambda";
-  params: (Span & { name: string })[];
-  body: ExpressionNode;
-};
-
 export type ExpressionNode =
   | (Span & { kind: "number"; value: number })
   | (Span & { kind: "boolean"; value: boolean })
@@ -111,7 +104,6 @@ export type ExpressionNode =
   | CallNode
   | AccessNode
   | PathNode
-  | LambdaNode
   | LetNode
   /** Parentheses the text has: kept so formatting leaves them where they are. */
   | (Span & { kind: "group"; inner: ExpressionNode })
@@ -183,9 +175,6 @@ export const walkExpression = (
       break;
     case "access":
       walkExpression(node.target, visit);
-      break;
-    case "lambda":
-      walkExpression(node.body, visit);
       break;
     case "let":
       walkExpression(node.value, visit);

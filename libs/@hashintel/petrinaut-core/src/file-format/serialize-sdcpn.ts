@@ -30,6 +30,7 @@ const DOCUMENT_KEY_ORDER = [
   "fusions",
   "transitions",
   "metrics",
+  "constraints",
   "scenarios",
 ] as const satisfies readonly SDCPNDocumentKey[];
 
