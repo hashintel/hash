@@ -46,7 +46,7 @@
     "react": "19.2.6",
     "react-dom": "19.2.6",
     "rolldown": "catalog:",
-    "rolldown-plugin-dts": "0.28.3",
+    "rolldown-plugin-dts": "0.28.8",
     "storybook": "10.6.2",
     "typescript": "catalog:",
     "vite": "catalog:",

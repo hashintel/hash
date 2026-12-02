@@ -21,7 +21,7 @@
     "@hashintel/petrinaut": "workspace:*",
     "@hashintel/petrinaut-core": "workspace:*",
     "@local/pi-faux-providers": "workspace:*",
-    "@testing-library/dom": "10.4.1",
+    "@testing-library/dom": "10.4.2",
     "@testing-library/react": "16.3.2",
     "ai": "6.0.286",
     "react": "19.2.6",
