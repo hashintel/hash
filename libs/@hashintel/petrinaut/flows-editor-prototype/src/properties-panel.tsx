@@ -620,7 +620,8 @@ const ExpandableTextRow = ({
 
 /** Fields and sections the Figma panels leave out; `?full` brings them back. */
 const trimmedInputs: Record<string, string[]> = {
-  sendEmail: ["cc", "senderAddress", "attachments"],
+  // Attachments stays: an empty optional field says Optional in itself (required-marks, OPT-PLACEHOLDER).
+  sendEmail: ["cc", "senderAddress"],
   getFileFromUrl: ["description", "displayName"],
 };
 
