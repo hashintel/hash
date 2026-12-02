@@ -4,6 +4,7 @@
 #![doc = simple_mermaid::mermaid!("../docs/dependency-diagram.mmd")]
 #![feature(
     // Language Features
+    impl_restriction,
     impl_trait_in_assoc_type,
 
     // Library Features
