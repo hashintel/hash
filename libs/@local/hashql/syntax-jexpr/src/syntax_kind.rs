@@ -125,6 +125,7 @@ impl SyntaxKind {
                 | Self::StructEntry
                 | Self::DictObjectEntry
                 | Self::LabeledArgEntry
+                | Self::InputEntry
                 | Self::JsonField
         )
     }

@@ -377,6 +377,40 @@ mod tests {
     }
 
     #[test]
+    fn inputs_object_pointers() {
+        let source =
+            r##"{"limit": {"#literal": 10}, "a/b~c": {"#struct": {"x": {"#literal": 1}}}}"##;
+        let heap = Heap::new();
+        let mut spans = SpanTable::new(SourceId::new_unchecked(0));
+        let (status, pointers) = Parser::new(&heap, &mut spans, ParserOptions::default())
+            .parse_inputs_with_pointers_in(source, Global);
+        assert!(status.is_ok());
+
+        let resolve = |needle: &str| {
+            let start = source.find(needle).expect("needle must exist in source");
+            let range = TextRange::new(
+                TextSize::try_from(start).expect("start fits in TextSize"),
+                TextSize::try_from(start + needle.len()).expect("end fits in TextSize"),
+            );
+            pointers.resolve(range)
+        };
+
+        assert_eq!(resolve(source).as_ref().map(AsRef::as_ref), Some(""));
+        assert_eq!(
+            resolve(r#""limit""#).as_ref().map(AsRef::as_ref),
+            Some("/limit")
+        );
+        assert_eq!(
+            resolve("10").as_ref().map(AsRef::as_ref),
+            Some("/limit/#literal")
+        );
+        assert_eq!(
+            resolve(r#"{"#literal": 1}"#).as_ref().map(AsRef::as_ref),
+            Some("/a~1b~0c/#struct/x")
+        );
+    }
+
+    #[test]
     fn wide_array_pointer_resolution() {
         let count = 20_000_usize;
         let mut source = String::with_capacity(6 + count * 4);
