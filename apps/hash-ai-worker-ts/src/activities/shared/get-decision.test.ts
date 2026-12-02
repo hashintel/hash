@@ -193,7 +193,7 @@ describe("getDecision", () => {
 
     expect(await getDecision({ input, question })).toEqual({
       status: "error",
-      message: `The model chose "organisation", which isn't one of the options.`,
+      message: "The model's choice isn't one of the options.",
     });
   });
 
@@ -217,12 +217,14 @@ describe("getDecision", () => {
     });
   });
 
-  it("leaves out an error code that isn't a short identifier", async () => {
-    respondWith(401, { error: { code: `key for ${input}` } });
+  it("gives the error's type in place of a code that isn't a short identifier", async () => {
+    respondWith(401, {
+      error: { code: `key for ${input}`, type: "invalid_request_error" },
+    });
 
     expect(await getDecision({ input, question })).toEqual({
       status: "error",
-      message: "OpenAI's Decisions API responded 401.",
+      message: "OpenAI's Decisions API responded 401 (invalid_request_error).",
     });
   });
 

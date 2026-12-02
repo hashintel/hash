@@ -60,9 +60,10 @@ export const getDecision = async ({
   const { choice } = decision;
 
   if (!question.options.some(({ value }) => value === choice)) {
+    /* The choice is left out: off the options, it's text of the model's own, which can quote the input. */
     return {
       status: "error",
-      message: `The model chose "${choice}", which isn't one of the options.`,
+      message: "The model's choice isn't one of the options.",
     };
   }
 
