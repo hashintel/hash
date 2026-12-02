@@ -45,6 +45,21 @@ export const CategoriesField = (props: ComponentProps<typeof InputField>) => {
     );
   }
 
+  const save = (names: string[]) => {
+    const categories = toCategories(names, saved);
+
+    editor.setInputSource(
+      stepId,
+      input.name,
+      categories.length === 0
+        ? null
+        : {
+            kind: "constant",
+            payload: { kind: "Category", value: categories },
+          },
+    );
+  };
+
   return (
     <Form.Field
       layout="block"
@@ -57,21 +72,7 @@ export const CategoriesField = (props: ComponentProps<typeof InputField>) => {
         placeholder="Add a category…"
         overflow="truncate"
         invalid={errors.length > 0}
-        onChange={(names) =>
-          editor.setInputSource(
-            stepId,
-            input.name,
-            names.length === 0
-              ? null
-              : {
-                  kind: "constant",
-                  payload: {
-                    kind: "Category",
-                    value: toCategories(names, saved),
-                  },
-                },
-          )
-        }
+        onChange={save}
       />
     </Form.Field>
   );

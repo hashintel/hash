@@ -17,10 +17,29 @@ export const readCategories = (categories: unknown): Category[] | null =>
     : null;
 
 /**
- * The categories to save for the names the field holds. The field shows only names, so a category keeps the
- * description it was saved with for as long as its name stays.
+ * The categories to save for the names the field holds: each without surrounding spaces, as the step reads it, and
+ * only once. The field shows only names, so a category keeps the description it was saved with for as long as its
+ * name stays.
  */
-export const toCategories = (names: string[], saved: Category[]): Category[] =>
-  names.map(
-    (name) => saved.find((category) => category.name === name) ?? { name },
-  );
+export const toCategories = (
+  names: string[],
+  saved: Category[],
+): Category[] => {
+  const categories: Category[] = [];
+
+  for (const typed of names) {
+    const name = typed.trim();
+
+    if (name && !categories.some((category) => category.name === name)) {
+      const description = saved.find(
+        (category) => category.name.trim() === name,
+      )?.description;
+
+      categories.push(
+        description === undefined ? { name } : { name, description },
+      );
+    }
+  }
+
+  return categories;
+};
