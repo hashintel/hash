@@ -11,7 +11,7 @@
 //! from a retry queue when its delay expires. Retries go through the default exchange `""`, which
 //! routes by queue name, so a retried job returns only to the queue that failed it.
 
-use core::time::Duration;
+use core::{num::NonZeroU16, time::Duration};
 
 use lapin::{
     Channel, ExchangeKind,
@@ -32,6 +32,26 @@ pub trait Queue: Serialize + DeserializeOwned + Send + Sync {
     const NAME: &'static str;
     /// The wait before each retry. A job is attempted once more than there are delays.
     const RETRY_DELAYS: &'static [Duration];
+    /// When a consumer of this queue hands jobs to its handler.
+    const BATCH: BatchPolicy = BatchPolicy::SINGLE;
+}
+
+/// When a consumer hands jobs to its handler: once a batch holds `max_size` jobs, or once
+/// `max_wait` has passed since its first job arrived, whichever comes first.
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub struct BatchPolicy {
+    /// The most jobs in a batch. The consumer's prefetch is set to it.
+    pub max_size: NonZeroU16,
+    /// The longest a batch waits after its first job arrives.
+    pub max_wait: Duration,
+}
+
+impl BatchPolicy {
+    /// One job at a time.
+    pub const SINGLE: Self = Self {
+        max_size: NonZeroU16::MIN,
+        max_wait: Duration::ZERO,
+    };
 }
 
 pub(crate) fn retry_queue<Q: Queue>(delay: Duration) -> String {
