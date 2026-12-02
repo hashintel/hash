@@ -1,7 +1,7 @@
 use error_stack::{Report, ResultExt as _};
 use futures_util::StreamExt as _;
 use lapin::{
-    BasicProperties, Channel, Connection, ConnectionProperties,
+    BasicProperties, Channel, Connection, ConnectionProperties, Consumer,
     message::Delivery,
     options::{
         BasicAckOptions, BasicConsumeOptions, BasicPublishOptions, BasicQosOptions,
@@ -9,16 +9,16 @@ use lapin::{
     },
     types::{AMQPValue, FieldTable},
 };
+use tokio::time::{Instant, timeout_at};
 use uuid::Uuid;
 
 use crate::{
-    Queue, QueueError, queues,
+    BatchPolicy, Queue, QueueError, queues,
     topology::{EXCHANGE, failed_key, retry_queue},
 };
 
 const ATTEMPT_HEADER: &str = "x-attempt";
 const ERROR_HEADER: &str = "x-error";
-const PREFETCH: u16 = 8;
 
 /// A job taken from queue `Q`, as a handler receives it.
 #[derive(Debug)]
@@ -54,6 +54,7 @@ impl<Q: Queue> Job<Q> {
 pub struct Broker {
     connection: Connection,
     publisher: Channel,
+    consumer_priority: i32,
 }
 
 impl Broker {
@@ -82,7 +83,23 @@ impl Broker {
         Ok(Self {
             connection,
             publisher,
+            consumer_priority: 0,
         })
+    }
+
+    /// Sets the priority of the consumers this broker starts. It is 0 unless set.
+    ///
+    /// The broker hands a queue's jobs to its highest-priority consumer until that consumer is
+    /// blocked by its prefetch, which happens once it holds as many unacknowledged jobs as its
+    /// queue's `max_size`. Only then do lower-priority consumers receive jobs. Consumers with the
+    /// same priority take turns.
+    ///
+    /// Giving each worker a different priority therefore fills one worker's batches before the
+    /// next worker receives any jobs, and the other workers only take the overflow.
+    #[must_use]
+    pub const fn with_consumer_priority(mut self, priority: i32) -> Self {
+        self.consumer_priority = priority;
+        self
     }
 
     /// Publishes `payload` as a job on its queue and waits until the broker has stored it.
@@ -104,11 +121,15 @@ impl Broker {
         Ok(id)
     }
 
-    /// Runs `handler` on the jobs in queue `Q`, one at a time.
+    /// Runs `handler` on batches of jobs from queue `Q`, as [`Queue::BATCH`] describes.
     ///
-    /// A job whose handler fails, or that cannot be parsed, moves to the queue's next retry
-    /// queue. Once every retry is used, it is published as `failed.<queue>` with the error in
-    /// its `x-error` header.
+    /// A batch is handed to `handler` once it holds `max_size` jobs, or once `max_wait` has passed
+    /// since its first job arrived. A queue that sets no `BATCH` hands over one job at a time.
+    ///
+    /// A batch has one outcome. When the handler fails, every job in the batch moves to the
+    /// queue's next retry queue, or is published as `failed.<queue>` with the error in its
+    /// `x-error` header once its retries are used. Each job keeps its own attempt count. A job
+    /// that cannot be parsed goes through the retries on its own and is left out of the batch.
     ///
     /// # Errors
     ///
@@ -116,42 +137,91 @@ impl Broker {
     /// - [`QueueError::Publish`] if a failed job cannot be moved on
     pub async fn consume<Q: Queue, F, E>(
         &self,
-        handler: impl Fn(Job<Q>) -> F + Sync,
+        handler: impl Fn(Vec<Job<Q>>) -> F + Sync,
     ) -> Result<(), Report<QueueError>>
     where
         F: Future<Output = Result<(), Report<E>>> + Send,
     {
-        let mut deliveries = async {
-            let channel = self.connection.create_channel().await?;
-            channel
-                .basic_qos(PREFETCH, BasicQosOptions::default())
-                .await?;
-            channel
-                .basic_consume(
-                    Q::NAME.into(),
-                    "".into(),
-                    BasicConsumeOptions::default(),
-                    FieldTable::default(),
-                )
-                .await
-        }
-        .await
-        .change_context(QueueError::Consume)?;
+        let BatchPolicy { max_size, max_wait } = Q::BATCH;
+        let mut incoming = self.subscribe::<Q>(max_size.get()).await?;
 
-        while let Some(delivery) = deliveries.next().await {
-            let delivery = delivery.change_context(QueueError::Consume)?;
-            let error = match Job::parse(&delivery) {
-                Ok(job) => handler(job).await.err().map(|report| report.to_string()),
-                Err(report) => Some(report.to_string()),
-            };
-            if let Some(error) = error {
-                self.retry_or_park::<Q>(&delivery, error).await?;
+        // A batch starts with the next job, however long that takes, and then takes jobs until
+        // it holds `max_size` of them or `max_wait` has passed.
+        while let Some(first) = incoming.next().await {
+            let deadline = Instant::now() + max_wait;
+            let mut batch = vec![first.change_context(QueueError::Consume)?];
+            while batch.len() < usize::from(max_size.get()) {
+                let Ok(Some(delivery)) = timeout_at(deadline, incoming.next()).await else {
+                    break;
+                };
+                batch.push(delivery.change_context(QueueError::Consume)?);
             }
-            delivery
-                .ack(BasicAckOptions::default())
-                .await
-                .change_context(QueueError::Consume)?;
+
+            let mut parsed = Vec::with_capacity(batch.len());
+            for delivery in batch {
+                match Job::parse(&delivery) {
+                    Ok(job) => parsed.push((delivery, job)),
+                    Err(report) => {
+                        self.settle::<Q>(&delivery, Some(report.to_string()))
+                            .await?;
+                    }
+                }
+            }
+            if parsed.is_empty() {
+                continue;
+            }
+
+            // The handler takes the jobs; their deliveries stay here to be settled afterwards.
+            let (deliveries, jobs): (Vec<_>, Vec<_>) = parsed.into_iter().unzip();
+            let error = handler(jobs).await.err().map(|report| report.to_string());
+            for delivery in &deliveries {
+                self.settle::<Q>(delivery, error.clone()).await?;
+            }
         }
+        Ok(())
+    }
+
+    /// Starts consuming queue `Q` on a new channel, at this broker's consumer priority. The broker
+    /// delivers at most `prefetch` jobs that are not yet acknowledged.
+    async fn subscribe<Q: Queue>(&self, prefetch: u16) -> Result<Consumer, Report<QueueError>> {
+        let channel = self
+            .connection
+            .create_channel()
+            .await
+            .change_context(QueueError::Consume)?;
+        channel
+            .basic_qos(prefetch, BasicQosOptions::default())
+            .await
+            .change_context(QueueError::Consume)?;
+        let mut arguments = FieldTable::default();
+        arguments.insert(
+            "x-priority".into(),
+            AMQPValue::LongInt(self.consumer_priority),
+        );
+        channel
+            .basic_consume(
+                Q::NAME.into(),
+                "".into(),
+                BasicConsumeOptions::default(),
+                arguments,
+            )
+            .await
+            .change_context(QueueError::Consume)
+    }
+
+    /// Acknowledges a delivery, after moving it on with [`Self::retry_or_park`] if it failed.
+    async fn settle<Q: Queue>(
+        &self,
+        delivery: &Delivery,
+        error: Option<String>,
+    ) -> Result<(), Report<QueueError>> {
+        if let Some(error) = error {
+            self.retry_or_park::<Q>(delivery, error).await?;
+        }
+        delivery
+            .ack(BasicAckOptions::default())
+            .await
+            .change_context(QueueError::Consume)?;
         Ok(())
     }
 
