@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { logger } from "./activity-logger.js";
@@ -36,6 +38,9 @@ const choiceAnswer = (
   confidence,
 });
 
+/** Stands in for the API key. Generated, as Semgrep reports a fixed value given to `stubEnv` as a hardcoded key. */
+const placeholderKey = randomUUID();
+
 const respondWith = (status: number, body: unknown) => {
   const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
     new Response(typeof body === "string" ? body : JSON.stringify(body), {
@@ -54,9 +59,7 @@ const decision = (answer: object) => ({
 
 describe("getDecision", () => {
   beforeEach(() => {
-    /* A placeholder, which the request's header is checked for. */
-    // nosemgrep: ajinabraham.njsscan.generic.hardcoded_secrets.node_api_key
-    vi.stubEnv("OPENAI_API_KEY", "test-key");
+    vi.stubEnv("OPENAI_API_KEY", placeholderKey);
     vi.mocked(logger.info).mockReset();
     vi.mocked(logger.warn).mockReset();
   });
@@ -82,7 +85,9 @@ describe("getDecision", () => {
 
     const [url, init] = fetchMock.mock.calls[0]!;
     expect(url).toBe("https://api.openai.com/v1/decisions");
-    expect(init?.headers).toMatchObject({ Authorization: "Bearer test-key" });
+    expect(init?.headers).toMatchObject({
+      Authorization: `Bearer ${placeholderKey}`,
+    });
     expect(JSON.parse(init?.body as string)).toEqual({
       model: "gpt-6-luna",
       input,
