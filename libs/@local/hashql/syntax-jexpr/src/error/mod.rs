@@ -383,6 +383,7 @@ pub(crate) enum UnexpectedTokenContext {
         text: String,
     },
     ArrayInValue,
+    InputsRoot,
     ObjectKey,
 }
 
@@ -399,6 +400,12 @@ pub(crate) fn expected_eof(span: SpanId, grammar: GrammarKind) -> JExprDiagnosti
             "remove the trailing content, or check for an extra closing delimiter in the \
              preceding value",
             "a J-Expr value document must contain a single top-level value",
+        ),
+        GrammarKind::Inputs => (
+            "unexpected trailing content after inputs object",
+            "remove the trailing content, or check for an extra closing delimiter in the \
+             preceding inputs object",
+            "a J-Expr inputs document must contain a single top-level JSON object",
         ),
     };
 
@@ -439,6 +446,14 @@ pub(crate) fn nesting_limit(span: SpanId, limit: u16, grammar: GrammarKind) -> J
             )));
             diagnostic.add_message(Message::note(format!(
                 "a J-Expr value nests at most {limit} levels deep"
+            )));
+        }
+        GrammarKind::Inputs => {
+            diagnostic.add_message(Message::help(format!(
+                "flatten or simplify the nested structure to at most {limit} levels"
+            )));
+            diagnostic.add_message(Message::note(format!(
+                "a J-Expr inputs document nests at most {limit} levels deep"
             )));
         }
     }

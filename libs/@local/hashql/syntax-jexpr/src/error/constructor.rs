@@ -199,7 +199,7 @@ pub(crate) fn dict_entry_too_few_items(
             "empty dictionary entry; expected `[key, value]`",
             "add a key and value expression: `[key, value]`",
         ),
-        (0, GrammarKind::Value) => (
+        (0, GrammarKind::Value | GrammarKind::Inputs) => (
             "empty dictionary entry; expected `[key, value]`",
             "add a key and value: `[key, value]`",
         ),
@@ -207,7 +207,7 @@ pub(crate) fn dict_entry_too_few_items(
             "dictionary entry is missing a value; expected `[key, value]`",
             "add a value expression after the key: `[key, value]`",
         ),
-        (_, GrammarKind::Value) => (
+        (_, GrammarKind::Value | GrammarKind::Inputs) => (
             "dictionary entry is missing a value; expected `[key, value]`",
             "add a value after the key: `[key, value]`",
         ),

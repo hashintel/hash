@@ -239,6 +239,71 @@ fn value_nesting_limit() {
     });
 }
 
+fn render_inputs_errors(input: &str) -> String {
+    render_inputs_errors_with(input, ParserOptions::default())
+}
+
+fn render_inputs_errors_with(input: &str, options: ParserOptions) -> String {
+    let heap = Heap::new();
+    let mut spans = SpanTable::new(SourceId::new_unchecked(0));
+    let mut parser = Parser::new(&heap, &mut spans, options);
+
+    let failure = parser
+        .parse_inputs_in(input, Global)
+        .expect_err("expected inputs document to produce at least one diagnostic");
+
+    let mut sources = Sources::new();
+    sources.push(Source::new(input));
+
+    let mut options = RenderOptions::new(Format::Ansi, &sources);
+    options.color_depth = ColorDepth::Monochrome;
+
+    failure.into_issues().render(options, &mut &spans)
+}
+
+macro_rules! inputs_diagnostic_snapshots {
+    ($($name:ident => $input:expr,)*) => {
+        $(
+            #[test]
+            fn $name() {
+                let input = $input;
+                let rendered = render_inputs_errors(input);
+                ::insta::with_settings!({
+                    prepend_module_to_snapshot => false,
+                }, {
+                    ::insta::assert_snapshot!(stringify!($name), rendered, input);
+                });
+            }
+        )*
+    };
+}
+
+inputs_diagnostic_snapshots! {
+    inputs_eof_empty => "",
+    inputs_root_number => "42",
+    inputs_root_array => r##"[{"#literal": 1}]"##,
+    inputs_root_string => r#""limit""#,
+    inputs_trailing_content => r##"{"a": {"#literal": 1}} {"b": {"#literal": 2}}"##,
+    inputs_duplicate_key => r##"{"a": {"#literal": 1}, "a": {"#literal": 2}}"##,
+    inputs_duplicate_key_escaped => r##"{"a": {"#literal": 1}, "\u0061": {"#literal": 2}}"##,
+    inputs_value_bare_number => r#"{"limit": 10}"#,
+    inputs_value_array => r#"{"items": [1, 2]}"#,
+    inputs_value_type_annotation => r##"{"limit": {"#literal": 10, "#type": "Int"}}"##,
+    inputs_value_empty_object => r#"{"limit": {}}"#,
+}
+
+#[test]
+fn inputs_nesting_limit() {
+    let input = r##"{"a": {"#list": [{"#list": [{"#literal": 1}]}]}}"##;
+    let rendered = render_inputs_errors_with(input, NESTING_OPTIONS);
+
+    insta::with_settings!({
+        prepend_module_to_snapshot => false,
+    }, {
+        insta::assert_snapshot!("inputs_nesting_limit", rendered, input);
+    });
+}
+
 #[test]
 fn nesting_limit() {
     let input = r#"[[[[["x"]]]]]"#;

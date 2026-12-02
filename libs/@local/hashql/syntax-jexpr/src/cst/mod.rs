@@ -23,7 +23,7 @@ pub(crate) use self::{
     constructor::{List, ListBody, Literal, LiteralValue, Struct, StructBody, Tuple, TupleBody},
     dict::{Dict, DictArrayBody, DictBody, DictObjectBody},
     expr::{CallArg, CallExpr, Expr, LabeledArgEntry, PathExpr, ShorthandLabeledArg},
-    inputs::{InputEntry, Inputs},
+    inputs::Inputs,
     kind::{NodeKind, TokenKind},
     token::{LiteralToken, StringToken},
     value::Value,

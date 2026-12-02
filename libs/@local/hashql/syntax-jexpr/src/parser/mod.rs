@@ -77,6 +77,10 @@ pub(crate) trait Grammar {
     /// Tokens an item starts with.
     const ITEM_FIRST: SyntaxKindSet;
 
+    /// Parses the top-level document node at the current token.
+    ///
+    /// Defaults to [`Grammar::parse_item`]. Grammars whose root container differs from their
+    /// element grammar override this method.
     fn parse_root<A>(parser: &mut Parser<'_, Self, A>)
     where
         Self: Sized,
@@ -659,7 +663,7 @@ where
                 self.record_eof(G::ITEM_FIRST, EofContext::Document);
             }
         } else {
-            self.nested(G::parse_item);
+            self.nested(G::parse_root);
 
             if let Some(trailing) = self.peek() {
                 let trailing_range = trailing.range();
