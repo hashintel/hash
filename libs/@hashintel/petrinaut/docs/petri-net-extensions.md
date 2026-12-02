@@ -29,6 +29,8 @@ Integer, Boolean, UUID, and String dimensions are **discrete**: their values onl
 
 <img width="1707" height="1058" alt="token-type" src="https://github.com/user-attachments/assets/eb88fbc9-828e-4f12-842a-968fa86b2038" />
 
+**To duplicate a type:** hover its row in the **Token Types** group, open the `⋯` menu and choose **Duplicate**. The copy has the same description, icon, display colour and dimensions, and takes the next free name the way a paste does (`Order` becomes `Order2`). It is added at the end of the group and selected, so its properties open ready to edit. Editing the copy leaves the original as it was, and no place uses the copy until you assign it. Undo removes it.
+
 **To assign a type to a place:** select the place, then choose the type from the **Accepted token type** dropdown in the properties panel.
 
 Once a place has a type, its tokens are accessible in code as structured objects, with each dimension typed accordingly. For example, a type with Real dimensions `x` and `y` and a Boolean dimension `active` means each token is `{ x: number, y: number, active: boolean }`.

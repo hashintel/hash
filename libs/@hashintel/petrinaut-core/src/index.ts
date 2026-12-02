@@ -812,6 +812,7 @@ export {
 } from "./layout";
 
 // --- Clipboard: core.clipboard ---
+export { duplicateType } from "./clipboard/duplicate-type";
 export { pastePayloadIntoSDCPN } from "./clipboard/paste";
 export {
   parseClipboardPayload,
