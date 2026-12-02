@@ -1,7 +1,8 @@
 /**
- * Seeds a web of a deployed HASH, such as staging, with three company outreach flows and what they need: a Company
+ * Seeds a web of a deployed HASH, such as staging, with four company outreach flows and what they need: a Company
  * entity type and its properties, and the companies in `flow-company-outreach/companies.json`. Each flow splits
- * companies by whether their contact uses a personal email address.
+ * companies by whether their contact uses a personal email address: the first three with a Filter list on the
+ * domains of personal email providers, and the fourth with Classify with AI.
  *
  *  - "First-touch email for picked companies" writes to the companies picked in its run form: one email for up to 20
  *    organisations, from a brief of their details, and one personal note for up to 20 people.
@@ -10,6 +11,9 @@
  *    or more staff, its "Escalate" path drafts a note to the account lead.
  *  - "First-touch notes for each person" writes to the first 5 people picked in its run form, each in a For each: an
  *    If gives those never contacted a first note and the others a follow-up. It collects and counts the first notes.
+ *  - "Outreach routing" takes the first 5 companies picked in its run form, each in a For each: Classify with AI sorts
+ *    its contact as an organisation, a personal address or other, and an If drafts a first-touch email to each
+ *    organisation and a personal note to the rest. It collects the category of each company.
  *
  * It only uses the GraphQL API, as the signed-in user, so it needs no access to the graph. Sign in to the deployment in
  * a browser, copy the value of its `ory_kratos_session` cookie, and enter it without echoing it or saving it in your
@@ -79,10 +83,12 @@ import type {
 const pickedCompaniesFlowName = "First-touch email for picked companies";
 const neverContactedFlowName = "Company first-touch email";
 const notesPerPersonFlowName = "First-touch notes for each person";
+const outreachRoutingFlowName = "Outreach routing";
 const flowNames = [
   pickedCompaniesFlowName,
   neverContactedFlowName,
   notesPerPersonFlowName,
+  outreachRoutingFlowName,
 ];
 
 /** Domains of personal email addresses: a contact at one is a person, not an organisation. Matched with the `@`. */
@@ -318,10 +324,10 @@ const emailInstructions =
   "Write a friendly first-touch email from HASH to the contact at the company in the brief, under 150 words. Mention what the company does, and suggest a short call. If the brief covers more than one company, write one email that suits each of them, with [Company] and [First name] placeholders.";
 
 /**
- * The most people "First-touch notes for each person" drafts a note to, each their own. Its For each starts every item
- * at once, and one failed item fails the whole run, so it's kept low.
+ * The most items a flow's For each takes, such as the people "First-touch notes for each person" drafts a note to.
+ * A For each starts every item at once, and one failed item fails the whole run, so it's kept low.
  */
-const maxPeoplePerRun = 5;
+const maxForEachItems = 5;
 
 const notePerPersonInstructions =
   "Write a short, warm note from HASH to the person given, under 100 words. They use a personal email address, so write to them as an individual, not as a company, and avoid corporate language.";
@@ -664,10 +670,10 @@ const buildNotesPerPersonFlow = (urls: FlowTypeUrls): FlowDefinition => {
       });
 
       const firstPeople = step("keepFirstPeople", actions.takeFirst, {
-        description: `Keep the first ${maxPeoplePerRun} people`,
+        description: `Keep the first ${maxForEachItems} people`,
         inputs: {
           items: split.outputs.matching,
-          count: constant("Number", maxPeoplePerRun),
+          count: constant("Number", maxForEachItems),
         },
       });
 
@@ -735,12 +741,135 @@ const buildNotesPerPersonFlow = (urls: FlowTypeUrls): FlowDefinition => {
   );
 };
 
+const contactCategories = [
+  {
+    name: "Organisation",
+    description: "A company, university or other organisation's domain",
+  },
+  {
+    name: "Personal",
+    description: "Gmail, Outlook, iCloud and other personal providers",
+  },
+  { name: "Other", description: "Anything that doesn't fit" },
+];
+
+const classifyContactInstructions =
+  "Decide from the contact's email address alone, not from the company's name, description or size. An address at the company's own domain is an organisation's, even at a made-up domain such as one ending in .example. An address at a free email provider, such as Gmail, Outlook, Yahoo or iCloud, is personal.";
+
+const organisationEmailInstructions =
+  "Write a friendly first-touch email from HASH to the contact at the company given, under 150 words. Greet them by name, mention what the company does, and suggest a short call.";
+
+/**
+ * Drafts an email of its own to each of the first companies picked in the run form, after Classify with AI sorts its
+ * contact: a first-touch email to an organisation, and a personal note to a personal address or anything else.
+ */
+const buildOutreachRoutingFlow = (): FlowDefinition => {
+  const isOrganisation: FilterCondition = {
+    kind: "all",
+    conditions: [
+      {
+        kind: "condition",
+        subject: { kind: "input", payloadKind: "Text" },
+        operator: "equals",
+        value: { kind: "Text", value: "Organisation" },
+      },
+    ],
+  };
+
+  const { flowDefinition } = defineFlow(
+    {
+      flowDefinitionId: crypto.randomUUID(),
+      name: outreachRoutingFlowName,
+      description:
+        "Sort the contact of each company picked with AI, and draft a first-touch email to each organisation and a personal note to the others",
+      inputs: {
+        companies: flowInput("EntityId", {
+          array: true,
+          label: "Companies",
+          description: `The companies to write to: the first ${maxForEachItems} are used`,
+        }),
+      },
+    },
+    ({ inputs, step, forEach }) => {
+      const firstCompanies = step("keepFirstCompanies", actions.takeFirst, {
+        description: `Keep the first ${maxForEachItems} companies`,
+        inputs: {
+          items: inputs.companies,
+          count: constant("Number", maxForEachItems),
+        },
+      });
+
+      // Named as the editor names a collected output, after the output it collects.
+      const categories = forEach(
+        "forEachCompany",
+        firstCompanies.outputs.items,
+        {
+          description: "For each company",
+          collectAs: "collectedCategory",
+          steps: (company, scope) => {
+            const classified = scope.step("classifyContact", actions.classify, {
+              description: "Sort each email address",
+              inputs: {
+                entities: company.wrap(),
+                categories: constant("Category", contactCategories),
+                instructions: constant("Text", classifyContactInstructions),
+              },
+            });
+
+            scope.step("isOrganisation", actions.if, {
+              description: "Category is Organisation?",
+              inputs: {
+                value: classified.outputs.category,
+                condition: constant("FilterCondition", isOrganisation),
+              },
+            });
+
+            scope.step("outreachEmail", actions.draftMessage, {
+              description: "Write the outreach email",
+              inputs: {
+                instructions: constant("Text", organisationEmailInstructions),
+                entities: company.wrap(),
+              },
+            });
+
+            scope.step("personalNote", actions.draftMessage, {
+              description: "Personal note",
+              inputs: {
+                instructions: constant("Text", notePerPersonInstructions),
+                entities: company.wrap(),
+              },
+            });
+
+            return classified.outputs.category;
+          },
+        },
+      );
+
+      return { outputs: { Categories: categories } };
+    },
+  );
+
+  return connectSteps(
+    flowDefinition,
+    {
+      forEachCompany: [{ stepId: "keepFirstCompanies" }],
+      isOrganisation: [{ stepId: "classifyContact" }],
+      /* On the If's paths, as the editor connects a step to a path. */
+      outreachEmail: [{ stepId: "isOrganisation", outputName: "true" }],
+      personalNote: [{ stepId: "isOrganisation", outputName: "false" }],
+    },
+    /* Only Yes can be renamed: the editor always calls the No path "No". */
+    { isOrganisation: { true: "Organisation" } },
+  );
+};
+
 /** The flows named, in the order they're seeded. */
 const buildFlows = (urls: FlowTypeUrls, names: string[]) =>
   [
     buildPickedCompaniesFlow(urls),
     buildNeverContactedFlow(urls),
     buildNotesPerPersonFlow(urls),
+    buildOutreachRoutingFlow(),
   ].filter(({ name }) => names.includes(name));
 
 const describeCompany = (company: Company) =>
