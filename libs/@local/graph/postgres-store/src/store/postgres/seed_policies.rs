@@ -240,6 +240,27 @@ fn system_actor_create_prospective_user_entity_policies(
     })
 }
 
+fn system_actor_view_graph_subscription_policies(
+    system_machine_actor: MachineId,
+) -> impl Iterator<Item = PolicyCreationParams> {
+    iter::once(PolicyCreationParams {
+        name: Some("system-machine-view-graph-subscription".to_owned()),
+        effect: Effect::Permit,
+        principal: Some(PrincipalConstraint::Actor {
+            actor: ActorId::Machine(system_machine_actor),
+        }),
+        actions: vec![ActionName::ViewEntity],
+        resource: Some(ResourceConstraint::Entity(EntityResourceConstraint::Any {
+            filter: EntityResourceFilter::Any {
+                filters: vec![
+                    GRAPH_SUBSCRIPTION.entity_is_of_base_type(),
+                    RUNS.entity_is_of_base_type(),
+                ],
+            },
+        })),
+    })
+}
+
 pub(crate) fn system_actor_policies(
     system_machine_actor: MachineId,
 ) -> impl Iterator<Item = PolicyCreationParams> {
@@ -249,6 +270,9 @@ pub(crate) fn system_actor_policies(
             system_machine_actor,
         ))
         .chain(system_actor_create_prospective_user_entity_policies(
+            system_machine_actor,
+        ))
+        .chain(system_actor_view_graph_subscription_policies(
             system_machine_actor,
         ))
         .chain(iter::once(system_actor_meta_policy(system_machine_actor)))

@@ -1,6 +1,7 @@
 import {
   blockProtocolDataTypes,
   blockProtocolEntityTypes,
+  systemPropertyTypes,
 } from "@local/hash-isomorphic-utils/ontology-type-ids";
 
 import {
@@ -8,6 +9,7 @@ import {
   createSystemEntityTypeIfNotExists,
   createSystemPropertyTypeIfNotExists,
   getCurrentHashDataTypeId,
+  getCurrentHashPropertyTypeId,
   getCurrentHashSystemEntityTypeId,
 } from "../util";
 
@@ -215,9 +217,10 @@ const migrate: MigrationFunction = async ({
   });
 
   /**
-   * Step 5: Create the `Subscription Status`. A disabled subscription triggers nothing and stays in the graph, so that
-   * it can be enabled again. Standard Webhooks asks a sender to disable an endpoint that answers `410 Gone` or keeps
-   * failing.
+   * Step 5: Create the `Subscription Status`, and the `Subscription Disabled State` that records when and why a
+   * subscription was disabled. A disabled subscription triggers nothing and stays in the graph, so that it can be
+   * enabled again. Enabling it removes its disabled state. Standard Webhooks asks a sender to disable an endpoint that
+   * answers `410 Gone` or keeps failing.
    */
   const subscriptionStatusDataType = await createDataType({
     allOf: [{ $ref: blockProtocolDataTypes.text.dataTypeId }],
@@ -231,6 +234,46 @@ const migrate: MigrationFunction = async ({
     title: "Subscription Status",
     description: "Whether a subscription is triggered.",
     possibleValues: [{ dataTypeId: subscriptionStatusDataType.schema.$id }],
+  });
+
+  const disabledAtPropertyType = await createPropertyType({
+    title: "Disabled At",
+    description: "The time something was disabled.",
+    possibleValues: [
+      {
+        dataTypeId: getCurrentHashDataTypeId({
+          dataTypeKey: "datetime",
+          migrationState,
+        }),
+      },
+    ],
+  });
+
+  const explanationBaseUrl =
+    systemPropertyTypes.explanation.propertyTypeBaseUrl;
+
+  const subscriptionDisabledStatePropertyType = await createPropertyType({
+    title: "Subscription Disabled State",
+    description: "When and why a subscription was disabled.",
+    possibleValues: [
+      {
+        propertyTypeObjectProperties: {
+          [disabledAtPropertyType.metadata.recordId.baseUrl]: {
+            $ref: disabledAtPropertyType.schema.$id,
+          },
+          [explanationBaseUrl]: {
+            $ref: getCurrentHashPropertyTypeId({
+              propertyTypeKey: "explanation",
+              migrationState,
+            }),
+          },
+        },
+        propertyTypeObjectRequiredProperties: [
+          disabledAtPropertyType.metadata.recordId.baseUrl,
+          explanationBaseUrl,
+        ],
+      },
+    ],
   });
 
   /**
@@ -257,6 +300,7 @@ const migrate: MigrationFunction = async ({
     properties: [
       { propertyType: subscriptionFilterPropertyType },
       { propertyType: subscriptionStatusPropertyType, required: true },
+      { propertyType: subscriptionDisabledStatePropertyType },
     ],
   });
 
