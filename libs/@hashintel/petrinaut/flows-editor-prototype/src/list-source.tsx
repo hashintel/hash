@@ -121,7 +121,7 @@ export const ListSourceBlock = ({
 }) => {
   const named = kind !== undefined;
   const deleted = deletedLabel !== undefined;
-  const icon: IconName = look ? look.icon : "cube";
+  const icon: IconName = look ? look.icon : "asterisk";
   const content = (
     <>
       {deleted ? (

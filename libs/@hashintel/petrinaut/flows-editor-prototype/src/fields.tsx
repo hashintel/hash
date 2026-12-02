@@ -2266,8 +2266,7 @@ export const PatchField = ({ step, input }: FieldProps) => {
           </PropertyRow>
         );
       })}
-      <span aria-hidden />
-      <div>
+      <div className={css({ gridColumn: "1 / -1" })}>
         <FlowsMenu
           items={available
             .filter(({ property }) => !set.has(property.baseUrl))
@@ -2294,14 +2293,7 @@ export const PatchField = ({ step, input }: FieldProps) => {
                 ]),
             }))}
           trigger={
-            <Button
-              size="sm"
-              variant="ghost"
-              iconName="plus"
-              className={css({
-                "&[class]": { color: "neutral.fg.muted", fontWeight: "normal" },
-              })}
-            >
+            <Button size="sm" variant="subtle" iconName="plus">
               Add property
             </Button>
           }
