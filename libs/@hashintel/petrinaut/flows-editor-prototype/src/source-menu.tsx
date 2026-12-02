@@ -497,11 +497,10 @@ const TypeLabel = ({ types, pill = false }: { types: string[]; pill?: boolean })
   }
   const rest = types.length - shown;
   const words = typePillWords(types, shown);
-  const label = pill ? (
-    <TypePill>{words}</TypePill>
-  ) : (
-    <span className={typeLabelStyle}>{words}</span>
-  );
+  if (pill) {
+    return <TypePill types={types} shown={shown} />;
+  }
+  const label = <span className={typeLabelStyle}>{words}</span>;
   return rest > 0 ? (
     <Tooltip content={types.join(", ")}>{label}</Tooltip>
   ) : (

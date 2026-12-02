@@ -55,7 +55,7 @@ import {
 import { iconPackTake } from "./icon-take";
 import { lastRunCount, ListSourceBlock } from "./list-source";
 import { ownLine, outputType } from "./own-line";
-import { TypePill, typePillWords } from "./type-pill";
+import { TypePill } from "./type-pill";
 import {
   MenuRow,
   tileMenu,
@@ -2279,13 +2279,13 @@ export const PatchField = ({ step, input }: FieldProps) => {
                 : `${type.title} › ${property.title}`,
               // menu-type-placement PILL-RIGHT: the type is a pill at the row's right edge.
               end: (
-                <TypePill>
-                  {typePillWords(
+                <TypePill
+                  types={
                     property.dataTypes?.length
                       ? property.dataTypes
-                      : [kindLabel(property.payloadKind, false)],
-                  )}
-                </TypePill>
+                      : [kindLabel(property.payloadKind, false)]
+                  }
+                />
               ),
               plain: true,
               onClick: () =>
