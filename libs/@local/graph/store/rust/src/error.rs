@@ -91,6 +91,8 @@ pub enum DeletionError {
     IncomingLinksExist { count: u64 },
     #[display("expected {expected} entity_ids rows affected, got {actual}")]
     InconsistentEntityIds { expected: u64, actual: u64 },
+    #[display("expected {expected} entity_drafts rows deleted, got {actual}")]
+    InconsistentEntityDrafts { expected: u64, actual: u64 },
     #[display("store operation failed")]
     Store,
 }
