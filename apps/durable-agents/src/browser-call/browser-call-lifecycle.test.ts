@@ -20,7 +20,6 @@ import { describe, expect, test, vi } from "vitest";
 import {
   browserCallEndedWithoutResult,
   browserCallUnstartedRefusal,
-  browserToolFacts,
 } from "@hashintel/brunch-agent";
 
 import {
@@ -535,10 +534,7 @@ test.each([
   [
     "claimed single-shot, so maybe run",
     true,
-    browserCallEndedWithoutResult(
-      "stopped",
-      !browserToolFacts("setNetTitle").effectUnknownOnFailure,
-    ),
+    browserCallEndedWithoutResult("stopped", "setNetTitle"),
   ],
 ] as const)(
   "a wait that ends before the deadline without an outcome stops the call, not expires it (%s)",
