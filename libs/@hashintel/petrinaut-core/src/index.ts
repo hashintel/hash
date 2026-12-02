@@ -944,7 +944,10 @@ export {
   evaluateExpression,
   expressionFunctions,
   functionNamed,
+  layoutExpression,
+  isTypeScriptMetric,
   listFunctions,
+  metricCodesAfterEdit,
   parameterAt,
   parametersOf,
   readMetricExpression,
@@ -969,5 +972,6 @@ export type {
   ExpressionValue,
   ReferenceTarget,
 } from "./expression/expression";
+export { expressionModelOfNet } from "./expression/net-model";
 export { assistExpression, canAssist } from "./expression/assist";
 export type { AssistReply, ExpressionModelCall } from "./expression/assist";

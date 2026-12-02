@@ -1,7 +1,9 @@
 /**
  * The bench the stories of the expression editor share: the model the editor
- * reads, editable on the left, and beside the editor what the text becomes.
+ * reads on the left, and beside the editor what the text becomes.
  */
+import "@fontsource-variable/inter";
+import "@fontsource-variable/jetbrains-mono";
 import { useState } from "react";
 
 import { css } from "@hashintel/ds-helpers/css";
@@ -11,6 +13,7 @@ import {
   valuesOfModel,
   type ExpressionDialect,
   type ExpressionModel,
+  type ExpressionNode,
   type ExpressionTarget,
   type ExpressionTrace,
 } from "@hashintel/petrinaut-core";
@@ -67,14 +70,13 @@ const panelStyle = css({
 
 const rowStyle = css({
   display: "flex",
-  flexWrap: "wrap",
-  gap: "1.5",
-  alignItems: "center",
+  gap: "2",
+  justifyContent: "space-between",
+  fontFamily: "mono",
+  fontSize: "xs",
 });
 
 const inputStyle = css({
-  minWidth: "[0]",
-  flex: "[1]",
   paddingX: "2",
   paddingY: "1",
   borderRadius: "md",
@@ -83,18 +85,6 @@ const inputStyle = css({
   fontSize: "xs",
   fontFamily: "mono",
   backgroundColor: "neutral.s00",
-});
-
-const numberInputStyle = css({ flex: "[0 0 72px]", textAlign: "right" });
-
-const smallButtonStyle = css({
-  flexShrink: "0",
-  paddingX: "1.5",
-  borderRadius: "sm",
-  fontSize: "xs",
-  color: "neutral.s80",
-  cursor: "pointer",
-  _hover: { backgroundColor: "neutral.a20", color: "neutral.s120" },
 });
 
 const mutedStyle = css({ fontSize: "xs", color: "neutral.s100" });
@@ -130,59 +120,101 @@ const storeKey = (key: string): void => {
   }
 };
 
-const toNumber = (text: string): number | null => {
-  const value = Number(text);
-  return text.trim() === "" || !Number.isFinite(value) ? null : value;
+/** The names an expression can read, each with what it stands for. */
+const namesOf = (
+  model: ExpressionModel,
+): { title: string; names: [name: string, stands: string][] }[] => [
+  {
+    title: "Places",
+    names: model.places.map((place) => [
+      place.name,
+      [
+        `${place.tokens?.length ?? place.count ?? "?"} tokens`,
+        ...(place.attributes ?? []).map((attribute) => `.${attribute.name}`),
+      ].join(" "),
+    ]),
+  },
+  {
+    title: "Parameters",
+    names: model.parameters.map((parameter) => [
+      parameter.variableName,
+      String(parameter.value ?? "–"),
+    ]),
+  },
+  {
+    title: "Metrics",
+    names: model.metrics.map((metric) => [
+      metric.name,
+      metric.expression ?? "written in TypeScript",
+    ]),
+  },
+];
+
+/** What a node is beside its kind: its value, its name or its operator. */
+const labelOf = (node: ExpressionNode): string => {
+  switch (node.kind) {
+    case "number":
+    case "boolean":
+      return String(node.value);
+    case "reference":
+    case "let":
+      return node.name;
+    case "unary":
+    case "binary":
+      return node.operator;
+    case "call":
+      return node.method ? `.${node.callee}` : node.callee;
+    case "access":
+    case "path":
+      return `.${node.attribute}`;
+    case "group":
+    case "missing":
+      return "";
+  }
 };
 
-/** A list of the model, one row per entry, with a button to add one and one to remove each. */
-const ModelList = <Entry,>({
-  title,
-  entries,
-  onChange,
-  blank,
-  children,
-}: {
-  title: string;
-  entries: readonly Entry[];
-  onChange: (entries: Entry[]) => void;
-  blank: Entry;
-  /** The inputs of one row. `set` replaces the entry. */
-  children: (entry: Entry, set: (entry: Entry) => void) => React.ReactNode;
-}) => (
-  <div className={panelStyle}>
-    <div className={rowStyle}>
-      <span className={headingStyle} style={{ flex: 1 }}>
-        {title}
-      </span>
-      <button
-        type="button"
-        className={smallButtonStyle}
-        aria-label={`Add to ${title}`}
-        onClick={() => onChange([...entries, blank])}
-      >
-        + Add
-      </button>
-    </div>
-    {entries.map((entry, index) => (
-      // The rows have no identity but their position: a name is being typed.
-      // oxlint-disable-next-line react/no-array-index-key
-      <div key={index} className={rowStyle}>
-        {children(entry, (next) =>
-          onChange(entries.map((other, at) => (at === index ? next : other))),
-        )}
-        <button
-          type="button"
-          className={smallButtonStyle}
-          aria-label="Remove"
-          onClick={() => onChange(entries.filter((_, at) => at !== index))}
-        >
-          ×
-        </button>
-      </div>
-    ))}
-  </div>
-);
+/** The nodes a node is made of, in the order of the text. */
+const partsOf = (node: ExpressionNode): ExpressionNode[] => {
+  switch (node.kind) {
+    case "unary":
+      return [node.operand];
+    case "binary":
+      return [node.left, node.right];
+    case "call":
+      return node.args;
+    case "access":
+      return [node.target];
+    case "let":
+      return [node.value, node.body];
+    case "group":
+      return [node.inner];
+    case "number":
+    case "boolean":
+    case "reference":
+    case "path":
+    case "missing":
+      return [];
+  }
+};
+
+/**
+ * A tree as an outline, one node per line under the node it is part of.
+ * `indent` is what the lines of the node's parts start with.
+ */
+const outlineOf = (node: ExpressionNode, indent = ""): string[] => {
+  const parts = partsOf(node);
+  return [
+    `${node.kind} ${labelOf(node)}`.trimEnd(),
+    ...parts.flatMap((part, index) => {
+      const last = index === parts.length - 1;
+      const [first, ...rest] = outlineOf(
+        part,
+        `${indent}${last ? "   " : "│  "}`,
+      );
+      return [`${indent}${last ? "└─ " : "├─ "}${first}`, ...rest];
+    }),
+  ];
+};
 
 const traceOf = (
   model: ExpressionModel,
@@ -200,10 +232,7 @@ const traceOf = (
     }),
 });
 
-/**
- * An expression editor beside the model it reads. Every list on the left can
- * be edited, and the editor, its completion and its result follow.
- */
+/** An expression editor beside the model it reads. */
 export const ExpressionPlayground: React.FC<{
   kind: ExpressionTarget["kind"];
   preset: PlaygroundPreset;
@@ -223,7 +252,7 @@ export const ExpressionPlayground: React.FC<{
   assistant: givenAssistant,
 }) => {
   const [apiKey, setApiKey] = useState(readStoredKey);
-  const [model, setModel] = useState(preset.model);
+  const { model } = preset;
   const [text, setText] = useState(preset.expression);
   const assistant =
     givenAssistant ??
@@ -235,7 +264,7 @@ export const ExpressionPlayground: React.FC<{
     kind === "metric"
       ? { kind: "metric", self: preset.self }
       : { kind: "constraint" };
-  const { formatted, lowered } = analyzeExpression(
+  const { tree, formatted, lowered } = analyzeExpression(
     text,
     model,
     target,
@@ -278,99 +307,17 @@ export const ExpressionPlayground: React.FC<{
           </div>
         )}
         <span className={headingStyle}>The model the editor reads</span>
-        <ModelList
-          title="Places"
-          entries={model.places}
-          blank={{ name: "", count: 0 }}
-          onChange={(places) => setModel({ ...model, places })}
-        >
-          {(place, set) => (
-            <>
-              <input
-                className={inputStyle}
-                aria-label="Place name"
-                placeholder="Name"
-                value={place.name}
-                onChange={(event) =>
-                  set({ ...place, name: event.target.value })
-                }
-              />
-              <input
-                className={`${inputStyle} ${numberInputStyle}`}
-                aria-label="Token count"
-                value={place.tokens?.length ?? place.count ?? ""}
-                disabled={Boolean(place.tokens)}
-                onChange={(event) =>
-                  set({ ...place, count: toNumber(event.target.value) })
-                }
-              />
-            </>
-          )}
-        </ModelList>
-        <ModelList
-          title="Parameters"
-          entries={model.parameters}
-          blank={{ variableName: "", value: 0 }}
-          onChange={(parameters) => setModel({ ...model, parameters })}
-        >
-          {(parameter, set) => (
-            <>
-              <input
-                className={inputStyle}
-                aria-label="Parameter name"
-                placeholder="variable_name"
-                value={parameter.variableName}
-                onChange={(event) =>
-                  set({ ...parameter, variableName: event.target.value })
-                }
-              />
-              <input
-                className={`${inputStyle} ${numberInputStyle}`}
-                aria-label="Parameter value"
-                value={parameter.value ?? ""}
-                onChange={(event) =>
-                  set({ ...parameter, value: toNumber(event.target.value) })
-                }
-              />
-            </>
-          )}
-        </ModelList>
-        <ModelList
-          title="Metrics"
-          entries={model.metrics}
-          blank={{ name: "", expression: "" }}
-          onChange={(metrics) => setModel({ ...model, metrics })}
-        >
-          {(metric, set) => (
-            <>
-              <input
-                className={inputStyle}
-                aria-label="Metric name"
-                placeholder="Name"
-                value={metric.name}
-                onChange={(event) =>
-                  set({ ...metric, name: event.target.value })
-                }
-              />
-              <input
-                className={inputStyle}
-                style={{ flex: "1 0 100%", order: 1 }}
-                aria-label="Metric expression"
-                placeholder="Written in TypeScript"
-                value={metric.expression ?? ""}
-                disabled={metric.expression === null}
-                onChange={(event) =>
-                  set({ ...metric, expression: event.target.value })
-                }
-              />
-            </>
-          )}
-        </ModelList>
-        <span className={mutedStyle}>
-          A place whose tokens carry attributes counts them. A metric with a
-          greyed expression is written in TypeScript: an expression cannot read
-          it.
-        </span>
+        {namesOf(model).map(({ title, names }) => (
+          <div key={title} className={panelStyle}>
+            <span className={headingStyle}>{title}</span>
+            {names.map(([name, stands]) => (
+              <div key={name} className={rowStyle}>
+                <span>{name}</span>
+                <span className={mutedStyle}>{stands}</span>
+              </div>
+            ))}
+          </div>
+        ))}
       </div>
 
       <div className={columnStyle}>
@@ -404,12 +351,7 @@ export const ExpressionPlayground: React.FC<{
               ? "The same in the fluent style"
               : "The same as a formula"}
           </span>
-          <pre className={codeStyle}>
-            {inOtherStyle ??
-              (formatted === null
-                ? "–"
-                : "No formula says this: it reads the token of a function around the one it is in.")}
-          </pre>
+          <pre className={codeStyle}>{inOtherStyle ?? "–"}</pre>
           {lowered?.kind === "metric" ? (
             <>
               <span className={mutedStyle}>
@@ -418,6 +360,10 @@ export const ExpressionPlayground: React.FC<{
               <pre className={codeStyle}>{lowered.body}</pre>
             </>
           ) : null}
+          <span className={mutedStyle}>The syntax tree</span>
+          <pre className={codeStyle}>
+            {tree ? outlineOf(tree).join("\n") : "–"}
+          </pre>
         </div>
       </div>
     </div>

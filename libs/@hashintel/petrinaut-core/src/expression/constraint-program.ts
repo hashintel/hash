@@ -210,7 +210,6 @@ export const lowerConstraint = (
       }
       case "access":
       case "path":
-      case "lambda":
       case "number":
       case "missing":
         break;

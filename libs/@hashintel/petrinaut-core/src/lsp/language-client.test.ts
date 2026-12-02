@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { getDocumentUri } from "./document-uris";
 import { createLanguageClient } from "./language-client";
 import { createSDCPN } from "./language-service/create-sdcpn.test-helpers";
 
@@ -102,6 +103,31 @@ describe("createLanguageClient diagnostics", () => {
       { id: 0, params: { sdcpn: firstDefinition } },
       { id: 1, params: { sdcpn: secondDefinition } },
     ]);
+  });
+
+  it("counts the errors that stop a run, and not those of a metric, a constraint or a visualizer", () => {
+    const { transport, publish } = createFakeTransport();
+    const client = createLanguageClient({ transport });
+    publish([
+      {
+        uri: getDocumentUri("transition-lambda", "serve"),
+        diagnostics: [diagnostic("lambda")],
+      },
+      {
+        uri: getDocumentUri("metric", "backlog"),
+        diagnostics: [diagnostic("metric")],
+      },
+      {
+        uri: getDocumentUri("constraint", "short"),
+        diagnostics: [diagnostic("constraint")],
+      },
+      {
+        uri: getDocumentUri("place-visualizer", "queue"),
+        diagnostics: [diagnostic("visualizer")],
+      },
+    ]);
+
+    expect(client.diagnostics.get()).toMatchObject({ total: 4, errorCount: 1 });
   });
 
   it("correlates snapshot responses without waiting for diagnostic changes", async () => {

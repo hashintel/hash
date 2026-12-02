@@ -6,7 +6,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 /**
  * The editor of a metric, written as a formula: a function before its
  * arguments, and an attribute of the token at hand after a dot. The lists
- * on the left are the model it reads, and every one of them can be edited.
+ * on the left are the model it reads.
  */
 const meta = {
   title: "Components/Expression editor/Metric",

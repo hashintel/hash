@@ -7,7 +7,7 @@ role: The expression language of metrics and constraints, with its two written s
 
 An expression is a formula over the names of a model, written the way a spreadsheet formula is: `ROUND(RATIO(Infected.count, Population) * 100)`. Two things are written in it. A **metric** is an expression that gives a number at one instant. A **constraint** is an expression that gives a condition, at one instant or over a whole run: `ALWAYS(Infected.count < 500, 0, 100)`.
 
-This layer is a prototype. Metrics reach the simulator through the TypeScript body an expression lowers to. Nothing compiles a constraint yet.
+This layer is a prototype. Metrics reach the simulator through the TypeScript body an expression lowers to. A constraint is kept in the model as its text, in `SDCPN.constraints`, and the net-wide check reports what does not check in it; nothing compiles a constraint yet.
 
 ## Two styles, one tree
 
@@ -21,11 +21,9 @@ An expression is written in one of two styles, and both are read into the same t
 
 - **A formula** writes a function before its arguments, in capitals.
 - **The fluent style** writes a function on a list as a method of the list. It writes names in lower case and the operators of TypeScript.
-- **In both, an attribute of the token a function is on is a name after a dot**, `.wait`, and the result so far of a `REDUCE` is `acc`. No function of the token is written for it.
+- **In both, an attribute of the token a function is on is a name after a dot**, `.wait`, and the result so far of a `REDUCE` is `acc`.
 
 A method call is the same node as the function call with the list as its first argument, so checking, evaluation and lowering are written once. `convertExpressionText` writes a text of one style in the other.
-
-The fluent style also reads a function that names its token, `token => …`, or `(acc, token) => …` for `reduce`. It is there for the one thing `.name` cannot say: a function inside another reading the token of the one around it, as in `Queue.sum(t => Queue.filter(u => u.priority > t.priority).count)`. Such a text has no formula.
 
 ## Grammar
 
@@ -44,16 +42,14 @@ postfix     = primary { "." word | "." word "(" arguments ")" }
 primary     = number | "true" | "false" | name | call | path
             | "!" postfix | "(" expression ")"
 call        = word "(" arguments ")"
-arguments   = [ argument { "," argument } ]
-argument    = function | expression
-function    = word "=>" expression | "(" [ word { "," word } ] ")" "=>" expression
+arguments   = [ expression { "," expression } ]
 path        = "." word
 name        = word | '"' any text without a quote '"'
 word        = letter or "_", then letters, digits and "_"
 number      = digits [ "." digits ] [ "e" [ "+" | "-" ] digits ]
 ```
 
-- A method, `"." word "(" arguments ")"`, and a `function` as its argument are read in the fluent style only.
+- A method, `"." word "(" arguments ")"`, is read in the fluent style only.
 - A word followed by `(` is a call. The words `and`, `or`, `not`, `true`, `false`, `let` and `in` are read in any case, and so are function names. A place called `Not` is written `"Not"`.
 - `let name = value in body` gives a value a name for the length of `body`. It reaches as far right as it can, so a chain of them needs no parentheses: `let a = 1 in let b = a * 2 in a + b`. Inside a call it ends at the comma or the parenthesis that ends the argument.
 - `==`, `!=`, `&&` and `||` are read as `=`, `<>`, `and` and `or` in both styles. `!` is `not` for the one operand after it, as in TypeScript.
@@ -92,9 +88,9 @@ A place is the list of its tokens, not how many there are. A list has `.count` a
 
 ## Names
 
-A name is looked up among the names around it, innermost first: the values `let`s name, and the names functions give their token and their result so far. Then it is looked up among the places, then the parameters, then the metrics. A place stands for the list of its tokens, a parameter for its value, a metric for its value.
+A name is looked up among the names around it, innermost first: the values `let`s name, and `acc` inside a `REDUCE`. Then it is looked up among the places, then the parameters, then the metrics. A place stands for the list of its tokens, a parameter for its value, a metric for its value.
 
-A metric reads another metric by its name, whichever style either is written in. Reading must end: a metric that reads itself, straight or through others, is an error at the name that starts the chain. A metric written in TypeScript cannot be read.
+A metric reads another metric by its name, whichever style either is written in. Reading must end: a metric that reads itself, straight or through others, is an error at the name that starts the chain. A metric written in TypeScript is read too: its value is unknown to the editor, and the body reads it as `metrics["Name"]`, which the metric surface resolves.
 
 ## What an expression lowers to
 
@@ -112,7 +108,8 @@ Other blocks import `expression.ts`:
 - `evaluateExpression(tree, references, on)` computes a tree on the values of one instant, or on a trace of samples for a constraint that reads a run. `evaluateBindings` gives the value of each `let` an expression opens with.
 - `valuesOfModel(model)` gives the values of a model, a metric's computed from its expression.
 - `convertExpressionText` writes a text in the other style.
-- `readMetricExpression(code)`, `writeMetricExpression(text, body, previousCode, dialect)` and `staleMetricCodes(metrics, names)` read and write the expression kept in a metric's code.
+- `readMetricExpression(code)`, `writeMetricExpression(text, body, previousCode, dialect)` and `staleMetricCodes(metrics, names)` read and write the expression kept in a metric's code. `metricCodesAfterEdit(metrics, metricId, text, dialect, names)` answers every code that changes when one metric takes a text, and `isTypeScriptMetric(code)` says whether a metric holds no expression.
+- `expressionModelOfNet(net, marking)` in `net-model.ts` gives the model an expression of a net is written against: its places, parameters and metrics, with their values where a marking is given.
 - `expressionFunctions`, `listFunctions`, `functionNamed`, `parametersOf`, `parameterAt`, `signatureOf` and `writeFunctionName` describe the functions, and `walkExpression` and `writeName` read and write a tree.
 
 And `assist.ts`, for writing an expression from a request in words:
@@ -129,7 +126,7 @@ And `assist.ts`, for writing an expression from a request in words:
 
 **Parsing does not stop at an error.** A missing operand becomes a `missing` node and a diagnostic, and the rest of the text is still read. A diagnostic is `incomplete` where more typing can still make the text valid: at the end of the text, before a comma or a closing parenthesis, and in a call that lacks arguments.
 
-**Formatting changes no meaning.** It sets the spaces, writes the names of functions and the words of a condition as the style has them, and gives each `let` an expression opens with a line of its own. Parentheses and the order of the text stay as written.
+**Formatting changes no meaning.** It sets the spaces, writes the names of functions and the words of a condition as the style has them, and gives each `let` an expression opens with a line of its own. Parentheses and the order of the text stay as written. `layoutExpression(tree, dialect, columns)` writes the same text over lines no longer than `columns` characters, where it can: a call that does not fit takes a line per argument, a step in, and an operation that does not fit breaks after its operator.
 
 **What a model writes is checked before it is given.** `assistExpression` holds no model and no key: the caller gives the function that reaches one. Each expression that comes back goes through `analyzeExpression` with the same model, target and style as the field, and only one with no diagnostic is answered. One that fails goes back to the model with each diagnostic: the text it is on, the message, and the fix the editor offers. The instructions are written from the function table, so a function added there is one the model is told of.
 
