@@ -41,10 +41,15 @@ const choiceAnswer = (
 /** Stands in for the API key. Generated, as Semgrep reports a fixed value given to `stubEnv` as a hardcoded key. */
 const placeholderKey = randomUUID();
 
-const respondWith = (status: number, body: unknown) => {
+const respondWith = (
+  status: number,
+  body: unknown,
+  headers?: Record<string, string>,
+) => {
   const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
     new Response(typeof body === "string" ? body : JSON.stringify(body), {
       status,
+      headers,
     }),
   );
   vi.stubGlobal("fetch", fetchMock);
@@ -192,24 +197,42 @@ describe("getDecision", () => {
     });
   });
 
-  it("returns an error for a request OpenAI rejects, which repeating it won't fix", async () => {
-    respondWith(400, { error: { message: "Choices must be unique." } });
+  it("returns an error for a request OpenAI rejects, which repeating it won't fix, with its code and request ID but not its message", async () => {
+    respondWith(
+      400,
+      {
+        error: {
+          message: `Invalid value: '${input}'.`,
+          type: "invalid_request_error",
+          code: "invalid_value",
+        },
+      },
+      { "x-request-id": "req_123" },
+    );
 
     expect(await getDecision({ input, question })).toEqual({
       status: "error",
-      message: expect.stringContaining(
-        'responded 400: {"error":{"message":"Choices must be unique."}}',
-      ) as string,
+      message:
+        "OpenAI's Decisions API responded 400 (invalid_value), request req_123.",
+    });
+  });
+
+  it("leaves out an error code that isn't a short identifier", async () => {
+    respondWith(401, { error: { code: `key for ${input}` } });
+
+    expect(await getDecision({ input, question })).toEqual({
+      status: "error",
+      message: "OpenAI's Decisions API responded 401.",
     });
   });
 
   it.each([429, 500])(
     "throws for a %i response, so that the step is retried, and logs the failed call without its input",
     async (status) => {
-      respondWith(status, "Try again later");
+      respondWith(status, `Try again later: ${input}`);
 
       await expect(getDecision({ input, question })).rejects.toThrow(
-        `responded ${status}`,
+        `OpenAI's Decisions API responded ${status}.`,
       );
 
       expect(logger.warn).toHaveBeenCalledTimes(1);

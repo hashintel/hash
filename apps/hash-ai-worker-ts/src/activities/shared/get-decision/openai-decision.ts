@@ -18,6 +18,24 @@ type OpenAiDecisionResponse = {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
 
+/** A short identifier such as `rate_limit_exceeded` or a request ID: nothing that could quote the request. */
+const isIdentifier = (value: unknown): value is string =>
+  typeof value === "string" && /^[\w.-]{1,64}$/.test(value);
+
+/**
+ * Describes an error response by its status, OpenAI's code for the error and the ID to look the request up by. Its
+ * message is left out: it can quote what was sent, and this ends up in the step's error and the logs.
+ */
+const describeErrorResponse = async (response: Response) => {
+  const body: unknown = await response.json().catch(() => undefined);
+  const error = isRecord(body) && isRecord(body.error) ? body.error : {};
+
+  const code = [error.code, error.type].find(isIdentifier);
+  const requestId = response.headers.get("x-request-id");
+
+  return `OpenAI's Decisions API responded ${response.status}${code ? ` (${code})` : ""}${isIdentifier(requestId) ? `, request ${requestId}` : ""}.`;
+};
+
 /**
  * Asks OpenAI's Decisions API one choice question about the input.
  *
@@ -64,8 +82,7 @@ export const getOpenAiDecision = async ({
   });
 
   if (!response.ok) {
-    const body = await response.text();
-    const message = `OpenAI's Decisions API responded ${response.status}: ${body.slice(0, 1_000)}`;
+    const message = await describeErrorResponse(response);
 
     if (response.status === 429 || response.status >= 500) {
       throw new Error(message);
