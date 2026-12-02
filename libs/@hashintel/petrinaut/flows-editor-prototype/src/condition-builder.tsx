@@ -1319,7 +1319,11 @@ export const Joiner = ({
   conjunction?: "and" | "or" | undefined;
   onPick?: (conjunction: "and" | "or") => void;
 }) => (
-  <span className={joinerColumnStyle} data-joiner={conjunction ?? "where"}>
+  // A joiner with a menu carries its conjunction (an unset one reads "and"); only the plain "Where" label row says "where".
+  <span
+    className={joinerColumnStyle}
+    data-joiner={onPick ? (conjunction ?? "and") : (conjunction ?? "where")}
+  >
     {onPick ? (
       <Menu
         className={joinerMenuStyle}

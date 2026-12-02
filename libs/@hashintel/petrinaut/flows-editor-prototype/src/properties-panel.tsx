@@ -161,7 +161,7 @@ const compactPanelStyle = css({
   "&[class] section > div[class*='grid-tc_']": {
     gridTemplateColumns: "minmax(0, 1fr)",
   },
-  "&[class] [data-row].d_contents > span[data-scope=tooltip]:first-child, &[class] [data-row].d_contents > [data-property-name], &[class] [data-joiner='where']": {
+  "&[class] [data-row].d_contents > span[data-scope=tooltip]:first-child, &[class] [data-row].d_contents > [data-property-name], &[class] [data-joiner='where'], &[class] [data-joiner='and']": {
     position: "relative",
     display: "flex",
     alignItems: "center",
