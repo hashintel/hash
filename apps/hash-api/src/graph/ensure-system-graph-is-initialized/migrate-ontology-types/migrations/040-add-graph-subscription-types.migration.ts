@@ -23,11 +23,11 @@ import type { ConstructDataTypeParams } from "@local/hash-graph-sdk/ontology";
  * `Flow Subscription` starts a run of a flow, and a `Webhook Subscription` delivers the change to a URL as a Standard
  * Webhooks event.
  *
- * A change is the entity's ID, the operation and the time it happened, and carries none of the entity's contents.
- * Whatever a change triggers reads the entity at that time, and before it, from the graph. A purge or an erase leaves
- * nothing to read, because both remove the entity's editions and its types. Subscriptions that list entity types
- * therefore never match a purge or an erase. Changes to drafts are changes like any other, and their entity IDs name
- * the draft.
+ * A change is the entity's ID, the operation, the actor that made it and the time it happened, and carries none of the
+ * entity's contents. Whatever a change triggers reads the entity at that time, and before it, from the graph. A purge
+ * or an erase leaves nothing to read, because both remove the entity's editions and its types. Subscriptions that list
+ * entity types therefore never match a purge or an erase. Changes to drafts are changes like any other, and their
+ * entity IDs name the draft.
  */
 const migrate: MigrationFunction = async ({
   context,
@@ -76,21 +76,43 @@ const migrate: MigrationFunction = async ({
     type: "string",
   });
 
+  const actorIdDataType = await createDataType({
+    allOf: [{ $ref: blockProtocolDataTypes.text.dataTypeId }],
+    title: "Actor ID",
+    description:
+      "The identifier of an actor, which is a user, a machine or an AI.",
+    format: "uuid",
+    type: "string",
+  });
+
   const baseUrlDataType = await createDataType({
     allOf: [{ $ref: uriDataTypeId }],
     title: "Base URL",
     description: "The URL of an ontology type without its version.",
     format: "uri",
+    maxLength: 2048,
     pattern: "/$",
+    type: "string",
+  });
+
+  const versionedUrlDataType = await createDataType({
+    allOf: [{ $ref: uriDataTypeId }],
+    title: "Versioned URL",
+    description: "The URL of one version of an ontology type.",
+    format: "uri",
+    maxLength: 2048,
+    pattern: "/v/[1-9][0-9]*$",
     type: "string",
   });
 
   /**
    * Step 2: Create the `Subscription Filter`. Each field lists the values it accepts, and a change matches the filter
    * when it matches every field present. Lists cannot be empty, so leaving a field out is how a filter accepts any
-   * value for it. Filters cannot negate a field, so matching a field is a membership test. For entity types, a change
-   * matches when its entity has a listed type, at any version, or a type that inherits from one. The filter has no
-   * field for the web, because a subscription only sees changes in its own web.
+   * value for it. Filters cannot negate a field, so matching a field is a membership test. For actors, a change matches
+   * when a listed actor made it. For entity types, a change matches when its entity has a listed type or a type that
+   * inherits from one. A base URL lists every version of a type, and a versioned URL lists one. The base URLs and the
+   * versioned URLs are two fields, so a filter that has both matches an entity with a type from each. The filter has
+   * no field for the web, because a subscription only sees changes in its own web.
    */
   const operationPropertyType = await createPropertyType({
     title: "Operation",
@@ -98,11 +120,25 @@ const migrate: MigrationFunction = async ({
     possibleValues: [{ dataTypeId: graphOperationDataType.schema.$id }],
   });
 
+  const actorIdPropertyType = await createPropertyType({
+    title: "Actor ID",
+    description:
+      "The identifier of an actor, which is a user, a machine or an AI.",
+    possibleValues: [{ dataTypeId: actorIdDataType.schema.$id }],
+  });
+
   const entityTypeBaseUrlPropertyType = await createPropertyType({
     title: "Entity Type Base URL",
     description:
       "The base URL of an entity type, which identifies it across all of its versions.",
     possibleValues: [{ dataTypeId: baseUrlDataType.schema.$id }],
+  });
+
+  const entityTypeUrlPropertyType = await createPropertyType({
+    title: "Entity Type URL",
+    description:
+      "The versioned URL of an entity type, which identifies one of its versions.",
+    possibleValues: [{ dataTypeId: versionedUrlDataType.schema.$id }],
   });
 
   const nonEmptyListOf = (propertyType: PropertyTypeWithMetadata) =>
@@ -114,13 +150,16 @@ const migrate: MigrationFunction = async ({
   const subscriptionFilterPropertyType = await createPropertyType({
     title: "Subscription Filter",
     description:
-      "The changes a subscription reacts to. Each field that is present limits them to the values it lists, and a listed entity type also matches its subtypes.",
+      "The changes a subscription reacts to. Each field that is present limits them to the values it lists. An actor matches the changes it made. Entity types listed by base URL match at every version, those listed by versioned URL match at one, and either kind matches its subtypes too.",
     possibleValues: [
       {
         propertyTypeObjectProperties: Object.fromEntries(
-          [operationPropertyType, entityTypeBaseUrlPropertyType].map(
-            nonEmptyListOf,
-          ),
+          [
+            operationPropertyType,
+            actorIdPropertyType,
+            entityTypeBaseUrlPropertyType,
+            entityTypeUrlPropertyType,
+          ].map(nonEmptyListOf),
         ),
       },
     ],
