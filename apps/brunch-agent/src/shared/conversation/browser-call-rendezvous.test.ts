@@ -228,10 +228,10 @@ it("a silent browser must renew its bounded lease; silence is not an instantaneo
   const sibling = { ...call, toolCallId: crypto.randomUUID() };
   const siblingResult = issueBrowserCall(sibling);
   const rejection = expect(result).rejects.toThrow(
-    browserCallEndedWithoutResult("expired", true),
+    browserCallEndedWithoutResult("expired", call.toolName),
   );
   const siblingRejection = expect(siblingResult).rejects.toThrow(
-    browserCallEndedWithoutResult("expired", true),
+    browserCallEndedWithoutResult("expired", sibling.toolName),
   );
   const issued = claimBrowserCall(call);
   const siblingIssued = claimBrowserCall(sibling);
@@ -307,7 +307,7 @@ it("classifies a claimed call that cannot change the document as unchanged when 
   };
   const stoppedDraft = issueBrowserCall(draft);
   const stoppedRejection = expect(stoppedDraft).rejects.toThrow(
-    browserCallEndedWithoutResult("stopped", true),
+    browserCallEndedWithoutResult("stopped", draft.toolName),
   );
   claimBrowserCall(draft);
   controller.abort();
@@ -321,7 +321,7 @@ it("classifies a claimed call that cannot change the document as unchanged when 
   };
   const expiredWrite = issueBrowserCall(write);
   const expiredRejection = expect(expiredWrite).rejects.toThrow(
-    browserCallEndedWithoutResult("expired", false),
+    browserCallEndedWithoutResult("expired", write.toolName),
   );
   claimBrowserCall(write);
   await vi.advanceTimersByTimeAsync(25_001);
