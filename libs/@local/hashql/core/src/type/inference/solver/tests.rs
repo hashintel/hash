@@ -323,7 +323,7 @@ fn apply_constraints_with_unification() {
         VariableConstraint {
             equal: Some(string),
             lower: SmallVec::new(),
-            upper: SmallVec::from_slice_copy(&[number]),
+            upper: SmallVec::from(&[number]),
             satisfiability: VariableConstraintSatisfiability::default(),
         }
     );
@@ -345,8 +345,8 @@ fn solve_constraints() {
     let mut applied_constraints = FastHashMap::default();
     let constraint = VariableConstraint {
         equal: None,
-        lower: SmallVec::from_slice_copy(&[string]),
-        upper: SmallVec::from_slice_copy(&[unknown]),
+        lower: SmallVec::from(&[string]),
+        upper: SmallVec::from(&[unknown]),
         satisfiability: VariableConstraintSatisfiability::default(),
     };
     applied_constraints.insert(variable.kind, (variable, constraint));
@@ -426,8 +426,8 @@ fn solve_constraints_with_incompatible_bounds() {
     let mut applied_constraints = FastHashMap::default();
     let vc = VariableConstraint {
         equal: None,
-        lower: SmallVec::from_slice_copy(&[string]),
-        upper: SmallVec::from_slice_copy(&[number]),
+        lower: SmallVec::from(&[string]),
+        upper: SmallVec::from(&[number]),
         satisfiability: VariableConstraintSatisfiability::default(),
     };
     applied_constraints.insert(var.kind, (var, vc));
@@ -472,7 +472,7 @@ fn solve_constraints_with_incompatible_equality() {
     let mut applied_constraints = FastHashMap::default();
     let vc = VariableConstraint {
         equal: Some(string),
-        lower: SmallVec::from_slice_copy(&[number]),
+        lower: SmallVec::from(&[number]),
         upper: SmallVec::new(),
         satisfiability: VariableConstraintSatisfiability::default(),
     };
@@ -518,7 +518,7 @@ fn solve_constraints_with_incompatible_upper_equal_constraint() {
     let vc = VariableConstraint {
         equal: Some(string),
         lower: SmallVec::new(),
-        upper: SmallVec::from_slice_copy(&[number]),
+        upper: SmallVec::from(&[number]),
         satisfiability: VariableConstraintSatisfiability::default(),
     };
     applied_constraints.insert(var.kind, (var, vc));
