@@ -7,7 +7,7 @@
       "dynamicsEnabled": true,
       "dynamics": [
         {
-          "differentialEquationId": "LotUrgencyEscalationAgeWaitClock"
+          "differentialEquationId": "LotUrgencyEscalation"
         }
       ],
       "showAsInitialState": false,
@@ -21,7 +21,7 @@
       "dynamicsEnabled": true,
       "dynamics": [
         {
-          "differentialEquationId": "LotUrgencyEscalationAgeWaitClock"
+          "differentialEquationId": "LotUrgencyEscalation"
         }
       ],
       "showAsInitialState": false,
@@ -35,7 +35,7 @@
       "dynamicsEnabled": true,
       "dynamics": [
         {
-          "differentialEquationId": "LotUrgencyEscalationInBatchQueue"
+          "differentialEquationId": "BatchQueueUrgencyEscalation"
         }
       ],
       "showAsInitialState": false,
@@ -63,7 +63,7 @@
       "dynamicsEnabled": true,
       "dynamics": [
         {
-          "differentialEquationId": "LotUrgencyEscalationAgeWaitClock"
+          "differentialEquationId": "LotUrgencyEscalation"
         }
       ],
       "showAsInitialState": false,
@@ -127,7 +127,7 @@
       "dynamicsEnabled": true,
       "dynamics": [
         {
-          "differentialEquationId": "ChamberWearAndContaminationCoupl"
+          "differentialEquationId": "ChamberWearAndContamination"
         }
       ],
       "showAsInitialState": false,
@@ -293,7 +293,7 @@
       "y": 1110
     },
     {
-      "id": "UpdateLotPriorityTowardDeadline",
+      "id": "UpdateLotPriority",
       "description": "After priority_update_interval hours of waiting, recomputes a queued lot's priority as target_cycle_time over the time left to its due date (10 once overdue, never below 1) and resets its wait clock.",
       "inputArcs": [
         {
@@ -563,7 +563,7 @@
       "y": 690
     },
     {
-      "id": "FurnaceLotCompletesBatchContinue",
+      "id": "FurnaceLotCompletes",
       "description": "A finished lot leaves a furnace that still holds other lots of its batch; the chamber keeps processing with batch_count reduced by one.",
       "inputArcs": [
         {
@@ -594,7 +594,7 @@
       "y": 690
     },
     {
-      "id": "ProcessingCompleteChamberNeedsMa",
+      "id": "ProcessingCompleteChamberWorn",
       "description": "As for a healthy chamber, except that condition has reached maintenance_threshold: the lot advances and the chamber goes to ChambersBroken to wait for crew, counting a maintenance event.",
       "inputArcs": [
         {
@@ -769,7 +769,7 @@
       "y": 1395
     },
     {
-      "id": "MaintenanceCompleteDriftRecalibr",
+      "id": "MaintenanceComplete",
       "description": "Maintenance ends: condition resets to 0, particles to 0.05, and process_drift is re-centred within calibration_residual. The crew member is freed and a calibration counted.",
       "inputArcs": [
         {
@@ -843,7 +843,7 @@
       "y": 1515
     },
     {
-      "id": "ChamberBreakdownNoCrewAvailable",
+      "id": "ChamberBreakdownNoCrew",
       "description": "The same failure hazard when no crew member is free: the lot is scrapped and the chamber waits in ChambersBroken.",
       "inputArcs": [
         {
@@ -914,7 +914,7 @@
       "y": 1256
     },
     {
-      "id": "ProcessNoiseInjectionDiffusionSt",
+      "id": "ProcessNoiseInjection",
       "description": "Every diffusion_step hours a processing chamber's particle count and process drift take a Gaussian step scaled by their volatilities, the stochastic half of the drift that the wear dynamics revert.",
       "inputArcs": [
         {
@@ -1048,7 +1048,7 @@
   ],
   "differentialEquations": [
     {
-      "id": "LotUrgencyEscalationAgeWaitClock",
+      "id": "LotUrgencyEscalation",
       "colorId": "Lot",
       "code": "export default Dynamics((lot, parameters) => ({\n    priority: lot.priority < parameters.max_priority\n      ? (lot.priority * lot.priority) / parameters.target_cycle_time\n      : 0,\n    age: 1, defect_count: 0, process_remaining: 0, wait_time: 1, due_date: 0, process_bias: 0, batch_wait: 0\n  }));",
       "arity": 1
@@ -1060,7 +1060,7 @@
       "arity": 1
     },
     {
-      "id": "ChamberWearAndContaminationCoupl",
+      "id": "ChamberWearAndContamination",
       "colorId": "Chamber",
       "code": "export default Dynamics((chamber, parameters) => {\n    const particleTarget = parameters.particle_baseline\n      + parameters.particle_drift * chamber.hours_since_maintenance\n      + parameters.particle_condition_factor * chamber.condition;\n    return {\n      condition: parameters.degradation_rate\n        * (1 + chamber.particle_count / parameters.particle_threshold),\n      particle_count: parameters.particle_reversion\n        * (particleTarget - chamber.particle_count),\n      hours_since_maintenance: 1,\n      maintenance_remaining: 0,\n      diffusion_clock: -1,\n      process_drift: -parameters.drift_reversion * chamber.process_drift\n    };\n  });",
       "arity": 1
@@ -1072,7 +1072,7 @@
       "arity": 1
     },
     {
-      "id": "LotUrgencyEscalationInBatchQueue",
+      "id": "BatchQueueUrgencyEscalation",
       "colorId": "Lot",
       "code": "export default Dynamics((lot, parameters) => ({\n    priority: lot.priority < parameters.max_priority\n      ? (lot.priority * lot.priority) / parameters.target_cycle_time\n      : 0,\n    age: 1, defect_count: 0, process_remaining: 0, wait_time: 1, due_date: 0, process_bias: 0, batch_wait: 1\n  }));",
       "arity": 1

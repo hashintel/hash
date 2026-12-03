@@ -328,7 +328,7 @@
   "transitions": [
     {
       "id": "DrawAUnitSteadyNitrogen",
-      "description": "The process of the steady nitrogen customer draws one unit from the tank at rate draw_1, moving it to Consumed and freeing one unit of ullage.",
+      "description": "The process of the steady nitrogen customer draws one unit from the tank at rate steady_nitrogen_draw_rate, moving it to Consumed and freeing one unit of ullage.",
       "inputArcs": [
         {
           "placeId": "SteadyNitrogenContents",
@@ -347,7 +347,7 @@
         }
       ],
       "lambdaType": "stochastic",
-      "lambdaCode": "export default Lambda((input, parameters) => {\n  return parameters.draw_1;\n});",
+      "lambdaCode": "export default Lambda((input, parameters) => {\n  return parameters.steady_nitrogen_draw_rate;\n});",
       "transitionKernelCode": "",
       "x": 960,
       "y": 2295
@@ -379,7 +379,7 @@
       "y": 1815
     },
     {
-      "id": "RaiseAnOrderLevelBelowTriggerSte",
+      "id": "RaiseAnOrderSteadyNitrogen",
       "description": "Once the tank of the steady nitrogen customer holds fewer than 16 units (inhibitor arc on Contents), an order is placed at review_rate, taking the single order permit.",
       "inputArcs": [
         {
@@ -472,7 +472,7 @@
       "y": 2115
     },
     {
-      "id": "VentThroughTheReliefValveSteadyN",
+      "id": "VentSteadyNitrogen",
       "description": "With no ullage left in the tank of the steady nitrogen customer, boil-off gas vents one unit at instant_rate, leaving one unit of ullage free.",
       "inputArcs": [
         {
@@ -562,7 +562,7 @@
     },
     {
       "id": "DrawAUnitSlowNitrogen",
-      "description": "The process of the slow-drawing nitrogen customer draws one unit from the tank at rate draw_2, moving it to Consumed and freeing one unit of ullage.",
+      "description": "The process of the slow-drawing nitrogen customer draws one unit from the tank at rate slow_nitrogen_draw_rate, moving it to Consumed and freeing one unit of ullage.",
       "inputArcs": [
         {
           "placeId": "SlowNitrogenContents",
@@ -581,7 +581,7 @@
         }
       ],
       "lambdaType": "stochastic",
-      "lambdaCode": "export default Lambda((input, parameters) => {\n  return parameters.draw_2;\n});",
+      "lambdaCode": "export default Lambda((input, parameters) => {\n  return parameters.slow_nitrogen_draw_rate;\n});",
       "transitionKernelCode": "",
       "x": 975,
       "y": 3435
@@ -613,7 +613,7 @@
       "y": 3015
     },
     {
-      "id": "RaiseAnOrderLevelBelowTriggerSlo",
+      "id": "RaiseAnOrderSlowNitrogen",
       "description": "Once the tank of the slow-drawing nitrogen customer holds fewer than 6 units (inhibitor arc on Contents), an order is placed at review_rate, taking the single order permit.",
       "inputArcs": [
         {
@@ -706,7 +706,7 @@
       "y": 3330
     },
     {
-      "id": "VentThroughTheReliefValveSlowNit",
+      "id": "VentSlowNitrogen",
       "description": "With no ullage left in the tank of the slow-drawing nitrogen customer, boil-off gas vents one unit at instant_rate, leaving one unit of ullage free.",
       "inputArcs": [
         {
@@ -796,7 +796,7 @@
     },
     {
       "id": "DrawAUnitCriticalOxygen",
-      "description": "The process of the oxygen customer, a metals plant for which supply is critical draws one unit from the tank at rate draw_3, moving it to Consumed and freeing one unit of ullage.",
+      "description": "The process of the oxygen customer, a metals plant for which supply is critical draws one unit from the tank at rate critical_oxygen_draw_rate, moving it to Consumed and freeing one unit of ullage.",
       "inputArcs": [
         {
           "placeId": "CriticalOxygenContents",
@@ -815,7 +815,7 @@
         }
       ],
       "lambdaType": "stochastic",
-      "lambdaCode": "export default Lambda((input, parameters) => {\n  return parameters.draw_3;\n});",
+      "lambdaCode": "export default Lambda((input, parameters) => {\n  return parameters.critical_oxygen_draw_rate;\n});",
       "transitionKernelCode": "",
       "x": 960,
       "y": 1020
@@ -847,7 +847,7 @@
       "y": 540
     },
     {
-      "id": "RaiseAnOrderLevelBelowTriggerCri",
+      "id": "RaiseAnOrderCriticalOxygen",
       "description": "Once the tank of the oxygen customer, a metals plant for which supply is critical holds fewer than 20 units (inhibitor arc on Contents), an order is placed at review_rate, taking the single order permit.",
       "inputArcs": [
         {
@@ -940,7 +940,7 @@
       "y": 870
     },
     {
-      "id": "VentThroughTheReliefValveCritica",
+      "id": "VentCriticalOxygen",
       "description": "With no ullage left in the tank of the oxygen customer, a metals plant for which supply is critical, boil-off gas vents one unit at instant_rate, leaving one unit of ullage free.",
       "inputArcs": [
         {
@@ -1074,19 +1074,19 @@
       "defaultValue": "0.16"
     },
     {
-      "id": "draw_1",
+      "id": "steady_nitrogen_draw_rate",
       "name": "SteadyNitrogen draw rate",
       "type": "real",
       "defaultValue": "0.8"
     },
     {
-      "id": "draw_2",
+      "id": "slow_nitrogen_draw_rate",
       "name": "SlowNitrogen draw rate",
       "type": "real",
       "defaultValue": "0.1"
     },
     {
-      "id": "draw_3",
+      "id": "critical_oxygen_draw_rate",
       "name": "CriticalOxygen draw rate",
       "type": "real",
       "defaultValue": "0.6"
@@ -1414,7 +1414,7 @@
       }
     },
     {
-      "id": "three_tankers_routes_half_again",
+      "id": "three_tankers_longer_routes",
       "description": "Winter roads. Every route stretches by half, which is a question about the tail of the delay rather than its mean.",
       "scenarioParameters": [
         {
@@ -2007,7 +2007,7 @@
       }
     },
     {
-      "id": "three_tankers_two_of_them_oxygen",
+      "id": "three_tankers_two_oxygen",
       "description": "The same fleet size, re-specified so two trailers can serve the metals plant. Only a coloured net can tell this apart from the base case.",
       "scenarioParameters": [],
       "parameterOverrides": {},

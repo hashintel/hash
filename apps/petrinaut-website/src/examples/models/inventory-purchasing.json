@@ -6,7 +6,7 @@
       "dynamicsEnabled": true,
       "dynamics": [
         {
-          "differentialEquationId": "DemandRateOUDriftDiffusionClock"
+          "differentialEquationId": "DemandRateOUDrift"
         }
       ],
       "showAsInitialState": true,
@@ -136,7 +136,7 @@
       "dynamicsEnabled": true,
       "dynamics": [
         {
-          "differentialEquationId": "ShelfLifeCountdownStorageCostAcc"
+          "differentialEquationId": "ShelfLifeAndStorageCost"
         }
       ],
       "showAsInitialState": true,
@@ -149,7 +149,7 @@
       "dynamicsEnabled": true,
       "dynamics": [
         {
-          "differentialEquationId": "ShelfLifeCountdownStorageCostAcc"
+          "differentialEquationId": "ShelfLifeAndStorageCost"
         }
       ],
       "showAsInitialState": true,
@@ -183,7 +183,7 @@
       "dynamicsEnabled": true,
       "dynamics": [
         {
-          "differentialEquationId": "ShelfLifeCountdownStorageCostAcc"
+          "differentialEquationId": "ShelfLifeAndStorageCost"
         }
       ],
       "showAsInitialState": true,
@@ -220,7 +220,7 @@
       "dynamicsEnabled": true,
       "dynamics": [
         {
-          "differentialEquationId": "ClockShelfLifeCountdownTransitHo"
+          "differentialEquationId": "ClockShelfLifeCountdown"
         }
       ],
       "showAsInitialState": false,
@@ -275,7 +275,7 @@
       "dynamicsEnabled": true,
       "dynamics": [
         {
-          "differentialEquationId": "PriceIndexOUDriftDiffusionClock"
+          "differentialEquationId": "PriceIndexOUDrift"
         }
       ],
       "showAsInitialState": true,
@@ -317,7 +317,7 @@
       "dynamicsEnabled": true,
       "dynamics": [
         {
-          "differentialEquationId": "ShelfLifeCountdownStorageCostAcc"
+          "differentialEquationId": "ShelfLifeAndStorageCost"
         }
       ],
       "showAsInitialState": false,
@@ -372,7 +372,7 @@
   ],
   "transitions": [
     {
-      "id": "ShiftTheDemandRateDiffusionStep",
+      "id": "ShiftTheDemandRate",
       "inputArcs": [
         {
           "placeId": "DemandOutlook",
@@ -493,7 +493,7 @@
       "y": -690
     },
     {
-      "id": "CancelASpotOrderPatienceHazard",
+      "id": "CancelASpotOrder",
       "inputArcs": [
         {
           "placeId": "Backlog",
@@ -514,7 +514,7 @@
       "y": -600
     },
     {
-      "id": "OrderIngredientAReorderPointPoli",
+      "id": "OrderIngredientA",
       "inputArcs": [
         {
           "placeId": "SupplierA",
@@ -566,7 +566,7 @@
       "y": -360
     },
     {
-      "id": "OrderIngredientBReorderPointPoli",
+      "id": "OrderIngredientB",
       "inputArcs": [
         {
           "placeId": "SupplierB",
@@ -618,7 +618,7 @@
       "y": -135
     },
     {
-      "id": "TopUpIngredientBUrgencyThreshold",
+      "id": "TopUpIngredientB",
       "inputArcs": [
         {
           "placeId": "SupplierC",
@@ -670,7 +670,7 @@
       "y": 90
     },
     {
-      "id": "SubstituteOrderIngredientBSuppli",
+      "id": "SubstituteOrderIngredientB",
       "inputArcs": [
         {
           "placeId": "SupplierC",
@@ -735,7 +735,7 @@
       "y": 360
     },
     {
-      "id": "GoodsReceiptIntoQuarantineSuppli",
+      "id": "GoodsReceiptSupplierA",
       "inputArcs": [
         {
           "placeId": "InTransit",
@@ -765,7 +765,7 @@
       "y": -240
     },
     {
-      "id": "GoodsReceiptIntoQuarantineSuppl2",
+      "id": "GoodsReceiptSupplierB",
       "inputArcs": [
         {
           "placeId": "InTransit",
@@ -795,7 +795,7 @@
       "y": -105
     },
     {
-      "id": "GoodsReceiptIntoQuarantineSuppl3",
+      "id": "GoodsReceiptSupplierC",
       "inputArcs": [
         {
           "placeId": "InTransit",
@@ -1104,7 +1104,7 @@
       "y": -1005
     },
     {
-      "id": "ConsolidatePartUsedStockIngredie",
+      "id": "ConsolidateStockIngredientA",
       "inputArcs": [
         {
           "placeId": "IngredientAStock",
@@ -1125,7 +1125,7 @@
       "y": -540
     },
     {
-      "id": "ConsolidatePartUsedStockIngredi2",
+      "id": "ConsolidateStockIngredientB",
       "inputArcs": [
         {
           "placeId": "IngredientBStock",
@@ -1332,7 +1332,7 @@
       "y": -75
     },
     {
-      "id": "DelayAShipmentCustomsOrInspectio",
+      "id": "DelayAShipment",
       "inputArcs": [
         {
           "placeId": "InTransit",
@@ -1357,7 +1357,7 @@
       "y": 195
     },
     {
-      "id": "ReleaseAHeldShipmentIntoQuaranti",
+      "id": "ReleaseAHeldShipment",
       "inputArcs": [
         {
           "placeId": "DelayedShipments",
@@ -1396,7 +1396,7 @@
       "y": 375
     },
     {
-      "id": "ShipAnOrderSupplierADispatches",
+      "id": "ShipAnOrderSupplierA",
       "inputArcs": [
         {
           "placeId": "AtVendor",
@@ -1426,7 +1426,7 @@
       "y": -390
     },
     {
-      "id": "ShipAnOrderSupplierBDispatches",
+      "id": "ShipAnOrderSupplierB",
       "inputArcs": [
         {
           "placeId": "AtVendor",
@@ -1456,7 +1456,7 @@
       "y": -240
     },
     {
-      "id": "ShipAnOrderSupplierCDispatches",
+      "id": "ShipAnOrderSupplierC",
       "inputArcs": [
         {
           "placeId": "AtVendor",
@@ -1486,7 +1486,7 @@
       "y": -90
     },
     {
-      "id": "ShiftThePriceIndexDiffusionStep",
+      "id": "ShiftThePriceIndex",
       "inputArcs": [
         {
           "placeId": "RawPriceIndex",
@@ -1507,7 +1507,7 @@
       "y": 825
     },
     {
-      "id": "ScheduledProductionOrderForecast",
+      "id": "ScheduledProductionOrder",
       "inputArcs": [
         {
           "placeId": "PlanClock",
@@ -1932,7 +1932,7 @@
   ],
   "differentialEquations": [
     {
-      "id": "DemandRateOUDriftDiffusionClock",
+      "id": "DemandRateOUDrift",
       "colorId": "Market",
       "code": "// The DETERMINISTIC half of the Ornstein-Uhlenbeck SDE\n//   d lambda = theta * (mu - lambda) dt + sigma dW.\n// The dW half is injected by the diffusion-step transition\n// (Euler-Maruyama split: drift integrates every solver step, noise\n// lands every diffusion_step). sigma = 0 turns this into a pure ODE.\nexport default Dynamics((m, parameters) => ({\n    rate: parameters.demand_theta * (parameters.demand_mu - m.rate),\n    diffusion_clock: -1,\n  }));",
       "arity": 1
@@ -1944,7 +1944,7 @@
       "arity": 1
     },
     {
-      "id": "ClockShelfLifeCountdownTransitHo",
+      "id": "ClockShelfLifeCountdown",
       "colorId": "Stock",
       "code": "// Life ticks from order placement, wherever the stock physically\n// is (AtVendor, InTransit, DelayedShipments). Storage cost is NOT\n// charged here: the warehouse equation (de__stored) does that on\n// our own shelves; committed transit spend is already booked by\n// the spend metric.\nexport default Dynamics((token) => ({ qty: 0, remaining_life: -1, holding_eur: 0, unit_price: 0, dispatch_clock: 0, transit_clock: 0 }));",
       "arity": 1
@@ -1956,13 +1956,13 @@
       "arity": 1
     },
     {
-      "id": "ShelfLifeCountdownStorageCostAcc",
+      "id": "ShelfLifeAndStorageCost",
       "colorId": "Stock",
       "code": "// Warehouse holding: capital + storage, accrued per unit-week\n// on the stock token itself and banked to the HoldingCosts ledger when\n// the stock is discarded or written off.\nexport default Dynamics((c, parameters) => ({\n    qty: 0,\n    remaining_life: -1,\n    holding_eur: c.qty * parameters.holding_cost_rate,\n    unit_price: 0,\n    dispatch_clock: 0,\n    transit_clock: 0,\n  }));",
       "arity": 1
     },
     {
-      "id": "PriceIndexOUDriftDiffusionClock",
+      "id": "PriceIndexOUDrift",
       "colorId": "PriceIndex",
       "code": "// The deterministic half of dP = theta * (1 - P) dt + sigma dW.\n// The dW half is injected by the price diffusion transition\n// (same Euler-Maruyama split as demand). price_sigma = 0 freezes\n// prices at their base values.\nexport default Dynamics((p, parameters) => ({\n    level: parameters.price_theta * (1 - p.level),\n    diffusion_clock: -1,\n  }));",
       "arity": 1
@@ -3384,7 +3384,7 @@
       }
     },
     {
-      "id": "volatile_market_demand_volatilit",
+      "id": "volatile_market",
       "description": "Demand volatility 3.9, three times the default: spikes and droughts. The scenario that motivates holding stock at all.",
       "scenarioParameters": [
         {
@@ -4412,7 +4412,7 @@
       }
     },
     {
-      "id": "fragile_supply_outage_rate_5",
+      "id": "fragile_supply",
       "description": "Suppliers run out of stock at 0.2 per week (~10 outages a year each, ~2-week mean outage: out of stock ~29% of the time). The scenario that gives dual sourcing and the switch mechanism their job, and exposes Ingredient A's single sourcing, which has no substitute.",
       "scenarioParameters": [
         {
@@ -4937,7 +4937,7 @@
       }
     },
     {
-      "id": "depleted_start_initial_stock_is",
+      "id": "depleted_start",
       "description": "No stock anywhere, demand at its mean. Everything must be bought, made and sold within the horizon.",
       "scenarioParameters": [],
       "parameterOverrides": {},
@@ -5252,7 +5252,7 @@
       }
     },
     {
-      "id": "shipment_delays_delay_rate_10",
+      "id": "shipment_delays",
       "description": "Shipments hit holds at 0.2 per week per open order (~1 in 3 orders on the slow Supplier A leg). The stress case for the delayed-shipment mechanism, as Fragile supply is for outages: material ages in the hold and arrives late or expired.",
       "scenarioParameters": [
         {
@@ -5777,7 +5777,7 @@
       }
     },
     {
-      "id": "volatile_prices_price_volatility",
+      "id": "volatile_prices",
       "description": "The raw-material price index swings hard (typical excursions ~25%) while demand keeps its default volatility. The same purchasing policy now produces a different bill every run, a gap a price-aware policy could close.",
       "scenarioParameters": [
         {
@@ -6302,7 +6302,7 @@
       }
     },
     {
-      "id": "recall_wave_recall_hazard_armed",
+      "id": "recall_wave",
       "description": "Every stored lot carries a 0.02 per week recall hazard: whole lots leave the shelves for RecalledStock with disposal costs, and the reorder-point policy has to re-buy through the quarantine pipeline. A stress scenario by design.",
       "scenarioParameters": [
         {
@@ -7462,7 +7462,7 @@
   ],
   "metrics": [
     {
-      "id": "demand_rate_now_orders_per_week",
+      "id": "demand_rate_now",
       "description": "The OU-evolving arrival rate lambda(t). Its mean is demand_mu; excursions are the SDE at work.",
       "code": "return state.places[\"DemandOutlook\"].tokens.reduce((n, t) => n + t.rate, 0);"
     },
@@ -7477,22 +7477,22 @@
       "code": "return state.places[\"FulfilledOrders\"].tokens.length;"
     },
     {
-      "id": "sum_of_fulfilment_lead_times_wee",
+      "id": "sum_of_fulfilment_lead_times",
       "description": "Sum of `waited` at fulfilment. Average lead time = this / orders fulfilled.",
       "code": "return state.places[\"FulfilledOrders\"].tokens.reduce((n, t) => n + t.lead_time, 0);"
     },
     {
-      "id": "lost_sales_spot_orders_cancelled",
+      "id": "lost_sales",
       "description": "Spot orders cancelled (count). Units lost is the companion metric.",
       "code": "return state.places[\"LostSales\"].tokens.length;"
     },
     {
-      "id": "raw_stock_on_shelf_ingredient_a",
+      "id": "ingredient_a_on_shelf_units",
       "description": "Sum of stock qty on the shelf.",
       "code": "return state.places[\"IngredientAStock\"].tokens.reduce((n, t) => n + t.qty, 0);"
     },
     {
-      "id": "raw_stock_on_shelf_ingredient_b",
+      "id": "ingredient_b_on_shelf_units",
       "description": "Sum of stock qty on the shelf.",
       "code": "return state.places[\"IngredientBStock\"].tokens.reduce((n, t) => n + t.qty, 0);"
     },
@@ -7507,7 +7507,7 @@
       "code": "return state.places[\"FinishedGoods\"].tokens.reduce((n, t) => n + t.qty, 0);"
     },
     {
-      "id": "expired_stock_written_off_units",
+      "id": "expired_stock_units",
       "description": "Quantity lost to shelf-life expiry, raw and finished.",
       "code": "return state.places[\"ExpiredStock\"].tokens.reduce((n, t) => n + t.value, 0);"
     },
@@ -7527,7 +7527,7 @@
       "code": "return state.places[\"OrdersPlaced\"].tokens.reduce((n, t) => n + t.qty * t.unit_price, 0);"
     },
     {
-      "id": "supplier_switches_substitute_ord",
+      "id": "supplier_switches",
       "description": "Ingredient B orders redirected to Supplier C while Supplier B was out of stock.",
       "code": "return state.places[\"SwitchFees\"].tokens.length;"
     },
@@ -7537,7 +7537,7 @@
       "code": "return state.places[\"LostShipments\"].tokens.length;"
     },
     {
-      "id": "reshipped_consignment_value_eur",
+      "id": "reshipped_value_eur",
       "description": "Value of consignments lost and reshipped, at the order-time price. Not a write-off: the vendor honours the order, so the cost of a loss is the extra lead time, not the money.",
       "code": "return state.places[\"LostShipments\"].tokens.reduce((n, t) => n + t.value, 0);"
     },
@@ -7557,7 +7557,7 @@
       "code": "return state.places[\"FulfilledOrders\"].tokens.reduce((n, t) => n + (t.kind === \"contract\" ? 1 : 0), 0);"
     },
     {
-      "id": "contract_tardiness_order_weeks",
+      "id": "contract_tardiness",
       "description": "Sum over fulfilled contract orders of max(0, waited - delivery window). Demand is conserved for contracts; lateness costs money instead of orders.",
       "code": "return state.places[\"FulfilledOrders\"].tokens.reduce((n, t) => n + t.tardiness, 0);"
     },
@@ -7572,7 +7572,7 @@
       "code": "return state.places[\"DelayLog\"].tokens.length;"
     },
     {
-      "id": "units_held_up_in_delayed_shipmen",
+      "id": "units_in_delayed_shipments",
       "description": "Current qty sitting in the hold, still ageing.",
       "code": "return state.places[\"DelayedShipments\"].tokens.reduce((n, t) => n + t.qty, 0);"
     },
@@ -7582,7 +7582,7 @@
       "code": "return state.places[\"RawPriceIndex\"].tokens.reduce((n, t) => n + t.level, 0);"
     },
     {
-      "id": "stock_at_supplier_not_yet_shippe",
+      "id": "stock_at_supplier_units",
       "description": "Order book: accepted orders awaiting dispatch. A supplier outage stalls this place, since dispatch needs the supplier's InStock token.",
       "code": "return state.places[\"AtVendor\"].tokens.reduce((n, t) => n + t.qty, 0);"
     },
@@ -7597,17 +7597,17 @@
       "code": "return state.places[\"HoldingCosts\"].tokens.reduce((n, t) => n + t.value, 0);"
     },
     {
-      "id": "holding_cost_accrued_ingredient",
+      "id": "holding_cost_ingredient_a_eur",
       "description": "Live accrual on stock currently stored.",
       "code": "return state.places[\"IngredientAStock\"].tokens.reduce((n, t) => n + t.holding_eur, 0);"
     },
     {
-      "id": "holding_cost_accrued_ingredien_2",
+      "id": "holding_cost_ingredient_b_eur",
       "description": "Live accrual on stock currently stored.",
       "code": "return state.places[\"IngredientBStock\"].tokens.reduce((n, t) => n + t.holding_eur, 0);"
     },
     {
-      "id": "holding_cost_accrued_product_sto",
+      "id": "holding_cost_product_eur",
       "description": "Live accrual on stock currently stored.",
       "code": "return state.places[\"FinishedGoods\"].tokens.reduce((n, t) => n + t.holding_eur, 0);"
     },
@@ -7662,17 +7662,17 @@
       "code": "return state.places[\"DisposalCosts\"].tokens.reduce((n, t) => n + t.value, 0);"
     },
     {
-      "id": "lost_margin_cancelled_spot_eur",
+      "id": "lost_margin_eur",
       "description": "Lost units × contribution margin (unit_margin).",
       "code": "return state.places[\"LostSales\"].tokens.reduce((n, t) => n + t.value * parameters.unit_margin, 0);"
     },
     {
-      "id": "production_delay_cost_banked_eur",
+      "id": "production_delay_banked_eur",
       "description": "waited x qty x rate charged when a late scheduled batch finally starts.",
       "code": "return state.places[\"ShortageCosts\"].tokens.reduce((n, t) => n + t.value, 0);"
     },
     {
-      "id": "production_delay_cost_accruing_e",
+      "id": "production_delay_accruing_eur",
       "description": "The same charge accruing on batches still waiting for materials. Total shortage cost = banked + this.",
       "code": "return state.places[\"ProductionOrdersWaiting\"].tokens.reduce((n, t) => n + t.waited * t.produce_qty * parameters.shortage_cost_rate, 0);"
     },
@@ -7682,7 +7682,7 @@
       "code": "return state.places[\"OrdersPlaced\"].tokens.reduce((n, t) => n + t.qty * t.unit_price, state.places[\"HoldingCosts\"].tokens.concat(state.places[\"SwitchFees\"].tokens).concat(state.places[\"DisposalCosts\"].tokens).concat(state.places[\"ShortageCosts\"].tokens).reduce((m, t) => m + t.value, state.places[\"LostSales\"].tokens.reduce((l, t) => l + t.value * parameters.unit_margin, state.places[\"FulfilledOrders\"].tokens.reduce((f, t) => f + t.tardiness * parameters.late_penalty_per_week, state.places[\"ProductionOrdersWaiting\"].tokens.reduce((s, t) => s + t.waited * t.produce_qty * parameters.shortage_cost_rate, state.places[\"IngredientAStock\"].tokens.concat(state.places[\"IngredientBStock\"].tokens).concat(state.places[\"FinishedGoods\"].tokens).concat(state.places[\"Quarantine\"].tokens).reduce((h, c) => h + c.holding_eur, 0))))));"
     },
     {
-      "id": "fill_rate_sold_demanded_units",
+      "id": "fill_rate",
       "description": "Units sold over all demanded units (sold + cancelled + still in the backlog), so a policy cannot look cheap by under-buying and failing customers. The 0.001 seed guards the division at t = 0.",
       "code": "return state.places[\"DemandOutlook\"].tokens.reduce((ratio, d) => state.places[\"FulfilledOrders\"].tokens.reduce((s, t) => s + t.qty, 0) / ratio, state.places[\"FulfilledOrders\"].tokens.reduce((a, t) => a + t.qty, state.places[\"LostSales\"].tokens.reduce((b, t) => b + t.value, state.places[\"Backlog\"].tokens.reduce((c, t) => c + t.qty, 0.001))));"
     }

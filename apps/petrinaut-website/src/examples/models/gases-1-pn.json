@@ -172,7 +172,7 @@
       "y": 135
     },
     {
-      "id": "RaiseAnOrderLevelBelowTriggerSte",
+      "id": "RaiseAnOrderSteadyNitrogen",
       "description": "Places an order for the steady nitrogen customer when the inhibitor arc sees fewer than 16 units in the tank, taking the single order permit so only one order is open at a time.",
       "inputArcs": [
         {
@@ -265,7 +265,7 @@
       "y": 450
     },
     {
-      "id": "VentThroughTheReliefValveSteadyN",
+      "id": "VentSteadyNitrogen",
       "description": "With no ullage left in the tank of the steady nitrogen customer, boil-off gas has nowhere to go: one unit is vented and one unit of ullage is left free.",
       "inputArcs": [
         {
@@ -494,7 +494,7 @@
       }
     },
     {
-      "id": "customer_shut_tank_still_evapora",
+      "id": "customer_shut",
       "description": "The customer's plant is down for maintenance and draws nothing. The tank still loses product to boil-off. A real operating condition, and where the two ordering policies come apart.",
       "scenarioParameters": [
         {
