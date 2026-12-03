@@ -5,7 +5,7 @@
 
 pub(crate) use hashql_syntax_core::cst::{Node, Token, TreeRoot};
 
-use crate::syntax_kind::SyntaxKind;
+use crate::parser::JExpr;
 
 mod constructor;
 mod dict;
@@ -24,18 +24,16 @@ pub(crate) use self::{
     value::Value,
 };
 
-pub(crate) type SyntaxTokenData<'tree> =
-    hashql_syntax_core::cst::SyntaxTokenData<'tree, SyntaxKind>;
+pub(crate) type SyntaxTokenData<'tree> = hashql_syntax_core::cst::SyntaxTokenData<'tree, JExpr>;
 
-pub(crate) type SyntaxNodeData<'tree> = hashql_syntax_core::cst::SyntaxNodeData<'tree, SyntaxKind>;
+pub(crate) type SyntaxNodeData<'tree> = hashql_syntax_core::cst::SyntaxNodeData<'tree, JExpr>;
 
-hashql_syntax_core::define_cst_wrappers!(pub(crate), SyntaxKind);
+hashql_syntax_core::define_cst_wrappers!(pub(crate), JExpr);
 
 pub(crate) struct ExprRoot(!);
 
-impl TreeRoot for ExprRoot {
+impl TreeRoot<JExpr> for ExprRoot {
     type Item<'tree> = Expr<'tree>;
-    type Syntax = SyntaxKind;
 
     fn extract(root: SyntaxNodeData<'_>) -> Option<Self::Item<'_>> {
         root.child_node()
@@ -44,9 +42,8 @@ impl TreeRoot for ExprRoot {
 
 pub(crate) struct ValueRoot(!);
 
-impl TreeRoot for ValueRoot {
+impl TreeRoot<JExpr> for ValueRoot {
     type Item<'tree> = Value<'tree>;
-    type Syntax = SyntaxKind;
 
     fn extract(root: SyntaxNodeData<'_>) -> Option<Self::Item<'_>> {
         root.child_node()
@@ -55,9 +52,8 @@ impl TreeRoot for ValueRoot {
 
 pub(crate) struct InputsRoot(!);
 
-impl TreeRoot for InputsRoot {
+impl TreeRoot<JExpr> for InputsRoot {
     type Item<'tree> = Inputs<'tree, Value<'tree>>;
-    type Syntax = SyntaxKind;
 
     fn extract(root: SyntaxNodeData<'_>) -> Option<Self::Item<'_>> {
         root.child_node()

@@ -6,6 +6,7 @@ use core::{alloc::Allocator, fmt, marker::PhantomData, ptr};
 use hashql_core::collections::fast_hash_map_in;
 use rowan::{GreenNode, GreenNodeData, NodeOrToken};
 
+use super::Language;
 use crate::{cst, syntax_kind::SyntaxKind as _};
 
 /// Nesting depth above which a [`Document`] or [`GreenTree`] switches to iterative topological
@@ -122,23 +123,29 @@ impl Drop for GreenTree {
 }
 
 /// Lossless Rowan parse tree whose root marker `R` selects the item from [`Document::tree`].
-pub struct Document<R, E, A: Allocator> {
+pub struct Document<L, R, A: Allocator>
+where
+    L: Language + ?Sized,
+{
     // Always `Some` until `Drop`, `into_tree`, or `into_green` releases it.
     tree: Option<GreenNode>,
-    errors: Vec<E, A>,
+    errors: Vec<L::Error<A>, A>,
     deep: bool,
     _root: PhantomData<fn() -> R>,
 }
 
-impl<R, E, A: Allocator> Document<R, E, A> {
+impl<L, R, A: Allocator> Document<L, R, A>
+where
+    L: Language + ?Sized,
+{
     /// Creates a document from a finished root `tree`, its collected `errors`, and whether the
     /// tree requires iterative dropping.
     #[must_use]
-    pub fn new(tree: GreenNode, errors: Vec<E, A>, deep: bool) -> Self
+    pub fn new(tree: GreenNode, errors: Vec<L::Error<A>, A>, deep: bool) -> Self
     where
-        R: cst::TreeRoot,
+        R: cst::TreeRoot<L>,
     {
-        debug_assert_eq!(R::Syntax::from_raw(tree.kind()), R::Syntax::ROOT);
+        debug_assert_eq!(L::Syntax::from_raw(tree.kind()), L::Syntax::ROOT);
 
         Self {
             tree: Some(tree),
@@ -176,7 +183,7 @@ impl<R, E, A: Allocator> Document<R, E, A> {
 
     /// Returns all lexical and syntactic errors collected during parsing.
     #[must_use]
-    pub const fn errors(&self) -> &[E] {
+    pub const fn errors(&self) -> &[L::Error<A>] {
         self.errors.as_slice()
     }
 
@@ -187,19 +194,23 @@ impl<R, E, A: Allocator> Document<R, E, A> {
     }
 }
 
-impl<R, E, A: Allocator> Document<R, E, A>
+impl<L, R, A: Allocator> Document<L, R, A>
 where
-    R: cst::TreeRoot,
+    L: Language + ?Sized,
+    R: cst::TreeRoot<L>,
 {
     /// Returns a borrowed typed root view over the green tree.
     #[inline]
     #[must_use]
-    pub fn tree(&self) -> cst::Root<'_, R> {
+    pub fn tree(&self) -> cst::Root<'_, L, R> {
         cst::Root::from_root(self.green())
     }
 }
 
-impl<R, E, A: Allocator> Drop for Document<R, E, A> {
+impl<L, R, A: Allocator> Drop for Document<L, R, A>
+where
+    L: Language + ?Sized,
+{
     fn drop(&mut self) {
         if self.deep
             && let Some(tree) = self.tree.take()
@@ -209,7 +220,10 @@ impl<R, E, A: Allocator> Drop for Document<R, E, A> {
     }
 }
 
-impl<R, E, A: Allocator> fmt::Debug for Document<R, E, A> {
+impl<L, R, A: Allocator> fmt::Debug for Document<L, R, A>
+where
+    L: Language + ?Sized,
+{
     fn fmt(&self, fmt: &mut fmt::Formatter<'_>) -> fmt::Result {
         fmt.debug_struct("Document")
             .field("tree", &self.tree)
