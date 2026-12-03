@@ -4,6 +4,7 @@ import { logger } from "../../../shared/logger.js";
 
 import type { EmailTransporter } from "@local/hash-backend-utils/email";
 
+/** A deployment that can't send from this address names its own in `HASH_FLOW_EMAIL_SENDER`. */
 const defaultSender = "ops@hash.ai";
 
 /** Well within the 5 minutes an attempt has, so a send that hangs fails the attempt itself, not Temporal's timeout. */
@@ -25,7 +26,7 @@ export const getEmailTransporter = (): EmailTransporter | null => {
         ? null
         : createEmailTransporter({
             logger,
-            from: defaultSender,
+            from: process.env.HASH_FLOW_EMAIL_SENDER ?? defaultSender,
             dummyFilePath:
               "var/ai-worker/dummy-email-transporter/email-dumps.yml",
             singleAttempt: sendTimeout,

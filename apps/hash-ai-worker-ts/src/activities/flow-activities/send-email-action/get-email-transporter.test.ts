@@ -51,4 +51,15 @@ describe("getEmailTransporter", () => {
       );
     },
   );
+
+  it("sends from the address HASH_FLOW_EMAIL_SENDER names", async () => {
+    await getEmailTransporterWith({
+      HASH_EMAIL_TRANSPORTER: "aws",
+      HASH_FLOW_EMAIL_SENDER: "flows@example.com",
+    });
+
+    expect(createEmailTransporter).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ from: "flows@example.com" }),
+    );
+  });
 });
