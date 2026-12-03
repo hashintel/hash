@@ -10,6 +10,8 @@ import {
   type LoggedSubmissionChronology,
   type ModelCallSpan,
   type ReadResult,
+  type SubmissionSpans,
+  type ToolCallSpan,
 } from "./shared/records.ts";
 
 type GrafanaConfig = {
@@ -59,6 +61,52 @@ type OtlpTrace = {
 
 const lokiLineLimit = 1000;
 const tempoTraceLimit = 20;
+/** Tempo refuses a search over a longer range. */
+const tempoSearchLimitMs = 168 * 3_600_000;
+/** Slack around a submission's logged times, which come from another clock than its spans'. */
+const spanSearchMarginMs = 60_000;
+
+/**
+ * Where to look for a submission's spans: from its first step's start to its
+ * settlement, with a margin, when its chronology line was found; otherwise the
+ * searched window, clipped to the range Tempo accepts.
+ */
+export const spanSearchWindow = (
+  chronology: LoggedSubmissionChronology | null,
+  searched: TimeWindow,
+): { readonly window: TimeWindow; readonly clipped: boolean } => {
+  const settledAt =
+    chronology?.timestamp === undefined
+      ? undefined
+      : Date.parse(chronology.timestamp);
+  if (chronology && settledAt !== undefined && !Number.isNaN(settledAt)) {
+    const starts = chronology.turns.flatMap((turn) =>
+      turn.startedAt === null ? [] : [Date.parse(turn.startedAt)],
+    );
+    // A line from before steps carried start times: the steps ran back to back at most.
+    const firstStartedAt =
+      starts.length > 0
+        ? Math.min(...starts)
+        : settledAt -
+          chronology.turns.reduce((total, turn) => total + turn.durationMs, 0);
+    return {
+      window: {
+        start: new Date(firstStartedAt - spanSearchMarginMs),
+        end: new Date(settledAt + spanSearchMarginMs),
+      },
+      clipped: false,
+    };
+  }
+  // Tempo takes whole seconds and the end is rounded up, so clip from that.
+  const earliest =
+    Math.ceil(searched.end.getTime() / 1000) * 1000 - tempoSearchLimitMs;
+  return searched.start.getTime() < earliest
+    ? {
+        window: { start: new Date(earliest), end: searched.end },
+        clipped: true,
+      }
+    : { window: searched, clipped: false };
+};
 
 const loopbackHosts = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
@@ -104,22 +152,58 @@ const numberAttribute = (
   return typeof value === "number" ? value : null;
 };
 
+const spansOf = (trace: OtlpTrace): OtlpSpan[] =>
+  (trace.trace?.resourceSpans ?? []).flatMap((resource) =>
+    (resource.scopeSpans ?? []).flatMap((scope) => scope.spans ?? []),
+  );
+
+/** One submission's spans of one operation, with their attributes. */
+const operationSpansOf = (
+  spans: readonly OtlpSpan[],
+  operation: "chat" | "execute_tool",
+  submissionId: string,
+) =>
+  spans
+    .map((span) => ({ span, attributes: attributesOf(span) }))
+    .filter(
+      ({ attributes }) =>
+        attributes.get("gen_ai.operation.name") === operation &&
+        attributes.get("flue.submission.id") === submissionId,
+    );
+
+/**
+ * The execute_tool spans of one submission. A browser-run call's span covers
+ * the round trip of the whole batch the panel ran, not its own work.
+ */
+const toolCallSpansOf = (
+  traceId: string,
+  trace: OtlpTrace,
+  submissionId: string,
+): ToolCallSpan[] =>
+  operationSpansOf(spansOf(trace), "execute_tool", submissionId).map(
+    ({ span, attributes }) => ({
+      traceId,
+      turnId: stringAttribute(attributes, "flue.turn.id"),
+      toolName: stringAttribute(attributes, "gen_ai.tool.name"),
+      toolCallId: stringAttribute(attributes, "gen_ai.tool.call.id"),
+      startedAt: isoFromNanoseconds(span.startTimeUnixNano),
+      endedAt: isoFromNanoseconds(span.endTimeUnixNano),
+      durationMs: millisecondsBetween(
+        span.startTimeUnixNano,
+        span.endTimeUnixNano,
+      ),
+      failed: span.status?.code === "STATUS_CODE_ERROR",
+    }),
+  );
+
 /** The chat spans of one submission, each with the HTTP requests beneath it. */
 const modelCallSpansOf = (
   traceId: string,
   trace: OtlpTrace,
   submissionId: string,
 ): ModelCallSpan[] => {
-  const spans = (trace.trace?.resourceSpans ?? []).flatMap((resource) =>
-    (resource.scopeSpans ?? []).flatMap((scope) => scope.spans ?? []),
-  );
-  return spans
-    .map((span) => ({ span, attributes: attributesOf(span) }))
-    .filter(
-      ({ attributes }) =>
-        attributes.get("gen_ai.operation.name") === "chat" &&
-        attributes.get("flue.submission.id") === submissionId,
-    )
+  const spans = spansOf(trace);
+  return operationSpansOf(spans, "chat", submissionId)
     .map(({ span, attributes }) => {
       const finishReasons = attributes.get("gen_ai.response.finish_reasons");
       return {
@@ -284,10 +368,11 @@ export const createGrafanaReader = (
     ): Promise<ReadResult<LoggedOutputLimit>> =>
       notes(outputLimitMarker, window, toOutputLimit),
 
-    modelCallSpans: async (
+    /** A submission's model-call and tool spans, from the traces Tempo finds for it in the window. */
+    spans: async (
       window: TimeWindow,
       submissionId: string,
-    ): Promise<ReadResult<ModelCallSpan>> => {
+    ): Promise<SubmissionSpans> => {
       const uid = await datasource("tempo");
       const search = (await get(
         `/api/datasources/proxy/uid/${uid}/api/search`,
@@ -307,14 +392,21 @@ export const createGrafanaReader = (
           )) as OtlpTrace,
         })),
       );
+      const byStart = (
+        left: { readonly startedAt: string },
+        right: { readonly startedAt: string },
+      ) => left.startedAt.localeCompare(right.startedAt);
       return {
-        records: traces
+        modelCalls: traces
           .flatMap(({ traceID, trace }) =>
             modelCallSpansOf(traceID, trace, submissionId),
           )
-          .toSorted((left, right) =>
-            left.startedAt.localeCompare(right.startedAt),
-          ),
+          .toSorted(byStart),
+        toolCalls: traces
+          .flatMap(({ traceID, trace }) =>
+            toolCallSpansOf(traceID, trace, submissionId),
+          )
+          .toSorted(byStart),
         skipped: 0,
         truncated: found.length >= tempoTraceLimit,
       };

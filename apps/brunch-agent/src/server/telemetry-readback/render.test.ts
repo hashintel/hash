@@ -31,7 +31,17 @@ const turn = (
   terminal: "turn",
   isError: false,
   inputTokens: 100,
+  cacheReadTokens: 40_000,
+  cacheWriteTokens: 0,
   outputTokens: 20,
+  reasoningTokens: null,
+  costEstimateUsd: 0.0123,
+  reasoningBlocks: 0,
+  reasoningMs: 0,
+  firstTextDeltaMs: null,
+  lastTextDeltaMs: null,
+  requestShape: null,
+  responseShape: null,
   toolCalls: [],
   ...overrides,
 });
@@ -129,9 +139,12 @@ test("a submission's detail lists each call with who served it, its retry, its e
   });
 
   expect(markdown).toContain(
-    "| turn-1 | agent | anthropic/claude-sonnet-4-6 | claude-sonnet-4-6-20260101 | 2026-11-03T10:00:00.000Z | – | 3.0 s | – | model_stream_idle | request_dispatch idle 60 s, retry claimed | 100/20 |",
+    "| Turn | Purpose | Model | Served by | Started | HTTP response | Duration | Retry of | Error | Idle timeout |",
   );
-  expect(markdown).toContain("| 12 s | 3.0 s | turn-1 | – | – | 100/20 |");
+  expect(markdown).toContain(
+    "| turn-1 | agent | anthropic/claude-sonnet-4-6 | claude-sonnet-4-6-20260101 | 2026-11-03T10:00:00.000Z | – | 3.0 s | – | model_stream_idle | request_dispatch idle 60 s, retry claimed |",
+  );
+  expect(markdown).toContain("| 12 s | 3.0 s | turn-1 | – | – |");
   // Every timeout sits beside its call, so there is no separate list.
   expect(markdown).not.toContain("## Idle timeouts");
   // No trace source was read, so there is no spans section.
@@ -177,7 +190,7 @@ test("an unsettled submission says where its chronology was looked for", () => {
     chronology: null,
     idleTimeouts: [],
     outputLimits: [],
-    spans: [],
+    spans: { modelCalls: [], toolCalls: [] },
   });
 
   expect(markdown).toContain("No chronology line in the last 24h");
@@ -207,4 +220,164 @@ test("an output-limit stop names its call's error, which the turn reports only a
   expect(markdown).toContain(
     "## Output limits outside these calls\n\n- 2026-11-03T10:00:25.000Z turn-9 anthropic/claude-sonnet-4-6: output limit at 8192 tokens",
   );
+});
+
+test("each step shows its reasoning, reply-text timing, tool-argument streaming, tokens with cache read and write apart, and its cost", () => {
+  const markdown = renderSubmissionDetail({
+    submissionId: "sub-1",
+    searched: "in the last 24h",
+    chronology: {
+      ...chronology,
+      turns: [
+        turn("turn-1", {
+          durationMs: 11_268,
+          reasoningBlocks: 1,
+          reasoningMs: 9_789,
+          firstTextDeltaMs: 10_100,
+          lastTextDeltaMs: 11_000,
+          outputTokens: 436,
+          reasoningTokens: 96,
+          toolCalls: [
+            {
+              toolCallId: "call-1",
+              toolName: "ledger_commit",
+              firstDeltaMs: 11_100,
+              lastDeltaMs: 11_140,
+              deltaCount: 3,
+              argumentChars: 29,
+              maxGapMs: 20,
+              lastDeltaToTerminalMs: 128,
+            },
+          ],
+        }),
+        turn("turn-2", { reasoningBlocks: 2, reasoningMs: 4_000 }),
+      ],
+    },
+    idleTimeouts: [],
+    outputLimits: [],
+    spans: null,
+  });
+
+  expect(markdown).toContain(
+    "| Turn | Duration | Reasoning | Reply text | Tool arguments | Tokens in | Tokens out | Cost |",
+  );
+  expect(markdown).toContain(
+    "| turn-1 | 11 s | 9.8 s in 1 block | 10.1 s to 11.0 s | 11.1 s to 11.1 s, 1 call | 100 + 40000 cache read + 0 cache write | 436 (96 reasoning) | $0.0123 |",
+  );
+  expect(markdown).toContain(
+    "| turn-2 | 3.0 s | 4.0 s in 2 blocks | none | none | 100 + 40000 cache read + 0 cache write | 20 | $0.0123 |",
+  );
+});
+
+test("a step logged before these fields shows them as unknown, not as none", () => {
+  const markdown = renderSubmissionDetail({
+    submissionId: "sub-1",
+    searched: "in the last 24h",
+    chronology: {
+      ...chronology,
+      turns: [
+        turn("turn-1", {
+          cacheReadTokens: null,
+          cacheWriteTokens: null,
+          costEstimateUsd: null,
+          reasoningBlocks: null,
+          reasoningMs: null,
+        }),
+      ],
+    },
+    idleTimeouts: [],
+    outputLimits: [],
+    spans: null,
+  });
+
+  expect(markdown).toContain(
+    "| turn-1 | 3.0 s | – | – | none | 100 + – cache read + – cache write | 20 | – |",
+  );
+});
+
+const toolSpan = (
+  toolCallId: string,
+  turnId: string,
+  toolName: string,
+  startedAt: string,
+  endedAt: string,
+) => ({
+  traceId: "trace-1",
+  turnId,
+  toolName,
+  toolCallId,
+  startedAt,
+  endedAt,
+  durationMs: Date.parse(endedAt) - Date.parse(startedAt),
+  failed: false,
+});
+
+test("tool execution is shown under each step, with the calls a browser batch returned together timed once, not summed", () => {
+  const markdown = renderSubmissionDetail({
+    submissionId: "sub-1",
+    searched: "in the last 24h",
+    chronology,
+    idleTimeouts: [],
+    outputLimits: [],
+    spans: {
+      modelCalls: [],
+      toolCalls: [
+        toolSpan(
+          "b1",
+          "turn-1",
+          "addPlace",
+          "2026-11-03T10:00:03.600Z",
+          "2026-11-03T10:00:04.046Z",
+        ),
+        toolSpan(
+          "b2",
+          "turn-1",
+          "addPlace",
+          "2026-11-03T10:00:03.600Z",
+          "2026-11-03T10:00:04.046Z",
+        ),
+        toolSpan(
+          "b3",
+          "turn-1",
+          "addArc",
+          "2026-11-03T10:00:03.601Z",
+          "2026-11-03T10:00:04.046Z",
+        ),
+        toolSpan(
+          "s1",
+          "turn-2",
+          "ledger_commit",
+          "2026-11-03T10:00:10.000Z",
+          "2026-11-03T10:00:10.010Z",
+        ),
+      ],
+    },
+  });
+
+  expect(markdown).toContain(
+    "## Tool execution\n\n| Turn | Tools | Calls | Execution |\n| --- | --- | --- | --- |\n| turn-1 | addPlace ×2, addArc | 3 | 446 ms |\n| turn-2 | ledger_commit | 1 | 10 ms |",
+  );
+});
+
+test("a submission whose spans Tempo no longer holds still shows its chronology and says the spans are out of reach", () => {
+  const markdown = renderSubmissionDetail({
+    submissionId: "sub-1",
+    searched: "in the last 14d",
+    chronology,
+    idleTimeouts: [],
+    outputLimits: [],
+    spans: { modelCalls: [], toolCalls: [] },
+  });
+
+  expect(markdown).toContain("## Model calls");
+  expect(markdown).toContain(
+    "## Spans\n\nNo spans for this submission: Tempo no longer holds them, or the server did not export them.",
+  );
+  expect(markdown).not.toContain("## Tool execution");
+});
+
+test("the submission list names its slowest provider response as such", () => {
+  expect(
+    renderSubmissionList([summarizeSubmission(chronology, [], [])]),
+  ).toContain("Slowest HTTP response");
 });

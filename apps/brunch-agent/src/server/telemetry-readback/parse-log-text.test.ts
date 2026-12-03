@@ -3,6 +3,7 @@ import { expect, test } from "vitest";
 import { parseBrunchLog } from "./parse-log-text.ts";
 
 import type { ModelCallScope } from "../model-call-scope.ts";
+import type { SubmissionChronology } from "../observe-turn-chronology.ts";
 import type {
   ModelOutputLimit,
   ModelStreamIdleTimeout,
@@ -69,11 +70,121 @@ test("a turn logged before turns named their provider, start time, retry or erro
         isError: false,
         error: null,
         inputTokens: 1,
+        cacheReadTokens: 0,
+        cacheWriteTokens: null,
         outputTokens: 1,
+        reasoningTokens: null,
+        costEstimateUsd: null,
+        reasoningBlocks: null,
+        reasoningMs: null,
+        firstTextDeltaMs: null,
+        lastTextDeltaMs: null,
+        requestShape: null,
+        responseShape: null,
         toolCalls: [],
       },
     ],
   } satisfies LoggedSubmissionChronology);
+});
+
+test("a current turn keeps its reasoning, reply-text timing, tokens, cost, shapes and each tool call's streaming profile", () => {
+  const loggedTurn = {
+    turnId: "t1",
+    purpose: "agent",
+    provider: "openai",
+    requestedModel: "gpt-6.1-sol",
+    responseModel: null,
+    startedAt: "2026-12-02T10:00:00.000Z",
+    retryOf: null,
+    timeToFirstEventMs: 450,
+    durationMs: 12_000,
+    terminal: "turn",
+    isError: false,
+    error: null,
+    inputTokens: 1_200,
+    cacheReadTokens: 44_000,
+    cacheWriteTokens: 300,
+    outputTokens: 436,
+    reasoningTokens: 96,
+    costEstimateUsd: 0.0123,
+    reasoningBlocks: 1,
+    reasoningMs: 9_789,
+    firstTextDeltaMs: 10_100,
+    lastTextDeltaMs: 11_000,
+    requestShape: {
+      messages: 12,
+      userMessages: 3,
+      toolResults: 8,
+      firstUserTextChars: 140,
+    },
+    responseShape: {
+      finishReason: "toolUse",
+      textParts: 1,
+      textChars: 900,
+      thinkingParts: 1,
+      thinkingChars: 40,
+      toolCallParts: 1,
+    },
+    toolCalls: [
+      {
+        toolCallId: "call-1",
+        toolName: "ledger_commit",
+        firstDeltaMs: 11_100,
+        lastDeltaMs: 11_900,
+        deltaCount: 14,
+        argumentChars: 29,
+        maxGapMs: 300,
+        lastDeltaToTerminalMs: 100,
+      },
+    ],
+  } satisfies SubmissionChronology["turns"][number];
+
+  const { chronologies } = parseBrunchLog(
+    `[brunch] flue.submission chronology ${JSON.stringify({ submissionId: "sub-1", outcome: "completed", turns: [loggedTurn] })}`,
+  );
+  const [read] = chronologies.get("sub-1")?.turns ?? [];
+
+  const { finishReason: _finishReason, ...responseCounts } =
+    loggedTurn.responseShape;
+  expect(read).toEqual({ ...loggedTurn, responseShape: responseCounts });
+});
+
+test("a tool call logged before readback kept its name and streaming profile reads with those fields null", () => {
+  const { chronologies } = parseBrunchLog(
+    `[brunch] flue.submission chronology ${JSON.stringify({
+      submissionId: "sub-1",
+      outcome: "completed",
+      turns: [
+        {
+          turnId: "t1",
+          purpose: "agent",
+          durationMs: 200,
+          terminal: "turn",
+          toolCalls: [
+            {
+              toolCallId: "call-1",
+              firstDeltaMs: 10,
+              lastDeltaMs: 20,
+              argumentChars: 30,
+            },
+          ],
+        },
+      ],
+    })}`,
+  );
+
+  expect(chronologies.get("sub-1")?.turns[0]?.toolCalls).toEqual([
+    {
+      toolCallId: "call-1",
+      toolName: null,
+      firstDeltaMs: 10,
+      lastDeltaMs: 20,
+      deltaCount: null,
+      argumentChars: 30,
+      maxGapMs: null,
+      lastDeltaToTerminalMs: null,
+    },
+  ]);
 });
 
 test("only the turn fields readback reads survive, so error messages and unknown fields in a log are dropped", () => {
@@ -110,9 +221,13 @@ test("only the turn fields readback reads survive, so error messages and unknown
   expect(read?.toolCalls).toEqual([
     {
       toolCallId: "call-1",
+      toolName: "addPlace",
       firstDeltaMs: 10,
       lastDeltaMs: 20,
+      deltaCount: null,
       argumentChars: 30,
+      maxGapMs: null,
+      lastDeltaToTerminalMs: null,
     },
   ]);
   expect(JSON.stringify(read)).not.toMatch(
