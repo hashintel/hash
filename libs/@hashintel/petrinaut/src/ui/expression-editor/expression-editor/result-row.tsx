@@ -51,7 +51,7 @@ export type ExpressionResult =
 const emptyHints = {
   metric: "Type an ID or a function. Ctrl+Space lists them.",
   constraint:
-    "Type a condition, such as Infected.count < 500. Ctrl+Space lists IDs and functions.",
+    "Type a condition, such as Infected < 500. Ctrl+Space lists IDs and functions.",
 };
 
 /** A row under the field, in its colour for an error. */

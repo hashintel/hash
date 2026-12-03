@@ -72,8 +72,8 @@ const constraint = (text: string) =>
 const messages = (analysis: { diagnostics: { message: string }[] }) =>
   analysis.diagnostics.map((diagnostic) => diagnostic.message);
 const valueOf = (text: string) => {
-  const { tree, references } = metric(text);
-  return evaluateExpression(tree!, references, valuesOfModel(model));
+  const analysis = metric(text);
+  return evaluateExpression(analysis.tree!, analysis, valuesOfModel(model));
 };
 const bodyOf = (text: string) => {
   const { lowered } = metric(text);
@@ -246,11 +246,7 @@ describe("names", () => {
     const analysis = analyzeExpression("M29", chain, { kind: "metric" });
     expect(analysis.diagnostics).toEqual([]);
     expect(
-      evaluateExpression(
-        analysis.tree!,
-        analysis.references,
-        valuesOfModel(chain),
-      ),
+      evaluateExpression(analysis.tree!, analysis, valuesOfModel(chain)),
     ).toBe(832040);
     expect(Date.now() - started).toBeLessThan(1000);
   });
@@ -331,23 +327,76 @@ describe("types", () => {
 });
 
 describe("lists of tokens", () => {
-  it("takes a place for the list of its tokens, and offers .count where a number is needed", () => {
-    expect(metric("Infected + 1").diagnostics).toMatchObject([
+  it("takes a place for how many tokens it holds where a number is needed", () => {
+    expect(metric("Infected + 1").diagnostics).toEqual([]);
+    expect(valueOf("Infected + 1")).toBe(11);
+    expect(valueOf("-Queue")).toBe(-5);
+    expect(valueOf("RATIO(Infected, Susceptible + Infected)")).toBe(0.01);
+    expect(valueOf("IF(Queue > Served, Queue, Served)")).toBe(5);
+    expect(valueOf("ABS(Served - Queue)")).toBe(5);
+    expect(valueOf("FILTER(Queue, .urgent) * 10")).toBe(20);
+    expect(valueOf("REDUCE(Queue, acc + .wait, Infected)")).toBe(85);
+    expect(valueOf("let waiting = Queue in waiting * 2")).toBe(10);
+    // The long form says the same.
+    expect(valueOf("Infected.count + 1")).toBe(valueOf("Infected + 1"));
+    expect(bodyOf("Infected + 1")).toBe(bodyOf("Infected.count + 1"));
+  });
+
+  it("takes a list as the whole expression for its count", () => {
+    const whole = metric('"Waiting room"');
+    expect(whole.diagnostics).toEqual([]);
+    expect(whole.type).toEqual({ type: "number", temporal: false });
+    expect(valueOf('"Waiting room"')).toBe(4);
+    expect(bodyOf('"Waiting room"')).toBe(
+      'return state.places["Waiting room"].count;',
+    );
+    expect(valueOf("FILTER(Queue, .urgent)")).toBe(2);
+    expect(run(bodyOf("FILTER(Queue, .urgent)")!)).toBe(2);
+    expect(run(bodyOf("let slow = FILTER(Queue, .wait > 10) in slow")!)).toBe(
+      3,
+    );
+    // A count is a number, and a constraint compares one.
+    expect(constraint("Queue").diagnostics).toMatchObject([
       {
-        message:
-          "+ takes a number, and this is a list of tokens. Its .count is how many there are.",
-        fix: { label: "Use Infected.count", replacement: "Infected.count" },
+        severity: "incomplete",
+        message: "A constraint is a condition: compare this number, as in > 0.",
       },
     ]);
-    expect(metric('"Waiting room"').diagnostics).toMatchObject([
-      {
-        message:
-          "A metric is one number, and this is a list of tokens. Its .count is how many there are.",
-        fix: { replacement: '"Waiting room".count' },
-      },
+    expect(constraint("Queue > Served").diagnostics).toEqual([]);
+    expect(messages(constraint("Queue AND rate > 1"))).toEqual([
+      "AND takes a condition, and this is a list of tokens.",
     ]);
-    expect(messages(constraint("Queue"))).toEqual([
-      "A constraint is a condition, and this is a list of tokens.",
+  });
+
+  it("reads SUM, AVERAGE, MIN and MAX over the tokens of a list where the next argument reads the token", () => {
+    // Over the tokens of the list.
+    expect(valueOf("MAX(Queue, .wait)")).toBe(30);
+    expect(metric("MAX(Queue, .wait)").overTokens).toEqual([0]);
+    // Of numbers: each list is its count.
+    expect(metric("MAX(Queue, Served)").diagnostics).toEqual([]);
+    expect(metric("MAX(Queue, Served)").overTokens).toEqual([]);
+    expect(valueOf("MAX(Queue, Served)")).toBe(5);
+    expect(valueOf("MIN(Queue, Served, Infected)")).toBe(0);
+    expect(valueOf("SUM(Susceptible, Infected, Recovered)")).toBe(1000);
+    expect(valueOf("AVERAGE(Queue, 1)")).toBe(3);
+    expect(valueOf("SUM(Infected, 1)")).toBe(11);
+    expect(valueOf("MAX(Queue)")).toBe(5);
+    expect(valueOf("MAX(Queue, Served.count)")).toBe(
+      valueOf("MAX(Queue, Served)"),
+    );
+    expect(run(bodyOf("MAX(Queue, Served)")!)).toBe(5);
+    expect(bodyOf("SUM(Queue, Infected)")).toBe(
+      'return (state.places["Queue"].count + state.places["Infected"].count);',
+    );
+    // The token read is the one of the function it is written in.
+    expect(valueOf("SUM(Queue, SUM(Served, .wait))")).toBe(5);
+    expect(valueOf("SUM(Queue, MAX(.wait, 20))")).toBe(111);
+    // An argument not written yet is waited for as the value per token.
+    expect(metric("MAX(Queue, ").overTokens).toEqual([0]);
+    expect(metric("MAX(Infected, ").overTokens).toEqual([]);
+    // The attributes of the list can be written in the argument either way.
+    expect(metric("MAX(Queue, Served)").rowScopes).toMatchObject([
+      { place: "Queue" },
     ]);
   });
 
@@ -406,14 +455,18 @@ describe("lists of tokens", () => {
     expect(messages(metric("SUM(Queue, .urgent)"))).toEqual([
       "SUM takes a number, and this is a condition.",
     ]);
-    expect(messages(metric("SUM(Infected, 1)"))).toEqual([
-      'The tokens of "Infected" carry no attributes: there is nothing to compute from them, and .count is all the list has.',
+    expect(messages(metric("MEDIAN(Infected, 1)"))).toEqual([
+      'The tokens of "Infected" carry no attributes: there is nothing to compute from them but how many there are.',
+    ]);
+    expect(messages(metric("SUM(Infected, .wait)"))).toEqual([
+      'The tokens of "Infected" carry no attributes: there is nothing to compute from them but how many there are.',
+      'The tokens of "Infected" carry no attributes.',
     ]);
   });
 
   it("checks what each function on a list takes", () => {
-    expect(messages(metric("AVERAGE(Queue)"))).toEqual([
-      "AVERAGE is written AVERAGE(tokens, value, [otherwise]).",
+    expect(messages(metric("MEDIAN(Queue)"))).toEqual([
+      "MEDIAN is written MEDIAN(tokens, value, [otherwise]).",
     ]);
     expect(messages(metric("FILTER(rate, TRUE).count"))).toEqual([
       "FILTER takes a list of tokens first, and this is a number.",
@@ -516,8 +569,8 @@ describe("the fluent style", () => {
   const fluent = (text: string) =>
     analyzeExpression(text, model, { kind: "metric" }, "fluent");
   const fluentValue = (text: string) => {
-    const { tree, references } = fluent(text);
-    return evaluateExpression(tree!, references, valuesOfModel(model));
+    const analysis = fluent(text);
+    return evaluateExpression(analysis.tree!, analysis, valuesOfModel(model));
   };
   const fluentBody = (text: string) => {
     const { lowered } = fluent(text);
@@ -544,7 +597,23 @@ describe("the fluent style", () => {
     expect(fluentValue("Queue.percentile(.wait, 0.9, lower)")).toBe(21);
     expect(fluentValue("max(Queue.max(.wait), 100)")).toBe(100);
     expect(fluentValue("Served.average(.wait, -1)")).toBe(-1);
-    expect(fluentValue("Queue.sum(5)")).toBe(25);
+    expect(fluentValue("Queue.median(5)")).toBe(5);
+  });
+
+  it("takes a place for its count, and a function of numbers as a function", () => {
+    expect(fluentValue("Queue + Infected")).toBe(15);
+    expect(fluentValue("max(Queue, Served)")).toBe(5);
+    expect(fluentValue("sum(Queue, 1)")).toBe(6);
+    expect(fluent("Queue.count + 1").diagnostics).toEqual([]);
+    expect(
+      convertExpressionText(
+        "MAX(Queue, Served) + MAX(Queue, .wait)",
+        model,
+        { kind: "metric" },
+        "formula",
+        "fluent",
+      ),
+    ).toBe("max(Queue, Served) + Queue.max(.wait)");
   });
 
   it("reduces with `acc` as the result so far", () => {
@@ -596,9 +665,15 @@ describe("the fluent style", () => {
       message:
         '"wait" belongs to one token, and this is the whole list: read it inside a function, as in Queue.sum(.wait).',
     });
-    expect(first("sum(Queue, 1)")).toMatchObject({
+    expect(first("sum(Queue, .wait)")).toMatchObject({
       message:
         "What works on a list is a method of it here: tokens.sum(value).",
+    });
+    // A method is over the tokens whatever it is given: one that reads none
+    // would mean something else written as a function.
+    expect(first("Queue.sum(5)")).toMatchObject({
+      message:
+        ".sum computes on each token, and this reads none: an attribute of the token is written after a dot, as in .wait.",
     });
     expect(first("rate.sum(1)")).toMatchObject({
       message: "Only a list of tokens has methods, and this is a number.",
@@ -709,18 +784,19 @@ describe("lowering", () => {
   it.each([...formulas, ...fluents])(
     "lowers the %s %s to a body the metric surface accepts and that gives the value the text has",
     (dialect, text) => {
-      const { tree, references, lowered, diagnostics } = analyzeExpression(
+      const analysis = analyzeExpression(
         text,
         model,
         { kind: "metric" },
         dialect,
       );
+      const { tree, lowered, diagnostics } = analysis;
       expect(diagnostics).toEqual([]);
       const body = lowered?.kind === "metric" ? lowered.body : "";
       const checked = lowerAndCheck(body, "metric", context);
       expect(checked.ok ? [] : checked.diagnostics).toEqual([]);
       expect(run(body)).toBeCloseTo(
-        evaluateExpression(tree!, references, valuesOfModel(model)) as number,
+        evaluateExpression(tree!, analysis, valuesOfModel(model)) as number,
       );
     },
   );
@@ -800,13 +876,13 @@ describe("lowering", () => {
         expect(text).toMatch(/t\.priority|t\.wait, n/u);
         return;
       }
-      const { tree, references, diagnostics } = analyzeExpression(
+      const written = analyzeExpression(
         converted,
         model,
         { kind: "metric" },
         other,
       );
-      expect(diagnostics).toEqual([]);
+      expect(written.diagnostics).toEqual([]);
       const original = analyzeExpression(
         text,
         model,
@@ -814,13 +890,9 @@ describe("lowering", () => {
         dialect,
       );
       expect(
-        evaluateExpression(tree!, references, valuesOfModel(model)),
+        evaluateExpression(written.tree!, written, valuesOfModel(model)),
       ).toEqual(
-        evaluateExpression(
-          original.tree!,
-          original.references,
-          valuesOfModel(model),
-        ),
+        evaluateExpression(original.tree!, original, valuesOfModel(model)),
       );
       expect(
         convertExpressionText(
@@ -899,8 +971,8 @@ describe("a run", () => {
     }),
   };
   const holds = (text: string, at = 0) => {
-    const { tree, references } = constraint(text);
-    return evaluateExpression(tree!, references, { trace, at });
+    const analysis = constraint(text);
+    return evaluateExpression(analysis.tree!, analysis, { trace, at });
   };
 
   it("judges ALWAYS and EVENTUALLY over the run or a window of it", () => {
@@ -928,9 +1000,9 @@ describe("a run", () => {
   });
 
   it("cannot judge a run on one instant", () => {
-    const { tree, references } = constraint("ALWAYS(Infected.count < 700)");
+    const analysis = constraint("ALWAYS(Infected.count < 700)");
     expect(
-      evaluateExpression(tree!, references, valuesOfModel(model)),
+      evaluateExpression(analysis.tree!, analysis, valuesOfModel(model)),
     ).toBeNull();
   });
 
@@ -988,7 +1060,8 @@ describe("named values", () => {
   });
 
   it("lowers the numbers a metric names to constants of its body, and writes named tokens into the loop that ends them", () => {
-    const { lowered, tree, references } = metric(text);
+    const analysis = metric(text);
+    const { lowered, tree } = analysis;
     if (lowered?.kind !== "metric") {
       throw new Error("The expression should lower");
     }
@@ -1004,7 +1077,7 @@ describe("named values", () => {
       lowerTypeScriptToHir(`return ${lowered.expression};`, "metric").ok,
     ).toBe(true);
     expect(
-      evaluateBindings(tree!, references, valuesOfModel(model)).map(
+      evaluateBindings(tree!, analysis, valuesOfModel(model)).map(
         ({ binding, value }) => [binding.name, value],
       ),
     ).toEqual([
@@ -1022,11 +1095,11 @@ describe("named values", () => {
   });
 
   it("shows what a named list holds", () => {
-    const { tree, references } = metric(
+    const analysis = metric(
       "let slow = FILTER(Queue, .wait > 10) in SUM(slow, .wait)",
     );
     expect(
-      evaluateBindings(tree!, references, valuesOfModel(model)).map(
+      evaluateBindings(analysis.tree!, analysis, valuesOfModel(model)).map(
         ({ value }) => value,
       ),
     ).toMatchObject([{ count: 3 }]);

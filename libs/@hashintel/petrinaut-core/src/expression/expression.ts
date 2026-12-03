@@ -208,7 +208,7 @@ const analyze = (
 
   const inlineMetric = (name: string) => inlined.get(name) ?? "Number.NaN";
   const lower = (): LoweredExpression => {
-    const checkedTree = { references, types };
+    const checkedTree = { references, types, overTokens: checked.overTokens };
     if (target.kind === "constraint") {
       return {
         kind: "constraint",
@@ -316,7 +316,7 @@ export const valuesOfModel = (model: ExpressionModel): ExpressionValues => {
         const analysis = analyzeMetric(model, name);
         const value =
           analysis?.tree && analysis.lowered
-            ? evaluateExpression(analysis.tree, analysis.references, values)
+            ? evaluateExpression(analysis.tree, analysis, values)
             : null;
         return typeof value === "number" ? value : null;
       }),

@@ -5,7 +5,7 @@ role: The expression language of metrics and constraints, with its two written s
 
 # Expressions
 
-An expression is a formula over the names of a model, written the way a spreadsheet formula is: `ROUND(RATIO(Infected.count, Population) * 100)`. Two things are written in it. A **metric** is an expression that gives a number at one instant. A **constraint** is an expression that gives a condition, at one instant or over a whole run: `ALWAYS(Infected.count < 500, 0, 100)`.
+An expression is a formula over the names of a model, written the way a spreadsheet formula is: `ROUND(RATIO(Infected, Population) * 100)`. Two things are written in it. A **metric** is an expression that gives a number at one instant. A **constraint** is an expression that gives a condition, at one instant or over a whole run: `ALWAYS(Infected < 500, 0, 100)`.
 
 This layer is a prototype. Metrics reach the simulator through the TypeScript body an expression lowers to. A constraint is kept in the model as its text, in `SDCPN.constraints`, and the net-wide check reports what does not check in it; nothing compiles a constraint yet.
 
@@ -62,16 +62,16 @@ The functions are one table, `functions.ts`: each has its parameters, its result
 
 Every part of an expression is one of three things: a number, a condition, or a list of tokens. Arithmetic takes numbers, a comparison takes two numbers and gives a condition, and `and`, `or`, `not` and `=>` take conditions. `ALWAYS`, `EVENTUALLY` and `UNTIL` read a whole run: a condition built from one of them does too.
 
-- A metric must be one number that reads one instant. A list is for the way there: a function has to make one number of it.
+- A metric must be one number that reads one instant. A list of tokens where a number is needed is how many tokens it holds, so a metric that is a list is its count.
 - A constraint must be a condition. A number alone is unfinished: a comparison starts with one.
 
 ## Lists of tokens
 
-A place is the list of its tokens, not how many there are. A list has `.count` after a dot and nothing else. Written where a number is needed, a place is an error whose fix adds `.count`. No single token is reached by its position: a list is filtered, reduced or aggregated.
+A place is the list of its tokens. Written where a number is needed, a list is how many tokens it holds: `Infected / Population`, `Queue > 10`, `FILTER(Queue, .urgent) * 2`. `.count` after a list says the same, and is the only name a list has after a dot. No single token is reached by its position: a list is filtered, reduced or aggregated.
 
 | Formula                                                     | Fluent                                                 | Gives    |
 | ----------------------------------------------------------- | ------------------------------------------------------ | -------- |
-| `list.count`                                                | `list.count`                                           | a number |
+| `list`, `list.count`                                        | `list`, `list.count`                                   | a number |
 | `FILTER(list, condition)`                                   | `list.filter(condition)`                               | a list   |
 | `SUM(list, value)`                                          | `list.sum(value)`                                      | a number |
 | `AVERAGE`, `MIN`, `MAX`, `MEDIAN(list, value, [otherwise])` | `list.average(value, [otherwise])` and the others      | a number |
@@ -80,11 +80,13 @@ A place is the list of its tokens, not how many there are. A list has `.count` a
 
 `SUM`, `AVERAGE`, `MIN` and `MAX` also take several numbers, as in `MAX(a, b)`. `RATIO(part, whole, [otherwise])` divides two numbers.
 
+Given a list first, those four are read by the argument after it. Where it reads the token, the call is over the tokens of the list: `MAX(Queue, .wait)`. Where it reads none, every argument is a number and each list is its count: `MAX(Queue, Served)` is the larger of two counts. The check decides, in `checkExpression`, and evaluation and lowering read its answer from `overTokens`. A method is over the tokens whatever it is given, so `Queue.max(5)` is an error: the same tree written as a function would be a function of numbers.
+
 - **The argument after the list is computed per token.** In it `.name` is an attribute of that token. There is no list of numbers: `SUM(Queue, .wait * .priority)` computes the product for each token and adds them up.
 - **`REDUCE` builds a number token by token.** The result so far starts as `initial`, and `step` gives what it is after one more token.
 - **Nothing to compute from gives 0, or the last argument.** `.count` and `SUM` of an empty list are 0, and `REDUCE` gives its initial value. `AVERAGE`, `MIN`, `MAX`, `MEDIAN` and `PERCENTILE` take one more argument for an empty list, and `RATIO` one for a whole of 0. Without it they give 0.
 - **A percentile between two values is linear** unless the method says `lower`, `higher` or `nearest`.
-- **A place whose tokens carry no attributes has `.count` only.** There is nothing to compute per token, so a function on that list is an error.
+- **A place whose tokens carry no attributes is its count only.** There is nothing to compute per token, so a function on that list is an error.
 
 ## Names
 
