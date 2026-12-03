@@ -95,6 +95,18 @@ created in the Simulate view never passes through this provider:
 - **Play pressed during a start joins that start.** A second `initialize`
   would supersede the first and compile the net again. Held by
   `event-playback/provider.test.tsx`.
+- **The configuration follows an entity whose id changes.** A marking, a
+  parameter value and a value of the selected scenario's parameter are held
+  under the id of their entity, and the selected scenario by its own. Left
+  under an id that is gone, the next run would start without them, and the
+  first scenario would take the place of the selected one. `followRenamedIds`
+  moves each to the new id and has the ad-hoc scenario name what it reads by
+  the new id. The provider calls it during render with the document the
+  configuration last followed, and `renamedIds` of
+  [the shared helpers](layer:react.shared) reads the rename from the two
+  documents, so a rename by the editor, an agent or an undo is followed
+  alike. Held by `provider/follow-renamed-ids.test.ts` and
+  `provider.renamed-ids.react.test.tsx`.
 
 ## Pitfalls
 
@@ -106,6 +118,9 @@ created in the Simulate view never passes through this provider:
   time does. Subscribe to `playbackStore` with `useStore`.
   `EventPlaybackContext` carries `eventCount` and `coveredTime` as numbers,
   so its value changes on every batch of events the worker posts.
+- A marking follows a place of the root net. A run reads a place inside a
+  component instance as `Instance::Place`, and a marking under such a key
+  stays where it is when the component's place takes another id.
 - `initialize` resolves `false` when a change of configuration overtook the
   start, and the caller then has nothing to play. It rejects when the
   simulator refuses the request or the net does not compile, and puts the

@@ -22,6 +22,7 @@ import { ReadOnlyReasonProvider } from "../editing/read-only-reason-provider";
 import { useIsReadOnly } from "../editing/use-is-read-only";
 import {
   defaultPetrinautNavigationState,
+  usePetrinautNavigation,
   type PetrinautNavigationController,
   type PetrinautNavigationState,
 } from "../navigation/navigation";
@@ -107,6 +108,15 @@ const TestHost = ({
 
 const SelectionCleanup = () => {
   useSelectionCleanup();
+  return null;
+};
+
+const LocationGrabber = ({
+  onLocation,
+}: {
+  onLocation: (location: Readonly<PetrinautNavigationState>) => void;
+}) => {
+  onLocation(usePetrinautNavigation().state);
   return null;
 };
 
@@ -813,5 +823,176 @@ describe("EditorProvider creation drawers", () => {
     // switching back.
     expect(editor!.simulateViewMode).toBe("scenarios");
     expect(editor!.simulateDrawer).toEqual({ type: "closed" });
+  });
+});
+
+describe("EditorProvider after a rename", () => {
+  const scenario = (id: string) => ({
+    id,
+    scenarioParameters: [],
+    parameterOverrides: {},
+    initialState: { type: "per_place" as const, content: {} },
+  });
+  const metric = (id: string) => ({ id, code: "return 1;" });
+
+  const renderEditor = (
+    initialDefinition: SDCPN,
+    initialState: Partial<PetrinautNavigationState>,
+  ) => {
+    const recorded: RecordedNavigation[] = [];
+    let editor: EditorContextValue;
+    let location: Readonly<PetrinautNavigationState>;
+    const document = (definition: SDCPN) => (
+      <SDCPNContext value={makeSdcpnContextValue(() => null, definition)}>
+        <EditorProvider>
+          <EditorContextGrabber
+            onContextValue={(value) => {
+              editor = value;
+            }}
+          />
+          <LocationGrabber
+            onLocation={(value) => {
+              location = value;
+            }}
+          />
+        </EditorProvider>
+      </SDCPNContext>
+    );
+    const view = render(document(initialDefinition), {
+      wrapper: ({ children }) => (
+        <TestHost recorded={recorded} initialState={initialState}>
+          {children}
+        </TestHost>
+      ),
+    });
+    return {
+      editor: () => editor!,
+      location: () => location!,
+      normalizations: () =>
+        recorded.filter((entry) => entry.intent.cause === "normalization"),
+      /** Changes the document as an edit, an agent or an undo does. */
+      change: (definition: SDCPN) =>
+        act(() => view.rerender(document(definition))),
+    };
+  };
+
+  it("keeps the open scenario open under its new id, and names it in the location", () => {
+    const { editor, location, normalizations, change } = renderEditor(
+      { ...emptySdcpn, scenarios: [scenario("baseline"), scenario("rush")] },
+      {
+        mode: "simulate",
+        simulateView: "scenarios",
+        simulateResource: { type: "scenario", id: "rush" },
+      },
+    );
+
+    change({
+      ...emptySdcpn,
+      scenarios: [scenario("baseline"), scenario("peak")],
+    });
+
+    expect(editor().simulateDrawer).toEqual({
+      type: "view-scenario",
+      scenarioId: "peak",
+    });
+    expect(location().simulateResource).toEqual({
+      type: "scenario",
+      id: "peak",
+    });
+    expect(normalizations()).toEqual([
+      {
+        history: "replace",
+        intent: { cause: "normalization", action: "simulation-resource" },
+      },
+    ]);
+  });
+
+  it("names the open metric by its new id in the location", () => {
+    const { location, change } = renderEditor(
+      { ...emptySdcpn, metrics: [metric("throughput")] },
+      {
+        mode: "simulate",
+        simulateView: "metrics",
+        simulateResource: { type: "metric", id: "throughput" },
+      },
+    );
+
+    change({ ...emptySdcpn, metrics: [metric("served_per_hour")] });
+
+    expect(location().simulateResource).toEqual({
+      type: "metric",
+      id: "served_per_hour",
+    });
+  });
+
+  it("closes the drawer of a scenario that was removed where another was added", () => {
+    const { editor, location, change } = renderEditor(
+      { ...emptySdcpn, scenarios: [scenario("baseline"), scenario("rush")] },
+      {
+        mode: "simulate",
+        simulateView: "scenarios",
+        simulateResource: { type: "scenario", id: "rush" },
+      },
+    );
+
+    change({
+      ...emptySdcpn,
+      scenarios: [scenario("baseline"), scenario("quiet"), scenario("night")],
+    });
+
+    expect(editor().simulateDrawer).toEqual({ type: "closed" });
+    expect(location().simulateResource).toBeNull();
+  });
+
+  it("keeps the timeline on a metric whose id changed, through a later edit of the metrics", () => {
+    const { editor, change } = renderEditor(
+      { ...emptySdcpn, metrics: [metric("throughput"), metric("backlog")] },
+      {},
+    );
+    act(() =>
+      editor().setTimelineView({ kind: "metric", metricId: "backlog" }),
+    );
+
+    change({
+      ...emptySdcpn,
+      metrics: [metric("throughput"), metric("queue_length")],
+    });
+
+    expect(editor().timelineView).toEqual({
+      kind: "metric",
+      metricId: "queue_length",
+    });
+
+    change({
+      ...emptySdcpn,
+      metrics: [
+        metric("throughput"),
+        { ...metric("queue_length"), description: "Customers waiting." },
+        metric("lost_sales"),
+      ],
+    });
+
+    expect(editor().timelineView).toEqual({
+      kind: "metric",
+      metricId: "queue_length",
+    });
+  });
+
+  it("leaves the timeline on its view when another metric's id changes", () => {
+    const { editor, change } = renderEditor(
+      { ...emptySdcpn, metrics: [metric("throughput"), metric("backlog")] },
+      {},
+    );
+    act(() =>
+      editor().setTimelineView({ kind: "metric", metricId: "backlog" }),
+    );
+    const { timelineView } = editor();
+
+    change({
+      ...emptySdcpn,
+      metrics: [metric("served_per_hour"), metric("backlog")],
+    });
+
+    expect(editor().timelineView).toBe(timelineView);
   });
 });
