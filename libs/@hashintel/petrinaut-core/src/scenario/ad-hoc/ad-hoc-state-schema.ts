@@ -7,7 +7,7 @@
 
 import { z } from "zod";
 
-import { petrinautIdSchema } from "../../document/petrinaut-id";
+import { entityReferenceSchema } from "../../validation/entity-id";
 
 import type { AdHocPlaceState, AdHocScenarioState } from "../../types/sdcpn";
 
@@ -66,10 +66,10 @@ export const adHocScenarioStateSchema = z
     netParameters: z.array(
       z.strictObject({
         ...valueShape,
-        parameterId: petrinautIdSchema,
+        parameterId: entityReferenceSchema,
       }),
     ),
-    places: z.record(petrinautIdSchema, placeStateSchema),
+    places: z.record(entityReferenceSchema, placeStateSchema),
   })
   .meta({
     description:

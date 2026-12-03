@@ -53,7 +53,7 @@ function createExpressionMetricConfig(
 /**
  * Builds executable Monte-Carlo metric configs from persisted specs.
  * `parameterValues` are the run's resolved net parameter values, bound to
- * ambient `parameters.<name>` reads in expression metrics (defaults to none).
+ * ambient `parameters.<id>` reads in expression metrics (defaults to none).
  */
 export function createMonteCarloUserDefinedMetricConfigsFromSpecs(
   specs: readonly MonteCarloMetricSpec[],

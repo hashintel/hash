@@ -22,7 +22,7 @@ export const SOURCE_PREDICATE_IN_TIMED_NET_CODE = 99200;
  * the transition's shape, and that line is where its kind shows.
  */
 export const sourcePredicateDiagnostic = (
-  transition: Pick<Transition, "name">,
+  transition: Pick<Transition, "id">,
   lambdaCode: string,
 ): ts.Diagnostic => {
   const firstLineEnd = lambdaCode.indexOf("\n");
@@ -30,7 +30,7 @@ export const sourcePredicateDiagnostic = (
     file: undefined,
     start: 0,
     length: firstLineEnd === -1 ? lambdaCode.length : firstLineEnd,
-    messageText: `Predicate \`${transition.name}\` has no input place. In a timed net nothing ever disables it, so it would fire without end at one instant. Connect an input place, or give it a stochastic rate.`,
+    messageText: `Predicate \`${transition.id}\` has no input place. In a timed net nothing ever disables it, so it would fire without end at one instant. Connect an input place, or give it a stochastic rate.`,
     category: TS_CATEGORY_ERROR,
     code: SOURCE_PREDICATE_IN_TIMED_NET_CODE,
     source: "net",

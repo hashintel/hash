@@ -31,6 +31,10 @@ import {
 } from "../../tokens/token-layout";
 import { coerceTokenRecord } from "../../tokens/token-values";
 import {
+  checkEntityIds,
+  describeEntityIdProblems,
+} from "../../validation/check-entity-ids";
+import {
   createUserKeyedRecord,
   describeDangerousSdcpnKeys,
   findDangerousSdcpnKeys,
@@ -346,12 +350,12 @@ function createLambdaFn({
   }
 
   if (!artifact) {
-    throw missingArtifactError("Lambda", transition.name, transition.id);
+    throw missingArtifactError("Lambda", transition.id, transition.id);
   }
 
   if (artifact.inputSlotCount !== expectedSlotCount) {
     throw new SDCPNItemError(
-      `The compiled Lambda for transition \`${transition.name}\` expects ${artifact.inputSlotCount} input token slot(s) but the net requires ${expectedSlotCount}. The compiled artifacts are stale — recompile them from the current net.`,
+      `The compiled Lambda for transition \`${transition.id}\` expects ${artifact.inputSlotCount} input token slot(s) but the net requires ${expectedSlotCount}. The compiled artifacts are stale — recompile them from the current net.`,
       transition.id,
     );
   }
@@ -368,7 +372,7 @@ function createLambdaFn({
   } catch (error) {
     throw new SDCPNItemError(
       `Failed to instantiate the compiled Lambda for transition \`${
-        transition.name
+        transition.id
       }\`:\n\n${error instanceof Error ? error.message : String(error)}`,
       transition.id,
     );
@@ -405,21 +409,21 @@ function createTransitionKernelFn({
   if (!artifact) {
     throw missingArtifactError(
       "transition kernel",
-      transition.name,
+      transition.id,
       transition.id,
     );
   }
 
   if (artifact.inputSlotCount !== expectedSlotCount) {
     throw new SDCPNItemError(
-      `The compiled transition kernel for transition \`${transition.name}\` expects ${artifact.inputSlotCount} input token slot(s) but the net requires ${expectedSlotCount}. The compiled artifacts are stale — recompile them from the current net.`,
+      `The compiled transition kernel for transition \`${transition.id}\` expects ${artifact.inputSlotCount} input token slot(s) but the net requires ${expectedSlotCount}. The compiled artifacts are stale — recompile them from the current net.`,
       transition.id,
     );
   }
 
   if (artifact.outputByteCount !== expectedStagingSize) {
     throw new SDCPNItemError(
-      `The compiled transition kernel for transition \`${transition.name}\` writes ${artifact.outputByteCount} output byte(s) but the net requires ${expectedStagingSize}. The compiled artifacts are stale — recompile them from the current net.`,
+      `The compiled transition kernel for transition \`${transition.id}\` writes ${artifact.outputByteCount} output byte(s) but the net requires ${expectedStagingSize}. The compiled artifacts are stale — recompile them from the current net.`,
       transition.id,
     );
   }
@@ -433,7 +437,7 @@ function createTransitionKernelFn({
   } catch (error) {
     throw new SDCPNItemError(
       `Failed to instantiate the compiled transition kernel for transition \`${
-        transition.name
+        transition.id
       }\`:\n\n${error instanceof Error ? error.message : String(error)}`,
       transition.id,
     );
@@ -504,7 +508,7 @@ function createCompiledTransition({
 
   return {
     id: transition.id,
-    name: transition.name,
+    name: transition.id,
     capacityConstraints: computeTransitionCapacityConstraints({
       transition,
       placeIndexById: frameLayout.placeIndexById,
@@ -533,7 +537,7 @@ function createCompiledTransition({
               transitionId: transition.id,
               placeId,
             }),
-          ) ?? place.name,
+          ) ?? sourceItemId(place.id),
         weight: arc.weight,
         arcType: arc.type,
         elements,
@@ -563,7 +567,7 @@ function createCompiledTransition({
               transitionId: transition.id,
               placeId,
             }),
-          ) ?? place.name,
+          ) ?? sourceItemId(place.id),
         weight: arc.weight,
         elements,
         tokenLayout: elements ? computeTokenSlotLayout(elements) : null,
@@ -611,13 +615,21 @@ export function buildSimulation(input: SimulationInput): SimulationInstance {
   const extensions = input.extensions ?? DEFAULT_PETRINAUT_EXTENSIONS;
   const sanitizedSdcpn = sanitizeSDCPNForExtensions(input.sdcpn, extensions);
 
-  // Simulation trust boundary: ids, parameter variable names and colour
-  // element names key records and reach compiled code from here on. The
+  // Simulation trust boundary: the ids of places, parameters and token
+  // attributes key records and reach compiled code from here on. The
   // file-import boundary applies the same check; this one also covers nets
   // supplied programmatically by embedding applications.
   const dangerousKeys = findDangerousSdcpnKeys(sanitizedSdcpn);
   if (dangerousKeys.length > 0) {
     throw new Error(describeDangerousSdcpnKeys(dangerousKeys));
+  }
+
+  // An id names its entity in code, in a marking and in a frame, so two
+  // entities of one net with one id cannot be told apart from here on, and
+  // an id that is not of its kind is not a name code can read.
+  const entityIdProblems = checkEntityIds(sanitizedSdcpn);
+  if (entityIdProblems.length > 0) {
+    throw new Error(describeEntityIdProblems(entityIdProblems));
   }
 
   validateHirArtifacts(input.hirArtifacts, sanitizedSdcpn, extensions);
@@ -638,7 +650,11 @@ export function buildSimulation(input: SimulationInput): SimulationInstance {
     rootParameterValues,
     parametersEnabled: extensions.parameters,
   });
-  const { sdcpn, initialMarking } = flattened;
+  const { sdcpn, initialMarking, compiledItemKeys } = flattened;
+  // The key of the code compiled for a transition or an equation of the
+  // flattened net: its own id, unless a component defines it.
+  const compiledKeyOf = (flatId: string): string =>
+    compiledItemKeys.get(flatId) ?? flatId;
 
   // Build maps for quick lookup
   const placesMap = new Map(sdcpn.places.map((place) => [place.id, place]));
@@ -683,7 +699,7 @@ export function buildSimulation(input: SimulationInput): SimulationInstance {
       packed.count > normalizedCapacity
     ) {
       throw new SDCPNItemError(
-        `The initial marking for place \`${place.name}\` has ${packed.count} tokens but its capacity is ${place.capacity}.`,
+        `The initial marking for place \`${place.id}\` has ${packed.count} tokens but its capacity is ${place.capacity}.`,
         place.id,
       );
     }
@@ -735,12 +751,12 @@ export function buildSimulation(input: SimulationInput): SimulationInstance {
       const terms = differentialEquations.map((differentialEquation) => {
         const artifact: HirDynamicsArtifact | undefined = getOwn(
           input.hirArtifacts?.dynamics,
-          sourceItemId(differentialEquation.id),
+          compiledKeyOf(differentialEquation.id),
         );
         if (!artifact) {
           throw missingArtifactError(
             "dynamics",
-            differentialEquation.name,
+            differentialEquation.id,
             place.id,
           );
         }
@@ -754,7 +770,7 @@ export function buildSimulation(input: SimulationInput): SimulationInstance {
     } catch (error) {
       throw new SDCPNItemError(
         `Failed to compile differential equation for place \`${
-          place.name
+          place.id
         }\`:\n\n${error instanceof Error ? error.message : String(error)}`,
         place.id,
       );
@@ -781,11 +797,11 @@ export function buildSimulation(input: SimulationInput): SimulationInstance {
           parameterValues,
         lambdaArtifact: getOwn(
           input.hirArtifacts?.lambdas,
-          sourceItemId(transition.id),
+          compiledKeyOf(transition.id),
         ),
         kernelArtifact: getOwn(
           input.hirArtifacts?.kernels,
-          sourceItemId(transition.id),
+          compiledKeyOf(transition.id),
         ),
         stringPool,
       }),
@@ -840,6 +856,7 @@ export function buildSimulation(input: SimulationInput): SimulationInstance {
     transitions: transitionsMap,
     types: typesMap,
     differentialEquationFns,
+    compiledItemKeys,
     compiledTransitions,
     parameterValues,
     dt,

@@ -5,10 +5,10 @@ import type { SDCPN } from "../types/sdcpn";
  * incident feedback loop.
  *
  * Deployments and incidents arrive from source transitions at stochastic rates.
- * "Start Deployment" uses inhibitor arcs from IncidentBeingInvestigated and
+ * "StartDeployment" uses inhibitor arcs from IncidentBeingInvestigated and
  * DeploymentInProgress so a release can only begin when no incident is open and
  * no other deployment is running. In-progress deployments either finish
- * successfully or trigger "Deployment Causes Incident", which records a failure
+ * successfully or trigger "DeploymentCausesIncident", which records a failure
  * and opens a new incident that re-closes the gate. Deployment `size` is sampled
  * lognormally and `risk`/`severity` are sampled with Gaussian noise (clamped via
  * `.map()`); larger/riskier releases finish more slowly and fail more often.
@@ -27,13 +27,12 @@ export const deploymentPipelineSDCPN: {
       "Software release pipeline with a single-deployment safety gate and an incident feedback loop: releases queue up, deploy one at a time while no incident is open, and either complete or fail and open a new incident that closes the gate.",
     places: [
       {
-        id: "place__deployment-ready",
-        name: "DeploymentReady",
+        id: "DeploymentReady",
         description:
           "Release queue: deployments waiting for the safety gate to open, each with a sampled size and risk.",
-        colorId: "type__deployment",
+        colorId: "Deployment",
         dynamicsEnabled: true,
-        dynamics: [{ differentialEquationId: "dynamics__deployment_age" }],
+        dynamics: [{ differentialEquationId: "DeploymentAge" }],
         x: 180,
         y: 0,
         visualizerCode: `// Release queue: one card per deployment waiting to start. Card colour goes
@@ -92,13 +91,12 @@ return (
         showAsInitialState: true,
       },
       {
-        id: "place__incident-being-investigated",
-        name: "IncidentBeingInvestigated",
+        id: "IncidentBeingInvestigated",
         description:
           "Open incidents under investigation. Any token here closes the deployment gate through the inhibitor arc into Start Deployment.",
-        colorId: "type__incident",
+        colorId: "Incident",
         dynamicsEnabled: true,
-        dynamics: [{ differentialEquationId: "dynamics__incident_age" }],
+        dynamics: [{ differentialEquationId: "IncidentAge" }],
         x: 675,
         y: 510,
         visualizerCode: `// Incident bridge: one bar per open incident, taller and darker with severity.
@@ -158,13 +156,12 @@ return (
         showAsInitialState: true,
       },
       {
-        id: "place__deployment-in-progress",
-        name: "DeploymentInProgress",
+        id: "DeploymentInProgress",
         description:
           "The deployment currently rolling out — at most one, enforced by this place's inhibitor arc into Start Deployment. It either finishes successfully or fails and opens an incident.",
-        colorId: "type__deployment",
+        colorId: "Deployment",
         dynamicsEnabled: true,
-        dynamics: [{ differentialEquationId: "dynamics__deployment_age" }],
+        dynamics: [{ differentialEquationId: "DeploymentAge" }],
         x: 150,
         y: 315,
         visualizerCode: `// Deployment lane: shows the single in-progress deployment as a progress bar
@@ -241,11 +238,10 @@ return (
         showAsInitialState: true,
       },
       {
-        id: "place__completed-deployments",
-        name: "CompletedDeployments",
+        id: "CompletedDeployments",
         description:
           "Archive of releases that finished without causing an incident, keeping their size, risk, and run time for metrics.",
-        colorId: "type__deployment",
+        colorId: "Deployment",
         dynamicsEnabled: false,
         x: 825,
         y: 210,
@@ -297,11 +293,10 @@ return (
         showAsInitialState: true,
       },
       {
-        id: "place__resolved-incidents",
-        name: "ResolvedIncidents",
+        id: "ResolvedIncidents",
         description:
           "Archive of closed incidents; they no longer block deployments but keep their severity and age as a record of operational load.",
-        colorId: "type__incident",
+        colorId: "Incident",
         dynamicsEnabled: false,
         x: 1170,
         y: 510,
@@ -352,11 +347,10 @@ return (
         showAsInitialState: true,
       },
       {
-        id: "place__failed-deployments",
-        name: "FailedDeployments",
+        id: "FailedDeployments",
         description:
           "Archive of releases that failed mid-rollout and opened an incident, kept for failure-share metrics.",
-        colorId: "type__deployment",
+        colorId: "Deployment",
         dynamicsEnabled: false,
         visualizerCode: `// Failed releases: deployments that rolled back and opened an incident. The
 // red cross marks each failure and its outline thickens with the deployment's
@@ -421,14 +415,13 @@ return (
     ],
     transitions: [
       {
-        id: "transition__create-deployment",
-        name: "Create Deployment",
+        id: "CreateDeployment",
         description:
           "External arrival of release candidates into the queue, with lognormal size and Gaussian risk sampled per deployment.",
         inputArcs: [],
         outputArcs: [
           {
-            placeId: "place__deployment-ready",
+            placeId: "DeploymentReady",
             weight: 1,
           },
         ],
@@ -467,14 +460,13 @@ return {
         y: 0,
       },
       {
-        id: "transition__incident-raised",
-        name: "Incident Raised",
+        id: "IncidentRaised",
         description:
           "External incidents (infrastructure failures, customer-impacting issues) that open independently of deployments and close the release gate.",
         inputArcs: [],
         outputArcs: [
           {
-            placeId: "place__incident-being-investigated",
+            placeId: "IncidentBeingInvestigated",
             weight: 1,
           },
         ],
@@ -508,30 +500,29 @@ return {
         y: 585,
       },
       {
-        id: "transition__start-deployment",
-        name: "Start Deployment",
+        id: "StartDeployment",
         description:
           "The safety gate: takes one queued release into the deployment lane, but only while no incident is open and no other deployment is running (both enforced by inhibitor arcs).",
         inputArcs: [
           {
-            placeId: "place__deployment-ready",
+            placeId: "DeploymentReady",
             weight: 1,
             type: "standard",
           },
           {
-            placeId: "place__incident-being-investigated",
+            placeId: "IncidentBeingInvestigated",
             weight: 1,
             type: "inhibitor",
           },
           {
-            placeId: "place__deployment-in-progress",
+            placeId: "DeploymentInProgress",
             weight: 1,
             type: "inhibitor",
           },
         ],
         outputArcs: [
           {
-            placeId: "place__deployment-in-progress",
+            placeId: "DeploymentInProgress",
             weight: 1,
           },
         ],
@@ -567,20 +558,19 @@ return {
         y: 0,
       },
       {
-        id: "transition__finish-deployment",
-        name: "Finish Deployment",
+        id: "FinishDeployment",
         description:
           "The running deployment completes successfully; larger and riskier releases finish more slowly.",
         inputArcs: [
           {
-            placeId: "place__deployment-in-progress",
+            placeId: "DeploymentInProgress",
             weight: 1,
             type: "standard",
           },
         ],
         outputArcs: [
           {
-            placeId: "place__completed-deployments",
+            placeId: "CompletedDeployments",
             weight: 1,
           },
         ],
@@ -618,20 +608,19 @@ return {
         y: 165,
       },
       {
-        id: "transition__close-incident",
-        name: "Close Incident",
+        id: "CloseIncident",
         description:
           "Resolves an open incident; higher-severity incidents take longer. Closing the last one reopens the deployment gate.",
         inputArcs: [
           {
-            placeId: "place__incident-being-investigated",
+            placeId: "IncidentBeingInvestigated",
             weight: 1,
             type: "standard",
           },
         ],
         outputArcs: [
           {
-            placeId: "place__resolved-incidents",
+            placeId: "ResolvedIncidents",
             weight: 1,
           },
         ],
@@ -666,24 +655,23 @@ return {
         y: 510,
       },
       {
-        id: "transition__deployment-causes-incident",
-        name: "Deployment Causes Incident",
+        id: "DeploymentCausesIncident",
         description:
           "The failure outcome competing with Finish Deployment: the running release rolls back into the failed archive and opens a new incident whose severity scales with the release's risk.",
         inputArcs: [
           {
-            placeId: "place__deployment-in-progress",
+            placeId: "DeploymentInProgress",
             weight: 1,
             type: "standard",
           },
         ],
         outputArcs: [
           {
-            placeId: "place__failed-deployments",
+            placeId: "FailedDeployments",
             weight: 1,
           },
           {
-            placeId: "place__incident-being-investigated",
+            placeId: "IncidentBeingInvestigated",
             weight: 1,
           },
         ],
@@ -735,46 +723,39 @@ return {
     ],
     types: [
       {
-        id: "type__deployment",
-        name: "Deployment",
+        id: "Deployment",
         description:
           "A software release, described by its size (lognormal), risk in [0.02, 0.95], and age since creation or start.",
         iconSlug: "rocket",
         displayColor: "#2563eb",
         elements: [
           {
-            elementId: "deployment__size",
-            name: "size",
+            id: "size",
             type: "real",
           },
           {
-            elementId: "deployment__risk",
-            name: "risk",
+            id: "risk",
             type: "real",
           },
           {
-            elementId: "deployment__age",
-            name: "age",
+            id: "age",
             type: "real",
           },
         ],
       },
       {
-        id: "type__incident",
-        name: "Incident",
+        id: "Incident",
         description:
           "An operational incident, described by its severity in [0.05, 1] (slower to resolve when higher) and age since it opened.",
         iconSlug: "alert-triangle",
         displayColor: "#dc2626",
         elements: [
           {
-            elementId: "incident__severity",
-            name: "severity",
+            id: "severity",
             type: "real",
           },
           {
-            elementId: "incident__age",
-            name: "age",
+            id: "age",
             type: "real",
           },
         ],
@@ -782,9 +763,8 @@ return {
     ],
     differentialEquations: [
       {
-        id: "dynamics__deployment_age",
-        name: "Deployment Age",
-        colorId: "type__deployment",
+        id: "DeploymentAge",
+        colorId: "Deployment",
         arity: 1,
         code: `// A simple clock: every deployment's age increases at rate 1 (size and risk
 // are fixed at creation, so their derivatives are 0). Age is used to estimate
@@ -796,9 +776,8 @@ return {
 };`,
       },
       {
-        id: "dynamics__incident_age",
-        name: "Incident Age",
-        colorId: "type__incident",
+        id: "IncidentAge",
+        colorId: "Incident",
         arity: 1,
         code: `// Clock for incidents: age rises at rate 1 while severity stays fixed. Older,
 // higher-severity incidents take longer to resolve in the Close Incident rate.
@@ -810,93 +789,80 @@ return {
     ],
     parameters: [
       {
-        id: "param__deployment_creation_rate",
+        id: "deployment_creation_rate",
         name: "Deployment Creation Rate",
-        variableName: "deployment_creation_rate",
         type: "real",
         defaultValue: "0.5",
       },
       {
-        id: "param__incident_rate",
+        id: "incident_rate",
         name: "Incident Rate",
-        variableName: "incident_rate",
         type: "real",
         defaultValue: "0.1",
       },
       {
-        id: "param__incident_resolution_rate",
+        id: "incident_resolution_rate",
         name: "Incident Resolution Rate",
-        variableName: "incident_resolution_rate",
         type: "real",
         defaultValue: "0.3",
       },
       {
-        id: "param__deployment_finish_base_rate",
+        id: "deployment_finish_base_rate",
         name: "Deployment Finish Base Rate",
-        variableName: "deployment_finish_base_rate",
         type: "real",
         defaultValue: "0.35",
       },
       {
-        id: "param__deployment_failure_base_rate",
+        id: "deployment_failure_base_rate",
         name: "Deployment Failure Base Rate",
-        variableName: "deployment_failure_base_rate",
         type: "real",
         defaultValue: "0.04",
       },
       {
-        id: "param__deployment_risk_multiplier",
+        id: "deployment_risk_multiplier",
         name: "Deployment Risk Multiplier",
-        variableName: "deployment_risk_multiplier",
         type: "real",
         defaultValue: "1",
       },
       {
-        id: "param__mean_deployment_size",
+        id: "mean_deployment_size",
         name: "Mean Deployment Size",
-        variableName: "mean_deployment_size",
         type: "real",
         defaultValue: "1",
       },
       {
-        id: "param__incident_severity_multiplier",
+        id: "incident_severity_multiplier",
         name: "Incident Severity Multiplier",
-        variableName: "incident_severity_multiplier",
         type: "real",
         defaultValue: "1",
       },
     ],
     metrics: [
       {
-        id: "metric__successful_deployments",
-        name: "Successful deployments",
+        id: "successful_deployments",
         description:
           "Cumulative number of deployments that finished without causing an incident.",
         code: `return state.places.CompletedDeployments.count;`,
       },
       {
-        id: "metric__failed_deployments",
-        name: "Failed deployments",
+        id: "failed_deployments",
         description:
           "Cumulative number of deployments that rolled back and opened an incident.",
         code: `return state.places.FailedDeployments.count;`,
       },
       {
-        id: "metric__release_queue_length",
-        name: "Release queue length",
+        id: "release_queue_length",
         description: "How many deployments are waiting behind the safety gate.",
         code: `return state.places.DeploymentReady.count;`,
       },
       {
-        id: "metric__active_incidents",
-        name: "Active incidents",
+        id: "active_incidents",
         description:
           "Number of incidents currently blocking the deployment gate.",
         code: `return state.places.IncidentBeingInvestigated.count;`,
       },
       {
-        id: "metric__deployment_gate_blocked",
-        name: "Deployment gate blocked",
+        id: "deployment_gate_blocked",
         description:
           "Returns 1 when an incident or active deployment is preventing another deployment from starting; otherwise 0.",
         code: `const incidents = state.places.IncidentBeingInvestigated.count;
@@ -904,8 +870,7 @@ const inProgress = state.places.DeploymentInProgress.count;
 return incidents > 0 || inProgress > 0 ? 1 : 0;`,
       },
       {
-        id: "metric__failure_share",
-        name: "Failure share",
+        id: "failure_share",
         description:
           "Share of completed-or-failed deployments that ended in failure.",
         code: `const failed = state.places.FailedDeployments.count;
@@ -916,43 +881,42 @@ return total === 0 ? 0 : failed / total;`,
     ],
     scenarios: [
       {
-        id: "scenario__baseline",
-        name: "Baseline operations",
+        id: "baseline_operations",
         description:
           "Balanced deployment rate, moderate risk, and normal incident flow. Good starting point for explaining the inhibitor gate.",
         scenarioParameters: [
           {
             type: "real",
-            identifier: "deployment_rate",
+            id: "deployment_rate",
             default: 0.5,
           },
           {
             type: "real",
-            identifier: "incident_rate",
+            id: "incident_rate",
             default: 0.1,
           },
           {
             type: "real",
-            identifier: "risk_multiplier",
+            id: "risk_multiplier",
             default: 1,
           },
           {
             type: "real",
-            identifier: "mean_size",
+            id: "mean_size",
             default: 1,
           },
           {
             type: "real",
-            identifier: "resolution_rate",
+            id: "resolution_rate",
             default: 0.3,
           },
         ],
         parameterOverrides: {
-          param__deployment_creation_rate: "scenario.deployment_rate",
-          param__incident_rate: "scenario.incident_rate",
-          param__deployment_risk_multiplier: "scenario.risk_multiplier",
-          param__mean_deployment_size: "scenario.mean_size",
-          param__incident_resolution_rate: "scenario.resolution_rate",
+          deployment_creation_rate: "scenario.deployment_rate",
+          incident_rate: "scenario.incident_rate",
+          deployment_risk_multiplier: "scenario.risk_multiplier",
+          mean_deployment_size: "scenario.mean_size",
+          incident_resolution_rate: "scenario.resolution_rate",
         },
         initialState: {
           type: "adhoc",
@@ -996,27 +960,27 @@ return total === 0 ? 0 : failed / total;`,
             ],
             netParameters: [
               {
-                parameterId: "param__deployment_creation_rate",
+                parameterId: "deployment_creation_rate",
                 expression: "scenario.deployment_rate",
                 optimize: null,
               },
               {
-                parameterId: "param__incident_rate",
+                parameterId: "incident_rate",
                 expression: "scenario.incident_rate",
                 optimize: null,
               },
               {
-                parameterId: "param__deployment_risk_multiplier",
+                parameterId: "deployment_risk_multiplier",
                 expression: "scenario.risk_multiplier",
                 optimize: null,
               },
               {
-                parameterId: "param__mean_deployment_size",
+                parameterId: "mean_deployment_size",
                 expression: "scenario.mean_size",
                 optimize: null,
               },
               {
-                parameterId: "param__incident_resolution_rate",
+                parameterId: "incident_resolution_rate",
                 expression: "scenario.resolution_rate",
                 optimize: null,
               },
@@ -1026,37 +990,36 @@ return total === 0 ? 0 : failed / total;`,
         },
       },
       {
-        id: "scenario__incident_surge",
-        name: "Incident surge",
+        id: "incident_surge",
         description:
           "External incidents arrive quickly and block the deployment gate, causing the release queue to pile up.",
         scenarioParameters: [
           {
             type: "real",
-            identifier: "deployment_rate",
+            id: "deployment_rate",
             default: 0.5,
           },
           {
             type: "real",
-            identifier: "incident_rate",
+            id: "incident_rate",
             default: 0.35,
           },
           {
             type: "real",
-            identifier: "severity_multiplier",
+            id: "severity_multiplier",
             default: 1.25,
           },
           {
             type: "real",
-            identifier: "resolution_rate",
+            id: "resolution_rate",
             default: 0.22,
           },
         ],
         parameterOverrides: {
-          param__deployment_creation_rate: "scenario.deployment_rate",
-          param__incident_rate: "scenario.incident_rate",
-          param__incident_severity_multiplier: "scenario.severity_multiplier",
-          param__incident_resolution_rate: "scenario.resolution_rate",
+          deployment_creation_rate: "scenario.deployment_rate",
+          incident_rate: "scenario.incident_rate",
+          incident_severity_multiplier: "scenario.severity_multiplier",
+          incident_resolution_rate: "scenario.resolution_rate",
         },
         initialState: {
           type: "adhoc",
@@ -1093,22 +1056,22 @@ return total === 0 ? 0 : failed / total;`,
             ],
             netParameters: [
               {
-                parameterId: "param__deployment_creation_rate",
+                parameterId: "deployment_creation_rate",
                 expression: "scenario.deployment_rate",
                 optimize: null,
               },
               {
-                parameterId: "param__incident_rate",
+                parameterId: "incident_rate",
                 expression: "scenario.incident_rate",
                 optimize: null,
               },
               {
-                parameterId: "param__incident_severity_multiplier",
+                parameterId: "incident_severity_multiplier",
                 expression: "scenario.severity_multiplier",
                 optimize: null,
               },
               {
-                parameterId: "param__incident_resolution_rate",
+                parameterId: "incident_resolution_rate",
                 expression: "scenario.resolution_rate",
                 optimize: null,
               },
@@ -1118,37 +1081,36 @@ return total === 0 ? 0 : failed / total;`,
         },
       },
       {
-        id: "scenario__high_velocity",
-        name: "High deployment velocity",
+        id: "high_deployment_velocity",
         description:
           "A high release creation rate tests whether the single-deployment safety gate becomes the bottleneck.",
         scenarioParameters: [
           {
             type: "real",
-            identifier: "deployment_rate",
+            id: "deployment_rate",
             default: 1.2,
           },
           {
             type: "real",
-            identifier: "finish_rate",
+            id: "finish_rate",
             default: 0.45,
           },
           {
             type: "real",
-            identifier: "risk_multiplier",
+            id: "risk_multiplier",
             default: 1,
           },
           {
             type: "real",
-            identifier: "incident_rate",
+            id: "incident_rate",
             default: 0.08,
           },
         ],
         parameterOverrides: {
-          param__deployment_creation_rate: "scenario.deployment_rate",
-          param__deployment_finish_base_rate: "scenario.finish_rate",
-          param__deployment_risk_multiplier: "scenario.risk_multiplier",
-          param__incident_rate: "scenario.incident_rate",
+          deployment_creation_rate: "scenario.deployment_rate",
+          deployment_finish_base_rate: "scenario.finish_rate",
+          deployment_risk_multiplier: "scenario.risk_multiplier",
+          incident_rate: "scenario.incident_rate",
         },
         initialState: {
           type: "adhoc",
@@ -1185,22 +1147,22 @@ return total === 0 ? 0 : failed / total;`,
             ],
             netParameters: [
               {
-                parameterId: "param__deployment_creation_rate",
+                parameterId: "deployment_creation_rate",
                 expression: "scenario.deployment_rate",
                 optimize: null,
               },
               {
-                parameterId: "param__deployment_finish_base_rate",
+                parameterId: "deployment_finish_base_rate",
                 expression: "scenario.finish_rate",
                 optimize: null,
               },
               {
-                parameterId: "param__deployment_risk_multiplier",
+                parameterId: "deployment_risk_multiplier",
                 expression: "scenario.risk_multiplier",
                 optimize: null,
               },
               {
-                parameterId: "param__incident_rate",
+                parameterId: "incident_rate",
                 expression: "scenario.incident_rate",
                 optimize: null,
               },
@@ -1210,43 +1172,42 @@ return total === 0 ? 0 : failed / total;`,
         },
       },
       {
-        id: "scenario__risky_large_releases",
-        name: "Risky large releases",
+        id: "risky_large_releases",
         description:
           "Larger, riskier releases take longer and more often create incidents, visibly closing the inhibitor gate.",
         scenarioParameters: [
           {
             type: "real",
-            identifier: "deployment_rate",
+            id: "deployment_rate",
             default: 0.45,
           },
           {
             type: "real",
-            identifier: "mean_size",
+            id: "mean_size",
             default: 1.8,
           },
           {
             type: "real",
-            identifier: "risk_multiplier",
+            id: "risk_multiplier",
             default: 1.75,
           },
           {
             type: "real",
-            identifier: "failure_base_rate",
+            id: "failure_base_rate",
             default: 0.07,
           },
           {
             type: "real",
-            identifier: "severity_multiplier",
+            id: "severity_multiplier",
             default: 1.4,
           },
         ],
         parameterOverrides: {
-          param__deployment_creation_rate: "scenario.deployment_rate",
-          param__mean_deployment_size: "scenario.mean_size",
-          param__deployment_risk_multiplier: "scenario.risk_multiplier",
-          param__deployment_failure_base_rate: "scenario.failure_base_rate",
-          param__incident_severity_multiplier: "scenario.severity_multiplier",
+          deployment_creation_rate: "scenario.deployment_rate",
+          mean_deployment_size: "scenario.mean_size",
+          deployment_risk_multiplier: "scenario.risk_multiplier",
+          deployment_failure_base_rate: "scenario.failure_base_rate",
+          incident_severity_multiplier: "scenario.severity_multiplier",
         },
         initialState: {
           type: "adhoc",
@@ -1290,27 +1251,27 @@ return total === 0 ? 0 : failed / total;`,
             ],
             netParameters: [
               {
-                parameterId: "param__deployment_creation_rate",
+                parameterId: "deployment_creation_rate",
                 expression: "scenario.deployment_rate",
                 optimize: null,
               },
               {
-                parameterId: "param__mean_deployment_size",
+                parameterId: "mean_deployment_size",
                 expression: "scenario.mean_size",
                 optimize: null,
               },
               {
-                parameterId: "param__deployment_risk_multiplier",
+                parameterId: "deployment_risk_multiplier",
                 expression: "scenario.risk_multiplier",
                 optimize: null,
               },
               {
-                parameterId: "param__deployment_failure_base_rate",
+                parameterId: "deployment_failure_base_rate",
                 expression: "scenario.failure_base_rate",
                 optimize: null,
               },
               {
-                parameterId: "param__incident_severity_multiplier",
+                parameterId: "incident_severity_multiplier",
                 expression: "scenario.severity_multiplier",
                 optimize: null,
               },

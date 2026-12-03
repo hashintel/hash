@@ -8,7 +8,7 @@ const defaultTokenAttributeSource = (
 
 export function generateDefaultVisualizerCode(type: Color): string {
   return `// This function defines how to visualize the tokens in the place of type "${
-    type.name
+    type.id
   }".
 // \`tokens\` and \`parameters\` hold the model state. \`width\` and \`height\` track the window.
 const columns = Math.max(1, Math.floor(width / 40));
@@ -45,23 +45,23 @@ export function generateDefaultDifferentialEquationCode(
   const derivativeSource = (indent: string): string =>
     realElements.length > 0
       ? `{
-${indent}  ${realElements.map((el) => `${el.name}: 1`).join(`,\n${indent}  `)}
+${indent}  ${realElements.map((el) => `${el.id}: 1`).join(`,\n${indent}  `)}
 ${indent}}`
       : `{}`;
   const derivativeNote =
     realElements.length > 0
       ? "// Example: all real-valued derivatives = 1"
       : "// This type has no real-valued attributes; discrete values are unchanged by dynamics";
-  const elementNames = type.elements.map((el) => el.name).join(", ");
+  const elementIds = type.elements.map((el) => el.id).join(", ");
 
   if (arity === 1) {
     return `// This code defines the differential equation for one token of type "${
-      type.name
+      type.id
     }".
 // \`token\` is that token, and \`parameters\` any global parameters
 // defined. It runs once per token in the place.
 // Return the derivatives of the token's real-valued attributes.
-const { ${elementNames} } = token;
+const { ${elementIds} } = token;
 
 return ${derivativeSource("")}; ${derivativeNote}`;
   }
@@ -70,7 +70,7 @@ return ${derivativeSource("")}; ${derivativeNote}`;
     tokenParameterName(position),
   );
   return `// This code couples every combination of ${arity} tokens of type "${
-    type.name
+    type.id
   }".
 // \`tokens\` is a tuple of the ${arity} tokens, in the place's order, and
 // \`parameters\` any global parameters defined. It runs once per combination
@@ -98,7 +98,7 @@ export const generateDefaultLambdaCode = (
 ): string => `/**
 * This code controls when the transition will fire,
 * once enabled by sufficient tokens in its input places.
-* \`input\` holds each input place keyed by place name, and
+* \`input\` holds each input place keyed by its id, and
 * \`parameters\` any global parameters defined.
 */
 
@@ -128,9 +128,9 @@ export function generateDefaultTransitionKernelCode(
 ): string {
   return `/**
 * This code defines the kernel for the transition.
-* \`input\` holds each input place keyed by place name, and
+* \`input\` holds each input place keyed by its id, and
 * \`parameters\` any global parameters defined.
-* Return tokens for output places keyed by place name.
+* Return tokens for output places keyed by their ids.
 */
 
 // input is an object which looks like:
@@ -139,7 +139,7 @@ export function generateDefaultTransitionKernelCode(
 // of the token's type. input.PlaceA.count is how many tokens
 // PlaceA holds, for typed and untyped places alike.
 
-// Return an object with output place names as keys
+// Return an object with output place ids as keys
 return {
   ${outputs
     .map(
@@ -148,7 +148,7 @@ return {
       .map(
         () =>
           `{ ${arc.type.elements
-            .map((el) => `${el.name}: ${defaultTokenAttributeSource(el)}`)
+            .map((el) => `${el.id}: ${defaultTokenAttributeSource(el)}`)
             .join(", ")} }`,
       )
       .join(",\n    ")}
@@ -160,14 +160,14 @@ return {
 
 export const DEFAULT_TRANSITION_KERNEL_CODE = `/**
 * This code defines the kernel for the transition.
-* \`input\` holds each input place keyed by place name, and
+* \`input\` holds each input place keyed by its id, and
 * \`parameters\` any global parameters defined.
-* Return tokens for output places keyed by place name.
+* Return tokens for output places keyed by their ids.
 */
 
-// Return an object with output place names as keys
+// Return an object with output place ids as keys
 return {
-  // Example: tokens for output place named "OutputPlace"
+  // Example: tokens for the output place "OutputPlace"
   OutputPlace: [
     { x: 0, y: 0 } // Each token is an object with named dimensions
   ],

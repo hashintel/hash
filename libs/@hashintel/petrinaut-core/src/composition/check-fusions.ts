@@ -304,7 +304,7 @@ export const checkFusion = (
   pass: FusionCheckPass = fusionCheckPass(sdcpn, libraries),
 ): FusionProblem[] => {
   const problems: FusionProblem[] = [];
-  const fusionName = `the fusion ${fusion.name}`;
+  const fusionName = `the fusion ${fusion.id}`;
   const report = (code: FusionProblemCode, message: string) =>
     problems.push({
       kind: "fusion",
@@ -368,7 +368,7 @@ export const checkFusion = (
   for (const transition of transitionsReachingTwice(net, fusion)) {
     report(
       "repeated-arc",
-      `Transition ${transition.name} reaches ${fusionName} through two arcs of the same kind. Keep one of them.`,
+      `Transition ${transition.id} reaches ${fusionName} through two arcs of the same kind. Keep one of them.`,
     );
   }
 

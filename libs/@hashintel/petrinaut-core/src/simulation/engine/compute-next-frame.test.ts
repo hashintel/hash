@@ -30,7 +30,6 @@ describe("computeNextFrame", () => {
     // producer's pending output or the capped place overflows.
     const uncolouredPlace = (id: string, capacity?: number) => ({
       id,
-      name: id,
       colorId: null,
       dynamicsEnabled: false,
       x: 0,
@@ -39,9 +38,8 @@ describe("computeNextFrame", () => {
     });
     const alwaysFiring = (id: string, from: string) => ({
       id,
-      name: id,
       inputArcs: [{ placeId: from, weight: 1, type: "standard" as const }],
-      outputArcs: [{ placeId: "shared", weight: 1 }],
+      outputArcs: [{ placeId: "Shared", weight: 1 }],
       lambdaType: "predicate" as const,
       lambdaCode: "export default Lambda(() => true);",
       transitionKernelCode: "export default TransitionKernel(() => ({}));",
@@ -53,19 +51,19 @@ describe("computeNextFrame", () => {
       differentialEquations: [],
       parameters: [],
       places: [
-        uncolouredPlace("left"),
-        uncolouredPlace("right"),
-        uncolouredPlace("shared", 1),
+        uncolouredPlace("Left"),
+        uncolouredPlace("Right"),
+        uncolouredPlace("Shared", 1),
       ],
       transitions: [
-        alwaysFiring("fromLeft", "left"),
-        alwaysFiring("fromRight", "right"),
+        alwaysFiring("FromLeft", "Left"),
+        alwaysFiring("FromRight", "Right"),
       ],
     };
 
     const simulation = buildSimulation({
       sdcpn,
-      initialMarking: { left: 5, right: 5, shared: 0 },
+      initialMarking: { Left: 5, Right: 5, Shared: 0 },
       parameterValues: {},
       seed: 42,
       dt: 0.1,
@@ -78,10 +76,10 @@ describe("computeNextFrame", () => {
       result.simulation.frames[1]!,
     );
 
-    expect(snapshot.places.shared?.count).toBe(1);
+    expect(snapshot.places.Shared?.count).toBe(1);
     // Exactly one producer consumed a token; the other was blocked.
     expect(
-      (snapshot.places.left?.count ?? 0) + (snapshot.places.right?.count ?? 0),
+      (snapshot.places.Left?.count ?? 0) + (snapshot.places.Right?.count ?? 0),
     ).toBe(9);
   });
 
@@ -90,21 +88,19 @@ describe("computeNextFrame", () => {
     const sdcpn: SDCPN = {
       types: [
         {
-          id: "type1",
-          name: "Type 1",
+          id: "Type1",
           iconSlug: "circle",
           displayColor: "#000000",
           elements: [
-            { elementId: "elem1", name: "x", type: "real" },
-            { elementId: "elem2", name: "y", type: "real" },
+            { id: "x", type: "real" },
+            { id: "y", type: "real" },
           ],
         },
       ],
       differentialEquations: [
         {
-          id: "diffeq1",
-          name: "Differential Equation 1",
-          colorId: "type1",
+          id: "DifferentialEquation1",
+          colorId: "Type1",
           arity: 1,
           code: "export default Dynamics((token, parameters) => ({ x: 1, y: 1 }));",
         },
@@ -112,21 +108,19 @@ describe("computeNextFrame", () => {
       parameters: [],
       places: [
         {
-          id: "p1",
-          name: "Place1",
-          colorId: "type1",
+          id: "Place1",
+          colorId: "Type1",
           dynamicsEnabled: true,
-          dynamics: [{ differentialEquationId: "diffeq1" }],
+          dynamics: [{ differentialEquationId: "DifferentialEquation1" }],
           x: 0,
           y: 0,
         },
       ],
       transitions: [
         {
-          id: "t1",
-          name: "Transition 1",
-          inputArcs: [{ placeId: "p1", weight: 1, type: "standard" }],
-          outputArcs: [{ placeId: "p1", weight: 1 }],
+          id: "Transition1",
+          inputArcs: [{ placeId: "Place1", weight: 1, type: "standard" }],
+          outputArcs: [{ placeId: "Place1", weight: 1 }],
           lambdaType: "stochastic",
           lambdaCode:
             "export default Lambda((tokens, parameters) => { return 0.0001; });", // Very low probability
@@ -138,7 +132,7 @@ describe("computeNextFrame", () => {
       ],
     };
 
-    const initialMarking = { p1: [{ x: 10.0, y: 20.0 }] };
+    const initialMarking = { Place1: [{ x: 10.0, y: 20.0 }] };
 
     // Build the simulation
     const simulation = buildSimulation({
@@ -168,7 +162,7 @@ describe("computeNextFrame", () => {
     const tokens = decodePlaceTokens(
       result.simulation.frameLayout,
       result.simulation.frames[1]!,
-      "p1",
+      "Place1",
     );
     expect(tokens).toEqual([
       { x: expect.closeTo(10.1) as number, y: expect.closeTo(20.1) as number },
@@ -184,27 +178,24 @@ describe("computeNextFrame", () => {
     ): SDCPN => ({
       types: [
         {
-          id: "body",
-          name: "Body",
+          id: "Body",
           iconSlug: "circle",
           displayColor: "#000000",
-          elements: [{ elementId: "x", name: "x", type: "real" }],
+          elements: [{ id: "x", type: "real" }],
         },
       ],
       differentialEquations: [
         {
-          id: "attraction",
-          name: "Attraction",
-          colorId: "body",
+          id: "Attraction",
+          colorId: "Body",
           arity: 2,
           code: `const [a, b] = tokens;
 const pull = parameters.k * (b.x - a.x);
 return [{ x: pull }, { x: -pull }];`,
         },
         {
-          id: "drift",
-          name: "Drift",
-          colorId: "body",
+          id: "Drift",
+          colorId: "Body",
           arity: 1,
           code: `return { x: 1 };`,
         },
@@ -213,16 +204,14 @@ return [{ x: pull }, { x: -pull }];`,
         {
           id: "k",
           name: "k",
-          variableName: "k",
           type: "real",
           defaultValue: "0.1",
         },
       ],
       places: [
         {
-          id: "space",
-          name: "Space",
-          colorId: "body",
+          id: "Space",
+          colorId: "Body",
           dynamicsEnabled: true,
           x: 0,
           y: 0,
@@ -235,7 +224,7 @@ return [{ x: pull }, { x: -pull }];`,
     const positionsAfterOneStep = (sdcpn: SDCPN): number[] => {
       const simulation = buildSimulation({
         sdcpn,
-        initialMarking: { space: [{ x: 0 }, { x: 10 }] },
+        initialMarking: { Space: [{ x: 0 }, { x: 10 }] },
         parameterValues: {},
         seed: 1,
         dt: 1,
@@ -245,7 +234,7 @@ return [{ x: pull }, { x: -pull }];`,
       return decodePlaceTokens(
         result.simulation.frameLayout,
         result.simulation.frames[1]!,
-        "space",
+        "Space",
       ).map((token) => Number(token.x));
     };
 
@@ -253,7 +242,7 @@ return [{ x: pull }, { x: -pull }];`,
       expect(
         positionsAfterOneStep(
           bodies({
-            dynamics: [{ differentialEquationId: "attraction" }],
+            dynamics: [{ differentialEquationId: "Attraction" }],
           }),
         ),
       ).toEqual([1, 9]);
@@ -264,8 +253,8 @@ return [{ x: pull }, { x: -pull }];`,
         positionsAfterOneStep(
           bodies({
             dynamics: [
-              { differentialEquationId: "drift" },
-              { differentialEquationId: "attraction" },
+              { differentialEquationId: "Drift" },
+              { differentialEquationId: "Attraction" },
             ],
           }),
         ),
@@ -277,9 +266,9 @@ return [{ x: pull }, { x: -pull }];`,
         positionsAfterOneStep(
           bodies({
             dynamics: [
-              { differentialEquationId: "drift" },
-              { differentialEquationId: "attraction" },
-              { differentialEquationId: "drift" },
+              { differentialEquationId: "Drift" },
+              { differentialEquationId: "Attraction" },
+              { differentialEquationId: "Drift" },
             ],
           }),
         ),
@@ -289,9 +278,9 @@ return [{ x: pull }, { x: -pull }];`,
     it("leaves a lone token still under a pairwise equation", () => {
       const simulation = buildSimulation({
         sdcpn: bodies({
-          dynamics: [{ differentialEquationId: "attraction" }],
+          dynamics: [{ differentialEquationId: "Attraction" }],
         }),
-        initialMarking: { space: [{ x: 4 }] },
+        initialMarking: { Space: [{ x: 4 }] },
         parameterValues: {},
         seed: 1,
         dt: 1,
@@ -302,7 +291,7 @@ return [{ x: pull }, { x: -pull }];`,
         decodePlaceTokens(
           result.simulation.frameLayout,
           result.simulation.frames[1]!,
-          "space",
+          "Space",
         ),
       ).toEqual([{ x: 4 }]);
     });
@@ -317,21 +306,19 @@ return [{ x: pull }, { x: -pull }];`,
     const sdcpn: SDCPN = {
       types: [
         {
-          id: "type1",
-          name: "Type 1",
+          id: "Type1",
           iconSlug: "circle",
           displayColor: "#000000",
           elements: [
-            { elementId: "elem1", name: "id", type: "uuid" },
-            { elementId: "elem2", name: "x", type: "real" },
+            { id: "id", type: "uuid" },
+            { id: "x", type: "real" },
           ],
         },
       ],
       differentialEquations: [
         {
-          id: "diffeq1",
-          name: "Differential Equation 1",
-          colorId: "type1",
+          id: "DifferentialEquation1",
+          colorId: "Type1",
           arity: 1,
           code: "export default Dynamics((token, parameters) => ({ x: 1 }));",
         },
@@ -339,18 +326,16 @@ return [{ x: pull }, { x: -pull }];`,
       parameters: [],
       places: [
         {
-          id: "p1",
-          name: "Source",
-          colorId: "type1",
+          id: "Source",
+          colorId: "Type1",
           dynamicsEnabled: true,
-          dynamics: [{ differentialEquationId: "diffeq1" }],
+          dynamics: [{ differentialEquationId: "DifferentialEquation1" }],
           x: 0,
           y: 0,
         },
         {
-          id: "p2",
-          name: "Target",
-          colorId: "type1",
+          id: "Target",
+          colorId: "Type1",
           dynamicsEnabled: false,
           x: 0,
           y: 0,
@@ -358,10 +343,9 @@ return [{ x: pull }, { x: -pull }];`,
       ],
       transitions: [
         {
-          id: "t1",
-          name: "Transition 1",
-          inputArcs: [{ placeId: "p1", weight: 1, type: "standard" }],
-          outputArcs: [{ placeId: "p2", weight: 1 }],
+          id: "Transition1",
+          inputArcs: [{ placeId: "Source", weight: 1, type: "standard" }],
+          outputArcs: [{ placeId: "Target", weight: 1 }],
           lambdaType: "stochastic",
           lambdaCode:
             "export default Lambda((tokens, parameters) => { return Infinity; });",
@@ -378,7 +362,7 @@ return [{ x: pull }, { x: -pull }];`,
     const simulation = buildSimulation({
       sdcpn,
       initialMarking: {
-        p1: [
+        Source: [
           { id: nanPayloadUuid, x: 1.0 },
           { id: otherUuid, x: 2.0 },
         ],
@@ -391,7 +375,11 @@ return [{ x: pull }, { x: -pull }];`,
 
     // Marking pack round-trip before any stepping.
     expect(
-      decodePlaceTokens(simulation.frameLayout, simulation.frames[0]!, "p1"),
+      decodePlaceTokens(
+        simulation.frameLayout,
+        simulation.frames[0]!,
+        "Source",
+      ),
     ).toEqual([
       { id: parseUuid(nanPayloadUuid), x: 1.0 },
       { id: parseUuid(otherUuid), x: 2.0 },
@@ -409,12 +397,12 @@ return [{ x: pull }, { x: -pull }];`,
     const sourceTokens = decodePlaceTokens(
       result.simulation.frameLayout,
       lastFrame,
-      "p1",
+      "Source",
     );
     const targetTokens = decodePlaceTokens(
       result.simulation.frameLayout,
       lastFrame,
-      "p2",
+      "Target",
     );
 
     expect(sourceTokens).toHaveLength(1);
@@ -441,8 +429,7 @@ return [{ x: pull }, { x: -pull }];`,
       parameters: [],
       places: [
         {
-          id: "p1",
-          name: "Place1",
+          id: "Place1",
           colorId: null,
           dynamicsEnabled: false,
           x: 0,
@@ -451,10 +438,9 @@ return [{ x: pull }, { x: -pull }];`,
       ],
       transitions: [
         {
-          id: "t1",
-          name: "Transition 1",
-          inputArcs: [{ placeId: "p1", weight: 1, type: "standard" }],
-          outputArcs: [{ placeId: "p1", weight: 1 }],
+          id: "Transition1",
+          inputArcs: [{ placeId: "Place1", weight: 1, type: "standard" }],
+          outputArcs: [{ placeId: "Place1", weight: 1 }],
           lambdaType: "predicate",
           lambdaCode:
             "export default Lambda((tokens, parameters) => { return true; });",
@@ -468,7 +454,7 @@ return [{ x: pull }, { x: -pull }];`,
     let result = computeNextFrame(
       buildSimulation({
         sdcpn,
-        initialMarking: { p1: 1 },
+        initialMarking: { Place1: 1 },
         parameterValues: {},
         seed: 42,
         dt: 0.1,
@@ -491,8 +477,7 @@ return [{ x: pull }, { x: -pull }];`,
       parameters: [],
       places: [
         {
-          id: "p1",
-          name: "Place1",
+          id: "Place1",
           colorId: null,
           dynamicsEnabled: true,
           x: 0,
@@ -502,7 +487,7 @@ return [{ x: pull }, { x: -pull }];`,
       transitions: [],
     };
 
-    const initialMarking = { p1: 0 };
+    const initialMarking = { Place1: 0 };
 
     const simulation = buildSimulation({
       sdcpn,
@@ -526,18 +511,16 @@ return [{ x: pull }, { x: -pull }];`,
     const sdcpn: SDCPN = {
       types: [
         {
-          id: "type1",
-          name: "Type 1",
+          id: "Type1",
           iconSlug: "circle",
           displayColor: "#000000",
-          elements: [{ elementId: "elem1", name: "x", type: "real" }],
+          elements: [{ id: "x", type: "real" }],
         },
       ],
       differentialEquations: [
         {
-          id: "diffeq1",
-          name: "Differential Equation 1",
-          colorId: "type1",
+          id: "DifferentialEquation1",
+          colorId: "Type1",
           arity: 1,
           code: "export default Dynamics((token, parameters) => ({ x: 1 }));",
         },
@@ -545,11 +528,10 @@ return [{ x: pull }, { x: -pull }];`,
       parameters: [],
       places: [
         {
-          id: "p1",
-          name: "Place1",
-          colorId: "type1",
+          id: "Place1",
+          colorId: "Type1",
           dynamicsEnabled: false,
-          dynamics: [{ differentialEquationId: "diffeq1" }],
+          dynamics: [{ differentialEquationId: "DifferentialEquation1" }],
           x: 0,
           y: 0,
         },
@@ -557,7 +539,7 @@ return [{ x: pull }, { x: -pull }];`,
       transitions: [],
     };
 
-    const initialMarking = { p1: [{ x: 10.0 }] };
+    const initialMarking = { Place1: [{ x: 10.0 }] };
 
     const simulation = buildSimulation({
       sdcpn,
@@ -575,7 +557,7 @@ return [{ x: pull }, { x: -pull }];`,
     const tokens = decodePlaceTokens(
       result.simulation.frameLayout,
       result.simulation.frames[1]!,
-      "p1",
+      "Place1",
     );
     expect(tokens).toEqual([{ x: 10.0 }]);
     expect(result.transitionFired).toBe(false);

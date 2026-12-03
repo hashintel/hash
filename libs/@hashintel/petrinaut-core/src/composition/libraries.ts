@@ -5,16 +5,18 @@
  * `interfaces.ts`). A library is checked once, when it arrives, and each of
  * its components is read from then on in the shape a document's own
  * components have, so every reader takes both the same way.
+ *
+ * Every id of a library is kept as written, and is an id of its kind as a
+ * document writes one (see `validation/entity-id.ts`): a component, a port
+ * and a token type in PascalCase, a parameter and a token attribute in
+ * snake_case.
  */
 
 import { z } from "zod";
 
-import { toPetrinautId } from "../document/petrinaut-id";
-import { remapPlaceDynamics } from "../document/place-dynamics";
 import { componentSchema } from "../schemas/entity-schemas";
 import { COLOR_ELEMENT_TYPES } from "../tokens/type-policies";
 import { colorsStructurallyEqual } from "./fusions";
-import { componentKey } from "./interfaces";
 import { portDirections } from "./ports";
 
 import type {
@@ -22,9 +24,6 @@ import type {
   ColorElementType,
   Component,
   DifferentialEquation,
-  ID,
-  InputArc,
-  OutputArc,
   Parameter,
   Place,
   PortDirection,
@@ -33,35 +32,38 @@ import type {
 
 /** The tokens a port carries. Ports with the same elements can be fused. */
 export type LibraryTokenType = {
-  name: string;
+  /** The id the token type has in the component. */
+  id: string;
   /** CSS colour of the ports that carry these tokens. */
   displayColor: string;
-  elements: { name: string; type: ColorElementType }[];
+  /** `id` is what code reads the attribute by: `token.<id>`. */
+  elements: { id: string; type: ColorElementType }[];
 };
 
 export type LibraryPort = {
   /**
    * Unique among the component's ports, and the same from one version of the
-   * library to the next: documents name the port by it. For a component with
-   * a body, the id of the place of the body the port is.
+   * library to the next: documents name the port by it, and code reads it as
+   * `<instance id>::<id>`. For a component with a body, the id of the place
+   * of the body the port is.
    */
   id: string;
-  /** A place name. For a component with a body, the name of that place. */
-  name: string;
   /** Absent, the direction is read off the body's arcs. */
   direction?: PortDirection;
   /** Absent, the port carries plain tokens. */
   tokenType?: LibraryTokenType;
 };
 
-/** A parameter, under an id documents key an instance's values by. */
+/**
+ * A parameter, under the id documents key an instance's values by and code
+ * reads it by.
+ */
 export type LibraryParameter = Parameter;
 
 /**
  * What a component runs, as a component of a document holds its own content.
  * The places `ports` name are its ports, whatever the places themselves say.
- * Its ids need only be distinct within it: a resolved library holds each, the
- * ports apart, under an id of the component's own.
+ * Its ids need only be distinct within it, as those of any net.
  */
 export type LibraryComponentBody = {
   places: Place[];
@@ -76,7 +78,6 @@ export type LibraryComponent = {
    * the next: documents name the component by it.
    */
   id: string;
-  name: string;
   description?: string;
   /** SVG markup, drawn as an image in one colour. */
   iconSvg?: string;
@@ -100,10 +101,9 @@ export type Library = {
 
 /**
  * A library that passed its checks. Each component has the shape of a
- * document's own, under the id the library gives it, as written. A port or a
- * parameter has the id a document converts the library's to, so a document
- * names it by `toPetrinautId` of its id here. Every other id inside a
- * component is its own: no document and no other component holds it.
+ * document's own, and it and everything in it has the id the library gives
+ * it, as written: a document names a component, a port and a parameter by
+ * those ids.
  */
 export type ResolvedLibrary = {
   id: string;
@@ -114,14 +114,14 @@ export type ResolvedLibrary = {
 /** The libraries that resolved, by the id of their import. */
 export type ResolvedLibraries = ReadonlyMap<string, ResolvedLibrary>;
 
-const identified = z.looseObject({ id: z.string().min(1), name: z.string() });
+const identified = z.looseObject({ id: z.string().min(1) });
 
 const tokenTypeSchema = z.strictObject({
-  name: z.string().min(1),
+  id: z.string().min(1),
   displayColor: z.string().min(1),
   elements: z.array(
     z.strictObject({
-      name: z.string().min(1),
+      id: z.string().min(1),
       type: z.enum(COLOR_ELEMENT_TYPES),
     }),
   ),
@@ -129,7 +129,6 @@ const tokenTypeSchema = z.strictObject({
 
 const portSchema = z.strictObject({
   id: z.string().min(1),
-  name: z.string().min(1),
   direction: z.enum(portDirections).optional(),
   tokenType: tokenTypeSchema.optional(),
 });
@@ -144,7 +143,6 @@ const librarySchema = z.strictObject({
   components: z.array(
     z.strictObject({
       id: z.string().min(1),
-      name: z.string(),
       description: z.string().optional(),
       iconSvg: z.string().optional(),
       displayColor: z.string().optional(),
@@ -173,96 +171,66 @@ const describeIssues = (error: z.ZodError): string =>
     )
     .join("; ");
 
-/** Throws when two of `items` share an id, naming the pair. */
+/** Throws when two of `items` share an id. */
 const assertDistinctIds = (
-  items: readonly { id: string; name: string }[],
+  items: readonly { id: string }[],
   what: string,
   owner: string,
 ): void => {
-  const namesById = new Map<string, string>();
-  for (const { id, name } of items) {
-    // As a document reads ids: two spellings of one UUID are one id.
-    const key = toPetrinautId(id);
-    const earlier = namesById.get(key);
-    if (earlier !== undefined) {
-      throw new Error(
-        `${owner} has two ${what} with the id \`${id}\`: \`${earlier}\` and \`${name}\`.`,
-      );
+  const seen = new Set<string>();
+  for (const { id } of items) {
+    if (seen.has(id)) {
+      throw new Error(`${owner} has two ${what} with the id \`${id}\`.`);
     }
-    namesById.set(key, name);
+    seen.add(id);
   }
 };
 
 /**
  * The token types the ports of a component without a body declare, one per
- * name, and the type of each port. Throws when one name is declared in two
- * ways.
+ * id. Throws when one id is declared in two ways.
  */
-const declaredTypes = (
-  component: ComponentOutline,
-  libraryId: string,
-  owner: string,
-): { types: Color[]; typeIdOf: (port: PortOutline) => string | null } => {
-  const typesByName = new Map<string, Color>();
-  for (const { id, tokenType } of component.ports) {
+const declaredTypes = (component: ComponentOutline, owner: string): Color[] => {
+  const typesById = new Map<string, Color>();
+  for (const { tokenType } of component.ports) {
     if (!tokenType) {
       continue;
     }
-    const declared = typesByName.get(tokenType.name);
+    const declared = typesById.get(tokenType.id);
     if (declared && !colorsStructurallyEqual(declared, tokenType)) {
       throw new Error(
-        `${owner} declares the token type \`${tokenType.name}\` in two ways.`,
+        `${owner} declares the token type \`${tokenType.id}\` in two ways.`,
       );
     }
-    // A library gives a type no id: it takes one from its library, its
-    // component and the first port to carry it. The same library always
-    // resolves to the same component, and no two libraries to the same type.
-    const seed = `${componentKey({ from: libraryId, id: component.id })}/${id}/type`;
-    typesByName.set(
-      tokenType.name,
+    typesById.set(
+      tokenType.id,
       declared ?? {
-        id: toPetrinautId(seed),
-        name: tokenType.name,
+        id: tokenType.id,
         iconSlug: "circle",
         displayColor: tokenType.displayColor,
-        elements: tokenType.elements.map((element, index) => ({
-          elementId: toPetrinautId(`${seed}/${index}`),
-          ...element,
-        })),
+        elements: tokenType.elements.map((element) => ({ ...element })),
       },
     );
   }
-  return {
-    types: [...typesByName.values()],
-    typeIdOf: ({ tokenType }) =>
-      tokenType ? (typesByName.get(tokenType.name)?.id ?? null) : null,
-  };
+  return [...typesById.values()];
 };
 
 /**
  * The places of a body with the ones `ports` name marked as its ports, and
- * no other. Throws when a port names no place, or a place under another name
- * or of another token type: the list of ports is what a reader of the library
- * goes by.
+ * no other. Throws when a port names no place, or a place of another token
+ * type: the list of ports is what a reader of the library goes by.
  */
 const markPorts = (
   body: Component,
   ports: readonly PortOutline[],
   owner: string,
 ): Place[] => {
-  const portsById = new Map(
-    ports.map((port) => [toPetrinautId(port.id), port]),
-  );
+  const portsById = new Map(ports.map((port) => [port.id, port]));
   for (const [id, port] of portsById) {
     const place = body.places.find((candidate) => candidate.id === id);
     if (!place) {
       throw new Error(
-        `Port \`${port.name}\` of ${owner} names the place \`${port.id}\`, which its body does not have.`,
-      );
-    }
-    if (place.name !== port.name) {
-      throw new Error(
-        `Port \`${port.name}\` of ${owner} names a place of its body that is called \`${place.name}\`: the two names must be the same.`,
+        `Port \`${port.id}\` of ${owner} names a place its body does not have.`,
       );
     }
     const placeType = body.types.find(
@@ -270,7 +238,7 @@ const markPorts = (
     );
     if (!colorsStructurallyEqual(port.tokenType, placeType)) {
       throw new Error(
-        `Port \`${port.name}\` of ${owner} declares another token type than the place of its body holds.`,
+        `Port \`${port.id}\` of ${owner} declares another token type than the place of its body holds.`,
       );
     }
   }
@@ -289,79 +257,19 @@ const markPorts = (
   );
 };
 
-/**
- * `body` with each id only it can name replaced by one made from its library,
- * its component and that id: its types and their elements, its equations,
- * its transitions and the places that are not ports, with every reference to
- * one. A host writes ids a person can read, and some readers look an item up
- * by id alone across a document and its libraries: an id kept as written
- * would be taken for a document's that reads the same. Ports and parameters
- * keep theirs, since documents name them.
- */
-const withOwnIds = (body: Component, libraryId: string): Component => {
-  const scope = componentKey({ from: libraryId, id: body.id });
-  const own = (id: ID): ID => toPetrinautId(`${scope}/${id}`);
-  const portIds = new Set(
-    body.places.filter(({ isPort }) => isPort).map(({ id }) => id),
-  );
-  const placeId = (id: ID): ID => (portIds.has(id) ? id : own(id));
-  const onPlaces = <Arc extends InputArc | OutputArc>(arcs: Arc[]): Arc[] =>
-    arcs.map((arc) => ({
-      ...arc,
-      ...(arc.placeId === undefined ? {} : { placeId: placeId(arc.placeId) }),
-      ...(arc.endpoint?.kind === "place"
-        ? {
-            endpoint: {
-              ...arc.endpoint,
-              placeId: placeId(arc.endpoint.placeId),
-            },
-          }
-        : {}),
-    }));
-  return {
-    ...body,
-    types: body.types.map((type) => ({
-      ...type,
-      id: own(type.id),
-      elements: type.elements.map((element) => ({
-        ...element,
-        elementId: own(element.elementId),
-      })),
-    })),
-    differentialEquations: body.differentialEquations.map((equation) => ({
-      ...equation,
-      id: own(equation.id),
-      colorId: equation.colorId === null ? null : own(equation.colorId),
-    })),
-    places: body.places.map((place) => ({
-      ...place,
-      id: placeId(place.id),
-      colorId: place.colorId === null ? null : own(place.colorId),
-      ...remapPlaceDynamics(place, own),
-    })),
-    transitions: body.transitions.map((transition) => ({
-      ...transition,
-      id: own(transition.id),
-      inputArcs: onPlaces(transition.inputArcs),
-      outputArcs: onPlaces(transition.outputArcs),
-    })),
-  };
-};
-
 /** A component of a library in the shape of a document's own. Throws on one a document would not accept. */
 const toComponent = (
   outline: ComponentOutline,
   libraryId: string,
 ): Component => {
-  const owner = `component \`${outline.name}\` of library \`${libraryId}\``;
+  const owner = `component \`${outline.id}\` of library \`${libraryId}\``;
   assertDistinctIds(outline.ports, "ports", `The ${owner}`);
   assertDistinctIds(outline.parameters ?? [], "parameters", `The ${owner}`);
 
   const { body } = outline;
-  const { types, typeIdOf } = declaredTypes(outline, libraryId, `The ${owner}`);
+  const types = declaredTypes(outline, `The ${owner}`);
   const parsed = componentSchema.safeParse({
     id: outline.id,
-    name: outline.name,
     description: outline.description,
     iconSvg: outline.iconSvg,
     displayColor: outline.displayColor,
@@ -377,8 +285,7 @@ const toComponent = (
           interface: true,
           places: outline.ports.map((port, index) => ({
             id: port.id,
-            name: port.name,
-            colorId: typeIdOf(port),
+            colorId: port.tokenType?.id ?? null,
             dynamicsEnabled: false,
             isPort: true,
             portDirection: port.direction,
@@ -397,15 +304,12 @@ const toComponent = (
       `The ${owner} is not valid: ${describeIssues(parsed.error)}`,
     );
   }
-  const component: Component = { ...parsed.data, id: outline.id };
+  const component: Component = parsed.data;
   return body
-    ? withOwnIds(
-        {
-          ...component,
-          places: markPorts(component, outline.ports, `the ${owner}`),
-        },
-        libraryId,
-      )
+    ? {
+        ...component,
+        places: markPorts(component, outline.ports, `the ${owner}`),
+      }
     : component;
 };
 

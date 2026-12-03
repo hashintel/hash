@@ -34,12 +34,11 @@ place. Petrinaut's version keeps it small on purpose.
   stays the place metrics and scenarios refer to. The other members are
   ports. A fusion without an anchor, two ports joined directly, makes a
   place that exists only inside the composition.
-- A fusion has a name of its own, and goes by no other: the checks'
-  messages, the assistant's approval card and the flattened net say it,
-  whatever its anchor is called. `addFusion` names a
-  fusion that comes without one `Fusion N`, with the lowest number no fusion
-  of its net uses. A file whose fusion has no name does not load, and
-  `updateFusion` renames a fusion but does not take its name away.
+- A fusion has an id of its own, and goes by no other: the checks'
+  messages and the assistant's approval card say it, whatever its anchor is
+  called. The id names the fusion, not a place: the fused place keeps the id
+  of its anchor. `addFusion` gives a fusion that comes without an id the
+  first free one of the form `Fusion1`.
 - Fusions are sets: a member belongs to one fusion, and a connection that
   joins two fusions merges them. `addFusion`, `addFusionMember` and
   `replaceFusionMember` absorb a fusion that already holds one of the
@@ -118,7 +117,7 @@ anchor, a fusion of fewer than two members, a transition that reaches the
 fused place twice, and the three disagreements:
 
 - **Token type**: compared structurally, the same elements in the same
-  order under the same names and value types, because a component's type and
+  order under the same ids and value types, because a component's type and
   the net's type are different `Color` entities even when they say the same
   thing. The packed token layout is what has to match.
 - **Capacity**: two declared capacities that differ. A declared capacity
@@ -165,10 +164,10 @@ that runs some, along with the parameter values they read, and drops the
 merged places.
 
 A fusion without an anchor keeps the first port's scoped place as the
-leader. Either way the leader is renamed after its fusion, so the timeline
-shows the fused place under the name the canvas gives the fusion. Where a
-port is fused inside its component and again in the net above, the leader
-takes the name of the outer fusion.
+leader. Either way the leader keeps its own id, and code reads the fused
+place by it: the id of the fusion is what messages and the canvas call the
+fusion. Where a port is fused inside its component and again in the net
+above, the place of the outer fusion leads.
 
 A component of an import is flattened as a component of the document is: the
 net the flattener is given has each one inlined by `inlineImports`, under ids

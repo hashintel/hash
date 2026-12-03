@@ -31,8 +31,7 @@ export const supplyChainWithDisruption: {
       "End-to-end supply chain under disruption: two suppliers that can go down and recover feed inbound shipments to a factory whose machine wears out and breaks, while customer orders are fulfilled from stock, converted to backorders, cancelled, or delivered through a lossy outbound leg.",
     places: [
       {
-        id: "place_supplier_a_available",
-        name: "SupplierAAvailable",
+        id: "SupplierAAvailable",
         description:
           "Reliable supplier A is operating and can take purchase orders; the token moves to SupplierADown during a disruption.",
         colorId: null,
@@ -43,8 +42,7 @@ export const supplyChainWithDisruption: {
         y: 150,
       },
       {
-        id: "place_supplier_a_down",
-        name: "SupplierADown",
+        id: "SupplierADown",
         description:
           "Supplier A is disrupted and takes no orders until it recovers.",
         colorId: null,
@@ -55,8 +53,7 @@ export const supplyChainWithDisruption: {
         y: 90,
       },
       {
-        id: "place_supplier_b_available",
-        name: "SupplierBAvailable",
+        id: "SupplierBAvailable",
         description:
           "Low-cost supplier B is operating and can take purchase orders; cheaper than A but riskier and slower.",
         colorId: null,
@@ -67,8 +64,7 @@ export const supplyChainWithDisruption: {
         y: 525,
       },
       {
-        id: "place_supplier_b_down",
-        name: "SupplierBDown",
+        id: "SupplierBDown",
         description:
           "Supplier B is disrupted and takes no orders until it recovers.",
         colorId: null,
@@ -79,8 +75,7 @@ export const supplyChainWithDisruption: {
         y: 585,
       },
       {
-        id: "place_raw_materials",
-        name: "RawMaterials",
+        id: "RawMaterials",
         description:
           "Warehouse stock of usable material from cleanly received inbound shipments, consumed by production batches.",
         colorId: null,
@@ -91,8 +86,7 @@ export const supplyChainWithDisruption: {
         y: 285,
       },
       {
-        id: "place_damaged_inbound",
-        name: "DamagedInbound",
+        id: "DamagedInbound",
         description:
           "Inbound shipments that arrived too damaged to use, written off on receipt.",
         colorId: null,
@@ -103,8 +97,7 @@ export const supplyChainWithDisruption: {
         y: 435,
       },
       {
-        id: "place_finished_goods",
-        name: "FinishedGoods",
+        id: "FinishedGoods",
         description:
           "Sellable stock: production batches that passed quality, waiting to fulfil open orders and backorders.",
         colorId: null,
@@ -115,8 +108,7 @@ export const supplyChainWithDisruption: {
         y: 435,
       },
       {
-        id: "place_scrap",
-        name: "Scrap",
+        id: "Scrap",
         description:
           "Production batches that failed the quality check and were scrapped.",
         colorId: null,
@@ -127,8 +119,7 @@ export const supplyChainWithDisruption: {
         y: 285,
       },
       {
-        id: "place_delivered",
-        name: "Delivered",
+        id: "Delivered",
         description:
           "Orders that completed the outbound leg and reached the customer.",
         colorId: null,
@@ -139,8 +130,7 @@ export const supplyChainWithDisruption: {
         y: 540,
       },
       {
-        id: "place_lost",
-        name: "Lost",
+        id: "Lost",
         description:
           "Outbound shipments lost or damaged in transit and never delivered.",
         colorId: null,
@@ -151,8 +141,7 @@ export const supplyChainWithDisruption: {
         y: 390,
       },
       {
-        id: "place_cancelled",
-        name: "Cancelled",
+        id: "Cancelled",
         description:
           "Backorders whose customers gave up waiting and cancelled.",
         colorId: null,
@@ -163,13 +152,12 @@ export const supplyChainWithDisruption: {
         y: 615,
       },
       {
-        id: "place_inbound",
-        name: "InboundShipments",
+        id: "InboundShipments",
         description:
           "Purchase orders in transit from a supplier. The ETA-countdown dynamics run each one down to arrival, where it is received cleanly or written off as damaged.",
-        colorId: "type_shipment",
+        colorId: "Shipment",
         dynamicsEnabled: true,
-        dynamics: [{ differentialEquationId: "dyn_shipment_eta" }],
+        dynamics: [{ differentialEquationId: "ShipmentETACountdown" }],
         visualizerCode: `// Inbound lanes: each shipment is a truck whose horizontal position shows
 // how close it is to arriving (right edge = ETA 0). Blue = Supplier A,
 // purple = Supplier B (decoded from the token's \`source\` field).
@@ -226,13 +214,12 @@ return (
         y: 300,
       },
       {
-        id: "place_wip",
-        name: "WorkInProcess",
+        id: "WorkInProcess",
         description:
           "Batches on the factory floor. Dynamics count their remaining processing time down while quality decays; each finishes as a good batch or scrap.",
-        colorId: "type_batch",
+        colorId: "ProductionBatch",
         dynamicsEnabled: true,
-        dynamics: [{ differentialEquationId: "dyn_batch_processing" }],
+        dynamics: [{ differentialEquationId: "BatchProcessingCountdown" }],
         visualizerCode: `// Factory WIP: one card per in-process batch. The fill bar shows processing
 // progress (toward completion) and the % label is current quality; the bar
 // turns green when quality is above the minimum and red when it has decayed
@@ -298,13 +285,12 @@ return (
         y: 300,
       },
       {
-        id: "place_orders",
-        name: "OpenOrders",
+        id: "OpenOrders",
         description:
           "New customer orders awaiting same-day fulfilment from stock; those that outlive their promised lead time convert to backorders.",
-        colorId: "type_order",
+        colorId: "CustomerOrder",
         dynamicsEnabled: true,
-        dynamics: [{ differentialEquationId: "dyn_order_age" }],
+        dynamics: [{ differentialEquationId: "OrderAging" }],
         visualizerCode: `// Customer queue: one dot per open order. Red = past its promised lead time
 // (late), orange = on-time VIP, pale orange = on-time standard. The bottom
 // bar grows with the queue length.
@@ -358,13 +344,12 @@ return (
         y: 585,
       },
       {
-        id: "place_backorders",
-        name: "Backorders",
+        id: "Backorders",
         description:
           "Orders that missed their promised lead time and now wait for replenished stock, at growing risk of cancellation as they age.",
-        colorId: "type_order",
+        colorId: "CustomerOrder",
         dynamicsEnabled: true,
-        dynamics: [{ differentialEquationId: "dyn_order_age" }],
+        dynamics: [{ differentialEquationId: "OrderAging" }],
         visualizerCode: `// Backorder heat: one bar per backorder, taller the longer it has waited.
 // Dark red bars are VIP orders. Tall bars signal customers about to cancel.
 
@@ -404,13 +389,12 @@ return (
         y: 585,
       },
       {
-        id: "place_outbound",
-        name: "OutboundShipments",
+        id: "OutboundShipments",
         description:
           "Fulfilled orders on the last-mile leg to the customer; each arrives and is delivered, or is lost or damaged in transit.",
-        colorId: "type_shipment",
+        colorId: "Shipment",
         dynamicsEnabled: true,
-        dynamics: [{ differentialEquationId: "dyn_shipment_eta" }],
+        dynamics: [{ differentialEquationId: "ShipmentETACountdown" }],
         visualizerCode: `// Last-mile deliveries: outbound shipments (vans) move left-to-right as
 // their ETA counts down to 0, at which point they are delivered (or lost).
 
@@ -463,13 +447,12 @@ return (
         y: 420,
       },
       {
-        id: "place_machine_up",
-        name: "MachineUp",
+        id: "MachineUp",
         description:
           "The factory machine while operational. Its health and wear drift over time and gate whether production can start.",
-        colorId: "type_machine",
+        colorId: "FactoryMachine",
         dynamicsEnabled: true,
-        dynamics: [{ differentialEquationId: "dyn_machine_health" }],
+        dynamics: [{ differentialEquationId: "MachineHealthDrift" }],
         visualizerCode: `const m = tokens[0] || { health: 0, wear: 1 };
 const health = Math.max(0, Math.min(1, m.health));
 const wear = Math.max(0, Math.min(1, m.wear));
@@ -526,11 +509,10 @@ return (
         y: 735,
       },
       {
-        id: "place_machine_down",
-        name: "MachineDown",
+        id: "MachineDown",
         description:
           "The factory machine while broken down, halting production until it is repaired.",
-        colorId: "type_machine",
+        colorId: "FactoryMachine",
         dynamicsEnabled: false,
         visualizerCode: ``,
         showAsInitialState: true,
@@ -540,24 +522,23 @@ return (
     ],
     transitions: [
       {
-        id: "trans_order_supplier_a",
-        name: "Order from reliable supplier A",
+        id: "OrderFromReliableSupplierA",
         description:
           "While supplier A is available, places purchase orders that become inbound shipments with A's lead time, cost, and low damage risk.",
         inputArcs: [
           {
-            placeId: "place_supplier_a_available",
+            placeId: "SupplierAAvailable",
             weight: 1,
             type: "standard",
           },
         ],
         outputArcs: [
           {
-            placeId: "place_supplier_a_available",
+            placeId: "SupplierAAvailable",
             weight: 1,
           },
           {
-            placeId: "place_inbound",
+            placeId: "InboundShipments",
             weight: 1,
           },
         ],
@@ -584,24 +565,23 @@ return {
         y: 180,
       },
       {
-        id: "trans_order_supplier_b",
-        name: "Order from low-cost supplier B",
+        id: "OrderFromLowCostSupplierB",
         description:
           "While supplier B is available, places purchase orders that become inbound shipments with B's cheaper cost but longer lead time and higher damage risk.",
         inputArcs: [
           {
-            placeId: "place_supplier_b_available",
+            placeId: "SupplierBAvailable",
             weight: 1,
             type: "standard",
           },
         ],
         outputArcs: [
           {
-            placeId: "place_supplier_b_available",
+            placeId: "SupplierBAvailable",
             weight: 1,
           },
           {
-            placeId: "place_inbound",
+            placeId: "InboundShipments",
             weight: 1,
           },
         ],
@@ -625,20 +605,19 @@ return {
         y: 525,
       },
       {
-        id: "trans_supplier_a_disrupts",
-        name: "Supplier A disruption",
+        id: "SupplierADisruption",
         description:
           "Supplier A randomly goes down, stopping its order flow until it recovers.",
         inputArcs: [
           {
-            placeId: "place_supplier_a_available",
+            placeId: "SupplierAAvailable",
             weight: 1,
             type: "standard",
           },
         ],
         outputArcs: [
           {
-            placeId: "place_supplier_a_down",
+            placeId: "SupplierADown",
             weight: 1,
           },
         ],
@@ -654,20 +633,19 @@ return {};`,
         y: 150,
       },
       {
-        id: "trans_supplier_a_recovers",
-        name: "Supplier A recovers",
+        id: "SupplierARecovers",
         description:
           "A disrupted supplier A comes back online and resumes taking orders.",
         inputArcs: [
           {
-            placeId: "place_supplier_a_down",
+            placeId: "SupplierADown",
             weight: 1,
             type: "standard",
           },
         ],
         outputArcs: [
           {
-            placeId: "place_supplier_a_available",
+            placeId: "SupplierAAvailable",
             weight: 1,
           },
         ],
@@ -681,20 +659,19 @@ return {};`,
         y: 90,
       },
       {
-        id: "trans_supplier_b_disrupts",
-        name: "Supplier B disruption",
+        id: "SupplierBDisruption",
         description:
           "Supplier B randomly goes down, stopping its order flow until it recovers.",
         inputArcs: [
           {
-            placeId: "place_supplier_b_available",
+            placeId: "SupplierBAvailable",
             weight: 1,
             type: "standard",
           },
         ],
         outputArcs: [
           {
-            placeId: "place_supplier_b_down",
+            placeId: "SupplierBDown",
             weight: 1,
           },
         ],
@@ -708,20 +685,19 @@ return {};`,
         y: 585,
       },
       {
-        id: "trans_supplier_b_recovers",
-        name: "Supplier B recovers",
+        id: "SupplierBRecovers",
         description:
           "A disrupted supplier B comes back online and resumes taking orders.",
         inputArcs: [
           {
-            placeId: "place_supplier_b_down",
+            placeId: "SupplierBDown",
             weight: 1,
             type: "standard",
           },
         ],
         outputArcs: [
           {
-            placeId: "place_supplier_b_available",
+            placeId: "SupplierBAvailable",
             weight: 1,
           },
         ],
@@ -735,20 +711,19 @@ return {};`,
         y: 195,
       },
       {
-        id: "trans_inbound_good",
-        name: "Inbound shipment received",
+        id: "InboundShipmentReceived",
         description:
           "An arrived inbound shipment (ETA counted down to zero) whose damage risk is below the threshold is received into raw-materials stock.",
         inputArcs: [
           {
-            placeId: "place_inbound",
+            placeId: "InboundShipments",
             weight: 1,
             type: "standard",
           },
         ],
         outputArcs: [
           {
-            placeId: "place_raw_materials",
+            placeId: "RawMaterials",
             weight: 1,
           },
         ],
@@ -765,20 +740,19 @@ return {};`,
         y: 285,
       },
       {
-        id: "trans_inbound_damaged",
-        name: "Inbound shipment damaged",
+        id: "InboundShipmentDamaged",
         description:
           "The mutually exclusive receipt outcome: an arrived shipment at or above the damage threshold is written off instead of stocked.",
         inputArcs: [
           {
-            placeId: "place_inbound",
+            placeId: "InboundShipments",
             weight: 1,
             type: "standard",
           },
         ],
         outputArcs: [
           {
-            placeId: "place_damaged_inbound",
+            placeId: "DamagedInbound",
             weight: 1,
           },
         ],
@@ -794,29 +768,28 @@ return {};`,
         y: 435,
       },
       {
-        id: "trans_start_production",
-        name: "Start production batch",
+        id: "StartProductionBatch",
         description:
           "Consumes raw material on a sufficiently healthy machine to start a work-in-process batch, adding wear to the machine and inheriting quality from its condition.",
         inputArcs: [
           {
-            placeId: "place_raw_materials",
+            placeId: "RawMaterials",
             weight: 1,
             type: "standard",
           },
           {
-            placeId: "place_machine_up",
+            placeId: "MachineUp",
             weight: 1,
             type: "standard",
           },
         ],
         outputArcs: [
           {
-            placeId: "place_machine_up",
+            placeId: "MachineUp",
             weight: 1,
           },
           {
-            placeId: "place_wip",
+            placeId: "WorkInProcess",
             weight: 1,
           },
         ],
@@ -848,20 +821,19 @@ return {
         y: 300,
       },
       {
-        id: "trans_finish_good_batch",
-        name: "Batch passes quality",
+        id: "BatchPassesQuality",
         description:
           "A batch whose processing is complete and whose quality is at or above the minimum becomes finished goods.",
         inputArcs: [
           {
-            placeId: "place_wip",
+            placeId: "WorkInProcess",
             weight: 1,
             type: "standard",
           },
         ],
         outputArcs: [
           {
-            placeId: "place_finished_goods",
+            placeId: "FinishedGoods",
             weight: 1,
           },
         ],
@@ -877,20 +849,19 @@ return {};`,
         y: 435,
       },
       {
-        id: "trans_scrap_bad_batch",
-        name: "Batch fails quality",
+        id: "BatchFailsQuality",
         description:
           "The competing outcome: a completed batch below the minimum quality is scrapped.",
         inputArcs: [
           {
-            placeId: "place_wip",
+            placeId: "WorkInProcess",
             weight: 1,
             type: "standard",
           },
         ],
         outputArcs: [
           {
-            placeId: "place_scrap",
+            placeId: "Scrap",
             weight: 1,
           },
         ],
@@ -906,20 +877,19 @@ return {};`,
         y: 285,
       },
       {
-        id: "trans_machine_breakdown_random",
-        name: "Machine breakdown",
+        id: "MachineBreakdown",
         description:
           "The running machine breaks down, losing health in the process; the hazard rises with wear and poor health.",
         inputArcs: [
           {
-            placeId: "place_machine_up",
+            placeId: "MachineUp",
             weight: 1,
             type: "standard",
           },
         ],
         outputArcs: [
           {
-            placeId: "place_machine_down",
+            placeId: "MachineDown",
             weight: 1,
           },
         ],
@@ -936,20 +906,19 @@ return { MachineDown: [{ health: Math.max(0, machine.health - 0.15), wear: machi
         y: 720,
       },
       {
-        id: "trans_machine_repair",
-        name: "Repair machine",
+        id: "RepairMachine",
         description:
           "A broken machine is repaired, restoring most of its health and removing most of its wear.",
         inputArcs: [
           {
-            placeId: "place_machine_down",
+            placeId: "MachineDown",
             weight: 1,
             type: "standard",
           },
         ],
         outputArcs: [
           {
-            placeId: "place_machine_up",
+            placeId: "MachineUp",
             weight: 1,
           },
         ],
@@ -964,20 +933,19 @@ return { MachineUp: [{ health: Math.min(1, machine.health + 0.55), wear: Math.ma
         y: 705,
       },
       {
-        id: "trans_preventive_maintenance",
-        name: "Preventive maintenance",
+        id: "PreventiveMaintenance",
         description:
           "Maintenance on the running machine boosts health and shaves off wear without taking it offline, and is more likely once wear builds up.",
         inputArcs: [
           {
-            placeId: "place_machine_up",
+            placeId: "MachineUp",
             weight: 1,
             type: "standard",
           },
         ],
         outputArcs: [
           {
-            placeId: "place_machine_up",
+            placeId: "MachineUp",
             weight: 1,
           },
         ],
@@ -995,14 +963,13 @@ return { MachineUp: [{ health: Math.min(1, machine.health + parameters.maintenan
         y: 765,
       },
       {
-        id: "trans_customer_demand",
-        name: "Customer demand arrives",
+        id: "CustomerDemandArrives",
         description:
           "External demand source: new customer orders arrive at a constant rate, classified as VIP or standard priority.",
         inputArcs: [],
         outputArcs: [
           {
-            placeId: "place_orders",
+            placeId: "OpenOrders",
             weight: 1,
           },
         ],
@@ -1026,25 +993,24 @@ return {
         y: 585,
       },
       {
-        id: "trans_fulfill_open_order",
-        name: "Fulfill open order from stock",
+        id: "FulfillOpenOrderFromStock",
         description:
           "Pairs an open order with finished-goods stock and dispatches it as an outbound shipment, favouring VIP orders.",
         inputArcs: [
           {
-            placeId: "place_orders",
+            placeId: "OpenOrders",
             weight: 1,
             type: "standard",
           },
           {
-            placeId: "place_finished_goods",
+            placeId: "FinishedGoods",
             weight: 1,
             type: "standard",
           },
         ],
         outputArcs: [
           {
-            placeId: "place_outbound",
+            placeId: "OutboundShipments",
             weight: 1,
           },
         ],
@@ -1070,25 +1036,24 @@ return {
         y: 450,
       },
       {
-        id: "trans_convert_to_backorder",
-        name: "Convert aging order to backorder",
+        id: "ConvertAgingOrderToBackorder",
         description:
           "An open order that has outlived its promised lead time while stock is empty becomes a backorder.",
         inputArcs: [
           {
-            placeId: "place_orders",
+            placeId: "OpenOrders",
             weight: 1,
             type: "standard",
           },
           {
-            placeId: "place_finished_goods",
+            placeId: "FinishedGoods",
             weight: 1,
             type: "inhibitor",
           },
         ],
         outputArcs: [
           {
-            placeId: "place_backorders",
+            placeId: "Backorders",
             weight: 1,
           },
         ],
@@ -1107,25 +1072,24 @@ return { Backorders: [{ age: order.age, priority: order.priority, promised_lead_
         y: 585,
       },
       {
-        id: "trans_fulfill_backorder",
-        name: "Fulfill backorder",
+        id: "FulfillBackorder",
         description:
           "Once stock is replenished, ships a waiting backorder (VIPs first), with an age surcharge on its cost.",
         inputArcs: [
           {
-            placeId: "place_backorders",
+            placeId: "Backorders",
             weight: 1,
             type: "standard",
           },
           {
-            placeId: "place_finished_goods",
+            placeId: "FinishedGoods",
             weight: 1,
             type: "standard",
           },
         ],
         outputArcs: [
           {
-            placeId: "place_outbound",
+            placeId: "OutboundShipments",
             weight: 1,
           },
         ],
@@ -1150,20 +1114,19 @@ return {
         y: 390,
       },
       {
-        id: "trans_cancel_backorder",
-        name: "Customer cancels backorder",
+        id: "CustomerCancelsBackorder",
         description:
           "A waiting customer gives up: the cancellation hazard grows with the backorder's age, and VIP customers are more patient.",
         inputArcs: [
           {
-            placeId: "place_backorders",
+            placeId: "Backorders",
             weight: 1,
             type: "standard",
           },
         ],
         outputArcs: [
           {
-            placeId: "place_cancelled",
+            placeId: "Cancelled",
             weight: 1,
           },
         ],
@@ -1181,20 +1144,19 @@ return {};`,
         y: 615,
       },
       {
-        id: "trans_outbound_delivered",
-        name: "Outbound delivered",
+        id: "OutboundDelivered",
         description:
           "An arrived outbound shipment below the loss threshold reaches the customer.",
         inputArcs: [
           {
-            placeId: "place_outbound",
+            placeId: "OutboundShipments",
             weight: 1,
             type: "standard",
           },
         ],
         outputArcs: [
           {
-            placeId: "place_delivered",
+            placeId: "Delivered",
             weight: 1,
           },
         ],
@@ -1211,20 +1173,19 @@ return {};`,
         y: 540,
       },
       {
-        id: "trans_outbound_lost",
-        name: "Outbound lost or damaged",
+        id: "OutboundLostOrDamaged",
         description:
           "The competing last-mile outcome: an arrived shipment at or above the loss threshold never reaches the customer.",
         inputArcs: [
           {
-            placeId: "place_outbound",
+            placeId: "OutboundShipments",
             weight: 1,
             type: "standard",
           },
         ],
         outputArcs: [
           {
-            placeId: "place_lost",
+            placeId: "Lost",
             weight: 1,
           },
         ],
@@ -1242,106 +1203,89 @@ return {};`,
     ],
     types: [
       {
-        id: "type_shipment",
-        name: "Shipment",
+        id: "Shipment",
         description:
           "Goods in transit, inbound or outbound: time to arrival (eta), damage/loss risk score, originating supplier, and accumulated cost.",
         iconSlug: "truck",
         displayColor: "#2563eb",
         elements: [
           {
-            elementId: "ship_eta",
-            name: "eta",
+            id: "eta",
             type: "real",
           },
           {
-            elementId: "ship_risk",
-            name: "risk_score",
+            id: "risk_score",
             type: "real",
           },
           {
-            elementId: "ship_source",
-            name: "source",
+            id: "source",
             type: "integer",
           },
           {
-            elementId: "ship_cost",
-            name: "cost",
+            id: "cost",
             type: "real",
           },
         ],
       },
       {
-        id: "type_order",
-        name: "Customer order",
+        id: "CustomerOrder",
         description:
           "A customer order: its age since arrival, VIP-or-standard priority, and the lead time promised to the customer.",
         iconSlug: "clipboard",
         displayColor: "#f97316",
         elements: [
           {
-            elementId: "order_age",
-            name: "age",
+            id: "age",
             type: "real",
           },
           {
-            elementId: "order_priority",
-            name: "priority",
+            id: "priority",
             type: "real",
           },
           {
-            elementId: "order_promise",
-            name: "promised_lead_time",
+            id: "promised_lead_time",
             type: "real",
           },
         ],
       },
       {
-        id: "type_batch",
-        name: "Production batch",
+        id: "ProductionBatch",
         description:
           "A batch on the factory floor: remaining processing time, decaying quality, the supplier mix of its material, and accumulated cost.",
         iconSlug: "box",
         displayColor: "#16a34a",
         elements: [
           {
-            elementId: "batch_processing_left",
-            name: "processing_left",
+            id: "processing_left",
             type: "real",
           },
           {
-            elementId: "batch_quality",
-            name: "quality",
+            id: "quality",
             type: "real",
           },
           {
-            elementId: "batch_source_mix",
-            name: "source_mix",
+            id: "source_mix",
             type: "real",
           },
           {
-            elementId: "batch_cost",
-            name: "cost",
+            id: "cost",
             type: "real",
           },
         ],
       },
       {
-        id: "type_machine",
-        name: "Factory machine",
+        id: "FactoryMachine",
         description:
           "The production machine, tracked by health (gates production and drops on breakdown) and wear (raises the breakdown hazard).",
         iconSlug: "cog",
         displayColor: "#64748b",
         elements: [
           {
-            elementId: "machine_health",
-            name: "health",
+            id: "health",
             type: "real",
           },
           {
-            elementId: "machine_wear",
-            name: "wear",
+            id: "wear",
             type: "real",
           },
         ],
@@ -1349,9 +1293,8 @@ return {};`,
     ],
     differentialEquations: [
       {
-        id: "dyn_shipment_eta",
-        name: "Shipment ETA countdown",
-        colorId: "type_shipment",
+        id: "ShipmentETACountdown",
+        colorId: "Shipment",
         arity: 1,
         code: `// Counts the shipment's ETA down by 1 per simulated unit of time. Dynamics
 // return DERIVATIVES, so eta: -1 means "decrease eta at rate 1"; once it
@@ -1364,9 +1307,8 @@ return {
 };`,
       },
       {
-        id: "dyn_order_age",
-        name: "Order aging",
-        colorId: "type_order",
+        id: "OrderAging",
+        colorId: "CustomerOrder",
         arity: 1,
         code: `// Every waiting order ages at a constant rate (age derivative = 1), driving
 // the backorder-conversion and cancellation hazards that depend on age.
@@ -1377,9 +1319,8 @@ return {
 };`,
       },
       {
-        id: "dyn_batch_processing",
-        name: "Batch processing countdown",
-        colorId: "type_batch",
+        id: "BatchProcessingCountdown",
+        colorId: "ProductionBatch",
         arity: 1,
         code: `// While a batch is in process, processing_left counts down toward 0 and its
 // quality slowly decays. So a batch that sits in WIP too long can drift below
@@ -1395,9 +1336,8 @@ return {
 };`,
       },
       {
-        id: "dyn_machine_health",
-        name: "Machine health drift",
-        colorId: "type_machine",
+        id: "MachineHealthDrift",
+        colorId: "FactoryMachine",
         arity: 1,
         code: `// The running machine continuously loses a little health and gains a little
 // wear even between batches. Combined with the per-batch wear in production,
@@ -1412,318 +1352,273 @@ return {
     ],
     parameters: [
       {
-        id: "param_demand_rate",
+        id: "demand_rate",
         name: "Customer Demand Rate",
-        variableName: "demand_rate",
         type: "real",
         defaultValue: "0.55",
       },
       {
-        id: "param_vip_fraction",
+        id: "vip_fraction",
         name: "VIP Order Fraction",
-        variableName: "vip_fraction",
         type: "real",
         defaultValue: "0.12",
       },
       {
-        id: "param_supplier_a_order_rate",
+        id: "supplier_a_order_rate",
         name: "Supplier A Order Rate",
-        variableName: "supplier_a_order_rate",
         type: "real",
         defaultValue: "0.42",
       },
       {
-        id: "param_supplier_b_order_rate",
+        id: "supplier_b_order_rate",
         name: "Supplier B Order Rate",
-        variableName: "supplier_b_order_rate",
         type: "real",
         defaultValue: "0.28",
       },
       {
-        id: "param_supplier_a_lead_time",
+        id: "supplier_a_lead_time",
         name: "Supplier A Mean Lead Time",
-        variableName: "supplier_a_lead_time",
         type: "real",
         defaultValue: "4",
       },
       {
-        id: "param_supplier_b_lead_time",
+        id: "supplier_b_lead_time",
         name: "Supplier B Mean Lead Time",
-        variableName: "supplier_b_lead_time",
         type: "real",
         defaultValue: "7",
       },
       {
-        id: "param_lead_time_cv",
+        id: "lead_time_cv",
         name: "Inbound Lead Time CV",
-        variableName: "lead_time_cv",
         type: "real",
         defaultValue: "0.35",
       },
       {
-        id: "param_supplier_a_disruption_rate",
+        id: "supplier_a_disruption_rate",
         name: "Supplier A Disruption Rate",
-        variableName: "supplier_a_disruption_rate",
         type: "real",
         defaultValue: "0.025",
       },
       {
-        id: "param_supplier_a_repair_rate",
+        id: "supplier_a_repair_rate",
         name: "Supplier A Recovery Rate",
-        variableName: "supplier_a_repair_rate",
         type: "real",
         defaultValue: "0.18",
       },
       {
-        id: "param_supplier_b_disruption_rate",
+        id: "supplier_b_disruption_rate",
         name: "Supplier B Disruption Rate",
-        variableName: "supplier_b_disruption_rate",
         type: "real",
         defaultValue: "0.015",
       },
       {
-        id: "param_supplier_b_repair_rate",
+        id: "supplier_b_repair_rate",
         name: "Supplier B Recovery Rate",
-        variableName: "supplier_b_repair_rate",
         type: "real",
         defaultValue: "0.14",
       },
       {
-        id: "param_supplier_a_cost",
+        id: "supplier_a_cost",
         name: "Supplier A Unit Cost",
-        variableName: "supplier_a_cost",
         type: "real",
         defaultValue: "16",
       },
       {
-        id: "param_supplier_b_cost",
+        id: "supplier_b_cost",
         name: "Supplier B Unit Cost",
-        variableName: "supplier_b_cost",
         type: "real",
         defaultValue: "12",
       },
       {
-        id: "param_supplier_a_risk_multiplier",
+        id: "supplier_a_risk_multiplier",
         name: "Supplier A Risk Multiplier",
-        variableName: "supplier_a_risk_multiplier",
         type: "real",
         defaultValue: "0.75",
       },
       {
-        id: "param_supplier_b_risk_multiplier",
+        id: "supplier_b_risk_multiplier",
         name: "Supplier B Risk Multiplier",
-        variableName: "supplier_b_risk_multiplier",
         type: "real",
         defaultValue: "1.15",
       },
       {
-        id: "param_inbound_damage_threshold",
+        id: "inbound_damage_threshold",
         name: "Inbound Damage Threshold",
-        variableName: "inbound_damage_threshold",
         type: "real",
         defaultValue: "0.88",
       },
       {
-        id: "param_production_rate",
+        id: "production_rate",
         name: "Production Start Rate",
-        variableName: "production_rate",
         type: "real",
         defaultValue: "0.9",
       },
       {
-        id: "param_production_time_mean",
+        id: "production_time_mean",
         name: "Mean Production Time",
-        variableName: "production_time_mean",
         type: "real",
         defaultValue: "2.5",
       },
       {
-        id: "param_production_time_sd",
+        id: "production_time_sd",
         name: "Production Time Std Dev",
-        variableName: "production_time_sd",
         type: "real",
         defaultValue: "0.65",
       },
       {
-        id: "param_production_progress_rate",
+        id: "production_progress_rate",
         name: "Production Progress Rate",
-        variableName: "production_progress_rate",
         type: "real",
         defaultValue: "1",
       },
       {
-        id: "param_quality_decay_rate",
+        id: "quality_decay_rate",
         name: "WIP Quality Decay Rate",
-        variableName: "quality_decay_rate",
         type: "real",
         defaultValue: "0.01",
       },
       {
-        id: "param_min_quality",
+        id: "min_quality",
         name: "Minimum Acceptable Quality",
-        variableName: "min_quality",
         type: "real",
         defaultValue: "0.72",
       },
       {
-        id: "param_production_unit_cost",
+        id: "production_unit_cost",
         name: "Production Unit Cost",
-        variableName: "production_unit_cost",
         type: "real",
         defaultValue: "8",
       },
       {
-        id: "param_wear_quality_penalty",
+        id: "wear_quality_penalty",
         name: "Wear Quality Penalty",
-        variableName: "wear_quality_penalty",
         type: "real",
         defaultValue: "0.18",
       },
       {
-        id: "param_wear_per_pallet",
+        id: "wear_per_pallet",
         name: "Wear Per Pallet",
-        variableName: "wear_per_pallet",
         type: "real",
         defaultValue: "0.012",
       },
       {
-        id: "param_wear_cost_penalty",
+        id: "wear_cost_penalty",
         name: "Wear Cost Penalty",
-        variableName: "wear_cost_penalty",
         type: "real",
         defaultValue: "4",
       },
       {
-        id: "param_min_machine_health",
+        id: "min_machine_health",
         name: "Minimum Machine Health",
-        variableName: "min_machine_health",
         type: "real",
         defaultValue: "0.18",
       },
       {
-        id: "param_machine_breakdown_rate",
+        id: "machine_breakdown_rate",
         name: "Machine Breakdown Rate",
-        variableName: "machine_breakdown_rate",
         type: "real",
         defaultValue: "0.012",
       },
       {
-        id: "param_machine_repair_rate",
+        id: "machine_repair_rate",
         name: "Machine Repair Rate",
-        variableName: "machine_repair_rate",
         type: "real",
         defaultValue: "0.22",
       },
       {
-        id: "param_machine_health_decay",
+        id: "machine_health_decay",
         name: "Machine Health Decay",
-        variableName: "machine_health_decay",
         type: "real",
         defaultValue: "0.006",
       },
       {
-        id: "param_machine_wear_rate",
+        id: "machine_wear_rate",
         name: "Machine Wear Drift",
-        variableName: "machine_wear_rate",
         type: "real",
         defaultValue: "0.002",
       },
       {
-        id: "param_fulfillment_rate",
+        id: "fulfillment_rate",
         name: "Same-Day Fulfillment Rate",
-        variableName: "fulfillment_rate",
         type: "real",
         defaultValue: "1.4",
       },
       {
-        id: "param_backorder_conversion_rate",
+        id: "backorder_conversion_rate",
         name: "Backorder Conversion Rate",
-        variableName: "backorder_conversion_rate",
         type: "real",
         defaultValue: "1.0",
       },
       {
-        id: "param_backorder_fulfillment_rate",
+        id: "backorder_fulfillment_rate",
         name: "Backorder Fulfillment Rate",
-        variableName: "backorder_fulfillment_rate",
         type: "real",
         defaultValue: "0.75",
       },
       {
-        id: "param_cancel_base_rate",
+        id: "cancel_base_rate",
         name: "Base Cancellation Rate",
-        variableName: "cancel_base_rate",
         type: "real",
         defaultValue: "0.015",
       },
       {
-        id: "param_cancel_age_factor",
+        id: "cancel_age_factor",
         name: "Cancellation Age Factor",
-        variableName: "cancel_age_factor",
         type: "real",
         defaultValue: "0.006",
       },
       {
-        id: "param_outbound_lead_time",
+        id: "outbound_lead_time",
         name: "Outbound Mean Lead Time",
-        variableName: "outbound_lead_time",
         type: "real",
         defaultValue: "1.2",
       },
       {
-        id: "param_outbound_loss_threshold",
+        id: "outbound_loss_threshold",
         name: "Outbound Loss Threshold",
-        variableName: "outbound_loss_threshold",
         type: "real",
         defaultValue: "0.96",
       },
       {
-        id: "param_outbound_cost",
+        id: "outbound_cost",
         name: "Outbound Shipment Cost",
-        variableName: "outbound_cost",
         type: "real",
         defaultValue: "5",
       },
       {
-        id: "param_max_eta_visual",
+        id: "max_eta_visual",
         name: "Visualizer Max ETA",
-        variableName: "max_eta_visual",
         type: "real",
         defaultValue: "10",
       },
       {
-        id: "param_maintenance_rate",
+        id: "maintenance_rate",
         name: "Preventive Maintenance Rate",
-        variableName: "maintenance_rate",
         type: "real",
         defaultValue: "0.05",
       },
       {
-        id: "param_maintenance_health_boost",
+        id: "maintenance_health_boost",
         name: "Maintenance Health Boost",
-        variableName: "maintenance_health_boost",
         type: "real",
         defaultValue: "0.28",
       },
       {
-        id: "param_initial_raw_materials",
+        id: "initial_raw_materials",
         name: "Initial Raw Materials",
-        variableName: "initial_raw_materials",
         type: "integer",
         defaultValue: "8",
       },
       {
-        id: "param_initial_finished_goods",
+        id: "initial_finished_goods",
         name: "Initial Finished Goods",
-        variableName: "initial_finished_goods",
         type: "integer",
         defaultValue: "12",
       },
     ],
     metrics: [
       {
-        id: "metric_service_level",
-        name: "Service level",
+        id: "service_level",
         description:
           "Fraction of completed demand outcomes that reached the customer instead of being lost or cancelled.",
         code: `// Of all orders that reached a terminal outcome, the share that were
@@ -1735,28 +1630,24 @@ const total = delivered + failed;
 return total === 0 ? 1 : delivered / total;`,
       },
       {
-        id: "metric_customer_pressure",
-        name: "Customer pressure",
+        id: "customer_pressure",
         description:
           "Total orders currently waiting either as open orders or backorders.",
         code: `return state.places.OpenOrders.count + state.places.Backorders.count;`,
       },
       {
-        id: "metric_stock_position",
-        name: "Stock position",
+        id: "stock_position",
         description: "Finished goods inventory minus customer backorders.",
         code: `return state.places.FinishedGoods.count - state.places.Backorders.count;`,
       },
       {
-        id: "metric_inbound_pipeline",
-        name: "Inbound pipeline",
+        id: "inbound_pipeline",
         description:
           "Number of raw-material shipments currently in transit from both suppliers.",
         code: `return state.places.InboundShipments.count;`,
       },
       {
-        id: "metric_average_inbound_risk",
-        name: "Average inbound risk",
+        id: "average_inbound_risk",
         description:
           "Mean risk score of shipments currently in the inbound pipeline.",
         code: `const shipments = state.places.InboundShipments.tokens;
@@ -1764,14 +1655,12 @@ if (shipments.length === 0) return 0;
 return shipments.reduce((sum, s) => sum + s.risk_score, 0) / shipments.length;`,
       },
       {
-        id: "metric_factory_available",
-        name: "Factory available",
+        id: "factory_available",
         description: "1 when the production machine is up, 0 when it is down.",
         code: `return state.places.MachineUp.count > 0 ? 1 : 0;`,
       },
       {
-        id: "metric_scrap_rate",
-        name: "Scrap fraction",
+        id: "scrap_fraction",
         description:
           "Share of completed production batches that failed quality inspection.",
         code: `// Scrapped batches as a share of all completed batches. "Good" counts every
@@ -1784,14 +1673,12 @@ const total = scrap + good;
 return total === 0 ? 0 : scrap / total;`,
       },
       {
-        id: "metric_supplier_outages",
-        name: "Suppliers down",
+        id: "suppliers_down",
         description: "How many of the two suppliers are currently disrupted.",
         code: `return state.places.SupplierADown.count + state.places.SupplierBDown.count;`,
       },
       {
-        id: "metric_average_order_age",
-        name: "Average waiting order age",
+        id: "average_waiting_order_age",
         description: "Average age in days of all unfulfilled customer orders.",
         code: `const orders = state.places.OpenOrders.tokens.concat(state.places.Backorders.tokens);
 if (orders.length === 0) return 0;
@@ -1800,41 +1687,39 @@ return orders.reduce((sum, o) => sum + o.age, 0) / orders.length;`,
     ],
     scenarios: [
       {
-        id: "scenario_balanced_dual_source",
-        name: "Balanced dual source",
+        id: "balanced_dual_source",
         description:
           "Baseline: moderate demand, split sourcing between reliable Supplier A and lower-cost Supplier B, normal factory reliability.",
         scenarioParameters: [
           {
             type: "real",
-            identifier: "demand_multiplier",
+            id: "demand_multiplier",
             default: 1,
           },
           {
             type: "ratio",
-            identifier: "a_share_bias",
+            id: "a_share_bias",
             default: 1,
           },
           {
             type: "integer",
-            identifier: "initial_raw_materials",
+            id: "initial_raw_materials",
             default: 8,
           },
           {
             type: "integer",
-            identifier: "initial_finished_goods",
+            id: "initial_finished_goods",
             default: 12,
           },
         ],
         parameterOverrides: {
-          param_demand_rate:
-            "parameters.demand_rate * scenario.demand_multiplier",
-          param_supplier_a_order_rate:
+          demand_rate: "parameters.demand_rate * scenario.demand_multiplier",
+          supplier_a_order_rate:
             "parameters.supplier_a_order_rate * scenario.a_share_bias",
-          param_supplier_b_order_rate:
+          supplier_b_order_rate:
             "parameters.supplier_b_order_rate * (2 - scenario.a_share_bias)",
-          param_initial_raw_materials: "scenario.initial_raw_materials",
-          param_initial_finished_goods: "scenario.initial_finished_goods",
+          initial_raw_materials: "scenario.initial_raw_materials",
+          initial_finished_goods: "scenario.initial_finished_goods",
         },
         initialState: {
           type: "adhoc",
@@ -1871,143 +1756,143 @@ return orders.reduce((sum, o) => sum + o.age, 0) / orders.length;`,
             ],
             netParameters: [
               {
-                parameterId: "param_demand_rate",
+                parameterId: "demand_rate",
                 expression:
                   "parameters.demand_rate * scenario.demand_multiplier",
                 optimize: null,
               },
               {
-                parameterId: "param_supplier_a_order_rate",
+                parameterId: "supplier_a_order_rate",
                 expression:
                   "parameters.supplier_a_order_rate * scenario.a_share_bias",
                 optimize: null,
               },
               {
-                parameterId: "param_supplier_b_order_rate",
+                parameterId: "supplier_b_order_rate",
                 expression:
                   "parameters.supplier_b_order_rate * (2 - scenario.a_share_bias)",
                 optimize: null,
               },
               {
-                parameterId: "param_initial_raw_materials",
+                parameterId: "initial_raw_materials",
                 expression: "scenario.initial_raw_materials",
                 optimize: null,
               },
               {
-                parameterId: "param_initial_finished_goods",
+                parameterId: "initial_finished_goods",
                 expression: "scenario.initial_finished_goods",
                 optimize: null,
               },
             ],
             places: {
-              place_supplier_a_available: {
+              SupplierAAvailable: {
                 kind: "uncoloured",
                 count: {
                   expression: "1",
                   optimize: null,
                 },
               },
-              place_supplier_a_down: {
+              SupplierADown: {
                 kind: "uncoloured",
                 count: {
                   expression: "0",
                   optimize: null,
                 },
               },
-              place_supplier_b_available: {
+              SupplierBAvailable: {
                 kind: "uncoloured",
                 count: {
                   expression: "1",
                   optimize: null,
                 },
               },
-              place_supplier_b_down: {
+              SupplierBDown: {
                 kind: "uncoloured",
                 count: {
                   expression: "0",
                   optimize: null,
                 },
               },
-              place_raw_materials: {
+              RawMaterials: {
                 kind: "uncoloured",
                 count: {
                   expression: "scenario.initial_raw_materials",
                   optimize: null,
                 },
               },
-              place_damaged_inbound: {
+              DamagedInbound: {
                 kind: "uncoloured",
                 count: {
                   expression: "0",
                   optimize: null,
                 },
               },
-              place_finished_goods: {
+              FinishedGoods: {
                 kind: "uncoloured",
                 count: {
                   expression: "scenario.initial_finished_goods",
                   optimize: null,
                 },
               },
-              place_scrap: {
+              Scrap: {
                 kind: "uncoloured",
                 count: {
                   expression: "0",
                   optimize: null,
                 },
               },
-              place_delivered: {
+              Delivered: {
                 kind: "uncoloured",
                 count: {
                   expression: "0",
                   optimize: null,
                 },
               },
-              place_lost: {
+              Lost: {
                 kind: "uncoloured",
                 count: {
                   expression: "0",
                   optimize: null,
                 },
               },
-              place_cancelled: {
+              Cancelled: {
                 kind: "uncoloured",
                 count: {
                   expression: "0",
                   optimize: null,
                 },
               },
-              place_inbound: {
+              InboundShipments: {
                 kind: "coloured",
                 variables: [],
                 rows: [],
                 sharedColumns: {},
               },
-              place_wip: {
+              WorkInProcess: {
                 kind: "coloured",
                 variables: [],
                 rows: [],
                 sharedColumns: {},
               },
-              place_orders: {
+              OpenOrders: {
                 kind: "coloured",
                 variables: [],
                 rows: [],
                 sharedColumns: {},
               },
-              place_backorders: {
+              Backorders: {
                 kind: "coloured",
                 variables: [],
                 rows: [],
                 sharedColumns: {},
               },
-              place_outbound: {
+              OutboundShipments: {
                 kind: "coloured",
                 variables: [],
                 rows: [],
                 sharedColumns: {},
               },
-              place_machine_up: {
+              MachineUp: {
                 kind: "coloured",
                 variables: [],
                 rows: [
@@ -2027,7 +1912,7 @@ return orders.reduce((sum, o) => sum + o.age, 0) / orders.length;`,
                 ],
                 sharedColumns: {},
               },
-              place_machine_down: {
+              MachineDown: {
                 kind: "coloured",
                 variables: [],
                 rows: [],
@@ -2038,41 +1923,39 @@ return orders.reduce((sum, o) => sum + o.age, 0) / orders.length;`,
         },
       },
       {
-        id: "scenario_demand_surge_port_congestion",
-        name: "Demand surge and port congestion",
+        id: "demand_surge_and_port_congestion",
         description:
           "High demand coincides with slower, riskier inbound logistics. Useful for exploring backlog and service-level collapse.",
         scenarioParameters: [
           {
             type: "real",
-            identifier: "demand_multiplier",
+            id: "demand_multiplier",
             default: 1.8,
           },
           {
             type: "real",
-            identifier: "lead_time_multiplier",
+            id: "lead_time_multiplier",
             default: 1.7,
           },
           {
             type: "real",
-            identifier: "damage_threshold",
+            id: "damage_threshold",
             default: 0.78,
           },
           {
             type: "integer",
-            identifier: "initial_finished_goods",
+            id: "initial_finished_goods",
             default: 18,
           },
         ],
         parameterOverrides: {
-          param_demand_rate:
-            "parameters.demand_rate * scenario.demand_multiplier",
-          param_supplier_a_lead_time:
+          demand_rate: "parameters.demand_rate * scenario.demand_multiplier",
+          supplier_a_lead_time:
             "parameters.supplier_a_lead_time * scenario.lead_time_multiplier",
-          param_supplier_b_lead_time:
+          supplier_b_lead_time:
             "parameters.supplier_b_lead_time * scenario.lead_time_multiplier",
-          param_inbound_damage_threshold: "scenario.damage_threshold",
-          param_initial_finished_goods: "scenario.initial_finished_goods",
+          inbound_damage_threshold: "scenario.damage_threshold",
+          initial_finished_goods: "scenario.initial_finished_goods",
         },
         initialState: {
           type: "adhoc",
@@ -2109,143 +1992,143 @@ return orders.reduce((sum, o) => sum + o.age, 0) / orders.length;`,
             ],
             netParameters: [
               {
-                parameterId: "param_demand_rate",
+                parameterId: "demand_rate",
                 expression:
                   "parameters.demand_rate * scenario.demand_multiplier",
                 optimize: null,
               },
               {
-                parameterId: "param_supplier_a_lead_time",
+                parameterId: "supplier_a_lead_time",
                 expression:
                   "parameters.supplier_a_lead_time * scenario.lead_time_multiplier",
                 optimize: null,
               },
               {
-                parameterId: "param_supplier_b_lead_time",
+                parameterId: "supplier_b_lead_time",
                 expression:
                   "parameters.supplier_b_lead_time * scenario.lead_time_multiplier",
                 optimize: null,
               },
               {
-                parameterId: "param_inbound_damage_threshold",
+                parameterId: "inbound_damage_threshold",
                 expression: "scenario.damage_threshold",
                 optimize: null,
               },
               {
-                parameterId: "param_initial_finished_goods",
+                parameterId: "initial_finished_goods",
                 expression: "scenario.initial_finished_goods",
                 optimize: null,
               },
             ],
             places: {
-              place_supplier_a_available: {
+              SupplierAAvailable: {
                 kind: "uncoloured",
                 count: {
                   expression: "1",
                   optimize: null,
                 },
               },
-              place_supplier_a_down: {
+              SupplierADown: {
                 kind: "uncoloured",
                 count: {
                   expression: "0",
                   optimize: null,
                 },
               },
-              place_supplier_b_available: {
+              SupplierBAvailable: {
                 kind: "uncoloured",
                 count: {
                   expression: "1",
                   optimize: null,
                 },
               },
-              place_supplier_b_down: {
+              SupplierBDown: {
                 kind: "uncoloured",
                 count: {
                   expression: "0",
                   optimize: null,
                 },
               },
-              place_raw_materials: {
+              RawMaterials: {
                 kind: "uncoloured",
                 count: {
                   expression: "6",
                   optimize: null,
                 },
               },
-              place_damaged_inbound: {
+              DamagedInbound: {
                 kind: "uncoloured",
                 count: {
                   expression: "0",
                   optimize: null,
                 },
               },
-              place_finished_goods: {
+              FinishedGoods: {
                 kind: "uncoloured",
                 count: {
                   expression: "scenario.initial_finished_goods",
                   optimize: null,
                 },
               },
-              place_scrap: {
+              Scrap: {
                 kind: "uncoloured",
                 count: {
                   expression: "0",
                   optimize: null,
                 },
               },
-              place_delivered: {
+              Delivered: {
                 kind: "uncoloured",
                 count: {
                   expression: "0",
                   optimize: null,
                 },
               },
-              place_lost: {
+              Lost: {
                 kind: "uncoloured",
                 count: {
                   expression: "0",
                   optimize: null,
                 },
               },
-              place_cancelled: {
+              Cancelled: {
                 kind: "uncoloured",
                 count: {
                   expression: "0",
                   optimize: null,
                 },
               },
-              place_inbound: {
+              InboundShipments: {
                 kind: "coloured",
                 variables: [],
                 rows: [],
                 sharedColumns: {},
               },
-              place_wip: {
+              WorkInProcess: {
                 kind: "coloured",
                 variables: [],
                 rows: [],
                 sharedColumns: {},
               },
-              place_orders: {
+              OpenOrders: {
                 kind: "coloured",
                 variables: [],
                 rows: [],
                 sharedColumns: {},
               },
-              place_backorders: {
+              Backorders: {
                 kind: "coloured",
                 variables: [],
                 rows: [],
                 sharedColumns: {},
               },
-              place_outbound: {
+              OutboundShipments: {
                 kind: "coloured",
                 variables: [],
                 rows: [],
                 sharedColumns: {},
               },
-              place_machine_up: {
+              MachineUp: {
                 kind: "coloured",
                 variables: [],
                 rows: [
@@ -2265,7 +2148,7 @@ return orders.reduce((sum, o) => sum + o.age, 0) / orders.length;`,
                 ],
                 sharedColumns: {},
               },
-              place_machine_down: {
+              MachineDown: {
                 kind: "coloured",
                 variables: [],
                 rows: [],
@@ -2276,32 +2159,31 @@ return orders.reduce((sum, o) => sum + o.age, 0) / orders.length;`,
         },
       },
       {
-        id: "scenario_supplier_a_outage",
-        name: "Reliable supplier outage",
+        id: "reliable_supplier_outage",
         description:
           "Supplier A starts disrupted, forcing the network toward cheaper but slower Supplier B until A recovers.",
         scenarioParameters: [
           {
             type: "real",
-            identifier: "a_recovery_rate",
+            id: "a_recovery_rate",
             default: 0.08,
           },
           {
             type: "real",
-            identifier: "b_expedite_multiplier",
+            id: "b_expedite_multiplier",
             default: 1.6,
           },
           {
             type: "integer",
-            identifier: "initial_finished_goods",
+            id: "initial_finished_goods",
             default: 10,
           },
         ],
         parameterOverrides: {
-          param_supplier_a_repair_rate: "scenario.a_recovery_rate",
-          param_supplier_b_order_rate:
+          supplier_a_repair_rate: "scenario.a_recovery_rate",
+          supplier_b_order_rate:
             "parameters.supplier_b_order_rate * scenario.b_expedite_multiplier",
-          param_initial_finished_goods: "scenario.initial_finished_goods",
+          initial_finished_goods: "scenario.initial_finished_goods",
         },
         initialState: {
           type: "adhoc",
@@ -2331,131 +2213,131 @@ return orders.reduce((sum, o) => sum + o.age, 0) / orders.length;`,
             ],
             netParameters: [
               {
-                parameterId: "param_supplier_a_repair_rate",
+                parameterId: "supplier_a_repair_rate",
                 expression: "scenario.a_recovery_rate",
                 optimize: null,
               },
               {
-                parameterId: "param_supplier_b_order_rate",
+                parameterId: "supplier_b_order_rate",
                 expression:
                   "parameters.supplier_b_order_rate * scenario.b_expedite_multiplier",
                 optimize: null,
               },
               {
-                parameterId: "param_initial_finished_goods",
+                parameterId: "initial_finished_goods",
                 expression: "scenario.initial_finished_goods",
                 optimize: null,
               },
             ],
             places: {
-              place_supplier_a_available: {
+              SupplierAAvailable: {
                 kind: "uncoloured",
                 count: {
                   expression: "0",
                   optimize: null,
                 },
               },
-              place_supplier_a_down: {
+              SupplierADown: {
                 kind: "uncoloured",
                 count: {
                   expression: "1",
                   optimize: null,
                 },
               },
-              place_supplier_b_available: {
+              SupplierBAvailable: {
                 kind: "uncoloured",
                 count: {
                   expression: "1",
                   optimize: null,
                 },
               },
-              place_supplier_b_down: {
+              SupplierBDown: {
                 kind: "uncoloured",
                 count: {
                   expression: "0",
                   optimize: null,
                 },
               },
-              place_raw_materials: {
+              RawMaterials: {
                 kind: "uncoloured",
                 count: {
                   expression: "8",
                   optimize: null,
                 },
               },
-              place_damaged_inbound: {
+              DamagedInbound: {
                 kind: "uncoloured",
                 count: {
                   expression: "0",
                   optimize: null,
                 },
               },
-              place_finished_goods: {
+              FinishedGoods: {
                 kind: "uncoloured",
                 count: {
                   expression: "scenario.initial_finished_goods",
                   optimize: null,
                 },
               },
-              place_scrap: {
+              Scrap: {
                 kind: "uncoloured",
                 count: {
                   expression: "0",
                   optimize: null,
                 },
               },
-              place_delivered: {
+              Delivered: {
                 kind: "uncoloured",
                 count: {
                   expression: "0",
                   optimize: null,
                 },
               },
-              place_lost: {
+              Lost: {
                 kind: "uncoloured",
                 count: {
                   expression: "0",
                   optimize: null,
                 },
               },
-              place_cancelled: {
+              Cancelled: {
                 kind: "uncoloured",
                 count: {
                   expression: "0",
                   optimize: null,
                 },
               },
-              place_inbound: {
+              InboundShipments: {
                 kind: "coloured",
                 variables: [],
                 rows: [],
                 sharedColumns: {},
               },
-              place_wip: {
+              WorkInProcess: {
                 kind: "coloured",
                 variables: [],
                 rows: [],
                 sharedColumns: {},
               },
-              place_orders: {
+              OpenOrders: {
                 kind: "coloured",
                 variables: [],
                 rows: [],
                 sharedColumns: {},
               },
-              place_backorders: {
+              Backorders: {
                 kind: "coloured",
                 variables: [],
                 rows: [],
                 sharedColumns: {},
               },
-              place_outbound: {
+              OutboundShipments: {
                 kind: "coloured",
                 variables: [],
                 rows: [],
                 sharedColumns: {},
               },
-              place_machine_up: {
+              MachineUp: {
                 kind: "coloured",
                 variables: [],
                 rows: [
@@ -2475,7 +2357,7 @@ return orders.reduce((sum, o) => sum + o.age, 0) / orders.length;`,
                 ],
                 sharedColumns: {},
               },
-              place_machine_down: {
+              MachineDown: {
                 kind: "coloured",
                 variables: [],
                 rows: [],
@@ -2486,39 +2368,38 @@ return orders.reduce((sum, o) => sum + o.age, 0) / orders.length;`,
         },
       },
       {
-        id: "scenario_low_cost_sourcing",
-        name: "Low-cost sourcing strategy",
+        id: "low_cost_sourcing_strategy",
         description:
           "Procurement leans into Supplier B. Costs fall conceptually, but longer lead times and higher risk stress service performance.",
         scenarioParameters: [
           {
             type: "real",
-            identifier: "a_order_multiplier",
+            id: "a_order_multiplier",
             default: 0.35,
           },
           {
             type: "real",
-            identifier: "b_order_multiplier",
+            id: "b_order_multiplier",
             default: 1.9,
           },
           {
             type: "real",
-            identifier: "b_risk_multiplier",
+            id: "b_risk_multiplier",
             default: 1.45,
           },
           {
             type: "integer",
-            identifier: "initial_raw_materials",
+            id: "initial_raw_materials",
             default: 12,
           },
         ],
         parameterOverrides: {
-          param_supplier_a_order_rate:
+          supplier_a_order_rate:
             "parameters.supplier_a_order_rate * scenario.a_order_multiplier",
-          param_supplier_b_order_rate:
+          supplier_b_order_rate:
             "parameters.supplier_b_order_rate * scenario.b_order_multiplier",
-          param_supplier_b_risk_multiplier: "scenario.b_risk_multiplier",
-          param_initial_raw_materials: "scenario.initial_raw_materials",
+          supplier_b_risk_multiplier: "scenario.b_risk_multiplier",
+          initial_raw_materials: "scenario.initial_raw_materials",
         },
         initialState: {
           type: "adhoc",
@@ -2555,137 +2436,137 @@ return orders.reduce((sum, o) => sum + o.age, 0) / orders.length;`,
             ],
             netParameters: [
               {
-                parameterId: "param_supplier_a_order_rate",
+                parameterId: "supplier_a_order_rate",
                 expression:
                   "parameters.supplier_a_order_rate * scenario.a_order_multiplier",
                 optimize: null,
               },
               {
-                parameterId: "param_supplier_b_order_rate",
+                parameterId: "supplier_b_order_rate",
                 expression:
                   "parameters.supplier_b_order_rate * scenario.b_order_multiplier",
                 optimize: null,
               },
               {
-                parameterId: "param_supplier_b_risk_multiplier",
+                parameterId: "supplier_b_risk_multiplier",
                 expression: "scenario.b_risk_multiplier",
                 optimize: null,
               },
               {
-                parameterId: "param_initial_raw_materials",
+                parameterId: "initial_raw_materials",
                 expression: "scenario.initial_raw_materials",
                 optimize: null,
               },
             ],
             places: {
-              place_supplier_a_available: {
+              SupplierAAvailable: {
                 kind: "uncoloured",
                 count: {
                   expression: "1",
                   optimize: null,
                 },
               },
-              place_supplier_a_down: {
+              SupplierADown: {
                 kind: "uncoloured",
                 count: {
                   expression: "0",
                   optimize: null,
                 },
               },
-              place_supplier_b_available: {
+              SupplierBAvailable: {
                 kind: "uncoloured",
                 count: {
                   expression: "1",
                   optimize: null,
                 },
               },
-              place_supplier_b_down: {
+              SupplierBDown: {
                 kind: "uncoloured",
                 count: {
                   expression: "0",
                   optimize: null,
                 },
               },
-              place_raw_materials: {
+              RawMaterials: {
                 kind: "uncoloured",
                 count: {
                   expression: "scenario.initial_raw_materials",
                   optimize: null,
                 },
               },
-              place_damaged_inbound: {
+              DamagedInbound: {
                 kind: "uncoloured",
                 count: {
                   expression: "0",
                   optimize: null,
                 },
               },
-              place_finished_goods: {
+              FinishedGoods: {
                 kind: "uncoloured",
                 count: {
                   expression: "8",
                   optimize: null,
                 },
               },
-              place_scrap: {
+              Scrap: {
                 kind: "uncoloured",
                 count: {
                   expression: "0",
                   optimize: null,
                 },
               },
-              place_delivered: {
+              Delivered: {
                 kind: "uncoloured",
                 count: {
                   expression: "0",
                   optimize: null,
                 },
               },
-              place_lost: {
+              Lost: {
                 kind: "uncoloured",
                 count: {
                   expression: "0",
                   optimize: null,
                 },
               },
-              place_cancelled: {
+              Cancelled: {
                 kind: "uncoloured",
                 count: {
                   expression: "0",
                   optimize: null,
                 },
               },
-              place_inbound: {
+              InboundShipments: {
                 kind: "coloured",
                 variables: [],
                 rows: [],
                 sharedColumns: {},
               },
-              place_wip: {
+              WorkInProcess: {
                 kind: "coloured",
                 variables: [],
                 rows: [],
                 sharedColumns: {},
               },
-              place_orders: {
+              OpenOrders: {
                 kind: "coloured",
                 variables: [],
                 rows: [],
                 sharedColumns: {},
               },
-              place_backorders: {
+              Backorders: {
                 kind: "coloured",
                 variables: [],
                 rows: [],
                 sharedColumns: {},
               },
-              place_outbound: {
+              OutboundShipments: {
                 kind: "coloured",
                 variables: [],
                 rows: [],
                 sharedColumns: {},
               },
-              place_machine_up: {
+              MachineUp: {
                 kind: "coloured",
                 variables: [],
                 rows: [
@@ -2705,7 +2586,7 @@ return orders.reduce((sum, o) => sum + o.age, 0) / orders.length;`,
                 ],
                 sharedColumns: {},
               },
-              place_machine_down: {
+              MachineDown: {
                 kind: "coloured",
                 variables: [],
                 rows: [],
@@ -2716,41 +2597,40 @@ return orders.reduce((sum, o) => sum + o.age, 0) / orders.length;`,
         },
       },
       {
-        id: "scenario_resilience_investment",
-        name: "Resilience investment",
+        id: "resilience_investment",
         description:
           "Higher safety stock, more preventive maintenance, and faster repair/recovery rates reduce tail-risk events at the cost of extra buffer.",
         scenarioParameters: [
           {
             type: "integer",
-            identifier: "initial_raw_materials",
+            id: "initial_raw_materials",
             default: 18,
           },
           {
             type: "integer",
-            identifier: "initial_finished_goods",
+            id: "initial_finished_goods",
             default: 24,
           },
           {
             type: "real",
-            identifier: "maintenance_multiplier",
+            id: "maintenance_multiplier",
             default: 2.2,
           },
           {
             type: "real",
-            identifier: "supplier_recovery_multiplier",
+            id: "supplier_recovery_multiplier",
             default: 1.8,
           },
         ],
         parameterOverrides: {
-          param_maintenance_rate:
+          maintenance_rate:
             "parameters.maintenance_rate * scenario.maintenance_multiplier",
-          param_supplier_a_repair_rate:
+          supplier_a_repair_rate:
             "parameters.supplier_a_repair_rate * scenario.supplier_recovery_multiplier",
-          param_supplier_b_repair_rate:
+          supplier_b_repair_rate:
             "parameters.supplier_b_repair_rate * scenario.supplier_recovery_multiplier",
-          param_initial_raw_materials: "scenario.initial_raw_materials",
-          param_initial_finished_goods: "scenario.initial_finished_goods",
+          initial_raw_materials: "scenario.initial_raw_materials",
+          initial_finished_goods: "scenario.initial_finished_goods",
         },
         initialState: {
           type: "adhoc",
@@ -2787,143 +2667,143 @@ return orders.reduce((sum, o) => sum + o.age, 0) / orders.length;`,
             ],
             netParameters: [
               {
-                parameterId: "param_maintenance_rate",
+                parameterId: "maintenance_rate",
                 expression:
                   "parameters.maintenance_rate * scenario.maintenance_multiplier",
                 optimize: null,
               },
               {
-                parameterId: "param_supplier_a_repair_rate",
+                parameterId: "supplier_a_repair_rate",
                 expression:
                   "parameters.supplier_a_repair_rate * scenario.supplier_recovery_multiplier",
                 optimize: null,
               },
               {
-                parameterId: "param_supplier_b_repair_rate",
+                parameterId: "supplier_b_repair_rate",
                 expression:
                   "parameters.supplier_b_repair_rate * scenario.supplier_recovery_multiplier",
                 optimize: null,
               },
               {
-                parameterId: "param_initial_raw_materials",
+                parameterId: "initial_raw_materials",
                 expression: "scenario.initial_raw_materials",
                 optimize: null,
               },
               {
-                parameterId: "param_initial_finished_goods",
+                parameterId: "initial_finished_goods",
                 expression: "scenario.initial_finished_goods",
                 optimize: null,
               },
             ],
             places: {
-              place_supplier_a_available: {
+              SupplierAAvailable: {
                 kind: "uncoloured",
                 count: {
                   expression: "1",
                   optimize: null,
                 },
               },
-              place_supplier_a_down: {
+              SupplierADown: {
                 kind: "uncoloured",
                 count: {
                   expression: "0",
                   optimize: null,
                 },
               },
-              place_supplier_b_available: {
+              SupplierBAvailable: {
                 kind: "uncoloured",
                 count: {
                   expression: "1",
                   optimize: null,
                 },
               },
-              place_supplier_b_down: {
+              SupplierBDown: {
                 kind: "uncoloured",
                 count: {
                   expression: "0",
                   optimize: null,
                 },
               },
-              place_raw_materials: {
+              RawMaterials: {
                 kind: "uncoloured",
                 count: {
                   expression: "scenario.initial_raw_materials",
                   optimize: null,
                 },
               },
-              place_damaged_inbound: {
+              DamagedInbound: {
                 kind: "uncoloured",
                 count: {
                   expression: "0",
                   optimize: null,
                 },
               },
-              place_finished_goods: {
+              FinishedGoods: {
                 kind: "uncoloured",
                 count: {
                   expression: "scenario.initial_finished_goods",
                   optimize: null,
                 },
               },
-              place_scrap: {
+              Scrap: {
                 kind: "uncoloured",
                 count: {
                   expression: "0",
                   optimize: null,
                 },
               },
-              place_delivered: {
+              Delivered: {
                 kind: "uncoloured",
                 count: {
                   expression: "0",
                   optimize: null,
                 },
               },
-              place_lost: {
+              Lost: {
                 kind: "uncoloured",
                 count: {
                   expression: "0",
                   optimize: null,
                 },
               },
-              place_cancelled: {
+              Cancelled: {
                 kind: "uncoloured",
                 count: {
                   expression: "0",
                   optimize: null,
                 },
               },
-              place_inbound: {
+              InboundShipments: {
                 kind: "coloured",
                 variables: [],
                 rows: [],
                 sharedColumns: {},
               },
-              place_wip: {
+              WorkInProcess: {
                 kind: "coloured",
                 variables: [],
                 rows: [],
                 sharedColumns: {},
               },
-              place_orders: {
+              OpenOrders: {
                 kind: "coloured",
                 variables: [],
                 rows: [],
                 sharedColumns: {},
               },
-              place_backorders: {
+              Backorders: {
                 kind: "coloured",
                 variables: [],
                 rows: [],
                 sharedColumns: {},
               },
-              place_outbound: {
+              OutboundShipments: {
                 kind: "coloured",
                 variables: [],
                 rows: [],
                 sharedColumns: {},
               },
-              place_machine_up: {
+              MachineUp: {
                 kind: "coloured",
                 variables: [],
                 rows: [
@@ -2943,7 +2823,7 @@ return orders.reduce((sum, o) => sum + o.age, 0) / orders.length;`,
                 ],
                 sharedColumns: {},
               },
-              place_machine_down: {
+              MachineDown: {
                 kind: "coloured",
                 variables: [],
                 rows: [],

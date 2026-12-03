@@ -21,7 +21,7 @@ export const placeCountMetricSpecs = (
   places.map((place) => ({
     kind: "placeTokenCountMean",
     id: placeCountMetricId(place.id),
-    label: `${place.name} tokens`,
+    label: `${place.id} tokens`,
     placeId: place.id,
     // Every run counts at every sample: one that deadlocked or reached the
     // end keeps its last state. The default samples only runs still going,

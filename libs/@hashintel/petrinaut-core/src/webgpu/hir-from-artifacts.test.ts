@@ -20,12 +20,12 @@ describe("hirFromArtifacts", () => {
     const result = hirFromArtifacts(sir, artifacts);
 
     expect([...result.lambdas.keys()].sort()).toStrictEqual([
-      "transition__infection",
-      "transition__recovery",
+      "Infection",
+      "Recovery",
     ]);
     expect(result.skipped).toStrictEqual([]);
     // The HIR must be the real tree, not a placeholder.
-    expect(result.lambdas.get("transition__infection")?.surface).toBe("lambda");
+    expect(result.lambdas.get("Infection")?.surface).toBe("lambda");
   });
 
   it("keys dynamics by place, though artifacts key them by equation", () => {
@@ -65,8 +65,8 @@ describe("hirFromArtifacts", () => {
 
     expect(result.lambdas.size).toBe(0);
     expect(result.skipped.map((entry) => entry.itemId).sort()).toStrictEqual([
-      "transition__infection",
-      "transition__recovery",
+      "Infection",
+      "Recovery",
     ]);
     expect(result.skipped[0]?.reason).toMatch(/no HIR/i);
   });
@@ -117,15 +117,13 @@ describe("hirFromArtifacts", () => {
     const withoutOne: HirArtifacts = {
       ...artifacts,
       lambdas: Object.fromEntries(
-        Object.entries(artifacts.lambdas).filter(
-          ([id]) => id !== "transition__recovery",
-        ),
+        Object.entries(artifacts.lambdas).filter(([id]) => id !== "Recovery"),
       ),
     };
 
     const result = hirFromArtifacts(sir, withoutOne);
 
-    expect([...result.lambdas.keys()]).toStrictEqual(["transition__infection"]);
+    expect([...result.lambdas.keys()]).toStrictEqual(["Infection"]);
     expect(result.skipped).toStrictEqual([]);
   });
 });

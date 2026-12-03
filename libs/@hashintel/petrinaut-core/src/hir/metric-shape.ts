@@ -17,20 +17,20 @@ export type MetricShape = "discrete" | "continuous";
  * of the events; a timeline can read it at the events alone and draw it as
  * steps, where a continuous metric has to be sampled between them.
  *
- * Places are matched by display name, the last name winning for duplicates,
- * as metric code sees them. A read of an unknown place or attribute counts
+ * Places are matched by id, the last one winning for duplicates, as metric
+ * code sees them. A read of an unknown place or attribute counts
  * as continuous: the safe shape is the one that is sampled.
  */
 export const inferMetricShape = (
   fn: HirFunction,
-  places: readonly Pick<Place, "name" | "dynamicsEnabled" | "colorId">[],
+  places: readonly Pick<Place, "id" | "dynamicsEnabled" | "colorId">[],
   colors: readonly Pick<Color, "id" | "elements">[],
 ): MetricShape => {
   const { dependencies } = analyzeHir(fn);
   if (!dependencies.isDeterministic) {
     return "continuous";
   }
-  const placesByName = new Map(places.map((place) => [place.name, place]));
+  const placesByName = new Map(places.map((place) => [place.id, place]));
   const colorsById = new Map(colors.map((color) => [color.id, color]));
   for (const read of dependencies.tokenReads) {
     const place = placesByName.get(read.place);
@@ -42,7 +42,7 @@ export const inferMetricShape = (
     }
     const element = colorsById
       .get(place.colorId ?? "")
-      ?.elements.find((candidate) => candidate.name === read.field);
+      ?.elements.find((candidate) => candidate.id === read.field);
     if (element === undefined || element.type === "real") {
       return "continuous";
     }

@@ -32,7 +32,7 @@
  * rather than from randomness and must stay stable across synthesis runs.
  *
  * Expression vocabulary, matching the scenario code editor: net parameters
- * are `parameters.<name>`; top-level Variables are `scenario.<name>` (they
+ * are `parameters.<id>`; top-level Variables are `scenario.<name>` (they
  * stand in for scenario parameters in this form); per-place Variables are
  * bare names. `i` and `count` are per row: inside a dynamic row, `i` runs
  * from 0 to that row's count minus one and `count` is that row's count; a
@@ -43,9 +43,9 @@
  * values don't use `i`/`count` are legal there.
  */
 
-import { toPetrinautId } from "../../document/petrinaut-id";
 import { interpretHirExpr } from "../../hir/interpret";
 import { parseHirExpression } from "../../hir/parse-expression";
+import { validateEntityId } from "../../validation/entity-id";
 import {
   createUserKeyedRecord,
   defineOwn,
@@ -191,12 +191,10 @@ export function createAdHocTargetLabeler(
   const parameterById = new Map(
     context.netParameters.map((parameter) => [parameter.id, parameter]),
   );
-  const placeName = (placeId: string): string =>
-    placeById.get(placeId)?.name ?? placeId;
-  const elementName = (placeId: string, column: number): string => {
+  const elementLabel = (placeId: string, column: number): string => {
     const place = placeById.get(placeId);
     const colour = place?.colorId ? typeById.get(place.colorId) : undefined;
-    return colour?.elements[column]?.name ?? `column ${column}`;
+    return colour?.elements[column]?.id ?? `column ${column}`;
   };
 
   return (target) => {
@@ -213,20 +211,20 @@ export function createAdHocTargetLabeler(
             ? (placeState.variables[target.index]?.name ??
               `variable ${target.index}`)
             : `variable ${target.index}`;
-        return `${placeName(target.placeId)} › ${name}`;
+        return `${target.placeId} › ${name}`;
       }
       case "netParameter":
         return (
           parameterById.get(target.parameterId)?.name ?? target.parameterId
         );
       case "cell":
-        return `${placeName(target.placeId)} › item ${target.row} › ${elementName(target.placeId, target.column)}`;
+        return `${target.placeId} › item ${target.row} › ${elementLabel(target.placeId, target.column)}`;
       case "column":
-        return `${placeName(target.placeId)} › ${elementName(target.placeId, target.column)}`;
+        return `${target.placeId} › ${elementLabel(target.placeId, target.column)}`;
       case "count":
         return target.row === null
-          ? `${placeName(target.placeId)} › count`
-          : `${placeName(target.placeId)} › item ${target.row} › count`;
+          ? `${target.placeId} › count`
+          : `${target.placeId} › item ${target.row} › count`;
     }
   };
 }
@@ -303,30 +301,20 @@ export function adHocOptimizationBindings(
 
 // -- Deterministic parameter names ---------------------------------------------
 
-/**
- * Names generated parameters after their source, so an optimization result
- * row reads as the thing the user selected. Two places may share a name, so
- * repeated names take an ordinal suffix (`~2`, `~3`, …) in `places` order.
- */
-export function adHocPlaceKey(places: Place[], placeId: string): string {
-  const place = places.find((candidate) => candidate.id === placeId);
-  if (!place) {
-    return placeId;
-  }
-  const sameName = places.filter((candidate) => candidate.name === place.name);
-  const ordinal = sameName.findIndex((candidate) => candidate.id === placeId);
-  return ordinal > 0 ? `${place.name}~${ordinal + 1}` : place.name;
-}
-
 const identifierSegment = (value: string): string =>
   value.replace(/[^A-Za-z0-9]+/gu, "_");
 
+/**
+ * Names generated parameters after their source, so an optimization result
+ * row reads as the thing the user selected: the id of the place, and the id
+ * of the token attribute or the name of the Variable in it.
+ */
 export const adHocParameterName = {
-  cell: (placeKey: string, row: number, field: string): string =>
-    `adhoc_${identifierSegment(placeKey)}_r${row}_${identifierSegment(field)}`,
+  cell: (placeId: string, row: number, field: string): string =>
+    `adhoc_${identifierSegment(placeId)}_r${row}_${identifierSegment(field)}`,
   /** A shared column: `col` stands where a row ordinal would. */
-  column: (placeKey: string, field: string): string =>
-    `adhoc_${identifierSegment(placeKey)}_col_${identifierSegment(field)}`,
+  column: (placeId: string, field: string): string =>
+    `adhoc_${identifierSegment(placeId)}_col_${identifierSegment(field)}`,
   variable: (scope: string, name: string): string =>
     `adhoc_var_${identifierSegment(scope)}_${identifierSegment(name)}`,
   /**
@@ -334,12 +322,12 @@ export const adHocParameterName = {
    * otherwise. Kept under its own prefix so a colour element named `count`
    * cannot collide with it.
    */
-  count: (placeKey: string, row?: number): string =>
+  count: (placeId: string, row?: number): string =>
     row === undefined
-      ? `adhoc_count_${identifierSegment(placeKey)}`
-      : `adhoc_count_${identifierSegment(placeKey)}_r${row}`,
-  netParameter: (variableName: string): string =>
-    `adhoc_param_${identifierSegment(variableName)}`,
+      ? `adhoc_count_${identifierSegment(placeId)}`
+      : `adhoc_count_${identifierSegment(placeId)}_r${row}`,
+  netParameter: (parameterId: string): string =>
+    `adhoc_param_${identifierSegment(parameterId)}`,
 } as const;
 
 /** The scope segment for top-level Variables in generated parameter names. */
@@ -461,7 +449,7 @@ function netParameterDefaults(
 ): Record<string, number | boolean> {
   const defaults: Record<string, number | boolean> = {};
   for (const parameter of context.netParameters) {
-    defaults[parameter.variableName] =
+    defaults[parameter.id] =
       parameter.type === "boolean"
         ? parameter.defaultValue === "true" || parameter.defaultValue === "1"
         : Number(parameter.defaultValue);
@@ -694,14 +682,14 @@ interface PlaceVariableProduction {
 
 function placeVariableProductions(
   placeState: AdHocColouredPlace,
-  placeKey: string,
+  placeId: string,
   includeOptimize: boolean,
 ): PlaceVariableProduction[] {
   const productions: PlaceVariableProduction[] = [];
   for (const variable of placeState.variables) {
     const parameterName =
       includeOptimize && variable.optimize
-        ? adHocParameterName.variable(placeKey, variable.name)
+        ? adHocParameterName.variable(placeId, variable.name)
         : null;
     let inlinedExpression = variable.expression;
     let rowDependent = false;
@@ -824,8 +812,7 @@ function withNeutralAdHocExpressions(
             adHocNeutralExpression(elements[column]?.type ?? "real");
           const columnNeutral = (field: string): string =>
             adHocNeutralExpression(
-              elements.find((element) => element.name === field)?.type ??
-                "real",
+              elements.find((element) => element.id === field)?.type ?? "real",
             );
           return [
             placeId,
@@ -911,7 +898,7 @@ export function createAdHocPlaceTotalResolver(
         ? parameterById.get(entry.parameterId)
         : undefined;
       if (parameter) {
-        optimizedNames.add(`parameters.${parameter.variableName}`);
+        optimizedNames.add(`parameters.${parameter.id}`);
       }
     }
   }
@@ -977,7 +964,7 @@ export function createAdHocPlaceTotalResolver(
       inlineCount ??= (() => {
         const placeProductions = placeVariableProductions(
           placeState,
-          adHocPlaceKey(context.places, placeId),
+          placeId,
           true,
         );
         return (expression: string): string =>
@@ -1114,7 +1101,7 @@ function collectPlan(
     }
     if (includeOptimize && entry.optimize) {
       optimized.push({
-        parameterName: adHocParameterName.netParameter(parameter.variableName),
+        parameterName: adHocParameterName.netParameter(parameter.id),
         itemId: parameter.id,
         target,
         type: parameter.type,
@@ -1124,17 +1111,11 @@ function collectPlan(
             ? parameter.defaultValue
             : entry.expression,
       });
-      optimizedReferenceNames.add(`parameters.${parameter.variableName}`);
+      optimizedReferenceNames.add(`parameters.${parameter.id}`);
     }
   }
 
-  // The generated initial state is keyed by place name — the one key
-  // `compileScenario` resolves — so two participating places sharing a name
-  // would silently collapse into one entry.
-  const usedPlaceNames = new Map<string, string>();
-
   for (const [placeId, placeState] of Object.entries(state.places)) {
-    const placeKey = adHocPlaceKey(context.places, placeId);
     const place = context.places.find((candidate) => candidate.id === placeId);
     if (!place) {
       errors.push({
@@ -1149,25 +1130,10 @@ function collectPlan(
       continue;
     }
 
-    const nameHolder = usedPlaceNames.get(place.name);
-    if (nameHolder !== undefined && nameHolder !== placeId) {
-      errors.push({
-        source: "count",
-        itemId: placeId,
-        slot: {
-          target: { kind: "count", placeId, row: null },
-          part: "expression",
-        },
-        message: `Two places are named "${place.name}"; rename one — the generated initial state is keyed by place name.`,
-      });
-      continue;
-    }
-    usedPlaceNames.set(place.name, placeId);
-
     if (placeState.kind === "uncoloured") {
       if (includeOptimize && placeState.count.optimize) {
         optimized.push({
-          parameterName: adHocParameterName.count(placeKey),
+          parameterName: adHocParameterName.count(placeId),
           itemId: placeId,
           target: { kind: "count", placeId, row: null },
           type: "integer",
@@ -1189,12 +1155,12 @@ function collectPlan(
           target: { kind: "count", placeId, row: null },
           part: "expression",
         },
-        message: `Place "${place.name}" has no colour elements; use an uncoloured entry.`,
+        message: `Place "${place.id}" has no colour elements; use an uncoloured entry.`,
       });
       continue;
     }
-    const elementByName = new Map(
-      elements.map((element, index) => [element.name, { element, index }]),
+    const elementById = new Map(
+      elements.map((element, index) => [element.id, { element, index }]),
     );
 
     const placeVariableNames = new Set<string>();
@@ -1215,7 +1181,7 @@ function collectPlan(
           source: "variable",
           itemId: variable.name,
           slot: { target, part: "name" },
-          message: `Variable "${variable.name}" in place "${place.name}" shadows a top-level Variable.`,
+          message: `Variable "${variable.name}" in place "${place.id}" shadows a top-level Variable.`,
         });
         continue;
       }
@@ -1224,14 +1190,14 @@ function collectPlan(
           source: "variable",
           itemId: variable.name,
           slot: { target, part: "name" },
-          message: `Variable "${variable.name}" is declared twice in place "${place.name}".`,
+          message: `Variable "${variable.name}" is declared twice in place "${place.id}".`,
         });
         continue;
       }
       placeVariableNames.add(variable.name);
       if (includeOptimize && variable.optimize) {
         optimized.push({
-          parameterName: adHocParameterName.variable(placeKey, variable.name),
+          parameterName: adHocParameterName.variable(placeId, variable.name),
           itemId: variable.name,
           target,
           type: variable.type,
@@ -1243,7 +1209,7 @@ function collectPlan(
     }
 
     for (const [field, shared] of Object.entries(placeState.sharedColumns)) {
-      const named = elementByName.get(field);
+      const named = elementById.get(field);
       // A share whose element was renamed or removed supersedes nothing and
       // has no slot to carry an error, so it is ignored rather than fatal.
       if (!named) {
@@ -1260,15 +1226,15 @@ function collectPlan(
       if (!optimizableElementType(named.element.type)) {
         errors.push({
           source: "cell",
-          itemId: adHocParameterName.column(placeKey, field),
+          itemId: adHocParameterName.column(placeId, field),
           slot: { target, part: "expression" },
           message: `Column "${field}" holds ${named.element.type} values, which cannot be optimized.`,
         });
         continue;
       }
       optimized.push({
-        parameterName: adHocParameterName.column(placeKey, field),
-        itemId: adHocParameterName.column(placeKey, field),
+        parameterName: adHocParameterName.column(placeId, field),
+        itemId: adHocParameterName.column(placeId, field),
         target,
         type: named.element.type,
         settings: shared.optimize,
@@ -1279,8 +1245,8 @@ function collectPlan(
     for (const [rowIndex, row] of placeState.rows.entries()) {
       if (includeOptimize && row.kind === "template" && row.count.optimize) {
         optimized.push({
-          parameterName: adHocParameterName.count(placeKey, rowIndex),
-          itemId: adHocParameterName.count(placeKey, rowIndex),
+          parameterName: adHocParameterName.count(placeId, rowIndex),
+          itemId: adHocParameterName.count(placeId, rowIndex),
           target: { kind: "count", placeId, row: rowIndex },
           type: "integer",
           settings: row.count.optimize,
@@ -1300,15 +1266,15 @@ function collectPlan(
         if (!element) {
           errors.push({
             source: "cell",
-            itemId: `${placeKey}.r${rowIndex}`,
+            itemId: `${placeId}.r${rowIndex}`,
             slot: { target, part: "expression" },
-            message: `Row ${rowIndex} of place "${place.name}" has more cells than colour elements.`,
+            message: `Row ${rowIndex} of place "${place.id}" has more cells than colour elements.`,
           });
           break;
         }
         // A shared column supersedes its cells: their Optimize state is kept
         // for restore but neither honored nor reported while shared.
-        if (placeState.sharedColumns[element.name]) {
+        if (placeState.sharedColumns[element.id]) {
           continue;
         }
         if (!includeOptimize || !cell.optimize) {
@@ -1317,19 +1283,15 @@ function collectPlan(
         if (!optimizableElementType(element.type)) {
           errors.push({
             source: "cell",
-            itemId: adHocParameterName.cell(placeKey, rowIndex, element.name),
+            itemId: adHocParameterName.cell(placeId, rowIndex, element.id),
             slot: { target, part: "expression" },
-            message: `Cell "${element.name}" holds a ${element.type} value, which cannot be optimized.`,
+            message: `Cell "${element.id}" holds a ${element.type} value, which cannot be optimized.`,
           });
           continue;
         }
         optimized.push({
-          parameterName: adHocParameterName.cell(
-            placeKey,
-            rowIndex,
-            element.name,
-          ),
-          itemId: adHocParameterName.cell(placeKey, rowIndex, element.name),
+          parameterName: adHocParameterName.cell(placeId, rowIndex, element.id),
+          itemId: adHocParameterName.cell(placeId, rowIndex, element.id),
           target,
           type: element.type,
           settings: cell.optimize,
@@ -1400,10 +1362,10 @@ function resolveOptimized(
     }
   };
 
-  // Parameter names embed sanitized user text (place names, Variable
-  // names), so distinct sources can collapse onto one identifier — e.g.
-  // places named `Pumps 2` and `Pumps~2`. Silent collision would fuse two
-  // optimized fields into one parameter.
+  // Parameter names embed sanitized user text (Variable names), so distinct
+  // sources can collapse onto one identifier — e.g. Variables named `a$b`
+  // and `a_b` in one place. Silent collision would fuse two optimized fields
+  // into one parameter.
   const seenParameterNames = new Map<string, OptimizedEntity>();
   for (const entity of plan.optimized) {
     const holder = seenParameterNames.get(entity.parameterName);
@@ -1565,7 +1527,7 @@ function resolveOptimized(
 
     scenarioParameters.push({
       type: entity.type,
-      identifier: entity.parameterName,
+      id: entity.parameterName,
       default: defaultValue,
     });
     optimizedFields.push({
@@ -1581,10 +1543,10 @@ function resolveOptimized(
 }
 
 /**
- * The parameter identifier an exposed Variable maps to. Scenario parameter
- * identifiers are snake_case by convention (and by schema), while Variable
- * names are arbitrary JS identifiers, so the mapping snakifies:
- * `basePressure` → `base_pressure`. A name that cannot map (or that
+ * The scenario parameter id an exposed Variable maps to. The id of a
+ * scenario parameter is snake_case, while Variable names are arbitrary JS
+ * identifiers, so the mapping snakifies: `basePressure` → `base_pressure`. A
+ * name that does not map to an id a scenario parameter can take (or that
  * collides with another exposed Variable's mapping) is a synthesis error.
  */
 export const adHocExposedParameterIdentifier = (name: string): string =>
@@ -1593,8 +1555,6 @@ export const adHocExposedParameterIdentifier = (name: string): string =>
     .replaceAll("$", "_")
     .toLowerCase()
     .replace(/^_+/, "");
-
-const SNAKE_CASE_IDENTIFIER = /^[a-z][a-z0-9_]*$/;
 
 /**
  * The scenario parameters for the exposed Variables: one per exposed
@@ -1619,26 +1579,17 @@ function resolveExposed(
     }
     const target: AdHocValueTarget = { kind: "variable", placeId: null, index };
     const identifier = adHocExposedParameterIdentifier(variable.name);
-    if (!SNAKE_CASE_IDENTIFIER.test(identifier)) {
+    // The rule the scenario schema holds the id of a scenario parameter to:
+    // its case, its length, and the words code reads as something else,
+    // `prototype` and `constructor` among them. Without this the form
+    // validates clean and only the save-time schema parse rejects.
+    const validation = validateEntityId("scenarioParameter", identifier);
+    if (!validation.valid) {
       plan.errors.push({
         source: "variable",
         itemId: variable.name,
         slot: { target, part: "name" },
-        message: `Variable "${variable.name}" cannot be exposed: its name does not map to a snake_case parameter identifier. Rename it.`,
-      });
-      continue;
-    }
-    // Mirrors the scenario schema's refinement: identifiers key
-    // scenario-parameter records, and `prototype`/`constructor` are the
-    // all-lowercase Object.prototype members the snake_case rule admits.
-    // Without this the form validates clean and only the save-time schema
-    // parse rejects.
-    if (isDangerousRecordKey(identifier)) {
-      plan.errors.push({
-        source: "variable",
-        itemId: variable.name,
-        slot: { target, part: "name" },
-        message: `Variable "${variable.name}" cannot be exposed: "${identifier}" is a reserved JavaScript property name. Rename it.`,
+        message: `Variable "${variable.name}" cannot be exposed: it maps to the scenario parameter id "${identifier}". ${validation.error} Rename it.`,
       });
       continue;
     }
@@ -1688,7 +1639,7 @@ function resolveExposed(
     }
     scenarioParameters.push({
       type: variable.type,
-      identifier,
+      id: identifier,
       default: defaultValue,
     });
   }
@@ -1806,10 +1757,9 @@ function collectCountErrors(
     if (!place) {
       continue;
     }
-    const placeKey = adHocPlaceKey(context.places, placeId);
     const productions = placeVariableProductions(
       placeState,
-      placeKey,
+      placeId,
       includeOptimize,
     );
     for (const [rowIndex, row] of placeState.rows.entries()) {
@@ -1830,9 +1780,9 @@ function collectCountErrors(
       if (references.has("i") || references.has("count")) {
         plan.errors.push({
           source: "count",
-          itemId: adHocParameterName.count(placeKey, rowIndex),
+          itemId: adHocParameterName.count(placeId, rowIndex),
           slot: { target, part: "expression" },
-          message: `The count of item ${rowIndex + 1} in "${place.name}" cannot read \`i\` or \`count\` — the count is what defines them.`,
+          message: `The count of item ${rowIndex + 1} in "${place.id}" cannot read \`i\` or \`count\` — the count is what defines them.`,
         });
         continue;
       }
@@ -1843,9 +1793,9 @@ function collectCountErrors(
       if (rowDependent) {
         plan.errors.push({
           source: "count",
-          itemId: adHocParameterName.count(placeKey, rowIndex),
+          itemId: adHocParameterName.count(placeId, rowIndex),
           slot: { target, part: "expression" },
-          message: `The count of item ${rowIndex + 1} in "${place.name}" reads "${rowDependent.name}", whose value uses \`i\` or \`count\` — a count cannot vary per token.`,
+          message: `The count of item ${rowIndex + 1} in "${place.id}" reads "${rowDependent.name}", whose value uses \`i\` or \`count\` — a count cannot vary per token.`,
         });
       }
     }
@@ -1900,12 +1850,11 @@ function generateInitialStateCode(
     if (!place) {
       continue;
     }
-    const placeKey = adHocPlaceKey(context.places, placeId);
-    const outKey = JSON.stringify(place.name);
+    const outKey = JSON.stringify(place.id);
 
     if (placeState.kind === "uncoloured") {
       placeEntries.push(
-        `  ${outKey}: ${source(placeState.count, adHocParameterName.count(placeKey))},`,
+        `  ${outKey}: ${source(placeState.count, adHocParameterName.count(placeId))},`,
       );
       continue;
     }
@@ -1916,7 +1865,7 @@ function generateInitialStateCode(
 
     const placeProductions = placeVariableProductions(
       placeState,
-      placeKey,
+      placeId,
       includeOptimize,
     );
 
@@ -1927,7 +1876,7 @@ function generateInitialStateCode(
       (variable) =>
         `const ${variable.name} = ${source(
           variable,
-          adHocParameterName.variable(placeKey, variable.name),
+          adHocParameterName.variable(placeId, variable.name),
         )};`,
     );
 
@@ -1940,12 +1889,12 @@ function generateInitialStateCode(
       const fields = Array.from({ length: width }, (_, columnIndex) => {
         const cell = row.cells[columnIndex];
         const element = elements[columnIndex];
-        const name = element ? element.name : `__column${columnIndex}`;
+        const name = element ? element.id : `__column${columnIndex}`;
         const shared = placeState.sharedColumns[name];
         const cellSource = shared
-          ? source(shared, adHocParameterName.column(placeKey, name))
+          ? source(shared, adHocParameterName.column(placeId, name))
           : cell
-            ? source(cell, adHocParameterName.cell(placeKey, rowIndex, name))
+            ? source(cell, adHocParameterName.cell(placeId, rowIndex, name))
             : adHocNeutralExpression(element ? element.type : "real");
         return `${JSON.stringify(name)}: ${cellSource}`;
       });
@@ -1954,9 +1903,9 @@ function generateInitialStateCode(
 
     const rowArrays = placeState.rows.map((row, rowIndex) => {
       if (row.kind === "template") {
-        // Numbered, never name-derived: two places whose names sanitize
-        // alike ("Bay A" / "Bay-A") must not share an alias — sequential
-        // let-bindings would silently make both read the last one.
+        // Numbered, never derived from the place: two counts must not share
+        // an alias — sequential let-bindings would silently make both read
+        // the last one.
         const countAlias = `__adhocCount${countLines.length}`;
         // Counts run once, at the top level (after the scenario shadow):
         // references to the place's Variables are inlined — they only exist
@@ -1964,7 +1913,7 @@ function generateInitialStateCode(
         // generated parameter through a pre-shadow capture.
         const countSource =
           includeOptimize && row.count.optimize
-            ? captureParameter(adHocParameterName.count(placeKey, rowIndex))
+            ? captureParameter(adHocParameterName.count(placeId, rowIndex))
             : `(${inlinePlaceVariables(
                 row.count.expression,
                 placeProductions,
@@ -2050,7 +1999,7 @@ function synthesize(
   // under the `adhoc_` prefix — an exposed Variable named e.g.
   // `adhocParamRate` can still collide with a generated parameter.
   const exposedIdentifiers = new Set(
-    exposedParameters.map((parameter) => parameter.identifier),
+    exposedParameters.map((parameter) => parameter.id),
   );
   for (const field of optimizedFields) {
     if (exposedIdentifiers.has(field.parameterName)) {
@@ -2078,7 +2027,7 @@ function synthesize(
     }
     if (includeOptimize && entry.optimize) {
       parameterOverrides[entry.parameterId] =
-        `scenario.${adHocParameterName.netParameter(parameter.variableName)}`;
+        `scenario.${adHocParameterName.netParameter(parameter.id)}`;
     } else if (entry.expression.trim() !== "") {
       parameterOverrides[entry.parameterId] = inlineVariablesIntoOverride(
         entry.expression,
@@ -2089,8 +2038,7 @@ function synthesize(
   }
 
   const scenario: Scenario = {
-    id: toPetrinautId("adhoc-scenario"),
-    name: "Ad-hoc scenario",
+    id: "adhoc_scenario",
     scenarioParameters,
     parameterOverrides,
     initialState: {

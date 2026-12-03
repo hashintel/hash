@@ -51,9 +51,9 @@ function getCompletionNames(
     target.type === "transition-lambda" ||
     target.type === "transition-kernel"
   ) {
-    const transitionId = target.transitionId ?? "t1";
+    const transitionId = target.transitionId ?? "T1";
     patched.transitions = (patched.transitions ?? []).map((tr) =>
-      (tr.id ?? "t1") === transitionId
+      (tr.id ?? "T1") === transitionId
         ? {
             ...tr,
             ...(target.type === "transition-lambda"
@@ -63,10 +63,10 @@ function getCompletionNames(
         : tr,
     );
   } else {
-    const deId = target.deId ?? "de_1";
+    const deId = target.deId ?? "DE1";
     patched.differentialEquations = (patched.differentialEquations ?? []).map(
       (de, index) =>
-        (de.id ?? `de_${index + 1}`) === deId ? { ...de, code } : de,
+        (de.id ?? `DE${index + 1}`) === deId ? { ...de, code } : de,
     );
   }
 
@@ -75,15 +75,15 @@ function getCompletionNames(
   let filePath: string;
   if (target.type === "transition-lambda") {
     filePath = getItemFilePath("transition-lambda-code", {
-      transitionId: target.transitionId ?? "t1",
+      transitionId: target.transitionId ?? "T1",
     });
   } else if (target.type === "transition-kernel") {
     filePath = getItemFilePath("transition-kernel-code", {
-      transitionId: target.transitionId ?? "t1",
+      transitionId: target.transitionId ?? "T1",
     });
   } else {
     filePath = getItemFilePath("differential-equation-code", {
-      id: target.deId ?? "de_1",
+      id: target.deId ?? "DE1",
     });
   }
 
@@ -97,23 +97,23 @@ function getCompletionNames(
 
 describe("SDCPNLanguageServer completions", () => {
   const baseSdcpn = {
-    types: [{ id: "color1", elements: [{ name: "x", type: "real" as const }] }],
+    types: [{ id: "Color1", elements: [{ id: "x", type: "real" as const }] }],
     places: [
-      { id: "place1", name: "Source", colorId: "color1" },
-      { id: "place2", name: "Target", colorId: "color1" },
+      { id: "Source", colorId: "Color1" },
+      { id: "Target", colorId: "Color1" },
     ],
     parameters: [
-      { id: "p1", variableName: "alpha", type: "real" as const },
-      { id: "p2", variableName: "enabled", type: "boolean" as const },
+      { id: "alpha", type: "real" as const },
+      { id: "enabled", type: "boolean" as const },
     ],
     transitions: [
       {
-        id: "t1",
+        id: "T1",
         lambdaType: "predicate" as const,
         inputArcs: [
-          { placeId: "place1", weight: 1, type: "standard" as const },
+          { placeId: "Source", weight: 1, type: "standard" as const },
         ],
-        outputArcs: [{ placeId: "place2", weight: 1 }],
+        outputArcs: [{ placeId: "Target", weight: 1 }],
         lambdaCode: "",
         transitionKernelCode: "",
       },
@@ -181,7 +181,7 @@ describe("SDCPNLanguageServer completions", () => {
             {
               ...baseSdcpn.transitions[0]!,
               inputArcs: [
-                { placeId: "place1", weight: 1, type: "read" as const },
+                { placeId: "Source", weight: 1, type: "read" as const },
               ],
             },
           ],
@@ -249,7 +249,7 @@ describe("SDCPNLanguageServer completions", () => {
         ],
       });
       const filePath = getItemFilePath("transition-lambda-code", {
-        transitionId: "t1",
+        transitionId: "T1",
       });
 
       // Update to string code
@@ -282,7 +282,7 @@ describe("SDCPNLanguageServer completions", () => {
         ],
       });
       const filePath = getItemFilePath("transition-lambda-code", {
-        transitionId: "t1",
+        transitionId: "T1",
       });
 
       // Switch to a bare body: the ambient input object must now resolve
@@ -325,7 +325,7 @@ describe("SDCPNLanguageServer completions", () => {
         ],
       });
       const filePath = getItemFilePath("transition-lambda-code", {
-        transitionId: "t1",
+        transitionId: "T1",
       });
 
       // First update: number
@@ -363,15 +363,15 @@ describe("SDCPNLanguageServer completions", () => {
       const server = new SDCPNLanguageServer();
       const sdcpn1 = createSDCPN({
         types: [
-          { id: "color1", elements: [{ name: "x", type: "real" as const }] },
+          { id: "Color1", elements: [{ id: "x", type: "real" as const }] },
         ],
-        places: [{ id: "place1", name: "Source", colorId: "color1" }],
+        places: [{ id: "Source", colorId: "Color1" }],
         transitions: [
           {
-            id: "t1",
+            id: "T1",
             lambdaType: "predicate" as const,
             inputArcs: [
-              { placeId: "place1", weight: 1, type: "standard" as const },
+              { placeId: "Source", weight: 1, type: "standard" as const },
             ],
             outputArcs: [],
             lambdaCode: "",
@@ -384,20 +384,20 @@ describe("SDCPNLanguageServer completions", () => {
       const sdcpn2 = createSDCPN({
         types: [
           {
-            id: "color1",
+            id: "Color1",
             elements: [
-              { name: "x", type: "real" as const },
-              { name: "y", type: "real" as const },
+              { id: "x", type: "real" as const },
+              { id: "y", type: "real" as const },
             ],
           },
         ],
-        places: [{ id: "place1", name: "Source", colorId: "color1" }],
+        places: [{ id: "Source", colorId: "Color1" }],
         transitions: [
           {
-            id: "t1",
+            id: "T1",
             lambdaType: "predicate" as const,
             inputArcs: [
-              { placeId: "place1", weight: 1, type: "standard" as const },
+              { placeId: "Source", weight: 1, type: "standard" as const },
             ],
             outputArcs: [],
             lambdaCode: `export default Lambda((input) => {\n  const t = input.Source[0];\n  return t.`,
@@ -407,7 +407,7 @@ describe("SDCPNLanguageServer completions", () => {
       server.syncFiles(sdcpn2);
 
       const filePath = getItemFilePath("transition-lambda-code", {
-        transitionId: "t1",
+        transitionId: "T1",
       });
       const { offset, code } = parseCursor(
         `export default Lambda((input) => {\n  const t = input.Source[0];\n  return t.${CURSOR}`,
@@ -431,17 +431,15 @@ describe("SDCPNLanguageServer completions", () => {
     const deSdcpn = {
       types: [
         {
-          id: "color1",
-          elements: [{ name: "velocity", type: "real" as const }],
+          id: "Color1",
+          elements: [{ id: "velocity", type: "real" as const }],
         },
       ],
-      parameters: [
-        { id: "p1", variableName: "gravity", type: "real" as const },
-      ],
+      parameters: [{ id: "gravity", type: "real" as const }],
       differentialEquations: [
         {
-          id: "de1",
-          colorId: "color1",
+          id: "Fall",
+          colorId: "Color1",
           code: "",
         },
       ],
@@ -451,7 +449,7 @@ describe("SDCPNLanguageServer completions", () => {
       const names = getCompletionNames(
         deSdcpn,
         `export default Dynamics((token, parameters) => {\n  return token.${CURSOR};\n});`,
-        { type: "differential-equation", deId: "de1" },
+        { type: "differential-equation", deId: "Fall" },
       );
 
       expect(names).toContain("velocity");
@@ -461,7 +459,7 @@ describe("SDCPNLanguageServer completions", () => {
       const names = getCompletionNames(
         deSdcpn,
         `export default Dynamics((tokens, parameters) => {\n  return parameters.${CURSOR};\n});`,
-        { type: "differential-equation", deId: "de1" },
+        { type: "differential-equation", deId: "Fall" },
       );
 
       expect(names).toContain("gravity");

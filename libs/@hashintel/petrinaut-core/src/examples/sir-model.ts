@@ -23,8 +23,7 @@ export const sirModel: { title: string; petriNetDefinition: SDCPN } = {
       "Susceptible-Infected-Recovered (SIR) compartmental epidemic model as a stochastic Petri net. Infection follows mass-action S + I -> 2I dynamics; the infection and recovery rates are global parameters, so R0 can be explored by changing parameters alone.",
     places: [
       {
-        id: "place__susceptible",
-        name: "Susceptible",
+        id: "Susceptible",
         description:
           "Individuals who have not yet caught the disease and can be infected by contact with an infected individual.",
         colorId: null,
@@ -34,8 +33,7 @@ export const sirModel: { title: string; petriNetDefinition: SDCPN } = {
         y: 10 * GRID_SIZE,
       },
       {
-        id: "place__infected",
-        name: "Infected",
+        id: "Infected",
         description:
           "Individuals currently carrying the disease and able to transmit it to susceptible contacts.",
         colorId: null,
@@ -45,8 +43,7 @@ export const sirModel: { title: string; petriNetDefinition: SDCPN } = {
         y: 19 * GRID_SIZE,
       },
       {
-        id: "place__recovered",
-        name: "Recovered",
+        id: "Recovered",
         description:
           "Individuals who have recovered and are immune; they never return to the susceptible or infected pools.",
         colorId: null,
@@ -57,25 +54,24 @@ export const sirModel: { title: string; petriNetDefinition: SDCPN } = {
     ],
     transitions: [
       {
-        id: "transition__infection",
-        name: "Infection",
+        id: "Infection",
         description:
           "Contact between a susceptible and an infected individual infects the susceptible: consumes one of each and produces two infected (S + I -> 2I), firing at the infection_rate parameter.",
         inputArcs: [
           {
-            placeId: "place__susceptible",
+            placeId: "Susceptible",
             weight: 1,
             type: "standard",
           },
           {
-            placeId: "place__infected",
+            placeId: "Infected",
             weight: 1,
             type: "standard",
           },
         ],
         outputArcs: [
           {
-            placeId: "place__infected",
+            placeId: "Infected",
             weight: 2,
           },
         ],
@@ -93,20 +89,19 @@ return {
         y: 5 * GRID_SIZE,
       },
       {
-        id: "transition__recovery",
-        name: "Recovery",
+        id: "Recovery",
         description:
           "An infected individual recovers and becomes immune, moving to Recovered at the recovery_rate parameter.",
         inputArcs: [
           {
-            placeId: "place__infected",
+            placeId: "Infected",
             weight: 1,
             type: "standard",
           },
         ],
         outputArcs: [
           {
-            placeId: "place__recovered",
+            placeId: "Recovered",
             weight: 1,
           },
         ],
@@ -127,33 +122,30 @@ return {
     differentialEquations: [],
     parameters: [
       {
-        id: "param__infection_rate",
+        id: "infection_rate",
         name: "Infection Rate",
-        variableName: "infection_rate",
         type: "real",
         defaultValue: "3",
       },
       {
-        id: "param__recovery_rate",
+        id: "recovery_rate",
         name: "Recovery Rate",
-        variableName: "recovery_rate",
         type: "real",
         defaultValue: "1",
       },
     ],
     scenarios: [
       {
-        id: "scenario__seasonal_flu",
-        name: "Seasonal Flu",
+        id: "seasonal_flu",
         description:
           "Moderate outbreak with R₀ ≈ 1.5. Models a typical seasonal influenza wave in a small community.",
         scenarioParameters: [
-          { type: "integer", identifier: "population", default: 1000 },
-          { type: "ratio", identifier: "infected_ratio", default: 0.01 },
+          { type: "integer", id: "population", default: 1000 },
+          { type: "ratio", id: "infected_ratio", default: 0.01 },
         ],
         parameterOverrides: {
-          param__infection_rate: "1.5",
-          param__recovery_rate: "0.8",
+          infection_rate: "1.5",
+          recovery_rate: "0.8",
         },
         initialState: {
           type: "adhoc",
@@ -176,18 +168,18 @@ return {
             ],
             netParameters: [
               {
-                parameterId: "param__infection_rate",
+                parameterId: "infection_rate",
                 expression: "1.5",
                 optimize: null,
               },
               {
-                parameterId: "param__recovery_rate",
+                parameterId: "recovery_rate",
                 expression: "0.8",
                 optimize: null,
               },
             ],
             places: {
-              place__susceptible: {
+              Susceptible: {
                 kind: "uncoloured",
                 count: {
                   expression:
@@ -195,14 +187,14 @@ return {
                   optimize: null,
                 },
               },
-              place__infected: {
+              Infected: {
                 kind: "uncoloured",
                 count: {
                   expression: "scenario.population * scenario.infected_ratio",
                   optimize: null,
                 },
               },
-              place__recovered: {
+              Recovered: {
                 kind: "uncoloured",
                 count: {
                   expression: "0",
@@ -214,17 +206,16 @@ return {
         },
       },
       {
-        id: "scenario__high_virulence",
-        name: "High Virulence Outbreak",
+        id: "high_virulence_outbreak",
         description:
           "Aggressive pathogen with R₀ ≈ 6 and slow recovery, modelling rapid spread before interventions.",
         scenarioParameters: [
-          { type: "integer", identifier: "population", default: 10000 },
-          { type: "ratio", identifier: "infected_ratio", default: 0.0001 },
+          { type: "integer", id: "population", default: 10000 },
+          { type: "ratio", id: "infected_ratio", default: 0.0001 },
         ],
         parameterOverrides: {
-          param__infection_rate: "6",
-          param__recovery_rate: "0.5",
+          infection_rate: "6",
+          recovery_rate: "0.5",
         },
         initialState: {
           type: "adhoc",
@@ -247,18 +238,18 @@ return {
             ],
             netParameters: [
               {
-                parameterId: "param__infection_rate",
+                parameterId: "infection_rate",
                 expression: "6",
                 optimize: null,
               },
               {
-                parameterId: "param__recovery_rate",
+                parameterId: "recovery_rate",
                 expression: "0.5",
                 optimize: null,
               },
             ],
             places: {
-              place__susceptible: {
+              Susceptible: {
                 kind: "uncoloured",
                 count: {
                   expression:
@@ -266,14 +257,14 @@ return {
                   optimize: null,
                 },
               },
-              place__infected: {
+              Infected: {
                 kind: "uncoloured",
                 count: {
                   expression: "scenario.population * scenario.infected_ratio",
                   optimize: null,
                 },
               },
-              place__recovered: {
+              Recovered: {
                 kind: "uncoloured",
                 count: {
                   expression: "0",
@@ -285,17 +276,16 @@ return {
         },
       },
       {
-        id: "scenario__contained_outbreak",
-        name: "Contained Outbreak",
+        id: "contained_outbreak",
         description:
           "Sub-threshold spread with R₀ < 1 (recovery outpaces infection), so the outbreak fizzles out instead of taking off.",
         scenarioParameters: [
-          { type: "integer", identifier: "population", default: 1000 },
-          { type: "ratio", identifier: "infected_ratio", default: 0.05 },
+          { type: "integer", id: "population", default: 1000 },
+          { type: "ratio", id: "infected_ratio", default: 0.05 },
         ],
         parameterOverrides: {
-          param__infection_rate: "0.6",
-          param__recovery_rate: "1.2",
+          infection_rate: "0.6",
+          recovery_rate: "1.2",
         },
         initialState: {
           type: "adhoc",
@@ -318,18 +308,18 @@ return {
             ],
             netParameters: [
               {
-                parameterId: "param__infection_rate",
+                parameterId: "infection_rate",
                 expression: "0.6",
                 optimize: null,
               },
               {
-                parameterId: "param__recovery_rate",
+                parameterId: "recovery_rate",
                 expression: "1.2",
                 optimize: null,
               },
             ],
             places: {
-              place__susceptible: {
+              Susceptible: {
                 kind: "uncoloured",
                 count: {
                   expression:
@@ -337,14 +327,14 @@ return {
                   optimize: null,
                 },
               },
-              place__infected: {
+              Infected: {
                 kind: "uncoloured",
                 count: {
                   expression: "scenario.population * scenario.infected_ratio",
                   optimize: null,
                 },
               },
-              place__recovered: {
+              Recovered: {
                 kind: "uncoloured",
                 count: {
                   expression: "0",
@@ -356,17 +346,16 @@ return {
         },
       },
       {
-        id: "scenario__pandemic_wave",
-        name: "Pandemic Wave",
+        id: "pandemic_wave",
         description:
           "A large, mostly-susceptible population seeded with a few cases and R₀ ≈ 5 — useful for watching the classic epidemic curve build and burn out at scale.",
         scenarioParameters: [
-          { type: "integer", identifier: "population", default: 100000 },
-          { type: "ratio", identifier: "infected_ratio", default: 0.00005 },
+          { type: "integer", id: "population", default: 100000 },
+          { type: "ratio", id: "infected_ratio", default: 0.00005 },
         ],
         parameterOverrides: {
-          param__infection_rate: "2.5",
-          param__recovery_rate: "0.5",
+          infection_rate: "2.5",
+          recovery_rate: "0.5",
         },
         initialState: {
           type: "adhoc",
@@ -389,18 +378,18 @@ return {
             ],
             netParameters: [
               {
-                parameterId: "param__infection_rate",
+                parameterId: "infection_rate",
                 expression: "2.5",
                 optimize: null,
               },
               {
-                parameterId: "param__recovery_rate",
+                parameterId: "recovery_rate",
                 expression: "0.5",
                 optimize: null,
               },
             ],
             places: {
-              place__susceptible: {
+              Susceptible: {
                 kind: "uncoloured",
                 count: {
                   expression:
@@ -408,14 +397,14 @@ return {
                   optimize: null,
                 },
               },
-              place__infected: {
+              Infected: {
                 kind: "uncoloured",
                 count: {
                   expression: "scenario.population * scenario.infected_ratio",
                   optimize: null,
                 },
               },
-              place__recovered: {
+              Recovered: {
                 kind: "uncoloured",
                 count: {
                   expression: "0",
@@ -429,8 +418,7 @@ return {
     ],
     metrics: [
       {
-        id: "metric__infected_fraction",
-        name: "Infected Fraction",
+        id: "infected_fraction",
         description: "Share of the population currently infected.",
         code: `const s = state.places.Susceptible.count;
 const i = state.places.Infected.count;

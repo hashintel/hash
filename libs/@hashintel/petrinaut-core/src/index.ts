@@ -25,13 +25,21 @@ export {
   type ArcIdPrefix,
 } from "./document/arc-id";
 export {
-  canonicalizeArcId,
-  canonicalizePetrinautIds,
   generatePetrinautId,
   isPetrinautId,
   petrinautIdSchema,
   toPetrinautId,
 } from "./document/petrinaut-id";
+export {
+  entityIdsInScope,
+  entityRenameEffects,
+  renameEntityId,
+  takenEntityIds,
+  type EntityIdRename,
+  type EntityIdScope,
+  type EntityRenameEffects,
+  type UnrewrittenCode,
+} from "./document/entity-ids";
 export {
   arcEndpointsEqual,
   arcMatchesEndpoint,
@@ -81,13 +89,23 @@ export {
 } from "./schemas/entity-schemas";
 
 // --- File format: core.file-format ---
-export { normalizeSDCPN } from "./file-format/sdcpn-input";
+export { migrateSDCPN, normalizeSDCPN } from "./file-format/sdcpn-input";
 export { migrateLegacyComponentKeys } from "./file-format/legacy/migrate-legacy-component-keys";
 export type {
+  EntityIdMigration,
+  MigratedEntityId,
+} from "./file-format/legacy/migrate-legacy-entity-ids";
+export type {
+  SDCPNColorElementInput,
+  SDCPNColorInput,
+  SDCPNComponentInput,
   SDCPNInput,
   SDCPNInputArcInput,
   SDCPNOutputArcInput,
+  SDCPNParameterInput,
   SDCPNPlaceInput,
+  SDCPNScenarioInput,
+  SDCPNScenarioParameterInput,
   SDCPNTransitionInput,
 } from "./file-format/sdcpn-input";
 export {
@@ -223,7 +241,10 @@ export type {
   CommandActionInput,
   CommandActionName,
 } from "./actions/command-schemas";
-export { mutationActionInputSchemas } from "./actions/action-schemas";
+export {
+  documentEntityKinds,
+  mutationActionInputSchemas,
+} from "./actions/action-schemas";
 export {
   DEFAULT_DIFFERENTIAL_EQUATION_CODE,
   DEFAULT_TRANSITION_KERNEL_CODE,
@@ -342,7 +363,6 @@ export {
   adHocOptimizationBindings,
   adHocExposedParameterIdentifier,
   adHocParameterName,
-  adHocPlaceKey,
   adHocSlotKey,
   adHocTargetLabel,
   adHocRowKindOf,
@@ -837,10 +857,30 @@ export type {
 
 // --- Validation: core.validation ---
 export {
+  checkEntityIds,
+  describeEntityIdProblems,
+  type EntityIdProblem,
+} from "./validation/check-entity-ids";
+export {
   displayNameSchema,
   validateDisplayName,
 } from "./validation/display-name";
-export { entityNameSchema, validateEntityName } from "./validation/entity-name";
+export {
+  ENTITY_ID_MAX_LENGTH,
+  entityIdCases,
+  entityIdKinds,
+  entityIdSchema,
+  entityReferenceSchema,
+  formatEntityId,
+  isEntityId,
+  isReservedEntityId,
+  newEntityId,
+  uniqueEntityId,
+  validateEntityId,
+  type EntityIdCase,
+  type EntityIdKind,
+  type EntityIdValidation,
+} from "./validation/entity-id";
 export {
   cloneUserKeyedRecord,
   createUserKeyedRecord,

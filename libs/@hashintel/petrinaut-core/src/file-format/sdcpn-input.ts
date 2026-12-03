@@ -1,6 +1,9 @@
-import { canonicalizePetrinautIds } from "../document/petrinaut-id";
 import { migrateLegacyComponentKeys } from "./legacy/migrate-legacy-component-keys";
 import { migrateLegacyDynamics } from "./legacy/migrate-legacy-dynamics";
+import {
+  migrateLegacyEntityIds,
+  type EntityIdMigration,
+} from "./legacy/migrate-legacy-entity-ids";
 
 import type {
   ArcEndpoint,
@@ -20,9 +23,71 @@ import type {
   Place,
   PortDirection,
   Scenario,
+  ScenarioParameter,
   SDCPN,
   Transition,
 } from "../types/sdcpn";
+
+/**
+ * An entity as a document saved before ids were readable wrote it: with the
+ * name its id is now made from.
+ */
+type Named<Entity> = Entity & {
+  /**
+   * Read from a document saved before ids were readable, where it becomes the
+   * id. A current document does not carry it.
+   */
+  name?: string;
+};
+
+/** A token attribute, or one as it was before ids were readable. */
+export type SDCPNColorElementInput =
+  | Color["elements"][number]
+  | {
+      elementId: string;
+      name: string;
+      type: Color["elements"][number]["type"];
+    };
+
+export type SDCPNColorInput = Named<Omit<Color, "elements">> & {
+  elements: SDCPNColorElementInput[];
+};
+
+/**
+ * A parameter, or one as it was before ids were readable: its
+ * `variableName` becomes its id, and it keeps its `name`.
+ */
+export type SDCPNParameterInput = Parameter & { variableName?: string };
+
+/** A scenario parameter, or one as it was before ids were readable. */
+export type SDCPNScenarioParameterInput =
+  | ScenarioParameter
+  | (Omit<ScenarioParameter, "id"> & { identifier: string });
+
+export type SDCPNScenarioInput = Named<Omit<Scenario, "scenarioParameters">> & {
+  scenarioParameters: SDCPNScenarioParameterInput[];
+};
+
+export type SDCPNComponentInput = Named<
+  Omit<
+    Component,
+    | "places"
+    | "transitions"
+    | "types"
+    | "differentialEquations"
+    | "parameters"
+    | "componentInstances"
+    | "fusions"
+  >
+> & {
+  places: Named<Place>[];
+  transitions: Named<Transition>[];
+  types: SDCPNColorInput[];
+  differentialEquations: Named<DifferentialEquation>[];
+  parameters: SDCPNParameterInput[];
+  componentInstances?: Named<ComponentInstance>[];
+  fusions?: Named<Fusion>[];
+};
 
 /**
  * Loose, authoring-friendly variant of {@link SDCPN}.
@@ -40,6 +105,11 @@ import type {
  * normalizes internally) to get a fully-populated {@link SDCPN} with plain-net
  * defaults filled in. A complete {@link SDCPN} is always a valid `SDCPNInput`,
  * so existing callers are unaffected.
+ *
+ * A document saved before ids were readable is a valid `SDCPNInput` too: each
+ * entity may carry the `name` it had, a parameter its `variableName`, a token
+ * attribute its `elementId` and a scenario parameter its `identifier`.
+ * {@link normalizeSDCPN} turns those into readable ids.
  */
 export type SDCPNInput = {
   description?: string;
@@ -47,23 +117,52 @@ export type SDCPNInput = {
   places: SDCPNPlaceInput[];
   transitions: SDCPNTransitionInput[];
   /** @default [] */
+  types?: SDCPNColorInput[];
+  /** @default [] */
+  parameters?: SDCPNParameterInput[];
+  /** @default [] */
+  differentialEquations?: Named<DifferentialEquation>[];
+  scenarios?: SDCPNScenarioInput[];
+  metrics?: Named<Metric>[];
+  imports?: Import[];
+  components?: SDCPNComponentInput[];
+  componentInstances?: Named<ComponentInstance>[];
+  fusions?: Named<Fusion>[];
+  implementations?: DefaultImplementation[];
+};
+
+/**
+ * What {@link migrateLegacyEntityIds} leaves of an {@link SDCPNInput}: no
+ * entity is written as it was before ids were readable.
+ */
+type CurrentSDCPNInput = Omit<
+  SDCPNInput,
+  | "types"
+  | "parameters"
+  | "differentialEquations"
+  | "scenarios"
+  | "metrics"
+  | "components"
+  | "componentInstances"
+  | "fusions"
+> & {
   types?: Color[];
-  /** @default [] */
   parameters?: Parameter[];
-  /** @default [] */
   differentialEquations?: DifferentialEquation[];
   scenarios?: Scenario[];
   metrics?: Metric[];
-  imports?: Import[];
   components?: Component[];
   componentInstances?: ComponentInstance[];
   fusions?: Fusion[];
-  implementations?: DefaultImplementation[];
 };
 
 export type SDCPNPlaceInput = {
   id: ID;
-  name: string;
+  /**
+   * Read from a document saved before ids were readable, where it becomes the
+   * id. A current document does not carry it.
+   */
+  name?: string;
   description?: string;
   x: number;
   y: number;
@@ -108,7 +207,11 @@ export type SDCPNOutputArcInput = SDCPNArcEndpointInput & {
 
 export type SDCPNTransitionInput = {
   id: ID;
-  name: string;
+  /**
+   * Read from a document saved before ids were readable, where it becomes the
+   * id. A current document does not carry it.
+   */
+  name?: string;
   description?: string;
   metadata?: Transition["metadata"];
   inputArcs: SDCPNInputArcInput[];
@@ -140,29 +243,39 @@ function arcEndpointFields(arc: SDCPNArcEndpointInput): SDCPNArcEndpointInput {
 
 /**
  * Fill plain-net defaults into an {@link SDCPNInput} to produce a canonical
- * {@link SDCPN}. Idempotent: normalizing an already-complete `SDCPN` returns an
- * equivalent value.
+ * {@link SDCPN}, and say what was done to its ids. Idempotent: an
+ * already-complete `SDCPN` comes back as an equivalent value, with no
+ * migration.
  *
  * Optional output fields (`dynamics`, `capacity`, `isPort`, `portDirection`, `visualizerCode`,
  * `showAsInitialState`, arc `placeId`/`endpoint`, `scenarios`, `metrics`, `components`,
  * `componentInstances`, `fusions`, `implementations`, `imports`) are only set when present on the input, so the result
  * matches the shape the editor itself produces (relevant for structural
- * dirty-tracking via `isSDCPNEqual`). Entity ids and the references to them
- * are converted to Petrinaut ids with {@link canonicalizePetrinautIds}.
+ * dirty-tracking via `isSDCPNEqual`).
  *
- * A net saved before equations composed with an arity is brought to the
- * current shape first ({@link migrateLegacyDynamics}): stored data may still
- * link an equation from the place and omit the equation's arity. So is one
+ * A document of an older shape is brought to the current one first. One
  * saved before its components went by that name
- * ({@link migrateLegacyComponentKeys}).
+ * ({@link migrateLegacyComponentKeys}), one saved before equations composed
+ * with an arity ({@link migrateLegacyDynamics}), and one saved before ids
+ * were readable ({@link migrateLegacyEntityIds}): each entity takes the name
+ * it had as its id, and `idMigration` lists the id each had and has. A host
+ * that keeps ids outside the document reads the new ones there.
  */
-export function normalizeSDCPN(rawInput: SDCPNInput): SDCPN {
-  const input = migrateLegacyDynamics(migrateLegacyComponentKeys(rawInput));
+export function migrateSDCPN(rawInput: SDCPNInput): {
+  sdcpn: SDCPN;
+  /** Null where the document already had readable ids. */
+  idMigration: EntityIdMigration | null;
+} {
+  const { document, migration } = migrateLegacyEntityIds(
+    migrateLegacyDynamics(migrateLegacyComponentKeys(rawInput)),
+  );
+  // No entity is written as it was before ids were readable any more, which
+  // the type of the document cannot say.
+  const input = document as CurrentSDCPNInput;
   const result: SDCPN = {
     places: input.places.map((place) => {
       const normalized: SDCPN["places"][number] = {
         id: place.id,
-        name: place.name,
         colorId: place.colorId ?? null,
         dynamicsEnabled: place.dynamicsEnabled ?? false,
         x: place.x,
@@ -194,7 +307,6 @@ export function normalizeSDCPN(rawInput: SDCPNInput): SDCPN {
     transitions: input.transitions.map((transition) => {
       const normalized: SDCPN["transitions"][number] = {
         id: transition.id,
-        name: transition.name,
         inputArcs: transition.inputArcs.map((arc): InputArc => ({
           ...arcEndpointFields(arc),
           weight: arc.weight ?? 1,
@@ -251,5 +363,13 @@ export function normalizeSDCPN(rawInput: SDCPNInput): SDCPN {
     result.implementations = input.implementations;
   }
 
-  return canonicalizePetrinautIds(result);
+  return { sdcpn: result, idMigration: migration };
 }
+
+/**
+ * Fill plain-net defaults into an {@link SDCPNInput} to produce a canonical
+ * {@link SDCPN}, bringing a document of an older shape to the current one.
+ * {@link migrateSDCPN} does the same and says what happened to the ids.
+ */
+export const normalizeSDCPN = (input: SDCPNInput): SDCPN =>
+  migrateSDCPN(input).sdcpn;

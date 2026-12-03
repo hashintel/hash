@@ -2,89 +2,43 @@
  * Inlining: a document with the components it takes from its imports made
  * its own. Each becomes a component of the document itself, and whatever
  * named it in its library names that one. An export that must read without
- * its libraries is this under fresh ids. The simulator, the compiler and the
- * language server take one net and no libraries, so they are handed this
- * too, under ids that are the same from one call to the next.
+ * its libraries is this. The simulator, the compiler and the language server
+ * take one net and no libraries, so they are handed this too.
  */
 
-import { toPetrinautId } from "../document/petrinaut-id";
+import { uniqueEntityId } from "../validation/entity-id";
 import {
   bindsWithinDocument,
   componentKey,
   resolveComponent,
 } from "./interfaces";
 
-import type {
-  ArcEndpoint,
-  Component,
-  ComponentReference,
-  ID,
-  InputArc,
-  OutputArc,
-  SDCPN,
-} from "../types/sdcpn";
+import type { Component, ComponentReference, ID, SDCPN } from "../types/sdcpn";
 import type { ResolvedLibraries } from "./libraries";
-
-/** An id for what `seed` names. */
-type NewId = (seed: string) => ID;
 
 type Inlined = {
   /** The id the component takes in the document. */
   id: ID;
-  /** The id each of its places takes, by the id the library gives it. */
-  placeIds: ReadonlyMap<ID, ID>;
   component: Component;
-};
-
-const mapArcs = <Arc extends InputArc | OutputArc>(
-  arcs: Arc[],
-  mapEndpoint: (endpoint: ArcEndpoint) => ArcEndpoint,
-  mapPlaceId: (placeId: ID) => ID = (placeId) => placeId,
-): Arc[] =>
-  arcs.map((arc) => ({
-    ...arc,
-    ...(arc.placeId === undefined ? {} : { placeId: mapPlaceId(arc.placeId) }),
-    ...(arc.endpoint === undefined
-      ? {}
-      : { endpoint: mapEndpoint(arc.endpoint) }),
-  }));
-
-/** The component as one of the document's own, its places under their new ids. */
-const toComponent = ({ id, placeIds, component }: Inlined): Component => {
-  const placeId = (libraryId: ID): ID => placeIds.get(libraryId) ?? libraryId;
-  const endpoint = (held: ArcEndpoint): ArcEndpoint =>
-    held.kind === "place" ? { ...held, placeId: placeId(held.placeId) } : held;
-  return {
-    ...component,
-    id,
-    places: component.places.map((place) => ({
-      ...place,
-      id: placeId(place.id),
-    })),
-    transitions: component.transitions.map((transition) => ({
-      ...transition,
-      inputArcs: mapArcs(transition.inputArcs, endpoint, placeId),
-      outputArcs: mapArcs(transition.outputArcs, endpoint, placeId),
-    })),
-  };
 };
 
 /**
  * `sdcpn` with every component of `libraries` that it uses as a component of
- * its own: instances, bindings, arcs and fusions name that component and its
- * ports, and the imports that resolved are no longer listed. A reference
- * that does not resolve is left as it is. Returns `sdcpn` itself when there
- * is nothing to inline.
+ * its own: instances and bindings name that component, and the imports that
+ * resolved are no longer listed. A reference that does not resolve is left
+ * as it is. Returns `sdcpn` itself when there is nothing to inline.
  *
- * `newId` gives the component and its places their ids. Left out, a component
- * gets the same ids every time, which is what two readers of one document
- * need to agree; an export passes `generatePetrinautId` for ids no other
- * document has.
+ * A component keeps the id its library gives it, or takes that id with a
+ * number where a component of the document, or one inlined before it, has
+ * it: the document's own come first, then the libraries' in the order the
+ * document names them. Everything inside a component keeps its id, so the
+ * arcs, fusions and values that name its ports and parameters stand as they
+ * are. The same document gives the same ids every time, which is what two
+ * readers of it need to agree.
  */
 export const inlineImports = (
   sdcpn: SDCPN,
   libraries: ResolvedLibraries,
-  newId: NewId = toPetrinautId,
 ): SDCPN => {
   const nets = [sdcpn, ...(sdcpn.components ?? [])];
   const instances = nets.flatMap((net) => net.componentInstances ?? []);
@@ -97,6 +51,9 @@ export const inlineImports = (
     ...(sdcpn.implementations ?? []),
   ];
 
+  const takenComponentIds = new Set(
+    (sdcpn.components ?? []).map(({ id }) => id),
+  );
   const inlined = new Map<string, Inlined>();
   for (const reference of bindings.flatMap((binding) => [
     binding.interface,
@@ -107,14 +64,9 @@ export const inlineImports = (
         ? undefined
         : resolveComponent(sdcpn, reference, libraries);
     if (reference && component && !inlined.has(componentKey(reference))) {
-      const seed = componentKey(reference);
-      inlined.set(seed, {
-        id: newId(seed),
-        placeIds: new Map(
-          component.places.map(({ id }) => [id, newId(`${seed}/${id}`)]),
-        ),
-        component,
-      });
+      const id = uniqueEntityId("component", component.id, takenComponentIds);
+      takenComponentIds.add(id);
+      inlined.set(componentKey(reference), { id, component });
     }
   }
 
@@ -159,49 +111,19 @@ export const inlineImports = (
       : component;
   };
 
-  const inlineNet = <Net extends SDCPN | Component>(net: Net): Net => {
-    /** The new id of each port of the instances whose component was inlined. */
-    const portIds = new Map<ID, ReadonlyMap<ID, ID>>();
-    const componentInstances = net.componentInstances?.map((instance) => {
-      const target = inlined.get(componentKey(instance.component));
-      if (target) {
-        portIds.set(instance.id, target.placeIds);
-      }
-      return {
-        ...instance,
-        ...(target ? { component: { id: target.id } } : {}),
-        ...(instance.implementation
-          ? { implementation: moved(instance.implementation) }
-          : {}),
-      };
-    });
-    const endpoint = (held: ArcEndpoint): ArcEndpoint =>
-      held.kind === "componentPort"
-        ? {
-            ...held,
-            portPlaceId:
-              portIds.get(held.componentInstanceId)?.get(held.portPlaceId) ??
-              held.portPlaceId,
-          }
-        : held;
-    return {
-      ...net,
-      ...(componentInstances ? { componentInstances } : {}),
-      transitions: net.transitions.map((transition) => ({
-        ...transition,
-        inputArcs: mapArcs(transition.inputArcs, endpoint),
-        outputArcs: mapArcs(transition.outputArcs, endpoint),
-      })),
-      ...(net.fusions
-        ? {
-            fusions: net.fusions.map((fusion) => ({
-              ...fusion,
-              members: fusion.members.map(endpoint),
-            })),
-          }
-        : {}),
-    };
-  };
+  const inlineNet = <Net extends SDCPN | Component>(net: Net): Net =>
+    net.componentInstances
+      ? {
+          ...net,
+          componentInstances: net.componentInstances.map((instance) => ({
+            ...instance,
+            component: moved(instance.component),
+            ...(instance.implementation
+              ? { implementation: moved(instance.implementation) }
+              : {}),
+          })),
+        }
+      : net;
 
   const { imports: _imports, ...root } = inlineNet(sdcpn);
   return {
@@ -209,7 +131,10 @@ export const inlineImports = (
     ...(unresolved.length > 0 ? { imports: unresolved } : {}),
     components: [
       ...(sdcpn.components ?? []).map(inlineNet),
-      ...[...inlined.values()].map(toComponent),
+      ...[...inlined.values()].map(({ id, component }) => ({
+        ...component,
+        id,
+      })),
     ].map(withImplemented),
     ...(sdcpn.implementations
       ? {

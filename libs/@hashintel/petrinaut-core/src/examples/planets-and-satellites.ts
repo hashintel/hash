@@ -2,10 +2,10 @@ import { GRID_SIZE } from "../document/grid-size";
 
 import type { SDCPN } from "../types/sdcpn";
 
-const BODY_COLOR_ID = "type__body";
-const SPACE_PLACE_ID = "place__space";
-const MOTION_EQUATION_ID = "de__motion";
-const GRAVITY_EQUATION_ID = "de__gravity";
+const BODY_COLOR_ID = "Body";
+const SPACE_PLACE_ID = "Space";
+const MOTION_EQUATION_ID = "Motion";
+const GRAVITY_EQUATION_ID = "Gravity";
 
 /**
  * An n-body gravity simulation: a sun, planets of different masses and
@@ -46,7 +46,6 @@ export const planetsAndSatellites: {
     places: [
       {
         id: SPACE_PLACE_ID,
-        name: "Space",
         showAsInitialState: true,
         description:
           "Every body in the system. Motion moves each body by its velocity and Gravity pulls every pair together; the two equations are summed.",
@@ -100,8 +99,7 @@ return (
     ],
     transitions: [
       {
-        id: "transition__merge",
-        name: "Merge",
+        id: "Merge",
         description:
           "Two bodies whose surfaces touch become one body with their combined mass, their volume-conserving radius, the mass-weighted position and the momentum-conserving velocity.",
         inputArcs: [
@@ -140,8 +138,7 @@ return {
         y: 2 * GRID_SIZE,
       },
       {
-        id: "transition__launch",
-        name: "Launch",
+        id: "Launch",
         description:
           "A body heavy enough to count as a planet, and too light to be a star, launches a satellite at the launch altitude, at the speed of a circular orbit around it, in a random direction. The read arc picks the planet without consuming it.",
         inputArcs: [
@@ -194,18 +191,17 @@ return {
     types: [
       {
         id: BODY_COLOR_ID,
-        name: "Body",
         description:
           "A body in space: its position and velocity relative to the system's centre, its mass and its radius. The sun, planets, moons and satellites are all bodies.",
         iconSlug: "circle",
         displayColor: "#4FC3F7",
         elements: [
-          { elementId: "x", name: "x", type: "real" },
-          { elementId: "y", name: "y", type: "real" },
-          { elementId: "vx", name: "vx", type: "real" },
-          { elementId: "vy", name: "vy", type: "real" },
-          { elementId: "mass", name: "mass", type: "real" },
-          { elementId: "radius", name: "radius", type: "real" },
+          { id: "x", type: "real" },
+          { id: "y", type: "real" },
+          { id: "vx", type: "real" },
+          { id: "vy", type: "real" },
+          { id: "mass", type: "real" },
+          { id: "radius", type: "real" },
         ],
       },
     ],
@@ -213,7 +209,6 @@ return {
       {
         id: MOTION_EQUATION_ID,
         colorId: BODY_COLOR_ID,
-        name: "Motion",
         arity: 1,
         code: `// A body moves by its velocity; mass and radius hold.
 return { x: token.vx, y: token.vy };`,
@@ -221,7 +216,6 @@ return { x: token.vx, y: token.vy };`,
       {
         id: GRAVITY_EQUATION_ID,
         colorId: BODY_COLOR_ID,
-        name: "Gravity",
         arity: 2,
         code: `// Newton's law of gravitation for one pair of bodies. The simulator applies
 // it to every pair in the place and sums, so every body pulls on every
@@ -244,79 +238,68 @@ return [
     ],
     parameters: [
       {
-        id: "param__gravitational_constant",
+        id: "gravitational_constant",
         name: "Gravitational Constant",
-        variableName: "gravitational_constant",
         type: "real",
         defaultValue: "35",
       },
       {
-        id: "param__softening",
+        id: "softening",
         name: "Softening Length",
-        variableName: "softening",
         type: "real",
         defaultValue: "2",
       },
       {
-        id: "param__planet_mass_threshold",
+        id: "planet_mass_threshold",
         name: "Planet Mass Threshold",
-        variableName: "planet_mass_threshold",
         type: "real",
         defaultValue: "1",
       },
       {
-        id: "param__star_mass_threshold",
+        id: "star_mass_threshold",
         name: "Star Mass Threshold",
-        variableName: "star_mass_threshold",
         type: "real",
         defaultValue: "100",
       },
       {
-        id: "param__launch_rate",
+        id: "launch_rate",
         name: "Launch Rate",
-        variableName: "launch_rate",
         type: "real",
         defaultValue: "0.01",
       },
       {
-        id: "param__launch_altitude",
+        id: "launch_altitude",
         name: "Launch Altitude",
-        variableName: "launch_altitude",
         type: "real",
         defaultValue: "6",
       },
       {
-        id: "param__satellite_mass",
+        id: "satellite_mass",
         name: "Satellite Mass",
-        variableName: "satellite_mass",
         type: "real",
         defaultValue: "0.001",
       },
       {
-        id: "param__satellite_radius",
+        id: "satellite_radius",
         name: "Satellite Radius",
-        variableName: "satellite_radius",
         type: "real",
         defaultValue: "3",
       },
     ],
     metrics: [
       {
-        id: "metric__bodies",
-        name: "Bodies",
+        id: "bodies",
         description: "Number of bodies in space.",
         code: `return state.places.Space.count;`,
       },
       {
-        id: "metric__total_mass",
-        name: "Total mass",
+        id: "total_mass",
         description:
           "Mass of every body added up; merges conserve it, launches add satellites.",
         code: `return state.places.Space.tokens.reduce((sum, body) => sum + body.mass, 0);`,
       },
       {
-        id: "metric__heaviest_body",
-        name: "Heaviest body",
+        id: "heaviest_body",
         description: "Mass of the heaviest body; it grows when bodies merge.",
         code: `return state.places.Space.tokens.reduce(
   (heaviest, body) => Math.max(heaviest, body.mass),
@@ -326,8 +309,7 @@ return [
     ],
     scenarios: [
       {
-        id: "scenario__sun_planets_moon",
-        name: "Sun, Two Planets and a Moon",
+        id: "sun_two_planets_and_a_moon",
         description:
           "A sun of mass 400, a planet of mass 6 with a moon, a lighter planet of mass 1.5 further out, and two satellites of the sun, every one at the speed of a circular orbit around what it circles. The sun carries the recoil that keeps the system's momentum at zero. Play at 10x or faster.",
         scenarioParameters: [],

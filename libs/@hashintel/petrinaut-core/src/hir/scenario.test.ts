@@ -108,15 +108,14 @@ describe("scenario-expression lowering", () => {
 describe("scenario typechecking", () => {
   const netParameters = [
     {
-      id: "p1",
+      id: "rate",
       name: "Rate",
-      variableName: "rate",
       type: "real" as const,
       defaultValue: "1",
     },
   ];
   const scenarioParameters = [
-    { type: "integer" as const, identifier: "count", default: 3 },
+    { type: "integer" as const, id: "count", default: 3 },
   ];
 
   it("accepts known parameter and scenario reads", () => {
@@ -148,7 +147,7 @@ describe("scenario typechecking", () => {
 
   it("flags equality across incomparable types as a constant result", () => {
     const scenarioParams = [
-      { type: "boolean" as const, identifier: "enabled", default: 1 },
+      { type: "boolean" as const, id: "enabled", default: 1 },
     ];
     const fn = lowerExpression("scenario.enabled == 1 ? 100 : 5");
     const result = typecheckHir(
@@ -182,8 +181,7 @@ describe("scenario typechecking", () => {
   it("checks code-mode result records against the net's places", () => {
     const places = [
       {
-        id: "pl1",
-        name: "Pool",
+        id: "Pool",
         colorId: null,
         dynamicsEnabled: false,
         x: 0,
@@ -229,9 +227,8 @@ describe("scenario typechecking", () => {
   it("rejects coloured-place arrays whose elements are not token records", () => {
     const places = [
       {
-        id: "pl1",
-        name: "Fleet",
-        colorId: "c1",
+        id: "Fleet",
+        colorId: "Ship",
         dynamicsEnabled: false,
         x: 0,
         y: 0,
@@ -239,11 +236,10 @@ describe("scenario typechecking", () => {
     ];
     const types = [
       {
-        id: "c1",
-        name: "Ship",
+        id: "Ship",
         iconSlug: "circle",
         displayColor: "#000000",
-        elements: [{ elementId: "e1", name: "x", type: "real" as const }],
+        elements: [{ id: "x", type: "real" as const }],
       },
     ];
     const context = buildScenarioCodeContext(
@@ -269,8 +265,7 @@ describe("scenario typechecking", () => {
 
 describe("lowerScenarioToHir", () => {
   const scenario = (overrides: Partial<Scenario>): Scenario => ({
-    id: "s1",
-    name: "Test",
+    id: "test",
     scenarioParameters: [],
     parameterOverrides: {},
     initialState: { type: "per_place", content: {} },
@@ -280,26 +275,26 @@ describe("lowerScenarioToHir", () => {
   it("lowers non-empty overrides and per-place expressions", () => {
     const hir = lowerScenarioToHir(
       scenario({
-        parameterOverrides: { p1: "1 + 1", p2: "", p3: "  " },
+        parameterOverrides: { rate: "1 + 1", delay: "", limit: "  " },
         initialState: {
           type: "per_place",
-          content: { pl1: "scenario.count", pl2: "", pl3: [[1, 2]] },
+          content: { Pool: "scenario.count", Queue: "", Fleet: [[1, 2]] },
         },
       }),
     );
-    expect(Object.keys(hir.parameterOverrides)).toEqual(["p1"]);
-    expect(Object.keys(hir.placeExpressions)).toEqual(["pl1"]);
+    expect(Object.keys(hir.parameterOverrides)).toEqual(["rate"]);
+    expect(Object.keys(hir.placeExpressions)).toEqual(["Pool"]);
     expect(hir.initialStateCode).toBeUndefined();
   });
 
   it("lowers code-mode bodies and records failures per item", () => {
     const hir = lowerScenarioToHir(
       scenario({
-        parameterOverrides: { p1: "for (;;) {}" },
+        parameterOverrides: { rate: "for (;;) {}" },
         initialState: { type: "code", content: "return { Pool: 1 };" },
       }),
     );
-    expect(hir.parameterOverrides.p1).toMatchObject({ ok: false });
+    expect(hir.parameterOverrides.rate).toMatchObject({ ok: false });
     expect(hir.initialStateCode).toMatchObject({ ok: true });
   });
 

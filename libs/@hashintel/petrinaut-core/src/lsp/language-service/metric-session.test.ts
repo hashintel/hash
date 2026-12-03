@@ -10,12 +10,11 @@ const SESSION_ID = "session-1";
 
 function sdcpnWithParameter(): SDCPN {
   return createSDCPN({
-    places: [{ id: "place_1", name: "Pool" }],
+    places: [{ id: "Pool" }],
     parameters: [
       {
-        id: "param_1",
+        id: "weight",
         name: "Weight",
-        variableName: "weight",
         type: "real",
         defaultValue: "2",
       },

@@ -78,11 +78,10 @@ describe("the view HIR", () => {
     };
     const result = lowerVisualizerToHir(
       generateDefaultVisualizerCode({
-        id: "grid",
-        name: "Grid",
+        id: "Grid",
         iconSlug: "circle",
         displayColor: "#000000",
-        elements: [{ elementId: "columns", name: "columns", type: "real" }],
+        elements: [{ id: "columns", type: "real" }],
       }),
       gridContext,
     );

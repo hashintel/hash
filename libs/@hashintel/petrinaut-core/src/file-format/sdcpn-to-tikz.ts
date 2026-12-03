@@ -138,7 +138,7 @@ export function sdcpnToTikZ(sdcpn: SDCPN, title: string): string {
     for (const place of sdcpn.places) {
       const tikzId = placeIdMap.get(place.id)!;
       const coord = toTikzCoord(place.x, place.y);
-      const labelAttr = formatLabelAttr(place.name);
+      const labelAttr = formatLabelAttr(place.id);
       lines.push(`  \\node[place, ${labelAttr}] (${tikzId}) at ${coord} {};`);
     }
     lines.push("");
@@ -149,7 +149,7 @@ export function sdcpnToTikZ(sdcpn: SDCPN, title: string): string {
     for (const transition of sdcpn.transitions) {
       const tikzId = transitionIdMap.get(transition.id)!;
       const coord = toTikzCoord(transition.x, transition.y);
-      const labelAttr = formatLabelAttr(transition.name);
+      const labelAttr = formatLabelAttr(transition.id);
       lines.push(
         `  \\node[transition, ${labelAttr}] (${tikzId}) at ${coord} {};`,
       );

@@ -53,9 +53,8 @@ const poolElements = [
   { name: "id", type: "uuid" as const },
   { name: "alive", type: "boolean" as const },
 ];
-const poolColorElements = poolElements.map((element, index) => ({
-  elementId: `e${index}`,
-  name: element.name,
+const poolColorElements = poolElements.map((element) => ({
+  id: element.name,
   type: element.type,
 }));
 const poolLayout = computeTokenSlotLayout(poolColorElements);
@@ -249,14 +248,13 @@ describe("emitBufferKernelJs (token format v2)", () => {
     { name: "flag", type: "boolean" as const },
   ];
   const outLayout = computeTokenSlotLayout(
-    outElements.map((element, index) => ({
-      elementId: `o${index}`,
-      name: element.name,
+    outElements.map((element) => ({
+      id: element.name,
       type: element.type,
     })),
   );
   const fieldOffset = (name: string) =>
-    outLayout.fields.find((field) => field.element.name === name)!.byteOffset;
+    outLayout.fields.find((field) => field.element.id === name)!.byteOffset;
 
   const kernelContext: HirKernelContext = {
     surface: "kernel",
@@ -588,12 +586,10 @@ const metricContext: HirMetricContext = {
 };
 
 const metricPoolLayout = computeTokenSlotLayout([
-  { elementId: "e0", name: "x", type: "real" },
-  { elementId: "e1", name: "status", type: "string" },
+  { id: "x", type: "real" },
+  { id: "status", type: "string" },
 ]);
-const metricBufferLayout = computeTokenSlotLayout([
-  { elementId: "e0", name: "x", type: "real" },
-]);
+const metricBufferLayout = computeTokenSlotLayout([{ id: "x", type: "real" }]);
 
 /**
  * Hand-packs one Monte-Carlo-style frame: dense `placeCounts`/`placeOffsets`

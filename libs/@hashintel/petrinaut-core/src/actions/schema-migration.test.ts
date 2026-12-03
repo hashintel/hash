@@ -1,6 +1,5 @@
 import { describe, expect, test } from "vitest";
 
-import { toPetrinautId } from "../document/petrinaut-id";
 import { createJsonDocHandle } from "../handle";
 import { createPetrinaut } from "../instance/instance";
 import { scenarioSchema } from "../schemas/scenario-schema";
@@ -9,13 +8,10 @@ import { migrateScenarioRowsForTypeEdit } from "./schema-migration";
 
 import type { Place, SDCPN } from "../types/sdcpn";
 
-const idOf = toPetrinautId;
-
 const NIL_UUID_STRING = "00000000-0000-0000-0000-000000000000";
 
 const makePlace = (id: string, colorId: string | null): Place => ({
   id,
-  name: `Place${id.replaceAll(/[^a-zA-Z0-9]/g, "")}`,
   colorId,
   dynamicsEnabled: false,
   x: 0,
@@ -23,55 +19,61 @@ const makePlace = (id: string, colorId: string | null): Place => ({
 });
 
 const makeBaseSDCPN = (): SDCPN => ({
-  places: [makePlace("place-1", "type-1"), makePlace("place-plain", null)],
+  places: [makePlace("Beam", "Particle"), makePlace("Counter", null)],
   transitions: [],
   types: [
     {
-      id: "type-1",
-      name: "Particle",
+      id: "Particle",
       iconSlug: "circle",
       displayColor: "#34a0fa",
       elements: [
-        { elementId: "element-1", name: "mass", type: "real" },
-        { elementId: "element-2", name: "count", type: "integer" },
-        { elementId: "element-3", name: "label", type: "string" },
+        { id: "mass", type: "real" },
+        { id: "count", type: "integer" },
+        { id: "label", type: "string" },
       ],
     },
   ],
   differentialEquations: [],
   parameters: [],
+  // A net of its own: its `Particle` and its `Beam` are not the document's,
+  // though they share their ids.
   components: [
     {
-      id: "component-1",
-      name: "Inner",
-      places: [makePlace("place-sub", "type-1")],
+      id: "Inner",
+      places: [makePlace("Beam", "Particle"), makePlace("Held", "Particle")],
       transitions: [],
-      types: [],
+      types: [
+        {
+          id: "Particle",
+          iconSlug: "circle",
+          displayColor: "#34a0fa",
+          elements: [{ id: "charge", type: "integer" }],
+        },
+      ],
       differentialEquations: [],
       parameters: [],
     },
   ],
   scenarios: [
     {
-      id: "scenario-1",
-      name: "Baseline",
+      id: "baseline",
       scenarioParameters: [],
       parameterOverrides: {},
       initialState: {
         type: "per_place",
         content: {
-          "place-1": [
+          Beam: [
             [1.5, 2, "alpha"],
             [2.5, 3, "beta"],
           ],
-          "place-sub": [[9.5, 7, "gamma"]],
-          "place-plain": "5",
+          // No place of the document: a place of the component `Inner`.
+          Held: [[9.5, 7, "gamma"]],
+          Counter: "5",
         },
       },
     },
     {
-      id: "scenario-2",
-      name: "Coded",
+      id: "coded",
       scenarioParameters: [],
       parameterOverrides: {},
       initialState: {
@@ -116,13 +118,13 @@ describe("migrateScenarioRowsForTypeEdit", () => {
     const [moved] = sdcpn.types[0]!.elements.splice(0, 1);
     sdcpn.types[0]!.elements.splice(2, 0, moved!);
 
-    migrateScenarioRowsForTypeEdit(sdcpn, "type-1", {
+    migrateScenarioRowsForTypeEdit(sdcpn, "Particle", {
       kind: "move",
       fromIndex: 0,
       toIndex: 2,
     });
 
-    expect(getScenarioRows(sdcpn, "place-1")).toEqual([
+    expect(getScenarioRows(sdcpn, "Beam")).toEqual([
       [2, "alpha", 1.5],
       [3, "beta", 2.5],
     ]);
@@ -134,21 +136,17 @@ describe("migrateScenarioRowsForTypeEdit", () => {
     if (scenario.initialState.type !== "per_place") {
       throw new Error("expected per_place scenario");
     }
-    scenario.initialState.content["place-1"] = [[1.5]];
+    scenario.initialState.content.Beam = [[1.5]];
 
-    sdcpn.types[0]!.elements.push({
-      elementId: "element-4",
-      name: "id",
-      type: "uuid",
-    });
-    migrateScenarioRowsForTypeEdit(sdcpn, "type-1", {
+    sdcpn.types[0]!.elements.push({ id: "serial", type: "uuid" });
+    migrateScenarioRowsForTypeEdit(sdcpn, "Particle", {
       kind: "add",
       element: sdcpn.types[0]!.elements[3]!,
     });
 
     // Missing integer/string cells default to 0/"" and the new uuid column
     // defaults to the nil UUID string.
-    expect(getScenarioRows(sdcpn, "place-1")).toEqual([
+    expect(getScenarioRows(sdcpn, "Beam")).toEqual([
       [1.5, 0, "", NIL_UUID_STRING],
     ]);
   });
@@ -156,7 +154,7 @@ describe("migrateScenarioRowsForTypeEdit", () => {
   test("ignores types with no colored places and unknown types", () => {
     const sdcpn = cloneSDCPN(makeBaseSDCPN());
     const before = cloneSDCPN(sdcpn).scenarios;
-    migrateScenarioRowsForTypeEdit(sdcpn, "type-unknown", {
+    migrateScenarioRowsForTypeEdit(sdcpn, "Unknown", {
       kind: "remove",
       index: 0,
     });
@@ -165,58 +163,54 @@ describe("migrateScenarioRowsForTypeEdit", () => {
 });
 
 describe("scenario row migration through actions", () => {
-  test("addTypeElement appends default cells to root and component place rows", () => {
+  test("addTypeElement appends default cells to the rows of the document's places, and to no row under the id of a place of a component", () => {
     const instance = createInstance();
 
     instance.mutations.addTypeElement({
-      typeId: "type-1",
-      element: { elementId: "element-4", name: "id", type: "uuid" },
+      typeId: "Particle",
+      element: { id: "serial", type: "uuid" },
     });
 
     const definition = instance.definition.get();
-    expect(getScenarioRows(definition, idOf("place-1"))).toEqual([
+    expect(getScenarioRows(definition, "Beam")).toEqual([
       [1.5, 2, "alpha", NIL_UUID_STRING],
       [2.5, 3, "beta", NIL_UUID_STRING],
     ]);
-    expect(getScenarioRows(definition, idOf("place-sub"))).toEqual([
-      [9.5, 7, "gamma", NIL_UUID_STRING],
-    ]);
+    expect(getScenarioRows(definition, "Held")).toEqual([[9.5, 7, "gamma"]]);
   });
 
   test("removeTypeElement splices the matching column out of each row", () => {
     const instance = createInstance();
 
     instance.mutations.removeTypeElement({
-      typeId: "type-1",
-      elementId: "element-2",
+      typeId: "Particle",
+      elementId: "count",
     });
 
     const definition = instance.definition.get();
-    expect(getScenarioRows(definition, idOf("place-1"))).toEqual([
+    expect(getScenarioRows(definition, "Beam")).toEqual([
       [1.5, "alpha"],
       [2.5, "beta"],
     ]);
-    expect(getScenarioRows(definition, idOf("place-sub"))).toEqual([
-      [9.5, "gamma"],
-    ]);
+    expect(getScenarioRows(definition, "Held")).toEqual([[9.5, 7, "gamma"]]);
   });
 
   test("moveTypeElement permutes row columns, clamping out-of-range targets", () => {
     const instance = createInstance();
 
     instance.mutations.moveTypeElement({
-      typeId: "type-1",
-      elementId: "element-1",
+      typeId: "Particle",
+      elementId: "mass",
       toIndex: 99,
     });
 
     const definition = instance.definition.get();
-    expect(definition.types[0]!.elements.map((el) => el.elementId)).toEqual([
-      idOf("element-2"),
-      idOf("element-3"),
-      idOf("element-1"),
+    expect(definition.types[0]!.elements.map((el) => el.id)).toEqual([
+      "count",
+      "label",
+      "mass",
     ]);
-    expect(getScenarioRows(definition, idOf("place-1"))).toEqual([
+    expect(getScenarioRows(definition, "Beam")).toEqual([
       [2, "alpha", 1.5],
       [3, "beta", 2.5],
     ]);
@@ -227,88 +221,118 @@ describe("scenario row migration through actions", () => {
 
     // real → integer: 1.5 rounds to 2 (and 2.5 to 3, banker-free Math.round).
     instance.mutations.updateTypeElement({
-      typeId: "type-1",
-      elementId: "element-1",
+      typeId: "Particle",
+      elementId: "mass",
       update: { type: "integer" },
     });
-    expect(getScenarioRows(instance.definition.get(), idOf("place-1"))).toEqual(
-      [
-        [2, 2, "alpha"],
-        [3, 3, "beta"],
-      ],
-    );
+    expect(getScenarioRows(instance.definition.get(), "Beam")).toEqual([
+      [2, 2, "alpha"],
+      [3, 3, "beta"],
+    ]);
 
     // string "alpha" → integer: not numeric, falls back to the default 0.
     instance.mutations.updateTypeElement({
-      typeId: "type-1",
-      elementId: "element-3",
+      typeId: "Particle",
+      elementId: "label",
       update: { type: "integer" },
     });
-    expect(getScenarioRows(instance.definition.get(), idOf("place-1"))).toEqual(
-      [
-        [2, 2, 0],
-        [3, 3, 0],
-      ],
-    );
+    expect(getScenarioRows(instance.definition.get(), "Beam")).toEqual([
+      [2, 2, 0],
+      [3, 3, 0],
+    ]);
 
     // integer → boolean: nonzero numbers become true.
     instance.mutations.updateTypeElement({
-      typeId: "type-1",
-      elementId: "element-3",
+      typeId: "Particle",
+      elementId: "label",
       update: { type: "boolean" },
     });
-    expect(getScenarioRows(instance.definition.get(), idOf("place-1"))).toEqual(
-      [
-        [2, 2, false],
-        [3, 3, false],
-      ],
-    );
+    expect(getScenarioRows(instance.definition.get(), "Beam")).toEqual([
+      [2, 2, false],
+      [3, 3, false],
+    ]);
 
     // integer → uuid: numbers convert deterministically to canonical
     // lowercase UUIDv5 strings.
     instance.mutations.updateTypeElement({
-      typeId: "type-1",
-      elementId: "element-2",
+      typeId: "Particle",
+      elementId: "count",
       update: { type: "uuid" },
     });
-    expect(getScenarioRows(instance.definition.get(), idOf("place-1"))).toEqual(
-      [
-        [2, formatUuid(toUuid(2)), false],
-        [3, formatUuid(toUuid(3)), false],
-      ],
-    );
-    expect(
-      getScenarioRows(instance.definition.get(), idOf("place-sub")),
-    ).toEqual([[10, formatUuid(toUuid(7)), false]]);
+    expect(getScenarioRows(instance.definition.get(), "Beam")).toEqual([
+      [2, formatUuid(toUuid(2)), false],
+      [3, formatUuid(toUuid(3)), false],
+    ]);
+    expect(getScenarioRows(instance.definition.get(), "Held")).toEqual([
+      [9.5, 7, "gamma"],
+    ]);
   });
 
-  test("rename-only element updates leave rows untouched", () => {
+  test("an edit of a token type of a component migrates no rows, whatever ids its net shares with the document's", () => {
     const instance = createInstance();
+    const scenariosBefore = instance.definition.get().scenarios;
 
+    instance.mutations.addTypeElement({
+      targetComponentId: "Inner",
+      typeId: "Particle",
+      element: { id: "spin", type: "real" },
+    });
+    instance.mutations.moveTypeElement({
+      targetComponentId: "Inner",
+      typeId: "Particle",
+      elementId: "spin",
+      toIndex: 0,
+    });
     instance.mutations.updateTypeElement({
-      typeId: "type-1",
-      elementId: "element-1",
-      update: { name: "mass_kg" },
+      targetComponentId: "Inner",
+      typeId: "Particle",
+      elementId: "charge",
+      update: { type: "boolean" },
+    });
+    instance.mutations.removeTypeElement({
+      targetComponentId: "Inner",
+      typeId: "Particle",
+      elementId: "charge",
     });
 
-    expect(getScenarioRows(instance.definition.get(), idOf("place-1"))).toEqual(
-      [
-        [1.5, 2, "alpha"],
-        [2.5, 3, "beta"],
-      ],
-    );
+    const definition = instance.definition.get();
+    expect(definition.components?.[0]?.types[0]?.elements).toEqual([
+      { id: "spin", type: "real" },
+    ]);
+    // The document's `Particle` and the rows of its `Beam` are as they were.
+    expect(definition.types).toEqual(makeBaseSDCPN().types);
+    expect(definition.scenarios).toEqual(scenariosBefore);
+  });
+
+  test("a change of an element's id leaves rows untouched", () => {
+    const instance = createInstance();
+
+    instance.mutations.renameEntity({
+      kind: "typeElement",
+      ownerId: "Particle",
+      id: "mass",
+      to: "mass_kg",
+    });
+    expect(
+      instance.definition.get().types[0]!.elements.map((el) => el.id),
+    ).toEqual(["mass_kg", "count", "label"]);
+
+    expect(getScenarioRows(instance.definition.get(), "Beam")).toEqual([
+      [1.5, 2, "alpha"],
+      [2.5, 3, "beta"],
+    ]);
   });
 
   test("leaves uncolored expressions and code scenarios untouched, and keeps scenarios valid", () => {
     const instance = createInstance();
 
     instance.mutations.addTypeElement({
-      typeId: "type-1",
-      element: { elementId: "element-4", name: "active", type: "boolean" },
+      typeId: "Particle",
+      element: { id: "active", type: "boolean" },
     });
     instance.mutations.removeTypeElement({
-      typeId: "type-1",
-      elementId: "element-1",
+      typeId: "Particle",
+      elementId: "mass",
     });
 
     const definition = instance.definition.get();
@@ -316,9 +340,7 @@ describe("scenario row migration through actions", () => {
     if (perPlaceScenario.initialState.type !== "per_place") {
       throw new Error("expected per_place scenario");
     }
-    expect(perPlaceScenario.initialState.content[idOf("place-plain")]).toBe(
-      "5",
-    );
+    expect(perPlaceScenario.initialState.content["Counter"]).toBe("5");
     expect(definition.scenarios![1]!.initialState).toEqual({
       type: "code",
       content: "return {};",
@@ -333,21 +355,19 @@ describe("scenario row migration through actions", () => {
     const instance = createInstance();
 
     instance.mutations.removeTypeElement({
-      typeId: "type-1",
-      elementId: "element-2",
+      typeId: "Particle",
+      elementId: "count",
     });
-    expect(getScenarioRows(instance.definition.get(), idOf("place-1"))).toEqual(
-      [
-        [1.5, "alpha"],
-        [2.5, "beta"],
-      ],
-    );
+    expect(getScenarioRows(instance.definition.get(), "Beam")).toEqual([
+      [1.5, "alpha"],
+      [2.5, "beta"],
+    ]);
 
     instance.handle.history!.undo();
 
     const definition = instance.definition.get();
     expect(definition.types[0]!.elements).toHaveLength(3);
-    expect(getScenarioRows(definition, idOf("place-1"))).toEqual([
+    expect(getScenarioRows(definition, "Beam")).toEqual([
       [1.5, 2, "alpha"],
       [2.5, 3, "beta"],
     ]);

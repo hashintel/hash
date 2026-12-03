@@ -30,25 +30,20 @@ const sourcePredicateErrors = (result: ReturnType<typeof check>) =>
       })),
   );
 
-const places = [
-  { id: "a", name: "A" },
-  { id: "b", name: "B" },
-];
+const places = [{ id: "A" }, { id: "B" }];
 const emit = {
-  id: "emit",
-  name: "Emit",
+  id: "Emit",
   lambdaType: "predicate" as const,
   lambdaCode: "return true;\n// Always.",
   inputArcs: [],
-  outputArcs: [{ placeId: "a", weight: 1 }],
+  outputArcs: [{ placeId: "A", weight: 1 }],
 };
 const rated = {
-  id: "decay",
-  name: "Decay",
+  id: "Decay",
   lambdaType: "stochastic" as const,
   lambdaCode: "return 1;",
-  inputArcs: [{ placeId: "a", weight: 1, type: "standard" as const }],
-  outputArcs: [{ placeId: "b", weight: 1 }],
+  inputArcs: [{ placeId: "A", weight: 1, type: "standard" as const }],
+  outputArcs: [{ placeId: "B", weight: 1 }],
 };
 
 describe("a predicate with no input place", () => {
@@ -57,7 +52,7 @@ describe("a predicate with no input place", () => {
 
     expect(sourcePredicateErrors(result)).toEqual([
       {
-        itemId: "emit",
+        itemId: "Emit",
         itemType: "transition-lambda",
         start: 0,
         length: "return true;".length,
@@ -90,7 +85,7 @@ describe("a predicate with no input place", () => {
         transitions: [
           {
             ...emit,
-            inputArcs: [{ placeId: "b", weight: 1, type: "inhibitor" }],
+            inputArcs: [{ placeId: "B", weight: 1, type: "inhibitor" }],
           },
           rated,
         ],
@@ -107,17 +102,16 @@ describe("a predicate with no input place", () => {
     };
     const result = check(
       createSDCPN({
-        types: [{ id: "type", elements: [{ name: "x", type: "real" }] }],
+        types: [{ id: "Type", elements: [{ id: "x", type: "real" }] }],
         differentialEquations: [
-          { id: "drift", colorId: "type", arity: 1, code: "return { x: 1 };" },
+          { id: "Drift", colorId: "Type", arity: 1, code: "return { x: 1 };" },
         ],
         places: [
           {
-            id: "a",
-            name: "A",
-            colorId: "type",
+            id: "A",
+            colorId: "Type",
             dynamicsEnabled: true,
-            dynamics: [{ differentialEquationId: "drift" }],
+            dynamics: [{ differentialEquationId: "Drift" }],
           },
         ],
         transitions: [{ ...emit, lambdaCode: "" }],
@@ -126,7 +120,7 @@ describe("a predicate with no input place", () => {
     );
 
     expect(sourcePredicateErrors(result)).toMatchObject([
-      { itemId: "emit", start: 0, length: 0 },
+      { itemId: "Emit", start: 0, length: 0 },
     ]);
     expect(result.isValid).toBe(false);
   });

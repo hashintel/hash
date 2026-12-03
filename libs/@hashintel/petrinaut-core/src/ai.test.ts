@@ -13,7 +13,6 @@ import {
   petrinautDocSummaries,
 } from "./ai";
 import { generateArcId } from "./document/arc-id";
-import { toPetrinautId } from "./document/petrinaut-id";
 import { createJsonDocHandle } from "./handle";
 import { createPetrinaut } from "./instance/instance";
 
@@ -211,21 +210,19 @@ describe("Petrinaut AI core exports", () => {
     expect(flag?.description).toMatch(/false/u);
   });
 
-  test("converts invented entity ids so references and arc ids resolve", () => {
+  test("keeps entity ids as written so references and arc ids resolve", () => {
     const instance = createInstance();
     const { mutations } = instance;
 
     mutations.addPlace({
-      id: "place__queue",
-      name: "Queue",
+      id: "Queue",
       colorId: null,
       dynamicsEnabled: false,
       x: 0,
       y: 0,
     });
     mutations.addTransition({
-      id: "transition__serve",
-      name: "Serve",
+      id: "Serve",
       inputArcs: [],
       outputArcs: [],
       lambdaType: "predicate",
@@ -235,26 +232,21 @@ describe("Petrinaut AI core exports", () => {
       y: 0,
     });
     mutations.addArc({
-      transitionId: "transition__serve",
+      transitionId: "Serve",
       arcDirection: "input",
-      placeId: "place__queue",
+      placeId: "Queue",
       weight: 1,
     });
 
     const [transition] = instance.definition.get().transitions;
-    expect(transition?.id).toBe(toPetrinautId("transition__serve"));
-    expect(transition?.inputArcs[0]?.placeId).toBe(
-      toPetrinautId("place__queue"),
-    );
+    expect(transition?.id).toBe("Serve");
+    expect(transition?.inputArcs[0]?.placeId).toBe("Queue");
 
     mutations.deleteItemsByIds({
       items: [
         {
           type: "arc",
-          id: generateArcId({
-            inputId: "place:place__queue",
-            outputId: "transition__serve",
-          }),
+          id: generateArcId({ inputId: "place:Queue", outputId: "Serve" }),
         },
       ],
     });
@@ -262,24 +254,43 @@ describe("Petrinaut AI core exports", () => {
     expect(instance.definition.get().transitions[0]?.inputArcs).toEqual([]);
   });
 
+  test("refuses an invented id that is not in the case of its kind", () => {
+    const instance = createInstance();
+
+    expect(() =>
+      instance.mutations.addPlace({
+        id: "place__queue",
+        colorId: null,
+        dynamicsEnabled: false,
+        x: 0,
+        y: 0,
+      }),
+    ).toThrow(/The id of a place is written in PascalCase/u);
+
+    expect(instance.definition.get().places).toEqual([]);
+  });
+
   test("mutations apply tool inputs to a Petrinaut instance", () => {
     const instance = createInstance();
     const { mutations } = instance;
 
     mutations.addPlace({
-      id: "place-1",
-      name: "Queue",
+      id: "Queue",
       colorId: null,
       dynamicsEnabled: false,
       x: 0,
       y: 0,
     });
     mutations.updatePlace({
-      placeId: "place-1",
-      update: { name: "UpdatedQueue" },
+      placeId: "Queue",
+      update: { capacity: 3 },
     });
+    mutations.renameEntity({ kind: "place", id: "Queue", to: "UpdatedQueue" });
 
-    expect(instance.definition.get().places[0]!.name).toBe("UpdatedQueue");
+    expect(instance.definition.get().places[0]).toMatchObject({
+      id: "UpdatedQueue",
+      capacity: 3,
+    });
   });
 
   test("mutations validate tool inputs before applying them", () => {
@@ -288,7 +299,6 @@ describe("Petrinaut AI core exports", () => {
     expect(() =>
       instance.mutations.addPlace({
         id: "",
-        name: "Queue",
         colorId: null,
         dynamicsEnabled: false,
         x: 0,

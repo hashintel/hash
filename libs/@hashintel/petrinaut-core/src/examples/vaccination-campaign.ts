@@ -14,8 +14,8 @@ import type { SDCPN } from "../types/sdcpn";
  * horizon while the scaled infection rate exceeds the recovery rate and dies
  * out below it, so the case count bends sharply around that threshold.
  *
- * The Winter wave scenario seeds `Vaccinated` from `vaccination_coverage` and
- * exposes both levers as scenario parameters. The Total cost metric charges
+ * The `winter_wave` scenario seeds `Vaccinated` from `vaccination_coverage` and
+ * exposes both levers as scenario parameters. The `total_cost` metric charges
  * every case at `case_cost` and each lever at a price quadratic in its
  * intensity (`campaign_cost` and `distancing_cost`, per head at full
  * intensity), so both levers have diminishing returns against a rising price
@@ -33,8 +33,7 @@ export const vaccinationCampaign: { title: string; petriNetDefinition: SDCPN } =
     petriNetDefinition: {
       places: [
         {
-          id: "place__susceptible",
-          name: "Susceptible",
+          id: "Susceptible",
           colorId: null,
           dynamicsEnabled: false,
           showAsInitialState: true,
@@ -42,8 +41,7 @@ export const vaccinationCampaign: { title: string; petriNetDefinition: SDCPN } =
           y: 10 * GRID_SIZE,
         },
         {
-          id: "place__infected",
-          name: "Infected",
+          id: "Infected",
           colorId: null,
           dynamicsEnabled: false,
           showAsInitialState: true,
@@ -51,16 +49,14 @@ export const vaccinationCampaign: { title: string; petriNetDefinition: SDCPN } =
           y: 19 * GRID_SIZE,
         },
         {
-          id: "place__recovered",
-          name: "Recovered",
+          id: "Recovered",
           colorId: null,
           dynamicsEnabled: false,
           x: 25 * GRID_SIZE,
           y: 13 * GRID_SIZE,
         },
         {
-          id: "place__vaccinated",
-          name: "Vaccinated",
+          id: "Vaccinated",
           colorId: null,
           dynamicsEnabled: false,
           showAsInitialState: true,
@@ -70,23 +66,22 @@ export const vaccinationCampaign: { title: string; petriNetDefinition: SDCPN } =
       ],
       transitions: [
         {
-          id: "transition__infection",
-          name: "Infection",
+          id: "Infection",
           inputArcs: [
             {
-              placeId: "place__susceptible",
+              placeId: "Susceptible",
               weight: 1,
               type: "standard",
             },
             {
-              placeId: "place__infected",
+              placeId: "Infected",
               weight: 1,
               type: "standard",
             },
           ],
           outputArcs: [
             {
-              placeId: "place__infected",
+              placeId: "Infected",
               weight: 2,
             },
           ],
@@ -105,18 +100,17 @@ return {
           y: 5 * GRID_SIZE,
         },
         {
-          id: "transition__recovery",
-          name: "Recovery",
+          id: "Recovery",
           inputArcs: [
             {
-              placeId: "place__infected",
+              placeId: "Infected",
               weight: 1,
               type: "standard",
             },
           ],
           outputArcs: [
             {
-              placeId: "place__recovered",
+              placeId: "Recovered",
               weight: 1,
             },
           ],
@@ -136,77 +130,68 @@ return {
       differentialEquations: [],
       parameters: [
         {
-          id: "param__infection_rate",
+          id: "infection_rate",
           name: "Infection Rate",
-          variableName: "infection_rate",
           type: "real",
           defaultValue: "3",
         },
         {
-          id: "param__recovery_rate",
+          id: "recovery_rate",
           name: "Recovery Rate",
-          variableName: "recovery_rate",
           type: "real",
           defaultValue: "2",
         },
         {
-          id: "param__vaccine_efficacy",
+          id: "vaccine_efficacy",
           name: "Vaccine Efficacy",
-          variableName: "vaccine_efficacy",
           type: "real",
           defaultValue: "0.9",
         },
         {
-          id: "param__vaccination_coverage",
+          id: "vaccination_coverage",
           name: "Vaccination Coverage",
-          variableName: "vaccination_coverage",
           type: "real",
           defaultValue: "0",
         },
         {
-          id: "param__contact_reduction",
+          id: "contact_reduction",
           name: "Contact Reduction",
-          variableName: "contact_reduction",
           type: "real",
           defaultValue: "0",
         },
         {
-          id: "param__case_cost",
+          id: "case_cost",
           name: "Cost per Case",
-          variableName: "case_cost",
           type: "real",
           defaultValue: "10",
         },
         {
-          id: "param__campaign_cost",
+          id: "campaign_cost",
           name: "Campaign Cost per Head at Full Coverage",
-          variableName: "campaign_cost",
           type: "real",
           defaultValue: "1.2",
         },
         {
-          id: "param__distancing_cost",
+          id: "distancing_cost",
           name: "Distancing Cost per Head at Full Reduction",
-          variableName: "distancing_cost",
           type: "real",
           defaultValue: "1.6",
         },
       ],
       scenarios: [
         {
-          id: "scenario__winter_wave",
-          name: "Winter wave",
+          id: "winter_wave",
           description:
             "A town of 1,000 seeded with 20 cases. Vaccination coverage is set before the wave and contact reduction holds for its whole run; optimize both against Total cost to find the cheapest mix.",
           scenarioParameters: [
-            { type: "integer", identifier: "population", default: 1000 },
-            { type: "integer", identifier: "initial_infected", default: 20 },
-            { type: "ratio", identifier: "vaccination_coverage", default: 0.3 },
-            { type: "ratio", identifier: "contact_reduction", default: 0.2 },
+            { type: "integer", id: "population", default: 1000 },
+            { type: "integer", id: "initial_infected", default: 20 },
+            { type: "ratio", id: "vaccination_coverage", default: 0.3 },
+            { type: "ratio", id: "contact_reduction", default: 0.2 },
           ],
           parameterOverrides: {
-            param__vaccination_coverage: "scenario.vaccination_coverage",
-            param__contact_reduction: "scenario.contact_reduction",
+            vaccination_coverage: "scenario.vaccination_coverage",
+            contact_reduction: "scenario.contact_reduction",
           },
           initialState: {
             type: "adhoc",
@@ -243,18 +228,18 @@ return {
               ],
               netParameters: [
                 {
-                  parameterId: "param__vaccination_coverage",
+                  parameterId: "vaccination_coverage",
                   expression: "scenario.vaccination_coverage",
                   optimize: null,
                 },
                 {
-                  parameterId: "param__contact_reduction",
+                  parameterId: "contact_reduction",
                   expression: "scenario.contact_reduction",
                   optimize: null,
                 },
               ],
               places: {
-                place__susceptible: {
+                Susceptible: {
                   kind: "uncoloured",
                   count: {
                     expression:
@@ -262,21 +247,21 @@ return {
                     optimize: null,
                   },
                 },
-                place__infected: {
+                Infected: {
                   kind: "uncoloured",
                   count: {
                     expression: "scenario.initial_infected",
                     optimize: null,
                   },
                 },
-                place__recovered: {
+                Recovered: {
                   kind: "uncoloured",
                   count: {
                     expression: "0",
                     optimize: null,
                   },
                 },
-                place__vaccinated: {
+                Vaccinated: {
                   kind: "uncoloured",
                   count: {
                     expression:
@@ -291,8 +276,7 @@ return {
       ],
       metrics: [
         {
-          id: "metric__total_cost",
-          name: "Total cost",
+          id: "total_cost",
           description:
             "Cases, the vaccination campaign and distancing priced together: the objective to minimize on the final state.",
           code: `const cases = state.places.Infected.count + state.places.Recovered.count;
@@ -307,15 +291,13 @@ return (
 );`,
         },
         {
-          id: "metric__infected",
-          name: "Infected",
+          id: "infected",
           description:
             "People currently infected: the wave's curve, dying out or growing.",
           code: `return state.places.Infected.count;`,
         },
         {
-          id: "metric__attack_rate",
-          name: "Attack rate",
+          id: "attack_rate",
           description: "Share of the population infected so far.",
           code: `const cases = state.places.Infected.count + state.places.Recovered.count;
 const population =

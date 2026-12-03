@@ -16,7 +16,6 @@ type Transition = SDCPN["transitions"][number];
 
 const place = (id: string): SDCPN["places"][number] => ({
   id,
-  name: id,
   colorId: null,
   dynamicsEnabled: false,
   x: 0,
@@ -30,7 +29,6 @@ const move = (
   lambdaCode = "",
 ): Transition => ({
   id,
-  name: id,
   inputArcs:
     from === null ? [] : [{ placeId: from, weight: 1, type: "standard" }],
   outputArcs: [{ placeId: to, weight: 1 }],
@@ -88,7 +86,7 @@ const record = (
 
 describe("createStepStepper", () => {
   it("counts steps, records one event per step, and ends where nothing fires", () => {
-    const run = record(net(["a", "b"], [move("ab", "a", "b")]), { a: 3 });
+    const run = record(net(["A", "B"], [move("Ab", "A", "B")]), { A: 3 });
 
     expect(run.events.map((event) => event.time)).toEqual([0, 1, 2, 3]);
     expect(run.events.map((event) => event.kind)).toEqual([
@@ -110,17 +108,17 @@ describe("createStepStepper", () => {
 
   it("fires every enabled transition once in a step, and delivers the step's tokens at its end", () => {
     const run = record(
-      net(["a", "b", "c"], [move("ab", "a", "b"), move("bc", "b", "c")]),
-      { a: 2 },
+      net(["A", "B", "C"], [move("Ab", "A", "B"), move("Bc", "B", "C")]),
+      { A: 2 },
     );
 
-    // `bc` has its turn after `ab`, and still sees no token in `b` during
+    // `Bc` has its turn after `Ab`, and still sees no token in `B` during
     // the step that puts one there.
     expect(run.events.map((event) => event.firedTransitionIds)).toEqual([
       [],
-      ["ab"],
-      ["ab", "bc"],
-      ["bc"],
+      ["Ab"],
+      ["Ab", "Bc"],
+      ["Bc"],
     ]);
     expect(run.counts).toEqual([
       [2, 0, 0],
@@ -132,7 +130,7 @@ describe("createStepStepper", () => {
   });
 
   it("fires a transition with no input place once per step, up to the step the run stops at", () => {
-    const run = record(net(["out"], [move("emit", null, "out")]), {}, 4);
+    const run = record(net(["Out"], [move("Emit", null, "Out")]), {}, 4);
 
     expect(run.events.map((event) => event.time)).toEqual([0, 1, 2, 3, 4]);
     expect(run.counts.at(-1)).toEqual([4]);
@@ -143,10 +141,10 @@ describe("createStepStepper", () => {
   it("ends at step 0 when the first step fires nothing, whatever stays enabled", () => {
     const run = record(
       net(
-        ["a", "b"],
-        [move("never", "a", "b", "export default Lambda(() => false);")],
+        ["A", "B"],
+        [move("Never", "A", "B", "export default Lambda(() => false);")],
       ),
-      { a: 1 },
+      { A: 1 },
     );
 
     expect(run.events).toHaveLength(1);
@@ -155,7 +153,7 @@ describe("createStepStepper", () => {
   });
 
   it("takes no step past the one it is told to stop at", () => {
-    const sdcpn = net(["out"], [move("emit", null, "out")]);
+    const sdcpn = net(["Out"], [move("Emit", null, "Out")]);
     const stepper = createStepStepper({
       sdcpn,
       hirArtifacts: compileHirArtifacts(sdcpn).artifacts,

@@ -30,9 +30,9 @@ export type PetrinautRunCompletionReason =
   | "maxSteps";
 
 export type PetrinautCompiledModelParameterMetadata = {
+  /** What code reads the parameter by, and the key of its value in a run. */
   id: string;
   name: string;
-  variableName: string;
   type: "real" | "integer" | "boolean";
   defaultValue: string;
   valueRange: null;
@@ -40,14 +40,11 @@ export type PetrinautCompiledModelParameterMetadata = {
 
 export type PetrinautCompiledModelPlaceMetadata = {
   id: string;
-  name: string;
   index: number;
   color: {
     id: string;
-    name: string;
     elements: {
-      elementId: string;
-      name: string;
+      id: string;
       type: Color["elements"][number]["type"];
       valueRange: null;
     }[];
@@ -56,7 +53,6 @@ export type PetrinautCompiledModelPlaceMetadata = {
 
 export type PetrinautCompiledModelMetricMetadata = {
   id: string;
-  name: string;
   description?: string;
   optimizationObjective: null;
 };
@@ -72,7 +68,7 @@ type PetrinautRunOptions = {
   parameterValues?: Record<string, string>;
   seed?: number;
   dt?: number;
-  /** Metric ids or names to evaluate on the final frame. */
+  /** Ids of the metrics to evaluate on the final frame. */
   metrics?: readonly string[];
 };
 
@@ -129,18 +125,13 @@ function generateSeed(): number {
 
 function validateMetricIdentities(sdcpn: SDCPN): void {
   const ids = new Set<string>();
-  const names = new Set<string>();
   for (const metric of sdcpn.metrics ?? []) {
     if (ids.has(metric.id)) {
-      throw new Error(`Model metric ids must be unique: "${metric.id}"`);
-    }
-    if (names.has(metric.name)) {
       throw new Error(
-        `Model metric names must be unique because run results are keyed by name: "${metric.name}"`,
+        `Model metric ids must be unique because run results are keyed by id: "${metric.id}"`,
       );
     }
     ids.add(metric.id);
-    names.add(metric.name);
   }
 }
 
@@ -148,7 +139,7 @@ function validateCompiledMetrics(sdcpn: SDCPN, artifacts: HirArtifacts): void {
   for (const metric of sdcpn.metrics ?? []) {
     if (!getOwn(artifacts.metrics, metric.id)) {
       throw new Error(
-        `Metric "${metric.name}" has not been compiled. Check the model's metric diagnostics.`,
+        `Metric "${metric.id}" has not been compiled. Check the model's metric diagnostics.`,
       );
     }
   }
@@ -161,7 +152,6 @@ function createMetadata(sdcpn: SDCPN): PetrinautCompiledModelMetadata {
     parameters: sdcpn.parameters.map((parameter) => ({
       id: parameter.id,
       name: parameter.name,
-      variableName: parameter.variableName,
       type: parameter.type,
       defaultValue: parameter.defaultValue,
       valueRange: null,
@@ -171,15 +161,12 @@ function createMetadata(sdcpn: SDCPN): PetrinautCompiledModelMetadata {
 
       return {
         id: place.id,
-        name: place.name,
         index,
         color: color
           ? {
               id: color.id,
-              name: color.name,
               elements: color.elements.map((element) => ({
-                elementId: element.elementId,
-                name: element.name,
+                id: element.id,
                 type: element.type,
                 valueRange: null,
               })),
@@ -189,7 +176,6 @@ function createMetadata(sdcpn: SDCPN): PetrinautCompiledModelMetadata {
     }),
     metrics: (sdcpn.metrics ?? []).map((metric) => ({
       id: metric.id,
-      name: metric.name,
       ...(metric.description !== undefined
         ? { description: metric.description }
         : {}),
@@ -198,13 +184,12 @@ function createMetadata(sdcpn: SDCPN): PetrinautCompiledModelMetadata {
   };
 }
 
-function findMetric(sdcpn: SDCPN, metricNameOrId: string): Metric {
+function findMetric(sdcpn: SDCPN, metricId: string): Metric {
   const metric = (sdcpn.metrics ?? []).find(
-    (candidate) =>
-      candidate.id === metricNameOrId || candidate.name === metricNameOrId,
+    (candidate) => candidate.id === metricId,
   );
   if (!metric) {
-    throw new Error(`Metric "${metricNameOrId}" does not exist in the model`);
+    throw new Error(`Metric "${metricId}" does not exist in the model`);
   }
 
   return metric;
@@ -287,24 +272,24 @@ type ResolvedMetric = {
 function resolveMetrics(args: {
   sdcpn: SDCPN;
   artifacts: HirArtifacts;
-  metricNamesOrIds: readonly string[];
+  metricIds: readonly string[];
   parameterValues: DefaultParameterValues;
 }): ResolvedMetric[] {
-  const { sdcpn, artifacts, metricNamesOrIds, parameterValues } = args;
+  const { sdcpn, artifacts, metricIds, parameterValues } = args;
 
-  return metricNamesOrIds.map((metricNameOrId) => {
-    const metric = findMetric(sdcpn, metricNameOrId);
+  return metricIds.map((metricId) => {
+    const metric = findMetric(sdcpn, metricId);
     const artifact = getOwn(artifacts.metrics, metric.id);
     if (!artifact) {
       throw new Error(
-        `Metric "${metric.name}" has not been compiled. Check the model's metric diagnostics.`,
+        `Metric "${metric.id}" has not been compiled. Check the model's metric diagnostics.`,
       );
     }
 
     return {
       metric,
       evaluate: createHirMetricEvaluator({
-        metricName: metric.name,
+        metricName: metric.id,
         artifact,
         places: sdcpn.places,
         parameterValues,
@@ -318,7 +303,7 @@ function evaluateMetrics(
   frame: SimulationFrameReader,
 ): Record<string, number> {
   return Object.fromEntries(
-    metrics.map(({ metric, evaluate }) => [metric.name, evaluate(frame)]),
+    metrics.map(({ metric, evaluate }) => [metric.id, evaluate(frame)]),
   );
 }
 
@@ -351,7 +336,11 @@ export function compilePetrinautModel(
         const messages = failure.diagnostics
           .map((diagnostic) => diagnostic.message)
           .join("; ");
-        return `${failure.itemType} ${failure.itemId}: ${messages}`;
+        const where =
+          failure.componentId === null
+            ? failure.itemId
+            : `${failure.itemId} of component ${failure.componentId}`;
+        return `${failure.itemType} ${where}: ${messages}`;
       })
       .join("\n");
     throw new Error(`Model HIR compilation failed:\n${details}`);
@@ -413,7 +402,7 @@ export function compilePetrinautModel(
       const metrics = resolveMetrics({
         sdcpn,
         artifacts,
-        metricNamesOrIds: runtimeConfig.metrics ?? [],
+        metricIds: runtimeConfig.metrics ?? [],
         parameterValues: resolveNetParameterValues(
           sdcpn.parameters,
           runtimeConfig.parameterValues ?? {},

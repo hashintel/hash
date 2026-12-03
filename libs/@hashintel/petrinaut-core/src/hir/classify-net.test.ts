@@ -16,15 +16,15 @@ import type { Transition } from "../types/sdcpn";
 /** A net whose one transition moves a typed token from In to Out. */
 const netWith = (transition: Partial<Transition>) =>
   createSDCPN({
-    types: [{ id: "type", elements: [{ name: "value", type: "real" }] }],
+    types: [{ id: "Type", elements: [{ id: "value", type: "real" }] }],
     places: [
-      { id: "in", name: "In", colorId: "type" },
-      { id: "out", name: "Out", colorId: "type" },
+      { id: "In", colorId: "Type" },
+      { id: "Out", colorId: "Type" },
     ],
     transitions: [
       {
-        inputArcs: [{ placeId: "in", weight: 1, type: "standard" }],
-        outputArcs: [{ placeId: "out", weight: 1 }],
+        inputArcs: [{ placeId: "In", weight: 1, type: "standard" }],
+        outputArcs: [{ placeId: "Out", weight: 1 }],
         transitionKernelCode: "return { Out: [{ value: input.In[0].value }] };",
         ...transition,
       },
@@ -102,9 +102,9 @@ describe("classifyNet", () => {
 
     it("is stochastic once a differential equation calls Math.random", () => {
       const jittered = createSDCPN({
-        types: [{ id: "type", elements: [{ name: "value", type: "real" }] }],
+        types: [{ id: "Type", elements: [{ id: "value", type: "real" }] }],
         differentialEquations: [
-          { colorId: "type", code: "return { value: Math.random() };" },
+          { colorId: "Type", code: "return { value: Math.random() };" },
         ],
       });
       expect(classifyNet(jittered).chance).toBe("stochastic");
@@ -131,8 +131,7 @@ describe("classifyNet", () => {
         ...createSDCPN(),
         components: [
           {
-            id: "component",
-            name: "Component",
+            id: "Component",
             places,
             transitions,
             types,
@@ -148,6 +147,33 @@ describe("classifyNet", () => {
           components: false,
         }).chance,
       ).toBe("deterministic");
+    });
+
+    it("reads an equation of a component against the component's own type", () => {
+      // Both nets define `Type`. The root net's has nothing an equation
+      // moves; the component's has `value`, which its equation draws.
+      const { types, differentialEquations } = createSDCPN({
+        types: [{ id: "Type", elements: [{ id: "value", type: "real" }] }],
+        differentialEquations: [
+          { colorId: "Type", code: "return { value: Math.random() };" },
+        ],
+      });
+      const nested = {
+        ...createSDCPN({
+          types: [{ id: "Type", elements: [{ id: "count", type: "integer" }] }],
+        }),
+        components: [
+          {
+            id: "Component",
+            places: [],
+            transitions: [],
+            types,
+            differentialEquations,
+            parameters: [],
+          },
+        ],
+      };
+      expect(classifyNet(nested).chance).toBe("stochastic");
     });
   });
 });
