@@ -443,7 +443,7 @@ test("spans are searched around the submission's own steps: its first step's sta
   });
 });
 
-test("a submission logged before its steps carried start times is searched back from its settlement by their summed durations", () => {
+test("a submission logged before its steps carried start times is searched back from its settlement by their summed durations and a further hour, for the tool runs and waits between them", () => {
   const searched = spanSearchWindow(
     {
       submissionId: "sub-1",
@@ -457,7 +457,32 @@ test("a submission logged before its steps carried start times is searched back 
     window,
   );
 
-  expect(searched.window.start).toEqual(new Date("2026-11-20T10:01:00.000Z"));
+  expect(searched).toEqual({
+    window: {
+      start: new Date("2026-11-20T09:01:00.000Z"),
+      end: new Date("2026-11-20T10:06:00.000Z"),
+    },
+    clipped: false,
+  });
+});
+
+test("a submission without step start times is still searched over at most Tempo's 168 hours", () => {
+  const searched = spanSearchWindow(
+    {
+      submissionId: "sub-1",
+      outcome: "completed",
+      timestamp: "2026-11-20T10:05:00.000Z",
+      turns: [{ ...turn, startedAt: null, durationMs: hours(200) }],
+    },
+    window,
+  );
+
+  expect(searched.window).toEqual({
+    start: new Date(
+      new Date("2026-11-20T10:06:00.000Z").getTime() - hours(168),
+    ),
+    end: new Date("2026-11-20T10:06:00.000Z"),
+  });
 });
 
 test("without a chronology line, spans are searched over the window clipped to Tempo's last 168 hours, and the clip is reported", () => {
