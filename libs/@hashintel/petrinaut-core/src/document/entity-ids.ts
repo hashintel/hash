@@ -865,7 +865,6 @@ export const applyEntityIdChanges = <Document extends IdBearingDocument>(
     return renamed.text;
   };
 
-  let expressionChanged = false;
   const renamedMetrics =
     document.metrics === undefined
       ? undefined
@@ -879,7 +878,6 @@ export const applyEntityIdChanges = <Document extends IdBearingDocument>(
               { kind: "metric", self: formerMetricName(metric.id) },
               kept.dialect,
             );
-            expressionChanged ||= text !== kept.text || id !== metric.id;
             return assign(metric, {
               id,
               code:
@@ -930,6 +928,14 @@ export const applyEntityIdChanges = <Document extends IdBearingDocument>(
         }) as Metric,
     );
   };
+  // Whether the rename reached a metric written as an expression: `assign`
+  // answers the metric it was given where neither its id nor its text changed.
+  const expressionChanged =
+    renamedMetrics?.some(
+      (metric, index) =>
+        metric !== document.metrics?.[index] &&
+        readMetricExpression(metric.code) !== null,
+    ) ?? false;
   const metrics =
     renamedMetrics !== undefined && expressionChanged
       ? lowerBodies(renamedMetrics)
