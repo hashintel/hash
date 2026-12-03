@@ -2,7 +2,12 @@ import { connect } from "node:net";
 
 import { createOpenTelemetryInstrumentation } from "@flue/opentelemetry";
 import { instrument } from "@flue/runtime";
-import { SpanStatusCode, trace } from "@opentelemetry/api";
+import {
+  metrics,
+  ProxyTracerProvider,
+  SpanStatusCode,
+  trace,
+} from "@opentelemetry/api";
 
 import {
   createHttpInstrumentation,
@@ -118,6 +123,34 @@ export const withReachableCollector = async (
   );
   const { HASH_OTLP_ENDPOINT: _unreachable, ...rest } = environment;
   return rest;
+};
+
+interface FlushableProvider {
+  forceFlush(): Promise<void>;
+}
+
+const isFlushable = (provider: object): provider is FlushableProvider =>
+  "forceFlush" in provider && typeof provider.forceFlush === "function";
+
+/**
+ * Send the spans and metrics recorded so far without shutting the exporters
+ * down, so a development server whose app reloads keeps exporting after the
+ * old store closes. The shared setup exposes only `shutdown`, so this reaches
+ * the providers through the OpenTelemetry globals it registered them with.
+ * Log records are not reached: their global lives in a package this app does
+ * not depend on. With no providers registered, it does nothing.
+ */
+export const flushBrunchTelemetry = async (): Promise<void> => {
+  const tracerProvider = trace.getTracerProvider();
+  const providers: object[] = [
+    tracerProvider instanceof ProxyTracerProvider
+      ? tracerProvider.getDelegate()
+      : tracerProvider,
+    metrics.getMeterProvider(),
+  ];
+  await Promise.all(
+    providers.filter(isFlushable).map((provider) => provider.forceFlush()),
+  );
 };
 
 export const installBrunchTelemetry = async (): Promise<() => Promise<void>> =>
