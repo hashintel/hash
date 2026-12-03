@@ -249,10 +249,10 @@ Tokens from **read arcs** are delivered like standard input arcs, but are not co
 
 ### Reading metrics
 
-A lambda and a kernel read the model's [metrics](drawing-a-net.md) through `metrics`: `metrics.Backlog`, or `metrics["Service level"]` for a name that is not an identifier. The value is the metric's at the instant the transition is evaluated, computed on the whole net, so a rate or a guard can follow a quantity no input arc reaches:
+A lambda and a kernel read the model's [metrics](drawing-a-net.md) through `metrics`, by ID: `metrics.backlog`. The value is the metric's at the instant the transition is evaluated, computed on the whole net, so a rate or a guard can follow a quantity no input arc reaches:
 
 ```ts
-return metrics.Backlog > parameters.threshold;
+return metrics.backlog > parameters.threshold;
 ```
 
 A metric written in TypeScript reads other metrics the same way. A differential equation reads none, and neither does a transition inside a component. In a step of a fixed-step run, a transition evaluated after another has fired sees the tokens that firing removed and not yet the ones it adds, as `input.Place.count` does. A net whose transitions read metrics runs on the CPU.

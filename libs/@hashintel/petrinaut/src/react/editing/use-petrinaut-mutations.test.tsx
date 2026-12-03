@@ -77,25 +77,21 @@ describe("usePetrinautMutations", () => {
     });
 
     act(() => {
-      result.current.addMetric({ id: "m1", name: "Metric 1", code: "" });
-      result.current.addConstraint({
-        id: "c1",
-        name: "Constraint 1",
-        expression: "",
-      });
+      result.current.addMetric({ id: "metric_1", code: "" });
+      result.current.addConstraint({ id: "constraint_1", expression: "" });
       result.current.updateConstraint({
-        constraintId: toPetrinautId("c1"),
+        constraintId: "constraint_1",
         update: { expression: "1 < 2" },
       });
     });
 
     expect(instance.definition.get().metrics).toHaveLength(1);
     expect(instance.definition.get().constraints).toEqual([
-      { id: toPetrinautId("c1"), name: "Constraint 1", expression: "1 < 2" },
+      { id: "constraint_1", expression: "1 < 2" },
     ]);
 
     act(() => {
-      result.current.removeConstraint({ constraintId: toPetrinautId("c1") });
+      result.current.removeConstraint({ constraintId: "constraint_1" });
     });
     expect(instance.definition.get().constraints).toEqual([]);
   });
