@@ -931,6 +931,8 @@ const entitiesOfKind = (
       return sdcpn.components ?? [];
     case "metric":
       return sdcpn.metrics ?? [];
+    case "constraint":
+      return sdcpn.constraints ?? [];
     case "scenario":
       return sdcpn.scenarios ?? [];
     case "typeElement": {
@@ -1699,6 +1701,7 @@ export function createPetrinautActions(
     addConstraint(constraint) {
       const parsedConstraint = modelConstraintSchema.parse(constraint);
       mutateWithExtensionGuards((sdcpn) => {
+        assertEntityIdIsFree(sdcpn, null, parsedConstraint.id);
         const targetSdcpn = sdcpn;
         targetSdcpn.constraints ??= [];
         targetSdcpn.constraints.push(parsedConstraint);

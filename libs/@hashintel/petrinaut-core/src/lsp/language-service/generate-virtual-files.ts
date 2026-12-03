@@ -257,7 +257,9 @@ function metricsTypeDeclaration(sdcpn: SDCPN): string {
       `  readonly ${JSON.stringify(metric.id)}: number;`,
     ].join("\n");
   });
-  return `export type Metrics = {\n${properties.join("\n")}\n};`;
+  return properties.length === 0
+    ? `export type Metrics = {};`
+    : `export type Metrics = {\n${properties.join("\n")}\n};`;
 }
 
 /** The ambient object code reads the model's metrics through. */

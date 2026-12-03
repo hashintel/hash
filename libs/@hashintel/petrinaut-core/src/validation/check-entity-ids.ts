@@ -4,8 +4,8 @@
  *
  * A net is one namespace, whatever the kind: its places, transitions,
  * component instances, fusions, token types, differential equations and
- * parameters, and for the root net the metrics and scenarios of the document
- * too. The attributes of a token type are a namespace of their own, and so
+ * parameters, and for the root net the metrics, constraints and scenarios of
+ * the document too. The attributes of a token type are a namespace of their own, and so
  * are the parameters of a scenario and the components of a document.
  */
 
@@ -21,7 +21,8 @@ export type EntityIdProblem = {
   entityKind: EntityIdKind;
   /**
    * The component whose net holds the entity, or null for the root net and
-   * for what belongs to the document: a component, a metric, a scenario.
+   * for what belongs to the document: a component, a metric, a constraint,
+   * a scenario.
    */
   componentId: ID | null;
   /**
@@ -44,6 +45,7 @@ const labels: Record<EntityIdKind, string> = {
   component: "component",
   parameter: "parameter",
   metric: "metric",
+  constraint: "constraint",
   scenario: "scenario",
   typeElement: "dimension",
   scenarioParameter: "scenario parameter",
@@ -109,6 +111,7 @@ const netScopes = (
 const scopesOf = (sdcpn: SDCPN): Scope[] => [
   ...netScopes(sdcpn, null, [
     ...entriesOf("metric", sdcpn.metrics),
+    ...entriesOf("constraint", sdcpn.constraints),
     ...entriesOf("scenario", sdcpn.scenarios),
   ]),
   ...(sdcpn.scenarios ?? []).map((scenario): Scope => ({

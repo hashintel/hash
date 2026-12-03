@@ -1,18 +1,30 @@
 /**
  * The ids of a net's entities as one namespace, and the change of an id
  * with everything that refers to it: arcs, the other references by id, and
- * the code that reads the entity.
+ * the code and the expressions that read the entity.
  *
  * `applyEntityIdChanges` is the one place that knows what refers to what. A
  * rename in the editor, a paste that numbers a copy and the load of a
  * document saved before ids were readable all go through it.
  */
+import { staleMetricCodes } from "../expression/expression";
+import {
+  readMetricExpression,
+  writeMetricExpression,
+} from "../expression/metric-code";
+import { expressionModelOfNet } from "../expression/net-model";
+import {
+  renameInExpression,
+  type ExpressionRenames,
+} from "../expression/rename";
 import {
   renameMaps,
   rewriteCodeReferences,
   type CodeRenames,
 } from "./rewrite-code-references";
 
+import type { ExpressionModel, ExpressionTarget } from "../expression/model";
+import type { ExpressionDialect } from "../expression/syntax";
 import type { ID, SDCPN } from "../types/sdcpn";
 import type { EntityIdKind } from "../validation/entity-id";
 
@@ -52,7 +64,7 @@ type TransitionLike = {
   transitionKernelCode?: string;
 };
 
-type TypeLike = { id: ID; elements: { id: ID }[] };
+type TypeLike = { id: ID; elements: { id: ID; type?: string }[] };
 
 type EquationLike = { id: ID; colorId?: ID | null; code: string };
 
@@ -98,6 +110,7 @@ type ComponentLike = NetLike & { id: ID; implements?: ID[] };
 export type IdBearingDocument = NetLike & {
   scenarios?: ScenarioLike[];
   metrics?: { id: ID; code: string }[];
+  constraints?: { id: ID; expression: string; dialect?: ExpressionDialect }[];
   components?: ComponentLike[];
   implementations?: { interface: ReferenceLike; component: ReferenceLike }[];
 };
@@ -148,6 +161,7 @@ export type DocumentIdChanges = {
   metrics?: ReadonlyMap<ID, ID>;
   /** The name code read a metric by before the change, where not its id. */
   formerMetricNames?: ReadonlyMap<ID, string>;
+  constraints?: ReadonlyMap<ID, ID>;
   scenarios?: ReadonlyMap<ID, ID>;
   /** Per scenario: the new id of each scenario parameter, by what code read it by. */
   scenarioParameters?: ReadonlyMap<ID, ReadonlyMap<string, ID>>;
@@ -170,7 +184,10 @@ export type EntityRenameEffects = {
   arcs: number;
   /** Other references by id: token types, equations, fusions, overrides. */
   references: number;
-  /** Pieces of code that read an entity that changes, and were rewritten. */
+  /**
+   * Pieces of code that read an entity that changes, and were rewritten. An
+   * expression counts as one.
+   */
   code: number;
   unrewritten: UnrewrittenCode[];
 };
@@ -787,11 +804,95 @@ export const applyEntityIdChanges = <Document extends IdBearingDocument>(
             component: mapReference(entry.component),
           }),
         );
-  const metrics =
+
+  /** What the expressions of the document read, before the change. */
+  const formerPlaceName = (id: ID): string =>
+    rootChanges.formerNames?.place?.get(id) ?? id;
+  const formerMetricName = (id: ID): string =>
+    changes.formerMetricNames?.get(id) ?? id;
+  const formerModel: ExpressionModel = {
+    places: document.places.map((place) => ({
+      name: formerPlaceName(place.id),
+      attributes: (
+        document.types?.find(({ id }) => id === place.colorId)?.elements ?? []
+      ).map((element) => ({ name: element.id, type: "number" as const })),
+    })),
+    parameters: (document.parameters ?? []).map((parameter) => ({
+      variableName:
+        rootChanges.formerNames?.parameter?.get(parameter.id) ?? parameter.id,
+    })),
+    metrics: (document.metrics ?? []).map((metric) => {
+      const kept = readMetricExpression(metric.code);
+      return {
+        name: formerMetricName(metric.id),
+        expression: kept?.text ?? null,
+        ...(kept ? { dialect: kept.dialect } : {}),
+      };
+    }),
+  };
+  const expressionRenames: ExpressionRenames = {
+    places: rootPlaceNames,
+    parameters: rootParameterNames,
+    metrics: metricNames,
+    attributes: new Map(
+      document.places.flatMap((place) => {
+        const renamed =
+          place.colorId == null
+            ? undefined
+            : rootChanges.attributes?.get(place.colorId);
+        return renamed === undefined
+          ? []
+          : [[formerPlaceName(place.id), renamed] as const];
+      }),
+    ),
+  };
+  /** A text of the expression language, with the names it reads changed. */
+  const rewriteExpression = (
+    text: string,
+    target: ExpressionTarget,
+    dialect: ExpressionDialect | undefined,
+  ): string => {
+    const renamed = renameInExpression(
+      text,
+      formerModel,
+      target,
+      dialect ?? "formula",
+      expressionRenames,
+    );
+    if (renamed.count > 0) {
+      effects.code += 1;
+    }
+    return renamed.text;
+  };
+
+  let expressionChanged = false;
+  const renamedMetrics =
     document.metrics === undefined
       ? undefined
       : mapList(document.metrics, (metric) => {
           const id = lookup(changes.metrics, metric.id);
+          const kept = readMetricExpression(metric.code);
+          if (kept !== null) {
+            // The expression is what the metric is: its body follows below.
+            const text = rewriteExpression(
+              kept.text,
+              { kind: "metric", self: formerMetricName(metric.id) },
+              kept.dialect,
+            );
+            expressionChanged ||= text !== kept.text || id !== metric.id;
+            return assign(metric, {
+              id,
+              code:
+                text === kept.text
+                  ? metric.code
+                  : writeMetricExpression(
+                      text,
+                      null,
+                      metric.code,
+                      kept.dialect,
+                    ),
+            });
+          }
           return assign(metric, {
             id,
             code: rewrite(
@@ -808,6 +909,44 @@ export const applyEntityIdChanges = <Document extends IdBearingDocument>(
             ),
           });
         });
+  /**
+   * The body of a metric written as an expression is lowered from its text,
+   * with the expressions of the metrics it reads written out in it: once a
+   * text changed, every body that no longer follows from its text is
+   * written again, against the names the document has now.
+   */
+  const lowerBodies = <Metric extends { id: ID; code: string }>(
+    list: Metric[],
+  ): Metric[] => {
+    const stale = staleMetricCodes(
+      list,
+      expressionModelOfNet({ ...mappedRoot, metrics: list }),
+    );
+    return mapList(
+      list,
+      (metric) =>
+        assign<{ id: ID; code: string }>(metric, {
+          code: stale.find(({ id }) => id === metric.id)?.code,
+        }) as Metric,
+    );
+  };
+  const metrics =
+    renamedMetrics !== undefined && expressionChanged
+      ? lowerBodies(renamedMetrics)
+      : renamedMetrics;
+  const constraints =
+    document.constraints === undefined
+      ? undefined
+      : mapList(document.constraints, (constraint) =>
+          assign(constraint, {
+            id: lookup(changes.constraints, constraint.id),
+            expression: rewriteExpression(
+              constraint.expression,
+              { kind: "constraint" },
+              constraint.dialect,
+            ),
+          }),
+        );
 
   /**
    * The shared columns of an ad-hoc place are keyed by the attributes of the
@@ -961,6 +1100,7 @@ export const applyEntityIdChanges = <Document extends IdBearingDocument>(
     components,
     implementations,
     metrics,
+    constraints,
     scenarios,
   });
 
@@ -976,7 +1116,8 @@ export type EntityIdRename = {
   kind: EntityIdKind;
   /**
    * The component whose net holds the entity, or null for the root net. A
-   * component, a metric and a scenario belong to the document: null.
+   * component, a metric, a constraint and a scenario belong to the document:
+   * null.
    */
   componentId: ID | null;
   /**
@@ -995,6 +1136,8 @@ const changesFor = (rename: EntityIdRename): DocumentIdChanges => {
       return { components: one };
     case "metric":
       return { metrics: one };
+    case "constraint":
+      return { constraints: one };
     case "scenario":
       return { scenarios: one };
     case "scenarioParameter":
@@ -1042,8 +1185,8 @@ export const entityRenameEffects = (
 /**
  * Every id of the namespace an entity of the net shares: the places,
  * transitions, component instances, fusions, token types, differential
- * equations and parameters of the net, and for the root net the metrics and
- * the scenarios of the document too. Null names the root net.
+ * equations and parameters of the net, and for the root net the metrics, the
+ * constraints and the scenarios of the document too. Null names the root net.
  */
 export const takenEntityIds = (
   sdcpn: IdBearingDocument,
@@ -1064,7 +1207,9 @@ export const takenEntityIds = (
     net.types,
     net.differentialEquations,
     net.parameters,
-    ...(componentId === null ? [sdcpn.metrics, sdcpn.scenarios] : []),
+    ...(componentId === null
+      ? [sdcpn.metrics, sdcpn.constraints, sdcpn.scenarios]
+      : []),
   ];
   return new Set(lists.flatMap((list) => (list ?? []).map(({ id }) => id)));
 };
@@ -1106,6 +1251,7 @@ export const entityIdsInScope = (
       return idsOf(net?.types?.find(({ id }) => id === ownerId)?.elements);
     }
     case "metric":
+    case "constraint":
     case "scenario":
       return takenEntityIds(sdcpn, null);
     default:

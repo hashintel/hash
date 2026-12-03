@@ -2,7 +2,7 @@
 import { readMetricExpression } from "./metric-code";
 
 import type { InitialMarking, InitialPlaceMarking } from "../simulation/api";
-import type { ColorElementType, SDCPN } from "../types/sdcpn";
+import type { ColorElementType, ID } from "../types/sdcpn";
 import type { ExpressionModel } from "./model";
 
 type TokenAttribute = NonNullable<
@@ -22,28 +22,45 @@ const countOf = (marking: InitialPlaceMarking | undefined): number => {
 };
 
 /**
- * The names an expression of the root net reads: its places with the
- * attributes of their tokens, its parameters and its metrics. With a marking
- * each place has the tokens it holds there and each parameter its default,
- * so an expression has a value; without one only the names are known.
+ * As much of a net as its expressions read. A document that is still being
+ * loaded fits it, with its lists not yet filled in.
+ */
+export type ExpressionNet = {
+  places: readonly { id: ID; colorId?: ID | null }[];
+  types?: readonly {
+    id: ID;
+    elements: readonly { id: ID; type?: string }[];
+  }[];
+  parameters?: readonly { id: ID; defaultValue?: string }[];
+  metrics?: readonly { id: ID; code: string }[];
+};
+
+/**
+ * The names an expression of the root net reads, each of which is an id: its
+ * places with the attributes of their tokens, its parameters and its
+ * metrics. With a marking each place has the tokens it holds there and each
+ * parameter its default, so an expression has a value; without one only the
+ * names are known.
  */
 export const expressionModelOfNet = (
-  net: Pick<SDCPN, "places" | "types" | "parameters" | "metrics">,
+  net: ExpressionNet,
   marking?: InitialMarking,
 ): ExpressionModel => {
-  const tokenTypes = new Map(net.types.map((type) => [type.id, type.elements]));
+  const tokenTypes = new Map(
+    (net.types ?? []).map((type) => [type.id, type.elements]),
+  );
   return {
     places: net.places.map((place) => {
       const attributes = (
-        place.colorId === null ? [] : (tokenTypes.get(place.colorId) ?? [])
-      ).flatMap(({ name, type }): TokenAttribute[] => {
-        const read = attributeTypes[type];
-        return read ? [{ name, type: read }] : [];
+        place.colorId == null ? [] : (tokenTypes.get(place.colorId) ?? [])
+      ).flatMap(({ id, type }): TokenAttribute[] => {
+        const read = attributeTypes[type as ColorElementType];
+        return read ? [{ name: id, type: read }] : [];
       });
       const shape =
         attributes.length === 0
-          ? { name: place.name }
-          : { name: place.name, attributes };
+          ? { name: place.id }
+          : { name: place.id, attributes };
       if (marking === undefined) {
         return shape;
       }
@@ -69,20 +86,20 @@ export const expressionModelOfNet = (
           : null,
       };
     }),
-    parameters: net.parameters.map((parameter) => {
+    parameters: (net.parameters ?? []).map((parameter) => {
       if (marking === undefined) {
-        return { variableName: parameter.variableName };
+        return { variableName: parameter.id };
       }
       const value = Number(parameter.defaultValue);
       return {
-        variableName: parameter.variableName,
+        variableName: parameter.id,
         value: Number.isFinite(value) ? value : null,
       };
     }),
     metrics: (net.metrics ?? []).map((metric) => {
       const kept = readMetricExpression(metric.code);
       return {
-        name: metric.name,
+        name: metric.id,
         expression: kept?.text ?? null,
         ...(kept ? { dialect: kept.dialect } : {}),
       };

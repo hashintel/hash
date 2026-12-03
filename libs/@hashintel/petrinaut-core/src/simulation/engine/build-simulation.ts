@@ -801,25 +801,21 @@ export function buildSimulation(input: SimulationInput): SimulationInstance {
 
   const frameLayout = createEngineFrameLayout(sdcpn);
 
-  // Metric code names the places of the root net (last name wins), and a
-  // root place keeps its id through flattening.
-  const rootPlaceIdByName = new Map(
-    sanitizedSdcpn.places.map((place) => [place.name, place.id]),
-  );
-  const resolvePlaceIndices: ResolvePlaceIndices = (placeNames) => {
-    if (!placeNames || placeNames.length === 0) {
+  // Metric code reads the places of the root net by id, and a root place
+  // keeps its id through flattening.
+  const rootPlaceIds = new Set(sanitizedSdcpn.places.map((place) => place.id));
+  const resolvePlaceIndices: ResolvePlaceIndices = (placeIds) => {
+    if (!placeIds || placeIds.length === 0) {
       return undefined;
     }
-    const indices = new Int32Array(placeNames.length);
-    for (const [ordinal, placeName] of placeNames.entries()) {
-      const placeId = rootPlaceIdByName.get(placeName);
-      const placeIndex =
-        placeId === undefined
-          ? undefined
-          : frameLayout.placeIndexById.get(placeId);
+    const indices = new Int32Array(placeIds.length);
+    for (const [ordinal, placeId] of placeIds.entries()) {
+      const placeIndex = rootPlaceIds.has(placeId)
+        ? frameLayout.placeIndexById.get(placeId)
+        : undefined;
       if (placeIndex === undefined) {
         throw new Error(
-          `A metric it reads reads place "${placeName}", which does not exist in this simulation.`,
+          `A metric it reads reads place \`${placeId}\`, which does not exist in this simulation.`,
         );
       }
       indices[ordinal] = placeIndex;

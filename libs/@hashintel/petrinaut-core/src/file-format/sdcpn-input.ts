@@ -125,7 +125,7 @@ export type SDCPNInput = {
   differentialEquations?: Named<DifferentialEquation>[];
   scenarios?: SDCPNScenarioInput[];
   metrics?: Named<Metric>[];
-  constraints?: ModelConstraint[];
+  constraints?: Named<ModelConstraint>[];
   imports?: Import[];
   components?: SDCPNComponentInput[];
   componentInstances?: Named<ComponentInstance>[];
@@ -144,6 +144,7 @@ type CurrentSDCPNInput = Omit<
   | "differentialEquations"
   | "scenarios"
   | "metrics"
+  | "constraints"
   | "components"
   | "componentInstances"
   | "fusions"
@@ -153,6 +154,7 @@ type CurrentSDCPNInput = Omit<
   differentialEquations?: DifferentialEquation[];
   scenarios?: Scenario[];
   metrics?: Metric[];
+  constraints?: ModelConstraint[];
   components?: Component[];
   componentInstances?: ComponentInstance[];
   fusions?: Fusion[];

@@ -1122,21 +1122,19 @@ describe("staleMetricCodes", () => {
   it("writes again the body of a metric whose dependency changed", () => {
     const metrics = [
       {
-        id: "m1",
-        name: "Total",
+        id: "total",
         code: "// expression: Infected.count + Recovered.count\nreturn 0;",
       },
       {
-        id: "m2",
-        name: "Share",
-        code: "// expression: Infected.count / Total\nreturn 0;",
+        id: "share",
+        code: "// expression: Infected.count / total\nreturn 0;",
       },
-      { id: "m3", name: "Handwritten", code: "return 1;" },
+      { id: "handwritten", code: "return 1;" },
     ];
     const [total, share, ...rest] = staleMetricCodes(metrics, model);
     expect(rest).toEqual([]);
     expect(total).toEqual({
-      id: "m1",
+      id: "total",
       code: '// expression: Infected.count + Recovered.count\nreturn (state.places["Infected"].count + state.places["Recovered"].count);',
     });
     expect(share?.code).toContain(

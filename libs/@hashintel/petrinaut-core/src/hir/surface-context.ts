@@ -179,7 +179,7 @@ export type HirMetricPlaceInfo = {
   elements: HirTokenElementInfo[];
 };
 
-/** A metric of the model, as the code that reads it by name finds it. */
+/** A metric of the model, as the code that reads it by its id finds it. */
 export type HirMetricSource = {
   name: string;
   /** The metric's own code, compiled where a read of it is resolved. */

@@ -414,7 +414,6 @@ export type Metric = {
  */
 export type ModelConstraint = {
   id: ID;
-  name: string;
   description?: string;
   /** The condition, as text of the expression language. */
   expression: string;

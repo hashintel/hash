@@ -14,19 +14,14 @@ import { buildDynamicsContext, buildLambdaContext } from "./surface-context";
 
 import type { Metric, Place, SDCPN, Transition } from "../types/sdcpn";
 
-const place = (id: string, name: string, colorId: string | null = null) =>
-  ({ id, name, colorId, dynamicsEnabled: false, x: 0, y: 0 }) satisfies Place;
+const place = (id: string, colorId: string | null = null) =>
+  ({ id, colorId, dynamicsEnabled: false, x: 0, y: 0 }) satisfies Place;
 
-const metric = (name: string, code: string): Metric => ({
-  id: `metric-${name}`,
-  name,
-  code,
-});
+const metric = (id: string, code: string): Metric => ({ id, code });
 
 const transition = (
   overrides: Partial<Transition> & Pick<Transition, "id">,
 ): Transition => ({
-  name: overrides.id,
   inputArcs: [],
   outputArcs: [],
   lambdaType: "predicate",
@@ -51,14 +46,13 @@ const messagesOf = (sdcpn: SDCPN): string[] =>
     failure.diagnostics.map((diagnostic) => diagnostic.message),
   );
 
-describe("metrics read by name", () => {
+describe("metrics read by id", () => {
   const counted = net({
-    places: [place("a", "A"), place("b", "B")],
+    places: [place("A"), place("B")],
     parameters: [
       {
         id: "scale",
         name: "Scale",
-        variableName: "scale",
         type: "real",
         defaultValue: "2",
       },
@@ -66,143 +60,142 @@ describe("metrics read by name", () => {
     metrics: [
       // Listed before the metric it reads: the order of the list is free.
       metric(
-        "Share",
-        'return metrics.Total === 0 ? 0 : state.places.A.count / metrics["Total"];',
+        "share",
+        'return metrics.total === 0 ? 0 : state.places.A.count / metrics["total"];',
       ),
-      metric("Total", "return state.places.A.count + state.places.B.count;"),
+      metric("total", "return state.places.A.count + state.places.B.count;"),
       metric(
-        "Scaled share",
-        "const { Share } = metrics; return Share * parameters.scale;",
+        "scaled_share",
+        "const { share } = metrics; return share * parameters.scale;",
       ),
     ],
   });
 
   it("gives a metric the value of the metrics it reads, through any depth", () => {
     const { metrics } = compilePetrinautModel({ sdcpn: counted }).run({
-      initialMarking: { a: 3, b: 9 },
-      metrics: ["Total", "Share", "Scaled share"],
+      initialMarking: { A: 3, B: 9 },
+      metrics: ["total", "share", "scaled_share"],
       maxSteps: 0,
     });
-    expect(metrics).toEqual({ Total: 12, Share: 0.25, "Scaled share": 0.5 });
+    expect(metrics).toEqual({ total: 12, share: 0.25, scaled_share: 0.5 });
   });
 
   it("reports a metric that reads itself through another, at the read", () => {
     const circular = net({
-      places: [place("a", "A")],
+      places: [place("A")],
       metrics: [
-        metric("First", "return metrics.Second + 1;"),
-        metric("Second", "return metrics.First + state.places.A.count;"),
-        metric("Alone", "return metrics.Alone;"),
+        metric("first", "return metrics.second + 1;"),
+        metric("second", "return metrics.first + state.places.A.count;"),
+        metric("alone", "return metrics.alone;"),
       ],
     });
     expect(messagesOf(circular)).toEqual([
-      "Metric `Second` reads itself, through `First`.",
-      "Metric `First` reads itself, through `Second`.",
-      "Metric `Alone` reads itself.",
+      "Metric `second` reads itself, through `first`.",
+      "Metric `first` reads itself, through `second`.",
+      "Metric `alone` reads itself.",
     ]);
   });
 
   it("reports a metric that does not exist, and one that does not compile", () => {
     const broken = net({
-      places: [place("a", "A")],
+      places: [place("A")],
       metrics: [
-        metric("Reader", "return metrics.Missing;"),
-        metric("Wrong", "return state.places.Nowhere.count;"),
-        metric("Trusting", "return metrics.Wrong;"),
+        metric("reader", "return metrics.missing;"),
+        metric("wrong", "return state.places.Nowhere.count;"),
+        metric("trusting", "return metrics.wrong;"),
       ],
     });
     const messages = messagesOf(broken);
-    expect(messages[0]).toBe("Unknown metric `Missing`.");
-    expect(messages.at(-1)).toMatch(/^Metric `Wrong` does not compile: /u);
+    expect(messages[0]).toBe("Unknown metric `missing`.");
+    expect(messages.at(-1)).toMatch(/^Metric `wrong` does not compile: /u);
   });
 });
 
 describe("metrics read by a transition", () => {
-  const filled = metric("Filled", "return state.places.Out.count;");
-  const remaining = metric("Remaining", "return state.places.In.count;");
+  const filled = metric("filled", "return state.places.Out.count;");
+  const remaining = metric("remaining", "return state.places.In.count;");
 
   it("gives a lambda the value at the instant it is evaluated", () => {
     const model = compilePetrinautModel({
       sdcpn: net({
-        places: [place("in", "In"), place("out", "Out")],
+        places: [place("In"), place("Out")],
         transitions: [
           transition({
-            id: "move",
-            inputArcs: [{ placeId: "in", weight: 1, type: "standard" }],
-            outputArcs: [{ placeId: "out", weight: 1 }],
-            lambdaCode: "return metrics.Filled < 3;",
+            id: "Move",
+            inputArcs: [{ placeId: "In", weight: 1, type: "standard" }],
+            outputArcs: [{ placeId: "Out", weight: 1 }],
+            lambdaCode: "return metrics.filled < 3;",
           }),
         ],
         metrics: [filled],
       }),
     });
-    const lambda = model.hirArtifacts.lambdas.move;
+    const lambda = model.hirArtifacts.lambdas.Move;
     expect(lambda?.placeNames).toEqual(["Out"]);
     expect(lambda?.readsNoInputTokens).toBe(true);
 
     const result = model.run({
-      initialMarking: { in: 20, out: 0 },
+      initialMarking: { In: 20, Out: 0 },
       maxSteps: 10,
       dt: 1,
       seed: 1,
     });
     // One firing a step while fewer than three tokens have arrived.
-    expect(result.finalPlaceTokenCounts).toMatchObject({ in: 17, out: 3 });
+    expect(result.finalPlaceTokenCounts).toMatchObject({ In: 17, Out: 3 });
   });
 
   it("gives a kernel the value at the instant the transition fires", () => {
     const model = compilePetrinautModel({
       sdcpn: net({
-        places: [place("in", "In"), place("out", "Out", "sized")],
+        places: [place("In"), place("Out", "Sized")],
         types: [
           {
-            id: "sized",
-            name: "Sized",
+            id: "Sized",
             iconSlug: "circle",
             displayColor: "#000000",
-            elements: [{ elementId: "size", name: "size", type: "real" }],
+            elements: [{ id: "size", type: "real" }],
           },
         ],
         transitions: [
           transition({
-            id: "move",
-            inputArcs: [{ placeId: "in", weight: 1, type: "standard" }],
-            outputArcs: [{ placeId: "out", weight: 1 }],
+            id: "Move",
+            inputArcs: [{ placeId: "In", weight: 1, type: "standard" }],
+            outputArcs: [{ placeId: "Out", weight: 1 }],
             transitionKernelCode:
-              "return { Out: [{ size: metrics.Remaining }] };",
+              "return { Out: [{ size: metrics.remaining }] };",
           }),
         ],
         metrics: [
           remaining,
           metric(
-            "Sizes",
+            "sizes",
             "return state.places.Out.tokens.reduce((sum, token) => sum + token.size, 0);",
           ),
         ],
       }),
     });
-    expect(model.hirArtifacts.kernels.move?.placeNames).toEqual(["In"]);
+    expect(model.hirArtifacts.kernels.Move?.placeNames).toEqual(["In"]);
 
     const { metrics } = model.run({
-      initialMarking: { in: 5, out: [] },
-      metrics: ["Sizes"],
+      initialMarking: { In: 5, Out: [] },
+      metrics: ["sizes"],
       maxSteps: 2,
       dt: 1,
       seed: 1,
     });
     // The first token is made with five waiting, the second with four.
-    expect(metrics.Sizes).toBe(9);
+    expect(metrics.sizes).toBe(9);
   });
 
   /** `In` drains into `Out` while fewer than three tokens have arrived. */
   const gated = net({
-    places: [place("in", "In"), place("out", "Out")],
+    places: [place("In"), place("Out")],
     transitions: [
       transition({
-        id: "move",
-        inputArcs: [{ placeId: "in", weight: 1, type: "standard" }],
-        outputArcs: [{ placeId: "out", weight: 1 }],
-        lambdaCode: "return metrics.Filled < 3;",
+        id: "Move",
+        inputArcs: [{ placeId: "In", weight: 1, type: "standard" }],
+        outputArcs: [{ placeId: "Out", weight: 1 }],
+        lambdaCode: "return metrics.filled < 3;",
       }),
     ],
     metrics: [filled],
@@ -211,7 +204,7 @@ describe("metrics read by a transition", () => {
   it("gives the same value in a Monte Carlo run", () => {
     const simulator = createMonteCarloSimulator({
       sdcpn: gated,
-      initialMarking: { in: 20, out: 0 },
+      initialMarking: { In: 20, Out: 0 },
       parameterValues: {},
       seed: 3,
       dt: 1,
@@ -222,8 +215,8 @@ describe("metrics read by a transition", () => {
     simulator.runUntilComplete();
     for (const run of [0, 1]) {
       expect(simulator.getRunSnapshot(run).placeTokenCounts).toMatchObject({
-        in: 17,
-        out: 3,
+        In: 17,
+        Out: 3,
       });
     }
   });
@@ -236,7 +229,7 @@ describe("metrics read by a transition", () => {
           hirArtifacts: compileHirArtifacts(gated, undefined, {
             includeHir: true,
           }).artifacts,
-          initialMarking: { in: 20, out: 0 },
+          initialMarking: { In: 20, Out: 0 },
           parameterValues: {},
           seed: 1,
           maxTime: 5,
@@ -255,17 +248,17 @@ describe("metrics read by a transition", () => {
     }
     const layout = createEngineFrameLayout(gated);
     const { placeCounts } = readEngineFrame(layout, frame);
-    expect(placeCounts[layout.placeIndexById.get("out")!]).toBe(3);
-    expect(placeCounts[layout.placeIndexById.get("in")!]).toBe(17);
+    expect(placeCounts[layout.placeIndexById.get("Out")!]).toBe(3);
+    expect(placeCounts[layout.placeIndexById.get("In")!]).toBe(17);
   });
 
   it("checks the name of a metric a lambda reads", () => {
     const sdcpn = net({
-      places: [place("in", "In")],
+      places: [place("In")],
       transitions: [
         transition({
-          id: "move",
-          inputArcs: [{ placeId: "in", weight: 1, type: "standard" }],
+          id: "Move",
+          inputArcs: [{ placeId: "In", weight: 1, type: "standard" }],
         }),
       ],
       metrics: [remaining],
@@ -275,9 +268,9 @@ describe("metrics read by a transition", () => {
       lintHirUserCode(code, context)
         .diagnostics.filter((diagnostic) => diagnostic.severity === "error")
         .map((diagnostic) => diagnostic.message);
-    expect(messages("return metrics.Remaining > 0;")).toEqual([]);
-    expect(messages("return metrics.Gone > 0;")).toEqual([
-      "Unknown metric `Gone`.",
+    expect(messages("return metrics.remaining > 0;")).toEqual([]);
+    expect(messages("return metrics.gone > 0;")).toEqual([
+      "Unknown metric `gone`.",
     ]);
   });
 
@@ -285,18 +278,17 @@ describe("metrics read by a transition", () => {
     const sdcpn = net({
       types: [
         {
-          id: "sized",
-          name: "Sized",
+          id: "Sized",
           iconSlug: "circle",
           displayColor: "#000000",
-          elements: [{ elementId: "size", name: "size", type: "real" }],
+          elements: [{ id: "size", type: "real" }],
         },
       ],
       metrics: [remaining],
     });
-    const context = buildDynamicsContext(sdcpn, { colorId: "sized", arity: 1 });
+    const context = buildDynamicsContext(sdcpn, { colorId: "Sized", arity: 1 });
     expect(
-      lintHirUserCode("return { size: metrics.Remaining };", context!)
+      lintHirUserCode("return { size: metrics.remaining };", context!)
         .diagnostics[0]?.message,
     ).toMatch(/^Metrics are not available in a differential equation/u);
   });

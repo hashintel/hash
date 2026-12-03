@@ -146,7 +146,7 @@ The engine validates the artifact version and compilation-input fingerprint
 before running, then checks per-program metadata. Missing or stale artifacts
 produce errors instead of falling back to runtime compilation.
 
-## Metrics read by name
+## Metrics read by id
 
 A `metricRef` never reaches a backend. `linkMetricReads` in `link-metrics.ts`
 replaces each by a read of a local, and binds every metric the function reads,

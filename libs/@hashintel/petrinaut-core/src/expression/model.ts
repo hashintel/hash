@@ -7,6 +7,9 @@ export type TokenValues = Readonly<Record<string, number | boolean>>;
  * What an expression is written against: the names of a model, each with the
  * value it has where one is known. A name is looked up among the places
  * first, then the parameters, then the metrics.
+ *
+ * The name of a place, of a parameter (`variableName`), of a metric and of a
+ * token attribute is what a text writes to read it: for a net, its id.
  */
 export type ExpressionModel = {
   places: readonly {
