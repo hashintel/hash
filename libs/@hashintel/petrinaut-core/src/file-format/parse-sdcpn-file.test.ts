@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import { MAX_DIFFERENTIAL_EQUATION_ARITY } from "../document/equation-arity";
 import { toPetrinautId } from "../document/petrinaut-id";
-import { parseSDCPNFile } from "./parse-sdcpn-file";
+import { parseSDCPNDocument, parseSDCPNFile } from "./parse-sdcpn-file";
+import { serializeSDCPN } from "./serialize-sdcpn";
 
 const minimalPlace = {
   id: "Queue",
@@ -933,6 +934,66 @@ describe("parseSDCPNFile", () => {
           renames: [{ from: "Place 1", to: "Place1" }],
         },
       ]);
+    });
+
+    it("saves an older file as a current one: loaded and saved again, the text is the same", () => {
+      const older = parseSDCPNFile({
+        version: 1,
+        title: "Older",
+        places: [
+          {
+            id: "p1",
+            name: "Queue",
+            colorId: "t1",
+            dynamicsEnabled: false,
+            x: 0,
+            y: 0,
+          },
+        ],
+        transitions: [],
+        types: [
+          {
+            id: "t1",
+            name: "Customer",
+            iconSlug: "circle",
+            displayColor: "#808080",
+            elements: [{ elementId: "e1", name: "waitTime", type: "real" }],
+          },
+        ],
+        differentialEquations: [],
+        parameters: [
+          {
+            id: "param1",
+            name: "Arrival rate",
+            variableName: "arrival_rate",
+            type: "real",
+            defaultValue: "1",
+          },
+        ],
+        scenarios: [
+          {
+            id: "s1",
+            name: "Busy day",
+            scenarioParameters: [
+              { type: "real", identifier: "people", default: 10 },
+            ],
+            parameterOverrides: { param1: "scenario.people / 5" },
+            initialState: { type: "per_place", content: {} },
+          },
+        ],
+      });
+      expect(older.ok).toBe(true);
+      if (!older.ok) return;
+
+      const save = ({ title, ...petriNetDefinition }: typeof older.sdcpn) =>
+        serializeSDCPN({ petriNetDefinition, title });
+      const saved = save(older.sdcpn);
+      const reloaded = parseSDCPNDocument(saved);
+      expect(reloaded.ok).toBe(true);
+      if (!reloaded.ok) return;
+
+      expect(reloaded.idMigration).toBeNull();
+      expect(save(reloaded.sdcpn)).toBe(saved);
     });
 
     it.each([
