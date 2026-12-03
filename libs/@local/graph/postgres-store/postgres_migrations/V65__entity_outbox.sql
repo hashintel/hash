@@ -21,3 +21,11 @@ CREATE TABLE entity_outbox (
 CREATE INDEX entity_outbox_transaction_time_idx ON entity_outbox (transaction_time);
 
 CREATE INDEX entity_outbox_entity_idx ON entity_outbox (web_id, entity_uuid);
+
+-- The position up to which a relay has published the outbox, as the cursor of the last event it
+-- published.
+CREATE TABLE entity_outbox_cursor (
+    relay TEXT PRIMARY KEY,
+    transaction_id XID8 NOT NULL,
+    ordinal INTEGER NOT NULL
+);
