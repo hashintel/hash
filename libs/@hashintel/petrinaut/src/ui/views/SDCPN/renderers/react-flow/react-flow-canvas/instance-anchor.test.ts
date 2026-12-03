@@ -19,7 +19,7 @@ const card = (
   dragging: false,
   selected: false,
   focus: "none",
-  componentName: "Cell",
+  componentId: "Cell",
   binding: { kind: "component" },
   icon: null,
   color: null,

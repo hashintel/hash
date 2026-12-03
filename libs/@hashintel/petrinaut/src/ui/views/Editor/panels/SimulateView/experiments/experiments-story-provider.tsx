@@ -51,7 +51,7 @@ const createFakeExperiment = (
   name: input.name,
   createdAt: Date.now(),
   scenarioId: input.scenarioId,
-  scenarioName: getScenario(input.scenarioId)?.name ?? null,
+  scenarioName: getScenario(input.scenarioId)?.id ?? null,
   runCount: input.runCount,
   seed: input.seed,
   clock: "time",

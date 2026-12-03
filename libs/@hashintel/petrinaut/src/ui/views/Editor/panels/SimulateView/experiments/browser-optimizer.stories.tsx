@@ -28,40 +28,40 @@ const studies = {
   SIR: {
     example: sirModel,
     sweep: {
-      scenarioName: "Seasonal Flu",
+      scenarioId: "seasonal_flu",
       name: "Peak infection",
       dt: 0.1,
       sweep: {
         population: { min: 500, max: 5_000 },
         infected_ratio: { min: 0, max: 1 },
       },
-      objective: { metricName: "Infected Fraction", direction: "maximize" },
+      objective: { metricId: "infected_fraction", direction: "maximize" },
     },
   },
   "Supply Chain": {
     example: supplyChainProfit,
     sweep: {
-      scenarioName: "Rich stock",
+      scenarioId: "rich_stock",
       name: "Adjusted profit",
       dt: 1,
       sweep: {
         production_rate: { min: 50, max: 400 },
         selling_price: { min: 20, max: 60 },
       },
-      objective: { metricName: "Adjusted profit", direction: "maximize" },
+      objective: { metricId: "adjusted_profit", direction: "maximize" },
     },
   },
   "Vaccination Campaign": {
     example: vaccinationCampaign,
     sweep: {
-      scenarioName: "Winter wave",
+      scenarioId: "winter_wave",
       name: "Cheapest response",
       dt: 0.1,
       sweep: {
         vaccination_coverage: { min: 0, max: 0.9 },
         contact_reduction: { min: 0, max: 0.8 },
       },
-      objective: { metricName: "Total cost", direction: "minimize" },
+      objective: { metricId: "total_cost", direction: "minimize" },
     },
   },
 } satisfies Record<string, { example: StoryExample; sweep: SweepPreset }>;
@@ -121,7 +121,7 @@ export default meta;
 
 type Story = StoryObj<BrowserOptimizerArgs>;
 
-/** Seasonal Flu swept over population and infected ratio, maximizing Infected Fraction. */
+/** `seasonal_flu` swept over population and infected ratio, maximizing `infected_fraction`. */
 export const SirCpu: Story = { name: "SIR CPU" };
 
 /**
@@ -134,12 +134,12 @@ export const SirGpuRequested: Story = {
   args: { computeBackend: "webgpu" },
 };
 
-/** Rich stock swept over production rate and selling price, maximizing Adjusted profit. */
+/** `rich_stock` swept over production rate and selling price, maximizing `adjusted_profit`. */
 export const SupplyChain: Story = { args: { study: "Supply Chain" } };
 
 /**
- * Winter wave swept over vaccination coverage and contact reduction,
- * minimizing Total cost: the Surface shows a valley with its floor near a
+ * `winter_wave` swept over vaccination coverage and contact reduction,
+ * minimizing `total_cost`: the Surface shows a valley with its floor near a
  * coverage of 0.45 and a contact reduction of 0.4.
  */
 export const VaccinationCampaign: Story = {

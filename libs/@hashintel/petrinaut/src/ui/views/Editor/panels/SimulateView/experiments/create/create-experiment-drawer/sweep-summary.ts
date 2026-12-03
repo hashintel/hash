@@ -38,7 +38,7 @@ export const describeSweep = ({
 }): SweepSummary | null => {
   const axes: ExperimentParameterAxis[] = [];
   for (const param of scenario?.scenarioParameters ?? []) {
-    const input = paramInputs[param.identifier];
+    const input = paramInputs[param.id];
     if (!input || input.mode !== "range") {
       continue;
     }

@@ -8,30 +8,27 @@ import {
   type SDCPN,
 } from "@hashintel/petrinaut-core";
 
-const lineInPort: LibraryPort = { id: "in", name: "In", direction: "in" };
-const lineOutPort: LibraryPort = { id: "out", name: "Out", direction: "out" };
+const lineInPort: LibraryPort = { id: "In", direction: "in" };
+const lineOutPort: LibraryPort = { id: "Out", direction: "out" };
 const rate: LibraryParameter = {
   id: "rate",
   name: "Rate",
-  variableName: "rate",
   type: "real",
   defaultValue: "1",
 };
 
 /** What a component with one input and one output runs: one transition between them. */
-const passThrough = (transitionName: string) => ({
+const passThrough = (transitionId: string) => ({
   places: [
     {
-      id: "in",
-      name: "In",
+      id: "In",
       colorId: null,
       dynamicsEnabled: false,
       x: 80,
       y: 160,
     },
     {
-      id: "out",
-      name: "Out",
+      id: "Out",
       colorId: null,
       dynamicsEnabled: false,
       x: 440,
@@ -40,10 +37,9 @@ const passThrough = (transitionName: string) => ({
   ],
   transitions: [
     {
-      id: "pass",
-      name: transitionName,
-      inputArcs: [{ placeId: "in", weight: 1, type: "standard" as const }],
-      outputArcs: [{ placeId: "out", weight: 1 }],
+      id: transitionId,
+      inputArcs: [{ placeId: "In", weight: 1, type: "standard" as const }],
+      outputArcs: [{ placeId: "Out", weight: 1 }],
       lambdaType: "stochastic" as const,
       lambdaCode: generateDefaultLambdaCode("stochastic"),
       transitionKernelCode: DEFAULT_TRANSITION_KERNEL_CODE,
@@ -54,8 +50,8 @@ const passThrough = (transitionName: string) => ({
 });
 
 /**
- * A library with a component that runs, `conveyor`, and an interface with
- * the same ports and parameter, `station`, which the conveyor can stand
+ * A library with a component that runs, `Conveyor`, and an interface with
+ * the same ports and parameter, `Station`, which the conveyor can stand
  * behind.
  */
 export const logisticsLibrary: Library = {
@@ -63,8 +59,7 @@ export const logisticsLibrary: Library = {
   name: "Logistics",
   components: [
     {
-      id: "conveyor",
-      name: "Conveyor",
+      id: "Conveyor",
       description: "Moves what comes in to the other end",
       displayColor: "#2563eb",
       ports: [lineInPort, lineOutPort],
@@ -72,8 +67,7 @@ export const logisticsLibrary: Library = {
       body: passThrough("Move"),
     },
     {
-      id: "station",
-      name: "Station",
+      id: "Station",
       description: "A step of the line, run by what is bound to it",
       displayColor: "#7c3aed",
       ports: [lineInPort, lineOutPort],
@@ -88,8 +82,7 @@ export const toolingLibrary: Library = {
   name: "Tooling",
   components: [
     {
-      id: "press",
-      name: "Press",
+      id: "Press",
       description: "Presses one part at a time",
       displayColor: "#ea580c",
       ports: [lineInPort, lineOutPort],
@@ -148,8 +141,7 @@ const port = (componentInstanceId: string, portPlaceId: string) => ({
 export const importingLineNet: SDCPN = {
   places: [
     {
-      id: "parts",
-      name: "Parts",
+      id: "Parts",
       colorId: null,
       dynamicsEnabled: false,
       showAsInitialState: true,
@@ -157,16 +149,14 @@ export const importingLineNet: SDCPN = {
       y: 220,
     },
     {
-      id: "buffer",
-      name: "Buffer",
+      id: "Buffer",
       colorId: null,
       dynamicsEnabled: false,
       x: 520,
       y: 220,
     },
     {
-      id: "finished",
-      name: "Finished",
+      id: "Finished",
       colorId: null,
       dynamicsEnabled: false,
       x: 940,
@@ -184,25 +174,22 @@ export const importingLineNet: SDCPN = {
   ],
   componentInstances: [
     {
-      id: "belt",
-      name: "Belt",
-      component: { from: logisticsLibrary.id, id: "conveyor" },
+      id: "Belt",
+      component: { from: logisticsLibrary.id, id: "Conveyor" },
       parameterValues: {},
       x: 310,
       y: 220,
     },
     {
-      id: "press",
-      name: "Press",
-      component: { from: toolingLibrary.id, id: "press" },
+      id: "Press",
+      component: { from: toolingLibrary.id, id: "Press" },
       parameterValues: {},
       x: 730,
       y: 220,
     },
     {
-      id: "sorter",
-      name: "Sorter",
-      component: { from: missingLibraryId, id: "sorter" },
+      id: "Sorter",
+      component: { from: missingLibraryId, id: "Sorter" },
       parameterValues: {},
       x: 730,
       y: 420,
@@ -210,23 +197,20 @@ export const importingLineNet: SDCPN = {
   ],
   fusions: [
     {
-      id: "fuse_parts",
-      name: "Parts",
-      members: [{ kind: "place", placeId: "parts" }, port("belt", "in")],
+      id: "PartsLink",
+      members: [{ kind: "place", placeId: "Parts" }, port("Belt", "In")],
     },
     {
-      id: "fuse_buffer",
-      name: "Buffer",
+      id: "BufferLink",
       members: [
-        { kind: "place", placeId: "buffer" },
-        port("belt", "out"),
-        port("press", "in"),
+        { kind: "place", placeId: "Buffer" },
+        port("Belt", "Out"),
+        port("Press", "In"),
       ],
     },
     {
-      id: "fuse_finished",
-      name: "Finished",
-      members: [{ kind: "place", placeId: "finished" }, port("press", "out")],
+      id: "FinishedLink",
+      members: [{ kind: "place", placeId: "Finished" }, port("Press", "Out")],
     },
   ],
 };

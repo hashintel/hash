@@ -10,6 +10,17 @@ import {
 import { useSelected, type Published } from "../shared/select-from-context";
 
 /**
+ * Which kind of item an id names in a net of the document. An id is unique
+ * in its net only, so a caller that knows the net names it: `null` for the
+ * root net, or the id of a component. Without a net the id is looked for in
+ * every net, the root net first.
+ */
+export type ItemTypeLookup = (
+  id: string,
+  componentId?: string | null,
+) => SelectionItemType | null;
+
+/**
  * The open document and what the instance says about it.
  *
  * Nothing the host owns is in here: its title, its list of nets and its
@@ -21,7 +32,7 @@ export type SDCPNContextValue = {
   petriNetDefinition: SDCPN;
   readonly: boolean;
   extensions: PetrinautExtensionSettings;
-  getItemType: (id: string) => SelectionItemType | null;
+  getItemType: ItemTypeLookup;
 };
 
 const DEFAULT_CONTEXT_VALUE: SDCPNContextValue = {

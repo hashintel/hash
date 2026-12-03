@@ -31,7 +31,7 @@ export function buildPerTypeSeriesConfig(args: {
     groups.push({
       series: {
         seriesId: `type__${type.id}`,
-        seriesName: type.name,
+        seriesName: type.id,
         color: type.displayColor || DEFAULT_COLORS[0]!,
       },
       placeIds,

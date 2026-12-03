@@ -1,12 +1,15 @@
 import { use, useEffect } from "react";
 
+import { ActiveNetContext } from "../../document/active-net-context";
 import { SDCPNContext } from "../../document/sdcpn-context";
 import { usePetrinautNavigation } from "../../navigation/navigation";
 import { resolveNavigatedItems } from "../../navigation/resolve-navigated-ids";
 
 /**
- * The location's Simulate resource and selection as the document holds them,
- * written back to the location where they differ from it.
+ * The location's Simulate resource and selection without what the document
+ * lacks, written back to the location where they differ from it. A selected
+ * item is looked for in the open net: another net may hold its id for an
+ * item of another kind.
  *
  * Resolved during render, so children never see an older link's ids. A hook
  * of its own, so the compiler takes the result as final: what the editor
@@ -15,12 +18,13 @@ import { resolveNavigatedItems } from "../../navigation/resolve-navigated-ids";
 export const useResolvedLocation = () => {
   const { navigate, state: location } = usePetrinautNavigation();
   const { getItemType, petriNetDefinition } = use(SDCPNContext);
-  const { simulateResource, selection } = location;
+  const { activeComponentId } = use(ActiveNetContext);
+  const { componentId, simulateResource, selection } = location;
   const { scenarios, metrics } = petriNetDefinition;
   const resolved = resolveNavigatedItems(
     { simulateResource, selection },
     { scenarios, metrics },
-    getItemType,
+    (id) => getItemType(id, activeComponentId),
   );
 
   useEffect(() => {
@@ -30,16 +34,21 @@ export const useResolvedLocation = () => {
       // The checks above read the committed state, but the update is applied
       // to the host's freshest state, which an asynchronous host may already
       // have moved on from. Resolve again inside the updater so normalization
-      // never writes back a selection the user has since replaced.
+      // never writes back a selection the user has since replaced. A state
+      // that has moved to another net is left to the render it causes, which
+      // knows the net it opens.
       navigate(
-        (current) => ({
-          ...current,
-          ...resolveNavigatedItems(
-            current,
-            { scenarios, metrics },
-            getItemType,
-          ),
-        }),
+        (current) =>
+          current.componentId === componentId
+            ? {
+                ...current,
+                ...resolveNavigatedItems(
+                  current,
+                  { scenarios, metrics },
+                  (id) => getItemType(id, activeComponentId),
+                ),
+              }
+            : current,
         {
           cause: "normalization",
           action: resourceChanged ? "simulation-resource" : "selection",
@@ -47,6 +56,8 @@ export const useResolvedLocation = () => {
       );
     }
   }, [
+    activeComponentId,
+    componentId,
     getItemType,
     metrics,
     navigate,

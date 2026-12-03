@@ -67,7 +67,7 @@ export async function validateMetricCompiles(args: {
       .flatMap((failure) =>
         failure.diagnostics.map((diagnostic) => diagnostic.message),
       );
-    return messages.join("; ") || `Metric "${metric.name}" did not compile.`;
+    return messages.join("; ") || `Metric "${metric.id}" did not compile.`;
   } catch (error) {
     return error instanceof Error ? error.message : String(error);
   }

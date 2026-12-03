@@ -86,8 +86,8 @@ const nameStyle = css({
   overflow: "hidden",
   textOverflow: "ellipsis",
   whiteSpace: "nowrap",
-  /* A parameter's row nests two lines, its name and its variable name; each
-     truncates the same way a plain name does. */
+  /* A parameter's row nests two lines, its name and its id; each truncates
+     the same way a plain label does. */
   "& *": {
     overflow: "hidden",
     textOverflow: "ellipsis",
@@ -129,7 +129,7 @@ const emptyGroupStyle = css({
   color: "neutral.s65",
 });
 
-const parameterVarNameStyle = css({
+const parameterIdStyle = css({
   margin: "0",
   fontSize: "xs",
   color: "neutral.s85",
@@ -181,9 +181,8 @@ const EntityRowBody: React.FC<EntityRowProps> = ({
   elementId,
   id,
   type,
-  name,
+  label,
   iconColor,
-  variableName,
   tabIndex,
   menuMounted,
   showMenu,
@@ -211,13 +210,13 @@ const EntityRowBody: React.FC<EntityRowProps> = ({
         <TypeIcon size={ENTITY_ICON_SIZE} />
       </span>
       <div className={nameStyle}>
-        {variableName ? (
+        {type === "parameter" ? (
           <>
-            <div>{name}</div>
-            <pre className={parameterVarNameStyle}>{variableName}</pre>
+            <div>{label}</div>
+            <pre className={parameterIdStyle}>{id}</pre>
           </>
         ) : (
-          name
+          label
         )}
       </div>
       {menuMounted ? (

@@ -5,11 +5,11 @@ import { orderCellsTopologically } from "./notebook-order";
 import type { CellConnections, NodeRef, NotebookCell } from "./notebook-model";
 
 const placeCell = (id: string): NotebookCell => ({
+  key: id,
   kind: "place",
   id,
   place: {
     id,
-    name: id,
     colorId: null,
     dynamicsEnabled: false,
     x: 0,
@@ -18,11 +18,11 @@ const placeCell = (id: string): NotebookCell => ({
 });
 
 const transitionCell = (id: string): NotebookCell => ({
+  key: id,
   kind: "transition",
   id,
   transition: {
     id,
-    name: id,
     inputArcs: [],
     outputArcs: [],
     lambdaType: "stochastic",
@@ -34,23 +34,23 @@ const transitionCell = (id: string): NotebookCell => ({
 });
 
 const parameterCell = (id: string): NotebookCell => ({
+  key: id,
   kind: "parameter",
   id,
   parameter: {
     id,
     name: id,
-    variableName: id,
     type: "real",
     defaultValue: "1",
   },
 });
 
 const typeCell = (id: string): NotebookCell => ({
+  key: id,
   kind: "type",
   id,
   color: {
     id,
-    name: id,
     iconSlug: "circle",
     displayColor: "#000000",
     elements: [],
@@ -130,13 +130,13 @@ describe("orderCellsTopologically", () => {
     const cells = [
       placeCell("Stock"),
       typeCell("Widget"),
-      parameterCell("decayRate"),
+      parameterCell("decay_rate"),
       {
+        key: "Decay",
         kind: "differentialEquation" as const,
         id: "Decay",
         equation: {
           id: "Decay",
-          name: "Decay",
           colorId: null,
           code: "",
           arity: 1,
@@ -149,11 +149,11 @@ describe("orderCellsTopologically", () => {
       ["Stock"],
       connections({
         Stock: [ref("differentialEquation", "Decay")],
-        Decay: [ref("type", "Widget"), ref("parameter", "decayRate")],
+        Decay: [ref("type", "Widget"), ref("parameter", "decay_rate")],
       }),
     );
 
-    expect(ids(ordered)).toEqual(["Widget", "decayRate", "Decay", "Stock"]);
+    expect(ids(ordered)).toEqual(["Widget", "decay_rate", "Decay", "Stock"]);
   });
 
   it("keeps unused declarations, appended at the end", () => {

@@ -77,7 +77,7 @@ const Harness = ({
   const [openId, setOpenId] = useState<string | null>(null);
   const [keptOpenByClick, setKeptOpenByClick] = useState(false);
   const [pointer] = useState(() => {
-    given.hoveredId.set(hovered ? "place" : null);
+    given.hoveredId.set(hovered ? "Place" : null);
     return given;
   });
   const activeNet = use(ActiveNetContext);
@@ -90,21 +90,19 @@ const Harness = ({
           types: typed
             ? [
                 {
-                  id: "type",
-                  name: "Type",
+                  id: "Type",
                   iconSlug: "circle",
                   displayColor: "#3366ff",
-                  elements: [{ elementId: "x", name: "x", type: "real" }],
+                  elements: [{ id: "x", type: "real" }],
                 },
               ]
             : [],
           places: [
             {
-              id: "place",
-              name: "Place",
+              id: "Place",
               x: 300,
               y: 300,
-              colorId: typed ? "type" : null,
+              colorId: typed ? "Type" : null,
               dynamicsEnabled: false,
               visualizerCode: code,
             },
@@ -122,9 +120,9 @@ const Harness = ({
             setKeptOpenByClick(false);
             setOpenId(null);
           },
-          focusedVisualizerPlaceId: focused ? "place" : null,
+          focusedVisualizerPlaceId: focused ? "Place" : null,
           keptOpenVisualizerPlaceIds: new Set(
-            keptOpen || keptOpenByClick ? ["place"] : [],
+            keptOpen || keptOpenByClick ? ["Place"] : [],
           ),
         }}
       >
@@ -132,7 +130,7 @@ const Harness = ({
           {String(keptOpen || keptOpenByClick)}
         </output>
         <CanvasPointerContext value={pointer}>
-          <PlaceStateTooltip nodeId="place" />
+          <PlaceStateTooltip nodeId="Place" />
         </CanvasPointerContext>
       </EditorContext>
     </ActiveNetContext>
@@ -292,7 +290,7 @@ it("hovers the place of a window kept open when the pointer comes onto the windo
   const visualizer = screen.getByRole("group");
 
   movePointer("pointerover", visualizer);
-  expect(pointer.hoveredId.get()).toBe("place");
+  expect(pointer.hoveredId.get()).toBe("Place");
 
   movePointer("pointerout", visualizer);
   expect(pointer.hoveredId.get()).toBeNull();
@@ -305,7 +303,7 @@ it("keeps the place of a window kept open for the release when a pan carries the
 
   movePointer("pointerover", visualizer, 1);
   expect(pointer.hoveredId.get()).toBeNull();
-  expect(pointer.hoverOnReleaseId.get()).toBe("place");
+  expect(pointer.hoverOnReleaseId.get()).toBe("Place");
 
   // The pan carries the window on, and the release finds nothing to hover.
   movePointer("pointerout", visualizer, 1);
@@ -322,7 +320,7 @@ it("hovers the place of a preview whatever the buttons, so the preview stays ope
   fireEvent.pointerLeave(eye);
 
   movePointer("pointerover", screen.getByRole("group"), 1);
-  expect(pointer.hoveredId.get()).toBe("place");
+  expect(pointer.hoveredId.get()).toBe("Place");
   expect(pointer.hoverOnReleaseId.get()).toBeNull();
   await act(() => vi.advanceTimersByTimeAsync(250));
   expect(screen.getByRole("group")).toBeDefined();

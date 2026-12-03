@@ -23,9 +23,8 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-const place = (id: string, name: string, isPort = false): Place => ({
+const place = (id: string, isPort = false): Place => ({
   id,
-  name,
   colorId: null,
   dynamicsEnabled: false,
   isPort,
@@ -35,24 +34,23 @@ const place = (id: string, name: string, isPort = false): Place => ({
 
 const machineIn = {
   kind: "componentPort",
-  componentInstanceId: "m1",
-  portPlaceId: "in",
+  componentInstanceId: "Machine",
+  portPlaceId: "In",
 } as const;
 const machineGone = {
   kind: "componentPort",
-  componentInstanceId: "m1",
-  portPlaceId: "gone",
+  componentInstanceId: "Machine",
+  portPlaceId: "Gone",
 } as const;
 
 const assemble: Transition = {
-  id: "assemble",
-  name: "Assemble",
+  id: "Assemble",
   inputArcs: [
-    { placeId: "buffer", weight: 1, type: "standard" },
+    { placeId: "Buffer", weight: 1, type: "standard" },
     { endpoint: machineIn, weight: 2, type: "standard" },
   ],
   outputArcs: [
-    { placeId: "done", weight: 3 },
+    { placeId: "Done", weight: 3 },
     { endpoint: machineGone, weight: 4 },
   ],
   lambdaType: "predicate",
@@ -63,25 +61,23 @@ const assemble: Transition = {
 };
 
 const machine: ComponentInstance = {
-  id: "m1",
-  name: "Machine",
-  component: { id: "bench" },
+  id: "Machine",
+  component: { id: "Bench" },
   parameterValues: {},
   x: 0,
   y: 0,
 };
 
 const sdcpn: SDCPN = {
-  places: [place("buffer", "Buffer"), place("done", "Done")],
+  places: [place("Buffer"), place("Done")],
   transitions: [assemble],
   types: [],
   differentialEquations: [],
   parameters: [],
   components: [
     {
-      id: "bench",
-      name: "Bench",
-      places: [place("in", "In", true)],
+      id: "Bench",
+      places: [place("In", true)],
       transitions: [],
       types: [],
       differentialEquations: [],
@@ -141,7 +137,7 @@ const deleteButtons = () =>
 const weights = () => screen.getAllByRole<HTMLInputElement>("spinbutton");
 
 describe("the arcs of a transition", () => {
-  it("lists the input arcs, then the output arcs, by the name of what each touches", () => {
+  it("lists the input arcs, then the output arcs, by the id of what each touches", () => {
     render(<TransitionMainContent />, { wrapper: Wrapper });
     const rows = deleteButtons().map(
       (button) =>
@@ -161,7 +157,7 @@ describe("the arcs of a transition", () => {
     fireEvent.click(deleteButtons()[1]!);
     expect(removeArc).toHaveBeenLastCalledWith(
       expect.objectContaining({
-        transitionId: "assemble",
+        transitionId: "Assemble",
         arcDirection: "input",
         endpoint: machineIn,
       }),
@@ -169,9 +165,9 @@ describe("the arcs of a transition", () => {
     fireEvent.click(deleteButtons()[2]!);
     expect(removeArc).toHaveBeenLastCalledWith(
       expect.objectContaining({
-        transitionId: "assemble",
+        transitionId: "Assemble",
         arcDirection: "output",
-        endpoint: { kind: "place", placeId: "done" },
+        endpoint: { kind: "place", placeId: "Done" },
       }),
     );
   });
@@ -182,9 +178,9 @@ describe("the arcs of a transition", () => {
     fireEvent.blur(weights()[0]!);
     expect(updateArcWeight).toHaveBeenLastCalledWith(
       expect.objectContaining({
-        transitionId: "assemble",
+        transitionId: "Assemble",
         arcDirection: "input",
-        endpoint: { kind: "place", placeId: "buffer" },
+        endpoint: { kind: "place", placeId: "Buffer" },
         weight: 5,
       }),
     );
@@ -192,7 +188,7 @@ describe("the arcs of a transition", () => {
     fireEvent.blur(weights()[3]!);
     expect(updateArcWeight).toHaveBeenLastCalledWith(
       expect.objectContaining({
-        transitionId: "assemble",
+        transitionId: "Assemble",
         arcDirection: "output",
         endpoint: machineGone,
         weight: 6,

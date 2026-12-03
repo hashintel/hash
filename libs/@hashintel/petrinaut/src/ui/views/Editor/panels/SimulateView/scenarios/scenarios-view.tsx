@@ -26,11 +26,11 @@ import type { Scenario } from "@hashintel/petrinaut-core";
 
 const scenarioColumns = [
   {
-    id: "name",
-    header: "Name",
+    id: "id",
+    header: "ID",
     minWidth: 240,
     flex: "1 1 240px",
-    render: (scenario) => scenario.name,
+    render: (scenario) => scenario.id,
   },
   {
     id: "description",

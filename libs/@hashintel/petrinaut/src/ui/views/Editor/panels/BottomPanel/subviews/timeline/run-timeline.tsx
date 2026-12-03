@@ -1,6 +1,5 @@
 import { use, useRef } from "react";
 
-import { usePetrinautDefinitionSelector } from "../../../../../../../react/document/use-document";
 import { EventPlaybackContext } from "../../../../../../../react/event-playback/context";
 import { SimulationContext } from "../../../../../../../react/simulation/context";
 import { useEditorState } from "../../../../../../../react/state/editor-context";
@@ -22,7 +21,6 @@ const RunTimeline: React.FC<{ showLegend?: boolean }> = ({
   showLegend = true,
 }) => {
   const chartType = useEditorState((editor) => editor.timelineChartType);
-  const transitions = usePetrinautDefinitionSelector((net) => net.transitions);
   const { continuity } = use(SimulationContext);
   const { eventCount, stepToEvent } = use(EventPlaybackContext);
   const timelineView = useRunTimelineView();
@@ -35,9 +33,6 @@ const RunTimeline: React.FC<{ showLegend?: boolean }> = ({
     viewMax: view.range.max,
     paused: !onScreen,
   });
-  const transitionNames = new Map(
-    transitions.map((transition) => [transition.id, transition.name]),
-  );
 
   return (
     <TimelineFrame
@@ -50,7 +45,6 @@ const RunTimeline: React.FC<{ showLegend?: boolean }> = ({
       error={metricError}
       firings={firings}
       references={continuity === "discrete" ? undefined : references}
-      transitionNames={transitionNames}
       onStep={stepToEvent}
       showLegend={showLegend}
       containerRef={containerRef}

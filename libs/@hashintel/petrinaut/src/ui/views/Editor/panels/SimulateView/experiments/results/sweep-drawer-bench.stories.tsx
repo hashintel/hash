@@ -50,7 +50,7 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-const SCENARIO_ID = "scenario__bench_rate_sweep";
+const SCENARIO_ID = "bench_rate_sweep";
 
 /** SIR with both transition rates driven by swept scenario parameters. */
 const benchDefinition: SDCPN = {
@@ -59,22 +59,21 @@ const benchDefinition: SDCPN = {
     ...(sirModel.petriNetDefinition.scenarios ?? []),
     {
       id: SCENARIO_ID,
-      name: "Rate sweep",
       description: "Bench scenario: swept rates drive the transitions.",
       scenarioParameters: [
-        { type: "real", identifier: "transmission_rate", default: 1.5 },
-        { type: "real", identifier: "recovery_rate", default: 0.8 },
+        { type: "real", id: "transmission_rate", default: 1.5 },
+        { type: "real", id: "recovery_rate", default: 0.8 },
       ],
       parameterOverrides: {
-        param__infection_rate: "scenario.transmission_rate",
-        param__recovery_rate: "scenario.recovery_rate",
+        infection_rate: "scenario.transmission_rate",
+        recovery_rate: "scenario.recovery_rate",
       },
       initialState: {
         type: "per_place",
         content: {
-          place__susceptible: "190",
-          place__infected: "10",
-          place__recovered: "0",
+          Susceptible: "190",
+          Infected: "10",
+          Recovered: "0",
         },
       },
     },
@@ -120,14 +119,14 @@ const Session = ({
           kind: "placeTokenCountMean",
           id: "infected",
           label: "Infected",
-          placeId: "place__infected",
+          placeId: "Infected",
           runOutput: { type: "distribution", binning: "exact" },
         },
         {
           kind: "placeTokenCountMean",
           id: "susceptible",
           label: "Susceptible",
-          placeId: "place__susceptible",
+          placeId: "Susceptible",
           runOutput: { type: "distribution", binning: "exact" },
         },
       ],

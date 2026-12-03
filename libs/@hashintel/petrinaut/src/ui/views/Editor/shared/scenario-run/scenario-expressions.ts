@@ -42,7 +42,7 @@ export const scenarioExpressions = (
           (candidate) => candidate.id === target.placeId,
         )?.colorId;
         const field = context.types.find((colour) => colour.id === colourId)
-          ?.elements[target.column]?.name;
+          ?.elements[target.column]?.id;
         const shared = field ? place.sharedColumns[field] : undefined;
         if (shared) {
           return shared.expression;

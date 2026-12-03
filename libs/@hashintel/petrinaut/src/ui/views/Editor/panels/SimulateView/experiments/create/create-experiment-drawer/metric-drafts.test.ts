@@ -14,9 +14,8 @@ import {
   summarizeMetricDraftLspErrors,
 } from "./metric-drafts";
 
-const place = (id: string, name: string): SDCPN["places"][number] => ({
+const place = (id: string): SDCPN["places"][number] => ({
   id,
-  name,
   colorId: null,
   dynamicsEnabled: false,
   x: 0,
@@ -24,11 +23,10 @@ const place = (id: string, name: string): SDCPN["places"][number] => ({
 });
 
 const sdcpn: SDCPN = {
-  places: [place("queue", "Queue"), place("done", "Done")],
+  places: [place("Queue"), place("Done")],
   transitions: [
     {
-      id: "serve",
-      name: "Serve",
+      id: "Serve",
       inputArcs: [],
       outputArcs: [],
       lambdaType: "predicate",
@@ -41,7 +39,7 @@ const sdcpn: SDCPN = {
   types: [],
   differentialEquations: [],
   parameters: [],
-  metrics: [{ id: "backlog", name: "Backlog", code: "return 1;" }],
+  metrics: [{ id: "backlog", code: "return 1;" }],
 };
 
 const draft = (
@@ -65,7 +63,7 @@ describe("metricKindPatch", () => {
       kind: "expression",
       code: "return 1;",
       sourceMetricId: "backlog",
-      label: "Backlog",
+      label: "backlog",
     });
     expect(metricSessionId).toBeTypeOf("string");
     expect(metricSessionId).not.toBe("replaced");
@@ -88,9 +86,9 @@ describe("metricKindPatch", () => {
     });
   });
 
-  it("returns a model metric's name to the default label", () => {
+  it("returns a model metric's id to the default label", () => {
     expect(
-      metricKindPatch(draft({ label: "Backlog" }), "expression", sdcpn)?.label,
+      metricKindPatch(draft({ label: "backlog" }), "expression", sdcpn)?.label,
     ).toBe("Custom metric");
   });
 
@@ -98,13 +96,13 @@ describe("metricKindPatch", () => {
     const stale = draft({ placeId: "removed", transitionId: "removed" });
 
     expect(metricKindPatch(stale, "placeTokenCountMean", sdcpn)?.placeId).toBe(
-      "queue",
+      "Queue",
     );
     expect(
       metricKindPatch(stale, "transitionFiringCount", sdcpn)?.transitionId,
-    ).toBe("serve");
+    ).toBe("Serve");
     expect(
-      metricKindPatch(draft({ placeId: "done" }), "placeTokenCountMean", sdcpn),
+      metricKindPatch(draft({ placeId: "Done" }), "placeTokenCountMean", sdcpn),
     ).not.toHaveProperty("placeId");
   });
 });
@@ -114,7 +112,7 @@ describe("buildMetricSpecs", () => {
     expect(
       buildMetricSpecs(
         [
-          draft({ id: "tokens", placeId: "done" }),
+          draft({ id: "tokens", placeId: "Done" }),
           draft({
             id: "firing",
             kind: "transitionFiringCount",
@@ -130,7 +128,7 @@ describe("buildMetricSpecs", () => {
         sampleRuns: "all",
         runOutput: { type: "distribution" },
         kind: "placeTokenCountMean",
-        placeId: "done",
+        placeId: "Done",
       },
       {
         id: "firing",
@@ -138,7 +136,7 @@ describe("buildMetricSpecs", () => {
         sampleRuns: "all",
         runOutput: { type: "distribution" },
         kind: "transitionFiringCount",
-        transitionId: "serve",
+        transitionId: "Serve",
         mode: "cumulative",
       },
     ]);
@@ -153,7 +151,7 @@ describe("buildMetricSpecs", () => {
       sdcpn,
     ).map((spec) => spec.label);
 
-    expect(labels).toEqual(["Mine", "Backlog"]);
+    expect(labels).toEqual(["Mine", "backlog"]);
   });
 
   it.each<[string, ExperimentMetricDraft[], string]>([

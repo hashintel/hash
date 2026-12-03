@@ -31,10 +31,10 @@ export const CursorTooltip: React.FC = () => {
     "componentToAdd",
   );
   const { libraries } = use(CompositionContext);
-  // The name alone, so an edit of the net does not render the tooltip.
-  const componentName = usePetrinautDefinitionSelector((definition) =>
+  // The id alone, so an edit of the net does not render the tooltip.
+  const componentId = usePetrinautDefinitionSelector((definition) =>
     editionMode === "add-component" && componentToAdd
-      ? resolveComponent(definition, componentToAdd, libraries)?.name
+      ? resolveComponent(definition, componentToAdd, libraries)?.id
       : undefined,
   );
 
@@ -64,8 +64,8 @@ export const CursorTooltip: React.FC = () => {
     label = "Add Place";
   } else if (editionMode === "add-transition") {
     label = "Add Transition";
-  } else if (componentName !== undefined) {
-    label = `Instantiate ${componentName}`;
+  } else if (componentId !== undefined) {
+    label = `Instantiate ${componentId}`;
   }
 
   if (!label || !position) {

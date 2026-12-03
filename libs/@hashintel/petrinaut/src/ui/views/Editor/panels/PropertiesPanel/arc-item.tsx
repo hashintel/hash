@@ -12,7 +12,6 @@ import type { ReactNode } from "react";
 
 export interface PlaceOption {
   id: string;
-  name: string;
   color?: string;
 }
 
@@ -106,7 +105,7 @@ export const ArcItem = ({
   const selectOptions: SelectItem<string>[] = [
     ...(availablePlaces ?? []).map((place) => ({
       value: place.id,
-      text: place.name,
+      text: place.id,
     })),
     ...(availablePlaces?.some((place) => place.id === placeId)
       ? []
@@ -141,7 +140,7 @@ export const ArcItem = ({
                   backgroundColor: place?.color ?? color ?? "#d4d4d4",
                 }}
               />
-              {place?.name ?? label ?? value}
+              {place ? place.id : (label ?? value)}
             </div>
           );
         }}

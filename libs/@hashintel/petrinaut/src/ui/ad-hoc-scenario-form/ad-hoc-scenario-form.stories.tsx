@@ -37,32 +37,28 @@ type Story = StoryObj<typeof meta>;
 const satellitesContext: AdHocSynthesisContext = {
   netParameters: [
     {
-      id: "param-radius",
+      id: "planet_radius",
       name: "Planet radius",
-      variableName: "planet_radius",
       type: "real",
       defaultValue: "6371",
     },
     {
-      id: "param-gravitation",
+      id: "gravitational_constant",
       name: "Gravitational constant",
-      variableName: "gravitational_constant",
       type: "real",
       defaultValue: "398600",
     },
   ],
   places: [
     {
-      id: "place-space",
-      name: "Space",
-      colorId: "colour-satellite",
+      id: "Space",
+      colorId: "Satellite",
       dynamicsEnabled: false,
       x: 0,
       y: 0,
     },
     {
-      id: "place-debris",
-      name: "Debris",
+      id: "Debris",
       colorId: null,
       dynamicsEnabled: false,
       x: 0,
@@ -71,15 +67,14 @@ const satellitesContext: AdHocSynthesisContext = {
   ],
   types: [
     {
-      id: "colour-satellite",
-      name: "Satellite",
+      id: "Satellite",
       iconSlug: "circle",
       displayColor: "#3676b8",
       elements: [
-        { elementId: "e1", name: "x", type: "real" },
-        { elementId: "e2", name: "y", type: "real" },
-        { elementId: "e3", name: "direction", type: "real" },
-        { elementId: "e4", name: "velocity", type: "real" },
+        { id: "x", type: "real" },
+        { id: "y", type: "real" },
+        { id: "direction", type: "real" },
+        { id: "velocity", type: "real" },
       ],
     },
   ],
@@ -135,8 +130,8 @@ const satellitesState: AdHocScenarioState = {
   ],
   netParameters: [],
   places: {
-    "place-space": satellitesSpace,
-    "place-debris": {
+    Space: satellitesSpace,
+    Debris: {
       kind: "uncoloured",
       count: { expression: "40", optimize: null },
     },
@@ -154,7 +149,7 @@ const optimizedSatellitesState: AdHocScenarioState = {
   ],
   places: {
     ...satellitesState.places,
-    "place-space": {
+    Space: {
       ...satellitesSpace,
       rows: [
         {
@@ -174,7 +169,7 @@ const sharedColumnState: AdHocScenarioState = {
   ...satellitesState,
   places: {
     ...satellitesState.places,
-    "place-space": {
+    Space: {
       ...satellitesSpace,
       sharedColumns: {
         velocity: { expression: "7.66", optimize: null },
@@ -188,16 +183,14 @@ const pumpsContext: AdHocSynthesisContext = {
   netParameters: [],
   places: [
     {
-      id: "place-pumps",
-      name: "Pumps",
-      colorId: "colour-pump",
+      id: "Pumps",
+      colorId: "Pump",
       dynamicsEnabled: false,
       x: 0,
       y: 0,
     },
     {
-      id: "place-queue",
-      name: "Queue",
+      id: "Queue",
       colorId: null,
       dynamicsEnabled: false,
       x: 0,
@@ -206,13 +199,12 @@ const pumpsContext: AdHocSynthesisContext = {
   ],
   types: [
     {
-      id: "colour-pump",
-      name: "Pump",
+      id: "Pump",
       iconSlug: "circle",
       displayColor: "#000000",
       elements: [
-        { elementId: "e1", name: "pressure", type: "real" },
-        { elementId: "e2", name: "worn", type: "boolean" },
+        { id: "pressure", type: "real" },
+        { id: "worn", type: "boolean" },
       ],
     },
   ],

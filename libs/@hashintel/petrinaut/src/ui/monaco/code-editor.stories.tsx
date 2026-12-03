@@ -41,16 +41,14 @@ const Frame = ({ children }: { children: ReactNode }) => (
 const LAMBDA_SDCPN: SDCPN = {
   places: [
     {
-      id: "place-1",
-      name: "Susceptible",
+      id: "Susceptible",
       colorId: null,
       dynamicsEnabled: false,
       x: 0,
       y: 0,
     },
     {
-      id: "place-2",
-      name: "Infected",
+      id: "Infected",
       colorId: null,
       dynamicsEnabled: false,
       x: 0,
@@ -59,13 +57,12 @@ const LAMBDA_SDCPN: SDCPN = {
   ],
   transitions: [
     {
-      id: "transition-1",
-      name: "Infection",
+      id: "Infection",
       inputArcs: [
-        { placeId: "place-1", weight: 1, type: "standard" },
-        { placeId: "place-2", weight: 1, type: "standard" },
+        { placeId: "Susceptible", weight: 1, type: "standard" },
+        { placeId: "Infected", weight: 1, type: "standard" },
       ],
-      outputArcs: [{ placeId: "place-2", weight: 2 }],
+      outputArcs: [{ placeId: "Infected", weight: 2 }],
       lambdaType: "stochastic",
       lambdaCode: "return parameters.rate;",
       transitionKernelCode: "return { Infected: [{}, {}] };",
@@ -77,16 +74,14 @@ const LAMBDA_SDCPN: SDCPN = {
   differentialEquations: [],
   parameters: [
     {
-      id: "param-rate",
+      id: "rate",
       name: "Rate",
-      variableName: "rate",
       type: "real",
       defaultValue: "3",
     },
     {
-      id: "param-recovery",
+      id: "recovery",
       name: "Recovery",
-      variableName: "recovery",
       type: "real",
       defaultValue: "1",
     },
@@ -339,7 +334,7 @@ const WithLspExample = () => {
         Lambda code (with completions and diagnostics)
       </span>
       <CodeEditor
-        path="inmemory://sdcpn/transitions/transition-1/lambda.ts"
+        path="inmemory://sdcpn/transitions/Infection/lambda.ts"
         language="typescript"
         value={value}
         onChange={(v) => setValue(v ?? "")}

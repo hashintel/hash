@@ -165,12 +165,12 @@ const createLaneBuilder = ({
   const columns = transitions.map((): (number | null)[] => []);
   const series = transitions.map((transition) => ({
     seriesId: `transition__${transition.id}`,
-    seriesName: transition.name,
+    seriesName: transition.id,
     color: FIRING_COLOR,
   }));
   const laneLabels = [...transitions]
     .reverse()
-    .map((transition) => transition.name);
+    .map((transition) => transition.id);
   return {
     update(source, from, to) {
       for (let index = from; index < to; index++) {

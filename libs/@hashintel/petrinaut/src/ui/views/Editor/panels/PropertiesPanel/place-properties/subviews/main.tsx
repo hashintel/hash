@@ -10,7 +10,6 @@ import {
   Tooltip,
 } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
-import { validateEntityName } from "@hashintel/petrinaut-core";
 
 import { useSDCPNState } from "../../../../../../../react/document/sdcpn-context";
 import { useIsReadOnly } from "../../../../../../../react/editing/use-is-read-only";
@@ -21,7 +20,7 @@ import { Section, SectionList } from "../../../../../../shared/section";
 import { UI_MESSAGES } from "../../../../shared/ui-messages";
 import { DeleteItemButton } from "../../delete-item-button";
 import { DescriptionField } from "../../description-field";
-import { DraftFieldInput } from "../../draft-field-input";
+import { EntityIdField } from "../../entity-id-field";
 import { PropertyValue } from "../../property-value";
 import { fieldsSectionStyle } from "../../styles";
 import { usePlacePropertiesContext } from "../context";
@@ -84,21 +83,13 @@ export const PlaceMainContent: React.FC = () => {
 
   const extensions = useSDCPNState((document) => document.extensions);
 
-  const placeTypeName =
-    types.find((candidate) => candidate.id === place.colorId)?.name ?? "None";
+  const placeTypeId =
+    types.find((candidate) => candidate.id === place.colorId)?.id ?? "None";
 
   return (
     <SectionList>
       <Form.Section className={fieldsSectionStyle}>
-        <DraftFieldInput
-          label="Name"
-          sourceId={place.id}
-          sourceValue={place.name}
-          validate={validateEntityName}
-          onCommit={(name) =>
-            updatePlace({ placeId: place.id, update: { name } })
-          }
-        />
+        <EntityIdField kind="place" id={place.id} />
         <DescriptionField
           sourceId={place.id}
           sourceValue={place.description}
@@ -117,7 +108,7 @@ export const PlaceMainContent: React.FC = () => {
               : ""
           } Tokens in places don't have to carry data, but they need one for dynamics (token data changing over time when in a place); changing the type clears the place's equations.`}
         >
-          <PropertyValue text={placeTypeName}>
+          <PropertyValue text={placeTypeId}>
             <Tooltip
               content={UI_MESSAGES.READ_ONLY_MODE}
               disableTooltip={!isReadOnly}
@@ -140,7 +131,7 @@ export const PlaceMainContent: React.FC = () => {
                   { value: "", text: "None" },
                   ...types.map((type) => ({
                     value: type.id,
-                    text: type.name,
+                    text: type.id,
                   })),
                 ]}
                 renderItem={(value) => {
@@ -153,7 +144,7 @@ export const PlaceMainContent: React.FC = () => {
                           style={{ backgroundColor: type.displayColor }}
                         />
                       )}
-                      {type?.name ?? "None"}
+                      {type?.id ?? "None"}
                     </div>
                   );
                 }}

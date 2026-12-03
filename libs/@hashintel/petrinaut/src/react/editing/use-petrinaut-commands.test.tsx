@@ -25,8 +25,7 @@ const samplePastePayload: ClipboardPayload = {
   data: {
     places: [
       {
-        id: "p1",
-        name: "Pasted",
+        id: "Pasted",
         colorId: null,
         dynamicsEnabled: false,
         x: 10,
@@ -155,8 +154,7 @@ describe("usePetrinautCommands", () => {
           ...emptySdcpn,
           places: [
             {
-              id: "p1",
-              name: "P",
+              id: "Stock",
               colorId: null,
               dynamicsEnabled: false,
               x: 0,

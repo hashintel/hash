@@ -1,13 +1,11 @@
 import { Form, TextInput, Tooltip } from "@hashintel/ds-components";
-import {
-  validateDisplayName,
-  validateVariableName,
-} from "@hashintel/petrinaut-core";
+import { validateDisplayName } from "@hashintel/petrinaut-core";
 
 import { useIsReadOnly } from "../../../../../../../react/editing/use-is-read-only";
 import { usePetrinautMutations } from "../../../../../../../react/editing/use-petrinaut-mutations";
 import { UI_MESSAGES } from "../../../../shared/ui-messages";
 import { DraftFieldInput } from "../../draft-field-input";
+import { EntityIdField } from "../../entity-id-field";
 import { fieldsSectionStyle } from "../../styles";
 import { useParameterPropertiesContext } from "../context";
 
@@ -40,19 +38,7 @@ export const ParameterMainContent: React.FC = () => {
         }
       />
 
-      <DraftFieldInput
-        label="Variable Name"
-        sourceId={parameter.id}
-        sourceValue={parameter.variableName}
-        validate={validateVariableName}
-        onCommit={(variableName) =>
-          updateParameter({
-            parameterId: parameter.id,
-            update: { variableName },
-          })
-        }
-        monospace
-      />
+      <EntityIdField kind="parameter" id={parameter.id} />
 
       <Form.Field label="Default Value" size="sm" disabled={isDisabled}>
         <Tooltip content={readOnlyTooltip ?? ""} disableTooltip={!isDisabled}>

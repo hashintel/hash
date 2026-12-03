@@ -21,7 +21,7 @@ describe("translateRangeDraws", () => {
       midValues: { speed: 1.5 },
       baseParameters,
       compileRunNumbers,
-      netParameterVariableNames: new Set(["rate", "size"]),
+      netParameterIds: new Set(["rate", "size"]),
       ids: [],
     });
 
@@ -37,7 +37,7 @@ describe("translateRangeDraws", () => {
       midValues: { speed: 1.5 },
       baseParameters,
       compileRunNumbers,
-      netParameterVariableNames: new Set(["rate", "size"]),
+      netParameterIds: new Set(["rate", "size"]),
       ids: [],
     });
 
@@ -51,7 +51,7 @@ describe("translateRangeDraws", () => {
       midValues: {},
       baseParameters,
       compileRunNumbers: () => ({ parameters: { ...baseParameters } }),
-      netParameterVariableNames: new Set(["rate", "size"]),
+      netParameterIds: new Set(["rate", "size"]),
       ids: [],
     });
 
@@ -65,7 +65,7 @@ describe("translateRangeDraws", () => {
       midValues: {},
       baseParameters,
       compileRunNumbers: () => ({ parameters: { ...baseParameters } }),
-      netParameterVariableNames: new Set(["rate", "size"]),
+      netParameterIds: new Set(["rate", "size"]),
       ids: [],
     });
 
@@ -80,7 +80,7 @@ describe("translateRangeDraws", () => {
       compileRunNumbers: (swept) => ({
         parameters: { rate: 3, armed: (swept.speed ?? 0) > 2 },
       }),
-      netParameterVariableNames: new Set(["rate", "armed"]),
+      netParameterIds: new Set(["rate", "armed"]),
       ids: [],
     });
 
@@ -97,7 +97,7 @@ describe("translateRangeDraws", () => {
       midValues: {},
       baseParameters: { rate: 3, armed: false },
       compileRunNumbers: () => ({ parameters: { rate: 3, armed: false } }),
-      netParameterVariableNames: new Set(["rate", "armed"]),
+      netParameterIds: new Set(["rate", "armed"]),
       ids: [],
     });
 
@@ -118,7 +118,7 @@ describe("translateRangeDraws", () => {
       midValues: { speed: 1.5 },
       baseParameters: compileNumbers({ speed: 1.5 }).parameters,
       compileRunNumbers: compileNumbers,
-      netParameterVariableNames: new Set(["rate", "size"]),
+      netParameterIds: new Set(["rate", "size"]),
       ids: [],
     });
 
@@ -150,7 +150,7 @@ describe("sweptNetParameterIds", () => {
           fixed: 3,
         },
       }),
-      netParameterVariableNames: new Set(["rate", "size", "fixed"]),
+      netParameterIds: new Set(["rate", "size", "fixed"]),
     });
 
     expect(ids).toEqual(["rate", "size"]);
@@ -160,7 +160,7 @@ describe("sweptNetParameterIds", () => {
     const ids = sweptNetParameterIds({
       axes: [axis("irrelevant", 0, 1)],
       compileRunNumbers: () => ({ parameters: { rate: 3 } }),
-      netParameterVariableNames: new Set(["rate"]),
+      netParameterIds: new Set(["rate"]),
     });
 
     expect(ids).toEqual([]);
@@ -176,7 +176,7 @@ describe("translateRangeDraws with a supplied id set", () => {
       midValues: { speed: 1.5 },
       baseParameters,
       compileRunNumbers,
-      netParameterVariableNames: new Set(["rate", "size"]),
+      netParameterIds: new Set(["rate", "size"]),
       ids: ["rate"],
     });
 

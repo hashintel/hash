@@ -10,11 +10,10 @@ import type {
 } from "@hashintel/petrinaut-core";
 
 const scenario: Scenario = {
-  id: "scenario",
-  name: "Busy week",
-  scenarioParameters: [{ type: "integer", identifier: "orders", default: 5 }],
+  id: "busy_week",
+  scenarioParameters: [{ type: "integer", id: "orders", default: 5 }],
   parameterOverrides: { rate: "scenario.orders * 2" },
-  initialState: { type: "per_place", content: { depot: "scenario.orders" } },
+  initialState: { type: "per_place", content: { Depot: "scenario.orders" } },
 };
 
 const net: AdHocSynthesisContext = {
@@ -22,15 +21,13 @@ const net: AdHocSynthesisContext = {
     {
       id: "rate",
       name: "Rate",
-      variableName: "rate",
       type: "real",
       defaultValue: "1",
     },
   ],
   places: [
     {
-      id: "depot",
-      name: "Depot",
+      id: "Depot",
       colorId: null,
       dynamicsEnabled: false,
       x: 0,
@@ -57,7 +54,7 @@ describe("scenarioRunPreview", () => {
     expect(preview.state.netParameters).toEqual([
       { parameterId: "rate", expression: "14", optimize: null },
     ]);
-    expect(Object.keys(preview.state.places)).toEqual(["depot"]);
+    expect(Object.keys(preview.state.places)).toEqual(["Depot"]);
   });
 
   it("takes a parameter's default where the value of this run is not a number", () => {
@@ -140,7 +137,6 @@ describe("scenarioRunPreview", () => {
           {
             id: "count",
             name: "Count",
-            variableName: "count",
             type: "integer",
             defaultValue: "1",
           },

@@ -54,7 +54,7 @@ const cardStyle = cx(
  */
 const headerHeight: typeof componentInstanceHeaderHeight = 48;
 
-/** The header matches the compact place and transition cards: tile, name, kind. */
+/** The header matches the compact place and transition cards: tile, id, kind. */
 const headerStyle = cx(
   "node-border",
   css({
@@ -189,7 +189,7 @@ const pinMotionStyle = css({
   transitionProperty: "[top, width, height, border-width]",
 });
 
-/** How far in from the card's edge a port's name starts. */
+/** How far in from the card's edge a port's id starts. */
 const portLabelInset = 12;
 
 const handles = {
@@ -198,20 +198,20 @@ const handles = {
 };
 
 /**
- * What the card says under its name: the component, or for an instance of an
+ * What the card says under its id: the component, or for an instance of an
  * interface what runs for it. The line is short, so it leads with that.
  */
 const describeBinding = (
-  componentName: string,
+  componentId: string,
   binding: CanvasInstanceBinding,
 ): string => {
   switch (binding.kind) {
     case "component":
-      return componentName;
+      return componentId;
     case "unresolved":
-      return `${componentName}, unresolved`;
+      return `${componentId}, unresolved`;
     case "interface":
-      return binding.implementationName ?? "no implementation";
+      return binding.implementationId ?? "no implementation";
   }
 };
 
@@ -240,8 +240,8 @@ export const ComponentInstanceNode: React.FC<
   // be read.
   const unbound =
     binding.kind === "unresolved" ||
-    (isInterface && binding.implementationName === null);
-  const subtitle = describeBinding(data.componentName, binding);
+    (isInterface && binding.implementationId === null);
+  const subtitle = describeBinding(data.componentId, binding);
 
   // A card that keeps its height moves its pins when a port comes, goes or
   // changes side. They are measured at once, and again once they have slid
@@ -284,7 +284,7 @@ export const ComponentInstanceNode: React.FC<
               className={cx(nodeSubtitleStyle, unboundSubtitleStyle)}
               data-severity={unbound ? "error" : undefined}
               title={
-                isInterface ? `${data.componentName}: ${subtitle}` : undefined
+                isInterface ? `${data.componentId}: ${subtitle}` : undefined
               }
             >
               {subtitle}
@@ -353,7 +353,7 @@ export const ComponentInstanceNode: React.FC<
                 type="source"
                 position={handles[side].position}
                 id={handles[side].idOf(port.id)}
-                title={shown ? port.name : undefined}
+                title={shown ? port.id : undefined}
                 isConnectable={isConnectable}
                 isConnectableStart={shown}
                 isConnectableEnd={shown}
@@ -383,7 +383,7 @@ export const ComponentInstanceNode: React.FC<
             }}
             aria-hidden={!unfolded}
           >
-            {port.name}
+            {port.id}
           </span>
         </div>
       ))}

@@ -5,6 +5,7 @@ import { DiagnosticsIcon, useHashIconMotionAllowed } from "@hashintel/ds-icons";
 
 import { LanguageClientContext } from "../../../../../react/lsp/context";
 import { useCompositionProblems } from "../../shared/use-composition-problems";
+import { useEntityIdProblems } from "../../shared/use-entity-id-problems";
 import { ToolbarButton } from "./toolbar-button";
 
 const iconContainerStyle = cva({
@@ -109,9 +110,9 @@ interface DiagnosticsIndicatorProps {
 }
 
 /**
- * Shows how many issues the net has, counting the code diagnostics and the
- * composition's errors and warnings together. `DiagnosticsIcon` draws the
- * status:
+ * Shows how many issues the net has, counting the code diagnostics, the
+ * composition's errors and warnings, and the ids that cannot stand together.
+ * `DiagnosticsIcon` draws the status:
  * - `valid`, in green and with no count, when there is no issue
  * - `warning`, in amber with the count, when there are only warnings and
  *   hints, which leave the simulation allowed
@@ -127,11 +128,16 @@ export const DiagnosticsIndicator: React.FC<DiagnosticsIndicatorProps> = ({
   const compositionProblems = useCompositionProblems().filter(
     ({ severity }) => severity !== "info",
   );
+  // Every problem with an id is an error.
+  const entityIdProblemCount = useEntityIdProblems().length;
   const totalDiagnosticsCount =
-    diagnostics.totalDiagnosticsCount + compositionProblems.length;
+    diagnostics.totalDiagnosticsCount +
+    compositionProblems.length +
+    entityIdProblemCount;
   const errorDiagnosticsCount =
     diagnostics.errorDiagnosticsCount +
-    compositionProblems.filter(({ severity }) => severity === "error").length;
+    compositionProblems.filter(({ severity }) => severity === "error").length +
+    entityIdProblemCount;
 
   const hasErrors = errorDiagnosticsCount > 0;
   const hasIssues = totalDiagnosticsCount > 0;

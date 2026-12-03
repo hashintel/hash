@@ -31,8 +31,7 @@ import type {
 } from "@hashintel/petrinaut-core";
 
 const place = {
-  id: "p1",
-  name: "Place",
+  id: "Queue",
   colorId: null,
   dynamicsEnabled: false,
   x: 0,
@@ -127,8 +126,7 @@ describe("plugin editor", () => {
     });
     expect(
       documentOf().edit.addScenario({
-        id: "scenario-1",
-        name: "Default",
+        id: "baseline",
         scenarioParameters: [],
         parameterOverrides: {},
         initialState: { type: "per_place", content: {} },

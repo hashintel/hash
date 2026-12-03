@@ -14,8 +14,8 @@ afterEach(cleanup);
 const selectionOf = (...items: SelectionItem[]): SelectionMap =>
   new Map(items.map((item) => [item.id, item]));
 
-const place: SelectionItem = { type: "place", id: "place-1" };
-const transition: SelectionItem = { type: "transition", id: "transition-1" };
+const place: SelectionItem = { type: "place", id: "Stage1" };
+const transition: SelectionItem = { type: "transition", id: "Serve" };
 
 /** Both targets under an editor context whose selection the test sets. */
 const renderTargets = (initial: SelectionMap) => {

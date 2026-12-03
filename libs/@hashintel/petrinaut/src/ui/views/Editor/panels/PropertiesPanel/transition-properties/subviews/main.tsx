@@ -7,7 +7,6 @@ import {
   getArcEndpointKey,
   getArcEndpointPlaceId,
   type ArcEndpoint,
-  validateDisplayName,
 } from "@hashintel/petrinaut-core";
 
 import { ActiveNetContext } from "../../../../../../../react/document/active-net-context";
@@ -20,7 +19,7 @@ import { portLabel, resolvePort } from "../../arc-endpoint";
 import { ArcItem, ArcList, type PlaceOption } from "../../arc-item";
 import { DeleteItemButton } from "../../delete-item-button";
 import { DescriptionField } from "../../description-field";
-import { DraftFieldInput } from "../../draft-field-input";
+import { EntityIdField } from "../../entity-id-field";
 import { fieldsSectionStyle } from "../../styles";
 import { useTransitionPropertiesContext } from "../context";
 
@@ -71,7 +70,6 @@ const ArcsSection: React.FC<{ direction: "input" | "output" }> = ({
       )
       .map((place) => ({
         id: place.id,
-        name: place.name,
         color: typeColor(place.colorId),
       }));
 
@@ -84,7 +82,7 @@ const ArcsSection: React.FC<{ direction: "input" | "output" }> = ({
       );
       return {
         id: endpoint.placeId,
-        label: place?.name ?? endpoint.placeId,
+        label: endpoint.placeId,
         color: typeColor(place?.colorId ?? null),
         placeId: endpoint.placeId,
       };
@@ -158,18 +156,7 @@ export const TransitionMainContent: React.FC = () => {
   return (
     <SectionList>
       <Form.Section className={fieldsSectionStyle}>
-        <DraftFieldInput
-          label="Name"
-          sourceId={transition.id}
-          sourceValue={transition.name}
-          validate={validateDisplayName}
-          onCommit={(name) =>
-            updateTransition({
-              transitionId: transition.id,
-              update: { name },
-            })
-          }
-        />
+        <EntityIdField kind="transition" id={transition.id} />
 
         <DescriptionField
           sourceId={transition.id}
