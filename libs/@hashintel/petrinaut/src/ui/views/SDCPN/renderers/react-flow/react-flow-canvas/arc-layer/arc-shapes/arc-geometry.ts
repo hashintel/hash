@@ -3,12 +3,14 @@
  * from the line between its two ends.
  */
 
-import { arcLineStop } from "../../arc-head";
 import {
   type ArcCurve,
-  type ArcEnd,
-  getOutlineArcLine,
-} from "../../shared/outline-arcs";
+  type ArcRoutingSettings,
+  getArcLine,
+  type PlacedArc,
+} from "@hashintel/petrinaut-core";
+
+import { arcLineStop } from "../../arc-head";
 
 import type { CanvasPoint } from "../../../../../canvas-scene";
 
@@ -146,15 +148,10 @@ const boxOf = (
 };
 
 export const arcGeometry = (
-  source: ArcEnd,
-  target: ArcEnd,
-  hasReverseArc: boolean,
+  placed: PlacedArc,
+  routing: Pick<ArcRoutingSettings, "stagger">,
 ): ArcGeometry => {
-  const { curve, tip, arrival } = getOutlineArcLine(
-    source,
-    target,
-    hasReverseArc,
-  );
+  const { curve, tip, arrival } = getArcLine(placed, routing);
   const { start, firstControl, lastControl, end } = curve;
   // The whole line runs on from the curve to `arcLineStop` before the tip.
   // The curve of a very short arc ends nearer the tip than that, and the

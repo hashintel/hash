@@ -1,12 +1,12 @@
-import type { CanvasLinkEnds } from "../../../../canvas-scene";
+import type { CanvasLinkEnds } from "../../../../../canvas-scene";
 
 /**
  * Whether a line already runs from one node to another, among `links`. Node
  * pairs only, ports aside: an arc into a component port and one out of the
- * same component would otherwise meet the transition at one point.
+ * same component are a pair at the transition they share.
  *
- * An arc takes the reverse lane when a line runs the other way between its
- * two nodes, so that the two do not lie on each other.
+ * Two arcs that run both ways between two nodes are routed as a pair, so
+ * that they do not lie on each other.
  */
 export const joinedPairs = (
   links: readonly Pick<CanvasLinkEnds, "sourceId" | "targetId">[],

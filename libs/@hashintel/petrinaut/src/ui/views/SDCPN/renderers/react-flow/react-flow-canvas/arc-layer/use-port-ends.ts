@@ -1,11 +1,9 @@
 import { type InternalNode, Position, useStore } from "@xyflow/react";
 
+import { type FixedEndpoint, sameEnd } from "@hashintel/petrinaut-core";
+
 import { portInHandleId, portOutHandleId } from "../port-handles";
-import {
-  type FixedEndpoint,
-  fixedEndpoint,
-  sameEnd,
-} from "../shared/outline-arcs";
+import { fixedEndpoint } from "../shared/outline-arcs";
 
 import type { CanvasArc } from "../../../../canvas-scene";
 import type { PortEnd, PortEnds } from "./arc-shapes";

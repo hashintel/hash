@@ -1,4 +1,3 @@
-/** @vitest-environment jsdom */
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import {
   type InternalNode,
@@ -9,6 +8,9 @@ import {
 import { Profiler } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+/** @vitest-environment jsdom */
+import { arcTipGap } from "@hashintel/petrinaut-core";
+
 import { arcLineStop } from "./arc-head";
 import { ArcLayer } from "./arc-layer";
 import { ArcLayerContext, type ArcLayerGestures } from "./arc-layer-context";
@@ -16,7 +18,6 @@ import { arcsPerRun } from "./arc-layer/arc-runs";
 import { pulseHolderOf } from "./arc-layer/pulse-holder";
 import { ArcPulsesContext, type ArcPulseView } from "./arc-pulses";
 import { scene, withArcs, withNodeAt } from "./scene.test-helpers";
-import { arcTipGap } from "./shared/outline-arcs";
 
 import type { CanvasScene } from "../../../canvas-scene";
 

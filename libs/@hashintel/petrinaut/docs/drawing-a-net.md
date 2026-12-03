@@ -133,7 +133,9 @@ Hover over a place or transition to reveal its outgoing handle, then drag the ha
 
 A blue outline marks a valid target. Release on empty space or press **Escape** to cancel. You can also focus the outgoing handle with **Tab**, press **Enter** or **Space**, then focus a target and press **Enter** or **Space** again. On touch devices, the outgoing handle stays visible.
 
-Arcs attach to the node outlines and follow them when you move either node. Two arcs in opposite directions between the same nodes use separate curves.
+Arcs attach to the node outlines and follow them when you move either node. The arcs of a node are spread evenly along its sides, so no two of them meet it at the same point: an input arc tends to arrive on the left of a node and an output arc to leave on its right, and each arc turns towards the node it goes to. Moving a node can therefore shift the arcs of the nodes next to it. Two arcs in opposite directions between the same nodes use separate curves, side by side.
+
+While you draw an arc it aims at the centre of each node. It takes its place among the other arcs when you drop it.
 
 Petri nets are bipartite: you cannot connect a place to another place or a transition to another transition. New arcs default to weight 1. Input arcs default to **Standard**, and can be changed to **Read** or **Inhibitor** in the arc properties panel.
 

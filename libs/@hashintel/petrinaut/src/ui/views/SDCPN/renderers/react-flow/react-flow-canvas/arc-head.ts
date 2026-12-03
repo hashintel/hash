@@ -7,7 +7,9 @@
  * share one axis. A faded head, filled once, has one strength all over.
  */
 
-import { arcLastStretch, pathPoint } from "./shared/outline-arcs";
+import { arcLastStretch } from "@hashintel/petrinaut-core";
+
+import { pathPoint } from "./shared/outline-arcs";
 
 import type { CanvasPoint } from "../../../canvas-scene";
 

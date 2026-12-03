@@ -9,6 +9,7 @@ import {
 } from "react";
 
 import {
+  Button,
   Chip,
   Dialog,
   Icon,
@@ -17,9 +18,16 @@ import {
   Toggle,
 } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
+import {
+  arcRoutingSettingRanges,
+  defaultArcRoutingSettings,
+} from "@hashintel/petrinaut-core";
 
 import { useSDCPNState } from "../../../../../react/document/sdcpn-context";
-import { UserSettingsContext } from "../../../../../react/state/user-settings-context";
+import {
+  UserSettingsContext,
+  useUserSettingsFields,
+} from "../../../../../react/state/user-settings-context";
 import { useAssistantChoice } from "../../../../plugins/plugin-assistant";
 import { PluginSettingsRows } from "../../../../plugins/plugin-settings-rows";
 import { PetrinautSlotsContext } from "../../../../slots-context";
@@ -29,7 +37,9 @@ import { FocusRoot, FocusStack } from "../../../../worksheet/focus-stack";
 import { useFocusMember } from "../../../../worksheet/use-focus-member";
 import { FloatingResizeHandles } from "../../../shared/floating-resize-handles";
 import { useFloatingPanel } from "../../shared/use-floating-panel";
+import { arcRoutingRows } from "./user-settings-dialog/arc-routing-rows";
 import { PluginsSection } from "./user-settings-dialog/plugins-section";
+import { SettingSlider } from "./user-settings-dialog/setting-slider";
 import { SettingsHeading } from "./user-settings-dialog/settings-heading";
 import { SettingsPanel } from "./user-settings-dialog/settings-panel";
 
@@ -228,7 +238,7 @@ const SettingRow = ({
   const member = useFocusMember(() =>
     focusLands(
       elementRef.current?.querySelector<HTMLElement>(
-        'input[type="checkbox"]:not(:disabled), button[role="combobox"]:not(:disabled)',
+        "input:not(:disabled), button:not(:disabled)",
       ),
     ),
   );
@@ -264,7 +274,12 @@ const SettingRow = ({
                 : event.key === "ArrowRight"
                   ? "right"
                   : null;
-        if (direction) {
+        // A slider keeps the horizontal arrows, which move its thumb.
+        const movesThumb =
+          target instanceof HTMLInputElement &&
+          target.type === "range" &&
+          (direction === "left" || direction === "right");
+        if (direction && !movesThumb) {
           event.preventDefault();
           event.stopPropagation();
           member.moveFrom(direction);
@@ -311,6 +326,59 @@ const SettingToggle = ({
     {(aria) => <Toggle {...aria} value={value} onChange={onChange} size="sm" />}
   </SettingRow>
 );
+
+/**
+ * How the arcs of a node share its outline: a slider for each routing value,
+ * and a way back to the values the editor starts with.
+ */
+const ArcRoutingGroup = () => {
+  const { arcRouting, setArcRouting } = useUserSettingsFields(
+    "arcRouting",
+    "setArcRouting",
+  );
+  const atDefaults = arcRoutingRows.every(
+    ({ key }) => arcRouting[key] === defaultArcRoutingSettings[key],
+  );
+
+  return (
+    <SettingsGroup title="Arc routing">
+      {arcRoutingRows.map(({ key, label, description, format }) => (
+        <SettingRow key={key} label={label} description={description}>
+          {(aria) => (
+            <SettingSlider
+              {...aria}
+              {...arcRoutingSettingRanges[key]}
+              value={arcRouting[key]}
+              format={format}
+              // A new object each time: the canvas routes the arcs again
+              // when the settings object is another one.
+              onChange={(value) =>
+                setArcRouting({ ...arcRouting, [key]: value })
+              }
+            />
+          )}
+        </SettingRow>
+      ))}
+      <SettingRow
+        label="Defaults"
+        description="Put every arc routing value back to what it started as."
+      >
+        {({ "aria-describedby": describedBy }) => (
+          <Button
+            aria-describedby={describedBy}
+            size="xs"
+            variant="subtle"
+            tone="neutral"
+            disabled={atDefaults}
+            onClick={() => setArcRouting(defaultArcRoutingSettings)}
+          >
+            Restore
+          </Button>
+        )}
+      </SettingRow>
+    </SettingsGroup>
+  );
+};
 
 const pluginRowComponents = { Group: SettingsGroup, Row: SettingRow };
 
@@ -578,6 +646,7 @@ export const UserSettingsDialog = ({
                             />
                           </SettingsGroup>
                         )}
+                        <ArcRoutingGroup />
                         <SettingsGroup title="Developer tools">
                           <SettingToggle
                             label="Compilation output"

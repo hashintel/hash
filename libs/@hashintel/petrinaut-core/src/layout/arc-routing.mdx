@@ -1,0 +1,84 @@
+---
+title: Arc routing
+description: How the arcs of a net share the outlines of their nodes. The side each end takes, its point on that side, the way it leaves, and the line between two ends.
+sidebar_order: 10
+---
+
+import {
+  ArcRoutingPlayground,
+  ArcSideDial,
+} from "@diagrams/arc-routing-figures";
+
+Arc routing decides where each arc of a net meets its two nodes, and the line it follows between them. The ends at one node are placed together, so no two of them share a point, and arcs that leave side by side stay apart. It is geometry over outlines and points: the canvas gives it the outlines and draws the lines it returns.
+
+![An arc is routed in two calls. placeArcEnds places both ends of every arc, node by node: each end takes a side and a point on it, then turns. getArcLine gives the line between the two placed ends of one arc.](./arc-routing.d2)
+
+This page is longer than a guide usually is, because it walks through an algorithm step by step.
+
+## Entry point
+
+`placeArcEnds` in `arc-routing.ts` takes every arc of a net and returns both ends of each one placed: a point, the normal of the outline there, and the direction the arc leaves in. An end is the outline of a node, or a fixed point such as the pin of a component port, which stays where it is. `getArcLine` then gives the line of one arc from its two placed ends.
+
+## Interface
+
+| Name                                                   | Use it to                                                                         |
+| ------------------------------------------------------ | --------------------------------------------------------------------------------- |
+| `placeArcEnds`                                         | Place both ends of every arc of a net, from the routing before when there is one. |
+| `getArcLine`                                           | Get the curve, the tip and the direction of arrival of one arc.                   |
+| `arcEndAt`                                             | Make a placed end of a fixed point, for an arc that is not in the net.            |
+| `ArcRoutingSettings`                                   | Name the values that shape the routing.                                           |
+| `defaultArcRoutingSettings`, `arcRoutingSettingRanges` | Read the default of each value, and the range a control gives it.                 |
+| `resolveArcRoutingSettings`                            | Make stored values whole: fill in what is missing and bring the rest into range.  |
+| `arcTipGap`, `arcLastStretch`                          | Read how far short of a node an arc stops, and how long its straight end is.      |
+
+## Data flow
+
+One arc is routed in four steps. The first three run once for each of its ends, among the other ends at the same node.
+
+### 1. The end takes a side
+
+An outline has four sides. A round corner belongs to the side with the shorter flat part, so the round end of a pill is one side, and a circle is four quarters.
+
+With no preference, an end takes the side that faces the node at the other end of its arc. `sidePreference` widens the left side for an arc that arrives and the right side for one that leaves, up to the whole half of the canvas that side faces, and the other sides share what is left. A net then reads from left to right. The two arcs of a two-way pair take one side: the one that faces the other node.
+
+<ArcSideDial />
+
+### 2. The end takes a point on its side
+
+The ends on one side are put in the order of the nodes their arcs go to, clockwise, so two arcs do not cross on their way out. They stand at equal distances about the middle of the side, `spacing` apart. A side too short for that shares its length evenly, with the same gap at both of its ends.
+
+### 3. The end turns
+
+An end leaves along the normal of the outline, turned by two amounts. `lean` turns it towards where its arc meets the other node, by a share of the angle to there. `fan` turns it outwards from the middle of its side, up to an eighth of a turn for an end at the corner of its side. The sum is at most `maxTurn`.
+
+Two neighbours never turn towards each other, because their arcs would cross just outside the node. Where the two amounts would do that, `neverFalling` gives both ends the direction between the two.
+
+### 4. The line runs between two ends
+
+`getArcLine` draws a curve that leaves the source in its direction and arrives against the direction of the target. The curve ends `arcLastStretch` before the tip, and the arc is straight from there, so its head lies in line with it. The tip stops `arcTipGap` short of the outline, measured square to it.
+
+`stagger` keeps arcs that head the same way apart between their nodes. The arc on the inside of a bend turns sooner than its neighbour on the outside, and the two arcs of a two-way pair each bow to their own left.
+
+<ArcRoutingPlayground />
+
+## Rules
+
+**Every arc at one node names it by one outline object, and a node that did not move keeps its object.** `placeArcEnds` tells the nodes apart by that object, and knows by it that a node is where it was. "recompute the arcs a moved node changes only" in the canvas's `arc-shapes.test.ts` holds that the canvas passes such objects.
+
+**A routing from the one before equals a routing from nothing.** The canvas routes on every frame of a drag and passes the routing before. A node is placed again only if one of its ends changed, and a side is turned again only if an arc of it meets its other node at a new point. "matches a routing from nothing after each move" in `arc-routing.test.ts` holds that keeping the rest changes no end.
+
+**An arc that draws the same keeps its `PlacedArc` object.** The canvas keeps the curve of an arc for as long as it gets the same object. "keeps the arcs a move does not reach" holds this.
+
+**No end takes the side that faces away from its other node.** The arc would go round its own node. "is never the side that faces away from the other node" holds this for every preference.
+
+**Two neighbours of a side never turn towards each other.** "never has two neighbours of a side turned towards each other" holds this on whole nets.
+
+**Routing reads its settings on every call.** A value can change while a net is on screen, and another settings object places every end again: "places every end again for other settings".
+
+## Pitfalls
+
+- A node that moves changes the ends at the nodes its arcs go to: their points when the order on a side changes, and their directions on every frame, since a neighbour that would turn towards a moving arc turns with it. The canvas therefore treats the arcs of those nodes as moving too.
+- `sidePreference` chooses the side of an end and nothing else. The order on a side always follows where the arcs go.
+- `fan` does nothing to a lone arc: it meets its node in the middle of its side.
+- `maxTurn` is in degrees. Every angle inside routing is in radians.
+- An end at a point with no normal is the pointer of an arc being drawn. `getArcLine` runs straight at it, and the tip is on it.

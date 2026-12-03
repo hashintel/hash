@@ -1,0 +1,38 @@
+# Hand-written; rendered by the arch-docs build. Functions use the blue
+# palette of the core, the values they pass the white one, and the canvas
+# the purple one of the UI.
+direction: down
+
+vars: {
+  d2-legend: {
+    a -> b: passes data or calls
+    a -> b: is kept for the next call {style.stroke-dash: 3}
+    a.style.opacity: 0
+    b.style.opacity: 0
+  }
+}
+
+arcs: "Arcs of a net\nan outline or a point at each end" {style.fill: "#ffffff"; style.stroke: "#6b6b6b"}
+settings: "ArcRoutingSettings\nspacing, sidePreference, lean,\nfan, maxTurn, stagger" {style.fill: "#ffffff"; style.stroke: "#6b6b6b"}
+
+place: "placeArcEnds" {
+  style.fill: "#dcecff"
+  style.stroke: "#3676b8"
+  sides: "placeNodeEnds\na side for each end of a node, and a point on it" {style.fill: "#ffffff"; style.stroke: "#3676b8"}
+  turns: "turnSideEnds\na direction for each end of a side" {style.fill: "#ffffff"; style.stroke: "#3676b8"}
+  sides -> turns: "hands the ends of each side"
+}
+
+placed: "ArcPlacements\nboth ends of each arc: point, normal, direction" {style.fill: "#ffffff"; style.stroke: "#6b6b6b"}
+line: "getArcLine" {style.fill: "#dcecff"; style.stroke: "#3676b8"}
+result: "ArcLine\ncurve, tip, direction of arrival" {style.fill: "#ffffff"; style.stroke: "#6b6b6b"}
+canvas: "Arc layer of the canvas" {style.fill: "#e8e0ff"; style.stroke: "#7051b5"}
+
+arcs -> place: "gives every arc"
+settings -> place: "shapes sides, spacing and turns"
+place -> placed: "returns"
+placed -> place: "says what did not change" {style.stroke-dash: 3}
+placed -> line: "gives one arc"
+settings -> line: "gives stagger"
+line -> result: "returns"
+result -> canvas: "is drawn by"

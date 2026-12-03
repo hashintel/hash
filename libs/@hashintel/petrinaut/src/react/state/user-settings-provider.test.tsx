@@ -5,6 +5,11 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { use } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import {
+  arcRoutingSettingRanges,
+  defaultArcRoutingSettings,
+} from "@hashintel/petrinaut-core";
+
 import { UserSettingsContext, useUserSettings } from "./user-settings-context";
 import { UserSettingsProvider } from "./user-settings-provider";
 
@@ -134,6 +139,38 @@ describe("UserSettingsProvider", () => {
       }
     },
   );
+
+  it("makes saved arc routing values whole: a missing one takes its default, and one out of range the nearest in range", () => {
+    const entries = new Map<string, string>([
+      [storageKey, JSON.stringify({ arcRouting: { spacing: 500, lean: 0.2 } })],
+    ]);
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => entries.get(key) ?? null,
+      setItem: (key: string, value: string) => entries.set(key, value),
+      removeItem: (key: string) => entries.delete(key),
+    });
+    const Routing = () => (
+      <output>
+        {JSON.stringify(useUserSettings((settings) => settings.arcRouting))}
+      </output>
+    );
+
+    try {
+      render(
+        <UserSettingsProvider>
+          <Routing />
+        </UserSettingsProvider>,
+      );
+
+      expect(JSON.parse(screen.getByRole("status").textContent)).toEqual({
+        ...defaultArcRoutingSettings,
+        spacing: arcRoutingSettingRanges.spacing.max,
+        lean: 0.2,
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 
   it("records a plugin switched off once and forgets it when switched on", () => {
     const PluginSwitch = () => {

@@ -252,6 +252,21 @@ preferences are saved.
 
 Shows the tools that build a net from [components](composition.md): the Nets panel, the component tool in the bottom toolbar and, where the application offers libraries, the Components panel. A net that already holds components draws and runs with the setting off. This option appears when the net supports components. Off by default.
 
+### Arc routing (experimental)
+
+Six sliders shape how the arcs of a node share its outline. The canvas follows each slider as you drag it, and the values are saved with your other settings.
+
+| Slider              | What it changes                                                                                                                                        |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Spacing**         | How far apart the arcs on one side of a node sit. A side too short for that shares its length evenly.                                                  |
+| **Side preference** | How strongly arcs arrive on the left of a node and leave on its right. At 0% an arc takes the side that faces the node at its other end.               |
+| **Lean**            | How far an arc turns towards the node at its other end as it leaves.                                                                                   |
+| **Fan**             | How far the arcs on one side spread out from its middle.                                                                                               |
+| **Maximum turn**    | The most an arc turns away from straight out of its node, whatever Lean and Fan ask for.                                                               |
+| **Stagger**         | How far apart arcs that head the same way bend, so they do not touch between their nodes. It also sets how far the two arcs of a two-way pair bow out. |
+
+**Restore** under **Defaults** puts all six back to the values Petrinaut starts with.
+
 ### Compilation output (experimental)
 
 Off by default. Adds a [Compilation](compilation-output.md) tab to the bottom panel.

@@ -1,6 +1,7 @@
 import { useStore, useStoreApi } from "@xyflow/react";
 import { use, useEffect, useLayoutEffect, useRef } from "react";
 
+import { useUserSettings } from "../../../../../../react/state/user-settings-context";
 import { useAnimationsEnabled } from "../../../../shared/use-animations-enabled";
 import { useArcLayerInput } from "./arc-layer-context";
 import { ArcItem } from "./arc-layer/arc-item";
@@ -29,7 +30,8 @@ export const ArcLayer: React.FC = () => {
   );
   const portEnds = usePortEnds(scene.arcs);
   const fades = useAnimationsEnabled();
-  const { shapes, runs } = useArcLayerModel(scene, portEnds, fades);
+  const routing = useUserSettings((settings) => settings.arcRouting);
+  const { shapes, runs } = useArcLayerModel(scene, portEnds, fades, routing);
   const handlers = useArcGestures(gestures, shapes);
   const runsRef = useRef<SVGGElement>(null);
 
