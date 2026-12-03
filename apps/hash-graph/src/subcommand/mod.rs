@@ -3,6 +3,7 @@ mod atlas;
 mod completions;
 mod migrate;
 mod reindex_cache;
+mod relay;
 mod server;
 mod snapshot;
 mod type_fetcher;
@@ -21,6 +22,7 @@ pub use self::{
     atlas::{AtlasArgs, AtlasCommand, atlas_fit, atlas_serve},
     completions::{CompletionsArgs, completions},
     migrate::{MigrateArgs, migrate},
+    relay::{RelayArgs, relay},
     server::{ServerArgs, server},
     snapshot::{SnapshotArgs, snapshot},
     type_fetcher::{TypeFetcherArgs, type_fetcher},
@@ -216,6 +218,8 @@ pub enum Subcommand {
     /// `atlas serve` serves the read API over the root's active generation. `atlas fit` runs one
     /// production generation over the live store.
     Atlas(Box<AtlasArgs>),
+    /// Run the relay that publishes entity changes from the outbox.
+    Relay(Box<RelayArgs>),
     /// Generate a completion script for the given shell and outputs it to stdout.
     Completions(Box<CompletionsArgs>),
     /// Snapshot API for the database.
@@ -312,9 +316,11 @@ impl Subcommand {
                 )),
                 AtlasCommand::Serve(_) | AtlasCommand::Fit(_) => None,
             },
-            Self::Migrate(_) | Self::Completions(_) | Self::Snapshot(_) | Self::ReindexCache(_) => {
-                None
-            }
+            Self::Migrate(_)
+            | Self::Relay(_)
+            | Self::Completions(_)
+            | Self::Snapshot(_)
+            | Self::ReindexCache(_) => None,
         }
     }
 
@@ -365,6 +371,12 @@ impl Subcommand {
                     unreachable!("healthchecks should run through `Subcommand::healthcheck`")
                 }
             },
+            Self::Relay(args) => block_on(
+                async |_telemetry| relay(*args).await,
+                "Relay",
+                tracing_config,
+                worker_threads,
+            ),
             Self::Completions(ref args) => {
                 completions(args);
                 Ok(())
