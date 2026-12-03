@@ -58,7 +58,7 @@ pub(crate) type Parser<'source, 'cache, A> = hashql_syntax_core::Parser<'source,
 pub(crate) type PeekToken<'parser, 'source, 'cache, A> =
     hashql_syntax_core::PeekToken<'parser, 'source, 'cache, JExpr, A>;
 
-pub(crate) type Document<R, A> = hashql_syntax_core::Document<R, SyntaxError<A>, A>;
+pub(crate) type Document<R, A> = hashql_syntax_core::Document<JExpr, R, A>;
 
 /// A language of J-Expr values that a [`Parser`] reads.
 ///
@@ -66,7 +66,7 @@ pub(crate) type Document<R, A> = hashql_syntax_core::Document<R, SyntaxError<A>,
 /// recovery. A grammar decides which values may stand where the parser expects an item.
 pub(crate) trait Grammar {
     /// Marker that selects the item type of [`Document::tree`].
-    type Root: cst::TreeRoot<Syntax = SyntaxKind>;
+    type Root: cst::TreeRoot<JExpr>;
 
     /// Grammar flavor used when rendering diagnostics.
     const KIND: GrammarKind;

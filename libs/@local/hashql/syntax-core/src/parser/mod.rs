@@ -91,7 +91,7 @@ pub trait Language {
 /// Entry-point grammar parsed inside a root node by [`Parser::parse_in`].
 pub trait Grammar<L: Language + ?Sized> {
     /// Root CST marker selecting the item returned by [`Document::tree`].
-    type Root: cst::TreeRoot<Syntax = L::Syntax>;
+    type Root: cst::TreeRoot<L>;
 
     /// Parses the document body inside the already-opened [`SyntaxKind::ROOT`] node.
     fn parse<A>(parser: &mut Parser<'_, '_, L, A>)
@@ -125,7 +125,7 @@ where
 
 impl<'source, L, A: Allocator> Parser<'source, 'static, L, A>
 where
-    L: Language,
+    L: Language + ?Sized,
 {
     /// Creates a parser with a fresh green-node builder.
     #[must_use]
@@ -139,7 +139,7 @@ where
         source: &'source str,
         options: ParserOptions,
         alloc: A,
-    ) -> Document<G::Root, L::Error<A>, A>
+    ) -> Document<L, G::Root, A>
     where
         G: Grammar<L>,
         A: Clone,
@@ -150,7 +150,7 @@ where
 
 impl<'source, 'cache, L, A: Allocator> Parser<'source, 'cache, L, A>
 where
-    L: Language,
+    L: Language + ?Sized,
 {
     /// Creates a parser reusing `cache` for green token and node interning.
     #[must_use]
@@ -176,7 +176,7 @@ where
         cache: &'cache mut ParseCache,
         options: ParserOptions,
         alloc: A,
-    ) -> Document<G::Root, L::Error<A>, A>
+    ) -> Document<L, G::Root, A>
     where
         G: Grammar<L>,
         A: Clone,
@@ -214,7 +214,7 @@ where
         builder: GreenNodeBuilder<'cache>,
         options: ParserOptions,
         alloc: A,
-    ) -> Document<G::Root, L::Error<A>, A>
+    ) -> Document<L, G::Root, A>
     where
         G: Grammar<L>,
         A: Clone,
@@ -228,9 +228,9 @@ where
 
     /// Finishes the green tree and packages it into a [`Document`] with root marker `R`.
     #[must_use]
-    pub fn finish<R>(self) -> Document<R, L::Error<A>, A>
+    pub fn finish<R>(self) -> Document<L, R, A>
     where
-        R: cst::TreeRoot<Syntax = L::Syntax>,
+        R: cst::TreeRoot<L>,
     {
         Document::new(
             self.builder.finish(),
@@ -476,7 +476,7 @@ where
 
 impl<'source, 'cache, L, A> Parser<'source, 'cache, L, A>
 where
-    L: Language,
+    L: Language + ?Sized,
     A: Allocator + Clone,
 {
     #[inline]
@@ -787,20 +787,17 @@ mod tests {
 
     struct GroupKind(!);
 
-    impl cst::NodeKind for GroupKind {
-        type Syntax = MiniKind;
-
+    impl cst::NodeKind<MiniLang> for GroupKind {
         const KIND: MiniKind = MiniKind::Group;
         const NAME: &'static str = "Group";
     }
 
     struct MiniRoot(!);
 
-    impl cst::TreeRoot for MiniRoot {
-        type Item<'tree> = cst::SyntaxNode<'tree, GroupKind>;
-        type Syntax = MiniKind;
+    impl cst::TreeRoot<MiniLang> for MiniRoot {
+        type Item<'tree> = cst::SyntaxNode<'tree, MiniLang, GroupKind>;
 
-        fn extract(root: cst::SyntaxNodeData<'_, MiniKind>) -> Option<Self::Item<'_>> {
+        fn extract(root: cst::SyntaxNodeData<'_, MiniLang>) -> Option<Self::Item<'_>> {
             root.child_node()
         }
     }

@@ -2,7 +2,7 @@ use alloc::borrow::Cow;
 
 use super::{SyntaxToken, SyntaxTokenData, Token, kind};
 use crate::{
-    error::StringError, lexer::decode_quoted, syntax_kind::SyntaxKind,
+    error::StringError, lexer::decode_quoted, parser::JExpr, syntax_kind::SyntaxKind,
     syntax_kind_set::SyntaxKindSet,
 };
 
@@ -52,9 +52,7 @@ pub(crate) enum LiteralToken<'tree> {
     Null(NullToken<'tree>),
 }
 
-impl<'tree> Token<'tree> for LiteralToken<'tree> {
-    type Syntax = SyntaxKind;
-
+impl<'tree> Token<'tree, JExpr> for LiteralToken<'tree> {
     const SYNTAX_KINDS: SyntaxKindSet = SyntaxKindSet::from_union(&[
         StringToken::SYNTAX_KINDS,
         NumberToken::SYNTAX_KINDS,

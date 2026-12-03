@@ -1085,9 +1085,7 @@ fn value_grammar_type_annotation() {
         Struct(cst::Struct<'tree, Self>),
     }
 
-    impl<'tree> Node<'tree> for ValueNode<'tree> {
-        type Syntax = SyntaxKind;
-
+    impl<'tree> Node<'tree, parser::JExpr> for ValueNode<'tree> {
         const SYNTAX_KINDS: SyntaxKindSet = SyntaxKindSet::from_union(&[
             cst::Literal::SYNTAX_KINDS,
             cst::Struct::<Self>::SYNTAX_KINDS,
@@ -1115,9 +1113,8 @@ fn value_grammar_type_annotation() {
 
     struct ValueRoot(!);
 
-    impl TreeRoot for ValueRoot {
+    impl TreeRoot<parser::JExpr> for ValueRoot {
         type Item<'tree> = ValueNode<'tree>;
-        type Syntax = SyntaxKind;
 
         fn extract(root: cst::SyntaxNodeData<'_>) -> Option<Self::Item<'_>> {
             root.child_node()

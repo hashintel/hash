@@ -1,5 +1,5 @@
 use super::{Dict, List, Literal, Node, Struct, SyntaxNodeData, Tuple};
-use crate::{syntax_kind::SyntaxKind, syntax_kind_set::SyntaxKindSet};
+use crate::{parser::JExpr, syntax_kind::SyntaxKind, syntax_kind_set::SyntaxKindSet};
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub(crate) enum Value<'tree> {
@@ -10,9 +10,7 @@ pub(crate) enum Value<'tree> {
     Dict(Dict<'tree, Self>),
 }
 
-impl<'tree> Node<'tree> for Value<'tree> {
-    type Syntax = SyntaxKind;
-
+impl<'tree> Node<'tree, JExpr> for Value<'tree> {
     const SYNTAX_KINDS: SyntaxKindSet = SyntaxKindSet::from_union(&[
         Literal::SYNTAX_KINDS,
         Struct::<Self>::SYNTAX_KINDS,

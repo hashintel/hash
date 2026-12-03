@@ -120,11 +120,11 @@ pub trait Token<'tree, L: Language + ?Sized>: Copy {
 
     /// Casts `syntax` into `Self` when its kind belongs to [`Token::SYNTAX_KINDS`].
     #[must_use]
-    fn cast(syntax: SyntaxTokenData<'tree, L::Syntax>) -> Option<Self>;
+    fn cast(syntax: SyntaxTokenData<'tree, L>) -> Option<Self>;
 
     /// Returns the underlying untyped token view.
     #[must_use]
-    fn syntax(self) -> SyntaxTokenData<'tree, L::Syntax>;
+    fn syntax(self) -> SyntaxTokenData<'tree, L>;
 
     /// Returns the token's byte range from the document start.
     #[inline]
@@ -190,10 +190,7 @@ where
 {
     fn fmt(&self, fmt: &mut fmt::Formatter<'_>) -> fmt::Result {
         fmt.debug_struct(K::NAME)
-            .field(
-                "syntax",
-                &SyntaxTokenData::<L::Syntax>::new(self.data, self.offset),
-            )
+            .field("syntax", &SyntaxTokenData::<L>::new(self.data, self.offset))
             .finish()
     }
 }
@@ -357,11 +354,11 @@ pub trait Node<'tree, L: Language + ?Sized>: Copy {
 
     /// Casts `syntax` into `Self` when its kind belongs to [`Node::SYNTAX_KINDS`].
     #[must_use]
-    fn cast(syntax: SyntaxNodeData<'tree, L::Syntax>) -> Option<Self>;
+    fn cast(syntax: SyntaxNodeData<'tree, L>) -> Option<Self>;
 
     /// Returns the underlying untyped node view.
     #[must_use]
-    fn syntax(self) -> SyntaxNodeData<'tree, L::Syntax>;
+    fn syntax(self) -> SyntaxNodeData<'tree, L>;
 
     /// Returns the underlying Rowan green node.
     #[inline]
@@ -400,7 +397,7 @@ where
     /// Returns the underlying untyped node view.
     #[inline]
     #[must_use]
-    pub const fn data(self) -> SyntaxNodeData<'tree, L::Syntax> {
+    pub const fn data(self) -> SyntaxNodeData<'tree, L> {
         SyntaxNodeData::new(self.data, self.offset)
     }
 }
@@ -408,12 +405,13 @@ where
 impl<'tree, L, K> Node<'tree, L> for SyntaxNode<'tree, L, K>
 where
     L: Language + ?Sized,
+    L::Syntax: const SyntaxKind,
     K: NodeKind<L>,
 {
     const SYNTAX_KINDS: SyntaxKindSet<L::Syntax> = SyntaxKindSet::from_kind(K::KIND);
 
     #[inline]
-    fn cast(syntax: SyntaxNodeData<'tree, L::Syntax>) -> Option<Self> {
+    fn cast(syntax: SyntaxNodeData<'tree, L>) -> Option<Self> {
         Self::SYNTAX_KINDS.contains(syntax.kind()).then_some(Self {
             data: syntax.data,
             offset: syntax.offset,
@@ -422,7 +420,7 @@ where
     }
 
     #[inline]
-    fn syntax(self) -> SyntaxNodeData<'tree, L::Syntax> {
+    fn syntax(self) -> SyntaxNodeData<'tree, L> {
         SyntaxNodeData::new(self.data, self.offset)
     }
 }
@@ -434,10 +432,7 @@ where
 {
     fn fmt(&self, fmt: &mut fmt::Formatter<'_>) -> fmt::Result {
         fmt.debug_struct(K::NAME)
-            .field(
-                "syntax",
-                &SyntaxNodeData::<L::Syntax>::new(self.data, self.offset),
-            )
+            .field("syntax", &SyntaxNodeData::<L>::new(self.data, self.offset))
             .finish()
     }
 }
@@ -462,11 +457,11 @@ impl<L: ?Sized, K> Eq for SyntaxNode<'_, L, K> {}
 /// item type and extraction rule.
 pub trait TreeRoot<L: Language + ?Sized> {
     /// Top-level CST item extracted from the document root.
-    type Item<'tree>: Node<'tree, L::Syntax>;
+    type Item<'tree>;
 
     /// Extracts the top-level item from the document root node.
     #[must_use]
-    fn extract(root: SyntaxNodeData<'_, L::Syntax>) -> Option<Self::Item<'_>>;
+    fn extract(root: SyntaxNodeData<'_, L>) -> Option<Self::Item<'_>>;
 }
 
 /// [`NodeKind`] marker for the document root node of [`TreeRoot`] `R`.
@@ -481,7 +476,7 @@ where
 }
 
 /// Borrowed document root CST node for [`TreeRoot`] `R`.
-pub type Root<'tree, L: Language + ?Sized, R> = SyntaxNode<'tree, L, RootKind<R>>;
+pub type Root<'tree, L, R> = SyntaxNode<'tree, L, RootKind<R>>;
 
 impl<'tree, L: Language + ?Sized, R> Root<'tree, L, R>
 where
@@ -489,7 +484,7 @@ where
 {
     /// Wraps a Rowan root green node at byte offset `0`.
     ///
-    /// Callers must ensure `green.kind()` equals `R::Syntax::ROOT`.
+    /// Callers must ensure `green.kind()` equals `L::Syntax::ROOT`.
     #[inline]
     #[must_use]
     pub fn from_root(green: &'tree GreenNodeData) -> Self {
@@ -509,16 +504,17 @@ where
     }
 }
 
-/// Defines crate-local `SyntaxToken` and `SyntaxNode` wrappers for `$syntax` so frontend crates
-/// can attach inherent methods to `type MyNode<'tree> = SyntaxNode<'tree, kind::MyNode>` aliases.
+/// Defines crate-local `SyntaxToken` and `SyntaxNode` wrappers anchored on `$language` so frontend
+/// crates can attach inherent methods to `type MyNode<'tree> = SyntaxNode<'tree, kind::MyNode>`
+/// aliases.
 #[macro_export]
 macro_rules! define_cst_wrappers {
-    ($vis:vis, $syntax:ty) => {
+    ($vis:vis, $language:ty) => {
         /// Borrowed CST token constrained to the kinds named by [`TokenKind`] marker `K`.
         ///
         /// [`TokenKind`]: $crate::cst::TokenKind
         $vis struct SyntaxToken<'tree, K> {
-            data: $crate::cst::SyntaxTokenData<'tree, $syntax>,
+            data: $crate::cst::SyntaxTokenData<'tree, $language>,
             _kind: ::core::marker::PhantomData<fn() -> K>,
         }
 
@@ -526,21 +522,20 @@ macro_rules! define_cst_wrappers {
             /// Returns the underlying untyped token view.
             #[inline]
             #[must_use]
-            $vis const fn data(self) -> $crate::cst::SyntaxTokenData<'tree, $syntax> {
+            $vis const fn data(self) -> $crate::cst::SyntaxTokenData<'tree, $language> {
                 self.data
             }
         }
 
-        impl<'tree, K> $crate::cst::Token<'tree> for SyntaxToken<'tree, K>
+        impl<'tree, K> $crate::cst::Token<'tree, $language> for SyntaxToken<'tree, K>
         where
-            K: $crate::cst::TokenKind<Syntax = $syntax>,
+            K: $crate::cst::TokenKind<$language>,
         {
-            type Syntax = $syntax;
-
-            const SYNTAX_KINDS: $crate::SyntaxKindSet<$syntax> = K::SYNTAX_KINDS;
+            const SYNTAX_KINDS: $crate::SyntaxKindSet<<$language as $crate::Language>::Syntax> =
+                K::SYNTAX_KINDS;
 
             #[inline]
-            fn cast(syntax: $crate::cst::SyntaxTokenData<'tree, $syntax>) -> Option<Self> {
+            fn cast(syntax: $crate::cst::SyntaxTokenData<'tree, $language>) -> Option<Self> {
                 Self::SYNTAX_KINDS.contains(syntax.kind()).then_some(Self {
                     data: syntax,
                     _kind: ::core::marker::PhantomData,
@@ -548,14 +543,14 @@ macro_rules! define_cst_wrappers {
             }
 
             #[inline]
-            fn syntax(self) -> $crate::cst::SyntaxTokenData<'tree, $syntax> {
+            fn syntax(self) -> $crate::cst::SyntaxTokenData<'tree, $language> {
                 self.data
             }
         }
 
         impl<K> ::core::fmt::Debug for SyntaxToken<'_, K>
         where
-            K: $crate::cst::TokenKind<Syntax = $syntax>,
+            K: $crate::cst::TokenKind<$language>,
         {
             fn fmt(&self, fmt: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
                 fmt.debug_struct(K::NAME).field("syntax", &self.data).finish()
@@ -582,7 +577,7 @@ macro_rules! define_cst_wrappers {
         ///
         /// [`NodeKind`]: $crate::cst::NodeKind
         $vis struct SyntaxNode<'tree, K> {
-            data: $crate::cst::SyntaxNodeData<'tree, $syntax>,
+            data: $crate::cst::SyntaxNodeData<'tree, $language>,
             _kind: ::core::marker::PhantomData<fn() -> K>,
         }
 
@@ -590,22 +585,20 @@ macro_rules! define_cst_wrappers {
             /// Returns the underlying untyped node view.
             #[inline]
             #[must_use]
-            $vis const fn data(self) -> $crate::cst::SyntaxNodeData<'tree, $syntax> {
+            $vis const fn data(self) -> $crate::cst::SyntaxNodeData<'tree, $language> {
                 self.data
             }
         }
 
-        impl<'tree, K> $crate::cst::Node<'tree> for SyntaxNode<'tree, K>
+        impl<'tree, K> $crate::cst::Node<'tree, $language> for SyntaxNode<'tree, K>
         where
-            K: $crate::cst::NodeKind<Syntax = $syntax>,
+            K: $crate::cst::NodeKind<$language>,
         {
-            type Syntax = $syntax;
-
-            const SYNTAX_KINDS: $crate::SyntaxKindSet<$syntax> =
+            const SYNTAX_KINDS: $crate::SyntaxKindSet<<$language as $crate::Language>::Syntax> =
                 $crate::SyntaxKindSet::from_kind(K::KIND);
 
             #[inline]
-            fn cast(syntax: $crate::cst::SyntaxNodeData<'tree, $syntax>) -> Option<Self> {
+            fn cast(syntax: $crate::cst::SyntaxNodeData<'tree, $language>) -> Option<Self> {
                 Self::SYNTAX_KINDS.contains(syntax.kind()).then_some(Self {
                     data: syntax,
                     _kind: ::core::marker::PhantomData,
@@ -613,14 +606,14 @@ macro_rules! define_cst_wrappers {
             }
 
             #[inline]
-            fn syntax(self) -> $crate::cst::SyntaxNodeData<'tree, $syntax> {
+            fn syntax(self) -> $crate::cst::SyntaxNodeData<'tree, $language> {
                 self.data
             }
         }
 
         impl<K> ::core::fmt::Debug for SyntaxNode<'_, K>
         where
-            K: $crate::cst::NodeKind<Syntax = $syntax>,
+            K: $crate::cst::NodeKind<$language>,
         {
             fn fmt(&self, fmt: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
                 fmt.debug_struct(K::NAME).field("syntax", &self.data).finish()
