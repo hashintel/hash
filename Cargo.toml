@@ -24,6 +24,7 @@ members         = [
     "libs/@local/graph/migrations",
     "libs/@local/graph/migrations-macros",
     "libs/@local/graph/postgres-store",
+    "libs/@local/graph/relay",
     "libs/@local/graph/store/rust",
     "libs/@local/graph/temporal-versioning",
     "libs/@local/graph/type-fetcher",
@@ -109,6 +110,7 @@ hash-graph-embeddings.path          = "libs/@local/graph/embeddings"
 hash-graph-migrations.path          = "libs/@local/graph/migrations"
 hash-graph-migrations-macros.path   = "libs/@local/graph/migrations-macros"
 hash-graph-postgres-store.path      = "libs/@local/graph/postgres-store"
+hash-graph-relay.path               = "libs/@local/graph/relay"
 hash-graph-store.path               = "libs/@local/graph/store/rust"
 hash-graph-temporal-versioning.path = "libs/@local/graph/temporal-versioning"
 hash-graph-test-data.path           = "tests/graph/test-data/rust"
