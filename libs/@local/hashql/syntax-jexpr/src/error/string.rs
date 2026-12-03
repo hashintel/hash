@@ -11,8 +11,8 @@ use super::{
     lexer::{LexerDiagnostic, LexerDiagnosticCategory, closing_delimiters},
 };
 use crate::{
+    Span,
     lexer::{StringError, string::EscapeError},
-    span::Span,
 };
 
 const VALID_ESCAPES_NOTE: &str =

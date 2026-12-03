@@ -11,8 +11,8 @@ use super::{
     object::{ObjectDiagnostic, ObjectDiagnosticCategory},
 };
 use crate::{
+    Span,
     embedded::error::{ParseErrorSource, convert_parse_error_in},
-    span::Span,
 };
 
 const MAX_EXTRA_LABELS: usize = 2;

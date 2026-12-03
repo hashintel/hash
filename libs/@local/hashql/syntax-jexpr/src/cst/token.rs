@@ -16,7 +16,7 @@ impl<'tree> StringToken<'tree> {
     /// Returns [`StringError`] if the token contains an unescaped control character, invalid
     /// escape sequence, or missing closing quote.
     pub(crate) fn decode(self) -> Result<Cow<'tree, str>, StringError> {
-        decode_quoted(self.syntax.text())
+        decode_quoted(self.data().text())
     }
 }
 
@@ -29,7 +29,7 @@ impl NumberToken<'_> {
     /// return `true`.
     #[must_use]
     pub(crate) fn is_float(self) -> bool {
-        memchr::memchr3(b'.', b'e', b'E', self.syntax.text().as_bytes()).is_some()
+        memchr::memchr3(b'.', b'e', b'E', self.data().text().as_bytes()).is_some()
     }
 }
 
@@ -38,7 +38,7 @@ pub(crate) type BoolToken<'tree> = SyntaxToken<'tree, kind::Bool>;
 impl BoolToken<'_> {
     #[must_use]
     pub(crate) fn value(self) -> bool {
-        self.syntax.kind() == SyntaxKind::True
+        self.data().kind() == SyntaxKind::True
     }
 }
 
@@ -53,6 +53,8 @@ pub(crate) enum LiteralToken<'tree> {
 }
 
 impl<'tree> Token<'tree> for LiteralToken<'tree> {
+    type Syntax = SyntaxKind;
+
     const SYNTAX_KINDS: SyntaxKindSet = SyntaxKindSet::from_union(&[
         StringToken::SYNTAX_KINDS,
         NumberToken::SYNTAX_KINDS,

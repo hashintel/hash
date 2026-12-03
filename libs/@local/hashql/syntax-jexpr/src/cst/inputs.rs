@@ -1,21 +1,22 @@
 use super::{Node, StringToken, SyntaxNode, kind};
+use crate::syntax_kind::SyntaxKind;
 
 pub(crate) type InputEntry<'tree, T> = SyntaxNode<'tree, kind::InputEntry<T>>;
 
 impl<'tree, T> InputEntry<'tree, T> {
     #[must_use]
     pub(crate) fn key(self) -> Option<StringToken<'tree>> {
-        self.data.first_token()
+        self.data().first_token()
     }
 }
 
 impl<'tree, T> InputEntry<'tree, T>
 where
-    T: Node<'tree>,
+    T: Node<'tree, Syntax = SyntaxKind>,
 {
     #[must_use]
     pub(crate) fn value(self) -> Option<T> {
-        self.data.child_node()
+        self.data().child_node()
     }
 }
 
@@ -26,6 +27,6 @@ where
     T: 'tree,
 {
     pub(crate) fn entries(self) -> impl Iterator<Item = InputEntry<'tree, T>> + 'tree {
-        self.data.child_nodes()
+        self.data().child_nodes()
     }
 }

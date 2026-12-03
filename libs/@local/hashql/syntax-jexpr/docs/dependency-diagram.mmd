@@ -32,70 +32,72 @@ graph TD
     21[<a href="../hashql_hir/index.html">hashql-hir</a>]
     22[<a href="../hashql_macros/index.html">hashql-macros</a>]
     23[<a href="../hashql_mir/index.html">hashql-mir</a>]
-    24[hashql-syntax-jexpr]
-    class 24 root
-    25[<a href="../hash_middleware/index.html">hash-middleware</a>]
-    26[<a href="../hash_status/index.html">hash-status</a>]
-    27[<a href="../hash_telemetry/index.html">hash-telemetry</a>]
-    28[<a href="../hash_temporal_client/index.html">hash-temporal-client</a>]
-    29[<a href="../darwin_kperf/index.html">darwin-kperf</a>]
-    30[<a href="../darwin_kperf_criterion/index.html">darwin-kperf-criterion</a>]
-    31[<a href="../darwin_kperf_events/index.html">darwin-kperf-events</a>]
-    32[<a href="../darwin_kperf_sys/index.html">darwin-kperf-sys</a>]
-    33[<a href="../error_stack/index.html">error-stack</a>]
-    34[<a href="../problematic/index.html">problematic</a>]
-    35[<a href="../hash_graph_benches/index.html">hash-graph-benches</a>]
-    36[<a href="../hash_graph_test_data/index.html">hash-graph-test-data</a>]
+    24[<a href="../hashql_syntax_core/index.html">hashql-syntax-core</a>]
+    25[hashql-syntax-jexpr]
+    class 25 root
+    26[<a href="../hash_middleware/index.html">hash-middleware</a>]
+    27[<a href="../hash_status/index.html">hash-status</a>]
+    28[<a href="../hash_telemetry/index.html">hash-telemetry</a>]
+    29[<a href="../hash_temporal_client/index.html">hash-temporal-client</a>]
+    30[<a href="../darwin_kperf/index.html">darwin-kperf</a>]
+    31[<a href="../darwin_kperf_criterion/index.html">darwin-kperf-criterion</a>]
+    32[<a href="../darwin_kperf_events/index.html">darwin-kperf-events</a>]
+    33[<a href="../darwin_kperf_sys/index.html">darwin-kperf-sys</a>]
+    34[<a href="../error_stack/index.html">error-stack</a>]
+    35[<a href="../problematic/index.html">problematic</a>]
+    36[<a href="../hash_graph_benches/index.html">hash-graph-benches</a>]
+    37[<a href="../hash_graph_test_data/index.html">hash-graph-test-data</a>]
     0 --> 5
     1 --> 11
-    1 -.-> 36
+    1 -.-> 37
     2 -.-> 3
     2 --> 15
-    4 --> 33
+    4 --> 34
     5 --> 20
-    5 --> 24
+    5 --> 25
     6 --> 10
-    6 -.-> 25
-    6 --> 25
+    6 -.-> 26
+    6 --> 26
     7 --> 1
     8 --> 4
     8 --> 12
-    8 -.-> 30
+    8 -.-> 31
     9 -.-> 6
     9 --> 8
     9 -.-> 9
     9 --> 13
-    9 --> 26
-    9 -.-> 27
+    9 --> 27
+    9 -.-> 28
     10 --> 7
     10 --> 12
-    10 --> 28
+    10 --> 29
     11 --> 2
-    12 -.-> 36
-    13 -.-> 36
+    12 -.-> 37
+    13 -.-> 37
     15 -.-> 14
     15 --> 14
-    15 --> 33
+    15 --> 34
     16 -.-> 17
     17 --> 20
-    17 --> 24
+    17 --> 25
     18 --> 2
     18 --> 19
     18 --> 22
-    18 -.-> 30
+    18 -.-> 31
     20 --> 9
     20 --> 23
     21 -.-> 17
     23 --> 21
-    24 --> 16
     24 --> 18
-    25 --> 1
-    25 --> 4
-    25 --> 34
-    27 --> 33
-    28 --> 1
-    29 --> 31
-    29 --> 32
-    30 --> 29
-    35 -.-> 5
-    36 --> 10
+    25 --> 16
+    25 --> 24
+    26 --> 1
+    26 --> 4
+    26 --> 35
+    28 --> 34
+    29 --> 1
+    30 --> 32
+    30 --> 33
+    31 --> 30
+    36 -.-> 5
+    37 --> 10

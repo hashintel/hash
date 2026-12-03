@@ -66,38 +66,17 @@ pub(crate) mod parser;
 pub(crate) mod pointer;
 #[cfg(feature = "schemars")]
 pub mod schema;
-pub(crate) mod span;
-pub(crate) mod stack;
 pub(crate) mod syntax_kind;
 pub(crate) mod syntax_kind_set;
 #[cfg(test)]
 mod tests;
 
+pub use hashql_syntax_core::{ParserOptions, Span};
+
 pub use self::{
     error::{JExprDiagnostic, JExprDiagnosticCategory},
     pointer::{JsonPointer, JsonPointers},
-    span::Span,
 };
-
-/// Limits that a [`Parser`] enforces on the documents it parses.
-#[derive(Debug, Copy, Clone)]
-pub struct ParserOptions {
-    /// Number of levels a document may nest its arrays and objects.
-    ///
-    /// Parsing fails for a document that nests deeper. A string counts the levels of its type or
-    /// expression on its own, starting from zero at any depth of the document.
-    ///
-    /// The passes over the AST recurse once per level, and the limit bounds the stack they need.
-    ///
-    /// 256 by default.
-    pub nesting_limit: u16,
-}
-
-impl Default for ParserOptions {
-    fn default() -> Self {
-        Self { nesting_limit: 256 }
-    }
-}
 
 /// Parser from J-Expr source to the HashQL AST.
 pub struct Parser<'heap, 'spans> {
@@ -139,14 +118,11 @@ impl<'heap, 'spans> Parser<'heap, 'spans> {
         Status<Expr<'heap>, JExprDiagnosticCategory, SpanId>,
         JsonPointers,
     ) {
-        let parse = parser::Parser::<parser::expr::ExprGrammar, _>::parse_cst_in(
-            source,
-            self.options,
-            &alloc,
-        );
+        let parse =
+            parser::parse_cst_in::<parser::expr::ExprGrammar, _>(source, self.options, &alloc);
 
         let status = lower::lower_expr_in(self.heap, self.spans, self.options, &parse, &alloc);
-        (status, JsonPointers::from_green(parse.into_green()))
+        (status, JsonPointers::from_tree(parse.into_tree()))
     }
 
     /// Parses a J-Expr document and lowers it into an arena-allocated HashQL [`Expr`].
@@ -189,14 +165,11 @@ impl<'heap, 'spans> Parser<'heap, 'spans> {
         Status<Value<'heap>, JExprDiagnosticCategory, SpanId>,
         JsonPointers,
     ) {
-        let parse = parser::Parser::<parser::value::ValueGrammar, _>::parse_cst_in(
-            source,
-            self.options,
-            &alloc,
-        );
+        let parse =
+            parser::parse_cst_in::<parser::value::ValueGrammar, _>(source, self.options, &alloc);
 
         let status = lower::lower_value_in(self.heap, self.spans, self.options, &parse, &alloc);
-        (status, JsonPointers::from_green(parse.into_green()))
+        (status, JsonPointers::from_tree(parse.into_tree()))
     }
 
     /// Parses a J-Expr value into an arena-allocated HashQL [`Value`].
@@ -244,14 +217,11 @@ impl<'heap, 'spans> Parser<'heap, 'spans> {
         Status<BTreeMap<Symbol<'heap>, Value<'heap>>, JExprDiagnosticCategory, SpanId>,
         JsonPointers,
     ) {
-        let parse = parser::Parser::<parser::inputs::InputsGrammar, _>::parse_cst_in(
-            source,
-            self.options,
-            &alloc,
-        );
+        let parse =
+            parser::parse_cst_in::<parser::inputs::InputsGrammar, _>(source, self.options, &alloc);
 
         let status = lower::lower_inputs_in(self.heap, self.spans, self.options, &parse, &alloc);
-        (status, JsonPointers::from_green(parse.into_green()))
+        (status, JsonPointers::from_tree(parse.into_tree()))
     }
 
     /// Parses a J-Expr inputs object into a map from input name to [`Value`].

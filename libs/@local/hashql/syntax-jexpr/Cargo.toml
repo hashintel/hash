@@ -11,6 +11,7 @@ publish.workspace = true
 hashql-ast         = { workspace = true, public = true }
 hashql-core        = { workspace = true, public = true }
 hashql-diagnostics = { workspace = true, public = true }
+hashql-syntax-core = { workspace = true, public = true }
 
 # Public third-party dependencies
 schemars  = { workspace = true, public = true, optional = true }
@@ -21,10 +22,8 @@ text-size = { workspace = true, public = true }
 # Private third-party dependencies
 logos                 = { workspace = true, features = ["export_derive"] }
 memchr                = { workspace = true }
-rowan                 = { workspace = true }
 serde_json            = { workspace = true, optional = true }
 simple-mermaid        = { workspace = true }
-stacker               = { workspace = true }
 unicode-ident         = { workspace = true }
 unicode-normalization = { workspace = true }
 unicode-properties    = { workspace = true, features = ["general-category"] }

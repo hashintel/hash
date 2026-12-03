@@ -1,10 +1,12 @@
 use alloc::alloc::Global;
 use core::hint::black_box;
 
+use hashql_syntax_core::lexer::{Lexer as _, Token as _};
+
 use crate::{
     ParserOptions,
     lexer::Lexer,
-    parser::{Parser, expr::ExprGrammar},
+    parser::{self, expr::ExprGrammar},
 };
 
 /// Tokenizes `source` without constructing a syntax tree.
@@ -29,8 +31,7 @@ pub fn tokenize(source: &str) {
 ///
 /// Panics if the input contains a syntax error.
 pub fn parse_cst(source: &str) {
-    let parse =
-        Parser::<ExprGrammar, Global>::parse_cst_in(source, ParserOptions::default(), Global);
+    let parse = parser::parse_cst_in::<ExprGrammar, _>(source, ParserOptions::default(), Global);
     assert!(
         parse.is_valid(),
         "benchmark input should parse without syntax errors"

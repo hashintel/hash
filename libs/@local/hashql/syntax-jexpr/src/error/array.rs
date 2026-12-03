@@ -11,8 +11,8 @@ use hashql_diagnostics::{
 use winnow::error::ContextError;
 
 use crate::{
+    Span,
     embedded::error::{ParseErrorSource, convert_parse_error_in},
-    span::Span,
 };
 
 const LEADING_COMMA: TerminalDiagnosticCategory = TerminalDiagnosticCategory {

@@ -1,11 +1,11 @@
 use alloc::borrow::Cow;
 use core::{alloc::Allocator, ops::ControlFlow};
 
-use rowan::Checkpoint;
+use hashql_syntax_core::parser::Checkpoint;
 use text_size::TextRange;
 
 use super::{
-    Grammar, Parser, PeekToken, dict,
+    Grammar, Parser, PeekToken, decode_string, dict, error, nested, record_eof,
     recovery::{self, FieldValue, ObjectEntry},
 };
 use crate::{
@@ -17,20 +17,18 @@ const PRIMARY_KEYS: &[&str] = &["#literal", "#struct", "#dict", "#tuple", "#list
 const ALL_EXPR_KEYS: &[&str] = &["#literal", "#struct", "#dict", "#tuple", "#list", "#type"];
 const TYPE_ONLY_KEYS: &[&str] = &["#type"];
 
-fn finish_unknown_field<G, A>(parser: &mut Parser<'_, G, A>, key_range: TextRange)
+fn finish_unknown_field<A>(parser: &mut Parser<'_, '_, A>, key_range: TextRange)
 where
-    G: Grammar,
     A: Allocator + Clone,
 {
     if let ControlFlow::Continue(FieldValue::Token(_)) = recovery::expect_colon(parser, key_range) {
-        parser.nested(recovery::parse_json_value);
+        nested(parser, recovery::parse_json_value);
     }
     parser.finish_node();
 }
 
-fn parse_unknown_field<G, A>(mut key: PeekToken<'_, '_, G, A>)
+fn parse_unknown_field<A>(mut key: PeekToken<'_, '_, '_, A>)
 where
-    G: Grammar,
     A: Allocator + Clone,
 {
     key.start_node(SyntaxKind::UnknownField);
@@ -39,19 +37,20 @@ where
     finish_unknown_field(parser, key_range);
 }
 
-fn parse_unknown_field_with_error<G, A>(mut key: PeekToken<'_, '_, G, A>, error: SyntaxErrorKind<A>)
-where
-    G: Grammar,
+fn parse_unknown_field_with_error<A>(
+    mut key: PeekToken<'_, '_, '_, A>,
+    error_kind: SyntaxErrorKind<A>,
+) where
     A: Allocator + Clone,
 {
     key.start_node(SyntaxKind::UnknownField);
     let key_range = key.range();
     let parser = key.commit();
-    parser.error(key_range, error);
+    error(parser, key_range, error_kind);
     finish_unknown_field(parser, key_range);
 }
 
-fn parse_struct_body<G, A>(mut open: PeekToken<'_, '_, G, A>)
+fn parse_struct_body<G, A>(mut open: PeekToken<'_, '_, '_, A>)
 where
     G: Grammar,
     A: Allocator + Clone,
@@ -70,8 +69,8 @@ where
         let key_range = key.range();
         let parser = key.commit();
 
-        recovery::parse_object_field_value(parser, key_range, |parser| {
-            parser.nested(G::parse_item);
+        recovery::parse_object_field_value::<G, _>(parser, key_range, |parser| {
+            nested(parser, G::parse_item);
         });
 
         parser.finish_node();
@@ -81,7 +80,7 @@ where
 }
 
 fn parse_sequence_body<G, A>(
-    mut open: PeekToken<'_, '_, G, A>,
+    mut open: PeekToken<'_, '_, '_, A>,
     body_kind: SyntaxKind,
     element_kind: SyntaxKind,
 ) where
@@ -96,14 +95,14 @@ fn parse_sequence_body<G, A>(
     while recovery::next_array_element(parser, open_range, index, G::ITEM_FIRST).is_continue() {
         index += 1;
         parser.start_node(element_kind);
-        parser.nested(G::parse_item);
+        nested(parser, G::parse_item);
         parser.finish_node();
     }
 
     parser.finish_node();
 }
 
-fn parse_field_body<G, A>(value: PeekToken<'_, '_, G, A>, field: FieldKind, key_range: TextRange)
+fn parse_field_body<G, A>(value: PeekToken<'_, '_, '_, A>, field: FieldKind, key_range: TextRange)
 where
     G: Grammar,
     A: Allocator + Clone,
@@ -112,18 +111,18 @@ where
         FieldKind::Constructor(ConstructorKind::Literal) => {
             value.commit_node(SyntaxKind::LiteralValue);
         }
-        FieldKind::Constructor(ConstructorKind::Struct) => parse_struct_body(value),
+        FieldKind::Constructor(ConstructorKind::Struct) => parse_struct_body::<G, _>(value),
         FieldKind::Constructor(ConstructorKind::Tuple) => {
-            parse_sequence_body(value, SyntaxKind::TupleBody, SyntaxKind::TupleElement);
+            parse_sequence_body::<G, _>(value, SyntaxKind::TupleBody, SyntaxKind::TupleElement);
         }
         FieldKind::Constructor(ConstructorKind::List) => {
-            parse_sequence_body(value, SyntaxKind::ListBody, SyntaxKind::ListElement);
+            parse_sequence_body::<G, _>(value, SyntaxKind::ListBody, SyntaxKind::ListElement);
         }
         FieldKind::Constructor(ConstructorKind::Dict) => {
             if value.kind() == T!['{'] {
-                dict::parse_dict_object_body(value);
+                dict::parse_dict_object_body::<G, _>(value);
             } else {
-                dict::parse_dict_array_body(value, key_range);
+                dict::parse_dict_array_body::<G, _>(value, key_range);
             }
         }
         FieldKind::Type => {
@@ -132,7 +131,7 @@ where
     }
 }
 
-fn parse_known_field<G, A>(mut key: PeekToken<'_, '_, G, A>, field: FieldKind) -> TextRange
+fn parse_known_field<G, A>(mut key: PeekToken<'_, '_, '_, A>, field: FieldKind) -> TextRange
 where
     G: Grammar,
     A: Allocator + Clone,
@@ -145,7 +144,8 @@ where
         let expected = field.expected_value();
         match value {
             FieldValue::Eof => {
-                parser.record_eof(
+                record_eof(
+                    parser,
                     expected,
                     EofContext::FieldValue {
                         key: key_range,
@@ -154,7 +154,7 @@ where
                 );
             }
             FieldValue::Token(token) if expected.contains(token.kind()) => {
-                parse_field_body(token, field, key_range);
+                parse_field_body::<G, _>(token, field, key_range);
             }
             FieldValue::Token(token) if token.kind() == SyntaxKind::InvalidToken => {
                 parser.skip_invalid_tokens();
@@ -162,11 +162,12 @@ where
                 if let Some(token) = parser.peek()
                     && expected.contains(token.kind())
                 {
-                    parse_field_body(token, field, key_range);
+                    parse_field_body::<G, _>(token, field, key_range);
                 }
             }
             FieldValue::Missing(boundary) => {
-                parser.error(
+                error(
+                    parser,
                     TextRange::empty(boundary.start()),
                     SyntaxErrorKind::Object(ObjectErrorKind::ExpectedValue {
                         field,
@@ -178,9 +179,10 @@ where
             FieldValue::Token(token) => {
                 let start = token.range().start();
                 let found = ValueKind::from_syntax_kind(token.kind());
-                parser.nested(recovery::parse_json_value);
+                nested(parser, recovery::parse_json_value);
                 let value_range = TextRange::new(start, parser.last_token_end());
-                parser.error(
+                error(
+                    parser,
                     value_range,
                     SyntaxErrorKind::Object(ObjectErrorKind::ExpectedValue {
                         field,
@@ -230,7 +232,7 @@ impl ObjectFields {
         }
     }
 
-    fn parse_constructor<G, A>(&mut self, key: PeekToken<'_, '_, G, A>, kind: ConstructorKind)
+    fn parse_constructor<G, A>(&mut self, key: PeekToken<'_, '_, '_, A>, kind: ConstructorKind)
     where
         G: Grammar,
         A: Allocator + Clone,
@@ -241,7 +243,7 @@ impl ObjectFields {
                     kind,
                     key: key.range(),
                 });
-                let _: TextRange = parse_known_field(key, FieldKind::Constructor(kind));
+                let _: TextRange = parse_known_field::<G, _>(key, FieldKind::Constructor(kind));
             }
             Some(existing) if existing.kind == kind => {
                 parse_unknown_field_with_error(
@@ -267,7 +269,7 @@ impl ObjectFields {
         }
     }
 
-    fn parse_type<G, A>(&mut self, key: PeekToken<'_, '_, G, A>)
+    fn parse_type<G, A>(&mut self, key: PeekToken<'_, '_, '_, A>)
     where
         G: Grammar,
         A: Allocator + Clone,
@@ -282,7 +284,7 @@ impl ObjectFields {
             );
         } else {
             let key_range = key.range();
-            let range = parse_known_field(key, FieldKind::Type);
+            let range = parse_known_field::<G, _>(key, FieldKind::Type);
             self.type_field = Some(TypeFieldSpan {
                 key: key_range,
                 range,
@@ -290,7 +292,7 @@ impl ObjectFields {
         }
     }
 
-    fn parse_unknown<G, A>(&mut self, key: PeekToken<'_, '_, G, A>, decoded: Cow<'_, str>)
+    fn parse_unknown<G, A>(&mut self, key: PeekToken<'_, '_, '_, A>, decoded: Cow<'_, str>)
     where
         G: Grammar,
         A: Allocator + Clone,
@@ -310,33 +312,33 @@ impl ObjectFields {
         );
     }
 
-    fn parse_field<G, A>(&mut self, key: PeekToken<'_, '_, G, A>)
+    fn parse_field<G, A>(&mut self, key: PeekToken<'_, '_, '_, A>)
     where
         G: Grammar,
         A: Allocator + Clone,
     {
-        let Some(decoded) = key.decode_string() else {
+        let Some(decoded) = decode_string(&key) else {
             self.has_unknown_or_error = true;
             parse_unknown_field(key);
             return;
         };
 
         if let Some(kind) = ConstructorKind::from_key(&decoded) {
-            self.parse_constructor(key, kind);
+            self.parse_constructor::<G, _>(key, kind);
             return;
         }
 
         if G::ALLOW_TYPE_ANNOTATIONS && decoded == "#type" {
-            self.parse_type(key);
+            self.parse_type::<G, _>(key);
             return;
         }
 
-        self.parse_unknown(key, decoded);
+        self.parse_unknown::<G, _>(key, decoded);
     }
 
     fn resolve_node_kind<G, A: Allocator>(
         self,
-        parser: &mut Parser<'_, G, A>,
+        parser: &mut Parser<'_, '_, A>,
         open: TextRange,
         error_start: usize,
         count: usize,
@@ -350,14 +352,16 @@ impl ObjectFields {
 
         if let Some(type_field) = self.type_field {
             if !self.has_unknown_or_error && parser.error_count() == error_start {
-                parser.error(
+                error(
+                    parser,
                     type_field.range,
                     SyntaxErrorKind::Object(ObjectErrorKind::OrphanedType),
                 );
             }
         } else if count == 0 && !self.has_unknown_or_error && parser.error_count() == error_start {
             let range = TextRange::new(open.start(), parser.last_token_end());
-            parser.error(
+            error(
+                parser,
                 range,
                 SyntaxErrorKind::Object(ObjectErrorKind::Empty {
                     allow_type_annotations: G::ALLOW_TYPE_ANNOTATIONS,
@@ -380,11 +384,10 @@ pub(crate) struct OpenObject {
 }
 
 impl OpenObject {
-    pub(crate) fn open<'parser, 'source, G, A>(
-        open: PeekToken<'parser, 'source, G, A>,
-    ) -> (Self, &'parser mut Parser<'source, G, A>)
+    pub(crate) fn open<'parser, 'source, 'cache, A>(
+        open: PeekToken<'parser, 'source, 'cache, A>,
+    ) -> (Self, &'parser mut Parser<'source, 'cache, A>)
     where
-        G: Grammar,
         A: Allocator + Clone,
     {
         debug_assert_eq!(open.kind(), T!['{']);
@@ -403,7 +406,7 @@ impl OpenObject {
         )
     }
 
-    pub(crate) fn parse_object<G, A>(self, parser: &mut Parser<'_, G, A>)
+    pub(crate) fn parse_object<G, A>(self, parser: &mut Parser<'_, '_, A>)
     where
         G: Grammar,
         A: Allocator + Clone,
@@ -415,10 +418,11 @@ impl OpenObject {
             recovery::next_object_entry(parser, self.open, count)
         {
             count += 1;
-            fields.parse_field(key);
+            fields.parse_field::<G, _>(key);
         }
 
-        let node_kind = fields.resolve_node_kind(parser, self.open, self.error_start, count);
+        let node_kind =
+            fields.resolve_node_kind::<G, _>(parser, self.open, self.error_start, count);
 
         parser.start_node_at(self.checkpoint, node_kind);
         parser.finish_node();
@@ -426,11 +430,11 @@ impl OpenObject {
 }
 
 /// Parses a constructor object whose `#type` field may precede or follow the primary key.
-pub(crate) fn parse_object<G, A>(open: PeekToken<'_, '_, G, A>)
+pub(crate) fn parse_object<G, A>(open: PeekToken<'_, '_, '_, A>)
 where
     G: Grammar,
     A: Allocator + Clone,
 {
     let (opened, parser) = OpenObject::open(open);
-    opened.parse_object(parser);
+    opened.parse_object::<G, _>(parser);
 }

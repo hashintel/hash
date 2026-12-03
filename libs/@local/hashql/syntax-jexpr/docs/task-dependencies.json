@@ -3,7 +3,8 @@
   "dependencies": [
     "hashql-ast",
     "hashql-core",
-    "hashql-diagnostics"
+    "hashql-diagnostics",
+    "hashql-syntax-core"
   ],
   "tasks": {
     "build:codspeed": {

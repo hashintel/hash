@@ -12,7 +12,7 @@ use text_size::{TextRange, TextSize};
 use winnow::error::{ContextError, StrContext, StrContextValue};
 
 use super::{EmbeddedString, combinator::NESTING_LIMIT_LABEL};
-use crate::{ParserOptions, lexer::RawOffsets, span::Span};
+use crate::{ParserOptions, Span, lexer::RawOffsets};
 
 const INVALID_EXPR: TerminalDiagnosticCategory = TerminalDiagnosticCategory {
     id: "invalid-expression",

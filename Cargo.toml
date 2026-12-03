@@ -45,6 +45,7 @@ members         = [
     "libs/@local/hashql/hir",
     "libs/@local/hashql/macros",
     "libs/@local/hashql/mir",
+    "libs/@local/hashql/syntax-core",
     "libs/@local/hashql/syntax-jexpr",
     "libs/@local/integrations/definition",
     "libs/@local/integrations/engine",
@@ -127,6 +128,7 @@ hashql-eval.path                    = "libs/@local/hashql/eval"
 hashql-hir.path                     = "libs/@local/hashql/hir"
 hashql-macros.path                  = "libs/@local/hashql/macros"
 hashql-mir.path                     = "libs/@local/hashql/mir"
+hashql-syntax-core.path             = "libs/@local/hashql/syntax-core"
 hashql-syntax-jexpr.path            = "libs/@local/hashql/syntax-jexpr"
 problematic.path                    = "libs/problematic/rust"
 type-system.path                    = "libs/@blockprotocol/type-system/rust"

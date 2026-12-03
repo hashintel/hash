@@ -1,0 +1,26 @@
+[package]
+name              = "hashql-syntax-core"
+authors.workspace = true
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# Public workspace dependencies
+hashql-core = { workspace = true, public = true }
+
+# Public third-party dependencies
+rowan     = { workspace = true, public = true }
+text-size = { workspace = true, public = true }
+
+# Private workspace dependencies
+
+# Private third-party dependencies
+simple-mermaid = { workspace = true }
+stacker        = { workspace = true }
+
+[dev-dependencies]
+
+[lints]
+workspace = true

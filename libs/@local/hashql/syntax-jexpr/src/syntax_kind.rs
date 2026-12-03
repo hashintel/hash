@@ -84,32 +84,6 @@ pub(crate) enum SyntaxKind {
 }
 
 impl SyntaxKind {
-    /// Converts a raw Rowan kind tag into a [`SyntaxKind`].
-    ///
-    /// # Panics
-    ///
-    /// Panics if `raw` does not match a defined [`SyntaxKind`] discriminant.
-    #[inline]
-    #[must_use]
-    pub(crate) const fn from_raw(raw: rowan::SyntaxKind) -> Self {
-        assert!(raw.0 <= u8::MAX as u16, "invalid SyntaxKind raw value");
-
-        #[expect(
-            clippy::cast_possible_truncation,
-            reason = "asserted above that raw.0 <= u8::MAX"
-        )]
-        Self::from_discriminant(raw.0 as u8)
-    }
-
-    #[inline]
-    #[must_use]
-    pub(crate) const fn is_trivia(self) -> bool {
-        matches!(
-            self,
-            Self::Whitespace | Self::LineComment | Self::BlockComment
-        )
-    }
-
     #[inline]
     #[must_use]
     pub(crate) const fn is_object_field(self) -> bool {
@@ -145,10 +119,19 @@ impl SyntaxKind {
     }
 }
 
-impl From<SyntaxKind> for rowan::SyntaxKind {
+const impl hashql_syntax_core::SyntaxKind for SyntaxKind {
+    type SetStorage = u64;
+
+    const ERROR: Self = Self::Error;
+    const INVALID_TOKEN: Self = Self::InvalidToken;
+    const ROOT: Self = Self::Root;
+
     #[inline]
-    fn from(kind: SyntaxKind) -> Self {
-        Self(u16::from(kind.into_discriminant()))
+    fn is_trivia(self) -> bool {
+        matches!(
+            self,
+            Self::Whitespace | Self::LineComment | Self::BlockComment
+        )
     }
 }
 

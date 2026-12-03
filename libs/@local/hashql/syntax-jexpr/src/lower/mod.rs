@@ -18,10 +18,11 @@ use hashql_core::{
     symbol::Symbol,
 };
 use hashql_diagnostics::{DiagnosticIssues, Severity, Status};
+use hashql_syntax_core::stack::ensure_sufficient_stack;
 use text_size::{TextRange, TextSize};
 
 use crate::{
-    ParserOptions,
+    ParserOptions, Span,
     cst::{self, Node, Token as _},
     embedded::{
         EmbeddedString, parse_expr_from_string_in, parse_ident_labelled_argument_from_string_in,
@@ -29,8 +30,6 @@ use crate::{
     },
     error::{GrammarKind, JExprDiagnosticCategory, array, object},
     parser::Document,
-    span::Span,
-    stack::ensure_sufficient_stack,
     syntax_kind::SyntaxKind,
 };
 
@@ -47,7 +46,7 @@ where
     }
 }
 
-pub(crate) trait LowerItem<'tree>: Node<'tree> {
+pub(crate) trait LowerItem<'tree>: Node<'tree, Syntax = SyntaxKind> {
     fn lower<'heap, A: Allocator>(self, lowerer: &mut Lowerer<'heap, '_, A>)
     -> Option<Expr<'heap>>;
 }

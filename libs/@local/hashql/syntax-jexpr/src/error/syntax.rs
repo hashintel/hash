@@ -10,9 +10,9 @@ use super::{
     wrap_lexer, wrap_object,
 };
 use crate::{
+    Span,
     lexer::{ParseNumberErrorKind, StringError},
     parser::recovery::Separators,
-    span::Span,
     syntax_kind::SyntaxKind,
     syntax_kind_set::SyntaxKindSet,
 };

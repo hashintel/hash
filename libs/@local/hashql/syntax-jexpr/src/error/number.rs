@@ -9,8 +9,8 @@ use super::{
     lexer::{LexerDiagnostic, LexerDiagnosticCategory},
 };
 use crate::{
+    Span,
     lexer::{Number, ParseNumberErrorKind},
-    span::Span,
 };
 
 const NUMBER_FORMAT_NOTE: &str =

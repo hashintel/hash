@@ -3,16 +3,16 @@ use core::{alloc::Allocator, ops::ControlFlow};
 use text_size::TextRange;
 
 use super::{
-    Grammar, Parser, PeekToken,
+    Grammar, Parser, PeekToken, error, nested,
     recovery::{self, ObjectEntry},
 };
 use crate::{
     error::{ObjectErrorKind, SyntaxErrorKind, ValueKind},
     syntax_kind::{SyntaxKind, T},
-    syntax_kind_set::SyntaxKindSet,
+    syntax_kind_set::{self, SyntaxKindSet},
 };
 
-pub(crate) fn parse_dict_object_body<G, A>(mut open: PeekToken<'_, '_, G, A>)
+pub(crate) fn parse_dict_object_body<G, A>(mut open: PeekToken<'_, '_, '_, A>)
 where
     G: Grammar,
     A: Allocator + Clone,
@@ -31,8 +31,8 @@ where
         let key_range = key.range();
         let parser = key.commit();
 
-        recovery::parse_object_field_value(parser, key_range, |parser| {
-            parser.nested(G::parse_item);
+        recovery::parse_object_field_value::<G, _>(parser, key_range, |parser| {
+            nested(parser, G::parse_item);
         });
 
         parser.finish_node();
@@ -41,7 +41,7 @@ where
     parser.finish_node();
 }
 
-fn parse_dict_array_entry<G, A>(parser: &mut Parser<'_, G, A>, dict_key: TextRange)
+fn parse_dict_array_entry<G, A>(parser: &mut Parser<'_, '_, A>, dict_key: TextRange)
 where
     G: Grammar,
     A: Allocator + Clone,
@@ -53,7 +53,7 @@ where
     };
 
     let kind = token.kind();
-    if skipped_invalid && SyntaxKindSet::ITEM_BOUNDARY.contains(kind) {
+    if skipped_invalid && syntax_kind_set::ITEM_BOUNDARY.contains(kind) {
         return;
     }
 
@@ -62,11 +62,12 @@ where
         let found = ValueKind::from_syntax_kind(kind);
 
         parser.start_node(SyntaxKind::DictArrayEntry);
-        parser.nested(recovery::parse_json_value);
+        nested(parser, recovery::parse_json_value);
         let value_range = TextRange::new(start, parser.last_token_end());
         parser.finish_node();
 
-        parser.error(
+        error(
+            parser,
             value_range,
             SyntaxErrorKind::Object(ObjectErrorKind::DictEntryExpectedArray { dict_key, found }),
         );
@@ -84,7 +85,7 @@ where
 
     while recovery::next_array_element(parser, open, count, G::ITEM_FIRST).is_continue() {
         let item_start = parser.peek().map(|token| token.range().start());
-        parser.nested(G::parse_item);
+        nested(parser, G::parse_item);
 
         if count >= 2
             && let Some(start) = item_start
@@ -97,7 +98,8 @@ where
 
     if !excess.is_empty() {
         let first_excess = excess.remove(0);
-        parser.error(
+        error(
+            parser,
             first_excess,
             SyntaxErrorKind::Object(ObjectErrorKind::DictEntryTooManyItems {
                 dict_key,
@@ -106,7 +108,8 @@ where
         );
     } else if count < 2 && parser.error_count() == error_start {
         let range = TextRange::new(open.start(), parser.last_token_end());
-        parser.error(
+        error(
+            parser,
             range,
             SyntaxErrorKind::Object(ObjectErrorKind::DictEntryTooFewItems {
                 dict_key,
@@ -121,7 +124,7 @@ where
 }
 
 // Parses the array variant of `{"#dict": [ ... ]}`, that means the `[...]` part.
-pub(crate) fn parse_dict_array_body<G, A>(mut open: PeekToken<'_, '_, G, A>, dict_key: TextRange)
+pub(crate) fn parse_dict_array_body<G, A>(mut open: PeekToken<'_, '_, '_, A>, dict_key: TextRange)
 where
     G: Grammar,
     A: Allocator + Clone,
@@ -135,7 +138,7 @@ where
         .is_continue()
     {
         index += 1;
-        parse_dict_array_entry(parser, dict_key);
+        parse_dict_array_entry::<G, _>(parser, dict_key);
     }
 
     parser.finish_node();

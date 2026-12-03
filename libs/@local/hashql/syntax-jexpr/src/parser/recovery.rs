@@ -2,40 +2,39 @@ use core::{alloc::Allocator, ops::ControlFlow};
 
 use text_size::TextRange;
 
-pub(crate) use self::json::parse_json_value;
-use super::{Grammar, Parser, PeekToken, json};
+pub(crate) use super::json::parse_json_value;
+use super::{
+    Grammar, Parser, PeekToken, error, json, nested, record_eof, record_unclosed_eof,
+    skip_over_nested_container,
+};
 use crate::{
     error::{
         ArrayErrorKind, DelimiterKind, EofContext, GrammarKind, LexerErrorKind, ObjectErrorKind,
         SyntaxErrorKind, UnexpectedTokenContext,
     },
     syntax_kind::{SyntaxKind, T},
-    syntax_kind_set::SyntaxKindSet,
+    syntax_kind_set::{self, SyntaxKindSet},
 };
 
 const EXPECTED_ARRAY_SEPARATOR: SyntaxKindSet = SyntaxKindSet::from_slice(&[T![,], T![']']]);
-
 const EXPECTED_OBJECT_SEPARATOR: SyntaxKindSet = SyntaxKindSet::from_slice(&[T![,], T!['}']]);
 
-#[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub(crate) enum ContainerBreak {
     Closed,
-    /// Stopped on EOF or an enclosing container's closing delimiter.
     Aborted,
 }
 
-/// Ready to parse the next object entry with its proven string key token.
-///
-/// `separator` holds the single comma before this entry when one was cleanly consumed.
-pub(crate) struct ObjectEntry<'parser, 'source, G, A: Allocator> {
+pub(crate) struct ObjectEntry<'parser, 'source, 'cache, A: Allocator> {
+    /// Clean single comma preceding this entry, if any.
     pub separator: Option<TextRange>,
-    pub key: PeekToken<'parser, 'source, G, A>,
+    /// Guaranteed [`SyntaxKind::String`] key token.
+    pub key: PeekToken<'parser, 'source, 'cache, A>,
 }
 
-pub(crate) enum FieldValue<'parser, 'source, G, A: Allocator> {
-    /// A non-boundary token ready for value parsing.
-    Token(PeekToken<'parser, 'source, G, A>),
-    /// A container boundary (`,`, `}`, or `]`) immediately following a colon.
+pub(crate) enum FieldValue<'parser, 'source, 'cache, A: Allocator> {
+    /// Non-boundary token starting the field value.
+    Token(PeekToken<'parser, 'source, 'cache, A>),
+    /// Closing delimiter or comma immediately following a colon.
     Missing(TextRange),
     /// End of input immediately following a colon.
     Eof,
@@ -48,9 +47,8 @@ pub(crate) struct Separators<A: Allocator> {
 }
 
 impl<A: Allocator> Separators<A> {
-    fn eat<G>(first: PeekToken<'_, '_, G, A>) -> Self
+    fn eat(first: PeekToken<'_, '_, '_, A>) -> Self
     where
-        G: Grammar,
         A: Clone,
     {
         let kind = first.kind();
@@ -75,14 +73,11 @@ impl<A: Allocator> Separators<A> {
         range
     }
 
-    fn try_report_consecutive<G>(
+    fn try_report_consecutive(
         mut self,
-        parser: &mut Parser<'_, G, A>,
+        parser: &mut Parser<'_, '_, A>,
         delimiter: DelimiterKind,
-    ) -> ControlFlow<(), Self>
-    where
-        G: Grammar,
-    {
+    ) -> ControlFlow<(), Self> {
         if self.secondary.is_empty() {
             return ControlFlow::Continue(self);
         }
@@ -102,21 +97,20 @@ impl<A: Allocator> Separators<A> {
             }
         };
 
-        parser.error(primary, kind);
+        error(parser, primary, kind);
         ControlFlow::Break(())
     }
 }
 
-pub(crate) fn report_unexpected<G, A: Allocator>(
-    parser: &mut Parser<'_, G, A>,
+pub(crate) fn report_unexpected<A: Allocator>(
+    parser: &mut Parser<'_, '_, A>,
     range: TextRange,
     found: SyntaxKind,
     expected: SyntaxKindSet,
     context: UnexpectedTokenContext,
-) where
-    G: Grammar,
-{
-    parser.error(
+) {
+    error(
+        parser,
         range,
         SyntaxErrorKind::Lexer(LexerErrorKind::UnexpectedToken {
             found,
@@ -126,15 +120,13 @@ pub(crate) fn report_unexpected<G, A: Allocator>(
     );
 }
 
-fn report_mismatched_delimiter<G, A: Allocator>(
-    parser: &mut Parser<'_, G, A>,
+fn report_mismatched_delimiter<A: Allocator>(
+    parser: &mut Parser<'_, '_, A>,
     range: TextRange,
     found: SyntaxKind,
     open: TextRange,
     expected_close: DelimiterKind,
-) where
-    G: Grammar,
-{
+) {
     report_unexpected(
         parser,
         range,
@@ -147,14 +139,12 @@ fn report_mismatched_delimiter<G, A: Allocator>(
     );
 }
 
-fn report_missing_comma<G, A: Allocator>(
-    parser: &mut Parser<'_, G, A>,
+fn report_missing_comma<A: Allocator>(
+    parser: &mut Parser<'_, '_, A>,
     range: TextRange,
     found: SyntaxKind,
     container: DelimiterKind,
-) where
-    G: Grammar,
-{
+) {
     let expected = match container {
         DelimiterKind::Bracket => EXPECTED_ARRAY_SEPARATOR,
         DelimiterKind::Brace => EXPECTED_OBJECT_SEPARATOR,
@@ -169,13 +159,12 @@ fn report_missing_comma<G, A: Allocator>(
     );
 }
 
-fn skip_unexpected_object_token<G, A>(parser: &mut Parser<'_, G, A>)
+fn skip_unexpected_object_token<A>(parser: &mut Parser<'_, '_, A>)
 where
-    G: Grammar,
     A: Allocator + Clone,
 {
-    if parser.at_set(SyntaxKindSet::OPENING_DELIMITER) {
-        parser.nested(json::parse_json_value);
+    if parser.at_set(syntax_kind_set::OPENING_DELIMITER) {
+        nested(parser, json::parse_json_value);
     } else {
         parser.error_node();
     }
@@ -186,9 +175,8 @@ enum MalformedEntry {
     KeyValue,
 }
 
-fn skip_malformed_object_entry<G, A>(parser: &mut Parser<'_, G, A>) -> MalformedEntry
+fn skip_malformed_object_entry<A>(parser: &mut Parser<'_, '_, A>) -> MalformedEntry
 where
-    G: Grammar,
     A: Allocator + Clone,
 {
     skip_unexpected_object_token(parser);
@@ -201,21 +189,20 @@ where
 
     colon.start_node(SyntaxKind::Error);
     let parser = colon.commit();
-    if !parser.at_set(SyntaxKindSet::ITEM_BOUNDARY) {
-        parser.nested(json::parse_json_value);
+    if !parser.at_set(syntax_kind_set::ITEM_BOUNDARY) {
+        nested(parser, json::parse_json_value);
     }
     parser.finish_node();
 
     MalformedEntry::KeyValue
 }
 
-fn consume_array_comma<G, A>(
-    parser: &mut Parser<'_, G, A>,
+fn consume_array_comma<A>(
+    parser: &mut Parser<'_, '_, A>,
     open: TextRange,
     separators: Separators<A>,
 ) -> ControlFlow<ContainerBreak>
 where
-    G: Grammar,
     A: Allocator + Clone,
 {
     let Some(after) = parser.peek() else {
@@ -223,14 +210,15 @@ where
         let _: ControlFlow<(), _> =
             separators.try_report_consecutive(parser, DelimiterKind::Bracket);
 
-        parser.record_unclosed_eof(open, DelimiterKind::Bracket, Some(trailing));
+        record_unclosed_eof(parser, open, DelimiterKind::Bracket, Some(trailing));
         return ControlFlow::Break(ContainerBreak::Aborted);
     };
 
     let kind = after.kind();
     if kind == T![']'] {
         after.commit();
-        parser.error(
+        error(
+            parser,
             separators.primary,
             SyntaxErrorKind::Array(ArrayErrorKind::TrailingCommas(separators)),
         );
@@ -250,21 +238,20 @@ where
     ControlFlow::Continue(())
 }
 
-pub(crate) fn next_array_element<G, A>(
-    parser: &mut Parser<'_, G, A>,
+pub(crate) fn next_array_element<A>(
+    parser: &mut Parser<'_, '_, A>,
     open: TextRange,
     index: usize,
     item_first: SyntaxKindSet,
 ) -> ControlFlow<ContainerBreak>
 where
-    G: Grammar,
     A: Allocator + Clone,
 {
     let mut skipped_invalid = false;
 
     loop {
         let Some(token) = parser.peek() else {
-            parser.record_unclosed_eof(open, DelimiterKind::Bracket, None);
+            record_unclosed_eof(parser, open, DelimiterKind::Bracket, None);
             return ControlFlow::Break(ContainerBreak::Aborted);
         };
 
@@ -284,7 +271,8 @@ where
         if index == 0 {
             if kind == T![,] {
                 let separators = Separators::eat(token);
-                parser.error(
+                error(
+                    parser,
                     separators.primary,
                     SyntaxErrorKind::Array(ArrayErrorKind::LeadingCommas(separators)),
                 );
@@ -338,26 +326,26 @@ enum ObjectSeparatorStep {
     Break(ContainerBreak),
 }
 
-fn finish_object_comma<G, A>(
-    parser: &mut Parser<'_, G, A>,
+fn finish_object_comma<A>(
+    parser: &mut Parser<'_, '_, A>,
     open: TextRange,
     separators: Separators<A>,
 ) -> ObjectCommaStep
 where
-    G: Grammar,
     A: Allocator + Clone,
 {
     let Some(after) = parser.peek() else {
         let trailing = separators.range();
         let _: ControlFlow<(), _> = separators.try_report_consecutive(parser, DelimiterKind::Brace);
 
-        parser.record_unclosed_eof(open, DelimiterKind::Brace, Some(trailing));
+        record_unclosed_eof(parser, open, DelimiterKind::Brace, Some(trailing));
         return ObjectCommaStep::Break(ContainerBreak::Aborted);
     };
 
     if after.kind() == T!['}'] {
         after.commit();
-        parser.error(
+        error(
+            parser,
             separators.primary,
             SyntaxErrorKind::Object(ObjectErrorKind::TrailingCommas(separators)),
         );
@@ -373,15 +361,14 @@ where
     ObjectCommaStep::ReadyForKey(clean_comma)
 }
 
-fn advance_object_separator<G, A>(
-    parser: &mut Parser<'_, G, A>,
+fn advance_object_separator<A>(
+    parser: &mut Parser<'_, '_, A>,
     open: TextRange,
     kind: SyntaxKind,
     range: TextRange,
     skipped_invalid: bool,
 ) -> ObjectSeparatorStep
 where
-    G: Grammar,
     A: Allocator + Clone,
 {
     if kind == T![string] {
@@ -410,13 +397,12 @@ where
 }
 
 /// Guarantees the returned [`ObjectEntry::key`] has kind [`SyntaxKind::String`].
-pub(crate) fn next_object_entry<'parser, 'source, G, A>(
-    parser: &'parser mut Parser<'source, G, A>,
+pub(crate) fn next_object_entry<'parser, 'source, 'cache, A>(
+    parser: &'parser mut Parser<'source, 'cache, A>,
     open: TextRange,
     index: usize,
-) -> ControlFlow<ContainerBreak, ObjectEntry<'parser, 'source, G, A>>
+) -> ControlFlow<ContainerBreak, ObjectEntry<'parser, 'source, 'cache, A>>
 where
-    G: Grammar,
     A: Allocator + Clone,
 {
     let mut need_comma = index > 0;
@@ -425,7 +411,7 @@ where
 
     let entry_separator = loop {
         let Some(token) = parser.peek() else {
-            parser.record_unclosed_eof(open, DelimiterKind::Brace, None);
+            record_unclosed_eof(parser, open, DelimiterKind::Brace, None);
             return ControlFlow::Break(ContainerBreak::Aborted);
         };
 
@@ -468,7 +454,8 @@ where
 
         if kind == T![,] {
             let separators = Separators::eat(token);
-            parser.error(
+            error(
+                parser,
                 separators.primary,
                 SyntaxErrorKind::Object(ObjectErrorKind::LeadingCommas(separators)),
             );
@@ -519,18 +506,18 @@ where
     })
 }
 
-fn field_value_after_colon<'parser, 'source, G, A>(
-    parser: &'parser mut Parser<'source, G, A>,
-) -> ControlFlow<(), FieldValue<'parser, 'source, G, A>>
+fn field_value_after_colon<'parser, 'source, 'cache, A>(
+    parser: &'parser mut Parser<'source, 'cache, A>,
+) -> ControlFlow<(), FieldValue<'parser, 'source, 'cache, A>>
 where
-    G: Grammar,
     A: Allocator + Clone,
 {
     if let Some(extra) = parser.peek()
         && extra.kind() == T![:]
     {
         let separators = Separators::eat(extra);
-        parser.error(
+        error(
+            parser,
             separators.primary,
             SyntaxErrorKind::Object(ObjectErrorKind::ConsecutiveColons(separators)),
         );
@@ -538,7 +525,7 @@ where
 
     let value = match parser.peek() {
         None => FieldValue::Eof,
-        Some(token) if SyntaxKindSet::ITEM_BOUNDARY.contains(token.kind()) => {
+        Some(token) if syntax_kind_set::ITEM_BOUNDARY.contains(token.kind()) => {
             FieldValue::Missing(token.range())
         }
         Some(token) => FieldValue::Token(token),
@@ -547,12 +534,11 @@ where
     ControlFlow::Continue(value)
 }
 
-pub(crate) fn expect_colon<'parser, 'source, G, A>(
-    parser: &'parser mut Parser<'source, G, A>,
+pub(crate) fn expect_colon<'parser, 'source, 'cache, A>(
+    parser: &'parser mut Parser<'source, 'cache, A>,
     key_range: TextRange,
-) -> ControlFlow<(), FieldValue<'parser, 'source, G, A>>
+) -> ControlFlow<(), FieldValue<'parser, 'source, 'cache, A>>
 where
-    G: Grammar,
     A: Allocator + Clone,
 {
     // Fast path when `:` directly follows the key with no intervening invalid tokens.
@@ -576,7 +562,8 @@ where
 
     let Some(token) = parser.peek() else {
         if !skipped_invalid {
-            parser.record_eof(
+            record_eof(
+                parser,
                 SyntaxKindSet::from_kind(T![:]),
                 EofContext::FieldColon { key: key_range },
             );
@@ -598,7 +585,7 @@ where
         );
     }
 
-    if SyntaxKindSet::ITEM_BOUNDARY.contains(kind) {
+    if syntax_kind_set::ITEM_BOUNDARY.contains(kind) {
         ControlFlow::Break(())
     } else {
         let Some(token) = parser.peek() else {
@@ -609,9 +596,9 @@ where
 }
 
 pub(crate) fn parse_object_field_value<G, A>(
-    parser: &mut Parser<'_, G, A>,
+    parser: &mut Parser<'_, '_, A>,
     key_range: TextRange,
-    parse_value: impl FnOnce(&mut Parser<'_, G, A>),
+    parse_value: impl FnOnce(&mut Parser<'_, '_, A>),
 ) where
     G: Grammar,
     A: Allocator + Clone,
@@ -619,7 +606,8 @@ pub(crate) fn parse_object_field_value<G, A>(
     match expect_colon(parser, key_range) {
         ControlFlow::Continue(FieldValue::Token(_)) => parse_value(parser),
         ControlFlow::Continue(FieldValue::Eof) => {
-            parser.record_eof(
+            record_eof(
+                parser,
                 G::ITEM_FIRST,
                 EofContext::FieldValue {
                     key: key_range,
@@ -645,19 +633,19 @@ pub(crate) fn parse_object_field_value<G, A>(
     }
 }
 
-pub(crate) fn recover_unexpected_item<G, A>(parser: &mut Parser<'_, G, A>)
+pub(crate) fn recover_unexpected_item<G, A>(parser: &mut Parser<'_, '_, A>)
 where
     G: Grammar,
     A: Allocator + Clone,
 {
     let skipped_invalid = parser.skip_invalid_tokens();
-    if parser.skip_over_nested_container().is_break() {
+    if skip_over_nested_container(parser).is_break() {
         return;
     }
 
     let Some(token) = parser.peek() else {
         if !skipped_invalid {
-            parser.record_eof(G::ITEM_FIRST, EofContext::Document);
+            record_eof(parser, G::ITEM_FIRST, EofContext::Document);
         }
 
         return;
@@ -674,7 +662,7 @@ where
             return;
         }
 
-        if SyntaxKindSet::ITEM_BOUNDARY.contains(kind) {
+        if syntax_kind_set::ITEM_BOUNDARY.contains(kind) {
             return;
         }
     }
@@ -693,7 +681,7 @@ where
         return;
     }
 
-    let context = if SyntaxKindSet::VALUE.contains(kind) && G::ITEM_FIRST.contains(T!['{']) {
+    let context = if syntax_kind_set::VALUE.contains(kind) && G::ITEM_FIRST.contains(T!['{']) {
         UnexpectedTokenContext::BarePrimitive {
             text: parser.slice(range).to_owned(),
         }
@@ -703,7 +691,7 @@ where
 
     report_unexpected(parser, range, kind, G::ITEM_FIRST, context);
 
-    if !SyntaxKindSet::ITEM_BOUNDARY.contains(kind) {
+    if !syntax_kind_set::ITEM_BOUNDARY.contains(kind) {
         json::parse_json_value(parser);
     }
 }

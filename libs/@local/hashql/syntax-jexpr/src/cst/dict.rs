@@ -8,17 +8,17 @@ pub(crate) type DictObjectEntry<'tree, T> = SyntaxNode<'tree, kind::DictObjectEn
 impl<'tree, T> DictObjectEntry<'tree, T> {
     #[must_use]
     pub(crate) fn key(self) -> Option<StringToken<'tree>> {
-        self.data.first_token()
+        self.data().first_token()
     }
 }
 
 impl<'tree, T> DictObjectEntry<'tree, T>
 where
-    T: Node<'tree>,
+    T: Node<'tree, Syntax = SyntaxKind>,
 {
     #[must_use]
     pub(crate) fn value(self) -> Option<T> {
-        self.data.child_node()
+        self.data().child_node()
     }
 }
 
@@ -29,7 +29,7 @@ where
     T: 'tree,
 {
     pub(crate) fn entries(self) -> impl Iterator<Item = DictObjectEntry<'tree, T>> + 'tree {
-        self.data.child_nodes()
+        self.data().child_nodes()
     }
 }
 
@@ -37,10 +37,10 @@ pub(crate) type DictArrayEntry<'tree, T> = SyntaxNode<'tree, kind::DictArrayEntr
 
 impl<'tree, T> DictArrayEntry<'tree, T>
 where
-    T: Node<'tree> + 'tree,
+    T: Node<'tree, Syntax = SyntaxKind> + 'tree,
 {
     pub(crate) fn items(self) -> impl Iterator<Item = T> + 'tree {
-        self.data.child_nodes()
+        self.data().child_nodes()
     }
 }
 
@@ -51,7 +51,7 @@ where
     T: 'tree,
 {
     pub(crate) fn entries(self) -> impl Iterator<Item = DictArrayEntry<'tree, T>> + 'tree {
-        self.data.child_nodes()
+        self.data().child_nodes()
     }
 }
 
@@ -61,6 +61,8 @@ pub(crate) enum DictBody<'tree, T> {
 }
 
 impl<'tree, T> Node<'tree> for DictBody<'tree, T> {
+    type Syntax = SyntaxKind;
+
     const SYNTAX_KINDS: SyntaxKindSet = SyntaxKindSet::from_union(&[
         DictObjectBody::<Self>::SYNTAX_KINDS,
         DictArrayBody::<Self>::SYNTAX_KINDS,
@@ -116,7 +118,7 @@ pub(crate) type DictField<'tree, T> = SyntaxNode<'tree, kind::DictField<T>>;
 impl<'tree, T> DictField<'tree, T> {
     #[must_use]
     pub(crate) fn body(self) -> Option<DictBody<'tree, T>> {
-        self.data.child_node()
+        self.data().child_node()
     }
 }
 
@@ -125,13 +127,13 @@ pub(crate) type Dict<'tree, T> = SyntaxNode<'tree, kind::Dict<T>>;
 impl<'tree, T> Dict<'tree, T> {
     #[must_use]
     pub(crate) fn field(self) -> Option<DictField<'tree, T>> {
-        self.data.child_node()
+        self.data().child_node()
     }
 }
 
 impl<'tree> Dict<'tree, Expr<'tree>> {
     #[must_use]
     pub(crate) fn type_field(self) -> Option<TypeField<'tree>> {
-        self.data.child_node()
+        self.data().child_node()
     }
 }

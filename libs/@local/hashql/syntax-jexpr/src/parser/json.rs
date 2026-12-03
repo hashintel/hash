@@ -1,21 +1,21 @@
 use core::{alloc::Allocator, ops::ControlFlow};
 
 use super::{
-    Grammar, Parser, PeekToken,
+    Parser, PeekToken, nested, record_eof,
     recovery::{self, FieldValue, ObjectEntry},
+    skip_over_nested_container,
 };
 use crate::{
     error::EofContext,
     syntax_kind::{SyntaxKind, T},
-    syntax_kind_set::SyntaxKindSet,
+    syntax_kind_set::{self, SyntaxKindSet},
 };
 
 const JSON_VALUE_FIRST: SyntaxKindSet =
-    SyntaxKindSet::from_union(&[SyntaxKindSet::VALUE, SyntaxKindSet::OPENING_DELIMITER]);
+    SyntaxKindSet::from_union(&[syntax_kind_set::VALUE, syntax_kind_set::OPENING_DELIMITER]);
 
-fn parse_json_array<G, A>(mut open: PeekToken<'_, '_, G, A>)
+fn parse_json_array<A>(mut open: PeekToken<'_, '_, '_, A>)
 where
-    G: Grammar,
     A: Allocator + Clone,
 {
     open.start_node(SyntaxKind::JsonArray);
@@ -25,15 +25,14 @@ where
     let mut index = 0;
     while recovery::next_array_element(parser, open_range, index, JSON_VALUE_FIRST).is_continue() {
         index += 1;
-        parser.nested(parse_json_value);
+        nested(parser, parse_json_value);
     }
 
     parser.finish_node();
 }
 
-fn parse_json_object<G, A>(mut open: PeekToken<'_, '_, G, A>)
+fn parse_json_object<A>(mut open: PeekToken<'_, '_, '_, A>)
 where
-    G: Grammar,
     A: Allocator + Clone,
 {
     open.start_node(SyntaxKind::JsonObject);
@@ -50,9 +49,10 @@ where
         let key_range = key.range();
         let parser = key.commit();
         match recovery::expect_colon(parser, key_range) {
-            ControlFlow::Continue(FieldValue::Token(_)) => parser.nested(parse_json_value),
+            ControlFlow::Continue(FieldValue::Token(_)) => nested(parser, parse_json_value),
             ControlFlow::Continue(FieldValue::Eof) => {
-                parser.record_eof(
+                record_eof(
+                    parser,
                     JSON_VALUE_FIRST,
                     EofContext::FieldValue {
                         key: key_range,
@@ -68,13 +68,12 @@ where
     parser.finish_node();
 }
 
-pub(crate) fn parse_json_value<G, A>(parser: &mut Parser<'_, G, A>)
+pub(crate) fn parse_json_value<A>(parser: &mut Parser<'_, '_, A>)
 where
-    G: Grammar,
     A: Allocator + Clone,
 {
     let skipped_invalid = parser.skip_invalid_tokens();
-    if parser.skip_over_nested_container().is_break() {
+    if skip_over_nested_container(parser).is_break() {
         return;
     }
 
@@ -87,7 +86,7 @@ where
         parse_json_object(token);
     } else if kind == T!['['] {
         parse_json_array(token);
-    } else if SyntaxKindSet::VALUE.contains(kind) {
+    } else if syntax_kind_set::VALUE.contains(kind) {
         token.commit_node(SyntaxKind::JsonLiteral);
     } else if !skipped_invalid {
         token.commit_node(SyntaxKind::Error);
