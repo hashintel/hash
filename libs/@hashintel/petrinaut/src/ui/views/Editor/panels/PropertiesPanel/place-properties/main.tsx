@@ -31,7 +31,7 @@ export const PlaceProperties: React.FC<PlacePropertiesProps> = ({
   const baseSubViews: SubView[] = [
     {
       ...placeMainSubView,
-      title: `${placeMainSubView.title} ${place.name}`,
+      title: `${placeMainSubView.title} ${place.id}`,
     },
     ...(extensions.colors && extensions.dynamics ? [placeDynamicsSubView] : []),
     placeInitialStateSubView,

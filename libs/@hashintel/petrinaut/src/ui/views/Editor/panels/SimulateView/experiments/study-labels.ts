@@ -1,20 +1,23 @@
 /**
- * The words a study is named by: the metric it optimizes and which way. The
- * metric falls back to its raw identifier when the frozen model no longer
- * knows it, so a title never goes blank.
+ * The words a study is named by: the metric it optimizes and which way.
  */
 import type {
   PetrinautOptimizationDirection,
   PetrinautOptimizationInput,
 } from "@hashintel/petrinaut-core/optimization";
 
-/** The objective metric's name as the frozen model defines it, or its id. */
+/**
+ * What the metric a sweep's study optimizes is called: the label its
+ * experiment gives the metric. The frozen model holds the metric under its
+ * id alone, which stands in when the experiment no longer measures it, so a
+ * title never goes blank.
+ */
 export const objectiveMetricName = (
-  input: Pick<PetrinautOptimizationInput, "model" | "objective">,
+  input: Pick<PetrinautOptimizationInput, "objective">,
+  experimentMetrics: readonly { id: string; label: string }[],
 ): string =>
-  input.model.definition.metrics?.find(
-    (candidate) => candidate.id === input.objective.metricId,
-  )?.name ?? input.objective.metricId;
+  experimentMetrics.find((metric) => metric.id === input.objective.metricId)
+    ?.label ?? input.objective.metricId;
 
 /** `Maximize` or `Minimize`, as titles and readouts spell the direction. */
 export const directionWord = (

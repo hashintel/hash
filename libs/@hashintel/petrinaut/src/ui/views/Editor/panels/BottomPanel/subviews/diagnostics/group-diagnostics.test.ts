@@ -21,16 +21,10 @@ const diagnostic = (
   },
 });
 
-const net = {
-  transitions: [{ id: "t1", name: "Ship" }],
-  differentialEquations: [{ id: "de1", name: "Decay" }],
-  places: [{ id: "p1", name: "Depot" }],
-};
-
 describe("groupDiagnosticsByEntity", () => {
   it("lists a transition's lambda and kernel under the one transition", () => {
-    const lambda = getDocumentUri("transition-lambda", "t1");
-    const kernel = getDocumentUri("transition-kernel", "t1");
+    const lambda = getDocumentUri("transition-lambda", "Ship");
+    const kernel = getDocumentUri("transition-kernel", "Ship");
     const lambdaDiagnostics = [diagnostic("first"), diagnostic("second")];
     const kernelDiagnostics = [diagnostic("third")];
 
@@ -40,12 +34,11 @@ describe("groupDiagnosticsByEntity", () => {
           [lambda, lambdaDiagnostics],
           [kernel, kernelDiagnostics],
         ]),
-        net,
       ),
     ).toEqual([
       {
         entityType: "transition",
-        entityId: "t1",
+        entityId: "Ship",
         label: "Transition: Ship",
         counts: { error: 3, warning: 0, info: 0 },
         documents: [
@@ -60,11 +53,11 @@ describe("groupDiagnosticsByEntity", () => {
     const [group] = groupDiagnosticsByEntity(
       new Map([
         [
-          getDocumentUri("transition-lambda", "t1"),
+          getDocumentUri("transition-lambda", "Ship"),
           [diagnostic("never fires", DiagnosticSeverity.Warning)],
         ],
         [
-          getDocumentUri("transition-kernel", "t1"),
+          getDocumentUri("transition-kernel", "Ship"),
           [
             diagnostic("no such name", DiagnosticSeverity.Error),
             diagnostic("shared sample", DiagnosticSeverity.Information),
@@ -72,7 +65,6 @@ describe("groupDiagnosticsByEntity", () => {
           ],
         ],
       ]),
-      net,
     );
 
     expect(group?.counts).toEqual({ error: 1, warning: 1, info: 2 });
@@ -81,13 +73,12 @@ describe("groupDiagnosticsByEntity", () => {
   it("names what each entity is, and no part where it has one code", () => {
     const groups = groupDiagnosticsByEntity(
       new Map([
-        [getDocumentUri("place-visualizer", "p1"), [diagnostic("first")]],
+        [getDocumentUri("place-visualizer", "Depot"), [diagnostic("first")]],
         [
-          getDocumentUri("differential-equation", "de1"),
+          getDocumentUri("differential-equation", "Decay"),
           [diagnostic("second")],
         ],
       ]),
-      net,
     );
 
     expect(
@@ -102,20 +93,10 @@ describe("groupDiagnosticsByEntity", () => {
     ]);
   });
 
-  it("falls back to the id of an entity the net does not hold", () => {
-    const [group] = groupDiagnosticsByEntity(
-      new Map([[getDocumentUri("transition-kernel", "gone"), []]]),
-      net,
-    );
-
-    expect(group?.label).toBe("Transition: gone");
-  });
-
   it("leaves out a document that is not the code of an entity", () => {
     expect(
       groupDiagnosticsByEntity(
         new Map([[getMetricDocumentUri("session"), [diagnostic("first")]]]),
-        net,
       ),
     ).toEqual([]);
   });

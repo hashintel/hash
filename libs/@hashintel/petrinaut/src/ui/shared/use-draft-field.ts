@@ -18,13 +18,13 @@ type DraftFieldState<T> = {
  * `sourceValue` is compared with `Object.is`, so it must be a primitive (or a
  * reference-stable object held across renders). Passing a freshly built
  * object literal each render would discard the draft on every parent
- * re-render. Existing callers pass strings (entity names) and are fine.
+ * re-render. Existing callers pass strings (ids and names) and are fine.
  *
  * @example
  * ```ts
  * const nameDraft = useDraftField({
- *   sourceId: place.id,
- *   sourceValue: place.name,
+ *   sourceId: parameter.id,
+ *   sourceValue: parameter.name,
  * });
  *
  * <TextInput

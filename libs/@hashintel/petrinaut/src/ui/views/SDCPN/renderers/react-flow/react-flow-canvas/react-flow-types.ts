@@ -39,10 +39,7 @@ export type ArcLayerEdgeType = Edge<Record<string, never>, "arcs">;
  */
 export type SelectedArcEdgeType = Edge<Record<string, never>, undefined>;
 
-type FusionEdgeData = Pick<
-  CanvasFusionLink,
-  "fusionId" | "name" | "focus" | "severity"
->;
+type FusionEdgeData = Pick<CanvasFusionLink, "fusionId" | "focus" | "severity">;
 
 export type FusionEdgeType = Edge<FusionEdgeData, "fusion">;
 

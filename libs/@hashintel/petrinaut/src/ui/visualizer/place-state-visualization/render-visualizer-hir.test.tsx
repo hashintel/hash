@@ -109,7 +109,7 @@ describe("renderVisualizerHir", () => {
       ({ example, place, markup: previousMarkup }) => {
         const sdcpn = examples.get(example)!;
         const placeDefinition = sdcpn.places.find(
-          (candidate) => candidate.name === place,
+          (candidate) => candidate.id === place,
         )!;
         const color = sdcpn.types.find(
           (type) => type.id === placeDefinition.colorId,

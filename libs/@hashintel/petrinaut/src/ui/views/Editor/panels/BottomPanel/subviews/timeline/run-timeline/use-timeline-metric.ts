@@ -97,14 +97,14 @@ export function useTimelineMetric(metric: Metric | null): TimelineMetricState {
             key,
             evaluate: null,
             shape: null,
-            error: message || `Metric "${metric.name}" did not compile`,
+            error: message || `Metric "${metric.id}" did not compile`,
           });
           return;
         }
         setState({
           key,
           evaluate: createHirMetricEvaluator({
-            metricName: metric.name,
+            metricName: metric.id,
             artifact,
             places: petriNetDefinition.places,
             parameterValues: netParameterValues,

@@ -2,6 +2,11 @@
 import { cleanup, fireEvent, screen } from "@testing-library/react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
+import {
+  createJsonDocHandle,
+  createPetrinaut,
+} from "@hashintel/petrinaut-core";
+
 import { useEditorActions } from "../../../react/state/editor-context";
 import { definePetrinautPlugin } from "../../plugins/define-petrinaut-plugin";
 import { renderPlugins } from "../../plugins/plugins-test-harness";
@@ -83,5 +88,47 @@ describe("EditorView bottom bar", () => {
     fireEvent.click(screen.getByRole("button", { name: "To Edit" }));
 
     expect(barButtons()).toEqual(atFirst);
+  });
+
+  test("starts no simulation while an id of the net cannot stand", () => {
+    const { rerender } = renderPlugins([], <EditorView />);
+    expect(
+      screen
+        .getByRole("button", { name: "Start Simulation" })
+        .getAttribute("aria-disabled"),
+    ).toBe("false");
+
+    // Two places of one id, as a file written by hand can hold.
+    const place = { id: "Queue", colorId: null, dynamicsEnabled: false };
+    rerender(
+      undefined,
+      undefined,
+      createPetrinaut({
+        document: createJsonDocHandle({
+          initial: {
+            places: [
+              { ...place, x: 0, y: 0 },
+              { ...place, x: 100, y: 0 },
+            ],
+            transitions: [],
+            types: [],
+            parameters: [],
+            differentialEquations: [],
+          },
+        }),
+      }),
+    );
+
+    expect(
+      screen.queryByRole("button", { name: "Start Simulation" }),
+    ).toBeNull();
+    expect(
+      screen
+        .getByRole("button", { name: "Fix errors to run simulation" })
+        .getAttribute("aria-disabled"),
+    ).toBe("true");
+    expect(
+      screen.getByRole("button", { name: "2 diagnostic issues found" }),
+    ).toBeTruthy();
   });
 });

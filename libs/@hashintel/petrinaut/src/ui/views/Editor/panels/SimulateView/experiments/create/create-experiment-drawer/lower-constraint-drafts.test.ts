@@ -169,12 +169,12 @@ describe("lowerConstraintDrafts", () => {
 
 describe("stateConstraintGateSpecs", () => {
   it("emits one min-aggregated place count per non-blank state row, under the row's label", () => {
-    expect(stateConstraintGateSpecs(drafts, "place__infected")).toEqual([
+    expect(stateConstraintGateSpecs(drafts, "Infected")).toEqual([
       {
         kind: "placeTokenCountMean",
         id: "s2",
         label: "State constraint 2",
-        placeId: "place__infected",
+        placeId: "Infected",
         aggregateTime: "min",
       },
     ]);

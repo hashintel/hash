@@ -21,6 +21,7 @@ import {
 } from "../../../../../react/state/editor-context";
 import { BOTTOM_BAR_GAP } from "../../../../shared/ui-constants";
 import { AiAssistantIcon } from "../../shared/ai-assistant-icon";
+import { useEntityIdProblems } from "../../shared/use-entity-id-problems";
 import { BottomBarCollapseContext } from "./collapse-context";
 import { CollapsibleGroup } from "./collapsible-group";
 import { CursorModeDropdown } from "./cursor-mode-dropdown";
@@ -104,6 +105,22 @@ const CanvasShortcuts = () => {
   return null;
 };
 
+/**
+ * The playback controls, which start no simulation while the net has an
+ * error: in its code, or an id that cannot stand. Warnings and hints, such
+ * as HIR semantic lints, are informational. A leaf, because the check of the
+ * ids reads the document, which the bar does not.
+ */
+const SimulationControls = () => {
+  const { errorDiagnosticsCount } = use(LanguageClientContext);
+  const hasEntityIdProblems = useEntityIdProblems().length > 0;
+  return (
+    <EventSimulationControls
+      disabled={errorDiagnosticsCount > 0 || hasEntityIdProblems}
+    />
+  );
+};
+
 export const BottomBar = ({ hasAiAssistant }: { hasAiAssistant: boolean }) => {
   const { editionMode, isBottomPanelOpen, isAiAssistantOpen } = useEditorFields(
     "editionMode",
@@ -121,10 +138,6 @@ export const BottomBar = ({ hasAiAssistant }: { hasAiAssistant: boolean }) => {
   } = useEditorActions();
   const isActualMode = globalMode === "actual";
 
-  // Only error-severity diagnostics block simulation — warnings and hints
-  // (e.g. HIR semantic lints) are informational.
-  const { errorDiagnosticsCount } = use(LanguageClientContext);
-  const hasDiagnostics = errorDiagnosticsCount > 0;
   const isReadOnly = useIsReadOnly();
   const composesOnly = useComposesOnly();
 
@@ -217,7 +230,7 @@ export const BottomBar = ({ hasAiAssistant }: { hasAiAssistant: boolean }) => {
                 {composesOnly ? null : (
                   <>
                     <ToolbarDivider />
-                    <EventSimulationControls disabled={hasDiagnostics} />
+                    <SimulationControls />
                   </>
                 )}
               </>

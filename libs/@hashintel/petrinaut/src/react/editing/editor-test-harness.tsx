@@ -9,6 +9,7 @@ import {
   type SDCPN,
 } from "@hashintel/petrinaut-core";
 
+import { ActiveNetContext } from "../document/active-net-context";
 import { PetrinautInstanceContext } from "../document/instance-context";
 import {
   SDCPNContext,
@@ -19,7 +20,7 @@ import {
   type SimulationState,
   DEFAULT_SIMULATION_CONTEXT,
 } from "../simulation/context";
-import { EditorContext } from "../state/editor-context";
+import { EditorContext, type EditorActions } from "../state/editor-context";
 
 export const emptySdcpn: SDCPN = {
   places: [],
@@ -29,18 +30,57 @@ export const emptySdcpn: SDCPN = {
   parameters: [],
 };
 
-/** The editor's default state, in the given mode. */
+/** The editor's default state, in the given mode, with the given way to select. */
 const EditorInMode = ({
   globalMode,
+  setSelection,
   children,
 }: {
   globalMode: "edit" | "simulate";
+  setSelection: EditorActions["setSelection"] | undefined;
   children: ReactNode;
-}) => (
-  <EditorContext value={{ ...use(EditorContext), globalMode }}>
-    {children}
-  </EditorContext>
-);
+}) => {
+  const editor = use(EditorContext);
+  return (
+    <EditorContext
+      value={{
+        ...editor,
+        globalMode,
+        setSelection: setSelection ?? editor.setSelection,
+      }}
+    >
+      {children}
+    </EditorContext>
+  );
+};
+
+/**
+ * The net the editor shows, by its component. Its lists stay empty: the
+ * hooks under test read which net is open, not what it holds.
+ */
+const OpenNet = ({
+  activeComponentId,
+  setActiveComponentId,
+  children,
+}: {
+  activeComponentId: string | null;
+  setActiveComponentId: ((componentId: string | null) => void) | undefined;
+  children: ReactNode;
+}) => {
+  const activeNet = use(ActiveNetContext);
+  return (
+    <ActiveNetContext
+      value={{
+        ...activeNet,
+        activeComponentId,
+        setActiveComponentId:
+          setActiveComponentId ?? activeNet.setActiveComponentId,
+      }}
+    >
+      {children}
+    </ActiveNetContext>
+  );
+};
 
 export type WrapperOptions = {
   sdcpn?: SDCPN;
@@ -48,12 +88,18 @@ export type WrapperOptions = {
   rules?: PetrinautRules;
   globalMode?: "edit" | "simulate";
   simulationState?: SimulationState;
+  /** The component the editor shows. The root net when left out. */
+  activeComponentId?: string | null;
+  /** What the hook under test calls to open another net. */
+  setActiveComponentId?: (componentId: string | null) => void;
+  /** What the hook under test calls to change the selection. */
+  setSelection?: EditorActions["setSelection"];
 };
 
 /**
  * An instance over a document, and a wrapper that gives a hook under test the
- * instance, the net, a simulation in the given state and the editor in the
- * given mode.
+ * instance, the document as it starts, the net that is open, a simulation in
+ * the given state and the editor in the given mode.
  */
 export const createWrapper = (options: WrapperOptions = {}) => {
   const {
@@ -62,6 +108,9 @@ export const createWrapper = (options: WrapperOptions = {}) => {
     rules,
     globalMode = "edit",
     simulationState = "NotRun",
+    activeComponentId = null,
+    setActiveComponentId,
+    setSelection,
   } = options;
 
   const instance: Petrinaut = createPetrinaut({
@@ -83,7 +132,14 @@ export const createWrapper = (options: WrapperOptions = {}) => {
         <SimulationContext
           value={{ ...DEFAULT_SIMULATION_CONTEXT, state: simulationState }}
         >
-          <EditorInMode globalMode={globalMode}>{children}</EditorInMode>
+          <OpenNet
+            activeComponentId={activeComponentId}
+            setActiveComponentId={setActiveComponentId}
+          >
+            <EditorInMode globalMode={globalMode} setSelection={setSelection}>
+              {children}
+            </EditorInMode>
+          </OpenNet>
         </SimulationContext>
       </SDCPNContext>
     </PetrinautInstanceContext>

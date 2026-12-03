@@ -19,6 +19,9 @@ const bodyPart = (id: string, columns = 1): CellBodyPart => ({
   columns,
 });
 
+/** The part of a body that holds the id of the cell's entity. */
+export const idPartId = "id";
+
 /**
  * The focusable parts an expanded cell contributes to the list's focus flow,
  * in the order the body renders them, with the cells each line exposes. Must
@@ -43,7 +46,7 @@ export function cellBodyParts(
           target === null ? [] : [bodyPart(`${prefix}-${index}`, columns)],
         );
       return [
-        bodyPart("name"),
+        bodyPart(idPartId),
         // Input arcs expose place, weight and type; outputs have no type.
         ...arcParts("in", transition.inputArcs.map(arcPlaceId), 3),
         ...arcParts("out", transition.outputArcs.map(arcPlaceId), 2),
@@ -56,7 +59,7 @@ export function cellBodyParts(
       const hasEquationCell =
         place.dynamicsEnabled && net.differentialEquations.length > 0;
       return [
-        bodyPart("name"),
+        bodyPart(idPartId),
         bodyPart("type"),
         bodyPart("dynamics", hasEquationCell ? 2 : 1),
         ...(place.isPort ? [bodyPart("port")] : []),
@@ -65,18 +68,17 @@ export function cellBodyParts(
     }
     case "type":
       return [
-        bodyPart("name"),
+        bodyPart(idPartId),
         bodyPart("display-color"),
-        ...cell.color.elements.map((element) =>
-          bodyPart(`field-${element.elementId}`, 2),
-        ),
+        // By position: a field's id is what its line edits.
+        ...cell.color.elements.map((_, index) => bodyPart(`field-${index}`, 2)),
       ];
     case "differentialEquation":
-      return [bodyPart("name"), bodyPart("type"), bodyPart("code")];
+      return [bodyPart(idPartId), bodyPart("type"), bodyPart("code")];
     case "parameter":
       return [
         bodyPart("name"),
-        bodyPart("variable-name"),
+        bodyPart(idPartId),
         bodyPart("type"),
         bodyPart("default-value"),
       ];
@@ -103,4 +105,9 @@ export type BodyPartContext = {
   /** Accessors for the part's stop; `column` defaults to the line's first. */
   focusFor: (partId: string, column?: number) => CellRowFocus;
   navigateToCell: (cellId: string) => void;
+  /**
+   * The cell's entity took the id `to`. The list keeps the cell open and its
+   * focus stop under the new id.
+   */
+  onCellRenamed: (to: string) => void;
 };

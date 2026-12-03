@@ -155,6 +155,7 @@ const describeHistory = (
 export const SweepObjectiveStrip = ({
   study,
   driving,
+  metrics,
   axes,
   viewingBest,
   onViewBest,
@@ -163,13 +164,15 @@ export const SweepObjectiveStrip = ({
   study: OptimizationRecord;
   /** Whether the study drives the sweep now: the row's dot breathes. */
   driving: boolean;
+  /** The metrics of the experiment: the one the study optimizes is named by its label. */
+  metrics: readonly { id: string; label: string }[];
   axes: readonly ExperimentParameterAxis[];
   viewingBest: boolean;
   onViewBest: (() => void) | null;
 }) => {
   const [expanded, setExpanded] = useState(true);
   const foldId = useId();
-  const history = buildSweepObjectiveHistory(study);
+  const history = buildSweepObjectiveHistory(study, metrics);
 
   return (
     <div className={stripStyle} data-sweep-objective-strip>

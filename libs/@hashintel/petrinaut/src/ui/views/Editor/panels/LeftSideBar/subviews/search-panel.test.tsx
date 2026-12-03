@@ -35,18 +35,16 @@ vi.mock(
 
 afterEach(cleanup);
 
-const place = (id: string, name: string): Place => ({
+const place = (id: string): Place => ({
   id,
-  name,
   colorId: null,
   dynamicsEnabled: false,
   x: 0,
   y: 0,
 });
 
-const transition = (id: string, name: string): Transition => ({
+const transition = (id: string): Transition => ({
   id,
-  name,
   inputArcs: [],
   outputArcs: [],
   lambdaType: "predicate",
@@ -70,8 +68,8 @@ const Wrapper = ({ children }: { children: ReactNode }) => {
         ...document,
         petriNetDefinition: {
           ...document.petriNetDefinition,
-          places: [place("p1", "Warehouse"), place("p2", "Workshop")],
-          transitions: [transition("t1", "Ship wares")],
+          places: [place("Warehouse"), place("Workshop")],
+          transitions: [transition("ShipWares")],
         },
       }}
     >
@@ -113,13 +111,13 @@ describe("search panel", () => {
     expect(screen.queryByText(/match/)).toBeNull();
   });
 
-  it("lists the entities whose name matches, with their count and category", () => {
+  it("lists the entities whose id matches, with their count and category", () => {
     renderSearch();
 
     type("war");
 
     expect(screen.getByText("2 matches")).toBeTruthy();
-    expect(resultNames().sort()).toEqual(["Ship waresNode", "WarehouseNode"]);
+    expect(resultNames().sort()).toEqual(["ShipWaresNode", "WarehouseNode"]);
   });
 
   it("says so when nothing matches", () => {
@@ -140,7 +138,10 @@ describe("search panel", () => {
 
     const [first] = screen.getAllByRole("option");
     expect(document.activeElement).toBe(first);
-    expect(selectItem).toHaveBeenLastCalledWith({ type: "place", id: "p2" });
+    expect(selectItem).toHaveBeenLastCalledWith({
+      type: "place",
+      id: "Workshop",
+    });
 
     fireEvent.keyDown(first!, { key: "ArrowUp" });
     expect(document.activeElement).toBe(input);
@@ -168,7 +169,7 @@ describe("search panel", () => {
 
     expect(selectItem).toHaveBeenLastCalledWith({
       type: "transition",
-      id: "t1",
+      id: "ShipWares",
     });
   });
 });

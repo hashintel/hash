@@ -28,7 +28,7 @@ const renderReveal = () => {
 describe("useRevealInEditor", () => {
   it("selects an item", () => {
     const { reveal, navigateTo, selectItem } = renderReveal();
-    const item = { type: "place", id: "place-1" } as const;
+    const item = { type: "place", id: "Stage1" } as const;
 
     reveal({ kind: "selection", item });
 

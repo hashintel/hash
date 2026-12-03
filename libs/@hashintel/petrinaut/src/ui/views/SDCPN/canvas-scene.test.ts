@@ -7,7 +7,6 @@ import {
   getArcEndpointKey,
   getComponentInstanceHeight,
   resolveLibrary,
-  toPetrinautId,
 } from "@hashintel/petrinaut-core";
 
 import { logisticsLibrary } from "../../stories/libraries-story-fixtures";
@@ -29,7 +28,6 @@ import type {
 
 const place = (id: string, x: number, y: number): Place => ({
   id,
-  name: id,
   colorId: null,
   dynamicsEnabled: false,
   x,
@@ -45,7 +43,6 @@ const transition = (
   outputs: string[],
 ): Transition => ({
   id,
-  name: id,
   inputArcs: inputs.map((placeId) => ({ placeId, weight: 2, type: "read" })),
   outputArcs: outputs.map((placeId) => ({ placeId, weight: 1 })),
   lambdaType: "predicate",
@@ -56,8 +53,8 @@ const transition = (
 });
 
 const sdcpn: SDCPN = {
-  places: [place("p1", 0, 0), place("p2", 600, 0)],
-  transitions: [transition("t1", ["p1"], ["p2"])],
+  places: [place("P1", 0, 0), place("P2", 600, 0)],
+  transitions: [transition("T1", ["P1"], ["P2"])],
   types: [],
   differentialEquations: [],
   parameters: [],
@@ -66,8 +63,8 @@ const sdcpn: SDCPN = {
 
 const placeKey = (placeId: string) =>
   getArcEndpointKey({ kind: "place", placeId });
-const inputArcId = generateArcId({ inputId: placeKey("p1"), outputId: "t1" });
-const outputArcId = generateArcId({ inputId: "t1", outputId: placeKey("p2") });
+const inputArcId = generateArcId({ inputId: placeKey("P1"), outputId: "T1" });
+const outputArcId = generateArcId({ inputId: "T1", outputId: placeKey("P2") });
 
 const input: CanvasSceneInput = {
   net: { ...sdcpn, componentInstances: [], fusions: [] },
@@ -95,8 +92,8 @@ const input: CanvasSceneInput = {
 describe("buildCanvasScene", () => {
   it("sizes nodes by kind and centres them on their stored position", () => {
     const { nodes } = buildCanvasScene(input);
-    const p1 = nodes.find((node) => node.id === "p1")!;
-    const t1 = nodes.find((node) => node.id === "t1")!;
+    const p1 = nodes.find((node) => node.id === "P1")!;
+    const t1 = nodes.find((node) => node.id === "T1")!;
 
     expect(p1).toMatchObject({
       kind: "place",
@@ -120,8 +117,8 @@ describe("buildCanvasScene", () => {
     );
     const { nodes } = buildCanvasScene({ ...input, lambdaTypes });
 
-    expect([...lambdaTypes]).toEqual([["t1", "predicate"]]);
-    expect(nodes.find((node) => node.id === "t1")).toMatchObject({
+    expect([...lambdaTypes]).toEqual([["T1", "predicate"]]);
+    expect(nodes.find((node) => node.id === "T1")).toMatchObject({
       lambdaType: "predicate",
     });
   });
@@ -129,9 +126,9 @@ describe("buildCanvasScene", () => {
   it("follows the drag preview while a node is dragged", () => {
     const { nodes } = buildCanvasScene({
       ...input,
-      dragPreview: new Map([["p1", { x: 50, y: 60 }]]),
+      dragPreview: new Map([["P1", { x: 50, y: 60 }]]),
     });
-    expect(nodes.find((node) => node.id === "p1")).toMatchObject({
+    expect(nodes.find((node) => node.id === "P1")).toMatchObject({
       position: { x: 50, y: 60 },
       dragging: true,
     });
@@ -140,16 +137,16 @@ describe("buildCanvasScene", () => {
   it("carries selection and focus roles per item", () => {
     const { nodes, arcs } = buildCanvasScene({
       ...input,
-      selectedIds: new Set(["p1"]),
+      selectedIds: new Set(["P1"]),
       focus: resolveCanvasFocus({
         adjacency: buildNetAdjacency(input.net),
-        hoveredId: "t1",
-        selectedIds: new Set(["p1"]),
+        hoveredId: "T1",
+        selectedIds: new Set(["P1"]),
       }),
     });
-    expect(nodes.find((node) => node.id === "p1")?.selected).toBe(true);
-    expect(nodes.find((node) => node.id === "t1")?.focus).toBe("focused");
-    expect(nodes.find((node) => node.id === "p2")?.focus).toBe("downstream");
+    expect(nodes.find((node) => node.id === "P1")?.selected).toBe(true);
+    expect(nodes.find((node) => node.id === "T1")?.focus).toBe("focused");
+    expect(nodes.find((node) => node.id === "P2")?.focus).toBe("downstream");
     expect(arcs.find((arc) => arc.id === inputArcId)?.focus).toBe("incoming");
     expect(arcs.find((arc) => arc.id === outputArcId)?.focus).toBe("outgoing");
   });
@@ -157,13 +154,13 @@ describe("buildCanvasScene", () => {
   it("marks a place whose state visualizer is kept open", () => {
     const { nodes } = buildCanvasScene({
       ...input,
-      keptOpenVisualizerIds: new Set(["p1"]),
+      keptOpenVisualizerIds: new Set(["P1"]),
     });
 
-    expect(nodes.find((node) => node.id === "p1")).toMatchObject({
+    expect(nodes.find((node) => node.id === "P1")).toMatchObject({
       visualizerKeptOpen: true,
     });
-    expect(nodes.find((node) => node.id === "p2")).toMatchObject({
+    expect(nodes.find((node) => node.id === "P2")).toMatchObject({
       visualizerKeptOpen: false,
     });
   });
@@ -172,21 +169,21 @@ describe("buildCanvasScene", () => {
     const { arcs } = buildCanvasScene(input);
     expect(arcs).toHaveLength(2);
 
-    const inputArc = arcs.find((arc) => arc.targetId === "t1")!;
+    const inputArc = arcs.find((arc) => arc.targetId === "T1")!;
     expect(inputArc).toMatchObject({
       id: inputArcId,
-      sourceId: "p1",
-      transitionId: "t1",
+      sourceId: "P1",
+      transitionId: "T1",
       kind: "read",
       weight: 2,
       sourcePortId: null,
       targetPortId: null,
     });
 
-    const outputArc = arcs.find((arc) => arc.sourceId === "t1")!;
+    const outputArc = arcs.find((arc) => arc.sourceId === "T1")!;
     expect(outputArc).toMatchObject({
       id: outputArcId,
-      targetId: "p2",
+      targetId: "P2",
       kind: "standard",
       weight: 1,
     });
@@ -194,9 +191,8 @@ describe("buildCanvasScene", () => {
 
   it("runs a fusion link between the sides of its ends that face each other", () => {
     const stage = {
-      id: "stage",
-      name: "Stage",
-      places: [{ ...place("in", 0, 0), isPort: true }],
+      id: "Stage",
+      places: [{ ...place("In", 0, 0), isPort: true }],
       transitions: [],
       types: [],
       differentialEquations: [],
@@ -204,29 +200,27 @@ describe("buildCanvasScene", () => {
     };
     const instance = (id: string, x: number) => ({
       id,
-      name: id,
-      component: { id: "stage" },
+      component: { id: "Stage" },
       parameterValues: {},
       x,
       y: 0,
     });
     const fusionWith = (instanceId: string) => ({
-      id: `fusion-${instanceId}`,
-      name: `Belt ${instanceId}`,
+      id: `Belt${instanceId}`,
       members: [
-        { kind: "place" as const, placeId: "p1" },
+        { kind: "place" as const, placeId: "P1" },
         {
           kind: "componentPort" as const,
           componentInstanceId: instanceId,
-          portPlaceId: "in",
+          portPlaceId: "In",
         },
       ],
     });
     const composed: SDCPN = {
       ...sdcpn,
       components: [stage],
-      componentInstances: [instance("left", -400), instance("right", 900)],
-      fusions: [fusionWith("left"), fusionWith("right")],
+      componentInstances: [instance("Left", -400), instance("Right", 900)],
+      fusions: [fusionWith("Left"), fusionWith("Right")],
     };
 
     const composedNet = {
@@ -239,39 +233,38 @@ describe("buildCanvasScene", () => {
         ...input,
         sdcpn: composed,
         net: composedNet,
-        fusionSeverities: new Map([["fusion-left", "warning"]]),
+        fusionSeverities: new Map([["BeltLeft", "warning"]]),
         ...overrides,
       });
     const { fusions } = build();
 
     expect(fusions).toHaveLength(2);
-    // A link wears its fusion's name and worst problem, and no problem
+    // A link wears its fusion's id and worst problem, and no problem
     // without a status.
-    expect(fusions.map(({ name, severity }) => [name, severity])).toEqual([
-      ["Belt left", "warning"],
-      ["Belt right", null],
+    expect(
+      fusions.map(({ fusionId, severity }) => [fusionId, severity]),
+    ).toEqual([
+      ["BeltLeft", "warning"],
+      ["BeltRight", null],
     ]);
     // An instance dragged across the hub swaps the ends of its link.
     expect(
       build({
-        dragPreview: new Map([["right", { x: -900, y: 0 }]]),
-      }).fusions.find((link) => link.fusionId === "fusion-right"),
-    ).toMatchObject({ sourceId: "right", targetId: "p1" });
-    expect(
-      fusions.find((link) => link.fusionId === "fusion-left"),
-    ).toMatchObject({
-      sourceId: "left",
-      sourcePortId: "in",
-      targetId: "p1",
+        dragPreview: new Map([["Right", { x: -900, y: 0 }]]),
+      }).fusions.find((link) => link.fusionId === "BeltRight"),
+    ).toMatchObject({ sourceId: "Right", targetId: "P1" });
+    expect(fusions.find((link) => link.fusionId === "BeltLeft")).toMatchObject({
+      sourceId: "Left",
+      sourcePortId: "In",
+      targetId: "P1",
       targetPortId: null,
       // A fusion of two can be picked up by either end.
       movableEnds: "both",
     });
     // Where three meet, a link moves by its member's end and the hub stays.
     const three = {
-      id: "three",
-      name: "Three",
-      members: [...fusionWith("left").members, fusionWith("right").members[1]!],
+      id: "Three",
+      members: [...fusionWith("Left").members, fusionWith("Right").members[1]!],
     };
     expect(
       build({ net: { ...composedNet, fusions: [three] } }).fusions.map(
@@ -282,37 +275,35 @@ describe("buildCanvasScene", () => {
         ],
       ),
     ).toEqual([
-      ["left", "p1", "source"],
-      ["p1", "right", "target"],
+      ["Left", "P1", "source"],
+      ["P1", "Right", "target"],
     ]);
-    expect(
-      fusions.find((link) => link.fusionId === "fusion-right"),
-    ).toMatchObject({
-      sourceId: "p1",
-      sourcePortId: null,
-      targetId: "right",
-      targetPortId: "in",
-    });
+    expect(fusions.find((link) => link.fusionId === "BeltRight")).toMatchObject(
+      {
+        sourceId: "P1",
+        sourcePortId: null,
+        targetId: "Right",
+        targetPortId: "In",
+      },
+    );
   });
 
   describe("components and ports", () => {
     const token = {
-      id: "tok",
-      name: "Tok",
+      id: "Tok",
       iconSlug: "circle",
       displayColor: "#ff0000",
-      elements: [{ elementId: "v", name: "v", type: "real" as const }],
+      elements: [{ id: "v", type: "real" as const }],
     };
     const iface: Component = {
-      id: "iface",
-      name: "Stage",
+      id: "Stage",
       interface: true,
       places: [
         {
-          ...place("in", 0, 0),
+          ...place("In", 0, 0),
           isPort: true,
           portDirection: "in",
-          colorId: "tok",
+          colorId: "Tok",
         },
       ],
       transitions: [],
@@ -322,10 +313,9 @@ describe("buildCanvasScene", () => {
     };
     const fast: Component = {
       ...iface,
-      id: "fast",
-      name: "Fast",
+      id: "Fast",
       interface: undefined,
-      implements: ["iface"],
+      implements: ["Stage"],
     };
     const instance = (
       id: string,
@@ -333,7 +323,6 @@ describe("buildCanvasScene", () => {
       implementation?: string,
     ) => ({
       id,
-      name: id,
       component: { id: componentId },
       parameterValues: {},
       x: 0,
@@ -346,12 +335,12 @@ describe("buildCanvasScene", () => {
       ...sdcpn,
       components: [iface, fast],
       implementations: [
-        { interface: { id: "iface" }, component: { id: "fast" } },
+        { interface: { id: "Stage" }, component: { id: "Fast" } },
       ],
       componentInstances: [
-        instance("bound", "iface"),
-        instance("plain", "fast"),
-        instance("loose", "iface", "ghost"),
+        instance("Bound", "Stage"),
+        instance("Plain", "Fast"),
+        instance("Loose", "Stage", "Ghost"),
       ],
     };
     /** A document's root as the net the canvas shows, with nothing fused. */
@@ -372,20 +361,18 @@ describe("buildCanvasScene", () => {
           (node) => node.id === id && node.kind === "componentInstance",
         );
 
-      expect(instanceNode("bound")).toMatchObject({
-        componentName: "Stage",
-        binding: { kind: "interface", implementationName: "Fast" },
-        ports: [
-          { id: "in", name: "in", direction: "in", typeColor: "#ff0000" },
-        ],
+      expect(instanceNode("Bound")).toMatchObject({
+        componentId: "Stage",
+        binding: { kind: "interface", implementationId: "Fast" },
+        ports: [{ id: "In", direction: "in", typeColor: "#ff0000" }],
       });
-      expect(instanceNode("plain")).toMatchObject({
+      expect(instanceNode("Plain")).toMatchObject({
         binding: { kind: "component" },
       });
-      expect(instanceNode("loose")).toMatchObject({
-        binding: { kind: "interface", implementationName: null },
+      expect(instanceNode("Loose")).toMatchObject({
+        binding: { kind: "interface", implementationId: null },
       });
-      expect(nodes.find((node) => node.id === "p1")).toMatchObject({
+      expect(nodes.find((node) => node.id === "P1")).toMatchObject({
         portDirection: null,
       });
     });
@@ -397,19 +384,17 @@ describe("buildCanvasScene", () => {
         imports: [{ id: library.id }],
         componentInstances: [
           {
-            id: "belt",
-            name: "Belt",
-            component: { from: library.id, id: "conveyor" },
+            id: "Belt",
+            component: { from: library.id, id: "Conveyor" },
             parameterValues: {},
             x: 0,
             y: 0,
           },
           {
-            id: "stop",
-            name: "Stop",
-            component: { from: library.id, id: "station" },
+            id: "Stop",
+            component: { from: library.id, id: "Station" },
             parameterValues: {},
-            implementation: { from: library.id, id: "conveyor" },
+            implementation: { from: library.id, id: "Conveyor" },
             x: 0,
             y: 0,
           },
@@ -425,27 +410,27 @@ describe("buildCanvasScene", () => {
 
       expect(sceneWith(new Map([[library.id, library]]))).toMatchObject([
         {
-          componentName: "Conveyor",
+          componentId: "Conveyor",
           binding: { kind: "component" },
           color: "#2563eb",
           ports: [
-            { id: toPetrinautId("in"), name: "In", direction: "in" },
-            { id: toPetrinautId("out"), name: "Out", direction: "out" },
+            { id: "In", direction: "in" },
+            { id: "Out", direction: "out" },
           ],
         },
         {
-          componentName: "Station",
-          binding: { kind: "interface", implementationName: "Conveyor" },
+          componentId: "Station",
+          binding: { kind: "interface", implementationId: "Conveyor" },
         },
       ]);
       expect(sceneWith(new Map())).toMatchObject([
         {
-          componentName: "conveyor",
+          componentId: "Conveyor",
           binding: { kind: "unresolved" },
           ports: [],
         },
         {
-          componentName: "station",
+          componentId: "Station",
           binding: { kind: "unresolved" },
           ports: [],
         },
@@ -473,11 +458,11 @@ describe("buildCanvasScene", () => {
       const card = (id: string) => nodes.find((node) => node.id === id);
 
       // Runs Fast: its colour, and the interface's icon where Fast has none.
-      expect(card("bound")).toMatchObject({ icon, color: "#222222" });
+      expect(card("Bound")).toMatchObject({ icon, color: "#222222" });
       // An instance of the component itself.
-      expect(card("plain")).toMatchObject({ icon: null, color: "#222222" });
+      expect(card("Plain")).toMatchObject({ icon: null, color: "#222222" });
       // Nothing bound: the interface's own.
-      expect(card("loose")).toMatchObject({ icon, color: "#111111" });
+      expect(card("Loose")).toMatchObject({ icon, color: "#111111" });
       // A component with neither leaves the defaults.
       const plain = buildCanvasScene({
         ...input,
@@ -488,7 +473,7 @@ describe("buildCanvasScene", () => {
           fusions: [],
         },
       });
-      expect(plain.nodes.find((node) => node.id === "plain")).toMatchObject({
+      expect(plain.nodes.find((node) => node.id === "Plain")).toMatchObject({
         icon: null,
         color: null,
       });
@@ -497,11 +482,10 @@ describe("buildCanvasScene", () => {
     it("folds an instance with many ports until it is unfolded", () => {
       const wide: Component = {
         ...fast,
-        id: "wide",
-        name: "Wide",
+        id: "Wide",
         implements: undefined,
-        places: ["a", "b", "c", "d", "e"].map((name) => ({
-          ...place(name, 0, 0),
+        places: ["A", "B", "C", "D", "E"].map((id) => ({
+          ...place(id, 0, 0),
           isPort: true,
         })),
       };
@@ -509,21 +493,21 @@ describe("buildCanvasScene", () => {
         ...sdcpn,
         components: [wide, fast],
         componentInstances: [
-          instance("big", "wide"),
-          instance("small", "fast"),
+          instance("Big", "Wide"),
+          instance("Small", "Fast"),
         ],
       };
       const net = activeNet(withWide);
 
       const folded = buildCanvasScene({ ...input, sdcpn: withWide, net });
-      const foldedBig = folded.nodes.find((node) => node.id === "big");
+      const foldedBig = folded.nodes.find((node) => node.id === "Big");
       expect(foldedBig).toMatchObject({
         foldable: true,
         unfolded: false,
         height: compactNodeDimensions.componentInstance.height,
         anchorOffset: 0,
       });
-      expect(folded.nodes.find((node) => node.id === "small")).toMatchObject({
+      expect(folded.nodes.find((node) => node.id === "Small")).toMatchObject({
         foldable: false,
         unfolded: true,
       });
@@ -532,12 +516,12 @@ describe("buildCanvasScene", () => {
         ...input,
         sdcpn: withWide,
         net,
-        unfoldedInstanceIds: new Set(["big"]),
+        unfoldedInstanceIds: new Set(["Big"]),
       });
       const grown =
         getComponentInstanceHeight(compactNodeDimensions, 5) -
         compactNodeDimensions.componentInstance.height;
-      expect(unfolded.nodes.find((node) => node.id === "big")).toMatchObject({
+      expect(unfolded.nodes.find((node) => node.id === "Big")).toMatchObject({
         unfolded: true,
         height: getComponentInstanceHeight(compactNodeDimensions, 5),
         // It unfolds downward, its header where it was: the centre moves by
@@ -555,13 +539,13 @@ describe("buildCanvasScene", () => {
         ...composed,
         transitions: [
           {
-            ...transition("t1", ["p1"], []),
+            ...transition("T1", ["P1"], []),
             outputArcs: [
               {
                 endpoint: {
                   kind: "componentPort",
-                  componentInstanceId: "plain",
-                  portPlaceId: "in",
+                  componentInstanceId: "Plain",
+                  portPlaceId: "In",
                 },
                 weight: 1,
               },
@@ -575,10 +559,10 @@ describe("buildCanvasScene", () => {
         net: activeNet(wired),
       });
 
-      expect(arcs.find((arc) => arc.sourceId === "p1")?.color).toBe(
+      expect(arcs.find((arc) => arc.sourceId === "P1")?.color).toBe(
         arcStrokeColor(undefined),
       );
-      expect(arcs.find((arc) => arc.targetPortId === "in")?.color).toBe(
+      expect(arcs.find((arc) => arc.targetPortId === "In")?.color).toBe(
         arcStrokeColor("#ff0000"),
       );
     });
@@ -590,7 +574,7 @@ describe("buildCanvasScene", () => {
         net: { ...iface, componentInstances: [], fusions: [] },
       });
 
-      expect(nodes.find((node) => node.id === "in")).toMatchObject({
+      expect(nodes.find((node) => node.id === "In")).toMatchObject({
         kind: "place",
         portDirection: "in",
         typeColor: "#ff0000",
@@ -601,7 +585,7 @@ describe("buildCanvasScene", () => {
       const twice: SDCPN = {
         ...sdcpn,
         components: [fast],
-        componentInstances: [instance("one", "fast"), instance("two", "fast")],
+        componentInstances: [instance("One", "Fast"), instance("Two", "Fast")],
       };
       const { nodes } = buildCanvasScene({
         ...input,
@@ -613,9 +597,9 @@ describe("buildCanvasScene", () => {
         return node?.kind === "componentInstance" ? node.ports : [];
       };
 
-      expect(portsOf("one")).toEqual(portsOf("two"));
-      expect(portsOf("one")).not.toBe(portsOf("two"));
-      expect(portsOf("one")[0]).not.toBe(portsOf("two")[0]);
+      expect(portsOf("One")).toEqual(portsOf("Two"));
+      expect(portsOf("One")).not.toBe(portsOf("Two"));
+      expect(portsOf("One")[0]).not.toBe(portsOf("Two")[0]);
     });
 
     it("reads each list of a component and the defaults once, however many ports and instances there are", () => {
@@ -626,31 +610,30 @@ describe("buildCanvasScene", () => {
       // Forty ports that declare no direction, each of a token type of its
       // own, under four transitions that consume from the even ones and
       // produce into the odd ones.
-      const names = Array.from({ length: 40 }, (_, index) => `port-${index}`);
+      const portIds = Array.from({ length: 40 }, (_, index) => `Port${index}`);
       const wide: Component = {
         ...fast,
-        id: "wide",
-        name: "Wide",
+        id: "Wide",
         implements: undefined,
         types: types.of(
-          names.map((name) => ({
+          portIds.map((portId) => ({
             ...token,
-            id: `type-${name}`,
-            displayColor: `#${name}`,
+            id: `Type${portId}`,
+            displayColor: `#${portId}`,
           })),
         ),
         places: places.of(
-          names.map((name) => ({
-            ...place(name, 0, 0),
+          portIds.map((portId) => ({
+            ...place(portId, 0, 0),
             isPort: true,
-            colorId: `type-${name}`,
+            colorId: `Type${portId}`,
           })),
         ),
         transitions: Array.from({ length: 4 }, (_, index) => ({
-          ...transition(`work-${index}`, [], []),
+          ...transition(`Work${index}`, [], []),
           inputArcs: arcs.of(
-            names
-              .filter((_name, port) => port % 2 === 0)
+            portIds
+              .filter((_portId, port) => port % 2 === 0)
               .map((placeId) => ({
                 placeId,
                 weight: 1,
@@ -658,8 +641,8 @@ describe("buildCanvasScene", () => {
               })),
           ),
           outputArcs: arcs.of(
-            names
-              .filter((_name, port) => port % 2 === 1)
+            portIds
+              .filter((_portId, port) => port % 2 === 1)
               .map((placeId) => ({ placeId, weight: 1 })),
           ),
         })),
@@ -671,14 +654,14 @@ describe("buildCanvasScene", () => {
         components: [iface, fast, wide],
         implementations: defaults.of([
           ...Array.from({ length: 40 }, (_, index) => ({
-            interface: { id: `other${index}` },
-            component: { id: "fast" },
+            interface: { id: `Other${index}` },
+            component: { id: "Fast" },
           })),
-          { interface: { id: "iface" }, component: { id: "fast" } },
+          { interface: { id: "Stage" }, component: { id: "Fast" } },
         ]),
         componentInstances: Array.from({ length: 20 }, (_, index) => [
-          instance(`wide-${index}`, "wide"),
-          instance(`bound-${index}`, "iface"),
+          instance(`Wide${index}`, "Wide"),
+          instance(`Bound${index}`, "Stage"),
         ]).flat(),
       };
 
@@ -693,23 +676,23 @@ describe("buildCanvasScene", () => {
       );
       expect(instances).toHaveLength(40);
       for (const node of instances) {
-        if (node.id.startsWith("wide")) {
+        if (node.id.startsWith("Wide")) {
           expect(node.ports).toHaveLength(40);
           expect(node.ports.slice(0, 2)).toMatchObject([
-            { id: "port-0", direction: "in", typeColor: "#port-0" },
-            { id: "port-1", direction: "out", typeColor: "#port-1" },
+            { id: "Port0", direction: "in", typeColor: "#Port0" },
+            { id: "Port1", direction: "out", typeColor: "#Port1" },
           ]);
         } else {
           expect(node.binding).toEqual({
             kind: "interface",
-            implementationName: "Fast",
+            implementationId: "Fast",
           });
         }
       }
       // A search per port or per instance makes twenty passes or more.
       expect(arcs.reads()).toBeLessThanOrEqual(3 * 160);
-      expect(types.reads()).toBeLessThanOrEqual(3 * names.length);
-      expect(places.reads()).toBeLessThanOrEqual(3 * names.length);
+      expect(types.reads()).toBeLessThanOrEqual(3 * portIds.length);
+      expect(places.reads()).toBeLessThanOrEqual(3 * portIds.length);
       expect(defaults.reads()).toBeLessThanOrEqual(3 * 41);
 
       // Inside the component its ports are places of the net, and its arcs
@@ -725,7 +708,9 @@ describe("buildCanvasScene", () => {
         inside.nodes.flatMap((node) =>
           node.kind === "place" ? [node.portDirection] : [],
         ),
-      ).toEqual(names.map((_name, port) => (port % 2 === 0 ? "in" : "out")));
+      ).toEqual(
+        portIds.map((_portId, port) => (port % 2 === 0 ? "in" : "out")),
+      );
       expect(arcs.reads() - readsBefore).toBeLessThanOrEqual(3 * 160);
     });
   });

@@ -6,6 +6,7 @@ import { DiagnosticsIcon, useHashIconMotionAllowed } from "@hashintel/ds-icons";
 import { LanguageClientContext } from "../../../../../react/lsp/context";
 import { severityOfDiagnostic } from "../../shared/diagnostic-severity";
 import { useCompositionProblems } from "../../shared/use-composition-problems";
+import { useEntityIdProblems } from "../../shared/use-entity-id-problems";
 import { ToolbarButton } from "./toolbar-button";
 
 const iconContainerStyle = cva({
@@ -111,10 +112,10 @@ interface DiagnosticsIndicatorProps {
 
 /**
  * Shows how many issues the net has: the errors and warnings of its code and
- * of its composition, counted together. A note is not an issue to count,
- * whether it is on the code, such as a name that is never used, or on the
- * composition, such as a fused place that only accumulates. `DiagnosticsIcon`
- * draws the status:
+ * of its composition, and the ids that cannot stand together, counted
+ * together. A note is not an issue to count, whether it is on the code, such
+ * as a name that is never used, or on the composition, such as a fused place
+ * that only accumulates. `DiagnosticsIcon` draws the status:
  * - `valid`, in green and with no count, when there is no issue
  * - `warning`, in amber with the count, when no issue stops a run: warnings,
  *   and the errors of a visualizer
@@ -133,10 +134,14 @@ export const DiagnosticsIndicator: React.FC<DiagnosticsIndicatorProps> = ({
   const compositionIssues = useCompositionProblems().filter(
     ({ severity }) => severity !== "info",
   );
-  const issueCount = codeIssues.length + compositionIssues.length;
+  // Every problem with an id is an error.
+  const entityIdProblemCount = useEntityIdProblems().length;
+  const issueCount =
+    codeIssues.length + compositionIssues.length + entityIdProblemCount;
   const blockingErrorCount =
     errorDiagnosticsCount +
-    compositionIssues.filter(({ severity }) => severity === "error").length;
+    compositionIssues.filter(({ severity }) => severity === "error").length +
+    entityIdProblemCount;
 
   const hasErrors = blockingErrorCount > 0;
   const hasIssues = issueCount > 0;

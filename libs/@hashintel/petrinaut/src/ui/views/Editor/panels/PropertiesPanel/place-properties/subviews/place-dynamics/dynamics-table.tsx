@@ -1,9 +1,9 @@
 /**
  * The Dynamics table of a place: one row per composed equation — a gutter,
- * the equation's name, how many tokens it couples — in the editor's
+ * the equation's id, how many tokens it couples — in the editor's
  * spreadsheet grammar, in the order the derivatives are applied. Rows
  * reorder by dragging the gutter or with Alt and an arrow key; Enter or a
- * second click on a name opens that equation; the gutter's menu or Delete
+ * second click on an id opens that equation; the gutter's menu or Delete
  * removes a row; a quiet trailing line adds one of the type's remaining
  * equations.
  */
@@ -52,8 +52,8 @@ const tokensColumnStyle = css({
   width: "[76px]",
 });
 
-// The name cell is a link into the equation, in the display face rather
-// than the kit's code face since equation names are titles: the same
+// The id cell is a link into the equation, in the display face rather
+// than the kit's code face since it reads as the equation's title: the same
 // hover wash and focus ring as every cell, and an arrow that shows while
 // the row is hovered or the cell focused.
 const nameButtonStyle = css({
@@ -193,7 +193,7 @@ export const DynamicsTable: React.FC<DynamicsTableProps> = ({
           const equation = equations.find(
             (candidate) => candidate.id === term.differentialEquationId,
           );
-          const name = equation?.name ?? term.differentialEquationId;
+          const equationId = term.differentialEquationId;
           const selected =
             rowSelection.selectedRow === index && selectedRowCellStyle;
           return (
@@ -249,7 +249,7 @@ export const DynamicsTable: React.FC<DynamicsTableProps> = ({
                   ref={register(index, 1)}
                   type="button"
                   className={nameButtonStyle}
-                  aria-label={`Open ${name}`}
+                  aria-label={`Open ${equationId}`}
                   title={equation ? "Open the equation" : "Missing equation"}
                   // Not `disabled`: the cell stays in the grid, so arrows
                   // still walk through a row whose equation is gone.
@@ -262,7 +262,7 @@ export const DynamicsTable: React.FC<DynamicsTableProps> = ({
                   }}
                   onKeyDown={cellKeyDown(index, 1)}
                 >
-                  <span className={nameTextStyle}>{name}</span>
+                  <span className={nameTextStyle}>{equationId}</span>
                   <span data-open-hint aria-hidden>
                     <Icon name="arrowRight" size="xs" />
                   </span>
@@ -314,7 +314,7 @@ export const DynamicsTable: React.FC<DynamicsTableProps> = ({
                   anchor={addMenuAnchor}
                   items={candidates.map((equation) => ({
                     id: equation.id,
-                    label: `${equation.name} · ${tokenCountLabel(equation.arity)}`,
+                    label: `${equation.id} · ${tokenCountLabel(equation.arity)}`,
                   }))}
                   onSelect={(id) => {
                     setAddMenuAnchor(null);

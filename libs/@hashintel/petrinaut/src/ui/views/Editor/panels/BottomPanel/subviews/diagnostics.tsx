@@ -3,6 +3,7 @@ import { use } from "react";
 import { Banner } from "@hashintel/ds-components";
 import { css, cx } from "@hashintel/ds-helpers/css";
 
+import { ActiveNetContext } from "../../../../../../react/document/active-net-context";
 import { useSDCPNState } from "../../../../../../react/document/sdcpn-context";
 import { LanguageClientContext } from "../../../../../../react/lsp/context";
 import { SimulationContext } from "../../../../../../react/simulation/context";
@@ -15,8 +16,10 @@ import { problemTextStyle } from "../../../../../shared/problem-severity";
 import { useKeptState } from "../../../../../shared/use-kept-state";
 import { severityOfDiagnostic } from "../../../shared/diagnostic-severity";
 import { useCompositionProblems } from "../../../shared/use-composition-problems";
+import { useEntityIdProblems } from "../../../shared/use-entity-id-problems";
 import { CompositionDiagnostics } from "./diagnostics/composition-diagnostics";
 import { DiagnosticsGroup } from "./diagnostics/diagnostics-group";
+import { EntityIdDiagnostics } from "./diagnostics/entity-id-diagnostics";
 import {
   groupDiagnosticsByEntity,
   type EntityDiagnostics,
@@ -69,10 +72,8 @@ const DiagnosticsContent: React.FC = () => {
   const { diagnosticsByUri, totalDiagnosticsCount } = use(
     LanguageClientContext,
   );
-  const petriNetDefinition = useSDCPNState(
-    (document) => document.petriNetDefinition,
-  );
   const getItemType = useSDCPNState((document) => document.getItemType);
+  const { activeComponentId } = use(ActiveNetContext);
   const { navigateTo, selectItem } = useEditorActions();
   const codeNavigation = useCodeNavigation();
   const {
@@ -81,6 +82,7 @@ const DiagnosticsContent: React.FC = () => {
     errorItemId,
   } = use(SimulationContext);
   const compositionProblems = useCompositionProblems();
+  const entityIdProblems = useEntityIdProblems();
   // The collapsed entities: none at first, and kept while the tab is
   // unmounted.
   const [collapsedEntities, setCollapsedEntities] = useKeptState<Set<string>>(
@@ -88,10 +90,7 @@ const DiagnosticsContent: React.FC = () => {
     new Set(),
   );
 
-  const entities = groupDiagnosticsByEntity(
-    diagnosticsByUri,
-    petriNetDefinition,
-  );
+  const entities = groupDiagnosticsByEntity(diagnosticsByUri);
   const hasSimulationError = simulationState === "Error" && !!simulationError;
 
   // Clicking a diagnostic opens its code over the properties panel, with the
@@ -122,7 +121,8 @@ const DiagnosticsContent: React.FC = () => {
   if (
     totalDiagnosticsCount === 0 &&
     !hasSimulationError &&
-    compositionProblems.length === 0
+    compositionProblems.length === 0 &&
+    entityIdProblems.length === 0
   ) {
     return (
       <div className={emptyMessageStyle}>No errors detected in your model</div>
@@ -131,6 +131,9 @@ const DiagnosticsContent: React.FC = () => {
 
   return (
     <>
+      {entityIdProblems.length > 0 && (
+        <EntityIdDiagnostics problems={entityIdProblems} />
+      )}
       {compositionProblems.length > 0 && (
         <CompositionDiagnostics problems={compositionProblems} />
       )}
@@ -148,7 +151,7 @@ const DiagnosticsContent: React.FC = () => {
                 onClick={() => {
                   // The erroring item may have been deleted since the run;
                   // still switch to edit mode so the click always responds.
-                  const itemType = getItemType(errorItemId);
+                  const itemType = getItemType(errorItemId, activeComponentId);
                   navigateTo({
                     globalMode: "edit",
                     ...(itemType

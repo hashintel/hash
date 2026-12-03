@@ -49,7 +49,7 @@ vi.mock("./views/Editor/editor-view", async () => {
                   simulateView: "scenarios",
                   simulateResource: {
                     type: "scenario",
-                    id: "00000000-0000-4000-8000-000000000001",
+                    id: "baseline",
                   },
                   simulatePresentation: "fullscreen",
                 },
@@ -105,8 +105,7 @@ const testSdcpn: SDCPN = {
   parameters: [],
   scenarios: [
     {
-      id: "00000000-0000-4000-8000-000000000001",
-      name: "Scenario",
+      id: "baseline",
       scenarioParameters: [],
       parameterOverrides: {},
       initialState: { type: "per_place", content: {} },
@@ -218,19 +217,11 @@ test.each([false, true])(
     const location = () =>
       screen.getByLabelText("Simulation location").textContent;
     fireEvent.click(screen.getByRole("button", { name: "Open scenario" }));
-    await waitFor(() =>
-      expect(location()).toBe(
-        "00000000-0000-4000-8000-000000000001/fullscreen",
-      ),
-    );
+    await waitFor(() => expect(location()).toBe("baseline/fullscreen"));
     fireEvent.click(screen.getByRole("button", { name: "experiments" }));
     await waitFor(() => expect(location()).toBe("none/panel"));
     fireEvent.click(screen.getByRole("button", { name: "scenarios" }));
-    await waitFor(() =>
-      expect(location()).toBe(
-        "00000000-0000-4000-8000-000000000001/fullscreen",
-      ),
-    );
+    await waitFor(() => expect(location()).toBe("baseline/fullscreen"));
     fireEvent.click(screen.getByRole("button", { name: "experiments" }));
     fireEvent.click(
       screen.getByRole("button", { name: "Open another document" }),

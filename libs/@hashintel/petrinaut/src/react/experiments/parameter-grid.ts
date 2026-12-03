@@ -162,10 +162,10 @@ function normalizeRangeValue(value: number): number {
  * `SWEEP_AXIS_STEPS`, so every position is a distinct integer.
  */
 export function buildParameterAxis(
-  parameter: Pick<ScenarioParameter, "identifier" | "type">,
+  parameter: Pick<ScenarioParameter, "id" | "type">,
   range: Pick<ExperimentParameterRangeInput, "min" | "max">,
 ): BuildAxisOutcome {
-  const { identifier, type } = parameter;
+  const { id: identifier, type } = parameter;
 
   if (type === "boolean") {
     return {
@@ -234,7 +234,7 @@ export function buildAdHocSweepAxes(
     }
     const outcome = buildParameterAxis(
       {
-        identifier: field.parameterName,
+        id: field.parameterName,
         type: field.domain.kind === "integer" ? "integer" : "real",
       },
       { min: field.domain.minimum, max: field.domain.maximum },

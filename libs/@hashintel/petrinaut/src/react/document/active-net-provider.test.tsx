@@ -27,7 +27,7 @@ import { SDCPNContext, type SDCPNContextValue } from "./sdcpn-context";
 
 afterEach(cleanup);
 
-const componentId = toPetrinautId("component__legacy");
+const componentId = "PackingLine";
 
 const sdcpn: SDCPN = {
   places: [],
@@ -38,7 +38,6 @@ const sdcpn: SDCPN = {
   components: [
     {
       id: componentId,
-      name: "Component",
       places: [],
       transitions: [],
       types: [],
@@ -124,7 +123,7 @@ const SelectPlace = () => {
         navigate(
           (current) => ({
             ...current,
-            selection: [{ type: "place", id: "place-a" }],
+            selection: [{ type: "place", id: "Queue" }],
           }),
           { cause: "user", action: "selection", phase: "discrete" },
         )
@@ -154,17 +153,15 @@ describe("ActiveNetProvider", () => {
     expect(onActiveNetReaderRender).not.toHaveBeenCalled();
   });
 
-  it("opens a component requested by its legacy id and rewrites the location", () => {
+  it("reads a component id as written: one in another case names no component", () => {
     const recorded: RecordedNavigation[] = [];
-    render(
-      <TestHost requestedComponentId="component__legacy" recorded={recorded} />,
-    );
+    render(<TestHost requestedComponentId="packingLine" recorded={recorded} />);
 
-    expect(screen.getByRole("status").textContent).toBe(componentId);
-    expect(recorded).toEqual([normalizationTo(componentId)]);
+    expect(screen.getByRole("status").textContent).toBe("root");
+    expect(recorded).toEqual([normalizationTo(null)]);
   });
 
-  it("keeps a canonical component id as it is", () => {
+  it("keeps the id of a component as it is", () => {
     const recorded: RecordedNavigation[] = [];
     render(<TestHost requestedComponentId={componentId} recorded={recorded} />);
 

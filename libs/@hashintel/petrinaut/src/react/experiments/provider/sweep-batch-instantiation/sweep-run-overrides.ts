@@ -9,11 +9,11 @@ import { axisValueAt } from "../../parameter-grid";
  * therefore re-evaluates the overrides, and the plan carries the net values
  * that differ from the batch's midpoint compilation.
  *
- * A scenario identifier that IS a net variable name passes through as a
- * direct override where no override expression computed that name, matching
- * how the engine merges run values by variable name.
+ * A scenario parameter whose id IS the id of a net parameter passes through
+ * as a direct override where no override expression computed that parameter,
+ * matching how the engine merges run values by parameter id.
  *
- * Every batch of one experiment carries the same net names — the ones any
+ * Every batch of one experiment carries the same net parameters — the ones any
  * swept axis can reach, found once from the axes — whether its runs vary
  * them or not, a point selection included. A backend that keys its compiled
  * setup on which parameters ride in the per-run buffer then keeps one setup,
@@ -40,8 +40,8 @@ type TranslateRangeDrawsOptions = {
   baseParameters: Readonly<Record<string, number | boolean>>;
   /** Compiles the scenario for one concrete swept assignment, as numbers. */
   compileRunNumbers: CompileRunNumbers;
-  /** The net's parameter variable names, for direct-override passthrough. */
-  netParameterVariableNames: ReadonlySet<string>;
+  /** The ids of the net's parameters, for direct-override passthrough. */
+  netParameterIds: ReadonlySet<string>;
   /**
    * Net names the plan carries whatever the runs draw —
    * `sweptNetParameterIds` — so every batch lays out the same buffer.
@@ -62,9 +62,9 @@ const planNumber = (value: number | boolean): number =>
 export const sweptNetParameterIds = (options: {
   axes: readonly ExperimentParameterAxis[];
   compileRunNumbers: CompileRunNumbers;
-  netParameterVariableNames: ReadonlySet<string>;
+  netParameterIds: ReadonlySet<string>;
 }): readonly string[] => {
-  const { axes, compileRunNumbers, netParameterVariableNames } = options;
+  const { axes, compileRunNumbers, netParameterIds } = options;
   const midpoints: Record<string, number> = {};
   for (const axis of axes) {
     midpoints[axis.identifier] = axisValueAt(axis, axis.stepCount / 2);
@@ -73,7 +73,7 @@ export const sweptNetParameterIds = (options: {
   const ids = new Set<string>();
   for (const axis of axes) {
     if (
-      netParameterVariableNames.has(axis.identifier) &&
+      netParameterIds.has(axis.identifier) &&
       base[axis.identifier] !== undefined
     ) {
       ids.add(axis.identifier);
@@ -141,7 +141,7 @@ export const translateRangeDraws = async (
     midValues,
     baseParameters,
     compileRunNumbers,
-    netParameterVariableNames,
+    netParameterIds,
   } = options;
   const width = draws.identifiers.length;
   const runCount = width === 0 ? 0 : draws.values.length / width;
@@ -207,7 +207,7 @@ export const translateRangeDraws = async (
     for (let column = 0; column < width; column++) {
       const identifier = draws.identifiers[column]!;
       const base = baseParameters[identifier];
-      if (!netParameterVariableNames.has(identifier) || base === undefined) {
+      if (!netParameterIds.has(identifier) || base === undefined) {
         continue;
       }
       const draw = draws.values[run * width + column]!;

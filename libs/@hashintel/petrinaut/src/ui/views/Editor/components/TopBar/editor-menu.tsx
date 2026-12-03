@@ -3,11 +3,7 @@ import { use, useState } from "react";
 import { Button, Kbd, Menu, type MenuItem } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 import { MenuIcon } from "@hashintel/ds-icons";
-import {
-  generatePetrinautId,
-  inlineImports,
-  type DocumentFormat,
-} from "@hashintel/petrinaut-core";
+import { inlineImports, type DocumentFormat } from "@hashintel/petrinaut-core";
 
 import { CompositionContext } from "../../../../../react/document/composition-context";
 import { SDCPNContext } from "../../../../../react/document/sdcpn-context";
@@ -148,7 +144,6 @@ export const EditorMenu = ({
                   petriNetDefinition: inlineImports(
                     petriNetDefinition,
                     libraries,
-                    generatePetrinautId,
                   ),
                   title,
                   format,

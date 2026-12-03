@@ -29,7 +29,7 @@ export const createMetricKindGroups = (sdcpn: SDCPN): MetricKindGroup[] => {
       label: "Model metrics",
       items: modelMetrics.map((metric) => ({
         value: `${MODEL_METRIC_VALUE_PREFIX}${metric.id}`,
-        text: metric.name,
+        text: metric.id,
       })),
     });
   }

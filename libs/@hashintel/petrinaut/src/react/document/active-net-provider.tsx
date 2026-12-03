@@ -1,7 +1,5 @@
 import { use, useEffect, type ReactNode } from "react";
 
-import { toPetrinautId } from "@hashintel/petrinaut-core";
-
 import {
   openPetrinautComponent,
   usePetrinautNavigation,
@@ -18,11 +16,10 @@ import { useComposesOnly } from "./use-composes-only";
  * activeComponentId is part of Petrinaut's app location. Changing components
  * clears selection in the same atomic transition. The navigation provider is
  * keyed by document, so uncontrolled locations reset when the active handle
- * changes. A requested component id resolves through `toPetrinautId`, and the
- * location is rewritten to the canonical id, or to the root net when no
- * component matches. Every id resolves to the root net in an editor that only
- * composes: it changes the root net alone, and has no panel that leads back
- * from a component.
+ * changes. A requested component id is read as written, and the location is
+ * rewritten to the root net when no component has it. Every id resolves to
+ * the root net in an editor that only composes: it changes the root net
+ * alone, and has no panel that leads back from a component.
  */
 export const ActiveNetProvider: React.FC<{ children: ReactNode }> = ({
   children,
@@ -39,26 +36,30 @@ export const ActiveNetProvider: React.FC<{ children: ReactNode }> = ({
     });
   };
 
-  const canonicalComponentId =
-    requestedComponentId !== null ? toPetrinautId(requestedComponentId) : null;
   const component =
-    !composesOnly && canonicalComponentId !== null
+    !composesOnly && requestedComponentId !== null
       ? petriNetDefinition.components?.find(
-          ({ id }) => id === canonicalComponentId,
+          ({ id }) => id === requestedComponentId,
         )
       : undefined;
 
-  const resolvedComponentId = component ? canonicalComponentId : null;
+  const resolvedComponentId = component?.id ?? null;
 
   useEffect(() => {
     if (
       requestedComponentId !== null &&
       requestedComponentId !== resolvedComponentId
     ) {
-      navigate(openPetrinautComponent(resolvedComponentId), {
-        cause: "normalization",
-        action: "component",
-      });
+      // Applied to the host's freshest state, which may have moved on from
+      // the one rendered here: a rename of the open component is followed
+      // by a navigation to its new id, and a host may apply that one later.
+      navigate(
+        (current) =>
+          current.componentId === requestedComponentId
+            ? openPetrinautComponent(resolvedComponentId)(current)
+            : current,
+        { cause: "normalization", action: "component" },
+      );
     }
   }, [navigate, requestedComponentId, resolvedComponentId]);
 

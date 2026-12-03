@@ -10,10 +10,9 @@ afterEach(cleanup);
 
 const scenario: Scenario = {
   id: "baseline",
-  name: "Baseline",
   scenarioParameters: [],
   parameterOverrides: {},
-  initialState: { type: "per_place", content: { queue: "2 * 3" } },
+  initialState: { type: "per_place", content: { Queue: "2 * 3" } },
 };
 
 const hir: ScenarioHir = {
@@ -60,7 +59,7 @@ it("lowers a scenario whose code is not the one last lowered", async () => {
   await screen.findByText("Lowered");
   const edited: Scenario = {
     ...scenario,
-    initialState: { type: "per_place", content: { queue: "7" } },
+    initialState: { type: "per_place", content: { Queue: "7" } },
   };
 
   view.rerender(<Reader key="second" of={edited} request={request} />);

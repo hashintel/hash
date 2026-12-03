@@ -80,7 +80,7 @@ type SimulationStateValues = {
    * `null` means the user explicitly selected no scenario.
    */
   selectedScenarioId: string | null | undefined;
-  /** User-editable scenario parameter values (identifier → string value). */
+  /** User-editable scenario parameter values (id → string value). */
   scenarioParameterValues: Record<string, string>;
   /** Inline definition used when no scenario is selected; never persisted. */
   adHocScenario: AdHocScenarioState | null;
@@ -335,9 +335,10 @@ export const SimulationProvider: React.FC<SimulationProviderProps> = ({
   }, [eventSimulationRef, stochasticRef]);
 
   // Keep the session initialMarking aligned with colour type schemas: when a
-  // type element is renamed, re-typed, or removed, migrate the name-keyed
-  // token records held in state (re-key renames, coerce re-typed values,
-  // drop stale keys) so stored/displayed values don't silently misalign.
+  // type element is renamed, re-typed, or removed, migrate the token records
+  // held in state, which are keyed by attribute id (re-key renames, coerce
+  // re-typed values, drop stale keys) so stored/displayed values don't
+  // silently misalign.
   const previousTypeElementsRef = useRef<TypeElementsSnapshot | null>(null);
   useEffect(() => {
     const previousTypeElements = previousTypeElementsRef.current;

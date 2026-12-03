@@ -42,7 +42,7 @@ export function buildPerTransitionSeriesConfig(args: {
   return {
     series: transitions.map((transition, index) => ({
       seriesId: `transition__${transition.id}`,
-      seriesName: transition.name,
+      seriesName: transition.id,
       color: DEFAULT_COLORS[index % DEFAULT_COLORS.length]!,
     })),
     extract: (frame, seriesIdx, time) => {

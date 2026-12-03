@@ -9,7 +9,6 @@ import type { Place, Transition } from "@hashintel/petrinaut-core";
 
 const place = (id: string): Place => ({
   id,
-  name: id,
   colorId: null,
   dynamicsEnabled: false,
   x: 0,
@@ -22,7 +21,6 @@ const transition = (
   outputs: string[],
 ): Transition => ({
   id,
-  name: id,
   inputArcs: inputs.map((placeId) => ({
     placeId,
     weight: 1,
@@ -36,12 +34,12 @@ const transition = (
   y: 0,
 });
 
-/** p1 → t1 → p2 → t2 → p1: a cycle, plus an unconnected place. */
+/** P1 → T1 → P2 → T2 → P1: a cycle, plus an unconnected place. */
 const net: ActiveNetDefinition = {
-  places: [place("p1"), place("p2"), place("lonely")],
+  places: [place("P1"), place("P2"), place("Lonely")],
   transitions: [
-    transition("t1", ["p1"], ["p2"]),
-    transition("t2", ["p2"], ["p1"]),
+    transition("T1", ["P1"], ["P2"]),
+    transition("T2", ["P2"], ["P1"]),
   ],
   types: [],
   differentialEquations: [],
@@ -53,10 +51,10 @@ const net: ActiveNetDefinition = {
 const placeKey = (placeId: string) =>
   getArcEndpointKey({ kind: "place", placeId });
 
-const p1ToT1 = generateArcId({ inputId: placeKey("p1"), outputId: "t1" });
-const t1ToP2 = generateArcId({ inputId: "t1", outputId: placeKey("p2") });
-const p2ToT2 = generateArcId({ inputId: placeKey("p2"), outputId: "t2" });
-const t2ToP1 = generateArcId({ inputId: "t2", outputId: placeKey("p1") });
+const p1ToT1 = generateArcId({ inputId: placeKey("P1"), outputId: "T1" });
+const t1ToP2 = generateArcId({ inputId: "T1", outputId: placeKey("P2") });
+const p2ToT2 = generateArcId({ inputId: placeKey("P2"), outputId: "T2" });
+const t2ToP1 = generateArcId({ inputId: "T2", outputId: placeKey("P1") });
 
 const adjacency = buildNetAdjacency(net);
 
@@ -72,24 +70,24 @@ describe("resolveCanvasFocus", () => {
     });
 
     expect(focus.active).toBe(false);
-    expect(focus.nodeFocus("p1")).toBe("none");
+    expect(focus.nodeFocus("P1")).toBe("none");
     expect(focus.arcFocus(p1ToT1)).toBe("none");
   });
 
   it("splits a hovered transition's neighbours by direction", () => {
-    const focus = focusOn("t1");
+    const focus = focusOn("T1");
 
     expect(focus.active).toBe(true);
-    expect(focus.nodeFocus("t1")).toBe("focused");
-    expect(focus.nodeFocus("p1")).toBe("upstream");
-    expect(focus.nodeFocus("p2")).toBe("downstream");
+    expect(focus.nodeFocus("T1")).toBe("focused");
+    expect(focus.nodeFocus("P1")).toBe("upstream");
+    expect(focus.nodeFocus("P2")).toBe("downstream");
     // Everything outside the neighbourhood keeps its plain role: `active`
     // tells the pane to mute it, so a hover rewrites nothing else.
-    expect(focus.nodeFocus("lonely")).toBe("none");
+    expect(focus.nodeFocus("Lonely")).toBe("none");
   });
 
   it("roles the arcs at a focused node by the direction they carry tokens", () => {
-    const focus = focusOn("t1");
+    const focus = focusOn("T1");
 
     expect(focus.arcFocus(p1ToT1)).toBe("incoming");
     expect(focus.arcFocus(t1ToP2)).toBe("outgoing");
@@ -97,33 +95,33 @@ describe("resolveCanvasFocus", () => {
   });
 
   it("marks a neighbour that is both a source and a sink as bidirectional", () => {
-    // t1 consumes from p1 and produces into p1, so p1 is both upstream and
+    // T1 consumes from P1 and produces into P1, so P1 is both upstream and
     // downstream of it.
     const focus = resolveCanvasFocus({
       adjacency: buildNetAdjacency({
         ...net,
-        transitions: [transition("t1", ["p1"], ["p1"])],
+        transitions: [transition("T1", ["P1"], ["P1"])],
       }),
-      hoveredId: "t1",
+      hoveredId: "T1",
       selectedIds: new Set(),
     });
 
-    expect(focus.nodeFocus("p1")).toBe("bidirectional");
+    expect(focus.nodeFocus("P1")).toBe("bidirectional");
   });
 
   it("puts the nodes a focused arc joins either side of it", () => {
     const focus = focusOn(t1ToP2);
 
     expect(focus.arcFocus(t1ToP2)).toBe("focused");
-    expect(focus.nodeFocus("t1")).toBe("upstream");
-    expect(focus.nodeFocus("p2")).toBe("downstream");
+    expect(focus.nodeFocus("T1")).toBe("upstream");
+    expect(focus.nodeFocus("P2")).toBe("downstream");
   });
 
   it("treats an arc between two focused nodes as part of the focus", () => {
     const focus = resolveCanvasFocus({
       adjacency,
       hoveredId: null,
-      selectedIds: new Set(["p1", "t1"]),
+      selectedIds: new Set(["P1", "T1"]),
     });
 
     expect(focus.arcFocus(p1ToT1)).toBe("focused");
@@ -134,13 +132,13 @@ describe("resolveCanvasFocus", () => {
   it("takes its focus from the hover, keeping the selection ringed", () => {
     const focus = resolveCanvasFocus({
       adjacency,
-      hoveredId: "t2",
-      selectedIds: new Set(["t1"]),
+      hoveredId: "T2",
+      selectedIds: new Set(["T1"]),
     });
 
-    expect(focus.nodeFocus("t2")).toBe("focused");
+    expect(focus.nodeFocus("T2")).toBe("focused");
     // Hovering elsewhere must not lose sight of what is selected.
-    expect(focus.nodeFocus("t1")).toBe("focused");
+    expect(focus.nodeFocus("T1")).toBe("focused");
     // The hover, not the selection, decides the neighbourhood.
     expect(focus.arcFocus(p2ToT2)).toBe("incoming");
     expect(focus.arcFocus(p1ToT1)).toBe("none");
@@ -154,47 +152,45 @@ describe("resolveCanvasFocus", () => {
     });
 
     expect(focus.active).toBe(false);
-    expect(focus.nodeFocus("p1")).toBe("none");
+    expect(focus.nodeFocus("P1")).toBe("none");
   });
 
   describe("fusions", () => {
     const portOf = (instanceId: string) => ({
       kind: "componentPort" as const,
       componentInstanceId: instanceId,
-      portPlaceId: "in",
+      portPlaceId: "In",
     });
     const instance = (id: string) => ({
       id,
-      name: id,
-      component: { id: "stage" },
+      component: { id: "Stage" },
       parameterValues: {},
       x: 0,
       y: 0,
     });
     const fused: ActiveNetDefinition = {
       ...net,
-      componentInstances: [instance("m1"), instance("m2")],
+      componentInstances: [instance("M1"), instance("M2")],
       fusions: [
         {
-          id: "belt",
-          name: "Belt",
+          id: "Belt",
           members: [
-            { kind: "place", placeId: "lonely" },
-            portOf("m1"),
-            portOf("m2"),
+            { kind: "place", placeId: "Lonely" },
+            portOf("M1"),
+            portOf("M2"),
           ],
         },
       ],
     };
     const fusedAdjacency = buildNetAdjacency(fused);
-    const linkIds = fusedAdjacency.fusionParts.get("belt")!.linkIds;
+    const linkIds = fusedAdjacency.fusionParts.get("Belt")!.linkIds;
 
     it("draws one link from the anchor to each other member", () => {
       expect(linkIds).toHaveLength(2);
-      expect(fusedAdjacency.fusionParts.get("belt")!.nodeIds).toEqual([
-        "lonely",
-        "m1",
-        "m2",
+      expect(fusedAdjacency.fusionParts.get("Belt")!.nodeIds).toEqual([
+        "Lonely",
+        "M1",
+        "M2",
       ]);
     });
 
@@ -202,40 +198,40 @@ describe("resolveCanvasFocus", () => {
       const focus = resolveCanvasFocus({
         adjacency: fusedAdjacency,
         hoveredId: null,
-        selectedIds: new Set(["belt"]),
+        selectedIds: new Set(["Belt"]),
       });
 
       expect(focus.active).toBe(true);
       expect(linkIds.map(focus.arcFocus)).toEqual(["focused", "focused"]);
-      expect(["lonely", "m1", "m2"].map(focus.nodeFocus)).toEqual([
+      expect(["Lonely", "M1", "M2"].map(focus.nodeFocus)).toEqual([
         "bidirectional",
         "bidirectional",
         "bidirectional",
       ]);
-      expect(focus.nodeFocus("p1")).toBe("none");
+      expect(focus.nodeFocus("P1")).toBe("none");
     });
 
     it("keeps a selected fusion's links lit while another node is hovered", () => {
       const focus = resolveCanvasFocus({
         adjacency: fusedAdjacency,
-        hoveredId: "p1",
-        selectedIds: new Set(["belt"]),
+        hoveredId: "P1",
+        selectedIds: new Set(["Belt"]),
       });
 
       expect(linkIds.map(focus.arcFocus)).toEqual(["focused", "focused"]);
-      expect(focus.nodeFocus("p1")).toBe("focused");
+      expect(focus.nodeFocus("P1")).toBe("focused");
     });
 
     it("joins a focused member to the place it is fused with, both ways", () => {
       const focus = resolveCanvasFocus({
         adjacency: fusedAdjacency,
-        hoveredId: "m1",
+        hoveredId: "M1",
         selectedIds: new Set(),
       });
 
-      expect(focus.nodeFocus("lonely")).toBe("bidirectional");
+      expect(focus.nodeFocus("Lonely")).toBe("bidirectional");
       expect(focus.arcFocus(linkIds[0]!)).toBe("focused");
-      expect(focus.nodeFocus("m2")).toBe("none");
+      expect(focus.nodeFocus("M2")).toBe("none");
     });
   });
 });

@@ -3,7 +3,6 @@ import { describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_PETRINAUT_EXTENSIONS,
   defineSimulator,
-  toPetrinautId,
 } from "@hashintel/petrinaut-core";
 import { sirModel } from "@hashintel/petrinaut-core/examples";
 import { selectExperimentBackend } from "@hashintel/petrinaut-core/experiments";
@@ -63,7 +62,7 @@ const stateConstraint: Constraint = {
 
 const input: CreateExperimentInput = {
   name: "Sweep",
-  scenarioId: "scenario-swept",
+  scenarioId: "swept",
   scenarioParameterValues: {},
   runCount: 8,
   seed: 1,
@@ -74,19 +73,18 @@ const input: CreateExperimentInput = {
       kind: "placeTokenCountMean",
       id: "infected",
       label: "Infected",
-      placeId: "place__infected",
+      placeId: "Infected",
     },
   ],
 };
 
 /** A scenario with a fixed real, a swept integer and a boolean, and nothing to compile. */
 const scenario: Scenario = {
-  id: "scenario-swept",
-  name: "Swept",
+  id: "swept",
   scenarioParameters: [
-    { identifier: "transmission_rate", type: "real", default: 0.3 },
-    { identifier: "population", type: "integer", default: 1000 },
-    { identifier: "vaccinated", type: "boolean", default: 1 },
+    { id: "transmission_rate", type: "real", default: 0.3 },
+    { id: "population", type: "integer", default: 1000 },
+    { id: "vaccinated", type: "boolean", default: 1 },
   ],
   parameterOverrides: {},
   initialState: { type: "per_place", content: {} },
@@ -124,11 +122,10 @@ describe("assertExperimentInput", () => {
 
 describe("buildSweepAxes", () => {
   const realAndInteger = {
-    id: "scenario",
-    name: "Scenario",
+    id: "baseline",
     scenarioParameters: [
-      { type: "real" as const, identifier: "beta", default: 0.5 },
-      { type: "integer" as const, identifier: "count", default: 10 },
+      { type: "real" as const, id: "beta", default: 0.5 },
+      { type: "integer" as const, id: "count", default: 10 },
     ],
     parameterOverrides: {},
     initialState: { type: "per_place" as const, content: {} },
@@ -175,8 +172,7 @@ describe("buildSweepAxes", () => {
 const queueSdcpn: SDCPN = {
   places: [
     {
-      id: "place-queue",
-      name: "Queue",
+      id: "Queue",
       colorId: null,
       dynamicsEnabled: false,
       x: 0,
@@ -194,7 +190,7 @@ const toggledAdHocScenario: AdHocScenarioState = {
   variables: [],
   netParameters: [],
   places: {
-    "place-queue": {
+    Queue: {
       kind: "uncoloured",
       count: {
         expression: "4",
@@ -257,21 +253,19 @@ describe("compileExperimentScenario", () => {
   it("keeps the generated scenario of a toggled ad-hoc definition, one parameter per axis", async () => {
     const compiled = await compileAdHoc(true);
 
-    expect(compiled.scenario?.id).toBe(toPetrinautId("adhoc-scenario"));
+    expect(compiled.scenario?.id).toBe("adhoc_scenario");
     expect(compiled.axes.map((axis) => axis.identifier)).toEqual([
       "adhoc_count_Queue",
     ]);
     expect(
-      compiled.scenario?.scenarioParameters.map(
-        (parameter) => parameter.identifier,
-      ),
+      compiled.scenario?.scenarioParameters.map((parameter) => parameter.id),
     ).toEqual(compiled.axes.map((axis) => axis.identifier));
   });
 
   it("keeps the generated scenario of a plain ad-hoc definition", async () => {
     const compiled = await compileAdHoc(false);
 
-    expect(compiled.scenario?.id).toBe(toPetrinautId("adhoc-scenario"));
+    expect(compiled.scenario?.id).toBe("adhoc_scenario");
     expect(compiled.scenario?.scenarioParameters).toEqual([]);
     expect(compiled.axes).toEqual([]);
   });
@@ -290,7 +284,7 @@ describe("compileExperimentScenario", () => {
     ]);
     expect(
       compiled.sweptCompiler?.compileForValues({ adhoc_count_Queue: 5 }).result
-        .initialState["place-queue"],
+        .initialState.Queue,
     ).toBe(5);
   });
 
@@ -298,7 +292,7 @@ describe("compileExperimentScenario", () => {
     const compiled = await compileAdHoc(false);
     expect(compiled.axes).toEqual([]);
     expect(compiled.sweptCompiler).toBeNull();
-    expect(compiled.initialMarking["place-queue"]).toBe(4);
+    expect(compiled.initialMarking.Queue).toBe(4);
   });
 
   it("surfaces no values for an experiment without a scenario", async () => {

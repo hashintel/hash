@@ -105,7 +105,7 @@ describe("Petrinaut navigation", () => {
           type="button"
           onClick={() =>
             navigate(
-              { componentId: "component-a" },
+              { componentId: "PackingLine" },
               { cause: "user", action: "component" },
             )
           }
@@ -127,7 +127,7 @@ describe("Petrinaut navigation", () => {
     const [update, options] = onNavigate.mock.calls[0]!;
     expect(update(defaultPetrinautNavigationState)).toEqual({
       ...defaultPetrinautNavigationState,
-      componentId: "component-a",
+      componentId: "PackingLine",
     });
     expect(options).toEqual({
       history: "push",
@@ -136,7 +136,7 @@ describe("Petrinaut navigation", () => {
   });
 
   test("tracks optimistic controlled state across updates before rerender", () => {
-    const selectedPlace = { type: "place", id: "place-a" } as const;
+    const selectedPlace = { type: "place", id: "Queue" } as const;
     const initialState: PetrinautNavigationState = {
       ...defaultPetrinautNavigationState,
       selection: [selectedPlace],
@@ -206,11 +206,11 @@ describe("Petrinaut navigation", () => {
           type="button"
           onClick={() => {
             navigate(
-              { componentId: "component-a" },
+              { componentId: "PackingLine" },
               { cause: "user", action: "component" },
             );
             navigate(
-              { componentId: "component-a" },
+              { componentId: "PackingLine" },
               { cause: "user", action: "component" },
             );
           }}
@@ -228,7 +228,7 @@ describe("Petrinaut navigation", () => {
     fireEvent.click(screen.getByRole("button", { name: "Repeat navigation" }));
 
     expect(onNavigate).toHaveBeenCalledOnce();
-    expect(hostState.componentId).toBe("component-a");
+    expect(hostState.componentId).toBe("PackingLine");
   });
 
   test("allows a controlled host to override the default history policy", () => {
@@ -245,7 +245,7 @@ describe("Petrinaut navigation", () => {
       return (
         <button
           type="button"
-          onClick={() => navigate({ componentId: "component-a" }, intent)}
+          onClick={() => navigate({ componentId: "PackingLine" }, intent)}
         >
           Override history
         </button>
@@ -282,7 +282,7 @@ describe("Petrinaut navigation", () => {
             type="button"
             onClick={() =>
               navigate(
-                { selection: [{ type: "place", id: "place-a" }] },
+                { selection: [{ type: "place", id: "Queue" }] },
                 {
                   cause: "user",
                   action: "selection",
@@ -333,7 +333,7 @@ describe("Petrinaut navigation", () => {
             type="button"
             onClick={() =>
               navigate(
-                { mode: "simulate", componentId: "component-a" },
+                { mode: "simulate", componentId: "PackingLine" },
                 { cause: "user", action: "mode" },
               )
             }
@@ -345,23 +345,21 @@ describe("Petrinaut navigation", () => {
     };
 
     render(
-      <PetrinautNavigationProvider
-        initialState={{ componentId: "component-b" }}
-      >
+      <PetrinautNavigationProvider initialState={{ componentId: "Depot" }}>
         <Probe />
       </PetrinautNavigationProvider>,
     );
 
     // The initial location merges initialState over the defaults.
     expect(screen.getByLabelText("Location").textContent).toBe(
-      "false edit component-b",
+      "false edit Depot",
     );
 
     fireEvent.click(
       screen.getByRole("button", { name: "Update uncontrolled" }),
     );
     expect(screen.getByLabelText("Location").textContent).toBe(
-      "false simulate component-a",
+      "false simulate PackingLine",
     );
   });
 
@@ -381,9 +379,9 @@ describe("Petrinaut navigation", () => {
                 navigate(
                   {
                     selection: [
-                      { type: "transition", id: "transition-b" },
-                      { type: "place", id: "place-a" },
-                      { type: "transition", id: "transition-b" },
+                      { type: "transition", id: "Serve" },
+                      { type: "place", id: "Queue" },
+                      { type: "transition", id: "Serve" },
                     ],
                   },
                   { cause: "user", action: "selection" },
@@ -405,7 +403,7 @@ describe("Petrinaut navigation", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Select items" }));
     expect(screen.getByLabelText("Selection").textContent).toBe(
-      "place:place-a,transition:transition-b",
+      "place:Queue,transition:Serve",
     );
 
     // The same selection again is a semantic no-op.
@@ -433,7 +431,7 @@ describe("Petrinaut navigation", () => {
           type="button"
           onClick={() =>
             navigate(
-              { componentId: "component-a" },
+              { componentId: "PackingLine" },
               { cause: "user", action: "component" },
             )
           }
@@ -465,7 +463,7 @@ describe("Petrinaut navigation", () => {
       screen.getByRole("button", { name: "Retry without rerender" }),
     );
     expect(onNavigate).toHaveBeenCalledTimes(2);
-    expect(hostState.componentId).toBe("component-a");
+    expect(hostState.componentId).toBe("PackingLine");
   });
 
   test("controlled: a rerender before an async host applies does not lose the next update", () => {
@@ -487,7 +485,7 @@ describe("Petrinaut navigation", () => {
             type="button"
             onClick={() =>
               navigate(
-                { selection: [{ type: "place", id: "place-a" }] },
+                { selection: [{ type: "place", id: "Queue" }] },
                 { cause: "user", action: "selection" },
               )
             }
@@ -537,29 +535,29 @@ describe("Petrinaut navigation", () => {
       })({
         ...defaultPetrinautNavigationState,
         overlay: { type: "create-experiment" },
-        selection: [{ type: "place", id: "place-a" }],
+        selection: [{ type: "place", id: "Queue" }],
       }),
     ).toEqual({
       ...defaultPetrinautNavigationState,
       mode: "simulate",
       simulateView: "experiments",
       simulateResource: { type: "experiment", id: "experiment-a" },
-      selection: [{ type: "place", id: "place-a" }],
+      selection: [{ type: "place", id: "Queue" }],
     });
     expect(
-      openPetrinautComponent("component-a")({
+      openPetrinautComponent("PackingLine")({
         ...defaultPetrinautNavigationState,
-        selection: [{ type: "place", id: "place-a" }],
+        selection: [{ type: "place", id: "Queue" }],
       }),
     ).toEqual({
       ...defaultPetrinautNavigationState,
-      componentId: "component-a",
+      componentId: "PackingLine",
       selection: [],
     });
   });
 });
 
-test.each([null, { type: "metric", id: "metric-a" }] as const)(
+test.each([null, { type: "metric", id: "throughput" }] as const)(
   "clears fullscreen when leaving a panel for %j",
   (resource) => {
     const Probe = () => {
@@ -711,7 +709,7 @@ describe.each([true, false])("with a host in control: %s", (controlled) => {
             type="button"
             onClick={() =>
               navigate(
-                { simulateResource: { type: "scenario", id: "scenario-a" } },
+                { simulateResource: { type: "scenario", id: "baseline" } },
                 { cause: "user", action: "simulation-resource" },
               )
             }
@@ -734,7 +732,7 @@ describe.each([true, false])("with a host in control: %s", (controlled) => {
     fireEvent.click(screen.getByRole("button", { name: "Metrics" }));
     expect(record()).toBe("none");
     fireEvent.click(screen.getByRole("button", { name: "Scenarios" }));
-    expect(record()).toBe("scenario-a");
+    expect(record()).toBe("baseline");
     view.unmount();
   });
 });

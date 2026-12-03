@@ -3,7 +3,6 @@ import { describe, expect, it, vi } from "vitest";
 import {
   createReadableStore,
   DEFAULT_PETRINAUT_EXTENSIONS,
-  toPetrinautId,
 } from "@hashintel/petrinaut-core";
 
 import { sweepCellObjective } from "../experiments/sweep-cell-objective";
@@ -23,8 +22,8 @@ import type {
 } from "@hashintel/petrinaut-core";
 import type { PetrinautExperimentRequest } from "@hashintel/petrinaut-core/experiments";
 
-const scenarioEntityId = toPetrinautId("scenario");
-const metricEntityId = toPetrinautId("metric");
+const scenarioEntityId = "baseline";
+const metricEntityId = "throughput";
 
 const makeDefinition = (): SDCPN => ({
   places: [],
@@ -35,17 +34,16 @@ const makeDefinition = (): SDCPN => ({
   scenarios: [
     {
       id: scenarioEntityId,
-      name: "Scenario",
       scenarioParameters: [
-        { identifier: "rate", type: "real", default: 0.5 },
-        { identifier: "count", type: "integer", default: 3 },
-        { identifier: "enabled", type: "boolean", default: 0 },
+        { id: "rate", type: "real", default: 0.5 },
+        { id: "count", type: "integer", default: 3 },
+        { id: "enabled", type: "boolean", default: 0 },
       ],
       parameterOverrides: {},
       initialState: { type: "per_place", content: {} },
     },
   ],
-  metrics: [{ id: metricEntityId, name: "Metric", code: "return 1;" }],
+  metrics: [{ id: metricEntityId, code: "return 1;" }],
 });
 
 const makeRequest = (optimize = false): PetrinautExperimentRequest => ({
@@ -76,7 +74,7 @@ const makeRecord = (optimize = false): ExperimentRecord => ({
   name: "Requested experiment",
   createdAt: 0,
   scenarioId: scenarioEntityId,
-  scenarioName: "Scenario",
+  scenarioName: scenarioEntityId,
   scenario: makeDefinition().scenarios![0]!,
   scenarioParameterValues: {},
   constraints: [],
@@ -301,7 +299,7 @@ describe("runExperiment", () => {
     expect(harness.released).toBe(false);
     const frame: MonteCarloUserDefinedMetricFrame = {
       metricId: metricEntityId,
-      label: "Metric",
+      label: metricEntityId,
       outputType: "distribution",
       frameNumber: 10,
       time: 10,
@@ -392,7 +390,7 @@ describe("runExperiment", () => {
     expect(harness.released).toBe(false);
     const refinedFrame: MonteCarloUserDefinedMetricFrame = {
       metricId: metricEntityId,
-      label: "Metric",
+      label: metricEntityId,
       outputType: "distribution",
       frameNumber: 10,
       time: 10,
@@ -495,7 +493,7 @@ describe("runExperiment", () => {
       expect(harness.actions.createOptimization).toHaveBeenCalledOnce(),
     );
     harness.createOptions?.ownership?.onError?.(
-      'Metric "Metric" did not compile: Cannot find name "missingValue"',
+      'Metric "throughput" did not compile: Cannot find name "missingValue"',
     );
     harness.optimizations.set([
       { ...harness.study, status: "complete", prunedTrials: 2 },
@@ -503,7 +501,7 @@ describe("runExperiment", () => {
     expect(await pending).toMatchObject({
       status: "error",
       message:
-        'Metric "Metric" did not compile: Cannot find name "missingValue"',
+        'Metric "throughput" did not compile: Cannot find name "missingValue"',
     });
   });
 

@@ -80,8 +80,7 @@ const linkBack: CanvasScene = {
   fusions: [
     {
       id: "link",
-      fusionId: "belt",
-      name: "Belt",
+      fusionId: "Belt",
       sourceId: "transition",
       targetId: "place",
       sourcePortId: null,

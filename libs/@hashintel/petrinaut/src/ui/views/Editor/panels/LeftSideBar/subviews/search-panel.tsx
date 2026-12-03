@@ -298,7 +298,7 @@ export const SearchContent: React.FC = () => {
       ? []
       : fuzzysort
           .go(trimmed, allItems, {
-            key: "name",
+            key: "label",
             threshold: -1000,
           })
           .map((result) => ({

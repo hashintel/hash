@@ -133,8 +133,7 @@ const useRunTarget = ({
           (parameter) => ({
             ...parameter,
             default: Number(
-              scenarioParameterValues[parameter.identifier] ??
-                parameter.default,
+              scenarioParameterValues[parameter.id] ?? parameter.default,
             ),
           }),
         ),
@@ -206,8 +205,7 @@ export const useRunScenario = ({
   const adHocNetParameters = parametersEnabled
     ? parameters.map((parameter) => ({
         ...parameter,
-        defaultValue:
-          parameterValues[parameter.variableName] ?? parameter.defaultValue,
+        defaultValue: parameterValues[parameter.id] ?? parameter.defaultValue,
       }))
     : NO_PARAMETERS;
   const { target, compiled, errors } = useRunTarget({

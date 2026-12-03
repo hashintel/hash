@@ -36,7 +36,7 @@ const labelBackgroundStyle = css({
 /**
  * A fusion link: a dashed line between two places that are one place, with a
  * knot at its middle. The line and its knot turn red or amber with the
- * fusion's problems, and the fusion's name takes the knot's place while the
+ * fusion's problems, and the fusion's id takes the knot's place while the
  * fusion is selected or in focus.
  */
 export const FusionEdge: React.FC<EdgeProps<FusionEdgeType>> = ({
@@ -72,9 +72,9 @@ export const FusionEdge: React.FC<EdgeProps<FusionEdgeType>> = ({
           targetPosition,
         });
   const strokeColor = problemStrokeColor(data?.severity) ?? fusionColor;
-  const showName =
-    data?.name !== undefined && (selected === true || data.focus !== "none");
-  const labelWidth = (data?.name.length ?? 0) * 6.5 + 12;
+  const showId =
+    data !== undefined && (selected === true || data.focus !== "none");
+  const labelWidth = (data?.fusionId.length ?? 0) * 6.5 + 12;
 
   return (
     <>
@@ -109,7 +109,7 @@ export const FusionEdge: React.FC<EdgeProps<FusionEdgeType>> = ({
         transform={`translate(${labelX}, ${labelY})`}
         style={{ pointerEvents: "none" }}
       >
-        {showName ? (
+        {showId ? (
           <>
             <rect
               className={labelBackgroundStyle}
@@ -124,7 +124,7 @@ export const FusionEdge: React.FC<EdgeProps<FusionEdgeType>> = ({
               textAnchor="middle"
               dominantBaseline="central"
             >
-              {data.name}
+              {data.fusionId}
             </text>
           </>
         ) : (

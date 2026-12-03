@@ -21,9 +21,8 @@ import { ComponentInstanceProperties } from "./main";
 
 afterEach(cleanup);
 
-const place = (id: string, name: string): Place => ({
+const place = (id: string): Place => ({
   id,
-  name,
   colorId: null,
   dynamicsEnabled: false,
   isPort: true,
@@ -31,28 +30,23 @@ const place = (id: string, name: string): Place => ({
   y: 0,
 });
 
-/** An interface, `scale`, and a component that runs behind it, `belt`. */
+/** An interface, `Scale`, and a component that runs behind it, `Belt`. */
 const logistics: Library = {
   id: "@hashintel/logistics",
   name: "Logistics",
   components: [
     {
-      id: "scale",
-      name: "Scale",
+      id: "Scale",
       ports: [
-        { id: "in", name: "In", direction: "in" },
-        { id: "out", name: "Out", direction: "out" },
+        { id: "In", direction: "in" },
+        { id: "Out", direction: "out" },
       ],
     },
     {
-      id: "belt",
-      name: "Belt",
-      ports: [
-        { id: "in", name: "In" },
-        { id: "out", name: "Out" },
-      ],
+      id: "Belt",
+      ports: [{ id: "In" }, { id: "Out" }],
       body: {
-        places: [place("in", "In"), place("out", "Out")],
+        places: [place("In"), place("Out")],
         transitions: [],
       },
     },
@@ -64,11 +58,11 @@ const surplus: Library = {
   id: "@hashintel/surplus",
   name: "Surplus",
 };
-const scale = { from: logistics.id, id: "scale" };
+const scale = { from: logistics.id, id: "Scale" };
 
 /**
- * Opens the Implementation picker of an instance of `scale`, in a document
- * with a component of its own, `Bench`, that has the ports of `scale`, and gives
+ * Opens the Implementation picker of an instance of `Scale`, in a document
+ * with a component of its own, `Bench`, that has the ports of `Scale`, and gives
  * what the picker lists.
  */
 const listedImplementations = async ({
@@ -89,9 +83,8 @@ const listedImplementations = async ({
         imports: [{ id: logistics.id }, { id: surplus.id }],
         components: [
           {
-            id: "bench",
-            name: "Bench",
-            places: [place("in", "In"), place("out", "Out")],
+            id: "Bench",
+            places: [place("In"), place("Out")],
             transitions: [],
             types: [],
             differentialEquations: [],
@@ -100,8 +93,7 @@ const listedImplementations = async ({
         ],
         componentInstances: [
           {
-            id: "a",
-            name: "ScaleA",
+            id: "ScaleA",
             component: scale,
             parameterValues: {},
             implementation,
@@ -176,7 +168,7 @@ describe("the Implementation picker of an instance of an interface", () => {
     expect(
       await listedImplementations({
         rules: { edit: "compose" },
-        implementation: { id: "bench" },
+        implementation: { id: "Bench" },
       }),
     ).toEqual(["Document default (none)", "Belt, from Logistics", "Bench"]);
   });

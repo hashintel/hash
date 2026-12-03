@@ -1,8 +1,8 @@
 /**
  * The Dimensions table of a type: one row per token attribute — a gutter,
- * the name, the value type — in the editor's spreadsheet grammar. Rows
+ * the id, the value type — in the editor's spreadsheet grammar. Rows
  * reorder by dragging the gutter or with Alt and an arrow key; a quiet
- * trailing line adds a dimension and opens its name for editing; the
+ * trailing line adds a dimension and opens its id for editing; the
  * gutter's menu or Delete removes one, never the last.
  */
 
@@ -10,9 +10,10 @@ import { useRef, useState } from "react";
 
 import { Select } from "@hashintel/ds-components";
 import { css, cx } from "@hashintel/ds-helpers/css";
-import { generatePetrinautId, type Color } from "@hashintel/petrinaut-core";
+import { newEntityId, type Color } from "@hashintel/petrinaut-core";
 
 import { usePetrinautMutations } from "../../../../../../../react/editing/use-petrinaut-mutations";
+import { useRenameEntity } from "../../../../../../../react/editing/use-rename-entity";
 import { FormSpreadsheet } from "../../../../../../spreadsheet-kit/form-spreadsheet";
 import {
   cellErrorUnderlineStyle,
@@ -38,13 +39,16 @@ import { useSelectFirstActivation } from "../../../../../../spreadsheet-kit/use-
 import { useFocusGrid } from "../../../../../../worksheet/use-focus-grid";
 import { useTypePropertiesContext } from "../context";
 import {
-  dimensionNameError,
+  attributeIdOf,
+  dimensionRowsAfter,
   dimensionTypeOptions,
-  nextDimensionName,
-  slugifyToIdentifier,
+  noDimensionRows,
 } from "./dimensions";
 
 type Dimension = Color["elements"][number];
+
+const idsOf = (elements: readonly Dimension[]): string[] =>
+  elements.map(({ id }) => id);
 
 const gutterColumnStyle = css({
   width: "[44px]",
@@ -65,7 +69,7 @@ const emptyStyle = css({
   textAlign: "center",
 });
 
-/** Grid columns: 0 gutter, 1 name, 2 type. */
+/** Grid columns: 0 gutter, 1 id, 2 type. */
 const PHANTOM_COLUMNS = [0, 1, 2];
 
 interface DimensionsTableProps {
@@ -83,27 +87,33 @@ export const DimensionsTable: React.FC<DimensionsTableProps> = ({
     removeTypeElement,
     moveTypeElement,
   } = usePetrinautMutations();
+  const { rename, validate } = useRenameEntity();
   const { elements } = type;
   const grid = useFocusGrid();
   const { register, attach } = grid;
   const rowSelection = useRowSelection();
   const phantomActivation = useSelectFirstActivation();
   const gutterRefs = useRef(new Map<number, HTMLButtonElement>());
-  // The name being typed, until Enter or leaving the cell commits it.
+  // The id being typed, until Enter or leaving the cell commits it.
   const [draft, setDraft] = useState<{
-    elementId: string;
+    id: string;
     text: string;
   } | null>(null);
-  // The dimension just added, whose name cell opens for editing. `pending`
+  // The dimension just added, whose id cell opens for editing. `pending`
   // marks the one change of `elements` the add is about to cause; any later
   // change clears it, so a row an undo and redo mount again stays closed.
   const [added, setAdded] = useState<{
-    elementId: string;
+    id: string;
     pending: boolean;
   } | null>(null);
+  // A row keeps its key while its attribute changes id.
+  const [rows, setRows] = useState(() =>
+    dimensionRowsAfter(noDimensionRows, idsOf(elements)),
+  );
   const [seenElements, setSeenElements] = useState(elements);
   if (elements !== seenElements) {
     setSeenElements(elements);
+    setRows(dimensionRowsAfter(rows, idsOf(elements)));
     if (added !== null) {
       setAdded(added.pending ? { ...added, pending: false } : null);
     }
@@ -114,7 +124,7 @@ export const DimensionsTable: React.FC<DimensionsTableProps> = ({
     if (element) {
       moveTypeElement({
         typeId: type.id,
-        elementId: element.elementId,
+        elementId: element.id,
         toIndex: to,
       });
     }
@@ -143,12 +153,11 @@ export const DimensionsTable: React.FC<DimensionsTableProps> = ({
 
   const addDimension = () => {
     const element: Dimension = {
-      elementId: generatePetrinautId(),
-      name: nextDimensionName(elements),
+      id: newEntityId("typeElement", new Set(idsOf(elements))),
       type: "real",
     };
     addTypeElement({ typeId: type.id, element });
-    setAdded({ elementId: element.elementId, pending: true });
+    setAdded({ id: element.id, pending: true });
   };
 
   const deleteDimension = (index: number) => {
@@ -156,7 +165,7 @@ export const DimensionsTable: React.FC<DimensionsTableProps> = ({
     if (!element || elements.length <= 1) {
       return;
     }
-    removeTypeElement({ typeId: type.id, elementId: element.elementId });
+    removeTypeElement({ typeId: type.id, elementId: element.id });
     // After React commits the removal, the row that slid into place.
     const remaining = elements.length - 1;
     setTimeout(() => {
@@ -164,36 +173,40 @@ export const DimensionsTable: React.FC<DimensionsTableProps> = ({
     }, 0);
   };
 
-  /** The draft while this element's name is being edited. */
+  /** The draft while this element's id is being edited. */
   const draftOf = (element: Dimension): string | null =>
-    draft !== null && draft.elementId === element.elementId ? draft.text : null;
+    draft !== null && draft.id === element.id ? draft.text : null;
 
-  const nameOf = (element: Dimension): string =>
-    draftOf(element) ?? element.name;
+  /** Whether the id the draft stands for can be the element's. */
+  const checkDraft = (element: Dimension, text: string) =>
+    validate(
+      { kind: "typeElement", id: element.id, ownerId: type.id },
+      attributeIdOf(text),
+    );
 
-  const nameErrorOf = (element: Dimension): string | undefined => {
+  const idErrorOf = (element: Dimension): string | undefined => {
     const text = draftOf(element);
-    return text === null
-      ? undefined
-      : (dimensionNameError(elements, element.elementId, text) ?? undefined);
+    if (text === null) {
+      return undefined;
+    }
+    const result = checkDraft(element, text);
+    return result.valid ? undefined : result.error;
   };
 
-  /** Saves the draft as an identifier; a refused name reverts. */
-  const commitName = (element: Dimension) => {
+  /** Renames the element to the id the draft stands for; a refused id reverts. */
+  const commitId = (element: Dimension) => {
     const text = draftOf(element);
     if (text === null) {
       return;
     }
     setDraft(null);
-    const name = slugifyToIdentifier(text);
-    if (
-      name !== element.name &&
-      dimensionNameError(elements, element.elementId, text) === null
-    ) {
-      updateTypeElement({
-        typeId: type.id,
-        elementId: element.elementId,
-        update: { name },
+    const result = checkDraft(element, text);
+    if (result.valid) {
+      rename({
+        kind: "typeElement",
+        id: element.id,
+        to: result.id,
+        ownerId: type.id,
       });
     }
   };
@@ -210,21 +223,18 @@ export const DimensionsTable: React.FC<DimensionsTableProps> = ({
             aria-label="Row"
             className={cx(gutterHeaderStyle, gutterColumnStyle)}
           />
-          <th className={labelHeaderStyle}>Name</th>
+          <th className={labelHeaderStyle}>ID</th>
           <th className={cx(labelHeaderStyle, typeColumnStyle)}>Type</th>
         </tr>
       </thead>
-      <ReorderableRows
-        ids={elements.map((element) => element.elementId)}
-        onMove={move}
-        readOnly={readOnly}
-      >
+      <ReorderableRows ids={rows.keys} onMove={move} readOnly={readOnly}>
         {elements.map((element, index) => {
           const selected =
             rowSelection.selectedRow === index && selectedRowCellStyle;
-          const error = nameErrorOf(element);
+          const error = idErrorOf(element);
+          const rowKey = rows.keys[index]!;
           return (
-            <ReorderableRow key={element.elementId} id={element.elementId}>
+            <ReorderableRow key={rowKey} id={rowKey}>
               <td className={cx(gutterCellStyle, gutterColumnStyle, selected)}>
                 <GutterCell
                   glyph={index + 1}
@@ -273,15 +283,13 @@ export const DimensionsTable: React.FC<DimensionsTableProps> = ({
                 )}
               >
                 <TextCell
-                  value={nameOf(element)}
-                  ariaLabel={`Name of dimension ${index + 1}`}
+                  value={draftOf(element) ?? element.id}
+                  ariaLabel={`ID of dimension ${index + 1}`}
                   error={error}
-                  placeholder="dimension_name"
-                  autoEdit={added?.elementId === element.elementId ? 1 : 0}
-                  onChange={(text) =>
-                    setDraft({ elementId: element.elementId, text })
-                  }
-                  onCommit={() => commitName(element)}
+                  placeholder="attribute_id"
+                  autoEdit={added?.id === element.id ? 1 : 0}
+                  onChange={(text) => setDraft({ id: element.id, text })}
+                  onCommit={() => commitId(element)}
                   onCancel={() => setDraft(null)}
                   cellRef={register(index, 1)}
                   onCellKeyDown={cellKeyDown(index, 1)}
@@ -312,12 +320,12 @@ export const DimensionsTable: React.FC<DimensionsTableProps> = ({
                 <Select
                   required
                   size="sm"
-                  aria-label={`Type of ${element.name}`}
+                  aria-label={`Type of ${element.id}`}
                   value={element.type}
                   onChange={(elementType) =>
                     updateTypeElement({
                       typeId: type.id,
-                      elementId: element.elementId,
+                      elementId: element.id,
                       update: { type: elementType },
                     })
                   }

@@ -139,7 +139,7 @@ const ImplementsField: React.FC<{ component: Component }> = ({ component }) => {
           <Checkbox
             key={iface.id}
             size="sm"
-            label={iface.name}
+            label={iface.id}
             value={implementsInterface(component, iface.id)}
             disabled={isReadOnly}
             onChange={(checked) => {

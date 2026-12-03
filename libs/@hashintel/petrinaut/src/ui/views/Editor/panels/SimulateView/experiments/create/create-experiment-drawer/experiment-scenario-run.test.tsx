@@ -33,8 +33,7 @@ vi.mock("../../../../../../../monaco/code-editor", () => ({
 afterEach(cleanup);
 
 const place = (index: number) => ({
-  id: `place-${index}`,
-  name: `Place ${index}`,
+  id: `Place${index}`,
   colorId: null,
   dynamicsEnabled: false,
   showAsInitialState: true,
@@ -49,26 +48,24 @@ const context: AdHocSynthesisContext = {
 };
 
 const scenario: Scenario = {
-  id: "scenario-1",
-  name: "Baseline",
+  id: "baseline",
   scenarioParameters: [],
   parameterOverrides: {},
   initialState: {
     type: "per_place",
-    content: { "place-1": "1", "place-2": "2", "place-3": "3" },
+    content: { Place1: "1", Place2: "2", Place3: "3" },
   },
 };
 
 // A scenario parameter drives a place's count, so a preview shows which
 // value the parameter took.
 const parameterizedScenario: Scenario = {
-  id: "scenario-2",
-  name: "Parameterized",
-  scenarioParameters: [{ type: "real", identifier: "rate", default: 10 }],
+  id: "parameterized",
+  scenarioParameters: [{ type: "real", id: "rate", default: 10 }],
   parameterOverrides: {},
   initialState: {
     type: "per_place",
-    content: { "place-1": "scenario.rate", "place-2": "2", "place-3": "3" },
+    content: { Place1: "scenario.rate", Place2: "2", Place3: "3" },
   },
 };
 
@@ -96,7 +93,7 @@ describe("ExperimentScenarioRun", () => {
       screen.getByRole("button", { name: "Toggle Computed state section" }),
     );
     const value = await screen.findByRole("button", {
-      name: "Place 1 › count",
+      name: "Place1 › count",
     });
     expect(value.textContent).toBe("7");
     fireEvent.mouseEnter(value);
@@ -144,7 +141,7 @@ describe("ExperimentScenarioRun", () => {
     expect(region!.className).toMatch(/max-h_\[\d+px\]/);
     // Parameters and initial state scroll together inside it.
     expect(region!.textContent).toContain("Parameters");
-    expect(region!.querySelector("[aria-label='Place 1 › count']")).not.toBe(
+    expect(region!.querySelector("[aria-label='Place1 › count']")).not.toBe(
       null,
     );
   });
@@ -178,7 +175,7 @@ describe("ExperimentScenarioRun", () => {
 
     // A saved edit to the definition changes its content: the form reseeds
     // to the new definition, which remounts it.
-    view.rerender(runFor({ ...scenario, name: "Baseline, revised" }));
+    view.rerender(runFor({ ...scenario, description: "Revised" }));
     expect(toggle()).not.toBe(mounted);
   });
 
@@ -216,8 +213,6 @@ describe("ExperimentScenarioRun", () => {
         /Swept parameters shown at the start of their ranges: rate = 20/,
       ),
     ).toBeTruthy();
-    expect(screen.getByLabelText("Place 1 › count").textContent).toContain(
-      "20",
-    );
+    expect(screen.getByLabelText("Place1 › count").textContent).toContain("20");
   });
 });

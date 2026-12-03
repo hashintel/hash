@@ -234,7 +234,7 @@ const ColouredPlaceBlock: React.FC<ColouredPlaceBlockProps> = ({
           type="button"
           className={placeNameButtonStyle}
           aria-expanded={!collapsed}
-          aria-label={`${place.name} place`}
+          aria-label={`${place.id} place`}
           onClick={() => setCollapsed((current) => !current)}
           onKeyDown={onHeaderKeyDown}
         >
@@ -249,7 +249,7 @@ const ColouredPlaceBlock: React.FC<ColouredPlaceBlockProps> = ({
             className={colourDotStyle}
             style={{ backgroundColor: colour.displayColor }}
           />
-          <span className={placeTitleNameStyle}>{place.name}</span>
+          <span className={placeTitleNameStyle}>{place.id}</span>
         </button>
         <span
           className={cx(
@@ -275,7 +275,7 @@ const ColouredPlaceBlock: React.FC<ColouredPlaceBlockProps> = ({
                   definition's internals, not something a run adjusts. */}
               {mode === "run" ? null : (
                 <VariableRows
-                  scopeLabel={`Variables of ${place.name}`}
+                  scopeLabel={`Variables of ${place.id}`}
                   placeId={place.id}
                 />
               )}
@@ -311,7 +311,7 @@ const UncolouredPlaceBlock: React.FC<UncolouredPlaceBlockProps> = ({
           className={colourDotStyle}
           style={{ backgroundColor: "#ccc" }}
         />
-        <span>{place.name}</span>
+        <span>{place.id}</span>
       </span>
       <div className={cx(tableContainerStyle, countBoxStyle)}>
         <ValueEditor

@@ -8,20 +8,22 @@ import {
 
 import { createItemTypeLookup } from "./item-type-lookup";
 
-// The lookup reads ids only.
+// The lookup reads ids only. The root net has a place `Shared`, and the
+// component a token type of that id.
 const definition = {
-  places: [{ id: "place" }, { id: "shared" }],
-  transitions: [{ id: "transition" }],
-  types: [{ id: "type" }],
-  parameters: [{ id: "parameter" }],
-  differentialEquations: [{ id: "equation" }],
-  componentInstances: [{ id: "instance" }],
-  fusions: [{ id: "fusion" }],
+  places: [{ id: "Queue" }, { id: "Shared" }],
+  transitions: [{ id: "Serve" }],
+  types: [{ id: "Customer" }],
+  parameters: [{ id: "arrival_rate" }],
+  differentialEquations: [{ id: "Decay" }],
+  componentInstances: [{ id: "Stage1" }],
+  fusions: [{ id: "BufferLink" }],
   components: [
     {
-      places: [{ id: "component-place" }],
+      id: "PackingLine",
+      places: [{ id: "Buffer" }],
       transitions: [],
-      types: [{ id: "shared" }],
+      types: [{ id: "Shared" }],
       parameters: [],
       differentialEquations: [],
     },
@@ -36,17 +38,17 @@ describe("createItemTypeLookup", () => {
     );
     expect(
       [
-        "place",
-        "transition",
-        "type",
-        "parameter",
-        "equation",
-        "instance",
-        "fusion",
-        "component-place",
+        "Queue",
+        "Serve",
+        "Customer",
+        "arrival_rate",
+        "Decay",
+        "Stage1",
+        "BufferLink",
+        "Buffer",
         `${ARC_ID_PREFIX}anything`,
-        "missing",
-      ].map(getItemType),
+        "Missing",
+      ].map((id) => getItemType(id)),
     ).toEqual([
       "place",
       "transition",
@@ -61,10 +63,28 @@ describe("createItemTypeLookup", () => {
     ]);
   });
 
-  it("reads an id two lists hold as a type before a place, in whichever net", () => {
-    expect(
-      createItemTypeLookup(definition, DEFAULT_PETRINAUT_EXTENSIONS)("shared"),
-    ).toBe("type");
+  it("reads an id in the net that is named, where two nets hold it", () => {
+    const getItemType = createItemTypeLookup(
+      definition,
+      DEFAULT_PETRINAUT_EXTENSIONS,
+    );
+
+    expect(getItemType("Shared", null)).toBe("place");
+    expect(getItemType("Shared", "PackingLine")).toBe("type");
+    // Without a net, the root net is read first.
+    expect(getItemType("Shared")).toBe("place");
+  });
+
+  it("finds no item of another net in the net that is named", () => {
+    const getItemType = createItemTypeLookup(
+      definition,
+      DEFAULT_PETRINAUT_EXTENSIONS,
+    );
+
+    expect(getItemType("Buffer", null)).toBeNull();
+    expect(getItemType("Queue", "PackingLine")).toBeNull();
+    expect(getItemType("Queue", "Missing")).toBeNull();
+    expect(getItemType(`${ARC_ID_PREFIX}anything`, "PackingLine")).toBe("arc");
   });
 
   it("leaves out the items of an extension that is off, except instances", () => {
@@ -76,9 +96,16 @@ describe("createItemTypeLookup", () => {
       components: false,
     });
     expect(
-      ["type", "parameter", "equation", "fusion", "instance", "shared"].map(
-        getItemType,
-      ),
+      [
+        "Customer",
+        "arrival_rate",
+        "Decay",
+        "BufferLink",
+        "Stage1",
+        "Shared",
+      ].map((id) => getItemType(id)),
     ).toEqual([null, null, null, null, "componentInstance", "place"]);
+    // The token type of the component is left out as well.
+    expect(getItemType("Shared", "PackingLine")).toBeNull();
   });
 });

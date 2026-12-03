@@ -11,7 +11,6 @@ const layout = (
   height: 100,
   nodes: nodes.map((node) => ({
     ...node,
-    name: node.id,
     kind: "place",
     layer: 0,
   })),

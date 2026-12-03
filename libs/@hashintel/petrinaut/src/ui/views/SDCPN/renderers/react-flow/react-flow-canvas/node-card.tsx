@@ -16,7 +16,7 @@ interface NodeCardProps {
   cardRef?: React.Ref<HTMLDivElement>;
   /** The icon container element (with shape-specific border-radius) */
   iconContainer: ReactNode;
-  /** Node display name */
+  /** The node's id */
   title: string;
   /** Secondary label (e.g. "Place", "Stochastic") */
   subtitle: string;
