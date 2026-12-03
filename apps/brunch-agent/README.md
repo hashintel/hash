@@ -168,7 +168,11 @@ The application exports Flue traces, logs, and metrics through HASH's shared Ope
 tool payloads, and credentials are not recorded, and the app's own failure spans carry an error code
 rather than a message. On SIGTERM Flue drains active work for up to 30 seconds, then closes the
 Postgres runner, whose close hook shuts the OpenTelemetry providers down; a 60-second outer timer
-force-exits. Give the ECS task a stop timeout above 60 seconds.
+force-exits. Give the ECS task a stop timeout above 60 seconds. The local SQLite store's close
+sends the spans and metrics already recorded without shutting the providers down, because a source
+change under `vite dev` closes the store while the server and its exporters run on. Log records are
+not sent on that close: those from the last second before a stop can still be lost, and only a flush
+exposed by the shared setup would cover them.
 
 Brunch does not mount the retired `/api/chat` path; requests to it return 404.
 `/agents/petrinaut/:instanceId` is the product door required by Petrinaut; `/agents/chat/:instanceId`
