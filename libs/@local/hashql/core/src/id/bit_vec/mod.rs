@@ -43,13 +43,14 @@ use core::{
     slice,
 };
 
-use smallvec::{SmallVec, smallvec};
+use smallvec::SmallVec;
 
 pub use self::{
     finite::{FiniteBitIter, FiniteBitSet},
     matrix::{BitMatrix, RowMut, RowRef, SparseBitMatrix},
 };
 use super::Id;
+use crate::collections::small_vec_from_elem;
 
 mod finite;
 mod matrix;
@@ -133,7 +134,7 @@ impl<T: Id> DenseBitSet<T> {
         let num_words = num_words(domain_size);
         Self {
             domain_size,
-            words: smallvec![Word::MIN; num_words],
+            words: small_vec_from_elem(num_words, Word::MIN),
             marker: PhantomData,
         }
     }
@@ -145,13 +146,18 @@ impl<T: Id> DenseBitSet<T> {
         let num_words = num_words(domain_size);
         let mut result = Self {
             domain_size,
-            words: smallvec![Word::MAX; num_words],
+            words: small_vec_from_elem(num_words, Word::MAX),
             marker: PhantomData,
         };
         result.clear_excess_bits();
         result
     }
+}
 
+impl<T> DenseBitSet<T>
+where
+    T: Id,
+{
     /// Clear all elements.
     #[inline]
     pub fn clear(&mut self) {

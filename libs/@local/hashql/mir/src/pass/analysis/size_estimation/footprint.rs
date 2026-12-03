@@ -458,12 +458,12 @@ mod tests {
         let Estimate::Affine(units_eq) = &footprint.units else {
             panic!("expected Affine variant for units");
         };
-        assert_eq!(units_eq.coefficients.as_slice(), &[0, 0, 1, 0, 0]);
+        assert_eq!(units_eq.coefficients.as_ref(), &[0, 0, 1, 0, 0]);
 
         let Estimate::Affine(card_eq) = &footprint.cardinality else {
             panic!("expected Affine variant for cardinality");
         };
-        assert_eq!(card_eq.coefficients.as_slice(), &[0, 0, 1, 0, 0]);
+        assert_eq!(card_eq.coefficients.as_ref(), &[0, 0, 1, 0, 0]);
     }
 
     #[test]
@@ -572,7 +572,7 @@ mod tests {
         let Estimate::Affine(eq) = &result else {
             panic!("expected Affine, got {result:?}");
         };
-        assert_eq!(eq.coefficients.as_slice(), &[5, 0]);
+        assert_eq!(eq.coefficients.as_ref(), &[5, 0]);
         assert_eq!(
             eq.constant,
             InformationRange::new(
@@ -613,7 +613,7 @@ mod tests {
         let Estimate::Affine(eq) = &result else {
             panic!("expected Affine, got {result:?}");
         };
-        assert_eq!(eq.coefficients.as_slice(), &[1, 0]);
+        assert_eq!(eq.coefficients.as_ref(), &[1, 0]);
         assert_eq!(eq.constant, InformationRange::empty());
     }
 
@@ -641,7 +641,7 @@ mod tests {
         let Estimate::Affine(eq) = &result else {
             panic!("expected Affine, got {result:?}");
         };
-        assert_eq!(eq.coefficients.as_slice(), &[6]);
+        assert_eq!(eq.coefficients.as_ref(), &[6]);
         assert_eq!(eq.constant, InformationRange::empty());
     }
 }

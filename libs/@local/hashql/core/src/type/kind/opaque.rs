@@ -118,7 +118,7 @@ impl<'heap> Lattice<'heap> for OpaqueType<'heap> {
         env: &mut LatticeEnvironment<'_, 'heap>,
     ) -> SmallVec<TypeId, 4> {
         if self.kind.name != other.kind.name {
-            return SmallVec::from_slice_copy(&[self.id, other.id]);
+            return SmallVec::from(&[self.id, other.id]);
         }
 
         if env.is_inference_enabled()
@@ -136,9 +136,9 @@ impl<'heap> Lattice<'heap> for OpaqueType<'heap> {
             // and postprocess the result.
             self.postprocess_lattice(result, env.environment)
         } else if env.is_equivalent(self.kind.repr, other.kind.repr) {
-            SmallVec::from_slice_copy(&[self.id])
+            SmallVec::from(&[self.id])
         } else {
-            SmallVec::from_slice_copy(&[self.id, other.id])
+            SmallVec::from(&[self.id, other.id])
         }
     }
 
@@ -162,7 +162,7 @@ impl<'heap> Lattice<'heap> for OpaqueType<'heap> {
         }
 
         if env.is_equivalent(self.kind.repr, other.kind.repr) {
-            return SmallVec::from_slice_copy(&[self.id]);
+            return SmallVec::from(&[self.id]);
         }
 
         if env.is_inference_enabled()
@@ -186,7 +186,7 @@ impl<'heap> Lattice<'heap> for OpaqueType<'heap> {
             return SmallVec::new();
         }
 
-        SmallVec::from_slice_copy(&[env.environment.intern_type(PartialType {
+        SmallVec::from(&[env.environment.intern_type(PartialType {
             span: self.span,
             kind: env.environment.intern_kind(TypeKind::Opaque(OpaqueType {
                 name: self.kind.name,
@@ -236,7 +236,7 @@ impl<'heap> Lattice<'heap> for OpaqueType<'heap> {
         _: &mut AnalysisEnvironment<'_, 'heap>,
     ) -> SmallVec<TypeId, 16> {
         // opaque type is invariant in regards to generic arguments, so we simply return ourselves
-        SmallVec::from_slice_copy(&[self.id])
+        SmallVec::from(&[self.id])
     }
 
     fn distribute_intersection(
@@ -244,7 +244,7 @@ impl<'heap> Lattice<'heap> for OpaqueType<'heap> {
         _: &mut AnalysisEnvironment<'_, 'heap>,
     ) -> SmallVec<TypeId, 16> {
         // opaque type is invariant in regards to generic arguments, so we simply return ourselves
-        SmallVec::from_slice_copy(&[self.id])
+        SmallVec::from(&[self.id])
     }
 
     /// Determines if one opaque type is a subtype of another.

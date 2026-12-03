@@ -101,7 +101,7 @@ impl<A: Allocator> DefSites<A> {
         self.sites
             .iter_enumerated()
             .filter(|&(_, sites)| sites.len() > 1)
-            .map(|(local, sites)| (local, sites.as_slice()))
+            .map(|(local, sites)| (local, sites.as_ref()))
     }
 }
 
@@ -561,7 +561,7 @@ impl<'heap> VisitorMut<'heap> for RewireBody<'_, 'heap> {
         // We are part of a DF+ and need to add our param, subsequent visits will use that value to
         // further recurse.
         if let FindDefFromTop::Param(param) = def {
-            let mut new_params = TinyVec::from_slice_copy(params);
+            let mut new_params = TinyVec::from(&**params);
             new_params.push(param);
 
             *params = self.interner.locals.intern_slice(&new_params);
@@ -598,7 +598,7 @@ impl<'heap> VisitorMut<'heap> for RewireBody<'_, 'heap> {
         debug_assert_eq!(Some(current_local), self.last_def);
         let operand = Operand::Place(Place::local(current_local));
 
-        let mut args = TinyVec::from_slice_copy(&target.args);
+        let mut args = TinyVec::from(&*target.args);
         args.push(operand);
 
         target.args = self.interner.operands.intern_slice(&args);

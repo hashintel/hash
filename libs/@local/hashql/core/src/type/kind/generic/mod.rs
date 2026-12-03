@@ -170,8 +170,8 @@ impl<'heap> GenericArguments<'heap> {
         // What we need to do tho, is to re-sort them, so that the invariants are maintained.
         let mut vec = SmallVec::with_capacity(self.len() + other.len());
 
-        vec.extend_from_slice(self.as_slice());
-        vec.extend_from_slice(other.as_slice());
+        vec.extend(self.as_slice());
+        vec.extend(other.as_slice());
 
         env.intern_generic_arguments(&mut vec)
     }
@@ -309,7 +309,7 @@ impl<'heap> Lattice<'heap> for Generic<'heap> {
         // Due to distribution rules, we know if there's a single element, it's the same as the
         // original type.
         if base.len() == 1 {
-            return smallvec::SmallVec::from_slice_copy(&[self.id]);
+            return smallvec::SmallVec::from(&[self.id]);
         }
 
         base.into_iter()
@@ -334,7 +334,7 @@ impl<'heap> Lattice<'heap> for Generic<'heap> {
         // Due to distribution rules, we know if there's a single element, it's the same as the
         // original type.
         if base.len() == 1 {
-            return smallvec::SmallVec::from_slice_copy(&[self.id]);
+            return smallvec::SmallVec::from(&[self.id]);
         }
 
         base.into_iter()
