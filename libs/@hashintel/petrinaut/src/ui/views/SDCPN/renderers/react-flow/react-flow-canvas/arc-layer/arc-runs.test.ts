@@ -49,7 +49,8 @@ const timesDrawn = (shapes: readonly ArcShape[]) => {
     const strokes = run?.strokes.find(({ color }) => color === shape.color);
     return {
       shafts: strokes?.shafts.split(shape.paths.shaft).length ?? 1,
-      lines: strokes?.lines.split(shape.paths.curve).length ?? 1,
+      lines: strokes?.lines.split(shape.paths.line).length ?? 1,
+      lineCaps: strokes?.lineCaps.split(shape.paths.lineCap).length ?? 1,
       heads: strokes?.heads.split(shape.paths.head).length ?? 1,
     };
   });
@@ -79,10 +80,13 @@ describe("the runs of a scene's arcs", () => {
       4, 3, 3,
     ]);
     expect(run?.strokes[0]?.lines).toBe(
-      [0, 3, 6, 9].map((index) => list[index]?.paths.curve).join(""),
+      [0, 3, 6, 9].map((index) => list[index]?.paths.line).join(""),
     );
     expect(run?.strokes[1]?.heads).toBe(
       [1, 4, 7].map((index) => list[index]?.paths.head).join(""),
+    );
+    expect(run?.strokes[2]?.lineCaps).toBe(
+      [2, 5, 8].map((index) => list[index]?.paths.lineCap).join(""),
     );
   });
 
@@ -96,7 +100,12 @@ describe("the runs of a scene's arcs", () => {
     for (const [index, drawn] of timesDrawn(list).entries()) {
       // `split` gives one piece more than the times the path occurs.
       const times = [3, 4, 70].includes(index) ? 1 : 2;
-      expect(drawn).toEqual({ shafts: times, lines: times, heads: times });
+      expect(drawn).toEqual({
+        shafts: times,
+        lines: times,
+        lineCaps: times,
+        heads: times,
+      });
     }
     const runs = arcRuns(list);
     expect(runs.reduce((count, run) => count + run.members.length, 0)).toBe(

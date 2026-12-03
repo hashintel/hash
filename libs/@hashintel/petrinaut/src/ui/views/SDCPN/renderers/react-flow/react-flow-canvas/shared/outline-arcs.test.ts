@@ -2,9 +2,11 @@ import { Position } from "@xyflow/react";
 import { describe, expect, it } from "vitest";
 
 import {
+  arcLastStretch,
+  arcTipGap,
   curvePath,
   fixedEndpoint,
-  getOutlineArcCurve,
+  getOutlineArcLine,
   getOutlineAttachment,
   type OutlineNode,
 } from "./outline-arcs";
@@ -65,48 +67,65 @@ describe("outline attachments", () => {
   });
 });
 
-describe("outline arc curves", () => {
+describe("the line of an arc between two ends", () => {
   const source = { ...circle, position: { x: 0, y: 0 } };
   const target = { ...circle, position: { x: 300, y: 0 } };
 
-  it("runs from the outline of the source to the outline of the target", () => {
-    const { start, end } = getOutlineArcCurve(source, target);
-    expect(start).toEqual({ x: 50, y: 0 });
-    expect(end).toEqual({ x: 250, y: 0 });
+  it("runs from the outline of the source to a tip short of the outline of the target", () => {
+    const { curve, tip, arrival } = getOutlineArcLine(source, target);
+    expect(curve.start).toEqual({ x: 50, y: 0 });
+    expect(tip).toEqual({ x: 250 - arcTipGap, y: 0 });
+    expect(arrival).toEqual({ x: 1, y: 0 });
+  });
+
+  it("ends its curve a last stretch before the tip, arriving along it", () => {
+    const { curve, tip } = getOutlineArcLine(source, target);
+    expect(curve.end).toEqual({ x: tip.x - arcLastStretch, y: 0 });
+    expect(curve.lastControl.x).toBeLessThan(curve.end.x);
+    expect(curve.lastControl.y).toBe(0);
   });
 
   it("separates both directions onto opposite sides", () => {
-    const forward = getOutlineArcCurve(source, target, true);
-    const reverse = getOutlineArcCurve(target, source, true);
-    expect(forward.start.y).toBeGreaterThan(0);
-    expect(forward.end.y).toBeGreaterThan(0);
-    expect(reverse.end.x).toBeCloseTo(forward.start.x);
-    expect(reverse.end.y).toBeCloseTo(-forward.start.y);
-    expect(reverse.start.y).toBeCloseTo(-forward.end.y);
+    const forward = getOutlineArcLine(source, target, true);
+    const reverse = getOutlineArcLine(target, source, true);
+    expect(forward.curve.start.y).toBeGreaterThan(0);
+    expect(forward.tip.y).toBeGreaterThan(0);
+    // Each tip is the gap out from the outline, along the radius through
+    // the point the other arc starts at, mirrored.
+    const out = (50 + arcTipGap) / 50;
+    expect(reverse.tip.x).toBeCloseTo(forward.curve.start.x * out);
+    expect(reverse.tip.y).toBeCloseTo(-forward.curve.start.y * out);
+    expect(forward.tip.x - 300).toBeCloseTo(
+      (reverse.curve.start.x - 300) * out,
+    );
+    expect(forward.tip.y).toBeCloseTo(-reverse.curve.start.y * out);
   });
 
-  it("ends an unsnapped preview at the pointer", () => {
-    const { end } = getOutlineArcCurve(source, fixedEndpoint(75, 200));
-    expect(end).toEqual({ x: 75, y: 200 });
+  it("ends an unsnapped preview at the pointer, with no gap", () => {
+    const { tip, arrival } = getOutlineArcLine(source, fixedEndpoint(75, 200));
+    expect(tip).toEqual({ x: 75, y: 200 });
+    expect(Math.hypot(arrival.x, arrival.y)).toBeCloseTo(1);
+    expect(arrival.y).toBeGreaterThan(0);
   });
 
   it("leaves a component port along the side its handle sits on", () => {
-    const { start, firstControl } = getOutlineArcCurve(
+    const { start, firstControl } = getOutlineArcLine(
       fixedEndpoint(-200, 100, Position.Right),
       target,
-    );
+    ).curve;
     expect(start).toEqual({ x: -200, y: 100 });
     expect(firstControl.x).toBeGreaterThan(-200);
     expect(firstControl.y).toBe(100);
   });
 
-  it("arrives at a component port from the side its handle sits on", () => {
-    const { lastControl, end } = getOutlineArcCurve(
+  it("arrives at a component port from the side its handle sits on, short of the pin", () => {
+    const { curve, tip, arrival } = getOutlineArcLine(
       source,
       fixedEndpoint(300, 100, Position.Left),
     );
-    expect(end).toEqual({ x: 300, y: 100 });
-    expect(lastControl.x).toBeLessThan(300);
+    expect(tip).toEqual({ x: 300 - arcTipGap, y: 100 });
+    expect(arrival).toEqual({ x: 1, y: 0 });
+    expect(curve.end).toEqual({ x: tip.x - arcLastStretch, y: 100 });
   });
 
   it("separates arcs into and out of one component at the transition", () => {
@@ -114,24 +133,35 @@ describe("outline arc curves", () => {
     const intoPort = fixedEndpoint(400, 110, Position.Left);
     const outOfPort = fixedEndpoint(600, 110, Position.Right);
 
-    const together = getOutlineArcCurve(transition, intoPort);
-    const back = getOutlineArcCurve(outOfPort, transition);
-    expect(Math.abs(together.start.y - back.end.y)).toBeLessThan(10);
+    const together = getOutlineArcLine(transition, intoPort);
+    const back = getOutlineArcLine(outOfPort, transition);
+    expect(Math.abs(together.curve.start.y - back.tip.y)).toBeLessThan(10);
 
-    const into = getOutlineArcCurve(transition, intoPort, true);
-    const outOf = getOutlineArcCurve(outOfPort, transition, true);
-    expect(Math.abs(into.start.y - outOf.end.y)).toBeGreaterThan(30);
+    const into = getOutlineArcLine(transition, intoPort, true);
+    const outOf = getOutlineArcLine(outOfPort, transition, true);
+    expect(Math.abs(into.curve.start.y - outOf.tip.y)).toBeGreaterThan(30);
+  });
+
+  it("keeps the tip of an arc between two nodes that nearly touch on its own side of the middle", () => {
+    const near = { ...circle, position: { x: 104, y: 0 } };
+    const { curve, tip } = getOutlineArcLine(source, near);
+    // The outlines are 4 apart: the tip takes half.
+    expect(curve.start).toEqual({ x: 50, y: 0 });
+    expect(tip).toEqual({ x: 52, y: 0 });
   });
 
   it.each([0, 1, 50, 100])(
     "stays finite with %s pixels between centers",
     (distance) => {
-      const curve = getOutlineArcCurve(
+      const { curve, tip, arrival } = getOutlineArcLine(
         source,
         { ...target, position: { x: distance, y: 0 } },
         true,
       );
       expect(curvePath(curve)).not.toMatch(/NaN|Infinity/);
+      for (const value of [tip.x, tip.y, arrival.x, arrival.y]) {
+        expect(Number.isFinite(value)).toBe(true);
+      }
     },
   );
 });

@@ -12,9 +12,10 @@ const line = {
 
 /**
  * The strokes of the arcs at rest of one run, one path per colour for each
- * thing an arc draws: the lines up to their heads, the whole lines again,
- * and the heads, which lie above the lines of their run. The pane fades the
- * three by their classes, as it fades an arc that draws its own.
+ * thing an arc draws: the lines up to their heads, the whole lines again
+ * with their round ends, and the heads, which lie above the lines of their
+ * run. The pane fades them by their classes, as it fades an arc that draws
+ * its own.
  *
  * The lines are drawn twice because an arc's line is: where the browser
  * antialiases by coverage, the second stroke makes the edges heavier. A
@@ -24,10 +25,17 @@ const MergedStrokesComponent: React.FC<{
   strokes: readonly MergedStrokes[];
 }> = ({ strokes }) => (
   <>
-    {strokes.map(({ color, shafts, lines }) => (
+    {strokes.map(({ color, shafts, lines, lineCaps }) => (
       <Fragment key={color}>
         <path className="arc-shaft" d={shafts} stroke={color} {...line} />
         <path className="arc-line" d={lines} stroke={color} {...line} />
+        <path
+          className="arc-line"
+          d={lineCaps}
+          stroke={color}
+          strokeLinecap="round"
+          {...line}
+        />
       </Fragment>
     ))}
     {strokes.map(({ color, heads }) => (

@@ -13,7 +13,7 @@ import {
   withArcs,
   withNodeAt,
 } from "../scene.test-helpers";
-import { fixedEndpoint } from "../shared/outline-arcs";
+import { arcTipGap, fixedEndpoint } from "../shared/outline-arcs";
 import { arcShapes, type PortEnds } from "./arc-shapes";
 import * as geometry from "./arc-shapes/arc-geometry";
 
@@ -62,9 +62,22 @@ describe("the shapes of a scene's arcs", () => {
         none,
       );
 
-      const end = list[0]?.geometry.curve.end;
-      expect(end?.x).toBeCloseTo(position.x - size.width / 2);
-      expect(end?.y).toBeCloseTo(position.y - size.height / 2);
+      // The arc points at the corner, and stops the gap short of the side
+      // the corner belongs to.
+      const tip = list[0]?.geometry.tip;
+      const corner = {
+        x: position.x - size.width / 2,
+        y: position.y - size.height / 2,
+      };
+      expect(
+        Math.hypot((tip?.x ?? 0) - corner.x, (tip?.y ?? 0) - corner.y),
+      ).toBeCloseTo(arcTipGap);
+      expect(
+        Math.min(
+          Math.abs((tip?.x ?? 0) - corner.x),
+          Math.abs((tip?.y ?? 0) - corner.y),
+        ),
+      ).toBeCloseTo(0);
     },
   );
 
@@ -82,8 +95,9 @@ describe("the shapes of a scene's arcs", () => {
       y: 20,
     });
     expect(shapes["port-input"]?.target).toHaveProperty("cornerRadius");
-    expect(shapes["port-output"]?.geometry.curve.end).toEqual({
-      x: 550,
+    // Short of the pin, on the side the pin sits on.
+    expect(shapes["port-output"]?.geometry.tip).toEqual({
+      x: 550 - arcTipGap,
       y: 20,
     });
     expect(shapes["port-output"]?.source).toHaveProperty("cornerRadius");
@@ -122,12 +136,18 @@ describe("the shapes of a scene's arcs", () => {
     ]);
   });
 
-  it("writes the curve, the curve up to the head, and the head", () => {
+  it("writes the line up to the head, the whole line, and the head", () => {
     const shape = byId(arcShapes(scene, portEnds, none)).input;
 
-    expect(shape?.paths.curve).toMatch(/^M[-\d.]+,[-\d.]+C/);
-    expect(shape?.paths.shaft).toMatch(/^M[-\d.]+,[-\d.]+C/);
-    expect(shape?.paths.shaft).not.toBe(shape?.paths.curve);
+    expect(shape?.paths.shaft).toMatch(/^M[-\d.]+,[-\d.]+C[-\d., ]+$/);
+    // The whole line is the same curve and a straight stretch under the head.
+    expect(shape?.paths.line).toMatch(/^M[-\d.]+,[-\d.]+C[-\d., ]+L[-\d.,]+$/);
+    expect(shape?.paths.line.startsWith(shape.paths.shaft)).toBe(true);
+    // The round end of the line: a stroke of no length where the line ends.
+    expect(shape?.paths.lineCap).toMatch(/^M[-\d.]+,[-\d.]+h0$/);
+    expect(
+      shape?.paths.line.endsWith(`L${shape.paths.lineCap.slice(1, -2)}`),
+    ).toBe(true);
     expect(shape?.paths.head).toMatch(/^M.*Z$/);
   });
 });
@@ -240,7 +260,7 @@ describe("the shapes of the scene after", () => {
 
     expect(before.list[0]?.hasReverseArc).toBe(false);
     expect(after.list[0]?.hasReverseArc).toBe(true);
-    expect(after.list[0]?.paths.curve).not.toBe(before.list[0]?.paths.curve);
+    expect(after.list[0]?.paths.line).not.toBe(before.list[0]?.paths.line);
   });
 });
 

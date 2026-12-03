@@ -1,13 +1,13 @@
 /**
  * The geometry of one arc, as numbers: everything that is drawn or decided
- * from the curve between its two ends.
+ * from the line between its two ends.
  */
 
-import { ARC_HEAD_LENGTH, ARC_STROKE_WIDTH } from "../../arc-head";
+import { arcLineStop } from "../../arc-head";
 import {
   type ArcCurve,
   type ArcEnd,
-  getOutlineArcCurve,
+  getOutlineArcLine,
 } from "../../shared/outline-arcs";
 
 import type { CanvasPoint } from "../../../../../canvas-scene";
@@ -15,24 +15,27 @@ import type { CanvasPoint } from "../../../../../canvas-scene";
 export type ArcBox = { x: number; y: number; width: number; height: number };
 
 export type ArcGeometry = {
-  curve: ArcCurve;
   /**
-   * The curve as far as the base of the arrowhead. A line and a head that
-   * are both drawn faded must not lie on each other, or both would show.
+   * The curve, from the source to where the last stretch begins: the line
+   * of a standard arc as far as its head.
    */
-  shaft: ArcCurve;
+  curve: ArcCurve;
+  /** Where the arc ends: the tip of its head, short of what it points at. */
+  tip: CanvasPoint;
   /** The direction the arc arrives in, as a unit vector. */
   arrival: CanvasPoint;
+  /**
+   * Where the whole line stops, on the last stretch and short of the tip:
+   * under the head of a standard arc, and under the mark of any other.
+   */
+  lineEnd: CanvasPoint;
   /** The middle of the curve, where the weight is shown. */
   label: CanvasPoint;
-  /** How long the curve is, to within a hundredth of it. */
+  /** How long the whole line is, to within a hundredth of it. */
   length: number;
-  /** The box of the curve, which decides whether a firing is on screen. */
+  /** The box of the arc, which decides whether a firing is on screen. */
   box: ArcBox;
 };
-
-/** How far the arrowhead reaches back from the end of the curve. */
-const headReach = ARC_HEAD_LENGTH * ARC_STROKE_WIDTH;
 
 const coordinateAt = (
   start: number,
@@ -50,34 +53,20 @@ const coordinateAt = (
   );
 };
 
+/** The number of chords the curve is measured in. */
+const lengthSteps = 24;
+
 /**
- * The length of a stretch of the curve, as the chords of equal steps along
- * it. Every arc that moves is measured on every frame, so the loop keeps its
- * points in numbers and allocates nothing.
+ * The length of a curve, as the chords of equal steps along it. Every arc
+ * that moves is measured on every frame, so the loop keeps its points in
+ * numbers and allocates nothing.
  */
-const lengthBetween = (
-  { start, firstControl, lastControl, end }: ArcCurve,
-  from: number,
-  to: number,
-  steps: number,
-): number => {
+const lengthOf = ({ start, firstControl, lastControl, end }: ArcCurve) => {
   let length = 0;
-  let previousX = coordinateAt(
-    start.x,
-    firstControl.x,
-    lastControl.x,
-    end.x,
-    from,
-  );
-  let previousY = coordinateAt(
-    start.y,
-    firstControl.y,
-    lastControl.y,
-    end.y,
-    from,
-  );
-  for (let step = 1; step <= steps; step++) {
-    const along = from + ((to - from) * step) / steps;
+  let previousX = start.x;
+  let previousY = start.y;
+  for (let step = 1; step <= lengthSteps; step++) {
+    const along = step / lengthSteps;
     const x = coordinateAt(
       start.x,
       firstControl.x,
@@ -97,70 +86,6 @@ const lengthBetween = (
     previousY = y;
   }
   return length;
-};
-
-/**
- * How far along the curve the arrowhead begins, from 0 to 1. A first guess
- * takes the curve at one speed, and each pass corrects it by the length of
- * the stretch it leaves: that stretch is short and close to straight, so
- * three passes are within a thousandth of a unit.
- */
-const headStart = (curve: ArcCurve, length: number): number => {
-  if (length <= headReach) {
-    return 0;
-  }
-  let from = 1 - headReach / length;
-  for (let pass = 0; pass < 3; pass++) {
-    const left = lengthBetween(curve, from, 1, 8);
-    from = Math.max(0, 1 - ((1 - from) * headReach) / left);
-  }
-  return from;
-};
-
-const mix = (
-  from: CanvasPoint,
-  to: CanvasPoint,
-  along: number,
-): CanvasPoint => ({
-  x: from.x + (to.x - from.x) * along,
-  y: from.y + (to.y - from.y) * along,
-});
-
-/** The first part of a curve, as a curve of its own. */
-const curveBefore = (
-  { start, firstControl, lastControl, end }: ArcCurve,
-  along: number,
-): ArcCurve => {
-  const first = mix(start, firstControl, along);
-  const middle = mix(firstControl, lastControl, along);
-  const last = mix(lastControl, end, along);
-  const firstHalf = mix(first, middle, along);
-  const lastHalf = mix(middle, last, along);
-  return {
-    start,
-    firstControl: first,
-    lastControl: firstHalf,
-    end: mix(firstHalf, lastHalf, along),
-  };
-};
-
-/**
- * The direction a curve ends in. A control point that lies on the end says
- * nothing, so the next point back does.
- */
-const arrivalOf = ({
-  start,
-  firstControl,
-  lastControl,
-  end,
-}: ArcCurve): CanvasPoint => {
-  for (const from of [lastControl, firstControl, start]) {
-    const length = Math.hypot(end.x - from.x, end.y - from.y);
-    if (length > 0) {
-      return { x: (end.x - from.x) / length, y: (end.y - from.y) / length };
-    }
-  }
-  return { x: 1, y: 0 };
 };
 
 /** Where a·t² + b·t + c is zero. */
@@ -203,32 +128,51 @@ const extentOf = (
   return [least, greatest];
 };
 
-const boxOf = ({ start, firstControl, lastControl, end }: ArcCurve): ArcBox => {
+/** The box of a curve and of the stretch that runs on from it to `tip`. */
+const boxOf = (
+  { start, firstControl, lastControl, end }: ArcCurve,
+  tip: CanvasPoint,
+): ArcBox => {
   const [left, right] = extentOf(start.x, firstControl.x, lastControl.x, end.x);
   const [top, bottom] = extentOf(start.y, firstControl.y, lastControl.y, end.y);
-  return { x: left, y: top, width: right - left, height: bottom - top };
+  const x = Math.min(left, tip.x);
+  const y = Math.min(top, tip.y);
+  return {
+    x,
+    y,
+    width: Math.max(right, tip.x) - x,
+    height: Math.max(bottom, tip.y) - y,
+  };
 };
-
-/** The number of chords the whole curve is measured in. */
-const lengthSteps = 24;
 
 export const arcGeometry = (
   source: ArcEnd,
   target: ArcEnd,
   hasReverseArc: boolean,
 ): ArcGeometry => {
-  const curve = getOutlineArcCurve(source, target, hasReverseArc);
+  const { curve, tip, arrival } = getOutlineArcLine(
+    source,
+    target,
+    hasReverseArc,
+  );
   const { start, firstControl, lastControl, end } = curve;
-  const length = lengthBetween(curve, 0, 1, lengthSteps);
+  // The whole line runs on from the curve to `arcLineStop` before the tip.
+  // The curve of a very short arc ends nearer the tip than that, and the
+  // line of such an arc ends with its curve.
+  const under = Math.max(
+    0,
+    Math.hypot(tip.x - end.x, tip.y - end.y) - arcLineStop,
+  );
   return {
     curve,
-    shaft: curveBefore(curve, headStart(curve, length)),
-    arrival: arrivalOf(curve),
+    tip,
+    arrival,
+    lineEnd: { x: end.x + arrival.x * under, y: end.y + arrival.y * under },
     label: {
       x: (start.x + 3 * firstControl.x + 3 * lastControl.x + end.x) / 8,
       y: (start.y + 3 * firstControl.y + 3 * lastControl.y + end.y) / 8,
     },
-    length,
-    box: boxOf(curve),
+    length: lengthOf(curve) + under,
+    box: boxOf(curve, tip),
   };
 };

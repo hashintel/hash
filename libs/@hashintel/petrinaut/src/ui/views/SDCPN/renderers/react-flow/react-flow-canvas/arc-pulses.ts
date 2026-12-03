@@ -11,13 +11,17 @@
 
 import { createContext } from "react";
 
-import { ARC_HEAD_LENGTH, ARC_STROKE_WIDTH, READ_ARC_DASH } from "./arc-head";
+import { ARC_STROKE_WIDTH, arcLineStop, READ_ARC_DASH } from "./arc-head";
 import {
   firingIsVisible,
   type ViewportState,
 } from "./firing-animation-visibility";
+import { arcLastStretch } from "./shared/outline-arcs";
 
 import type { CanvasArc } from "../../../canvas-scene";
+
+/** How far the whole line of an arc runs on under its head. */
+const lineUnderHead = arcLastStretch - arcLineStop;
 
 const pulseDuration = 500;
 const widestPulse = 65;
@@ -32,7 +36,7 @@ export type PulsingArc = Pick<
     length: number;
     box: { x: number; y: number; width: number; height: number };
   };
-  paths: { curve: string };
+  paths: { line: string };
 };
 
 /** The arcs on the page, and where the pulse of each is drawn. */
@@ -72,15 +76,12 @@ type Pulse = {
 
 /** Writes on a path what the pulse of `arc` draws at rest. */
 const drawPulse = (path: SVGPathElement, arc: PulsingArc): void => {
-  path.setAttribute("d", arc.paths.curve);
+  path.setAttribute("d", arc.paths.line);
   path.setAttribute("stroke", arc.color);
   if (arc.kind === "standard") {
     // A faded arc stops where its head begins, and so does its pulse. The
-    // pane's rule decides when, from this share of the curve.
-    const headShare = Math.min(
-      1,
-      (ARC_HEAD_LENGTH * ARC_STROKE_WIDTH) / arc.geometry.length,
-    );
+    // pane's rule decides when, from the share of the line under the head.
+    const headShare = Math.min(1, lineUnderHead / arc.geometry.length);
     path.setAttribute("class", "arc-pulse");
     path.setAttribute("pathLength", "1");
     path.style.setProperty("--arc-faded-dash", `${1 - headShare} 1`);

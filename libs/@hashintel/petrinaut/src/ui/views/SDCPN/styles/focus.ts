@@ -46,9 +46,10 @@ const BIDIRECTIONAL_COLOR = "var(--colors-purple-s90)";
  * A highlighted node wears two bands outside its own border: white first,
  * lifting the node off the dotted canvas, then the role's colour. Both are
  * anchored on the border box, so they stay concentric whatever the node's
- * shape. They fade over 200ms, so a neighbourhood arrives and leaves as a fade
- * rather than a switch. Nothing else of a node takes a transition at a change
- * of focus: a node outside the neighbourhood dims in one frame, and
+ * shape. Together they reach 7px out, over the tip of an arc that points at
+ * the node: `arcTipGap`. They fade over 200ms, so a neighbourhood arrives and leaves as
+ * a fade rather than a switch. Nothing else of a node takes a transition at a
+ * change of focus: a node outside the neighbourhood dims in one frame, and
  * `node-fade.ts` says how.
  */
 export const nodeFocusStyle = cva({

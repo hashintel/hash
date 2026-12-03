@@ -1,27 +1,48 @@
 import { describe, expect, it } from "vitest";
 
-import { arcHeadPath } from "./arc-head";
+import {
+  ARC_STROKE_WIDTH,
+  arcHeadPath,
+  arcLineStop,
+  casedArcHeadPath,
+} from "./arc-head";
+import { arcLastStretch } from "./shared/outline-arcs";
 
 import type { CanvasPoint } from "../../../canvas-scene";
 
+/** The corners of a head, in the order they are drawn. */
+const cornersOf = (path: string): CanvasPoint[] =>
+  [...path.matchAll(/(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/g)].map((match) => ({
+    x: Number(match[1]),
+    y: Number(match[2]),
+  }));
+
+/** The four corners of a head that points to the right, at (100, 50). */
+const headAt100 = (headPath: typeof arcHeadPath) => {
+  const [tip, upper, middle, lower] = cornersOf(
+    headPath({ x: 100, y: 50 }, { x: 1, y: 0 }),
+  );
+  if (!tip || !upper || !middle || !lower) {
+    throw new Error("a head has four corners");
+  }
+  return { tip, upper, middle, lower };
+};
+
 describe("the head of an arc as a path", () => {
-  const numbersOf = (path: string) =>
-    [...path.matchAll(/-?\d+(?:\.\d+)?/g)].map((match) => Number(match[0]));
-  /** The corners of a head: each command's last two numbers. */
-  const cornersOf = (path: string): CanvasPoint[] =>
-    path
-      .split(/(?=[MLA])/)
-      .map(numbersOf)
-      .map((numbers) => ({ x: numbers.at(-2) ?? 0, y: numbers.at(-1) ?? 0 }));
+  it("is a triangle with its tip where the arc ends", () => {
+    expect(cornersOf(arcHeadPath({ x: 100, y: 50 }, { x: 1, y: 0 }))).toEqual([
+      { x: 100, y: 50 },
+      { x: 91, y: 44.75 },
+      // The back is cut in by half a unit at the middle, where the line ends.
+      { x: 100 - arcLastStretch, y: 50 },
+      { x: 91, y: 55.25 },
+    ]);
+  });
 
-  it("reaches back 11 units from a tip at the end of the arc", () => {
-    const corners = cornersOf(arcHeadPath({ x: 100, y: 50 }, { x: 1, y: 0 }));
-
-    expect(Math.min(...corners.map((corner) => corner.x))).toBeCloseTo(89);
-    // The round corner at the tip is centred on the end of the arc.
-    expect(Math.max(...corners.map((corner) => corner.x))).toBeCloseTo(100.62);
-    expect(Math.max(...corners.map((corner) => corner.y))).toBeCloseTo(58.78);
-    expect(Math.min(...corners.map((corner) => corner.y))).toBeCloseTo(41.22);
+  it("has sharp corners", () => {
+    expect(arcHeadPath({ x: 0, y: 0 }, { x: 1, y: 0 })).toMatch(
+      /^M[^A-Z]+L[^A-Z]+L[^A-Z]+L[^A-Z]+Z$/,
+    );
   });
 
   it("turns with the arc", () => {
@@ -36,17 +57,51 @@ describe("the head of an arc as a path", () => {
     }
   });
 
-  it("rounds the tip and the two back corners by half the stroke of the arc", () => {
-    const path = arcHeadPath({ x: 0, y: 0 }, { x: 1, y: 0 });
-
-    expect(path.match(/A1,1 0 0 1 /g)).toHaveLength(3);
-    // Around the tip, from its upper side to its lower.
-    expect(path).toContain("L0.62,-0.78A1,1 0 0 1 0.62,0.78L");
-  });
-
   it("is one closed outline, so that a fill covers it once", () => {
     const path = arcHeadPath({ x: 0, y: 0 }, { x: 1, y: 0 });
     expect(path.match(/M/g)).toHaveLength(1);
     expect(path.endsWith("Z")).toBe(true);
+  });
+});
+
+describe("the head of an arc in its casing", () => {
+  it("has the tip of a plain head and is wider than the casing where the line ends", () => {
+    const { tip, upper, middle, lower } = headAt100(casedArcHeadPath);
+
+    expect(tip).toEqual({ x: 100, y: 50 });
+    expect(middle.y).toBe(50);
+    // The casing is 10 units wide and ends where the last stretch begins.
+    // The head's sides are straight from its tip to its outer corners.
+    const halfWidthThere =
+      ((lower.y - upper.y) / 2) * (arcLastStretch / (100 - upper.x));
+    expect(halfWidthThere).toBeGreaterThan(5);
+    // And it begins before the line ends, so the casing ends inside it.
+    expect(middle.x).toBeLessThan(100 - arcLastStretch);
+  });
+});
+
+describe("where the whole line of an arc stops", () => {
+  it.each([
+    ["its head", arcHeadPath],
+    ["the head of its casing", casedArcHeadPath],
+  ])("is inside %s, with its round end", (_name, headPath) => {
+    const { tip, upper, middle, lower } = headAt100(headPath);
+    const lineEnd = { x: tip.x - arcLineStop, y: tip.y };
+    const radius = ARC_STROKE_WIDTH / 2;
+    /** How far the end of the line is from the side that runs to `corner`. */
+    const toSide = (corner: CanvasPoint) => {
+      const side = { x: corner.x - tip.x, y: corner.y - tip.y };
+      return (
+        Math.abs(side.x * (lineEnd.y - tip.y) - side.y * (lineEnd.x - tip.x)) /
+        Math.hypot(side.x, side.y)
+      );
+    };
+
+    // The end is a circle as wide as the line. It shows beside the head if
+    // it comes nearer a side than its radius.
+    expect(toSide(upper)).toBeGreaterThan(radius);
+    expect(toSide(lower)).toBeGreaterThan(radius);
+    // And the line runs on past the back of the head, so no gap shows.
+    expect(lineEnd.x - radius).toBeGreaterThan(middle.x);
   });
 });
