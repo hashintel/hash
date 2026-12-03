@@ -43,7 +43,7 @@ pub impl(self) const trait SyntaxKindSetStorage: Copy + Eq + fmt::Debug {
     /// Reports whether `lhs` and `rhs` have the same bits set.
     fn equals<K: Id>(lhs: &Self::Set<K>, rhs: &Self::Set<K>) -> bool;
 
-    /// Reports whether `kind` is set in `set`.
+    /// Reports whether `set` contains `kind`.
     fn contains<K: [const] Id>(set: &Self::Set<K>, kind: K) -> bool;
 
     /// Reports whether `lhs` and `rhs` share at least one set bit.
