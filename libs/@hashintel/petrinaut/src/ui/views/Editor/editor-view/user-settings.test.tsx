@@ -11,7 +11,10 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createCommandRegistry } from "@hashintel/petrinaut-core";
+import {
+  createCommandRegistry,
+  defaultArcRoutingSettings,
+} from "@hashintel/petrinaut-core";
 
 import { CommandRegistryProvider } from "../../../../react/commands/command-registry-provider";
 import { PetrinautNavigationProvider } from "../../../../react/navigation/navigation-provider";
@@ -443,6 +446,43 @@ describe("Labs settings", () => {
     expect(
       JSON.parse(localStorage.getItem("petrinaut:plugin:test.voice") ?? "{}"),
     ).toEqual({ voice: true });
+  });
+
+  it("changes an arc routing value with its slider, and restores the defaults", async () => {
+    const savedRouting = () =>
+      (
+        JSON.parse(localStorage.getItem("petrinaut:user-settings") ?? "{}") as {
+          arcRouting?: unknown;
+        }
+      ).arcRouting;
+    renderSettings({ overlay: { type: "user-settings", section: "labs" } });
+    await screen.findByRole("heading", { name: "Labs" });
+    const lean = screen.getByRole("slider", { name: "Lean" });
+    const restore = screen.getByRole("button", { name: "Restore" });
+    expect((restore as HTMLButtonElement).disabled).toBe(true);
+
+    fireEvent.change(lean, { target: { value: "0.8" } });
+    expect(lean.getAttribute("aria-valuetext")).toBe("80%");
+    expect(savedRouting()).toEqual({ ...defaultArcRoutingSettings, lean: 0.8 });
+
+    fireEvent.click(restore);
+    expect(lean.getAttribute("aria-valuetext")).toBe("50%");
+    expect(savedRouting()).toEqual(defaultArcRoutingSettings);
+    expect((restore as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("walks past a slider with the vertical arrows, and leaves it the horizontal ones", async () => {
+    renderSettings({ overlay: { type: "user-settings", section: "labs" } });
+    await screen.findByRole("heading", { name: "Labs" });
+    const spacing = screen.getByRole("slider", { name: "Spacing" });
+
+    act(() => spacing.focus());
+    expect(fireEvent.keyDown(spacing, { key: "ArrowLeft" })).toBe(true);
+    expect(document.activeElement).toBe(spacing);
+    fireEvent.keyDown(spacing, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(
+      screen.getByRole("slider", { name: "Side preference" }),
+    );
   });
 
   it("walks plugin Labs rows and crosses the existing focus flow", async () => {

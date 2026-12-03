@@ -11,12 +11,13 @@
 
 import { createContext } from "react";
 
+import { arcLastStretch } from "@hashintel/petrinaut-core";
+
 import { ARC_STROKE_WIDTH, arcLineStop, READ_ARC_DASH } from "./arc-head";
 import {
   firingIsVisible,
   type ViewportState,
 } from "./firing-animation-visibility";
-import { arcLastStretch } from "./shared/outline-arcs";
 
 import type { CanvasArc } from "../../../canvas-scene";
 

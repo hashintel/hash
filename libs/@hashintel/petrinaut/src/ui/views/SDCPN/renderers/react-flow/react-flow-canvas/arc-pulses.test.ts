@@ -1,5 +1,7 @@
-/** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+/** @vitest-environment jsdom */
+import { arcLastStretch } from "@hashintel/petrinaut-core";
 
 import { arcLineStop } from "./arc-head";
 import {
@@ -7,7 +9,6 @@ import {
   createArcPulses,
   type PulsingArc,
 } from "./arc-pulses";
-import { arcLastStretch } from "./shared/outline-arcs";
 
 import type { ViewportState } from "./firing-animation-visibility";
 
