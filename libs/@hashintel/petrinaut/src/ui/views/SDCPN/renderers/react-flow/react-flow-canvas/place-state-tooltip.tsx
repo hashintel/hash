@@ -191,7 +191,6 @@ export const PlaceStateTooltip = ({ nodeId }: { nodeId: string }) => {
       {(keptOpen || opened || editing) && (
         <VisualizerWindow
           nodeId={nodeId}
-          name={place.name}
           editing={editing}
           muted={anotherEditing}
           animated={showAnimations}

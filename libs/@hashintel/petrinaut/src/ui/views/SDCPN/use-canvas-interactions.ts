@@ -12,13 +12,13 @@ import {
   createArcEndpointReference,
   DEFAULT_TRANSITION_KERNEL_CODE,
   generateDefaultLambdaCode,
-  generatePetrinautId,
+  newEntityId,
   placeArcEndpoint,
-  resolveComponent,
+  takenEntityIds,
+  uniqueEntityId,
 } from "@hashintel/petrinaut-core";
 
 import { ActiveNetContext } from "../../../react/document/active-net-context";
-import { CompositionContext } from "../../../react/document/composition-context";
 import { SDCPNContext } from "../../../react/document/sdcpn-context";
 import { useComposesOnly } from "../../../react/document/use-composes-only";
 import { useIsReadOnly } from "../../../react/editing/use-is-read-only";
@@ -160,39 +160,6 @@ type CanvasActions = {
 
 export type CanvasInteractions = CanvasModes & CanvasActions;
 
-/**
- * Converts a component's free-form display name to a valid PascalCase instance
- * name.
- * Splits on non-alphanumeric boundaries, capitalises each letter-starting word,
- * and appends a trailing numeric suffix if present.
- * "Hospital Ward" → "HospitalWard", "Component 1" → "Component1", "Coal Plant" → "CoalPlant"
- * Falls back to "Instance" when the result would not satisfy PascalCase.
- */
-const toInstanceName = (componentName: string): string => {
-  const words = componentName
-    .trim()
-    .split(/[^a-zA-Z0-9]+/)
-    .filter(Boolean);
-
-  const letterParts: string[] = [];
-  let trailingNumber = "";
-
-  for (const word of words) {
-    if (/^\d+$/.test(word)) {
-      trailingNumber = word;
-    } else {
-      const letters = word.replace(/[^a-zA-Z]/g, "");
-      if (letters) {
-        trailingNumber = "";
-        letterParts.push(letters[0]!.toUpperCase() + letters.slice(1));
-      }
-    }
-  }
-
-  const result = letterParts.join("") + trailingNumber;
-  return /^[A-Z][a-zA-Z]*\d*$/.test(result) ? result : "Instance";
-};
-
 const isCanvasItemType = (type: string) =>
   type === "place" ||
   type === "transition" ||
@@ -222,9 +189,8 @@ const nodeKindsOf = (
 
 export const useCanvasInteractions = (): CanvasInteractions => {
   const { petriNetDefinition } = use(SDCPNContext);
-  const { libraries } = use(CompositionContext);
   const composesOnly = useComposesOnly();
-  const { activeNet } = use(ActiveNetContext);
+  const { activeNet, activeComponentId } = use(ActiveNetContext);
   const { addNotification } = use(NotificationsContext);
   const {
     addPlace,
@@ -268,6 +234,9 @@ export const useCanvasInteractions = (): CanvasInteractions => {
     snapToGrid ? snapPositionToGrid(position) : position;
 
   const nodeKinds = nodeKindsOf(activeNet);
+
+  /** The ids of the open net: what a gesture adds takes none of them. */
+  const takenIds = () => takenEntityIds(petriNetDefinition, activeComponentId);
 
   /** The fusion member an end of a line names, or `null` for a transition. */
   const memberOf = ({ nodeId, portId }: CanvasLinkEnd): FusionMember | null => {
@@ -334,7 +303,8 @@ export const useCanvasInteractions = (): CanvasInteractions => {
       notifySecondAnchor();
       return;
     }
-    const id = plan.kind === "join" ? plan.fusionId : generatePetrinautId();
+    const id =
+      plan.kind === "join" ? plan.fusionId : newEntityId("fusion", takenIds());
     const fused =
       plan.kind === "join"
         ? addFusionMember({ fusionId: id, member: plan.member })
@@ -398,15 +368,13 @@ export const useCanvasInteractions = (): CanvasInteractions => {
       notifyReadOnly();
       return;
     }
-    const id = generatePetrinautId();
-    const itemNumber = nodeKinds.size + 1;
+    const id = newEntityId(kind, takenIds());
     const position = snap(rawPosition);
 
     let added: boolean;
     if (kind === "place") {
       added = addPlace({
         id,
-        name: `Place${itemNumber}`,
         colorId: null,
         dynamicsEnabled: false,
         x: position.x,
@@ -415,7 +383,6 @@ export const useCanvasInteractions = (): CanvasInteractions => {
     } else {
       added = addTransition({
         id,
-        name: `Transition${itemNumber}`,
         inputArcs: [],
         outputArcs: [],
         lambdaType: "predicate",
@@ -436,17 +403,12 @@ export const useCanvasInteractions = (): CanvasInteractions => {
     reference: ComponentReference,
     rawPosition: CanvasPoint,
   ) => {
-    const component = resolveComponent(
-      petriNetDefinition,
-      reference,
-      libraries,
-    );
     const position = snap(rawPosition);
-    const id = generatePetrinautId();
+    // An instance is called after its component: `Conveyor`, then `Conveyor2`.
+    const id = uniqueEntityId("componentInstance", reference.id, takenIds());
 
     const added = addComponentInstance({
       id,
-      name: component ? toInstanceName(component.name) : "Instance",
       component: reference,
       parameterValues: {},
       x: position.x,

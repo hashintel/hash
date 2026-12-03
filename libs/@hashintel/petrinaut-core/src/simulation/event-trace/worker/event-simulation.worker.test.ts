@@ -35,8 +35,7 @@ vi.mock("../../../environment/environment", async (importOriginal) => ({
 const idle: SDCPN = {
   places: [
     {
-      id: "hold",
-      name: "Hold",
+      id: "Hold",
       colorId: null,
       dynamicsEnabled: false,
       x: 0,
@@ -45,9 +44,8 @@ const idle: SDCPN = {
   ],
   transitions: [
     {
-      id: "watch",
-      name: "Watch",
-      inputArcs: [{ placeId: "hold", weight: 1, type: "read" }],
+      id: "Watch",
+      inputArcs: [{ placeId: "Hold", weight: 1, type: "read" }],
       outputArcs: [],
       lambdaType: "stochastic",
       lambdaCode: "export default Lambda(() => 0);",
@@ -82,7 +80,7 @@ describe("event simulation worker", () => {
       sdcpn: idle,
       hirArtifacts: compileHirArtifacts(idle, undefined, { includeHir: true })
         .artifacts,
-      initialMarking: { hold: 1 },
+      initialMarking: { Hold: 1 },
       parameterValues: {},
       seed: 1,
       maxTime: null,

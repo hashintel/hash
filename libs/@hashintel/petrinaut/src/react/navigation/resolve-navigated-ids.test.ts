@@ -1,20 +1,16 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  ARC_ID_PREFIX,
-  generateArcId,
-  toPetrinautId,
-} from "@hashintel/petrinaut-core";
+import { ARC_ID_PREFIX, generateArcId } from "@hashintel/petrinaut-core";
 
 import {
   resolveNavigatedId,
   resolveNavigatedItems,
 } from "./resolve-navigated-ids";
 
-const placeId = toPetrinautId("place__queue");
+const placeId = "Queue";
 const arcId = generateArcId({
   inputId: `place:${placeId}`,
-  outputId: toPetrinautId("transition__serve"),
+  outputId: "Serve",
 });
 
 // Like the editor's, it reads every generated arc id as an arc.
@@ -24,8 +20,7 @@ const getItemType = (id: string) =>
 const definition = {
   scenarios: [
     {
-      id: toPetrinautId("baseline"),
-      name: "Baseline",
+      id: "baseline",
       scenarioParameters: [],
       parameterOverrides: {},
       initialState: { type: "per_place" as const, content: {} },
@@ -44,28 +39,25 @@ const resolve = (
   );
 
 describe("resolveNavigatedId", () => {
-  it("resolves an id to the converted id the items hold", () => {
+  it("reads an id as written: one in another form names no item", () => {
     expect(resolveNavigatedId(definition.scenarios, "baseline")).toBe(
-      toPetrinautId("baseline"),
+      "baseline",
     );
+    expect(resolveNavigatedId(definition.scenarios, "Baseline")).toBeNull();
     expect(resolveNavigatedId(definition.scenarios, "missing")).toBeNull();
+    expect(resolveNavigatedId(undefined, "baseline")).toBeNull();
   });
 });
 
 describe("resolveNavigatedItems", () => {
-  it("converts place and arc ids, and drops items the net lacks", () => {
+  it("keeps place and arc ids as written, and drops items the net lacks", () => {
     expect(
       resolve({
         selection: [
-          { type: "place", id: "place__queue" },
-          {
-            type: "arc",
-            id: generateArcId({
-              inputId: "place:place__queue",
-              outputId: "transition__serve",
-            }),
-          },
-          { type: "transition", id: "place__queue" },
+          { type: "place", id: placeId },
+          { type: "arc", id: arcId },
+          { type: "transition", id: placeId },
+          { type: "place", id: "queue" },
         ],
       }).selection,
     ).toEqual([
@@ -74,7 +66,7 @@ describe("resolveNavigatedItems", () => {
     ]);
   });
 
-  it("keeps an item that resolves as written by identity", () => {
+  it("keeps an item the net holds by identity", () => {
     const item = { type: "place", id: placeId } as const;
 
     expect(
@@ -83,17 +75,22 @@ describe("resolveNavigatedItems", () => {
     ).toBe(item);
   });
 
-  it("keeps a selection whose items all resolve as written by identity", () => {
+  it("keeps a selection whose items the net all holds by identity", () => {
     const selection = [{ type: "place", id: placeId } as const];
 
     expect(resolve({ selection }).selection).toBe(selection);
   });
 
-  it("resolves the scenario resource and drops a missing metric", () => {
+  it("keeps the scenario resource by identity and drops a missing metric", () => {
+    const resource = { type: "scenario", id: "baseline" } as const;
+
+    expect(resolve({ simulateResource: resource }).simulateResource).toBe(
+      resource,
+    );
     expect(
-      resolve({ simulateResource: { type: "scenario", id: "baseline" } })
+      resolve({ simulateResource: { type: "scenario", id: "Baseline" } })
         .simulateResource,
-    ).toEqual({ type: "scenario", id: toPetrinautId("baseline") });
+    ).toBeNull();
     expect(
       resolve({ simulateResource: { type: "metric", id: "throughput" } })
         .simulateResource,

@@ -56,7 +56,7 @@ export const ScenarioSection = ({
   sweepSummary: SweepSummary | null;
 }) => {
   const options = [
-    ...scenarios.map(({ id, name }) => ({ value: id, text: name })),
+    ...scenarios.map(({ id }) => ({ value: id, text: id })),
     { value: NO_SCENARIO_VALUE, text: "No scenario" },
   ];
 

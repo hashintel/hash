@@ -12,8 +12,7 @@ import {
 import type { Place, SDCPN, Transition } from "../types/sdcpn";
 
 const place = (overrides: Partial<Place> = {}): Place => ({
-  id: "place",
-  name: "Place",
+  id: "Place",
   colorId: null,
   dynamicsEnabled: false,
   x: 0,
@@ -22,8 +21,7 @@ const place = (overrides: Partial<Place> = {}): Place => ({
 });
 
 const transition = (overrides: Partial<Transition> = {}): Transition => ({
-  id: "transition",
-  name: "Transition",
+  id: "Transition",
   inputArcs: [],
   outputArcs: [],
   lambdaType: "predicate",
@@ -44,8 +42,7 @@ const net = (overrides: Partial<SDCPN> = {}): SDCPN => ({
 });
 
 const component = (overrides: Partial<SDCPN>) => ({
-  id: "component",
-  name: "Component",
+  id: "Component",
   places: [],
   transitions: [],
   types: [],
@@ -59,12 +56,12 @@ const without = (extension: keyof typeof DEFAULT_PETRINAUT_EXTENSIONS) => ({
   [extension]: false,
 });
 
-const typedPlace = place({ colorId: "type" });
+const typedPlace = place({ colorId: "Type" });
 
 const movingPlace = place({
-  colorId: "type",
+  colorId: "Type",
   dynamicsEnabled: true,
-  dynamics: [{ differentialEquationId: "equation" }],
+  dynamics: [{ differentialEquationId: "Equation" }],
 });
 
 const rated = net({ transitions: [transition({ lambdaType: "stochastic" })] });
@@ -151,11 +148,10 @@ describe("netColoringOf", () => {
         places: [movingPlace],
         types: [
           {
-            id: "type",
-            name: "Type",
+            id: "Type",
             iconSlug: "circle",
             displayColor: "#000000",
-            elements: [{ elementId: "element", name: "value", type }],
+            elements: [{ id: "value", type }],
           },
         ],
       });
@@ -195,7 +191,7 @@ describe("isSourcePredicate", () => {
     expect(
       isSourcePredicate(
         transition({
-          inputArcs: [{ placeId: "place", weight: 1, type: "inhibitor" }],
+          inputArcs: [{ placeId: "Place", weight: 1, type: "inhibitor" }],
         }),
         extensions,
       ),

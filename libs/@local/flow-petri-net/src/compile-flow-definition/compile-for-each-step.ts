@@ -10,7 +10,6 @@ import {
   inputArc,
   outputArc,
   placeEndpoint,
-  toPetrinautEndpoint,
 } from "./shared/net-elements.js";
 
 import type { FlowSteps } from "./shared/flow-steps.js";
@@ -38,14 +37,14 @@ export const compileForEachStep = ({
 
   const iteratorPlaceId = net.addPlace({
     id: generateIteratorPlaceKey(step.stepId),
-    name: `Iterator: ${step.stepId}`,
+    label: `Iterator: ${step.stepId}`,
     description: `Iterates over the array step ${step.stepId} runs its steps for.`,
     colorId: net.registerColor(createIteratorColor(overShape.payloadKind)),
   });
 
   const accumulatorPlaceId = net.addPlace({
     id: generateAccumulatorPlaceKey(step.stepId),
-    name: `Accumulator: ${step.stepId}`,
+    label: `Accumulator: ${step.stepId}`,
     description: `Counts the items of step ${step.stepId} that have finished.`,
     colorId: net.registerColor(accumulatorColor),
   });
@@ -59,7 +58,7 @@ export const compileForEachStep = ({
     step.over.kind === "constant"
       ? { constant: step.over.payload as JsonValue }
       : arrayArc
-        ? { array: toPetrinautEndpoint(arrayArc.endpoint) }
+        ? { array: arrayArc.endpoint }
         : null;
 
   if (!over) {
@@ -69,13 +68,13 @@ export const compileForEachStep = ({
   net.addTransitions(
     createTransition({
       id: generateStepTransitionKey("startForEach", step.stepId),
-      name: `Start ${step.stepId}`,
+      label: `Start ${step.stepId}`,
       description: `Starts step ${step.stepId} once its array is available.`,
       metadata: {
         role: "startForEach",
         stepId: step.stepId,
         ...over,
-        ...(paths.length > 0 ? { paths: paths.map(toPetrinautEndpoint) } : {}),
+        ...(paths.length > 0 ? { paths } : {}),
       },
       inputArcs: [
         inputArc(placeEndpoint(generatePendingPlaceKey(step.stepId))),
@@ -86,7 +85,7 @@ export const compileForEachStep = ({
     }),
     createTransition({
       id: generateStepTransitionKey("startItem", step.stepId),
-      name: `Start an item of ${step.stepId}`,
+      label: `Start an item of ${step.stepId}`,
       description: `Starts the next item of step ${step.stepId}, while \`next\` is less than \`item_count\`.`,
       metadata: { role: "startItem", stepId: step.stepId },
       inputArcs: [inputArc(placeEndpoint(iteratorPlaceId))],
@@ -100,7 +99,7 @@ export const compileForEachStep = ({
     }),
     createTransition({
       id: generateStepTransitionKey("startCollecting", step.stepId),
-      name: `Collect the items of ${step.stepId}`,
+      label: `Collect the items of ${step.stepId}`,
       description: `Every item of step ${step.stepId} has started (\`next\` equals \`item_count\`): count them as they finish.`,
       metadata: { role: "startCollecting", stepId: step.stepId },
       inputArcs: [inputArc(placeEndpoint(iteratorPlaceId))],
@@ -108,7 +107,7 @@ export const compileForEachStep = ({
     }),
     createTransition({
       id: generateStepTransitionKey("collectItem", step.stepId),
-      name: `Collect an item of ${step.stepId}`,
+      label: `Collect an item of ${step.stepId}`,
       description: `Collects an item's ${step.collect.stepId}.${step.collect.outputName}, counting it as done.`,
       metadata: {
         role: "collectItem",
@@ -123,7 +122,7 @@ export const compileForEachStep = ({
     }),
     createTransition({
       id: generateStepTransitionKey("finishCollecting", step.stepId),
-      name: `Finish collecting ${step.stepId}`,
+      label: `Finish collecting ${step.stepId}`,
       description: `Every item of step ${step.stepId} has finished (\`done\` equals \`expected\`): its collected output is complete.`,
       metadata: { role: "finishCollecting", stepId: step.stepId },
       inputArcs: [inputArc(placeEndpoint(accumulatorPlaceId))],

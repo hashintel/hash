@@ -8,7 +8,7 @@ Composition is experimental. Enable **User settings → Labs → Net Components*
 
 A component is a net of its own, with places, transitions, types, parameters and equations. Draw one from the **Nets** panel (**+**). Mark the places that form its boundary as **ports** in the place properties (**Options → Component port**).
 
-To use a component, place an **instance** of it: pick the component from the cube tool in the bottom toolbar and click the canvas. An instance draws as a card: its name, the component it runs, and a labelled pin on its edge for each port, coloured by the port's token type. Inside the component, a port place wears the same pin on its own edge and says which kind of port it is beside its name, so the boundary reads alike from inside and outside. Select an instance to name it, describe it and set its parameters.
+To use a component, place an **instance** of it: pick the component from the cube tool in the bottom toolbar and click the canvas. An instance draws as a card: its ID, the component it runs, and a labelled pin on its edge for each port, coloured by the port's token type. Inside the component, a port place wears the same pin on its own edge and says which kind of port it is beside its ID, so the boundary reads alike from inside and outside. Select an instance to change its ID, describe it and set its parameters.
 
 A component with more than four ports starts **folded**: its card keeps its base height, says how many ports go in and out, and its arcs and fusion links meet its edges. The chevron in the card's header unfolds it to show every port with its pin and name, and folds it again. The card unfolds downward, so its header stays where it is.
 
@@ -29,7 +29,7 @@ Input ports pin the left edge of an instance, output ports the right, two-way po
 
 ## Fusing places
 
-Drag between a place and an instance's port, or between the ports of two instances, to **fuse** them. The fusion draws as a dashed line with a knot in the middle; click it to see its name and the fused places. A new fusion is named **Fusion 1**, **Fusion 2** and so on: rename it in its properties. A fusion always has a name, so an empty one is refused.
+Drag between a place and an instance's port, or between the ports of two instances, to **fuse** them. The fusion draws as a dashed line with a knot in the middle; click it to see its ID and the fused places. A new fusion is `Fusion1`, `Fusion2` and so on: change its **ID** in its properties, as for any other [ID](drawing-a-net.md#ids).
 
 - A fusion joins any number of ports and at most one place of the net itself, which gives the fused place its initial marking and visualizer. Dragging a second place onto a fusion is refused with a notice; fuse the ports with the place you already have.
 - Dragging onto a port or place that is already fused adds to that fusion. Fusing two fused things merges their fusions.
@@ -39,18 +39,18 @@ Drag between a place and an instance's port, or between the ports of two instanc
 
 The fused places must agree: the same token type, the same capacity where one is set, and the same differential equations on the places that have dynamics. A transition can reach a fused place through one arc of each kind: two arcs of the same kind from one transition onto places of one fusion are an error, and one of them has to go. Problems turn the fusion's line red, or amber for a warning. They are listed in the fusion's properties and in the **Diagnostics** tab under **Composition**, with notes for a fusion nothing fills or nothing empties, and the errors and warnings count in the bottom bar's diagnostics indicator.
 
-When the net runs, each fusion is one place, shown under the fusion's name: tokens a component puts into its port are in the fused place, and a transition of another component takes them from there.
+When the net runs, each fusion is one place, shown under the ID of the place it fuses, or of the first port where it fuses ports alone: tokens a component puts into its port are in the fused place, and a transition of another component takes them from there.
 
 ## Interfaces and implementations
 
 An **interface** is a component with ports and parameters but no body: it says what a component looks like from outside without saying how it works. Add a component, mark its places as ports, then open its options in the **Nets** panel (the gear on its row) and tick **Interface**. Its row shows a puzzle piece. An interface holds no transitions or instances; remove them before ticking the box. An interface cannot implement an interface: ticking the box clears what the component implemented.
 
-A component **implements** an interface when its options tick that interface under **Implements**. It needs every port the interface declares, matched by name and holding the same token type, and every parameter, matched by variable name; it may have more of each. A port used against the direction the interface declares is a warning. Problems show in the **Diagnostics** tab under **Composition**; click one to open the component or select the instance it is about.
+A component **implements** an interface when its options tick that interface under **Implements**. It needs every port the interface declares, matched by ID and holding the same token type, and every parameter, matched by ID; it may have more of each. A port used against the direction the interface declares is a warning. Problems show in the **Diagnostics** tab under **Composition**; click one to open the component or select the instance it is about.
 
 An instance of an interface runs an **implementation**:
 
 - The interface's options choose the **Default implementation** for the whole document. An interface has one default: a file that names two is an error under **Composition**, the first applies, and choosing the default again keeps one.
-- An instance's properties choose an **Implementation** for that instance alone, or keep the document's default. The properties say which implementation the instance runs, and so does the card on the canvas, under the instance's name.
+- An instance's properties choose an **Implementation** for that instance alone, or keep the document's default. The properties say which implementation the instance runs, and so does the card on the canvas, under the instance's ID.
 
 Wire the net against the interface: arcs and fusions attach to the interface's ports and follow whichever implementation runs. An instance with nothing bound is an error, and the net does not run until an implementation is chosen for it. The net does not run either while the implementation that is bound falls short of its interface, or while a component holds an instance that runs that same component, directly or through others: both are listed under **Composition**.
 
@@ -76,6 +76,6 @@ A library the net names without importing it, as a file edited by hand may, is o
 
 An application can set Petrinaut up to compose the components of its libraries and nothing else. The editor then shows the canvas, the **Components** panel and the **Diagnostics** tab, whether Net Components is on or off. It has no tools that draw places or transitions, no Nets panel, no Definitions view and no simulator. It shows the root net only: a diagnostic or a link that points into a component opens the root net.
 
-What is left is composing: place instances, name them and set their parameters, fuse their ports by dragging from one pin to another, move or detach the ends of a fusion's line, delete instances and fusions, and arrange the canvas. An instance of an interface chooses its **Implementation** among the components of the application's libraries, or keeps the document's default. Anything else, a paste included, is refused with a notice.
+What is left is composing: place instances, change their IDs and set their parameters, fuse their ports by dragging from one pin to another, move or detach the ends of a fusion's line, delete instances and fusions, and arrange the canvas. An instance of an interface chooses its **Implementation** among the components of the application's libraries, or keeps the document's default. Anything else, a paste included, is refused with a notice.
 
 Undo goes back as far as where the editor started composing, and no further: what was done to the net before that stays. **Recent changes** lists the changes made since.

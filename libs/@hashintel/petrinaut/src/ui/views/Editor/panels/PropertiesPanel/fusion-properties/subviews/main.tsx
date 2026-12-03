@@ -9,7 +9,6 @@ import {
   effectivePortDirection,
   getArcEndpointKey,
   resolveFusionMember,
-  validateDisplayName,
 } from "@hashintel/petrinaut-core";
 
 import { ActiveNetContext } from "../../../../../../../react/document/active-net-context";
@@ -24,7 +23,7 @@ import { hintTextStyle } from "../../../../shared/hint-text";
 import { UI_MESSAGES } from "../../../../shared/ui-messages";
 import { DeleteItemButton } from "../../delete-item-button";
 import { DescriptionField } from "../../description-field";
-import { DraftFieldInput } from "../../draft-field-input";
+import { EntityIdField } from "../../entity-id-field";
 import { fieldsSectionStyle, itemTitleStyle } from "../../styles";
 import { useFusion } from "../context";
 
@@ -169,15 +168,7 @@ export const FusionMainContent: React.FC = () => {
   return (
     <SectionList>
       <Form.Section className={fieldsSectionStyle}>
-        <DraftFieldInput
-          label="Name"
-          sourceId={fusion.id}
-          sourceValue={fusion.name}
-          validate={validateDisplayName}
-          onCommit={(name) =>
-            updateFusion({ fusionId: fusion.id, update: { name } })
-          }
-        />
+        <EntityIdField kind="fusion" id={fusion.id} />
         <DescriptionField
           sourceId={fusion.id}
           sourceValue={fusion.description}
@@ -220,7 +211,7 @@ export const FusionMainContent: React.FC = () => {
 
 export const FusionTitle: React.FC = () => {
   const fusion = useFusion();
-  return <span className={itemTitleStyle}>{fusion.name}</span>;
+  return <span className={itemTitleStyle}>{fusion.id}</span>;
 };
 
 export const DeleteFusionAction: React.FC = () => {

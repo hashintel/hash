@@ -1,18 +1,16 @@
 {
   "places": [
     {
-      "id": "place__idle_tankers",
-      "name": "IdleTankers",
+      "id": "IdleTankers",
       "description": "Tankers parked at the depot and free to be dispatched, each carrying its product, payload, and whether it is a spot hire.",
-      "colorId": "type__tanker",
+      "colorId": "Tanker",
       "dynamicsEnabled": false,
       "showAsInitialState": true,
       "x": 2190,
       "y": 1875
     },
     {
-      "id": "place__loads_delivered",
-      "name": "LoadsDelivered",
+      "id": "LoadsDelivered",
       "description": "Cumulative count of tanker deliveries unloaded at a customer.",
       "colorId": null,
       "dynamicsEnabled": false,
@@ -21,23 +19,21 @@
       "y": 2100
     },
     {
-      "id": "place__returning",
-      "name": "Returning",
+      "id": "Returning",
       "description": "Tankers on the empty run back to the depot; the returning dynamics count their journey clock down to zero.",
-      "colorId": "type__tanker",
+      "colorId": "Tanker",
       "dynamicsEnabled": true,
-      "showAsInitialState": false,
-      "x": 1725,
-      "y": 1875,
       "dynamics": [
         {
-          "differentialEquationId": "de__returning"
+          "differentialEquationId": "JourneyClockReturning"
         }
-      ]
+      ],
+      "showAsInitialState": false,
+      "x": 1725,
+      "y": 1875
     },
     {
-      "id": "place__open_orders",
-      "name": "OpenOrders",
+      "id": "OpenOrders",
       "description": "Count of orders currently open across all customers. Hiring a tanker needs at least three; releasing a hired one needs none.",
       "colorId": null,
       "dynamicsEnabled": false,
@@ -46,8 +42,7 @@
       "y": 2580
     },
     {
-      "id": "place__hires",
-      "name": "Hires",
+      "id": "Hires",
       "description": "Cumulative count of spot-hired tankers.",
       "colorId": null,
       "dynamicsEnabled": false,
@@ -56,18 +51,16 @@
       "y": 2010
     },
     {
-      "id": "place__plant",
-      "name": "Plant",
+      "id": "Plant",
       "description": "Single token for the air separation plant that fills the tankers: up is 1 while producing and 0 during an outage. Dispatch reads it to pick the normal or re-sourced route.",
-      "colorId": "type__plant",
+      "colorId": "PlantState",
       "dynamicsEnabled": false,
       "showAsInitialState": true,
       "x": 1755,
       "y": 2565
     },
     {
-      "id": "place__outages",
-      "name": "Outages",
+      "id": "Outages",
       "description": "Cumulative count of plant trips.",
       "colorId": null,
       "dynamicsEnabled": false,
@@ -76,8 +69,7 @@
       "y": 2760
     },
     {
-      "id": "place__s1_order_placed",
-      "name": "SteadyNitrogenOrderPlaced",
+      "id": "SteadyNitrogenOrderPlaced",
       "description": "An open order from the steady nitrogen customer, waiting for a tanker. At most one is open at a time because raising an order also takes the order permit.",
       "colorId": null,
       "dynamicsEnabled": false,
@@ -86,8 +78,7 @@
       "y": 2325
     },
     {
-      "id": "place__s1_order_permits",
-      "name": "SteadyNitrogenOrderPermits",
+      "id": "SteadyNitrogenOrderPermits",
       "description": "The single permit that lets the steady nitrogen customer have one order open at a time. Raising an order takes it; unloading the delivery hands it back.",
       "colorId": null,
       "dynamicsEnabled": false,
@@ -96,23 +87,21 @@
       "y": 2190
     },
     {
-      "id": "place__s1_on_route",
-      "name": "SteadyNitrogenOnRoute",
+      "id": "SteadyNitrogenOnRoute",
       "description": "A tanker on its way to the steady nitrogen customer. Its journey clock counts down under the on-route dynamics and the delivery unloads when it reaches zero.",
-      "colorId": "type__tanker",
+      "colorId": "Tanker",
       "dynamicsEnabled": true,
-      "showAsInitialState": false,
-      "x": 2940,
-      "y": 2310,
       "dynamics": [
         {
-          "differentialEquationId": "de__on_route"
+          "differentialEquationId": "JourneyClockOnRoute"
         }
-      ]
+      ],
+      "showAsInitialState": false,
+      "x": 2940,
+      "y": 2310
     },
     {
-      "id": "place__s1_vented",
-      "name": "SteadyNitrogenVented",
+      "id": "SteadyNitrogenVented",
       "description": "Cumulative count of relief-valve openings at the tank of the steady nitrogen customer, each losing vent_loss units.",
       "colorId": null,
       "dynamicsEnabled": false,
@@ -121,8 +110,7 @@
       "y": 1845
     },
     {
-      "id": "place__s1_line_running",
-      "name": "SteadyNitrogenLineRunning",
+      "id": "SteadyNitrogenLineRunning",
       "description": "Marker token present while the production line of the steady nitrogen customer is running on gas from the tank.",
       "colorId": null,
       "dynamicsEnabled": false,
@@ -131,8 +119,7 @@
       "y": 2565
     },
     {
-      "id": "place__s1_line_stopped",
-      "name": "SteadyNitrogenLineStopped",
+      "id": "SteadyNitrogenLineStopped",
       "description": "Marker token present while the line of the steady nitrogen customer is stopped because the tank is empty.",
       "colorId": null,
       "dynamicsEnabled": false,
@@ -141,8 +128,7 @@
       "y": 2700
     },
     {
-      "id": "place__s1_stockouts",
-      "name": "SteadyNitrogenStockouts",
+      "id": "SteadyNitrogenStockouts",
       "description": "Cumulative count of times the tank of the steady nitrogen customer ran dry and stopped the line.",
       "colorId": null,
       "dynamicsEnabled": false,
@@ -151,23 +137,21 @@
       "y": 2415
     },
     {
-      "id": "place__s1_tank",
-      "name": "SteadyNitrogenTank",
-      "description": "The cryogenic tank of the steady nitrogen customer as a single token. Its level and pressure evolve continuously under the Tank dynamics; the ordering, venting, and line transitions read them and fire on threshold crossings (trigger_1 for ordering).",
-      "colorId": "type__tank",
+      "id": "SteadyNitrogenTank",
+      "description": "The cryogenic tank of the steady nitrogen customer as a single token. Its level and pressure evolve continuously under the Tank dynamics; the ordering, venting, and line transitions read them and fire on threshold crossings (steady_nitrogen_trigger for ordering).",
+      "colorId": "Tank",
       "dynamicsEnabled": true,
-      "showAsInitialState": true,
-      "x": 615,
-      "y": 2010,
       "dynamics": [
         {
-          "differentialEquationId": "de__tank"
+          "differentialEquationId": "TankDynamics"
         }
-      ]
+      ],
+      "showAsInitialState": true,
+      "x": 615,
+      "y": 2010
     },
     {
-      "id": "place__s2_order_placed",
-      "name": "SlowNitrogenOrderPlaced",
+      "id": "SlowNitrogenOrderPlaced",
       "description": "An open order from the slow-drawing nitrogen customer, waiting for a tanker. At most one is open at a time because raising an order also takes the order permit.",
       "colorId": null,
       "dynamicsEnabled": false,
@@ -176,8 +160,7 @@
       "y": 3540
     },
     {
-      "id": "place__s2_order_permits",
-      "name": "SlowNitrogenOrderPermits",
+      "id": "SlowNitrogenOrderPermits",
       "description": "The single permit that lets the slow-drawing nitrogen customer have one order open at a time. Raising an order takes it; unloading the delivery hands it back.",
       "colorId": null,
       "dynamicsEnabled": false,
@@ -186,23 +169,21 @@
       "y": 3375
     },
     {
-      "id": "place__s2_on_route",
-      "name": "SlowNitrogenOnRoute",
+      "id": "SlowNitrogenOnRoute",
       "description": "A tanker on its way to the slow-drawing nitrogen customer. Its journey clock counts down under the on-route dynamics and the delivery unloads when it reaches zero.",
-      "colorId": "type__tanker",
+      "colorId": "Tanker",
       "dynamicsEnabled": true,
-      "showAsInitialState": false,
-      "x": 2955,
-      "y": 3540,
       "dynamics": [
         {
-          "differentialEquationId": "de__on_route"
+          "differentialEquationId": "JourneyClockOnRoute"
         }
-      ]
+      ],
+      "showAsInitialState": false,
+      "x": 2955,
+      "y": 3540
     },
     {
-      "id": "place__s2_vented",
-      "name": "SlowNitrogenVented",
+      "id": "SlowNitrogenVented",
       "description": "Cumulative count of relief-valve openings at the tank of the slow-drawing nitrogen customer, each losing vent_loss units.",
       "colorId": null,
       "dynamicsEnabled": false,
@@ -211,8 +192,7 @@
       "y": 2970
     },
     {
-      "id": "place__s2_line_running",
-      "name": "SlowNitrogenLineRunning",
+      "id": "SlowNitrogenLineRunning",
       "description": "Marker token present while the production line of the slow-drawing nitrogen customer is running on gas from the tank.",
       "colorId": null,
       "dynamicsEnabled": false,
@@ -221,8 +201,7 @@
       "y": 3720
     },
     {
-      "id": "place__s2_line_stopped",
-      "name": "SlowNitrogenLineStopped",
+      "id": "SlowNitrogenLineStopped",
       "description": "Marker token present while the line of the slow-drawing nitrogen customer is stopped because the tank is empty.",
       "colorId": null,
       "dynamicsEnabled": false,
@@ -231,8 +210,7 @@
       "y": 3855
     },
     {
-      "id": "place__s2_stockouts",
-      "name": "SlowNitrogenStockouts",
+      "id": "SlowNitrogenStockouts",
       "description": "Cumulative count of times the tank of the slow-drawing nitrogen customer ran dry and stopped the line.",
       "colorId": null,
       "dynamicsEnabled": false,
@@ -241,23 +219,21 @@
       "y": 3570
     },
     {
-      "id": "place__s2_tank",
-      "name": "SlowNitrogenTank",
-      "description": "The cryogenic tank of the slow-drawing nitrogen customer as a single token. Its level and pressure evolve continuously under the Tank dynamics; the ordering, venting, and line transitions read them and fire on threshold crossings (trigger_2 for ordering).",
-      "colorId": "type__tank",
+      "id": "SlowNitrogenTank",
+      "description": "The cryogenic tank of the slow-drawing nitrogen customer as a single token. Its level and pressure evolve continuously under the Tank dynamics; the ordering, venting, and line transitions read them and fire on threshold crossings (slow_nitrogen_trigger for ordering).",
+      "colorId": "Tank",
       "dynamicsEnabled": true,
-      "showAsInitialState": true,
-      "x": 585,
-      "y": 3165,
       "dynamics": [
         {
-          "differentialEquationId": "de__tank"
+          "differentialEquationId": "TankDynamics"
         }
-      ]
+      ],
+      "showAsInitialState": true,
+      "x": 585,
+      "y": 3165
     },
     {
-      "id": "place__s3_order_placed",
-      "name": "CriticalOxygenOrderPlaced",
+      "id": "CriticalOxygenOrderPlaced",
       "description": "An open order from the oxygen customer, a metals plant for which supply is critical, waiting for a tanker. At most one is open at a time because raising an order also takes the order permit.",
       "colorId": null,
       "dynamicsEnabled": false,
@@ -266,8 +242,7 @@
       "y": 1350
     },
     {
-      "id": "place__s3_order_permits",
-      "name": "CriticalOxygenOrderPermits",
+      "id": "CriticalOxygenOrderPermits",
       "description": "The single permit that lets the oxygen customer, a metals plant for which supply is critical have one order open at a time. Raising an order takes it; unloading the delivery hands it back.",
       "colorId": null,
       "dynamicsEnabled": false,
@@ -276,23 +251,21 @@
       "y": 1245
     },
     {
-      "id": "place__s3_on_route",
-      "name": "CriticalOxygenOnRoute",
+      "id": "CriticalOxygenOnRoute",
       "description": "A tanker on its way to the oxygen customer, a metals plant for which supply is critical. Its journey clock counts down under the on-route dynamics and the delivery unloads when it reaches zero.",
-      "colorId": "type__tanker",
+      "colorId": "Tanker",
       "dynamicsEnabled": true,
-      "showAsInitialState": false,
-      "x": 2955,
-      "y": 1335,
       "dynamics": [
         {
-          "differentialEquationId": "de__on_route"
+          "differentialEquationId": "JourneyClockOnRoute"
         }
-      ]
+      ],
+      "showAsInitialState": false,
+      "x": 2955,
+      "y": 1335
     },
     {
-      "id": "place__s3_vented",
-      "name": "CriticalOxygenVented",
+      "id": "CriticalOxygenVented",
       "description": "Cumulative count of relief-valve openings at the tank of the oxygen customer, a metals plant for which supply is critical, each losing vent_loss units.",
       "colorId": null,
       "dynamicsEnabled": false,
@@ -301,8 +274,7 @@
       "y": 780
     },
     {
-      "id": "place__s3_line_running",
-      "name": "CriticalOxygenLineRunning",
+      "id": "CriticalOxygenLineRunning",
       "description": "Marker token present while the production line of the oxygen customer, a metals plant for which supply is critical is running on gas from the tank.",
       "colorId": null,
       "dynamicsEnabled": false,
@@ -311,8 +283,7 @@
       "y": 1440
     },
     {
-      "id": "place__s3_line_stopped",
-      "name": "CriticalOxygenLineStopped",
+      "id": "CriticalOxygenLineStopped",
       "description": "Marker token present while the line of the oxygen customer, a metals plant for which supply is critical is stopped because the tank is empty.",
       "colorId": null,
       "dynamicsEnabled": false,
@@ -321,8 +292,7 @@
       "y": 1575
     },
     {
-      "id": "place__s3_stockouts",
-      "name": "CriticalOxygenStockouts",
+      "id": "CriticalOxygenStockouts",
       "description": "Cumulative count of times the tank of the oxygen customer, a metals plant for which supply is critical ran dry and stopped the line.",
       "colorId": null,
       "dynamicsEnabled": false,
@@ -331,87 +301,84 @@
       "y": 1290
     },
     {
-      "id": "place__s3_tank",
-      "name": "CriticalOxygenTank",
-      "description": "The cryogenic tank of the oxygen customer, a metals plant for which supply is critical as a single token. Its level and pressure evolve continuously under the Tank dynamics; the ordering, venting, and line transitions read them and fire on threshold crossings (trigger_3 for ordering).",
-      "colorId": "type__tank",
+      "id": "CriticalOxygenTank",
+      "description": "The cryogenic tank of the oxygen customer, a metals plant for which supply is critical as a single token. Its level and pressure evolve continuously under the Tank dynamics; the ordering, venting, and line transitions read them and fire on threshold crossings (critical_oxygen_trigger for ordering).",
+      "colorId": "Tank",
       "dynamicsEnabled": true,
-      "showAsInitialState": true,
-      "x": 645,
-      "y": 960,
       "dynamics": [
         {
-          "differentialEquationId": "de__tank"
+          "differentialEquationId": "TankDynamics"
         }
-      ]
+      ],
+      "showAsInitialState": true,
+      "x": 645,
+      "y": 960
     }
   ],
   "transitions": [
     {
-      "id": "transition__s1_raise_order",
-      "name": "Raise an order (SteadyNitrogen)",
-      "description": "Fires the moment the tank level of the steady nitrogen customer drops below trigger_1, taking the order permit and adding to OpenOrders. The tank token is read and put back unchanged.",
+      "id": "RaiseAnOrderSteadyNitrogen",
+      "description": "Fires the moment the tank level of the steady nitrogen customer drops below steady_nitrogen_trigger, taking the order permit and adding to OpenOrders. The tank token is read and put back unchanged.",
       "inputArcs": [
         {
-          "placeId": "place__s1_tank",
+          "placeId": "SteadyNitrogenTank",
           "weight": 1,
           "type": "standard"
         },
         {
-          "placeId": "place__s1_order_permits",
+          "placeId": "SteadyNitrogenOrderPermits",
           "weight": 1,
           "type": "standard"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__s1_tank",
+          "placeId": "SteadyNitrogenTank",
           "weight": 1
         },
         {
-          "placeId": "place__s1_order_placed",
+          "placeId": "SteadyNitrogenOrderPlaced",
           "weight": 1
         },
         {
-          "placeId": "place__open_orders",
+          "placeId": "OpenOrders",
           "weight": 1
         }
       ],
       "lambdaType": "predicate",
-      "lambdaCode": "// The same threshold the plain net wrote as an inhibitor arc, now reading a\n// continuous level. Crossing it forces an order: a boundary jump, not a poll.\nexport default Lambda((input, parameters) => {\n  return input.SteadyNitrogenTank[0].level < parameters.trigger_1;\n});",
+      "lambdaCode": "// The same threshold the plain net wrote as an inhibitor arc, now reading a\n// continuous level. Crossing it forces an order: a boundary jump, not a poll.\nexport default Lambda((input, parameters) => {\n  return input.SteadyNitrogenTank[0].level < parameters.steady_nitrogen_trigger;\n});",
       "transitionKernelCode": "export default TransitionKernel((input) => {\n  const unit = input.SteadyNitrogenTank[0];\n  return { SteadyNitrogenTank: [{ level: unit.level, pressure: unit.pressure, capacity: unit.capacity, draw: unit.draw, drawn: unit.drawn, boiled: unit.boiled, criticality: unit.criticality, product: unit.product, spilled: unit.spilled }] };\n});",
       "x": 1845,
       "y": 2325
     },
     {
-      "id": "transition__s1_dispatch",
-      "name": "Dispatch a tanker (SteadyNitrogen)",
+      "id": "DispatchATankerSteadyNitrogen",
       "description": "With the plant up, an idle tanker carrying nitrogen loads for the steady nitrogen customer at loading_rate (a mismatched tanker's rate is 1e-9) and sets off with a lognormal journey around 6 hours times route_scale, spread route_spread. Closes one open order.",
       "inputArcs": [
         {
-          "placeId": "place__s1_order_placed",
+          "placeId": "SteadyNitrogenOrderPlaced",
           "weight": 1,
           "type": "standard"
         },
         {
-          "placeId": "place__idle_tankers",
+          "placeId": "IdleTankers",
           "weight": 1,
           "type": "standard"
         },
         {
-          "placeId": "place__open_orders",
+          "placeId": "OpenOrders",
           "weight": 1,
           "type": "standard"
         },
         {
-          "placeId": "place__plant",
+          "placeId": "Plant",
           "weight": 1,
           "type": "read"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__s1_on_route",
+          "placeId": "SteadyNitrogenOnRoute",
           "weight": 1
         }
       ],
@@ -422,34 +389,33 @@
       "y": 2190
     },
     {
-      "id": "transition__s1_dispatch_resourced",
-      "name": "Dispatch a re-sourced tanker (SteadyNitrogen)",
+      "id": "OutageDispatchSteadyNitrogen",
       "description": "The same dispatch for the steady nitrogen customer while the plant is down: product comes from a farther source, so the journey mean is multiplied by outage_route_penalty.",
       "inputArcs": [
         {
-          "placeId": "place__s1_order_placed",
+          "placeId": "SteadyNitrogenOrderPlaced",
           "weight": 1,
           "type": "standard"
         },
         {
-          "placeId": "place__idle_tankers",
+          "placeId": "IdleTankers",
           "weight": 1,
           "type": "standard"
         },
         {
-          "placeId": "place__open_orders",
+          "placeId": "OpenOrders",
           "weight": 1,
           "type": "standard"
         },
         {
-          "placeId": "place__plant",
+          "placeId": "Plant",
           "weight": 1,
           "type": "read"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__s1_on_route",
+          "placeId": "SteadyNitrogenOnRoute",
           "weight": 1
         }
       ],
@@ -460,36 +426,35 @@
       "y": 2415
     },
     {
-      "id": "transition__s1_arrive",
-      "name": "Unload the tanker (SteadyNitrogen)",
+      "id": "UnloadTheTankerSteadyNitrogen",
       "description": "When the journey clock reaches zero the tanker discharges as much of its payload as the tank of the steady nitrogen customer has room for, hands back the order permit, counts a delivery, and starts the return run.",
       "inputArcs": [
         {
-          "placeId": "place__s1_on_route",
+          "placeId": "SteadyNitrogenOnRoute",
           "weight": 1,
           "type": "standard"
         },
         {
-          "placeId": "place__s1_tank",
+          "placeId": "SteadyNitrogenTank",
           "weight": 1,
           "type": "standard"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__s1_tank",
+          "placeId": "SteadyNitrogenTank",
           "weight": 1
         },
         {
-          "placeId": "place__s1_order_permits",
+          "placeId": "SteadyNitrogenOrderPermits",
           "weight": 1
         },
         {
-          "placeId": "place__loads_delivered",
+          "placeId": "LoadsDelivered",
           "weight": 1
         },
         {
-          "placeId": "place__returning",
+          "placeId": "Returning",
           "weight": 1
         }
       ],
@@ -500,23 +465,22 @@
       "y": 2100
     },
     {
-      "id": "transition__s1_vent",
-      "name": "Vent through the relief valve (SteadyNitrogen)",
+      "id": "VentSteadyNitrogen",
       "description": "Pressure in the tank of the steady nitrogen customer reaching relief_setpoint lifts the valve: vent_loss units of product are lost and pressure drops to the setpoint minus relief_reseat, so the valve cycles while the tank stays nearly full.",
       "inputArcs": [
         {
-          "placeId": "place__s1_tank",
+          "placeId": "SteadyNitrogenTank",
           "weight": 1,
           "type": "standard"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__s1_tank",
+          "placeId": "SteadyNitrogenTank",
           "weight": 1
         },
         {
-          "placeId": "place__s1_vented",
+          "placeId": "SteadyNitrogenVented",
           "weight": 1
         }
       ],
@@ -527,32 +491,31 @@
       "y": 1845
     },
     {
-      "id": "transition__s1_stop_line",
-      "name": "Stop the line (SteadyNitrogen)",
+      "id": "StopTheLineSteadyNitrogen",
       "description": "The line of the steady nitrogen customer stops the instant the tank level reaches zero and a stockout is counted.",
       "inputArcs": [
         {
-          "placeId": "place__s1_tank",
+          "placeId": "SteadyNitrogenTank",
           "weight": 1,
           "type": "standard"
         },
         {
-          "placeId": "place__s1_line_running",
+          "placeId": "SteadyNitrogenLineRunning",
           "weight": 1,
           "type": "standard"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__s1_tank",
+          "placeId": "SteadyNitrogenTank",
           "weight": 1
         },
         {
-          "placeId": "place__s1_line_stopped",
+          "placeId": "SteadyNitrogenLineStopped",
           "weight": 1
         },
         {
-          "placeId": "place__s1_stockouts",
+          "placeId": "SteadyNitrogenStockouts",
           "weight": 1
         }
       ],
@@ -563,28 +526,27 @@
       "y": 2565
     },
     {
-      "id": "transition__s1_resume_line",
-      "name": "Resume the line (SteadyNitrogen)",
+      "id": "ResumeTheLineSteadyNitrogen",
       "description": "The line of the steady nitrogen customer restarts as soon as the tank level is above zero again.",
       "inputArcs": [
         {
-          "placeId": "place__s1_tank",
+          "placeId": "SteadyNitrogenTank",
           "weight": 1,
           "type": "standard"
         },
         {
-          "placeId": "place__s1_line_stopped",
+          "placeId": "SteadyNitrogenLineStopped",
           "weight": 1,
           "type": "standard"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__s1_tank",
+          "placeId": "SteadyNitrogenTank",
           "weight": 1
         },
         {
-          "placeId": "place__s1_line_running",
+          "placeId": "SteadyNitrogenLineRunning",
           "weight": 1
         }
       ],
@@ -595,70 +557,68 @@
       "y": 2700
     },
     {
-      "id": "transition__s2_raise_order",
-      "name": "Raise an order (SlowNitrogen)",
-      "description": "Fires the moment the tank level of the slow-drawing nitrogen customer drops below trigger_2, taking the order permit and adding to OpenOrders. The tank token is read and put back unchanged.",
+      "id": "RaiseAnOrderSlowNitrogen",
+      "description": "Fires the moment the tank level of the slow-drawing nitrogen customer drops below slow_nitrogen_trigger, taking the order permit and adding to OpenOrders. The tank token is read and put back unchanged.",
       "inputArcs": [
         {
-          "placeId": "place__s2_tank",
+          "placeId": "SlowNitrogenTank",
           "weight": 1,
           "type": "standard"
         },
         {
-          "placeId": "place__s2_order_permits",
+          "placeId": "SlowNitrogenOrderPermits",
           "weight": 1,
           "type": "standard"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__s2_tank",
+          "placeId": "SlowNitrogenTank",
           "weight": 1
         },
         {
-          "placeId": "place__s2_order_placed",
+          "placeId": "SlowNitrogenOrderPlaced",
           "weight": 1
         },
         {
-          "placeId": "place__open_orders",
+          "placeId": "OpenOrders",
           "weight": 1
         }
       ],
       "lambdaType": "predicate",
-      "lambdaCode": "// The same threshold the plain net wrote as an inhibitor arc, now reading a\n// continuous level. Crossing it forces an order: a boundary jump, not a poll.\nexport default Lambda((input, parameters) => {\n  return input.SlowNitrogenTank[0].level < parameters.trigger_2;\n});",
+      "lambdaCode": "// The same threshold the plain net wrote as an inhibitor arc, now reading a\n// continuous level. Crossing it forces an order: a boundary jump, not a poll.\nexport default Lambda((input, parameters) => {\n  return input.SlowNitrogenTank[0].level < parameters.slow_nitrogen_trigger;\n});",
       "transitionKernelCode": "export default TransitionKernel((input) => {\n  const unit = input.SlowNitrogenTank[0];\n  return { SlowNitrogenTank: [{ level: unit.level, pressure: unit.pressure, capacity: unit.capacity, draw: unit.draw, drawn: unit.drawn, boiled: unit.boiled, criticality: unit.criticality, product: unit.product, spilled: unit.spilled }] };\n});",
       "x": 1830,
       "y": 3540
     },
     {
-      "id": "transition__s2_dispatch",
-      "name": "Dispatch a tanker (SlowNitrogen)",
+      "id": "DispatchATankerSlowNitrogen",
       "description": "With the plant up, an idle tanker carrying nitrogen loads for the slow-drawing nitrogen customer at loading_rate (a mismatched tanker's rate is 1e-9) and sets off with a lognormal journey around 9 hours times route_scale, spread route_spread. Closes one open order.",
       "inputArcs": [
         {
-          "placeId": "place__s2_order_placed",
+          "placeId": "SlowNitrogenOrderPlaced",
           "weight": 1,
           "type": "standard"
         },
         {
-          "placeId": "place__idle_tankers",
+          "placeId": "IdleTankers",
           "weight": 1,
           "type": "standard"
         },
         {
-          "placeId": "place__open_orders",
+          "placeId": "OpenOrders",
           "weight": 1,
           "type": "standard"
         },
         {
-          "placeId": "place__plant",
+          "placeId": "Plant",
           "weight": 1,
           "type": "read"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__s2_on_route",
+          "placeId": "SlowNitrogenOnRoute",
           "weight": 1
         }
       ],
@@ -669,34 +629,33 @@
       "y": 3450
     },
     {
-      "id": "transition__s2_dispatch_resourced",
-      "name": "Dispatch a re-sourced tanker (SlowNitrogen)",
+      "id": "OutageDispatchSlowNitrogen",
       "description": "The same dispatch for the slow-drawing nitrogen customer while the plant is down: product comes from a farther source, so the journey mean is multiplied by outage_route_penalty.",
       "inputArcs": [
         {
-          "placeId": "place__s2_order_placed",
+          "placeId": "SlowNitrogenOrderPlaced",
           "weight": 1,
           "type": "standard"
         },
         {
-          "placeId": "place__idle_tankers",
+          "placeId": "IdleTankers",
           "weight": 1,
           "type": "standard"
         },
         {
-          "placeId": "place__open_orders",
+          "placeId": "OpenOrders",
           "weight": 1,
           "type": "standard"
         },
         {
-          "placeId": "place__plant",
+          "placeId": "Plant",
           "weight": 1,
           "type": "read"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__s2_on_route",
+          "placeId": "SlowNitrogenOnRoute",
           "weight": 1
         }
       ],
@@ -707,36 +666,35 @@
       "y": 3630
     },
     {
-      "id": "transition__s2_arrive",
-      "name": "Unload the tanker (SlowNitrogen)",
+      "id": "UnloadTheTankerSlowNitrogen",
       "description": "When the journey clock reaches zero the tanker discharges as much of its payload as the tank of the slow-drawing nitrogen customer has room for, hands back the order permit, counts a delivery, and starts the return run.",
       "inputArcs": [
         {
-          "placeId": "place__s2_on_route",
+          "placeId": "SlowNitrogenOnRoute",
           "weight": 1,
           "type": "standard"
         },
         {
-          "placeId": "place__s2_tank",
+          "placeId": "SlowNitrogenTank",
           "weight": 1,
           "type": "standard"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__s2_tank",
+          "placeId": "SlowNitrogenTank",
           "weight": 1
         },
         {
-          "placeId": "place__s2_order_permits",
+          "placeId": "SlowNitrogenOrderPermits",
           "weight": 1
         },
         {
-          "placeId": "place__loads_delivered",
+          "placeId": "LoadsDelivered",
           "weight": 1
         },
         {
-          "placeId": "place__returning",
+          "placeId": "Returning",
           "weight": 1
         }
       ],
@@ -747,23 +705,22 @@
       "y": 3240
     },
     {
-      "id": "transition__s2_vent",
-      "name": "Vent through the relief valve (SlowNitrogen)",
+      "id": "VentSlowNitrogen",
       "description": "Pressure in the tank of the slow-drawing nitrogen customer reaching relief_setpoint lifts the valve: vent_loss units of product are lost and pressure drops to the setpoint minus relief_reseat, so the valve cycles while the tank stays nearly full.",
       "inputArcs": [
         {
-          "placeId": "place__s2_tank",
+          "placeId": "SlowNitrogenTank",
           "weight": 1,
           "type": "standard"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__s2_tank",
+          "placeId": "SlowNitrogenTank",
           "weight": 1
         },
         {
-          "placeId": "place__s2_vented",
+          "placeId": "SlowNitrogenVented",
           "weight": 1
         }
       ],
@@ -774,32 +731,31 @@
       "y": 2970
     },
     {
-      "id": "transition__s2_stop_line",
-      "name": "Stop the line (SlowNitrogen)",
+      "id": "StopTheLineSlowNitrogen",
       "description": "The line of the slow-drawing nitrogen customer stops the instant the tank level reaches zero and a stockout is counted.",
       "inputArcs": [
         {
-          "placeId": "place__s2_tank",
+          "placeId": "SlowNitrogenTank",
           "weight": 1,
           "type": "standard"
         },
         {
-          "placeId": "place__s2_line_running",
+          "placeId": "SlowNitrogenLineRunning",
           "weight": 1,
           "type": "standard"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__s2_tank",
+          "placeId": "SlowNitrogenTank",
           "weight": 1
         },
         {
-          "placeId": "place__s2_line_stopped",
+          "placeId": "SlowNitrogenLineStopped",
           "weight": 1
         },
         {
-          "placeId": "place__s2_stockouts",
+          "placeId": "SlowNitrogenStockouts",
           "weight": 1
         }
       ],
@@ -810,28 +766,27 @@
       "y": 3720
     },
     {
-      "id": "transition__s2_resume_line",
-      "name": "Resume the line (SlowNitrogen)",
+      "id": "ResumeTheLineSlowNitrogen",
       "description": "The line of the slow-drawing nitrogen customer restarts as soon as the tank level is above zero again.",
       "inputArcs": [
         {
-          "placeId": "place__s2_tank",
+          "placeId": "SlowNitrogenTank",
           "weight": 1,
           "type": "standard"
         },
         {
-          "placeId": "place__s2_line_stopped",
+          "placeId": "SlowNitrogenLineStopped",
           "weight": 1,
           "type": "standard"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__s2_tank",
+          "placeId": "SlowNitrogenTank",
           "weight": 1
         },
         {
-          "placeId": "place__s2_line_running",
+          "placeId": "SlowNitrogenLineRunning",
           "weight": 1
         }
       ],
@@ -842,70 +797,68 @@
       "y": 3855
     },
     {
-      "id": "transition__s3_raise_order",
-      "name": "Raise an order (CriticalOxygen)",
-      "description": "Fires the moment the tank level of the oxygen customer, a metals plant for which supply is critical drops below trigger_3, taking the order permit and adding to OpenOrders. The tank token is read and put back unchanged.",
+      "id": "RaiseAnOrderCriticalOxygen",
+      "description": "Fires the moment the tank level of the oxygen customer, a metals plant for which supply is critical drops below critical_oxygen_trigger, taking the order permit and adding to OpenOrders. The tank token is read and put back unchanged.",
       "inputArcs": [
         {
-          "placeId": "place__s3_tank",
+          "placeId": "CriticalOxygenTank",
           "weight": 1,
           "type": "standard"
         },
         {
-          "placeId": "place__s3_order_permits",
+          "placeId": "CriticalOxygenOrderPermits",
           "weight": 1,
           "type": "standard"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__s3_tank",
+          "placeId": "CriticalOxygenTank",
           "weight": 1
         },
         {
-          "placeId": "place__s3_order_placed",
+          "placeId": "CriticalOxygenOrderPlaced",
           "weight": 1
         },
         {
-          "placeId": "place__open_orders",
+          "placeId": "OpenOrders",
           "weight": 1
         }
       ],
       "lambdaType": "predicate",
-      "lambdaCode": "// The same threshold the plain net wrote as an inhibitor arc, now reading a\n// continuous level. Crossing it forces an order: a boundary jump, not a poll.\nexport default Lambda((input, parameters) => {\n  return input.CriticalOxygenTank[0].level < parameters.trigger_3;\n});",
+      "lambdaCode": "// The same threshold the plain net wrote as an inhibitor arc, now reading a\n// continuous level. Crossing it forces an order: a boundary jump, not a poll.\nexport default Lambda((input, parameters) => {\n  return input.CriticalOxygenTank[0].level < parameters.critical_oxygen_trigger;\n});",
       "transitionKernelCode": "export default TransitionKernel((input) => {\n  const unit = input.CriticalOxygenTank[0];\n  return { CriticalOxygenTank: [{ level: unit.level, pressure: unit.pressure, capacity: unit.capacity, draw: unit.draw, drawn: unit.drawn, boiled: unit.boiled, criticality: unit.criticality, product: unit.product, spilled: unit.spilled }] };\n});",
       "x": 1845,
       "y": 1350
     },
     {
-      "id": "transition__s3_dispatch",
-      "name": "Dispatch a tanker (CriticalOxygen)",
+      "id": "DispatchATankerCriticalOxygen",
       "description": "With the plant up, an idle tanker carrying oxygen loads for the oxygen customer, a metals plant for which supply is critical at loading_rate (a mismatched tanker's rate is 1e-9) and sets off with a lognormal journey around 12 hours times route_scale, spread route_spread. Closes one open order.",
       "inputArcs": [
         {
-          "placeId": "place__s3_order_placed",
+          "placeId": "CriticalOxygenOrderPlaced",
           "weight": 1,
           "type": "standard"
         },
         {
-          "placeId": "place__idle_tankers",
+          "placeId": "IdleTankers",
           "weight": 1,
           "type": "standard"
         },
         {
-          "placeId": "place__open_orders",
+          "placeId": "OpenOrders",
           "weight": 1,
           "type": "standard"
         },
         {
-          "placeId": "place__plant",
+          "placeId": "Plant",
           "weight": 1,
           "type": "read"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__s3_on_route",
+          "placeId": "CriticalOxygenOnRoute",
           "weight": 1
         }
       ],
@@ -916,34 +869,33 @@
       "y": 1260
     },
     {
-      "id": "transition__s3_dispatch_resourced",
-      "name": "Dispatch a re-sourced tanker (CriticalOxygen)",
+      "id": "OutageDispatchCriticalOxygen",
       "description": "The same dispatch for the oxygen customer, a metals plant for which supply is critical while the plant is down: product comes from a farther source, so the journey mean is multiplied by outage_route_penalty.",
       "inputArcs": [
         {
-          "placeId": "place__s3_order_placed",
+          "placeId": "CriticalOxygenOrderPlaced",
           "weight": 1,
           "type": "standard"
         },
         {
-          "placeId": "place__idle_tankers",
+          "placeId": "IdleTankers",
           "weight": 1,
           "type": "standard"
         },
         {
-          "placeId": "place__open_orders",
+          "placeId": "OpenOrders",
           "weight": 1,
           "type": "standard"
         },
         {
-          "placeId": "place__plant",
+          "placeId": "Plant",
           "weight": 1,
           "type": "read"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__s3_on_route",
+          "placeId": "CriticalOxygenOnRoute",
           "weight": 1
         }
       ],
@@ -954,36 +906,35 @@
       "y": 1440
     },
     {
-      "id": "transition__s3_arrive",
-      "name": "Unload the tanker (CriticalOxygen)",
+      "id": "UnloadTheTankerCriticalOxygen",
       "description": "When the journey clock reaches zero the tanker discharges as much of its payload as the tank of the oxygen customer, a metals plant for which supply is critical has room for, hands back the order permit, counts a delivery, and starts the return run.",
       "inputArcs": [
         {
-          "placeId": "place__s3_on_route",
+          "placeId": "CriticalOxygenOnRoute",
           "weight": 1,
           "type": "standard"
         },
         {
-          "placeId": "place__s3_tank",
+          "placeId": "CriticalOxygenTank",
           "weight": 1,
           "type": "standard"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__s3_tank",
+          "placeId": "CriticalOxygenTank",
           "weight": 1
         },
         {
-          "placeId": "place__s3_order_permits",
+          "placeId": "CriticalOxygenOrderPermits",
           "weight": 1
         },
         {
-          "placeId": "place__loads_delivered",
+          "placeId": "LoadsDelivered",
           "weight": 1
         },
         {
-          "placeId": "place__returning",
+          "placeId": "Returning",
           "weight": 1
         }
       ],
@@ -994,23 +945,22 @@
       "y": 1080
     },
     {
-      "id": "transition__s3_vent",
-      "name": "Vent through the relief valve (CriticalOxygen)",
+      "id": "VentCriticalOxygen",
       "description": "Pressure in the tank of the oxygen customer, a metals plant for which supply is critical reaching relief_setpoint lifts the valve: vent_loss units of product are lost and pressure drops to the setpoint minus relief_reseat, so the valve cycles while the tank stays nearly full.",
       "inputArcs": [
         {
-          "placeId": "place__s3_tank",
+          "placeId": "CriticalOxygenTank",
           "weight": 1,
           "type": "standard"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__s3_tank",
+          "placeId": "CriticalOxygenTank",
           "weight": 1
         },
         {
-          "placeId": "place__s3_vented",
+          "placeId": "CriticalOxygenVented",
           "weight": 1
         }
       ],
@@ -1021,32 +971,31 @@
       "y": 780
     },
     {
-      "id": "transition__s3_stop_line",
-      "name": "Stop the line (CriticalOxygen)",
+      "id": "StopTheLineCriticalOxygen",
       "description": "The line of the oxygen customer, a metals plant for which supply is critical stops the instant the tank level reaches zero and a stockout is counted.",
       "inputArcs": [
         {
-          "placeId": "place__s3_tank",
+          "placeId": "CriticalOxygenTank",
           "weight": 1,
           "type": "standard"
         },
         {
-          "placeId": "place__s3_line_running",
+          "placeId": "CriticalOxygenLineRunning",
           "weight": 1,
           "type": "standard"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__s3_tank",
+          "placeId": "CriticalOxygenTank",
           "weight": 1
         },
         {
-          "placeId": "place__s3_line_stopped",
+          "placeId": "CriticalOxygenLineStopped",
           "weight": 1
         },
         {
-          "placeId": "place__s3_stockouts",
+          "placeId": "CriticalOxygenStockouts",
           "weight": 1
         }
       ],
@@ -1057,28 +1006,27 @@
       "y": 1440
     },
     {
-      "id": "transition__s3_resume_line",
-      "name": "Resume the line (CriticalOxygen)",
+      "id": "ResumeTheLineCriticalOxygen",
       "description": "The line of the oxygen customer, a metals plant for which supply is critical restarts as soon as the tank level is above zero again.",
       "inputArcs": [
         {
-          "placeId": "place__s3_tank",
+          "placeId": "CriticalOxygenTank",
           "weight": 1,
           "type": "standard"
         },
         {
-          "placeId": "place__s3_line_stopped",
+          "placeId": "CriticalOxygenLineStopped",
           "weight": 1,
           "type": "standard"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__s3_tank",
+          "placeId": "CriticalOxygenTank",
           "weight": 1
         },
         {
-          "placeId": "place__s3_line_running",
+          "placeId": "CriticalOxygenLineRunning",
           "weight": 1
         }
       ],
@@ -1089,19 +1037,18 @@
       "y": 1575
     },
     {
-      "id": "transition__return_to_depot",
-      "name": "Return a tanker to the depot",
+      "id": "ReturnATankerToTheDepot",
       "description": "The return clock reaches zero and the tanker is idle at the depot again, keeping its product, payload, and hire status.",
       "inputArcs": [
         {
-          "placeId": "place__returning",
+          "placeId": "Returning",
           "weight": 1,
           "type": "standard"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__idle_tankers",
+          "placeId": "IdleTankers",
           "weight": 1
         }
       ],
@@ -1112,23 +1059,22 @@
       "y": 1875
     },
     {
-      "id": "transition__hire_tanker",
-      "name": "Hire a tanker",
+      "id": "HireATanker",
       "description": "With three or more orders open and hire_enabled set, a spot tanker is hired at hire_rate: it carries hired_payload of nitrogen (oxygen if hire_oxygen is set) and is flagged as hired.",
       "inputArcs": [
         {
-          "placeId": "place__open_orders",
+          "placeId": "OpenOrders",
           "weight": 3,
           "type": "read"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__idle_tankers",
+          "placeId": "IdleTankers",
           "weight": 1
         },
         {
-          "placeId": "place__hires",
+          "placeId": "Hires",
           "weight": 1
         }
       ],
@@ -1139,17 +1085,16 @@
       "y": 2010
     },
     {
-      "id": "transition__release_tanker",
-      "name": "Release a hired tanker",
+      "id": "ReleaseAHiredTanker",
       "description": "An idle hired tanker leaves the fleet as soon as no orders are open.",
       "inputArcs": [
         {
-          "placeId": "place__idle_tankers",
+          "placeId": "IdleTankers",
           "weight": 1,
           "type": "standard"
         },
         {
-          "placeId": "place__open_orders",
+          "placeId": "OpenOrders",
           "weight": 1,
           "type": "inhibitor"
         }
@@ -1162,23 +1107,22 @@
       "y": 2580
     },
     {
-      "id": "transition__plant_trips",
-      "name": "Trip the air separation plant",
+      "id": "TripTheAirSeparationPlant",
       "description": "The plant trips at rate 1/uptime_hours while up, counting an outage.",
       "inputArcs": [
         {
-          "placeId": "place__plant",
+          "placeId": "Plant",
           "weight": 1,
           "type": "standard"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__plant",
+          "placeId": "Plant",
           "weight": 1
         },
         {
-          "placeId": "place__outages",
+          "placeId": "Outages",
           "weight": 1
         }
       ],
@@ -1189,19 +1133,18 @@
       "y": 2760
     },
     {
-      "id": "transition__plant_recovers",
-      "name": "Restart the air separation plant",
+      "id": "RestartTheAirSeparationPlant",
       "description": "A tripped plant is back up at rate 1/repair_hours.",
       "inputArcs": [
         {
-          "placeId": "place__plant",
+          "placeId": "Plant",
           "weight": 1,
           "type": "standard"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__plant",
+          "placeId": "Plant",
           "weight": 1
         }
       ],
@@ -1214,98 +1157,81 @@
   ],
   "types": [
     {
-      "id": "type__tanker",
-      "name": "Tanker",
+      "id": "Tanker",
       "description": "A road tanker: its journey clock (remaining), the product it carries, its payload in units, and whether it is a spot hire.",
       "iconSlug": "circle",
       "displayColor": "#0ea5e9",
       "elements": [
         {
-          "elementId": "type__tanker__remaining",
-          "name": "remaining",
+          "id": "remaining",
           "type": "real"
         },
         {
-          "elementId": "type__tanker__product",
-          "name": "product",
+          "id": "product",
           "type": "string"
         },
         {
-          "elementId": "type__tanker__payload",
-          "name": "payload",
+          "id": "payload",
           "type": "real"
         },
         {
-          "elementId": "type__tanker__hired",
-          "name": "hired",
+          "id": "hired",
           "type": "integer"
         }
       ]
     },
     {
-      "id": "type__tank",
-      "name": "Tank",
+      "id": "Tank",
       "description": "A customer's cryogenic tank: liquid level, gas pressure, capacity, the customer's draw rate, cumulative units drawn, boiled off, and spilled, its criticality, and the product it holds.",
       "iconSlug": "circle",
       "displayColor": "#f97316",
       "elements": [
         {
-          "elementId": "type__tank__level",
-          "name": "level",
+          "id": "level",
           "type": "real"
         },
         {
-          "elementId": "type__tank__pressure",
-          "name": "pressure",
+          "id": "pressure",
           "type": "real"
         },
         {
-          "elementId": "type__tank__capacity",
-          "name": "capacity",
+          "id": "capacity",
           "type": "real"
         },
         {
-          "elementId": "type__tank__draw",
-          "name": "draw",
+          "id": "draw",
           "type": "real"
         },
         {
-          "elementId": "type__tank__drawn",
-          "name": "drawn",
+          "id": "drawn",
           "type": "real"
         },
         {
-          "elementId": "type__tank__boiled",
-          "name": "boiled",
+          "id": "boiled",
           "type": "real"
         },
         {
-          "elementId": "type__tank__criticality",
-          "name": "criticality",
+          "id": "criticality",
           "type": "integer"
         },
         {
-          "elementId": "type__tank__product",
-          "name": "product",
+          "id": "product",
           "type": "string"
         },
         {
-          "elementId": "type__tank__spilled",
-          "name": "spilled",
+          "id": "spilled",
           "type": "real"
         }
       ]
     },
     {
-      "id": "type__plant",
-      "name": "Plant",
+      "id": "PlantState",
       "description": "The air separation plant supplying the depot: up is 1 when producing and 0 during an outage.",
       "iconSlug": "circle",
       "displayColor": "#ef4444",
       "elements": [
         {
-          "elementId": "type__plant__up",
-          "name": "up",
+          "id": "up",
           "type": "integer"
         }
       ]
@@ -1313,194 +1239,167 @@
   ],
   "differentialEquations": [
     {
-      "id": "de__tank",
-      "name": "Tank",
-      "colorId": "type__tank",
+      "id": "TankDynamics",
+      "colorId": "Tank",
       "code": "// The rung the whole domain is built for. Level falls from the customer's draw\n// and from boil-off together, and stops at empty so Euler cannot drive it\n// negative. Pressure rises as boil-off gas fills whatever ullage is left, so a\n// nearly full tank pressurises fastest, and falls as liquid is drawn off. Empty\n// stops the customer's line and full opens the relief valve, so the safe region\n// is an interval and \"hold more stock\" is not a safe default.\nexport default Dynamics((unit, parameters) => ({\n    level: unit.level > 0 ? -(unit.draw + parameters.boiloff_rate) : 0, pressure: Math.max(parameters.pressure_gain * parameters.boiloff_rate / Math.max(unit.capacity - unit.level, 1) - parameters.pressure_vented_by_draw * unit.draw, unit.pressure > 1 ? -1 : 0), capacity: 0, draw: 0, drawn: unit.level > 0 ? unit.draw : 0, boiled: unit.level > 0 ? parameters.boiloff_rate : 0, spilled: 0\n  }));",
       "arity": 1
     },
     {
-      "id": "de__on_route",
-      "name": "Journey clock (on route)",
-      "colorId": "type__tanker",
+      "id": "JourneyClockOnRoute",
+      "colorId": "Tanker",
       "code": "export default Dynamics((token) => ({ remaining: -1, payload: 0 }));",
       "arity": 1
     },
     {
-      "id": "de__returning",
-      "name": "Journey clock (returning)",
-      "colorId": "type__tanker",
+      "id": "JourneyClockReturning",
+      "colorId": "Tanker",
       "code": "export default Dynamics((token) => ({ remaining: -1, payload: 0 }));",
       "arity": 1
     }
   ],
   "parameters": [
     {
-      "id": "param__boiloff_rate",
+      "id": "boiloff_rate",
       "name": "Boil-off rate",
-      "variableName": "boiloff_rate",
       "type": "real",
       "defaultValue": "0.16"
     },
     {
-      "id": "param__draw_1",
+      "id": "steady_nitrogen_draw_rate",
       "name": "SteadyNitrogen draw rate",
-      "variableName": "draw_1",
       "type": "real",
       "defaultValue": "0.8"
     },
     {
-      "id": "param__draw_2",
+      "id": "slow_nitrogen_draw_rate",
       "name": "SlowNitrogen draw rate",
-      "variableName": "draw_2",
       "type": "real",
       "defaultValue": "0.1"
     },
     {
-      "id": "param__draw_3",
+      "id": "critical_oxygen_draw_rate",
       "name": "CriticalOxygen draw rate",
-      "variableName": "draw_3",
       "type": "real",
       "defaultValue": "0.6"
     },
     {
-      "id": "param__route_scale",
+      "id": "route_scale",
       "name": "Route scale",
-      "variableName": "route_scale",
       "type": "real",
       "defaultValue": "1"
     },
     {
-      "id": "param__route_spread",
+      "id": "route_spread",
       "name": "Route spread",
-      "variableName": "route_spread",
       "type": "real",
       "defaultValue": "0.35"
     },
     {
-      "id": "param__return_time",
+      "id": "return_time",
       "name": "Return leg (hours)",
-      "variableName": "return_time",
       "type": "real",
       "defaultValue": "4.0"
     },
     {
-      "id": "param__trigger_1",
+      "id": "steady_nitrogen_trigger",
       "name": "SteadyNitrogen trigger level",
-      "variableName": "trigger_1",
       "type": "real",
       "defaultValue": "16"
     },
     {
-      "id": "param__trigger_2",
+      "id": "slow_nitrogen_trigger",
       "name": "SlowNitrogen trigger level",
-      "variableName": "trigger_2",
       "type": "real",
       "defaultValue": "6"
     },
     {
-      "id": "param__trigger_3",
+      "id": "critical_oxygen_trigger",
       "name": "CriticalOxygen trigger level",
-      "variableName": "trigger_3",
       "type": "real",
       "defaultValue": "20"
     },
     {
-      "id": "param__pressure_gain",
+      "id": "pressure_gain",
       "name": "Pressure gain",
-      "variableName": "pressure_gain",
       "type": "real",
       "defaultValue": "20"
     },
     {
-      "id": "param__pressure_vented_by_draw",
+      "id": "pressure_vented_by_draw",
       "name": "Pressure vented by draw",
-      "variableName": "pressure_vented_by_draw",
       "type": "real",
       "defaultValue": "3"
     },
     {
-      "id": "param__relief_setpoint",
+      "id": "relief_setpoint",
       "name": "Relief setpoint",
-      "variableName": "relief_setpoint",
       "type": "real",
       "defaultValue": "8"
     },
     {
-      "id": "param__relief_reseat",
+      "id": "relief_reseat",
       "name": "Relief reseat margin",
-      "variableName": "relief_reseat",
       "type": "real",
       "defaultValue": "1"
     },
     {
-      "id": "param__vent_loss",
+      "id": "vent_loss",
       "name": "Units lost per valve opening",
-      "variableName": "vent_loss",
       "type": "real",
       "defaultValue": "0.4"
     },
     {
-      "id": "param__hire_enabled",
+      "id": "hire_enabled",
       "name": "Hire enabled",
-      "variableName": "hire_enabled",
       "type": "real",
       "defaultValue": "1"
     },
     {
-      "id": "param__hire_oxygen",
+      "id": "hire_oxygen",
       "name": "Hire oxygen trailers (0 nitrogen, 1 oxygen)",
-      "variableName": "hire_oxygen",
       "type": "integer",
       "defaultValue": "0"
     },
     {
-      "id": "param__hired_payload",
+      "id": "hired_payload",
       "name": "Hired payload",
-      "variableName": "hired_payload",
       "type": "real",
       "defaultValue": "12"
     },
     {
-      "id": "param__uptime_hours",
+      "id": "uptime_hours",
       "name": "Mean hours between trips",
-      "variableName": "uptime_hours",
       "type": "real",
       "defaultValue": "90"
     },
     {
-      "id": "param__repair_hours",
+      "id": "repair_hours",
       "name": "Mean hours to recover",
-      "variableName": "repair_hours",
       "type": "real",
       "defaultValue": "24"
     },
     {
-      "id": "param__outage_route_penalty",
+      "id": "outage_route_penalty",
       "name": "Re-sourced route penalty",
-      "variableName": "outage_route_penalty",
       "type": "real",
       "defaultValue": "2.2"
     },
     {
-      "id": "param__loading_rate",
+      "id": "loading_rate",
       "name": "Depot loading rate",
-      "variableName": "loading_rate",
       "type": "real",
       "defaultValue": "4"
     },
     {
-      "id": "param__hire_rate",
+      "id": "hire_rate",
       "name": "Spot hire arrival rate",
-      "variableName": "hire_rate",
       "type": "real",
       "defaultValue": "0.1"
     }
   ],
   "scenarios": [
     {
-      "id": "scenario__base",
-      "name": "Three tankers, normal routes",
+      "id": "three_tankers_normal_routes",
       "description": "The reference case: three tankers on the depot, routes at their nominal length.",
       "scenarioParameters": [],
       "parameterOverrides": {},
@@ -1510,7 +1409,7 @@
           "variables": [],
           "netParameters": [],
           "places": {
-            "place__idle_tankers": {
+            "IdleTankers": {
               "kind": "coloured",
               "variables": [],
               "rows": [
@@ -1580,34 +1479,34 @@
               ],
               "sharedColumns": {}
             },
-            "place__loads_delivered": {
+            "LoadsDelivered": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__returning": {
+            "Returning": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__open_orders": {
+            "OpenOrders": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__hires": {
+            "Hires": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__plant": {
+            "Plant": {
               "kind": "coloured",
               "variables": [],
               "rows": [
@@ -1623,62 +1522,62 @@
               ],
               "sharedColumns": {}
             },
-            "place__outages": {
+            "Outages": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__s1_order_placed": {
+            "SteadyNitrogenOrderPlaced": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__s1_order_permits": {
+            "SteadyNitrogenOrderPermits": {
               "kind": "uncoloured",
               "count": {
                 "expression": "2",
                 "optimize": null
               }
             },
-            "place__s1_on_route": {
+            "SteadyNitrogenOnRoute": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__s1_vented": {
+            "SteadyNitrogenVented": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__s1_line_running": {
+            "SteadyNitrogenLineRunning": {
               "kind": "uncoloured",
               "count": {
                 "expression": "1",
                 "optimize": null
               }
             },
-            "place__s1_line_stopped": {
+            "SteadyNitrogenLineStopped": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__s1_stockouts": {
+            "SteadyNitrogenStockouts": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__s1_tank": {
+            "SteadyNitrogenTank": {
               "kind": "coloured",
               "variables": [],
               "rows": [
@@ -1698,7 +1597,7 @@
                       "optimize": null
                     },
                     {
-                      "expression": "parameters.draw_1",
+                      "expression": "parameters.steady_nitrogen_draw_rate",
                       "optimize": null
                     },
                     {
@@ -1726,55 +1625,55 @@
               ],
               "sharedColumns": {}
             },
-            "place__s2_order_placed": {
+            "SlowNitrogenOrderPlaced": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__s2_order_permits": {
+            "SlowNitrogenOrderPermits": {
               "kind": "uncoloured",
               "count": {
                 "expression": "1",
                 "optimize": null
               }
             },
-            "place__s2_on_route": {
+            "SlowNitrogenOnRoute": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__s2_vented": {
+            "SlowNitrogenVented": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__s2_line_running": {
+            "SlowNitrogenLineRunning": {
               "kind": "uncoloured",
               "count": {
                 "expression": "1",
                 "optimize": null
               }
             },
-            "place__s2_line_stopped": {
+            "SlowNitrogenLineStopped": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__s2_stockouts": {
+            "SlowNitrogenStockouts": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__s2_tank": {
+            "SlowNitrogenTank": {
               "kind": "coloured",
               "variables": [],
               "rows": [
@@ -1794,7 +1693,7 @@
                       "optimize": null
                     },
                     {
-                      "expression": "parameters.draw_2",
+                      "expression": "parameters.slow_nitrogen_draw_rate",
                       "optimize": null
                     },
                     {
@@ -1822,55 +1721,55 @@
               ],
               "sharedColumns": {}
             },
-            "place__s3_order_placed": {
+            "CriticalOxygenOrderPlaced": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__s3_order_permits": {
+            "CriticalOxygenOrderPermits": {
               "kind": "uncoloured",
               "count": {
                 "expression": "2",
                 "optimize": null
               }
             },
-            "place__s3_on_route": {
+            "CriticalOxygenOnRoute": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__s3_vented": {
+            "CriticalOxygenVented": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__s3_line_running": {
+            "CriticalOxygenLineRunning": {
               "kind": "uncoloured",
               "count": {
                 "expression": "1",
                 "optimize": null
               }
             },
-            "place__s3_line_stopped": {
+            "CriticalOxygenLineStopped": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__s3_stockouts": {
+            "CriticalOxygenStockouts": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__s3_tank": {
+            "CriticalOxygenTank": {
               "kind": "coloured",
               "variables": [],
               "rows": [
@@ -1890,7 +1789,7 @@
                       "optimize": null
                     },
                     {
-                      "expression": "parameters.draw_3",
+                      "expression": "parameters.critical_oxygen_draw_rate",
                       "optimize": null
                     },
                     {
@@ -1923,40 +1822,39 @@
       }
     },
     {
-      "id": "scenario__slow_routes",
-      "name": "Three tankers, routes half again as long",
+      "id": "three_tankers_longer_routes",
       "description": "Winter roads. Every route stretches by half, which is a question about the tail of the delay rather than its mean.",
       "scenarioParameters": [
         {
           "type": "real",
-          "identifier": "route_scale",
+          "id": "route_scale",
           "default": 1.5
         }
       ],
       "parameterOverrides": {
-        "param__route_scale": "scenario.route_scale"
+        "route_scale": "scenario.route_scale"
       },
       "initialState": {
         "type": "adhoc",
         "content": {
           "variables": [
             {
+              "expression": "1.5",
+              "optimize": null,
               "name": "route_scale",
               "type": "real",
-              "expression": "1.5",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             }
           ],
           "netParameters": [
             {
-              "parameterId": "param__route_scale",
               "expression": "scenario.route_scale",
-              "optimize": null
+              "optimize": null,
+              "parameterId": "route_scale"
             }
           ],
           "places": {
-            "place__idle_tankers": {
+            "IdleTankers": {
               "kind": "coloured",
               "variables": [],
               "rows": [
@@ -2026,34 +1924,34 @@
               ],
               "sharedColumns": {}
             },
-            "place__loads_delivered": {
+            "LoadsDelivered": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__returning": {
+            "Returning": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__open_orders": {
+            "OpenOrders": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__hires": {
+            "Hires": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__plant": {
+            "Plant": {
               "kind": "coloured",
               "variables": [],
               "rows": [
@@ -2069,62 +1967,62 @@
               ],
               "sharedColumns": {}
             },
-            "place__outages": {
+            "Outages": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__s1_order_placed": {
+            "SteadyNitrogenOrderPlaced": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__s1_order_permits": {
+            "SteadyNitrogenOrderPermits": {
               "kind": "uncoloured",
               "count": {
                 "expression": "2",
                 "optimize": null
               }
             },
-            "place__s1_on_route": {
+            "SteadyNitrogenOnRoute": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__s1_vented": {
+            "SteadyNitrogenVented": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__s1_line_running": {
+            "SteadyNitrogenLineRunning": {
               "kind": "uncoloured",
               "count": {
                 "expression": "1",
                 "optimize": null
               }
             },
-            "place__s1_line_stopped": {
+            "SteadyNitrogenLineStopped": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__s1_stockouts": {
+            "SteadyNitrogenStockouts": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__s1_tank": {
+            "SteadyNitrogenTank": {
               "kind": "coloured",
               "variables": [],
               "rows": [
@@ -2144,7 +2042,7 @@
                       "optimize": null
                     },
                     {
-                      "expression": "parameters.draw_1",
+                      "expression": "parameters.steady_nitrogen_draw_rate",
                       "optimize": null
                     },
                     {
@@ -2172,55 +2070,55 @@
               ],
               "sharedColumns": {}
             },
-            "place__s2_order_placed": {
+            "SlowNitrogenOrderPlaced": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__s2_order_permits": {
+            "SlowNitrogenOrderPermits": {
               "kind": "uncoloured",
               "count": {
                 "expression": "1",
                 "optimize": null
               }
             },
-            "place__s2_on_route": {
+            "SlowNitrogenOnRoute": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__s2_vented": {
+            "SlowNitrogenVented": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__s2_line_running": {
+            "SlowNitrogenLineRunning": {
               "kind": "uncoloured",
               "count": {
                 "expression": "1",
                 "optimize": null
               }
             },
-            "place__s2_line_stopped": {
+            "SlowNitrogenLineStopped": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__s2_stockouts": {
+            "SlowNitrogenStockouts": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__s2_tank": {
+            "SlowNitrogenTank": {
               "kind": "coloured",
               "variables": [],
               "rows": [
@@ -2240,7 +2138,7 @@
                       "optimize": null
                     },
                     {
-                      "expression": "parameters.draw_2",
+                      "expression": "parameters.slow_nitrogen_draw_rate",
                       "optimize": null
                     },
                     {
@@ -2268,55 +2166,55 @@
               ],
               "sharedColumns": {}
             },
-            "place__s3_order_placed": {
+            "CriticalOxygenOrderPlaced": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__s3_order_permits": {
+            "CriticalOxygenOrderPermits": {
               "kind": "uncoloured",
               "count": {
                 "expression": "2",
                 "optimize": null
               }
             },
-            "place__s3_on_route": {
+            "CriticalOxygenOnRoute": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__s3_vented": {
+            "CriticalOxygenVented": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__s3_line_running": {
+            "CriticalOxygenLineRunning": {
               "kind": "uncoloured",
               "count": {
                 "expression": "1",
                 "optimize": null
               }
             },
-            "place__s3_line_stopped": {
+            "CriticalOxygenLineStopped": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__s3_stockouts": {
+            "CriticalOxygenStockouts": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__s3_tank": {
+            "CriticalOxygenTank": {
               "kind": "coloured",
               "variables": [],
               "rows": [
@@ -2336,7 +2234,7 @@
                       "optimize": null
                     },
                     {
-                      "expression": "parameters.draw_3",
+                      "expression": "parameters.critical_oxygen_draw_rate",
                       "optimize": null
                     },
                     {
@@ -2369,8 +2267,7 @@
       }
     },
     {
-      "id": "scenario__two_tankers",
-      "name": "Two tankers, normal routes",
+      "id": "two_tankers_normal_routes",
       "description": "One trailer off the road. What the fleet can absorb.",
       "scenarioParameters": [],
       "parameterOverrides": {},
@@ -2380,7 +2277,7 @@
           "variables": [],
           "netParameters": [],
           "places": {
-            "place__idle_tankers": {
+            "IdleTankers": {
               "kind": "coloured",
               "variables": [],
               "rows": [
@@ -2429,34 +2326,34 @@
               ],
               "sharedColumns": {}
             },
-            "place__loads_delivered": {
+            "LoadsDelivered": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__returning": {
+            "Returning": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__open_orders": {
+            "OpenOrders": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__hires": {
+            "Hires": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__plant": {
+            "Plant": {
               "kind": "coloured",
               "variables": [],
               "rows": [
@@ -2472,62 +2369,62 @@
               ],
               "sharedColumns": {}
             },
-            "place__outages": {
+            "Outages": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__s1_order_placed": {
+            "SteadyNitrogenOrderPlaced": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__s1_order_permits": {
+            "SteadyNitrogenOrderPermits": {
               "kind": "uncoloured",
               "count": {
                 "expression": "2",
                 "optimize": null
               }
             },
-            "place__s1_on_route": {
+            "SteadyNitrogenOnRoute": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__s1_vented": {
+            "SteadyNitrogenVented": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__s1_line_running": {
+            "SteadyNitrogenLineRunning": {
               "kind": "uncoloured",
               "count": {
                 "expression": "1",
                 "optimize": null
               }
             },
-            "place__s1_line_stopped": {
+            "SteadyNitrogenLineStopped": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__s1_stockouts": {
+            "SteadyNitrogenStockouts": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__s1_tank": {
+            "SteadyNitrogenTank": {
               "kind": "coloured",
               "variables": [],
               "rows": [
@@ -2547,7 +2444,7 @@
                       "optimize": null
                     },
                     {
-                      "expression": "parameters.draw_1",
+                      "expression": "parameters.steady_nitrogen_draw_rate",
                       "optimize": null
                     },
                     {
@@ -2575,55 +2472,55 @@
               ],
               "sharedColumns": {}
             },
-            "place__s2_order_placed": {
+            "SlowNitrogenOrderPlaced": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__s2_order_permits": {
+            "SlowNitrogenOrderPermits": {
               "kind": "uncoloured",
               "count": {
                 "expression": "1",
                 "optimize": null
               }
             },
-            "place__s2_on_route": {
+            "SlowNitrogenOnRoute": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__s2_vented": {
+            "SlowNitrogenVented": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__s2_line_running": {
+            "SlowNitrogenLineRunning": {
               "kind": "uncoloured",
               "count": {
                 "expression": "1",
                 "optimize": null
               }
             },
-            "place__s2_line_stopped": {
+            "SlowNitrogenLineStopped": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__s2_stockouts": {
+            "SlowNitrogenStockouts": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__s2_tank": {
+            "SlowNitrogenTank": {
               "kind": "coloured",
               "variables": [],
               "rows": [
@@ -2643,7 +2540,7 @@
                       "optimize": null
                     },
                     {
-                      "expression": "parameters.draw_2",
+                      "expression": "parameters.slow_nitrogen_draw_rate",
                       "optimize": null
                     },
                     {
@@ -2671,55 +2568,55 @@
               ],
               "sharedColumns": {}
             },
-            "place__s3_order_placed": {
+            "CriticalOxygenOrderPlaced": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__s3_order_permits": {
+            "CriticalOxygenOrderPermits": {
               "kind": "uncoloured",
               "count": {
                 "expression": "2",
                 "optimize": null
               }
             },
-            "place__s3_on_route": {
+            "CriticalOxygenOnRoute": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__s3_vented": {
+            "CriticalOxygenVented": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__s3_line_running": {
+            "CriticalOxygenLineRunning": {
               "kind": "uncoloured",
               "count": {
                 "expression": "1",
                 "optimize": null
               }
             },
-            "place__s3_line_stopped": {
+            "CriticalOxygenLineStopped": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__s3_stockouts": {
+            "CriticalOxygenStockouts": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__s3_tank": {
+            "CriticalOxygenTank": {
               "kind": "coloured",
               "variables": [],
               "rows": [
@@ -2739,7 +2636,7 @@
                       "optimize": null
                     },
                     {
-                      "expression": "parameters.draw_3",
+                      "expression": "parameters.critical_oxygen_draw_rate",
                       "optimize": null
                     },
                     {
@@ -2772,40 +2669,39 @@
       }
     },
     {
-      "id": "scenario__slow_customer_throttled",
-      "name": "SlowNitrogen throttled back",
+      "id": "slow_nitrogen_throttled_back",
       "description": "The slow-drawing customer cuts to a fifth of its usual draw. Its tank now sits nearly full with boil-off gas filling a small ullage, so the relief valve starts to cycle. This is the case where filling a tank up is the wrong thing to do.",
       "scenarioParameters": [
         {
           "type": "real",
-          "identifier": "slow_draw",
+          "id": "slow_draw",
           "default": 0.01
         }
       ],
       "parameterOverrides": {
-        "param__draw_2": "scenario.slow_draw"
+        "slow_nitrogen_draw_rate": "scenario.slow_draw"
       },
       "initialState": {
         "type": "adhoc",
         "content": {
           "variables": [
             {
+              "expression": "0.01",
+              "optimize": null,
               "name": "slow_draw",
               "type": "real",
-              "expression": "0.01",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             }
           ],
           "netParameters": [
             {
-              "parameterId": "param__draw_2",
               "expression": "scenario.slow_draw",
-              "optimize": null
+              "optimize": null,
+              "parameterId": "slow_nitrogen_draw_rate"
             }
           ],
           "places": {
-            "place__idle_tankers": {
+            "IdleTankers": {
               "kind": "coloured",
               "variables": [],
               "rows": [
@@ -2875,34 +2771,34 @@
               ],
               "sharedColumns": {}
             },
-            "place__loads_delivered": {
+            "LoadsDelivered": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__returning": {
+            "Returning": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__open_orders": {
+            "OpenOrders": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__hires": {
+            "Hires": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__plant": {
+            "Plant": {
               "kind": "coloured",
               "variables": [],
               "rows": [
@@ -2918,62 +2814,62 @@
               ],
               "sharedColumns": {}
             },
-            "place__outages": {
+            "Outages": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__s1_order_placed": {
+            "SteadyNitrogenOrderPlaced": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__s1_order_permits": {
+            "SteadyNitrogenOrderPermits": {
               "kind": "uncoloured",
               "count": {
                 "expression": "2",
                 "optimize": null
               }
             },
-            "place__s1_on_route": {
+            "SteadyNitrogenOnRoute": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__s1_vented": {
+            "SteadyNitrogenVented": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__s1_line_running": {
+            "SteadyNitrogenLineRunning": {
               "kind": "uncoloured",
               "count": {
                 "expression": "1",
                 "optimize": null
               }
             },
-            "place__s1_line_stopped": {
+            "SteadyNitrogenLineStopped": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__s1_stockouts": {
+            "SteadyNitrogenStockouts": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__s1_tank": {
+            "SteadyNitrogenTank": {
               "kind": "coloured",
               "variables": [],
               "rows": [
@@ -2993,7 +2889,7 @@
                       "optimize": null
                     },
                     {
-                      "expression": "parameters.draw_1",
+                      "expression": "parameters.steady_nitrogen_draw_rate",
                       "optimize": null
                     },
                     {
@@ -3021,55 +2917,55 @@
               ],
               "sharedColumns": {}
             },
-            "place__s2_order_placed": {
+            "SlowNitrogenOrderPlaced": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__s2_order_permits": {
+            "SlowNitrogenOrderPermits": {
               "kind": "uncoloured",
               "count": {
                 "expression": "1",
                 "optimize": null
               }
             },
-            "place__s2_on_route": {
+            "SlowNitrogenOnRoute": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__s2_vented": {
+            "SlowNitrogenVented": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__s2_line_running": {
+            "SlowNitrogenLineRunning": {
               "kind": "uncoloured",
               "count": {
                 "expression": "1",
                 "optimize": null
               }
             },
-            "place__s2_line_stopped": {
+            "SlowNitrogenLineStopped": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__s2_stockouts": {
+            "SlowNitrogenStockouts": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__s2_tank": {
+            "SlowNitrogenTank": {
               "kind": "coloured",
               "variables": [],
               "rows": [
@@ -3089,7 +2985,7 @@
                       "optimize": null
                     },
                     {
-                      "expression": "parameters.draw_2",
+                      "expression": "parameters.slow_nitrogen_draw_rate",
                       "optimize": null
                     },
                     {
@@ -3117,55 +3013,55 @@
               ],
               "sharedColumns": {}
             },
-            "place__s3_order_placed": {
+            "CriticalOxygenOrderPlaced": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__s3_order_permits": {
+            "CriticalOxygenOrderPermits": {
               "kind": "uncoloured",
               "count": {
                 "expression": "2",
                 "optimize": null
               }
             },
-            "place__s3_on_route": {
+            "CriticalOxygenOnRoute": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__s3_vented": {
+            "CriticalOxygenVented": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__s3_line_running": {
+            "CriticalOxygenLineRunning": {
               "kind": "uncoloured",
               "count": {
                 "expression": "1",
                 "optimize": null
               }
             },
-            "place__s3_line_stopped": {
+            "CriticalOxygenLineStopped": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__s3_stockouts": {
+            "CriticalOxygenStockouts": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__s3_tank": {
+            "CriticalOxygenTank": {
               "kind": "coloured",
               "variables": [],
               "rows": [
@@ -3185,7 +3081,7 @@
                       "optimize": null
                     },
                     {
-                      "expression": "parameters.draw_3",
+                      "expression": "parameters.critical_oxygen_draw_rate",
                       "optimize": null
                     },
                     {
@@ -3218,40 +3114,39 @@
       }
     },
     {
-      "id": "scenario__no_hire",
-      "name": "No spot hire",
+      "id": "no_spot_hire",
       "description": "The same net with hiring switched off, so the fleet is fixed at three. The difference against the base case is what the ability to hire is worth.",
       "scenarioParameters": [
         {
           "type": "real",
-          "identifier": "hire_enabled",
+          "id": "hire_enabled",
           "default": 0
         }
       ],
       "parameterOverrides": {
-        "param__hire_enabled": "scenario.hire_enabled"
+        "hire_enabled": "scenario.hire_enabled"
       },
       "initialState": {
         "type": "adhoc",
         "content": {
           "variables": [
             {
+              "expression": "0",
+              "optimize": null,
               "name": "hire_enabled",
               "type": "real",
-              "expression": "0",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             }
           ],
           "netParameters": [
             {
-              "parameterId": "param__hire_enabled",
               "expression": "scenario.hire_enabled",
-              "optimize": null
+              "optimize": null,
+              "parameterId": "hire_enabled"
             }
           ],
           "places": {
-            "place__idle_tankers": {
+            "IdleTankers": {
               "kind": "coloured",
               "variables": [],
               "rows": [
@@ -3321,34 +3216,34 @@
               ],
               "sharedColumns": {}
             },
-            "place__loads_delivered": {
+            "LoadsDelivered": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__returning": {
+            "Returning": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__open_orders": {
+            "OpenOrders": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__hires": {
+            "Hires": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__plant": {
+            "Plant": {
               "kind": "coloured",
               "variables": [],
               "rows": [
@@ -3364,62 +3259,62 @@
               ],
               "sharedColumns": {}
             },
-            "place__outages": {
+            "Outages": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__s1_order_placed": {
+            "SteadyNitrogenOrderPlaced": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__s1_order_permits": {
+            "SteadyNitrogenOrderPermits": {
               "kind": "uncoloured",
               "count": {
                 "expression": "2",
                 "optimize": null
               }
             },
-            "place__s1_on_route": {
+            "SteadyNitrogenOnRoute": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__s1_vented": {
+            "SteadyNitrogenVented": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__s1_line_running": {
+            "SteadyNitrogenLineRunning": {
               "kind": "uncoloured",
               "count": {
                 "expression": "1",
                 "optimize": null
               }
             },
-            "place__s1_line_stopped": {
+            "SteadyNitrogenLineStopped": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__s1_stockouts": {
+            "SteadyNitrogenStockouts": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__s1_tank": {
+            "SteadyNitrogenTank": {
               "kind": "coloured",
               "variables": [],
               "rows": [
@@ -3439,7 +3334,7 @@
                       "optimize": null
                     },
                     {
-                      "expression": "parameters.draw_1",
+                      "expression": "parameters.steady_nitrogen_draw_rate",
                       "optimize": null
                     },
                     {
@@ -3467,55 +3362,55 @@
               ],
               "sharedColumns": {}
             },
-            "place__s2_order_placed": {
+            "SlowNitrogenOrderPlaced": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__s2_order_permits": {
+            "SlowNitrogenOrderPermits": {
               "kind": "uncoloured",
               "count": {
                 "expression": "1",
                 "optimize": null
               }
             },
-            "place__s2_on_route": {
+            "SlowNitrogenOnRoute": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__s2_vented": {
+            "SlowNitrogenVented": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__s2_line_running": {
+            "SlowNitrogenLineRunning": {
               "kind": "uncoloured",
               "count": {
                 "expression": "1",
                 "optimize": null
               }
             },
-            "place__s2_line_stopped": {
+            "SlowNitrogenLineStopped": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__s2_stockouts": {
+            "SlowNitrogenStockouts": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__s2_tank": {
+            "SlowNitrogenTank": {
               "kind": "coloured",
               "variables": [],
               "rows": [
@@ -3535,7 +3430,7 @@
                       "optimize": null
                     },
                     {
-                      "expression": "parameters.draw_2",
+                      "expression": "parameters.slow_nitrogen_draw_rate",
                       "optimize": null
                     },
                     {
@@ -3563,55 +3458,55 @@
               ],
               "sharedColumns": {}
             },
-            "place__s3_order_placed": {
+            "CriticalOxygenOrderPlaced": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__s3_order_permits": {
+            "CriticalOxygenOrderPermits": {
               "kind": "uncoloured",
               "count": {
                 "expression": "2",
                 "optimize": null
               }
             },
-            "place__s3_on_route": {
+            "CriticalOxygenOnRoute": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__s3_vented": {
+            "CriticalOxygenVented": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__s3_line_running": {
+            "CriticalOxygenLineRunning": {
               "kind": "uncoloured",
               "count": {
                 "expression": "1",
                 "optimize": null
               }
             },
-            "place__s3_line_stopped": {
+            "CriticalOxygenLineStopped": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__s3_stockouts": {
+            "CriticalOxygenStockouts": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__s3_tank": {
+            "CriticalOxygenTank": {
               "kind": "coloured",
               "variables": [],
               "rows": [
@@ -3631,7 +3526,7 @@
                       "optimize": null
                     },
                     {
-                      "expression": "parameters.draw_3",
+                      "expression": "parameters.critical_oxygen_draw_rate",
                       "optimize": null
                     },
                     {
@@ -3666,98 +3561,82 @@
   ],
   "metrics": [
     {
-      "id": "metric__deliveries",
-      "name": "Loads delivered",
+      "id": "loads_delivered",
       "description": "Tanker drops made.",
       "code": "return state.places.LoadsDelivered.count;"
     },
     {
-      "id": "metric__stockouts",
-      "name": "Stockouts",
+      "id": "stockouts",
       "description": "Times a customer line stopped for want of product.",
       "code": "return state.places.SteadyNitrogenStockouts.count + state.places.SlowNitrogenStockouts.count + state.places.CriticalOxygenStockouts.count;"
     },
     {
-      "id": "metric__weighted_stockouts",
-      "name": "Criticality-weighted stockouts",
+      "id": "criticality_weighted_stockouts",
       "description": "Stockouts weighted by how much the customer matters: the metals plant counts 3, the freezing plant 2, the laser shop 1. A total count cannot say whether the outages landed on the customer you could least afford to lose.",
       "code": "return 2 * state.places.SteadyNitrogenStockouts.count + 1 * state.places.SlowNitrogenStockouts.count + 3 * state.places.CriticalOxygenStockouts.count;"
     },
     {
-      "id": "metric__vented",
-      "name": "Vented through relief",
+      "id": "vented_through_relief",
       "description": "Units lost through a relief valve, in units at every level. Below the continuous levels the Vented place holds one token per unit, because the tank is a pile of one-unit tokens. From the continuous levels it holds one token per valve opening, each worth vent_loss units, so the count is scaled to keep this metric comparable down the sequence. Structurally reachable everywhere, and unreachable in practice below the continuous levels: under a level trigger the tank never fills completely, and with no pressure nothing else opens the valve.",
       "code": "return parameters.vent_loss * (state.places.SteadyNitrogenVented.count + state.places.SlowNitrogenVented.count + state.places.CriticalOxygenVented.count);"
     },
     {
-      "id": "metric__evaporated",
-      "name": "Evaporated",
+      "id": "evaporated",
       "description": "Units lost to boil-off.",
       "code": "const boiled1 = state.places.SteadyNitrogenTank.tokens.reduce((sum, tank) => sum + tank.boiled, 0);\nconst boiled2 = state.places.SlowNitrogenTank.tokens.reduce((sum, tank) => sum + tank.boiled, 0);\nconst boiled3 = state.places.CriticalOxygenTank.tokens.reduce((sum, tank) => sum + tank.boiled, 0);\nreturn boiled1 + boiled2 + boiled3;"
     },
     {
-      "id": "metric__spilled",
-      "name": "Surplus lost on delivery",
+      "id": "surplus_lost_on_delivery",
       "description": "Units a tanker could not fit into the tank. From this level the arrival kernel fills the tank to capacity and drops the remainder, where levels 1 to 3 held the delivery back until it fit. It reads 0 in every scenario here, because the reorder trigger plus the largest possible outstanding order stays at least 14 units below capacity in all three tanks (40 of 54, 18 of 30, 44 of 58), so a load always fits. The metric guards that headroom against a change in trigger, payload or permit count.",
       "code": "const spilled1 = state.places.SteadyNitrogenTank.tokens.reduce((sum, tank) => sum + tank.spilled, 0);\nconst spilled2 = state.places.SlowNitrogenTank.tokens.reduce((sum, tank) => sum + tank.spilled, 0);\nconst spilled3 = state.places.CriticalOxygenTank.tokens.reduce((sum, tank) => sum + tank.spilled, 0);\nreturn spilled1 + spilled2 + spilled3;"
     },
     {
-      "id": "metric__consumed",
-      "name": "Consumed",
+      "id": "consumed",
       "description": "Units the customers actually used.",
       "code": "const drawn1 = state.places.SteadyNitrogenTank.tokens.reduce((sum, tank) => sum + tank.drawn, 0);\nconst drawn2 = state.places.SlowNitrogenTank.tokens.reduce((sum, tank) => sum + tank.drawn, 0);\nconst drawn3 = state.places.CriticalOxygenTank.tokens.reduce((sum, tank) => sum + tank.drawn, 0);\nreturn drawn1 + drawn2 + drawn3;"
     },
     {
-      "id": "metric__stockouts_per_hundred",
-      "name": "Stockouts per 100 units delivered to customers",
+      "id": "stockouts_per_100_units",
       "description": "Stockouts against the volume actually drawn. A demand process that cannot go negative consumes more when it is more volatile, so a raw count would credit a volatile scenario for being busier as well as worse.",
       "code": "const drawn1 = state.places.SteadyNitrogenTank.tokens.reduce((sum, tank) => sum + tank.drawn, 0);\nconst drawn2 = state.places.SlowNitrogenTank.tokens.reduce((sum, tank) => sum + tank.drawn, 0);\nconst drawn3 = state.places.CriticalOxygenTank.tokens.reduce((sum, tank) => sum + tank.drawn, 0);\nconst drawnTotal = drawn1 + drawn2 + drawn3;\nreturn drawnTotal > 0 ? 100 * (state.places.SteadyNitrogenStockouts.count + state.places.SlowNitrogenStockouts.count + state.places.CriticalOxygenStockouts.count) / drawnTotal : 0;"
     },
     {
-      "id": "metric__stockouts_1",
-      "name": "SteadyNitrogen stockouts",
+      "id": "steady_nitrogen_stockouts",
       "description": "Times the food freezing plant stopped.",
       "code": "return state.places.SteadyNitrogenStockouts.count;"
     },
     {
-      "id": "metric__stockouts_2",
-      "name": "SlowNitrogen stockouts",
+      "id": "slow_nitrogen_stockouts",
       "description": "Times the laser cutting shop stopped.",
       "code": "return state.places.SlowNitrogenStockouts.count;"
     },
     {
-      "id": "metric__stockouts_3",
-      "name": "CriticalOxygen stockouts",
+      "id": "critical_oxygen_stockouts",
       "description": "Times the metals plant stopped.",
       "code": "return state.places.CriticalOxygenStockouts.count;"
     },
     {
-      "id": "metric__level",
-      "name": "Level in tanks",
+      "id": "level_in_tanks",
       "description": "Units left across the three customer tanks at the end.",
       "code": "const level1 = state.places.SteadyNitrogenTank.tokens.reduce((sum, tank) => sum + tank.level, 0);\nconst level2 = state.places.SlowNitrogenTank.tokens.reduce((sum, tank) => sum + tank.level, 0);\nconst level3 = state.places.CriticalOxygenTank.tokens.reduce((sum, tank) => sum + tank.level, 0);\nreturn level1 + level2 + level3;"
     },
     {
-      "id": "metric__vent_openings",
-      "name": "Relief valve openings",
+      "id": "relief_valve_openings",
       "description": "Times a relief valve lifted. The valve reseats below the setpoint, so a tank that stays near it cycles, and the count of openings says how hard the valve is working where the units vented say what it cost.",
       "code": "return state.places.SteadyNitrogenVented.count + state.places.SlowNitrogenVented.count + state.places.CriticalOxygenVented.count;"
     },
     {
-      "id": "metric__pressure",
-      "name": "Pressure at SlowNitrogen",
+      "id": "pressure_at_slow_nitrogen",
       "description": "Tank pressure at the slow-drawing customer, where boil-off gas has the least ullage to fill.",
       "code": "const tanks = state.places.SlowNitrogenTank.tokens;\nif (tanks.length === 0) return 0;\nreturn tanks[0].pressure;"
     },
     {
-      "id": "metric__hires",
-      "name": "Tankers hired in",
+      "id": "tankers_hired_in",
       "description": "Trailers created on demand. A fixed-population net cannot represent this at all.",
       "code": "return state.places.Hires.count;"
     },
     {
-      "id": "metric__outages",
-      "name": "Plant outages",
+      "id": "plant_outages",
       "description": "Times the air separation plant tripped and its customers were re-sourced onto longer routes.",
       "code": "return state.places.Outages.count;"
     }

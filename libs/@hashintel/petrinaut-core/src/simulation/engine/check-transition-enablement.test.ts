@@ -21,19 +21,16 @@ const transitionState = {
 };
 
 function makeTransition({
-  id = "t1",
-  name = "Transition",
+  id = "Transition1",
   inputArcs,
   outputArcs = [],
 }: {
   id?: string;
-  name?: string;
   inputArcs: InputArc[];
   outputArcs?: OutputArc[];
 }): Transition {
   return {
     id,
-    name,
     inputArcs,
     outputArcs,
     lambdaType: "stochastic",
@@ -55,7 +52,6 @@ type TestFrame = EngineFrame & { layout: EngineFrameLayout };
 function makePlace(id: string): Place {
   return {
     id,
-    name: id,
     colorId: null,
     dynamicsEnabled: false,
     x: 0,
@@ -89,10 +85,10 @@ function makeFrame({
 describe("isTransitionStructurallyEnabled", () => {
   it("returns true when input place has sufficient tokens", () => {
     const transition = makeTransition({
-      inputArcs: [{ placeId: "p1", weight: 1, type: "standard" }],
+      inputArcs: [{ placeId: "Place1", weight: 1, type: "standard" }],
     });
     const frame = makeFrame({
-      places: { p1: { byteOffset: 0, count: 2, strideBytes: 0 } },
+      places: { Place1: { byteOffset: 0, count: 2, strideBytes: 0 } },
       transitions: [transition],
     });
 
@@ -101,17 +97,17 @@ describe("isTransitionStructurallyEnabled", () => {
         frame,
         makeTransitionMap([transition]),
         frame.layout,
-        "t1",
+        "Transition1",
       ),
     ).toBe(true);
   });
 
   it("returns false when input place has insufficient tokens", () => {
     const transition = makeTransition({
-      inputArcs: [{ placeId: "p1", weight: 1, type: "standard" }],
+      inputArcs: [{ placeId: "Place1", weight: 1, type: "standard" }],
     });
     const frame = makeFrame({
-      places: { p1: { byteOffset: 0, count: 0, strideBytes: 0 } },
+      places: { Place1: { byteOffset: 0, count: 0, strideBytes: 0 } },
       transitions: [transition],
     });
 
@@ -120,17 +116,17 @@ describe("isTransitionStructurallyEnabled", () => {
         frame,
         makeTransitionMap([transition]),
         frame.layout,
-        "t1",
+        "Transition1",
       ),
     ).toBe(false);
   });
 
   it("respects arc weights when checking enablement", () => {
     const transition = makeTransition({
-      inputArcs: [{ placeId: "p1", weight: 3, type: "standard" }],
+      inputArcs: [{ placeId: "Place1", weight: 3, type: "standard" }],
     });
     const frame = makeFrame({
-      places: { p1: { byteOffset: 0, count: 2, strideBytes: 0 } },
+      places: { Place1: { byteOffset: 0, count: 2, strideBytes: 0 } },
       transitions: [transition],
     });
 
@@ -139,17 +135,17 @@ describe("isTransitionStructurallyEnabled", () => {
         frame,
         makeTransitionMap([transition]),
         frame.layout,
-        "t1",
+        "Transition1",
       ),
     ).toBe(false);
   });
 
   it("returns true for read arc when place has sufficient tokens", () => {
     const transition = makeTransition({
-      inputArcs: [{ placeId: "p1", weight: 2, type: "read" }],
+      inputArcs: [{ placeId: "Place1", weight: 2, type: "read" }],
     });
     const frame = makeFrame({
-      places: { p1: { byteOffset: 0, count: 2, strideBytes: 0 } },
+      places: { Place1: { byteOffset: 0, count: 2, strideBytes: 0 } },
       transitions: [transition],
     });
 
@@ -158,17 +154,17 @@ describe("isTransitionStructurallyEnabled", () => {
         frame,
         makeTransitionMap([transition]),
         frame.layout,
-        "t1",
+        "Transition1",
       ),
     ).toBe(true);
   });
 
   it("returns false for read arc when place has insufficient tokens", () => {
     const transition = makeTransition({
-      inputArcs: [{ placeId: "p1", weight: 2, type: "read" }],
+      inputArcs: [{ placeId: "Place1", weight: 2, type: "read" }],
     });
     const frame = makeFrame({
-      places: { p1: { byteOffset: 0, count: 1, strideBytes: 0 } },
+      places: { Place1: { byteOffset: 0, count: 1, strideBytes: 0 } },
       transitions: [transition],
     });
 
@@ -177,7 +173,7 @@ describe("isTransitionStructurallyEnabled", () => {
         frame,
         makeTransitionMap([transition]),
         frame.layout,
-        "t1",
+        "Transition1",
       ),
     ).toBe(false);
   });
@@ -185,14 +181,14 @@ describe("isTransitionStructurallyEnabled", () => {
   it("checks all input places for enablement", () => {
     const transition = makeTransition({
       inputArcs: [
-        { placeId: "p1", weight: 1, type: "standard" },
-        { placeId: "p2", weight: 1, type: "standard" },
+        { placeId: "Place1", weight: 1, type: "standard" },
+        { placeId: "Place2", weight: 1, type: "standard" },
       ],
     });
     const frame = makeFrame({
       places: {
-        p1: { byteOffset: 0, count: 2, strideBytes: 0 },
-        p2: { byteOffset: 0, count: 0, strideBytes: 0 },
+        Place1: { byteOffset: 0, count: 2, strideBytes: 0 },
+        Place2: { byteOffset: 0, count: 0, strideBytes: 0 },
       },
       transitions: [transition],
     });
@@ -202,17 +198,17 @@ describe("isTransitionStructurallyEnabled", () => {
         frame,
         makeTransitionMap([transition]),
         frame.layout,
-        "t1",
+        "Transition1",
       ),
     ).toBe(false);
   });
 
   it("returns true for inhibitor arc when place has fewer tokens than weight", () => {
     const transition = makeTransition({
-      inputArcs: [{ placeId: "p1", weight: 2, type: "inhibitor" }],
+      inputArcs: [{ placeId: "Place1", weight: 2, type: "inhibitor" }],
     });
     const frame = makeFrame({
-      places: { p1: { byteOffset: 0, count: 1, strideBytes: 0 } },
+      places: { Place1: { byteOffset: 0, count: 1, strideBytes: 0 } },
       transitions: [transition],
     });
 
@@ -221,17 +217,17 @@ describe("isTransitionStructurallyEnabled", () => {
         frame,
         makeTransitionMap([transition]),
         frame.layout,
-        "t1",
+        "Transition1",
       ),
     ).toBe(true);
   });
 
   it("returns false for inhibitor arc when place has enough tokens", () => {
     const transition = makeTransition({
-      inputArcs: [{ placeId: "p1", weight: 2, type: "inhibitor" }],
+      inputArcs: [{ placeId: "Place1", weight: 2, type: "inhibitor" }],
     });
     const frame = makeFrame({
-      places: { p1: { byteOffset: 0, count: 3, strideBytes: 0 } },
+      places: { Place1: { byteOffset: 0, count: 3, strideBytes: 0 } },
       transitions: [transition],
     });
 
@@ -240,17 +236,17 @@ describe("isTransitionStructurallyEnabled", () => {
         frame,
         makeTransitionMap([transition]),
         frame.layout,
-        "t1",
+        "Transition1",
       ),
     ).toBe(false);
   });
 
   it("returns false for inhibitor arc when place has exactly the weight in tokens", () => {
     const transition = makeTransition({
-      inputArcs: [{ placeId: "p1", weight: 2, type: "inhibitor" }],
+      inputArcs: [{ placeId: "Place1", weight: 2, type: "inhibitor" }],
     });
     const frame = makeFrame({
-      places: { p1: { byteOffset: 0, count: 2, strideBytes: 0 } },
+      places: { Place1: { byteOffset: 0, count: 2, strideBytes: 0 } },
       transitions: [transition],
     });
 
@@ -259,17 +255,17 @@ describe("isTransitionStructurallyEnabled", () => {
         frame,
         makeTransitionMap([transition]),
         frame.layout,
-        "t1",
+        "Transition1",
       ),
     ).toBe(false);
   });
 
   it("returns true for inhibitor arc when place is empty", () => {
     const transition = makeTransition({
-      inputArcs: [{ placeId: "p1", weight: 1, type: "inhibitor" }],
+      inputArcs: [{ placeId: "Place1", weight: 1, type: "inhibitor" }],
     });
     const frame = makeFrame({
-      places: { p1: { byteOffset: 0, count: 0, strideBytes: 0 } },
+      places: { Place1: { byteOffset: 0, count: 0, strideBytes: 0 } },
       transitions: [transition],
     });
 
@@ -278,7 +274,7 @@ describe("isTransitionStructurallyEnabled", () => {
         frame,
         makeTransitionMap([transition]),
         frame.layout,
-        "t1",
+        "Transition1",
       ),
     ).toBe(true);
   });
@@ -286,14 +282,14 @@ describe("isTransitionStructurallyEnabled", () => {
   it("checks mixed standard and inhibitor arcs together", () => {
     const transition = makeTransition({
       inputArcs: [
-        { placeId: "p1", weight: 1, type: "standard" },
-        { placeId: "p2", weight: 1, type: "inhibitor" },
+        { placeId: "Place1", weight: 1, type: "standard" },
+        { placeId: "Place2", weight: 1, type: "inhibitor" },
       ],
     });
     const frame = makeFrame({
       places: {
-        p1: { byteOffset: 0, count: 2, strideBytes: 0 },
-        p2: { byteOffset: 0, count: 0, strideBytes: 0 },
+        Place1: { byteOffset: 0, count: 2, strideBytes: 0 },
+        Place2: { byteOffset: 0, count: 0, strideBytes: 0 },
       },
       transitions: [transition],
     });
@@ -303,7 +299,7 @@ describe("isTransitionStructurallyEnabled", () => {
         frame,
         makeTransitionMap([transition]),
         frame.layout,
-        "t1",
+        "Transition1",
       ),
     ).toBe(true);
   });
@@ -311,14 +307,14 @@ describe("isTransitionStructurallyEnabled", () => {
   it("returns false when standard arc is satisfied but inhibitor arc is not", () => {
     const transition = makeTransition({
       inputArcs: [
-        { placeId: "p1", weight: 1, type: "standard" },
-        { placeId: "p2", weight: 1, type: "inhibitor" },
+        { placeId: "Place1", weight: 1, type: "standard" },
+        { placeId: "Place2", weight: 1, type: "inhibitor" },
       ],
     });
     const frame = makeFrame({
       places: {
-        p1: { byteOffset: 0, count: 2, strideBytes: 0 },
-        p2: { byteOffset: 0, count: 3, strideBytes: 0 },
+        Place1: { byteOffset: 0, count: 2, strideBytes: 0 },
+        Place2: { byteOffset: 0, count: 3, strideBytes: 0 },
       },
       transitions: [transition],
     });
@@ -328,7 +324,7 @@ describe("isTransitionStructurallyEnabled", () => {
         frame,
         makeTransitionMap([transition]),
         frame.layout,
-        "t1",
+        "Transition1",
       ),
     ).toBe(false);
   });
@@ -336,7 +332,7 @@ describe("isTransitionStructurallyEnabled", () => {
   it("returns true for transitions with no input arcs", () => {
     const transition = makeTransition({
       inputArcs: [],
-      outputArcs: [{ placeId: "p1", weight: 1 }],
+      outputArcs: [{ placeId: "Place1", weight: 1 }],
     });
     const frame = makeFrame({ places: {}, transitions: [transition] });
 
@@ -345,7 +341,7 @@ describe("isTransitionStructurallyEnabled", () => {
         frame,
         makeTransitionMap([transition]),
         frame.layout,
-        "t1",
+        "Transition1",
       ),
     ).toBe(true);
   });
@@ -355,18 +351,18 @@ describe("checkTransitionEnablement", () => {
   it("returns hasEnabledTransition=true when at least one transition is enabled", () => {
     const transitions = [
       makeTransition({
-        id: "t1",
-        inputArcs: [{ placeId: "p1", weight: 1, type: "standard" }],
+        id: "Transition1",
+        inputArcs: [{ placeId: "Place1", weight: 1, type: "standard" }],
       }),
       makeTransition({
-        id: "t2",
-        inputArcs: [{ placeId: "p2", weight: 1, type: "standard" }],
+        id: "Transition2",
+        inputArcs: [{ placeId: "Place2", weight: 1, type: "standard" }],
       }),
     ];
     const frame = makeFrame({
       places: {
-        p1: { byteOffset: 0, count: 1, strideBytes: 0 },
-        p2: { byteOffset: 0, count: 0, strideBytes: 0 },
+        Place1: { byteOffset: 0, count: 1, strideBytes: 0 },
+        Place2: { byteOffset: 0, count: 0, strideBytes: 0 },
       },
       transitions,
     });
@@ -378,25 +374,25 @@ describe("checkTransitionEnablement", () => {
     );
 
     expect(result.hasEnabledTransition).toBe(true);
-    expect(result.transitionStatus.get("t1")).toBe(true);
-    expect(result.transitionStatus.get("t2")).toBe(false);
+    expect(result.transitionStatus.get("Transition1")).toBe(true);
+    expect(result.transitionStatus.get("Transition2")).toBe(false);
   });
 
   it("returns hasEnabledTransition=false when no transitions are enabled", () => {
     const transitions = [
       makeTransition({
-        id: "t1",
-        inputArcs: [{ placeId: "p1", weight: 1, type: "standard" }],
+        id: "Transition1",
+        inputArcs: [{ placeId: "Place1", weight: 1, type: "standard" }],
       }),
       makeTransition({
-        id: "t2",
-        inputArcs: [{ placeId: "p2", weight: 1, type: "standard" }],
+        id: "Transition2",
+        inputArcs: [{ placeId: "Place2", weight: 1, type: "standard" }],
       }),
     ];
     const frame = makeFrame({
       places: {
-        p1: { byteOffset: 0, count: 0, strideBytes: 0 },
-        p2: { byteOffset: 0, count: 0, strideBytes: 0 },
+        Place1: { byteOffset: 0, count: 0, strideBytes: 0 },
+        Place2: { byteOffset: 0, count: 0, strideBytes: 0 },
       },
       transitions,
     });
@@ -408,8 +404,8 @@ describe("checkTransitionEnablement", () => {
     );
 
     expect(result.hasEnabledTransition).toBe(false);
-    expect(result.transitionStatus.get("t1")).toBe(false);
-    expect(result.transitionStatus.get("t2")).toBe(false);
+    expect(result.transitionStatus.get("Transition1")).toBe(false);
+    expect(result.transitionStatus.get("Transition2")).toBe(false);
   });
 
   it("returns hasEnabledTransition=false when there are no transitions", () => {
@@ -428,20 +424,20 @@ describe("checkTransitionEnablement", () => {
   it("returns all transitions enabled when all have sufficient tokens", () => {
     const transitions = [
       makeTransition({
-        id: "t1",
-        inputArcs: [{ placeId: "p1", weight: 1, type: "standard" }],
+        id: "Transition1",
+        inputArcs: [{ placeId: "Place1", weight: 1, type: "standard" }],
       }),
       makeTransition({
-        id: "t2",
-        inputArcs: [{ placeId: "p1", weight: 2, type: "standard" }],
+        id: "Transition2",
+        inputArcs: [{ placeId: "Place1", weight: 2, type: "standard" }],
       }),
       makeTransition({
-        id: "t3",
-        inputArcs: [{ placeId: "p1", weight: 5, type: "standard" }],
+        id: "Transition3",
+        inputArcs: [{ placeId: "Place1", weight: 5, type: "standard" }],
       }),
     ];
     const frame = makeFrame({
-      places: { p1: { byteOffset: 0, count: 5, strideBytes: 0 } },
+      places: { Place1: { byteOffset: 0, count: 5, strideBytes: 0 } },
       transitions,
     });
 
@@ -452,8 +448,8 @@ describe("checkTransitionEnablement", () => {
     );
 
     expect(result.hasEnabledTransition).toBe(true);
-    expect(result.transitionStatus.get("t1")).toBe(true);
-    expect(result.transitionStatus.get("t2")).toBe(true);
-    expect(result.transitionStatus.get("t3")).toBe(true);
+    expect(result.transitionStatus.get("Transition1")).toBe(true);
+    expect(result.transitionStatus.get("Transition2")).toBe(true);
+    expect(result.transitionStatus.get("Transition3")).toBe(true);
   });
 });

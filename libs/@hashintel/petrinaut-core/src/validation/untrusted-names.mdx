@@ -7,16 +7,15 @@ sidebar_order: 10
 import { Lanes } from "@diagrams/lanes";
 import { Sequence } from "@diagrams/sequence";
 
-Every identity string in a net is user-authored: parameter variable names,
-colour element names, scenario parameter identifiers, and entity ids.
-Imported `.petrinaut` files, hosts and assistants can supply any string as an
-id. Loading converts each id to a UUID with `canonicalizePetrinautIds`, so an
-id such as `__proto__` is replaced before any record is keyed by it. Names are
-not converted, and nets passed straight to `buildSimulation` skip the
-conversion. The engine, the HIR compiler and the UI all key records by these
-strings, so a name chosen to collide with `Object.prototype` corrupts
-whichever record it touches. CodeQL reports this class as
-`js/remote-property-injection`.
+Every identity string in a net is user-authored: the id of each place,
+transition, parameter, token attribute, scenario parameter and every other
+entity. Imported `.petrinaut` files, hosts and assistants can supply any
+string as an id. The [id grammar](layer:core.validation) admits no member of
+`Object.prototype`, but loading does not enforce the grammar: a net with a
+malformed id opens, so that it can be repaired. The engine, the HIR compiler
+and the UI all key records by these strings, so an id chosen to collide with
+`Object.prototype` corrupts whichever record it touches. CodeQL reports this
+class as `js/remote-property-injection`.
 
 ## What a hostile name does to a plain object
 
@@ -52,15 +51,15 @@ Two concrete failures this caused before the guards existed:
       boxes: [
         {
           label: "`parseSDCPNFile`",
-          note: "Converts ids, then rejects a reserved name and reports it (`file-format`)",
+          note: "Gives an older file readable ids, then rejects a reserved id and reports it (`file-format`)",
         },
         {
           label: "`buildSimulation`",
-          note: "Same check for nets supplied programmatically by embedders",
+          note: "Same check for nets supplied programmatically by embedders, and every id must be an id of its kind",
         },
         {
           label: "Editor validators",
-          note: "`variableNameSchema`, colour element and scenario identifier schemas",
+          note: "`validateEntityId`, for the id of every kind of entity",
           accent: "ui",
         },
       ],
@@ -107,8 +106,7 @@ three defences make them safe rather than right. The reserved-name ban exists
 because plain objects inherit from `Object.prototype`, and because the
 `__proto__` / `constructor` / `prototype` triple is the sanitizer set CodeQL
 and Semgrep recognise, which keeps the scanners quiet without suppressions.
-Its cost: users cannot name a parameter `constructor` or a token attribute
-`toString`. The durable fix is `Map`s (or interned ids, as the engine frame
+Its cost: users cannot name a parameter `constructor`. The durable fix is `Map`s (or interned ids, as the engine frame
 layout already uses) behind codecs at the JSON edges, which lifts the ban and
 deletes the guard discipline. Tracked in
 [FE-1502](https://linear.app/hash/issue/FE-1502/replace-user-keyed-records-with-maps-and-lift-the-reserved-name-ban).
@@ -133,7 +131,13 @@ prototype instead of storing the entry.
     {
       direction: "right",
       label: "`.petrinaut` with transition id `constructor`",
-      note: "`parseSDCPNFile` converts the id to a UUID and the import succeeds",
+      note: "`parseSDCPNFile` rejects the file and names the id",
+    },
+    {
+      direction: "right",
+      label:
+        "Older `.petrinaut` with a parameter whose variable name is `constructor`",
+      note: "Loads, with the parameter and the code that reads it renamed `constructor_2`",
     },
     { phase: "Programmatic net (embedding application)" },
     {
@@ -145,26 +149,26 @@ prototype instead of storing the entry.
     {
       direction: "right",
       label: "`{ __proto__: [...] }` from user code",
-      note: "The HIR interpreter builds the record without a prototype; unknown place names are type errors",
+      note: "The HIR interpreter builds the record without a prototype; unknown place ids are type errors",
     },
   ]}
 />
 
 ## Parameters that reach compiled code
 
-Compiled buffer programs read parameters as `__params["<name>"]` (the emitter
+Compiled buffer programs read parameters as `__params["<id>"]` (the emitter
 quotes every key with `JSON.stringify`). At instantiation the engine binds
 `__params` to a frozen copy of the run's parameter values with no prototype,
-so a missing name reads as `undefined` rather than an `Object.prototype`
+so a missing id reads as `undefined` rather than an `Object.prototype`
 member, and compiled code cannot mutate the caller's record. Metric
 evaluators are the one exception to the copy: they rebind values per frame,
 so they keep a live record, created with no prototype at construction
 (`hir-metric.ts`).
 
-Names that survive the editor validators can still collide: `constructor` is
-the one `Object.prototype` member that is valid lower_snake_case. The
-validators reject it, and every record on the path stores it as an own
-property, so nets that already contain one keep working.
+`constructor` is the one `Object.prototype` member that is valid snake_case.
+`validateEntityId` rejects it, loading an older net gives a parameter of that
+name another id, and every record on the path stores a key as an own
+property.
 
 Code trust is the other half of this story:
 [Compiling user code](doc:core.hir/user-code) covers how authored

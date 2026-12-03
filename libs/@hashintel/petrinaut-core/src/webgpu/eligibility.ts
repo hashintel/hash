@@ -85,9 +85,9 @@ export type GpuPlaceProfile = {
    * dropping that cap would let the GPU run past a limit the CPU enforces.
    */
   declaredCapacity: number;
-  /** Names of `real` attributes, in declaration order. These are integrated. */
+  /** Ids of `real` attributes, in declaration order. These are integrated. */
   realFields: string[];
-  /** Names of `integer`/`boolean` attributes, carried but not integrated. */
+  /** Ids of `integer`/`boolean` attributes, carried but not integrated. */
   discreteFields: string[];
   colored: boolean;
   /**
@@ -175,14 +175,14 @@ export function assessGpuEligibility(
           reasons.push({
             code: "unsupported-attribute-type",
             itemId: place.id,
-            message: `Place \`${place.name}\` carries a \`${element.type}\` attribute (\`${element.name}\`). WebGPU integers are 32-bit, so string and uuid attributes cannot be represented.`,
+            message: `Place \`${place.id}\` carries a \`${element.type}\` attribute (\`${element.id}\`). WebGPU integers are 32-bit, so string and uuid attributes cannot be represented.`,
           });
           continue;
         }
         if (element.type === "real") {
-          realFields.push(element.name);
+          realFields.push(element.id);
         } else {
-          discreteFields.push(element.name);
+          discreteFields.push(element.id);
         }
       }
 
@@ -197,7 +197,7 @@ export function assessGpuEligibility(
       }
       places.push({
         id: place.id,
-        name: place.name,
+        name: place.id,
         capacity: derived ? 0 : capacity,
         capacitySource: derived ? "derived" : "declared",
         declaredCapacity: normalizePlaceCapacity(place.capacity),
@@ -209,7 +209,7 @@ export function assessGpuEligibility(
     } else {
       places.push({
         id: place.id,
-        name: place.name,
+        name: place.id,
         capacity: 0,
         capacitySource: "declared",
         declaredCapacity: normalizePlaceCapacity(place.capacity),
@@ -241,8 +241,8 @@ export function assessGpuEligibility(
         itemId: place.id,
         message:
           equationIds.length > 1
-            ? `Place \`${place.name}\` composes ${equationIds.length} differential equations. The GPU backend integrates one equation per place; run on the CPU.`
-            : `Place \`${place.name}\` uses an equation over ${coupled?.arity} tokens (\`${coupled?.name}\`). The GPU backend does not visit token combinations; run on the CPU.`,
+            ? `Place \`${place.id}\` composes ${equationIds.length} differential equations. The GPU backend integrates one equation per place; run on the CPU.`
+            : `Place \`${place.id}\` uses an equation over ${coupled?.arity} tokens (\`${coupled?.id}\`). The GPU backend does not visit token combinations; run on the CPU.`,
       });
     }
   }
@@ -270,7 +270,7 @@ export function assessGpuEligibility(
         reasons.push({
           code: "colored-input-arc-weight",
           itemId: transition.id,
-          message: `Transition \`${transition.name}\` consumes ${arc.weight} typed tokens from one place. The GPU backend supports at most ${MAX_COLORED_INPUT_ARC_WEIGHT} per place: a wider arc means choosing among \`C(n, w)\` combinations, and only the pair case has an unranking that keeps the engine's ordering.`,
+          message: `Transition \`${transition.id}\` consumes ${arc.weight} typed tokens from one place. The GPU backend supports at most ${MAX_COLORED_INPUT_ARC_WEIGHT} per place: a wider arc means choosing among \`C(n, w)\` combinations, and only the pair case has an unranking that keeps the engine's ordering.`,
         });
       }
       if (
@@ -281,7 +281,7 @@ export function assessGpuEligibility(
         reasons.push({
           code: "colored-pair-capacity",
           itemId: transition.id,
-          message: `Transition \`${transition.name}\` consumes a pair of typed tokens from \`${place.name}\`, which declares a capacity of ${place.declaredCapacity}. The GPU picks pairs by unranking in f32 arithmetic, which is exact only up to ${PAIR_EXACT_TOKEN_LIMIT} tokens; lower the capacity or run on the CPU.`,
+          message: `Transition \`${transition.id}\` consumes a pair of typed tokens from \`${place.name}\`, which declares a capacity of ${place.declaredCapacity}. The GPU picks pairs by unranking in f32 arithmetic, which is exact only up to ${PAIR_EXACT_TOKEN_LIMIT} tokens; lower the capacity or run on the CPU.`,
         });
       }
     }

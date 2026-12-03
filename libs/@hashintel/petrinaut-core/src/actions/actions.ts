@@ -3,11 +3,7 @@
  * @role The mutations and commands that edit a document, and the input schemas the AI tools are derived from
  */
 
-import {
-  findFusionWithMember,
-  fusionHolds,
-  nextFusionName,
-} from "../composition/fusions";
+import { findFusionWithMember, fusionHolds } from "../composition/fusions";
 import {
   describeMissingComponent,
   describeUnboundInstance,
@@ -26,7 +22,11 @@ import {
   placeArcEndpoint,
 } from "../document/arc-endpoints";
 import { generateArcId } from "../document/arc-id";
-import { toPetrinautId } from "../document/petrinaut-id";
+import {
+  entityIdsInScope,
+  renameEntityId,
+  takenEntityIds,
+} from "../document/entity-ids";
 import {
   getPlaceDynamicsEquationIds,
   placeUsesDifferentialEquation,
@@ -42,10 +42,12 @@ import {
   type PetrinautExtensionSettings,
   type TransitionLogicAvailabilityReader,
 } from "../extensions/extensions";
+import { newEntityId } from "../validation/entity-id";
 import {
   colorSchema,
   componentInstanceSchema,
   differentialEquationSchema,
+  documentEntityKinds,
   fusionSchema,
   metricSchema,
   parameterSchema,
@@ -57,7 +59,11 @@ import {
   type MutationActionInput,
 } from "./action-schemas";
 import { generateDefaultTransitionKernelCode } from "./default-codes";
-import { migrateScenarioRowsForTypeEdit } from "./schema-migration";
+import { reconcileDocument, snapshotDocument } from "./reconcile-document";
+import {
+  migrateScenarioRowsForTypeEdit,
+  type TypeElementEdit,
+} from "./schema-migration";
 
 import type { ResolvedLibraries } from "../composition/libraries";
 import type {
@@ -74,6 +80,7 @@ import type {
   OutputArc,
   SDCPN,
 } from "../types/sdcpn";
+import type { EntityIdKind } from "../validation/entity-id";
 
 export type MutationHelperFunctions = {
   [Name in keyof typeof mutationActionInputSchemas]: (
@@ -126,22 +133,6 @@ const splitTargetComponentId = <Input extends TargetableInput>(
   return [targetComponentId, payload];
 };
 
-const getTypeById = (
-  sdcpn: SDCPN,
-  net: MutableNet,
-  libraries: Libraries,
-): Map<string, Color> =>
-  new Map(
-    [
-      ...[...(libraries?.values() ?? [])].flatMap(({ components }) =>
-        components.flatMap((component) => component.types),
-      ),
-      ...sdcpn.types,
-      ...(sdcpn.components ?? []).flatMap((component) => component.types),
-      ...net.types,
-    ].map((type) => [type.id, type]),
-  );
-
 const getTransitionTemplateArcs = ({
   transition,
   sdcpn,
@@ -162,20 +153,39 @@ const getTransitionTemplateArcs = ({
     componentPortsEnabled: extensions.components,
     libraries,
   });
-  const typeById = getTypeById(sdcpn, net, libraries);
+  const instanceById = new Map(
+    (net.componentInstances ?? []).map((instance) => [instance.id, instance]),
+  );
+
+  // An id names a token type within one net alone, so the type of a place is
+  // read from the net that holds the place: `net` for one of its own places,
+  // the component of the instance for a port.
+  const typesBesidePlaceOf = (arc: InputArc | OutputArc): readonly Color[] => {
+    const endpoint = getArcEndpoint(arc);
+    if (endpoint.kind === "place") {
+      return net.types;
+    }
+    const instance = instanceById.get(endpoint.componentInstanceId);
+    const component = instance
+      ? resolveComponent(sdcpn, instance.component, libraries)
+      : undefined;
+    return component?.types ?? [];
+  };
 
   const toTemplateArc = (
     arc: InputArc | OutputArc,
   ): TransitionTemplateArc | null => {
     const place = resolveArcPlace(arc);
-    const type = place?.colorId ? typeById.get(place.colorId) : undefined;
+    const type = place?.colorId
+      ? typesBesidePlaceOf(arc).find(({ id }) => id === place.colorId)
+      : undefined;
 
     if (!place || !type) {
       return null;
     }
 
     return {
-      placeName: place.name,
+      placeName: place.id,
       type,
       weight: arc.weight,
     };
@@ -447,7 +457,7 @@ export const updatePrunesReferences = (
  */
 const absorbFusionsSharingMembers = (
   net: MutableNet,
-  fusion: Pick<Fusion, "id" | "members">,
+  fusion: { id?: ID; members: FusionMember[] },
   members: readonly FusionMember[],
 ): void => {
   for (const member of members) {
@@ -558,7 +568,7 @@ const assertEndpointReferences = (
   );
   if (!component) {
     throw new Error(
-      `${referrer} references component instance \`${instance.name}\`, which names ${describeMissingComponent(instance.component)}.`,
+      `${referrer} references component instance \`${instance.id}\`, which names ${describeMissingComponent(instance.component)}.`,
     );
   }
 
@@ -567,12 +577,12 @@ const assertEndpointReferences = (
   );
   if (!port) {
     throw new Error(
-      `${referrer} references component port place ID \`${endpoint.portPlaceId}\` which does not exist in component \`${component.name}\`.`,
+      `${referrer} references component port place ID \`${endpoint.portPlaceId}\` which does not exist in component \`${component.id}\`.`,
     );
   }
   if (!port.isPort) {
     throw new Error(
-      `${referrer} references component place \`${port.name}\`, but only places marked \`isPort\` can be used as component ports.`,
+      `${referrer} references component place \`${port.id}\`, but only places marked \`isPort\` can be used as component ports.`,
     );
   }
 };
@@ -627,18 +637,18 @@ const pruneImplementationBindings = (
 /** Throws when `component` says it implements something that is no interface of the document. */
 const assertImplementsReferences = (
   sdcpn: SDCPN,
-  component: Pick<Component, "name" | "implements">,
+  component: Pick<Component, "id" | "implements">,
 ): void => {
   for (const interfaceId of component.implements ?? []) {
     const iface = sdcpn.components?.find(({ id }) => id === interfaceId);
     if (!iface) {
       throw new Error(
-        `Component \`${component.name}\` implements component ID \`${interfaceId}\` which does not exist.`,
+        `Component \`${component.id}\` implements component ID \`${interfaceId}\` which does not exist.`,
       );
     }
     if (!isInterface(iface)) {
       throw new Error(
-        `Component \`${component.name}\` implements \`${iface.name}\`, which is not an interface.`,
+        `Component \`${component.id}\` implements \`${iface.id}\`, which is not an interface.`,
       );
     }
   }
@@ -646,11 +656,11 @@ const assertImplementsReferences = (
 
 /** Throws when `component` is an interface that says it implements one. */
 const assertInterfaceImplementsNone = (
-  component: Pick<Component, "name" | "interface" | "implements">,
+  component: Pick<Component, "id" | "interface" | "implements">,
 ): void => {
   if (isInterface(component) && (component.implements?.length ?? 0) > 0) {
     throw new Error(
-      `Component \`${component.name}\` is an interface, and an interface cannot implement an interface.`,
+      `Component \`${component.id}\` is an interface, and an interface cannot implement an interface.`,
     );
   }
 };
@@ -717,7 +727,7 @@ const assertComponentInstanceReferences = (
       return;
     }
     throw new Error(
-      `Component instance \`${instance.name}\` references ${describeMissingComponent(reference)}.`,
+      `Component instance \`${instance.id}\` references ${describeMissingComponent(reference)}.`,
     );
   }
 
@@ -728,7 +738,7 @@ const assertComponentInstanceReferences = (
   for (const parameterId of Object.keys(instance.parameterValues)) {
     if (!componentParameterIds.has(parameterId)) {
       throw new Error(
-        `Component instance \`${instance.name}\` provides a value for unknown component parameter ID \`${parameterId}\`.`,
+        `Component instance \`${instance.id}\` provides a value for unknown component parameter ID \`${parameterId}\`.`,
       );
     }
   }
@@ -753,7 +763,7 @@ const assertBindingRuns = (
   }
   if (resolved.kind === "component") {
     throw new Error(
-      `${subject} names an implementation, but \`${resolved.component.name}\` is not an interface.`,
+      `${subject} names an implementation, but \`${resolved.component.id}\` is not an interface.`,
     );
   }
   if (resolved.kind === "unbound") {
@@ -772,7 +782,7 @@ const assertImplementationChoice = (
       sdcpn,
       instance.component,
       instance.implementation,
-      `Component instance \`${instance.name}\``,
+      `Component instance \`${instance.id}\``,
       libraries,
     );
   }
@@ -811,61 +821,151 @@ function assertPlaceDynamicsReferences(
     const equation = equations.find((eq) => eq.id === equationId);
     if (!equation) {
       throw new Error(
-        `Place \`${place.name}\` references differential equation ID \`${equationId}\` which does not exist.`,
+        `Place \`${place.id}\` references differential equation ID \`${equationId}\` which does not exist.`,
       );
     }
     if (place.colorId === null) {
       throw new Error(
-        `Place \`${place.name}\` has a differential equation but no \`colorId\`. Set the place's \`colorId\` to match the equation's \`colorId\` (\`${String(equation.colorId)}\`).`,
+        `Place \`${place.id}\` has a differential equation but no \`colorId\`. Set the place's \`colorId\` to match the equation's \`colorId\` (\`${String(equation.colorId)}\`).`,
       );
     }
     if (equation.colorId !== null && equation.colorId !== place.colorId) {
       throw new Error(
-        `Place \`${place.name}\` (colorId \`${place.colorId}\`) references differential equation \`${equation.name}\` (colorId \`${equation.colorId}\`); the equation's \`colorId\` must match the place's \`colorId\`.`,
+        `Place \`${place.id}\` (colorId \`${place.colorId}\`) references differential equation \`${equation.id}\` (colorId \`${equation.colorId}\`); the equation's \`colorId\` must match the place's \`colorId\`.`,
       );
     }
   }
 }
 
-const collectWrittenIds = (
-  value: unknown,
-  written: Map<string, string>,
+/**
+ * Throws when an entity of the net already has `id`. The net is the one of
+ * the component `componentId`, or the root net for `null`. Every kind of a
+ * net shares one namespace, so the entity that has the id may be of any kind.
+ */
+const assertEntityIdIsFree = (
+  sdcpn: SDCPN,
+  componentId: ID | null,
+  id: ID,
 ): void => {
-  if (typeof value === "string") {
-    const converted = toPetrinautId(value);
-    if (converted !== value) {
-      written.set(converted, value);
+  if (takenEntityIds(sdcpn, componentId).has(id)) {
+    throw new Error(
+      `ID \`${id}\` already exists in the target net. An ID is unique among all the entities of its net.`,
+    );
+  }
+};
+
+/** The first id that two items of `items` share, if any. */
+const findRepeatedId = (items: Iterable<{ id: ID }>): ID | undefined => {
+  const seen = new Set<ID>();
+  for (const { id } of items) {
+    if (seen.has(id)) {
+      return id;
     }
-  } else if (typeof value === "object" && value !== null) {
-    for (const item of Object.values(value)) {
-      collectWrittenIds(item, written);
+    seen.add(id);
+  }
+  return undefined;
+};
+
+/** Throws when two attributes of `type` have one id. */
+const assertTypeElementIdsDiffer = (type: Color): void => {
+  const repeated = findRepeatedId(type.elements);
+  if (repeated !== undefined) {
+    throw new Error(
+      `Token type \`${type.id}\` has two attributes with the ID \`${repeated}\`. An attribute's ID is unique within its token type.`,
+    );
+  }
+};
+
+/**
+ * Throws when a component brings two entities of one id, or a token type
+ * with two attributes of one id.
+ */
+const assertComponentIdsDiffer = (component: Component): void => {
+  const repeated = findRepeatedId([
+    ...component.places,
+    ...component.transitions,
+    ...(component.componentInstances ?? []),
+    ...(component.fusions ?? []),
+    ...component.types,
+    ...component.differentialEquations,
+    ...component.parameters,
+  ]);
+  if (repeated !== undefined) {
+    throw new Error(
+      `Component \`${component.id}\` has two entities with the ID \`${repeated}\`. An ID is unique among all the entities of its net.`,
+    );
+  }
+  for (const type of component.types) {
+    assertTypeElementIdsDiffer(type);
+  }
+};
+
+/**
+ * The entities among which an entity of `kind` is looked up: those of its
+ * kind in `net`, in the document, or under its owner. Throws when a token
+ * attribute or a scenario parameter names an owner that does not exist.
+ */
+const entitiesOfKind = (
+  sdcpn: SDCPN,
+  net: MutableNet,
+  kind: EntityIdKind,
+  ownerId: ID | undefined,
+): readonly { id: ID }[] => {
+  switch (kind) {
+    case "place":
+      return net.places;
+    case "transition":
+      return net.transitions;
+    case "componentInstance":
+      return net.componentInstances ?? [];
+    case "fusion":
+      return net.fusions ?? [];
+    case "type":
+      return net.types;
+    case "differentialEquation":
+      return net.differentialEquations;
+    case "parameter":
+      return net.parameters;
+    case "component":
+      return sdcpn.components ?? [];
+    case "metric":
+      return sdcpn.metrics ?? [];
+    case "scenario":
+      return sdcpn.scenarios ?? [];
+    case "typeElement": {
+      const type = net.types.find(({ id }) => id === ownerId);
+      if (!type) {
+        throw new Error(
+          `Type ID \`${ownerId}\` does not exist in the target net.`,
+        );
+      }
+      return type.elements;
+    }
+    case "scenarioParameter": {
+      const scenario = sdcpn.scenarios?.find(({ id }) => id === ownerId);
+      if (!scenario) {
+        throw new Error(`Scenario ID \`${ownerId}\` does not exist.`);
+      }
+      return scenario.scenarioParameters;
     }
   }
 };
 
-/** Errors name an input id as the caller wrote it, not the UUID it became. */
-const withWrittenIdsInErrors = (
-  actions: MutationHelperFunctions,
-): MutationHelperFunctions =>
-  Object.fromEntries(
-    Object.entries(actions).map(([name, action]) => [
-      name,
-      (input: unknown) => {
-        try {
-          action(input as never);
-        } catch (error) {
-          if (error instanceof Error) {
-            const written = new Map<string, string>();
-            collectWrittenIds(input, written);
-            for (const [converted, id] of written) {
-              error.message = error.message.replaceAll(converted, id);
-            }
-          }
-          throw error;
-        }
-      },
-    ]),
-  ) as MutationHelperFunctions;
+/**
+ * Keeps the rows of the scenarios in step with an edit of the elements of
+ * the token type `typeId` of `net`. Scenarios hold rows for the places of
+ * the document's own net alone, so an edit in a component migrates none.
+ */
+const migrateScenarioRows = (
+  sdcpn: SDCPN,
+  net: MutableNet,
+  typeId: ID,
+  edit: TypeElementEdit,
+): void => {
+  if (net === sdcpn) {
+    migrateScenarioRowsForTypeEdit(sdcpn, typeId, edit);
+  }
+};
 
 export function createPetrinautActions(
   mutate: (fn: (sdcpn: SDCPN) => void) => void,
@@ -957,7 +1057,7 @@ export function createPetrinautActions(
     });
   };
 
-  return withWrittenIdsInErrors({
+  return {
     addPlace(input) {
       const parsed = mutationActionInputSchemas.addPlace.parse(input);
       const [targetComponentId, place] = splitTargetComponentId(parsed);
@@ -971,6 +1071,7 @@ export function createPetrinautActions(
       }
       mutateWithExtensionGuards((sdcpn) => {
         const net = resolveTargetNet(sdcpn, targetComponentId);
+        assertEntityIdIsFree(sdcpn, targetComponentId, parsedPlace.id);
         assertPlaceDynamicsReferences(parsedPlace, net.differentialEquations);
         net.places.push(parsedPlace);
       });
@@ -1047,6 +1148,7 @@ export function createPetrinautActions(
       const parsedTransition = transitionSchema.parse(transition);
       mutateWithExtensionGuards((sdcpn) => {
         const net = resolveTargetNet(sdcpn, targetComponentId);
+        assertEntityIdIsFree(sdcpn, targetComponentId, parsedTransition.id);
         sanitizeTransition(parsedTransition, net, sdcpn, {
           loadDefaultKernelWhenEmpty: true,
         });
@@ -1245,7 +1347,10 @@ export function createPetrinautActions(
         return;
       }
       mutateWithExtensionGuards((sdcpn) => {
-        resolveTargetNet(sdcpn, targetComponentId).types.push(parsedType);
+        const net = resolveTargetNet(sdcpn, targetComponentId);
+        assertEntityIdIsFree(sdcpn, targetComponentId, parsedType.id);
+        assertTypeElementIdsDiffer(parsedType);
+        net.types.push(parsedType);
       });
     },
     updateType(input) {
@@ -1273,9 +1378,14 @@ export function createPetrinautActions(
         const net = resolveTargetNet(sdcpn, parsed.targetComponentId);
         for (const type of net.types) {
           if (type.id === parsed.typeId) {
+            if (type.elements.some(({ id }) => id === parsed.element.id)) {
+              throw new Error(
+                `Token attribute ID \`${parsed.element.id}\` already exists in token type \`${type.id}\`.`,
+              );
+            }
             type.elements.push(parsed.element);
             colorSchema.parse(type);
-            migrateScenarioRowsForTypeEdit(sdcpn, parsed.typeId, {
+            migrateScenarioRows(sdcpn, net, parsed.typeId, {
               kind: "add",
               element: parsed.element,
             });
@@ -1294,7 +1404,7 @@ export function createPetrinautActions(
         for (const type of net.types) {
           if (type.id === parsed.typeId) {
             for (const [index, element] of type.elements.entries()) {
-              if (element.elementId === parsed.elementId) {
+              if (element.id === parsed.elementId) {
                 const previousElementType = element.type;
                 Object.assign(element, parsed.update);
                 colorSchema.parse(type);
@@ -1302,7 +1412,7 @@ export function createPetrinautActions(
                   parsed.update.type !== undefined &&
                   parsed.update.type !== previousElementType
                 ) {
-                  migrateScenarioRowsForTypeEdit(sdcpn, parsed.typeId, {
+                  migrateScenarioRows(sdcpn, net, parsed.typeId, {
                     kind: "changeType",
                     index,
                     element,
@@ -1326,10 +1436,10 @@ export function createPetrinautActions(
         for (const type of net.types) {
           if (type.id === parsed.typeId) {
             for (const [index, element] of type.elements.entries()) {
-              if (element.elementId === parsed.elementId) {
+              if (element.id === parsed.elementId) {
                 type.elements.splice(index, 1);
                 colorSchema.parse(type);
-                migrateScenarioRowsForTypeEdit(sdcpn, parsed.typeId, {
+                migrateScenarioRows(sdcpn, net, parsed.typeId, {
                   kind: "remove",
                   index,
                 });
@@ -1351,7 +1461,7 @@ export function createPetrinautActions(
         for (const type of net.types) {
           if (type.id === parsed.typeId) {
             const fromIndex = type.elements.findIndex(
-              (element) => element.elementId === parsed.elementId,
+              (element) => element.id === parsed.elementId,
             );
             if (fromIndex === -1) {
               break;
@@ -1363,10 +1473,10 @@ export function createPetrinautActions(
               // Use the actual landing index (splice clamps out-of-range
               // destinations to the end of the array).
               const toIndex = type.elements.findIndex(
-                (candidate) => candidate.elementId === parsed.elementId,
+                (candidate) => candidate.id === parsed.elementId,
               );
               if (toIndex !== fromIndex) {
-                migrateScenarioRowsForTypeEdit(sdcpn, parsed.typeId, {
+                migrateScenarioRows(sdcpn, net, parsed.typeId, {
                   kind: "move",
                   fromIndex,
                   toIndex,
@@ -1414,6 +1524,7 @@ export function createPetrinautActions(
       }
       mutateWithExtensionGuards((sdcpn) => {
         const net = resolveTargetNet(sdcpn, targetComponentId);
+        assertEntityIdIsFree(sdcpn, targetComponentId, parsedEquation.id);
         net.differentialEquations.push(parsedEquation);
         for (const place of net.places) {
           if (placeUsesDifferentialEquation(place, parsedEquation.id)) {
@@ -1472,9 +1583,9 @@ export function createPetrinautActions(
         return;
       }
       mutateWithExtensionGuards((sdcpn) => {
-        resolveTargetNet(sdcpn, targetComponentId).parameters.push(
-          parsedParameter,
-        );
+        const net = resolveTargetNet(sdcpn, targetComponentId);
+        assertEntityIdIsFree(sdcpn, targetComponentId, parsedParameter.id);
+        net.parameters.push(parsedParameter);
       });
     },
     updateParameter(input) {
@@ -1511,6 +1622,7 @@ export function createPetrinautActions(
     addScenario(scenario) {
       const parsedScenario = scenarioSchema.parse(scenario);
       mutateWithExtensionGuards((sdcpn) => {
+        assertEntityIdIsFree(sdcpn, null, parsedScenario.id);
         const targetSdcpn = sdcpn;
         targetSdcpn.scenarios ??= [];
         const scenarios = targetSdcpn.scenarios;
@@ -1548,6 +1660,7 @@ export function createPetrinautActions(
     addMetric(metric) {
       const parsedMetric = metricSchema.parse(metric);
       mutateWithExtensionGuards((sdcpn) => {
+        assertEntityIdIsFree(sdcpn, null, parsedMetric.id);
         const targetSdcpn = sdcpn;
         targetSdcpn.metrics ??= [];
         const metrics = targetSdcpn.metrics;
@@ -1585,6 +1698,12 @@ export function createPetrinautActions(
     addComponent(component) {
       const parsedComponent = componentSchema.parse(component);
       mutateWithExtensionGuards((sdcpn) => {
+        if (sdcpn.components?.some(({ id }) => id === parsedComponent.id)) {
+          throw new Error(
+            `Component ID \`${parsedComponent.id}\` already exists. A component's ID is unique among the components of the document.`,
+          );
+        }
+        assertComponentIdsDiffer(parsedComponent);
         assertInterfaceImplementsNone(parsedComponent);
         assertImplementsReferences(sdcpn, parsedComponent);
         const targetSdcpn = sdcpn;
@@ -1683,6 +1802,7 @@ export function createPetrinautActions(
       const parsedInstance = componentInstanceSchema.parse(instance);
       mutateWithExtensionGuards((sdcpn) => {
         const net = resolveTargetNet(sdcpn, targetComponentId);
+        assertEntityIdIsFree(sdcpn, targetComponentId, parsedInstance.id);
         const libraries = readLibraries();
         assertComponentInstanceReferences(sdcpn, parsedInstance, libraries);
         assertImplementationChoice(sdcpn, parsedInstance, libraries);
@@ -1766,8 +1886,7 @@ export function createPetrinautActions(
     },
     addFusion(input) {
       const parsed = mutationActionInputSchemas.addFusion.parse(input);
-      const [targetComponentId, { name, ...given }] =
-        splitTargetComponentId(parsed);
+      const [targetComponentId, given] = splitTargetComponentId(parsed);
       mutateWithExtensionGuards((sdcpn) => {
         const net = resolveTargetNet(sdcpn, targetComponentId);
         for (const member of given.members) {
@@ -1779,21 +1898,21 @@ export function createPetrinautActions(
             readLibraries(),
           );
         }
-        const fusions = getFusions(net);
-        if (fusions.some(({ id }) => id === given.id)) {
-          throw new Error(
-            `Fusion ID \`${given.id}\` already exists in the target net.`,
-          );
+        if (given.id !== undefined) {
+          assertEntityIdIsFree(sdcpn, targetComponentId, given.id);
         }
+        const fusions = getFusions(net);
         // Its own member list: absorbing appends to it.
         const absorbing = { ...given, members: [...given.members] };
         absorbFusionsSharingMembers(net, absorbing, given.members);
-        // Named once the fusions it absorbed are gone, so their numbers are
+        // Numbered once the fusions it absorbed are gone, so their ids are
         // free. Parsed whole: absorbing can bring a second place of the net.
         fusions.push(
           fusionSchema.parse({
             ...absorbing,
-            name: name ?? nextFusionName(fusions),
+            id:
+              given.id ??
+              newEntityId("fusion", takenEntityIds(sdcpn, targetComponentId)),
           }),
         );
       });
@@ -1866,6 +1985,47 @@ export function createPetrinautActions(
           arcEndpointsEqual(member, parsed.member),
         );
         fusionSchema.parse(fusion);
+      });
+    },
+    renameEntity(input) {
+      const parsed = mutationActionInputSchemas.renameEntity.parse(input);
+      const { kind, id, to, ownerId } = parsed;
+      // The entities of a disabled extension are not there to rename.
+      if (
+        ((kind === "type" || kind === "typeElement") && !canUseColors) ||
+        (kind === "differentialEquation" && !canUseDynamics) ||
+        (kind === "parameter" && !canUseParameters) ||
+        to === id
+      ) {
+        return;
+      }
+      const componentId = documentEntityKinds.has(kind)
+        ? null
+        : (parsed.targetComponentId ?? null);
+      mutateWithExtensionGuards((sdcpn) => {
+        const net = resolveTargetNet(sdcpn, componentId);
+        const entities = entitiesOfKind(sdcpn, net, kind, ownerId);
+        if (!entities.some((entity) => entity.id === id)) {
+          throw new Error(
+            `Cannot rename \`${id}\`: the target net has no entity of kind \`${kind}\` with that ID.`,
+          );
+        }
+        if (entityIdsInScope(sdcpn, { kind, componentId, ownerId }).has(to)) {
+          throw new Error(
+            `Cannot rename \`${id}\` to \`${to}\`: another entity has that ID already.`,
+          );
+        }
+        // The rename is worked out on a copy, and what it changed is written
+        // back, so the change holds those writes and nothing else.
+        const before = snapshotDocument(sdcpn);
+        const { sdcpn: after } = renameEntityId(before, {
+          kind,
+          componentId,
+          ownerId,
+          from: id,
+          to,
+        });
+        reconcileDocument(sdcpn, before, after);
       });
     },
     deleteItemsByIds(input) {
@@ -2031,5 +2191,5 @@ export function createPetrinautActions(
         }
       });
     },
-  });
+  };
 }

@@ -24,11 +24,10 @@ import type { Color, Place, SDCPN, Transition } from "../../types/sdcpn";
 import type { SimulationInstance } from "./types";
 
 const type1: Color = {
-  id: "type1",
-  name: "Type1",
+  id: "Type1",
   iconSlug: "circle",
   displayColor: "#FF0000",
-  elements: [{ elementId: "e1", name: "x", type: "real" }],
+  elements: [{ id: "x", type: "real" }],
 };
 
 /**
@@ -43,10 +42,9 @@ const transitionState = (timeSinceLastFiringMs = 1.0) => ({
   firingCount: 0,
 });
 
-function makePlace(id: string, name: string, colorId: string | null): Place {
+function makePlace(id: string, colorId: string | null): Place {
   return {
     id,
-    name,
     colorId,
     dynamicsEnabled: false,
     x: 0,
@@ -59,7 +57,6 @@ function makeTransition(
     Partial<Omit<Transition, "id" | "inputArcs" | "outputArcs">>,
 ): Transition {
   return {
-    name: "Transition 1",
     lambdaType: "stochastic",
     lambdaCode: "",
     transitionKernelCode: "",
@@ -134,6 +131,7 @@ function makeSimulation({
     ),
     types: new Map(types.map((type) => [type.id, type])),
     differentialEquationFns: new Map(),
+    compiledItemKeys: new Map(),
     compiledTransitions: new Map(
       transitions.map((transition) => {
         const lambdaFn = lambdaFns.get(transition.id);
@@ -190,69 +188,73 @@ function computePossibleTransition(
 describe("computePossibleTransition", () => {
   it("returns null when transition is not enabled due to insufficient tokens", () => {
     const transition = makeTransition({
-      id: "t1",
-      inputArcs: [{ placeId: "p1", weight: 2, type: "standard" }],
+      id: "Transition1",
+      inputArcs: [{ placeId: "Place1", weight: 2, type: "standard" }],
       outputArcs: [],
     });
     const simulation = makeSimulation({
       transitions: [transition],
-      lambdaFns: new Map([["t1", () => 1.0]]),
+      lambdaFns: new Map([["Transition1", () => 1.0]]),
     });
     const frame = makeTestFrame({
       places: {
-        p1: { elements: type1.elements, tokens: [{ x: 1.0 }] },
+        Place1: { elements: type1.elements, tokens: [{ x: 1.0 }] },
       },
       transitions: {
-        t1: transitionState(),
+        Transition1: transitionState(),
       },
     });
 
-    expect(computePossibleTransition(frame, simulation, "t1", 42)).toBeNull();
+    expect(
+      computePossibleTransition(frame, simulation, "Transition1", 42),
+    ).toBeNull();
   });
 
   it("returns null when inhibitor arc condition is not met", () => {
     const transition = makeTransition({
-      id: "t1",
-      inputArcs: [{ placeId: "p1", weight: 2, type: "inhibitor" }],
+      id: "Transition1",
+      inputArcs: [{ placeId: "Place1", weight: 2, type: "inhibitor" }],
       outputArcs: [],
     });
     const simulation = makeSimulation({
       transitions: [transition],
-      lambdaFns: new Map([["t1", () => 1.0]]),
+      lambdaFns: new Map([["Transition1", () => 1.0]]),
     });
     const frame = makeTestFrame({
       places: {
-        p1: { count: 2 },
+        Place1: { count: 2 },
       },
       transitions: {
-        t1: transitionState(),
+        Transition1: transitionState(),
       },
     });
 
-    expect(computePossibleTransition(frame, simulation, "t1", 42)).toBeNull();
+    expect(
+      computePossibleTransition(frame, simulation, "Transition1", 42),
+    ).toBeNull();
   });
 
   it("does not consume tokens from inhibitor arc when transition fires", () => {
     const transition = makeTransition({
-      id: "t1",
+      id: "Transition1",
       inputArcs: [
-        { placeId: "p1", weight: 1, type: "standard" },
-        { placeId: "p2", weight: 1, type: "inhibitor" },
+        { placeId: "Source", weight: 1, type: "standard" },
+        { placeId: "Guard", weight: 1, type: "inhibitor" },
       ],
-      outputArcs: [{ placeId: "p3", weight: 1 }],
+      outputArcs: [{ placeId: "Target", weight: 1 }],
     });
     const simulation = makeSimulation({
       places: [
-        makePlace("p1", "Source", "type1"),
-        makePlace("p2", "Guard", null),
-        makePlace("p3", "Target", "type1"),
+        makePlace("Source", "Type1"),
+        makePlace("Guard", null),
+        makePlace("Target", "Type1"),
       ],
       transitions: [transition],
       types: [type1],
-      lambdaFns: new Map([["t1", () => CERTAIN_FIRING_RATE]]),
+      lambdaFns: new Map([["Transition1", () => CERTAIN_FIRING_RATE]]),
       kernelFns: new Map<string, HirCompiledBufferKernel>([
         [
-          "t1",
+          "Transition1",
           (_f64, _u64, _u8, _placeBases, _indices, outF64) => {
             outF64[0] = 5.0;
           },
@@ -261,48 +263,55 @@ describe("computePossibleTransition", () => {
     });
     const frame = makeTestFrame({
       places: {
-        p1: { elements: type1.elements, tokens: [{ x: 3.0 }] },
-        p2: { count: 0 },
-        p3: { elements: type1.elements, tokens: [] },
+        Source: { elements: type1.elements, tokens: [{ x: 3.0 }] },
+        Guard: { count: 0 },
+        Target: { elements: type1.elements, tokens: [] },
       },
       transitions: {
-        t1: transitionState(),
+        Transition1: transitionState(),
       },
     });
 
-    const result = computePossibleTransition(frame, simulation, "t1", 42);
+    const result = computePossibleTransition(
+      frame,
+      simulation,
+      "Transition1",
+      42,
+    );
 
     expect(result).not.toBeNull();
-    expect(result!.remove).toHaveProperty("p1");
-    expect(result!.remove).not.toHaveProperty("p2");
+    expect(result!.remove).toHaveProperty("Source");
+    expect(result!.remove).not.toHaveProperty("Guard");
     expect(
-      result!.add.p3!.map((block) => decodeTokenBlock(type1.elements, block)),
+      result!.add.Target!.map((block) =>
+        decodeTokenBlock(type1.elements, block),
+      ),
     ).toEqual([{ x: 5 }]);
   });
 
   it("passes read arc tokens to lambda and kernel without consuming them", () => {
     const transition = makeTransition({
-      id: "t1",
+      id: "Transition1",
       inputArcs: [
-        { placeId: "p1", weight: 1, type: "standard" },
-        { placeId: "p2", weight: 1, type: "read" },
+        { placeId: "Source", weight: 1, type: "standard" },
+        { placeId: "Guard", weight: 1, type: "read" },
       ],
-      outputArcs: [{ placeId: "p3", weight: 1 }],
+      outputArcs: [{ placeId: "Target", weight: 1 }],
       lambdaType: "predicate",
     });
-    // type1 tokens are a single f64 (x) — stride 8 bytes.
+    // Type1 tokens are a single f64 (x) — stride 8 bytes.
     let lambdaSeen: { source: number; guard: number } | null = null;
     const simulation = makeSimulation({
       places: [
-        makePlace("p1", "Source", "type1"),
-        makePlace("p2", "Guard", "type1"),
-        makePlace("p3", "Target", "type1"),
+        makePlace("Source", "Type1"),
+        makePlace("Guard", "Type1"),
+        makePlace("Target", "Type1"),
       ],
       transitions: [transition],
       types: [type1],
       lambdaFns: new Map<string, HirCompiledBufferLambda>([
         [
-          "t1",
+          "Transition1",
           (f64, _u64, _u8, placeBases, indices) => {
             lambdaSeen = {
               source: f64[(placeBases[0]! + indices[0]! * 8) / 8]!,
@@ -314,7 +323,7 @@ describe("computePossibleTransition", () => {
       ]),
       kernelFns: new Map<string, HirCompiledBufferKernel>([
         [
-          "t1",
+          "Transition1",
           (f64, _u64, _u8, placeBases, indices, outF64) => {
             // Forward the read arc (Guard) token's x to the output.
             outF64[0] = f64[(placeBases[1]! + indices[1]! * 8) / 8]!;
@@ -324,43 +333,47 @@ describe("computePossibleTransition", () => {
     });
     const frame = makeTestFrame({
       places: {
-        p1: { elements: type1.elements, tokens: [{ x: 3.0 }] },
-        p2: { elements: type1.elements, tokens: [{ x: 7.0 }] },
-        p3: { elements: type1.elements, tokens: [] },
+        Source: { elements: type1.elements, tokens: [{ x: 3.0 }] },
+        Guard: { elements: type1.elements, tokens: [{ x: 7.0 }] },
+        Target: { elements: type1.elements, tokens: [] },
       },
       transitions: {
-        t1: transitionState(),
+        Transition1: transitionState(),
       },
     });
 
-    const result = computePossibleTransition(frame, simulation, "t1", 42);
+    const result = computePossibleTransition(
+      frame,
+      simulation,
+      "Transition1",
+      42,
+    );
 
     expect(result).not.toBeNull();
     expect(lambdaSeen).toEqual({ source: 3.0, guard: 7.0 });
-    expect(result!.remove).toEqual({ p1: new Set([0]) });
-    expect(Object.keys(result!.add)).toEqual(["p3"]);
+    expect(result!.remove).toEqual({ Source: new Set([0]) });
+    expect(Object.keys(result!.add)).toEqual(["Target"]);
     expect(
-      result!.add.p3!.map((block) => decodeTokenBlock(type1.elements, block)),
+      result!.add.Target!.map((block) =>
+        decodeTokenBlock(type1.elements, block),
+      ),
     ).toEqual([{ x: 7 }]);
   });
 
   it("returns token combinations when transition is enabled and fires", () => {
     const transition = makeTransition({
-      id: "t1",
-      inputArcs: [{ placeId: "p1", weight: 1, type: "standard" }],
-      outputArcs: [{ placeId: "p2", weight: 1 }],
+      id: "Transition1",
+      inputArcs: [{ placeId: "Place1", weight: 1, type: "standard" }],
+      outputArcs: [{ placeId: "Place2", weight: 1 }],
     });
     const simulation = makeSimulation({
-      places: [
-        makePlace("p1", "Place 1", "type1"),
-        makePlace("p2", "Place 2", "type1"),
-      ],
+      places: [makePlace("Place1", "Type1"), makePlace("Place2", "Type1")],
       transitions: [transition],
       types: [type1],
-      lambdaFns: new Map([["t1", () => CERTAIN_FIRING_RATE]]),
+      lambdaFns: new Map([["Transition1", () => CERTAIN_FIRING_RATE]]),
       kernelFns: new Map<string, HirCompiledBufferKernel>([
         [
-          "t1",
+          "Transition1",
           (_f64, _u64, _u8, _placeBases, _indices, outF64) => {
             outF64[0] = 2.0;
           },
@@ -369,22 +382,29 @@ describe("computePossibleTransition", () => {
     });
     const frame = makeTestFrame({
       places: {
-        p1: { elements: type1.elements, tokens: [{ x: 1.0 }, { x: 1.5 }] },
-        p2: { elements: type1.elements, tokens: [] },
+        Place1: { elements: type1.elements, tokens: [{ x: 1.0 }, { x: 1.5 }] },
+        Place2: { elements: type1.elements, tokens: [] },
       },
       transitions: {
-        t1: transitionState(),
+        Transition1: transitionState(),
       },
     });
 
-    const result = computePossibleTransition(frame, simulation, "t1", 42);
+    const result = computePossibleTransition(
+      frame,
+      simulation,
+      "Transition1",
+      42,
+    );
 
     expect(result).not.toBeNull();
     expect(result).toMatchObject({
-      remove: { p1: new Set([0]) },
+      remove: { Place1: new Set([0]) },
     });
     expect(
-      result!.add.p2!.map((block) => decodeTokenBlock(type1.elements, block)),
+      result!.add.Place2!.map((block) =>
+        decodeTokenBlock(type1.elements, block),
+      ),
     ).toEqual([{ x: 2 }]);
     expect(result?.newRngState).toBeTypeOf("number");
   });
@@ -405,21 +425,21 @@ describe("computePossibleTransition", () => {
       frames: number;
     }): number => {
       const transition = makeTransition({
-        id: "t1",
+        id: "Transition1",
         inputArcs: [],
-        outputArcs: [{ placeId: "p1", weight: 1 }],
+        outputArcs: [{ placeId: "Place1", weight: 1 }],
       });
       const simulation = {
         ...makeSimulation({
-          places: [makePlace("p1", "Place 1", null)],
+          places: [makePlace("Place1", null)],
           transitions: [transition],
-          lambdaFns: new Map([["t1", () => rate]]),
+          lambdaFns: new Map([["Transition1", () => rate]]),
         }),
         dt,
       };
       const frame = makeTestFrame({
-        places: { p1: { count: 0 } },
-        transitions: { t1: transitionState() },
+        places: { Place1: { count: 0 } },
+        transitions: { Transition1: transitionState() },
       });
 
       let fired = 0;
@@ -428,7 +448,7 @@ describe("computePossibleTransition", () => {
         const result = computePossibleTransition(
           frame,
           simulation,
-          "t1",
+          "Transition1",
           rngState,
         );
         if (result !== null) {
@@ -465,24 +485,24 @@ describe("computePossibleTransition", () => {
 
     it("keeps the firing rate independent of the time since the last firing", () => {
       const transition = makeTransition({
-        id: "t1",
+        id: "Transition1",
         inputArcs: [],
-        outputArcs: [{ placeId: "p1", weight: 1 }],
+        outputArcs: [{ placeId: "Place1", weight: 1 }],
       });
       const simulation = makeSimulation({
-        places: [makePlace("p1", "Place 1", null)],
+        places: [makePlace("Place1", null)],
         transitions: [transition],
-        lambdaFns: new Map([["t1", () => 0.5]]),
+        lambdaFns: new Map([["Transition1", () => 0.5]]),
       });
 
       // Identical rng state and rate: an idle spell must not raise the
       // firing probability.
       const results = [0, 100].map((timeSinceLastFiringMs) => {
         const frame = makeTestFrame({
-          places: { p1: { count: 0 } },
-          transitions: { t1: transitionState(timeSinceLastFiringMs) },
+          places: { Place1: { count: 0 } },
+          transitions: { Transition1: transitionState(timeSinceLastFiringMs) },
         });
-        return computePossibleTransition(frame, simulation, "t1", 42);
+        return computePossibleTransition(frame, simulation, "Transition1", 42);
       });
 
       expect(results[0] === null).toBe(results[1] === null);
@@ -492,24 +512,21 @@ describe("computePossibleTransition", () => {
   describe("predicate lambdas", () => {
     const makePredicateSimulation = (guard: boolean) => {
       const transition = makeTransition({
-        id: "t1",
-        inputArcs: [{ placeId: "p1", weight: 1, type: "standard" }],
-        outputArcs: [{ placeId: "p2", weight: 1 }],
+        id: "Transition1",
+        inputArcs: [{ placeId: "Source", weight: 1, type: "standard" }],
+        outputArcs: [{ placeId: "Target", weight: 1 }],
         lambdaType: "predicate",
       });
       return makeSimulation({
-        places: [
-          makePlace("p1", "Source", "type1"),
-          makePlace("p2", "Target", "type1"),
-        ],
+        places: [makePlace("Source", "Type1"), makePlace("Target", "Type1")],
         transitions: [transition],
         types: [type1],
         lambdaFns: new Map<string, HirCompiledBufferLambda>([
-          ["t1", () => guard],
+          ["Transition1", () => guard],
         ]),
         kernelFns: new Map<string, HirCompiledBufferKernel>([
           [
-            "t1",
+            "Transition1",
             (_f64, _u64, _u8, _placeBases, _indices, outF64) => {
               outF64[0] = 2.0;
             },
@@ -521,11 +538,11 @@ describe("computePossibleTransition", () => {
     const makePredicateFrame = (timeSinceLastFiringMs: number) =>
       makeTestFrame({
         places: {
-          p1: { elements: type1.elements, tokens: [{ x: 1.0 }] },
-          p2: { elements: type1.elements, tokens: [] },
+          Source: { elements: type1.elements, tokens: [{ x: 1.0 }] },
+          Target: { elements: type1.elements, tokens: [] },
         },
         transitions: {
-          t1: transitionState(timeSinceLastFiringMs),
+          Transition1: transitionState(timeSinceLastFiringMs),
         },
       });
 
@@ -536,12 +553,12 @@ describe("computePossibleTransition", () => {
       const result = computePossibleTransition(
         makePredicateFrame(0),
         makePredicateSimulation(true),
-        "t1",
+        "Transition1",
         42,
       );
 
       expect(result).not.toBeNull();
-      expect(result).toMatchObject({ remove: { p1: new Set([0]) } });
+      expect(result).toMatchObject({ remove: { Source: new Set([0]) } });
     });
 
     it("does not fire a false guard regardless of elapsed time", () => {
@@ -550,7 +567,7 @@ describe("computePossibleTransition", () => {
           computePossibleTransition(
             makePredicateFrame(timeSinceLastFiringMs),
             makePredicateSimulation(false),
-            "t1",
+            "Transition1",
             42,
           ),
         ).toBeNull();
@@ -560,33 +577,32 @@ describe("computePossibleTransition", () => {
 
   it("reads typed input tokens and encodes typed output tokens", () => {
     const typedColor: Color = {
-      id: "typed",
-      name: "Typed",
+      id: "Typed",
       iconSlug: "circle",
       displayColor: "#FF0000",
       elements: [
-        { elementId: "amount", name: "amount", type: "real" },
-        { elementId: "count", name: "count", type: "integer" },
-        { elementId: "active", name: "active", type: "boolean" },
+        { id: "amount", type: "real" },
+        { id: "count", type: "integer" },
+        { id: "active", type: "boolean" },
       ],
     };
     // Packed layout: amount(f64)@0, count(f64)@8, active(u8)@16 — stride 24.
     const transition = makeTransition({
-      id: "t1",
-      inputArcs: [{ placeId: "p1", weight: 1, type: "standard" }],
-      outputArcs: [{ placeId: "p2", weight: 1 }],
+      id: "Transition1",
+      inputArcs: [{ placeId: "Source", weight: 1, type: "standard" }],
+      outputArcs: [{ placeId: "Target", weight: 1 }],
     });
     let lambdaSeen: unknown;
     const simulation = makeSimulation({
       places: [
-        makePlace("p1", "Source", typedColor.id),
-        makePlace("p2", "Target", typedColor.id),
+        makePlace("Source", typedColor.id),
+        makePlace("Target", typedColor.id),
       ],
       transitions: [transition],
       types: [typedColor],
       lambdaFns: new Map<string, HirCompiledBufferLambda>([
         [
-          "t1",
+          "Transition1",
           (f64, _u64, u8, placeBases, indices) => {
             const base = placeBases[0]! + indices[0]! * 24;
             lambdaSeen = {
@@ -600,7 +616,7 @@ describe("computePossibleTransition", () => {
       ]),
       kernelFns: new Map<string, HirCompiledBufferKernel>([
         [
-          "t1",
+          "Transition1",
           (_f64, _u64, _u8, _placeBases, _indices, outF64, _outU64, outU8) => {
             outF64[0] = 2.5;
             outF64[1] = Math.round(3.6); // integer attributes are pre-rounded
@@ -611,18 +627,23 @@ describe("computePossibleTransition", () => {
     });
     const frame = makeTestFrame({
       places: {
-        p1: {
+        Source: {
           elements: typedColor.elements,
           tokens: [{ amount: 1.25, count: 3, active: true }],
         },
-        p2: { elements: typedColor.elements, tokens: [] },
+        Target: { elements: typedColor.elements, tokens: [] },
       },
       transitions: {
-        t1: transitionState(),
+        Transition1: transitionState(),
       },
     });
 
-    const result = computePossibleTransition(frame, simulation, "t1", 42);
+    const result = computePossibleTransition(
+      frame,
+      simulation,
+      "Transition1",
+      42,
+    );
 
     expect(lambdaSeen).toEqual({
       amount: 1.25,
@@ -630,10 +651,10 @@ describe("computePossibleTransition", () => {
       active: true,
     });
     expect(result).toMatchObject({
-      remove: { p1: new Set([0]) },
+      remove: { Source: new Set([0]) },
     });
     expect(
-      result!.add.p2!.map((block) =>
+      result!.add.Target!.map((block) =>
         decodeTokenBlock(typedColor.elements, block),
       ),
     ).toEqual([{ amount: 2.5, count: 4, active: false }]);
@@ -641,25 +662,24 @@ describe("computePossibleTransition", () => {
 
   describe("uuid kernel outputs", () => {
     const uuidColor: Color = {
-      id: "uuidColor",
-      name: "UuidColor",
+      id: "UuidColor",
       iconSlug: "circle",
       displayColor: "#FF0000",
       elements: [
-        { elementId: "id", name: "id", type: "uuid" },
-        { elementId: "x", name: "x", type: "real" },
+        { id: "id", type: "uuid" },
+        { id: "x", type: "real" },
       ],
     };
     const uuidPlaces = [
-      makePlace("p1", "Source", uuidColor.id),
-      makePlace("p2", "Target", uuidColor.id),
+      makePlace("Source", uuidColor.id),
+      makePlace("Target", uuidColor.id),
     ];
 
     const makeUuidTransition = (transitionKernelCode: string) =>
       makeTransition({
-        id: "t1",
-        inputArcs: [{ placeId: "p1", weight: 1, type: "standard" }],
-        outputArcs: [{ placeId: "p2", weight: 1 }],
+        id: "Transition1",
+        inputArcs: [{ placeId: "Source", weight: 1, type: "standard" }],
+        outputArcs: [{ placeId: "Target", weight: 1 }],
         transitionKernelCode,
       });
 
@@ -669,10 +689,10 @@ describe("computePossibleTransition", () => {
         places: uuidPlaces,
         transitions: [transition],
         types: [uuidColor],
-        lambdaFns: new Map([["t1", () => CERTAIN_FIRING_RATE]]),
+        lambdaFns: new Map([["Transition1", () => CERTAIN_FIRING_RATE]]),
         kernelFns: new Map([
           [
-            "t1",
+            "Transition1",
             compileKernelFn({
               places: uuidPlaces,
               types: [uuidColor],
@@ -689,18 +709,18 @@ describe("computePossibleTransition", () => {
     const makeUuidFrame = () =>
       makeTestFrame({
         places: {
-          p1: {
+          Source: {
             elements: uuidColor.elements,
             tokens: [{ id: inputUuid, x: 1.0 }],
           },
-          p2: { elements: uuidColor.elements, tokens: [] },
+          Target: { elements: uuidColor.elements, tokens: [] },
         },
-        transitions: { t1: transitionState() },
+        transitions: { Transition1: transitionState() },
       });
 
     const firstAddedToken = (
       result: ReturnType<typeof computePossibleTransition>,
-    ) => decodeTokenBlock(uuidColor.elements, result!.add.p2![0]!);
+    ) => decodeTokenBlock(uuidColor.elements, result!.add.Target![0]!);
 
     it("auto-generates a v4 uuid deterministically per seed when omitted", () => {
       const simulation = makeUuidSimulation(
@@ -710,19 +730,19 @@ describe("computePossibleTransition", () => {
       const first = computePossibleTransition(
         makeUuidFrame(),
         simulation,
-        "t1",
+        "Transition1",
         42,
       );
       const second = computePossibleTransition(
         makeUuidFrame(),
         simulation,
-        "t1",
+        "Transition1",
         42,
       );
       const differentSeed = computePossibleTransition(
         makeUuidFrame(),
         simulation,
-        "t1",
+        "Transition1",
         43,
       );
 
@@ -744,7 +764,7 @@ describe("computePossibleTransition", () => {
         makeUuidSimulation(
           `export default TransitionKernel(() => ({ Target: [{ x: 2.0 }] }));`,
         ),
-        "t1",
+        "Transition1",
         42,
       );
       const sentinel = computePossibleTransition(
@@ -752,7 +772,7 @@ describe("computePossibleTransition", () => {
         makeUuidSimulation(
           `export default TransitionKernel(() => ({ Target: [{ id: Uuid.generate(), x: 2.0 }] }));`,
         ),
-        "t1",
+        "Transition1",
         42,
       );
 
@@ -767,7 +787,7 @@ describe("computePossibleTransition", () => {
           makeUuidSimulation(
             `export default TransitionKernel(() => ({ Target: [{ id: Uuid.from("order-1"), x: 2.0 }] }));`,
           ),
-          "t1",
+          "Transition1",
           42,
         );
 
@@ -785,7 +805,7 @@ describe("computePossibleTransition", () => {
         makeUuidSimulation(
           `export default TransitionKernel((input) => ({ Target: [{ id: input.Source[0].id, x: 3.0 }] }));`,
         ),
-        "t1",
+        "Transition1",
         42,
       );
 
@@ -805,7 +825,7 @@ describe("computePossibleTransition", () => {
 
       expect(
         failures.map((failure) => `${failure.itemType}:${failure.itemId}`),
-      ).toEqual(["transition-kernel:t1"]);
+      ).toEqual(["transition-kernel:Transition1"]);
       expect(
         failures[0]!.diagnostics.map((diagnostic) => diagnostic.message),
       ).toEqual(
@@ -816,25 +836,24 @@ describe("computePossibleTransition", () => {
 
   describe("string kernel outputs", () => {
     const stringColor: Color = {
-      id: "stringColor",
-      name: "StringColor",
+      id: "StringColor",
       iconSlug: "circle",
       displayColor: "#FF0000",
       elements: [
-        { elementId: "label", name: "label", type: "string" },
-        { elementId: "x", name: "x", type: "real" },
+        { id: "label", type: "string" },
+        { id: "x", type: "real" },
       ],
     };
     const stringPlaces = [
-      makePlace("p1", "Source", stringColor.id),
-      makePlace("p2", "Target", stringColor.id),
+      makePlace("Source", stringColor.id),
+      makePlace("Target", stringColor.id),
     ];
 
     const makeStringTransition = (transitionKernelCode: string) =>
       makeTransition({
-        id: "t1",
-        inputArcs: [{ placeId: "p1", weight: 1, type: "standard" }],
-        outputArcs: [{ placeId: "p2", weight: 1 }],
+        id: "Transition1",
+        inputArcs: [{ placeId: "Source", weight: 1, type: "standard" }],
+        outputArcs: [{ placeId: "Target", weight: 1 }],
         transitionKernelCode,
       });
 
@@ -846,10 +865,10 @@ describe("computePossibleTransition", () => {
           places: stringPlaces,
           transitions: [transition],
           types: [stringColor],
-          lambdaFns: new Map([["t1", () => CERTAIN_FIRING_RATE]]),
+          lambdaFns: new Map([["Transition1", () => CERTAIN_FIRING_RATE]]),
           kernelFns: new Map([
             [
-              "t1",
+              "Transition1",
               compileKernelFn({
                 places: stringPlaces,
                 types: [stringColor],
@@ -863,13 +882,13 @@ describe("computePossibleTransition", () => {
       };
       const frame = makeTestFrame({
         places: {
-          p1: {
+          Source: {
             elements: stringColor.elements,
             tokens: [{ label: "order-1", x: 1.0 }],
           },
-          p2: { elements: stringColor.elements, tokens: [] },
+          Target: { elements: stringColor.elements, tokens: [] },
         },
-        transitions: { t1: transitionState() },
+        transitions: { Transition1: transitionState() },
         stringPool,
       });
       return { simulation, frame, stringPool };
@@ -879,22 +898,36 @@ describe("computePossibleTransition", () => {
       result: ReturnType<typeof computePossibleTransition>,
       stringPool: StringPool,
     ) =>
-      decodeTokenBlock(stringColor.elements, result!.add.p2![0]!, stringPool);
+      decodeTokenBlock(
+        stringColor.elements,
+        result!.add.Target![0]!,
+        stringPool,
+      );
 
     it("interns equal output strings once — identical buffer bytes for equal values", () => {
       const { simulation, frame, stringPool } = makeStringSetup(
         `export default TransitionKernel(() => ({ Target: [{ label: "shipped", x: 2.0 }] }));`,
       );
 
-      const first = computePossibleTransition(frame, simulation, "t1", 42);
+      const first = computePossibleTransition(
+        frame,
+        simulation,
+        "Transition1",
+        42,
+      );
       expect(firstAddedToken(first, stringPool)).toEqual({
         label: "shipped",
         x: 2.0,
       });
 
-      const second = computePossibleTransition(frame, simulation, "t1", 42);
+      const second = computePossibleTransition(
+        frame,
+        simulation,
+        "Transition1",
+        42,
+      );
       // Same output string → same pool ID → identical token bytes.
-      expect(second!.add.p2![0]).toEqual(first!.add.p2![0]);
+      expect(second!.add.Target![0]).toEqual(first!.add.Target![0]);
       // "" (pre-seeded) + "order-1" (input) + "shipped" — no duplicates.
       expect(stringPool.size).toBe(3);
     });
@@ -904,7 +937,12 @@ describe("computePossibleTransition", () => {
         `export default TransitionKernel((input) => ({ Target: [{ label: input.Source[0].label, x: 3.0 }] }));`,
       );
 
-      const result = computePossibleTransition(frame, simulation, "t1", 42);
+      const result = computePossibleTransition(
+        frame,
+        simulation,
+        "Transition1",
+        42,
+      );
 
       expect(firstAddedToken(result, stringPool)).toEqual({
         label: "order-1",
@@ -929,7 +967,7 @@ describe("computePossibleTransition", () => {
         omitted.failures.map(
           (failure) => `${failure.itemType}:${failure.itemId}`,
         ),
-      ).toEqual(["transition-kernel:t1"]);
+      ).toEqual(["transition-kernel:Transition1"]);
       expect(omitted.failures[0]!.diagnostics[0]!.message).toMatch(
         /missing the `label` attribute/,
       );
@@ -948,7 +986,7 @@ describe("computePossibleTransition", () => {
         numeric.failures.map(
           (failure) => `${failure.itemType}:${failure.itemId}`,
         ),
-      ).toEqual(["transition-kernel:t1"]);
+      ).toEqual(["transition-kernel:Transition1"]);
       expect(numeric.failures[0]!.diagnostics[0]!.message).toMatch(
         /`label` is a string attribute/,
       );
@@ -967,7 +1005,7 @@ describe("computePossibleTransition", () => {
 
       expect(
         failures.map((failure) => `${failure.itemType}:${failure.itemId}`),
-      ).toEqual(["transition-kernel:t1"]);
+      ).toEqual(["transition-kernel:Transition1"]);
       expect(
         failures[0]!.diagnostics.map((diagnostic) => diagnostic.message),
       ).toEqual(
@@ -978,16 +1016,16 @@ describe("computePossibleTransition", () => {
 });
 
 describe("token-independent lambdas", () => {
-  const pool: Place = makePlace("p1", "Pool", "type1");
+  const pool: Place = makePlace("Pool", "Type1");
   const fourTokens = {
-    p1: {
+    Pool: {
       elements: type1.elements,
       tokens: [{ x: 10 }, { x: 20 }, { x: 30 }, { x: 40 }],
     },
   };
   const pairTransition = makeTransition({
-    id: "t1",
-    inputArcs: [{ placeId: "p1", weight: 2, type: "standard" }],
+    id: "Transition1",
+    inputArcs: [{ placeId: "Pool", weight: 2, type: "standard" }],
     outputArcs: [],
   });
 
@@ -999,9 +1037,9 @@ describe("token-independent lambdas", () => {
       places: [pool],
       types: [type1],
       transitions: [pairTransition],
-      lambdaFns: new Map([["t1", lambdaFn]]),
+      lambdaFns: new Map([["Transition1", lambdaFn]]),
       tokenIndependentLambdas: tokenIndependent
-        ? new Set(["t1"])
+        ? new Set(["Transition1"])
         : new Set<string>(),
     });
   }
@@ -1014,13 +1052,18 @@ describe("token-independent lambdas", () => {
     }, true);
     const frame = makeTestFrame({
       places: fourTokens,
-      transitions: { t1: transitionState() },
+      transitions: { Transition1: transitionState() },
     });
 
-    const result = computePossibleTransition(frame, simulation, "t1", 42);
+    const result = computePossibleTransition(
+      frame,
+      simulation,
+      "Transition1",
+      42,
+    );
 
     expect(calls).toBe(1);
-    expect(result?.remove).toEqual({ p1: new Set([0, 1]) });
+    expect(result?.remove).toEqual({ Pool: new Set([0, 1]) });
   });
 
   it("skips the other five combinations a flagless lambda would examine", () => {
@@ -1035,12 +1078,12 @@ describe("token-independent lambdas", () => {
       }, tokenIndependent);
       const frame = makeTestFrame({
         places: fourTokens,
-        transitions: { t1: transitionState() },
+        transitions: { Transition1: transitionState() },
       });
       const { firing, newRngState } = computePossibleTransitionImpl(
         frame,
         { ...simulation, frameLayout: frame.layout },
-        "t1",
+        "Transition1",
         42,
       );
       return { calls, firing, newRngState };
@@ -1064,9 +1107,9 @@ describe("token-independent lambdas", () => {
       );
       const frame = makeTestFrame({
         places: fourTokens,
-        transitions: { t1: transitionState() },
+        transitions: { Transition1: transitionState() },
       });
-      return computePossibleTransition(frame, simulation, "t1", 42);
+      return computePossibleTransition(frame, simulation, "Transition1", 42);
     };
 
     expect(runWith(true)).toEqual(runWith(false));

@@ -6,18 +6,16 @@ import { entitiesMountedFirst, entityGroups } from "./entity-groups";
 
 import type { Place, Transition } from "@hashintel/petrinaut-core";
 
-const place = (id: string, name: string): Place => ({
+const place = (id: string): Place => ({
   id,
-  name,
   colorId: null,
   dynamicsEnabled: false,
   x: 0,
   y: 0,
 });
 
-const transition = (id: string, name: string): Transition => ({
+const transition = (id: string): Transition => ({
   id,
-  name,
   inputArcs: [],
   outputArcs: [],
   lambdaType: "predicate",
@@ -28,25 +26,23 @@ const transition = (id: string, name: string): Transition => ({
 });
 
 const net = {
-  places: [place("p1", "Stock"), place("p2", "")],
-  transitions: [transition("t1", "Ship"), transition("t2", "")],
+  places: [place("Stock"), place("Dock")],
+  transitions: [transition("Ship"), transition("Unload")],
   types: [
     {
-      id: "c1",
-      name: "Pallet",
+      id: "Pallet",
       iconSlug: "box",
       displayColor: "#f00",
       elements: [],
     },
   ],
   differentialEquations: [
-    { id: "e1", name: "Decay", colorId: "c1", code: "", arity: 1 },
+    { id: "Decay", colorId: "Pallet", code: "", arity: 1 },
   ],
   parameters: [
     {
-      id: "r1",
+      id: "rate",
       name: "Rate",
-      variableName: "rate",
       type: "real" as const,
       defaultValue: "1",
     },
@@ -59,31 +55,31 @@ const groupNames = (extensions: Partial<typeof DEFAULT_PETRINAUT_EXTENSIONS>) =>
   );
 
 describe("entityGroups", () => {
-  it("lists places before transitions under Nodes, naming the unnamed by their id", () => {
+  it("lists places before transitions under Nodes, each by its id", () => {
     const [nodes] = entityGroups(net, DEFAULT_PETRINAUT_EXTENSIONS);
 
     expect(nodes!.children).toEqual([
-      { id: "p1", type: "place", name: "Stock" },
-      { id: "p2", type: "place", name: "Place p2" },
-      { id: "t1", type: "transition", name: "Ship" },
-      { id: "t2", type: "transition", name: "Transition t2" },
+      { id: "Stock", type: "place", label: "Stock" },
+      { id: "Dock", type: "place", label: "Dock" },
+      { id: "Ship", type: "transition", label: "Ship" },
+      { id: "Unload", type: "transition", label: "Unload" },
     ]);
   });
 
-  it("gives a token type its colour and a parameter its variable name", () => {
+  it("gives a token type its colour and lists a parameter by its name", () => {
     const [, types, equations, parameters] = entityGroups(
       net,
       DEFAULT_PETRINAUT_EXTENSIONS,
     );
 
     expect(types!.children).toEqual([
-      { id: "c1", type: "type", name: "Pallet", iconColor: "#f00" },
+      { id: "Pallet", type: "type", label: "Pallet", iconColor: "#f00" },
     ]);
     expect(equations!.children).toEqual([
-      { id: "e1", type: "differentialEquation", name: "Decay" },
+      { id: "Decay", type: "differentialEquation", label: "Decay" },
     ]);
     expect(parameters!.children).toEqual([
-      { id: "r1", type: "parameter", name: "Rate", variableName: "rate" },
+      { id: "rate", type: "parameter", label: "Rate" },
     ]);
   });
 
@@ -117,21 +113,31 @@ describe("entitiesMountedFirst", () => {
     );
 
   it("gives every entity of a list that fits", () => {
-    expect(ids(7)).toEqual([["p1", "p2", "t1", "t2"], ["c1"], ["e1"], ["r1"]]);
+    expect(ids(7)).toEqual([
+      ["Stock", "Dock", "Ship", "Unload"],
+      ["Pallet"],
+      ["Decay"],
+      ["rate"],
+    ]);
   });
 
   it("cuts the group that reaches the limit and gives the groups after it none", () => {
-    expect(ids(3)).toEqual([["p1", "p2", "t1"], [], [], []]);
-    expect(ids(4)).toEqual([["p1", "p2", "t1", "t2"], [], [], []]);
-    expect(ids(5)).toEqual([["p1", "p2", "t1", "t2"], ["c1"], [], []]);
+    expect(ids(3)).toEqual([["Stock", "Dock", "Ship"], [], [], []]);
+    expect(ids(4)).toEqual([["Stock", "Dock", "Ship", "Unload"], [], [], []]);
+    expect(ids(5)).toEqual([
+      ["Stock", "Dock", "Ship", "Unload"],
+      ["Pallet"],
+      [],
+      [],
+    ]);
   });
 
   it("counts no entity of a collapsed group, and gives it none", () => {
-    expect(ids(2, ["group-nodes"])).toEqual([[], ["c1"], ["e1"], []]);
+    expect(ids(2, ["group-nodes"])).toEqual([[], ["Pallet"], ["Decay"], []]);
     expect(ids(5, ["group-types"])).toEqual([
-      ["p1", "p2", "t1", "t2"],
+      ["Stock", "Dock", "Ship", "Unload"],
       [],
-      ["e1"],
+      ["Decay"],
       [],
     ]);
   });

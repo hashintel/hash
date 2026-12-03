@@ -74,7 +74,6 @@ describe("findDangerousSdcpnKeys", () => {
     const sdcpn = emptySdcpn();
     sdcpn.places.push({
       id: "p1",
-      name: "Place 1",
       colorId: null,
       dynamicsEnabled: false,
       x: 0,
@@ -88,7 +87,6 @@ describe("findDangerousSdcpnKeys", () => {
       places: [
         {
           id: "__proto__",
-          name: "Place 1",
           colorId: null,
           dynamicsEnabled: false,
           x: 0,
@@ -98,7 +96,6 @@ describe("findDangerousSdcpnKeys", () => {
       transitions: [
         {
           id: "constructor",
-          name: "Transition 1",
           inputArcs: [],
           outputArcs: [],
           lambdaType: "predicate",
@@ -111,17 +108,15 @@ describe("findDangerousSdcpnKeys", () => {
       types: [
         {
           id: "toString",
-          name: "Colour 1",
           iconSlug: "circle",
           displayColor: "#808080",
-          elements: [{ elementId: "e1", name: "valueOf", type: "real" }],
+          elements: [{ id: "valueOf", type: "real" }],
         },
       ],
       differentialEquations: [
         {
           arity: 1,
           id: "hasOwnProperty",
-          name: "DE 1",
           colorId: null,
           code: "",
         },
@@ -130,19 +125,15 @@ describe("findDangerousSdcpnKeys", () => {
         {
           id: "prototype",
           name: "Parameter 1",
-          variableName: "constructor",
           type: "real",
           defaultValue: "1",
         },
       ],
-      metrics: [{ id: "__defineGetter__", name: "Metric 1", code: "" }],
+      metrics: [{ id: "__defineGetter__", code: "" }],
       scenarios: [
         {
           id: "isPrototypeOf",
-          name: "Scenario 1",
-          scenarioParameters: [
-            { identifier: "constructor", type: "real", default: 1 },
-          ],
+          scenarioParameters: [{ id: "constructor", type: "real", default: 1 }],
           parameterOverrides: {},
           initialState: { type: "per_place", content: {} },
         },
@@ -157,7 +148,7 @@ describe("findDangerousSdcpnKeys", () => {
     });
     expect(found).toContainEqual({ location: "colour id", key: "toString" });
     expect(found).toContainEqual({
-      location: "colour element name",
+      location: "token attribute id",
       key: "valueOf",
     });
     expect(found).toContainEqual({
@@ -169,10 +160,6 @@ describe("findDangerousSdcpnKeys", () => {
       key: "prototype",
     });
     expect(found).toContainEqual({
-      location: "parameter variable name",
-      key: "constructor",
-    });
-    expect(found).toContainEqual({
       location: "metric id",
       key: "__defineGetter__",
     });
@@ -181,7 +168,7 @@ describe("findDangerousSdcpnKeys", () => {
       key: "isPrototypeOf",
     });
     expect(found).toContainEqual({
-      location: "scenario parameter identifier",
+      location: "scenario parameter id",
       key: "constructor",
     });
   });
@@ -191,11 +178,9 @@ describe("findDangerousSdcpnKeys", () => {
     sdcpn.components = [
       {
         id: "s1",
-        name: "Component 1",
         places: [
           {
             id: "constructor",
-            name: "Place 1",
             colorId: null,
             dynamicsEnabled: false,
             x: 0,

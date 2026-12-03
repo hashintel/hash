@@ -27,7 +27,7 @@ const edgeProps = {
   targetY: 0,
   sourcePosition: Position.Right,
   targetPosition: Position.Left,
-  data: { fusionId: "fusion", name: "Buffer", focus: "none", severity: null },
+  data: { fusionId: "BufferLink", focus: "none", severity: null },
 } as unknown as EdgeProps<FusionEdgeType>;
 
 it("draws the knot in a group that fades whole when the canvas focuses elsewhere", () => {
@@ -54,4 +54,15 @@ it("leaves the line out of that group, to fade by its stroke", () => {
   expect(line?.closest(".arc-strokes")).toBeNull();
   // An arc's line stops short of its head while it is faded. This one has none.
   expect(container.querySelector(".arc-shaft")).toBeNull();
+});
+
+it("writes the fusion's id in place of the knot while the fusion is selected", () => {
+  const { container } = render(
+    <svg>
+      <FusionEdge {...edgeProps} selected />
+    </svg>,
+  );
+
+  expect(container.querySelector("text")?.textContent).toBe("BufferLink");
+  expect(container.querySelector("circle")).toBeNull();
 });

@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 
-import { toPetrinautId } from "../document/petrinaut-id";
 import {
   petrinautExperimentRequestSchema,
   petrinautExperimentResultSchema,
@@ -9,13 +8,13 @@ import {
 
 const simulation = {
   name: "Baseline",
-  scenarioId: toPetrinautId("baseline"),
+  scenarioId: "baseline",
   scenarioParameterValues: { enabled: { mode: "fixed", value: true } },
   runCount: 10,
   seed: 42,
   dt: 0.1,
   maxTime: 10,
-  metricIds: [toPetrinautId("cost")],
+  metricIds: ["cost"],
   execution: { mode: "simulate" },
 };
 
@@ -24,7 +23,7 @@ const optimization = {
   scenarioParameterValues: { capacity: { mode: "range", min: 1, max: 10 } },
   execution: {
     mode: "optimize",
-    objectiveMetricId: toPetrinautId("cost"),
+    objectiveMetricId: "cost",
     direction: "minimize",
     steps: 5,
     runsPerStep: 5,
@@ -32,17 +31,6 @@ const optimization = {
 };
 
 describe("experiment host schemas", () => {
-  it("converts legacy scenario and metric ids", () => {
-    expect(
-      petrinautExperimentRequestSchema.parse({
-        ...optimization,
-        scenarioId: "baseline",
-        metricIds: ["cost"],
-        execution: { ...optimization.execution, objectiveMetricId: "cost" },
-      }),
-    ).toEqual(optimization);
-  });
-
   it("accepts typed fixed values and bounded optimization", () => {
     expect(petrinautExperimentRequestSchema.parse(simulation)).toEqual(
       simulation,

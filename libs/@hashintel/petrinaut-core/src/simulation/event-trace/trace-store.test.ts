@@ -15,11 +15,10 @@ import type { TraceEvent, TraceEventKind } from "./trace";
 const sdcpn: SDCPN = {
   places: [
     {
-      id: "level",
-      name: "Level",
-      colorId: "real",
+      id: "Level",
+      colorId: "Real",
       dynamicsEnabled: true,
-      dynamics: [{ differentialEquationId: "de" }],
+      dynamics: [{ differentialEquationId: "Drift" }],
       x: 0,
       y: 0,
     },
@@ -27,11 +26,10 @@ const sdcpn: SDCPN = {
   transitions: [],
   types: [
     {
-      id: "real",
-      name: "Real",
+      id: "Real",
       iconSlug: "circle",
       displayColor: "#000",
-      elements: [{ elementId: "x", name: "x", type: "real" }],
+      elements: [{ id: "x", type: "real" }],
     },
   ],
   differentialEquations: [],
@@ -53,7 +51,7 @@ const eventAt = (
   firedTransitionIds: [],
   touchedPlaceIndices: new Uint32Array(),
   frame: createEngineFrame(layout, {
-    places: { level: { byteOffset: 0, count: 1, strideBytes: 8 } },
+    places: { Level: { byteOffset: 0, count: 1, strideBytes: 8 } },
     transitions: {},
     buffer: new Uint8Array(new Float64Array([value]).buffer),
   }),

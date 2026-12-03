@@ -3,51 +3,42 @@ import type { Library, LibraryParameter, LibraryTokenType } from "./libraries";
 const rate: LibraryParameter = {
   id: "rate",
   name: "Rate",
-  variableName: "rate",
   type: "real",
   defaultValue: "1",
 };
 
 /**
- * A library with an interface, `scale`, and a component that runs and has its
- * ports and its parameter, `belt`. Its ids are plain words, as a host may
- * write them.
+ * A library with an interface, `Scale`, and a component that runs and has its
+ * ports and its parameter, `Belt`.
  */
 export const logistics: Library = {
   id: "@hashintel/logistics",
   name: "Logistics",
   components: [
     {
-      id: "scale",
-      name: "Scale",
+      id: "Scale",
       description: "Weighs what passes",
       ports: [
-        { id: "in", name: "In", direction: "in" },
-        { id: "out", name: "Out", direction: "out" },
+        { id: "In", direction: "in" },
+        { id: "Out", direction: "out" },
       ],
       parameters: [rate],
     },
     {
-      id: "belt",
-      name: "Belt",
-      ports: [
-        { id: "in", name: "In" },
-        { id: "out", name: "Out" },
-      ],
+      id: "Belt",
+      ports: [{ id: "In" }, { id: "Out" }],
       parameters: [rate],
       body: {
         places: [
           {
-            id: "in",
-            name: "In",
+            id: "In",
             colorId: null,
             dynamicsEnabled: false,
             x: 0,
             y: 0,
           },
           {
-            id: "out",
-            name: "Out",
+            id: "Out",
             colorId: null,
             dynamicsEnabled: false,
             x: 200,
@@ -56,10 +47,9 @@ export const logistics: Library = {
         ],
         transitions: [
           {
-            id: "move",
-            name: "Move",
-            inputArcs: [{ placeId: "in", weight: 1, type: "standard" }],
-            outputArcs: [{ placeId: "out", weight: 1 }],
+            id: "Move",
+            inputArcs: [{ placeId: "In", weight: 1, type: "standard" }],
+            outputArcs: [{ placeId: "Out", weight: 1 }],
             lambdaType: "predicate",
             lambdaCode: "",
             transitionKernelCode: "",
@@ -73,7 +63,7 @@ export const logistics: Library = {
 };
 
 /**
- * A library with one interface, `gate`, whose port `in` carries tokens of one
+ * A library with one interface, `Gate`, whose port `In` carries tokens of one
  * element. Two of them differ in the library's id and in that element alone.
  */
 export const gateLibrary = (
@@ -84,14 +74,12 @@ export const gateLibrary = (
   name: id,
   components: [
     {
-      id: "gate",
-      name: "Gate",
+      id: "Gate",
       ports: [
         {
-          id: "in",
-          name: "In",
+          id: "In",
           tokenType: {
-            name: "Parcel",
+            id: "Parcel",
             displayColor: "#1E90FF",
             elements: [element],
           },
@@ -102,10 +90,10 @@ export const gateLibrary = (
 });
 
 /**
- * A library with one component that runs, `tank`. Its body writes plain
- * words for ids: a type `fluid`, an equation `drain`, a transition `fill`,
- * and beside its port `in` a place that is no port, `store`. Two of them
- * differ in the library's id and in the element of `fluid` alone.
+ * A library with one component that runs, `Tank`. Its body holds a type
+ * `Fluid`, an equation `Drain`, a transition `Fill`, and beside its port `In`
+ * a place that is no port, `Store`. Two of them differ in the library's id
+ * and in the element of `Fluid` alone.
  */
 export const tankLibrary = (
   id: string,
@@ -115,14 +103,12 @@ export const tankLibrary = (
   name: id,
   components: [
     {
-      id: "tank",
-      name: "Tank",
+      id: "Tank",
       ports: [
         {
-          id: "in",
-          name: "In",
+          id: "In",
           tokenType: {
-            name: "Fluid",
+            id: "Fluid",
             displayColor: "#1E90FF",
             elements: [element],
           },
@@ -131,36 +117,32 @@ export const tankLibrary = (
       body: {
         types: [
           {
-            id: "fluid",
-            name: "Fluid",
+            id: "Fluid",
             iconSlug: "circle",
             displayColor: "#1E90FF",
-            elements: [{ elementId: "amount", ...element }],
+            elements: [element],
           },
         ],
         differentialEquations: [
           {
-            id: "drain",
-            name: "Drain",
-            colorId: "fluid",
+            id: "Drain",
+            colorId: "Fluid",
             code: "return {};",
             arity: 1,
           },
         ],
         places: [
           {
-            id: "in",
-            name: "In",
-            colorId: "fluid",
+            id: "In",
+            colorId: "Fluid",
             dynamicsEnabled: true,
-            dynamics: [{ differentialEquationId: "drain" }],
+            dynamics: [{ differentialEquationId: "Drain" }],
             x: 0,
             y: 0,
           },
           {
-            id: "store",
-            name: "Store",
-            colorId: "fluid",
+            id: "Store",
+            colorId: "Fluid",
             dynamicsEnabled: false,
             x: 200,
             y: 0,
@@ -168,11 +150,10 @@ export const tankLibrary = (
         ],
         transitions: [
           {
-            id: "fill",
-            name: "Fill",
-            inputArcs: [{ placeId: "in", weight: 1, type: "standard" }],
+            id: "Fill",
+            inputArcs: [{ placeId: "In", weight: 1, type: "standard" }],
             outputArcs: [
-              { endpoint: { kind: "place", placeId: "store" }, weight: 1 },
+              { endpoint: { kind: "place", placeId: "Store" }, weight: 1 },
             ],
             lambdaType: "predicate",
             lambdaCode: "",

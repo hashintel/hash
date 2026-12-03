@@ -12,9 +12,7 @@ import type { SimulationInstance } from "../simulation/engine/types";
 import type { TokenRecord } from "../types/sdcpn";
 
 const { petriNetDefinition } = planetsAndSatellites;
-const space = petriNetDefinition.places.find(
-  (place) => place.name === "Space",
-)!;
+const space = petriNetDefinition.places.find((place) => place.id === "Space")!;
 const scenario = petriNetDefinition.scenarios![0]!;
 const artifacts = compileHirArtifacts(petriNetDefinition).artifacts;
 

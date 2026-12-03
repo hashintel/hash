@@ -1,20 +1,29 @@
-import { generatePetrinautId } from "@hashintel/petrinaut-core";
+import { use } from "react";
 
+import { SDCPNContext } from "../../../../../../react/document/sdcpn-context";
 import { usePetrinautMutations } from "../../../../../../react/editing/use-petrinaut-mutations";
 import { SimulationPanel } from "../shared/simulation-panel";
+import { validateNewEntityId } from "../shared/validate-new-entity-id";
 import {
   AdHocScenarioAuthoringBody,
   AdHocScenarioAuthoringFooter,
 } from "./ad-hoc-scenario-authoring";
 import { useAdHocScenarioAuthoring } from "./use-ad-hoc-scenario-authoring";
 
-/** The creation drawer: the expose-mode scenario form under Name and Description. */
+/**
+ * The creation drawer: the expose-mode scenario form under ID and
+ * Description. The ID typed is the id the scenario is created with.
+ */
 export const CreateScenarioDrawer = ({ onClose }: { onClose: () => void }) => {
+  const { petriNetDefinition } = use(SDCPNContext);
   const { addScenario } = usePetrinautMutations();
-  const authoring = useAdHocScenarioAuthoring();
+  const authoring = useAdHocScenarioAuthoring({
+    validateId: (draft) =>
+      validateNewEntityId(petriNetDefinition, "scenario", draft),
+  });
 
   const save = () => {
-    const scenario = authoring.scenarioToSave(generatePetrinautId());
+    const scenario = authoring.scenarioToSave();
     if (scenario) {
       addScenario(scenario);
       onClose();

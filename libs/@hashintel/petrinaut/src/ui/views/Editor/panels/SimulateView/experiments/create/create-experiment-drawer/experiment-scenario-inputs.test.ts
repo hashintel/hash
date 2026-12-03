@@ -16,11 +16,10 @@ const context: AdHocSynthesisContext = {
 
 const scenario: Scenario = {
   id: "scenario",
-  name: "Scenario",
   scenarioParameters: [
-    { type: "real", identifier: "load", default: 10 },
-    { type: "integer", identifier: "seed_count", default: 3 },
-    { type: "boolean", identifier: "burst", default: 1 },
+    { type: "real", id: "load", default: 10 },
+    { type: "integer", id: "seed_count", default: 3 },
+    { type: "boolean", id: "burst", default: 1 },
   ],
   parameterOverrides: {},
   initialState: { type: "per_place", content: {} },

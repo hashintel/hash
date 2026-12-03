@@ -75,7 +75,7 @@ const scenarioPickerGroupStyle = css({
   alignItems: "center",
   gap: "2",
   flex: "[1]",
-  // Wide enough to read a scenario's name beside its buttons.
+  // Wide enough to read a scenario's id beside its buttons.
   minWidth: "[240px]",
   maxWidth: "[420px]",
 });
@@ -91,7 +91,7 @@ const scenarioLabelStyle = css({
 
 // Sized like the Timeline metric picker: fill the remaining row width, and
 // let the inner select box shrink below its content's min width so long
-// scenario names truncate instead of overflowing.
+// scenario ids truncate instead of overflowing.
 const scenarioSelectWrapperStyle = css({
   flex: "[1]",
   minWidth: "[0]",
@@ -369,7 +369,7 @@ export const SimulationSettingsContent: React.FC = () => {
       : null;
 
   const scenarioOptions = [
-    ...(scenarios ?? []).map((s) => ({ value: s.id, text: s.name })),
+    ...(scenarios ?? []).map((s) => ({ value: s.id, text: s.id })),
     { value: NO_SCENARIO, text: "No scenario" },
   ];
 

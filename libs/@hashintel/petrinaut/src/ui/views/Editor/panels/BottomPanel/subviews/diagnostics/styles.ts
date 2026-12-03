@@ -33,6 +33,16 @@ export const diagnosticButtonStyle = css({
   },
 });
 
+/** A diagnostic with nothing to select: the text of the button, and no control. */
+export const diagnosticTextStyle = css({
+  marginLeft: "[8px]",
+  padding: "[2px 4px]",
+  fontSize: "[11px]",
+  fontFamily: "mono",
+  color: "[#dc2626]",
+  lineHeight: "[1.5]",
+});
+
 export const bulletStyle = css({
   marginRight: "[4px]",
 });

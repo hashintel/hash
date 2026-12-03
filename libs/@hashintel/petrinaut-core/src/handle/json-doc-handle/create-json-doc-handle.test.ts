@@ -19,11 +19,10 @@ const empty = (): SDCPN => ({
 const coloured = (): SDCPN => ({
   places: [
     {
-      id: "p1",
-      name: "Place 1",
-      colorId: "t1",
+      id: "Place1",
+      colorId: "Color1",
       dynamicsEnabled: true,
-      dynamics: [{ differentialEquationId: "d1" }],
+      dynamics: [{ differentialEquationId: "Dynamics1" }],
       visualizerCode: "return <Visualizer.Svg />;",
       x: 0,
       y: 0,
@@ -32,32 +31,29 @@ const coloured = (): SDCPN => ({
   transitions: [],
   types: [
     {
-      id: "t1",
-      name: "Color 1",
+      id: "Color1",
       iconSlug: "circle",
       displayColor: "#FF0000",
-      elements: [{ elementId: "e1", name: "x", type: "real" }],
+      elements: [{ id: "x", type: "real" }],
     },
   ],
   parameters: [],
   differentialEquations: [
     {
       arity: 1,
-      id: "d1",
-      name: "Dynamics 1",
-      colorId: "t1",
+      id: "Dynamics1",
+      colorId: "Color1",
       code: "export default Dynamics(({ x }) => ({ x }));",
     },
   ],
   scenarios: [
     {
-      id: "s1",
-      name: "Scenario 1",
+      id: "scenario_1",
       scenarioParameters: [],
       parameterOverrides: {},
       initialState: {
         type: "per_place",
-        content: { p1: [[1], [2]] },
+        content: { Place1: [[1], [2]] },
       },
     },
   ],
@@ -82,6 +78,13 @@ describe("createJsonDocHandle", () => {
     );
   });
 
+  it("converts the id of the document alone: the ids of its entities stay as written", () => {
+    const handle = createJsonDocHandle({ id: "net-1", initial: coloured() });
+
+    expect(handle.doc()).toEqual(coloured());
+    expect(handle.doc()?.places[0]?.id).toBe("Place1");
+  });
+
   it.each([undefined, null, 0, 3])(
     "preserves capacity %s through canonical initialization and JSON reopening",
     (capacity) => {
@@ -89,8 +92,7 @@ describe("createJsonDocHandle", () => {
         ...empty(),
         places: [
           {
-            id: toPetrinautId("p1"),
-            name: "Capacity",
+            id: "Capacity",
             colorId: null,
             dynamicsEnabled: false,
             x: 1,
@@ -115,8 +117,7 @@ describe("createJsonDocHandle", () => {
 
     handle.change((draft) => {
       draft.places.push({
-        id: "p1",
-        name: "Place 1",
+        id: "Place1",
         colorId: null,
         dynamicsEnabled: false,
         x: 0,
@@ -162,8 +163,7 @@ describe("createJsonDocHandle", () => {
 
     handle.change((draft) => {
       draft.types.push({
-        id: "t1",
-        name: "Color 1",
+        id: "Color1",
         iconSlug: "circle",
         displayColor: "#FF0000",
         elements: [],
@@ -191,16 +191,14 @@ describe("createJsonDocHandle", () => {
 
     handle.change((draft) => {
       draft.types.push({
-        id: "t1",
-        name: "Color 1",
+        id: "Color1",
         iconSlug: "circle",
         displayColor: "#FF0000",
-        elements: [{ elementId: "e1", name: "x", type: "real" }],
+        elements: [{ id: "x", type: "real" }],
       });
       draft.places.push({
-        id: "p1",
-        name: "Place 1",
-        colorId: "t1",
+        id: "Place1",
+        colorId: "Color1",
         dynamicsEnabled: true,
         x: 0,
         y: 0,
@@ -227,8 +225,7 @@ describe("createJsonDocHandle", () => {
 
   const kernelCode = "export default TransitionKernel(() => ({}));";
   const transitionTo = (placeId: string): SDCPN["transitions"][number] => ({
-    id: "tr1",
-    name: "Transition 1",
+    id: "Transition1",
     inputArcs: [],
     outputArcs: [{ placeId, weight: 1 }],
     lambdaType: "predicate",
@@ -245,14 +242,13 @@ describe("createJsonDocHandle", () => {
 
     handle.change((draft) => {
       draft.places.push({
-        id: "p1",
-        name: "Place 1",
+        id: "Place1",
         colorId: null,
         dynamicsEnabled: false,
         x: 0,
         y: 0,
       });
-      draft.transitions.push(transitionTo("p1"));
+      draft.transitions.push(transitionTo("Place1"));
     });
 
     expect(handle.doc()?.transitions[0]?.transitionKernelCode).toBe("");
@@ -264,14 +260,13 @@ describe("createJsonDocHandle", () => {
     // A coloured place arrives with the arc that reaches it.
     handle.change((draft) => {
       draft.places.push({
-        id: "p2",
-        name: "Place 2",
-        colorId: "t1",
+        id: "Place2",
+        colorId: "Color1",
         dynamicsEnabled: false,
         x: 0,
         y: 0,
       });
-      draft.transitions.push(transitionTo("p2"));
+      draft.transitions.push(transitionTo("Place2"));
     });
     expect(handle.doc()?.transitions[0]?.transitionKernelCode).toBe(kernelCode);
 
@@ -284,9 +279,8 @@ describe("createJsonDocHandle", () => {
     // It comes back with a kernel for the transition, in one change.
     handle.change((draft) => {
       draft.places.push({
-        id: "p2",
-        name: "Place 2",
-        colorId: "t1",
+        id: "Place2",
+        colorId: "Color1",
         dynamicsEnabled: false,
         x: 0,
         y: 0,
@@ -331,8 +325,7 @@ describe("createPetrinaut", () => {
     const off = instance.definition.subscribe((value) => seen.push(value));
 
     instance.mutations.addType({
-      id: "t1",
-      name: "Color 1",
+      id: "Color1",
       iconSlug: "circle",
       displayColor: "#FF0000",
       elements: [],
@@ -353,8 +346,7 @@ describe("createPetrinaut", () => {
     instance.patches.subscribe((patches) => seenPatches.push(patches.length));
 
     instance.mutations.addType({
-      id: "t1",
-      name: "Color 1",
+      id: "Color1",
       iconSlug: "circle",
       displayColor: "#FF0000",
       elements: [],
@@ -369,8 +361,7 @@ describe("createPetrinaut", () => {
     const instance = createPetrinaut({ document: handle, readonly: true });
 
     instance.mutations.addType({
-      id: "t1",
-      name: "Color 1",
+      id: "Color1",
       iconSlug: "circle",
       displayColor: "#FF0000",
       elements: [],
@@ -466,7 +457,7 @@ describe("createPetrinaut", () => {
     });
     expect(instance.definition.get().scenarios?.[0]?.initialState).toEqual({
       type: "per_place",
-      content: { p1: "2" },
+      content: { Place1: "2" },
     });
     expect(source.types).toHaveLength(1);
 
@@ -483,10 +474,9 @@ describe("createPetrinaut", () => {
 });
 
 describe("PetrinautDocHandle history", () => {
-  const addType = (name: string) => (draft: SDCPN) => {
+  const addType = (id: string) => (draft: SDCPN) => {
     draft.types.push({
-      id: name,
-      name,
+      id,
       iconSlug: "circle",
       displayColor: "#FF0000",
       elements: [],
@@ -505,13 +495,13 @@ describe("PetrinautDocHandle history", () => {
   it("is omitted when historyLimit is 0", () => {
     const handle = createJsonDocHandle({ initial: empty(), historyLimit: 0 });
     expect(handle.history).toBeUndefined();
-    handle.change(addType("c1"));
-    expect(handle.doc()?.types.map((type) => type.id)).toEqual(["c1"]);
+    handle.change(addType("Color1"));
+    expect(handle.doc()?.types.map((type) => type.id)).toEqual(["Color1"]);
   });
 
   it("undoes a single mutation", () => {
     const handle = createJsonDocHandle({ initial: empty() });
-    handle.change(addType("c1"));
+    handle.change(addType("Color1"));
     expect(handle.doc()?.types).toHaveLength(1);
     expect(handle.history?.canUndo.get()).toBe(true);
 
@@ -524,7 +514,7 @@ describe("PetrinautDocHandle history", () => {
 
   it("redoes after undoing", () => {
     const handle = createJsonDocHandle({ initial: empty() });
-    handle.change(addType("c1"));
+    handle.change(addType("Color1"));
     handle.history?.undo();
     expect(handle.doc()?.types).toHaveLength(0);
 
@@ -535,14 +525,14 @@ describe("PetrinautDocHandle history", () => {
 
   it("truncates the redo stack on a new mutation after undo", () => {
     const handle = createJsonDocHandle({ initial: empty() });
-    handle.change(addType("c1"));
-    handle.change(addType("c2"));
+    handle.change(addType("Color1"));
+    handle.change(addType("Color2"));
     handle.history?.undo();
     expect(handle.history?.canRedo.get()).toBe(true);
 
-    handle.change(addType("c3"));
+    handle.change(addType("Color3"));
     expect(handle.history?.canRedo.get()).toBe(false);
-    expect(handle.doc()?.types.map((t) => t.id)).toEqual(["c1", "c3"]);
+    expect(handle.doc()?.types.map((t) => t.id)).toEqual(["Color1", "Color3"]);
   });
 
   it("emits change events with patches when undoing or redoing", () => {
@@ -550,7 +540,7 @@ describe("PetrinautDocHandle history", () => {
     const events: number[] = [];
     handle.subscribe((event) => events.push(event.patches?.length ?? 0));
 
-    handle.change(addType("c1"));
+    handle.change(addType("Color1"));
     handle.history?.undo();
     handle.history?.redo();
 
@@ -563,13 +553,13 @@ describe("PetrinautDocHandle history", () => {
     const restored: (number | undefined)[] = [];
     handle.subscribe((event) => restored.push(event.restored?.index));
 
-    handle.change(addType("c1"));
-    handle.change(addType("c2"));
+    handle.change(addType("Color1"));
+    handle.change(addType("Color2"));
     handle.history?.undo();
     handle.history?.undo();
     handle.history?.redo();
     handle.history?.goToIndex(2);
-    handle.change(addType("c3"));
+    handle.change(addType("Color3"));
 
     expect(restored).toEqual([undefined, undefined, 1, 0, 1, 2, undefined]);
     expect(handle.history?.currentIndex.get()).toBe(3);
@@ -577,16 +567,20 @@ describe("PetrinautDocHandle history", () => {
 
   it("supports goToIndex jumping forward and backward", () => {
     const handle = createJsonDocHandle({ initial: empty() });
-    handle.change(addType("c1"));
-    handle.change(addType("c2"));
-    handle.change(addType("c3"));
+    handle.change(addType("Color1"));
+    handle.change(addType("Color2"));
+    handle.change(addType("Color3"));
     expect(handle.doc()?.types).toHaveLength(3);
 
     handle.history?.goToIndex(1);
-    expect(handle.doc()?.types.map((t) => t.id)).toEqual(["c1"]);
+    expect(handle.doc()?.types.map((t) => t.id)).toEqual(["Color1"]);
 
     handle.history?.goToIndex(3);
-    expect(handle.doc()?.types.map((t) => t.id)).toEqual(["c1", "c2", "c3"]);
+    expect(handle.doc()?.types.map((t) => t.id)).toEqual([
+      "Color1",
+      "Color2",
+      "Color3",
+    ]);
 
     handle.history?.goToIndex(0);
     expect(handle.doc()?.types).toHaveLength(0);
@@ -594,25 +588,29 @@ describe("PetrinautDocHandle history", () => {
 
   it("respects historyLimit by dropping oldest entries", () => {
     const handle = createJsonDocHandle({ initial: empty(), historyLimit: 2 });
-    handle.change(addType("c1"));
-    handle.change(addType("c2"));
-    handle.change(addType("c3"));
+    handle.change(addType("Color1"));
+    handle.change(addType("Color2"));
+    handle.change(addType("Color3"));
 
     // Stack capped at 2 entries; cursor is at the latest.
     expect(handle.history?.entries.get().length).toBe(3); // initial + 2 retained
     expect(handle.history?.canRedo.get()).toBe(false);
-    expect(handle.doc()?.types.map((t) => t.id)).toEqual(["c1", "c2", "c3"]);
+    expect(handle.doc()?.types.map((t) => t.id)).toEqual([
+      "Color1",
+      "Color2",
+      "Color3",
+    ]);
 
     // Undoing twice rolls back the two retained entries.
     handle.history?.undo();
     handle.history?.undo();
     expect(handle.history?.canUndo.get()).toBe(false);
-    expect(handle.doc()?.types.map((t) => t.id)).toEqual(["c1"]);
+    expect(handle.doc()?.types.map((t) => t.id)).toEqual(["Color1"]);
   });
 
   it("clear() drops the history stack", () => {
     const handle = createJsonDocHandle({ initial: empty() });
-    handle.change(addType("c1"));
+    handle.change(addType("Color1"));
     handle.history?.clear();
     expect(handle.history?.canUndo.get()).toBe(false);
     expect(handle.history?.entries.get()).toHaveLength(1);

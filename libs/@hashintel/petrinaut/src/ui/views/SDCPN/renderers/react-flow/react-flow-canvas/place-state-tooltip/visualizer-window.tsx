@@ -116,7 +116,6 @@ const connectorStyle = css({
 
 export const VisualizerWindow = ({
   nodeId,
-  name,
   editing,
   muted,
   animated,
@@ -129,8 +128,8 @@ export const VisualizerWindow = ({
   onPointerLeave,
   children,
 }: {
+  /** The id of the place, which is also what the window is called. */
   nodeId: string;
-  name: string;
   editing: boolean;
   muted: boolean;
   animated: boolean;
@@ -218,7 +217,7 @@ export const VisualizerWindow = ({
         data-fixed={fixed}
         role="group"
         tabIndex={-1}
-        aria-label={`${name} state visualizer`}
+        aria-label={`${nodeId} state visualizer`}
         {...getHandleProps("move")}
         onFocusCapture={onActivate}
         onPointerDownCapture={(event) => {
@@ -251,7 +250,7 @@ export const VisualizerWindow = ({
           type="button"
           className={dragHandleStyle}
           data-visualizer-drag
-          aria-label={`Move ${name} visualizer`}
+          aria-label={`Move ${nodeId} visualizer`}
           title="Drag to move · Arrow keys to nudge"
           {...getHandleProps("move")}
         />
@@ -299,7 +298,7 @@ export const VisualizerWindow = ({
             : children}
         </div>
         <FloatingResizeHandles
-          label={`${name} visualizer`}
+          label={`${nodeId} visualizer`}
           getHandleProps={(direction) => ({
             tabIndex: direction === "bottom-right" ? 0 : -1,
             title:

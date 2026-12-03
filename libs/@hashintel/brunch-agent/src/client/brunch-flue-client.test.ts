@@ -20,8 +20,7 @@ import { createInBandBrowserCalls } from "./tools/in-band-browser-call";
 
 const binding = { conversationId: "conversation", documentId: "document" };
 const placeInput = {
-  id: "place",
-  name: "Place",
+  id: "Queue",
   colorId: null,
   dynamicsEnabled: false,
   x: 0,

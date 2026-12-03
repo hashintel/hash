@@ -6,7 +6,6 @@ import {
 import {
   generateArrayConsumerKey,
   generateCollectConsumerKey,
-  generateCopyKey,
   generateCopyOutputTransitionKey,
   generateCopyPlaceKey,
   generateDonePortKey,
@@ -50,7 +49,7 @@ type Consumer = { key: string; label: string; consumes: boolean };
 type Value = {
   /** e.g. `input.prompt`, or `output.1~proposedEntities` */
   key: string;
-  /** For descriptions: the value's place is named by its key, as kernels address places by name. */
+  /** For descriptions. */
   label: string;
   shape: ValueShape;
   /**
@@ -348,7 +347,7 @@ export const placeValues = ({
         ? placeEndpoint(
             net.addPlace({
               id: generateValuePlaceKey(value.key),
-              name: value.key,
+              label: value.key,
               description: value.isFlowOutput
                 ? `${value.label}, an output of the flow.`
                 : `${value.label}, available to every step that reads it.`,
@@ -363,7 +362,8 @@ export const placeValues = ({
         placeEndpoint(
           net.addPlace({
             id: generateCopyPlaceKey(value.key, consumer.key),
-            name: generateCopyKey(value.key, consumer.key),
+            /* The consumer comes first, as an id is cut to 32 characters and it's what tells a value's copies apart. */
+            label: `Copy for ${consumer.key}`,
             description: `${value.label}, for ${consumer.label} to consume.`,
             colorId,
           }),
@@ -382,7 +382,7 @@ export const placeValues = ({
       net.addTransitions(
         createTransition({
           id: generateCopyOutputTransitionKey(stepId, outputName),
-          name: `Copy ${value.label}`,
+          label: `Copy ${value.label}`,
           description: `Puts the ${outputName} output of step ${stepId} where each step that reads or consumes it takes it from.`,
           metadata: { role: "copyOutput", stepId, outputName },
           inputArcs: [

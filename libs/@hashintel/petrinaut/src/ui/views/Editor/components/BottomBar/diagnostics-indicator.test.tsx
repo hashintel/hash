@@ -1,9 +1,11 @@
 /** @vitest-environment jsdom */
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { use, type ReactNode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { HashIconProvider } from "@hashintel/ds-icons";
 
+import { SDCPNContext } from "../../../../../react/document/sdcpn-context";
 import {
   DEFAULT_LANGUAGE_CLIENT_CONTEXT,
   LanguageClientContext,
@@ -79,4 +81,53 @@ it("keeps one animated icon as live diagnostics change severity", () => {
   expect(
     screen.getByRole("button", { name: "12 diagnostic issues found" }),
   ).toBe(errorButton);
+});
+
+/** A net whose two places share the id `Queue`. */
+const SharedId = ({ children }: { children: ReactNode }) => {
+  const document = use(SDCPNContext);
+  const place = { id: "Queue", colorId: null, dynamicsEnabled: false };
+  return (
+    <SDCPNContext
+      value={{
+        ...document,
+        petriNetDefinition: {
+          ...document.petriNetDefinition,
+          places: [
+            { ...place, x: 0, y: 0 },
+            { ...place, x: 100, y: 0 },
+          ],
+        },
+      }}
+    >
+      {children}
+    </SDCPNContext>
+  );
+};
+
+it("counts each id that cannot stand as an error, with the code's diagnostics", () => {
+  render(
+    <HashIconProvider motion="none">
+      <SharedId>
+        <LanguageClientContext
+          value={{
+            ...DEFAULT_LANGUAGE_CLIENT_CONTEXT,
+            // One warning in the code.
+            totalDiagnosticsCount: 1,
+            errorDiagnosticsCount: 0,
+          }}
+        >
+          <DiagnosticsIndicator onClick={() => {}} isExpanded={false} />
+        </LanguageClientContext>
+      </SharedId>
+    </HashIconProvider>,
+  );
+
+  // The warning, and one error for each place of the shared id.
+  expect(
+    screen
+      .getByRole("button", { name: "3 diagnostic issues found" })
+      .querySelector("svg")
+      ?.getAttribute("data-icon-status"),
+  ).toBe("error");
 });

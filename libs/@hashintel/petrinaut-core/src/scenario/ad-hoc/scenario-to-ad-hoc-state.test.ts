@@ -33,9 +33,8 @@ import type {
 } from "../../types/sdcpn";
 import type { AdHocSynthesisContext } from "./ad-hoc-scenario";
 
-const place = (id: string, name: string, colorId: string | null): Place => ({
+const place = (id: string, colorId: string | null): Place => ({
   id,
-  name,
   colorId,
   dynamicsEnabled: false,
   x: 0,
@@ -43,50 +42,44 @@ const place = (id: string, name: string, colorId: string | null): Place => ({
 });
 
 const SATELLITE: Color = {
-  id: "colour-satellite",
-  name: "Satellite",
+  id: "Satellite",
   iconSlug: "circle",
   displayColor: "#3676b8",
   elements: [
-    { elementId: "e1", name: "altitude", type: "real" },
-    { elementId: "e2", name: "active", type: "boolean" },
-    { elementId: "e3", name: "label", type: "string" },
-    { elementId: "e4", name: "tag", type: "uuid" },
+    { id: "altitude", type: "real" },
+    { id: "active", type: "boolean" },
+    { id: "label", type: "string" },
+    { id: "tag", type: "uuid" },
   ],
 };
 
-const netParameter = (id: string, variableName: string): Parameter => ({
+const netParameter = (id: string): Parameter => ({
   id,
-  name: variableName,
-  variableName,
+  name: id,
   type: "real",
   defaultValue: "1",
 });
 
 const CONTEXT: AdHocSynthesisContext = {
-  netParameters: [
-    netParameter("param-gravity", "gravity"),
-    netParameter("param-drag", "drag"),
-  ],
+  netParameters: [netParameter("gravity"), netParameter("drag")],
   places: [
-    place("place-space", "Space", "colour-satellite"),
-    place("place-debris", "Debris", null),
-    place("place-orphan", "Orphan", "colour-missing"),
+    place("Space", "Satellite"),
+    place("Debris", null),
+    place("Orphan", "Missing"),
   ],
   types: [SATELLITE],
 };
 
 const scenario = (initialState: Scenario["initialState"]): Scenario => ({
-  id: "scenario-moon",
-  name: "Moon Orbit",
+  id: "moon_orbit",
   scenarioParameters: [
-    { type: "real", identifier: "launch_rate", default: 0.3 },
-    { type: "integer", identifier: "satellites", default: 20 },
-    { type: "boolean", identifier: "night_mode", default: 0 },
-    { type: "boolean", identifier: "day_mode", default: 1 },
-    { type: "ratio", identifier: "mix", default: 0.5 },
+    { type: "real", id: "launch_rate", default: 0.3 },
+    { type: "integer", id: "satellites", default: 20 },
+    { type: "boolean", id: "night_mode", default: 0 },
+    { type: "boolean", id: "day_mode", default: 1 },
+    { type: "ratio", id: "mix", default: 0.5 },
   ],
-  parameterOverrides: { "param-gravity": "9.81", "param-drag": "" },
+  parameterOverrides: { gravity: "9.81", drag: "" },
   initialState,
 });
 
@@ -99,18 +92,18 @@ const EXPECTED_VARIABLES = [
 ].map((variable) => ({ ...variable, exposed: true, optimize: null }));
 
 const EXPECTED_NET_PARAMETERS = [
-  { parameterId: "param-gravity", expression: "9.81", optimize: null },
-  { parameterId: "param-drag", expression: "", optimize: null },
+  { parameterId: "gravity", expression: "9.81", optimize: null },
+  { parameterId: "drag", expression: "", optimize: null },
 ];
 
 describe("adHocStateFromScenario", () => {
   const gravityOverride = {
-    parameterId: "param-gravity",
+    parameterId: "gravity",
     expression: "9.81",
     optimize: null,
   };
   const goneOverride = {
-    parameterId: "param-gone",
+    parameterId: "gone",
     expression: "3",
     optimize: null,
   };
@@ -126,7 +119,7 @@ describe("adHocStateFromScenario", () => {
     ],
     netParameters: [gravityOverride, goneOverride],
     places: {
-      "place-debris": {
+      Debris: {
         kind: "uncoloured",
         count: { expression: "scenario.satellites * 2", optimize: null },
       },
@@ -171,7 +164,7 @@ describe("adHocStateFromScenario", () => {
       netParameters: [gravityOverride],
       places: {
         ...stored.places,
-        "place-gone": {
+        Gone: {
           kind: "uncoloured",
           count: { expression: "1", optimize: null },
         },
@@ -193,8 +186,8 @@ describe("adHocStateFromScenario", () => {
       ...stored,
       netParameters: [gravityOverride],
       places: {
-        "place-debris": emptyColouredBlock,
-        "place-space": emptyColouredBlock,
+        Debris: emptyColouredBlock,
+        Space: emptyColouredBlock,
       },
     };
     expect(synthesizeAdHocScenario(content, CONTEXT).ok).toBe(false);
@@ -204,7 +197,7 @@ describe("adHocStateFromScenario", () => {
       CONTEXT,
     );
 
-    expect(result.state.places).toEqual({ "place-space": emptyColouredBlock });
+    expect(result.state.places).toEqual({ Space: emptyColouredBlock });
     expect(synthesizeAdHocScenario(result.state, CONTEXT).ok).toBe(true);
   });
 
@@ -214,11 +207,11 @@ describe("adHocStateFromScenario", () => {
       netParameters: [gravityOverride],
       places: {
         ...stored.places,
-        "place-space": {
+        Space: {
           kind: "uncoloured",
           count: { expression: "3", optimize: null },
         },
-        "place-orphan": emptyColouredBlock,
+        Orphan: emptyColouredBlock,
       },
     };
     expect(synthesizeAdHocScenario(content, CONTEXT).ok).toBe(false);
@@ -263,8 +256,8 @@ describe("adHocStateFromScenario", () => {
       scenario({
         type: "per_place",
         content: {
-          "place-debris": "scenario.satellites + 1",
-          "place-space": [
+          Debris: "scenario.satellites + 1",
+          Space: [
             [400, true, "alpha", "0f9c5b2e-8c1a-4d6e-9b3f-2a7c1d4e5f60"],
             [550.5],
           ],
@@ -276,11 +269,11 @@ describe("adHocStateFromScenario", () => {
     expect(result.state.variables).toEqual(EXPECTED_VARIABLES);
     expect(result.state.netParameters).toEqual(EXPECTED_NET_PARAMETERS);
     expect(result.state.places).toEqual({
-      "place-debris": {
+      Debris: {
         kind: "uncoloured",
         count: { expression: "scenario.satellites + 1", optimize: null },
       },
-      "place-space": {
+      Space: {
         kind: "coloured",
         variables: [],
         sharedColumns: {},
@@ -319,9 +312,9 @@ describe("adHocStateFromScenario", () => {
       {
         ...scenario({ type: "per_place", content: {} }),
         parameterOverrides: {
-          "param-gravity": "9.81",
-          "param-gone": "3",
-          "param-drag": "",
+          gravity: "9.81",
+          gone: "3",
+          drag: "",
         },
       },
       CONTEXT,
@@ -340,11 +333,11 @@ describe("adHocStateFromScenario", () => {
 
   it("keeps an empty uncoloured expression empty", () => {
     const result = adHocStateFromScenario(
-      scenario({ type: "per_place", content: { "place-debris": "" } }),
+      scenario({ type: "per_place", content: { Debris: "" } }),
       CONTEXT,
     );
     expect(result.state.places).toEqual({
-      "place-debris": {
+      Debris: {
         kind: "uncoloured",
         count: { expression: "", optimize: null },
       },
@@ -356,14 +349,14 @@ describe("adHocStateFromScenario", () => {
       scenario({
         type: "per_place",
         content: {
-          "place-unknown": "3",
-          "place-orphan": [[1, true]],
-          "place-debris": "2",
+          Unknown: "3",
+          Orphan: [[1, true]],
+          Debris: "2",
         },
       }),
       CONTEXT,
     );
-    expect(Object.keys(result.state.places)).toEqual(["place-debris"]);
+    expect(Object.keys(result.state.places)).toEqual(["Debris"]);
   });
 });
 
@@ -393,7 +386,7 @@ const exampleScenarios = (
     (example.petriNetDefinition.scenarios ?? [])
       .filter((candidate) => candidate.initialState.type === type)
       .map((candidate): [string, Scenario, SDCPN] => [
-        `${example.title} / ${candidate.name}`,
+        `${example.title} / ${candidate.id}`,
         candidate,
         example.petriNetDefinition,
       ]),
@@ -453,14 +446,14 @@ describe("adHocStateFromScenario over the core examples", () => {
   });
 
   it.each(exampleScenarios("adhoc"))(
-    "%s keeps every scenario parameter identifier verbatim",
+    "%s keeps every scenario parameter id verbatim",
     (_title, candidate, net) => {
       const converted = adHocStateFromScenario(
         candidate,
         synthesisContext(net),
       );
       const identifiers = candidate.scenarioParameters.map(
-        (parameter) => parameter.identifier,
+        (parameter) => parameter.id,
       );
       expect(
         converted.state.variables.map((variable) => variable.name),

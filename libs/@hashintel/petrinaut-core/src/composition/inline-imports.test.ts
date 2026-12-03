@@ -1,10 +1,5 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  generatePetrinautId,
-  isPetrinautId,
-  toPetrinautId,
-} from "../document/petrinaut-id";
 import { checkComposition } from "./check-composition";
 import { flattenComponentInstancesForSimulation } from "./flatten-component-instances";
 import { inlineImports } from "./inline-imports";
@@ -23,7 +18,6 @@ const instance = (
   overrides: Partial<ComponentInstance> & Pick<ComponentInstance, "component">,
 ): ComponentInstance => ({
   id,
-  name: id,
   parameterValues: {},
   x: 0,
   y: 0,
@@ -36,8 +30,7 @@ const fromLogistics = (id: string) => ({ from: logistics.id, id });
 const document: SDCPN = {
   places: [
     {
-      id: "stock",
-      name: "Stock",
+      id: "Stock",
       colorId: null,
       dynamicsEnabled: false,
       x: 0,
@@ -46,14 +39,13 @@ const document: SDCPN = {
   ],
   transitions: [
     {
-      id: "ship",
-      name: "Ship",
+      id: "Ship",
       inputArcs: [
         {
           endpoint: {
             kind: "componentPort",
-            componentInstanceId: "belt-1",
-            portPlaceId: toPetrinautId("out"),
+            componentInstanceId: "Belt1",
+            portPlaceId: "Out",
           },
           weight: 1,
           type: "standard",
@@ -72,29 +64,45 @@ const document: SDCPN = {
   parameters: [],
   imports: [{ id: logistics.id }],
   componentInstances: [
-    instance("belt-1", {
-      component: fromLogistics("belt"),
-      parameterValues: { [toPetrinautId("rate")]: "3" },
+    instance("Belt1", {
+      component: fromLogistics("Belt"),
+      parameterValues: { rate: "3" },
     }),
   ],
   fusions: [
     {
-      id: "feed",
-      name: "Feed",
+      id: "Feed",
       members: [
-        { kind: "place", placeId: "stock" },
+        { kind: "place", placeId: "Stock" },
         {
           kind: "componentPort",
-          componentInstanceId: "belt-1",
-          portPlaceId: toPetrinautId("in"),
+          componentInstanceId: "Belt1",
+          portPlaceId: "In",
         },
       ],
     },
   ],
 };
 
-const componentNamed = (sdcpn: SDCPN, name: string): Component | undefined =>
-  sdcpn.components?.find((component) => component.name === name);
+const componentWithId = (sdcpn: SDCPN, id: string): Component | undefined =>
+  sdcpn.components?.find((component) => component.id === id);
+
+const emptyComponent = (id: string): Component => ({
+  id,
+  places: [],
+  transitions: [],
+  types: [],
+  differentialEquations: [],
+  parameters: [],
+});
+
+const flatten = (sdcpn: SDCPN) =>
+  flattenComponentInstancesForSimulation({
+    sdcpn,
+    initialMarking: {},
+    rootParameterValues: {},
+    parametersEnabled: true,
+  });
 
 describe("inlineImports", () => {
   it("returns the document itself when it takes nothing from a library", () => {
@@ -111,28 +119,29 @@ describe("inlineImports", () => {
 
   it("makes a component the document uses a component of its own, and stops listing the import", () => {
     const inlined = inlineImports(document, libraries);
-    const belt = componentNamed(inlined, "Belt");
 
     expect(inlined).not.toHaveProperty("imports");
-    expect(inlined.components).toHaveLength(1);
+    expect(inlined.components?.map(({ id }) => id)).toEqual(["Belt"]);
     expect(inlined.componentInstances?.[0]).toMatchObject({
-      id: "belt-1",
-      component: { id: belt?.id },
-      parameterValues: { [toPetrinautId("rate")]: "3" },
+      id: "Belt1",
+      parameterValues: { rate: "3" },
     });
+    expect(inlined.componentInstances?.[0]?.component).toEqual({ id: "Belt" });
   });
 
-  it("points the fusions and arcs at the instance's ports to the component's places", () => {
+  it("leaves the fusions and arcs at the instance's ports naming the component's places", () => {
     const inlined = inlineImports(document, libraries);
-    const [input, output] = componentNamed(inlined, "Belt")?.places ?? [];
+    const belt = componentWithId(inlined, "Belt");
+    const [input, output] = belt?.places ?? [];
 
+    expect([input?.id, output?.id]).toEqual(["In", "Out"]);
     expect(inlined.fusions?.[0]?.members[1]).toMatchObject({
       portPlaceId: input?.id,
     });
     expect(inlined.transitions[0]?.inputArcs[0]?.endpoint).toMatchObject({
       portPlaceId: output?.id,
     });
-    expect(componentNamed(inlined, "Belt")?.transitions[0]).toMatchObject({
+    expect(belt?.transitions[0]).toMatchObject({
       inputArcs: [{ placeId: input?.id }],
       outputArcs: [{ placeId: output?.id }],
     });
@@ -144,33 +153,44 @@ describe("inlineImports", () => {
     expect(
       checkComposition(inlined).filter(({ severity }) => severity === "error"),
     ).toEqual([]);
-    const flat = flattenComponentInstancesForSimulation({
-      sdcpn: inlined,
-      initialMarking: {},
-      rootParameterValues: {},
-      parametersEnabled: true,
-    });
-    expect(flat.sdcpn.transitions.map(({ name }) => name)).toEqual([
+    const flat = flatten(inlined);
+    expect(flat.sdcpn.transitions.map(({ id }) => id)).toEqual([
       "Ship",
-      "Move",
+      "Belt1::Move",
     ]);
     // The stock, with the belt's input fused into it, and the belt's output.
     expect(flat.sdcpn.places).toHaveLength(2);
   });
 
-  it("gives a component the same ids each time, unless it is handed fresh ones", () => {
-    const ids = (sdcpn: SDCPN) => [
-      componentNamed(sdcpn, "Belt")?.id,
-      ...(componentNamed(sdcpn, "Belt")?.places.map(({ id }) => id) ?? []),
-    ];
-    const stable = ids(inlineImports(document, libraries));
-    const fresh = ids(inlineImports(document, libraries, generatePetrinautId));
+  it("gives a component the id its library gives it, and the same document each time", () => {
+    const inlined = inlineImports(document, libraries);
+    const belt = componentWithId(inlined, "Belt");
 
-    expect(ids(inlineImports(document, libraries))).toEqual(stable);
-    expect(fresh.every(isPetrinautId)).toBe(true);
-    expect(fresh.filter((id) => stable.includes(id))).toEqual([]);
-    // Fresh ids for the places, and so for the ports they are.
-    expect(fresh).not.toContain(toPetrinautId("in"));
+    expect([belt?.id, ...(belt?.places.map(({ id }) => id) ?? [])]).toEqual([
+      "Belt",
+      "In",
+      "Out",
+    ]);
+    expect(inlineImports(document, libraries)).toEqual(inlined);
+  });
+
+  it("numbers the id of a component where the document has a component of that id, and names it by the number", () => {
+    const own = emptyComponent("Belt");
+
+    const inlined = inlineImports(
+      { ...document, components: [own] },
+      libraries,
+    );
+
+    expect(inlined.components?.map(({ id }) => id)).toEqual(["Belt", "Belt2"]);
+    expect(componentWithId(inlined, "Belt")).toEqual(own);
+    expect(componentWithId(inlined, "Belt2")?.places).toHaveLength(2);
+    expect(inlined.componentInstances?.[0]?.component).toEqual({
+      id: "Belt2",
+    });
+    expect(
+      checkComposition(inlined).filter(({ severity }) => severity === "error"),
+    ).toEqual([]);
   });
 
   it("carries a binding across a library into what the component says it implements", () => {
@@ -179,44 +199,37 @@ describe("inlineImports", () => {
       transitions: [],
       fusions: [],
       componentInstances: [
-        instance("scale-1", { component: fromLogistics("scale") }),
+        instance("Scale1", { component: fromLogistics("Scale") }),
       ],
       implementations: [
-        { interface: fromLogistics("scale"), component: fromLogistics("belt") },
+        { interface: fromLogistics("Scale"), component: fromLogistics("Belt") },
       ],
     };
 
     const inlined = inlineImports(bound, libraries);
-    const scale = componentNamed(inlined, "Scale");
-    const belt = componentNamed(inlined, "Belt");
+    const scale = componentWithId(inlined, "Scale");
+    const belt = componentWithId(inlined, "Belt");
 
+    expect(scale?.interface).toBe(true);
     expect(inlined.implementations).toEqual([
-      { interface: { id: scale?.id }, component: { id: belt?.id } },
+      { interface: { id: "Scale" }, component: { id: "Belt" } },
     ]);
-    expect(belt?.implements).toEqual([scale?.id]);
+    expect(belt?.implements).toEqual(["Scale"]);
     expect(
       resolveImplementation(inlined, inlined.componentInstances![0]!),
-    ).toMatchObject({ kind: "bound", implementation: { name: "Belt" } });
+    ).toMatchObject({ kind: "bound", implementation: { id: "Belt" } });
   });
 
   it("rewrites the implementation an instance chooses, and marks a component of the document that stands behind an interface of a library", () => {
-    const own: Component = {
-      id: "own-scale",
-      name: "OwnScale",
-      places: [],
-      transitions: [],
-      types: [],
-      differentialEquations: [],
-      parameters: [],
-    };
+    const own = emptyComponent("OwnScale");
     const bound: SDCPN = {
       ...document,
       transitions: [],
       fusions: [],
       components: [own],
       componentInstances: [
-        instance("scale-1", {
-          component: fromLogistics("scale"),
+        instance("Scale1", {
+          component: fromLogistics("Scale"),
           implementation: { id: own.id },
         }),
       ],
@@ -224,32 +237,25 @@ describe("inlineImports", () => {
 
     const inlined = inlineImports(bound, libraries);
 
+    expect(inlined.componentInstances?.[0]?.component).toEqual({
+      id: "Scale",
+    });
     expect(inlined.componentInstances?.[0]?.implementation).toEqual({
       id: own.id,
     });
-    expect(componentNamed(inlined, "OwnScale")?.implements).toEqual([
-      componentNamed(inlined, "Scale")?.id,
-    ]);
+    expect(componentWithId(inlined, "OwnScale")?.implements).toEqual(["Scale"]);
   });
 
   it("carries the bindings of many instances across a library with one list of what a component implements", () => {
-    const own: Component = {
-      id: "own-scale",
-      name: "OwnScale",
-      places: [],
-      transitions: [],
-      types: [],
-      differentialEquations: [],
-      parameters: [],
-    };
+    const own = emptyComponent("OwnScale");
     const bound: SDCPN = {
       ...document,
       transitions: [],
       fusions: [],
       components: [own],
       componentInstances: Array.from({ length: 50_000 }, (_, index) =>
-        instance(`scale-${index}`, {
-          component: fromLogistics("scale"),
+        instance(`Scale${index}`, {
+          component: fromLogistics("Scale"),
           implementation: { id: own.id },
         }),
       ),
@@ -259,20 +265,18 @@ describe("inlineImports", () => {
     const inlined = inlineImports(bound, libraries);
     const elapsed = Date.now() - started;
 
-    expect(componentNamed(inlined, "OwnScale")?.implements).toEqual([
-      componentNamed(inlined, "Scale")?.id,
-    ]);
+    expect(componentWithId(inlined, "OwnScale")?.implements).toEqual(["Scale"]);
     // A copy of the list for every instance takes several seconds.
     expect(elapsed).toBeLessThan(1_000);
   });
 
   it("keeps the token types of two libraries apart in the components it makes of theirs", () => {
     const north = gateLibrary("@hashintel/north", {
-      name: "weight",
+      id: "weight",
       type: "real",
     });
     const south = gateLibrary("@hashintel/south", {
-      name: "count",
+      id: "count",
       type: "integer",
     });
     const gates: SDCPN = {
@@ -281,9 +285,10 @@ describe("inlineImports", () => {
       transitions: [],
       fusions: [],
       imports: [{ id: north.id }, { id: south.id }],
-      componentInstances: [north, south].map((library) =>
-        instance(library.name, { component: { from: library.id, id: "gate" } }),
-      ),
+      componentInstances: [
+        instance("North", { component: { from: north.id, id: "Gate" } }),
+        instance("South", { component: { from: south.id, id: "Gate" } }),
+      ],
     };
 
     const inlined = inlineImports(
@@ -296,37 +301,36 @@ describe("inlineImports", () => {
       ),
     );
 
-    const types = inlined.components?.map((component) => component.types[0]);
+    // Two components of one id in their libraries are two of the document.
+    expect(inlined.components?.map(({ id }) => id)).toEqual(["Gate", "Gate2"]);
+    expect(
+      inlined.componentInstances?.map(({ component }) => component),
+    ).toEqual([{ id: "Gate" }, { id: "Gate2" }]);
+    const types = inlined.components?.map((component) => component.types);
     expect(types).toMatchObject([
-      { elements: [{ name: "weight" }] },
-      { elements: [{ name: "count" }] },
+      [{ id: "Parcel", elements: [{ id: "weight" }] }],
+      [{ id: "Parcel", elements: [{ id: "count" }] }],
     ]);
-    expect(types?.[0]?.id).not.toBe(types?.[1]?.id);
     expect(
       inlined.components?.map((component) => component.places[0]?.colorId),
-    ).toEqual(types?.map((type) => type?.id));
+    ).toEqual(["Parcel", "Parcel"]);
   });
 
-  it("gives no two items of one kind one id, whatever ids the bodies of two libraries and the document write alike", () => {
+  it("gives no two items of one kind one id in the net that runs, whatever ids the bodies of two libraries and the document write alike", () => {
     const north = tankLibrary("@hashintel/north", {
-      name: "level",
+      id: "level",
       type: "real",
     });
     const south = tankLibrary("@hashintel/south", {
-      name: "count",
+      id: "count",
       type: "integer",
     });
-    // A document that wrote the words the bodies write holds these ids.
-    const fluid = toPetrinautId("fluid");
-    const drain = toPetrinautId("drain");
-    const fill = toPetrinautId("fill");
-    const store = toPetrinautId("store");
+    // A document that holds the ids the bodies hold.
     const tanks: SDCPN = {
       places: [
         {
-          id: store,
-          name: "Store",
-          colorId: fluid,
+          id: "Store",
+          colorId: "Fluid",
           dynamicsEnabled: false,
           x: 0,
           y: 0,
@@ -334,10 +338,9 @@ describe("inlineImports", () => {
       ],
       transitions: [
         {
-          id: fill,
-          name: "Fill",
+          id: "Fill",
           inputArcs: [],
-          outputArcs: [{ placeId: store, weight: 1 }],
+          outputArcs: [{ placeId: "Store", weight: 1 }],
           lambdaType: "predicate",
           lambdaCode: "",
           transitionKernelCode: "",
@@ -347,21 +350,21 @@ describe("inlineImports", () => {
       ],
       types: [
         {
-          id: fluid,
-          name: "Fluid",
+          id: "Fluid",
           iconSlug: "circle",
           displayColor: "#000",
           elements: [],
         },
       ],
       differentialEquations: [
-        { id: drain, name: "Drain", colorId: fluid, code: "", arity: 1 },
+        { id: "Drain", colorId: "Fluid", code: "", arity: 1 },
       ],
       parameters: [],
       imports: [{ id: north.id }, { id: south.id }],
-      componentInstances: [north, south].map((library) =>
-        instance(library.name, { component: { from: library.id, id: "tank" } }),
-      ),
+      componentInstances: [
+        instance("North", { component: { from: north.id, id: "Tank" } }),
+        instance("South", { component: { from: south.id, id: "Tank" } }),
+      ],
     };
 
     const inlined = inlineImports(
@@ -374,15 +377,17 @@ describe("inlineImports", () => {
       ),
     );
 
-    const nets = [inlined, ...(inlined.components ?? [])];
-    expect(nets).toHaveLength(3);
-    for (const kind of [
-      "places",
-      "transitions",
-      "types",
-      "differentialEquations",
+    // Each net keeps the ids as written: a component is a net of its own.
+    expect(inlined.components?.map(({ id }) => id)).toEqual(["Tank", "Tank2"]);
+    const flat = flatten(inlined).sdcpn;
+    for (const [kind, count] of [
+      ["places", 5],
+      ["transitions", 3],
+      ["types", 3],
+      ["differentialEquations", 3],
     ] as const) {
-      const ids = nets.flatMap((net) => net[kind].map(({ id }) => id));
+      const ids = flat[kind].map(({ id }) => id);
+      expect(ids, kind).toHaveLength(count);
       expect(new Set(ids).size, kind).toBe(ids.length);
     }
     // Each body still reads its own type, equation and places.
@@ -398,6 +403,9 @@ describe("inlineImports", () => {
         outputArcs: [{ endpoint: { placeId: held?.id } }],
       });
     }
+    expect(
+      inlined.components?.map((tank) => tank.types[0]?.elements[0]?.id),
+    ).toEqual(["level", "count"]);
   });
 
   it("leaves what names an import that did not resolve as it is", () => {
@@ -406,8 +414,8 @@ describe("inlineImports", () => {
       imports: [{ id: logistics.id }, { id: "@hashintel/missing" }],
       componentInstances: [
         ...(document.componentInstances ?? []),
-        instance("lost-1", {
-          component: { from: "@hashintel/missing", id: "lost" },
+        instance("Lost1", {
+          component: { from: "@hashintel/missing", id: "Lost" },
         }),
       ],
     };

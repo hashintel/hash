@@ -34,8 +34,8 @@ export const isScopedId = (id: ID): boolean => id.includes(scopeSeparator);
 export const scopeDepth = (id: ID): number => id.split(scopeSeparator).length;
 
 /**
- * The id the item has in its own net. Compiled artifacts are keyed by it, and
- * two instances of one component share it.
+ * The id the item has in its own net, which two instances of one component
+ * share. It is what code reads the item by.
  */
 export const sourceItemId = (id: ID): ID => {
   const separatorIndex = id.lastIndexOf(scopeSeparator);
@@ -43,3 +43,12 @@ export const sourceItemId = (id: ID): ID => {
     ? id
     : id.slice(separatorIndex + scopeSeparator.length);
 };
+
+/**
+ * The key of the code compiled for a transition or a differential equation:
+ * its id for an item of the root net, and `<component id>::<id>` for one a
+ * component defines. An id is unique within its net only, so the id alone
+ * would hand an item the code of another net's item of the same id.
+ */
+export const compiledItemKey = (componentId: ID | null, itemId: ID): string =>
+  componentId === null ? itemId : scopedId([componentId, itemId]);

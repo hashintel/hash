@@ -4,8 +4,8 @@ import { checkFusions } from "./check-fusions";
 import { checkInterfaces, implementationsOf } from "./check-interfaces";
 import {
   describeUnboundInstance,
+  implementationPort,
   indexComponent,
-  mapInterfacePorts,
   resolveImplementation,
 } from "./interfaces";
 import { resolveLibrary } from "./libraries";
@@ -23,7 +23,6 @@ import type {
 
 const place = (id: string, overrides: Partial<Place> = {}): Place => ({
   id,
-  name: id,
   colorId: null,
   dynamicsEnabled: false,
   x: 0,
@@ -37,7 +36,6 @@ const transition = (
   outputs: string[],
 ): Transition => ({
   id,
-  name: id,
   inputArcs: inputs.map((placeId) => ({
     placeId,
     weight: 1,
@@ -53,19 +51,16 @@ const transition = (
 
 const parameter = (
   id: string,
-  variableName: string,
   type: Parameter["type"] = "real",
 ): Parameter => ({
   id,
-  name: variableName,
-  variableName,
+  name: id,
   type,
   defaultValue: "1",
 });
 
 const color = (id: string, elements: Color["elements"]): Color => ({
   id,
-  name: id,
   iconSlug: "circle",
   displayColor: "#000",
   elements,
@@ -76,7 +71,6 @@ const component = (
   overrides: Partial<Component> = {},
 ): Component => ({
   id,
-  name: id,
   places: [],
   transitions: [],
   types: [],
@@ -100,7 +94,6 @@ const instance = (
   implementation?: string,
 ) => ({
   id,
-  name: id,
   component: { id: componentId },
   parameterValues: {},
   x: 0,
@@ -120,23 +113,20 @@ const defaultOf = (
 });
 
 /** A stage signature: In consumed, Out produced, a rate parameter. */
-const stage = component("stage", {
+const stage = component("Stage", {
   interface: true,
   places: [
-    place("stage_in", { name: "In", isPort: true, portDirection: "in" }),
-    place("stage_out", { name: "Out", isPort: true, portDirection: "out" }),
+    place("In", { isPort: true, portDirection: "in" }),
+    place("Out", { isPort: true, portDirection: "out" }),
   ],
-  parameters: [parameter("stage_rate", "rate")],
+  parameters: [parameter("rate")],
 });
 
-const fast = component("fast", {
-  implements: ["stage"],
-  places: [
-    place("fast_in", { name: "In", isPort: true }),
-    place("fast_out", { name: "Out", isPort: true }),
-  ],
-  transitions: [transition("work", ["fast_in"], ["fast_out"])],
-  parameters: [parameter("fast_rate", "rate")],
+const fast = component("Fast", {
+  implements: ["Stage"],
+  places: [place("In", { isPort: true }), place("Out", { isPort: true })],
+  transitions: [transition("Work", ["In"], ["Out"])],
+  parameters: [parameter("rate")],
 });
 
 describe("checkInterfaces", () => {
@@ -145,25 +135,23 @@ describe("checkInterfaces", () => {
   });
 
   it("reports an interface that holds a transition", () => {
-    const bodied = component("bodied", {
+    const bodied = component("Bodied", {
       interface: true,
-      places: [place("in", { isPort: true })],
-      transitions: [transition("t", ["in"], [])],
+      places: [place("In", { isPort: true })],
+      transitions: [transition("Take", ["In"], [])],
     });
 
     expect(checkInterfaces(net({ components: [bodied] }))).toMatchObject([
-      { componentId: "bodied", code: "interface-has-body", severity: "error" },
+      { componentId: "Bodied", code: "interface-has-body", severity: "error" },
     ]);
   });
 
   it("reports a missing port, a different token type, a direction against the declaration and a missing parameter", () => {
-    const partial = component("partial", {
-      implements: ["stage"],
-      types: [
-        color("part", [{ elementId: "w", name: "weight", type: "real" }]),
-      ],
-      places: [place("p_in", { name: "In", isPort: true, colorId: "part" })],
-      transitions: [transition("loop", ["p_in"], ["p_in"])],
+    const partial = component("Partial", {
+      implements: ["Stage"],
+      types: [color("Part", [{ id: "weight", type: "real" }])],
+      places: [place("In", { isPort: true, colorId: "Part" })],
+      transitions: [transition("Loop", ["In"], ["In"])],
     });
 
     expect(
@@ -179,20 +167,20 @@ describe("checkInterfaces", () => {
   });
 
   it("reports an interface that implements an interface, once, as an error on it", () => {
-    const draft = component("draft", {
+    const draft = component("Draft", {
       interface: true,
       // Neither is held against it: the one problem is that it implements at all.
-      implements: ["stage", "ghost"],
+      implements: ["Stage", "Ghost"],
     });
 
     expect(checkInterfaces(net({ components: [stage, draft] }))).toMatchObject([
-      { componentId: "draft", code: "interface-implements", severity: "error" },
+      { componentId: "Draft", code: "interface-implements", severity: "error" },
     ]);
   });
 
   it("reports implementing something that is not an interface", () => {
-    const other = component("other");
-    const wrong = component("wrong", { implements: ["other", "ghost"] });
+    const other = component("Other");
+    const wrong = component("Wrong", { implements: ["Other", "Ghost"] });
 
     expect(
       checkInterfaces(net({ components: [other, wrong] })).map(
@@ -202,8 +190,8 @@ describe("checkInterfaces", () => {
   });
 
   it("checks an interface once, however often a component says it implements it", () => {
-    const bare = component("bare", {
-      implements: ["stage", "ghost", "stage", "ghost"],
+    const bare = component("Bare", {
+      implements: ["Stage", "Ghost", "Stage", "Ghost"],
     });
 
     expect(
@@ -219,7 +207,7 @@ describe("checkInterfaces", () => {
   });
 
   it("holds each of two components with one id to its own ports and parameters", () => {
-    const lacking = component("fast", { implements: ["stage"] });
+    const lacking = component("Fast", { implements: ["Stage"] });
 
     expect(
       checkInterfaces(net({ components: [stage, fast, lacking] })).map(
@@ -231,45 +219,45 @@ describe("checkInterfaces", () => {
   it("reports an instance of an interface with nothing bound, and accepts a document default or an instance choice", () => {
     const unbound = net({
       components: [stage, fast],
-      componentInstances: [instance("s1", "stage")],
+      componentInstances: [instance("S1", "Stage")],
     });
     expect(checkInterfaces(unbound)).toMatchObject([
-      { componentId: null, instanceId: "s1", code: "unbound-instance" },
+      { componentId: null, instanceId: "S1", code: "unbound-instance" },
     ]);
 
     const byDefault = {
       ...unbound,
-      implementations: [defaultOf("stage", "fast")],
+      implementations: [defaultOf("Stage", "Fast")],
     };
     expect(checkInterfaces(byDefault)).toEqual([]);
 
     const byInstance = net({
       components: [stage, fast],
-      componentInstances: [instance("s1", "stage", "fast")],
+      componentInstances: [instance("S1", "Stage", "Fast")],
     });
     expect(checkInterfaces(byInstance)).toEqual([]);
   });
 
   it("reports two defaults for one interface, once, and runs the first", () => {
-    const slow = { ...fast, id: "slow", name: "slow" };
+    const slow = { ...fast, id: "Slow" };
     const sdcpn = net({
       components: [stage, fast, slow],
-      componentInstances: [instance("s1", "stage")],
+      componentInstances: [instance("S1", "Stage")],
       implementations: [
-        defaultOf("stage", "fast"),
-        defaultOf("stage", "slow"),
-        defaultOf("stage", "fast"),
-        defaultOf("ghost", "fast"),
-        defaultOf("ghost", "slow"),
+        defaultOf("Stage", "Fast"),
+        defaultOf("Stage", "Slow"),
+        defaultOf("Stage", "Fast"),
+        defaultOf("Ghost", "Fast"),
+        defaultOf("Ghost", "Slow"),
       ],
     });
 
     expect(checkInterfaces(sdcpn)).toMatchObject([
-      { componentId: "stage", code: "duplicate-default", severity: "error" },
+      { componentId: "Stage", code: "duplicate-default", severity: "error" },
       { componentId: null, code: "duplicate-default", severity: "error" },
     ]);
-    expect(resolveImplementation(sdcpn, instance("s1", "stage"))).toMatchObject(
-      { kind: "bound", implementation: { id: "fast" } },
+    expect(resolveImplementation(sdcpn, instance("S1", "Stage"))).toMatchObject(
+      { kind: "bound", implementation: { id: "Fast" } },
     );
   });
 
@@ -278,7 +266,7 @@ describe("checkInterfaces", () => {
     const sdcpn = net({
       components: [stage, fast],
       implementations: Array.from({ length: size }, () =>
-        defaultOf("stage", "fast"),
+        defaultOf("Stage", "Fast"),
       ),
     });
 
@@ -287,7 +275,7 @@ describe("checkInterfaces", () => {
     const elapsed = Date.now() - started;
 
     expect(problems).toMatchObject([
-      { componentId: "stage", code: "duplicate-default" },
+      { componentId: "Stage", code: "duplicate-default" },
     ]);
     expect(problems[0]?.message).toContain(`${size} default implementations`);
     // One pass takes milliseconds; a search of the list for every entry
@@ -296,32 +284,32 @@ describe("checkInterfaces", () => {
   });
 
   it("reports a binding to a component that does not implement the interface, naming it", () => {
-    const stranger = component("stranger");
+    const stranger = component("Stranger");
     const sdcpn = net({
       components: [stage, fast, stranger],
-      componentInstances: [instance("s1", "stage", "stranger")],
+      componentInstances: [instance("S1", "Stage", "Stranger")],
     });
 
     const problems = checkInterfaces(sdcpn);
     expect(problems).toMatchObject([
-      { instanceId: "s1", code: "unbound-instance" },
+      { instanceId: "S1", code: "unbound-instance" },
     ]);
-    expect(problems[0]?.message).toContain("does not implement stage");
+    expect(problems[0]?.message).toContain("does not implement Stage");
   });
 
   it("checks instances inside components against the document's defaults", () => {
-    const line = component("line", {
-      componentInstances: [instance("inner", "stage")],
+    const line = component("Line", {
+      componentInstances: [instance("Inner", "Stage")],
     });
     const sdcpn = net({ components: [stage, fast, line] });
 
     expect(checkInterfaces(sdcpn)).toMatchObject([
-      { componentId: "line", instanceId: "inner", code: "unbound-instance" },
+      { componentId: "Line", instanceId: "Inner", code: "unbound-instance" },
     ]);
     expect(
       checkInterfaces({
         ...sdcpn,
-        implementations: [defaultOf("stage", "fast")],
+        implementations: [defaultOf("Stage", "Fast")],
       }),
     ).toEqual([]);
   });
@@ -331,15 +319,15 @@ describe("checkInterfaces", () => {
     const sdcpn = net({
       components: [stage, fast],
       componentInstances: Array.from({ length: size }, (_, index) =>
-        instance(`s${index}`, "stage"),
+        instance(`S${index}`, "Stage"),
       ),
       implementations: [
         ...Array.from({ length: size }, (_, index) =>
-          defaultOf(`other${index}`, "fast"),
+          defaultOf(`Other${index}`, "Fast"),
         ),
-        defaultOf("stage", "fast"),
+        defaultOf("Stage", "Fast"),
         // Of two entries for one interface the first applies.
-        defaultOf("stage", "gone"),
+        defaultOf("Stage", "Gone"),
       ],
     });
 
@@ -360,8 +348,7 @@ describe("an implementation bound across a library", () => {
   /** An instance of the library's interface that runs a component of the document. */
   const scaleRunning = (id: string, implementation: string) => ({
     id,
-    name: id,
-    component: { from: logistics.id, id: "scale" },
+    component: { from: logistics.id, id: "Scale" },
     implementation: { id: implementation },
     parameterValues: {},
     x: 0,
@@ -370,20 +357,17 @@ describe("an implementation bound across a library", () => {
 
   it("is held to the interface once for the instances bound alike, however many", () => {
     // In and Out declare no direction, under 20,000 arcs that give them one.
-    const wide = component("wide", {
-      places: [
-        place("wide_in", { name: "In", isPort: true }),
-        place("wide_out", { name: "Out", isPort: true }),
-      ],
+    const wide = component("Wide", {
+      places: [place("In", { isPort: true }), place("Out", { isPort: true })],
       transitions: Array.from({ length: 10_000 }, (_, index) =>
-        transition(`move-${index}`, ["wide_in"], ["wide_out"]),
+        transition(`Move${index}`, ["In"], ["Out"]),
       ),
-      parameters: [parameter("wide_rate", "rate")],
+      parameters: [parameter("rate")],
     });
     const sdcpn = net({
       components: [wide],
       componentInstances: Array.from({ length: 2000 }, (_, index) =>
-        scaleRunning(`s${index}`, "wide"),
+        scaleRunning(`S${index}`, "Wide"),
       ),
     });
 
@@ -397,17 +381,17 @@ describe("an implementation bound across a library", () => {
   });
 
   it("reports what it falls short of on every instance bound to it", () => {
-    const backwards = component("backwards", {
+    const backwards = component("Backwards", {
       places: [
-        place("back_in", { name: "In", isPort: true, portDirection: "out" }),
-        place("back_out", { name: "Out", isPort: true, portDirection: "out" }),
+        place("In", { isPort: true, portDirection: "out" }),
+        place("Out", { isPort: true, portDirection: "out" }),
       ],
     });
     const sdcpn = net({
       components: [backwards],
       componentInstances: [
-        scaleRunning("s1", "backwards"),
-        scaleRunning("s2", "backwards"),
+        scaleRunning("S1", "Backwards"),
+        scaleRunning("S2", "Backwards"),
       ],
     });
 
@@ -417,10 +401,10 @@ describe("an implementation bound across a library", () => {
         code,
       ]),
     ).toEqual([
-      ["s1", "port-direction-mismatch"],
-      ["s1", "missing-parameter"],
-      ["s2", "port-direction-mismatch"],
-      ["s2", "missing-parameter"],
+      ["S1", "port-direction-mismatch"],
+      ["S1", "missing-parameter"],
+      ["S2", "port-direction-mismatch"],
+      ["S2", "missing-parameter"],
     ]);
   });
 });
@@ -429,18 +413,18 @@ describe("an implementation that lists many interfaces", () => {
   it("is read once for the instances bound to it, however many", () => {
     const size = 50_000;
     // The list names the interface last, after as many it does not have.
-    const versatile = component("versatile", {
+    const versatile = component("Versatile", {
       ...fast,
-      id: "versatile",
+      id: "Versatile",
       implements: [
-        ...Array.from({ length: size }, (_, index) => `other${index}`),
-        "stage",
+        ...Array.from({ length: size }, (_, index) => `Other${index}`),
+        "Stage",
       ],
     });
     const sdcpn = net({
       components: [stage, versatile],
       componentInstances: Array.from({ length: size }, (_, index) =>
-        instance(`s${index}`, "stage", "versatile"),
+        instance(`S${index}`, "Stage", "Versatile"),
       ),
     });
 
@@ -455,17 +439,17 @@ describe("an implementation that lists many interfaces", () => {
     expect(elapsed).toBeLessThan(1_000);
   });
 
-  it("has its ports and parameters read by name once, however many interfaces it is held to", () => {
+  it("has its ports and parameters read by id once, however many interfaces it is held to", () => {
     // Five thousand interfaces that declare nothing, and one implementation
     // of them all with ten thousand ports and as many parameters.
     const interfaces = Array.from({ length: 5_000 }, (_, index) =>
-      component(`empty${index}`, { interface: true }),
+      component(`Empty${index}`, { interface: true }),
     );
-    const names = Array.from({ length: 10_000 }, (_, index) => `item-${index}`);
-    const wide = component("wide", {
+    const numbers = Array.from({ length: 10_000 }, (_, index) => index);
+    const wide = component("Wide", {
       implements: interfaces.map(({ id }) => id),
-      places: names.map((name) => place(`port_${name}`, { isPort: true })),
-      parameters: names.map((name) => parameter(`rate_${name}`, name)),
+      places: numbers.map((number) => place(`Port${number}`, { isPort: true })),
+      parameters: numbers.map((number) => parameter(`rate_${number}`)),
     });
 
     const started = Date.now();
@@ -482,31 +466,28 @@ describe("an implementation that lists many interfaces", () => {
 
 describe("an implementation with many ports, token types and parameters", () => {
   const size = 20_000;
-  const names = Array.from({ length: size }, (_, index) => `item-${index}`);
-  /** A port for each name, of a token type of its own, and a parameter for each. */
+  const numbers = Array.from({ length: size }, (_, index) => index);
+  /** A port for each number, of a token type of its own, and a parameter for each. */
   const wide = (id: string, overrides: Partial<Component>) =>
     component(id, {
-      types: names.map((name) =>
-        color(`${id}_type_${name}`, [
-          { elementId: "w", name: "weight", type: "real" },
-        ]),
+      types: numbers.map((number) =>
+        color(`${id}Type${number}`, [{ id: "weight", type: "real" }]),
       ),
-      places: names.map((name) =>
-        place(`${id}_${name}`, {
-          name,
+      places: numbers.map((number) =>
+        place(`Port${number}`, {
           isPort: true,
-          colorId: `${id}_type_${name}`,
+          colorId: `${id}Type${number}`,
         }),
       ),
-      parameters: names.map((name) => parameter(`${id}_rate_${name}`, name)),
+      parameters: numbers.map((number) => parameter(`rate_${number}`)),
       ...overrides,
     });
 
   it("is held to its interface with one read of each of its lists", () => {
     const sdcpn = net({
       components: [
-        wide("stage", { interface: true }),
-        wide("fast", { implements: ["stage"] }),
+        wide("Stage", { interface: true }),
+        wide("Fast", { implements: ["Stage"] }),
       ],
     });
 
@@ -522,25 +503,20 @@ describe("an implementation with many ports, token types and parameters", () => 
 
   it("is held to the first of two places, types or parameters with one id", () => {
     const twice = <Item>(items: Item[]): Item[] => [...items, ...items];
-    const typed = component("typed", {
+    const typed = component("Typed", {
       interface: true,
-      types: [color("t", [{ elementId: "w", name: "weight", type: "real" }])],
-      places: [place("typed_in", { name: "In", isPort: true, colorId: "t" })],
-      parameters: [parameter("typed_rate", "rate")],
+      types: [color("Load", [{ id: "weight", type: "real" }])],
+      places: [place("In", { isPort: true, colorId: "Load" })],
+      parameters: [parameter("rate")],
     });
-    const doubled = component("doubled", {
-      implements: ["typed"],
+    const doubled = component("Doubled", {
+      implements: ["Typed"],
       types: [
-        color("t", [{ elementId: "w", name: "weight", type: "real" }]),
-        color("t", [{ elementId: "n", name: "count", type: "integer" }]),
+        color("Load", [{ id: "weight", type: "real" }]),
+        color("Load", [{ id: "count", type: "integer" }]),
       ],
-      places: twice([
-        place("doubled_in", { name: "In", isPort: true, colorId: "t" }),
-      ]),
-      parameters: [
-        parameter("doubled_rate", "rate"),
-        parameter("doubled_rate", "rate", "boolean"),
-      ],
+      places: twice([place("In", { isPort: true, colorId: "Load" })]),
+      parameters: [parameter("rate"), parameter("rate", "boolean")],
     });
 
     expect(checkInterfaces(net({ components: [typed, doubled] }))).toEqual([]);
@@ -550,29 +526,21 @@ describe("an implementation with many ports, token types and parameters", () => 
 describe("an interface with many token types and places that are not ports", () => {
   it("is read once, however many implementations are held to it", () => {
     const size = 10_000;
-    const typed = component("typed", {
+    const typed = component("Typed", {
       interface: true,
       types: Array.from({ length: size }, (_, index) =>
-        color(`type-${index}`, [
-          { elementId: "w", name: "weight", type: "real" },
-        ]),
+        color(`Type${index}`, [{ id: "weight", type: "real" }]),
       ),
       places: [
-        ...Array.from({ length: size }, (_, index) => place(`note-${index}`)),
-        place("typed_in", {
-          name: "In",
-          isPort: true,
-          colorId: `type-${size - 1}`,
-        }),
+        ...Array.from({ length: size }, (_, index) => place(`Note${index}`)),
+        place("In", { isPort: true, colorId: `Type${size - 1}` }),
       ],
     });
     const implementations = Array.from({ length: 5_000 }, (_, index) =>
-      component(`impl${index}`, {
-        implements: ["typed"],
-        types: [color("t", [{ elementId: "w", name: "weight", type: "real" }])],
-        places: [
-          place(`impl${index}_in`, { name: "In", isPort: true, colorId: "t" }),
-        ],
+      component(`Impl${index}`, {
+        implements: ["Typed"],
+        types: [color("Load", [{ id: "weight", type: "real" }])],
+        places: [place("In", { isPort: true, colorId: "Load" })],
       }),
     );
 
@@ -592,13 +560,13 @@ describe("an interface with many token types and places that are not ports", () 
 describe("the directions of an implementation's ports", () => {
   // A thousand ports that declare no direction, under 20,000 arcs that
   // consume from them.
-  const names = Array.from({ length: 1000 }, (_, index) => `port-${index}`);
+  const names = Array.from({ length: 1000 }, (_, index) => `Port${index}`);
   const wide = (implemented: string[]) =>
-    component("wide", {
+    component("Wide", {
       implements: implemented,
       places: names.map((name) => place(name, { isPort: true })),
       transitions: Array.from({ length: 20 }, (_, index) =>
-        transition(`take-${index}`, names, []),
+        transition(`Take${index}`, names, []),
       ),
     });
   /** An interface that declares the given ports as inputs. */
@@ -606,13 +574,13 @@ describe("the directions of an implementation's ports", () => {
     component(id, {
       interface: true,
       places: ports.map((name) =>
-        place(`${id}_${name}`, { name, isPort: true, portDirection: "in" }),
+        place(name, { isPort: true, portDirection: "in" }),
       ),
     });
 
   it("are read off its arcs once, however many ports its interface declares", () => {
     const sdcpn = net({
-      components: [inputs("stage", names), wide(["stage"])],
+      components: [inputs("Stage", names), wide(["Stage"])],
     });
 
     const started = Date.now();
@@ -624,7 +592,7 @@ describe("the directions of an implementation's ports", () => {
   });
 
   it("are read off its arcs once, however many interfaces it implements", () => {
-    const stages = names.map((name) => inputs(`stage_${name}`, [name]));
+    const stages = names.map((name) => inputs(`Stage${name}`, [name]));
     const sdcpn = net({
       components: [...stages, wide(stages.map(({ id }) => id))],
     });
@@ -638,18 +606,16 @@ describe("the directions of an implementation's ports", () => {
   });
 
   it("are held against what each interface declares", () => {
-    const outputs = component("outputs", {
+    const outputs = component("Outputs", {
       interface: true,
-      places: [
-        place("out_0", { name: "port-0", isPort: true, portDirection: "out" }),
-      ],
+      places: [place("Port0", { isPort: true, portDirection: "out" })],
     });
     const sdcpn = net({
-      components: [inputs("stage", names), outputs, wide(["stage", "outputs"])],
+      components: [inputs("Stage", names), outputs, wide(["Stage", "Outputs"])],
     });
 
     expect(checkInterfaces(sdcpn)).toMatchObject([
-      { componentId: "wide", code: "port-direction-mismatch" },
+      { componentId: "Wide", code: "port-direction-mismatch" },
     ]);
   });
 });
@@ -658,39 +624,38 @@ describe("a component that runs inside itself", () => {
   it("is reported on the instance that closes the loop, through a binding or not", () => {
     // The decorator shape: an implementation that wraps an instance of its
     // own interface, which the default then binds back to it.
-    const wrapper = component("wrapper", {
+    const wrapper = component("Wrapper", {
       ...fast,
-      id: "wrapper",
-      name: "wrapper",
-      componentInstances: [instance("inner", "stage")],
+      id: "Wrapper",
+      componentInstances: [instance("Inner", "Stage")],
     });
     const sdcpn = net({
       components: [stage, fast, wrapper],
-      implementations: [defaultOf("stage", "wrapper")],
+      implementations: [defaultOf("Stage", "Wrapper")],
     });
 
     const problems = checkInterfaces(sdcpn);
     expect(problems).toMatchObject([
-      { componentId: "wrapper", instanceId: "inner", code: "component-cycle" },
+      { componentId: "Wrapper", instanceId: "Inner", code: "component-cycle" },
     ]);
-    expect(problems[0]?.message).toContain("inner runs wrapper inside itself");
+    expect(problems[0]?.message).toContain("Inner runs Wrapper inside itself");
     expect(
       checkInterfaces({
         ...sdcpn,
-        implementations: [defaultOf("stage", "fast")],
+        implementations: [defaultOf("Stage", "Fast")],
       }),
     ).toEqual([]);
 
-    const outer = component("outer", {
-      componentInstances: [instance("o", "middle")],
+    const outer = component("Outer", {
+      componentInstances: [instance("O", "Middle")],
     });
-    const middle = component("middle", {
-      componentInstances: [instance("m", "outer")],
+    const middle = component("Middle", {
+      componentInstances: [instance("M", "Outer")],
     });
     expect(checkInterfaces(net({ components: [outer, middle] }))).toMatchObject(
       [
-        { componentId: "outer", instanceId: "o", code: "component-cycle" },
-        { componentId: "middle", instanceId: "m", code: "component-cycle" },
+        { componentId: "Outer", instanceId: "O", code: "component-cycle" },
+        { componentId: "Middle", instanceId: "M", code: "component-cycle" },
       ],
     );
   });
@@ -699,37 +664,37 @@ describe("a component that runs inside itself", () => {
     const holder = (id: string, ...held: string[]) =>
       component(id, {
         componentInstances: held.map((heldId) =>
-          instance(`${id}_${heldId}`, heldId),
+          instance(`${id}${heldId}`, heldId),
         ),
       });
-    // Two loops, `a` with `b` and `c` with `d`, and `b` holding `c` between them.
+    // Two loops, `A` with `B` and `C` with `D`, and `B` holding `C` between them.
     const sdcpn = net({
       components: [
-        holder("entry", "a"),
-        holder("a", "b"),
-        holder("b", "a", "c"),
-        holder("c", "d"),
-        holder("d", "c"),
+        holder("Entry", "A"),
+        holder("A", "B"),
+        holder("B", "A", "C"),
+        holder("C", "D"),
+        holder("D", "C"),
       ],
     });
 
     expect(
       checkInterfaces(sdcpn).map(({ instanceId, code }) => [instanceId, code]),
     ).toEqual([
-      ["a_b", "component-cycle"],
-      ["b_a", "component-cycle"],
-      ["c_d", "component-cycle"],
-      ["d_c", "component-cycle"],
+      ["AB", "component-cycle"],
+      ["BA", "component-cycle"],
+      ["CD", "component-cycle"],
+      ["DC", "component-cycle"],
     ]);
   });
 
   it("checks a long chain of components, each holding the next, in one pass", () => {
     const length = 2_000;
     const chain = Array.from({ length }, (_, index) =>
-      component(`link${index}`, {
+      component(`Link${index}`, {
         componentInstances:
           index + 1 < length
-            ? [instance(`holds${index + 1}`, `link${index + 1}`)]
+            ? [instance(`Holds${index + 1}`, `Link${index + 1}`)]
             : [],
       }),
     );
@@ -744,29 +709,28 @@ describe("a component that runs inside itself", () => {
 
 describe("a fusion on a port of an interface", () => {
   it("is checked against the port of the implementation that runs", () => {
-    const narrow = component("narrow", {
-      implements: ["stage"],
+    const narrow = component("Narrow", {
+      implements: ["Stage"],
       places: [
-        place("narrow_in", { name: "In", isPort: true, capacity: 3 }),
-        place("narrow_out", { name: "Out", isPort: true }),
+        place("In", { isPort: true, capacity: 3 }),
+        place("Out", { isPort: true }),
       ],
-      parameters: [parameter("narrow_rate", "rate")],
+      parameters: [parameter("rate")],
     });
     const sdcpn = net({
-      places: [place("buffer", { capacity: 5 })],
+      places: [place("Buffer", { capacity: 5 })],
       components: [stage, narrow],
-      implementations: [defaultOf("stage", "narrow")],
-      componentInstances: [instance("s1", "stage")],
+      implementations: [defaultOf("Stage", "Narrow")],
+      componentInstances: [instance("S1", "Stage")],
       fusions: [
         {
-          id: "f1",
-          name: "F1",
+          id: "F1",
           members: [
-            { kind: "place", placeId: "buffer" },
+            { kind: "place", placeId: "Buffer" },
             {
               kind: "componentPort",
-              componentInstanceId: "s1",
-              portPlaceId: "stage_in",
+              componentInstanceId: "S1",
+              portPlaceId: "In",
             },
           ],
         },
@@ -777,7 +741,7 @@ describe("a fusion on a port of an interface", () => {
       checkFusions(document).filter(({ severity }) => severity === "error");
 
     expect(errors(sdcpn)).toMatchObject([
-      { fusionId: "f1", code: "capacity-mismatch" },
+      { fusionId: "F1", code: "capacity-mismatch" },
     ]);
     // Unbound, the interface's own port is all there is to check.
     expect(errors({ ...sdcpn, implementations: undefined })).toEqual([]);
@@ -787,36 +751,34 @@ describe("a fusion on a port of an interface", () => {
     // Two thousand ports on the interface and on its implementation, every
     // one of five instances' fused, and the default that binds them last in
     // a long list.
-    const names = Array.from({ length: 2000 }, (_, index) => `port-${index}`);
-    const portsOf = (id: string) =>
-      names.map((name) => place(`${id}_${name}`, { name, isPort: true }));
-    const wideStage = component("wide_stage", {
+    const names = Array.from({ length: 2000 }, (_, index) => `Port${index}`);
+    const ports = () => names.map((name) => place(name, { isPort: true }));
+    const wideStage = component("WideStage", {
       interface: true,
-      places: portsOf("stage"),
+      places: ports(),
     });
-    const wide = component("wide", {
-      implements: ["wide_stage"],
-      places: portsOf("wide"),
+    const wide = component("Wide", {
+      implements: ["WideStage"],
+      places: ports(),
     });
-    const instances = ["s1", "s2", "s3", "s4", "s5"];
+    const instances = ["S1", "S2", "S3", "S4", "S5"];
     const sdcpn = net({
       components: [wideStage, wide],
       implementations: [
         ...Array.from({ length: 20_000 }, (_, index) =>
-          defaultOf(`other${index}`, "wide"),
+          defaultOf(`Other${index}`, "Wide"),
         ),
-        defaultOf("wide_stage", "wide"),
+        defaultOf("WideStage", "Wide"),
       ],
-      componentInstances: instances.map((id) => instance(id, "wide_stage")),
+      componentInstances: instances.map((id) => instance(id, "WideStage")),
       fusions: [
         {
-          id: "f1",
-          name: "F1",
+          id: "F1",
           members: instances.flatMap((componentInstanceId) =>
             names.map((name) => ({
               kind: "componentPort" as const,
               componentInstanceId,
-              portPlaceId: `stage_${name}`,
+              portPlaceId: name,
             })),
           ),
         },
@@ -836,32 +798,29 @@ describe("a fusion on a port of an interface", () => {
     // that port, and one implementation of ten thousand ports behind them all.
     const count = 2_000;
     const interfaces = Array.from({ length: count }, (_, index) =>
-      component(`narrow${index}`, {
+      component(`Narrow${index}`, {
         interface: true,
-        places: [
-          place(`narrow${index}_port`, { name: `port-${index}`, isPort: true }),
-        ],
+        places: [place(`Port${index}`, { isPort: true })],
       }),
     );
-    const wide = component("wide", {
+    const wide = component("Wide", {
       implements: interfaces.map(({ id }) => id),
       places: Array.from({ length: 10_000 }, (_, index) =>
-        place(`port-${index}`, { isPort: true }),
+        place(`Port${index}`, { isPort: true }),
       ),
     });
     const sdcpn = net({
       components: [...interfaces, wide],
       componentInstances: interfaces.map(({ id }, index) =>
-        instance(`s${index}`, id, "wide"),
+        instance(`S${index}`, id, "Wide"),
       ),
       fusions: [
         {
-          id: "f1",
-          name: "F1",
-          members: interfaces.map(({ id }, index) => ({
+          id: "F1",
+          members: interfaces.map((_, index) => ({
             kind: "componentPort" as const,
-            componentInstanceId: `s${index}`,
-            portPlaceId: `${id}_port`,
+            componentInstanceId: `S${index}`,
+            portPlaceId: `Port${index}`,
           })),
         },
       ],
@@ -880,67 +839,67 @@ describe("a fusion on a port of an interface", () => {
 
 describe("resolveImplementation", () => {
   it("prefers the instance's choice over the document's default", () => {
-    const slow = { ...fast, id: "slow", name: "slow" };
+    const slow = { ...fast, id: "Slow" };
     const sdcpn = net({
       components: [stage, fast, slow],
-      implementations: [defaultOf("stage", "fast")],
+      implementations: [defaultOf("Stage", "Fast")],
     });
 
-    expect(resolveImplementation(sdcpn, instance("s1", "stage"))).toMatchObject(
-      { kind: "bound", implementation: { id: "fast" }, chosenBy: "document" },
+    expect(resolveImplementation(sdcpn, instance("S1", "Stage"))).toMatchObject(
+      { kind: "bound", implementation: { id: "Fast" }, chosenBy: "document" },
     );
     expect(
-      resolveImplementation(sdcpn, instance("s1", "stage", "slow")),
+      resolveImplementation(sdcpn, instance("S1", "Stage", "Slow")),
     ).toMatchObject({
       kind: "bound",
-      implementation: { id: "slow" },
+      implementation: { id: "Slow" },
       chosenBy: "instance",
     });
-    expect(resolveImplementation(sdcpn, instance("f1", "fast"))).toMatchObject({
+    expect(resolveImplementation(sdcpn, instance("F1", "Fast"))).toMatchObject({
       kind: "component",
-      component: { id: "fast" },
+      component: { id: "Fast" },
     });
   });
 });
 
-describe("mapInterfacePorts", () => {
-  it("maps the interface's ports onto the implementation's by name", () => {
-    expect([
-      ...mapInterfacePorts(indexComponent(stage), indexComponent(fast)),
-    ]).toEqual([
-      ["stage_in", "fast_in"],
-      ["stage_out", "fast_out"],
-    ]);
+describe("implementationPort", () => {
+  it("finds the implementation's port with the id of the interface's", () => {
+    expect(
+      stage.places.map((port) =>
+        implementationPort(indexComponent(fast), port),
+      ),
+    ).toEqual(fast.places);
   });
 
-  it("maps a port onto the last of two of the implementation's with its name", () => {
-    const twice = component("twice", {
-      places: [
-        place("first_in", { name: "In", isPort: true }),
-        place("last_in", { name: "In", isPort: true }),
-        place("inner", { name: "Out" }),
-      ],
+  it("finds none where the implementation has no place of that id, or one that is no port", () => {
+    const partial = component("Partial", {
+      places: [place("In", { isPort: true }), place("Out")],
     });
 
-    expect([
-      ...mapInterfacePorts(indexComponent(stage), indexComponent(twice)),
-    ]).toEqual([["stage_in", "last_in"]]);
+    expect(
+      stage.places.map((port) =>
+        implementationPort(indexComponent(partial), port),
+      ),
+    ).toEqual([partial.places[0], undefined]);
+    expect(
+      implementationPort(indexComponent(partial), { id: "Gone" }),
+    ).toBeUndefined();
   });
 });
 
 describe("implementationsOf", () => {
   it("leaves out an interface that says it implements another: it has no body to run", () => {
-    const draft = component("draft", {
+    const draft = component("Draft", {
       interface: true,
-      implements: ["stage"],
+      implements: ["Stage"],
     });
     const sdcpn = net({ components: [stage, fast, draft] });
 
     expect(
-      implementationsOf(sdcpn, { id: "stage" }).map(
+      implementationsOf(sdcpn, { id: "Stage" }).map(
         (candidate) => candidate.component.id,
       ),
-    ).toEqual(["fast"]);
+    ).toEqual(["Fast"]);
   });
 });
 
@@ -948,27 +907,27 @@ describe("describeUnboundInstance", () => {
   const described = (sdcpn: SDCPN, held: ReturnType<typeof instance>) => {
     const binding = resolveImplementation(sdcpn, held);
     return binding?.kind === "unbound"
-      ? describeUnboundInstance(binding, held.name)
+      ? describeUnboundInstance(binding, held.id)
       : undefined;
   };
-  const stranger = component("stranger");
-  const draft = component("draft", { interface: true });
+  const stranger = component("Stranger");
+  const draft = component("Draft", { interface: true });
   const components = [stage, stranger, draft];
 
   it("names the instance for a choice of its own that cannot run", () => {
     const sdcpn = net({
       components,
-      implementations: [defaultOf("stage", "stranger")],
+      implementations: [defaultOf("Stage", "Stranger")],
     });
 
-    expect(described(sdcpn, instance("s1", "stage", "gone"))).toBe(
-      "s1 names an implementation that does not exist.",
+    expect(described(sdcpn, instance("S1", "Stage", "Gone"))).toBe(
+      "S1 names an implementation that does not exist.",
     );
-    expect(described(sdcpn, instance("s1", "stage", "draft"))).toBe(
-      "s1 names draft as its implementation, which is an interface itself.",
+    expect(described(sdcpn, instance("S1", "Stage", "Draft"))).toBe(
+      "S1 names Draft as its implementation, which is an interface itself.",
     );
-    expect(described(sdcpn, instance("s1", "stage", "stranger"))).toBe(
-      "s1 names stranger as its implementation, which does not implement stage.",
+    expect(described(sdcpn, instance("S1", "Stage", "Stranger"))).toBe(
+      "S1 names Stranger as its implementation, which does not implement Stage.",
     );
   });
 
@@ -977,21 +936,21 @@ describe("describeUnboundInstance", () => {
       described(
         net({
           components,
-          implementations: [defaultOf("stage", implementationId)],
+          implementations: [defaultOf("Stage", implementationId)],
         }),
-        instance("s1", "stage"),
+        instance("S1", "Stage"),
       );
     const lead =
-      "s1 chooses no implementation, and the document's default for stage";
+      "S1 chooses no implementation, and the document's default for Stage";
 
-    expect(withDefault("gone")).toBe(
+    expect(withDefault("Gone")).toBe(
       `${lead} names an implementation that does not exist.`,
     );
-    expect(withDefault("draft")).toBe(
-      `${lead} names draft as its implementation, which is an interface itself.`,
+    expect(withDefault("Draft")).toBe(
+      `${lead} names Draft as its implementation, which is an interface itself.`,
     );
-    expect(withDefault("stranger")).toBe(
-      `${lead} names stranger as its implementation, which does not implement stage.`,
+    expect(withDefault("Stranger")).toBe(
+      `${lead} names Stranger as its implementation, which does not implement Stage.`,
     );
   });
 });

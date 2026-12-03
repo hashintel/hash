@@ -1,8 +1,9 @@
-import { useRef } from "react";
+import { useId, useRef } from "react";
 
 import { css } from "@hashintel/ds-helpers/css";
 
 import { useIsReadOnly } from "../../../../react/editing/use-is-read-only";
+import { useRenameEntity } from "../../../../react/editing/use-rename-entity";
 import { CodeEditor } from "../../../monaco/code-editor";
 import { useDraftField } from "../../../shared/use-draft-field";
 import { focusLands } from "../../../worksheet/focus-flow";
@@ -10,6 +11,7 @@ import { fieldLabelStyle, fieldRowStyle, fieldValueStyle } from "./part-styles";
 
 import type { CodeEditorProps } from "../../../monaco/code-editor";
 import type { BodyPartContext } from "./cell-body-parts";
+import type { EntityIdKind } from "@hashintel/petrinaut-core";
 
 const CODE_LINE_HEIGHT = 18;
 
@@ -179,7 +181,75 @@ const inlineInputStyle = css({
     outline: "[none]",
     backgroundColor: "neutral.s00",
   },
+  "&[aria-invalid=true]": { borderColor: "red.s90" },
 });
+
+/**
+ * The input of a text field of a cell. Its owner holds the draft: blur and
+ * Enter are done with it, Escape discards it, and both keys hand the focus
+ * back to the part.
+ */
+const PartInput: React.FC<{
+  value: string;
+  onChange: (value: string) => void;
+  /** The user is done with the draft, by blur or by Enter. */
+  onCommit: () => void;
+  /** Escape: the field goes back to the net's value. */
+  onDiscard: () => void;
+  "aria-label": string;
+  "aria-invalid"?: boolean;
+  "aria-describedby"?: string;
+}> = ({
+  value,
+  onChange,
+  onCommit,
+  onDiscard,
+  "aria-label": ariaLabel,
+  "aria-invalid": ariaInvalid,
+  "aria-describedby": ariaDescribedBy,
+}) => {
+  const isReadOnly = useIsReadOnly();
+  // Enter and Escape hand focus back to the part, which blurs the input: that
+  // blur must not commit a second time (Enter) or commit the draft the user
+  // just discarded (Escape).
+  const skipBlurCommitRef = useRef(false);
+
+  return (
+    <input
+      tabIndex={-1}
+      className={inlineInputStyle}
+      style={{ width: `${Math.min(Math.max(value.length + 2, 6), 48)}ch` }}
+      aria-label={ariaLabel}
+      aria-invalid={ariaInvalid}
+      aria-describedby={ariaDescribedBy}
+      readOnly={isReadOnly}
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+      onBlur={() => {
+        if (skipBlurCommitRef.current) {
+          skipBlurCommitRef.current = false;
+          return;
+        }
+        onCommit();
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          // The part takes the focus before the commit. It selects its cell
+          // under the id the cell has now, and a commit that changes that id
+          // carries the selection with it: the other way round, the part
+          // would select an id the net no longer has.
+          skipBlurCommitRef.current = true;
+          event.currentTarget.closest<HTMLElement>("[data-cell-part]")?.focus();
+          onCommit();
+        } else if (event.key === "Escape") {
+          onDiscard();
+          skipBlurCommitRef.current = true;
+        }
+      }}
+    />
+  );
+};
 
 /**
  * Inline draft text input for one field of a cell: edits stay local until
@@ -195,52 +265,107 @@ export const PartTextField: React.FC<{
 }> = ({ sourceId, value, onCommit, isValid, "aria-label": ariaLabel }) => {
   const isReadOnly = useIsReadOnly();
   const draft = useDraftField({ sourceId, sourceValue: value });
-  // Enter and Escape hand focus back to the part, which blurs the input
-  // before their own state settles — the blur must not commit again (Enter)
-  // or commit the draft the user just discarded (Escape).
-  const skipBlurCommitRef = useRef(false);
 
-  const commit = () => {
-    if (isReadOnly || draft.value === value) {
-      return;
-    }
-    if (isValid?.(draft.value) ?? true) {
-      onCommit(draft.value);
-    } else {
-      draft.setValue(value);
-    }
+  return (
+    <PartInput
+      aria-label={ariaLabel}
+      value={draft.value}
+      onChange={draft.setValue}
+      onCommit={() => {
+        if (isReadOnly || draft.value === value) {
+          return;
+        }
+        if (isValid?.(draft.value) ?? true) {
+          onCommit(draft.value);
+        } else {
+          draft.setValue(value);
+        }
+      }}
+      onDiscard={() => draft.setValue(value)}
+    />
+  );
+};
+
+const idFieldStyle = css({
+  display: "inline-flex",
+  flexDirection: "column",
+  alignItems: "flex-start",
+  gap: "0.5",
+});
+
+const idErrorStyle = css({
+  fontFamily: "body",
+  fontSize: "xs",
+  color: "red.s100",
+  paddingX: "1",
+});
+
+/**
+ * Inline field for the id of an entity. A draft is checked when the user is
+ * done with it: it must be an id of the kind that nothing else in its
+ * namespace has. A valid one renames the entity, and every arc, reference
+ * and piece of code that names it follows. One that is not valid stays in
+ * the field, with what is wrong written beneath it.
+ */
+export const PartIdField: React.FC<{
+  kind: EntityIdKind;
+  /** The id the entity has now. */
+  id: string;
+  /** The token type of a field. */
+  ownerId?: string;
+  /** Called with the id the entity took. */
+  onRenamed?: (to: string) => void;
+  "aria-label": string;
+}> = ({ kind, id, ownerId, onRenamed, "aria-label": ariaLabel }) => {
+  const isReadOnly = useIsReadOnly();
+  const { rename, validate } = useRenameEntity();
+  const draft = useDraftField({ sourceId: id, sourceValue: id });
+  const errorId = useId();
+  const entity = ownerId === undefined ? { kind, id } : { kind, id, ownerId };
+  // The error belongs to a draft, which a read-only field cannot change.
+  const error = isReadOnly ? null : draft.error;
+
+  const reset = () => {
+    draft.setValue(id);
+    draft.setError(null);
   };
 
   return (
-    <input
-      tabIndex={-1}
-      className={inlineInputStyle}
-      style={{
-        width: `${Math.min(Math.max(draft.value.length + 2, 6), 48)}ch`,
-      }}
-      aria-label={ariaLabel}
-      readOnly={isReadOnly}
-      value={draft.value}
-      onChange={(event) => draft.setValue(event.target.value)}
-      onBlur={() => {
-        if (skipBlurCommitRef.current) {
-          skipBlurCommitRef.current = false;
-          return;
-        }
-        commit();
-      }}
-      onKeyDown={(event) => {
-        if (event.key === "Enter") {
-          event.preventDefault();
-          commit();
-          skipBlurCommitRef.current = true;
-          event.currentTarget.closest<HTMLElement>("[data-cell-part]")?.focus();
-        } else if (event.key === "Escape") {
+    <span className={idFieldStyle}>
+      <PartInput
+        aria-label={ariaLabel}
+        aria-invalid={error !== null}
+        aria-describedby={error === null ? undefined : errorId}
+        value={draft.value}
+        onChange={(value) => {
           draft.setValue(value);
-          skipBlurCommitRef.current = true;
-        }
-      }}
-    />
+          draft.setError(null);
+        }}
+        onCommit={() => {
+          if (isReadOnly || draft.value === id) {
+            return;
+          }
+          const result = validate(entity, draft.value);
+          if (!result.valid) {
+            draft.setError(result.error);
+            return;
+          }
+          if (rename({ ...entity, to: result.id })) {
+            onRenamed?.(result.id);
+          } else {
+            // The id the entity has, written with spaces around it, or a
+            // rename the editor refused.
+            reset();
+          }
+        }}
+        onDiscard={reset}
+      />
+      {error === null ? null : (
+        <span id={errorId} role="alert" className={idErrorStyle}>
+          {error}
+        </span>
+      )}
+    </span>
   );
 };
 

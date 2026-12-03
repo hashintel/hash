@@ -1,10 +1,9 @@
 import {
   generateArcId,
   getArcEndpointKey,
-  mutationActionInputSchemas,
   placeArcEndpoint,
-  resolveComponent,
   type ArcEndpoint,
+  type EntityIdKind,
   type PetrinautAiCommandToolInput,
   type PetrinautAiCommandToolName,
   type PetrinautAiMutationToolInput,
@@ -80,86 +79,62 @@ const getName = (value: unknown): string | undefined => {
   return typeof maybeName === "string" ? maybeName : undefined;
 };
 
-const findById = <Item extends { id: string }>(
-  items: Item[] | undefined,
-  id: string,
-): Item | undefined => items?.find((item) => item.id === id);
+/** The parameters of one net. An ID names a parameter within its net only. */
+type ParameterNet = Pick<SDCPN, "parameters"> | undefined;
 
-const entityName = (
+/** The net a call edits: the component it targets, or the root net. */
+const targetNetOf = (
   definition: SDCPN | undefined,
-  target: SelectionItem,
-): string | undefined => {
-  switch (target.type) {
-    case "place":
-      return findById(definition?.places, target.id)?.name;
-    case "transition":
-      return findById(definition?.transitions, target.id)?.name;
-    case "type":
-      return findById(definition?.types, target.id)?.name;
-    case "differentialEquation":
-      return findById(definition?.differentialEquations, target.id)?.name;
-    case "parameter":
-      return findById(definition?.parameters, target.id)?.name;
-    case "arc":
-      return undefined;
-  }
+  targetComponentId: string | null | undefined,
+): ParameterNet =>
+  targetComponentId == null
+    ? definition
+    : definition?.components?.find(({ id }) => id === targetComponentId);
+
+/** The name a parameter carries beside its ID: a label, which code never reads. */
+const parameterName = (
+  net: ParameterNet,
+  parameterId: string,
+): string | undefined =>
+  net?.parameters.find((parameter) => parameter.id === parameterId)?.name;
+
+/** What a summary calls a parameter: its name, or its ID where the net is not at hand. */
+const parameterLabel = (net: ParameterNet, parameterId: string): string =>
+  parameterName(net, parameterId) ?? parameterId;
+
+const itemLabel = (net: ParameterNet, item: SelectionItem): string => {
+  const typeLabel =
+    item.type === "differentialEquation" ? "equation" : item.type;
+  const name =
+    item.type === "parameter" ? parameterLabel(net, item.id) : item.id;
+  return `${typeLabel}: ${name}`;
 };
 
-const scenarioName = (
-  definition: SDCPN | undefined,
-  scenarioId: string,
-): string | undefined => findById(definition?.scenarios, scenarioId)?.name;
-
-const metricName = (
-  definition: SDCPN | undefined,
-  metricId: string,
-): string | undefined => findById(definition?.metrics, metricId)?.name;
-
-const typeElementName = (
-  definition: SDCPN | undefined,
-  typeId: string,
-  elementId: string,
-): string | undefined =>
-  findById(definition?.types, typeId)?.elements.find(
-    (element) => element.elementId === elementId,
-  )?.name;
-
-const updatedOrExistingName = ({
-  definitionName,
-  id,
-  update,
-}: {
-  definitionName?: string;
-  id: string;
-  update?: unknown;
-}): string => getName(update) ?? definitionName ?? id;
-
-const renameDetail = ({
-  definitionName,
-  update,
-}: {
-  definitionName?: string;
-  update?: unknown;
-}): string | undefined => {
+/** The name a parameter had, where an update gives it another. */
+const previousNameDetail = (
+  previousName: string | undefined,
+  update: unknown,
+): string | undefined => {
   const updatedName = getName(update);
-
-  return updatedName && definitionName && updatedName !== definitionName
-    ? `Previous name: ${definitionName}`
+  return updatedName && previousName && updatedName !== previousName
+    ? `Previous name: ${previousName}`
     : undefined;
 };
 
-const targetName = (
-  definition: SDCPN | undefined,
-  target: SelectionItem,
-): string => entityName(definition, target) ?? target.id;
-
-const itemLabel = (
-  definition: SDCPN | undefined,
-  item: SelectionItem,
-): string => {
-  const typeLabel =
-    item.type === "differentialEquation" ? "equation" : item.type;
-  return `${typeLabel}: ${targetName(definition, item)}`;
+/** What a summary calls each kind of entity whose ID `renameEntity` changes. */
+const renamedKindLabels: Record<EntityIdKind, string> = {
+  place: "place",
+  transition: "transition",
+  componentInstance: "component instance",
+  fusion: "fusion",
+  type: "type",
+  differentialEquation: "equation",
+  component: "component",
+  parameter: "parameter",
+  metric: "metric",
+  scenario: "scenario",
+  typeElement: "type element",
+  scenarioParameter: "scenario parameter",
 };
 
 const normalizeArcToolEndpoint = (input: {
@@ -167,47 +142,22 @@ const normalizeArcToolEndpoint = (input: {
   endpoint?: ArcEndpoint;
 }): ArcEndpoint => input.endpoint ?? placeArcEndpoint(input.placeId ?? "");
 
-const componentPortName = (
-  definition: SDCPN | undefined,
-  endpoint: Extract<ArcEndpoint, { kind: "componentPort" }>,
-): string => {
-  const instance = definition?.componentInstances?.find(
-    ({ id }) => id === endpoint.componentInstanceId,
-  );
-  // A port of a component of an import is named by its id: its library is
-  // not among what a summary reads.
-  const component =
-    definition && instance
-      ? resolveComponent(definition, instance.component)
-      : undefined;
-  const port = component?.places.find(
-    (place) => place.id === endpoint.portPlaceId,
-  );
-  return `${instance?.name ?? endpoint.componentInstanceId}.${
-    port?.name ?? endpoint.portPlaceId
-  }`;
-};
-
-const arcEndpointDetail = (
-  definition: SDCPN | undefined,
-  input: {
-    placeId?: string;
-    endpoint?: ArcEndpoint;
-    transitionId: string;
-  },
-): string => {
+/** The place end of an arc as a summary names it: the place's ID, or the instance's and its port's. */
+const endpointName = (input: {
+  placeId?: string;
+  endpoint?: ArcEndpoint;
+}): string => {
   const endpoint = normalizeArcToolEndpoint(input);
-  const place =
-    endpoint.kind === "place"
-      ? targetName(definition, { type: "place", id: endpoint.placeId })
-      : componentPortName(definition, endpoint);
-  const transition = targetName(definition, {
-    type: "transition",
-    id: input.transitionId,
-  });
-
-  return `${place} <-> ${transition}`;
+  return endpoint.kind === "place"
+    ? endpoint.placeId
+    : `${endpoint.componentInstanceId}.${endpoint.portPlaceId}`;
 };
+
+const arcEndpointDetail = (input: {
+  placeId?: string;
+  endpoint?: ArcEndpoint;
+  transitionId: string;
+}): string => `${endpointName(input)} <-> ${input.transitionId}`;
 
 const addArcTitle = (input: {
   arcDirection: "input" | "output";
@@ -243,23 +193,39 @@ const arcTarget = (input: {
         }),
 });
 
-const endpointNameFromUpdateInput = (
-  definition: SDCPN | undefined,
-  input: {
-    placeId?: string;
-    endpoint?: ArcEndpoint;
-  },
-): string => {
-  const endpoint = input.endpoint ?? placeArcEndpoint(input.placeId ?? "");
-  return endpoint.kind === "place"
-    ? targetName(definition, { type: "place", id: endpoint.placeId })
-    : componentPortName(definition, endpoint);
-};
-
 const selectionTarget = (item: SelectionItem): PetrinautRevealTarget => ({
   kind: "selection",
   item,
 });
+
+/**
+ * Where a renamed entity is shown, under the ID it has at the time: the
+ * element itself, the token type of an attribute, or the scenario of a
+ * scenario parameter. A component has no place of its own to show.
+ */
+const renamedTarget = (
+  { kind, ownerId }: { kind: EntityIdKind; ownerId?: string },
+  id: string,
+): PetrinautRevealTarget | undefined => {
+  switch (kind) {
+    case "typeElement":
+      return ownerId === undefined
+        ? undefined
+        : selectionTarget({ type: "type", id: ownerId });
+    case "scenarioParameter":
+      return ownerId === undefined
+        ? undefined
+        : { kind: "simulateView", mode: "scenarios", itemId: ownerId };
+    case "scenario":
+      return { kind: "simulateView", mode: "scenarios", itemId: id };
+    case "metric":
+      return { kind: "simulateView", mode: "metrics", itemId: id };
+    case "component":
+      return undefined;
+    default:
+      return selectionTarget({ type: kind, id });
+  }
+};
 
 export type AiToolCall =
   | {
@@ -291,289 +257,166 @@ export const summarizeApplyAutoLayout = (
   };
 };
 
-/** A mutation call with its input parsed, so its ids are the converted ids the document stores. */
-const withConvertedIds = (call: AiToolCall): AiToolCall => {
-  if (!Object.hasOwn(mutationActionInputSchemas, call.toolName)) {
-    return call;
-  }
-  const parsed = mutationActionInputSchemas[
-    call.toolName as PetrinautAiMutationToolName
-  ].safeParse(call.input);
-  return parsed.success
-    ? ({ ...call, input: parsed.data } as AiToolCall)
-    : call;
-};
-
 export const summarizePetrinautAiToolCall = (
   call: AiToolCall,
   context: AiToolSummaryContext = {},
 ): AiToolSummary => {
   const { definition } = context;
-  const { input, toolName } = withConvertedIds(call);
+  const { input, toolName } = call;
 
   switch (toolName) {
     case "addPlace":
       return {
-        title: `Added place ${input.name}`,
+        title: `Added place ${input.id}`,
         target: selectionTarget({ type: "place", id: input.id }),
       };
     case "updatePlace":
       return {
-        title: `Updated place ${updatedOrExistingName({
-          definitionName: entityName(definition, {
-            type: "place",
-            id: input.placeId,
-          }),
-          id: input.placeId,
-          update: input.update,
-        })}`,
-        detail: renameDetail({
-          definitionName: entityName(definition, {
-            type: "place",
-            id: input.placeId,
-          }),
-          update: input.update,
-        }),
+        title: `Updated place ${input.placeId}`,
         target: selectionTarget({ type: "place", id: input.placeId }),
       };
     case "updatePlacePosition":
       return {
-        title: `Moved place ${targetName(definition, {
-          type: "place",
-          id: input.placeId,
-        })}`,
+        title: `Moved place ${input.placeId}`,
         target: selectionTarget({ type: "place", id: input.placeId }),
       };
     case "removePlace":
-      return {
-        title: `Removed place ${targetName(definition, {
-          type: "place",
-          id: input.placeId,
-        })}`,
-      };
+      return { title: `Removed place ${input.placeId}` };
     case "addTransition":
       return {
-        title: `Added transition ${input.name}`,
+        title: `Added transition ${input.id}`,
         target: selectionTarget({ type: "transition", id: input.id }),
       };
     case "updateTransition":
       return {
-        title: `Updated transition ${updatedOrExistingName({
-          definitionName: entityName(definition, {
-            type: "transition",
-            id: input.transitionId,
-          }),
-          id: input.transitionId,
-          update: input.update,
-        })}`,
-        detail: renameDetail({
-          definitionName: entityName(definition, {
-            type: "transition",
-            id: input.transitionId,
-          }),
-          update: input.update,
-        }),
+        title: `Updated transition ${input.transitionId}`,
         target: selectionTarget({ type: "transition", id: input.transitionId }),
       };
     case "updateTransitionPosition":
       return {
-        title: `Moved transition ${targetName(definition, {
-          type: "transition",
-          id: input.transitionId,
-        })}`,
+        title: `Moved transition ${input.transitionId}`,
         target: selectionTarget({ type: "transition", id: input.transitionId }),
       };
     case "removeTransition":
-      return {
-        title: `Removed transition ${targetName(definition, {
-          type: "transition",
-          id: input.transitionId,
-        })}`,
-      };
+      return { title: `Removed transition ${input.transitionId}` };
     case "addArc":
       return {
         title: addArcTitle(input),
-        detail: arcEndpointDetail(definition, input),
+        detail: arcEndpointDetail(input),
         target: selectionTarget(arcTarget(input)),
       };
     case "removeArc":
       return {
         title: `Removed ${input.arcDirection} arc`,
-        detail: arcEndpointDetail(definition, input),
+        detail: arcEndpointDetail(input),
       };
     case "updateArcWeight":
       return {
         title: "Updated arc weight",
-        detail: `${arcEndpointDetail(definition, input)}: ${input.weight}`,
+        detail: `${arcEndpointDetail(input)}: ${input.weight}`,
         target: selectionTarget(arcTarget(input)),
       };
     case "updateArcType":
       return {
         title: "Updated input arc type",
-        detail: `${arcEndpointDetail(definition, input)}: ${input.type}`,
+        detail: `${arcEndpointDetail(input)}: ${input.type}`,
         target: selectionTarget(arcTarget({ ...input, arcDirection: "input" })),
       };
     case "updateArcPlace":
       return {
         title: "Updated arc endpoint",
-        detail: `${endpointNameFromUpdateInput(definition, {
+        detail: `${endpointName({
           placeId: input.oldPlaceId,
           endpoint: input.oldEndpoint,
-        })} -> ${endpointNameFromUpdateInput(definition, {
+        })} -> ${endpointName({
           placeId: input.newPlaceId,
           endpoint: input.newEndpoint,
         })}`,
       };
     case "addType":
       return {
-        title: `Added type ${input.name}`,
+        title: `Added type ${input.id}`,
         target: selectionTarget({ type: "type", id: input.id }),
       };
     case "updateType":
       return {
-        title: `Updated type ${updatedOrExistingName({
-          definitionName: entityName(definition, {
-            type: "type",
-            id: input.typeId,
-          }),
-          id: input.typeId,
-          update: input.update,
-        })}`,
-        detail: renameDetail({
-          definitionName: entityName(definition, {
-            type: "type",
-            id: input.typeId,
-          }),
-          update: input.update,
-        }),
+        title: `Updated type ${input.typeId}`,
         target: selectionTarget({ type: "type", id: input.typeId }),
       };
     case "removeType":
-      return {
-        title: `Removed type ${targetName(definition, {
-          type: "type",
-          id: input.typeId,
-        })}`,
-      };
+      return { title: `Removed type ${input.typeId}` };
     case "addTypeElement":
       return {
-        title: `Added type element ${input.element.name}`,
+        title: `Added type element ${input.element.id}`,
         detail: input.typeId,
         target: selectionTarget({ type: "type", id: input.typeId }),
       };
     case "updateTypeElement":
       return {
-        title: `Updated type element ${updatedOrExistingName({
-          definitionName: typeElementName(
-            definition,
-            input.typeId,
-            input.elementId,
-          ),
-          id: input.elementId,
-          update: input.update,
-        })}`,
-        detail: targetName(definition, { type: "type", id: input.typeId }),
+        title: `Updated type element ${input.elementId}`,
+        detail: input.typeId,
         target: selectionTarget({ type: "type", id: input.typeId }),
       };
     case "removeTypeElement":
       return {
-        title: `Removed type element ${
-          typeElementName(definition, input.typeId, input.elementId) ??
-          input.elementId
-        }`,
-        detail: targetName(definition, { type: "type", id: input.typeId }),
+        title: `Removed type element ${input.elementId}`,
+        detail: input.typeId,
         target: selectionTarget({ type: "type", id: input.typeId }),
       };
     case "moveTypeElement":
       return {
-        title: `Moved type element ${
-          typeElementName(definition, input.typeId, input.elementId) ??
-          input.elementId
-        }`,
-        detail: targetName(definition, { type: "type", id: input.typeId }),
+        title: `Moved type element ${input.elementId}`,
+        detail: input.typeId,
         target: selectionTarget({ type: "type", id: input.typeId }),
       };
     case "addDifferentialEquation":
       return {
-        title: `Added equation ${input.name}`,
+        title: `Added equation ${input.id}`,
         target: selectionTarget({ type: "differentialEquation", id: input.id }),
       };
     case "updateDifferentialEquation":
       return {
-        title: `Updated equation ${updatedOrExistingName({
-          definitionName: entityName(definition, {
-            type: "differentialEquation",
-            id: input.equationId,
-          }),
-          id: input.equationId,
-          update: input.update,
-        })}`,
-        detail: renameDetail({
-          definitionName: entityName(definition, {
-            type: "differentialEquation",
-            id: input.equationId,
-          }),
-          update: input.update,
-        }),
+        title: `Updated equation ${input.equationId}`,
         target: selectionTarget({
           type: "differentialEquation",
           id: input.equationId,
         }),
       };
     case "removeDifferentialEquation":
-      return {
-        title: `Removed equation ${targetName(definition, {
-          type: "differentialEquation",
-          id: input.equationId,
-        })}`,
-      };
+      return { title: `Removed equation ${input.equationId}` };
     case "addParameter":
       return {
         title: `Added parameter ${input.name}`,
         target: selectionTarget({ type: "parameter", id: input.id }),
       };
-    case "updateParameter":
+    case "updateParameter": {
+      const net = targetNetOf(definition, input.targetComponentId);
       return {
-        title: `Updated parameter ${updatedOrExistingName({
-          definitionName: entityName(definition, {
-            type: "parameter",
-            id: input.parameterId,
-          }),
-          id: input.parameterId,
-          update: input.update,
-        })}`,
-        detail: renameDetail({
-          definitionName: entityName(definition, {
-            type: "parameter",
-            id: input.parameterId,
-          }),
-          update: input.update,
-        }),
+        title: `Updated parameter ${
+          getName(input.update) ?? parameterLabel(net, input.parameterId)
+        }`,
+        detail: previousNameDetail(
+          parameterName(net, input.parameterId),
+          input.update,
+        ),
         target: selectionTarget({ type: "parameter", id: input.parameterId }),
       };
+    }
     case "removeParameter":
       return {
-        title: `Removed parameter ${targetName(definition, {
-          type: "parameter",
-          id: input.parameterId,
-        })}`,
+        title: `Removed parameter ${parameterLabel(
+          targetNetOf(definition, input.targetComponentId),
+          input.parameterId,
+        )}`,
       };
     case "addScenario":
       return {
-        title: `Added scenario ${input.name}`,
+        title: `Added scenario ${input.id}`,
         target: { kind: "simulateView", mode: "scenarios", itemId: input.id },
       };
     case "updateScenario":
       return {
-        title: `Updated scenario ${updatedOrExistingName({
-          definitionName: scenarioName(definition, input.scenarioId),
-          id: input.scenarioId,
-          update: input.update,
-        })}`,
-        detail: renameDetail({
-          definitionName: scenarioName(definition, input.scenarioId),
-          update: input.update,
-        }),
+        title: `Updated scenario ${input.scenarioId}`,
         target: {
           kind: "simulateView",
           mode: "scenarios",
@@ -581,27 +424,15 @@ export const summarizePetrinautAiToolCall = (
         },
       };
     case "removeScenario":
-      return {
-        title: `Removed scenario ${
-          scenarioName(definition, input.scenarioId) ?? input.scenarioId
-        }`,
-      };
+      return { title: `Removed scenario ${input.scenarioId}` };
     case "addMetric":
       return {
-        title: `Added metric ${input.name}`,
+        title: `Added metric ${input.id}`,
         target: { kind: "simulateView", mode: "metrics", itemId: input.id },
       };
     case "updateMetric":
       return {
-        title: `Updated metric ${updatedOrExistingName({
-          definitionName: metricName(definition, input.metricId),
-          id: input.metricId,
-          update: input.update,
-        })}`,
-        detail: renameDetail({
-          definitionName: metricName(definition, input.metricId),
-          update: input.update,
-        }),
+        title: `Updated metric ${input.metricId}`,
         target: {
           kind: "simulateView",
           mode: "metrics",
@@ -609,18 +440,21 @@ export const summarizePetrinautAiToolCall = (
         },
       };
     case "removeMetric":
+      return { title: `Removed metric ${input.metricId}` };
+    case "renameEntity":
       return {
-        title: `Removed metric ${
-          metricName(definition, input.metricId) ?? input.metricId
-        }`,
+        title: `Renamed ${renamedKindLabels[input.kind]} ${input.id} to ${input.to}`,
+        target: renamedTarget(input, input.to),
       };
-    case "deleteItemsByIds":
+    case "deleteItemsByIds": {
+      const net = targetNetOf(definition, input.targetComponentId);
       return {
         title: `Deleted ${input.items.length} item${
           input.items.length === 1 ? "" : "s"
         }`,
-        items: input.items.map((item) => itemLabel(definition, item)),
+        items: input.items.map((item) => itemLabel(net, item)),
       };
+    }
     case "commitNodePositions":
       return {
         title: `Moved ${input.commits.length} node${

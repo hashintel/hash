@@ -66,8 +66,8 @@ export const InitialStateEditor: React.FC<InitialStateEditorProps> = ({
   const { currentFrameReader, totalFrames } = use(ExecutionFrameSourceContext);
 
   const columns: SpreadsheetColumn[] = placeType.elements.map((element) => ({
-    id: element.elementId,
-    name: element.name,
+    id: element.id,
+    name: element.id,
     type: element.type,
   }));
   const marking = initialMarking[place.id];

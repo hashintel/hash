@@ -22,7 +22,6 @@ import {
 } from "@hashintel/brunch-agent";
 import {
   DEFAULT_PETRINAUT_EXTENSIONS,
-  canonicalizePetrinautIds,
   createJsonDocHandle,
   type PetrinautExperimentHost,
   type PetrinautExperimentRequest,
@@ -137,8 +136,7 @@ const nonEmptySDCPN: SDCPN = {
   ...emptySDCPN,
   places: [
     {
-      id: "place-1",
-      name: "PlaceOne",
+      id: "PlaceOne",
       colorId: null,
       dynamicsEnabled: false,
       x: 0,
@@ -436,8 +434,7 @@ describe("AiAssistantPanel composer submissions", () => {
                     toolCallId: "read-only-place",
                     toolName: "addPlace",
                     input: {
-                      id: "queue",
-                      name: "Queue",
+                      id: "Queue",
                       colorId: null,
                       dynamicsEnabled: false,
                       x: 0,
@@ -895,20 +892,24 @@ describe("AiAssistantPanel composer submissions", () => {
 
   test("runs the host mutation boundary once before matching output insertion and continuation in StrictMode", async () => {
     let boundInstance: ReturnType<typeof createPetrinaut> | undefined;
-    const observedNames: (string | undefined)[] = [];
+    const observedCapacities: (number | null | undefined)[] = [];
     const executeMutation = vi.fn<
       NonNullable<PetrinautAiAssistant["executeMutation"]>
     >((call) => {
       expect(call.toolCallId).toBe("a3-panel-call");
       expect(call.toolName).toBe("updatePlace");
-      observedNames.push(boundInstance?.definition.get().places[0]?.name);
+      observedCapacities.push(
+        boundInstance?.definition.get().places[0]?.capacity,
+      );
       const output = call.execute();
-      observedNames.push(boundInstance?.definition.get().places[0]?.name);
+      observedCapacities.push(
+        boundInstance?.definition.get().places[0]?.capacity,
+      );
       return output;
     });
     const sendMessages = vi.fn<PetrinautAiTransport["sendMessages"]>(
       async ({ messages }) => {
-        expect(observedNames).toEqual(["PlaceOne", "ObservedPlace"]);
+        expect(observedCapacities).toEqual([undefined, 2]);
         expect(messages.flatMap((message) => message.parts)).toContainEqual(
           expect.objectContaining({
             toolCallId: "a3-panel-call",
@@ -938,8 +939,8 @@ describe("AiAssistantPanel composer submissions", () => {
                 toolCallId: "a3-panel-call",
                 state: "input-available",
                 input: {
-                  placeId: "place-1",
-                  update: { name: "ObservedPlace" },
+                  placeId: "PlaceOne",
+                  update: { capacity: 2 },
                 },
               },
             ],
@@ -950,7 +951,7 @@ describe("AiAssistantPanel composer submissions", () => {
     });
     boundInstance = instance;
     await waitFor(() => expect(executeMutation).toHaveBeenCalledOnce());
-    expect(observedNames).toEqual(["PlaceOne", "ObservedPlace"]);
+    expect(observedCapacities).toEqual([undefined, 2]);
     // The production diagnostics wrapper can wait one second before sending.
     await waitFor(() => expect(sendMessages).toHaveBeenCalledOnce(), {
       timeout: 5_000,
@@ -1165,7 +1166,7 @@ describe("AiAssistantPanel composer submissions", () => {
             type: "tool-updatePlace",
             toolCallId: "observed-mutation",
             state: "input-available",
-            input: { placeId: "place-1", update: { name: "MustNotApply" } },
+            input: { placeId: "PlaceOne", update: { capacity: 9 } },
           },
         ],
       },
@@ -1200,7 +1201,9 @@ describe("AiAssistantPanel composer submissions", () => {
     await screen.findByText("Local idle again");
     expect(executeMutation).not.toHaveBeenCalled();
     expect(sendMessages).toHaveBeenCalledOnce();
-    expect(mounted.instance.definition.get().places[0]?.name).toBe("PlaceOne");
+    expect(
+      mounted.instance.definition.get().places[0]?.capacity,
+    ).toBeUndefined();
     mounted.unmount();
     canReplace = true;
     const reopened = renderTestPanel({
@@ -1211,7 +1214,9 @@ describe("AiAssistantPanel composer submissions", () => {
     await act(async () => {});
     expect(executeMutation).not.toHaveBeenCalled();
     expect(sendMessages).toHaveBeenCalledOnce();
-    expect(reopened.instance.definition.get().places[0]?.name).toBe("PlaceOne");
+    expect(
+      reopened.instance.definition.get().places[0]?.capacity,
+    ).toBeUndefined();
   });
 
   test("following still executes locally streamed static tools and continues exactly once", async () => {
@@ -1228,7 +1233,7 @@ describe("AiAssistantPanel composer submissions", () => {
             type: "tool-input-available",
             toolName: "updatePlace",
             toolCallId: "local-mutation",
-            input: { placeId: "place-1", update: { name: "LocallyApplied" } },
+            input: { placeId: "PlaceOne", update: { capacity: 4 } },
           },
           { type: "finish-step" },
           { type: "finish", finishReason: "tool-calls" },
@@ -1248,14 +1253,12 @@ describe("AiAssistantPanel composer submissions", () => {
         followMessages: { canReplace: () => false },
       },
       petriNetDefinition: nonEmptySDCPN,
-      initialMessage: "Change the name",
+      initialMessage: "Change the capacity",
     });
     await screen.findByText("Local mutation continued", {}, { timeout: 5_000 });
     expect(executeMutation).toHaveBeenCalledOnce();
     expect(sendMessages).toHaveBeenCalledTimes(2);
-    expect(mounted.instance.definition.get().places[0]?.name).toBe(
-      "LocallyApplied",
-    );
+    expect(mounted.instance.definition.get().places[0]?.capacity).toBe(4);
   });
 
   test("following keeps observed interactive tools display-only during ordinary composer continuation", async () => {
@@ -1768,7 +1771,7 @@ describe("AiAssistantPanel composer submissions", () => {
       toolCallId: "pending-net-read",
       output: {
         title: "AI assistant panel test",
-        definition: canonicalizePetrinautIds(nonEmptySDCPN),
+        definition: nonEmptySDCPN,
         extensions: DEFAULT_PETRINAUT_EXTENSIONS,
       },
     });
@@ -2683,8 +2686,7 @@ describe("AiAssistantPanel composer submissions", () => {
           {
             colorId: null,
             dynamicsEnabled: false,
-            id: "place__review",
-            name: "Review",
+            id: "Review",
             x: 0,
             y: 0,
           },
@@ -3861,7 +3863,7 @@ describe("AiAssistantPanel composer submissions", () => {
         type: "tool-input-available",
         toolCallId: "stopped-mutation",
         toolName: "updatePlace",
-        input: { placeId: "place-1", update: { name: "MustNotApply" } },
+        input: { placeId: "PlaceOne", update: { capacity: 9 } },
       });
       streamController?.enqueue({ type: "finish-step" });
       streamController?.enqueue({ type: "finish", finishReason: "tool-calls" });
@@ -3889,9 +3891,9 @@ describe("AiAssistantPanel composer submissions", () => {
     // Let both deferred execution and any follow-up drain: withholding only
     // the send is insufficient if the mutation already ran after Stop.
     await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
-    expect(testInstances.at(-1)?.definition.get().places[0]?.name).toBe(
-      "PlaceOne",
-    );
+    expect(
+      testInstances.at(-1)?.definition.get().places[0]?.capacity,
+    ).toBeUndefined();
     expect(sendMessages).toHaveBeenCalledOnce();
     expect(screen.getByRole("button", { name: "Send message" })).toHaveProperty(
       "disabled",
@@ -3951,7 +3953,7 @@ describe("AiAssistantPanel composer submissions", () => {
             type: "tool-input-available",
             toolCallId: "withheld-mutation",
             toolName: "updatePlace",
-            input: { placeId: "place-1", update: { name: "MustNotApply" } },
+            input: { placeId: "PlaceOne", update: { capacity: 9 } },
           });
         }
         streamController?.enqueue({ type: "finish-step" });
@@ -3969,9 +3971,9 @@ describe("AiAssistantPanel composer submissions", () => {
       expect(
         screen.getAllByText(/Durable stop failed/u).length,
       ).toBeGreaterThan(0);
-      expect(testInstances.at(-1)?.definition.get().places[0]?.name).toBe(
-        "PlaceOne",
-      );
+      expect(
+        testInstances.at(-1)?.definition.get().places[0]?.capacity,
+      ).toBeUndefined();
       expect(sendMessages).toHaveBeenCalledOnce();
     },
   );
@@ -4184,7 +4186,7 @@ describe("AiAssistantPanel composer submissions", () => {
                     dynamic: true,
                     toolCallId: "refused",
                     toolName: "addPlace",
-                    input: { name: "Queue" },
+                    input: { id: "Queue" },
                   });
                   controller.enqueue({
                     type: "tool-input-available",
@@ -4253,7 +4255,7 @@ describe("AiAssistantPanel composer submissions", () => {
                 type: "tool-updatePlace",
                 toolCallId: "stopped-mutation",
                 state: "input-available",
-                input: { placeId: "place-1", update: { name: "MustNotApply" } },
+                input: { placeId: "PlaceOne", update: { capacity: 9 } },
               },
             ],
           },
@@ -4263,9 +4265,9 @@ describe("AiAssistantPanel composer submissions", () => {
       petriNetDefinition: nonEmptySDCPN,
     });
     await act(() => new Promise((resolve) => setTimeout(resolve, 30)));
-    expect(testInstances.at(-1)?.definition.get().places[0]?.name).toBe(
-      "PlaceOne",
-    );
+    expect(
+      testInstances.at(-1)?.definition.get().places[0]?.capacity,
+    ).toBeUndefined();
     expect(sendMessages).not.toHaveBeenCalled();
     expect(screen.getByText("Response stopped")).not.toBeNull();
   });
@@ -4295,7 +4297,7 @@ describe("AiAssistantPanel composer submissions", () => {
                 type: "tool-updatePlace",
                 toolCallId: "failed-mutation",
                 state: "input-available",
-                input: { placeId: "place-1", update: { name: "MustNotApply" } },
+                input: { placeId: "PlaceOne", update: { capacity: 9 } },
               },
               {
                 type: "dynamic-tool",
@@ -4312,9 +4314,9 @@ describe("AiAssistantPanel composer submissions", () => {
       petriNetDefinition: nonEmptySDCPN,
     });
     await act(() => new Promise((resolve) => setTimeout(resolve, 30)));
-    expect(testInstances.at(-1)?.definition.get().places[0]?.name).toBe(
-      "PlaceOne",
-    );
+    expect(
+      testInstances.at(-1)?.definition.get().places[0]?.capacity,
+    ).toBeUndefined();
     expect(execute).not.toHaveBeenCalled();
     expect(sendMessages).not.toHaveBeenCalled();
     expect(screen.getAllByText("No result — response failed")).toHaveLength(4);
@@ -4340,7 +4342,7 @@ describe("AiAssistantPanel composer submissions", () => {
                 toolName: "addPlace",
                 toolCallId: "other-panel-mutation",
                 state: "input-available",
-                input: { name: "Queue" },
+                input: { id: "Queue" },
               },
               {
                 type: `tool-${getLatestNetDefinitionToolName}`,
@@ -4420,8 +4422,7 @@ describe("AiAssistantPanel composer submissions", () => {
                 state: "input-available",
                 input: {
                   editor_id: hashProcessEditorId,
-                  placeId:
-                    canonicalizePetrinautIds(nonEmptySDCPN).places[0]?.id,
+                  placeId: nonEmptySDCPN.places[0]?.id,
                 },
               },
               {
@@ -4463,7 +4464,7 @@ describe("AiAssistantPanel composer submissions", () => {
     await act(() => new Promise((resolve) => setTimeout(resolve, 30)));
     expect(removePlace).not.toHaveBeenCalled();
     expect(hostSave.save).not.toHaveBeenCalled();
-    expect(instance.definition.get().places.map(({ name }) => name)).toEqual([
+    expect(instance.definition.get().places.map(({ id }) => id)).toEqual([
       "PlaceOne",
     ]);
     expect(run).not.toHaveBeenCalled();
@@ -7810,8 +7811,7 @@ describe("AiAssistantPanel host interactive tools", () => {
             outputParser: passthrough,
             execute: ({ edit }) => {
               edit.addPlace({
-                id: "host-place",
-                name: "HostPlace",
+                id: "HostPlace",
                 colorId: null,
                 dynamicsEnabled: false,
                 x: 0,

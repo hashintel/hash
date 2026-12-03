@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_PETRINAUT_EXTENSIONS } from "@hashintel/petrinaut-core";
 
 import { SDCPNContext } from "../../../../../../react/document/sdcpn-context";
+import { validateNewEntityId } from "../shared/validate-new-entity-id";
 import { useAdHocScenarioAuthoring } from "./use-ad-hoc-scenario-authoring";
 
 import type { SDCPNContextValue } from "../../../../../../react/document/sdcpn-context";
@@ -18,15 +19,13 @@ import type {
   SDCPN,
 } from "@hashintel/petrinaut-core";
 
-// Petrinaut ids, which the schema a scenario is saved through keeps as they are.
-const queuePlaceId = "00000000-0000-4000-8000-000000000001";
-const rateParameterId = "00000000-0000-4000-8000-000000000002";
+const queuePlaceId = "Queue";
+const rateParameterId = "rate";
 
 const sdcpn: SDCPN = {
   places: [
     {
       id: queuePlaceId,
-      name: "Queue",
       colorId: null,
       dynamicsEnabled: false,
       x: 0,
@@ -39,7 +38,6 @@ const sdcpn: SDCPN = {
     {
       id: rateParameterId,
       name: "Rate",
-      variableName: "rate",
       type: "real",
       defaultValue: "1.5",
     },
@@ -91,16 +89,16 @@ const Harness = ({
   return null;
 };
 
-const scenarioNamed = (name: string): Scenario => ({
-  id: name,
-  name,
+const scenarioWithId = (id: string): Scenario => ({
+  id,
   scenarioParameters: [],
   parameterOverrides: {},
   initialState: { type: "per_place", content: {} },
 });
 
+/** The hook as the creation drawer calls it: the scenario does not exist yet. */
 function renderAuthoring(
-  otherScenarioNames: string[] = [],
+  otherScenarioIds: string[] = [],
   code?: UseAdHocScenarioAuthoringOptions["code"],
 ) {
   const holder: {
@@ -109,17 +107,22 @@ function renderAuthoring(
   const capture = (value: ReturnType<typeof useAdHocScenarioAuthoring>) => {
     holder.current = value;
   };
+  const definition: SDCPN = {
+    ...sdcpn,
+    scenarios: otherScenarioIds.map(scenarioWithId),
+  };
   render(
     <SDCPNContext
-      value={{
-        ...sdcpnContextValue,
-        petriNetDefinition: {
-          ...sdcpn,
-          scenarios: otherScenarioNames.map(scenarioNamed),
-        },
-      }}
+      value={{ ...sdcpnContextValue, petriNetDefinition: definition }}
     >
-      <Harness options={{ code }} onValue={capture} />
+      <Harness
+        options={{
+          code,
+          validateId: (draft) =>
+            validateNewEntityId(definition, "scenario", draft),
+        }}
+        onValue={capture}
+      />
     </SDCPNContext>,
   );
   return holder as { current: ReturnType<typeof useAdHocScenarioAuthoring> };
@@ -129,16 +132,18 @@ describe("useAdHocScenarioAuthoring", () => {
   it("derives parameters and overrides, and persists the ad-hoc state", () => {
     const authoring = renderAuthoring();
     act(() => {
-      authoring.current.setName("Morning rush");
+      authoring.current.setId("morning_rush");
       authoring.current.setState(draftState);
     });
 
     expect(authoring.current.canSave).toBe(true);
-    const scenario = authoring.current.scenarioToSave("scenario-1");
+    const scenario = authoring.current.scenarioToSave();
     expect(scenario).not.toBeNull();
+    // The id typed is the id the scenario is saved under.
+    expect(scenario!.id).toBe("morning_rush");
     // The exposed Variable became the scenario's one tunable parameter.
     expect(scenario!.scenarioParameters).toEqual([
-      { type: "integer", identifier: "base_load", default: 6 },
+      { type: "integer", id: "base_load", default: 6 },
     ]);
     // The override survived, rewritten to read the exposed parameter.
     expect(scenario!.parameterOverrides[rateParameterId]).toContain(
@@ -150,39 +155,50 @@ describe("useAdHocScenarioAuthoring", () => {
     });
   });
 
-  it("blocks saving on a duplicate name or broken state", () => {
-    const authoring = renderAuthoring(["Morning rush"]);
+  it("blocks saving on an id that is taken or is not one a scenario can take", () => {
+    const authoring = renderAuthoring(["morning_rush"]);
     act(() => {
-      authoring.current.setName("Morning rush");
+      authoring.current.setId("morning_rush");
       authoring.current.setState(draftState);
     });
     expect(authoring.current.canSave).toBe(false);
-    expect(authoring.current.firstError).toContain("already exists");
-    expect(authoring.current.scenarioToSave("scenario-1")).toBeNull();
+    expect(authoring.current.firstError).toBe(
+      "The ID `morning_rush` is taken. Every ID is unique.",
+    );
+    expect(authoring.current.scenarioToSave()).toBeNull();
+
+    act(() => authoring.current.setId("Morning rush"));
+    expect(authoring.current.canSave).toBe(false);
+    expect(authoring.current.idError).toMatch(
+      /^The ID of a scenario is written in snake_case/,
+    );
+    expect(authoring.current.scenarioToSave()).toBeNull();
+
+    act(() => authoring.current.setId("evening_lull"));
+    expect(authoring.current.canSave).toBe(true);
+    expect(authoring.current.scenarioToSave()?.id).toBe("evening_lull");
   });
 
   it("keeps a code scenario's code verbatim and guards the parameters it reads", () => {
     const code = {
       body: "return { Queue: range(scenario.base_load).map(() => ({})) };",
-      parameters: [
-        { type: "integer" as const, identifier: "base_load", default: 6 },
-      ],
+      parameters: [{ type: "integer" as const, id: "base_load", default: 6 }],
     };
     const authoring = renderAuthoring([], code);
     act(() => {
-      authoring.current.setName("Constellation");
+      authoring.current.setId("constellation");
       authoring.current.setState({ ...draftState, places: {} });
     });
 
     expect(authoring.current.code).toBe(code.body);
     expect(authoring.current.canSave).toBe(true);
-    const scenario = authoring.current.scenarioToSave("scenario-1");
+    const scenario = authoring.current.scenarioToSave();
     expect(scenario?.initialState).toEqual({
       type: "code",
       content: code.body,
     });
     expect(scenario?.scenarioParameters).toEqual([
-      { type: "integer", identifier: "base_load", default: 6 },
+      { type: "integer", id: "base_load", default: 6 },
     ]);
 
     // Renaming the exposed Variable the code reads leaves `scenario.base_load`
@@ -198,19 +214,17 @@ describe("useAdHocScenarioAuthoring", () => {
     expect(authoring.current.firstError).toBe(
       'Variable "base_load" is read by the scenario\'s code as scenario.base_load; keep it exposed with that name and type.',
     );
-    expect(authoring.current.scenarioToSave("scenario-1")).toBeNull();
+    expect(authoring.current.scenarioToSave()).toBeNull();
   });
 
   it("refuses to save a code scenario with a Variable that is not exposed", () => {
     const code = {
       body: "return { Queue: range(scenario.base_load).map(() => ({})) };",
-      parameters: [
-        { type: "integer" as const, identifier: "base_load", default: 6 },
-      ],
+      parameters: [{ type: "integer" as const, id: "base_load", default: 6 }],
     };
     const authoring = renderAuthoring([], code);
     act(() => {
-      authoring.current.setName("Constellation");
+      authoring.current.setId("constellation");
       authoring.current.setState({
         ...draftState,
         places: {},
@@ -233,7 +247,7 @@ describe("useAdHocScenarioAuthoring", () => {
     expect(authoring.current.firstError).toBe(
       'Variable "spare" cannot be kept with code-defined initial state; turn Scenario Parameter on or delete it.',
     );
-    expect(authoring.current.scenarioToSave("scenario-1")).toBeNull();
+    expect(authoring.current.scenarioToSave()).toBeNull();
 
     act(() => {
       authoring.current.setState({
@@ -252,11 +266,9 @@ describe("useAdHocScenarioAuthoring", () => {
       });
     });
     expect(authoring.current.canSave).toBe(true);
-    expect(
-      authoring.current.scenarioToSave("scenario-1")?.scenarioParameters,
-    ).toEqual([
-      { type: "integer", identifier: "base_load", default: 6 },
-      { type: "integer", identifier: "spare", default: 2 },
+    expect(authoring.current.scenarioToSave()?.scenarioParameters).toEqual([
+      { type: "integer", id: "base_load", default: 6 },
+      { type: "integer", id: "spare", default: 2 },
     ]);
   });
 });

@@ -73,8 +73,7 @@ const TIMED_SDCPN: SDCPN = {
   ...EMPTY_SDCPN,
   transitions: [
     {
-      id: "arrive",
-      name: "Arrive",
+      id: "Arrive",
       inputArcs: [],
       outputArcs: [],
       lambdaType: "stochastic",
@@ -438,7 +437,7 @@ describe("ExperimentsProvider", () => {
           await getValue().createExperiment(
             {
               name: "Owned sweep",
-              scenarioId: "scenario",
+              scenarioId: "baseline",
               scenarioParameterValues: {
                 rate: { mode: "range", min: 0, max: 1 },
               },
@@ -453,10 +452,9 @@ describe("ExperimentsProvider", () => {
                 ...EMPTY_SDCPN,
                 scenarios: [
                   {
-                    id: "scenario",
-                    name: "Scenario",
+                    id: "baseline",
                     scenarioParameters: [
-                      { identifier: "rate", type: "real", default: 0.5 },
+                      { id: "rate", type: "real", default: 0.5 },
                     ],
                     parameterOverrides: {},
                     initialState: { type: "per_place", content: {} },
@@ -1066,8 +1064,7 @@ describe("ExperimentsProvider", () => {
       ...EMPTY_SDCPN,
       places: [
         {
-          id: "place-queue",
-          name: "Queue",
+          id: "Queue",
           colorId: null,
           dynamicsEnabled: false,
           x: 0,
@@ -1084,7 +1081,7 @@ describe("ExperimentsProvider", () => {
       ],
       netParameters: [],
       places: {
-        "place-queue": {
+        Queue: {
           kind: "uncoloured",
           count: { expression: "scenario.batches * 2", optimize: null },
         },
@@ -1110,7 +1107,7 @@ describe("ExperimentsProvider", () => {
         if (initMessage?.type !== "init") {
           throw new Error("Expected the experiment init message");
         }
-        expect(initMessage.initialMarking["place-queue"]).toBe(6);
+        expect(initMessage.initialMarking.Queue).toBe(6);
         worker.emit({ type: "ready" });
         await createPromise;
       });
@@ -1195,11 +1192,7 @@ describe("ExperimentsProvider", () => {
           throw new Error("Expected the experiment init message");
         }
         expect(initMessage.sdcpn.metrics).toEqual([
-          {
-            id: "constant",
-            name: "Constant",
-            code: "return 1;",
-          },
+          { id: "constant", code: "return 1;" },
         ]);
         expect(initMessage.hirArtifacts?.fingerprint).toBe(
           compileHirArtifacts(initMessage.sdcpn, initMessage.extensions)
@@ -1887,11 +1880,8 @@ describe("ExperimentsProvider", () => {
         ...EMPTY_SDCPN,
         scenarios: [
           {
-            id: "scenario",
-            name: "Scenario",
-            scenarioParameters: [
-              { type: "real", identifier: "beta", default: 0.5 },
-            ],
+            id: "baseline",
+            scenarioParameters: [{ type: "real", id: "beta", default: 0.5 }],
             parameterOverrides: {},
             initialState: { type: "per_place", content: {} },
           },
@@ -1906,7 +1896,7 @@ describe("ExperimentsProvider", () => {
       await act(async () => {
         experiment = await getValue().createExperiment({
           name: "Sweep",
-          scenarioId: "scenario",
+          scenarioId: "baseline",
           scenarioParameterValues: { beta: { mode: "range", min: 0, max: 1 } },
           runCount: 8,
           seed: 42,
@@ -1923,7 +1913,7 @@ describe("ExperimentsProvider", () => {
       expect(experiment).toMatchObject({
         status: "initializing",
         sweep: { computing: false, selectionKey: "beta=25" },
-        scenario: { id: "scenario" },
+        scenario: { id: "baseline" },
       });
       // The session took the move: a batch reached the worker, and the
       // navigation waits for its runs rather than failing.
@@ -1946,11 +1936,8 @@ describe("ExperimentsProvider", () => {
         ...EMPTY_SDCPN,
         scenarios: [
           {
-            id: "scenario",
-            name: "Scenario",
-            scenarioParameters: [
-              { type: "real", identifier: "beta", default: 0.5 },
-            ],
+            id: "baseline",
+            scenarioParameters: [{ type: "real", id: "beta", default: 0.5 }],
             parameterOverrides: {},
             initialState: { type: "per_place", content: {} },
           },
@@ -1962,7 +1949,7 @@ describe("ExperimentsProvider", () => {
     await act(async () => {
       experimentId = await createSelectedExperiment(getValue, {
         name: "Sweep",
-        scenarioId: "scenario",
+        scenarioId: "baseline",
         scenarioParameterValues: { beta: { mode: "range", min: 0, max: 1 } },
         runCount: 8,
         seed: 42,
@@ -2018,11 +2005,8 @@ describe("ExperimentsProvider", () => {
         ...EMPTY_SDCPN,
         scenarios: [
           {
-            id: "scenario",
-            name: "Scenario",
-            scenarioParameters: [
-              { type: "real", identifier: "beta", default: 0.5 },
-            ],
+            id: "baseline",
+            scenarioParameters: [{ type: "real", id: "beta", default: 0.5 }],
             parameterOverrides: {},
             initialState: { type: "per_place", content: {} },
           },
@@ -2034,7 +2018,7 @@ describe("ExperimentsProvider", () => {
     await act(async () => {
       experimentId = await createSelectedExperiment(getValue, {
         name: "Sweep",
-        scenarioId: "scenario",
+        scenarioId: "baseline",
         scenarioParameterValues: { beta: { mode: "range", min: 0, max: 1 } },
         runCount: 8,
         seed: 42,

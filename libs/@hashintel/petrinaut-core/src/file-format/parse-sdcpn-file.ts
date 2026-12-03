@@ -3,7 +3,6 @@
  * @role Reads a document of any age from file text or from a host object, writes the file format, and converts a document for export
  */
 
-import { canonicalizePetrinautIds } from "../document/petrinaut-id";
 import {
   describeDangerousSdcpnKeys,
   findDangerousSdcpnKeys,
@@ -12,12 +11,17 @@ import { parseDocumentText } from "./document-text";
 import { migrateLegacyComponentKeys } from "./legacy/migrate-legacy-component-keys";
 import { migrateLegacyDynamics } from "./legacy/migrate-legacy-dynamics";
 import {
+  migrateLegacyEntityIds,
+  type EntityIdMigration,
+} from "./legacy/migrate-legacy-entity-ids";
+import {
   legacySdcpnFileSchema,
   SDCPN_FILE_FORMAT_VERSION,
   sdcpnFileSchema,
 } from "./types";
 
 import type { SDCPN } from "../types/sdcpn";
+import type { z } from "zod";
 
 type SDCPNWithTitle = SDCPN & { title: string };
 
@@ -25,7 +29,17 @@ type SDCPNWithTitle = SDCPN & { title: string };
  * Result of attempting to import an SDCPN file.
  */
 export type ImportResult =
-  | { ok: true; sdcpn: SDCPNWithTitle; hadMissingPositions: boolean }
+  | {
+      ok: true;
+      sdcpn: SDCPNWithTitle;
+      hadMissingPositions: boolean;
+      /**
+       * What bringing the file to readable ids did, where it was saved before
+       * ids were readable: the id each entity had and has, and the code that
+       * could not be rewritten. Null for a current file.
+       */
+      idMigration: EntityIdMigration | null;
+    }
   | { ok: false; error: string };
 
 /**
@@ -127,8 +141,8 @@ const fillMissingVisualInfo = (sdcpn: {
 
 /**
  * File-import trust boundary for identity strings. The file schemas accept
- * any string as an id or element name, but downstream these strings key
- * records and appear in compiled code, so names colliding with
+ * any string as an id, but downstream these strings key
+ * records and appear in compiled code, so ids colliding with
  * `Object.prototype` members are rejected here. `buildSimulation` repeats
  * the check for nets that do not arrive through a file.
  */
@@ -142,19 +156,22 @@ const checkRecordKeys = (sdcpn: SDCPN): ImportResult | null => {
       };
 };
 
-/** Successful parse of either format: migrate legacy fields, fill visual
- * info, convert entity ids to Petrinaut ids, then apply the record-key
- * boundary check. */
+/** Successful parse of either format: migrate legacy fields, give every
+ * entity a readable id where the file was saved before ids were, fill visual
+ * info, then apply the record-key boundary check. */
 const toImportResult = (
-  parsedData: Parameters<typeof fillMissingVisualInfo>[0],
+  parsedData: z.output<typeof legacySdcpnFileSchema>,
 ): ImportResult => {
-  const sdcpnData = migrateLegacyDynamics(parsedData);
-  const sdcpn = canonicalizePetrinautIds(fillMissingVisualInfo(sdcpnData));
+  const { document: sdcpnData, migration } = migrateLegacyEntityIds(
+    migrateLegacyDynamics(parsedData),
+  );
+  const sdcpn = fillMissingVisualInfo(sdcpnData);
   return (
     checkRecordKeys(sdcpn) ?? {
       ok: true,
       sdcpn,
       hadMissingPositions: hasMissingPositions(sdcpnData),
+      idMigration: migration,
     }
   );
 };

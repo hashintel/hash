@@ -6,10 +6,9 @@ import { describeSweep } from "./sweep-summary";
 
 const scenario: Scenario = {
   id: "scenario",
-  name: "Scenario",
   scenarioParameters: [
-    { identifier: "rate", type: "real", default: 0.3 },
-    { identifier: "crew", type: "integer", default: 2 },
+    { id: "rate", type: "real", default: 0.3 },
+    { id: "crew", type: "integer", default: 2 },
   ],
   parameterOverrides: {},
   initialState: { type: "per_place", content: {} },

@@ -1,22 +1,61 @@
 /**
  * @layerRoot core.clipboard
- * @role Serialises a selection and pastes it back, resolving name collisions
+ * @role Serialises a selection and pastes it back, resolving id collisions
  */
 
 import { getArcEndpointPlaceId } from "../document/arc-endpoints";
-import { generatePetrinautId } from "../document/petrinaut-id";
-import { remapPlaceDynamics } from "../document/place-dynamics";
-import { deduplicateName } from "./deduplicate-name";
+import {
+  applyEntityIdChanges,
+  takenEntityIds,
+  type NetEntityKind,
+} from "../document/entity-ids";
+import { uniqueEntityId } from "../validation/entity-id";
 
-import type { Component, SDCPN } from "../types/sdcpn";
+import type { Component, ID, SDCPN } from "../types/sdcpn";
 import type { ClipboardPayload } from "./types";
 
 /** Offset pasted nodes so they don't overlap originals */
 const PASTE_OFFSET = 50;
 
+type PastedKind = Extract<
+  NetEntityKind,
+  "type" | "differentialEquation" | "parameter" | "place" | "transition"
+>;
+
 /**
- * Paste a clipboard payload into an SDCPN, creating new UUIDs and deduplicating names.
- * This mutates the sdcpn in place (designed to be called inside mutatePetriNetDefinition).
+ * The id each pasted entity takes in the target net, in the order of
+ * `entities`. An entity keeps its id where the net has no entity with it,
+ * and otherwise takes it with the first number that makes it free. Entities
+ * that keep their id are settled first, so a numbered copy never takes the
+ * id another pasted entity came with.
+ */
+const pastedIdsFor = (
+  entities: readonly { kind: PastedKind; id: ID }[],
+  taken: Set<ID>,
+): ID[] => {
+  const pastedIds: (ID | undefined)[] = entities.map(({ kind, id }) => {
+    if (uniqueEntityId(kind, id, taken) !== id) {
+      return undefined;
+    }
+    taken.add(id);
+    return id;
+  });
+  return pastedIds.map((pastedId, index) => {
+    if (pastedId !== undefined) {
+      return pastedId;
+    }
+    const { kind, id } = entities[index]!;
+    const numbered = uniqueEntityId(kind, id, taken);
+    taken.add(numbered);
+    return numbered;
+  });
+};
+
+/**
+ * Paste a clipboard payload into a net. A pasted entity whose id the net
+ * already has takes that id with a number, and the arcs, references and code
+ * of the pasted entities follow it.
+ * This mutates the net in place (designed to be called inside mutatePetriNetDefinition).
  *
  * Returns the IDs of the newly created items so they can be selected.
  */
@@ -25,157 +64,114 @@ export function pastePayloadIntoSDCPN(
   payload: ClipboardPayload,
 ): { newItemIds: Array<{ type: string; id: string }> } {
   const { data } = payload;
-  const newItemIds: Array<{ type: string; id: string }> = [];
 
-  // Build ID remapping: old ID -> new ID
-  const idMap = new Map<string, string>();
+  const pastedPlaceIds = new Set(data.places.map((place) => place.id));
 
-  // Collect existing names for deduplication
-  const existingPlaceNames = new Set(sdcpn.places.map((place) => place.name));
-  const existingTransitionNames = new Set(
-    sdcpn.transitions.map((transition) => transition.name),
-  );
-  const existingTypeNames = new Set(sdcpn.types.map((type) => type.name));
-  const existingEquationNames = new Set(
-    sdcpn.differentialEquations.map((equation) => equation.name),
-  );
-  const existingParameterNames = new Set(
-    sdcpn.parameters.map((param) => param.name),
-  );
-  const existingVariableNames = new Set(
-    sdcpn.parameters.map((param) => param.variableName),
-  );
+  // The pasted entities as a net of their own, with the arcs that reach a
+  // place outside it dropped.
+  const copied = {
+    types: data.types,
+    differentialEquations: data.differentialEquations,
+    parameters: data.parameters,
+    places: data.places,
+    transitions: data.transitions.map((transition) => ({
+      ...transition,
+      inputArcs: transition.inputArcs.flatMap((arc) => {
+        const placeId = getArcEndpointPlaceId(arc);
+        const { endpoint: _endpoint, placeId: _placeId, ...rest } = arc;
+        return placeId && pastedPlaceIds.has(placeId)
+          ? [{ ...rest, placeId }]
+          : [];
+      }),
+      outputArcs: transition.outputArcs.flatMap((arc) => {
+        const placeId = getArcEndpointPlaceId(arc);
+        const { endpoint: _endpoint, placeId: _placeId, ...rest } = arc;
+        return placeId && pastedPlaceIds.has(placeId)
+          ? [{ ...rest, placeId }]
+          : [];
+      }),
+    })),
+  };
 
-  // Pre-generate all new IDs
-  for (const { id } of [
-    ...data.places,
-    ...data.transitions,
-    ...data.types,
-    ...data.differentialEquations,
-    ...data.parameters,
-  ]) {
-    idMap.set(id, generatePetrinautId());
+  const entities: { kind: PastedKind; id: ID }[] = [
+    ...copied.types.map(({ id }) => ({ kind: "type" as const, id })),
+    ...copied.differentialEquations.map(({ id }) => ({
+      kind: "differentialEquation" as const,
+      id,
+    })),
+    ...copied.parameters.map(({ id }) => ({ kind: "parameter" as const, id })),
+    ...copied.places.map(({ id }) => ({ kind: "place" as const, id })),
+    ...copied.transitions.map(({ id }) => ({
+      kind: "transition" as const,
+      id,
+    })),
+  ];
+  // A net is the root of its own namespace: for a component this is the ids
+  // of the component's net.
+  const pastedIds = pastedIdsFor(entities, takenEntityIds(sdcpn, null));
+
+  // What refers to a pasted entity follows the first entity that came with
+  // that id. Each entity then takes its own id by position, so two entities
+  // a payload gives one id still end up apart.
+  const idChanges: Partial<Record<PastedKind, Map<ID, ID>>> = {};
+  for (const [index, { kind, id }] of entities.entries()) {
+    const changes = idChanges[kind] ?? new Map<ID, ID>();
+    idChanges[kind] = changes;
+    if (!changes.has(id)) {
+      changes.set(id, pastedIds[index]!);
+    }
   }
+  const { document: pasted } = applyEntityIdChanges(copied, {
+    nets: new Map([[null, { ids: idChanges }]]),
+  });
 
-  // Paste types
-  for (const type of data.types) {
-    const newName = deduplicateName(type.name, existingTypeNames);
-    existingTypeNames.add(newName);
-    const newId = idMap.get(type.id)!;
+  const newItemIds: Array<{ type: string; id: string }> = [];
+  let position = 0;
+  const nextPastedId = (type: PastedKind): ID => {
+    const id = pastedIds[position]!;
+    position += 1;
+    newItemIds.push({ type, id });
+    return id;
+  };
 
+  for (const type of pasted.types) {
     sdcpn.types.push({
       ...type,
-      id: newId,
-      name: newName,
-      elements: type.elements.map((el) => ({
-        ...el,
-        elementId: generatePetrinautId(),
-      })),
+      id: nextPastedId("type"),
+      elements: type.elements.map((element) => ({ ...element })),
     });
-    newItemIds.push({ type: "type", id: newId });
   }
 
-  // Paste differential equations
-  for (const equation of data.differentialEquations) {
-    const newName = deduplicateName(equation.name, existingEquationNames);
-    existingEquationNames.add(newName);
-    const newId = idMap.get(equation.id)!;
-
+  for (const equation of pasted.differentialEquations) {
     sdcpn.differentialEquations.push({
       ...equation,
-      id: newId,
-      name: newName,
-      // Remap colorId if the type was also copied, otherwise keep original
-      colorId: equation.colorId
-        ? (idMap.get(equation.colorId) ?? equation.colorId)
-        : null,
+      id: nextPastedId("differentialEquation"),
     });
-    newItemIds.push({ type: "differentialEquation", id: newId });
   }
 
-  // Paste parameters
-  for (const parameter of data.parameters) {
-    const newName = deduplicateName(parameter.name, existingParameterNames);
-    existingParameterNames.add(newName);
-    const newVariableName = deduplicateName(
-      parameter.variableName,
-      existingVariableNames,
-    );
-    existingVariableNames.add(newVariableName);
-    const newId = idMap.get(parameter.id)!;
-
-    sdcpn.parameters.push({
-      ...parameter,
-      id: newId,
-      name: newName,
-      variableName: newVariableName,
-    });
-    newItemIds.push({ type: "parameter", id: newId });
+  for (const parameter of pasted.parameters) {
+    sdcpn.parameters.push({ ...parameter, id: nextPastedId("parameter") });
   }
 
-  // Paste places
-  for (const place of data.places) {
-    const newName = deduplicateName(place.name, existingPlaceNames);
-    existingPlaceNames.add(newName);
-    const newId = idMap.get(place.id)!;
-
+  for (const place of pasted.places) {
     sdcpn.places.push({
       ...place,
-      id: newId,
-      name: newName,
+      id: nextPastedId("place"),
       x: place.x + PASTE_OFFSET,
       y: place.y + PASTE_OFFSET,
-      // Remap references if the referenced items were also copied
-      colorId:
-        place.colorId !== null
-          ? (idMap.get(place.colorId) ?? place.colorId)
-          : null,
-      ...remapPlaceDynamics(
-        place,
-        (equationId) => idMap.get(equationId) ?? equationId,
-      ),
+      ...(place.dynamics === undefined
+        ? {}
+        : { dynamics: place.dynamics.map((term) => ({ ...term })) }),
     });
-    newItemIds.push({ type: "place", id: newId });
   }
 
-  // Paste transitions (with remapped arc references)
-  for (const transition of data.transitions) {
-    const newName = deduplicateName(transition.name, existingTransitionNames);
-    existingTransitionNames.add(newName);
-    const newId = idMap.get(transition.id)!;
-
+  for (const transition of pasted.transitions) {
     sdcpn.transitions.push({
       ...transition,
-      id: newId,
-      name: newName,
+      id: nextPastedId("transition"),
       x: transition.x + PASTE_OFFSET,
       y: transition.y + PASTE_OFFSET,
-      inputArcs: transition.inputArcs
-        .map((arc) => {
-          const placeId = getArcEndpointPlaceId(arc);
-          const { endpoint: _endpoint, placeId: _placeId, ...rest } = arc;
-          return placeId && idMap.has(placeId)
-            ? {
-                ...rest,
-                placeId: idMap.get(placeId)!,
-              }
-            : null;
-        })
-        .filter((arc): arc is NonNullable<typeof arc> => arc !== null),
-      outputArcs: transition.outputArcs
-        .map((arc) => {
-          const placeId = getArcEndpointPlaceId(arc);
-          const { endpoint: _endpoint, placeId: _placeId, ...rest } = arc;
-          return placeId && idMap.has(placeId)
-            ? {
-                ...rest,
-                placeId: idMap.get(placeId)!,
-              }
-            : null;
-        })
-        .filter((arc): arc is NonNullable<typeof arc> => arc !== null),
     });
-    newItemIds.push({ type: "transition", id: newId });
   }
 
   return { newItemIds };

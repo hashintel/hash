@@ -33,7 +33,6 @@ import {
   describeBudget,
   describeExperiment,
   metricRoles,
-  nameOfMetric,
   preparationDiffers,
   summarizeForAgent,
 } from "./brunch-draft-experiment-interactive-tool/describe-draft";
@@ -381,7 +380,6 @@ export const BrunchDraftExperimentWidget = ({
             status: "drafted",
             summary: `${summarizeForAgent(
               submissionDraft.prepared,
-              submissionDraft.definition,
               submissionDraft.input.unsupported.length,
             )}${
               executionUnavailable === null
@@ -435,8 +433,6 @@ export const BrunchDraftExperimentWidget = ({
     toolCallId,
   ]);
 
-  const definition =
-    reviewed?.definition ?? draft?.definition ?? api.document.net.get();
   const displayedPrepared = reviewed?.prepared ?? draft?.prepared ?? null;
   const request = displayedPrepared?.request ?? null;
   const blocksRun = input.unsupported.some(conditionBlocksRun);
@@ -617,26 +613,22 @@ export const BrunchDraftExperimentWidget = ({
       <p className={titleStyle}>{input.experiment.name}</p>
       {displayedPrepared ? (
         <>
-          <p className={bodyStyle}>
-            {describeExperiment(displayedPrepared, definition)}
-          </p>
+          <p className={bodyStyle}>{describeExperiment(displayedPrepared)}</p>
           <p className={bodyStyle}>
             {describeBudget(displayedPrepared.request)}
           </p>
           <p className={sectionLabelStyle}>Metrics</p>
           <ul className={listStyle}>
-            {metricRoles(displayedPrepared.request, definition).map(
-              (metric) => (
-                <li key={metric.metricId}>
-                  {metric.name}
-                  <span className={tagStyle}>
-                    {metric.role === "objective"
-                      ? "objective"
-                      : "reported, not enforced"}
-                  </span>
-                </li>
-              ),
-            )}
+            {metricRoles(displayedPrepared.request).map((metric) => (
+              <li key={metric.metricId}>
+                {metric.metricId}
+                <span className={tagStyle}>
+                  {metric.role === "objective"
+                    ? "objective"
+                    : "reported, not enforced"}
+                </span>
+              </li>
+            ))}
           </ul>
         </>
       ) : (
@@ -673,9 +665,7 @@ export const BrunchDraftExperimentWidget = ({
               {condition.condition} — {condition.reason}
               {condition.reportedByMetricId ? (
                 <span className={tagStyle}>
-                  reported by{" "}
-                  {nameOfMetric(definition, condition.reportedByMetricId)}, not
-                  enforced
+                  reported by {condition.reportedByMetricId}, not enforced
                 </span>
               ) : null}
             </li>

@@ -55,6 +55,7 @@ type CanvasNodeBase = {
   position: CanvasPoint;
   width: number;
   height: number;
+  /** What the node is called on the canvas: its id. */
   label: string;
   dragging: boolean;
   selected: boolean;
@@ -82,8 +83,8 @@ export type CanvasTransitionNode = CanvasNodeBase & {
 };
 
 export type CanvasPort = {
+  /** The id of the port place, which is what the card calls the port. */
   id: string;
-  name: string;
   /** Which way tokens cross the port, as the component declares or uses it. */
   direction: PortDirection;
   /** Display colour of the port's token type, when it has one. */
@@ -98,7 +99,7 @@ export type CanvasPort = {
  */
 export type CanvasInstanceBinding =
   | { kind: "component" }
-  | { kind: "interface"; implementationName: string | null }
+  | { kind: "interface"; implementationId: string | null }
   | { kind: "unresolved" };
 
 /** A component with more ports than this starts folded, its ports behind a toggle. */
@@ -106,8 +107,8 @@ const foldThreshold = 4;
 
 export type CanvasComponentInstanceNode = CanvasNodeBase & {
   kind: "componentInstance";
-  /** The name of what the instance points at: a component or an interface. */
-  componentName: string;
+  /** The id of what the instance points at: a component or an interface. */
+  componentId: string;
   binding: CanvasInstanceBinding;
   /** The component's icon as SVG markup, or `null` for the default glyph. */
   icon: string | null;
@@ -178,9 +179,8 @@ export type CanvasArc = CanvasLinkEnds & {
 export type CanvasFusionLink = CanvasLinkEnds & {
   /** Unique per link: the fusion id and the member the link leads to. */
   id: string;
+  /** The fusion's id, shown on the link when selected or hovered. */
   fusionId: string;
-  /** The fusion's name, shown on the link when selected or hovered. */
-  name: string;
   selected: boolean;
   /** The worst of the fusion's problems, or `null` when it has none. */
   severity: ProblemSeverity | null;
@@ -269,7 +269,6 @@ const buildFusionLinks = ({
     return {
       id,
       fusionId: fusion.id,
-      name: fusion.name,
       sourceId: getArcEndpointNodeId(source),
       targetId: getArcEndpointNodeId(target),
       sourcePortId: portIdOf(source),
@@ -351,7 +350,7 @@ export const buildCanvasScene = ({
     nodes.push({
       kind: "place",
       id: place.id,
-      label: place.name,
+      label: place.id,
       ...dimensions.place,
       ...positionOf(place, dragPreview),
       ...interaction(place.id),
@@ -371,7 +370,7 @@ export const buildCanvasScene = ({
     nodes.push({
       kind: "transition",
       id: transition.id,
-      label: transition.name,
+      label: transition.id,
       ...dimensions.transition,
       ...positionOf(transition, dragPreview),
       ...interaction(transition.id),
@@ -398,7 +397,6 @@ export const buildCanvasScene = ({
       .filter((place) => place.isPort)
       .map((place) => ({
         id: place.id,
-        name: place.name,
         direction: directions.get(place.id) ?? "inout",
         typeColor:
           extensions.colors && place.colorId
@@ -433,7 +431,7 @@ export const buildCanvasScene = ({
         ? { kind: "unresolved" }
         : resolved.kind === "component"
           ? { kind: "component" }
-          : { kind: "interface", implementationName: running?.name ?? null };
+          : { kind: "interface", implementationId: running?.id ?? null };
     const foldable = ports.length > foldThreshold;
     const unfolded = !foldable || unfoldedInstanceIds.has(instance.id);
     const foldedHeight = dimensions.componentInstance.height;
@@ -445,19 +443,15 @@ export const buildCanvasScene = ({
     nodes.push({
       kind: "componentInstance",
       id: instance.id,
-      label: instance.name,
+      label: instance.id,
       width: dimensions.componentInstance.width,
       height,
       position: { x: position.x, y: position.y + anchorOffset },
       dragging,
       anchorOffset,
       ...interaction(instance.id),
-      // A component of an import that cannot be read goes by its id there.
-      componentName:
-        component?.name ??
-        (instance.component.from === undefined
-          ? "Unknown component"
-          : instance.component.id),
+      // The id the instance names, whether or not its component can be read.
+      componentId: instance.component.id,
       binding,
       // The card wears what runs: an implementation's icon and colour come
       // before those of the interface it stands in for.

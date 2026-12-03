@@ -16,7 +16,6 @@ import type {
 
 const place = (id: string, overrides: Partial<Place> = {}): Place => ({
   id,
-  name: id,
   colorId: null,
   dynamicsEnabled: false,
   x: 0,
@@ -30,7 +29,6 @@ const transition = (
   outputs: string[],
 ): Transition => ({
   id,
-  name: id,
   inputArcs: inputs.map((placeId) => ({
     placeId,
     weight: 1,
@@ -49,7 +47,6 @@ const component = (
   overrides: Partial<Component> = {},
 ): Component => ({
   id,
-  name: id,
   places: [],
   transitions: [],
   types: [],
@@ -67,20 +64,20 @@ const net = (components: Component[]): SDCPN => ({
   components,
 });
 
-const stage = component("stage", {
-  places: [place("in", { isPort: true }), place("out", { isPort: true })],
-  transitions: [transition("work", ["in"], ["out"])],
+const stage = component("Stage", {
+  places: [place("In", { isPort: true }), place("Out", { isPort: true })],
+  transitions: [transition("Work", ["In"], ["Out"])],
 });
 
 describe("checkPorts", () => {
   it("reports a port declared input that its component writes to", () => {
-    const loop = component("loop", {
-      places: [place("pool", { isPort: true, portDirection: "in" })],
-      transitions: [transition("cycle", ["pool"], ["pool"])],
+    const loop = component("Loop", {
+      places: [place("Pool", { isPort: true, portDirection: "in" })],
+      transitions: [transition("Cycle", ["Pool"], ["Pool"])],
     });
 
     expect(checkPorts(net([loop]))).toMatchObject([
-      { componentId: "loop", placeId: "pool", severity: "warning" },
+      { componentId: "Loop", placeId: "Pool", severity: "warning" },
     ]);
   });
 
@@ -90,8 +87,8 @@ describe("checkPorts", () => {
     // are one place.
     const stagePort = {
       kind: "componentPort" as const,
-      componentInstanceId: "s1",
-      portPlaceId: "in",
+      componentInstanceId: "S1",
+      portPlaceId: "In",
     };
     const problems = ({
       direction,
@@ -102,13 +99,12 @@ describe("checkPorts", () => {
       produces?: boolean;
       consumes?: boolean;
     }) => {
-      const line = component("line", {
-        places: [place("edge", { isPort: true, portDirection: direction })],
+      const line = component("Line", {
+        places: [place("Edge", { isPort: true, portDirection: direction })],
         componentInstances: [
           {
-            id: "s1",
-            name: "s1",
-            component: { id: "stage" },
+            id: "S1",
+            component: { id: "Stage" },
             parameterValues: {},
             x: 0,
             y: 0,
@@ -116,14 +112,13 @@ describe("checkPorts", () => {
         ],
         fusions: [
           {
-            id: "f1",
-            name: "F1",
-            members: [{ kind: "place", placeId: "edge" }, stagePort],
+            id: "F1",
+            members: [{ kind: "place", placeId: "Edge" }, stagePort],
           },
         ],
         transitions: [
           {
-            ...transition("touch", [], []),
+            ...transition("Touch", [], []),
             inputArcs: consumes
               ? [{ endpoint: stagePort, weight: 1, type: "standard" }]
               : [],
@@ -135,10 +130,10 @@ describe("checkPorts", () => {
     };
 
     expect(problems({ direction: "in", produces: true })).toMatchObject([
-      { componentId: "line", placeId: "edge" },
+      { componentId: "Line", placeId: "Edge" },
     ]);
     expect(problems({ direction: "out", consumes: true })).toMatchObject([
-      { componentId: "line", placeId: "edge" },
+      { componentId: "Line", placeId: "Edge" },
     ]);
     expect(problems({ direction: "in", consumes: true })).toEqual([]);
   });
@@ -146,15 +141,14 @@ describe("checkPorts", () => {
   it("checks a thousand ports of one fusion without reading the arcs once per port", () => {
     const size = 1000;
     const ports = Array.from({ length: size }, (_, index) =>
-      place(`port-${index}`, { isPort: true, portDirection: "out" }),
+      place(`Port${index}`, { isPort: true, portDirection: "out" }),
     );
-    const wide = component("wide", {
+    const wide = component("Wide", {
       places: ports,
-      transitions: ports.map(({ id }) => transition(`take-${id}`, [id], [])),
+      transitions: ports.map(({ id }) => transition(`Take${id}`, [id], [])),
       fusions: [
         {
-          id: "f1",
-          name: "F1",
+          id: "F1",
           members: ports.map(({ id }) => ({ kind: "place", placeId: id })),
         },
       ],
@@ -172,12 +166,12 @@ describe("checkPorts", () => {
 });
 
 describe("a port's direction, as inferred and as checked", () => {
-  /** What a component does with its port `edge`. */
+  /** What a component does with its port `Edge`. */
   type Case = {
     name: string;
     inputArcs?: InputArc[];
     outputArcs?: OutputArc[];
-    /** A port of the stage `s1` the component fuses `edge` with. */
+    /** A port of the stage `S1` the component fuses `Edge` with. */
     fusedWith?: FusionMember;
     /** The direction the arcs give the port. */
     inferred: PortDirection;
@@ -185,14 +179,14 @@ describe("a port's direction, as inferred and as checked", () => {
     contradicts: PortDirection[];
   };
   const from = (type: InputArc["type"]): InputArc => ({
-    placeId: "edge",
+    placeId: "Edge",
     weight: 1,
     type,
   });
-  const into: OutputArc = { placeId: "edge", weight: 1 };
+  const into: OutputArc = { placeId: "Edge", weight: 1 };
   const stagePort = (portPlaceId: string): FusionMember => ({
     kind: "componentPort",
-    componentInstanceId: "s1",
+    componentInstanceId: "S1",
     portPlaceId,
   });
 
@@ -237,22 +231,22 @@ describe("a port's direction, as inferred and as checked", () => {
     },
     {
       name: "no arc of its own, fused inside with an inner input port a transition produces into",
-      fusedWith: stagePort("in"),
-      outputArcs: [{ endpoint: stagePort("in"), weight: 1 }],
+      fusedWith: stagePort("In"),
+      outputArcs: [{ endpoint: stagePort("In"), weight: 1 }],
       inferred: "out",
       contradicts: ["in"],
     },
     {
       name: "no arc of its own, fused inside with an inner output port a transition consumes from",
-      fusedWith: stagePort("out"),
-      inputArcs: [{ endpoint: stagePort("out"), weight: 1, type: "standard" }],
+      fusedWith: stagePort("Out"),
+      inputArcs: [{ endpoint: stagePort("Out"), weight: 1, type: "standard" }],
       inferred: "in",
       contradicts: ["out"],
     },
     {
       name: "no arc of its own, fused inside with an inner port a transition only reads",
-      fusedWith: stagePort("out"),
-      inputArcs: [{ endpoint: stagePort("out"), weight: 1, type: "read" }],
+      fusedWith: stagePort("Out"),
+      inputArcs: [{ endpoint: stagePort("Out"), weight: 1, type: "read" }],
       inferred: "inout",
       contradicts: [],
     },
@@ -262,13 +256,12 @@ describe("a port's direction, as inferred and as checked", () => {
     "$name",
     ({ inputArcs = [], outputArcs = [], fusedWith, inferred, contradicts }) => {
       const line = (portDirection?: PortDirection) =>
-        component("line", {
-          places: [place("edge", { isPort: true, portDirection })],
+        component("Line", {
+          places: [place("Edge", { isPort: true, portDirection })],
           componentInstances: [
             {
-              id: "s1",
-              name: "s1",
-              component: { id: "stage" },
+              id: "S1",
+              component: { id: "Stage" },
               parameterValues: {},
               x: 0,
               y: 0,
@@ -276,23 +269,22 @@ describe("a port's direction, as inferred and as checked", () => {
           ],
           fusions: fusedWith && [
             {
-              id: "f1",
-              name: "F1",
-              members: [{ kind: "place", placeId: "edge" }, fusedWith],
+              id: "F1",
+              members: [{ kind: "place", placeId: "Edge" }, fusedWith],
             },
           ],
           transitions: [
-            { ...transition("touch", [], []), inputArcs, outputArcs },
+            { ...transition("Touch", [], []), inputArcs, outputArcs },
           ],
         });
 
-      expect(inferPortDirection(line(), "edge")).toBe(inferred);
+      expect(inferPortDirection(line(), "Edge")).toBe(inferred);
       for (const declared of portDirections) {
         expect(
           checkPorts(net([stage, line(declared)])).map(
             ({ placeId }) => placeId,
           ),
-        ).toEqual(contradicts.includes(declared) ? ["edge"] : []);
+        ).toEqual(contradicts.includes(declared) ? ["Edge"] : []);
       }
       // Declaring what the arcs give is never a problem.
       expect(contradicts).not.toContain(inferred);

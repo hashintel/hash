@@ -9,8 +9,8 @@ type ColorElement = Color["elements"][number];
  * A structural edit applied to a colour type's `elements` array. Used to keep
  * positional scenario rows aligned with the schema after the edit.
  *
- * Name-only renames are NOT represented here: scenario rows are positional,
- * so renames require no row migration.
+ * A change of an element's id is NOT represented here: scenario rows are
+ * positional, so it requires no row migration.
  */
 export type TypeElementEdit =
   | { kind: "add"; element: ColorElement }
@@ -38,7 +38,7 @@ const coerceStoredCell = (
   coerceToStoredTokenAttributeValue(
     element,
     cell,
-    `Scenario cell for element "${element.name}"`,
+    `Scenario cell for element "${element.id}"`,
   );
 
 /** The element type's default value in its at-rest scenario-row form. */
@@ -59,7 +59,7 @@ const buildSourceIndexes = (
   switch (edit.kind) {
     case "add": {
       const addedIndex = postElements.findIndex(
-        (element) => element.elementId === edit.element.elementId,
+        (element) => element.id === edit.element.id,
       );
       for (let index = 0; index < postElements.length; index++) {
         sourceIndexes.push(
@@ -106,6 +106,12 @@ const buildSourceIndexes = (
  * coloured by `typeId` after a structural edit to the type's `elements`
  * array.
  *
+ * `typeId` names a token type of the document's own net. A scenario belongs
+ * to that net and keys its rows by the places of it, and an id names a type
+ * within one net alone: the types and places of a component are not read,
+ * whatever ids they share with the document's. An edit of a token type of a
+ * component has no rows to migrate.
+ *
  * MUST be called inside the same document mutation that applied the edit
  * (i.e. `sdcpn` already reflects the post-edit type), so undo/redo stays
  * atomic. Behaviour per edit kind:
@@ -132,19 +138,13 @@ export function migrateScenarioRowsForTypeEdit(
     return;
   }
 
-  const type = [
-    ...sdcpn.types,
-    ...(sdcpn.components ?? []).flatMap((component) => component.types),
-  ].find((candidate) => candidate.id === typeId);
+  const type = sdcpn.types.find((candidate) => candidate.id === typeId);
   if (!type) {
     return;
   }
 
   const affectedPlaceIds = new Set(
-    [
-      ...sdcpn.places,
-      ...(sdcpn.components ?? []).flatMap((component) => component.places),
-    ]
+    sdcpn.places
       .filter((place) => place.colorId === typeId)
       .map((place) => place.id),
   );

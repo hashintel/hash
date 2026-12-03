@@ -29,13 +29,20 @@ export const SDCPN_FILE_FORMAT_VERSION = 1;
 /*
  * File import intentionally stays more permissive than current runtime/action
  * schemas: hand-written and older files may omit visual fields, arc weight and
- * type, and a place's colour and dynamics fields, and imported display names
- * may predate current UI validation rules.
+ * type, and a place's colour and dynamics fields.
  *
- * Entity ids stay as written here, while the reference fields inherited from
- * the current schemas convert. The parser then runs `canonicalizePetrinautIds`
- * over the whole net, which converts every id and reference together.
+ * An id is any text here. The checks of the net report one that is not an id
+ * of its kind, and two entities of one id, so a file written by hand loads
+ * and shows what is wrong with it.
+ *
+ * A file saved before ids were readable also loads: each entity carries a
+ * `name`, a parameter a `variableName`, a token attribute an `elementId` and
+ * a scenario parameter an `identifier`. The parser brings such a file to the
+ * current shape with `migrateLegacyEntityIds`.
  */
+
+/** The name of an entity in a file saved before ids were readable. */
+const legacyNameSchema = z.string().optional();
 const inputArcSchema = z.object({
   ...currentInputArcSchema.shape,
   type: currentInputArcSchema.shape.type.optional().default("standard"),
@@ -50,7 +57,7 @@ const outputArcSchema = z.object({
 const placeSchema = z.object({
   ...currentPlaceSchema.shape,
   id: z.string(),
-  name: z.string(),
+  name: legacyNameSchema,
   colorId: currentPlaceSchema.shape.colorId.optional().default(null),
   dynamicsEnabled: currentPlaceSchema.shape.dynamicsEnabled
     .optional()
@@ -67,7 +74,7 @@ const placeSchema = z.object({
 const transitionSchema = z.object({
   ...currentTransitionSchema.shape,
   id: z.string(),
-  name: z.string(),
+  name: legacyNameSchema,
   inputArcs: z.array(inputArcSchema),
   outputArcs: z.array(outputArcSchema),
   lambdaType: currentTransitionSchema.shape.lambdaType
@@ -81,16 +88,22 @@ const transitionSchema = z.object({
   y: z.number().optional(),
 });
 
-const colorElementSchema = z.object({
-  ...currentColorElementSchema.shape,
-  elementId: z.string(),
-  name: z.string(),
-});
+const colorElementSchema = z
+  .object({
+    ...currentColorElementSchema.shape,
+    id: z.string().optional(),
+    elementId: z.string().optional(),
+    name: legacyNameSchema,
+  })
+  .refine((element) => element.id !== undefined || element.name !== undefined, {
+    message: "A token attribute needs an id",
+    path: ["id"],
+  });
 
 const colorSchema = z.object({
   ...currentColorSchema.shape,
   id: z.string(),
-  name: z.string(),
+  name: legacyNameSchema,
   iconSlug: z.string().optional(),
   displayColor: z.string().optional(),
   elements: z.array(colorElementSchema),
@@ -99,7 +112,7 @@ const colorSchema = z.object({
 const differentialEquationSchema = z.object({
   ...currentDifferentialEquationSchema.shape,
   id: z.string(),
-  name: z.string(),
+  name: legacyNameSchema,
   colorId: z.string().nullable(),
   /**
    * Files written before equations had an arity hold whole-place
@@ -114,7 +127,9 @@ const parameterSchema = z
   .object({
     ...currentParameterSchema.shape,
     id: z.string(),
-    name: z.string(),
+    // Absent, the parameter is labelled with its id.
+    name: z.string().optional(),
+    variableName: z.string().optional(),
   })
   .superRefine((parameter, context) => {
     const error = getParameterValueError(
@@ -128,17 +143,37 @@ const parameterSchema = z
         message: `Default value ${error}`,
       });
     }
-  });
+  })
+  .transform((parameter) => ({
+    ...parameter,
+    name: parameter.name ?? parameter.variableName ?? parameter.id,
+  }));
 
-const scenarioParameterSchema = z.object({
-  ...currentScenarioParameterSchema.shape,
-  identifier: z.string(),
-});
+// `identifier` stands where `id` does, so a parameter of an older file keeps
+// the key order of a current one once its `identifier` is its `id`.
+const {
+  type: scenarioParameterType,
+  id: _scenarioParameterId,
+  ...scenarioParameterRest
+} = currentScenarioParameterSchema.shape;
+
+const scenarioParameterSchema = z
+  .object({
+    type: scenarioParameterType,
+    id: z.string().optional(),
+    identifier: z.string().optional(),
+    ...scenarioParameterRest,
+  })
+  .refine(
+    (parameter) =>
+      parameter.id !== undefined || parameter.identifier !== undefined,
+    { message: "A scenario parameter needs an id", path: ["id"] },
+  );
 
 const scenarioSchema = z.object({
   ...currentScenarioSchema.shape,
   id: z.string(),
-  name: z.string(),
+  name: legacyNameSchema,
   scenarioParameters: z.array(scenarioParameterSchema).default([]),
   parameterOverrides: z.record(z.string(), z.string()).default({}),
   initialState: currentScenarioSchema.shape.initialState.default({
@@ -150,14 +185,14 @@ const scenarioSchema = z.object({
 const metricSchema = z.object({
   ...currentMetricSchema.shape,
   id: z.string(),
-  name: z.string(),
+  name: legacyNameSchema,
   code: z.string().default(""),
 });
 
 const componentInstanceSchema = z.object({
   ...currentComponentInstanceSchema.shape,
   id: z.string(),
-  name: z.string(),
+  name: legacyNameSchema,
   parameterValues: z.record(z.string(), z.string()).default({}),
   x: z.number().optional(),
   y: z.number().optional(),
@@ -171,13 +206,14 @@ const componentInstanceSchema = z.object({
 const fusionSchema = z.object({
   ...currentFusionSchema.shape,
   id: z.string(),
+  name: legacyNameSchema,
   members: z.array(currentFusionSchema.shape.members.element),
 });
 
 const componentSchema = z
   .object({
     id: z.string(),
-    name: z.string(),
+    name: legacyNameSchema,
     description: descriptionSchema,
     metadata: metadataSchema,
     interface: z.boolean().optional(),

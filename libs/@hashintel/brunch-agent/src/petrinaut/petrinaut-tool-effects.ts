@@ -107,6 +107,20 @@ export const petrinautToolEffects = {
   // The member it replaces leaves the fusion, as `removeFusionMember` takes one out.
   replaceFusionMember: removal("fusion"),
   setImplementation: mutation("component"),
+  // An arc has no ID of its own to change: its ID follows its two ends.
+  renameEntity: mutation(
+    "place",
+    "transition",
+    "componentInstance",
+    "fusion",
+    "type",
+    "typeElement",
+    "differentialEquation",
+    "parameter",
+    "scenario",
+    "metric",
+    "component",
+  ),
   deleteItemsByIds: removal(...selectionItemTypes),
   commitNodePositions: layout,
   setNetTitle: mutation(),

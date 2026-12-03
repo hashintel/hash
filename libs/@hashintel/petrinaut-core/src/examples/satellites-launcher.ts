@@ -13,10 +13,10 @@ import type { SDCPN } from "../types/sdcpn";
  * coherent `(x, y)` position on the orbit, with a Gaussian initial velocity.
  * "Collision" (input arc weight 2) consumes two satellites and checks pairwise
  * distance; "Crash" checks distance from the planet surface. A custom SVG
- * visualizer renders the planet, satellites, and velocity vectors. The Moon
- * Orbit and Earth Orbit scenarios preset gravity, planet radius, and launch
- * parameters. The Pre-deployed Constellation scenario builds its initial
- * marking as code (`range(...).map(...)`) from scenario parameters.
+ * visualizer renders the planet, satellites, and velocity vectors. The
+ * `moon_orbit` and `earth_orbit` scenarios preset gravity, planet radius, and
+ * launch parameters. The `pre_deployed_constellation` scenario builds its
+ * initial marking as code (`range(...).map(...)`) from scenario parameters.
  *
  * See `docs/examples.md` (Probabilistic Satellite Launcher).
  */
@@ -30,16 +30,13 @@ export const probabilisticSatellitesSDCPN: {
       "Orbital mechanics simulation: satellites launch stochastically into orbit around a central body, a gravitational ODE integrates their position and velocity, and collisions between satellites or crashes into the planet turn them into debris.",
     places: [
       {
-        id: "3cbc7944-34cb-4eeb-b779-4e392a171fe1",
-        name: "Space",
+        id: "Space",
         showAsInitialState: true,
         description:
           "Satellites in orbit. The orbit dynamics integrate each one's position and velocity under the planet's gravity, and a custom visualizer draws them around the planet.",
-        colorId: "f8e9d7c6-b5a4-3210-fedc-ba9876543210",
+        colorId: "Satellite",
         dynamicsEnabled: true,
-        dynamics: [
-          { differentialEquationId: "1a2b3c4d-5e6f-7890-abcd-1234567890ab" },
-        ],
+        dynamics: [{ differentialEquationId: "SatelliteOrbitDynamics" }],
         visualizerCode: `const { satellite_radius, planet_radius } = parameters;
 
 return (
@@ -113,11 +110,10 @@ return (
         y: 6 * GRID_SIZE,
       },
       {
-        id: "ea42ba61-03ea-4940-b2e2-b594d5331a71",
-        name: "Debris",
+        id: "Debris",
         description:
           "Defunct objects left by collisions and crashes, frozen at the point of impact with zero velocity.",
-        colorId: "f8e9d7c6-b5a4-3210-fedc-ba9876543210",
+        colorId: "Satellite",
         dynamicsEnabled: false,
         x: 36 * GRID_SIZE,
         y: 6 * GRID_SIZE,
@@ -125,20 +121,19 @@ return (
     ],
     transitions: [
       {
-        id: "d25015d8-7aac-45ff-82b0-afd943f1b7ec",
-        name: "Collision",
+        id: "Collision",
         description:
           "Two satellites whose surfaces come within the collision threshold collide and become two pieces of stationary debris at the impact point.",
         inputArcs: [
           {
-            placeId: "3cbc7944-34cb-4eeb-b779-4e392a171fe1",
+            placeId: "Space",
             weight: 2,
             type: "standard",
           },
         ],
         outputArcs: [
           {
-            placeId: "ea42ba61-03ea-4940-b2e2-b594d5331a71",
+            placeId: "Debris",
             weight: 2,
           },
         ],
@@ -177,20 +172,19 @@ return {
         y: 12 * GRID_SIZE,
       },
       {
-        id: "716fe1e5-9b35-413f-83fe-99b28ba73945",
-        name: "Crash",
+        id: "Crash",
         description:
           "A satellite that falls within the crash threshold of the planet surface crashes and becomes debris at the crash site.",
         inputArcs: [
           {
-            placeId: "3cbc7944-34cb-4eeb-b779-4e392a171fe1",
+            placeId: "Space",
             weight: 1,
             type: "standard",
           },
         ],
         outputArcs: [
           {
-            placeId: "ea42ba61-03ea-4940-b2e2-b594d5331a71",
+            placeId: "Debris",
             weight: 1,
           },
         ],
@@ -222,14 +216,13 @@ return {
         y: 1 * GRID_SIZE,
       },
       {
-        id: "transition__c7008acb-b0e7-468e-a5d3-d56eaa1fe806",
-        name: "LaunchSatellite",
+        id: "LaunchSatellite",
         description:
           "Launches a new satellite at the configured rate, placing it at a uniformly sampled angle on the launch altitude with a Gaussian initial velocity.",
         inputArcs: [],
         outputArcs: [
           {
-            placeId: "3cbc7944-34cb-4eeb-b779-4e392a171fe1",
+            placeId: "Space",
             weight: 1,
           },
         ],
@@ -256,31 +249,26 @@ return {
     ],
     types: [
       {
-        id: "f8e9d7c6-b5a4-3210-fedc-ba9876543210",
-        name: "Satellite",
+        id: "Satellite",
         description:
           "An orbiting object described by its position relative to the planet centre (x, y), heading, and speed.",
         iconSlug: "9a8b7c6d-5e4f-3a2b-1c0d-9e8f7a6b5c4d",
         displayColor: "#1E90FF",
         elements: [
           {
-            elementId: "2b3c4d5e-6f7a-8b9c-0d1e-2f3a4b5c6d7e",
-            name: "x",
+            id: "x",
             type: "real",
           },
           {
-            elementId: "3c4d5e6f-7a8b-9c0d-1e2f-3a4b5c6d7e8f",
-            name: "y",
+            id: "y",
             type: "real",
           },
           {
-            elementId: "4d5e6f7a-8b9c-0d1e-2f3a-4b5c6d7e8f9a",
-            name: "direction",
+            id: "direction",
             type: "real",
           },
           {
-            elementId: "5e6f7a8b-9c0d-1e2f-3a4b-5c6d7e8f9a0b",
-            name: "velocity",
+            id: "velocity",
             type: "real",
           },
         ],
@@ -288,9 +276,8 @@ return {
     ],
     differentialEquations: [
       {
-        id: "1a2b3c4d-5e6f-7890-abcd-1234567890ab",
-        colorId: "f8e9d7c6-b5a4-3210-fedc-ba9876543210",
-        name: "Satellite Orbit Dynamics",
+        id: "SatelliteOrbitDynamics",
+        colorId: "Satellite",
         arity: 1,
         code: `// Example of ODE for one satellite in orbit (simplified)
 const mu = parameters.gravitational_constant; // Gravitational parameter
@@ -313,80 +300,69 @@ return {
     ],
     parameters: [
       {
-        id: "6f7a8b9c-0d1e-2f3a-4b5c-6d7e8f9a0b1c",
+        id: "planet_radius",
         name: "Planet Radius",
-        variableName: "planet_radius",
         type: "real",
         defaultValue: "50.0",
       },
       {
-        id: "7a8b9c0d-1e2f-3a4b-5c6d-7e8f9a0b1c2d",
+        id: "satellite_radius",
         name: "Satellite Radius",
-        variableName: "satellite_radius",
         type: "real",
         defaultValue: "4.0",
       },
       {
-        id: "8b9c0d1e-2f3a-4b5c-6d7e-8f9a0b1c2d3e",
+        id: "collision_threshold",
         name: "Collision Threshold",
-        variableName: "collision_threshold",
         type: "real",
         defaultValue: "10.0",
       },
       {
-        id: "9c0d1e2f-3a4b-5c6d-7e8f-9a0b1c2d3e4f",
+        id: "crash_threshold",
         name: "Crash Threshold",
-        variableName: "crash_threshold",
         type: "real",
         defaultValue: "5.0",
       },
       {
-        id: "0d1e2f3a-4b5c-6d7e-8f9a-0b1c2d3e4f5a",
+        id: "gravitational_constant",
         name: "Gravitational Constant",
-        variableName: "gravitational_constant",
         type: "real",
         defaultValue: "400000.0",
       },
       {
-        id: "1e2f3a4b-5c6d-7e8f-9a0b-1c2d3e4f5a6b",
+        id: "altitude",
         name: "Altitude",
-        variableName: "altitude",
         type: "real",
         defaultValue: "40.0",
       },
       {
-        id: "2f3a4b5c-6d7e-8f9a-0b1c-2d3e4f5a6b7c",
+        id: "launch_rate",
         name: "Launch Rate",
-        variableName: "launch_rate",
         type: "real",
         defaultValue: "0.5",
       },
       {
-        id: "3a4b5c6d-7e8f-9a0b-1c2d-3e4f5a6b7c8d",
+        id: "initial_velocity",
         name: "Initial Velocity",
-        variableName: "initial_velocity",
         type: "real",
         defaultValue: "67.0",
       },
     ],
     metrics: [
       {
-        id: "metric__satellites_in_orbit",
-        name: "Satellites in orbit",
+        id: "satellites_in_orbit",
         description:
           "Number of satellites currently in orbit (the Space place).",
         code: `return state.places.Space.count;`,
       },
       {
-        id: "metric__debris",
-        name: "Debris objects",
+        id: "debris_objects",
         description:
           "Number of defunct objects produced by collisions and crashes.",
         code: `return state.places.Debris.count;`,
       },
       {
-        id: "metric__average_orbital_radius",
-        name: "Average orbital radius",
+        id: "average_orbital_radius",
         description:
           "Mean distance of orbiting satellites from the planet centre (the origin).",
         code: `const sats = state.places.Space.tokens;
@@ -394,8 +370,7 @@ if (sats.length === 0) return 0;
 return sats.reduce((sum, s) => sum + Math.hypot(s.x, s.y), 0) / sats.length;`,
       },
       {
-        id: "metric__average_orbital_speed",
-        name: "Average orbital speed",
+        id: "average_orbital_speed",
         description: "Mean speed of the satellites currently in orbit.",
         code: `const sats = state.places.Space.tokens;
 if (sats.length === 0) return 0;
@@ -404,33 +379,30 @@ return sats.reduce((sum, s) => sum + s.velocity, 0) / sats.length;`,
     ],
     scenarios: [
       {
-        id: "scenario__moon_orbit",
-        name: "Moon Orbit",
+        id: "moon_orbit",
         description:
           "Low gravity, small body. Satellites drift in gentle arcs around a lunar-mass body.",
         scenarioParameters: [
-          { type: "real", identifier: "launch_rate", default: 0.3 },
+          { type: "real", id: "launch_rate", default: 0.3 },
           {
             type: "real",
-            identifier: "satellite_initial_altitude",
+            id: "satellite_initial_altitude",
             default: 20,
           },
           {
             type: "real",
-            identifier: "satellite_initial_velocity",
+            id: "satellite_initial_velocity",
             default: 11,
           },
         ],
         parameterOverrides: {
           // Planet-specific (hardcoded): gravitational_constant, planet_radius
-          "0d1e2f3a-4b5c-6d7e-8f9a-0b1c2d3e4f5a": "5000",
-          "6f7a8b9c-0d1e-2f3a-4b5c-6d7e8f9a0b1c": "14",
+          gravitational_constant: "5000",
+          planet_radius: "14",
           // Forwarded from scenario parameters
-          "2f3a4b5c-6d7e-8f9a-0b1c-2d3e4f5a6b7c": "scenario.launch_rate",
-          "1e2f3a4b-5c6d-7e8f-9a0b-1c2d3e4f5a6b":
-            "scenario.satellite_initial_altitude",
-          "3a4b5c6d-7e8f-9a0b-1c2d-3e4f5a6b7c8d":
-            "scenario.satellite_initial_velocity",
+          launch_rate: "scenario.launch_rate",
+          altitude: "scenario.satellite_initial_altitude",
+          initial_velocity: "scenario.satellite_initial_velocity",
         },
         initialState: {
           type: "adhoc",
@@ -460,27 +432,27 @@ return sats.reduce((sum, s) => sum + s.velocity, 0) / sats.length;`,
             ],
             netParameters: [
               {
-                parameterId: "0d1e2f3a-4b5c-6d7e-8f9a-0b1c2d3e4f5a",
+                parameterId: "gravitational_constant",
                 expression: "5000",
                 optimize: null,
               },
               {
-                parameterId: "6f7a8b9c-0d1e-2f3a-4b5c-6d7e8f9a0b1c",
+                parameterId: "planet_radius",
                 expression: "14",
                 optimize: null,
               },
               {
-                parameterId: "2f3a4b5c-6d7e-8f9a-0b1c-2d3e4f5a6b7c",
+                parameterId: "launch_rate",
                 expression: "scenario.launch_rate",
                 optimize: null,
               },
               {
-                parameterId: "1e2f3a4b-5c6d-7e8f-9a0b-1c2d3e4f5a6b",
+                parameterId: "altitude",
                 expression: "scenario.satellite_initial_altitude",
                 optimize: null,
               },
               {
-                parameterId: "3a4b5c6d-7e8f-9a0b-1c2d-3e4f5a6b7c8d",
+                parameterId: "initial_velocity",
                 expression: "scenario.satellite_initial_velocity",
                 optimize: null,
               },
@@ -490,31 +462,28 @@ return sats.reduce((sum, s) => sum + s.velocity, 0) / sats.length;`,
         },
       },
       {
-        id: "scenario__earth_orbit",
-        name: "Earth Orbit",
+        id: "earth_orbit",
         description:
           "Standard Earth gravity. High orbital velocities with frequent launches into low orbit.",
         scenarioParameters: [
-          { type: "real", identifier: "launch_rate", default: 0.5 },
+          { type: "real", id: "launch_rate", default: 0.5 },
           {
             type: "real",
-            identifier: "satellite_initial_altitude",
+            id: "satellite_initial_altitude",
             default: 40,
           },
           {
             type: "real",
-            identifier: "satellite_initial_velocity",
+            id: "satellite_initial_velocity",
             default: 67,
           },
         ],
         parameterOverrides: {
-          "0d1e2f3a-4b5c-6d7e-8f9a-0b1c2d3e4f5a": "400000",
-          "6f7a8b9c-0d1e-2f3a-4b5c-6d7e8f9a0b1c": "50",
-          "2f3a4b5c-6d7e-8f9a-0b1c-2d3e4f5a6b7c": "scenario.launch_rate",
-          "1e2f3a4b-5c6d-7e8f-9a0b-1c2d3e4f5a6b":
-            "scenario.satellite_initial_altitude",
-          "3a4b5c6d-7e8f-9a0b-1c2d-3e4f5a6b7c8d":
-            "scenario.satellite_initial_velocity",
+          gravitational_constant: "400000",
+          planet_radius: "50",
+          launch_rate: "scenario.launch_rate",
+          altitude: "scenario.satellite_initial_altitude",
+          initial_velocity: "scenario.satellite_initial_velocity",
         },
         initialState: {
           type: "adhoc",
@@ -544,27 +513,27 @@ return sats.reduce((sum, s) => sum + s.velocity, 0) / sats.length;`,
             ],
             netParameters: [
               {
-                parameterId: "0d1e2f3a-4b5c-6d7e-8f9a-0b1c2d3e4f5a",
+                parameterId: "gravitational_constant",
                 expression: "400000",
                 optimize: null,
               },
               {
-                parameterId: "6f7a8b9c-0d1e-2f3a-4b5c-6d7e8f9a0b1c",
+                parameterId: "planet_radius",
                 expression: "50",
                 optimize: null,
               },
               {
-                parameterId: "2f3a4b5c-6d7e-8f9a-0b1c-2d3e4f5a6b7c",
+                parameterId: "launch_rate",
                 expression: "scenario.launch_rate",
                 optimize: null,
               },
               {
-                parameterId: "1e2f3a4b-5c6d-7e8f-9a0b-1c2d3e4f5a6b",
+                parameterId: "altitude",
                 expression: "scenario.satellite_initial_altitude",
                 optimize: null,
               },
               {
-                parameterId: "3a4b5c6d-7e8f-9a0b-1c2d-3e4f5a6b7c8d",
+                parameterId: "initial_velocity",
                 expression: "scenario.satellite_initial_velocity",
                 optimize: null,
               },
@@ -574,31 +543,28 @@ return sats.reduce((sum, s) => sum + s.velocity, 0) / sats.length;`,
         },
       },
       {
-        id: "scenario__mars_orbit",
-        name: "Mars Orbit",
+        id: "mars_orbit",
         description:
           "Intermediate gravity between Moon and Earth. Moderate orbital speeds with a thin atmosphere margin.",
         scenarioParameters: [
-          { type: "real", identifier: "launch_rate", default: 0.4 },
+          { type: "real", id: "launch_rate", default: 0.4 },
           {
             type: "real",
-            identifier: "satellite_initial_altitude",
+            id: "satellite_initial_altitude",
             default: 25,
           },
           {
             type: "real",
-            identifier: "satellite_initial_velocity",
+            id: "satellite_initial_velocity",
             default: 29,
           },
         ],
         parameterOverrides: {
-          "0d1e2f3a-4b5c-6d7e-8f9a-0b1c2d3e4f5a": "43000",
-          "6f7a8b9c-0d1e-2f3a-4b5c-6d7e8f9a0b1c": "27",
-          "2f3a4b5c-6d7e-8f9a-0b1c-2d3e4f5a6b7c": "scenario.launch_rate",
-          "1e2f3a4b-5c6d-7e8f-9a0b-1c2d3e4f5a6b":
-            "scenario.satellite_initial_altitude",
-          "3a4b5c6d-7e8f-9a0b-1c2d-3e4f5a6b7c8d":
-            "scenario.satellite_initial_velocity",
+          gravitational_constant: "43000",
+          planet_radius: "27",
+          launch_rate: "scenario.launch_rate",
+          altitude: "scenario.satellite_initial_altitude",
+          initial_velocity: "scenario.satellite_initial_velocity",
         },
         initialState: {
           type: "adhoc",
@@ -628,27 +594,27 @@ return sats.reduce((sum, s) => sum + s.velocity, 0) / sats.length;`,
             ],
             netParameters: [
               {
-                parameterId: "0d1e2f3a-4b5c-6d7e-8f9a-0b1c2d3e4f5a",
+                parameterId: "gravitational_constant",
                 expression: "43000",
                 optimize: null,
               },
               {
-                parameterId: "6f7a8b9c-0d1e-2f3a-4b5c-6d7e8f9a0b1c",
+                parameterId: "planet_radius",
                 expression: "27",
                 optimize: null,
               },
               {
-                parameterId: "2f3a4b5c-6d7e-8f9a-0b1c-2d3e4f5a6b7c",
+                parameterId: "launch_rate",
                 expression: "scenario.launch_rate",
                 optimize: null,
               },
               {
-                parameterId: "1e2f3a4b-5c6d-7e8f-9a0b-1c2d3e4f5a6b",
+                parameterId: "altitude",
                 expression: "scenario.satellite_initial_altitude",
                 optimize: null,
               },
               {
-                parameterId: "3a4b5c6d-7e8f-9a0b-1c2d-3e4f5a6b7c8d",
+                parameterId: "initial_velocity",
                 expression: "scenario.satellite_initial_velocity",
                 optimize: null,
               },
@@ -658,31 +624,28 @@ return sats.reduce((sum, s) => sum + s.velocity, 0) / sats.length;`,
         },
       },
       {
-        id: "scenario__solar_orbit",
-        name: "Solar Orbit",
+        id: "solar_orbit",
         description:
           "Massive central body with extreme gravity. Satellites need very high velocities to maintain distant orbits.",
         scenarioParameters: [
-          { type: "real", identifier: "launch_rate", default: 0.6 },
+          { type: "real", id: "launch_rate", default: 0.6 },
           {
             type: "real",
-            identifier: "satellite_initial_altitude",
+            id: "satellite_initial_altitude",
             default: 50,
           },
           {
             type: "real",
-            identifier: "satellite_initial_velocity",
+            id: "satellite_initial_velocity",
             default: 196,
           },
         ],
         parameterOverrides: {
-          "0d1e2f3a-4b5c-6d7e-8f9a-0b1c2d3e4f5a": "5000000",
-          "6f7a8b9c-0d1e-2f3a-4b5c-6d7e8f9a0b1c": "80",
-          "2f3a4b5c-6d7e-8f9a-0b1c-2d3e4f5a6b7c": "scenario.launch_rate",
-          "1e2f3a4b-5c6d-7e8f-9a0b-1c2d3e4f5a6b":
-            "scenario.satellite_initial_altitude",
-          "3a4b5c6d-7e8f-9a0b-1c2d-3e4f5a6b7c8d":
-            "scenario.satellite_initial_velocity",
+          gravitational_constant: "5000000",
+          planet_radius: "80",
+          launch_rate: "scenario.launch_rate",
+          altitude: "scenario.satellite_initial_altitude",
+          initial_velocity: "scenario.satellite_initial_velocity",
         },
         initialState: {
           type: "adhoc",
@@ -712,27 +675,27 @@ return sats.reduce((sum, s) => sum + s.velocity, 0) / sats.length;`,
             ],
             netParameters: [
               {
-                parameterId: "0d1e2f3a-4b5c-6d7e-8f9a-0b1c2d3e4f5a",
+                parameterId: "gravitational_constant",
                 expression: "5000000",
                 optimize: null,
               },
               {
-                parameterId: "6f7a8b9c-0d1e-2f3a-4b5c-6d7e8f9a0b1c",
+                parameterId: "planet_radius",
                 expression: "80",
                 optimize: null,
               },
               {
-                parameterId: "2f3a4b5c-6d7e-8f9a-0b1c-2d3e4f5a6b7c",
+                parameterId: "launch_rate",
                 expression: "scenario.launch_rate",
                 optimize: null,
               },
               {
-                parameterId: "1e2f3a4b-5c6d-7e8f-9a0b-1c2d3e4f5a6b",
+                parameterId: "altitude",
                 expression: "scenario.satellite_initial_altitude",
                 optimize: null,
               },
               {
-                parameterId: "3a4b5c6d-7e8f-9a0b-1c2d-3e4f5a6b7c8d",
+                parameterId: "initial_velocity",
                 expression: "scenario.satellite_initial_velocity",
                 optimize: null,
               },
@@ -742,13 +705,12 @@ return sats.reduce((sum, s) => sum + s.velocity, 0) / sats.length;`,
         },
       },
       {
-        id: "scenario__pre_deployed_constellation",
-        name: "Pre-deployed Constellation",
+        id: "pre_deployed_constellation",
         description:
           "Starts with a configurable number of satellites already in orbit, evenly spaced in a ring around the planet. A dynamic row in the ad-hoc scenario form generates the initial state from the scenario parameters.",
         scenarioParameters: [
-          { type: "integer", identifier: "number_of_satellites", default: 8 },
-          { type: "real", identifier: "initial_altitude", default: 40 },
+          { type: "integer", id: "number_of_satellites", default: 8 },
+          { type: "real", id: "initial_altitude", default: 40 },
         ],
         parameterOverrides: {},
         initialState: {
@@ -772,7 +734,7 @@ return sats.reduce((sum, s) => sum + s.velocity, 0) / sats.length;`,
             ],
             netParameters: [],
             places: {
-              "3cbc7944-34cb-4eeb-b779-4e392a171fe1": {
+              Space: {
                 kind: "coloured",
                 variables: [
                   {

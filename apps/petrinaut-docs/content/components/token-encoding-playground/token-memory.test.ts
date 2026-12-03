@@ -9,8 +9,8 @@ const bitsOf = (byte: { bits: { value: number }[] }): string =>
 describe("memoryGroups", () => {
   const { layout, bytes } = encodeToken(
     [
-      { name: "amount", type: "real" },
-      { name: "active", type: "boolean" },
+      { id: "amount", type: "real" },
+      { id: "active", type: "boolean" },
     ],
     { amount: -1.25, active: true },
   );
@@ -20,7 +20,7 @@ describe("memoryGroups", () => {
 
     expect(
       groups.map((group) => [
-        group.field?.element.name ?? "padding",
+        group.field?.element.id ?? "padding",
         group.byteOffset,
         group.bytes.length,
       ]),
@@ -81,7 +81,7 @@ describe("memoryGroups", () => {
   });
 
   it("names the lane of each byte of a UUID", () => {
-    const uuid = encodeToken([{ name: "id", type: "uuid" }], {});
+    const uuid = encodeToken([{ id: "id", type: "uuid" }], {});
     const [id] = memoryGroups(uuid.layout, uuid.bytes, "memory");
 
     expect(id?.bytes[0]?.label).toBe("b0 lo");
@@ -92,7 +92,7 @@ describe("memoryGroups", () => {
 
 describe("fieldHex", () => {
   it("writes the field as one number, most significant digit first", () => {
-    const { layout, bytes } = encodeToken([{ name: "amount", type: "real" }], {
+    const { layout, bytes } = encodeToken([{ id: "amount", type: "real" }], {
       amount: 1.25,
     });
 
@@ -104,8 +104,8 @@ describe("stringPoolId", () => {
   it("reads the id a string field holds", () => {
     const { layout, bytes } = encodeToken(
       [
-        { name: "first", type: "string" },
-        { name: "second", type: "string" },
+        { id: "first", type: "string" },
+        { id: "second", type: "string" },
       ],
       { first: "alpha", second: "beta" },
     );

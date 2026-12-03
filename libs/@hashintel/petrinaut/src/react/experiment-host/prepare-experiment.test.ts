@@ -1,15 +1,10 @@
 import { expect, it } from "vitest";
 
-import {
-  canonicalizePetrinautIds,
-  toPetrinautId,
-} from "@hashintel/petrinaut-core";
 import { sirModel } from "@hashintel/petrinaut-core/examples";
 
 import { prepareExperiment } from "./prepare-experiment";
 
-/** The SIR example as a document holds it, with its ids converted. */
-const sirDefinition = canonicalizePetrinautIds(sirModel.petriNetDefinition);
+const sirDefinition = sirModel.petriNetDefinition;
 
 it.each(["simulate", "optimize"] as const)(
   "retains selected metric distributions for %s requests",
@@ -17,7 +12,7 @@ it.each(["simulate", "optimize"] as const)(
     const { input } = prepareExperiment(
       {
         name: "SIR experiment",
-        scenarioId: "scenario__seasonal_flu",
+        scenarioId: "seasonal_flu",
         scenarioParameterValues:
           mode === "optimize"
             ? { infected_ratio: { mode: "range", min: 0.01, max: 0.1 } }
@@ -26,12 +21,12 @@ it.each(["simulate", "optimize"] as const)(
         seed: 42,
         dt: 1,
         maxTime: 10,
-        metricIds: ["metric__infected_fraction"],
+        metricIds: ["infected_fraction"],
         execution:
           mode === "optimize"
             ? {
                 mode,
-                objectiveMetricId: "metric__infected_fraction",
+                objectiveMetricId: "infected_fraction",
                 direction: "minimize",
                 steps: 3,
                 runsPerStep: 8,
@@ -44,8 +39,8 @@ it.each(["simulate", "optimize"] as const)(
     expect(input.runCount).toBe(100_000);
     expect(input.metricSpecs).toEqual([
       {
-        id: toPetrinautId("metric__infected_fraction"),
-        label: sirDefinition.metrics![0]!.name,
+        id: "infected_fraction",
+        label: "infected_fraction",
         kind: "expression",
         code: sirDefinition.metrics![0]!.code,
         sampleRuns: "all",
@@ -60,15 +55,14 @@ it("selects one scenario and objective from a model with several scenarios and m
   definition.metrics = [
     ...(definition.metrics ?? []),
     {
-      id: toPetrinautId("population"),
-      name: "Population",
+      id: "susceptible_count",
       code: "return state.places.Susceptible.count;",
     },
   ];
   const { input, optimization } = prepareExperiment(
     {
       name: "SIR optimization",
-      scenarioId: "scenario__seasonal_flu",
+      scenarioId: "seasonal_flu",
       scenarioParameterValues: {
         population: { mode: "fixed", value: 100 },
         infected_ratio: { mode: "range", min: 0.01, max: 0.1 },
@@ -77,10 +71,10 @@ it("selects one scenario and objective from a model with several scenarios and m
       seed: 42,
       dt: 1,
       maxTime: 10,
-      metricIds: ["metric__infected_fraction", "population"],
+      metricIds: ["infected_fraction", "susceptible_count"],
       execution: {
         mode: "optimize",
-        objectiveMetricId: "metric__infected_fraction",
+        objectiveMetricId: "infected_fraction",
         direction: "minimize",
         steps: 3,
         runsPerStep: 8,
@@ -91,15 +85,15 @@ it("selects one scenario and objective from a model with several scenarios and m
   );
 
   expect(input.metricSpecs.map((metric) => metric.id)).toEqual([
-    toPetrinautId("metric__infected_fraction"),
-    toPetrinautId("population"),
+    "infected_fraction",
+    "susceptible_count",
   ]);
   expect(
     optimization?.model.definition.scenarios?.map((scenario) => scenario.id),
-  ).toEqual([toPetrinautId("scenario__seasonal_flu")]);
+  ).toEqual(["seasonal_flu"]);
   expect(
     optimization?.model.definition.metrics?.map((metric) => metric.id),
-  ).toEqual([toPetrinautId("metric__infected_fraction")]);
+  ).toEqual(["infected_fraction"]);
   expect(definition.scenarios).toHaveLength(4);
   expect(definition.metrics).toHaveLength(2);
 });

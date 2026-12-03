@@ -144,10 +144,12 @@ export type HirMetricArtifact = {
 };
 
 /**
- * Precompiled HIR programs for one SDCPN, keyed by item id (differential
- * equation id / transition id / metric id, pre-flattening — the engine
- * resolves flattened `path::id` ids back to their source id). Produced by
- * `compileHirArtifacts`; the engine has no other compilation path.
+ * Precompiled HIR programs for one SDCPN. A metric is keyed by its id, and a
+ * differential equation and a transition by `compiledItemKey`: the id for an
+ * item of the root net, `<component id>::<id>` for one a component defines.
+ * The engine finds the key of each flattened `path::id` item from the
+ * flattening. Produced by `compileHirArtifacts`; the engine has no other
+ * compilation path.
  */
 export type HirArtifacts = {
   version: 4;

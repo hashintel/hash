@@ -12,16 +12,14 @@ const NIL_UUID_STRING = "00000000-0000-0000-0000-000000000000";
 const makeSDCPN = (): SDCPN => ({
   places: [
     {
-      id: "place-1",
-      name: "Pool",
-      colorId: "type-1",
+      id: "Pool",
+      colorId: "Particle",
       dynamicsEnabled: false,
       x: 0,
       y: 0,
     },
     {
-      id: "place-plain",
-      name: "Plain",
+      id: "Plain",
       colorId: null,
       dynamicsEnabled: false,
       x: 0,
@@ -31,13 +29,12 @@ const makeSDCPN = (): SDCPN => ({
   transitions: [],
   types: [
     {
-      id: "type-1",
-      name: "Particle",
+      id: "Particle",
       iconSlug: "circle",
       displayColor: "#34a0fa",
       elements: [
-        { elementId: "element-1", name: "mass", type: "real" },
-        { elementId: "element-2", name: "count", type: "integer" },
+        { id: "mass", type: "real" },
+        { id: "count", type: "integer" },
       ],
     },
   ],
@@ -45,13 +42,11 @@ const makeSDCPN = (): SDCPN => ({
   parameters: [],
   components: [
     {
-      id: "component-1",
-      name: "Inner",
+      id: "Inner",
       places: [
         {
-          id: "place-sub",
-          name: "SubPool",
-          colorId: "type-sub",
+          id: "SubPool",
+          colorId: "SubToken",
           dynamicsEnabled: false,
           x: 0,
           y: 0,
@@ -60,13 +55,10 @@ const makeSDCPN = (): SDCPN => ({
       transitions: [],
       types: [
         {
-          id: "type-sub",
-          name: "SubToken",
+          id: "SubToken",
           iconSlug: "square",
           displayColor: "#ff0000",
-          elements: [
-            { elementId: "sub-element-1", name: "level", type: "real" },
-          ],
+          elements: [{ id: "level", type: "real" }],
         },
       ],
       differentialEquations: [],
@@ -81,16 +73,16 @@ describe("migrateInitialMarkingForTypeChanges", () => {
     const previousTypeElements = snapshotTypeElements(before);
 
     const after = makeSDCPN();
-    // Pure addition + reorder: name-keyed records need no migration.
+    // Pure addition + reorder: records keyed by attribute id need no migration.
     after.types[0]!.elements = [
-      { elementId: "element-2", name: "count", type: "integer" },
-      { elementId: "element-1", name: "mass", type: "real" },
-      { elementId: "element-3", name: "label", type: "string" },
+      { id: "count", type: "integer" },
+      { id: "mass", type: "real" },
+      { id: "label", type: "string" },
     ];
 
     expect(
       migrateInitialMarkingForTypeChanges({
-        initialMarking: { "place-1": [{ mass: 1.5, count: 2 }] },
+        initialMarking: { Pool: [{ mass: 1.5, count: 2 }] },
         previousTypeElements,
         sdcpn: after,
       }),
@@ -102,11 +94,11 @@ describe("migrateInitialMarkingForTypeChanges", () => {
     const previousTypeElements = snapshotTypeElements(before);
 
     const after = makeSDCPN();
-    after.types[0]!.elements[0]!.name = "mass_kg";
+    after.types[0]!.elements[0]!.id = "mass_kg";
 
     const migrated = migrateInitialMarkingForTypeChanges({
       initialMarking: {
-        "place-1": [
+        Pool: [
           { mass: 1.5, count: 2 },
           { mass: 2.5, count: 3 },
         ],
@@ -116,7 +108,7 @@ describe("migrateInitialMarkingForTypeChanges", () => {
     });
 
     expect(migrated).toEqual({
-      "place-1": [
+      Pool: [
         { mass_kg: 1.5, count: 2 },
         { mass_kg: 2.5, count: 3 },
       ],
@@ -126,39 +118,39 @@ describe("migrateInitialMarkingForTypeChanges", () => {
   it("coerces re-typed elements, falling back to defaults when coercion fails", () => {
     const before = makeSDCPN();
     before.types[0]!.elements = [
-      { elementId: "element-1", name: "mass", type: "real" },
-      { elementId: "element-2", name: "count", type: "integer" },
-      { elementId: "element-3", name: "label", type: "string" },
-      { elementId: "element-4", name: "flag", type: "integer" },
-      { elementId: "element-5", name: "id", type: "integer" },
+      { id: "mass", type: "real" },
+      { id: "count", type: "integer" },
+      { id: "label", type: "string" },
+      { id: "flag", type: "integer" },
+      { id: "tag", type: "integer" },
     ];
     const previousTypeElements = snapshotTypeElements(before);
 
     const after = makeSDCPN();
     after.types[0]!.elements = [
-      { elementId: "element-1", name: "mass", type: "integer" },
-      { elementId: "element-2", name: "count", type: "integer" },
-      { elementId: "element-3", name: "label", type: "integer" },
-      { elementId: "element-4", name: "flag", type: "boolean" },
-      { elementId: "element-5", name: "id", type: "uuid" },
+      { id: "mass", type: "integer" },
+      { id: "count", type: "integer" },
+      { id: "label", type: "integer" },
+      { id: "flag", type: "boolean" },
+      { id: "tag", type: "uuid" },
     ];
 
     const migrated = migrateInitialMarkingForTypeChanges({
       initialMarking: {
-        "place-1": [{ mass: 1.7, count: 2, label: "abc", flag: 0, id: 42 }],
+        Pool: [{ mass: 1.7, count: 2, label: "abc", flag: 0, tag: 42 }],
       },
       previousTypeElements,
       sdcpn: after,
     });
 
     expect(migrated).toEqual({
-      "place-1": [
+      Pool: [
         {
           mass: 2, // real 1.7 → integer rounds
           count: 2,
           label: 0, // "abc" → integer falls back to default
           flag: false, // 0 → boolean
-          id: formatUuid(toUuid(42)), // number → canonical UUIDv5 string
+          tag: formatUuid(toUuid(42)), // number → canonical UUIDv5 string
         },
       ],
     });
@@ -169,20 +161,16 @@ describe("migrateInitialMarkingForTypeChanges", () => {
     const previousTypeElements = snapshotTypeElements(before);
 
     const after = makeSDCPN();
-    after.types[0]!.elements[1] = {
-      elementId: "element-2",
-      name: "count",
-      type: "uuid",
-    };
+    after.types[0]!.elements[1] = { id: "count", type: "uuid" };
 
     const migrated = migrateInitialMarkingForTypeChanges({
-      initialMarking: { "place-1": [{ mass: 1.5 }] },
+      initialMarking: { Pool: [{ mass: 1.5 }] },
       previousTypeElements,
       sdcpn: after,
     });
 
     expect(migrated).toEqual({
-      "place-1": [{ mass: 1.5, count: NIL_UUID_STRING }],
+      Pool: [{ mass: 1.5, count: NIL_UUID_STRING }],
     });
   });
 
@@ -191,19 +179,17 @@ describe("migrateInitialMarkingForTypeChanges", () => {
     const previousTypeElements = snapshotTypeElements(before);
 
     const after = makeSDCPN();
-    after.types[0]!.elements = [
-      { elementId: "element-1", name: "mass", type: "real" },
-    ];
+    after.types[0]!.elements = [{ id: "mass", type: "real" }];
 
     const migrated = migrateInitialMarkingForTypeChanges({
       initialMarking: {
-        "place-1": [{ mass: 1.5, count: 2, stale: "junk" }],
+        Pool: [{ mass: 1.5, count: 2, stale: "junk" }],
       },
       previousTypeElements,
       sdcpn: after,
     });
 
-    expect(migrated).toEqual({ "place-1": [{ mass: 1.5 }] });
+    expect(migrated).toEqual({ Pool: [{ mass: 1.5 }] });
   });
 
   it("skips uncoloured (number) markings and untouched places", () => {
@@ -211,23 +197,23 @@ describe("migrateInitialMarkingForTypeChanges", () => {
     const previousTypeElements = snapshotTypeElements(before);
 
     const after = makeSDCPN();
-    after.types[0]!.elements[0]!.name = "mass_kg";
+    after.types[0]!.elements[0]!.id = "mass_kg";
 
     const untouchedRecords = [{ level: 1 }];
     const migrated = migrateInitialMarkingForTypeChanges({
       initialMarking: {
-        "place-1": [{ mass: 1.5, count: 2 }],
-        "place-plain": 5,
-        "place-sub": untouchedRecords,
+        Pool: [{ mass: 1.5, count: 2 }],
+        Plain: 5,
+        SubPool: untouchedRecords,
       },
       previousTypeElements,
       sdcpn: after,
     });
 
     expect(migrated).not.toBeNull();
-    expect(migrated!["place-plain"]).toBe(5);
+    expect(migrated!.Plain).toBe(5);
     // Unchanged place keeps its identity (no render churn for readers).
-    expect(migrated!["place-sub"]).toBe(untouchedRecords);
+    expect(migrated!.SubPool).toBe(untouchedRecords);
   });
 
   it("migrates component types and component places", () => {
@@ -235,15 +221,65 @@ describe("migrateInitialMarkingForTypeChanges", () => {
     const previousTypeElements = snapshotTypeElements(before);
 
     const after = makeSDCPN();
-    after.components![0]!.types[0]!.elements[0]!.name = "water_level";
+    after.components![0]!.types[0]!.elements[0]!.id = "water_level";
 
     const migrated = migrateInitialMarkingForTypeChanges({
-      initialMarking: { "place-sub": [{ level: 0.3 }] },
+      initialMarking: { SubPool: [{ level: 0.3 }] },
       previousTypeElements,
       sdcpn: after,
     });
 
-    expect(migrated).toEqual({ "place-sub": [{ water_level: 0.3 }] });
+    expect(migrated).toEqual({ SubPool: [{ water_level: 0.3 }] });
+  });
+
+  it("reads the token type of the net that holds the place", () => {
+    // The root net and the component each have a type `Particle`.
+    const withSharedTypeId = (): SDCPN => {
+      const sdcpn = makeSDCPN();
+      const component = sdcpn.components![0]!;
+      component.types[0]!.id = "Particle";
+      component.places[0]!.colorId = "Particle";
+      return sdcpn;
+    };
+    const previousTypeElements = snapshotTypeElements(withSharedTypeId());
+
+    const after = withSharedTypeId();
+    after.types[0]!.elements = [{ id: "mass", type: "real" }];
+
+    const componentRecords = [{ level: 1, count: 3 }];
+    const migrated = migrateInitialMarkingForTypeChanges({
+      initialMarking: {
+        Pool: [{ mass: 1.5, count: 2 }],
+        SubPool: componentRecords,
+      },
+      previousTypeElements,
+      sdcpn: after,
+    });
+
+    expect(migrated).toEqual({
+      Pool: [{ mass: 1.5 }],
+      SubPool: [{ level: 1, count: 3 }],
+    });
+    expect(migrated!.SubPool).toBe(componentRecords);
+  });
+
+  it("does not read an element removed and another added as a rename", () => {
+    const before = makeSDCPN();
+    const previousTypeElements = snapshotTypeElements(before);
+
+    const after = makeSDCPN();
+    after.types[0]!.elements = [
+      { id: "count", type: "integer" },
+      { id: "weight", type: "real" },
+    ];
+
+    expect(
+      migrateInitialMarkingForTypeChanges({
+        initialMarking: { Pool: [{ mass: 1.5, count: 2 }] },
+        previousTypeElements,
+        sdcpn: after,
+      }),
+    ).toEqual({ Pool: [{ count: 2 }] });
   });
 
   it("returns null when records already match the new schema", () => {
@@ -252,13 +288,11 @@ describe("migrateInitialMarkingForTypeChanges", () => {
 
     const after = makeSDCPN();
     // Element removed, but no record ever stored a value for it.
-    after.types[0]!.elements = [
-      { elementId: "element-1", name: "mass", type: "real" },
-    ];
+    after.types[0]!.elements = [{ id: "mass", type: "real" }];
 
     expect(
       migrateInitialMarkingForTypeChanges({
-        initialMarking: { "place-1": [{ mass: 1.5 }] },
+        initialMarking: { Pool: [{ mass: 1.5 }] },
         previousTypeElements,
         sdcpn: after,
       }),

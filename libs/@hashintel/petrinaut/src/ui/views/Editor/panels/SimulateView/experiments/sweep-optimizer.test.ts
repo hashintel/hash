@@ -1,10 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import {
-  canonicalizePetrinautIds,
-  synthesizeAdHocOptimization,
-  toPetrinautId,
-} from "@hashintel/petrinaut-core";
+import { synthesizeAdHocOptimization } from "@hashintel/petrinaut-core";
 import { sirModel } from "@hashintel/petrinaut-core/examples";
 
 import { buildAdHocSweepAxes } from "../../../../../../react/experiments/parameter-grid";
@@ -35,18 +31,17 @@ import type {
   SDCPN,
 } from "@hashintel/petrinaut-core";
 
-/** The SIR example as a document holds it, with its ids converted. */
-const definition = canonicalizePetrinautIds(sirModel.petriNetDefinition);
+/** The SIR example as a document holds it. */
+const definition = sirModel.petriNetDefinition;
 
 /** A scenario with one parameter of each binding branch. */
 const scenario: Scenario = {
-  id: toPetrinautId("scenario__mixed"),
-  name: "Mixed",
+  id: "mixed",
   scenarioParameters: [
-    { type: "boolean", identifier: "enabled", default: 1 },
-    { type: "real", identifier: "rate", default: 0.3 },
-    { type: "integer", identifier: "count", default: 5 },
-    { type: "ratio", identifier: "share", default: 0.25 },
+    { type: "boolean", id: "enabled", default: 1 },
+    { type: "real", id: "rate", default: 0.3 },
+    { type: "integer", id: "count", default: 5 },
+    { type: "ratio", id: "share", default: 0.25 },
   ],
   parameterOverrides: {},
   initialState: { type: "per_place", content: {} },
@@ -67,8 +62,7 @@ const experiment = makeExperiment(1, {
 });
 
 const metric: Metric = {
-  id: toPetrinautId("infected"),
-  name: "Infected",
+  id: "infected",
   code: "return state.places.Infected.count;",
 };
 
@@ -87,7 +81,7 @@ const sirScenario: Scenario = {
   ...sirOptimizationScenario,
   scenarioParameters: [
     ...sirOptimizationScenario.scenarioParameters,
-    { identifier: "vaccinated", type: "boolean", default: 1 },
+    { id: "vaccinated", type: "boolean", default: 1 },
   ],
 };
 
@@ -127,7 +121,6 @@ const buildSir = (
     experiment: { ...sirExperiment, ...overrides },
     metric: {
       id: sirOptimizationMetric.id,
-      name: sirOptimizationMetric.name,
       code: sirOptimizationMetric.code,
     },
     objective: { direction: "minimize", steps: 12 },
@@ -138,8 +131,7 @@ const buildSir = (
 const queueSdcpn: SDCPN = {
   places: [
     {
-      id: "place-queue",
-      name: "Queue",
+      id: "Queue",
       colorId: null,
       dynamicsEnabled: false,
       x: 0,
@@ -157,7 +149,7 @@ const toggledAdHocScenario: AdHocScenarioState = {
   variables: [],
   netParameters: [],
   places: {
-    "place-queue": {
+    Queue: {
       kind: "uncoloured",
       count: {
         expression: "4",
@@ -239,7 +231,7 @@ describe("buildSweepOptimizationInput", () => {
     });
     expect(input.study).toEqual({ trials: 12, sampler: "tpe" });
     expect(input.objective).toEqual({
-      metricId: toPetrinautId("infected"),
+      metricId: "infected",
       direction: "maximize",
     });
     expect(input.name).toBe("Mixed sweep");
@@ -299,7 +291,6 @@ describe("buildSweepOptimizationInput", () => {
       experiment: record,
       metric: {
         id: "queued",
-        name: "Queued",
         code: "return state.places.Queue.count;",
       },
       objective: { direction: "minimize", steps: 6 },
@@ -422,7 +413,6 @@ describe("sweepOptimizationMetric", () => {
 
     expect(sweepOptimizationMetric(spec, definition)).toEqual({
       id: "metric",
-      name: "Metric",
       code: "return state.places.Infected.count * 2;",
     });
   });
@@ -431,7 +421,7 @@ describe("sweepOptimizationMetric", () => {
     const spec: ExperimentMetricSpecInput = {
       ...base,
       kind: "placeTokenCountMean",
-      placeId: toPetrinautId("place__infected"),
+      placeId: "Infected",
     };
 
     expect(sweepOptimizationMetric(spec, definition).code).toBe(
@@ -443,7 +433,7 @@ describe("sweepOptimizationMetric", () => {
     const spec: ExperimentMetricSpecInput = {
       ...base,
       kind: "placeTokenCountMean",
-      placeId: "place__gone",
+      placeId: "Gone",
     };
 
     expect(sweepOptimizationMetric(spec, definition).code).toBe("return 0;");
@@ -453,12 +443,11 @@ describe("sweepOptimizationMetric", () => {
     const spec: ExperimentMetricSpecInput = {
       ...base,
       kind: "transitionFiringCount",
-      transitionId: "transition__infection",
+      transitionId: "Infection",
     };
 
     expect(sweepOptimizationMetric(spec, definition)).toEqual({
       id: "metric",
-      name: "Metric",
       code: "// The sweep measures this transition count at each point.\nreturn 0;",
     });
   });

@@ -16,7 +16,6 @@ import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 
 import {
   DEFAULT_PETRINAUT_EXTENSIONS,
-  canonicalizePetrinautIds,
   createJsonDocHandle,
   type PetrinautExperimentHost,
   type PetrinautExperimentRequest,
@@ -66,8 +65,7 @@ const nonEmptySDCPN: SDCPN = {
   ...emptySDCPN,
   places: [
     {
-      id: "place-1",
-      name: "PlaceOne",
+      id: "PlaceOne",
       colorId: null,
       dynamicsEnabled: false,
       x: 0,
@@ -327,9 +325,7 @@ describe("AssistantChat composer submissions", () => {
     let boundInstance: ReturnType<typeof createPetrinaut> | undefined;
     const sendMessages = vi.fn<PetrinautAiTransport["sendMessages"]>(
       async ({ messages }) => {
-        expect(boundInstance?.definition.get().places[0]?.name).toBe(
-          "ObservedPlace",
-        );
+        expect(boundInstance?.definition.get().places[0]?.capacity).toBe(2);
         expect(messages.flatMap((message) => message.parts)).toContainEqual(
           expect.objectContaining({
             toolCallId: "a3-panel-call",
@@ -357,8 +353,8 @@ describe("AssistantChat composer submissions", () => {
                 toolCallId: "a3-panel-call",
                 state: "input-available",
                 input: {
-                  placeId: "place-1",
-                  update: { name: "ObservedPlace" },
+                  placeId: "PlaceOne",
+                  update: { capacity: 2 },
                 },
               },
             ],
@@ -388,7 +384,7 @@ describe("AssistantChat composer submissions", () => {
             type: "tool-input-available",
             toolName: "updatePlace",
             toolCallId: "local-mutation",
-            input: { placeId: "place-1", update: { name: "LocallyApplied" } },
+            input: { placeId: "PlaceOne", update: { capacity: 4 } },
           },
           { type: "finish-step" },
           { type: "finish", finishReason: "tool-calls" },
@@ -405,13 +401,11 @@ describe("AssistantChat composer submissions", () => {
         transport: { reconnectToStream: async () => null, sendMessages },
       },
       petriNetDefinition: nonEmptySDCPN,
-      initialMessage: "Change the name",
+      initialMessage: "Change the capacity",
     });
     await screen.findByText("Local mutation continued", {}, { timeout: 5_000 });
     expect(sendMessages).toHaveBeenCalledTimes(2);
-    expect(mounted.instance.definition.get().places[0]?.name).toBe(
-      "LocallyApplied",
-    );
+    expect(mounted.instance.definition.get().places[0]?.capacity).toBe(4);
   });
 
   test("replays StrictMode effects without stranding an initially recovered tool", async () => {
@@ -495,7 +489,7 @@ describe("AssistantChat composer submissions", () => {
       toolCallId: "pending-net-read",
       output: {
         title: "AI assistant panel test",
-        definition: canonicalizePetrinautIds(nonEmptySDCPN),
+        definition: nonEmptySDCPN,
         extensions: DEFAULT_PETRINAUT_EXTENSIONS,
       },
     });
@@ -1178,7 +1172,7 @@ describe("AssistantChat and the editor", () => {
                 type: "tool-updatePlace",
                 toolCallId: "refused-call",
                 state: "input-available",
-                input: { placeId: "place-1", update: { name: "Refused" } },
+                input: { placeId: "PlaceOne", update: { capacity: 9 } },
               },
             ],
           },
@@ -1192,6 +1186,6 @@ describe("AssistantChat and the editor", () => {
       {},
       { timeout: 5_000 },
     );
-    expect(instance.definition.get().places[0]?.name).toBe("PlaceOne");
+    expect(instance.definition.get().places[0]?.capacity).toBeUndefined();
   });
 });

@@ -9,12 +9,9 @@ import { fusionMemberIssues } from "../composition/fusions";
 import { portDirections } from "../composition/ports";
 import { MAX_DIFFERENTIAL_EQUATION_ARITY } from "../document/equation-arity";
 import { getParameterValueError } from "../document/parameter-values";
-import { canonicalizeArcId, petrinautIdSchema } from "../document/petrinaut-id";
 import { COLOR_ELEMENT_TYPES } from "../tokens/type-policies";
 import { displayNameSchema } from "../validation/display-name";
-import { entityNameSchema } from "../validation/entity-name";
-import { isDangerousRecordKey } from "../validation/record-keys";
-import { variableNameSchema } from "../validation/variable-name";
+import { entityIdSchema, entityReferenceSchema } from "../validation/entity-id";
 
 import type {
   ArcEndpoint,
@@ -33,14 +30,22 @@ import type {
   Transition,
 } from "../types/sdcpn";
 
-export const idSchema = petrinautIdSchema.meta({
+/** A reference to an entity by its id, kept as written. */
+export const idSchema = entityReferenceSchema.meta({
   description:
-    "Stable identifier for an SDCPN entity, a UUID. Use unique IDs within the net. Any other string is converted to a stable UUID, so the same string always names the same entity.",
+    "The ID of an entity of the net, exactly as that entity writes it. IDs are case-sensitive.",
 });
 
-export const arcIdSchema = z.string().min(1).overwrite(canonicalizeArcId).meta({
+const pascalCaseRule =
+  "PascalCase: a capital letter, then letters and digits, 32 characters at most (e.g. `ServeCustomer`, `Stage1`).";
+const snakeCaseRule =
+  "snake_case: a lowercase letter, then lowercase letters and digits with single underscores between words, 32 characters at most (e.g. `arrival_rate`).";
+const uniqueInNetRule =
+  "Unique within its net: no other place, transition, component instance, fusion, token type, differential equation or parameter of the same net has it, nor a metric or a scenario where the net is the root net.";
+
+export const arcIdSchema = z.string().min(1).meta({
   description:
-    "An arc ID in Petrinaut's generated arc ID format. The place and transition IDs inside it are converted like any other ID.",
+    "An arc ID in Petrinaut's generated arc ID format, made of the IDs of the place and the transition it joins.",
 });
 
 export const descriptionSchema = z.string().optional().meta({
@@ -175,25 +180,9 @@ export const arcDirectionSchema = z.enum(["input", "output"]).meta({
 
 export const colorElementSchema = z
   .strictObject({
-    elementId: idSchema.meta({
-      description: "Stable identifier for this colour element.",
+    id: entityIdSchema("typeElement").meta({
+      description: `The token attribute's ID, used DIRECTLY in code: lambdas, kernels, dynamics, visualizers and metrics read it as \`token.<id>\` and destructure tokens as \`{ <id> }\`. ${snakeCaseRule} Unique within its token type.`,
     }),
-    name: displayNameSchema
-      .check(
-        z.refine((val) => /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(val), {
-          message:
-            "Element name must be a valid JavaScript identifier (start with a letter, `_`, or `$`; only letters, digits, `_`, `$` allowed).",
-        }),
-        // Element names key token records throughout the engine and UI.
-        z.refine((val) => !isDangerousRecordKey(val), {
-          message:
-            "Element name must not be a reserved JavaScript property name (e.g., `constructor`, `toString`, `__proto__`).",
-        }),
-      )
-      .meta({
-        description:
-          "Token attribute identifier used DIRECTLY in code. Lambdas, kernels, dynamics, visualizers, and metrics destructure tokens as `{ <name> }`, so this must be a valid JavaScript identifier (e.g. `machine_damage_ratio`, `x`, `velocity`). Spaces, hyphens, and leading digits will break user code that references the attribute; prefer lower_snake_case for consistency with parameter naming.",
-      }),
     type: z.enum(COLOR_ELEMENT_TYPES).meta({
       description:
         "`real` is continuous and may be updated by dynamics. `integer`, `boolean`, `uuid`, and `string` are discrete token attributes updated by transition kernels. `integer` values are stored as Float64 and rounded on read/write: they are exact only within ±2^53 (±9,007,199,254,740,992); values beyond that lose precision silently. `uuid` is a 128-bit RFC 4122 identifier: runtime code sees it as a `bigint`, frame buffers store it as two little-endian 64-bit lanes, and at-rest data (documents, scenarios) uses canonical lowercase strings. `uuid` fields are OPTIONAL in kernel outputs — omitted values are auto-generated deterministically from the seeded simulation RNG — and non-UUID inputs are converted deterministically via UUIDv5. `string` is variable-length text, compared by value: runtime code sees plain JS strings, and each distinct value is stored once per run via interning — frame buffers hold 64-bit pool references. Kernels and markings write `string` values (missing values become the empty string); dynamics can read but never update them.",
@@ -205,10 +194,8 @@ export const colorElementSchema = z
 
 export const placeSchema = z
   .strictObject({
-    id: idSchema,
-    name: entityNameSchema.meta({
-      description:
-        "PascalCase identifier used DIRECTLY in user code: lambdas and kernels reference input/output places as `input.PlaceName` and `{ PlaceName: [...] }`, metrics access them as `state.places.PlaceName.count`, scenario code-mode initial state keys are place names, and visualizer scope is implicitly per-place. Renaming a place breaks every code reference, so rename only when you also update dependent lambda/kernel/dynamics/metric/visualizer/scenario code in the same batch.",
+    id: entityIdSchema("place").meta({
+      description: `The place's ID, used DIRECTLY in user code: lambdas and kernels reference input/output places as \`input.<id>\` and \`{ <id>: [...] }\`, metrics access them as \`state.places.<id>.count\`, and scenario code-mode initial state is keyed by it. ${pascalCaseRule} ${uniqueInNetRule} To change it, use renameEntity, which rewrites the arcs and the code that refer to it.`,
     }),
     description: descriptionSchema,
     colorId: idSchema.nullable().meta({
@@ -247,7 +234,7 @@ export const placeSchema = z
     }),
     visualizerCode: z.string().optional().meta({
       description:
-        'Optional JavaScript function body with JSX returning one `<Visualizer.Svg>…</Visualizer.Svg>`. `tokens` holds this place\'s current tokens; `parameters` is keyed by each parameter\'s `variableName`. Ambient `width` and `height` are the drawable window dimensions. Optional root properties: `origin` ("top-left" or "center"), `viewBox` (instead of origin), and `navigation` ("none" or "pan-zoom"). Native `<svg>` is forbidden. No function wrapper or export is needed. Use `backgroundColor="#eff6ff"` for the background; Petrinaut controls the SVG size and window corners. SVG elements only; no imports, hooks or event handlers. Legacy `export default Visualization(({ tokens, parameters }) => …)` wrappers remain supported.',
+        'Optional JavaScript function body with JSX returning one `<Visualizer.Svg>…</Visualizer.Svg>`. `tokens` holds this place\'s current tokens; `parameters` is keyed by each parameter\'s ID. Ambient `width` and `height` are the drawable window dimensions. Optional root properties: `origin` ("top-left" or "center"), `viewBox` (instead of origin), and `navigation` ("none" or "pan-zoom"). Native `<svg>` is forbidden. No function wrapper or export is needed. Use `backgroundColor="#eff6ff"` for the background; Petrinaut controls the SVG size and window corners. SVG elements only; no imports, hooks or event handlers. Legacy `export default Visualization(({ tokens, parameters }) => …)` wrappers remain supported.',
     }),
     showAsInitialState: z.boolean().optional().meta({
       description:
@@ -267,9 +254,8 @@ export const placeSchema = z
 
 export const transitionSchema = z
   .strictObject({
-    id: idSchema,
-    name: displayNameSchema.meta({
-      description: "Human-readable transition name.",
+    id: entityIdSchema("transition").meta({
+      description: `The transition's ID, which is also how it is shown. ${pascalCaseRule} ${uniqueInNetRule}`,
     }),
     description: descriptionSchema,
     metadata: metadataSchema,
@@ -293,7 +279,7 @@ export const transitionSchema = z
         "Read arc tokens are present in `input` but are not consumed when the transition fires.",
         "Inhibitor arcs and uncoloured input places are NOT present in `input`.",
         "Each token is an object keyed by the colour type's element names (e.g. `{ x, y, velocity }`).",
-        "`parameters` is keyed by each parameter's `variableName` value (lower_snake_case, e.g. `parameters.infection_rate`).",
+        "`parameters` is keyed by each parameter's ID (snake_case, e.g. `parameters.infection_rate`).",
         "Predicate lambdas MUST return a boolean (true = enabled given these tokens, false = disabled).",
         "Stochastic lambdas MUST return a non-negative number = expected firings per simulation second (0 disables, Infinity always fires).",
         "Lambda is called per token combination satisfying arc weights, so it MUST be deterministic — put randomness in the transition kernel, not here.",
@@ -324,9 +310,8 @@ export const transitionSchema = z
 
 export const colorSchema = z
   .strictObject({
-    id: idSchema,
-    name: displayNameSchema.meta({
-      description: "Human-readable colour/type name.",
+    id: entityIdSchema("type").meta({
+      description: `The token type's ID, which is also how it is shown. ${pascalCaseRule} ${uniqueInNetRule}`,
     }),
     description: descriptionSchema,
     iconSlug: z.string().min(1).meta({
@@ -349,9 +334,8 @@ export const colorSchema = z
 
 export const differentialEquationSchema = z
   .strictObject({
-    id: idSchema,
-    name: displayNameSchema.meta({
-      description: "Human-readable dynamics name.",
+    id: entityIdSchema("differentialEquation").meta({
+      description: `The differential equation's ID, which is also how it is shown. ${pascalCaseRule} ${uniqueInNetRule}`,
     }),
     colorId: idSchema.nullable().meta({
       description:
@@ -363,7 +347,7 @@ export const differentialEquationSchema = z
         "With `arity` 1 the input is `token`, ONE token of THIS place (`return { level: -token.level };`), and `tokens` is NOT defined. With `arity` 2 and above the input is `tokens`, a tuple of exactly `arity` tokens of THIS place (`const [a, b] = tokens;`). Neither is all tokens of the place, and neither holds other places' tokens.",
         "MUST return real-valued derivatives (i.e. dx/dt, NOT the new value): one record for arity 1, an array of `arity` records (one per token, in order) above that.",
         "Integer and boolean elements are discrete and remain unchanged by dynamics.",
-        "`parameters` is keyed by each parameter's `variableName` value (lower_snake_case, e.g. `parameters.damage_per_second`).",
+        "`parameters` is keyed by each parameter's ID (snake_case, e.g. `parameters.damage_per_second`).",
       ].join(" "),
     }),
     arity: z
@@ -380,13 +364,12 @@ export const differentialEquationSchema = z
   }) satisfies z.ZodType<DifferentialEquation>;
 
 export const parameterObjectSchema = z.strictObject({
-  id: idSchema,
-  name: displayNameSchema.meta({
-    description: "Human-readable parameter name.",
+  id: entityIdSchema("parameter").meta({
+    description: `The parameter's ID, used DIRECTLY in user code as \`parameters.<id>\` (e.g. \`parameters.crash_threshold\`, NOT \`parameters.crashThreshold\`). ${snakeCaseRule} ${uniqueInNetRule}`,
   }),
-  variableName: variableNameSchema.meta({
+  name: displayNameSchema.meta({
     description:
-      "lower_snake_case identifier used DIRECTLY in user code as `parameters.<value>` (e.g. `parameters.crash_threshold`, NOT `parameters.crashThreshold`). Must start with a lowercase letter; only `[a-z0-9_]` allowed.",
+      "Human-readable label for the parameter, shown beside its ID. Code never reads it and it need not be unique.",
   }),
   type: z.enum(["real", "integer", "boolean"]).meta({
     description:
@@ -433,8 +416,7 @@ export const componentReferenceSchema = z
   .union([
     z.strictObject({
       id: idSchema.meta({
-        description:
-          "The ID of a component of the document, a UUID. Any other string is converted to a stable UUID.",
+        description: "The ID of a component of the document.",
       }),
     }),
     z.strictObject({
@@ -454,10 +436,8 @@ export const componentReferenceSchema = z
 
 export const componentInstanceSchema = z
   .strictObject({
-    id: idSchema,
-    name: entityNameSchema.meta({
-      description:
-        "PascalCase name for the component instance (e.g. MainProcessor, Ward2). Used as a code-level identifier.",
+    id: entityIdSchema("componentInstance").meta({
+      description: `The component instance's ID (e.g. MainProcessor, Ward2), used DIRECTLY in code: a transition reads a port of the instance as \`input["<instance id>::<port id>"]\`. ${pascalCaseRule} ${uniqueInNetRule}`,
     }),
     description: descriptionSchema,
     metadata: metadataSchema,
@@ -493,9 +473,8 @@ export const fusionMemberSchema = arcEndpointSchema.meta({
 
 export const fusionSchema = z
   .strictObject({
-    id: idSchema,
-    name: displayNameSchema.meta({
-      description: "Human-readable fusion name.",
+    id: entityIdSchema("fusion").meta({
+      description: `The fusion's ID, which is also how it is shown. ${pascalCaseRule} ${uniqueInNetRule}`,
     }),
     description: descriptionSchema,
     members: z
@@ -580,9 +559,8 @@ export const describeDisallowedComponentIconElement = (
 
 export const componentSchema = z
   .strictObject({
-    id: idSchema,
-    name: displayNameSchema.meta({
-      description: "Human-readable component name.",
+    id: entityIdSchema("component").meta({
+      description: `The component's ID, which is also how it is shown. ${pascalCaseRule} Unique among the components of the document.`,
     }),
     description: descriptionSchema,
     metadata: metadataSchema,
@@ -615,7 +593,7 @@ export const componentSchema = z
     }),
     implements: z.array(idSchema).optional().meta({
       description:
-        "IDs of the interface components this component implements: it has a port of the same name and token type for each of theirs, and a parameter of each variable name. Not for a component that is an interface: an interface cannot implement an interface.",
+        "IDs of the interface components this component implements: it has a port of the same ID and token type for each of theirs, and a parameter of each ID. Not for a component that is an interface: an interface cannot implement an interface.",
     }),
     places: z.array(placeSchema).meta({
       description: "Places local to this component.",

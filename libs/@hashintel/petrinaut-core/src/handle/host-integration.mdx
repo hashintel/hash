@@ -115,14 +115,29 @@ proper.
   `toPetrinautId`, which maps the same key to the same UUID every time, or
   mint one with `generatePetrinautId`. `createJsonDocHandle` converts any other
   id it is given, so its `handle.id` may differ from `opts.id`.
-- **Entity ids are lowercase UUIDs too.** This covers places, transitions,
-  types, type elements, parameters, equations, scenarios, metrics, component
-  instances and components, and every reference to them. `normalizeSDCPN` and
-  `createJsonDocHandle` convert other ids with `canonicalizePetrinautIds`,
-  which returns the same object when every id is already a UUID. A custom
-  handle converts its document the same way before `doc()` returns it.
-  Mutations, commands and assistant tools convert the ids they receive, so a
-  document that keeps older ids misses those lookups.
+- **An entity has a readable id, kept as written.** A place, a transition, a
+  component instance, a fusion, a token type, a differential equation and a
+  component write theirs in PascalCase (`ServeCustomer`). A parameter, a
+  metric, a scenario, a token attribute and a scenario parameter write theirs
+  in snake_case (`arrival_rate`). An id is 32 characters at most. It is
+  unique among all the entities of its net, whatever their kinds: the root
+  net, with the metrics and scenarios of the document, or one component. A
+  token attribute is unique within its token type, a scenario parameter
+  within its scenario, and a component among the components. Code reads an
+  entity by its id (`input.Queue`, `parameters.arrival_rate`), and no entity
+  has a `name` beside it except a parameter, whose `name` is a label.
+  No handle, mutation, command or assistant tool converts these ids.
+  `checkEntityIds` lists the ids of a document that break the rule, and a
+  document with one does not run.
+- **An entity's id can change.** The `renameEntity` mutation gives an entity
+  another id and rewrites every arc, reference and piece of code that names
+  it, in one change. A host that keys its own records by these ids follows a
+  rename from the event's patches, which replace the entity's `id`, or keeps
+  its own key beside the id.
+- **A document saved before ids were readable** holds a UUID and a `name` for
+  each entity. `normalizeSDCPN` brings it to the current shape, and
+  `createJsonDocHandle` runs it on its `initial` document. A custom handle
+  does the same before `doc()` returns the document.
 - **`subscribe` returns an unsubscribe function** and tolerates it being
   called after disposal.
 
@@ -148,13 +163,11 @@ function toSDCPN(graph: WorkflowGraph): SDCPNInput {
   return {
     places: graph.nodes.map((node) => ({
       id: node.id,
-      name: node.label,
       x: node.x,
       y: node.y,
     })),
     transitions: graph.edges.map((edge) => ({
       id: edge.id,
-      name: edge.label,
       inputArcs: [{ placeId: edge.sourceId }],
       outputArcs: [{ placeId: edge.targetId }],
       x: edge.x ?? 0,
@@ -164,13 +177,18 @@ function toSDCPN(graph: WorkflowGraph): SDCPNInput {
 }
 ```
 
+The example takes the host's keys to be readable ids already (`Intake`,
+`ApproveOrder`). A host whose keys have another form gives each entity an id
+of its kind, for example with `uniqueEntityId(kind, label, taken)`, and keeps
+the pair.
+
 Required fields for a plain net:
 
-| Entity     | Required fields                                   |
-| ---------- | ------------------------------------------------- |
-| Place      | `id`, `name`, `x`, `y`                            |
-| Transition | `id`, `name`, `inputArcs`, `outputArcs`, `x`, `y` |
-| Arc        | `placeId` (or an explicit `endpoint`)             |
+| Entity     | Required fields                           |
+| ---------- | ----------------------------------------- |
+| Place      | `id`, `x`, `y`                            |
+| Transition | `id`, `inputArcs`, `outputArcs`, `x`, `y` |
+| Arc        | `placeId` (or an explicit `endpoint`)     |
 
 Defaults filled by `normalizeSDCPN()`: arc `weight: 1`, input arc
 `type: "standard"`, place `colorId: null` and `dynamicsEnabled: false`,
@@ -186,15 +204,17 @@ for a plain place. `endpoint` is the explicit form and is required for
 component ports: `{ kind: "place", placeId }` or
 `{ kind: "componentPort", componentInstanceId, portPlaceId }`.
 
-`normalizeSDCPN()` fills defaults and converts ids, and checks nothing else: an arc naming a missing
+`normalizeSDCPN()` fills defaults, brings a document saved before ids were
+readable to the current shape, and checks nothing else: an arc naming a missing
 place, a duplicate id, or a non-finite weight passes through and fails later,
 inside the simulation engine. The file-import path
 (`parseSDCPNFile`) validates; the handle path does not. See
 [Contract gaps](doc:core.handle/contract-gaps#validation-and-versioning).
 
-The reverse mapping is host-specific. It receives converted ids: store them
-as the host's keys, as below, or translate them back through a lookup from
-`toPetrinautId(hostKey)` to `hostKey`:
+The reverse mapping is host-specific. It receives the ids as the document
+holds them: the ones `toSDCPN` wrote, or the ones a rename has given since.
+Store them as the host's keys, as below, or translate them back through the
+lookup the host kept:
 
 ```ts
 import type { SDCPN } from "@hashintel/petrinaut-core";
@@ -204,13 +224,11 @@ function fromSDCPN(sdcpn: SDCPN, base: WorkflowGraph): WorkflowGraph {
     ...base,
     nodes: sdcpn.places.map((place) => ({
       id: place.id,
-      label: place.name,
       x: place.x,
       y: place.y,
     })),
     edges: sdcpn.transitions.map((transition) => ({
       id: transition.id,
-      label: transition.name,
       sourceId: transition.inputArcs[0]?.placeId ?? "",
       targetId: transition.outputArcs[0]?.placeId ?? "",
     })),
@@ -423,12 +441,10 @@ components by reference. Nothing of a library is stored in the document.
 imports:
   - { id: "@hashintel/logistics" }
 componentInstances:
-  - id: belt-1
-    name: Belt1
-    component: { from: "@hashintel/logistics", id: conveyor }
-  - id: drill-1
-    name: Drill1
-    component: { id: stage }
+  - id: Belt1
+    component: { from: "@hashintel/logistics", id: Conveyor }
+  - id: Drill1
+    component: { id: Stage }
 ```
 
 An instance names its component with `component`: `{ from, id }` for a
@@ -452,20 +468,13 @@ const logistics: Library = {
   name: "Logistics",
   components: [
     {
-      id: "conveyor",
-      name: "Conveyor",
+      id: "Conveyor",
       ports: [
-        { id: "in", name: "In", direction: "in" },
-        { id: "out", name: "Out", direction: "out" },
+        { id: "In", direction: "in" },
+        { id: "Out", direction: "out" },
       ],
       parameters: [
-        {
-          id: "rate",
-          name: "Rate",
-          variableName: "rate",
-          type: "real",
-          defaultValue: "1",
-        },
+        { id: "rate", name: "Rate", type: "real", defaultValue: "1" },
       ],
       // Left out, the component is an interface.
       body: { places: [/* In, Out */], transitions: [/* Move */] },
@@ -501,29 +510,28 @@ const libraries = [logistics.id];
 - **A library is checked when it arrives.** Every id is required: the
   library's, which must be the import's, a component's, a port's, a
   parameter's. Two components, or two ports or parameters of one component,
-  under one id make the library fail, with a message that names them, and so
-  does a component the document's own schema would refuse, such as one whose
-  icon holds anything but plain shapes.
+  under one id make the library fail, with a message that names the id, and
+  so does a component the document's own schema would refuse, such as one
+  whose id is not in the case of its kind or whose icon holds anything but
+  plain shapes.
 - **A body** is what a component runs, in the shape a component of a document
   holds its own content: `places`, `transitions`, and `types` and
   `differentialEquations` where it has them. Its ports are the places `ports`
-  names: a port's `id` is that place's id, its `name` the place's name, and its
-  `tokenType` describes the place's token type. A component without a body is an
+  names: a port's `id` is that place's id, and its `tokenType` describes the
+  place's token type. A component without a body is an
   [interface](doc:core.composition/interfaces-and-fusions): an instance of it
   needs an implementation bound, a component of the document or a component of
   an import, and a net does not run while one is missing.
-- **The ids of ports and parameters** are read as a document reads any id: a
-  UUID stays as written, and any other string is converted with
-  `toPetrinautId`. A fusion member or an arc names a port of an instance by
-  that id, and `parameterValues` are keyed by the parameters' ids the same
-  way.
-- **The other ids of a body** are the component's own. A type and its
-  elements, an equation, a transition and a place that is not a port each
-  take an id made from the library's id, the component's id and the id the
-  body writes, with every reference to it inside the body. The id is the same
-  each time the library is resolved, and no document and no other component
-  has it: a body can write `item` for a type beside a document, or another
-  library, that does too. Nothing in a document names these ids.
+- **Every id of a library is kept as written**, and is an id of its kind as a
+  document writes one: a component, a port and a token type in PascalCase, a
+  parameter and a token attribute in snake_case. A fusion member or an arc
+  names a port of an instance by the port's id, code reads the port as
+  `<instance id>::<port id>`, and `parameterValues` are keyed by the
+  parameters' ids.
+- **The ids of a body** need only be distinct within it, as those of any net:
+  a body can write `Item` for a type beside a document, or another library,
+  that does too. A document names the ports and the parameters of a
+  component, and nothing else inside it.
 
 Core resolves each import once, when the instance is created and when an
 import joins the document, and holds the outcome in `instance.imports`, a
@@ -546,9 +554,11 @@ with the code `missing-component`, on the instance.
 
 The simulator, the compiler and the language server take one net and no
 libraries. `inlineImports(sdcpn, libraries)` gives that net: each component the
-document takes from a library becomes one of its own, under ids that are the
-same on every call. The editor passes it wherever a net is run or checked, and a
-host that runs a simulation itself does the same:
+document takes from a library becomes one of its own, under the id its library
+gives it, or that id with a number where the document has a component of that
+id already. The same document gives the same ids on every call. The editor
+passes it wherever a net is run or checked, and a host that runs a simulation
+itself does the same:
 
 ```ts
 const net = inlineImports(
@@ -557,9 +567,8 @@ const net = inlineImports(
 );
 ```
 
-Passed `generatePetrinautId` as its third argument, `inlineImports` gives the
-components fresh ids instead. That is the editor's **Export with imports
-inlined**: a file that reads without the libraries and imports nothing.
+The editor's **Export with imports inlined** writes that net: a file that
+reads without the libraries and imports nothing.
 
 :::caution
 A document keeps the id of a library and of its components, and no version.
@@ -623,6 +632,7 @@ refused. Of the others, these go through:
 | `addComponentInstance`                                                   | `component` names one of a library on offer, and so does an `implementation` it names. |
 | `updateComponentInstance`                                                | A `component` or an `implementation` it names is one of a library on offer.            |
 | `updateComponentInstancePosition`, `removeComponentInstance`             | Always.                                                                                |
+| `renameEntity`                                                           | The entity is a component instance or a fusion.                                        |
 | `addFusion`, `updateFusion`, `removeFusion`                              | Always.                                                                                |
 | `addFusionMember`, `removeFusionMember`, `replaceFusionMember`           | Always.                                                                                |
 | `deleteItemsByIds`                                                       | Every item is a component instance or a fusion.                                        |

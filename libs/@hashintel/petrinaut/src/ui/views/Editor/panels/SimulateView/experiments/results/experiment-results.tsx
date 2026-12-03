@@ -450,6 +450,7 @@ export const experimentResultsModel = (
                   key={experiment.id}
                   study={study}
                   driving={following !== null}
+                  metrics={experiment.metricSpecs}
                   axes={experiment.parameterAxes}
                   viewingBest={viewingBest}
                   onViewBest={

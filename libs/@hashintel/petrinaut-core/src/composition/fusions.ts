@@ -47,19 +47,6 @@ export const findFusionWithMember = (
 ): Fusion | undefined =>
   (net.fusions ?? []).find((fusion) => fusionHolds(fusion, member));
 
-/** `Fusion N`, with the lowest number no fusion in `fusions` goes by. */
-export const nextFusionName = (
-  fusions: readonly Pick<Fusion, "name">[],
-): string => {
-  const taken = new Set(fusions.map(({ name }) => name));
-  for (let index = 1; ; index++) {
-    const name = `Fusion ${index}`;
-    if (!taken.has(name)) {
-      return name;
-    }
-  }
-};
-
 /** The member that is a place of the fusion's own net, if any. */
 export const fusionAnchor = (
   fusion: Pick<Fusion, "members">,
@@ -99,13 +86,13 @@ export const fusionMemberIssues = (
 
 /** The part of a token type that says what its tokens are. */
 type TokenShape = {
-  elements: readonly { name: string; type: ColorElementType }[];
+  elements: readonly { id: string; type: ColorElementType }[];
 };
 
 /**
  * Whether two token types describe the same tokens: the same elements, in
- * the same order, under the same names and value types. The types' own names
- * and colours do not matter.
+ * the same order, under the same ids and value types. The types' own ids and
+ * colours do not matter.
  */
 export const colorsStructurallyEqual = (
   left: TokenShape | undefined,
@@ -118,7 +105,7 @@ export const colorsStructurallyEqual = (
     left.elements.length === right.elements.length &&
     left.elements.every((element, index) => {
       const other = right.elements[index];
-      return other?.name === element.name && other.type === element.type;
+      return other?.id === element.id && other.type === element.type;
     })
   );
 };
@@ -187,8 +174,8 @@ export const describeResolvedMember = (
       : `${member.componentInstanceId}.${member.portPlaceId}`;
   }
   return resolved.kind === "place"
-    ? resolved.place.name
-    : `${resolved.instance.name}.${resolved.place.name}`;
+    ? resolved.place.id
+    : `${resolved.instance.id}.${resolved.place.id}`;
 };
 
 /** `Place` for a place of the net, `Instance.Port` for an instance port. */

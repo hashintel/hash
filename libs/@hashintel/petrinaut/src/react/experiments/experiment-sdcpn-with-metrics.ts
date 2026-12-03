@@ -15,5 +15,5 @@ export const experimentSdcpnWithMetrics = (
   ...sdcpn,
   metrics: metricSpecs
     .filter((spec) => spec.kind === "expression")
-    .map((spec) => ({ id: spec.id, name: spec.label, code: spec.code })),
+    .map((spec) => ({ id: spec.id, code: spec.code })),
 });

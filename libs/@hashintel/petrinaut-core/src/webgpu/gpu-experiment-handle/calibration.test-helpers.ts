@@ -44,7 +44,7 @@ export const placeAt = (
   { pairConsumed = false }: { pairConsumed?: boolean } = {},
 ): GpuNetProfile["places"][number] => ({
   id,
-  name: id.toUpperCase(),
+  name: id,
   capacity,
   capacitySource: "derived",
   declaredCapacity: 0xffffffff,

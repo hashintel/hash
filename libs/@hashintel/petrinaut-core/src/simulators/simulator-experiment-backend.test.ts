@@ -27,12 +27,11 @@ import type { MonteCarloExperiment } from "../simulation/monte-carlo/runtime/exp
 import type { SDCPN } from "../types/sdcpn";
 import type { SimulatorRegistration } from "./simulator";
 
-/** A source firing at rate 5 into `sink`. */
+/** A source firing at rate 5 into `Sink`. */
 const poisson: SDCPN = {
   places: [
     {
-      id: "sink",
-      name: "Sink",
+      id: "Sink",
       colorId: null,
       dynamicsEnabled: false,
       x: 0,
@@ -41,10 +40,9 @@ const poisson: SDCPN = {
   ],
   transitions: [
     {
-      id: "arrive",
-      name: "Arrive",
+      id: "Arrive",
       inputArcs: [],
-      outputArcs: [{ placeId: "sink", weight: 1 }],
+      outputArcs: [{ placeId: "Sink", weight: 1 }],
       lambdaType: "stochastic",
       lambdaCode: "export default Lambda(() => 5);",
       transitionKernelCode: "",
@@ -57,7 +55,7 @@ const poisson: SDCPN = {
   parameters: [],
 };
 
-/** An untimed net: a source that fires on every step into `sink`. */
+/** An untimed net: a source that fires on every step into `Sink`. */
 const emitter: SDCPN = {
   ...poisson,
   transitions: poisson.transitions.map((transition) => ({
@@ -75,7 +73,7 @@ const buildRequest =
       hirArtifacts: compileHirArtifacts(sdcpn, undefined, {
         includeHir: needsHirTrees,
       }).artifacts,
-      initialMarking: { sink: 0 },
+      initialMarking: { Sink: 0 },
       parameterValues: {},
       seed: 2,
       dt,
@@ -181,8 +179,8 @@ describe("a simulator as an experiment backend", () => {
     expect(await finished(selection.handle)).toBe("complete");
     const reader = createExperimentReader(selection.handle.metrics);
     // The request's step is the sample period: 0, 0.5, 1, 1.5 and 2.
-    expect(reader.metricFrames("place-count:sink")).toHaveLength(5);
-    expect(reader.placeCountAt("sink", 2)?.runCount).toBe(120);
+    expect(reader.metricFrames("place-count:Sink")).toHaveLength(5);
+    expect(reader.placeCountAt("Sink", 2)?.runCount).toBe(120);
     selection.handle.dispose();
   });
 
@@ -208,7 +206,7 @@ describe("a simulator as an experiment backend", () => {
     expect(await finished(selection.handle)).toBe("complete");
     expect(
       createExperimentReader(selection.handle.metrics).metricFrames(
-        "place-count:sink",
+        "place-count:Sink",
       ),
     ).toHaveLength(5);
     selection.handle.dispose();
@@ -232,10 +230,10 @@ describe("a simulator as an experiment backend", () => {
       // The start and four steps, each adding one token in every run.
       expect(
         reader
-          .metricFrames("place-count:sink")
+          .metricFrames("place-count:Sink")
           .map((frame) => [
             frame.time,
-            reader.placeCountAt("sink", frame.time)?.mean,
+            reader.placeCountAt("Sink", frame.time)?.mean,
           ]),
       ).toEqual([
         [0, 0],

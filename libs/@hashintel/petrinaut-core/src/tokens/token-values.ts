@@ -71,15 +71,15 @@ export function coerceTokenRecord(
   elements: readonly ColorElement[],
   context: string,
 ): TokenRecord {
-  // Element names come from the net definition and `source` from stored
+  // Element ids come from the net definition and `source` from stored
   // documents or scenario code, so keys are untrusted: build without a
   // prototype and read own properties only.
   const token = createUserKeyedRecord<TokenRecord[string]>();
   for (const element of elements) {
-    token[element.name] = coerceTokenAttributeValue(
+    token[element.id] = coerceTokenAttributeValue(
       element,
-      getOwn(source, element.name),
-      `${context}.${element.name}`,
+      getOwn(source, element.id),
+      `${context}.${element.id}`,
     );
   }
   return token;
@@ -102,7 +102,7 @@ export function decodeTokenAttributeValue(
   const decodeNumberSlot = TYPE_POLICIES[element.type].decodeNumberSlot;
   if (!decodeNumberSlot) {
     throw new Error(
-      `decodeTokenAttributeValue received ${element.type} element "${element.name}"; ${element.type} fields are decoded in token-layout.ts`,
+      `decodeTokenAttributeValue received ${element.type} element "${element.id}"; ${element.type} fields are decoded in token-layout.ts`,
     );
   }
   return decodeNumberSlot(encodedValue);
@@ -123,7 +123,7 @@ export function encodeTokenAttributeValue(
 ): number | bigint {
   if (element.type === "string") {
     throw new Error(
-      `${context}: string element "${element.name}" must be interned through a StringPool before encoding`,
+      `${context}: string element "${element.id}" must be interned through a StringPool before encoding`,
     );
   }
   const coerced = coerceTokenAttributeValue(element, value, context);
@@ -147,7 +147,7 @@ export function decodeTokenRecord(
   const token = createUserKeyedRecord<TokenRecord[string]>();
   for (let index = 0; index < elements.length; index++) {
     const element = elements[index]!;
-    token[element.name] = decodeTokenAttributeValue(
+    token[element.id] = decodeTokenAttributeValue(
       element,
       encodedValues[index] ?? 0,
     );

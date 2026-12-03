@@ -11,16 +11,14 @@ import { useStore } from "@tanstack/react-form";
 import { use } from "react";
 
 import { Button, Drawer } from "@hashintel/ds-components";
-import {
-  generatePetrinautId,
-  metricSchema,
-  type Metric,
-} from "@hashintel/petrinaut-core";
+import { metricSchema, type Metric } from "@hashintel/petrinaut-core";
 
 import { SDCPNContext } from "../../../../../../react/document/sdcpn-context";
 import { usePetrinautMutations } from "../../../../../../react/editing/use-petrinaut-mutations";
+import { useRenameEntity } from "../../../../../../react/editing/use-rename-entity";
 import { LanguageClientContext } from "../../../../../../react/lsp/context";
 import { DrawerErrorDisplay } from "../shared/drawer-error-display";
+import { validateNewEntityId } from "../shared/validate-new-entity-id";
 import { MetricFormBody } from "./metric-form";
 import { summarizeMetricLspErrors, validateMetricCompiles } from "./metric-lsp";
 import {
@@ -109,8 +107,10 @@ const MetricDrawerFooter = ({
 
 /**
  * The drawer a metric is authored in. With a `metric` it edits that metric
- * and can delete it; without one it creates a metric. A caller that swaps
- * the metric in place keys the drawer on the metric's id.
+ * and can delete it; without one it creates a metric. The ID field is the
+ * metric's id: a change to it renames the metric on save, and the code that
+ * reads the metric follows. A caller that swaps the metric in place keys the
+ * drawer on the metric's id.
  */
 export const MetricDrawer = ({
   metric,
@@ -122,53 +122,56 @@ export const MetricDrawer = ({
   const { extensions, petriNetDefinition } = use(SDCPNContext);
   const { requestHirArtifacts } = use(LanguageClientContext);
   const { addMetric, updateMetric, removeMetric } = usePetrinautMutations();
+  const { rename, validate } = useRenameEntity();
 
-  // The metric being edited may keep its own name.
-  const otherMetricNames = new Set(
-    (petriNetDefinition.metrics ?? [])
-      .filter((other) => other.id !== metric?.id)
-      .map((other) => other.name),
-  );
+  // A metric that exists may keep its id; a new one takes an id nothing has.
+  const validateId = (draft: string): string | undefined => {
+    const result = metric
+      ? validate({ kind: "metric", id: metric.id }, draft)
+      : validateNewEntityId(petriNetDefinition, "metric", draft);
+    return result.valid ? undefined : result.error;
+  };
 
   const form = useMetricForm(
     metric
       ? {
-          name: metric.name,
+          id: metric.id,
           description: metric.description ?? "",
           code: metric.code,
         }
       : emptyMetricFormState,
     (value, reset) => {
-      const result = metricSchema.safeParse(
-        buildMetricFromFormState(value, metric?.id ?? generatePetrinautId()),
-      );
+      const result = metricSchema.safeParse(buildMetricFromFormState(value));
       if (!result.success) {
         return;
       }
-      if (metric) {
-        const { name, description, code } = result.data;
-        updateMetric({
-          metricId: metric.id,
-          update: { name, description, code },
-        });
-        onClose();
-      } else {
+      if (!metric) {
         addMetric(result.data);
         onClose();
         reset();
+        return;
       }
+      const { id, description, code } = result.data;
+      // The id changes first, so what reads the metric follows it; the rest
+      // is then saved under the new id. A rename that is refused saves
+      // nothing: the metric the update would name does not exist.
+      if (
+        id !== metric.id &&
+        !rename({ kind: "metric", id: metric.id, to: id })
+      ) {
+        return;
+      }
+      updateMetric({ metricId: id, update: { description, code } });
+      onClose();
     },
     {
-      existingMetricNames: otherMetricNames,
+      validateId,
       validateOnSubmit: async (value) =>
         await validateMetricCompiles({
           requestHirArtifacts,
           sdcpn: petriNetDefinition,
           extensions,
-          metric: buildMetricFromFormState(
-            value,
-            metric?.id ?? "metric-submit-validation",
-          ),
+          metric: buildMetricFromFormState(value),
         }),
     },
   );
@@ -181,7 +184,7 @@ export const MetricDrawer = ({
   return (
     <Drawer showBackdrop={false} onClose={onClose} swapKey="metric">
       {metric ? (
-        <Drawer.Header title={metric.name} />
+        <Drawer.Header title={metric.id} />
       ) : (
         <Drawer.Header
           title="Create a metric"
@@ -189,7 +192,11 @@ export const MetricDrawer = ({
         />
       )}
       <Drawer.Body>
-        <MetricFormBody form={form} metricSessionId={metricSessionId} />
+        <MetricFormBody
+          form={form}
+          metricSessionId={metricSessionId}
+          validateId={validateId}
+        />
       </Drawer.Body>
       <MetricDrawerFooter
         form={form}

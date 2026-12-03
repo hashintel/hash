@@ -14,9 +14,9 @@ import type { Dimension } from "./encode-token";
 import type { ByteOrder } from "./token-memory";
 
 const initialDimensions: Dimension[] = [
-  { name: "amount", type: "real" },
-  { name: "count", type: "integer" },
-  { name: "active", type: "boolean" },
+  { id: "amount", type: "real" },
+  { id: "count", type: "integer" },
+  { id: "active", type: "boolean" },
 ];
 
 const initialSource = `{

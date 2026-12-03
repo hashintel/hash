@@ -13,7 +13,6 @@ const context: AdHocSynthesisContext = {
   netParameters: [
     {
       id: "rate",
-      variableName: "rate",
       name: "Rate",
       type: "real",
       defaultValue: "1 / 2",
@@ -21,13 +20,12 @@ const context: AdHocSynthesisContext = {
   ],
 };
 const scenario: Scenario = {
-  id: "scenario",
-  name: "Baseline",
+  id: "baseline",
   scenarioParameters: [],
   parameterOverrides: {},
   initialState: {
     type: "per_place",
-    content: { queue: "scenario.amount * 2" },
+    content: { Queue: "scenario.amount * 2" },
   },
 };
 
@@ -43,7 +41,7 @@ it("keeps parameter defaults and overrides as source expressions", () => {
 });
 
 it("shows per-place expressions and the complete source for code scenarios", () => {
-  const target = { kind: "count", placeId: "queue", row: null } as const;
+  const target = { kind: "count", placeId: "Queue", row: null } as const;
   expect(scenarioExpressions(scenario, context)(target)).toBe(
     "scenario.amount * 2",
   );

@@ -110,7 +110,7 @@ export const TimelineViewPicker: React.FC = () => {
   const metricsOfShape = (shape: MetricShape | null) =>
     metrics
       .filter((m) => (metricShapes[m.id] ?? null) === shape)
-      .map((m) => ({ value: m.id, text: m.name }));
+      .map((m) => ({ value: m.id, text: m.id }));
   const metricGroups = [
     {
       id: "discrete",

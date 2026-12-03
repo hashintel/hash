@@ -212,8 +212,7 @@ const executeAutomaticTool = (
   });
 };
 const placeInput = {
-  id: "queue",
-  name: "Queue",
+  id: "Queue",
   colorId: null,
   dynamicsEnabled: false,
   x: 0,
@@ -461,7 +460,7 @@ test("a destructive edit waiting for approval settles when the conversation is r
         capability: "capability",
         binding: target.searchParams.get("binding"),
         toolName: "removePlace",
-        input: { placeId: toPetrinautId("queue") },
+        input: { placeId: "Queue" },
       });
     }),
   );
@@ -478,7 +477,7 @@ test("a destructive edit waiting for approval settles when the conversation is r
       {
         toolCallId: "remove-1",
         toolName: "removePlace",
-        input: { placeId: toPetrinautId("queue") },
+        input: { placeId: "Queue" },
         signal: new AbortController().signal,
       },
       execute,
@@ -538,8 +537,7 @@ const handEdit = (handle: PetrinautDocHandle) =>
   act(() =>
     handle.change((draft) => {
       draft.places.push({
-        id: "hand-place",
-        name: "Hand place",
+        id: "HandPlace",
         colorId: null,
         dynamicsEnabled: false,
         x: 0,
@@ -931,8 +929,7 @@ test("an absent replay baseline stays immutable when admission refresh publishes
   );
   const initialTools = currentAssistant().automaticTools;
   const canonicalInput = {
-    id: "canonical-live",
-    name: "CanonicalLive",
+    id: "CanonicalLive",
     colorId: null,
     dynamicsEnabled: false,
     x: 0,
@@ -1068,8 +1065,7 @@ test("I does not execute a canonical write while history is loading", async () =
   );
   expect(() =>
     executeCurrentCanonicalMutation("loading-place", "addPlace", {
-      id: "blocked",
-      name: "Blocked",
+      id: "Blocked",
       colorId: null,
       dynamicsEnabled: false,
       x: 0,
@@ -1083,8 +1079,7 @@ test("I does not execute a canonical write while history is loading", async () =
 
 test("a pending bound mutation in history is not executed again after reload", async () => {
   const pendingPlace = {
-    id: "pending",
-    name: "Pending",
+    id: "Pending",
     colorId: null,
     dynamicsEnabled: false,
     x: 0,
@@ -1160,8 +1155,7 @@ test("keeps one session across revisions and replaces one client/tracker pair wh
   act(() =>
     handle.change((draft) => {
       draft.places.push({
-        id: "first-place",
-        name: "First place",
+        id: "FirstPlace",
         colorId: null,
         dynamicsEnabled: false,
         x: 0,
@@ -1198,8 +1192,7 @@ test("a document change resets the replay baseline and live-call adapter", async
   const firstOutput = await waitFor(() =>
     executeAutomaticTool(currentAssistant(), "addPlace", "reused-call", {
       ...placeInput,
-      id: "first-place",
-      name: "FirstPlace",
+      id: "FirstPlace",
     }),
   );
   expect(firstOutput).toHaveProperty("applied");
@@ -1217,8 +1210,7 @@ test("a document change resets the replay baseline and live-call adapter", async
   const secondOutput = await waitFor(() =>
     executeAutomaticTool(currentAssistant(), "addPlace", "reused-call", {
       ...placeInput,
-      id: "second-place",
-      name: "SecondPlace",
+      id: "SecondPlace",
     }),
   );
   expect(secondOutput).toHaveProperty("applied");

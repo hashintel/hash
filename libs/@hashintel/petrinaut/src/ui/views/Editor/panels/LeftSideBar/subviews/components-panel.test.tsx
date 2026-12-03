@@ -26,7 +26,7 @@ afterEach(cleanup);
 
 const conveyor: ComponentReference = {
   from: logisticsLibrary.id,
-  id: "conveyor",
+  id: "Conveyor",
 };
 
 const setAddComponentMode = vi.fn();
@@ -149,7 +149,7 @@ describe("the Components panel", () => {
 
     expect(readDraggedComponent(dataTransfer)).toEqual({
       from: logisticsLibrary.id,
-      id: "station",
+      id: "Station",
     });
   });
 

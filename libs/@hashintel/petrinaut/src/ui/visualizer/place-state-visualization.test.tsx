@@ -12,6 +12,7 @@ import { afterEach, expect, it, vi } from "vitest";
 
 import { lowerVisualizerToHir } from "@hashintel/petrinaut-core/view-hir";
 
+import { ActiveNetContext } from "../../react/document/active-net-context";
 import { SDCPNContext } from "../../react/document/sdcpn-context";
 import {
   emptyExecutionFrameSource,
@@ -30,15 +31,13 @@ import { PlaceStateVisualization } from "./place-state-visualization";
 import type { Color, Place, VisualizerHir } from "@hashintel/petrinaut-core";
 
 const color: Color = {
-  id: "type",
-  name: "Type",
+  id: "Type",
   iconSlug: "circle",
   displayColor: "#3366ff",
-  elements: [{ elementId: "x", name: "x", type: "real" }],
+  elements: [{ id: "x", type: "real" }],
 };
 const place: Place = {
-  id: "place",
-  name: "Place",
+  id: "Place",
   x: 0,
   y: 0,
   colorId: color.id,
@@ -47,7 +46,8 @@ const place: Place = {
 const source = (label: string) =>
   `return <Visualizer.Svg viewBox="0 0 400 200"><text>${label}</text></Visualizer.Svg>;`;
 
-const setup = () => {
+/** `rootTypes` are the token types of the root net; the open net holds `color`. */
+const setup = (rootTypes: Color[] = [color]) => {
   const compilations = new Map<string, (result: VisualizerHir) => void>();
   const requestVisualizerHir = vi.fn(
     (code: string) =>
@@ -55,6 +55,7 @@ const setup = () => {
   );
   const Harness = ({ code }: { code: string }) => {
     const sdcpn = use(SDCPNContext);
+    const activeNet = use(ActiveNetContext);
     return (
       <LanguageClientContext
         value={{ ...DEFAULT_LANGUAGE_CLIENT_CONTEXT, requestVisualizerHir }}
@@ -62,14 +63,24 @@ const setup = () => {
         <SDCPNContext
           value={{
             ...sdcpn,
-            petriNetDefinition: { ...sdcpn.petriNetDefinition, types: [color] },
+            petriNetDefinition: {
+              ...sdcpn.petriNetDefinition,
+              types: rootTypes,
+            },
           }}
         >
-          <PlaceStateVisualization
-            place={{ ...place, visualizerCode: code }}
-            placeType={color}
-            size={{ width: 400, height: 240 }}
-          />
+          <ActiveNetContext
+            value={{
+              ...activeNet,
+              activeNet: { ...activeNet.activeNet, types: [color] },
+            }}
+          >
+            <PlaceStateVisualization
+              place={{ ...place, visualizerCode: code }}
+              placeType={color}
+              size={{ width: 400, height: 240 }}
+            />
+          </ActiveNetContext>
         </SDCPNContext>
       </LanguageClientContext>
     );
@@ -86,7 +97,7 @@ const setup = () => {
       );
     });
   };
-  return { Harness, complete };
+  return { Harness, complete, requestVisualizerHir };
 };
 
 afterEach(cleanup);
@@ -120,6 +131,21 @@ it("keeps the last drawing visible until the newest compilation completes", asyn
   expect(screen.queryByRole("status")).toBeNull();
 });
 
+it("lowers the code against the token type of the net that holds the place", async () => {
+  // The root net has a type of the same id, with another attribute.
+  const { Harness, requestVisualizerHir } = setup([
+    { ...color, elements: [{ id: "weight", type: "integer" }] },
+  ]);
+  const code = source("Component picture");
+
+  await act(() => render(<Harness code={code} />));
+
+  expect(requestVisualizerHir).toHaveBeenCalledWith(
+    code,
+    expect.objectContaining({ elements: [{ name: "x", type: "real" }] }),
+  );
+});
+
 /** A place that holds a count, drawn before a run or, given `frameCount`, during one. */
 const setupCounted = (
   placeType: Color | null,
@@ -132,7 +158,9 @@ const setupCounted = (
       lowerVisualizerToHir(code, {
         surface: "visualizer",
         parameters: [],
-        elements: placeType?.elements ?? null,
+        elements:
+          placeType?.elements.map(({ id, type }) => ({ name: id, type })) ??
+          null,
       }),
     ),
   );
@@ -143,7 +171,7 @@ const setupCounted = (
       <SimulationContext
         value={{
           ...DEFAULT_SIMULATION_CONTEXT,
-          initialMarking: { place: marking },
+          initialMarking: { Place: marking },
         }}
       >
         <ExecutionFrameSourceContext

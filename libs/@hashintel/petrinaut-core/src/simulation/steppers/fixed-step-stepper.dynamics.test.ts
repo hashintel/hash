@@ -14,20 +14,18 @@ import type { SDCPN } from "../../types/sdcpn";
 const growth: SDCPN = {
   places: [
     {
-      id: "cell",
-      name: "Cell",
-      colorId: "real",
+      id: "Cell",
+      colorId: "Real",
       dynamicsEnabled: true,
-      dynamics: [{ differentialEquationId: "grow" }],
+      dynamics: [{ differentialEquationId: "Grow" }],
       x: 0,
       y: 0,
     },
   ],
   transitions: [
     {
-      id: "watch",
-      name: "Watch",
-      inputArcs: [{ placeId: "cell", weight: 1, type: "read" }],
+      id: "Watch",
+      inputArcs: [{ placeId: "Cell", weight: 1, type: "read" }],
       outputArcs: [],
       lambdaType: "stochastic",
       lambdaCode: `export default Lambda((input, parameters) => 0 * parameters.rate);`,
@@ -38,18 +36,16 @@ const growth: SDCPN = {
   ],
   types: [
     {
-      id: "real",
-      name: "Real",
+      id: "Real",
       iconSlug: "circle",
       displayColor: "#000",
-      elements: [{ elementId: "x", name: "x", type: "real" }],
+      elements: [{ id: "x", type: "real" }],
     },
   ],
   differentialEquations: [
     {
-      id: "grow",
-      name: "Grow",
-      colorId: "real",
+      id: "Grow",
+      colorId: "Real",
       arity: 1,
       code: `export default Dynamics((token, parameters) => ({ x: parameters.rate }));`,
     },
@@ -58,7 +54,6 @@ const growth: SDCPN = {
     {
       id: "rate",
       name: "Rate",
-      variableName: "rate",
       type: "real",
       defaultValue: "2",
     },
@@ -75,7 +70,7 @@ describe("createFixedStepStepper with dynamics", () => {
         {
           sdcpn: growth,
           hirArtifacts: artifacts,
-          initialMarking: { cell: [{ x: 0 }] },
+          initialMarking: { Cell: [{ x: 0 }] },
           parameterValues: {},
           seed: 1,
           maxTime: 0.25,

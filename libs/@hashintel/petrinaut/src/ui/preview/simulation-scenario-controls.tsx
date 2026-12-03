@@ -168,8 +168,10 @@ const ParametersScrollArea: React.FC<{ children: React.ReactNode }> = ({
 
 type DisplayParameter = {
   key: string;
+  /** The label of a net parameter. A scenario parameter has none. */
   name?: string;
-  variableName: string;
+  /** What code reads the parameter by, and what its value is kept under. */
+  id: string;
   type: "real" | "integer" | "boolean" | "ratio";
   defaultValue: string;
 };
@@ -178,7 +180,7 @@ const parameterBounds = (
   parameter: DisplayParameter,
   boundsByIdentifier?: SimulationParameterBoundsByIdentifier,
 ): SimulationParameterBounds | undefined => {
-  const declared = boundsByIdentifier?.[parameter.variableName];
+  const declared = boundsByIdentifier?.[parameter.id];
   if (declared) {
     return declared;
   }
@@ -219,21 +221,21 @@ export const SimulationScenarioControls: React.FC<{
   const globalParameters = parametersEnabled ? parameters : [];
   const displayParameters: DisplayParameter[] = selectedScenario
     ? selectedScenario.scenarioParameters.map((parameter) => ({
-        key: `scenario-${parameter.identifier}`,
-        variableName: parameter.identifier,
+        key: `scenario-${parameter.id}`,
+        id: parameter.id,
         type: parameter.type,
         defaultValue: String(parameter.default),
       }))
     : globalParameters.map((parameter) => ({
         key: parameter.id,
         name: parameter.name,
-        variableName: parameter.variableName,
+        id: parameter.id,
         type: parameter.type,
         defaultValue: parameter.defaultValue,
       }));
   const scenarioOptions = (scenarios ?? []).map((scenario) => ({
     value: scenario.id,
-    text: scenario.name,
+    text: scenario.id,
   }));
 
   return (
@@ -312,15 +314,14 @@ export const SimulationScenarioControls: React.FC<{
             {displayParameters.map((parameter) => {
               const bounds = parameterBounds(parameter, boundsByIdentifier);
               const value = selectedScenario
-                ? (scenarioParameterValues[parameter.variableName] ??
+                ? (scenarioParameterValues[parameter.id] ??
                   parameter.defaultValue)
-                : (parameterValues[parameter.variableName] ??
-                  parameter.defaultValue);
+                : (parameterValues[parameter.id] ?? parameter.defaultValue);
               const updateValue = (nextValue: string) => {
                 if (selectedScenario) {
-                  setScenarioParameterValue(parameter.variableName, nextValue);
+                  setScenarioParameterValue(parameter.id, nextValue);
                 } else {
-                  setParameterValue(parameter.variableName, nextValue);
+                  setParameterValue(parameter.id, nextValue);
                 }
               };
 
@@ -329,7 +330,7 @@ export const SimulationScenarioControls: React.FC<{
                   <div>
                     {parameter.name === undefined ? (
                       <div className={parameterVariableOnlyStyle}>
-                        {parameter.variableName}
+                        {parameter.id}
                       </div>
                     ) : (
                       <>
@@ -337,7 +338,7 @@ export const SimulationScenarioControls: React.FC<{
                           {parameter.name}
                         </div>
                         <div className={parameterVariableStyle}>
-                          {parameter.variableName}
+                          {parameter.id}
                         </div>
                       </>
                     )}

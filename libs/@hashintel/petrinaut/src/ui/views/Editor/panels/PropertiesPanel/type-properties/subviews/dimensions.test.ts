@@ -1,69 +1,60 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  dimensionNameError,
-  nextDimensionName,
-  slugifyToIdentifier,
+  attributeIdOf,
+  dimensionRowsAfter,
+  noDimensionRows,
 } from "./dimensions";
 
-describe("slugifyToIdentifier", () => {
-  it("lowers, collapses and trims punctuation into one underscore", () => {
-    expect(slugifyToIdentifier("  Position X ")).toBe("position_x");
-    expect(slugifyToIdentifier("a--b__c")).toBe("a_b_c");
-    expect(slugifyToIdentifier("__x__")).toBe("x");
+describe("attributeIdOf", () => {
+  it("lowers the words of a text and joins them with one underscore", () => {
+    expect(attributeIdOf("  Position X ")).toBe("position_x");
+    expect(attributeIdOf("a--b__c")).toBe("a_b_c");
+    expect(attributeIdOf("__x__")).toBe("x");
   });
 
-  it("prefixes a leading digit and keeps empty text empty", () => {
-    expect(slugifyToIdentifier("2d")).toBe("_2d");
-    expect(slugifyToIdentifier("   ")).toBe("");
+  it("keeps a text that is an id as it is", () => {
+    expect(attributeIdOf("wait_time")).toBe("wait_time");
   });
-});
 
-describe("nextDimensionName", () => {
-  it("counts past the highest generated name, ignoring other names", () => {
-    expect(nextDimensionName([])).toBe("dimension_1");
-    expect(
-      nextDimensionName([
-        { name: "x" },
-        { name: "dimension_3" },
-        { name: "dimension_10_extra" },
-      ]),
-    ).toBe("dimension_4");
+  it("puts a word before a leading digit and keeps empty text empty", () => {
+    expect(attributeIdOf("2d")).toBe("dimension_2d");
+    expect(attributeIdOf("   ")).toBe("");
   });
 });
 
-describe("dimensionNameError", () => {
-  const elements = [
-    { elementId: "a", name: "x" },
-    { elementId: "b", name: "velocity" },
-  ];
+describe("dimensionRowsAfter", () => {
+  const rows = dimensionRowsAfter(noDimensionRows, ["x", "velocity"]);
 
-  it("refuses an empty name", () => {
-    expect(dimensionNameError(elements, "a", " ")).toBe(
-      "A dimension needs a name",
+  it("gives each attribute a key of its own", () => {
+    expect(new Set(rows.keys).size).toBe(2);
+  });
+
+  it("keeps the key of an attribute that moves", () => {
+    expect(dimensionRowsAfter(rows, ["velocity", "x"]).keys).toEqual([
+      rows.keys[1],
+      rows.keys[0],
+    ]);
+  });
+
+  it("keeps the key of an attribute that changes id", () => {
+    expect(dimensionRowsAfter(rows, ["position", "velocity"]).keys).toEqual(
+      rows.keys,
     );
   });
 
-  it("refuses a name the schema reserves", () => {
-    expect(dimensionNameError(elements, "a", "constructor")).toBe(
-      "constructor is a reserved name",
-    );
-    expect(dimensionNameError(elements, "a", "Prototype")).toBe(
-      "prototype is a reserved name",
-    );
-    // Lower-cased and trimmed of underscores, these are ordinary names.
-    expect(dimensionNameError(elements, "a", "toString")).toBeNull();
-    expect(dimensionNameError(elements, "a", "__proto__")).toBeNull();
+  it("gives an added attribute a key no row had, a removed one's included", () => {
+    const removed = dimensionRowsAfter(rows, ["x"]);
+    expect(removed.keys).toEqual([rows.keys[0]]);
+    const added = dimensionRowsAfter(removed, ["x", "mass"]);
+    expect(added.keys[0]).toBe(rows.keys[0]);
+    expect(rows.keys).not.toContain(added.keys[1]);
   });
 
-  it("refuses a name another dimension already has, after slugifying", () => {
-    expect(dimensionNameError(elements, "a", "Velocity")).toBe(
-      "Another dimension is already named velocity",
-    );
-  });
-
-  it("accepts the element's own name and any free name", () => {
-    expect(dimensionNameError(elements, "a", "x")).toBeNull();
-    expect(dimensionNameError(elements, "a", "mass")).toBeNull();
+  it("keeps the keys of two attributes that share an id apart", () => {
+    const shared = dimensionRowsAfter(noDimensionRows, ["x", "x"]);
+    expect(shared.keys[0]).not.toBe(shared.keys[1]);
+    // One of the two takes an id of its own: both rows stay.
+    expect(dimensionRowsAfter(shared, ["x", "y"]).keys).toEqual(shared.keys);
   });
 });

@@ -1,5 +1,5 @@
 /**
- * Inserts zero width spaces at a label's word boundaries, so a long name
+ * Inserts zero width spaces at a label's word boundaries, so a long id
  * wraps inside a node instead of overflowing it.
  *
  * Boundaries are the PascalCase ones a browser will not break on its own: the

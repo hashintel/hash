@@ -16,7 +16,6 @@ import type { SDCPN, Place, Transition } from "../../types/sdcpn";
 function place(id: string, capacity?: number): Place {
   return {
     id,
-    name: id,
     colorId: null,
     dynamicsEnabled: false,
     x: 0,
@@ -33,7 +32,6 @@ function alwaysFiring(
 ): Transition {
   return {
     id,
-    name: id,
     inputArcs,
     outputArcs,
     lambdaType: "predicate",
@@ -67,25 +65,25 @@ describe("place capacity", () => {
   it("stops a producer once its output place is full", () => {
     const sdcpn: SDCPN = {
       types: [],
-      places: [place("source"), place("sink", 3)],
+      places: [place("Source"), place("Sink", 3)],
       transitions: [
         alwaysFiring(
-          "move",
-          [{ placeId: "source", weight: 1, type: "standard" }],
-          [{ placeId: "sink", weight: 1 }],
+          "Move",
+          [{ placeId: "Source", weight: 1, type: "standard" }],
+          [{ placeId: "Sink", weight: 1 }],
         ),
       ],
       differentialEquations: [],
       parameters: [],
     };
 
-    const counts = run(sdcpn, { source: 10, sink: 0 }).getRunSnapshot(
+    const counts = run(sdcpn, { Source: 10, Sink: 0 }).getRunSnapshot(
       0,
     ).placeTokenCounts;
 
-    expect(counts.sink).toBe(3);
+    expect(counts.Sink).toBe(3);
     // The 7 tokens that could not move stay put rather than vanishing.
-    expect(counts.source).toBe(7);
+    expect(counts.Source).toBe(7);
   });
 
   it("never exceeds capacity when a firing adds several tokens at once", () => {
@@ -93,12 +91,12 @@ describe("place capacity", () => {
     // blocked and the place settles at 2 rather than overshooting to 4.
     const sdcpn: SDCPN = {
       types: [],
-      places: [place("source"), place("sink", 3)],
+      places: [place("Source"), place("Sink", 3)],
       transitions: [
         alwaysFiring(
-          "move",
-          [{ placeId: "source", weight: 1, type: "standard" }],
-          [{ placeId: "sink", weight: 2 }],
+          "Move",
+          [{ placeId: "Source", weight: 1, type: "standard" }],
+          [{ placeId: "Sink", weight: 2 }],
         ),
       ],
       differentialEquations: [],
@@ -106,8 +104,8 @@ describe("place capacity", () => {
     };
 
     expect(
-      run(sdcpn, { source: 10, sink: 0 }).getRunSnapshot(0).placeTokenCounts
-        .sink,
+      run(sdcpn, { Source: 10, Sink: 0 }).getRunSnapshot(0).placeTokenCounts
+        .Sink,
     ).toBe(2);
   });
 
@@ -117,30 +115,30 @@ describe("place capacity", () => {
     // is committed but not yet written into the frame's counts.
     const sdcpn: SDCPN = {
       types: [],
-      places: [place("left"), place("right"), place("shared", 1)],
+      places: [place("Left"), place("Right"), place("Shared", 1)],
       transitions: [
         alwaysFiring(
-          "fromLeft",
-          [{ placeId: "left", weight: 1, type: "standard" }],
-          [{ placeId: "shared", weight: 1 }],
+          "FromLeft",
+          [{ placeId: "Left", weight: 1, type: "standard" }],
+          [{ placeId: "Shared", weight: 1 }],
         ),
         alwaysFiring(
-          "fromRight",
-          [{ placeId: "right", weight: 1, type: "standard" }],
-          [{ placeId: "shared", weight: 1 }],
+          "FromRight",
+          [{ placeId: "Right", weight: 1, type: "standard" }],
+          [{ placeId: "Shared", weight: 1 }],
         ),
       ],
       differentialEquations: [],
       parameters: [],
     };
 
-    const counts = run(sdcpn, { left: 5, right: 5, shared: 0 }).getRunSnapshot(
+    const counts = run(sdcpn, { Left: 5, Right: 5, Shared: 0 }).getRunSnapshot(
       0,
     ).placeTokenCounts;
 
-    expect(counts.shared).toBe(1);
+    expect(counts.Shared).toBe(1);
     // Exactly one producer consumed a token; the other was blocked.
-    expect((counts.left ?? 0) + (counts.right ?? 0)).toBe(9);
+    expect((counts.Left ?? 0) + (counts.Right ?? 0)).toBe(9);
   });
 
   it("does not block a transition that recycles its own output place", () => {
@@ -148,21 +146,21 @@ describe("place capacity", () => {
     // capacity must not block it.
     const sdcpn: SDCPN = {
       types: [],
-      places: [place("pool", 2)],
+      places: [place("Pool", 2)],
       transitions: [
         alwaysFiring(
-          "churn",
-          [{ placeId: "pool", weight: 1, type: "standard" }],
-          [{ placeId: "pool", weight: 1 }],
+          "Churn",
+          [{ placeId: "Pool", weight: 1, type: "standard" }],
+          [{ placeId: "Pool", weight: 1 }],
         ),
       ],
       differentialEquations: [],
       parameters: [],
     };
 
-    const simulator = run(sdcpn, { pool: 2 });
+    const simulator = run(sdcpn, { Pool: 2 });
 
-    expect(simulator.getRunSnapshot(0).placeTokenCounts.pool).toBe(2);
+    expect(simulator.getRunSnapshot(0).placeTokenCounts.Pool).toBe(2);
     // It kept firing rather than deadlocking on its own full output place.
     expect(simulator.getRunSummary(0).completionReason).toBe("maxTime");
   });
@@ -170,19 +168,19 @@ describe("place capacity", () => {
   it("reports deadlock when capacity is the only thing left blocking", () => {
     const sdcpn: SDCPN = {
       types: [],
-      places: [place("source"), place("sink", 1)],
+      places: [place("Source"), place("Sink", 1)],
       transitions: [
         alwaysFiring(
-          "move",
-          [{ placeId: "source", weight: 1, type: "standard" }],
-          [{ placeId: "sink", weight: 1 }],
+          "Move",
+          [{ placeId: "Source", weight: 1, type: "standard" }],
+          [{ placeId: "Sink", weight: 1 }],
         ),
       ],
       differentialEquations: [],
       parameters: [],
     };
 
-    const simulator = run(sdcpn, { source: 10, sink: 0 }, 100);
+    const simulator = run(sdcpn, { Source: 10, Sink: 0 }, 100);
     const summary = simulator.getRunSummary(0);
 
     expect(summary.completionReason).toBe("deadlock");
@@ -193,35 +191,35 @@ describe("place capacity", () => {
   it("treats a capacity of zero as a place that can never receive tokens", () => {
     const sdcpn: SDCPN = {
       types: [],
-      places: [place("source"), place("sink", 0)],
+      places: [place("Source"), place("Sink", 0)],
       transitions: [
         alwaysFiring(
-          "move",
-          [{ placeId: "source", weight: 1, type: "standard" }],
-          [{ placeId: "sink", weight: 1 }],
+          "Move",
+          [{ placeId: "Source", weight: 1, type: "standard" }],
+          [{ placeId: "Sink", weight: 1 }],
         ),
       ],
       differentialEquations: [],
       parameters: [],
     };
 
-    const counts = run(sdcpn, { source: 4, sink: 0 }).getRunSnapshot(
+    const counts = run(sdcpn, { Source: 4, Sink: 0 }).getRunSnapshot(
       0,
     ).placeTokenCounts;
 
-    expect(counts.sink).toBe(0);
-    expect(counts.source).toBe(4);
+    expect(counts.Sink).toBe(0);
+    expect(counts.Source).toBe(4);
   });
 
   it("leaves nets without capacities unchanged", () => {
     const sdcpn: SDCPN = {
       types: [],
-      places: [place("source"), place("sink")],
+      places: [place("Source"), place("Sink")],
       transitions: [
         alwaysFiring(
-          "move",
-          [{ placeId: "source", weight: 1, type: "standard" }],
-          [{ placeId: "sink", weight: 1 }],
+          "Move",
+          [{ placeId: "Source", weight: 1, type: "standard" }],
+          [{ placeId: "Sink", weight: 1 }],
         ),
       ],
       differentialEquations: [],
@@ -229,8 +227,8 @@ describe("place capacity", () => {
     };
 
     expect(
-      run(sdcpn, { source: 10, sink: 0 }).getRunSnapshot(0).placeTokenCounts
-        .sink,
+      run(sdcpn, { Source: 10, Sink: 0 }).getRunSnapshot(0).placeTokenCounts
+        .Sink,
     ).toBe(10);
   });
 });

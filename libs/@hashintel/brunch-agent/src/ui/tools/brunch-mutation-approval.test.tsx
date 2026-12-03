@@ -13,7 +13,6 @@ import {
   createJsonDocHandle,
   createPetrinaut,
   generateArcId,
-  toPetrinautId,
   type SDCPN,
   type SDCPNInput,
 } from "@hashintel/petrinaut-core";
@@ -53,11 +52,12 @@ afterEach(() => {
 
 const destructiveInput = {
   items: [
-    { type: "place", id: "queue" },
-    { type: "differentialEquation", id: "decay" },
+    { type: "place", id: "Queue" },
+    { type: "differentialEquation", id: "Decay" },
+    { type: "parameter", id: "service_rate" },
     {
       type: "arc",
-      id: generateArcId({ inputId: "place:queue", outputId: "serve" }),
+      id: generateArcId({ inputId: "place:Queue", outputId: "Serve" }),
     },
   ],
 };
@@ -66,8 +66,7 @@ const netWith = (initial: SDCPNInput) =>
   createPetrinaut({ document: createJsonDocHandle({ initial }) }).definition;
 
 const machinePort = {
-  id: "in",
-  name: "In",
+  id: "In",
   colorId: null,
   dynamicsEnabled: false,
   isPort: true,
@@ -75,18 +74,16 @@ const machinePort = {
   y: 0,
 };
 const machine = {
-  id: "machine",
-  name: "Machine",
+  id: "Machine",
   places: [machinePort],
   transitions: [],
   types: [],
   differentialEquations: [],
   parameters: [],
 };
-const instanceOfMachine = (id: string, name: string) => ({
+const instanceOfMachine = (id: string) => ({
   id,
-  name,
-  component: { id: "machine" },
+  component: { id: "Machine" },
   parameterValues: {},
   x: 0,
   y: 0,
@@ -96,15 +93,14 @@ const wiredNet: SDCPNInput = {
   places: [],
   transitions: [
     {
-      id: "feed",
-      name: "Feed",
+      id: "Feed",
       inputArcs: [],
       outputArcs: [
         {
           endpoint: {
             kind: "componentPort",
-            componentInstanceId: "m1",
-            portPlaceId: "in",
+            componentInstanceId: "M1",
+            portPlaceId: "In",
           },
         },
       ],
@@ -112,40 +108,36 @@ const wiredNet: SDCPNInput = {
       y: 0,
     },
   ],
-  components: [machine, { ...machine, id: "press", name: "Press", places: [] }],
-  componentInstances: [
-    instanceOfMachine("m1", "M1"),
-    instanceOfMachine("m2", "M2"),
-  ],
+  components: [machine, { ...machine, id: "Press", places: [] }],
+  componentInstances: [instanceOfMachine("M1"), instanceOfMachine("M2")],
 };
 const unmarkPort = (update: object = { isPort: false }) => ({
-  placeId: "in",
-  targetComponentId: "machine",
+  placeId: "In",
+  targetComponentId: "Machine",
   update,
 });
 const repoint = (instanceId: string) => ({
   instanceId,
-  update: { component: { id: "press" } },
+  update: { component: { id: "Press" } },
 });
 const inPortOf = (componentInstanceId: string) =>
-  ({ kind: "componentPort", componentInstanceId, portPlaceId: "in" }) as const;
+  ({ kind: "componentPort", componentInstanceId, portPlaceId: "In" }) as const;
 /** The fusion Line makes the root place Belt and `M1.In` one place. */
 const fusedNet: SDCPNInput = {
   ...wiredNet,
-  places: [{ id: "belt", name: "Belt", x: 0, y: 0 }],
+  places: [{ id: "Belt", x: 0, y: 0 }],
   fusions: [
     {
-      id: "line",
-      name: "Line",
-      members: [{ kind: "place", placeId: "belt" }, inPortOf("m1")],
+      id: "Line",
+      members: [{ kind: "place", placeId: "Belt" }, inPortOf("M1")],
     },
   ],
 };
 /** Moves Line from `M1.In` to `M2.In`. */
 const moveLine = {
-  fusionId: "line",
-  member: inPortOf("m1"),
-  replacement: inPortOf("m2"),
+  fusionId: "Line",
+  member: inPortOf("M1"),
+  replacement: inPortOf("M2"),
 };
 
 describe("Brunch destructive edit approval", () => {
@@ -179,7 +171,7 @@ describe("Brunch destructive edit approval", () => {
       row: "Remove arcs and fusion memberships on port — In",
     },
     updateComponentInstance: {
-      input: repoint("m1"),
+      input: repoint("M1"),
       row: "Remove arcs and fusion memberships on component instance — M1",
     },
   };
@@ -206,27 +198,26 @@ describe("Brunch destructive edit approval", () => {
     },
   );
 
-  test("names a removed fusion by its own name, not a member's", () => {
+  test("names a removed fusion by its own ID, not a member's", () => {
     const ApprovalWidget = createBrunchMutationApprovalWidget(
       createBrunchMutationApprovalCoordinator(),
       "removeFusion",
     );
     render(
       <ApprovalWidget
-        input={{ fusionId: "belt" }}
+        input={{ fusionId: "Belt" }}
         net={netWith({
           ...wiredNet,
-          places: [{ id: "buffer", name: "Buffer", x: 0, y: 0 }],
+          places: [{ id: "Buffer", x: 0, y: 0 }],
           fusions: [
             {
-              id: "belt",
-              name: "Belt",
+              id: "Belt",
               members: [
-                { kind: "place", placeId: "buffer" },
+                { kind: "place", placeId: "Buffer" },
                 {
                   kind: "componentPort",
-                  componentInstanceId: "m1",
-                  portPlaceId: "in",
+                  componentInstanceId: "M1",
+                  portPlaceId: "In",
                 },
               ],
             },
@@ -270,17 +261,25 @@ describe("Brunch destructive edit approval", () => {
       toolName: "deleteItemsByIds",
       signal: new AbortController().signal,
     });
-    // The equation is missing from the document, so its row shows the id.
+    // An entity is named by its ID, in the document or not, as the equation
+    // is not. A parameter is named by the name the document gives it.
     const net = netWith({
-      places: [{ id: "queue", name: "Queue", x: 0, y: 0 }],
+      places: [{ id: "Queue", x: 0, y: 0 }],
       transitions: [
         {
-          id: "serve",
-          name: "Serve",
+          id: "Serve",
           inputArcs: [],
           outputArcs: [],
           x: 0,
           y: 0,
+        },
+      ],
+      parameters: [
+        {
+          id: "service_rate",
+          name: "Service rate",
+          type: "real",
+          defaultValue: "1",
         },
       ],
     });
@@ -303,10 +302,9 @@ describe("Brunch destructive edit approval", () => {
     expect(screen.getByText("Remove place — Queue")).not.toBeNull();
     expect(screen.getByText("Remove arc — Queue → Serve")).not.toBeNull();
     expect(
-      screen.getByText(
-        `Remove differential equation — ${toPetrinautId("decay")}`,
-      ),
+      screen.getByText("Remove differential equation — Decay"),
     ).not.toBeNull();
+    expect(screen.getByText("Remove parameter — Service rate")).not.toBeNull();
     expect(
       screen.getByText(/associated arcs or references may also be removed/iu),
     ).not.toBeNull();
@@ -790,7 +788,7 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
   });
 
   test("a denied removal settles as not applied without running", async () => {
-    const input = { placeId: "queue" };
+    const input = { placeId: "Queue" };
     const { calls, coordinator, posted } = issuedCalls("removePlace", input);
     const execute = vi.fn(async () => ({ applied: true }));
     const run = calls.run(
@@ -820,7 +818,7 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
   });
 
   test("an allowed removal runs once and reports its own result", async () => {
-    const input = { placeId: "queue" };
+    const input = { placeId: "Queue" };
     const { calls, coordinator, posted } = issuedCalls("removePlace", input);
     const execute = vi.fn(async () => ({
       applied: true,
@@ -850,7 +848,7 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
   });
 
   test("the host records a removal's starting revision only once it is allowed", async () => {
-    const input = { placeId: "queue" };
+    const input = { placeId: "Queue" };
     const denied = issuedCalls("removePlace", input);
     const deniedRun = denied.calls.run(
       {
@@ -921,8 +919,7 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
 
   test("a constructive call runs without asking", async () => {
     const input = {
-      id: "place",
-      name: "Place",
+      id: "Place",
       colorId: null,
       dynamicsEnabled: false,
       x: 0,
@@ -972,9 +969,9 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
 
     test.each([
       ["updatePlace", unmarkPort()],
-      ["updateComponentInstance", repoint("m1")],
+      ["updateComponentInstance", repoint("M1")],
       ["petrinaut_update_place", forHash(unmarkPort())],
-      ["petrinaut_update_component_instance", forHash(repoint("m1"))],
+      ["petrinaut_update_component_instance", forHash(repoint("M1"))],
     ])(
       "%s waits for approval when it would take arcs or fusion memberships",
       async (toolName, input) => {
@@ -991,10 +988,10 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
     );
 
     test.each([
-      ["updatePlace", unmarkPort({ name: "Inlet" })],
-      ["updateComponentInstance", repoint("m2")],
-      ["petrinaut_update_place", forHash(unmarkPort({ name: "Inlet" }))],
-      ["petrinaut_update_component_instance", forHash(repoint("m2"))],
+      ["updatePlace", unmarkPort({ description: "Inlet" })],
+      ["updateComponentInstance", repoint("M2")],
+      ["petrinaut_update_place", forHash(unmarkPort({ description: "Inlet" }))],
+      ["petrinaut_update_component_instance", forHash(repoint("M2"))],
     ])(
       "%s runs without asking when it takes nothing",
       async (toolName, input) => {
@@ -1007,9 +1004,9 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
       },
     );
 
-    const clearChoice = { instanceId: "m1", update: { implementation: null } };
+    const clearChoice = { instanceId: "M1", update: { implementation: null } };
     const unmarkInterface = {
-      componentId: "machine",
+      componentId: "Machine",
       update: { interface: false },
     };
 
@@ -1034,7 +1031,7 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
   });
 
   test("Stop before approval reports nothing and never runs", async () => {
-    const input = { placeId: "queue" };
+    const input = { placeId: "Queue" };
     const { calls, coordinator, posted } = issuedCalls("removePlace", input);
     const controller = new AbortController();
     const execute = vi.fn(async () => ({ applied: true }));

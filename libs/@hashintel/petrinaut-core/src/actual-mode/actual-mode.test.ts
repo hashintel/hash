@@ -6,10 +6,6 @@ import {
   parseActualModeRecording,
   retimeActualModeRecordingForReplay,
 } from ".";
-import {
-  canonicalizePetrinautIds,
-  toPetrinautId,
-} from "../document/petrinaut-id";
 import { compileHirArtifacts } from "../hir/compile";
 import { createHirMetricEvaluator } from "../simulation/frames/hir-metric";
 
@@ -18,8 +14,7 @@ import type { SDCPN } from "../types/sdcpn";
 const definition: SDCPN = {
   places: [
     {
-      id: "queued",
-      name: "Queued",
+      id: "Queued",
       colorId: null,
       dynamicsEnabled: false,
       x: 0,
@@ -41,11 +36,11 @@ describe("Actual mode recordings", () => {
         label: "Run 1",
       },
       definition,
-      initialState: { queued: 1 },
+      initialState: { Queued: 1 },
       transitionFirings: [
         {
-          transitionId: "start",
-          input: { queued: 1 },
+          transitionId: "Start",
+          input: { Queued: 1 },
           output: {},
           ts: "2026-06-05T10:00:00.000Z",
         },
@@ -53,19 +48,75 @@ describe("Actual mode recordings", () => {
       exportedAt: "2026-06-05T10:01:00.000Z",
     });
 
-    expect(parseActualModeRecording(recording)).toEqual({
-      ...recording,
-      definition: canonicalizePetrinautIds(definition),
-      initialState: { [toPetrinautId("queued")]: 1 },
+    expect(parseActualModeRecording(recording)).toEqual(recording);
+  });
+
+  it("brings a recording saved before ids were readable to the ids its definition has now", () => {
+    const doneId = "5F0C2B9E-7A41-4D6B-9C3E-2A1B4C5D6E7F";
+    const parsed = parseActualModeRecording({
+      version: 1,
+      exportedAt: "2026-06-05T10:01:00.000Z",
+      title: "Replay",
+      source: { id: "run-1", label: "Run 1" },
+      definition: {
+        ...definition,
+        places: [
+          { ...definition.places[0]!, id: "queued", name: "Queued" },
+          { ...definition.places[0]!, id: doneId, name: "Done", x: 100 },
+        ],
+        transitions: [
+          {
+            id: "start",
+            name: "Start work",
+            inputArcs: [{ placeId: "queued", weight: 1, type: "standard" }],
+            outputArcs: [{ placeId: doneId, weight: 1 }],
+            lambdaType: "predicate",
+            lambdaCode: "",
+            transitionKernelCode: "",
+            x: 50,
+            y: 0,
+          },
+        ],
+      },
+      initialState: { queued: 1, [doneId]: 0 },
       transitionFirings: [
         {
-          transitionId: toPetrinautId("start"),
-          input: { [toPetrinautId("queued")]: 1 },
-          output: {},
+          transitionId: "start",
+          input: { queued: 1 },
+          output: { [doneId]: 1 },
           ts: "2026-06-05T10:00:00.000Z",
+        },
+        {
+          transitionId: "not-in-the-definition",
+          input: {},
+          output: {},
+          ts: "2026-06-05T10:00:01.000Z",
         },
       ],
     });
+
+    expect(parsed.definition.places.map((place) => place.id)).toEqual([
+      "Queued",
+      "Done",
+    ]);
+    expect(parsed.definition.transitions.map(({ id }) => id)).toEqual([
+      "StartWork",
+    ]);
+    expect(parsed.initialState).toEqual({ Queued: 1, Done: 0 });
+    expect(parsed.transitionFirings).toEqual([
+      {
+        transitionId: "StartWork",
+        input: { Queued: 1 },
+        output: { Done: 1 },
+        ts: "2026-06-05T10:00:00.000Z",
+      },
+      {
+        transitionId: "not-in-the-definition",
+        input: {},
+        output: {},
+        ts: "2026-06-05T10:00:01.000Z",
+      },
+    ]);
   });
 
   it("retimes transition firings relative to the first event", () => {
@@ -73,17 +124,17 @@ describe("Actual mode recordings", () => {
       title: "Replay",
       source: null,
       definition,
-      initialState: { queued: 2 },
+      initialState: { Queued: 2 },
       transitionFirings: [
         {
-          transitionId: "first",
-          input: { queued: 1 },
+          transitionId: "First",
+          input: { Queued: 1 },
           output: {},
           ts: "2026-06-05T10:00:00.000Z",
         },
         {
-          transitionId: "second",
-          input: { queued: 1 },
+          transitionId: "Second",
+          input: { Queued: 1 },
           output: {},
           ts: "2026-06-05T10:00:03.250Z",
         },
@@ -108,12 +159,12 @@ describe("Actual mode recordings", () => {
       title: "Replay",
       source: null,
       definition: { places: definition.places, transitions: [] },
-      initialState: { queued: 1 },
+      initialState: { Queued: 1 },
       transitionFirings: [],
     });
 
     expect(parsed.definition.types).toEqual([]);
-    expect(parsed.definition.places[0]?.id).toBe(toPetrinautId("queued"));
+    expect(parsed.definition.places[0]?.id).toBe("Queued");
   });
 
   it("rejects transition firings with extra fields", () => {
@@ -124,13 +175,13 @@ describe("Actual mode recordings", () => {
         title: "Replay",
         source: null,
         definition,
-        initialState: { queued: 1, done: 0 },
+        initialState: { Queued: 1, Done: 0 },
         transitionFirings: [
           {
-            transitionId: "finish",
-            input: { queued: 1 },
-            output: { done: 1 },
-            unsupported: { done: 1 },
+            transitionId: "Finish",
+            input: { Queued: 1 },
+            output: { Done: 1 },
+            unsupported: { Done: 1 },
             ts: "2026-06-05T10:00:00.000Z",
           },
         ],
@@ -146,12 +197,12 @@ describe("Actual mode recordings", () => {
         title: "Replay",
         source: null,
         definition,
-        initialState: { queued: 1, done: 0 },
+        initialState: { Queued: 1, Done: 0 },
         transitionFirings: [
           {
-            transitionId: "finish",
-            input: { queued: 1 },
-            output: { done: [{}] },
+            transitionId: "Finish",
+            input: { Queued: 1 },
+            output: { Done: [{}] },
             ts: "2026-06-05T10:00:00.000Z",
           },
         ],
@@ -166,8 +217,7 @@ describe("Actual mode recordings", () => {
         places: [
           ...definition.places,
           {
-            id: "done",
-            name: "Done",
+            id: "Done",
             colorId: null,
             dynamicsEnabled: false,
             x: 100,
@@ -175,12 +225,12 @@ describe("Actual mode recordings", () => {
           },
         ],
       },
-      initialState: { queued: 2, done: 0 },
+      initialState: { Queued: 2, Done: 0 },
       transitionFirings: [
         {
-          transitionId: "finish",
-          input: { queued: 1 },
-          output: { done: 1 },
+          transitionId: "Finish",
+          input: { Queued: 1 },
+          output: { Done: 1 },
           ts: "2026-06-05T10:00:00.000Z",
         },
       ],
@@ -194,8 +244,8 @@ describe("Actual mode recordings", () => {
     });
 
     expect(reader.toFrameState().places).toEqual({
-      queued: { tokenCount: 1 },
-      done: { tokenCount: 1 },
+      Queued: { tokenCount: 1 },
+      Done: { tokenCount: 1 },
     });
   });
 
@@ -207,7 +257,7 @@ describe("Actual mode recordings", () => {
     ({ marking, expected }) => {
       const reader = createActualModeTimelineFrameReader({
         definition,
-        initialState: { queued: marking },
+        initialState: { Queued: marking },
         transitionFirings: [],
         transitionFiringTimesMs: [],
         point: {
@@ -218,8 +268,8 @@ describe("Actual mode recordings", () => {
         number: 0,
       });
 
-      expect(reader.getPlaceTokenCount("queued")).toBe(expected);
-      expect(reader.toFrameState().places.queued?.tokenCount).toBe(expected);
+      expect(reader.getPlaceTokenCount("Queued")).toBe(expected);
+      expect(reader.toFrameState().places.Queued?.tokenCount).toBe(expected);
       expect(reader.getRawView?.().placeCounts[0]).toBe(expected);
     },
   );
@@ -230,21 +280,18 @@ describe("Actual mode recordings", () => {
       places: [
         {
           ...definition.places[0]!,
-          id: "items",
-          name: "Items",
-          colorId: "item",
+          id: "Items",
+          colorId: "Item",
         },
       ],
       types: [
         {
-          id: "item",
-          name: "Item",
+          id: "Item",
           iconSlug: "circle",
           displayColor: "#00FF00",
           elements: [
             {
-              elementId: "value",
-              name: "value",
+              id: "value",
               type: "real",
             },
           ],
@@ -252,15 +299,14 @@ describe("Actual mode recordings", () => {
       ],
       metrics: [
         {
-          id: "item-count",
-          name: "Item count",
+          id: "item_count",
           code: "return state.places.Items.tokens.length;",
         },
       ],
     } satisfies SDCPN;
     const reader = createActualModeTimelineFrameReader({
       definition: colouredDefinition,
-      initialState: { items: 2.9 },
+      initialState: { Items: 2.9 },
       transitionFirings: [],
       transitionFiringTimesMs: [],
       point: {
@@ -272,18 +318,18 @@ describe("Actual mode recordings", () => {
     });
     const { artifacts, failures } = compileHirArtifacts(colouredDefinition);
     expect(failures).toEqual([]);
-    const artifact = artifacts.metrics["item-count"];
+    const artifact = artifacts.metrics.item_count;
     if (!artifact) {
-      throw new Error("Expected the item-count HIR artifact");
+      throw new Error("Expected the item_count HIR artifact");
     }
     const evaluate = createHirMetricEvaluator({
-      metricName: "Item count",
+      metricName: "item_count",
       artifact,
       places: colouredDefinition.places,
     });
 
     const tokens = reader.getPlaceTokens(colouredDefinition.places[0]!);
-    expect(reader.getPlaceTokenCount("items")).toBe(2);
+    expect(reader.getPlaceTokenCount("Items")).toBe(2);
     expect(tokens).toEqual([{ value: 0 }, { value: 0 }]);
     expect(evaluate(reader)).toBe(tokens.length);
   });

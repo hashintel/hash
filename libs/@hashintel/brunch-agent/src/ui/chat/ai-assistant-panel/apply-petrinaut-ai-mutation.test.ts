@@ -3,7 +3,6 @@ import { describe, expect, test } from "vitest";
 import {
   createJsonDocHandle,
   createPetrinaut,
-  toPetrinautId,
   type Petrinaut,
   type SDCPN,
 } from "@hashintel/petrinaut-core";
@@ -21,8 +20,7 @@ const documentOf = (instance: Petrinaut) =>
 const definition: SDCPN = {
   places: [
     {
-      id: "crew",
-      name: "Crew",
+      id: "Crew",
       colorId: null,
       dynamicsEnabled: false,
       x: 0,
@@ -31,8 +29,7 @@ const definition: SDCPN = {
   ],
   transitions: [
     {
-      id: "start",
-      name: "Start",
+      id: "Start",
       inputArcs: [],
       outputArcs: [],
       lambdaType: "predicate",
@@ -55,8 +52,7 @@ describe("executePetrinautAiMutation", () => {
     const aiToolCall = {
       toolName: "addPlace" as const,
       input: {
-        id: "queue",
-        name: "Queue",
+        id: "Queue",
         colorId: null,
         dynamicsEnabled: false,
         x: 10,
@@ -75,15 +71,15 @@ describe("executePetrinautAiMutation", () => {
       title: "Added place Queue",
       target: {
         kind: "selection",
-        item: { type: "place", id: toPetrinautId("queue") },
+        item: { type: "place", id: "Queue" },
       },
     });
     const addArcCall = {
       toolName: "addArc" as const,
       input: {
-        transitionId: "start",
+        transitionId: "Start",
         arcDirection: "input" as const,
-        placeId: "crew",
+        placeId: "Crew",
         weight: 1,
         type: "standard" as const,
       },
@@ -154,8 +150,7 @@ describe("executePetrinautAiMutation", () => {
         aiToolCall: {
           toolName: "addPlace",
           input: {
-            id: "queue",
-            name: "Queue",
+            id: "Queue",
             colorId: null,
             dynamicsEnabled: false,
             x: 10,
@@ -183,9 +178,9 @@ describe("executePetrinautAiMutation", () => {
         aiToolCall: {
           toolName: "addArc",
           input: {
-            transitionId: "start",
+            transitionId: "Start",
             arcDirection: "input",
-            placeId: "crew",
+            placeId: "Crew",
             weight: 1,
             type: "standard",
           },
@@ -219,9 +214,9 @@ describe("applyPetrinautAiMutation", () => {
       aiToolCall: {
         toolName: "addArc",
         input: {
-          transitionId: "start",
+          transitionId: "Start",
           arcDirection: "input",
-          placeId: "crew",
+          placeId: "Crew",
           weight: 1,
           type: "standard",
         },
@@ -229,7 +224,7 @@ describe("applyPetrinautAiMutation", () => {
       executeMutation: ({ toolCallId, toolName, input, execute }) => {
         expect(toolCallId).toBe("a3-call");
         expect(toolName).toBe("addArc");
-        expect(input).toMatchObject({ placeId: "crew" });
+        expect(input).toMatchObject({ placeId: "Crew" });
         retainedExecute = execute;
         observations.push(structuredClone(handle.doc()));
         const result = execute();
@@ -252,9 +247,9 @@ describe("applyPetrinautAiMutation", () => {
     const aiToolCall = {
       toolName: "addArc" as const,
       input: {
-        transitionId: "start",
+        transitionId: "Start",
         arcDirection: "input" as const,
-        placeId: "crew",
+        placeId: "Crew",
         weight: 1,
         type: "standard" as const,
       },
@@ -298,9 +293,9 @@ describe("applyPetrinautAiMutation", () => {
       aiToolCall: {
         toolName: "addArc",
         input: {
-          transitionId: "start",
+          transitionId: "Start",
           arcDirection: "input",
-          placeId: "crew",
+          placeId: "Crew",
           weight: 1,
           type: "standard",
         },
@@ -334,9 +329,9 @@ describe("applyPetrinautAiMutation", () => {
     const call = {
       toolName: "addArc" as const,
       input: {
-        transitionId: "start",
+        transitionId: "Start",
         arcDirection: "input" as const,
-        placeId: "crew",
+        placeId: "Crew",
         weight: 1,
         type: "standard" as const,
       },
@@ -366,9 +361,9 @@ describe("applyPetrinautAiMutation", () => {
     const endpoint = {
       toolName: "addArc" as const,
       input: {
-        transitionId: "start",
+        transitionId: "Start",
         arcDirection: "input" as const,
-        placeId: "crew",
+        placeId: "Crew",
         type: "standard" as const,
       },
     };
@@ -390,7 +385,7 @@ describe("applyPetrinautAiMutation", () => {
       reason: "Added input arc left the document unchanged.",
     });
     expect(instance.definition.get().transitions[0]?.inputArcs).toEqual([
-      expect.objectContaining({ placeId: toPetrinautId("crew"), weight: 1 }),
+      expect.objectContaining({ placeId: "Crew", weight: 1 }),
     ]);
 
     instance.dispose();
@@ -410,16 +405,16 @@ describe("applyPetrinautAiMutation", () => {
         aiToolCall: {
           toolName: "addArc",
           input: {
-            transitionId: "start",
+            transitionId: "Start",
             arcDirection: "input",
-            placeId: "missing-place",
+            placeId: "MissingPlace",
             weight: 1,
             type: "standard",
           },
         },
         document: documentOf(instance),
       }),
-    ).toThrow("`missing-place`");
+    ).toThrow("`MissingPlace`");
     expect(instance.definition.get().transitions[0]?.inputArcs).toEqual([]);
 
     instance.dispose();
