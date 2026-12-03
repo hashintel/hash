@@ -14,13 +14,41 @@ export type FixedEndpoint = { point: CanvasPoint; normal: CanvasPoint };
 /** What an arc ends at: the outline of a node, or a point. */
 export type ArcEnd = OutlineNode | FixedEndpoint;
 
-/** The cubic curve an arc follows, as its four points. */
+/** A cubic curve, as its four points. */
 export type ArcCurve = {
   start: CanvasPoint;
   firstControl: CanvasPoint;
   lastControl: CanvasPoint;
   end: CanvasPoint;
 };
+
+/**
+ * The line an arc follows: a curve from its source, then a straight stretch
+ * to its tip.
+ */
+export type ArcLine = {
+  /** From the source to where the last stretch begins. */
+  curve: ArcCurve;
+  /** Where the arc ends, short of what it points at. */
+  tip: CanvasPoint;
+  /** The direction of the last stretch, as a unit vector. */
+  arrival: CanvasPoint;
+};
+
+/**
+ * How far short of an outline or a pin an arc stops. A node is drawn above
+ * the arcs, and the gap keeps the head of an arc clear of a node at rest.
+ * The two bands of a highlighted node, `nodeFocusStyle`, reach 7 units out
+ * and lie over the tip of the head.
+ */
+export const arcTipGap = 4;
+
+/**
+ * How long the last stretch of an arc is. It is straight, so the head of a
+ * standard arc lies along the line that runs into it, and it begins where the
+ * line meets the head.
+ */
+export const arcLastStretch = 8.5;
 
 // Keyed by React Flow's side names, so this module needs only its types.
 const sideNormals: Record<`${Position}`, CanvasPoint> = {
@@ -131,18 +159,32 @@ const attach = (endpoint: ArcEnd, direction: CanvasPoint): FixedEndpoint =>
 const centerOf = (endpoint: ArcEnd): CanvasPoint =>
   "position" in endpoint ? endpoint.position : endpoint.point;
 
+/** The unit vector from one point towards another, or `null` for one point. */
+const directionBetween = (
+  from: CanvasPoint,
+  to: CanvasPoint,
+): CanvasPoint | null => {
+  const length = Math.hypot(to.x - from.x, to.y - from.y);
+  return length > 0
+    ? { x: (to.x - from.x) / length, y: (to.y - from.y) / length }
+    : null;
+};
+
 /**
- * The curve of an arc between two ends. It leaves an outline where the line
+ * The line of an arc between two ends. It leaves an outline where the line
  * between the two centres crosses it, along the outline's normal there, and
- * a fixed end along that end's own normal. An arc that has one running the
- * other way between the same two nodes takes a lane to one side, so the two
- * do not lie on each other.
+ * a fixed end along that end's own normal. It arrives the same way, and its
+ * tip stops `arcTipGap` short of an outline or a pin. An end with no normal
+ * is the pointer: the arc runs straight at it, and its tip is on it.
+ *
+ * An arc that has one running the other way between the same two nodes takes
+ * a lane to one side, so the two do not lie on each other.
  */
-export const getOutlineArcCurve = (
+export const getOutlineArcLine = (
   source: ArcEnd,
   target: ArcEnd,
   hasReverseArc = false,
-): ArcCurve => {
+): ArcLine => {
   const sourceCenter = centerOf(source);
   const targetCenter = centerOf(target);
   const direction = {
@@ -162,22 +204,46 @@ export const getOutlineArcCurve = (
     y: -direction.y + direction.x * lane,
   });
   const start = sourceAttachment.point;
-  const end = targetAttachment.point;
-  const controlDistance = Math.min(
-    80,
-    Math.hypot(end.x - start.x, end.y - start.y) * 0.35,
+  const { point: aim, normal } = targetAttachment;
+  // Two nodes that nearly touch leave less than the gap: the arc takes half
+  // of what there is, so its tip stays on its own side of the middle.
+  const gap = Math.min(
+    arcTipGap,
+    Math.hypot(aim.x - start.x, aim.y - start.y) / 2,
   );
+  const tip = { x: aim.x + normal.x * gap, y: aim.y + normal.y * gap };
+  const reach = Math.hypot(tip.x - start.x, tip.y - start.y);
+  // An arc shorter than its last stretch is that stretch alone.
+  const stretch = Math.min(arcLastStretch, reach);
+  // The curve is shorter than the arc by the last stretch.
+  const controlDistance = Math.min(80, (reach - stretch) * 0.35);
+  const firstControl = {
+    x: start.x + sourceAttachment.normal.x * controlDistance,
+    y: start.y + sourceAttachment.normal.y * controlDistance,
+  };
+  const hasNormal = normal.x !== 0 || normal.y !== 0;
+  // The way back along the last stretch, from the tip towards the curve.
+  const back = hasNormal
+    ? normal
+    : (directionBetween(tip, firstControl) ??
+      directionBetween(tip, start) ?? { x: -1, y: 0 });
+  const end = { x: tip.x + back.x * stretch, y: tip.y + back.y * stretch };
   return {
-    start,
-    firstControl: {
-      x: start.x + sourceAttachment.normal.x * controlDistance,
-      y: start.y + sourceAttachment.normal.y * controlDistance,
+    curve: {
+      start,
+      firstControl,
+      // Towards the pointer the curve already ends along the last stretch.
+      lastControl: hasNormal
+        ? {
+            x: end.x + back.x * controlDistance,
+            y: end.y + back.y * controlDistance,
+          }
+        : end,
+      end,
     },
-    lastControl: {
-      x: end.x + targetAttachment.normal.x * controlDistance,
-      y: end.y + targetAttachment.normal.y * controlDistance,
-    },
-    end,
+    tip,
+    // Subtracted from zero: negating a zero would give a negative zero.
+    arrival: { x: 0 - back.x, y: 0 - back.y },
   };
 };
 

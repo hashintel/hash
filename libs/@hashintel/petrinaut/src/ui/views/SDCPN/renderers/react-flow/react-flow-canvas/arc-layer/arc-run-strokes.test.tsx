@@ -21,8 +21,20 @@ const run: ArcRun = {
   members: [],
   own,
   strokes: [
-    { color: "#111111", shafts: "M0,0L1,1", lines: "M0,0L2,2", heads: "M2,2Z" },
-    { color: "#222222", shafts: "M5,5L6,6", lines: "M5,5L7,7", heads: "M7,7Z" },
+    {
+      color: "#111111",
+      shafts: "M0,0L1,1",
+      lines: "M0,0L2,2",
+      lineCaps: "M2,2h0",
+      heads: "M2,2Z",
+    },
+    {
+      color: "#222222",
+      shafts: "M5,5L6,6",
+      lines: "M5,5L7,7",
+      lineCaps: "M7,7h0",
+      heads: "M7,7Z",
+    },
   ],
 };
 
@@ -39,7 +51,7 @@ const renderRun = () => {
   return group;
 };
 
-it("draws each colour's lines up to their heads, the lines again, and all heads above all lines", () => {
+it("draws each colour's lines up to their heads, the lines again with their round ends, and all heads above all lines", () => {
   const group = renderRun();
 
   expect(
@@ -52,11 +64,33 @@ it("draws each colour's lines up to their heads, the lines again, and all heads 
     ["arc-pulses", null, null],
     ["arc-shaft", "#111111", "M0,0L1,1"],
     ["arc-line", "#111111", "M0,0L2,2"],
+    ["arc-line", "#111111", "M2,2h0"],
     ["arc-shaft", "#222222", "M5,5L6,6"],
     ["arc-line", "#222222", "M5,5L7,7"],
+    ["arc-line", "#222222", "M7,7h0"],
     ["arc-head", "#111111", "M2,2Z"],
     ["arc-head", "#222222", "M7,7Z"],
     ["arc-own canvas-focus-role", null, null],
+  ]);
+});
+
+it("rounds the end of each whole line under its head, and no other end", () => {
+  const group = renderRun();
+
+  expect(
+    [...group.querySelectorAll(":scope > path")].map((path) => [
+      path.getAttribute("d"),
+      path.getAttribute("stroke-linecap"),
+    ]),
+  ).toEqual([
+    ["M0,0L1,1", null],
+    ["M0,0L2,2", null],
+    ["M2,2h0", "round"],
+    ["M5,5L6,6", null],
+    ["M5,5L7,7", null],
+    ["M7,7h0", "round"],
+    ["M2,2Z", null],
+    ["M7,7Z", null],
   ]);
 });
 
@@ -94,5 +128,5 @@ it("puts no group around the merged paths, for the pane to fade stroke by stroke
   )) {
     expect(path.getAttribute("opacity")).toBeNull();
   }
-  expect(group.querySelectorAll(":scope > path")).toHaveLength(6);
+  expect(group.querySelectorAll(":scope > path")).toHaveLength(8);
 });
