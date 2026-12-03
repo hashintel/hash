@@ -1,6 +1,6 @@
 # Scenarios
 
-A **scenario** is a saved, named configuration for running the current net: a set of initial token values, optional scenario-only parameters, and overrides for net-level parameters. Scenarios make it easy to compare several "what if" setups without editing the net itself.
+A **scenario** is a saved configuration for running the current net, known by its ID: a set of initial token values, optional scenario-only parameters, and overrides for net-level parameters. Scenarios make it easy to compare several "what if" setups without editing the net itself.
 
 Scenarios live under the **Simulate** [global mode](drawing-a-net.md#global-modes). To open the scenarios list, switch the mode selector in the top bar from **Edit** to **Simulate**, then choose the **Scenarios** tab in the Simulate sidebar.
 
@@ -8,8 +8,8 @@ Scenarios live under the **Simulate** [global mode](drawing-a-net.md#global-mode
 
 A scenario has four parts:
 
-1. **Name** and optional description.
-2. **Scenario parameters** -- numeric variables scoped to this scenario. Referenced in expressions as `scenario.<identifier>`.
+1. **ID** and optional description. The ID is snake_case, such as `seasonal_flu`, and follows the [rules of every ID](drawing-a-net.md#ids).
+2. **Scenario parameters** -- numeric variables scoped to this scenario. Referenced in expressions as `scenario.<id>`. Their IDs are unique within the scenario: a scenario parameter may take an ID the net already uses.
 3. **Parameter overrides** -- expressions that override the default value of net-level parameters, for this scenario only (the form's **Parameters** section).
 4. **Initial state** -- the starting marking of each place, authored in the scenario form: one block per place, every value an expression.
 
@@ -29,13 +29,13 @@ You will need scenarios when you want to:
 
 1. Switch to **Simulate** mode and open the **Scenarios** tab.
 2. Click **Create**. The Create Scenario panel opens.
-3. Fill in **Scenario name** (required, unique among scenarios) and an optional description.
+3. Fill in **ID** (required, snake_case, unique in the net) and an optional description.
 4. Add **Variables** -- one per value you want to drive from a single number, written `scenario.<name>` in every expression below. Turn **Scenario Parameter** on to expose a Variable as a tunable parameter of the saved scenario: it needs a snake_case name, a [constant expression](ad-hoc-scenarios.md#constant-values) as its default, and a value between 0 and 1 for a ratio.
 5. Fill in **Parameters** -- an expression per net-level parameter whose default you want to override; the `default` tag marks the untouched ones.
 6. Configure **Initial state** -- a count expression per untyped place, rows of cells per typed place (a Dynamic row builds many tokens from one count). See [Ad-hoc Scenarios](ad-hoc-scenarios.md#the-form) for the form itself.
-7. Click **Create**. It is disabled while the name or any value has an error -- hover it to read the first.
+7. Click **Create**. It is disabled while the ID or any value has an error -- hover it to read the first.
 
-The view panel opens from the Scenarios list with a single click. The list is a single Tab stop: **Up** and **Down** select and open the previous or next scenario while keeping focus in the list. The panel shows the same form populated with the existing values, with **Close** and **Save** buttons. Save your edits before selecting another scenario to keep them.
+The view panel opens from the Scenarios list with a single click. The list is a single Tab stop: **Up** and **Down** select and open the previous or next scenario while keeping focus in the list. The panel shows the same form populated with the existing values, with **Close** and **Save** buttons. Save your edits before selecting another scenario to keep them. Changing the **ID** renames the scenario when you save.
 
 ## Panel and fullscreen views
 
@@ -57,7 +57,7 @@ The subset is strict about booleans and equality: conditions and `&&`/`||` take 
 
 ## Scenarios stored as code
 
-Net files, the AI assistant and earlier versions of Petrinaut may store a scenario's initial state per place (one expression or one token spreadsheet per place) or as a single code block. Both run unchanged, and both preview as computed rows in Simulation Settings and the experiment panel. Editing opens each in the form: a per-place scenario opens converted -- its parameters as exposed Variables, its expressions and rows as the form's blocks -- and saving stores it in the form's format; a code scenario opens with its name, description, Variables and Parameters editable and its code shown read-only in the Initial state slot -- edit its values here, change the code from the AI assistant or the net file, or recreate the scenario from the form (a Dynamic row builds many tokens from one count). A code scenario stores no form entries, only its scenario parameters: every Variable must be marked **Scenario Parameter** (the form refuses to save one that is not), and each is kept as its computed default. The code is a function body that returns an object keyed by **place name** -- a number for an untyped place (rounded, clamped to `>= 0`), an array of token objects for a typed one -- with `parameters`, `scenario` and `range` in scope; a key that is not a place name is a compile error, so a typo'd name fails the scenario instead of being silently ignored:
+Net files, the AI assistant and earlier versions of Petrinaut may store a scenario's initial state per place (one expression or one token spreadsheet per place) or as a single code block. Both run unchanged, and both preview as computed rows in Simulation Settings and the experiment panel. Editing opens each in the form: a per-place scenario opens converted -- its parameters as exposed Variables, its expressions and rows as the form's blocks -- and saving stores it in the form's format; a code scenario opens with its ID, description, Variables and Parameters editable and its code shown read-only in the Initial state slot -- edit its values here, change the code from the AI assistant or the net file, or recreate the scenario from the form (a Dynamic row builds many tokens from one count). A code scenario stores no form entries, only its scenario parameters: every Variable must be marked **Scenario Parameter** (the form refuses to save one that is not), and each is kept as its computed default. The code is a function body that returns an object keyed by **place ID** -- a number for an untyped place (rounded, clamped to `>= 0`), an array of token objects for a typed one -- with `parameters`, `scenario` and `range` in scope; a key that is not a place ID is a compile error, so a typo'd ID fails the scenario instead of being silently ignored:
 
 ```ts
 return {
@@ -98,8 +98,8 @@ Quick-action buttons next to the dropdown let you edit the selected scenario, cr
 
 Several of the built-in examples ship with scenarios so you can see realistic configurations. See [Examples](examples.md) for the full list; highlights:
 
-- **SIR Epidemic Model** -- "Seasonal Flu" and "High Virulence Outbreak", driven by `population` and `infected_ratio` scenario parameters plus parameter overrides for infection and recovery rates.
-- **Production Machines** -- "Default Production", driven by `raw_material`, `machines_count`, and `initial_machine_damage`.
-- **Probabilistic Satellites Launcher** -- four orbit scenarios (Moon, Earth, Mars, Solar), plus "Pre-deployed Constellation", which defines its initial state as code: `range(scenario.number_of_satellites).map(...)` builds a ring of satellites at a configurable altitude, each already travelling at circular-orbit speed so the ring holds its orbit as soon as you press play.
+- **SIR Epidemic Model** -- `seasonal_flu` and `high_virulence_outbreak`, driven by `population` and `infected_ratio` scenario parameters plus parameter overrides for infection and recovery rates.
+- **Production Machines** -- `default_production`, driven by `raw_material`, `machines_count`, and `initial_machine_damage`.
+- **Probabilistic Satellites Launcher** -- four orbit scenarios (`moon_orbit`, `earth_orbit`, `mars_orbit`, `solar_orbit`), plus `pre_deployed_constellation`, which defines its initial state as code: `range(scenario.number_of_satellites).map(...)` builds a ring of satellites at a configurable altitude, each already travelling at circular-orbit speed so the ring holds its orbit as soon as you press play.
 
 Loading any of these examples is the fastest way to see working scenarios, including one stored as code.
