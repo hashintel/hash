@@ -3,8 +3,9 @@ use core::{alloc::Allocator, ops::ControlFlow};
 use text_size::TextRange;
 
 use super::{
-    Grammar, Parser, PeekToken,
+    Grammar, Parser, PeekToken, decode_string, error, nested,
     object::{self, OpenObject},
+    record_eof,
     recovery::{self, ObjectEntry},
 };
 use crate::{
@@ -23,7 +24,7 @@ impl Grammar for ExprGrammar {
     const ITEM_FIRST: SyntaxKindSet = SyntaxKindSet::from_slice(&[T![string], T!['['], T!['{']]);
     const KIND: GrammarKind = GrammarKind::Expr;
 
-    fn parse_item<A>(parser: &mut Parser<'_, Self, A>)
+    fn parse_item<A>(parser: &mut Parser<'_, '_, A>)
     where
         A: Allocator + Clone,
     {
@@ -32,7 +33,7 @@ impl Grammar for ExprGrammar {
 }
 
 fn parse_labeled_arg_after_open<A>(
-    parser: &mut Parser<'_, ExprGrammar, A>,
+    parser: &mut Parser<'_, '_, A>,
     OpenObject {
         checkpoint,
         open,
@@ -55,13 +56,14 @@ fn parse_labeled_arg_after_open<A>(
         index += 1;
         key.start_node(SyntaxKind::LabeledArgEntry);
         let key_range = key.range();
-        let decoded = key.decode_string();
+        let decoded = decode_string(&key);
         let parser = key.commit();
 
         if let Some(decoded) = decoded {
             if !decoded.starts_with(':') {
                 all_prefixed = false;
-                parser.error(
+                error(
+                    parser,
                     key_range,
                     SyntaxErrorKind::Array(ArrayErrorKind::LabeledArgumentMissingPrefix {
                         actual: decoded.into_owned(),
@@ -72,7 +74,7 @@ fn parse_labeled_arg_after_open<A>(
             all_prefixed = false;
         }
 
-        recovery::parse_object_field_value(parser, key_range, parse_expr);
+        recovery::parse_object_field_value::<ExprGrammar, _>(parser, key_range, parse_expr);
 
         let entry_range = TextRange::new(key_range.start(), parser.last_token_end());
         entry_ranges.push(entry_range);
@@ -108,7 +110,8 @@ fn parse_labeled_arg_after_open<A>(
                 }
             });
 
-        parser.error(
+        error(
+            parser,
             primary_range,
             SyntaxErrorKind::Array(ArrayErrorKind::LabeledArgumentLengthMismatch {
                 first_entry,
@@ -123,7 +126,7 @@ fn parse_labeled_arg_after_open<A>(
     parser.finish_node();
 }
 
-fn parse_call_arg<A>(parser: &mut Parser<'_, ExprGrammar, A>)
+fn parse_call_arg<A>(parser: &mut Parser<'_, '_, A>)
 where
     A: Allocator + Clone,
 {
@@ -132,7 +135,7 @@ where
     };
 
     // Shorthand labeled argument: `":label"`, excluding rooted paths starting with `"::"`.
-    if let Some(decoded) = first.decode_string()
+    if let Some(decoded) = decode_string(&first)
         && decoded.starts_with(':')
         && !decoded.starts_with("::")
     {
@@ -143,12 +146,12 @@ where
     if first.kind() == T!['{'] {
         let (opened, parser) = OpenObject::open(first);
         if let Some(second) = parser.peek()
-            && let Some(decoded) = second.decode_string()
+            && let Some(decoded) = decode_string(&second)
             && decoded.starts_with(':')
         {
             parse_labeled_arg_after_open(parser, opened);
         } else {
-            opened.parse_object(parser);
+            opened.parse_object::<ExprGrammar, _>(parser);
             parser.start_node_at(opened.checkpoint, SyntaxKind::PositionalArg);
             parser.finish_node();
         }
@@ -161,7 +164,7 @@ where
     parser.finish_node();
 }
 
-fn parse_call<A>(mut open: PeekToken<'_, '_, ExprGrammar, A>)
+fn parse_call<A>(mut open: PeekToken<'_, '_, '_, A>)
 where
     A: Allocator + Clone,
 {
@@ -175,9 +178,9 @@ where
         .is_continue()
     {
         if count == 0 {
-            parser.nested(parse_expr);
+            nested(parser, parse_expr);
         } else {
-            parser.nested(parse_call_arg);
+            nested(parser, parse_call_arg);
         }
 
         count += 1;
@@ -185,18 +188,18 @@ where
 
     if count == 0 && parser.error_count() == error_start {
         let range = TextRange::new(open_range.start(), parser.last_token_end());
-        parser.error(range, SyntaxErrorKind::Array(ArrayErrorKind::Empty));
+        error(parser, range, SyntaxErrorKind::Array(ArrayErrorKind::Empty));
     }
 
     parser.finish_node();
 }
 
-pub(crate) fn parse_expr<A>(parser: &mut Parser<'_, ExprGrammar, A>)
+pub(crate) fn parse_expr<A>(parser: &mut Parser<'_, '_, A>)
 where
     A: Allocator + Clone,
 {
     let Some(token) = parser.peek() else {
-        parser.record_eof(ExprGrammar::ITEM_FIRST, EofContext::Document);
+        record_eof(parser, ExprGrammar::ITEM_FIRST, EofContext::Document);
         return;
     };
 
@@ -206,8 +209,8 @@ where
     } else if kind == T!['['] {
         parse_call(token);
     } else if kind == T!['{'] {
-        object::parse_object(token);
+        object::parse_object::<ExprGrammar, _>(token);
     } else {
-        recovery::recover_unexpected_item(parser);
+        recovery::recover_unexpected_item::<ExprGrammar, _>(parser);
     }
 }

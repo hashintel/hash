@@ -6,7 +6,7 @@ use hashql_core::{
 };
 use winnow::{LocatingSlice, Stateful};
 
-use crate::{ParserOptions, lexer::RawOffsets, span::Span};
+use crate::{ParserOptions, Span, lexer::RawOffsets};
 
 pub(crate) struct Context<'heap, 'spans, A: Allocator> {
     pub heap: &'heap Heap,

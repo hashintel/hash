@@ -21,7 +21,7 @@ use hashql_diagnostics::{
 use proptest::{prop_assert, prop_assert_eq, property_test};
 
 use crate::{
-    JExprDiagnosticCategory, Parser, ParserOptions,
+    JExprDiagnosticCategory, Parser, ParserOptions, Span,
     cst::{self, Node, Token as _, TreeRoot},
     error::{
         ArrayDiagnosticCategory, GrammarKind, LexerDiagnosticCategory, ObjectDiagnosticCategory,
@@ -31,13 +31,12 @@ use crate::{
     parser::{
         self, Document, Grammar, expr::ExprGrammar, inputs::InputsGrammar, value::ValueGrammar,
     },
-    span::Span,
     syntax_kind::{SyntaxKind, T},
     syntax_kind_set::SyntaxKindSet,
 };
 
 fn parse_expr_cst(source: &str) -> Document<cst::ExprRoot, Global> {
-    parser::Parser::<ExprGrammar, Global>::parse_cst_in(source, ParserOptions::default(), Global)
+    parser::parse_cst_in::<ExprGrammar, Global>(source, ParserOptions::default(), Global)
 }
 
 fn render_diagnostic<C, K>(
@@ -1087,6 +1086,8 @@ fn value_grammar_type_annotation() {
     }
 
     impl<'tree> Node<'tree> for ValueNode<'tree> {
+        type Syntax = SyntaxKind;
+
         const SYNTAX_KINDS: SyntaxKindSet = SyntaxKindSet::from_union(&[
             cst::Literal::SYNTAX_KINDS,
             cst::Struct::<Self>::SYNTAX_KINDS,
@@ -1116,6 +1117,11 @@ fn value_grammar_type_annotation() {
 
     impl TreeRoot for ValueRoot {
         type Item<'tree> = ValueNode<'tree>;
+        type Syntax = SyntaxKind;
+
+        fn extract(root: cst::SyntaxNodeData<'_>) -> Option<Self::Item<'_>> {
+            root.child_node()
+        }
     }
 
     struct CustomValueGrammar;
@@ -1127,21 +1133,21 @@ fn value_grammar_type_annotation() {
         const ITEM_FIRST: SyntaxKindSet = SyntaxKindSet::from_kind(T!['{']);
         const KIND: GrammarKind = GrammarKind::Value;
 
-        fn parse_item<A>(parser: &mut parser::Parser<'_, Self, A>)
+        fn parse_item<A>(parser: &mut parser::Parser<'_, '_, A>)
         where
             A: Allocator + Clone,
         {
             if let Some(open) = parser.peek()
                 && open.kind() == T!['{']
             {
-                parser::object::parse_object(open);
+                parser::object::parse_object::<Self, _>(open);
             } else {
-                parser::recovery::recover_unexpected_item(parser);
+                parser::recovery::recover_unexpected_item::<Self, _>(parser);
             }
         }
     }
 
-    let ok = parser::Parser::<CustomValueGrammar, Global>::parse_cst_in(
+    let ok = parser::parse_cst_in::<CustomValueGrammar, Global>(
         r##"{"#struct": {"x": {"#literal": 7}}}"##,
         ParserOptions::default(),
         Global,
@@ -1149,7 +1155,7 @@ fn value_grammar_type_annotation() {
     assert!(ok.is_valid(), "errors: {:?}", ok.errors());
     assert!(matches!(ok.tree().item(), Some(ValueNode::Struct(_))));
 
-    let rejected = parser::Parser::<CustomValueGrammar, Global>::parse_cst_in(
+    let rejected = parser::parse_cst_in::<CustomValueGrammar, Global>(
         r##"{"#struct": {}, "#type": "Point"}"##,
         ParserOptions::default(),
         Global,
@@ -1426,11 +1432,8 @@ fn lossless_inputs_generated_tokens(
     #[strategy = r#"(\{|\}|\[|\]|:|,|"(#literal|#struct|#tuple|#list|#dict|#type|a|b|\\z|)"|42|3\.14|true|false|null|/\*.*\*/|//[^\n]*\n|[ \t\n]){0,40}"#]
     input: String,
 ) {
-    let parse = parser::Parser::<InputsGrammar, Global>::parse_cst_in(
-        &input,
-        ParserOptions::default(),
-        Global,
-    );
+    let parse =
+        parser::parse_cst_in::<InputsGrammar, Global>(&input, ParserOptions::default(), Global);
     prop_assert_eq!(parse.green().to_string(), input.as_str());
 
     let heap = Heap::new();
@@ -1447,11 +1450,8 @@ fn lossless_value_generated_tokens(
     #[strategy = r#"(\{|\}|\[|\]|:|,|"(#literal|#struct|#tuple|#list|#dict|#type|:a|foo|\\z|)"|42|3\.14|42\.|true|false|null|/\*.*\*/|//[^\n]*\n|[ \t\n]){0,40}"#]
     input: String,
 ) {
-    let parse = parser::Parser::<ValueGrammar, Global>::parse_cst_in(
-        &input,
-        ParserOptions::default(),
-        Global,
-    );
+    let parse =
+        parser::parse_cst_in::<ValueGrammar, Global>(&input, ParserOptions::default(), Global);
     prop_assert_eq!(parse.green().to_string(), input.as_str());
 
     let heap = Heap::new();

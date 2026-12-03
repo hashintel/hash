@@ -2,7 +2,10 @@ use alloc::borrow::Cow;
 
 use text_size::{TextRange, TextSize};
 
-use crate::syntax_kind::SyntaxKind;
+use crate::{
+    parser::{Grammar, JExpr, RootGrammar},
+    syntax_kind::SyntaxKind,
+};
 
 pub(crate) mod number;
 pub(crate) mod string;
@@ -40,9 +43,21 @@ pub(crate) struct Token {
     payload: LexPayload,
 }
 
-impl Token {
+impl hashql_syntax_core::lexer::Token<JExpr> for Token {
+    type Error = LexError;
+
     #[inline]
-    pub(crate) const fn error(self) -> Option<LexError> {
+    fn kind(self) -> SyntaxKind {
+        self.kind
+    }
+
+    #[inline]
+    fn range(self) -> TextRange {
+        self.range
+    }
+
+    #[inline]
+    fn error(self) -> Option<LexError> {
         match self.payload {
             LexPayload::Error(error) => Some(error),
             LexPayload::None | LexPayload::String(_) => None,
@@ -288,6 +303,7 @@ fn lex_single_quoted_string(lexer: &mut logos::Lexer<'_, LexToken>) -> Result<()
 
 pub(crate) struct Lexer<'source> {
     inner: logos::Lexer<'source, LexToken>,
+    eof: TextSize,
 }
 
 impl<'source> Lexer<'source> {
@@ -298,32 +314,10 @@ impl<'source> Lexer<'source> {
     /// Panics if `source.len()` exceeds `u32::MAX` bytes.
     #[must_use]
     pub(crate) fn new(source: &'source str) -> Self {
-        assert!(
-            u32::try_from(source.len()).is_ok(),
-            "source is larger than 4GiB"
-        );
-
         Self {
             inner: logos::Lexer::new(source),
+            eof: hashql_syntax_core::lexer::assert_source_len(source),
         }
-    }
-
-    #[expect(
-        clippy::cast_possible_truncation,
-        reason = "constructor asserts source length fits in u32"
-    )]
-    #[inline]
-    pub(crate) fn eof_offset(&self) -> TextSize {
-        TextSize::new(self.inner.source().len() as u32)
-    }
-
-    #[expect(
-        clippy::string_slice,
-        reason = "token ranges produced by logos on &str begin and end on UTF-8 boundaries"
-    )]
-    #[inline]
-    pub(crate) fn slice(&self, range: TextRange) -> &'source str {
-        &self.inner.source()[usize::from(range.start())..usize::from(range.end())]
     }
 
     #[expect(
@@ -332,10 +326,26 @@ impl<'source> Lexer<'source> {
     )]
     #[inline]
     pub(crate) fn decode_string(&self, token: Token) -> Option<Cow<'source, str>> {
+        use hashql_syntax_core::lexer::Lexer as _;
+
         match token.payload {
             LexPayload::String(escapes) => Some(escapes.decode(&self.slice(token.range)[1..])),
             LexPayload::None | LexPayload::Error(_) => None,
         }
+    }
+}
+
+impl<'source> hashql_syntax_core::lexer::Lexer<'source, JExpr> for Lexer<'source> {
+    type Token = Token;
+
+    #[inline]
+    fn source(&self) -> &'source str {
+        self.inner.source()
+    }
+
+    #[inline]
+    fn eof_offset(&self) -> TextSize {
+        self.eof
     }
 
     #[expect(
@@ -343,7 +353,7 @@ impl<'source> Lexer<'source> {
         reason = "constructor asserts source length fits in u32"
     )]
     #[inline]
-    pub(crate) fn next_token(&mut self) -> Option<Token> {
+    fn next_token(&mut self) -> Option<Token> {
         let result = self.inner.next()?;
         let span = self.inner.span();
         let range = TextRange::new(
@@ -385,6 +395,10 @@ impl<'source> Lexer<'source> {
 mod tests {
     use core::{assert_matches, mem};
 
+    use hashql_syntax_core::{
+        SyntaxKind as _,
+        lexer::{Lexer as _, Token as _},
+    };
     use text_size::{TextRange, TextSize};
 
     use super::{

@@ -162,6 +162,7 @@
         "hashql-hir",
         "hashql-macros",
         "hashql-mir",
+        "hashql-syntax-core",
         "hashql-syntax-jexpr",
         "petrinaut-optimizer-core",
         "problematic",

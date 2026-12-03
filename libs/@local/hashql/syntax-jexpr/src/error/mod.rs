@@ -15,9 +15,9 @@ use hashql_diagnostics::{
 use text_size::{TextRange, TextSize};
 
 use crate::{
-    span::Span,
+    Span,
     syntax_kind::{SyntaxKind, T},
-    syntax_kind_set::SyntaxKindSet,
+    syntax_kind_set::{self, SyntaxKindSet},
 };
 
 pub(crate) mod array;
@@ -255,10 +255,10 @@ impl ConstructorKind {
 
     pub(crate) const fn expected_value(self) -> SyntaxKindSet {
         match self {
-            Self::Literal => SyntaxKindSet::VALUE,
+            Self::Literal => syntax_kind_set::VALUE,
             Self::Struct => SyntaxKindSet::from_kind(T!['{']),
             Self::Tuple | Self::List => SyntaxKindSet::from_kind(T!['[']),
-            Self::Dict => SyntaxKindSet::OPENING_DELIMITER,
+            Self::Dict => syntax_kind_set::OPENING_DELIMITER,
         }
     }
 }

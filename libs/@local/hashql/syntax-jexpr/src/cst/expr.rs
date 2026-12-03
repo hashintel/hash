@@ -8,7 +8,7 @@ pub(crate) type PathExpr<'tree> = SyntaxNode<'tree, kind::PathExpr>;
 impl<'tree> PathExpr<'tree> {
     #[must_use]
     pub(crate) fn token(self) -> Option<StringToken<'tree>> {
-        self.data.first_token()
+        self.data().first_token()
     }
 }
 
@@ -17,7 +17,7 @@ pub(crate) type ShorthandLabeledArg<'tree> = SyntaxNode<'tree, kind::ShorthandLa
 impl<'tree> ShorthandLabeledArg<'tree> {
     #[must_use]
     pub(crate) fn token(self) -> Option<StringToken<'tree>> {
-        self.data.first_token()
+        self.data().first_token()
     }
 }
 
@@ -26,12 +26,12 @@ pub(crate) type LabeledArgEntry<'tree> = SyntaxNode<'tree, kind::LabeledArgEntry
 impl<'tree> LabeledArgEntry<'tree> {
     #[must_use]
     pub(crate) fn key(self) -> Option<StringToken<'tree>> {
-        self.data.first_token()
+        self.data().first_token()
     }
 
     #[must_use]
     pub(crate) fn value(self) -> Option<Expr<'tree>> {
-        self.data.child_node()
+        self.data().child_node()
     }
 }
 
@@ -39,7 +39,7 @@ pub(crate) type LabeledArg<'tree> = SyntaxNode<'tree, kind::LabeledArg>;
 
 impl<'tree> LabeledArg<'tree> {
     pub(crate) fn entries(self) -> impl Iterator<Item = LabeledArgEntry<'tree>> + 'tree {
-        self.data.child_nodes()
+        self.data().child_nodes()
     }
 }
 
@@ -48,7 +48,7 @@ pub(crate) type PositionalArg<'tree> = SyntaxNode<'tree, kind::PositionalArg>;
 impl<'tree> PositionalArg<'tree> {
     #[must_use]
     pub(crate) fn expr(self) -> Option<Expr<'tree>> {
-        self.data.child_node()
+        self.data().child_node()
     }
 }
 
@@ -62,6 +62,8 @@ pub(crate) enum CallArg<'tree> {
 }
 
 impl<'tree> Node<'tree> for CallArg<'tree> {
+    type Syntax = SyntaxKind;
+
     const SYNTAX_KINDS: SyntaxKindSet = SyntaxKindSet::from_union(&[
         PositionalArg::SYNTAX_KINDS,
         LabeledArg::SYNTAX_KINDS,
@@ -97,11 +99,11 @@ pub(crate) type CallExpr<'tree> = SyntaxNode<'tree, kind::CallExpr>;
 impl<'tree> CallExpr<'tree> {
     #[must_use]
     pub(crate) fn callee(self) -> Option<Expr<'tree>> {
-        self.data.child_node()
+        self.data().child_node()
     }
 
     pub(crate) fn args(self) -> impl Iterator<Item = CallArg<'tree>> + 'tree {
-        self.data.child_nodes()
+        self.data().child_nodes()
     }
 }
 
@@ -117,6 +119,8 @@ pub(crate) enum Expr<'tree> {
 }
 
 impl<'tree> Node<'tree> for Expr<'tree> {
+    type Syntax = SyntaxKind;
+
     const SYNTAX_KINDS: SyntaxKindSet = SyntaxKindSet::from_union(&[
         PathExpr::SYNTAX_KINDS,
         CallExpr::SYNTAX_KINDS,

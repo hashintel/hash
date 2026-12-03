@@ -1,0 +1,41 @@
+//! # HashQL syntax core
+//!
+//! Shared lossless concrete syntax tree, token-stream, and recursive-descent parser foundation for
+//! HashQL syntax frontends.
+//!
+//! Frontends define their own [`SyntaxKind`], [`lexer::Lexer`], and [`parser::Language`]
+//! implementations while reusing the borrowed green-tree wrappers in [`cst`], compile-time kind
+//! sets in [`SyntaxKindSet`], lookahead and tree-building machinery in [`parser`], and span
+//! mapping in [`span`].
+//!
+//! ## Workspace dependencies
+#![doc = simple_mermaid::mermaid!("../docs/dependency-diagram.mmd")]
+#![expect(clippy::indexing_slicing)]
+#![feature(
+    // Language Features
+    const_trait_impl,
+
+    // Library Features
+    const_cmp,
+    const_convert,
+    const_ops,
+)]
+
+extern crate alloc;
+
+pub mod cst;
+pub mod lexer;
+pub mod parser;
+pub mod span;
+pub mod stack;
+pub mod syntax_kind;
+pub mod syntax_kind_set;
+
+pub use self::{
+    parser::{
+        Document, Grammar, GreenTree, Language, ParseCache, Parser, ParserOptions, PeekToken,
+    },
+    span::{Span, SpanMapper},
+    syntax_kind::{RawSyntaxKind, SyntaxKind},
+    syntax_kind_set::{Conjunction, SyntaxKindSet, SyntaxKindSetStorage},
+};
