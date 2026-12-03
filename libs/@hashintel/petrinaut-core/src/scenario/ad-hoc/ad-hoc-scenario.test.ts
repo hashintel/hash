@@ -1258,12 +1258,12 @@ describe("exposed variables", () => {
 
     expect(exposing("base__pressure")).toEqual([
       expect.stringContaining(
-        'it maps to the scenario parameter id "base__pressure". The id of a scenario parameter is written in snake_case',
+        'it maps to the scenario parameter id "base__pressure". The ID of a scenario parameter is written in snake_case',
       ),
     ]);
     expect(exposing("$")).toEqual([
       expect.stringContaining(
-        "The id of a scenario parameter cannot be empty.",
+        "The ID of a scenario parameter cannot be empty.",
       ),
     ]);
     expect(exposing("a".repeat(33))).toEqual([

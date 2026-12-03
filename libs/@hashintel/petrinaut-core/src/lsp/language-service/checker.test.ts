@@ -95,8 +95,8 @@ describe("checkSDCPN", () => {
       expect(result.itemDiagnostics).toHaveLength(0);
       expect(result.isValid).toBe(false);
       expect(result.entityIdProblems.map(({ message }) => message)).toEqual([
-        "Place `Queue` shares its id with another place of the net. Every id is unique there.",
-        "Place `Queue` shares its id with another place of the net. Every id is unique there.",
+        "Place `Queue` shares its ID with another place of the net. Every ID is unique there.",
+        "Place `Queue` shares its ID with another place of the net. Every ID is unique there.",
       ]);
     });
 

@@ -259,12 +259,12 @@ describe("resolveLibrary", () => {
 
   it("refuses an id that is not one of its kind, as a document does", () => {
     expect(resolving(withComponents([{ ...scale!, id: "scale" }]))).toThrow(
-      "The component `scale` of library `@hashintel/logistics` is not valid: id: The id of a component is written in PascalCase",
+      "The component `scale` of library `@hashintel/logistics` is not valid: id: The ID of a component is written in PascalCase",
     );
     expect(
       resolving(withComponents([{ ...scale!, ports: [{ id: "in" }] }])),
     ).toThrow(
-      "is not valid: places.0.id: The id of a place is written in PascalCase",
+      "is not valid: places.0.id: The ID of a place is written in PascalCase",
     );
   });
 

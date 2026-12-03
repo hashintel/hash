@@ -61,7 +61,7 @@ const kindWords: Record<EntityIdKind, { label: string; stem: string }> = {
   parameter: { label: "parameter", stem: "parameter" },
   metric: { label: "metric", stem: "metric" },
   scenario: { label: "scenario", stem: "scenario" },
-  typeElement: { label: "token attribute", stem: "attribute" },
+  typeElement: { label: "dimension", stem: "dimension" },
   scenarioParameter: { label: "scenario parameter", stem: "parameter" },
 };
 
@@ -116,25 +116,25 @@ export const validateEntityId = (
 ): EntityIdValidation => {
   const { label } = kindWords[kind];
   if (id.length === 0) {
-    return { valid: false, error: `The id of a ${label} cannot be empty.` };
+    return { valid: false, error: `The ID of a ${label} cannot be empty.` };
   }
   if (id.length > ENTITY_ID_MAX_LENGTH) {
     return {
       valid: false,
-      error: `The id of a ${label} is ${ENTITY_ID_MAX_LENGTH} characters at most, and this one has ${id.length}.`,
+      error: `The ID of a ${label} is ${ENTITY_ID_MAX_LENGTH} characters at most, and this one has ${id.length}.`,
     };
   }
   const idCase = entityIdCases[kind];
   if (!patterns[idCase].test(id)) {
     return {
       valid: false,
-      error: `The id of a ${label} is written in ${caseHints[idCase]}.`,
+      error: `The ID of a ${label} is written in ${caseHints[idCase]}.`,
     };
   }
   if (isReservedEntityId(id)) {
     return {
       valid: false,
-      error: `\`${id}\` is a word code reads as something else, so no ${label} can take it as its id.`,
+      error: `\`${id}\` is a word code reads as something else, so no ${label} can take it as its ID.`,
     };
   }
   return { valid: true, id };
