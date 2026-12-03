@@ -13,6 +13,7 @@ import {
   type FixedEndpoint,
   getOutlineNode,
   type OutlineNode,
+  pathPoint,
   sameEnd,
 } from "../shared/outline-arcs";
 import { type ArcGeometry, arcGeometry } from "./arc-shapes/arc-geometry";
@@ -53,8 +54,13 @@ export type ArcShape = Pick<
   /** Whether an arc runs the other way between the same two nodes. */
   hasReverseArc: boolean;
   geometry: ArcGeometry;
-  /** The whole curve, the curve up to the arrowhead, and the arrowhead. */
-  paths: { curve: string; shaft: string; head: string };
+  /**
+   * The line up to the arrowhead, the whole line, which runs on a little
+   * under the head or the mark, the round end of the whole line, and the
+   * arrowhead. The round end is a stroke of no length, which round caps draw
+   * as a circle: a cap on the line itself would round its start as well.
+   */
+  paths: { shaft: string; line: string; lineCap: string; head: string };
   /**
    * Whether the arc draws its own strokes. An arc at rest does not: the arcs
    * at rest of one colour are drawn together, in the paths of their run.
@@ -105,15 +111,17 @@ const curveOf = (
   hasReverseArc: boolean,
 ): ArcCurveShape => {
   const geometry = arcGeometry(source, target, hasReverseArc);
+  const shaft = curvePath(geometry.curve);
   return {
     source,
     target,
     hasReverseArc,
     geometry,
     paths: {
-      curve: curvePath(geometry.curve),
-      shaft: curvePath(geometry.shaft),
-      head: arcHeadPath(geometry.curve.end, geometry.arrival),
+      shaft,
+      line: `${shaft}L${pathPoint(geometry.lineEnd)}`,
+      lineCap: `M${pathPoint(geometry.lineEnd)}h0`,
+      head: arcHeadPath(geometry.tip, geometry.arrival),
     },
   };
 };

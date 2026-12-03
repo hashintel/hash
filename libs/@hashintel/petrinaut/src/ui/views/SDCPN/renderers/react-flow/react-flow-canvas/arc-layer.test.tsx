@@ -9,12 +9,14 @@ import {
 import { Profiler } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { arcLineStop } from "./arc-head";
 import { ArcLayer } from "./arc-layer";
 import { ArcLayerContext, type ArcLayerGestures } from "./arc-layer-context";
 import { arcsPerRun } from "./arc-layer/arc-runs";
 import { pulseHolderOf } from "./arc-layer/pulse-holder";
 import { ArcPulsesContext, type ArcPulseView } from "./arc-pulses";
 import { scene, withArcs, withNodeAt } from "./scene.test-helpers";
+import { arcTipGap } from "./shared/outline-arcs";
 
 import type { CanvasScene } from "../../../canvas-scene";
 
@@ -208,7 +210,12 @@ describe("the arcs on the page", () => {
       },
     } as InternalNode);
     expect(band("port-input").getAttribute("d")).toMatch(/^M654,54C/);
-    expect(band("port-output").getAttribute("d")).toMatch(/ 546,54$/);
+    // The pin is at 546. The tip stops short of it by the gap, and the whole
+    // line short of the tip, under the head.
+    const lineEnd = Math.round((546 - arcTipGap - arcLineStop) * 100) / 100;
+    expect(
+      band("port-output").getAttribute("d")?.endsWith(`L${lineEnd},54`),
+    ).toBe(true);
     expect(item("output")).toBe(output);
     expect(band("output").getAttribute("d")).toBe(outputCurve);
   });
@@ -279,7 +286,8 @@ describe("how the arcs are drawn", () => {
   const drawn = (container: Element) => ({
     own: container.querySelectorAll(".arc-run > .arc-own").length,
     shafts: subpaths(container, ".arc-run > .arc-shaft"),
-    lines: subpaths(container, ".arc-run > .arc-line"),
+    lines: subpaths(container, ".arc-run > .arc-line:not([stroke-linecap])"),
+    lineCaps: subpaths(container, ".arc-run > .arc-line[stroke-linecap]"),
     heads: subpaths(container, ".arc-run > .arc-head"),
   });
 
@@ -294,7 +302,13 @@ describe("how the arcs are drawn", () => {
     const { container, item } = mount();
 
     // The two arcs at the component's port follow its pin.
-    expect(drawn(container)).toEqual({ own: 2, shafts: 2, lines: 2, heads: 2 });
+    expect(drawn(container)).toEqual({
+      own: 2,
+      shafts: 2,
+      lines: 2,
+      lineCaps: 2,
+      heads: 2,
+    });
     expect(
       [...container.querySelectorAll(".arc-own")].map((own) =>
         own.getAttribute("data-arc"),
@@ -311,8 +325,10 @@ describe("how the arcs are drawn", () => {
   it("draws every arc exactly once through a focus, its end, and a drag", () => {
     const { container, show } = mount();
     const once = () => {
-      const { own, shafts, lines, heads } = drawn(container);
-      expect([own + shafts, own + lines, own + heads]).toEqual([4, 4, 4]);
+      const { own, shafts, lines, lineCaps, heads } = drawn(container);
+      expect([own + shafts, own + lines, own + lineCaps, own + heads]).toEqual([
+        4, 4, 4, 4,
+      ]);
       return own;
     };
 

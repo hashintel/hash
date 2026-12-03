@@ -1,11 +1,13 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { arcLineStop } from "./arc-head";
 import {
   type ArcPulseView,
   createArcPulses,
   type PulsingArc,
 } from "./arc-pulses";
+import { arcLastStretch } from "./shared/outline-arcs";
 
 import type { ViewportState } from "./firing-animation-visibility";
 
@@ -46,7 +48,7 @@ const arc = (overrides: Partial<PulsingArc> = {}): PulsingArc => ({
   color: "#123456",
   transitionId: "transition",
   geometry: { length: 220, box: { x: 0, y: 0, width: 200, height: 40 } },
-  paths: { curve: "M0,0C50,0 150,40 200,40" },
+  paths: { line: "M0,0C50,0 150,40 200,40L207,40" },
   ...overrides,
 });
 
@@ -78,7 +80,7 @@ const peakFor = (firings: number, weight = 1) =>
   Math.min(65, 2 + Math.log(1 + firings) * Math.min(6 * weight, 25));
 
 describe("the pulse of a firing", () => {
-  it("draws the whole curve of each arc of the transition, in the arc's colour, under its line", () => {
+  it("draws the whole line of each arc of the transition, in the arc's colour, under its line", () => {
     const pulses = createArcPulses();
     const view = viewOf([
       arc({ id: "in" }),
@@ -93,7 +95,7 @@ describe("the pulse of a firing", () => {
       1, 0, 1,
     ]);
     const path = view.holders[2]?.firstElementChild;
-    expect(path?.getAttribute("d")).toBe("M0,0C50,0 150,40 200,40");
+    expect(path?.getAttribute("d")).toBe("M0,0C50,0 150,40 200,40L207,40");
     expect(path?.getAttribute("stroke")).toBe("#abcdef");
     expect(path?.getAttribute("fill")).toBe("none");
     // A pulse of any width leaves what is beside the arc pressable.
@@ -208,8 +210,9 @@ describe("where a pulse stops", () => {
     )
       .split(" ")
       .map(Number);
-    // The head is 11 units of a curve 220 long.
-    expect(drawn).toBeCloseTo(1 - 11 / 220);
+    // The line is 220 long, and runs on under the head from where the last
+    // stretch begins to where the line stops.
+    expect(drawn).toBeCloseTo(1 - (arcLastStretch - arcLineStop) / 220);
     expect(gap).toBe(1);
   });
 
@@ -244,12 +247,12 @@ describe("a pulse under way when the page changes", () => {
     pulses.fire("transition", 1);
     const path = before.holders[0]?.firstElementChild;
 
-    const moved = arc({ paths: { curve: "M0,0C50,0 150,90 200,90" } });
+    const moved = arc({ paths: { line: "M0,0C50,0 150,90 200,90L207,90" } });
     const after = viewOf([arc({ id: "new" }), moved]);
     pulses.show(after);
 
     expect(after.holders[1]?.firstElementChild).toBe(path);
-    expect(path?.getAttribute("d")).toBe("M0,0C50,0 150,90 200,90");
+    expect(path?.getAttribute("d")).toBe("M0,0C50,0 150,90 200,90L207,90");
     expect(started).toHaveLength(1);
     expect(started[0]?.animation.cancel).not.toHaveBeenCalled();
   });

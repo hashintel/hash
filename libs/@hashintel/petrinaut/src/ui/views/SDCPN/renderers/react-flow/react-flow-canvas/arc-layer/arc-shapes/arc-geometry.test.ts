@@ -1,8 +1,11 @@
 import { Position } from "@xyflow/react";
 import { describe, expect, it } from "vitest";
 
+import { arcLineStop } from "../../arc-head";
 import {
   type ArcCurve,
+  arcLastStretch,
+  arcTipGap,
   fixedEndpoint,
   type OutlineNode,
 } from "../../shared/outline-arcs";
@@ -18,6 +21,12 @@ const circle: OutlineNode = {
 };
 const source = circle;
 const target = { ...circle, position: { x: 300, y: 0 } };
+/** Where the arc between the two circles ends: short of the outline at 250. */
+const tipX = 250 - arcTipGap;
+/** Where its curve ends and its last stretch begins. */
+const curveEndX = tipX - arcLastStretch;
+/** How far the whole line of an arc runs on under its head. */
+const underHead = arcLastStretch - arcLineStop;
 
 const pointAt = (
   { start, firstControl, lastControl, end }: ArcCurve,
@@ -61,23 +70,28 @@ const bent = () =>
   );
 
 describe("the geometry of an arc", () => {
-  it("places the label halfway along a symmetric connection", () => {
-    expect(arcGeometry(source, target, false).label).toEqual({ x: 150, y: 0 });
+  it("places the label halfway along the curve of a symmetric connection", () => {
+    // The curve runs from 50 to where the last stretch begins.
+    const { label } = arcGeometry(source, target, false);
+    expect(label.x).toBeCloseTo((50 + curveEndX) / 2);
+    expect(label.y).toBeCloseTo(0);
   });
 
-  it("measures a straight connection as the distance between its ends", () => {
-    expect(arcGeometry(source, target, false).length).toBeCloseTo(200);
+  it("measures a straight connection from its source to where its line stops under the head", () => {
+    expect(arcGeometry(source, target, false).length).toBeCloseTo(
+      curveEndX - 50 + underHead,
+    );
   });
 
   it("measures a bent connection to within a hundredth", () => {
     const { curve, length } = bent();
-    const fine = lengthOf(finePoints(curve));
+    const fine = lengthOf(finePoints(curve)) + underHead;
 
-    expect(fine).toBeGreaterThan(Math.hypot(100, 100));
+    expect(fine).toBeGreaterThan(Math.hypot(100, 100 - arcTipGap));
     expect(Math.abs(length - fine) / fine).toBeLessThan(0.01);
   });
 
-  it("arrives in the direction the curve ends in", () => {
+  it("arrives against the normal of what it points at", () => {
     expect(arcGeometry(source, target, false).arrival).toEqual({ x: 1, y: 0 });
 
     const { arrival } = bent();
@@ -85,58 +99,84 @@ describe("the geometry of an arc", () => {
     expect(arrival.y).toBeCloseTo(1);
   });
 
-  it("still arrives somewhere when the last control point lies on the end", () => {
-    const { arrival } = arcGeometry(
+  it("arrives straight at an end that has no normal", () => {
+    const { arrival, tip } = arcGeometry(
       fixedEndpoint(0, 0, Position.Right),
       fixedEndpoint(0, 100),
       false,
     );
+    expect(tip).toEqual({ x: 0, y: 100 });
     expect(Math.hypot(arrival.x, arrival.y)).toBeCloseTo(1);
     expect(arrival.y).toBeGreaterThan(0);
   });
 });
 
-describe("the shaft of an arc", () => {
-  it("is the curve less the length of the head", () => {
-    const { shaft } = arcGeometry(source, target, false);
-    expect(shaft.start).toEqual({ x: 50, y: 0 });
-    // The head is 5.5 stroke widths of 2 long.
-    expect(shaft.end.x).toBeCloseTo(250 - 11, 2);
-    expect(shaft.end.y).toBeCloseTo(0);
+describe("the last stretch of an arc", () => {
+  it("is straight, from the end of the curve to a tip short of the target", () => {
+    const { curve, tip, lineEnd } = arcGeometry(source, target, false);
+    expect(curve.start).toEqual({ x: 50, y: 0 });
+    // The target's outline is at 250: the gap, then the last stretch.
+    expect(tip).toEqual({ x: tipX, y: 0 });
+    expect(curve.end).toEqual({ x: curveEndX, y: 0 });
+    // The whole line runs on under the head, and stops before the tip.
+    expect(lineEnd.x).toBeCloseTo(tipX - arcLineStop);
+    expect(lineEnd.y).toBe(0);
   });
 
-  it("stops the same length short of the end along a bent curve", () => {
-    const { curve, shaft, length } = bent();
-    const whole = finePoints(curve);
-    const fine = lengthOf(whole);
+  it("runs on from a bent curve in the direction the curve ends in", () => {
+    const { curve, tip, arrival } = bent();
 
-    expect(lengthOf(finePoints(shaft))).toBeCloseTo(fine - 11, 1);
-    // It follows the curve: its end is a point of it.
-    const nearest = Math.min(
-      ...whole.map((point) =>
-        Math.hypot(point.x - shaft.end.x, point.y - shaft.end.y),
-      ),
-    );
-    expect(nearest).toBeLessThan(0.05);
-    expect(length).toBeGreaterThan(11);
+    expect(tip.x).toBeCloseTo(100);
+    expect(tip.y).toBeCloseTo(100 - arcTipGap);
+    expect(curve.end.x).toBeCloseTo(100);
+    expect(curve.end.y).toBeCloseTo(100 - arcTipGap - arcLastStretch);
+    // The curve leaves its last control point along the last stretch.
+    const ending = {
+      x: curve.end.x - curve.lastControl.x,
+      y: curve.end.y - curve.lastControl.y,
+    };
+    expect(ending.x * arrival.y - ending.y * arrival.x).toBeCloseTo(0);
+    expect(ending.x * arrival.x + ending.y * arrival.y).toBeGreaterThan(0);
   });
 
-  it("is empty for a curve shorter than the head", () => {
-    const { shaft } = arcGeometry(
+  it("is all there is of an arc shorter than it", () => {
+    const { curve, tip, lineEnd } = arcGeometry(
       fixedEndpoint(0, 0, Position.Right),
       fixedEndpoint(6, 0, Position.Left),
       false,
     );
-    expect(shaft.end).toEqual(shaft.start);
+    // Half of the 6 units between the ends is left as the gap.
+    expect(tip).toEqual({ x: 3, y: 0 });
+    expect(curve.end).toEqual(curve.start);
+    // The whole line of such an arc ends with its curve, short of the tip.
+    expect(lineEnd).toEqual(curve.end);
+  });
+
+  it("holds a whole line that stops short of the tip, however short the arc", () => {
+    for (const distance of [2, 6, 9, 12, 16, 24, 60]) {
+      const { curve, tip, lineEnd } = arcGeometry(
+        fixedEndpoint(0, 0, Position.Right),
+        fixedEndpoint(distance, 0, Position.Left),
+        false,
+      );
+      const beforeTip = tip.x - lineEnd.x;
+      const wholeArc = tip.x - curve.start.x;
+
+      expect(lineEnd.y).toBe(0);
+      expect(beforeTip).toBeGreaterThanOrEqual(
+        Math.min(arcLineStop, wholeArc) - 1e-9,
+      );
+      expect(lineEnd.x).toBeGreaterThanOrEqual(curve.end.x);
+    }
   });
 });
 
 describe("the box of an arc", () => {
-  it("is the box of a straight curve's ends", () => {
+  it("runs from the source of a straight arc to its tip", () => {
     expect(arcGeometry(source, target, false).box).toEqual({
       x: 50,
       y: 0,
-      width: 200,
+      width: tipX - 50,
       height: 0,
     });
   });
