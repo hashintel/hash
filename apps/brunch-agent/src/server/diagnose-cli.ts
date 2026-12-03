@@ -1,8 +1,9 @@
 /**
- * Read Brunch's provider telemetry back: which model served each call, how
- * long until it started responding, which calls were retries, which failed,
- * and the idle timeouts and output-limit stops, joined with each call's span.
- * Metadata only.
+ * Read Brunch's provider telemetry back: which model served each call, when
+ * the provider's HTTP response arrived, which calls were retries, which
+ * failed, the idle timeouts and output-limit stops, and where each step's
+ * time went (reasoning, reply text, tool arguments, tokens and cost), joined
+ * with each call's span and its tools' execution. Metadata only.
  *
  * From Grafana (the local stack at http://localhost:3001 by default; run the
  * server with `HASH_OTLP_ENDPOINT=http://localhost:4317` so it exports):
@@ -29,6 +30,7 @@ import {
   parseBrunchLog,
   renderSubmissionDetail,
   renderSubmissionList,
+  spanSearchWindow,
   summarizeSubmission,
   type LoggedIdleTimeout,
   type LoggedOutputLimit,
@@ -183,14 +185,16 @@ if (values.log !== undefined) {
       );
     } else {
       const submissionId = values.submission;
-      const [chronologies, idleTimeouts, outputLimits, spans] =
-        await Promise.all([
-          reader.chronologies(window, submissionId),
-          reader.idleTimeouts(window),
-          reader.outputLimits(window),
-          reader.modelCallSpans(window, submissionId),
-        ]);
+      const [chronologies, idleTimeouts, outputLimits] = await Promise.all([
+        reader.chronologies(window, submissionId),
+        reader.idleTimeouts(window),
+        reader.outputLimits(window),
+      ]);
       const chronology = chronologies.records[0] ?? null;
+      // Tempo refuses a long range, so spans are searched around the
+      // submission's own logged time.
+      const spanSearch = spanSearchWindow(chronology, window);
+      const spans = await reader.spans(spanSearch.window, submissionId);
       printDetail(
         {
           submissionId,
@@ -198,13 +202,18 @@ if (values.log !== undefined) {
           chronology,
           idleTimeouts: notesOf(submissionId, chronology, idleTimeouts.records),
           outputLimits: notesOf(submissionId, chronology, outputLimits.records),
-          spans: spans.records,
+          spans: { modelCalls: spans.modelCalls, toolCalls: spans.toolCalls },
         },
         [
           ...coverageWarnings("chronology lines", chronologies),
           ...coverageWarnings("idle-timeout lines", idleTimeouts),
           ...coverageWarnings("output-limit lines", outputLimits),
           ...coverageWarnings("traces", spans),
+          ...(spanSearch.clipped
+            ? [
+                `Searched spans only since ${spanSearch.window.start.toISOString()}: Tempo searches at most 168 hours, and without a chronology line there is no logged time to search around.`,
+              ]
+            : []),
         ],
       );
     }

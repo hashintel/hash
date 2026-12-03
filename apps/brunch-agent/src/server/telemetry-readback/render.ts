@@ -5,13 +5,23 @@ import {
   type LoggedOutputLimit,
   type LoggedSubmissionChronology,
   type LoggedTurnChronology,
-  type ModelCallSpan,
+  type SubmissionSpans,
+  type ToolCallSpan,
 } from "./shared/records.ts";
 
 export const seconds = (ms: number | null | undefined): string =>
   ms === null || ms === undefined
     ? "–"
     : `${(ms / 1000).toFixed(ms < 10_000 ? 1 : 0)} s`;
+
+/** Milliseconds below a second, seconds above. */
+const duration = (ms: number): string => (ms < 1000 ? `${ms} ms` : seconds(ms));
+
+/** A time within a step, to a tenth of a second however late in it. */
+const offset = (ms: number): string => `${(ms / 1000).toFixed(1)} s`;
+
+const plural = (count: number, noun: string): string =>
+  `${count} ${noun}${count === 1 ? "" : "s"}`;
 
 export const table = (
   header: readonly string[],
@@ -137,7 +147,7 @@ export const renderSubmissionList = (
           "Outcome",
           "Calls",
           "Models",
-          "Slowest first event",
+          "Slowest HTTP response",
           "Retries",
           "Failed",
           "Idle timeouts",
@@ -166,7 +176,93 @@ export type SubmissionDetail = {
   readonly idleTimeouts: readonly LoggedIdleTimeout[];
   readonly outputLimits: readonly LoggedOutputLimit[];
   /** Null when no trace source was read. */
-  readonly spans: readonly ModelCallSpan[] | null;
+  readonly spans: Pick<SubmissionSpans, "modelCalls" | "toolCalls"> | null;
+};
+
+/** Whether the line carries the per-step timing fields, so a missing value means none rather than unknown. */
+const hasStepTiming = (turn: LoggedTurnChronology): boolean =>
+  turn.reasoningMs !== null;
+
+const reasoningCell = (turn: LoggedTurnChronology): string =>
+  turn.reasoningMs === null || turn.reasoningBlocks === null
+    ? "–"
+    : turn.reasoningBlocks === 0
+      ? "none"
+      : `${seconds(turn.reasoningMs)} in ${plural(turn.reasoningBlocks, "block")}`;
+
+/** From the step's start to the reply text's first and last delta. */
+const replyTextCell = (turn: LoggedTurnChronology): string =>
+  turn.firstTextDeltaMs === null || turn.lastTextDeltaMs === null
+    ? hasStepTiming(turn)
+      ? "none"
+      : "–"
+    : `${offset(turn.firstTextDeltaMs)} to ${offset(turn.lastTextDeltaMs)}`;
+
+/** From the step's start to the first and last argument delta of any of its tool calls. */
+const toolArgumentsCell = (turn: LoggedTurnChronology): string =>
+  turn.toolCalls.length === 0
+    ? "none"
+    : `${offset(Math.min(...turn.toolCalls.map((call) => call.firstDeltaMs)))} to ${offset(
+        Math.max(...turn.toolCalls.map((call) => call.lastDeltaMs)),
+      )}, ${plural(turn.toolCalls.length, "call")}`;
+
+const count = (value: number | null): string =>
+  value === null ? "–" : String(value);
+
+const tokensInCell = (turn: LoggedTurnChronology): string =>
+  `${count(turn.inputTokens)} + ${count(turn.cacheReadTokens)} cache read + ${count(turn.cacheWriteTokens)} cache write`;
+
+const tokensOutCell = (turn: LoggedTurnChronology): string =>
+  turn.reasoningTokens === null
+    ? count(turn.outputTokens)
+    : `${count(turn.outputTokens)} (${turn.reasoningTokens} reasoning)`;
+
+const costCell = (turn: LoggedTurnChronology): string =>
+  turn.costEstimateUsd === null ? "–" : `$${turn.costEstimateUsd.toFixed(4)}`;
+
+/** Calls of one step that ended together: a browser batch the panel returned at once, or one call. */
+type ToolBatch = {
+  readonly turnId: string | null;
+  readonly toolNames: readonly (string | null)[];
+  readonly startedAt: string;
+  readonly durationMs: number;
+};
+
+const toolBatchesOf = (spans: readonly ToolCallSpan[]): ToolBatch[] => {
+  const batches = new Map<string, ToolCallSpan[]>();
+  for (const span of spans) {
+    const key = `${span.turnId ?? ""} ${span.endedAt}`;
+    batches.set(key, [...(batches.get(key) ?? []), span]);
+  }
+  return [...batches.values()]
+    .flatMap(([first, ...rest]) => {
+      if (!first) return [];
+      const calls = [first, ...rest];
+      const startedAt = Math.min(
+        ...calls.map((call) => Date.parse(call.startedAt)),
+      );
+      return [
+        {
+          turnId: first.turnId,
+          toolNames: calls.map((call) => call.toolName),
+          startedAt: new Date(startedAt).toISOString(),
+          durationMs: Date.parse(first.endedAt) - startedAt,
+        },
+      ];
+    })
+    .toSorted((left, right) => left.startedAt.localeCompare(right.startedAt));
+};
+
+/** Tool names in first-seen order, repeats counted: `addPlace ×2, addArc`. */
+const toolNamesCell = (names: readonly (string | null)[]): string => {
+  const counts = new Map<string, number>();
+  for (const name of names) {
+    const key = name ?? "?";
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return [...counts]
+    .map(([name, calls]) => (calls === 1 ? name : `${name} ×${calls}`))
+    .join(", ");
 };
 
 export const renderSubmissionDetail = (detail: SubmissionDetail): string => {
@@ -195,12 +291,11 @@ export const renderSubmissionDetail = (detail: SubmissionDetail): string => {
           "Model",
           "Served by",
           "Started",
-          "First event",
+          "HTTP response",
           "Duration",
           "Retry of",
           "Error",
           "Idle timeout",
-          "Tokens in/out",
         ],
         chronology.turns.map((turn) => [
           turn.turnId,
@@ -221,7 +316,33 @@ export const renderSubmissionDetail = (detail: SubmissionDetail): string => {
             .filter((timeout) => timeout.turnId === turn.turnId)
             .map(timeoutCell)
             .join("; ") || "–",
-          `${turn.inputTokens ?? "–"}/${turn.outputTokens ?? "–"}`,
+        ]),
+      ),
+      "",
+      "## Where each step's time went",
+      "",
+      "Times are from the step's start.",
+      "",
+      table(
+        [
+          "Turn",
+          "Duration",
+          "Reasoning",
+          "Reply text",
+          "Tool arguments",
+          "Tokens in",
+          "Tokens out",
+          "Cost",
+        ],
+        chronology.turns.map((turn) => [
+          turn.turnId,
+          seconds(turn.durationMs),
+          reasoningCell(turn),
+          replyTextCell(turn),
+          toolArgumentsCell(turn),
+          tokensInCell(turn),
+          tokensOutCell(turn),
+          costCell(turn),
         ]),
       ),
     );
@@ -249,41 +370,61 @@ export const renderSubmissionDetail = (detail: SubmissionDetail): string => {
     );
   }
   if (spans !== null) {
-    const traceIds = [...new Set(spans.map((span) => span.traceId))];
+    const { modelCalls, toolCalls } = spans;
+    const traceIds = [
+      ...new Set([...modelCalls, ...toolCalls].map((span) => span.traceId)),
+    ];
     lines.push(
       "",
       `## Spans${traceIds.length === 0 ? "" : ` (trace ${traceIds.join(", ")})`}`,
       "",
-      spans.length === 0
-        ? "No model-call spans found."
-        : table(
-            [
-              "Turn",
-              "Model",
-              "Started",
-              "Duration",
-              "Status",
-              "Finish",
-              "HTTP requests",
-            ],
-            spans.map((span) => [
-              span.turnId ?? "–",
-              `${span.provider ?? "?"}/${span.requestedModel ?? "?"}`,
-              span.startedAt,
-              seconds(span.durationMs),
-              span.failed
-                ? `error${span.errorType ? ` ${span.errorType}` : ""}`
-                : "ok",
-              span.finishReasons.join(", ") || "–",
-              span.httpRequests
-                .map(
-                  (request) =>
-                    `${request.statusCode ?? "?"} (${seconds(request.durationMs)})`,
-                )
-                .join(", ") || "–",
-            ]),
-          ),
+      traceIds.length === 0
+        ? "No spans for this submission: Tempo no longer holds them, or the server did not export them."
+        : modelCalls.length === 0
+          ? "No model-call spans found."
+          : table(
+              [
+                "Turn",
+                "Model",
+                "Started",
+                "Duration",
+                "Status",
+                "Finish",
+                "HTTP requests",
+              ],
+              modelCalls.map((span) => [
+                span.turnId ?? "–",
+                `${span.provider ?? "?"}/${span.requestedModel ?? "?"}`,
+                span.startedAt,
+                seconds(span.durationMs),
+                span.failed
+                  ? `error${span.errorType ? ` ${span.errorType}` : ""}`
+                  : "ok",
+                span.finishReasons.join(", ") || "–",
+                span.httpRequests
+                  .map(
+                    (request) =>
+                      `${request.statusCode ?? "?"} (${seconds(request.durationMs)})`,
+                  )
+                  .join(", ") || "–",
+              ]),
+            ),
     );
+    if (toolCalls.length > 0)
+      lines.push(
+        "",
+        "## Tool execution",
+        "",
+        table(
+          ["Turn", "Tools", "Calls", "Execution"],
+          toolBatchesOf(toolCalls).map((batch) => [
+            batch.turnId ?? "–",
+            toolNamesCell(batch.toolNames),
+            String(batch.toolNames.length),
+            duration(batch.durationMs),
+          ]),
+        ),
+      );
   }
   return lines.join("\n");
 };
