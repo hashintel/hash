@@ -4,12 +4,14 @@ import { ActiveNetContext } from "../../document/active-net-context";
 import { SDCPNContext } from "../../document/sdcpn-context";
 import { usePetrinautNavigation } from "../../navigation/navigation";
 import { resolveNavigatedItems } from "../../navigation/resolve-navigated-ids";
+import { useRenamedIds } from "../../shared/renamed-ids";
 
 /**
  * The location's Simulate resource and selection without what the document
  * lacks, written back to the location where they differ from it. A selected
  * item is looked for in the open net: another net may hold its id for an
- * item of another kind.
+ * item of another kind. A scenario or a metric whose id changed in place is
+ * the resource still, under its new id.
  *
  * Resolved during render, so children never see an older link's ids. A hook
  * of its own, so the compiler takes the result as final: what the editor
@@ -21,10 +23,13 @@ export const useResolvedLocation = () => {
   const { activeComponentId } = use(ActiveNetContext);
   const { componentId, simulateResource, selection } = location;
   const { scenarios, metrics } = petriNetDefinition;
+  const renamedScenarioIds = useRenamedIds(scenarios);
+  const renamedMetricIds = useRenamedIds(metrics);
   const resolved = resolveNavigatedItems(
     { simulateResource, selection },
     { scenarios, metrics },
     (id) => getItemType(id, activeComponentId),
+    { scenario: renamedScenarioIds, metric: renamedMetricIds },
   );
 
   useEffect(() => {
@@ -46,6 +51,7 @@ export const useResolvedLocation = () => {
                   current,
                   { scenarios, metrics },
                   (id) => getItemType(id, activeComponentId),
+                  { scenario: renamedScenarioIds, metric: renamedMetricIds },
                 ),
               }
             : current,
@@ -61,6 +67,8 @@ export const useResolvedLocation = () => {
     getItemType,
     metrics,
     navigate,
+    renamedMetricIds,
+    renamedScenarioIds,
     resolved,
     scenarios,
     selection,

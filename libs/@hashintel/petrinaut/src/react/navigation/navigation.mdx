@@ -118,6 +118,15 @@ Clicking a row of a list, with a host in control:
   the rest back with a `normalization` intent. Held by
   `resolve-navigated-ids.test.ts` and the deep-link tests of
   `editor-provider.test.tsx`.
+- **A scenario or a metric that takes another id stays the one the location
+  names.** The drawer that shows it would otherwise close, and a run would
+  fall back to the first scenario. A reader of the location reads the old id
+  as the new one from the render of the rename on, with `renamedIds` of
+  [the shared helpers](layer:react.shared), and writes the new id back with
+  a `normalization` intent: `useResolvedLocation` for the Simulate resource,
+  [the simulation session](layer:react.simulation) for the selected
+  scenario. Held by the rename tests of `editor-provider.test.tsx` and by
+  `provider.renamed-ids.react.test.tsx` of the session.
 - **`navigate` is one function for the life of the provider.** A component
   that only navigates then renders for no navigation. Held by "navigate is
   one function across navigations".
