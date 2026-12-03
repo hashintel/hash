@@ -11,6 +11,8 @@ pub(crate) enum Value<'tree> {
 }
 
 impl<'tree> Node<'tree> for Value<'tree> {
+    type Syntax = SyntaxKind;
+
     const SYNTAX_KINDS: SyntaxKindSet = SyntaxKindSet::from_union(&[
         Literal::SYNTAX_KINDS,
         Struct::<Self>::SYNTAX_KINDS,

@@ -7556,6 +7556,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "hashql-syntax-core"
+version = "0.0.0"
+dependencies = [
+ "hash-doc-mermaid",
+ "hashql-core",
+ "rowan",
+ "stacker",
+ "text-size",
+]
+
+[[package]]
 name = "hashql-syntax-jexpr"
 version = "0.0.0"
 dependencies = [
@@ -7564,16 +7575,15 @@ dependencies = [
  "hashql-ast",
  "hashql-core",
  "hashql-diagnostics",
+ "hashql-syntax-core",
  "insta",
  "logos",
  "memchr",
  "proptest",
- "rowan",
  "rstest",
  "schemars 1.2.2",
  "serde",
  "serde_json",
- "stacker",
  "text-size",
  "unicode-ident",
  "unicode-normalization",
