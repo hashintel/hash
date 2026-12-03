@@ -29,6 +29,7 @@ import {
 } from "../lsp/context";
 import { usePetrinautNavigation } from "../navigation/navigation";
 import { NotificationsContext } from "../notifications/context";
+import { useRenamedIds } from "../shared/renamed-ids";
 import { useLatest } from "../shared/use-latest";
 import { useStableCallback } from "../shared/use-stable-callback";
 import { constantStore, useStore } from "../shared/use-store";
@@ -45,6 +46,7 @@ import {
   type SimulationContextValue,
   type SimulationState,
 } from "./context";
+import { followRenamedIds } from "./provider/follow-renamed-ids";
 import {
   migrateInitialMarkingForTypeChanges,
   snapshotTypeElements,
@@ -208,17 +210,12 @@ export const SimulationProvider: React.FC<SimulationProviderProps> = ({
   const extensionsRef = useLatest(extensions);
   const simulators = use(SimulatorsContext);
   const simulatorsRef = useLatest(simulators);
-  const requestedScenarioId = navigation.state.scenarioId;
-  const effectiveSelectedScenarioId = getEffectiveSelectedScenarioId(
-    petriNetDefinition.scenarios,
-    requestedScenarioId,
-    requireScenario,
-  );
+  const locationScenarioId = navigation.state.scenarioId;
 
   const [stateValues, setStateValues] = useState<SimulationStateValues>(() => ({
     parameterValues: {},
     initialMarking: {},
-    selectedScenarioId: requestedScenarioId,
+    selectedScenarioId: locationScenarioId,
     scenarioParameterValues: {},
     adHocScenario: null,
     maxTime: initialConfiguration?.maxTime ?? null,
@@ -228,6 +225,38 @@ export const SimulationProvider: React.FC<SimulationProviderProps> = ({
     simulatorParameters: {},
   }));
   const stateValuesRef = useLatest(stateValues);
+
+  // Keep the configuration with its entities when an id changes: what it
+  // holds under the id of a place, a parameter, the selected scenario or one
+  // of that scenario's parameters moves to the new id, and the inline
+  // definition names what it reads by the new id. The document is compared
+  // with the one the configuration last followed, during render, so nothing
+  // below reads a value under an id that is gone.
+  const [followedDefinition, setFollowedDefinition] =
+    useState(petriNetDefinition);
+  if (followedDefinition !== petriNetDefinition) {
+    setFollowedDefinition(petriNetDefinition);
+    const followedValues = followRenamedIds(
+      stateValues,
+      followedDefinition,
+      petriNetDefinition,
+    );
+    if (followedValues !== stateValues) {
+      setStateValues(followedValues);
+    }
+  }
+  // The location names a renamed scenario by the id it had until the effect
+  // at the end of this component writes the new one back.
+  const renamedScenarioIds = useRenamedIds(petriNetDefinition.scenarios);
+  const requestedScenarioId =
+    locationScenarioId == null
+      ? locationScenarioId
+      : (renamedScenarioIds.get(locationScenarioId) ?? locationScenarioId);
+  const effectiveSelectedScenarioId = getEffectiveSelectedScenarioId(
+    petriNetDefinition.scenarios,
+    requestedScenarioId,
+    requireScenario,
+  );
 
   const { mode } = stateValues;
   const simulatorSelection = simulatorSelectionIn(
@@ -384,12 +413,19 @@ export const SimulationProvider: React.FC<SimulationProviderProps> = ({
 
   const previousEffectiveScenarioIdRef = useRef(effectiveSelectedScenarioId);
   useEffect(() => {
-    if (
-      previousEffectiveScenarioIdRef.current === effectiveSelectedScenarioId
-    ) {
+    const previousScenarioId = previousEffectiveScenarioIdRef.current;
+    if (previousScenarioId === effectiveSelectedScenarioId) {
       return;
     }
     previousEffectiveScenarioIdRef.current = effectiveSelectedScenarioId;
+    // The scenario in effect took another id. It is the scenario it was, and
+    // the configuration names it by the new id already.
+    if (
+      previousScenarioId !== null &&
+      renamedScenarioIds.get(previousScenarioId) === effectiveSelectedScenarioId
+    ) {
+      return;
+    }
 
     invalidateSimulationForConfigurationChange();
     setStateValues((prev) => ({
@@ -405,6 +441,7 @@ export const SimulationProvider: React.FC<SimulationProviderProps> = ({
     effectiveSelectedScenarioId,
     invalidateSimulationForConfigurationChange,
     petriNetDefinition.scenarios,
+    renamedScenarioIds,
   ]);
 
   // Only navigates. The effective-scenario effect above owns the simulation
@@ -769,7 +806,7 @@ export const SimulationProvider: React.FC<SimulationProviderProps> = ({
     if (
       shouldNormalizeScenarioSelection({
         effectiveSelectedScenarioId,
-        requestedScenarioId,
+        requestedScenarioId: locationScenarioId,
         requireScenario,
       })
     ) {
@@ -780,8 +817,8 @@ export const SimulationProvider: React.FC<SimulationProviderProps> = ({
     }
   }, [
     effectiveSelectedScenarioId,
+    locationScenarioId,
     navigation,
-    requestedScenarioId,
     requireScenario,
   ]);
 
