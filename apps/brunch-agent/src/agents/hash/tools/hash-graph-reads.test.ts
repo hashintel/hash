@@ -563,6 +563,41 @@ test("a link's end that wasn't read is marked external when the page marks it so
   ).toHaveLength(1);
 });
 
+test("at traversalDepth 0 a link's unread end the page marks external still carries the mark, with the note once, and an end the read returned carries neither", () => {
+  const link = {
+    ...person,
+    entityId: `${personWebId}~link`,
+    label: undefined,
+    linkData: {
+      leftEntityId: person.entityId,
+      rightEntityId: "stranger-web~net",
+      rightEntityExternal: true as const,
+    },
+  };
+  const lines = hashEntityReadForModel(read([link]), [], {
+    traversalDepth: 0,
+  }).split("\n");
+  expect(lines).toContain("  linksTo: stranger-web~net (external web)");
+  expect(lines.join("\n")).not.toContain("not read");
+  expect(
+    lines.filter((line) => line === hashEntityReadExternalNote),
+  ).toHaveLength(1);
+
+  const returnedEnd = {
+    ...link,
+    linkData: {
+      leftEntityId: person.entityId,
+      rightEntityId: net.entityId,
+      rightEntityExternal: true as const,
+    },
+  };
+  const text = hashEntityReadForModel(read([returnedEnd, net]), [], {
+    traversalDepth: 0,
+  });
+  expect(text).toContain(`  linksTo: ${net.entityId}\n`);
+  expect(text).not.toContain("external");
+});
+
 test("a read at traversalDepth 0 marks no link's ends, since it fetched none", () => {
   const link = {
     ...person,
@@ -1878,9 +1913,28 @@ test("an incomplete count by links shows no count, says it is not an answer, wha
     "Incomplete: no count. Reading the Fulfills links failed on page 2: HASH didn't respond in time. Repeat the count once; if it fails again, narrow it by webIds or propertyEquals.",
     "What was read is not all there is, so it is not an answer: report no count, group or example from it.",
     'Read before it stopped: 520 "Sales Order", 1,000 Fulfills links, in 6 graph requests.',
-    "If you can't do what it says, tell the user the count couldn't be completed.",
+    "If the reason gives a way to proceed, do that; if it gives none, or that fails, tell the user the count couldn't be completed and why.",
   ]);
   expect(text).not.toMatch(/^entities:/mu);
+
+  // From a page that predates advice in its reasons: the closing line still
+  // says what to do.
+  const adviceFree = hashEntityCountJoinForModel(
+    {
+      outcome: "incomplete",
+      reason:
+        "Reading the Fulfills links failed on page 2: HASH didn't respond in time.",
+      reads: [{ role: "counted", entityTypes: ["Sales Order"], entities: 520 }],
+      requests: 3,
+    },
+    undeliveredByCustomer,
+  );
+  expect(adviceFree.split("\n")).toEqual([
+    "Incomplete: no count. Reading the Fulfills links failed on page 2: HASH didn't respond in time.",
+    "What was read is not all there is, so it is not an answer: report no count, group or example from it.",
+    'Read before it stopped: 520 "Sales Order", in 3 graph requests.',
+    "If the reason gives a way to proceed, do that; if it gives none, or that fails, tell the user the count couldn't be completed and why.",
+  ]);
 });
 
 test("a count by links in an unknown shape, such as a plain count's, fails the read rather than reaching the model", () => {
@@ -2625,7 +2679,7 @@ test("a count by links settled without reading, because a followed link type has
       },
     ).split("\n")[0],
   ).toBe(
-    'entities: 0 of 500 "Sales Order" (known without reading them: the webs counted hold no "Has Customer" links, so no entity can qualify under following "Has Customer" (outgoing))',
+    'entities: 0 of 500 "Sales Order" (known without reading them: the webs counted hold no "Has Customer" links, so no entity can qualify by following "Has Customer" (outgoing))',
   );
   // From a page that predates naming the step: true without it.
   expect(

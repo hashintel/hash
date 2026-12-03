@@ -51,6 +51,7 @@ import {
 import {
   deserializeQueryEntitySubgraphResponse,
   getClosedMultiEntityTypeFromMap,
+  type HashEntity,
   type QueryEntitySubgraphRequest,
 } from "@local/hash-graph-sdk/entity";
 import { generateEntityLabel } from "@local/hash-isomorphic-utils/generate-entity-label";
@@ -457,8 +458,9 @@ const byKey = <Value>(entries: [string, Value][]): [string, Value][] =>
   entries.sort(([left], [right]) => compareText(left, right));
 
 /**
- * `value` with every object's keys in code-unit order, at every depth, and
- * arrays in their own order. The graph holds an entity's properties, each
+ * `value` with every object's keys in one order, at every depth, and arrays in
+ * their own order: the same keys always come out in the same order, whatever
+ * order they arrive in. The graph holds an entity's properties, each
  * nested property object, and each object a data-type value holds (such as a
  * Petri net's definition) in Rust hash maps (`PropertyObject`,
  * `PropertyValue::Object`), so it serialises their keys in a different order
@@ -477,6 +479,21 @@ const withSortedKeys = (value: unknown): unknown =>
           ]),
         )
       : value;
+
+/**
+ * `entity`'s label, from its properties in `withSortedKeys` order. Labelled
+ * raw, it would depend on the order the graph delivered them: without a label
+ * property, `generateEntityLabel` keeps the last of the properties that share a
+ * slug, and it stringifies an object-valued label property in its key order.
+ */
+const labelOf = (
+  closedType: ClosedMultiEntityType,
+  entity: Pick<HashEntity, "metadata" | "properties">,
+) =>
+  generateEntityLabel(closedType, {
+    metadata: entity.metadata,
+    properties: withSortedKeys(entity.properties) as HashEntity["properties"],
+  });
 
 /** Whether `fullValuesFor` names this edition: by its own id, or by the id of its entity without a draft part. */
 const namesEdition = (named: string, entityId: string) =>
@@ -661,9 +678,7 @@ const hashEntityReadResult = (
       );
       // Label derives from the full entity before browser-side property projection.
       const label =
-        closedType === undefined
-          ? undefined
-          : generateEntityLabel(closedType, entity);
+        closedType === undefined ? undefined : labelOf(closedType, entity);
       const projectedProperties = projectEntityProperties(
         entity.metadata.recordId.entityId,
         entity.properties,
@@ -1509,7 +1524,7 @@ const hashJoinGraph = (
             const rawLabel =
               closedType === undefined
                 ? undefined
-                : generateEntityLabel(closedType, entity);
+                : labelOf(closedType, entity);
             // Join counts always clip display labels at `hashReadLabelPreviewLength`
             // server-side; keeping one extra character preserves `isLongLabel`
             // detection while keeping displayed labels well under 12 MiB.

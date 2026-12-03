@@ -837,16 +837,16 @@ test("an entity count across links that stopped part-way reaches the model as in
     {
       outcome: "incomplete",
       reason:
-        "Reading the Fulfills links failed on page 2: HASH didn't respond in time.",
+        "Reading the Fulfills links failed on page 2: HASH didn't respond in time. Repeat the count once; if it fails again, narrow it by webIds or propertyEquals.",
       reads: salesOrderJoinReads,
       requests: 9,
     },
   );
   expect(seen?.split("\n")).toEqual([
-    "Incomplete: no count. Reading the Fulfills links failed on page 2: HASH didn't respond in time.",
+    "Incomplete: no count. Reading the Fulfills links failed on page 2: HASH didn't respond in time. Repeat the count once; if it fails again, narrow it by webIds or propertyEquals.",
     "What was read is not all there is, so it is not an answer: report no count, group or example from it.",
     'Read before it stopped: 3 "Sales Order", 4 "Has Line Item" links, 2 Fulfills links, 3 "Has Customer" links, in 9 graph requests.',
-    "If you can't do what it says, tell the user the count couldn't be completed.",
+    "If the reason gives a way to proceed, do that; if it gives none, or that fails, tell the user the count couldn't be completed and why.",
   ]);
 });
 

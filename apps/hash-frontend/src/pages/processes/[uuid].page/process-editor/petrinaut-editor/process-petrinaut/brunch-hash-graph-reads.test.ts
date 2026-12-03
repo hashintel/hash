@@ -3699,3 +3699,141 @@ test("entity type reads exceeding 12 MiB settle a structured oversized refusal, 
   expect(joinLabelOutput.examples[0]?.label).toHaveLength(201);
   expect(joinLabelOutput.groups?.[0]?.entity?.label).toHaveLength(201);
 });
+
+const otherNameUrl = "https://hash.ai/@bob/types/property-type/name/";
+/**
+ * The two ways a label can depend on property order, each as a supplier type
+ * and the properties of one entity in key order or reversed: two properties
+ * sharing the `name` slug under a type with no label property, and an
+ * object-valued label property.
+ */
+const labelOrderCases = [
+  {
+    name: "two properties sharing a slug",
+    closedSupplier: closedType(supplierTypeId, "Supplier"),
+    propertiesWith: (reversed: boolean) => {
+      const entries: [string, unknown][] = [
+        [nameUrl, "Alpha Name"],
+        [otherNameUrl, "Beta Name"],
+      ];
+      return inKeyOrder(reversed ? entries.reverse() : entries);
+    },
+    label: "Beta Name",
+  },
+  {
+    name: "an object-valued label property",
+    closedSupplier: closedType(supplierTypeId, "Supplier", addressUrl),
+    propertiesWith: (reversed: boolean) => {
+      const entries: [string, unknown][] = [
+        [streetUrl, "1 Main St"],
+        [cityUrl, "Springfield"],
+      ];
+      return {
+        [addressUrl]: inKeyOrder(reversed ? entries.reverse() : entries),
+      };
+    },
+    label: JSON.stringify({
+      [cityUrl]: "Springfield",
+      [streetUrl]: "1 Main St",
+    }),
+  },
+];
+
+test.each(labelOrderCases)(
+  "an entity read labels an entity the same whatever order the graph delivers its properties in: $name",
+  async ({ closedSupplier, propertiesWith, label }) => {
+    const read = async (reversed: boolean) => {
+      const delivered = responseWith({ [supplierTypeId]: closedSupplier });
+      const supplier = entity({
+        entityId: `${aliceWebId}~${supplierUuid}`,
+        editionId: "edition-2",
+        properties: propertiesWith(reversed),
+      });
+      const output = (await run(
+        () =>
+          Promise.resolve({
+            queryEntitySubgraph: {
+              ...delivered.queryEntitySubgraph,
+              subgraph: {
+                ...delivered.queryEntitySubgraph.subgraph,
+                vertices: {
+                  [`${aliceWebId}~${supplierUuid}`]: {
+                    "2026-10-26T00:00:00Z": supplier,
+                  },
+                },
+              },
+            },
+          } as unknown as QueryEntitySubgraphQuery),
+        { entityTypes: ["Supplier"] },
+      )) as HashEntityReadResult;
+      return output.entities[0]?.label;
+    };
+
+    expect(await read(false)).toBe(label);
+    expect(await read(true)).toBe(label);
+  },
+);
+
+test.each(labelOrderCases)(
+  "a count by links labels its groups and examples the same whatever order the graph delivers their properties in: $name",
+  async ({ closedSupplier, propertiesWith, label }) => {
+    const countWith = async (reversed: boolean) => {
+      const labelled = (entityId: string) => ({
+        [entityId]: {
+          "2026-10-26T00:00:00Z": entity({
+            entityId,
+            editionId: `${entityId}-edition`,
+            properties: propertiesWith(reversed),
+          }),
+        },
+      });
+      const query = vi.fn<QueryEntitySubgraph>((request) => {
+        if (request.limit === 0) {
+          return Promise.resolve(joinPage([]));
+        }
+        const filter = JSON.stringify(request.filter);
+        if (filter.includes('"Has Customer"')) {
+          return Promise.resolve(
+            joinPage([
+              joinVertex(`${acmeWebId}~h1`, undefined, {
+                leftEntityId: `${acmeWebId}~o1`,
+                rightEntityId: `${acmeWebId}~c1`,
+              }),
+            ]),
+          );
+        }
+        if (filter.includes('"Sales Order"')) {
+          return Promise.resolve(joinPage([joinVertex(`${acmeWebId}~o1`)]));
+        }
+        const lookup = joinPage([
+          labelled(`${acmeWebId}~c1`),
+          labelled(`${acmeWebId}~o1`),
+        ]);
+        return Promise.resolve({
+          queryEntitySubgraph: {
+            ...lookup.queryEntitySubgraph,
+            closedMultiEntityTypes: { [supplierTypeId]: closedSupplier },
+          },
+        } as unknown as QueryEntitySubgraphQuery);
+      });
+      const output = (await count(
+        () => Promise.resolve(summary({ count: 1 })),
+        {
+          entityTypes: ["Sales Order"],
+          groupBy: { linkType: "Has Customer", direction: "outgoing" },
+        },
+        { query },
+      )) as {
+        examples: { label?: string }[];
+        groups?: { entity?: { label?: string } }[];
+      };
+      return {
+        example: output.examples[0]?.label,
+        group: output.groups?.[0]?.entity?.label,
+      };
+    };
+
+    expect(await countWith(false)).toEqual({ example: label, group: label });
+    expect(await countWith(true)).toEqual({ example: label, group: label });
+  },
+);

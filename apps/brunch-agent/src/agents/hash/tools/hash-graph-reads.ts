@@ -1110,19 +1110,31 @@ const renderHashEntityRead = (
   const linked = entities.filter(({ matched }) => !matched).length;
   const traversedSources = traversedSourceIds(entities, traversalDepth);
   const endpointMissingNote = unreadEndpointNote({ includeDrafts });
+  // An endpoint the read didn't return carries the external mark whatever the
+  // traversal depth: its id is printed, and the model may read it next.
+  const isUnreadExternal = (entityId: string, external: true | undefined) =>
+    external === true && !readBaseIds.has(hashBaseEntityId(entityId));
   const renderEndpoint = (
     entityId: string,
     endpointsTraversed: boolean,
     external: true | undefined,
   ) =>
-    endpointsTraversed && !readBaseIds.has(hashBaseEntityId(entityId))
-      ? `${entityId} ${endpointMissingNote}${external === true ? " (external web)" : ""}`
-      : entityId;
+    [
+      entityId,
+      ...(endpointsTraversed && !readBaseIds.has(hashBaseEntityId(entityId))
+        ? [endpointMissingNote]
+        : []),
+      ...(isUnreadExternal(entityId, external) ? ["(external web)"] : []),
+    ].join(" ");
   const anyExternal = entities.some(
     ({ external, linkData }) =>
       external === true ||
-      linkData?.leftEntityExternal === true ||
-      linkData?.rightEntityExternal === true,
+      (linkData !== undefined &&
+        (isUnreadExternal(linkData.leftEntityId, linkData.leftEntityExternal) ||
+          isUnreadExternal(
+            linkData.rightEntityId,
+            linkData.rightEntityExternal,
+          ))),
   );
   const anyLabelClipped = entities.some(({ label }) => isLongLabel(label));
 
@@ -1864,7 +1876,7 @@ export const hashEntityCountJoinForModel = (
       `Incomplete: no count. ${result.reason}`,
       "What was read is not all there is, so it is not an answer: report no count, group or example from it.",
       `Read before it stopped: ${renderJoinReads(result.reads)}, in ${requestCount(result.requests)}.`,
-      "If you can't do what it says, tell the user the count couldn't be completed.",
+      "If the reason gives a way to proceed, do that; if it gives none, or that fails, tell the user the count couldn't be completed and why.",
     ].join("\n");
 
   const scope =
@@ -1961,7 +1973,7 @@ export const hashEntityCountJoinForModel = (
       ? "a link type that an exists: true condition follows had none of the links this count would follow, so no entity can qualify"
       : anchoredLinkTypes.has(stepWithoutLinks.linkType)
         ? `${noLinksAtCounted(stepWithoutLinks)}, so no counted entity can qualify; before trusting this 0, ${directionCheck(stepWithoutLinks)}`
-        : `the webs counted hold no ${plainOrQuoted(stepWithoutLinks.linkType)} links, so no entity can qualify under following ${renderStep(stepWithoutLinks)}`;
+        : `the webs counted hold no ${plainOrQuoted(stepWithoutLinks.linkType)} links, so no entity can qualify by following ${renderStep(stepWithoutLinks)}`;
   const holdsForEveryNote = (
     condition: ReturnType<typeof hashEntityCountWhereConditions>[number],
   ) => {
