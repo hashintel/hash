@@ -1,8 +1,3 @@
-import {
-  ApplicationFailure,
-  DefaultFailureConverter,
-  defaultPayloadConverter,
-} from "@temporalio/common";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { EmailSendError } from "@local/hash-backend-utils/email";
@@ -10,7 +5,6 @@ import { StatusCode } from "@local/status";
 
 import { getFlowContext } from "../shared/get-flow-context.js";
 import { sendEmailAction } from "./send-email-action.js";
-import { getEarlierAttempt } from "./send-email-action/get-earlier-attempt.js";
 import { getEmailTransporter } from "./send-email-action/get-email-transporter.js";
 import { getUserEmail } from "./send-email-action/get-user-email.js";
 
@@ -24,10 +18,15 @@ vi.mock("./send-email-action/get-user-email.js", () => ({
 vi.mock("./send-email-action/get-email-transporter.js", () => ({
   getEmailTransporter: vi.fn(),
 }));
-vi.mock("./send-email-action/get-earlier-attempt.js", () => ({
-  emailNotSentFailureType: "EmailNotSent",
-  getEarlierAttempt: vi.fn(),
+
+const currentContext = vi.hoisted(() => vi.fn());
+
+vi.mock("@temporalio/activity", () => ({
+  Context: { current: currentContext },
 }));
+
+const onAttempt = (attempt: number) =>
+  currentContext.mockReturnValue({ info: { attempt }, log: { warn: vi.fn() } });
 
 const sendMail = vi.fn();
 
@@ -42,15 +41,14 @@ beforeEach(() => {
 
   sendMail.mockReset().mockResolvedValue({ messageId: "ses-message-id" });
   vi.mocked(getEmailTransporter).mockReset().mockReturnValue({ sendMail });
-  vi.mocked(getEarlierAttempt).mockReset().mockResolvedValue({
-    outcome: "none",
-  });
+  onAttempt(1);
   vi.mocked(getUserEmail).mockReset().mockResolvedValue("starter@example.com");
   startedBy({});
 });
 
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.useRealTimers();
 });
 
 const run = (
@@ -195,102 +193,93 @@ describe("sendEmailAction", () => {
   });
 
   describe("when the send fails", () => {
-    const failSendWith = (outcome: EmailSendFailureOutcome) =>
-      sendMail.mockRejectedValue(
-        new EmailSendError(outcome, new Error("SES said no")),
-      );
+    const sendFailure = (outcome: EmailSendFailureOutcome) =>
+      new EmailSendError(outcome, new Error("SES said no"));
 
-    it("throws for Temporal to try again when the email wasn't sent but may be later", async () => {
-      failSendWith("unavailable");
+    /** Runs the step through the waits between its tries. */
+    const runThroughTries = async () => {
+      vi.useFakeTimers();
 
-      const error: unknown = await run().catch((thrown: unknown) => thrown);
+      const result = run();
 
-      expect(error).toBeInstanceOf(ApplicationFailure);
-      expect(error).toMatchObject({ type: "EmailNotSent" });
-      expect((error as ApplicationFailure).nonRetryable).toBeFalsy();
+      await vi.runAllTimersAsync();
+
+      return result;
+    };
+
+    it("tries again within the attempt when the email wasn't sent but may be later", async () => {
+      sendMail.mockRejectedValueOnce(sendFailure("unavailable"));
+
+      await expect(runThroughTries()).resolves.toEqual(sent);
+
+      expect(sendMail).toHaveBeenCalledTimes(2);
     });
 
-    it("throws a failure small enough for Temporal to keep, with its type, for the next attempt", async () => {
-      sendMail.mockRejectedValue(
-        new EmailSendError(
-          "unavailable",
-          new Error("Throttled ".repeat(1_000)),
-        ),
-      );
+    it("fails the step, rather than throwing for another attempt, when three tries didn't send the email", async () => {
+      sendMail.mockRejectedValue(sendFailure("unavailable"));
 
-      const error: unknown = await run().catch((thrown: unknown) => thrown);
+      await expect(runThroughTries()).resolves.toMatchObject({
+        code: StatusCode.Unavailable,
+        message: "The email wasn't sent: SES said no",
+      });
 
-      const failure = new DefaultFailureConverter().errorToFailure(
-        error,
-        defaultPayloadConverter,
-      );
-
-      expect(failure.applicationFailureInfo?.type).toBe("EmailNotSent");
-      /* Temporal warns about a failure of over 2 KB, and drops one of over 4 KB. */
-      expect(Buffer.byteLength(JSON.stringify(failure))).toBeLessThan(2_000);
+      expect(sendMail).toHaveBeenCalledTimes(3);
     });
 
-    it("fails the step without another attempt when the provider refused the email", async () => {
-      failSendWith("rejected");
+    it("fails the step without trying again when the provider refused the email", async () => {
+      sendMail.mockRejectedValue(sendFailure("rejected"));
 
-      await expect(run()).resolves.toMatchObject({
+      await expect(runThroughTries()).resolves.toMatchObject({
         code: StatusCode.FailedPrecondition,
         message: "The email wasn't sent: SES said no",
       });
+
+      expect(sendMail).toHaveBeenCalledTimes(1);
     });
 
     it.each([
-      [
-        "the provider may have accepted the email",
-        () => failSendWith("unknown"),
-      ],
-      [
-        "the transporter throws something else",
-        () => sendMail.mockRejectedValue(new Error("socket hang up")),
-      ],
+      ["the provider may have accepted the email", sendFailure("unknown")],
+      ["the transporter throws something else", new Error("socket hang up")],
     ])(
-      "fails the step without another attempt, saying the email may have been sent, when %s",
-      async (_, failSend) => {
-        failSend();
+      "fails the step without trying again, saying the email may have been sent, when %s",
+      async (_, error) => {
+        sendMail.mockRejectedValue(error);
 
-        await expect(run()).resolves.toMatchObject({
+        await expect(runThroughTries()).resolves.toMatchObject({
           code: StatusCode.Unknown,
           message: expect.stringContaining("may have been sent") as string,
         });
+
+        /* A second try could send the email twice. */
+        expect(sendMail).toHaveBeenCalledTimes(1);
       },
     );
-  });
 
-  describe("on a later attempt", () => {
-    it("doesn't send again when the attempt before may have sent the email", async () => {
-      vi.mocked(getEarlierAttempt).mockResolvedValue({
-        outcome: "unknown",
-        reason: "activity StartToClose timeout",
-      });
+    it("tries again when looking up who started the run fails, and fails the step without sending if it keeps failing", async () => {
+      vi.mocked(getUserEmail).mockRejectedValueOnce(
+        new Error("Graph unavailable"),
+      );
 
-      await expect(run()).resolves.toMatchObject({
-        code: StatusCode.Unknown,
-        message: expect.stringContaining(
-          "activity StartToClose timeout",
-        ) as string,
+      await expect(runThroughTries()).resolves.toEqual(sent);
+
+      vi.mocked(getUserEmail).mockRejectedValue(new Error("Graph unavailable"));
+      sendMail.mockClear();
+
+      await expect(runThroughTries()).resolves.toMatchObject({
+        code: StatusCode.Unavailable,
+        message: "The email wasn't sent: Graph unavailable",
       });
 
       expect(sendMail).not.toHaveBeenCalled();
     });
-
-    it("sends when the attempt before said it didn't", async () => {
-      vi.mocked(getEarlierAttempt).mockResolvedValue({ outcome: "notSent" });
-
-      await expect(run()).resolves.toEqual(sent);
-    });
   });
 
-  it("throws for Temporal to try again, marked as not sent, when it fails before sending", async () => {
-    vi.mocked(getUserEmail).mockRejectedValue(new Error("Graph unavailable"));
+  it("doesn't send on a later attempt, as the one before may have sent the email", async () => {
+    onAttempt(2);
 
-    await expect(run()).rejects.toMatchObject({
-      type: "EmailNotSent",
-      message: expect.stringContaining("Graph unavailable") as string,
+    await expect(run()).resolves.toMatchObject({
+      code: StatusCode.Unknown,
+      message: expect.stringContaining("may have been sent") as string,
     });
 
     expect(sendMail).not.toHaveBeenCalled();
