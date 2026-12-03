@@ -1046,6 +1046,95 @@ describe("paste — newItemIds return value", () => {
 });
 
 // ---------------------------------------------------------------------------
+// Return value (renamedIds)
+// ---------------------------------------------------------------------------
+
+describe("paste — renamedIds return value", () => {
+  const place = (id: string) => ({
+    id,
+    colorId: null,
+    dynamicsEnabled: false,
+    x: 0,
+    y: 0,
+  });
+
+  it("is empty where every pasted entity keeps its id", () => {
+    const sdcpn = emptyNet();
+    sdcpn.places.push(place("Arrivals"));
+
+    const { renamedIds } = pastePayloadIntoSDCPN(
+      sdcpn,
+      makePayload({
+        places: [place("Queue")],
+        parameters: [
+          { id: "rate", name: "Rate", type: "real", defaultValue: "1" },
+        ],
+      }),
+    );
+
+    expect(renamedIds).toEqual([]);
+  });
+
+  it("lists each entity that was numbered, with the id it came with and the id it took", () => {
+    const sdcpn = emptyNet();
+    sdcpn.places.push(place("Queue"));
+    sdcpn.parameters.push({
+      id: "rate",
+      name: "Rate",
+      type: "real",
+      defaultValue: "1",
+    });
+
+    const { renamedIds } = pastePayloadIntoSDCPN(
+      sdcpn,
+      makePayload({
+        places: [place("Queue"), place("Done")],
+        parameters: [
+          { id: "rate", name: "Rate", type: "real", defaultValue: "1" },
+        ],
+      }),
+    );
+
+    // `Done` kept its id, so it is not listed.
+    expect(renamedIds).toEqual([
+      { type: "parameter", from: "rate", to: "rate_2" },
+      { type: "place", from: "Queue", to: "Queue2" },
+    ]);
+    expect(sdcpn.places.map(({ id }) => id)).toEqual([
+      "Queue",
+      "Queue2",
+      "Done",
+    ]);
+  });
+
+  it("lists an entity whose id was put in the form of its kind", () => {
+    const sdcpn = emptyNet();
+
+    const { renamedIds } = pastePayloadIntoSDCPN(
+      sdcpn,
+      makePayload({ places: [place("place__old")] }),
+    );
+
+    expect(renamedIds).toEqual([
+      { type: "place", from: "place__old", to: "PlaceOld" },
+    ]);
+  });
+
+  it("lists the second of two entities a payload gives one id", () => {
+    const sdcpn = emptyNet();
+
+    const { renamedIds } = pastePayloadIntoSDCPN(
+      sdcpn,
+      makePayload({ places: [place("Queue"), place("Queue")] }),
+    );
+
+    expect(renamedIds).toEqual([
+      { type: "place", from: "Queue", to: "Queue2" },
+    ]);
+  });
+});
+
+// ---------------------------------------------------------------------------
 // Data preservation
 // ---------------------------------------------------------------------------
 

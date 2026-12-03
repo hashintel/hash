@@ -1,4 +1,5 @@
 import {
+  type ApplyClipboardPasteResult,
   parseClipboardPayload,
   type PetrinautCommands,
   serializeSelection,
@@ -26,12 +27,12 @@ export async function copySelectionToClipboard(
 /**
  * Read from the system clipboard and paste into the SDCPN via the typed
  * `applyClipboardPaste` command. Returns the IDs of newly created items
- * (for selection), or `null` if the clipboard did not contain valid
- * petrinaut data.
+ * (for selection) and the ids the paste changed, or `null` if the clipboard
+ * did not contain valid petrinaut data.
  */
 export async function pasteFromClipboard(
   applyClipboardPaste: PetrinautCommands["applyClipboardPaste"],
-): Promise<Array<{ type: string; id: string }> | null> {
+): Promise<ApplyClipboardPasteResult | null> {
   let text: string;
   try {
     text = await navigator.clipboard.readText();
@@ -45,6 +46,5 @@ export async function pasteFromClipboard(
     return null;
   }
 
-  const { newItemIds } = applyClipboardPaste({ payload });
-  return newItemIds;
+  return applyClipboardPaste({ payload });
 }

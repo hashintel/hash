@@ -104,7 +104,7 @@ describe("usePetrinautCommands", () => {
         });
       });
 
-      expect(output!).toEqual({ newItemIds: [] });
+      expect(output!).toEqual({ newItemIds: [], renamedIds: [] });
       expect(instance.definition.get().places).toHaveLength(0);
       expect(addNotification.mock.calls[0]?.[0].message).toContain(
         "nothing can be pasted into it",
