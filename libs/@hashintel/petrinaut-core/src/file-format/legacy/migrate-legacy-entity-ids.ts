@@ -55,6 +55,7 @@ type LegacyNet = {
 export type LegacyEntityIdDocument = LegacyNet & {
   scenarios?: LegacyScenario[];
   metrics?: LegacyEntity[];
+  constraints?: LegacyEntity[];
   components?: (LegacyNet & LegacyEntity)[];
 };
 
@@ -63,7 +64,8 @@ export type MigratedEntityId = {
   kind: EntityIdKind;
   /**
    * The component whose net holds the entity, under the id the component has
-   * now. Null for the root net, and for a component, a metric and a scenario.
+   * now. Null for the root net, and for a component, a metric, a constraint
+   * and a scenario.
    */
   componentId: ID | null;
   /**
@@ -128,6 +130,7 @@ const isLegacyDocument = (document: LegacyEntityIdDocument): boolean =>
     (component) => isNamed(component) || isLegacyNet(component),
   ) ||
   (document.metrics ?? []).some(isNamed) ||
+  (document.constraints ?? []).some(isNamed) ||
   (document.scenarios ?? []).some(
     (scenario) =>
       isNamed(scenario) ||
@@ -208,6 +211,9 @@ const reshapeDocument = <Document extends LegacyEntityIdDocument>(
   ...(document.metrics === undefined
     ? {}
     : { metrics: document.metrics.map(withoutName) }),
+  ...(document.constraints === undefined
+    ? {}
+    : { constraints: document.constraints.map(withoutName) }),
   ...(document.scenarios === undefined
     ? {}
     : {
@@ -345,6 +351,7 @@ const allocateNet = (
       ...sourcesOf("type", net.types),
       ...sourcesOf("differentialEquation", net.differentialEquations),
       ...sourcesOf("transition", net.transitions),
+      ...sourcesOf("constraint", document?.constraints),
       ...sourcesOf("scenario", document?.scenarios),
     ],
   ]);
@@ -495,6 +502,15 @@ export const migrateLegacyEntityIds = <Document extends LegacyEntityIdDocument>(
       ...(metric.name === undefined ? {} : { formerName: metric.name }),
     });
   }
+  for (const constraint of document.constraints ?? []) {
+    ids.push({
+      kind: "constraint",
+      componentId: null,
+      from: toPetrinautId(constraint.id),
+      to: rootAllocation.constraint?.get(constraint.id) ?? constraint.id,
+      ...(constraint.name === undefined ? {} : { formerName: constraint.name }),
+    });
+  }
   for (const scenario of document.scenarios ?? []) {
     const scenarioId = rootAllocation.scenario?.get(scenario.id) ?? scenario.id;
     ids.push({
@@ -529,6 +545,8 @@ export const migrateLegacyEntityIds = <Document extends LegacyEntityIdDocument>(
     nets,
     components: componentIds,
     metrics: rootAllocation.metric,
+    formerMetricNames: namesOf(document.metrics),
+    constraints: rootAllocation.constraint,
     scenarios: rootAllocation.scenario,
     scenarioParameters,
   };

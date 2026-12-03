@@ -46,6 +46,7 @@ export type {
   ExpressionTarget,
   ReferenceTarget,
 } from "./model";
+export { renameInExpression, type ExpressionRenames } from "./rename";
 export { walkExpression, writeName } from "./syntax";
 export type {
   CallNode,
@@ -328,7 +329,7 @@ export const valuesOfModel = (model: ExpressionModel): ExpressionValues => {
  * expression: after a metric it reads changed, or a name it uses.
  */
 export const staleMetricCodes = (
-  metrics: readonly { id: string; name: string; code: string }[],
+  metrics: readonly { id: string; code: string }[],
   names: Pick<ExpressionModel, "places" | "parameters">,
 ): { id: string; code: string }[] => {
   const read = metrics.map((metric) => ({
@@ -338,7 +339,7 @@ export const staleMetricCodes = (
   const model: ExpressionModel = {
     ...names,
     metrics: read.map(({ metric, expression }) => ({
-      name: metric.name,
+      name: metric.id,
       expression: expression?.text ?? null,
       ...(expression ? { dialect: expression.dialect } : {}),
     })),
@@ -350,7 +351,7 @@ export const staleMetricCodes = (
     const { lowered } = analyzeExpression(
       expression.text,
       model,
-      { kind: "metric", self: metric.name },
+      { kind: "metric", self: metric.id },
       expression.dialect,
     );
     const code = writeMetricExpression(
@@ -370,7 +371,7 @@ export const staleMetricCodes = (
  * the metrics that read it.
  */
 export const metricCodesAfterEdit = (
-  metrics: readonly { id: string; name: string; code: string }[],
+  metrics: readonly { id: string; code: string }[],
   metricId: string,
   text: string,
   dialect: ExpressionDialect,

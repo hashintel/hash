@@ -1987,47 +1987,43 @@ describe("metrics and constraints", () => {
   const sdcpn: SDCPN = {
     ...createSDCPN({
       places: [
-        { id: "queue", name: "Queue", colorId: null },
-        { id: "served", name: "Served", colorId: null },
+        { id: "Queue", colorId: null },
+        { id: "Served", colorId: null },
       ],
       transitions: [
         {
-          id: "serve",
+          id: "Serve",
           lambdaType: "predicate",
-          inputArcs: [{ placeId: "queue", weight: 1, type: "standard" }],
-          outputArcs: [{ placeId: "served", weight: 1 }],
-          lambdaCode: "return metrics.Backlog > 0 && metrics.Total < 100;",
+          inputArcs: [{ placeId: "Queue", weight: 1, type: "standard" }],
+          outputArcs: [{ placeId: "Served", weight: 1 }],
+          lambdaCode: "return metrics.backlog > 0 && metrics.total < 100;",
           transitionKernelCode: "",
         },
       ],
     }),
     metrics: [
       {
-        id: "m-backlog",
-        name: "Backlog",
+        id: "backlog",
         code: '// expression: Queue.count\nreturn state.places["Queue"].count;',
       },
       {
-        id: "m-total",
-        name: "Total",
-        code: "return metrics.Backlog + state.places.Served.count;",
+        id: "total",
+        code: "return metrics.backlog + state.places.Served.count;",
       },
       {
-        id: "m-wrong",
-        name: "Wrong",
+        id: "wrong",
         code: "// expression: Queue.count + Nowhere\nreturn 0;",
       },
-      { id: "m-typed", name: "Typed", code: "return metrics.Gone;" },
+      { id: "typed", code: "return metrics.gone;" },
     ],
     constraints: [
-      { id: "c-short", name: "Short", expression: "Queue.count <= 10" },
+      { id: "stays_short", expression: "Queue.count <= 10" },
       {
-        id: "c-run",
-        name: "Run",
-        expression: "ALWAYS(Total < 100, 0, 50) AND Missing > 0",
+        id: "whole_run",
+        expression: "ALWAYS(total < 100, 0, 50) AND missing > 0",
       },
-      { id: "c-number", name: "Number", expression: "Backlog + 1" },
-      { id: "c-draft", name: "Draft", expression: "" },
+      { id: "no_condition", expression: "backlog + 1" },
+      { id: "draft", expression: "" },
     ],
   };
 
@@ -2047,22 +2043,22 @@ describe("metrics and constraints", () => {
     }));
     expect(reported).toEqual([
       {
-        item: "metric m-wrong",
+        item: "metric wrong",
         at: ["Nowhere"],
         messages: ['No place, parameter or metric named "Nowhere".'],
       },
       {
-        item: "metric m-typed",
-        at: ["metrics.Gone"],
-        messages: ["Unknown metric `Gone`."],
+        item: "metric typed",
+        at: ["metrics.gone"],
+        messages: ["Unknown metric `gone`."],
       },
       {
-        item: "constraint c-run",
-        at: ["Missing"],
-        messages: ['No place, parameter or metric named "Missing".'],
+        item: "constraint whole_run",
+        at: ["missing"],
+        messages: ['No place, parameter or metric named "missing".'],
       },
       {
-        item: "constraint c-number",
+        item: "constraint no_condition",
         // At the end of the text, where the comparison is missing.
         at: [""],
         messages: [expect.stringMatching(/^A constraint is a condition/u)],
@@ -2088,7 +2084,7 @@ describe("metrics and constraints", () => {
     ).toEqual([
       [
         "transition-lambda",
-        [expect.stringContaining("Property 'Total' does not exist")],
+        [expect.stringContaining("Property 'total' does not exist")],
       ],
     ]);
   });

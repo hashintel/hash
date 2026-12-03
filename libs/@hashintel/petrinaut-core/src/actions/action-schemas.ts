@@ -260,6 +260,7 @@ const assertArcEndpointReplacementInput = (ctx: {
 export const documentEntityKinds: ReadonlySet<EntityIdKind> = new Set([
   "component",
   "metric",
+  "constraint",
   "scenario",
   "scenarioParameter",
 ]);
@@ -325,7 +326,7 @@ const assertRenameEntityInput = (ctx: {
       code: "custom",
       path: ["targetComponentId"],
       message:
-        "A component, a metric, a scenario and a scenario parameter belong to the document. Omit `targetComponentId` for them.",
+        "A component, a metric, a constraint, a scenario and a scenario parameter belong to the document. Omit `targetComponentId` for them.",
       input: targetComponentId,
     });
   }
