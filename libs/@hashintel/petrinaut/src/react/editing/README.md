@@ -15,7 +15,7 @@ and [the run](layer:react.simulation), and none of them reads it.
 | ------------------------------- | ----------------------------------------------------------------------------------------------- |
 | `use-petrinaut-mutations.ts`    | `usePetrinautMutations`, each mutation of Core, which answers whether it went through.          |
 | `use-petrinaut-commands.ts`     | `usePetrinautCommands`, the paste and the automatic layout.                                     |
-| `use-rename-entity.ts`          | `useRenameEntity`, which checks a typed id and renames an entity, and `validateEntityIdDraft`.  |
+| `use-rename-entity.ts`          | `useRenameEntity`, which checks a typed id, counts what a rename rewrites, and renames.         |
 | `use-is-read-only.ts`           | `useIsReadOnly`, for a component that disables an input.                                        |
 | `use-read-only-reason.ts`       | `useReadOnlyReason`, `ReadOnlyReason` and `mutationBlockedBy`, for a caller that needs the why. |
 | `use-mutation-refusal.ts`       | `useMutationRefusal`, why the host's rules would refuse a mutation, before it is tried.         |
@@ -59,8 +59,9 @@ refusal shows one notice and the mutation answers `false`.
   `renameEntity` mutation, which throws on an id that is not valid or is
   taken: `validate` answers first, against the ids of the entity's scope.
   The rename keeps the selection on the entity and the renamed component
-  open, which hold the entity by its id. Held by
-  `use-rename-entity.test.tsx`.
+  open, which hold the entity by its id. `effects` answers what a rename to
+  a draft would rewrite, before it is made, so a field can say so while the
+  id is typed. Held by `use-rename-entity.test.tsx`.
 - **A mutation acts on the net that is open, except one on what the document
   holds.** A component, a metric, a scenario and a scenario parameter belong
   to the document, so their rename is sent as given whichever net is open.
