@@ -5,3 +5,10 @@
 //!
 //! ## Workspace dependencies
 #![doc = simple_mermaid::mermaid!("../docs/dependency-diagram.mmd")]
+
+#[cfg(test)]
+mod tests {
+    /// The unit test run fails for a crate that runs no test.
+    #[test]
+    fn placeholder() {}
+}
