@@ -208,8 +208,6 @@ export const createTurnChronologyObserver = (
 ): {
   readonly dispose: () => void;
   readonly observe: FlueObservationSubscriber;
-  /** Submissions whose state is held until they settle. */
-  readonly heldSubmissions: () => number;
 } => {
   const submissions = new Map<string, Map<string, TurnState>>();
 
@@ -234,7 +232,6 @@ export const createTurnChronologyObserver = (
 
   return {
     dispose: () => submissions.clear(),
-    heldSubmissions: () => submissions.size,
     observe: (event, context) => {
       const submissionId = submissionOf(event, context, agentName);
       if (submissionId === undefined) return;
@@ -317,8 +314,7 @@ export const createTurnChronologyObserver = (
           return;
         case "thinking_start": {
           const turn = markFirstEvent(submissionId, event.turnId, at);
-          if (turn && turn.endedAt === null)
-            turn.openReasoning.set(event.contentIndex, at);
+          turn?.openReasoning.set(event.contentIndex, at);
           return;
         }
         case "thinking_end": {

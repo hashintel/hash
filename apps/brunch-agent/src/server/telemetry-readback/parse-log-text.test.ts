@@ -79,15 +79,13 @@ test("a turn logged before turns named their provider, start time, retry or erro
         reasoningMs: null,
         firstTextDeltaMs: null,
         lastTextDeltaMs: null,
-        requestShape: null,
-        responseShape: null,
         toolCalls: [],
       },
     ],
   } satisfies LoggedSubmissionChronology);
 });
 
-test("a current turn keeps its reasoning, reply-text timing, tokens, cost, shapes and each tool call's streaming profile", () => {
+test("a current turn keeps its reasoning, reply-text timing, tokens, cost and each tool call's name and argument timing, and drops the shapes and streaming profile", () => {
   const loggedTurn = {
     turnId: "t1",
     purpose: "agent",
@@ -144,13 +142,27 @@ test("a current turn keeps its reasoning, reply-text timing, tokens, cost, shape
   );
   const [read] = chronologies.get("sub-1")?.turns ?? [];
 
-  const { finishReason: _finishReason, ...responseCounts } =
-    loggedTurn.responseShape;
-  expect(read).toEqual({ ...loggedTurn, responseShape: responseCounts });
+  const {
+    requestShape: _request,
+    responseShape: _response,
+    ...readFields
+  } = loggedTurn;
+  expect(read).toEqual({
+    ...readFields,
+    toolCalls: [
+      {
+        toolCallId: "call-1",
+        toolName: "ledger_commit",
+        firstDeltaMs: 11_100,
+        lastDeltaMs: 11_900,
+        argumentChars: 29,
+      },
+    ],
+  });
 });
 
-test("a tool call logged before readback kept its name and streaming profile reads with those fields null", () => {
-  const { chronologies } = parseBrunchLog(
+test("a chronology line with a tool call missing its name is skipped and counted", () => {
+  const { chronologies, skipped } = parseBrunchLog(
     `[brunch] flue.submission chronology ${JSON.stringify({
       submissionId: "sub-1",
       outcome: "completed",
@@ -173,18 +185,8 @@ test("a tool call logged before readback kept its name and streaming profile rea
     })}`,
   );
 
-  expect(chronologies.get("sub-1")?.turns[0]?.toolCalls).toEqual([
-    {
-      toolCallId: "call-1",
-      toolName: null,
-      firstDeltaMs: 10,
-      lastDeltaMs: 20,
-      deltaCount: null,
-      argumentChars: 30,
-      maxGapMs: null,
-      lastDeltaToTerminalMs: null,
-    },
-  ]);
+  expect(chronologies.size).toBe(0);
+  expect(skipped.chronologyLines).toBe(1);
 });
 
 test("only the turn fields readback reads survive, so error messages and unknown fields in a log are dropped", () => {
@@ -224,10 +226,7 @@ test("only the turn fields readback reads survive, so error messages and unknown
       toolName: "addPlace",
       firstDeltaMs: 10,
       lastDeltaMs: 20,
-      deltaCount: null,
       argumentChars: 30,
-      maxGapMs: null,
-      lastDeltaToTerminalMs: null,
     },
   ]);
   expect(JSON.stringify(read)).not.toMatch(

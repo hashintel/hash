@@ -40,8 +40,6 @@ const turn = (
   reasoningMs: 0,
   firstTextDeltaMs: null,
   lastTextDeltaMs: null,
-  requestShape: null,
-  responseShape: null,
   toolCalls: [],
   ...overrides,
 });
@@ -222,7 +220,7 @@ test("an output-limit stop names its call's error, which the turn reports only a
   );
 });
 
-test("each step shows its reasoning, reply-text timing, tool-argument streaming, tokens with cache read and write apart, and its cost", () => {
+test("each step shows its reasoning, reply-text timing, tool-argument streaming with the tools called, tokens with cache read and write apart, and its cost", () => {
   const markdown = renderSubmissionDetail({
     submissionId: "sub-1",
     searched: "in the last 24h",
@@ -243,14 +241,26 @@ test("each step shows its reasoning, reply-text timing, tool-argument streaming,
               toolName: "ledger_commit",
               firstDeltaMs: 11_100,
               lastDeltaMs: 11_140,
-              deltaCount: 3,
               argumentChars: 29,
-              maxGapMs: 20,
-              lastDeltaToTerminalMs: 128,
             },
           ],
         }),
         turn("turn-2", { reasoningBlocks: 2, reasoningMs: 4_000 }),
+        turn("turn-3", {
+          toolCalls: (
+            [
+              ["call-2", "addPlace", 1_000],
+              ["call-3", "addArc", 1_100],
+              ["call-4", "addPlace", 1_200],
+            ] as const
+          ).map(([toolCallId, toolName, at]) => ({
+            toolCallId,
+            toolName,
+            firstDeltaMs: at,
+            lastDeltaMs: at,
+            argumentChars: 40,
+          })),
+        }),
       ],
     },
     idleTimeouts: [],
@@ -262,10 +272,13 @@ test("each step shows its reasoning, reply-text timing, tool-argument streaming,
     "| Turn | Duration | Reasoning | Reply text | Tool arguments | Tokens in | Tokens out | Cost |",
   );
   expect(markdown).toContain(
-    "| turn-1 | 11 s | 9.8 s in 1 block | 10.1 s to 11.0 s | 11.1 s to 11.1 s, 1 call | 100 + 40000 cache read + 0 cache write | 436 (96 reasoning) | $0.0123 |",
+    "| turn-1 | 11 s | 9.8 s in 1 block | 10.1 s to 11.0 s | 11.1 s to 11.1 s: ledger_commit | 100 + 40000 cache read + 0 cache write | 436 (96 reasoning) | $0.0123 |",
   );
   expect(markdown).toContain(
     "| turn-2 | 3.0 s | 4.0 s in 2 blocks | none | none | 100 + 40000 cache read + 0 cache write | 20 | $0.0123 |",
+  );
+  expect(markdown).toContain(
+    "| turn-3 | 3.0 s | none | none | 1.0 s to 1.2 s: addPlace ×2, addArc |",
   );
 });
 
@@ -296,7 +309,6 @@ test("a step logged before these fields shows them as unknown, not as none", () 
 });
 
 const toolSpan = (
-  toolCallId: string,
   turnId: string,
   toolName: string,
   startedAt: string,
@@ -305,11 +317,9 @@ const toolSpan = (
   traceId: "trace-1",
   turnId,
   toolName,
-  toolCallId,
   startedAt,
   endedAt,
   durationMs: Date.parse(endedAt) - Date.parse(startedAt),
-  failed: false,
 });
 
 test("tool execution is shown under each step, with the calls a browser batch returned together timed once, not summed", () => {
@@ -323,28 +333,24 @@ test("tool execution is shown under each step, with the calls a browser batch re
       modelCalls: [],
       toolCalls: [
         toolSpan(
-          "b1",
           "turn-1",
           "addPlace",
           "2026-11-03T10:00:03.600Z",
           "2026-11-03T10:00:04.046Z",
         ),
         toolSpan(
-          "b2",
           "turn-1",
           "addPlace",
           "2026-11-03T10:00:03.600Z",
           "2026-11-03T10:00:04.046Z",
         ),
         toolSpan(
-          "b3",
           "turn-1",
           "addArc",
           "2026-11-03T10:00:03.601Z",
           "2026-11-03T10:00:04.046Z",
         ),
         toolSpan(
-          "s1",
           "turn-2",
           "ledger_commit",
           "2026-11-03T10:00:10.000Z",
@@ -374,7 +380,6 @@ const toolExecutionOf = (
 test("a browser batch whose calls ended over adjacent milliseconds is one row, timed from its earliest start to its latest end", () => {
   const batch = Array.from({ length: 16 }, (_, index) =>
     toolSpan(
-      `b${index}`,
       "turn-1",
       index < 8 ? "addPlace" : "addArc",
       `2026-11-03T10:00:03.${String(600 + (index % 3)).padStart(3, "0")}Z`,
@@ -391,14 +396,12 @@ test("two server calls in one step that ran one after the other are two rows", (
   expect(
     toolExecutionOf([
       toolSpan(
-        "s2",
         "turn-2",
         "ledger_commit",
         "2026-11-03T10:00:10.010Z",
         "2026-11-03T10:00:10.030Z",
       ),
       toolSpan(
-        "s1",
         "turn-2",
         "ledger_read",
         "2026-11-03T10:00:10.000Z",
@@ -452,7 +455,6 @@ test("when every step lacks a chat span, all are counted and named", () => {
       modelCalls: [],
       toolCalls: [
         toolSpan(
-          "s1",
           "turn-2",
           "ledger_commit",
           "2026-11-03T10:00:10.000Z",

@@ -194,7 +194,13 @@ if (values.log !== undefined) {
       // Tempo refuses a long range, so spans are searched around the
       // submission's own logged time.
       const spanSearch = spanSearchWindow(chronology, window);
-      const spans = await reader.spans(spanSearch.window, submissionId);
+      if (spanSearch === undefined) {
+        process.stderr.write(
+          `Tempo searches at most 168 hours, and ${submissionId} has no chronology line in the last ${since} that places its spans. Rerun with --since 7d or less.\n`,
+        );
+        process.exit(1);
+      }
+      const spans = await reader.spans(spanSearch, submissionId);
       printDetail(
         {
           submissionId,
@@ -209,11 +215,6 @@ if (values.log !== undefined) {
           ...coverageWarnings("idle-timeout lines", idleTimeouts),
           ...coverageWarnings("output-limit lines", outputLimits),
           ...coverageWarnings("traces", spans),
-          ...(spanSearch.clipped
-            ? [
-                `Searched spans only since ${spanSearch.window.start.toISOString()}: Tempo searches at most 168 hours, and without a chronology line there is no logged time to search around.`,
-              ]
-            : []),
         ],
       );
     }
