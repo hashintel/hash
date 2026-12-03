@@ -10,10 +10,10 @@ use crate::syntax_kind_set::SyntaxKindSetStorage;
 /// Frontends derive [`Id`] with `#[id(const, display = !)]` on a `#[repr(u8)]` (or `#[repr(u16)]`)
 /// unit enum and implement `SyntaxKind` to connect it to [`SyntaxKindSet`](crate::SyntaxKindSet),
 /// [`cst`](crate::cst), and [`parser`](crate::parser).
-pub const trait SyntaxKind: const Id {
+pub const trait SyntaxKind: [const] Id {
     /// Fixed-width unsigned integer backing [`SyntaxKindSet<Self>`](crate::SyntaxKindSet) (`u64`
     /// for up to 64 kinds, `u128` for up to 128).
-    type SetStorage: const SyntaxKindSetStorage;
+    type SetStorage: [const] SyntaxKindSetStorage;
 
     /// Document root node kind.
     const ROOT: Self;
@@ -44,20 +44,18 @@ pub const trait SyntaxKind: const Id {
     ///
     /// # Panics
     ///
-    /// Panics at compile time if [`Id::MAX`] exceeds `u16::MAX`.
+    /// Panics if [`Id::MAX`] exceeds `u16::MAX`.
     #[inline]
     #[must_use]
     fn into_raw(self) -> RawSyntaxKind {
-        const {
-            assert!(
-                Self::MAX.as_u32() <= u16::MAX as u32,
-                "SyntaxKind variants must fit in rowan::SyntaxKind (u16)"
-            );
-        }
+        assert!(
+            Self::MAX.as_u32() <= u16::MAX as u32,
+            "SyntaxKind variants must fit in rowan::SyntaxKind (u16)"
+        );
 
         #[expect(
             clippy::cast_possible_truncation,
-            reason = "compile-time assertion guarantees Self::MAX <= u16::MAX"
+            reason = "assertion above guarantees Self::MAX <= u16::MAX"
         )]
         RawSyntaxKind(self.as_u32() as u16)
     }

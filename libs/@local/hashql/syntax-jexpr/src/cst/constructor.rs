@@ -1,5 +1,5 @@
 use super::{Expr, LiteralToken, Node, StringToken, SyntaxNode, TypeField, kind};
-use crate::syntax_kind::SyntaxKind;
+use crate::parser::JExpr;
 
 pub(crate) type LiteralValue<'tree> = SyntaxNode<'tree, kind::LiteralValue>;
 
@@ -50,7 +50,7 @@ impl<'tree, T> StructEntry<'tree, T> {
 
 impl<'tree, T> StructEntry<'tree, T>
 where
-    T: Node<'tree, Syntax = SyntaxKind>,
+    T: Node<'tree, JExpr>,
 {
     #[must_use]
     pub(crate) fn value(self) -> Option<T> {
@@ -98,7 +98,7 @@ pub(crate) type TupleElement<'tree, T> = SyntaxNode<'tree, kind::TupleElement<T>
 
 impl<'tree, T> TupleElement<'tree, T>
 where
-    T: Node<'tree, Syntax = SyntaxKind>,
+    T: Node<'tree, JExpr>,
 {
     #[must_use]
     pub(crate) fn value(self) -> Option<T> {
@@ -146,7 +146,7 @@ pub(crate) type ListElement<'tree, T> = SyntaxNode<'tree, kind::ListElement<T>>;
 
 impl<'tree, T> ListElement<'tree, T>
 where
-    T: Node<'tree, Syntax = SyntaxKind>,
+    T: Node<'tree, JExpr>,
 {
     #[must_use]
     pub(crate) fn value(self) -> Option<T> {

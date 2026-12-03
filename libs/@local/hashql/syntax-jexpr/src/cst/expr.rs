@@ -1,7 +1,7 @@
 use super::{
     Dict, List, Literal, Node, StringToken, Struct, SyntaxNode, SyntaxNodeData, Tuple, kind,
 };
-use crate::{syntax_kind::SyntaxKind, syntax_kind_set::SyntaxKindSet};
+use crate::{parser::JExpr, syntax_kind::SyntaxKind, syntax_kind_set::SyntaxKindSet};
 
 pub(crate) type PathExpr<'tree> = SyntaxNode<'tree, kind::PathExpr>;
 
@@ -61,9 +61,7 @@ pub(crate) enum CallArg<'tree> {
     ShorthandLabeled(ShorthandLabeledArg<'tree>),
 }
 
-impl<'tree> Node<'tree> for CallArg<'tree> {
-    type Syntax = SyntaxKind;
-
+impl<'tree> Node<'tree, JExpr> for CallArg<'tree> {
     const SYNTAX_KINDS: SyntaxKindSet = SyntaxKindSet::from_union(&[
         PositionalArg::SYNTAX_KINDS,
         LabeledArg::SYNTAX_KINDS,
@@ -118,9 +116,7 @@ pub(crate) enum Expr<'tree> {
     Dict(Dict<'tree, Self>),
 }
 
-impl<'tree> Node<'tree> for Expr<'tree> {
-    type Syntax = SyntaxKind;
-
+impl<'tree> Node<'tree, JExpr> for Expr<'tree> {
     const SYNTAX_KINDS: SyntaxKindSet = SyntaxKindSet::from_union(&[
         PathExpr::SYNTAX_KINDS,
         CallExpr::SYNTAX_KINDS,

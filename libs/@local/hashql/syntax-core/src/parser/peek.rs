@@ -16,14 +16,14 @@ use crate::lexer::{Lexer, Token as _};
 /// attached lexical error while clearing the lookahead slot.
 pub struct PeekToken<'parser, 'source, 'cache, L, A: Allocator>
 where
-    L: Language,
+    L: Language + ?Sized,
 {
     parser: &'parser mut Parser<'source, 'cache, L, A>,
 }
 
 impl<'parser, 'source, 'cache, L, A: Allocator> PeekToken<'parser, 'source, 'cache, L, A>
 where
-    L: Language,
+    L: Language + ?Sized,
 {
     #[inline]
     pub(super) const fn new(parser: &'parser mut Parser<'source, 'cache, L, A>) -> Self {
@@ -107,7 +107,7 @@ where
 
 impl<'parser, 'source, 'cache, L, A> PeekToken<'parser, 'source, 'cache, L, A>
 where
-    L: Language,
+    L: Language + ?Sized,
     A: Allocator + Clone,
 {
     /// Emits this token into the open green node (reporting any lexical error) and returns the

@@ -1,7 +1,7 @@
 use core::fmt;
 
 use super::{Expr, Node, StringToken, SyntaxNode, SyntaxNodeData, TypeField, kind};
-use crate::{syntax_kind::SyntaxKind, syntax_kind_set::SyntaxKindSet};
+use crate::{parser::JExpr, syntax_kind::SyntaxKind, syntax_kind_set::SyntaxKindSet};
 
 pub(crate) type DictObjectEntry<'tree, T> = SyntaxNode<'tree, kind::DictObjectEntry<T>>;
 
@@ -14,7 +14,7 @@ impl<'tree, T> DictObjectEntry<'tree, T> {
 
 impl<'tree, T> DictObjectEntry<'tree, T>
 where
-    T: Node<'tree, Syntax = SyntaxKind>,
+    T: Node<'tree, JExpr>,
 {
     #[must_use]
     pub(crate) fn value(self) -> Option<T> {
@@ -37,7 +37,7 @@ pub(crate) type DictArrayEntry<'tree, T> = SyntaxNode<'tree, kind::DictArrayEntr
 
 impl<'tree, T> DictArrayEntry<'tree, T>
 where
-    T: Node<'tree, Syntax = SyntaxKind> + 'tree,
+    T: Node<'tree, JExpr> + 'tree,
 {
     pub(crate) fn items(self) -> impl Iterator<Item = T> + 'tree {
         self.data().child_nodes()
@@ -60,9 +60,7 @@ pub(crate) enum DictBody<'tree, T> {
     Array(DictArrayBody<'tree, T>),
 }
 
-impl<'tree, T> Node<'tree> for DictBody<'tree, T> {
-    type Syntax = SyntaxKind;
-
+impl<'tree, T> Node<'tree, JExpr> for DictBody<'tree, T> {
     const SYNTAX_KINDS: SyntaxKindSet = SyntaxKindSet::from_union(&[
         DictObjectBody::<Self>::SYNTAX_KINDS,
         DictArrayBody::<Self>::SYNTAX_KINDS,

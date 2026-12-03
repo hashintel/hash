@@ -2,10 +2,7 @@ use alloc::borrow::Cow;
 
 use text_size::{TextRange, TextSize};
 
-use crate::{
-    parser::{Grammar, JExpr, RootGrammar},
-    syntax_kind::SyntaxKind,
-};
+use crate::{parser::JExpr, syntax_kind::SyntaxKind};
 
 pub(crate) mod number;
 pub(crate) mod string;

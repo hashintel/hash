@@ -1,5 +1,5 @@
 use super::{Node, StringToken, SyntaxNode, kind};
-use crate::syntax_kind::SyntaxKind;
+use crate::parser::JExpr;
 
 pub(crate) type InputEntry<'tree, T> = SyntaxNode<'tree, kind::InputEntry<T>>;
 
@@ -12,7 +12,7 @@ impl<'tree, T> InputEntry<'tree, T> {
 
 impl<'tree, T> InputEntry<'tree, T>
 where
-    T: Node<'tree, Syntax = SyntaxKind>,
+    T: Node<'tree, JExpr>,
 {
     #[must_use]
     pub(crate) fn value(self) -> Option<T> {

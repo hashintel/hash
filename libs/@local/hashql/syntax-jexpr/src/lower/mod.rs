@@ -29,7 +29,7 @@ use crate::{
         parse_type_from_string_in,
     },
     error::{GrammarKind, JExprDiagnosticCategory, array, object},
-    parser::Document,
+    parser::{Document, JExpr},
     syntax_kind::SyntaxKind,
 };
 
@@ -37,8 +37,8 @@ mod constructor;
 
 fn precedes<'tree, T, U>(first: Option<T>, second: Option<U>) -> bool
 where
-    T: Node<'tree>,
-    U: Node<'tree>,
+    T: Node<'tree, JExpr>,
+    U: Node<'tree, JExpr>,
 {
     match (first, second) {
         (Some(first), Some(second)) => first.offset() < second.offset(),
@@ -46,7 +46,7 @@ where
     }
 }
 
-pub(crate) trait LowerItem<'tree>: Node<'tree, Syntax = SyntaxKind> {
+pub(crate) trait LowerItem<'tree>: Node<'tree, JExpr> {
     fn lower<'heap, A: Allocator>(self, lowerer: &mut Lowerer<'heap, '_, A>)
     -> Option<Expr<'heap>>;
 }
@@ -171,7 +171,7 @@ impl<'heap, 'spans, A: Allocator> Lowerer<'heap, 'spans, A> {
         lower_primary: impl FnOnce(&mut Self, Field) -> Option<Output>,
     ) -> Option<(Output, Option<heap::Box<'heap, Type<'heap>>>)>
     where
-        Field: Node<'tree>,
+        Field: Node<'tree, JExpr>,
     {
         let (primary, r#type) = if precedes(type_field, primary_field) {
             let r#type = self.lower_optional_type(type_field);

@@ -11,14 +11,14 @@
 //! ## Workspace dependencies
 #![doc = simple_mermaid::mermaid!("../docs/dependency-diagram.mmd")]
 #![expect(clippy::indexing_slicing)]
+#![cfg_attr(test, feature(const_cmp))]
 #![feature(
     // Language Features
     const_trait_impl,
+    impl_restriction,
 
     // Library Features
-    const_cmp,
     const_convert,
-    const_ops,
 )]
 
 extern crate alloc;
