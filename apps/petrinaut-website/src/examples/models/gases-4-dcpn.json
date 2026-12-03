@@ -53,7 +53,7 @@
     {
       "id": "Plant",
       "description": "Single token for the air separation plant that fills the tankers: up is 1 while producing and 0 during an outage. Dispatch reads it to pick the normal or re-sourced route.",
-      "colorId": "Plant2",
+      "colorId": "PlantState",
       "dynamicsEnabled": false,
       "showAsInitialState": true,
       "x": 1755,
@@ -138,12 +138,12 @@
     },
     {
       "id": "SteadyNitrogenTank",
-      "description": "The cryogenic tank of the steady nitrogen customer as a single token. Its level and pressure evolve continuously under the Tank dynamics; the ordering, venting, and line transitions read them and fire on threshold crossings (trigger_1 for ordering).",
+      "description": "The cryogenic tank of the steady nitrogen customer as a single token. Its level and pressure evolve continuously under the Tank dynamics; the ordering, venting, and line transitions read them and fire on threshold crossings (steady_nitrogen_trigger for ordering).",
       "colorId": "Tank",
       "dynamicsEnabled": true,
       "dynamics": [
         {
-          "differentialEquationId": "Tank2"
+          "differentialEquationId": "TankDynamics"
         }
       ],
       "showAsInitialState": true,
@@ -220,12 +220,12 @@
     },
     {
       "id": "SlowNitrogenTank",
-      "description": "The cryogenic tank of the slow-drawing nitrogen customer as a single token. Its level and pressure evolve continuously under the Tank dynamics; the ordering, venting, and line transitions read them and fire on threshold crossings (trigger_2 for ordering).",
+      "description": "The cryogenic tank of the slow-drawing nitrogen customer as a single token. Its level and pressure evolve continuously under the Tank dynamics; the ordering, venting, and line transitions read them and fire on threshold crossings (slow_nitrogen_trigger for ordering).",
       "colorId": "Tank",
       "dynamicsEnabled": true,
       "dynamics": [
         {
-          "differentialEquationId": "Tank2"
+          "differentialEquationId": "TankDynamics"
         }
       ],
       "showAsInitialState": true,
@@ -302,12 +302,12 @@
     },
     {
       "id": "CriticalOxygenTank",
-      "description": "The cryogenic tank of the oxygen customer, a metals plant for which supply is critical as a single token. Its level and pressure evolve continuously under the Tank dynamics; the ordering, venting, and line transitions read them and fire on threshold crossings (trigger_3 for ordering).",
+      "description": "The cryogenic tank of the oxygen customer, a metals plant for which supply is critical as a single token. Its level and pressure evolve continuously under the Tank dynamics; the ordering, venting, and line transitions read them and fire on threshold crossings (critical_oxygen_trigger for ordering).",
       "colorId": "Tank",
       "dynamicsEnabled": true,
       "dynamics": [
         {
-          "differentialEquationId": "Tank2"
+          "differentialEquationId": "TankDynamics"
         }
       ],
       "showAsInitialState": true,
@@ -318,7 +318,7 @@
   "transitions": [
     {
       "id": "RaiseAnOrderSteadyNitrogen",
-      "description": "Fires the moment the tank level of the steady nitrogen customer drops below trigger_1, taking the order permit and adding to OpenOrders. The tank token is read and put back unchanged.",
+      "description": "Fires the moment the tank level of the steady nitrogen customer drops below steady_nitrogen_trigger, taking the order permit and adding to OpenOrders. The tank token is read and put back unchanged.",
       "inputArcs": [
         {
           "placeId": "SteadyNitrogenTank",
@@ -346,7 +346,7 @@
         }
       ],
       "lambdaType": "predicate",
-      "lambdaCode": "// The same threshold the plain net wrote as an inhibitor arc, now reading a\n// continuous level. Crossing it forces an order: a boundary jump, not a poll.\nexport default Lambda((input, parameters) => {\n  return input.SteadyNitrogenTank[0].level < parameters.trigger_1;\n});",
+      "lambdaCode": "// The same threshold the plain net wrote as an inhibitor arc, now reading a\n// continuous level. Crossing it forces an order: a boundary jump, not a poll.\nexport default Lambda((input, parameters) => {\n  return input.SteadyNitrogenTank[0].level < parameters.steady_nitrogen_trigger;\n});",
       "transitionKernelCode": "export default TransitionKernel((input) => {\n  const unit = input.SteadyNitrogenTank[0];\n  return { SteadyNitrogenTank: [{ level: unit.level, pressure: unit.pressure, capacity: unit.capacity, draw: unit.draw, drawn: unit.drawn, boiled: unit.boiled, criticality: unit.criticality, product: unit.product, spilled: unit.spilled }] };\n});",
       "x": 1845,
       "y": 2325
@@ -389,7 +389,7 @@
       "y": 2190
     },
     {
-      "id": "DispatchAReSourcedTankerSteadyNi",
+      "id": "OutageDispatchSteadyNitrogen",
       "description": "The same dispatch for the steady nitrogen customer while the plant is down: product comes from a farther source, so the journey mean is multiplied by outage_route_penalty.",
       "inputArcs": [
         {
@@ -465,7 +465,7 @@
       "y": 2100
     },
     {
-      "id": "VentThroughTheReliefValveSteadyN",
+      "id": "VentSteadyNitrogen",
       "description": "Pressure in the tank of the steady nitrogen customer reaching relief_setpoint lifts the valve: vent_loss units of product are lost and pressure drops to the setpoint minus relief_reseat, so the valve cycles while the tank stays nearly full.",
       "inputArcs": [
         {
@@ -558,7 +558,7 @@
     },
     {
       "id": "RaiseAnOrderSlowNitrogen",
-      "description": "Fires the moment the tank level of the slow-drawing nitrogen customer drops below trigger_2, taking the order permit and adding to OpenOrders. The tank token is read and put back unchanged.",
+      "description": "Fires the moment the tank level of the slow-drawing nitrogen customer drops below slow_nitrogen_trigger, taking the order permit and adding to OpenOrders. The tank token is read and put back unchanged.",
       "inputArcs": [
         {
           "placeId": "SlowNitrogenTank",
@@ -586,7 +586,7 @@
         }
       ],
       "lambdaType": "predicate",
-      "lambdaCode": "// The same threshold the plain net wrote as an inhibitor arc, now reading a\n// continuous level. Crossing it forces an order: a boundary jump, not a poll.\nexport default Lambda((input, parameters) => {\n  return input.SlowNitrogenTank[0].level < parameters.trigger_2;\n});",
+      "lambdaCode": "// The same threshold the plain net wrote as an inhibitor arc, now reading a\n// continuous level. Crossing it forces an order: a boundary jump, not a poll.\nexport default Lambda((input, parameters) => {\n  return input.SlowNitrogenTank[0].level < parameters.slow_nitrogen_trigger;\n});",
       "transitionKernelCode": "export default TransitionKernel((input) => {\n  const unit = input.SlowNitrogenTank[0];\n  return { SlowNitrogenTank: [{ level: unit.level, pressure: unit.pressure, capacity: unit.capacity, draw: unit.draw, drawn: unit.drawn, boiled: unit.boiled, criticality: unit.criticality, product: unit.product, spilled: unit.spilled }] };\n});",
       "x": 1830,
       "y": 3540
@@ -629,7 +629,7 @@
       "y": 3450
     },
     {
-      "id": "DispatchAReSourcedTankerSlowNitr",
+      "id": "OutageDispatchSlowNitrogen",
       "description": "The same dispatch for the slow-drawing nitrogen customer while the plant is down: product comes from a farther source, so the journey mean is multiplied by outage_route_penalty.",
       "inputArcs": [
         {
@@ -705,7 +705,7 @@
       "y": 3240
     },
     {
-      "id": "VentThroughTheReliefValveSlowNit",
+      "id": "VentSlowNitrogen",
       "description": "Pressure in the tank of the slow-drawing nitrogen customer reaching relief_setpoint lifts the valve: vent_loss units of product are lost and pressure drops to the setpoint minus relief_reseat, so the valve cycles while the tank stays nearly full.",
       "inputArcs": [
         {
@@ -798,7 +798,7 @@
     },
     {
       "id": "RaiseAnOrderCriticalOxygen",
-      "description": "Fires the moment the tank level of the oxygen customer, a metals plant for which supply is critical drops below trigger_3, taking the order permit and adding to OpenOrders. The tank token is read and put back unchanged.",
+      "description": "Fires the moment the tank level of the oxygen customer, a metals plant for which supply is critical drops below critical_oxygen_trigger, taking the order permit and adding to OpenOrders. The tank token is read and put back unchanged.",
       "inputArcs": [
         {
           "placeId": "CriticalOxygenTank",
@@ -826,7 +826,7 @@
         }
       ],
       "lambdaType": "predicate",
-      "lambdaCode": "// The same threshold the plain net wrote as an inhibitor arc, now reading a\n// continuous level. Crossing it forces an order: a boundary jump, not a poll.\nexport default Lambda((input, parameters) => {\n  return input.CriticalOxygenTank[0].level < parameters.trigger_3;\n});",
+      "lambdaCode": "// The same threshold the plain net wrote as an inhibitor arc, now reading a\n// continuous level. Crossing it forces an order: a boundary jump, not a poll.\nexport default Lambda((input, parameters) => {\n  return input.CriticalOxygenTank[0].level < parameters.critical_oxygen_trigger;\n});",
       "transitionKernelCode": "export default TransitionKernel((input) => {\n  const unit = input.CriticalOxygenTank[0];\n  return { CriticalOxygenTank: [{ level: unit.level, pressure: unit.pressure, capacity: unit.capacity, draw: unit.draw, drawn: unit.drawn, boiled: unit.boiled, criticality: unit.criticality, product: unit.product, spilled: unit.spilled }] };\n});",
       "x": 1845,
       "y": 1350
@@ -869,7 +869,7 @@
       "y": 1260
     },
     {
-      "id": "DispatchAReSourcedTankerCritical",
+      "id": "OutageDispatchCriticalOxygen",
       "description": "The same dispatch for the oxygen customer, a metals plant for which supply is critical while the plant is down: product comes from a farther source, so the journey mean is multiplied by outage_route_penalty.",
       "inputArcs": [
         {
@@ -945,7 +945,7 @@
       "y": 1080
     },
     {
-      "id": "VentThroughTheReliefValveCritica",
+      "id": "VentCriticalOxygen",
       "description": "Pressure in the tank of the oxygen customer, a metals plant for which supply is critical reaching relief_setpoint lifts the valve: vent_loss units of product are lost and pressure drops to the setpoint minus relief_reseat, so the valve cycles while the tank stays nearly full.",
       "inputArcs": [
         {
@@ -1225,7 +1225,7 @@
       ]
     },
     {
-      "id": "Plant2",
+      "id": "PlantState",
       "description": "The air separation plant supplying the depot: up is 1 when producing and 0 during an outage.",
       "iconSlug": "circle",
       "displayColor": "#ef4444",
@@ -1239,7 +1239,7 @@
   ],
   "differentialEquations": [
     {
-      "id": "Tank2",
+      "id": "TankDynamics",
       "colorId": "Tank",
       "code": "// The rung the whole domain is built for. Level falls from the customer's draw\n// and from boil-off together, and stops at empty so Euler cannot drive it\n// negative. Pressure rises as boil-off gas fills whatever ullage is left, so a\n// nearly full tank pressurises fastest, and falls as liquid is drawn off. Empty\n// stops the customer's line and full opens the relief valve, so the safe region\n// is an interval and \"hold more stock\" is not a safe default.\nexport default Dynamics((unit, parameters) => ({\n    level: unit.level > 0 ? -(unit.draw + parameters.boiloff_rate) : 0, pressure: Math.max(parameters.pressure_gain * parameters.boiloff_rate / Math.max(unit.capacity - unit.level, 1) - parameters.pressure_vented_by_draw * unit.draw, unit.pressure > 1 ? -1 : 0), capacity: 0, draw: 0, drawn: unit.level > 0 ? unit.draw : 0, boiled: unit.level > 0 ? parameters.boiloff_rate : 0, spilled: 0\n  }));",
       "arity": 1
@@ -1265,19 +1265,19 @@
       "defaultValue": "0.16"
     },
     {
-      "id": "draw_1",
+      "id": "steady_nitrogen_draw_rate",
       "name": "SteadyNitrogen draw rate",
       "type": "real",
       "defaultValue": "0.8"
     },
     {
-      "id": "draw_2",
+      "id": "slow_nitrogen_draw_rate",
       "name": "SlowNitrogen draw rate",
       "type": "real",
       "defaultValue": "0.1"
     },
     {
-      "id": "draw_3",
+      "id": "critical_oxygen_draw_rate",
       "name": "CriticalOxygen draw rate",
       "type": "real",
       "defaultValue": "0.6"
@@ -1301,19 +1301,19 @@
       "defaultValue": "4.0"
     },
     {
-      "id": "trigger_1",
+      "id": "steady_nitrogen_trigger",
       "name": "SteadyNitrogen trigger level",
       "type": "real",
       "defaultValue": "16"
     },
     {
-      "id": "trigger_2",
+      "id": "slow_nitrogen_trigger",
       "name": "SlowNitrogen trigger level",
       "type": "real",
       "defaultValue": "6"
     },
     {
-      "id": "trigger_3",
+      "id": "critical_oxygen_trigger",
       "name": "CriticalOxygen trigger level",
       "type": "real",
       "defaultValue": "20"
@@ -1597,7 +1597,7 @@
                       "optimize": null
                     },
                     {
-                      "expression": "parameters.draw_1",
+                      "expression": "parameters.steady_nitrogen_draw_rate",
                       "optimize": null
                     },
                     {
@@ -1693,7 +1693,7 @@
                       "optimize": null
                     },
                     {
-                      "expression": "parameters.draw_2",
+                      "expression": "parameters.slow_nitrogen_draw_rate",
                       "optimize": null
                     },
                     {
@@ -1789,7 +1789,7 @@
                       "optimize": null
                     },
                     {
-                      "expression": "parameters.draw_3",
+                      "expression": "parameters.critical_oxygen_draw_rate",
                       "optimize": null
                     },
                     {
@@ -1822,7 +1822,7 @@
       }
     },
     {
-      "id": "three_tankers_routes_half_again",
+      "id": "three_tankers_longer_routes",
       "description": "Winter roads. Every route stretches by half, which is a question about the tail of the delay rather than its mean.",
       "scenarioParameters": [
         {
@@ -2042,7 +2042,7 @@
                       "optimize": null
                     },
                     {
-                      "expression": "parameters.draw_1",
+                      "expression": "parameters.steady_nitrogen_draw_rate",
                       "optimize": null
                     },
                     {
@@ -2138,7 +2138,7 @@
                       "optimize": null
                     },
                     {
-                      "expression": "parameters.draw_2",
+                      "expression": "parameters.slow_nitrogen_draw_rate",
                       "optimize": null
                     },
                     {
@@ -2234,7 +2234,7 @@
                       "optimize": null
                     },
                     {
-                      "expression": "parameters.draw_3",
+                      "expression": "parameters.critical_oxygen_draw_rate",
                       "optimize": null
                     },
                     {
@@ -2444,7 +2444,7 @@
                       "optimize": null
                     },
                     {
-                      "expression": "parameters.draw_1",
+                      "expression": "parameters.steady_nitrogen_draw_rate",
                       "optimize": null
                     },
                     {
@@ -2540,7 +2540,7 @@
                       "optimize": null
                     },
                     {
-                      "expression": "parameters.draw_2",
+                      "expression": "parameters.slow_nitrogen_draw_rate",
                       "optimize": null
                     },
                     {
@@ -2636,7 +2636,7 @@
                       "optimize": null
                     },
                     {
-                      "expression": "parameters.draw_3",
+                      "expression": "parameters.critical_oxygen_draw_rate",
                       "optimize": null
                     },
                     {
@@ -2679,7 +2679,7 @@
         }
       ],
       "parameterOverrides": {
-        "draw_2": "scenario.slow_draw"
+        "slow_nitrogen_draw_rate": "scenario.slow_draw"
       },
       "initialState": {
         "type": "adhoc",
@@ -2697,7 +2697,7 @@
             {
               "expression": "scenario.slow_draw",
               "optimize": null,
-              "parameterId": "draw_2"
+              "parameterId": "slow_nitrogen_draw_rate"
             }
           ],
           "places": {
@@ -2889,7 +2889,7 @@
                       "optimize": null
                     },
                     {
-                      "expression": "parameters.draw_1",
+                      "expression": "parameters.steady_nitrogen_draw_rate",
                       "optimize": null
                     },
                     {
@@ -2985,7 +2985,7 @@
                       "optimize": null
                     },
                     {
-                      "expression": "parameters.draw_2",
+                      "expression": "parameters.slow_nitrogen_draw_rate",
                       "optimize": null
                     },
                     {
@@ -3081,7 +3081,7 @@
                       "optimize": null
                     },
                     {
-                      "expression": "parameters.draw_3",
+                      "expression": "parameters.critical_oxygen_draw_rate",
                       "optimize": null
                     },
                     {
@@ -3334,7 +3334,7 @@
                       "optimize": null
                     },
                     {
-                      "expression": "parameters.draw_1",
+                      "expression": "parameters.steady_nitrogen_draw_rate",
                       "optimize": null
                     },
                     {
@@ -3430,7 +3430,7 @@
                       "optimize": null
                     },
                     {
-                      "expression": "parameters.draw_2",
+                      "expression": "parameters.slow_nitrogen_draw_rate",
                       "optimize": null
                     },
                     {
@@ -3526,7 +3526,7 @@
                       "optimize": null
                     },
                     {
-                      "expression": "parameters.draw_3",
+                      "expression": "parameters.critical_oxygen_draw_rate",
                       "optimize": null
                     },
                     {
@@ -3596,7 +3596,7 @@
       "code": "const drawn1 = state.places.SteadyNitrogenTank.tokens.reduce((sum, tank) => sum + tank.drawn, 0);\nconst drawn2 = state.places.SlowNitrogenTank.tokens.reduce((sum, tank) => sum + tank.drawn, 0);\nconst drawn3 = state.places.CriticalOxygenTank.tokens.reduce((sum, tank) => sum + tank.drawn, 0);\nreturn drawn1 + drawn2 + drawn3;"
     },
     {
-      "id": "stockouts_per_100_units_delivere",
+      "id": "stockouts_per_100_units",
       "description": "Stockouts against the volume actually drawn. A demand process that cannot go negative consumes more when it is more volatile, so a raw count would credit a volatile scenario for being busier as well as worse.",
       "code": "const drawn1 = state.places.SteadyNitrogenTank.tokens.reduce((sum, tank) => sum + tank.drawn, 0);\nconst drawn2 = state.places.SlowNitrogenTank.tokens.reduce((sum, tank) => sum + tank.drawn, 0);\nconst drawn3 = state.places.CriticalOxygenTank.tokens.reduce((sum, tank) => sum + tank.drawn, 0);\nconst drawnTotal = drawn1 + drawn2 + drawn3;\nreturn drawnTotal > 0 ? 100 * (state.places.SteadyNitrogenStockouts.count + state.places.SlowNitrogenStockouts.count + state.places.CriticalOxygenStockouts.count) / drawnTotal : 0;"
     },

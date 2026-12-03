@@ -21,7 +21,7 @@
       "dynamicsEnabled": true,
       "dynamics": [
         {
-          "differentialEquationId": "ClockStandingAtTheDepotAgeOnly"
+          "differentialEquationId": "ClockStandingAtTheDepot"
         }
       ],
       "showAsInitialState": true,
@@ -44,7 +44,7 @@
       "dynamicsEnabled": true,
       "dynamics": [
         {
-          "differentialEquationId": "WearFuelAndRoadConditionsLoaded"
+          "differentialEquationId": "WearAndFuelLoaded"
         }
       ],
       "showAsInitialState": false,
@@ -58,7 +58,7 @@
       "dynamicsEnabled": true,
       "dynamics": [
         {
-          "differentialEquationId": "ClockStandingAtTheDepotAgeOnly"
+          "differentialEquationId": "ClockStandingAtTheDepot"
         }
       ],
       "showAsInitialState": false,
@@ -81,7 +81,7 @@
       "dynamicsEnabled": true,
       "dynamics": [
         {
-          "differentialEquationId": "ClockStandingAtTheDepotAgeOnly"
+          "differentialEquationId": "ClockStandingAtTheDepot"
         }
       ],
       "showAsInitialState": false,
@@ -95,7 +95,7 @@
       "dynamicsEnabled": true,
       "dynamics": [
         {
-          "differentialEquationId": "WearFuelAndRoadConditionsRunning"
+          "differentialEquationId": "WearAndFuelUnloaded"
         }
       ],
       "showAsInitialState": false,
@@ -109,7 +109,7 @@
       "dynamicsEnabled": true,
       "dynamics": [
         {
-          "differentialEquationId": "ClockStandingAtTheDepotAgeOnly"
+          "differentialEquationId": "ClockStandingAtTheDepot"
         }
       ],
       "showAsInitialState": false,
@@ -164,7 +164,7 @@
       "dynamicsEnabled": true,
       "dynamics": [
         {
-          "differentialEquationId": "ClockStandingAtTheDepotAgeOnly"
+          "differentialEquationId": "ClockStandingAtTheDepot"
         }
       ],
       "showAsInitialState": false,
@@ -178,7 +178,7 @@
       "dynamicsEnabled": true,
       "dynamics": [
         {
-          "differentialEquationId": "ClockStandingAtTheDepotAgeOnly"
+          "differentialEquationId": "ClockStandingAtTheDepot"
         }
       ],
       "showAsInitialState": false,
@@ -260,11 +260,11 @@
     {
       "id": "Conditions",
       "description": "Single token holding the regional weather: the mean road severity and speed factor a dispatched truck picks up. The weather dynamics pull them back toward their base values between resamples.",
-      "colorId": "Conditions2",
+      "colorId": "RegionalWeather",
       "dynamicsEnabled": true,
       "dynamics": [
         {
-          "differentialEquationId": "RegionalWeatherDriftResampleCloc"
+          "differentialEquationId": "RegionalWeatherDrift"
         }
       ],
       "showAsInitialState": true,
@@ -1157,7 +1157,7 @@
       ]
     },
     {
-      "id": "Conditions2",
+      "id": "RegionalWeather",
       "description": "Regional weather: the mean road severity and speed factor newly dispatched trucks inherit, plus the clock to the next resample.",
       "iconSlug": "circle",
       "displayColor": "#10b981",
@@ -1179,19 +1179,19 @@
   ],
   "differentialEquations": [
     {
-      "id": "WearFuelAndRoadConditionsLoaded",
+      "id": "WearAndFuelLoaded",
       "colorId": "Truck",
       "code": "export default Dynamics((truck, parameters) => {\n    const speed = parameters.average_speed * truck.speed_factor;\n    const severity = truck.road_severity;\n    const brakeRoute = truck.route_class === 2 ? 2.5 : truck.route_class === 1 ? 1.4 : 1.0;\n    const tyreRoute = truck.route_class === 2 ? 1.6 : 1.0;\n    return {\n      brake_wear: parameters.brake_wear_per_km * speed * severity * brakeRoute\n        * (1 + parameters.wear_feedback * truck.brake_wear),\n      engine_wear: parameters.engine_wear_per_km * speed * severity * 1.2\n        * (1 + parameters.wear_feedback * truck.engine_wear),\n      tyre_wear: parameters.tyre_wear_per_km * speed * severity * tyreRoute\n        * (1 + parameters.wear_feedback * truck.tyre_wear),\n      km_remaining: -speed,\n      route_distance: 0, service_remaining: 0, load_due: 0, load_revenue: 0, age: 1,\n      road_severity: parameters.severity_reversion\n        * (parameters.base_severity_mean - truck.road_severity),\n      speed_factor: parameters.speed_reversion\n        * (parameters.base_speed_mean - truck.speed_factor),\n      conditions_clock: -1,\n      fuel_burned: parameters.fuel_per_km * speed * severity\n        * (truck.route_class === 2 ? 1.4 : 1.0),\n      hours_driven: 1, rest_remaining: 0, fuel_rate: 0\n    };\n  });",
       "arity": 1
     },
     {
-      "id": "WearFuelAndRoadConditionsRunning",
+      "id": "WearAndFuelUnloaded",
       "colorId": "Truck",
       "code": "export default Dynamics((truck, parameters) => {\n    const speed = parameters.average_speed * truck.speed_factor;\n    const severity = truck.road_severity;\n    const brakeRoute = truck.route_class === 2 ? 2.5 : truck.route_class === 1 ? 1.4 : 1.0;\n    const tyreRoute = truck.route_class === 2 ? 1.6 : 1.0;\n    return {\n      brake_wear: parameters.brake_wear_per_km * speed * severity * brakeRoute * 0.7\n        * (1 + parameters.wear_feedback * truck.brake_wear),\n      engine_wear: parameters.engine_wear_per_km * speed * severity * 0.7\n        * (1 + parameters.wear_feedback * truck.engine_wear),\n      tyre_wear: parameters.tyre_wear_per_km * speed * severity * tyreRoute * 0.7\n        * (1 + parameters.wear_feedback * truck.tyre_wear),\n      km_remaining: -speed,\n      route_distance: 0, service_remaining: 0, load_due: 0, load_revenue: 0, age: 1,\n      road_severity: parameters.severity_reversion\n        * (parameters.base_severity_mean - truck.road_severity),\n      speed_factor: parameters.speed_reversion\n        * (parameters.base_speed_mean - truck.speed_factor),\n      conditions_clock: -1,\n      fuel_burned: parameters.fuel_per_km * speed * severity\n        * (truck.route_class === 2 ? 1.4 : 1.0) * 0.8,\n      hours_driven: 1, rest_remaining: 0, fuel_rate: 0\n    };\n  });",
       "arity": 1
     },
     {
-      "id": "ClockStandingAtTheDepotAgeOnly",
+      "id": "ClockStandingAtTheDepot",
       "colorId": "Truck",
       "code": "export default Dynamics((token) => ({ brake_wear: 0, engine_wear: 0, tyre_wear: 0, km_remaining: 0, route_distance: 0, service_remaining: 0, load_due: 0, load_revenue: 0, age: 1, road_severity: 0, speed_factor: 0, conditions_clock: 0, fuel_burned: 0, hours_driven: 0, rest_remaining: 0, fuel_rate: 0 }));",
       "arity": 1
@@ -1215,8 +1215,8 @@
       "arity": 1
     },
     {
-      "id": "RegionalWeatherDriftResampleCloc",
-      "colorId": "Conditions2",
+      "id": "RegionalWeatherDrift",
+      "colorId": "RegionalWeather",
       "code": "export default Dynamics((cond, parameters) => ({\n    severity_mean: parameters.env_reversion\n      * (parameters.base_severity_mean - cond.severity_mean),\n    speed_mean: parameters.env_reversion\n      * (parameters.base_speed_mean - cond.speed_mean),\n    clock: -1\n  }));",
       "arity": 1
     }
@@ -2302,7 +2302,7 @@
       }
     },
     {
-      "id": "condition_based_worn_trucks_off",
+      "id": "route_aware_dispatch",
       "description": "Condition-based servicing plus a dispatch rule: a truck past a third of full wear is not sent on mountain routes.",
       "scenarioParameters": [
         {
@@ -2878,7 +2878,7 @@
       }
     },
     {
-      "id": "condition_based_one_part_on_the",
+      "id": "condition_based_one_spare",
       "description": "Condition-based servicing with a single spare and a long parts lead time.",
       "scenarioParameters": [
         {

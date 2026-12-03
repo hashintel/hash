@@ -118,7 +118,7 @@
       "y": 375
     },
     {
-      "id": "SteadyNitrogenUnitsDrawnSinceOrd",
+      "id": "SteadyNitrogenDrawnSinceOrder",
       "description": "Counter of units the steady nitrogen customer has drawn since the last order was raised. Reaching 8 raises the next order, so ordering follows consumption rather than tank level.",
       "colorId": null,
       "dynamicsEnabled": false,
@@ -148,7 +148,7 @@
           "weight": 1
         },
         {
-          "placeId": "SteadyNitrogenUnitsDrawnSinceOrd",
+          "placeId": "SteadyNitrogenDrawnSinceOrder",
           "weight": 1
         }
       ],
@@ -185,11 +185,11 @@
       "y": 165
     },
     {
-      "id": "RaiseAnOrder8UnitsDrawnSteadyNit",
+      "id": "RaiseAnOrderSteadyNitrogen",
       "description": "Places an order for the steady nitrogen customer once 8 units have been drawn since the last order, consuming the counter and the single order permit.",
       "inputArcs": [
         {
-          "placeId": "SteadyNitrogenUnitsDrawnSinceOrd",
+          "placeId": "SteadyNitrogenDrawnSinceOrder",
           "weight": 8,
           "type": "standard"
         },
@@ -278,7 +278,7 @@
       "y": 555
     },
     {
-      "id": "VentThroughTheReliefValveSteadyN",
+      "id": "VentSteadyNitrogen",
       "description": "With no ullage left in the tank of the steady nitrogen customer, boil-off gas has nowhere to go: one unit is vented and one unit of ullage is left free.",
       "inputArcs": [
         {
@@ -502,7 +502,7 @@
                 "optimize": null
               }
             },
-            "SteadyNitrogenUnitsDrawnSinceOrd": {
+            "SteadyNitrogenDrawnSinceOrder": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
@@ -514,7 +514,7 @@
       }
     },
     {
-      "id": "customer_shut_tank_still_evapora",
+      "id": "customer_shut",
       "description": "The customer's plant is down for maintenance and draws nothing. The tank still loses product to boil-off. A real operating condition, and where the two ordering policies come apart.",
       "scenarioParameters": [
         {
@@ -637,7 +637,7 @@
                 "optimize": null
               }
             },
-            "SteadyNitrogenUnitsDrawnSinceOrd": {
+            "SteadyNitrogenDrawnSinceOrder": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",

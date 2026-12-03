@@ -229,7 +229,7 @@
   "transitions": [
     {
       "id": "DrawAUnitSteadyNitrogen",
-      "description": "The process of the steady nitrogen customer draws one unit from the tank at rate draw_1 while draw_enabled is set (a 1e-9 floor keeps the rate positive), moving it to Consumed and freeing one unit of ullage.",
+      "description": "The process of the steady nitrogen customer draws one unit from the tank at rate steady_nitrogen_draw_rate while draw_enabled is set (a 1e-9 floor keeps the rate positive), moving it to Consumed and freeing one unit of ullage.",
       "inputArcs": [
         {
           "placeId": "SteadyNitrogenContents",
@@ -248,7 +248,7 @@
         }
       ],
       "lambdaType": "stochastic",
-      "lambdaCode": "export default Lambda((input, parameters) => {\n  return Math.max(parameters.draw_1 * parameters.draw_enabled, 1e-9);\n});",
+      "lambdaCode": "export default Lambda((input, parameters) => {\n  return Math.max(parameters.steady_nitrogen_draw_rate * parameters.draw_enabled, 1e-9);\n});",
       "transitionKernelCode": "",
       "x": 990,
       "y": 1410
@@ -280,7 +280,7 @@
       "y": 1020
     },
     {
-      "id": "RaiseAnOrderLevelBelowTriggerSte",
+      "id": "RaiseAnOrderSteadyNitrogen",
       "description": "Once the tank of the steady nitrogen customer holds fewer than 16 units (inhibitor arc on Contents), an order is placed at review_rate, taking the single order permit.",
       "inputArcs": [
         {
@@ -373,7 +373,7 @@
       "y": 1335
     },
     {
-      "id": "VentThroughTheReliefValveSteadyN",
+      "id": "VentSteadyNitrogen",
       "description": "With no ullage left in the tank of the steady nitrogen customer, boil-off gas vents one unit at instant_rate, leaving one unit of ullage free.",
       "inputArcs": [
         {
@@ -463,7 +463,7 @@
     },
     {
       "id": "DrawAUnitSlowNitrogen",
-      "description": "The process of the slow-drawing nitrogen customer draws one unit from the tank at rate draw_2 while draw_enabled is set (a 1e-9 floor keeps the rate positive), moving it to Consumed and freeing one unit of ullage.",
+      "description": "The process of the slow-drawing nitrogen customer draws one unit from the tank at rate slow_nitrogen_draw_rate while draw_enabled is set (a 1e-9 floor keeps the rate positive), moving it to Consumed and freeing one unit of ullage.",
       "inputArcs": [
         {
           "placeId": "SlowNitrogenContents",
@@ -482,7 +482,7 @@
         }
       ],
       "lambdaType": "stochastic",
-      "lambdaCode": "export default Lambda((input, parameters) => {\n  return Math.max(parameters.draw_2 * parameters.draw_enabled, 1e-9);\n});",
+      "lambdaCode": "export default Lambda((input, parameters) => {\n  return Math.max(parameters.slow_nitrogen_draw_rate * parameters.draw_enabled, 1e-9);\n});",
       "transitionKernelCode": "",
       "x": 1005,
       "y": 2775
@@ -514,7 +514,7 @@
       "y": 2385
     },
     {
-      "id": "RaiseAnOrderLevelBelowTriggerSlo",
+      "id": "RaiseAnOrderSlowNitrogen",
       "description": "Once the tank of the slow-drawing nitrogen customer holds fewer than 6 units (inhibitor arc on Contents), an order is placed at review_rate, taking the single order permit.",
       "inputArcs": [
         {
@@ -607,7 +607,7 @@
       "y": 2700
     },
     {
-      "id": "VentThroughTheReliefValveSlowNit",
+      "id": "VentSlowNitrogen",
       "description": "With no ullage left in the tank of the slow-drawing nitrogen customer, boil-off gas vents one unit at instant_rate, leaving one unit of ullage free.",
       "inputArcs": [
         {
@@ -728,13 +728,13 @@
       "defaultValue": "0.16"
     },
     {
-      "id": "draw_1",
+      "id": "steady_nitrogen_draw_rate",
       "name": "SteadyNitrogen draw rate",
       "type": "real",
       "defaultValue": "0.8"
     },
     {
-      "id": "draw_2",
+      "id": "slow_nitrogen_draw_rate",
       "name": "SlowNitrogen draw rate",
       "type": "real",
       "defaultValue": "0.1"
@@ -990,7 +990,7 @@
       }
     },
     {
-      "id": "customers_shut_tanks_still_evapo",
+      "id": "customers_shut",
       "description": "The customers' plants are down for maintenance and draw nothing. Their tanks still lose product to boil-off. A real operating condition, and where the two ordering policies come apart.",
       "scenarioParameters": [
         {
@@ -1676,12 +1676,12 @@
       "code": "return state.places.SteadyNitrogenConsumed.count + state.places.SlowNitrogenConsumed.count;"
     },
     {
-      "id": "share_of_outflow_lost_to_boil_of",
+      "id": "share_lost_to_boiloff",
       "description": "Evaporated over everything that left the tanks. The quantity a consumption trigger is blind to, as a fraction.",
       "code": "const consumed = state.places.SteadyNitrogenConsumed.count + state.places.SlowNitrogenConsumed.count;\nconst evaporated = state.places.SteadyNitrogenEvaporated.count + state.places.SlowNitrogenEvaporated.count;\nreturn consumed + evaporated > 0 ? evaporated / (consumed + evaporated) : 0;"
     },
     {
-      "id": "stockouts_per_100_units_consumed",
+      "id": "stockouts_per_100_units",
       "description": "Stockouts against the volume the customers actually drew. Safe to compare across this level's scenarios, which a raw count is not, because a scenario that delivers more has more chances to fail.",
       "code": "const consumed = state.places.SteadyNitrogenConsumed.count + state.places.SlowNitrogenConsumed.count;\nreturn consumed > 0 ? 100 * (state.places.SteadyNitrogenStockouts.count + state.places.SlowNitrogenStockouts.count) / consumed : 0;"
     },
