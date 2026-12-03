@@ -1,7 +1,13 @@
 {
   "package": "hash-graph-relay",
   "dependencies": [
-    "hash-doc-mermaid"
+    "error-stack",
+    "hash-crypto",
+    "hash-doc-mermaid",
+    "hash-graph-postgres-store",
+    "hash-graph-store",
+    "hash-graph-temporal-versioning",
+    "type-system"
   ],
   "tasks": {
     "doc:dependency-diagram": {
@@ -10,10 +16,8 @@
       ],
       "cache": false,
       "affectedBy": [
-        "error-stack",
         "error-stack-macros",
-        "hash-repo-chores",
-        "hash-telemetry"
+        "hash-repo-chores"
       ]
     },
     "fix:clippy": {
@@ -23,12 +27,33 @@
       "dependsOn": [],
       "env": [
         "GITHUB_EVENT_NAME"
+      ],
+      "affectedBy": [
+        "darwin-kperf-codegen",
+        "error-stack-macros"
+      ]
+    },
+    "test:integration": {
+      "dependsOn": [
+        "hash-graph-migrations#start:migrate:up"
+      ],
+      "env": [
+        "TEST_COVERAGE"
+      ],
+      "affectedBy": [
+        "darwin-kperf-codegen",
+        "error-stack-macros",
+        "hash-graph-migrations"
       ]
     },
     "test:unit": {
       "dependsOn": [],
       "env": [
         "TEST_COVERAGE"
+      ],
+      "affectedBy": [
+        "darwin-kperf-codegen",
+        "error-stack-macros"
       ]
     }
   }

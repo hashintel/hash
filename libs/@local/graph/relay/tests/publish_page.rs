@@ -1,0 +1,302 @@
+//! Tests for publishing a page of the entity outbox.
+//!
+//! The relay only reads events of finished transactions, so these tests commit what they write.
+//! Other test binaries commit to the same outbox, so a test records its events under a web id of
+//! its own, lets its publisher ignore every other event, and deletes its events and its cursor
+//! when it ends, whether it passed or not.
+
+use core::{future, num::NonZero, panic::AssertUnwindSafe, time::Duration};
+use std::{panic::resume_unwind, sync::Mutex};
+
+use error_stack::Report;
+use futures::FutureExt as _;
+use hash_crypto::Secret;
+use hash_graph_postgres_store::{
+    Environment, load_env,
+    store::{
+        AsClient as _, DatabaseConnectionInfo, DatabasePoolConfig, DatabaseType, EntityChangeKind,
+        EntityOutboxCursor, EntityOutboxEvent, PostgresStorePool, PostgresStoreSettings,
+        TransactionId,
+    },
+};
+use hash_graph_relay::{PublishError, Publisher, RelayError, publish_page};
+use hash_graph_store::pool::StorePool;
+use hash_graph_temporal_versioning::Timestamp;
+use pretty_assertions::assert_eq;
+use tokio::time::{Instant, sleep};
+use type_system::{
+    knowledge::entity::{EntityId, id::EntityUuid},
+    principal::{actor::ActorEntityUuid, actor_group::WebId},
+};
+use uuid::Uuid;
+
+type Store = <PostgresStorePool as StorePool>::Store<'static>;
+
+/// How long a test waits for its committed events to pass the oldest running transaction.
+const VISIBILITY_TIMEOUT: Duration = Duration::from_secs(60);
+
+async fn connect() -> (PostgresStorePool, Store) {
+    load_env(Environment::Test);
+    let variable =
+        |name: &str, default: &str| std::env::var(name).unwrap_or_else(|_| default.to_owned());
+    let pool = PostgresStorePool::new(
+        &DatabaseConnectionInfo::new(
+            DatabaseType::Postgres,
+            variable("HASH_GRAPH_PG_USER", "graph"),
+            Secret::from_string(variable("HASH_GRAPH_PG_PASSWORD", "graph")),
+            variable("HASH_GRAPH_PG_HOST", "localhost"),
+            variable("HASH_GRAPH_PG_PORT", "5432")
+                .parse()
+                .expect("could not parse the port"),
+            variable("HASH_GRAPH_PG_DATABASE", "graph"),
+        ),
+        &DatabasePoolConfig::default(),
+        PostgresStoreSettings::default(),
+    )
+    .expect("could not build the connection pool");
+    let store = pool
+        .acquire_owned(None)
+        .await
+        .expect("could not acquire a database connection");
+    (pool, store)
+}
+
+/// Publishes the events of one web and ignores all others.
+struct Recorder {
+    web_id: WebId,
+    fail_on: Mutex<Option<EntityId>>,
+    published: Mutex<Vec<EntityOutboxEvent>>,
+}
+
+impl Recorder {
+    fn published(&self) -> Vec<EntityOutboxEvent> {
+        self.published
+            .lock()
+            .expect("the recorder should not be poisoned")
+            .clone()
+    }
+
+    fn fail_on(&self, entity_id: Option<EntityId>) {
+        *self
+            .fail_on
+            .lock()
+            .expect("the recorder should not be poisoned") = entity_id;
+    }
+}
+
+impl Recorder {
+    fn record(&self, event: &EntityOutboxEvent) -> Result<(), Report<PublishError>> {
+        if event.entity_id.web_id != self.web_id {
+            return Ok(());
+        }
+        let fail_on = *self
+            .fail_on
+            .lock()
+            .expect("the recorder should not be poisoned");
+        if fail_on == Some(event.entity_id) {
+            return Err(Report::new(PublishError));
+        }
+        self.published
+            .lock()
+            .expect("the recorder should not be poisoned")
+            .push(*event);
+        Ok(())
+    }
+}
+
+impl Publisher for Recorder {
+    fn publish(
+        &self,
+        event: &EntityOutboxEvent,
+    ) -> impl Future<Output = Result<(), Report<PublishError>>> + Send {
+        future::ready(self.record(event))
+    }
+}
+
+/// Commits three events of `web_id` in one transaction and returns them as the outbox yields
+/// them.
+async fn commit_events(store: &mut Store, web_id: WebId) -> [EntityOutboxEvent; 3] {
+    let transaction = store
+        .transaction()
+        .await
+        .expect("could not begin the transaction");
+    let mut events = Vec::new();
+    for ordinal in 0..3 {
+        let change_kind = EntityChangeKind::Created;
+        let actor_id = ActorEntityUuid::new(Uuid::now_v7());
+        let entity_id = EntityId {
+            web_id,
+            entity_uuid: EntityUuid::new(Uuid::now_v7()),
+            draft_id: None,
+        };
+        let transaction_time = Timestamp::now().remove_nanosecond();
+        let decision_time = Timestamp::UNIX_EPOCH;
+        let transaction_id: TransactionId = transaction
+            .as_client()
+            .query_one(
+                "INSERT INTO entity_outbox (
+                    ordinal, change_kind, actor_id, web_id, entity_uuid, draft_id,
+                    transaction_time, decision_time
+                 ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+                 RETURNING transaction_id",
+                &[
+                    &ordinal,
+                    &change_kind,
+                    &actor_id,
+                    &entity_id.web_id,
+                    &entity_id.entity_uuid,
+                    &entity_id.draft_id,
+                    &transaction_time,
+                    &decision_time,
+                ],
+            )
+            .await
+            .expect("could not record the outbox event")
+            .get(0);
+        events.push(EntityOutboxEvent {
+            cursor: EntityOutboxCursor {
+                transaction_id,
+                ordinal,
+            },
+            change_kind,
+            actor_id,
+            entity_id,
+            transaction_time,
+            decision_time,
+        });
+    }
+    transaction
+        .commit()
+        .await
+        .expect("could not commit the transaction");
+    events
+        .try_into()
+        .expect("the loop should have recorded three events")
+}
+
+/// Runs `test` with a relay name and a web id of its own, and deletes the cursor and the events
+/// recorded under them afterwards, also when `test` panics.
+async fn with_relay(test: impl AsyncFnOnce(&mut Store, &str, WebId)) {
+    let (_pool, mut store) = connect().await;
+    let relay = Uuid::now_v7().to_string();
+    let web_id = WebId::new(Uuid::now_v7());
+    let outcome = AssertUnwindSafe(test(&mut store, &relay, web_id))
+        .catch_unwind()
+        .await;
+
+    let (_cleanup_pool, cleanup) = connect().await;
+    cleanup
+        .as_client()
+        .execute("DELETE FROM entity_outbox WHERE web_id = $1", &[&web_id])
+        .await
+        .expect("could not delete the test's outbox events");
+    cleanup
+        .as_client()
+        .execute(
+            "DELETE FROM entity_outbox_cursor WHERE relay = $1",
+            &[&relay],
+        )
+        .await
+        .expect("could not delete the test's cursor");
+
+    if let Err(panic) = outcome {
+        resume_unwind(panic);
+    }
+}
+
+/// Stores the cursor directly before the transaction of `event`, so the relay starts there
+/// instead of at the start of the outbox.
+async fn start_before(store: &Store, relay: &str, event: &EntityOutboxEvent) {
+    store
+        .store_entity_outbox_cursor(
+            relay,
+            EntityOutboxCursor {
+                transaction_id: TransactionId::new(event.cursor.transaction_id.get() - 1),
+                ordinal: i32::MAX,
+            },
+        )
+        .await
+        .expect("could not store the cursor");
+}
+
+/// Publishes pages until `done` holds for the outcome of one, and returns that outcome.
+async fn publish_until(
+    store: &Store,
+    recorder: &Recorder,
+    relay: &str,
+    done: impl Fn(&Result<usize, Report<RelayError>>) -> bool,
+) -> Result<usize, Report<RelayError>> {
+    let deadline = Instant::now() + VISIBILITY_TIMEOUT;
+    loop {
+        let outcome = publish_page(store, recorder, relay, NonZero::<u32>::MAX).await;
+        if done(&outcome) {
+            return outcome;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the relay did not get there within {VISIBILITY_TIMEOUT:?}, its last page ended with \
+             {outcome:?} and it had published {:?}",
+            recorder.published()
+        );
+        sleep(Duration::from_millis(50)).await;
+    }
+}
+
+#[tokio::test]
+async fn publishes_in_cursor_order_and_stores_the_cursor() {
+    with_relay(async |store, relay, web_id| {
+        let events = commit_events(store, web_id).await;
+        start_before(store, relay, &events[0]).await;
+        let recorder = Recorder {
+            web_id,
+            fail_on: Mutex::new(None),
+            published: Mutex::new(Vec::new()),
+        };
+
+        publish_until(store, &recorder, relay, |_| recorder.published().len() == 3)
+            .await
+            .expect("could not publish the outbox");
+
+        assert_eq!(recorder.published(), events);
+        let cursor = store
+            .entity_outbox_cursor(relay)
+            .await
+            .expect("could not read the cursor")
+            .expect("the relay should have stored a cursor");
+        assert!(cursor >= events[2].cursor);
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn failed_publication_keeps_the_cursor_before_the_failed_event() {
+    with_relay(async |store, relay, web_id| {
+        let events = commit_events(store, web_id).await;
+        start_before(store, relay, &events[0]).await;
+        let recorder = Recorder {
+            web_id,
+            fail_on: Mutex::new(Some(events[1].entity_id)),
+            published: Mutex::new(Vec::new()),
+        };
+
+        let failure = publish_until(store, &recorder, relay, Result::is_err)
+            .await
+            .expect_err("the page with the failing event should fail");
+        assert_eq!(*failure.current_context(), RelayError::Publish);
+        assert_eq!(recorder.published(), events[..1]);
+        assert_eq!(
+            store
+                .entity_outbox_cursor(relay)
+                .await
+                .expect("could not read the cursor"),
+            Some(events[0].cursor)
+        );
+
+        recorder.fail_on(None);
+        publish_until(store, &recorder, relay, |_| recorder.published().len() == 3)
+            .await
+            .expect("could not publish the outbox");
+        assert_eq!(recorder.published(), events);
+    })
+    .await;
+}

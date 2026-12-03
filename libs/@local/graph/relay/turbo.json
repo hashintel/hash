@@ -28,8 +28,12 @@
     "lint:clippy": {
       "command": ["just", "clippy"]
     },
+    "test:integration": {
+      "command": ["cargo", "nextest", "run", "--tests"],
+      "dependsOn": ["^manifest", "hash-graph-migrations#start:migrate:up"]
+    },
     "test:unit": {
-      "command": ["mise", "run", "test:unit", "hash-graph-relay"]
+      "command": ["mise", "run", "test:unit", "hash-graph-relay", "--", "--lib"]
     }
   }
 }
