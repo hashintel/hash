@@ -8,7 +8,9 @@ vi.mock("../../../shared/logger.js", () => ({ logger: {} }));
 const transporter = { sendMail: vi.fn() };
 
 /** The transporter of a worker started with these settings: the worker creates it once. */
-const getEmailTransporterWith = async (env: Record<string, string>) => {
+const getEmailTransporterWith = async (
+  env: Record<string, string | undefined>,
+) => {
   for (const [name, value] of Object.entries(env)) {
     vi.stubEnv(name, value);
   }
@@ -38,28 +40,43 @@ describe("getEmailTransporter", () => {
     expect(createEmailTransporter).not.toHaveBeenCalled();
   });
 
-  it.each([
-    { HASH_EMAIL_TRANSPORTER: "dummy", NODE_ENV: "development" },
-    { HASH_EMAIL_TRANSPORTER: "aws", NODE_ENV: "production" },
-  ])(
-    "sends from ops@hash.ai with the $HASH_EMAIL_TRANSPORTER transporter in $NODE_ENV",
-    async (env) => {
-      await expect(getEmailTransporterWith(env)).resolves.toBe(transporter);
+  /* Without a sender of its own, the shared transporter would send flow emails from the API's system address. */
+  it.each([undefined, ""])(
+    "has no transporter in a deployment that sends when its sender is %j",
+    async (sender) => {
+      await expect(
+        getEmailTransporterWith({
+          HASH_EMAIL_TRANSPORTER: "aws",
+          NODE_ENV: "production",
+          HASH_FLOW_EMAIL_SENDER: sender,
+        }),
+      ).resolves.toBeNull();
 
-      expect(createEmailTransporter).toHaveBeenCalledExactlyOnceWith(
-        expect.objectContaining({ from: "ops@hash.ai" }),
-      );
+      expect(createEmailTransporter).not.toHaveBeenCalled();
     },
   );
 
   it("sends from the address HASH_FLOW_EMAIL_SENDER names", async () => {
-    await getEmailTransporterWith({
-      HASH_EMAIL_TRANSPORTER: "aws",
-      HASH_FLOW_EMAIL_SENDER: "flows@example.com",
-    });
+    await expect(
+      getEmailTransporterWith({
+        HASH_EMAIL_TRANSPORTER: "aws",
+        NODE_ENV: "production",
+        HASH_FLOW_EMAIL_SENDER: "flows@example.com",
+      }),
+    ).resolves.toBe(transporter);
 
     expect(createEmailTransporter).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ from: "flows@example.com" }),
     );
+  });
+
+  it("uses the dummy transporter in development without a sender", async () => {
+    await expect(
+      getEmailTransporterWith({
+        HASH_EMAIL_TRANSPORTER: "dummy",
+        NODE_ENV: "development",
+        HASH_FLOW_EMAIL_SENDER: undefined,
+      }),
+    ).resolves.toBe(transporter);
   });
 });

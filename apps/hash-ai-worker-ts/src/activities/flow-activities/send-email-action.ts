@@ -151,7 +151,7 @@ export const sendEmailAction: FlowActionActivity<"sendEmail"> = async ({
   if (!emailTransporter) {
     return failure(
       StatusCode.FailedPrecondition,
-      "This HASH instance isn't set up to send emails from flows: its AI worker has no email transporter (HASH_EMAIL_TRANSPORTER).",
+      "This HASH instance isn't set up to send emails from flows: its AI worker needs an email transporter (HASH_EMAIL_TRANSPORTER) and a sender (HASH_FLOW_EMAIL_SENDER).",
     );
   }
 

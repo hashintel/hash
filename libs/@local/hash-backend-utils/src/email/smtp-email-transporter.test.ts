@@ -68,7 +68,9 @@ const email = { to: "ada@hash.ai", subject: "Hello", html: "<p>Hi</p>" };
 const send = (port = (server.address() as AddressInfo).port) => {
   process.env.SMTP_SERVER_PORT = String(port);
 
-  return new SmtpEmailTransporter({ from: "ops@hash.ai" }).sendMail(email);
+  return new SmtpEmailTransporter({ from: "sender@example.com" }).sendMail(
+    email,
+  );
 };
 
 const failedSendOutcome = async (port?: number) => {
@@ -88,7 +90,7 @@ describe("SmtpEmailTransporter", () => {
 
     const { messageId } = await send();
 
-    expect(messageId).toMatch(/^<.+@hash\.ai>$/);
+    expect(messageId).toMatch(/^<.+@example\.com>$/);
   });
 
   it("reports an email the server refuses as rejected", async () => {

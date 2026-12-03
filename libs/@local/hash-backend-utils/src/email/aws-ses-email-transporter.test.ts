@@ -88,7 +88,7 @@ const createTransporter = (
   config: Partial<ConstructorParameters<typeof AwsSesEmailTransporter>[0]> = {},
 ) =>
   new AwsSesEmailTransporter({
-    from: "ops@hash.ai",
+    from: "sender@example.com",
     region: "us-east-1",
     ...config,
   });
@@ -118,7 +118,7 @@ describe("AwsSesEmailTransporter", () => {
     await expect(
       createTransporter({ subjectPrefix: "[STAGING SITE] " }).sendMail({
         ...email,
-        from: "flows@hash.ai",
+        from: "flows@example.com",
         replyTo: "grace@example.com",
         text: "Hi Ada, in plain text",
       }),
@@ -126,13 +126,13 @@ describe("AwsSesEmailTransporter", () => {
 
     expect(requests).toHaveLength(1);
     expect(requests[0]).toMatchObject({
-      FromEmailAddress: "flows@hash.ai",
+      FromEmailAddress: "flows@example.com",
       Destination: { ToAddresses: ["ada@hash.ai"] },
     });
 
     const { raw } = requests[0]!;
 
-    expect(raw).toMatch(/^From: flows@hash\.ai\r$/m);
+    expect(raw).toMatch(/^From: flows@example\.com\r$/m);
     expect(raw).toMatch(/^Reply-To: grace@example\.com\r$/m);
     expect(raw).toMatch(/^Subject: \[STAGING SITE\] Order shipped\r$/m);
     expect(raw).toContain("Hi Ada, in plain text");
@@ -146,7 +146,7 @@ describe("AwsSesEmailTransporter", () => {
 
     const { raw } = requests[0]!;
 
-    expect(raw).toMatch(/^From: ops@hash\.ai\r$/m);
+    expect(raw).toMatch(/^From: sender@example\.com\r$/m);
     expect(raw).not.toMatch(/^Reply-To:/m);
     expect(raw).toContain("Hi Ada\r\n");
   });

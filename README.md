@@ -261,7 +261,7 @@ During development, the dummy email transporter writes emails to a local folder.
 - `SMTP_SERVER_USERNAME`: auth username for SMTP server (optional if API is automatically authenticated)
 - `SMTP_SERVER_PASSWORD`: password for SMTP server (optional if API is automatically authenticated)
 
-The AI worker reads `HASH_EMAIL_TRANSPORTER` and the `SMTP_SERVER_*` variables too, for the Send email flow action. Its emails are from `HASH_FLOW_EMAIL_SENDER` (default: `ops@hash.ai`), so it doesn't need `SYSTEM_EMAIL_SENDER_NAME` or `SYSTEM_EMAIL_ADDRESS`. Without a transporter, a Send email step fails. With `dummy`, which the worker only uses in development and tests, it writes emails to `var/ai-worker/dummy-email-transporter/email-dumps.yml`. Unless `ENVIRONMENT` is `production`, the worker only sends to `@hash.ai` addresses.
+The AI worker reads `HASH_EMAIL_TRANSPORTER` and the `SMTP_SERVER_*` variables too, for the Send email flow action. Its emails are from `HASH_FLOW_EMAIL_SENDER`, which it needs if the transporter is `aws` or `smtp`, so it doesn't read `SYSTEM_EMAIL_SENDER_NAME` or `SYSTEM_EMAIL_ADDRESS`. Without a transporter or that sender, a Send email step fails. With `dummy`, which the worker only uses in development and tests, it writes emails to `var/ai-worker/dummy-email-transporter/email-dumps.yml`. Unless `ENVIRONMENT` is `production`, the worker only sends to `@hash.ai` addresses.
 
 #### Postgres
 
