@@ -6,7 +6,7 @@ use camino::{Utf8Path, Utf8PathBuf};
 use hashql_core::id::{Id as _, IdSlice, IdVec};
 use rand::{RngExt as _, SeedableRng as _};
 use rand_xoshiro::Xoshiro256PlusPlus;
-use smallvec::smallvec;
+use smallvec::SmallVec;
 use type_system::ontology::id::VersionedUrl;
 use zerocopy::{LE, TryFromBytes as _, U64};
 
@@ -157,7 +157,7 @@ fn dataset_with_edge_confidences(
     let nodes = (0..NODES)
         .map(|row| Node {
             id: U64::<LE>::new(row as u64),
-            ontology: smallvec![OntologyRowId::from_usize(row & 1)],
+            ontology: SmallVec::from([OntologyRowId::from_usize(row & 1)]),
             embedding: Cow::Owned(representation(&mut rng)),
             confidence: None,
         })
@@ -170,7 +170,7 @@ fn dataset_with_edge_confidences(
             id: U64::<LE>::new(id),
             source: NodeRowId::new(source),
             target: NodeRowId::new(target),
-            ontology: smallvec![OntologyRowId::new(2)],
+            ontology: SmallVec::from([OntologyRowId::new(2)]),
             embedding: None,
             confidence: link,
             source_confidence: from,
@@ -181,15 +181,15 @@ fn dataset_with_edge_confidences(
     let ontology = vec![
         Ontology {
             id: U64::<LE>::new(0),
-            parents: smallvec![],
+            parents: SmallVec::new(),
         },
         Ontology {
             id: U64::<LE>::new(1),
-            parents: smallvec![],
+            parents: SmallVec::new(),
         },
         Ontology {
             id: U64::<LE>::new(2),
-            parents: smallvec![OntologyRowId::new(0)],
+            parents: SmallVec::from([OntologyRowId::new(0)]),
         },
     ];
 
@@ -1461,7 +1461,7 @@ async fn defective_corpus_publishes_nothing() {
     let nodes = (0..NODES)
         .map(|row| Node {
             id: U64::<LE>::new(row as u64),
-            ontology: smallvec![OntologyRowId::new(0)],
+            ontology: SmallVec::from([OntologyRowId::new(0)]),
             embedding: Cow::Owned(if row == 17 {
                 BoxedVecN::zero()
             } else {
@@ -1472,7 +1472,7 @@ async fn defective_corpus_publishes_nothing() {
         .collect();
     let ontology = vec![Ontology {
         id: U64::<LE>::new(0),
-        parents: smallvec![],
+        parents: SmallVec::new(),
     }];
     let cards = HashMap::from([(0, Card::verbatim("Only type card".to_owned()))]);
     let dataset = MemoryDataset::new(nodes, Vec::new(), ontology, HashMap::new(), cards);
@@ -1899,7 +1899,7 @@ fn duplicate_dataset() -> MemoryDataset {
         .enumerate()
         .map(|(row, embedding)| Node {
             id: U64::<LE>::new(row as u64),
-            ontology: smallvec![OntologyRowId::from_usize(row & 1)],
+            ontology: SmallVec::from([OntologyRowId::from_usize(row & 1)]),
             embedding: Cow::Owned(embedding),
             confidence: None,
         })
@@ -1909,7 +1909,7 @@ fn duplicate_dataset() -> MemoryDataset {
         id: U64::<LE>::new(id),
         source: NodeRowId::new(source),
         target: NodeRowId::new(target),
-        ontology: smallvec![OntologyRowId::new(2)],
+        ontology: SmallVec::from([OntologyRowId::new(2)]),
         embedding: None,
         confidence: None,
         source_confidence: None,
@@ -1927,15 +1927,15 @@ fn duplicate_dataset() -> MemoryDataset {
     let ontology = vec![
         Ontology {
             id: U64::<LE>::new(0),
-            parents: smallvec![],
+            parents: SmallVec::new(),
         },
         Ontology {
             id: U64::<LE>::new(1),
-            parents: smallvec![],
+            parents: SmallVec::new(),
         },
         Ontology {
             id: U64::<LE>::new(2),
-            parents: smallvec![OntologyRowId::new(0)],
+            parents: SmallVec::from([OntologyRowId::new(0)]),
         },
     ];
 
@@ -2320,7 +2320,7 @@ fn relation_dataset() -> MemoryDataset {
     let nodes = (0..NODES)
         .map(|row| Node {
             id: U64::<LE>::new(row as u64),
-            ontology: smallvec![OntologyRowId::from_usize(row & 1)],
+            ontology: SmallVec::from([OntologyRowId::from_usize(row & 1)]),
             embedding: Cow::Owned(representation(&mut rng)),
             confidence: None,
         })
@@ -2339,38 +2339,38 @@ fn relation_dataset() -> MemoryDataset {
     let edges = vec![
         Edge {
             confidence: Some(unit_fraction!(0.5)),
-            ..unscored(200, 0, 1, smallvec![OntologyRowId::new(2)])
+            ..unscored(200, 0, 1, SmallVec::from([OntologyRowId::new(2)]))
         },
         unscored(
             201,
             2,
             3,
-            smallvec![OntologyRowId::new(2), OntologyRowId::new(3)],
+            SmallVec::from([OntologyRowId::new(2), OntologyRowId::new(3)]),
         ),
         Edge {
             confidence: Some(unit_fraction!(0.75)),
             source_confidence: Some(unit_fraction!(0.5)),
-            ..unscored(202, 3, 3, smallvec![OntologyRowId::new(3)])
+            ..unscored(202, 3, 3, SmallVec::from([OntologyRowId::new(3)]))
         },
-        unscored(203, 0, 1, smallvec![OntologyRowId::new(2)]),
+        unscored(203, 0, 1, SmallVec::from([OntologyRowId::new(2)])),
     ];
 
     let ontology = vec![
         Ontology {
             id: U64::<LE>::new(0),
-            parents: smallvec![],
+            parents: SmallVec::new(),
         },
         Ontology {
             id: U64::<LE>::new(1),
-            parents: smallvec![],
+            parents: SmallVec::new(),
         },
         Ontology {
             id: U64::<LE>::new(2),
-            parents: smallvec![],
+            parents: SmallVec::new(),
         },
         Ontology {
             id: U64::<LE>::new(3),
-            parents: smallvec![],
+            parents: SmallVec::new(),
         },
     ];
 

@@ -663,10 +663,7 @@ impl Dataset for OfflineDataset {
                 match records.next() {
                     Some(Ok(entry)) => {
                         if requested.remove(&entry.id) {
-                            return Some(Ok((
-                                entry.id,
-                                SmallVec::from_slice_copy(entry.ontology.as_slice()),
-                            )));
+                            return Some(Ok((entry.id, SmallVec::from(entry.ontology.as_slice()))));
                         }
                     }
                     Some(Err(error)) => return Some(Err(error)),

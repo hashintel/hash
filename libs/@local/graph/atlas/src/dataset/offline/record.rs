@@ -279,7 +279,7 @@ pub(super) fn node<'root>(
 ) -> Node<'root, ArchivedEntityId> {
     Node {
         id: record.id,
-        ontology: SmallVec::from_slice_copy(record.ontology.as_slice()),
+        ontology: SmallVec::from(record.ontology.as_slice()),
         embedding: Cow::Borrowed(embedding.aligned()),
         confidence: record.confidence.as_ref().copied(),
     }
@@ -301,7 +301,7 @@ pub(super) fn edge<'root>(
         id: record.id,
         source: record.source,
         target: record.target,
-        ontology: SmallVec::from_slice_copy(record.ontology.as_slice()),
+        ontology: SmallVec::from(record.ontology.as_slice()),
         embedding: record.embedding.as_ref().map(|position| {
             let position = usize::try_from(position.to_native())
                 .expect("the open bounds every embedding position by the column's length");
@@ -317,7 +317,7 @@ pub(super) fn edge<'root>(
 pub(super) fn ontology(record: &ArchivedOntologyRecord) -> Ontology<ArchivedOntologyTypeUuid> {
     Ontology {
         id: record.id,
-        parents: SmallVec::from_slice_copy(record.parents.as_slice()),
+        parents: SmallVec::from(record.parents.as_slice()),
     }
 }
 

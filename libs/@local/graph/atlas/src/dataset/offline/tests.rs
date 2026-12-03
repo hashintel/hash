@@ -5,7 +5,7 @@ use std::{collections::HashMap, fs, io};
 use camino::{Utf8Path, Utf8PathBuf};
 use futures::{Stream, StreamExt as _, TryStreamExt as _, stream};
 use rkyv::{api::high::to_bytes_in, util::AlignedVec};
-use smallvec::{SmallVec, smallvec};
+use smallvec::SmallVec;
 use zerocopy::FromBytes as _;
 
 use super::{
@@ -156,25 +156,25 @@ impl Fixture {
         let nodes = vec![
             Node {
                 id: entity(1),
-                ontology: smallvec![OntologyRowId::new(0), OntologyRowId::new(1)],
+                ontology: SmallVec::from([OntologyRowId::new(0), OntologyRowId::new(1)]),
                 embedding: Cow::Owned(vector(1)),
                 confidence: Some(unit_fraction!(0.75)),
             },
             Node {
                 id: entity(2),
-                ontology: smallvec![OntologyRowId::new(2)],
+                ontology: SmallVec::from([OntologyRowId::new(2)]),
                 embedding: Cow::Owned(vector(2)),
                 confidence: None,
             },
             Node {
                 id: entity(3),
-                ontology: smallvec![],
+                ontology: SmallVec::new(),
                 embedding: Cow::Owned(vector(3)),
                 confidence: Some(unit_fraction!(1.0)),
             },
             Node {
                 id: entity(4),
-                ontology: smallvec![OntologyRowId::new(0)],
+                ontology: SmallVec::from([OntologyRowId::new(0)]),
                 embedding: Cow::Owned(vector(4)),
                 confidence: None,
             },
@@ -193,7 +193,7 @@ impl Fixture {
                     id: entity(21),
                     source: NodeRowId::new(0),
                     target: NodeRowId::new(1),
-                    ontology: smallvec![OntologyRowId::new(1)],
+                    ontology: SmallVec::from([OntologyRowId::new(1)]),
                     embedding: Some(Cow::Owned(vector(21))),
                     confidence: Some(unit_fraction!(0.5)),
                     source_confidence: Some(unit_fraction!(0.25)),
@@ -203,7 +203,7 @@ impl Fixture {
                     id: entity(22),
                     source: NodeRowId::new(2),
                     target: NodeRowId::new(0),
-                    ontology: smallvec![],
+                    ontology: SmallVec::new(),
                     embedding: None,
                     confidence: None,
                     source_confidence: None,
@@ -213,15 +213,15 @@ impl Fixture {
             ontology: vec![
                 Ontology {
                     id: ontology_type(31),
-                    parents: smallvec![],
+                    parents: SmallVec::new(),
                 },
                 Ontology {
                     id: ontology_type(32),
-                    parents: smallvec![OntologyRowId::new(0)],
+                    parents: SmallVec::from([OntologyRowId::new(0)]),
                 },
                 Ontology {
                     id: ontology_type(33),
-                    parents: smallvec![OntologyRowId::new(0), OntologyRowId::new(1)],
+                    parents: SmallVec::from([OntologyRowId::new(0), OntologyRowId::new(1)]),
                 },
             ],
             canonical,

@@ -5,7 +5,7 @@ use std::{collections::HashMap, fs, io::Cursor};
 use hashql_core::id::{Id as _, IdSlice};
 use rand::SeedableRng as _;
 use rand_xoshiro::Xoshiro256PlusPlus;
-use smallvec::smallvec;
+use smallvec::SmallVec;
 use zerocopy::{IntoBytes as _, LE, TryFromBytes as _, U64};
 
 use super::{
@@ -74,7 +74,7 @@ fn nodes_only(embeddings: Vec<BoxedVecN<PROJECTOR_DIMENSIONS>>) -> MemoryDataset
         .enumerate()
         .map(|(row, embedding)| Node {
             id: U64::<LE>::new(row as u64),
-            ontology: smallvec![],
+            ontology: SmallVec::new(),
             embedding: Cow::Owned(embedding),
             confidence: None,
         })
