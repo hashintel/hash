@@ -2,7 +2,7 @@
  * Generates `docs/demos/<slug>.gen.tsx` from the inline demo components each
  * docs MDX page defines at module level (see
  * `scripts/shared/extract-inline-demos.ts` for why they must move for the
- * published pages). The generated modules become tsup entries
+ * published pages). The generated modules become tsdown entries
  * (`dist/docs/demos/<slug>.js`, client modules via the shared banner) that
  * the published MDX imports as `@hashintel/ds-components/docs/demos/<slug>`.
  *

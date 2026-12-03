@@ -1,6 +1,6 @@
 import { sva } from "@hashintel/ds-helpers/css";
 
-import { formSizes } from "../../util/form-size.recipe";
+import { formInlineElements, formSizes } from "../../util/form-size.recipe";
 import { formWidths } from "../../util/form-width.recipe";
 
 // Shared by the preset width variants (duplicated in base-input.recipe.ts —
@@ -13,6 +13,14 @@ const presetWidthWrapper = {
 const presetWidthSelect = {
   maxWidth: "[100%]",
   minWidth: "var(--form-min-width)",
+} as const;
+
+const clearFade = {
+  "&:is(:hover, :focus-within, :has([data-part='trigger'][data-state='open'])):has([data-part='clear']:not([data-hidden])) [data-part='trigger']":
+    {
+      maskImage:
+        "[linear-gradient(var(--select-clear-mask-direction, to right), black, black calc(100% - var(--select-clear-mask-span) - 0.75em), transparent calc(100% - var(--select-clear-mask-span)))]",
+    },
 } as const;
 
 export const selectRecipe = sva({
@@ -44,10 +52,7 @@ export const selectRecipe = sva({
       // Whole pixels (an even glyph inside even padding) keep the X on the
       // select's middle at every size
       "--select-clear-size": "round(0.625em, 2px)",
-      "--select-clear-padding": "round(0.3125em, 1px)",
-      "--select-icon-gap": "0.625em",
-      // Icon boxes carry their own margin around the ink
-      "--select-spinner-gap": "calc(var(--select-icon-gap) - 0.15em)",
+      "--select-arrow-size": "0.5em",
     },
     select: {
       display: "inline-flex",
@@ -65,6 +70,17 @@ export const selectRecipe = sva({
       "--base-input-focus-color": "var(--colors-neutral-s40)",
       "--base-input-border-color": "var(--colors-neutral-s40)",
       "--base-input-border-hover-color": "var(--colors-neutral-s80)",
+      "--select-arrow-margin-right": "var(--base-input-padding-x)",
+      "--select-start-inset": "0px",
+      "--select-end-inset": "0px",
+      "--select-inline-edge": "var(--form-inline-edge)",
+      "--select-clear-inset":
+        "calc(var(--form-inline-gap) - var(--base-input-padding-x))",
+      "--select-clear-offset": "var(--select-clear-inset)",
+      "--select-clear-mask-span":
+        "calc(var(--select-clear-offset) + var(--form-inline-size) + var(--form-inline-gap))",
+      "--select-arrow-space":
+        "calc(var(--select-arrow-shown, 1) * (var(--base-input-padding-x) + var(--select-arrow-size) + var(--select-arrow-margin-right)))",
       "&:has([data-disabled])": { cursor: "auto" },
       "& [data-part='trigger']:focus": { outline: "none" },
       "&:not(.layer-style_disabled):hover [data-part='clear']": {
@@ -91,9 +107,9 @@ export const selectRecipe = sva({
         display: "block",
         alignSelf: "center",
         marginLeft: "var(--base-input-padding-x)",
-        marginRight: "var(--base-input-padding-x)",
-        width: "[0.5em]",
-        height: "[0.5em]",
+        marginRight: "var(--select-arrow-margin-right)",
+        width: "var(--select-arrow-size)",
+        height: "var(--select-arrow-size)",
         borderRight: "[var(--select-stroke-width) solid currentColor]",
         borderBottom: "[var(--select-stroke-width) solid currentColor]",
         color: "neutral.s100",
@@ -111,8 +127,8 @@ export const selectRecipe = sva({
       borderRadius: "var(--base-input-border-radius)",
       minWidth: "0",
       flex: "[1 1 auto]",
-      width: "var(--form-width)",
-      maxWidth: "var(--form-width)",
+      width: "[calc(var(--form-width) - var(--select-arrow-space))]",
+      maxWidth: "[calc(var(--form-width) - var(--select-arrow-space))]",
     },
     trigger: {
       flex: "1",
@@ -140,27 +156,29 @@ export const selectRecipe = sva({
       whiteSpace: "nowrap",
       color: "fg.muted",
       position: "relative",
+      // Zero-width strut: the select's baseline stays on its text, not an icon's bottom edge
+      _before: { content: "'\\200B'", width: "0" },
     },
-    // Spaced by its box, not its ink, so a new spinner icon keeps the gaps
+    // Keeps the gap from the arrow, whose own margin is the text padding
     loading: {
       alignSelf: "center",
       position: "relative",
       marginRight:
-        "[round(var(--select-spinner-gap) + 0.05em - var(--base-input-padding-x), 1px)]",
+        "[calc(var(--form-inline-gap) - var(--base-input-padding-x))]",
+      "& > svg": { "--loading-spinner-size": "var(--form-inline-size)" },
     },
-    // --select-clear-inset is how far inside the trigger wrapper the X's ink
-    // ends. The arrow's ink starts 0.05em before its left margin ends, so
-    // this puts the X one icon gap left of the arrow.
     clear: {
-      "--select-clear-inset":
-        "calc(var(--select-icon-gap) + 0.05em - var(--base-input-padding-x))",
       position: "absolute",
       zIndex: "[1]",
-      right:
-        "[round(var(--select-clear-inset) - var(--select-clear-padding), 1px)]",
-      padding: "[var(--select-clear-padding)]",
+      right: "var(--select-clear-offset)",
+      width: "var(--form-inline-size)",
+      height: "var(--form-inline-size)",
+      boxSizing: "border-box",
+      padding: "0",
+      flex: "none",
       display: "flex",
       alignItems: "center",
+      justifyContent: "center",
       opacity: "0",
       // We set visibility and opacity because visibility prevents the clear button from being the first focus target
       // when focusing backwards but opacity allows us to add a transition animation
@@ -174,7 +192,8 @@ export const selectRecipe = sva({
         content: "'\\200B'",
         position: "absolute",
         paddingY: "[var(--form-padding-y)]",
-        insetX: "0",
+        left: "[calc(-1 * var(--form-inline-gap))]",
+        right: "[min(0px, -1 * var(--select-clear-offset))]",
         background: "[var(--base-input-background-color)]",
         zIndex: "[-2]",
         borderRightRadius: "var(--base-input-border-radius)",
@@ -183,7 +202,7 @@ export const selectRecipe = sva({
         content: "''",
         position: "absolute",
         borderRadius: "full",
-        inset: "0",
+        inset: "[-2px]",
         zIndex: "[-1]",
       },
     },
@@ -232,6 +251,7 @@ export const selectRecipe = sva({
         select: {
           borderColor: "var(--base-input-border-color)",
           color: "fg.body",
+          "--select-start-inset": "var(--base-input-padding-x)",
           "&:not(.layer-style_disabled):hover": {
             borderColor: "var(--base-input-border-hover-color)",
             "--base-input-background-color": "var(--colors-neutral-s10)",
@@ -248,6 +268,7 @@ export const selectRecipe = sva({
         },
         prefix: {
           paddingLeft: "2",
+          paddingRight: "[1px]",
         },
       },
       naked: {
@@ -258,12 +279,13 @@ export const selectRecipe = sva({
           letterSpacing: "[inherit]",
         },
         select: {
+          ...clearFade,
           borderStyle: "none",
           "--base-input-background-color": "transparent",
           "--base-input-padding-x": "spacing.2",
-          "&::after": {
-            marginRight: "[calc(var(--base-input-padding-x) / 2)]",
-          },
+          "--select-inline-edge": "0px",
+          "--select-arrow-margin-right":
+            "calc(var(--base-input-padding-x) / 2)",
         },
         trigger: {
           paddingY: "0",
@@ -271,15 +293,14 @@ export const selectRecipe = sva({
       },
       subtle: {
         select: {
+          ...clearFade,
           "--base-input-border-hover-color": "var(--colors-neutral-a40)",
           "--base-input-background-color": "transparent",
-          "&:is(:hover, :focus-within, :has([data-part='trigger'][data-state='open'])):has([data-part='clear']:not([data-hidden])) [data-part='trigger']":
-            {
-              "--select-clear-mask-span":
-                "[calc(var(--select-icon-gap) + 0.05em - var(--base-input-padding-x) + var(--select-clear-size) + var(--select-clear-padding))]",
-              maskImage:
-                "[linear-gradient(to right, black, black calc(100% - var(--select-clear-mask-span) - 0.75em), transparent calc(100% - var(--select-clear-mask-span)))]",
-            },
+          "--form-inline-edge": "var(--base-input-padding-x)",
+          "--select-inline-edge":
+            "calc(var(--form-inline-edge) - var(--base-input-padding-x) + 1px)",
+          "--select-arrow-margin-right":
+            "calc(var(--base-input-padding-x) / 2)",
           _before: {
             content: '""',
             position: "absolute",
@@ -304,16 +325,13 @@ export const selectRecipe = sva({
               borderColor: "var(--base-input-border-color)",
             },
           },
-          "&::after": {
-            marginRight: "[calc(var(--base-input-padding-x) / 2)]",
-          },
         },
         prefix: {
-          paddingLeft: "1",
+          paddingLeft:
+            "[calc(var(--spacing-1) + var(--base-input-padding-x) * 0.2)]",
+          paddingRight: "[1px]",
+          marginRight: "[calc(var(--base-input-padding-x) * -0.2)]",
           left: "[calc(var(--base-input-padding-x) * -1 + 1px)]",
-          "&[data-part='adornment-text']": {
-            left: "[calc(var(--base-input-padding-x) * -0.8 + 1px)]",
-          },
         },
         list: {
           "--select-list-reference-width":
@@ -328,6 +346,8 @@ export const selectRecipe = sva({
           ...formSizes.variants.sizes.xxs,
           "--base-input-border-radius": "radii.md",
           "--base-input-padding-x": "spacing.2",
+          "--base-input-padding-right": "spacing.1.5",
+          ...formInlineElements.variants.sizes.xxs,
         },
         readonly: { textStyle: formSizes.variants.sizes.xxs.textStyle },
       },
@@ -336,6 +356,8 @@ export const selectRecipe = sva({
           ...formSizes.variants.sizes.xs,
           "--base-input-border-radius": "radii.md",
           "--base-input-padding-x": "spacing.2",
+          "--base-input-padding-right": "spacing.1.5",
+          ...formInlineElements.variants.sizes.xs,
         },
         readonly: { textStyle: formSizes.variants.sizes.xs.textStyle },
       },
@@ -344,6 +366,8 @@ export const selectRecipe = sva({
           ...formSizes.variants.sizes.sm,
           "--base-input-border-radius": "radii.lg",
           "--base-input-padding-x": "spacing.2.5",
+          "--base-input-padding-right": "spacing.2",
+          ...formInlineElements.variants.sizes.sm,
         },
         readonly: { textStyle: formSizes.variants.sizes.sm.textStyle },
       },
@@ -352,6 +376,11 @@ export const selectRecipe = sva({
           ...formSizes.variants.sizes.md,
           "--base-input-border-radius": "radii.lg",
           "--base-input-padding-x": "spacing.3",
+          "--base-input-padding-right": "spacing.2",
+          ...formInlineElements.variants.sizes.md,
+        },
+        prefix: {
+          "&[data-icon] > svg": { "--icon-size": "22px" },
         },
         readonly: { textStyle: formSizes.variants.sizes.md.textStyle },
       },
@@ -360,6 +389,8 @@ export const selectRecipe = sva({
           ...formSizes.variants.sizes.lg,
           "--base-input-border-radius": "radii.xl",
           "--base-input-padding-x": "spacing.3.5",
+          "--base-input-padding-right": "spacing.2.5",
+          ...formInlineElements.variants.sizes.lg,
         },
         readonly: { textStyle: formSizes.variants.sizes.lg.textStyle },
       },
@@ -418,13 +449,18 @@ export const selectRecipe = sva({
         triggerWrapper: {
           display: "inline-grid",
           minWidth: "[unset]",
+          width: "[auto]",
+          maxWidth: "[none]",
         },
         trigger: {
           gridArea: "[1 / 1]",
+          maskImage: "[none !important]",
         },
         clear: {
           position: "relative",
           gridArea: "[1 / 2]",
+          marginLeft:
+            "[calc(var(--form-inline-gap) - var(--select-end-inset) + var(--select-clear-offset))]",
         },
         list: {
           width: "[auto]",
@@ -434,27 +470,52 @@ export const selectRecipe = sva({
     },
     align: {
       left: { trigger: { textAlign: "start", justifyContent: "flex-start" } },
-      center: { trigger: { textAlign: "center", justifyContent: "center" } },
-      right: { trigger: { textAlign: "end", justifyContent: "flex-end" } },
+      center: {
+        trigger: { textAlign: "center", justifyContent: "center" },
+        readonly: { textAlign: "center" },
+      },
+      right: {
+        trigger: { textAlign: "end", justifyContent: "flex-end" },
+        readonly: { textAlign: "end" },
+        loading: {
+          marginLeft: "var(--select-inline-edge)",
+          marginRight:
+            "[calc(var(--form-inline-gap) - var(--select-start-inset))]",
+        },
+        select: {
+          "--select-clear-inset-start": "var(--select-inline-edge)",
+          "--select-clear-offset": "var(--select-clear-inset-start)",
+          "--select-clear-mask-direction": "to left",
+        },
+        clear: {
+          right: "[auto]",
+          left: "var(--select-clear-offset)",
+          _before: {
+            left: "[min(0px, -1 * var(--select-clear-offset))]",
+            right: "[calc(-1 * var(--form-inline-gap))]",
+            borderRightRadius: "[0px]",
+            borderLeftRadius: "var(--base-input-border-radius)",
+          },
+        },
+      },
     },
     // The spinner sits between the X and the arrow
     loading: {
       true: {
-        clear: {
-          "--select-clear-inset": "var(--select-spinner-gap)",
+        select: {
+          "--select-clear-inset": "var(--form-inline-gap)",
         },
       },
     },
     hideArrow: {
       true: {
         select: {
+          "--select-arrow-shown": "0",
+          "--select-clear-inset": "var(--select-inline-edge)",
           "&::after": { display: "none" },
         },
         loading: {
-          marginRight: "0",
-        },
-        clear: {
-          "--select-clear-inset": "var(--base-input-padding-x)",
+          marginRight: "var(--select-inline-edge)",
         },
       },
     },
@@ -511,8 +572,52 @@ export const selectRecipe = sva({
       variant: "default",
       hasPrefix: true,
       css: {
+        select: {
+          "--select-start-inset": "calc(var(--base-input-padding-x) / 2)",
+        },
         trigger: {
-          paddingLeft: "[calc(var(--base-input-padding-x) * 3 / 4)]",
+          paddingLeft: "var(--select-start-inset)",
+        },
+      },
+    },
+    {
+      align: "right",
+      loading: true,
+      css: {
+        select: {
+          "--select-clear-inset-start": "var(--select-start-inset)",
+        },
+      },
+    },
+    {
+      align: "right",
+      hideArrow: true,
+      css: {
+        loading: {
+          marginRight:
+            "[calc(var(--form-inline-gap) - var(--select-start-inset))]",
+        },
+      },
+    },
+    {
+      align: "right",
+      width: "fitContent",
+      css: {
+        trigger: { gridArea: "[1 / 2]" },
+        clear: {
+          gridArea: "[1 / 1]",
+          marginLeft: "0",
+          marginRight:
+            "[calc(var(--form-inline-gap) - var(--select-start-inset) + var(--select-clear-offset))]",
+        },
+      },
+    },
+    {
+      align: "right",
+      customRender: true,
+      css: {
+        trigger: {
+          clipPath: "[inset(0 0 0 var(--select-start-inset))]",
         },
       },
     },
@@ -520,8 +625,20 @@ export const selectRecipe = sva({
       hideArrow: true,
       loading: true,
       css: {
-        clear: {
-          "--select-clear-inset": "var(--select-spinner-gap)",
+        select: {
+          "--select-clear-inset": "var(--form-inline-gap)",
+        },
+      },
+    },
+    {
+      variant: "default",
+      hideArrow: true,
+      css: {
+        select: {
+          "--select-end-inset": "var(--base-input-padding-right)",
+        },
+        trigger: {
+          paddingRight: "var(--select-end-inset)",
         },
       },
     },

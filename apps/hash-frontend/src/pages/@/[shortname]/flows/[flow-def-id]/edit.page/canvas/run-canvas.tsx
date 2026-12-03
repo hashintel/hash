@@ -35,6 +35,7 @@ import type {
   ForEachLayout,
   TriggerCard,
 } from "./flow-graph";
+import type { FocusRequest } from "./use-step-focus";
 import type { StepPosition } from "@local/hash-isomorphic-utils/flows/flow-editor";
 import type { FlowDefinition } from "@local/hash-isomorphic-utils/flows/types";
 import type { NodeChange } from "@xyflow/react";
@@ -82,8 +83,7 @@ type RunCanvasProps = {
   live: boolean;
   selectedStepIds: string[];
   onSelectionChange: (stepIds: string[]) => void;
-  /** A new object each time, so the same step can be focused twice. */
-  focusRequest: { stepId: string } | null;
+  focusRequest: FocusRequest | null;
   collapsedStepIds: Set<string>;
   onToggleCollapsed: (stepId: string) => void;
   /**

@@ -1,4 +1,8 @@
-import { getArcEndpoint, toPetrinautId } from "@hashintel/petrinaut-core";
+import {
+  getArcEndpoint,
+  scopedId,
+  toPetrinautId,
+} from "@hashintel/petrinaut-core";
 import { actionDefinitions } from "@local/hash-isomorphic-utils/flows/action-definitions";
 
 import {
@@ -82,19 +86,12 @@ export type FlowNetStepRun = { stepId: string; itemPath: number[] };
  */
 export type FlowNetPath = readonly [string, ...string[]];
 
-/**
- * A key for a path in maps and sets: its ids joined with `::`, the id Petrinaut's flattener gives the item. This
- * mirrors `scopedId` in `@hashintel/petrinaut-core`'s `composition/scoped-id.ts`, which isn't exported.
- * Petrinaut ids are lowercase UUIDs, so `::` can't appear in one.
- */
-export const flowNetPathKey = (path: FlowNetPath) => path.join("::");
+/** The id Petrinaut's flattener gives the item at this path. */
+export const flowNetPathKey: (path: FlowNetPath) => string = scopedId;
 
 export const isSameFlowNetPath = (path: FlowNetPath, otherPath: FlowNetPath) =>
   path.length === otherPath.length &&
   path.every((id, index) => otherPath[index] === id);
-
-/** For messages only. */
-export const formatFlowNetPath = (path: FlowNetPath) => path.join(".");
 
 /** Where the value a token refers to comes from. Tokens carry references to values, never the values themselves. */
 export type FlowNetValueRef =
@@ -525,7 +522,7 @@ export const startFlowNetRun = (
 
     if (!tokens || index === -1) {
       throw new FlowNetInterpreterError(
-        `There is no such token at ${formatFlowNetPath(path)} to take`,
+        `There is no such token at ${flowNetPathKey(path)} to take`,
       );
     }
 
@@ -591,7 +588,7 @@ export const startFlowNetRun = (
 
     if (!anchorArc) {
       throw new FlowNetInterpreterError(
-        `Transition "${transition.name}" takes nothing from ${formatFlowNetPath(anchorPath)}`,
+        `Transition "${transition.name}" takes nothing from ${flowNetPathKey(anchorPath)}`,
       );
     }
 
