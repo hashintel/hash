@@ -1,0 +1,191 @@
+/*
+ * The figures of the arc routing guide. Plain CSS on the custom properties
+ * of `diagram.css`, which the figure around each of them loads.
+ */
+
+.pnd-routing {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  border: 1px solid var(--pnd-line);
+  border-radius: 0.5rem;
+  background: var(--pnd-surface);
+}
+
+.pnd-net {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 0.35rem;
+  /* A drag on a node moves the node: the page scrolls from beside it. */
+  user-select: none;
+}
+
+.pnd-net-node {
+  fill: var(--sl-color-bg, Canvas);
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+
+.pnd-net-label {
+  fill: currentColor;
+  font-size: 15px;
+  text-anchor: middle;
+  pointer-events: none;
+}
+
+.pnd-net-point {
+  fill: var(--pnd-core);
+}
+
+.pnd-net-reach {
+  fill: transparent;
+}
+
+.pnd-net-movable {
+  cursor: grab;
+  touch-action: none;
+  outline: none;
+}
+
+.pnd-net-movable:active {
+  cursor: grabbing;
+}
+
+.pnd-net-movable:focus-visible :is(.pnd-net-node, .pnd-net-point) {
+  stroke: var(--pnd-core);
+  stroke-width: 3;
+}
+
+.pnd-net-arc {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+}
+
+.pnd-net-head {
+  fill: currentColor;
+}
+
+/* Where an end is, straight out of the outline there, and the way it leaves. */
+.pnd-net-end {
+  fill: var(--pnd-worker);
+}
+
+.pnd-net-normal {
+  stroke: var(--pnd-muted);
+  stroke-width: 1;
+  stroke-dasharray: 2 3;
+}
+
+.pnd-net-direction {
+  stroke: var(--pnd-worker);
+  stroke-width: 2;
+}
+
+/* The ring of the side dial: one colour per side of the node. */
+.pnd-net-side {
+  opacity: 0.85;
+}
+
+.pnd-side-top {
+  --pnd-side: var(--pnd-react);
+}
+
+.pnd-side-right {
+  --pnd-side: var(--pnd-ui);
+}
+
+.pnd-side-bottom {
+  --pnd-side: var(--pnd-worker);
+}
+
+.pnd-side-left {
+  --pnd-side: var(--pnd-core);
+}
+
+.pnd-net-side {
+  fill: var(--pnd-side);
+}
+
+.pnd-routing-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.pnd-routing-key li {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.pnd-routing-key i {
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 0.15rem;
+  background: var(--pnd-side);
+}
+
+.pnd-routing-key [data-taken] {
+  font-weight: 600;
+}
+
+.pnd-routing-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.pnd-routing-options label {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  cursor: pointer;
+}
+
+/* A label, a slider and its value, in as many columns as the page has room for. */
+.pnd-routing-sliders {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: 0.35rem 1.5rem;
+}
+
+.pnd-routing-slider {
+  display: grid;
+  grid-template-columns: 7.5rem minmax(0, 1fr) 2.75rem;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.pnd-routing-slider output {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--pnd-muted);
+}
+
+.pnd-routing-slider input {
+  min-width: 0;
+  accent-color: var(--pnd-core);
+}
+
+.pnd-routing button {
+  padding: 0.25rem 0.6rem;
+  border: 1px solid var(--pnd-line);
+  border-radius: 0.3rem;
+  background: transparent;
+  color: var(--pnd-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.pnd-routing button:hover {
+  color: inherit;
+}

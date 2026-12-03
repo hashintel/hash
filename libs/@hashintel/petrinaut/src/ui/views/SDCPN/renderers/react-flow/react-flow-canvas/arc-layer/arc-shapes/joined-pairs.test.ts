@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { scene } from "../scene.test-helpers";
+import { scene } from "../../scene.test-helpers";
 import { joinedPairs } from "./joined-pairs";
 
 it("says whether a line runs from one node to another, in that direction", () => {

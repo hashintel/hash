@@ -1,6 +1,11 @@
 import { createContext } from "react";
 
 import {
+  type ArcRoutingSettings,
+  defaultArcRoutingSettings,
+} from "@hashintel/petrinaut-core";
+
+import {
   useSelected,
   useSelectedFields,
   type Published,
@@ -57,6 +62,12 @@ export type UserSettings = {
    * only useful when you are debugging why something did not compile.
    */
   showCompilationOutput: boolean;
+  /**
+   * How the arcs of a node share its outline: their spacing, the side they
+   * take and how they turn. The object is replaced whole, and the canvas
+   * routes every arc again when it is.
+   */
+  arcRouting: ArcRoutingSettings;
   /** Plugins the user switched off in the Plugins section, by id. */
   disabledPluginIds: readonly string[];
   /**
@@ -91,6 +102,7 @@ const plainSettingKeys = [
   "partialSelection",
   "enableNetComponents",
   "showCompilationOutput",
+  "arcRouting",
 ] as const satisfies (keyof UserSettings)[];
 
 type PlainSettingKey = (typeof plainSettingKeys)[number];
@@ -145,6 +157,7 @@ export const defaultUserSettings: UserSettings = {
   partialSelection: true,
   enableNetComponents: false,
   showCompilationOutput: false,
+  arcRouting: defaultArcRoutingSettings,
   disabledPluginIds: [],
   assistantPluginId: null,
   subViewPanels: {},

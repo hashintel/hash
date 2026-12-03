@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 
+import { arcLastStretch } from "@hashintel/petrinaut-core";
+
 import {
   ARC_STROKE_WIDTH,
   arcHeadPath,
   arcLineStop,
   casedArcHeadPath,
 } from "./arc-head";
-import { arcLastStretch } from "./shared/outline-arcs";
 
 import type { CanvasPoint } from "../../../canvas-scene";
 

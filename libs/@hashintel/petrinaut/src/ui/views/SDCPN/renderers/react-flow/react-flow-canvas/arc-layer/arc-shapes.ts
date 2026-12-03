@@ -4,19 +4,21 @@
  * does: arc-layer.mdx.
  */
 
+import {
+  type ArcPlacements,
+  type ArcRoutingSettings,
+  type FixedEndpoint,
+  type OutlineNode,
+  placeArcEnds,
+  type PlacedArc,
+  type RoutedArc,
+} from "@hashintel/petrinaut-core";
+
 import { sameItems } from "../../../../use-stable-items";
 import { arcHeadPath } from "../arc-head";
-import { joinedPairs } from "../shared/joined-pairs";
-import {
-  type ArcEnd,
-  curvePath,
-  type FixedEndpoint,
-  getOutlineNode,
-  type OutlineNode,
-  pathPoint,
-  sameEnd,
-} from "../shared/outline-arcs";
+import { curvePath, getOutlineNode, pathPoint } from "../shared/outline-arcs";
 import { type ArcGeometry, arcGeometry } from "./arc-shapes/arc-geometry";
+import { joinedPairs } from "./arc-shapes/joined-pairs";
 
 import type {
   CanvasArc,
@@ -48,11 +50,11 @@ export type ArcShape = Pick<
   | "sourceId"
   | "targetId"
 > & {
-  /** What the arc ends at. Unchanged ends are the same objects. */
-  source: ArcEnd;
-  target: ArcEnd;
-  /** Whether an arc runs the other way between the same two nodes. */
-  hasReverseArc: boolean;
+  /**
+   * Where the arc meets its two ends, among the other arcs of its nodes. The
+   * same object for as long as the arc follows the same line.
+   */
+  placed: PlacedArc;
   geometry: ArcGeometry;
   /**
    * The line up to the arrowhead, the whole line, which runs on a little
@@ -74,6 +76,8 @@ export type ArcShapes = {
   byId: ReadonlyMap<string, ArcShape>;
   /** The outline of each node that has one, by node id. */
   outlines: ReadonlyMap<string, OutlineNode>;
+  /** Where every arc meets its nodes, which the next scene is routed from. */
+  placements: ArcPlacements;
 };
 
 const sameOutline = (left: OutlineNode, right: OutlineNode): boolean =>
@@ -100,22 +104,16 @@ const outlinesOf = (
 };
 
 /** What a shape has of its curve alone: an arc that only changes colour keeps it. */
-type ArcCurveShape = Pick<
-  ArcShape,
-  "source" | "target" | "hasReverseArc" | "geometry" | "paths"
->;
+type ArcCurveShape = Pick<ArcShape, "placed" | "geometry" | "paths">;
 
 const curveOf = (
-  source: ArcEnd,
-  target: ArcEnd,
-  hasReverseArc: boolean,
+  placed: PlacedArc,
+  routing: ArcRoutingSettings,
 ): ArcCurveShape => {
-  const geometry = arcGeometry(source, target, hasReverseArc);
+  const geometry = arcGeometry(placed, routing);
   const shaft = curvePath(geometry.curve);
   return {
-    source,
-    target,
-    hasReverseArc,
+    placed,
     geometry,
     paths: {
       shaft,
@@ -128,7 +126,7 @@ const curveOf = (
 
 const toShape = (
   arc: CanvasArc,
-  { source, target, hasReverseArc, geometry, paths }: ArcCurveShape,
+  { placed, geometry, paths }: ArcCurveShape,
   alone: boolean,
 ): ArcShape => ({
   id: arc.id,
@@ -140,36 +138,60 @@ const toShape = (
   transitionId: arc.transitionId,
   sourceId: arc.sourceId,
   targetId: arc.targetId,
-  source,
-  target,
-  hasReverseArc,
+  placed,
   geometry,
   paths,
   alone,
 });
 
 /**
+ * The nodes that are being dragged, and the nodes that share an arc with
+ * one. The ends at a node are placed together, so an arc at either kind can
+ * follow a new line on every frame of the drag.
+ */
+const nodesNearDrag = ({
+  nodes,
+  arcs,
+}: Pick<CanvasScene, "nodes" | "arcs">): ReadonlySet<string> => {
+  const dragged = new Set<string>();
+  for (const node of nodes) {
+    if (node.dragging) {
+      dragged.add(node.id);
+    }
+  }
+  if (dragged.size === 0) {
+    return dragged;
+  }
+  const near = new Set(dragged);
+  for (const arc of arcs) {
+    if (dragged.has(arc.sourceId)) {
+      near.add(arc.targetId);
+    }
+    if (dragged.has(arc.targetId)) {
+      near.add(arc.sourceId);
+    }
+  }
+  return near;
+};
+
+/**
  * The shapes of a scene's arcs. `leavingFocus` names the arcs that had a
- * focus role until a moment ago. arc-layer.mdx lists when an arc is
- * `alone`.
+ * focus role until a moment ago, and `routing` is how the arcs of a node
+ * share its outline. arc-layer.mdx lists when an arc is `alone`.
  */
 export const arcShapes = (
   scene: Pick<CanvasScene, "nodes" | "arcs">,
   portEnds: PortEnds,
   leavingFocus: ReadonlySet<string>,
+  routing: ArcRoutingSettings,
   previous?: ArcShapes,
 ): ArcShapes => {
   const outlines = outlinesOf(scene.nodes, previous?.outlines);
-  const dragged = new Set<string>();
-  for (const node of scene.nodes) {
-    if (node.dragging) {
-      dragged.add(node.id);
-    }
-  }
   const hasArc = joinedPairs(scene.arcs);
-  const byId = new Map<string, ArcShape>();
-  const list: ArcShape[] = [];
 
+  // The arcs that have both their ends, and what routing needs of each.
+  const drawn: CanvasArc[] = [];
+  const routed: RoutedArc[] = [];
   for (const arc of scene.arcs) {
     const source = arc.sourcePortId
       ? portEnds.get(arc.id)?.source
@@ -177,11 +199,26 @@ export const arcShapes = (
     const target = arc.targetPortId
       ? portEnds.get(arc.id)?.target
       : outlines.get(arc.targetId);
-    // An arc whose node is missing, or whose pin is not measured yet.
-    if (!source || !target) {
-      continue;
+    // Left out: an arc whose node is missing, or whose pin is not measured.
+    if (source && target) {
+      drawn.push(arc);
+      routed.push({
+        source,
+        target,
+        paired: hasArc(arc.targetId, arc.sourceId),
+      });
     }
-    const hasReverseArc = hasArc(arc.targetId, arc.sourceId);
+  }
+  const placements = placeArcEnds(routed, routing, previous?.placements);
+
+  const nearDrag = nodesNearDrag(scene);
+  const byId = new Map<string, ArcShape>();
+  const list: ArcShape[] = [];
+  drawn.forEach((arc, index) => {
+    const placed = placements.placed[index];
+    if (!placed) {
+      return;
+    }
     const alone =
       arc.kind !== "standard" ||
       arc.focus !== "none" ||
@@ -189,14 +226,10 @@ export const arcShapes = (
       arc.sourcePortId !== null ||
       arc.targetPortId !== null ||
       leavingFocus.has(arc.id) ||
-      dragged.has(arc.sourceId) ||
-      dragged.has(arc.targetId);
+      nearDrag.has(arc.sourceId) ||
+      nearDrag.has(arc.targetId);
     const was = previous?.byId.get(arc.id);
-    const sameCurve =
-      was !== undefined &&
-      sameEnd(was.source, source) &&
-      sameEnd(was.target, target) &&
-      was.hasReverseArc === hasReverseArc;
+    const sameCurve = was?.placed === placed;
     const kept =
       sameCurve &&
       was.kind === arc.kind &&
@@ -208,16 +241,17 @@ export const arcShapes = (
 
     const shape = kept
       ? was
-      : toShape(
-          arc,
-          sameCurve ? was : curveOf(source, target, hasReverseArc),
-          alone,
-        );
+      : toShape(arc, sameCurve ? was : curveOf(placed, routing), alone);
     byId.set(arc.id, shape);
     list.push(shape);
-  }
+  });
 
   const sameList = previous !== undefined && sameItems(previous.list, list);
 
-  return { list: sameList ? previous.list : list, byId, outlines };
+  return {
+    list: sameList ? previous.list : list,
+    byId,
+    outlines,
+    placements,
+  };
 };
