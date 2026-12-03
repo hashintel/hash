@@ -10,12 +10,12 @@ import { useEditorActions } from "../../../../../../react/state/editor-context";
 import { useCodeNavigation } from "../../../../../monaco/code-navigation-context";
 import { problemTextStyle } from "../../../../../shared/problem-severity";
 import { useKeptState } from "../../../../../shared/use-kept-state";
+import { severityOfDiagnostic } from "../../../shared/diagnostic-severity";
 import { useCompositionProblems } from "../../../shared/use-composition-problems";
 import { CompositionDiagnostics } from "./diagnostics/composition-diagnostics";
 import { DiagnosticsGroup } from "./diagnostics/diagnostics-group";
 import {
   groupDiagnosticsByEntity,
-  severityOfDiagnostic,
   type EntityDiagnostics,
 } from "./diagnostics/group-diagnostics";
 import { NetClassSummary } from "./diagnostics/net-class-summary";

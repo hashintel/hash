@@ -7,10 +7,7 @@ import {
   type Diagnostic,
 } from "@hashintel/petrinaut-core";
 
-import {
-  groupDiagnosticsByEntity,
-  severityOfDiagnostic,
-} from "./group-diagnostics";
+import { groupDiagnosticsByEntity } from "./group-diagnostics";
 
 const diagnostic = (
   message: string,
@@ -29,20 +26,6 @@ const net = {
   differentialEquations: [{ id: "de1", name: "Decay" }],
   places: [{ id: "p1", name: "Depot" }],
 };
-
-describe("severityOfDiagnostic", () => {
-  it("reads a hint as a note, and no severity as an error", () => {
-    expect(
-      [
-        DiagnosticSeverity.Error,
-        DiagnosticSeverity.Warning,
-        DiagnosticSeverity.Information,
-        DiagnosticSeverity.Hint,
-        undefined,
-      ].map((severity) => severityOfDiagnostic(diagnostic("any", severity))),
-    ).toEqual(["error", "warning", "info", "info", "error"]);
-  });
-});
 
 describe("groupDiagnosticsByEntity", () => {
   it("lists a transition's lambda and kernel under the one transition", () => {

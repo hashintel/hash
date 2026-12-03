@@ -1,14 +1,9 @@
-import {
-  DiagnosticSeverity,
-  parseDocumentUri,
-} from "@hashintel/petrinaut-core";
+import { parseDocumentUri } from "@hashintel/petrinaut-core";
+
+import { severityOfDiagnostic } from "../../../../shared/diagnostic-severity";
 
 import type { SeverityCounts } from "./severity-counts";
-import type {
-  Diagnostic,
-  ProblemSeverity,
-  SelectionItemType,
-} from "@hashintel/petrinaut-core";
+import type { Diagnostic, SelectionItemType } from "@hashintel/petrinaut-core";
 
 type NamedEntity = { id: string; name: string };
 
@@ -58,25 +53,6 @@ const ownerOf = {
     part: string | null;
   }
 >;
-
-/**
- * The severity of a code diagnostic, in the three the panel lists problems
- * with. A hint is a note, and a diagnostic that names no severity is an
- * error, as the editor underlines it.
- */
-export const severityOfDiagnostic = (
-  diagnostic: Diagnostic,
-): ProblemSeverity => {
-  switch (diagnostic.severity) {
-    case DiagnosticSeverity.Warning:
-      return "warning";
-    case DiagnosticSeverity.Information:
-    case DiagnosticSeverity.Hint:
-      return "info";
-    default:
-      return "error";
-  }
-};
 
 export interface EntityDiagnostics {
   entityType: SelectionItemType;
