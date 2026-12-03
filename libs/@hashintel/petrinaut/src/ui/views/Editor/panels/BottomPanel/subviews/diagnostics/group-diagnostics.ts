@@ -1,6 +1,14 @@
-import { parseDocumentUri } from "@hashintel/petrinaut-core";
+import {
+  DiagnosticSeverity,
+  parseDocumentUri,
+} from "@hashintel/petrinaut-core";
 
-import type { Diagnostic, SelectionItemType } from "@hashintel/petrinaut-core";
+import type { SeverityCounts } from "./severity-counts";
+import type {
+  Diagnostic,
+  ProblemSeverity,
+  SelectionItemType,
+} from "@hashintel/petrinaut-core";
 
 type NamedEntity = { id: string; name: string };
 
@@ -51,12 +59,32 @@ const ownerOf = {
   }
 >;
 
+/**
+ * The severity of a code diagnostic, in the three the panel lists problems
+ * with. A hint is a note, and a diagnostic that names no severity is an
+ * error, as the editor underlines it.
+ */
+export const severityOfDiagnostic = (
+  diagnostic: Diagnostic,
+): ProblemSeverity => {
+  switch (diagnostic.severity) {
+    case DiagnosticSeverity.Warning:
+      return "warning";
+    case DiagnosticSeverity.Information:
+    case DiagnosticSeverity.Hint:
+      return "info";
+    default:
+      return "error";
+  }
+};
+
 export interface EntityDiagnostics {
   entityType: SelectionItemType;
   entityId: string;
   /** The kind of the entity and its name, or its id when the net does not hold it. */
   label: string;
-  errorCount: number;
+  /** How many diagnostics of each severity the entity's documents hold. */
+  counts: SeverityCounts;
   /** One entry per code document of the entity that has diagnostics. */
   documents: {
     uri: string;
@@ -93,12 +121,14 @@ export const groupDiagnosticsByEntity = (
         entityType: owner.entityType,
         entityId: parsed.itemId,
         label: `${owner.entityLabel}: ${entity?.name ?? parsed.itemId}`,
-        errorCount: 0,
+        counts: { error: 0, warning: 0, info: 0 },
         documents: [],
       };
       groups.set(key, group);
     }
-    group.errorCount += diagnostics.length;
+    for (const diagnostic of diagnostics) {
+      group.counts[severityOfDiagnostic(diagnostic)] += 1;
+    }
     group.documents.push({ uri, part: owner.part, diagnostics });
   }
 

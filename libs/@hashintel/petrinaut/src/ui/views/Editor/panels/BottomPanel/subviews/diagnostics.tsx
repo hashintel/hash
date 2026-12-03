@@ -1,23 +1,25 @@
 import { use } from "react";
 
 import { Banner } from "@hashintel/ds-components";
-import { css } from "@hashintel/ds-helpers/css";
+import { css, cx } from "@hashintel/ds-helpers/css";
 
 import { useSDCPNState } from "../../../../../../react/document/sdcpn-context";
 import { LanguageClientContext } from "../../../../../../react/lsp/context";
 import { SimulationContext } from "../../../../../../react/simulation/context";
 import { useEditorActions } from "../../../../../../react/state/editor-context";
 import { useCodeNavigation } from "../../../../../monaco/code-navigation-context";
+import { problemTextStyle } from "../../../../../shared/problem-severity";
 import { useKeptState } from "../../../../../shared/use-kept-state";
 import { useCompositionProblems } from "../../../shared/use-composition-problems";
 import { CompositionDiagnostics } from "./diagnostics/composition-diagnostics";
-import { countOf } from "./diagnostics/count-of";
 import { DiagnosticsGroup } from "./diagnostics/diagnostics-group";
 import {
   groupDiagnosticsByEntity,
+  severityOfDiagnostic,
   type EntityDiagnostics,
 } from "./diagnostics/group-diagnostics";
 import { NetClassSummary } from "./diagnostics/net-class-summary";
+import { describeSeverityCounts } from "./diagnostics/severity-counts";
 import {
   bulletStyle,
   diagnosticButtonStyle,
@@ -166,8 +168,8 @@ const DiagnosticsContent: React.FC = () => {
           <DiagnosticsGroup
             key={entityKey}
             label={entity.label}
-            count={countOf(entity.errorCount, "error")}
-            hasErrors
+            count={describeSeverityCounts(entity.counts)}
+            hasErrors={entity.counts.error > 0}
             expanded={!collapsedEntities.has(entityKey)}
             onToggle={() => toggleEntity(entityKey)}
           >
@@ -188,7 +190,8 @@ const DiagnosticsContent: React.FC = () => {
                         onClick={() =>
                           revealDiagnostic(entity, codeDocument.uri)
                         }
-                        className={diagnosticButtonStyle}
+                        className={cx(diagnosticButtonStyle, problemTextStyle)}
+                        data-severity={severityOfDiagnostic(diagnostic)}
                       >
                         <span className={bulletStyle}>•</span>
                         {diagnostic.message}
