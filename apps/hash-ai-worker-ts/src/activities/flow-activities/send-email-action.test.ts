@@ -88,7 +88,9 @@ const sent = {
 describe("sendEmailAction", () => {
   it("sends the body as plain text, with replies going to the person who started the run", async () => {
     await expect(
-      run({ body: "Hi <b>Ada</b> & co,\n\nSee <script>alert(1)</script>" }),
+      run({
+        body: `Hi <b>Ada</b> & "co",\r\n\nSee <script>alert('1')</script>`,
+      }),
     ).resolves.toEqual(sent);
 
     expect(getUserEmail).toHaveBeenCalledWith("starter");
@@ -96,8 +98,8 @@ describe("sendEmailAction", () => {
       to: "ada@hash.ai",
       replyTo: "starter@example.com",
       subject: "Your order",
-      text: "Hi <b>Ada</b> & co,\n\nSee <script>alert(1)</script>",
-      html: '<div style="white-space: pre-wrap">Hi &lt;b&gt;Ada&lt;/b&gt; &amp; co,\n\nSee &lt;script&gt;alert(1)&lt;/script&gt;</div>',
+      text: `Hi <b>Ada</b> & "co",\r\n\nSee <script>alert('1')</script>`,
+      html: "Hi &lt;b&gt;Ada&lt;/b&gt; &amp; &quot;co&quot;,<br><br>See &lt;script&gt;alert(&#39;1&#39;)&lt;/script&gt;",
     });
   });
 
@@ -184,7 +186,7 @@ describe("sendEmailAction", () => {
     });
   });
 
-  it("fails without retrying when the worker has no email transporter", async () => {
+  it("fails when the worker has no email transporter", async () => {
     vi.mocked(getEmailTransporter).mockReturnValue(null);
 
     await expect(run()).resolves.toMatchObject({

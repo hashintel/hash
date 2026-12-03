@@ -9,13 +9,11 @@ export type EmailTransporterSendMailOptions = {
   replyTo?: string;
 };
 
-export type SentEmail = {
-  messageId: string;
-};
-
 export type EmailTransporter = {
   /** @throws {EmailSendError} if the email wasn't sent, or may not have been. */
-  sendMail(options: EmailTransporterSendMailOptions): Promise<SentEmail>;
+  sendMail(
+    options: EmailTransporterSendMailOptions,
+  ): Promise<{ messageId: string }>;
 };
 
 /**

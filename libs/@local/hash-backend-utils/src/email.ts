@@ -17,11 +17,10 @@ export type {
   EmailSendFailureOutcome,
   EmailTransporter,
   EmailTransporterSendMailOptions,
-  SentEmail,
 } from "./email/shared/email-transporter.js";
 export { EmailSendError } from "./email/shared/email-transporter.js";
 
-export type CreateEmailTransporterParams = {
+type CreateEmailTransporterParams = {
   logger: Pick<Logger, "error">;
   /**
    * The sender of an email that doesn't name one. By default, `SYSTEM_EMAIL_SENDER_NAME <SYSTEM_EMAIL_ADDRESS>`, both

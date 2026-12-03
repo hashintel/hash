@@ -1,4 +1,7 @@
-import { createEmailTransporter as createSendingEmailTransporter } from "@local/hash-backend-utils/email";
+import {
+  createEmailTransporter as createSendingEmailTransporter,
+  EmailSendError,
+} from "@local/hash-backend-utils/email";
 
 import {
   isDevEnv,
@@ -53,7 +56,13 @@ export const createEmailTransporter = (): EmailTransporter => {
       transporter.sendMail(mail).then(
         () => undefined,
         (error: unknown) => {
-          logger.error("Error sending email", { error });
+          /* The provider's own error, as was logged before the transporters said what became of the email. */
+          logger.error(
+            "Error sending email",
+            error instanceof EmailSendError
+              ? { error: error.cause, outcome: error.outcome }
+              : { error },
+          );
         },
       ),
   };

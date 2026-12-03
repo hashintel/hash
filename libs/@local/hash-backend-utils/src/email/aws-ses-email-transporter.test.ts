@@ -62,9 +62,10 @@ beforeAll(async () => {
     server.listen(0, "127.0.0.1", resolve);
   });
 
-  /* The AWS SDK reads these when a client is created. */
+  /* The AWS SDK reads these when a client is created. The stand-in checks no signature, so any credentials do. */
   process.env.AWS_ENDPOINT_URL_SESV2 = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   process.env.AWS_ACCESS_KEY_ID = "test";
+  // nosemgrep: ajinabraham.njsscan.generic.hardcoded_secrets.node_secret
   process.env.AWS_SECRET_ACCESS_KEY = "test";
 });
 

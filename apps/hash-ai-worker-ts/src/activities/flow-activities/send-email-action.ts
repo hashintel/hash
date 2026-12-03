@@ -1,5 +1,6 @@
 import { Context } from "@temporalio/activity";
 import { backOff } from "exponential-backoff";
+import escape from "lodash/escape.js";
 
 import { EmailSendError } from "@local/hash-backend-utils/email";
 import { getSimplifiedFlowActionInputs } from "@local/hash-isomorphic-utils/flows/action-definitions";
@@ -33,11 +34,12 @@ const maxTries = 3;
 
 /**
  * Runs `action` up to three times, a second and then two apart, for as long as `retryable` says its failure left the
- * email unsent. The tries are within one attempt of the step, as only its first attempt sends.
+ * email unsent, as any failure before the send does. The tries are within one attempt of the step, as only its first
+ * attempt sends.
  */
 const tryWhileNotSent = <Result>(
   action: () => Promise<Result>,
-  retryable: (error: unknown) => boolean,
+  retryable: (error: unknown) => boolean = () => true,
 ) =>
   backOff(action, {
     numOfAttempts: maxTries,
@@ -55,17 +57,12 @@ const tryWhileNotSent = <Result>(
     },
   });
 
-const escapeHtml = (text: string) =>
-  text
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
-
-/** The body as HTML, escaped: it can come from a model or an entity, so none of it is sent as markup. */
+/**
+ * The body as HTML, escaped: it can come from a model or an entity, so none of it is sent as markup. Its line breaks
+ * are `<br>`s, as not every email client keeps them for `white-space`.
+ */
 const plainTextToHtml = (text: string) =>
-  `<div style="white-space: pre-wrap">${escapeHtml(text)}</div>`;
+  escape(text).replace(/\r\n?|\n/g, "<br>");
 
 /**
  * Sends one plain-text email to one address and returns the ID the provider gave it. Replies go to the address given,
@@ -130,10 +127,8 @@ export const sendEmailAction: FlowActionActivity<"sendEmail"> = async ({
     emailTransporter = getEmailTransporter();
 
     if (emailTransporter && !replyTo) {
-      const { flowTriggerEntityId, userAuthentication } = await tryWhileNotSent(
-        getFlowContext,
-        () => true,
-      );
+      const { flowTriggerEntityId, userAuthentication } =
+        await tryWhileNotSent(getFlowContext);
 
       if (flowTriggerEntityId) {
         return failure(
@@ -142,9 +137,8 @@ export const sendEmailAction: FlowActionActivity<"sendEmail"> = async ({
         );
       }
 
-      replyTo = await tryWhileNotSent(
-        () => getUserEmail(userAuthentication.actorId),
-        () => true,
+      replyTo = await tryWhileNotSent(() =>
+        getUserEmail(userAuthentication.actorId),
       );
     }
   } catch (error) {
