@@ -2,7 +2,7 @@
  * Writes flat declaration stubs (`dist/components/<name>.d.ts`) that re-export
  * from the directory-structured output of `tsc -p tsconfig.dts.json`.
  *
- * `tsup` flattens component JS entries to `dist/components/<name>.js`, and the
+ * `tsdown` flattens component JS entries to `dist/components/<name>.js`, and the
  * package's `./*` export condition maps types to the same flat path. `tsc`
  * preserves the `src/components/<Dir>/<name>.tsx` structure, so each flat stub
  * bridges the two.
@@ -23,7 +23,7 @@ for (const file of componentFiles) {
   );
 }
 
-// `noop` is a util module published flat (see tsup.config.ts).
+// `noop` is a util module published flat (see tsdown.config.ts).
 writeFileSync(
   path.join("dist", "components", "noop.d.ts"),
   `export * from "../util/noop";\n`,

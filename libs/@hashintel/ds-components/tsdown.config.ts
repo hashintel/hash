@@ -1,7 +1,8 @@
 import { globSync } from "node:fs";
 import path from "node:path";
 
-import svgr from "esbuild-plugin-svgr";
+import { defineConfig } from "tsdown";
+import svgr from "vite-plugin-svgr";
 
 const componentEntries = Object.fromEntries(
   globSync("./src/components/*/*.tsx", {
@@ -33,7 +34,7 @@ const docsRehypeEntry = {
   "docs/rehype-markdown-class": "./.storybook/rehype-markdown-class.ts",
 };
 
-export default {
+export default defineConfig({
   // Everything in this package is client-side React (hooks throughout);
   // the directive makes the modules importable from React Server Components
   // (e.g. MDX compiled by a Next.js docs site). It is inert elsewhere,
@@ -57,9 +58,17 @@ export default {
     ...docsDemoEntries,
     ...docsRehypeEntry,
   },
-  esbuildPlugins: [svgr()],
-  format: ["esm"],
+  // The generated docs demos import the package by name, as the published MDX
+  // does; that import stays a reference to the package entry point.
+  deps: { neverBundle: ["@hashintel/ds-components"] },
+  fixedExtension: false,
+  format: "esm",
+  // The "neutral" platform resolves no main fields by default, which would
+  // leave bundled devDependencies such as `prism-react-renderer` as external
+  // imports. These are the fields tsup gave esbuild for this platform.
+  inputOptions: { resolve: { mainFields: ["browser", "module", "main"] } },
   outDir: "dist",
   platform: "neutral",
+  plugins: [svgr({ include: "**/*.svg" })],
   tsconfig: "./tsconfig.json",
-};
+});

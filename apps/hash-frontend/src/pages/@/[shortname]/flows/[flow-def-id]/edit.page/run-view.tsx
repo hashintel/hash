@@ -29,6 +29,7 @@ import { sidePanelWidth } from "./shared/side-panel";
 import { notReachedMark, startMark } from "./shared/step-states";
 
 import type { TriggerCard } from "./canvas/flow-graph";
+import type { FocusRequest } from "./canvas/use-step-focus";
 import type { FlowShape } from "./run-path";
 import type { FlowSchedules } from "./shared/flow-triggers";
 import type { EntityId } from "@blockprotocol/type-system";
@@ -126,9 +127,7 @@ export const RunView = ({
   );
 
   const [selectedStepIds, setSelectedStepIds] = useState<string[]>([]);
-  const [focusRequest, setFocusRequest] = useState<{ stepId: string } | null>(
-    null,
-  );
+  const [focusRequest, setFocusRequest] = useState<FocusRequest | null>(null);
   /* The step a "Used in" entry in the selected step's panel highlights on the canvas. */
   const [highlightedStepId, setHighlightedStepId] = useState<string | null>(
     null,

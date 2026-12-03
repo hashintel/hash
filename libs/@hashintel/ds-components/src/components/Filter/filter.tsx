@@ -2,7 +2,7 @@ import { createListCollection } from "@ark-ui/react/collection";
 import { Portal } from "@ark-ui/react/portal";
 import { Select as ArkSelect } from "@ark-ui/react/select";
 import {
-  useContext,
+  use,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -369,7 +369,7 @@ export const Filter = <
   // non-dismissing groups. The chip's part: register a handle with the group,
   // render the shared fade while abandonable, and — once the group decides —
   // collapse and remove itself (`dismissing`).
-  const abandonment = useContext(FilterGroupAbandonmentContext);
+  const abandonment = use(FilterGroupAbandonmentContext);
   const [dismissing, setDismissing] = useState(false);
   const autoFocusOnMountRef = useRef(autoFocus);
   useEffect(() => {

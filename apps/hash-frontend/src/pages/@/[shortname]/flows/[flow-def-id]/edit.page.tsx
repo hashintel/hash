@@ -72,6 +72,7 @@ import type {
 import type { NextPageWithLayout } from "../../../../../shared/layout";
 import type { FlowDefinitionToEdit } from "../../../../shared/use-flow-definitions";
 import type { CanvasHandle, CanvasSelection } from "./edit.page/canvas";
+import type { FocusRequest } from "./edit.page/canvas/use-step-focus";
 import type { FlowShape } from "./edit.page/run-path";
 import type { FlowSchedules } from "./edit.page/shared/flow-triggers";
 import type { StepPanelSubject } from "./edit.page/step-panel";
@@ -229,7 +230,7 @@ const FlowEditor = ({
     editor: typeof editor;
     key: number;
     selection: CanvasSelection;
-    focusRequest: { stepId: string } | null;
+    focusRequest: FocusRequest | null;
   }>({ editor, key: 0, selection: noSelection, focusRequest: null });
 
   if (session.editor !== editor) {
@@ -300,6 +301,14 @@ const FlowEditor = ({
       focusRequest: { stepId },
     }));
   };
+
+  /* Selects Start and brings it into view on the canvas, as picking a step does. */
+  const selectAndFocusStart = () =>
+    setSession((current) => ({
+      ...current,
+      selection: { ...noSelection, start: true },
+      focusRequest: { start: true },
+    }));
 
   /* The web the flow is in, which the editor's path names. */
   const webId = extractWebIdFromEntityId(flowDefinitionEntityId);
@@ -489,6 +498,8 @@ const FlowEditor = ({
             flowDefinition={flowDefinition}
             selectedStepIds={selection.stepIds}
             onStepClick={selectAndFocusStep}
+            startSelected={selection.start}
+            onStartClick={selectAndFocusStart}
             collapsedGroupIds={collapsedStepIds}
             onToggleGroup={toggleCollapsed}
             onCollapseAll={(stepIds) => setCollapsedStepIds(new Set(stepIds))}
@@ -521,9 +532,7 @@ const FlowEditor = ({
                 flowDefinitionEntityId={flowDefinitionEntityId}
                 subject={panelSubject}
                 schedules={schedules}
-                onSelectStart={() =>
-                  setSelection({ ...noSelection, start: true })
-                }
+                onSelectStart={selectAndFocusStart}
                 onSelectStep={selectAndFocusStep}
               />
             )}

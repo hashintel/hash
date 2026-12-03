@@ -1,5 +1,5 @@
 import { Tabs as ArkTabs } from "@ark-ui/react/tabs";
-import { useContext } from "react";
+import { use } from "react";
 
 import { cx } from "@hashintel/ds-helpers/css";
 
@@ -41,7 +41,7 @@ export const TabContent = <const Value extends string = string>({
   orientation,
   size,
 }: TabContentProps<Value>) => {
-  const rootContext = useContext(TabsRootContext);
+  const rootContext = use(TabsRootContext);
   const classes = styles({
     variant: variant ?? rootContext?.variant ?? "line",
     orientation: orientation ?? rootContext?.orientation ?? "horizontal",
