@@ -14,7 +14,7 @@ import { useNetExpressionModel } from "../../../../../../expression-editor/use-n
 import { useMetricPropertiesContext } from "../context";
 
 /**
- * The metric as an expression over the names of the root net and the other
+ * The metric as an expression over the ids of the root net and the other
  * metrics, in the style asked for. The metric's code keeps the text in its
  * first lines and the body lowered from it, so the simulator compiles what
  * it always did. A text kept in the other style is shown converted, and is
@@ -29,7 +29,7 @@ export const MetricExpressionField: React.FC<{
   const isReadOnly = useIsReadOnly();
   const assistant = useExpressionAssistant();
   const model = useNetExpressionModel(metrics);
-  const target: ExpressionTarget = { kind: "metric", self: metric.name };
+  const target: ExpressionTarget = { kind: "metric", self: metric.id };
 
   return (
     <Form.Field

@@ -395,7 +395,7 @@ const canonicalRemovalDescriptions = (
       ];
     case "removeConstraint":
       return [
-        `Remove constraint — ${nameOf(mutationActionInputSchemas.removeConstraint.parse(input).constraintId)}`,
+        `Remove constraint — ${mutationActionInputSchemas.removeConstraint.parse(input).constraintId}`,
       ];
     case "removeComponent":
       return [

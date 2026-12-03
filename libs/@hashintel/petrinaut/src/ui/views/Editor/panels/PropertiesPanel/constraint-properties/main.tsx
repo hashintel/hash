@@ -7,28 +7,20 @@ import type { ModelConstraint } from "@hashintel/petrinaut-core";
 
 interface ConstraintPropertiesProps {
   constraint: ModelConstraint;
-  /** Every constraint of the document, the shown one included. */
-  constraints: readonly ModelConstraint[];
 }
 
 export const ConstraintProperties: React.FC<ConstraintPropertiesProps> = ({
   constraint,
-  constraints,
 }) => {
   const subViews: SubView[] = [
     {
       ...constraintMainSubView,
-      title: `${constraintMainSubView.title} ${constraint.name}`,
+      title: `${constraintMainSubView.title} ${constraint.id}`,
     },
   ];
-  const otherConstraintNames = new Set(
-    constraints
-      .filter((candidate) => candidate.id !== constraint.id)
-      .map((candidate) => candidate.name),
-  );
 
   return (
-    <ConstraintPropertiesContext value={{ constraint, otherConstraintNames }}>
+    <ConstraintPropertiesContext value={{ constraint }}>
       <VerticalSubViewsContainer
         key={constraint.id}
         name="constraint-properties"
