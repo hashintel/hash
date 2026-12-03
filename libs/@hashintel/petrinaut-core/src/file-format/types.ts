@@ -149,11 +149,20 @@ const parameterSchema = z
     name: parameter.name ?? parameter.variableName ?? parameter.id,
   }));
 
+// `identifier` stands where `id` does, so a parameter of an older file keeps
+// the key order of a current one once its `identifier` is its `id`.
+const {
+  type: scenarioParameterType,
+  id: _scenarioParameterId,
+  ...scenarioParameterRest
+} = currentScenarioParameterSchema.shape;
+
 const scenarioParameterSchema = z
   .object({
-    ...currentScenarioParameterSchema.shape,
+    type: scenarioParameterType,
     id: z.string().optional(),
     identifier: z.string().optional(),
+    ...scenarioParameterRest,
   })
   .refine(
     (parameter) =>
