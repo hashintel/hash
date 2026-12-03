@@ -63,67 +63,36 @@ const lokiLineLimit = 1000;
 const tempoTraceLimit = 20;
 /** Tempo refuses a search over a longer range. */
 const tempoSearchLimitMs = 168 * 3_600_000;
-/** Slack around a submission's logged times, which come from another clock than its spans'. */
-const spanSearchMarginMs = 60_000;
-/** How much further back than its steps' summed durations a line without step start times is searched. */
-const untimedStepsAllowanceMs = 3_600_000;
-
-/** The earliest start Tempo accepts for a search ending at `end`: it takes whole seconds and rounds the end up. */
-const tempoEarliestFor = (end: number): number =>
-  Math.ceil(end / 1000) * 1000 - tempoSearchLimitMs;
 
 /**
  * Where to look for a submission's spans: from its first step's start to its
- * settlement, with a margin, when its chronology line was found (an hour
- * further back for a line without step start times); otherwise the
- * searched window, clipped to the range Tempo accepts.
+ * settlement, when its chronology line gives both; otherwise the searched
+ * window. Undefined when that window is longer than Tempo searches.
  */
 export const spanSearchWindow = (
   chronology: LoggedSubmissionChronology | null,
   searched: TimeWindow,
-): { readonly window: TimeWindow; readonly clipped: boolean } => {
+): TimeWindow | undefined => {
   const settledAt =
     chronology?.timestamp === undefined
-      ? undefined
+      ? Number.NaN
       : Date.parse(chronology.timestamp);
-  if (chronology && settledAt !== undefined && !Number.isNaN(settledAt)) {
-    const starts = chronology.turns.flatMap((turn) =>
-      turn.startedAt === null ? [] : [Date.parse(turn.startedAt)],
-    );
-    const end = settledAt + spanSearchMarginMs;
-    if (starts.length > 0)
-      return {
-        window: {
-          start: new Date(Math.min(...starts) - spanSearchMarginMs),
-          end: new Date(end),
-        },
-        clipped: false,
-      };
-    // A line from before steps carried start times. Their summed durations
-    // leave out tool runs and approval waits between steps, so the first step
-    // began earlier than that sum says, by an unknown amount; an hour more
-    // covers it, and these lines are old enough that a narrow window buys
-    // nothing.
-    const estimatedStart =
-      settledAt -
-      chronology.turns.reduce((total, turn) => total + turn.durationMs, 0) -
-      untimedStepsAllowanceMs -
-      spanSearchMarginMs;
+  const starts =
+    chronology?.turns.map((turn) =>
+      turn.startedAt === null ? Number.NaN : Date.parse(turn.startedAt),
+    ) ?? [];
+  if (
+    !Number.isNaN(settledAt) &&
+    starts.length > 0 &&
+    starts.every((start) => !Number.isNaN(start))
+  )
     return {
-      window: {
-        start: new Date(Math.max(estimatedStart, tempoEarliestFor(end))),
-        end: new Date(end),
-      },
-      clipped: false,
+      start: new Date(Math.min(...starts)),
+      end: new Date(settledAt),
     };
-  }
-  const earliest = tempoEarliestFor(searched.end.getTime());
-  return searched.start.getTime() < earliest
-    ? {
-        window: { start: new Date(earliest), end: searched.end },
-        clipped: true,
-      }
-    : { window: searched, clipped: false };
+  return searched.end.getTime() - searched.start.getTime() <= tempoSearchLimitMs
+    ? searched
+    : undefined;
 };
 
 const loopbackHosts = new Set(["localhost", "127.0.0.1", "[::1]"]);
@@ -203,14 +172,12 @@ const toolCallSpansOf = (
       traceId,
       turnId: stringAttribute(attributes, "flue.turn.id"),
       toolName: stringAttribute(attributes, "gen_ai.tool.name"),
-      toolCallId: stringAttribute(attributes, "gen_ai.tool.call.id"),
       startedAt: isoFromNanoseconds(span.startTimeUnixNano),
       endedAt: isoFromNanoseconds(span.endTimeUnixNano),
       durationMs: millisecondsBetween(
         span.startTimeUnixNano,
         span.endTimeUnixNano,
       ),
-      failed: span.status?.code === "STATUS_CODE_ERROR",
     }),
   );
 
@@ -396,7 +363,8 @@ export const createGrafanaReader = (
         `/api/datasources/proxy/uid/${uid}/api/search`,
         {
           q: `{resource.service.name=${quoted(config.service)} && span.flue.submission.id=${quoted(submissionId)}}`,
-          start: String(Math.floor(window.start.getTime() / 1000)),
+          // Tempo takes whole seconds; rounding the start up keeps a 168-hour window within its limit.
+          start: String(Math.ceil(window.start.getTime() / 1000)),
           end: String(Math.ceil(window.end.getTime() / 1000)),
           limit: String(tempoTraceLimit),
         },

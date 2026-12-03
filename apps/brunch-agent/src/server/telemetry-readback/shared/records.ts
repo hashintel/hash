@@ -20,29 +20,14 @@ export const outputLimitMarker = `[brunch] ${"provider.output-limit" satisfies D
 
 type TurnChronology = SubmissionChronology["turns"][number];
 type ToolCallChronology = TurnChronology["toolCalls"][number];
-type RequestShape = NonNullable<TurnChronology["requestShape"]>;
-type ResponseShape = NonNullable<TurnChronology["responseShape"]>;
 
-/** A logged tool call, reduced to the fields readback reads; null where the log predates one. */
+/** A logged tool call, reduced to the fields readback reads. */
 export type LoggedToolCall = {
   readonly toolCallId: string;
-  readonly toolName: string | null;
+  readonly toolName: string;
   readonly firstDeltaMs: number;
   readonly lastDeltaMs: number;
-  readonly deltaCount: number | null;
   readonly argumentChars: number;
-  readonly maxGapMs: number | null;
-  readonly lastDeltaToTerminalMs: number | null;
-};
-
-/** The model-visible context's counts and character counts. */
-export type LoggedRequestShape = {
-  readonly [Key in keyof RequestShape]: number | null;
-};
-
-/** The response's part counts and character counts. */
-export type LoggedResponseShape = {
-  readonly [Key in Exclude<keyof ResponseShape, "finishReason">]: number | null;
 };
 
 /**
@@ -76,8 +61,6 @@ export type LoggedTurnChronology = {
   readonly reasoningMs: number | null;
   readonly firstTextDeltaMs: number | null;
   readonly lastTextDeltaMs: number | null;
-  readonly requestShape: LoggedRequestShape | null;
-  readonly responseShape: LoggedResponseShape | null;
   readonly toolCalls: readonly LoggedToolCall[];
 };
 
@@ -157,11 +140,9 @@ export type ToolCallSpan = {
   readonly traceId: string;
   readonly turnId: string | null;
   readonly toolName: string | null;
-  readonly toolCallId: string | null;
   readonly startedAt: string;
   readonly endedAt: string;
   readonly durationMs: number;
-  readonly failed: boolean;
 };
 
 /** Records read from one source, with what the read could not cover. */
@@ -221,7 +202,11 @@ const allOf = <Item>(
 };
 
 const toToolCall = (value: unknown): LoggedToolCall | undefined => {
-  if (!isRecord(value) || typeof value.toolCallId !== "string")
+  if (
+    !isRecord(value) ||
+    typeof value.toolCallId !== "string" ||
+    typeof value.toolName !== "string"
+  )
     return undefined;
   const firstDeltaMs = numberOrNull(value.firstDeltaMs);
   const lastDeltaMs = numberOrNull(value.lastDeltaMs);
@@ -230,36 +215,12 @@ const toToolCall = (value: unknown): LoggedToolCall | undefined => {
     return undefined;
   return {
     toolCallId: value.toolCallId,
-    toolName: stringOrNull(value.toolName),
+    toolName: value.toolName,
     firstDeltaMs,
     lastDeltaMs,
-    deltaCount: numberOrNull(value.deltaCount),
     argumentChars,
-    maxGapMs: numberOrNull(value.maxGapMs),
-    lastDeltaToTerminalMs: numberOrNull(value.lastDeltaToTerminalMs),
-  } satisfies Record<keyof ToolCallChronology, unknown>;
+  } satisfies Partial<Record<keyof ToolCallChronology, unknown>>;
 };
-
-const toRequestShape = (value: unknown): LoggedRequestShape | null =>
-  isRecord(value)
-    ? ({
-        messages: numberOrNull(value.messages),
-        userMessages: numberOrNull(value.userMessages),
-        toolResults: numberOrNull(value.toolResults),
-        firstUserTextChars: numberOrNull(value.firstUserTextChars),
-      } satisfies Record<keyof RequestShape, unknown>)
-    : null;
-
-const toResponseShape = (value: unknown): LoggedResponseShape | null =>
-  isRecord(value)
-    ? ({
-        textParts: numberOrNull(value.textParts),
-        textChars: numberOrNull(value.textChars),
-        thinkingParts: numberOrNull(value.thinkingParts),
-        thinkingChars: numberOrNull(value.thinkingChars),
-        toolCallParts: numberOrNull(value.toolCallParts),
-      } satisfies Partial<Record<keyof ResponseShape, unknown>>)
-    : null;
 
 const toTurnError = (value: unknown): LoggedTurnChronology["error"] =>
   isRecord(value) && typeof value.type === "string"
@@ -308,10 +269,8 @@ const toTurn = (value: unknown): LoggedTurnChronology | undefined => {
     reasoningMs: numberOrNull(value.reasoningMs),
     firstTextDeltaMs: numberOrNull(value.firstTextDeltaMs),
     lastTextDeltaMs: numberOrNull(value.lastTextDeltaMs),
-    requestShape: toRequestShape(value.requestShape),
-    responseShape: toResponseShape(value.responseShape),
     toolCalls,
-  } satisfies Record<keyof TurnChronology, unknown>;
+  } satisfies Partial<Record<keyof TurnChronology, unknown>>;
 };
 
 /** A chronology line's fields, or undefined when they are not a chronology. */

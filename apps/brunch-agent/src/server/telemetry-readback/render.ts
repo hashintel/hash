@@ -199,13 +199,13 @@ const replyTextCell = (turn: LoggedTurnChronology): string =>
       : "–"
     : `${offset(turn.firstTextDeltaMs)} to ${offset(turn.lastTextDeltaMs)}`;
 
-/** From the step's start to the first and last argument delta of any of its tool calls. */
+/** From the step's start to the first and last argument delta of any of its tool calls, and the tools called. */
 const toolArgumentsCell = (turn: LoggedTurnChronology): string =>
   turn.toolCalls.length === 0
     ? "none"
     : `${offset(Math.min(...turn.toolCalls.map((call) => call.firstDeltaMs)))} to ${offset(
         Math.max(...turn.toolCalls.map((call) => call.lastDeltaMs)),
-      )}, ${plural(turn.toolCalls.length, "call")}`;
+      )}: ${toolNamesCell(turn.toolCalls.map((call) => call.toolName))}`;
 
 const count = (value: number | null): string =>
   value === null ? "–" : String(value);

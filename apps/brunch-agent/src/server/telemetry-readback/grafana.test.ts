@@ -31,13 +31,11 @@ const turn = {
   reasoningMs: 0,
   firstTextDeltaMs: null,
   lastTextDeltaMs: null,
-  requestShape: null,
-  responseShape: null,
   toolCalls: [],
 };
 
-/** The same turn as the server logs it. */
-const loggedTurn = turn;
+/** The same turn as the server logs it, with fields readback does not read. */
+const loggedTurn = { ...turn, requestShape: null, responseShape: null };
 
 const string = (value: string) => ({ stringValue: value });
 
@@ -362,7 +360,7 @@ test("model-call spans are the submission's chat spans, with the HTTP requests b
   );
 });
 
-test("tool spans are the submission's execute_tool spans, each with its step, name, call and times", async () => {
+test("tool spans are the submission's execute_tool spans, each with its step, name and times", async () => {
   const { fetchImpl } = fakeGrafana();
 
   const { toolCalls } = await createGrafanaReader(config, fetchImpl).spans(
@@ -375,48 +373,40 @@ test("tool spans are the submission's execute_tool spans, each with its step, na
       traceId: "trace-1",
       turnId: "turn-1",
       toolName: "addPlace",
-      toolCallId: "call-b1",
       startedAt: "2026-11-03T10:30:02.600Z",
       endedAt: "2026-11-03T10:30:03.046Z",
       durationMs: 446,
-      failed: false,
     },
     {
       traceId: "trace-1",
       turnId: "turn-1",
       toolName: "addPlace",
-      toolCallId: "call-b2",
       startedAt: "2026-11-03T10:30:02.600Z",
       endedAt: "2026-11-03T10:30:03.046Z",
       durationMs: 446,
-      failed: false,
     },
     {
       traceId: "trace-1",
       turnId: "turn-1",
       toolName: "addArc",
-      toolCallId: "call-b3",
       startedAt: "2026-11-03T10:30:02.601Z",
       endedAt: "2026-11-03T10:30:03.046Z",
       durationMs: 445,
-      failed: false,
     },
     {
       traceId: "trace-1",
       turnId: "turn-2",
       toolName: "ledger_commit",
-      toolCallId: "call-s1",
       startedAt: "2026-11-03T10:30:10.000Z",
       endedAt: "2026-11-03T10:30:10.010Z",
       durationMs: 10,
-      failed: false,
     },
   ]);
 });
 
 const hours = (count: number) => count * 3_600_000;
 
-test("spans are searched around the submission's own steps: its first step's start to its settlement, with a minute either side", () => {
+test("spans are searched around the submission's own steps: its first step's start to its settlement", () => {
   const settledAt = "2026-11-20T10:05:00.000Z";
   const searched = spanSearchWindow(
     {
@@ -435,77 +425,43 @@ test("spans are searched around the submission's own steps: its first step's sta
   );
 
   expect(searched).toEqual({
-    window: {
-      start: new Date("2026-11-20T09:59:00.000Z"),
-      end: new Date("2026-11-20T10:06:00.000Z"),
-    },
-    clipped: false,
+    start: new Date("2026-11-20T10:00:00.000Z"),
+    end: new Date("2026-11-20T10:05:00.000Z"),
   });
 });
 
-test("a submission logged before its steps carried start times is searched back from its settlement by their summed durations and a further hour, for the tool runs and waits between them", () => {
-  const searched = spanSearchWindow(
-    {
-      submissionId: "sub-1",
-      outcome: "completed",
-      timestamp: "2026-11-20T10:05:00.000Z",
-      turns: [
-        { ...turn, startedAt: null, durationMs: 60_000 },
-        { ...turn, startedAt: null, durationMs: 120_000 },
-      ],
-    },
-    window,
-  );
-
-  expect(searched).toEqual({
-    window: {
-      start: new Date("2026-11-20T09:01:00.000Z"),
-      end: new Date("2026-11-20T10:06:00.000Z"),
-    },
-    clipped: false,
-  });
-});
-
-test("a submission without step start times is still searched over at most Tempo's 168 hours", () => {
-  const searched = spanSearchWindow(
-    {
-      submissionId: "sub-1",
-      outcome: "completed",
-      timestamp: "2026-11-20T10:05:00.000Z",
-      turns: [{ ...turn, startedAt: null, durationMs: hours(200) }],
-    },
-    window,
-  );
-
-  expect(searched.window).toEqual({
-    start: new Date(
-      new Date("2026-11-20T10:06:00.000Z").getTime() - hours(168),
-    ),
-    end: new Date("2026-11-20T10:06:00.000Z"),
-  });
-});
-
-test("without a chronology line, spans are searched over the window clipped to Tempo's last 168 hours, and the clip is reported", () => {
+test("a line with a step lacking its start time places nothing: the searched window is used, or nothing beyond Tempo's 168 hours", () => {
   const end = new Date("2026-12-03T00:00:00.000Z");
-  const fortnight = { start: new Date(end.getTime() - hours(24 * 14)), end };
   const day = { start: new Date(end.getTime() - hours(24)), end };
+  const fortnight = { start: new Date(end.getTime() - hours(24 * 14)), end };
+  const untimed = {
+    submissionId: "sub-1",
+    outcome: "completed",
+    timestamp: "2026-12-02T10:05:00.000Z",
+    turns: [turn, { ...turn, startedAt: null }],
+  };
 
-  expect(spanSearchWindow(null, fortnight)).toEqual({
-    window: { start: new Date(end.getTime() - hours(168)), end },
-    clipped: true,
-  });
-  expect(spanSearchWindow(null, day)).toEqual({ window: day, clipped: false });
+  expect(spanSearchWindow(untimed, day)).toEqual(day);
+  expect(spanSearchWindow(untimed, fortnight)).toBeUndefined();
 });
 
-test("a clipped window reaches Tempo as at most 168 hours in whole seconds, however its end falls within a second", async () => {
+test("without a chronology line, the searched window is used up to Tempo's 168 hours, and beyond it there is nothing to search", () => {
+  const end = new Date("2026-12-03T00:00:00.000Z");
+  const week = { start: new Date(end.getTime() - hours(168)), end };
+  const fortnight = { start: new Date(end.getTime() - hours(24 * 14)), end };
+
+  expect(spanSearchWindow(null, week)).toEqual(week);
+  expect(spanSearchWindow(null, fortnight)).toBeUndefined();
+});
+
+test("a 168-hour window reaches Tempo as at most 168 hours in whole seconds, however its end falls within a second", async () => {
   const { requests, fetchImpl } = fakeGrafana();
   const end = new Date("2026-12-03T00:00:00.250Z");
-  const { window: clipped } = spanSearchWindow(null, {
-    start: new Date(end.getTime() - hours(24 * 14)),
-    end,
-  });
 
-  await createGrafanaReader(config, fetchImpl).spans(clipped, "sub-1");
+  await createGrafanaReader(config, fetchImpl).spans(
+    { start: new Date(end.getTime() - hours(168)), end },
+    "sub-1",
+  );
 
   const search = requests
     .map((request) => new URL(request.url))

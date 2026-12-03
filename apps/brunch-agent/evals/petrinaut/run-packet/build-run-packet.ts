@@ -306,7 +306,10 @@ export interface RunPacket {
 
 const longToolCallMs = 30_000;
 
-/** Arguments whose first and last delta come closer than this arrived in one burst. */
+/**
+ * Arguments whose first and last delta come closer than this arrived in one burst.
+ * A call's arguments either arrive at once or stream for hundreds of milliseconds, and few calls fall between.
+ */
 const burstMs = 50;
 
 const zeroUsage: Usage = {
@@ -452,29 +455,27 @@ const distributionOf = (values: readonly number[]): Distribution => {
 
 /**
  * Time inside reasoning blocks between `from` and `until`, counting a block
- * still open as running to `until` and overlapping blocks once.
+ * still open as running to `until`. A message's blocks are sequential, so
+ * their times are summed, and the sum never exceeds the span.
  */
 const reasoningWithin = (
   blocks: readonly { startedAt: number; completedAt: number | null }[],
   from: number,
   until: number,
-): number => {
-  const clipped = blocks
-    .map((block) => ({
-      start: Math.max(from, block.startedAt),
-      end: Math.min(until, block.completedAt ?? until),
-    }))
-    .filter(({ start, end }) => end > start)
-    .sort((left, right) => left.start - right.start);
-  let total = 0;
-  let coveredUntil = from;
-  for (const { start, end } of clipped) {
-    if (end <= coveredUntil) continue;
-    total += end - Math.max(start, coveredUntil);
-    coveredUntil = end;
-  }
-  return total;
-};
+): number =>
+  Math.min(
+    until - from,
+    blocks.reduce(
+      (total, block) =>
+        total +
+        Math.max(
+          0,
+          Math.min(until, block.completedAt ?? until) -
+            Math.max(from, block.startedAt),
+        ),
+      0,
+    ),
+  );
 
 type TimelineEntry =
   | { readonly at: number; readonly kind: "activation"; readonly name: string }
