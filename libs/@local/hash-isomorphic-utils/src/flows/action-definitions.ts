@@ -1287,7 +1287,7 @@ const aiFlowActionDefinitionsAsConst = {
     activitySettings: defaultActivitySettings,
     name: "Send Email",
     description:
-      "Send one plain-text email to one address, from HASH. An email that may already have been sent is never sent again: the step fails instead.",
+      "Send one plain-text email to one address. An email that may already have been sent is never sent again: the step fails instead.",
     kind: "action",
     inputs: [
       {

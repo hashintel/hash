@@ -194,6 +194,18 @@ describe("sendEmailAction", () => {
     });
   });
 
+  /* Thrown, it would make Temporal start another attempt, which reports that the email may have been sent. */
+  it("fails when the worker's email settings are incomplete", async () => {
+    vi.mocked(getEmailTransporter).mockImplementation(() => {
+      throw new Error("Environment variable AWS_REGION is not set");
+    });
+
+    await expect(run()).resolves.toMatchObject({
+      code: StatusCode.FailedPrecondition,
+      message: expect.stringContaining("AWS_REGION") as string,
+    });
+  });
+
   describe("when the send fails", () => {
     const sendFailure = (outcome: EmailSendFailureOutcome) =>
       new EmailSendError(outcome, new Error("SES said no"));

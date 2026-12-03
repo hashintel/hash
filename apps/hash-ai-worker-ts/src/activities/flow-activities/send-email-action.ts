@@ -30,6 +30,8 @@ const failure = (code: StatusCode, message: string): Status<never> => ({
 const messageOf = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
 
+const notSetUp = "This HASH instance isn't set up to send emails from flows";
+
 const maxTries = 3;
 
 /**
@@ -121,12 +123,27 @@ export const sendEmailAction: FlowActionActivity<"sendEmail"> = async ({
   }
 
   let emailTransporter: ReturnType<typeof getEmailTransporter>;
-  let replyTo = givenReplyTo;
 
   try {
     emailTransporter = getEmailTransporter();
+  } catch (error) {
+    return failure(
+      StatusCode.FailedPrecondition,
+      `${notSetUp}: ${messageOf(error)}`,
+    );
+  }
 
-    if (emailTransporter && !replyTo) {
+  if (!emailTransporter) {
+    return failure(
+      StatusCode.FailedPrecondition,
+      `${notSetUp}: its AI worker needs an email transporter (HASH_EMAIL_TRANSPORTER) and a sender (HASH_FLOW_EMAIL_SENDER).`,
+    );
+  }
+
+  let replyTo = givenReplyTo;
+
+  if (!replyTo) {
+    try {
       const { flowTriggerEntityId, userAuthentication } =
         await tryWhileNotSent(getFlowContext);
 
@@ -140,19 +157,12 @@ export const sendEmailAction: FlowActionActivity<"sendEmail"> = async ({
       replyTo = await tryWhileNotSent(() =>
         getUserEmail(userAuthentication.actorId),
       );
+    } catch (error) {
+      return failure(
+        StatusCode.Unavailable,
+        `The email wasn't sent: ${messageOf(error)}`,
+      );
     }
-  } catch (error) {
-    return failure(
-      StatusCode.Unavailable,
-      `The email wasn't sent: ${messageOf(error)}`,
-    );
-  }
-
-  if (!emailTransporter) {
-    return failure(
-      StatusCode.FailedPrecondition,
-      "This HASH instance isn't set up to send emails from flows: its AI worker needs an email transporter (HASH_EMAIL_TRANSPORTER) and a sender (HASH_FLOW_EMAIL_SENDER).",
-    );
   }
 
   if (!replyTo) {

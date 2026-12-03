@@ -40,7 +40,7 @@ describe("getEmailTransporter", () => {
     expect(createEmailTransporter).not.toHaveBeenCalled();
   });
 
-  /* Without a sender of its own, the shared transporter would send flow emails from the API's system address. */
+  /* Without a sender of its own, the shared transporter would look for the API's `SYSTEM_EMAIL_*` settings. */
   it.each([undefined, ""])(
     "has no transporter in a deployment that sends when its sender is %j",
     async (sender) => {

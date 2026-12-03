@@ -14,7 +14,7 @@ let emailTransporter: EmailTransporter | null | undefined;
  * emails are from `HASH_FLOW_EMAIL_SENDER`.
  *
  * - `dummy` sends nothing, so a deployment ignores it rather than report emails as sent. It has a sender of its own.
- * - `aws` and `smtp` need the sender: without one they would send from the API's system address.
+ * - `aws` and `smtp` need the sender: without one, the shared transporter looks for the API's `SYSTEM_EMAIL_*` settings.
  *
  * @returns `null` if `HASH_EMAIL_TRANSPORTER` names no transporter the worker can use, or a sender is missing.
  */
