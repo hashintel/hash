@@ -131,6 +131,7 @@ const renamedKindLabels: Record<EntityIdKind, string> = {
   component: "component",
   parameter: "parameter",
   metric: "metric",
+  constraint: "constraint",
   scenario: "scenario",
   typeElement: "type element",
   scenarioParameter: "scenario parameter",

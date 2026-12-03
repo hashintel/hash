@@ -49,9 +49,9 @@ export type ExpressionResult =
   | { kind: "awaitsRun"; horizon: number | null };
 
 const emptyHints = {
-  metric: "Type a name or a function. Ctrl+Space lists them.",
+  metric: "Type an ID or a function. Ctrl+Space lists them.",
   constraint:
-    "Type a condition, such as Infected.count < 500. Ctrl+Space lists names and functions.",
+    "Type a condition, such as Infected.count < 500. Ctrl+Space lists IDs and functions.",
 };
 
 /** A row under the field, in its colour for an error. */

@@ -151,10 +151,7 @@ const SelectedItemPropertiesContent: React.FC<{
           (candidate) => candidate.id === item.id,
         );
         return constraint ? (
-          <ConstraintProperties
-            constraint={constraint}
-            constraints={constraints}
-          />
+          <ConstraintProperties constraint={constraint} />
         ) : null;
       }
     }
