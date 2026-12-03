@@ -52,14 +52,14 @@ describe("validateEntityId", () => {
   it("refuses an empty id and one that is too long", () => {
     expect(validateEntityId("metric", "")).toEqual({
       valid: false,
-      error: "The id of a metric cannot be empty.",
+      error: "The ID of a metric cannot be empty.",
     });
     const long = "a".repeat(ENTITY_ID_MAX_LENGTH + 1);
     expect(isEntityId("metric", long.slice(1))).toBe(true);
     expect(validateEntityId("metric", long)).toEqual({
       valid: false,
       error:
-        "The id of a metric is 32 characters at most, and this one has 33.",
+        "The ID of a metric is 32 characters at most, and this one has 33.",
     });
   });
 
@@ -181,6 +181,6 @@ describe("newEntityId", () => {
     expect(newEntityId("place", new Set(["Place1", "Place2"]))).toBe("Place3");
     expect(newEntityId("parameter", new Set())).toBe("parameter_1");
     expect(newEntityId("metric", new Set(["metric_1"]))).toBe("metric_2");
-    expect(newEntityId("typeElement", new Set())).toBe("attribute_1");
+    expect(newEntityId("typeElement", new Set())).toBe("dimension_1");
   });
 });

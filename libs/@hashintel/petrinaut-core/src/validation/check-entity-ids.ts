@@ -45,7 +45,7 @@ const labels: Record<EntityIdKind, string> = {
   parameter: "parameter",
   metric: "metric",
   scenario: "scenario",
-  typeElement: "token attribute",
+  typeElement: "dimension",
   scenarioParameter: "scenario parameter",
 };
 
@@ -182,7 +182,7 @@ export const checkEntityIds = (sdcpn: SDCPN): EntityIdProblem[] =>
         problems.push({
           ...located,
           reason: "duplicate",
-          message: `${capitalize(labels[entityKind])} \`${id}\` shares its id with ${describeOthers(others)} of ${scope.where}. Every id is unique there.`,
+          message: `${capitalize(labels[entityKind])} \`${id}\` shares its ID with ${describeOthers(others)} of ${scope.where}. Every ID is unique there.`,
         });
       }
       return problems;
@@ -193,6 +193,6 @@ export const checkEntityIds = (sdcpn: SDCPN): EntityIdProblem[] =>
 export const describeEntityIdProblems = (
   problems: readonly EntityIdProblem[],
 ): string =>
-  `The net cannot run until its ids are fixed. ${problems
+  `The net cannot run until its IDs are fixed. ${problems
     .map(({ message }) => message)
     .join(" ")}`;

@@ -995,13 +995,13 @@ describe("buildSimulation", () => {
       expect(() =>
         buildSimulation(inputWith([place("Queue"), place("Queue")])),
       ).toThrow(
-        "The net cannot run until its ids are fixed. Place `Queue` shares its id with another place of the net. Every id is unique there.",
+        "The net cannot run until its IDs are fixed. Place `Queue` shares its ID with another place of the net. Every ID is unique there.",
       );
     });
 
     it("refuses a net with an id that is not an id of its kind", () => {
       expect(() => buildSimulation(inputWith([place("waiting room")]))).toThrow(
-        "The net cannot run until its ids are fixed. Place `waiting room` of the net: The id of a place is written in PascalCase",
+        "The net cannot run until its IDs are fixed. Place `waiting room` of the net: The ID of a place is written in PascalCase",
       );
     });
   });

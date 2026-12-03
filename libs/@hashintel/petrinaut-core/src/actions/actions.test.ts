@@ -1330,10 +1330,10 @@ describe("Petrinaut core actions", () => {
 
     expect(() =>
       instance.mutations.addPlace({ id: "invalid place name", ...place }),
-    ).toThrow(/The id of a place is written in PascalCase/u);
+    ).toThrow(/The ID of a place is written in PascalCase/u);
     expect(() =>
       instance.mutations.addTransition({ id: "Display Name", ...transition }),
-    ).toThrow(/The id of a transition is written in PascalCase/u);
+    ).toThrow(/The ID of a transition is written in PascalCase/u);
     expect(() =>
       instance.mutations.addParameter({
         id: "ArrivalRate",
@@ -1341,7 +1341,7 @@ describe("Petrinaut core actions", () => {
         type: "real",
         defaultValue: "1",
       }),
-    ).toThrow(/The id of a parameter is written in snake_case/u);
+    ).toThrow(/The ID of a parameter is written in snake_case/u);
     expect(() =>
       instance.mutations.addType({
         id: "Job",
@@ -1349,7 +1349,7 @@ describe("Petrinaut core actions", () => {
         displayColor: "#34a0fa",
         elements: [{ id: "Priority", type: "integer" }],
       }),
-    ).toThrow(/The id of a token attribute is written in snake_case/u);
+    ).toThrow(/The ID of a dimension is written in snake_case/u);
     expect(() =>
       instance.mutations.addPlace({ id: "A".repeat(33), ...place }),
     ).toThrow(/32 characters at most/u);
@@ -1870,7 +1870,7 @@ describe("Petrinaut core fusion actions", () => {
     for (const to of ["", "  ", "belt", "Conveyor Belt"]) {
       expect(() =>
         instance.mutations.renameEntity({ kind: "fusion", id: "Belt", to }),
-      ).toThrow(/The id of a fusion/u);
+      ).toThrow(/The ID of a fusion/u);
     }
     expect(fusion()?.id).toBe("Belt");
   });
@@ -3988,7 +3988,7 @@ describe("Petrinaut core renameEntity", () => {
         id: "Queue",
         to: "queue",
       }),
-    ).toThrow("The id of a place is written in PascalCase");
+    ).toThrow("The ID of a place is written in PascalCase");
     expect(instance.definition.get()).toEqual(queueing());
   });
 

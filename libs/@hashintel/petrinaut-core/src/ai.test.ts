@@ -265,7 +265,7 @@ describe("Petrinaut AI core exports", () => {
         x: 0,
         y: 0,
       }),
-    ).toThrow(/The id of a place is written in PascalCase/u);
+    ).toThrow(/The ID of a place is written in PascalCase/u);
 
     expect(instance.definition.get().places).toEqual([]);
   });

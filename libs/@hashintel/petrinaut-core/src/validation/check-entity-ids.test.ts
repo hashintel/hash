@@ -69,7 +69,7 @@ describe("checkEntityIds", () => {
         id: "queue",
         severity: "error",
         message:
-          "Place `queue` of the net: The id of a place is written in PascalCase: a capital letter, then letters and digits, as in ServeCustomer or Stage1.",
+          "Place `queue` of the net: The ID of a place is written in PascalCase: a capital letter, then letters and digits, as in ServeCustomer or Stage1.",
       },
       {
         kind: "entityId",
@@ -79,7 +79,7 @@ describe("checkEntityIds", () => {
         id: "ArrivalRate",
         severity: "error",
         message:
-          "Parameter `ArrivalRate` of the net: The id of a parameter is written in snake_case: a lowercase letter, then lowercase letters and digits with single underscores between words, as in arrival_rate.",
+          "Parameter `ArrivalRate` of the net: The ID of a parameter is written in snake_case: a lowercase letter, then lowercase letters and digits with single underscores between words, as in arrival_rate.",
       },
     ]);
   });
@@ -103,10 +103,10 @@ describe("checkEntityIds", () => {
       ["transition", "duplicate"],
     ]);
     expect(problems[0]!.message).toBe(
-      "Place `Queue` shares its id with another place and another transition of the net. Every id is unique there.",
+      "Place `Queue` shares its ID with another place and another transition of the net. Every ID is unique there.",
     );
     expect(problems[2]!.message).toBe(
-      "Transition `Queue` shares its id with 2 other places of the net. Every id is unique there.",
+      "Transition `Queue` shares its ID with 2 other places of the net. Every ID is unique there.",
     );
   });
 
@@ -189,28 +189,28 @@ describe("checkEntityIds", () => {
         componentId: null,
         ownerId: undefined,
         message:
-          "Component `Stage` shares its id with another component of the document. Every id is unique there.",
+          "Component `Stage` shares its ID with another component of the document. Every ID is unique there.",
       },
       {
         entityKind: "component",
         componentId: null,
         ownerId: undefined,
         message:
-          "Component `Stage` shares its id with another component of the document. Every id is unique there.",
+          "Component `Stage` shares its ID with another component of the document. Every ID is unique there.",
       },
       {
         entityKind: "typeElement",
         componentId: "Stage",
         ownerId: "Customer",
         message:
-          "Token attribute `wait_time` shares its id with another token attribute of token type Customer of component Stage. Every id is unique there.",
+          "Dimension `wait_time` shares its ID with another dimension of token type Customer of component Stage. Every ID is unique there.",
       },
       {
         entityKind: "typeElement",
         componentId: "Stage",
         ownerId: "Customer",
         message:
-          "Token attribute `wait_time` shares its id with another token attribute of token type Customer of component Stage. Every id is unique there.",
+          "Dimension `wait_time` shares its ID with another dimension of token type Customer of component Stage. Every ID is unique there.",
       },
     ]);
   });
@@ -219,7 +219,7 @@ describe("checkEntityIds", () => {
     const sdcpn = net();
     sdcpn.transitions[0]!.id = "serve customer";
     expect(describeEntityIdProblems(checkEntityIds(sdcpn))).toBe(
-      "The net cannot run until its ids are fixed. Transition `serve customer` of the net: The id of a transition is written in PascalCase: a capital letter, then letters and digits, as in ServeCustomer or Stage1.",
+      "The net cannot run until its IDs are fixed. Transition `serve customer` of the net: The ID of a transition is written in PascalCase: a capital letter, then letters and digits, as in ServeCustomer or Stage1.",
     );
   });
 });
