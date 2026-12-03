@@ -1,0 +1,33 @@
+{
+  "package": "hash-queue",
+  "dependencies": [
+    "error-stack",
+    "hash-temporal-client",
+    "type-system"
+  ],
+  "tasks": {
+    "doc:dependency-diagram": {
+      "dependsOn": [
+        "hash-repo-chores#build"
+      ],
+      "cache": false,
+      "affectedBy": [
+        "error-stack-macros",
+        "hash-repo-chores",
+        "hash-telemetry"
+      ]
+    },
+    "fix:clippy": {
+      "dependsOn": []
+    },
+    "lint:clippy": {
+      "dependsOn": [],
+      "env": [
+        "GITHUB_EVENT_NAME"
+      ],
+      "affectedBy": [
+        "error-stack-macros"
+      ]
+    }
+  }
+}

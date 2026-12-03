@@ -8,11 +8,11 @@ Any system that publishes or consumes jobs imports the queue's module from this 
 
 Every job is published to one topic exchange, `hash`, with its queue's name as the routing key. Each work queue comes with two more kinds of queue:
 
-| Queue                       | Holds                                                         |
-| --------------------------- | ------------------------------------------------------------- |
-| `webhook.delivery`          | Jobs waiting for a consumer                                   |
+| Queue                       | Holds                                                          |
+| --------------------------- | -------------------------------------------------------------- |
+| `webhook.delivery`          | Jobs waiting for a consumer                                    |
 | `webhook.delivery.retry.5s` | Failed jobs, for 5 seconds each. There is one per retry delay. |
-| `webhook.delivery.failed`   | Jobs that failed every attempt                                |
+| `webhook.delivery.failed`   | Jobs that failed every attempt                                 |
 
 All queues are durable quorum queues, so jobs survive a broker restart.
 
