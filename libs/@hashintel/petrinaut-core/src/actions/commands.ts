@@ -1,4 +1,7 @@
-import { pastePayloadIntoSDCPN } from "../clipboard/paste";
+import {
+  pastePayloadIntoSDCPN,
+  type RenamedPastedId,
+} from "../clipboard/paste";
 import {
   DEFAULT_PETRINAUT_EXTENSIONS,
   isSelectionTypeAvailableForExtensions,
@@ -21,6 +24,11 @@ import type { Component, SDCPN } from "../types/sdcpn";
 
 export type ApplyClipboardPasteResult = {
   newItemIds: Array<{ type: string; id: string }>;
+  /**
+   * The pasted items whose id is not the one they came with: numbered because
+   * the net had that id, or put in the form of their kind.
+   */
+  renamedIds: RenamedPastedId[];
 };
 
 export type ApplyAutoLayoutResult = {
@@ -42,7 +50,8 @@ export type CommandHelperFunctions = {
   /**
    * Paste a clipboard payload into the document, generating fresh IDs for
    * each item and deduplicating names. Returns the IDs of the newly created
-   * items so the caller can update selection.
+   * items so the caller can update selection, and the ids the paste changed
+   * so the caller can say so.
    */
   applyClipboardPaste: (input: {
     payload: ClipboardPayload;
@@ -150,16 +159,19 @@ export function createPetrinautCommands(
       const { payload, targetComponentId } =
         commandActionInputSchemas.applyClipboardPaste.parse(input);
       let newItemIds: Array<{ type: string; id: string }> = [];
+      let renamedIds: RenamedPastedId[] = [];
       mutate((sdcpn) => {
         const targetNet = resolveTargetNet(sdcpn, targetComponentId);
         const result = pastePayloadIntoSDCPN(targetNet, payload);
         stripDisabledExtensionData(sdcpn, extensions);
-        newItemIds = result.newItemIds.filter((item) =>
-          isSelectionTypeAvailableForExtensions(item.type, extensions),
-        );
+        // What a disabled extension strips was not pasted.
+        const isAvailable = (item: { type: string }) =>
+          isSelectionTypeAvailableForExtensions(item.type, extensions);
+        newItemIds = result.newItemIds.filter(isAvailable);
+        renamedIds = result.renamedIds.filter(isAvailable);
         validateNewlyPastedItems(targetNet, newItemIds);
       });
-      return { newItemIds };
+      return { newItemIds, renamedIds };
     },
 
     async applyAutoLayout(input) {

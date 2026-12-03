@@ -33,6 +33,10 @@ order it nests.
    state, the read-only reason, how far each panel is in view and the frame
    source.
 
+`NotificationsKeeper` sits between the first two parts, above the key. It
+holds the notices added with `outlivesNetSwitch`, so a notice about the net
+that opens is still shown once the switch has remounted the notifications.
+
 Each part reads the parts above it. The simulation reads the document and
 the location, the editor state reads the location and the settings, and the
 read-only reason reads the document, the mode and the run.
