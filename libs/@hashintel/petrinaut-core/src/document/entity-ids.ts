@@ -78,7 +78,7 @@ type NetLike = {
 type ExpressionLike = { expression: string };
 
 type AdHocStateLike = {
-  variables?: ExpressionLike[];
+  variables?: (ExpressionLike & { name: string })[];
   netParameters?: (ExpressionLike & { parameterId: ID })[];
   places?: Record<ID, unknown>;
 };
@@ -893,6 +893,16 @@ export const applyEntityIdChanges = <Document extends IdBearingDocument>(
                 ) as AdHocStateLike;
                 return assign(initialState, {
                   content: assign<AdHocStateLike>(state, {
+                    // An exposed Variable is what the scenario parameter of
+                    // its name is derived from, so the two change together.
+                    variables:
+                      state.variables === undefined
+                        ? undefined
+                        : mapList(state.variables, (variable) =>
+                            assign(variable, {
+                              name: lookup(ownParameters, variable.name),
+                            }),
+                          ),
                     netParameters:
                       state.netParameters === undefined
                         ? undefined
