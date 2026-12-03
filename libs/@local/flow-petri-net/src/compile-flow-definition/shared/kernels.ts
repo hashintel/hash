@@ -6,9 +6,10 @@ import type {
 } from "@hashintel/petrinaut-core";
 
 /**
- * What a transition's kernel needs to know about an arc's place: the name kernels address it by, and its colour.
+ * What a transition's kernel needs to know about an arc's place: the id kernels address it by in the compiled net,
+ * which for a port of an instance is `<instance id>::<port id>`, and its colour.
  */
-export type KernelPlace = { name: string; color: Color };
+export type KernelPlace = { id: string; color: Color };
 
 const defaultValues: Record<ColorElementType, string> = {
   boolean: "false",
@@ -31,32 +32,32 @@ const elementDefaults: Record<string, string> = {
  * values. A token for an input port nothing feeds (`isAbsent`) has `present` false. The executor, rather than these kernels, decides the values that matter (references, counts), so the
  * kernels exist to make the net well-formed and simulatable.
  */
-export const withKernel = (
-  transition: Transition,
+export const withKernel = <FlowTransition extends Transition>(
+  transition: FlowTransition,
   resolvePlace: (endpoint: ArcEndpoint) => KernelPlace,
   isAbsent: (endpoint: ArcEndpoint) => boolean = () => false,
-): Transition => {
+): FlowTransition => {
   const [firstInputArc] = transition.inputArcs;
 
   const source = firstInputArc?.endpoint
     ? resolvePlace(firstInputArc.endpoint)
     : null;
 
-  const sourceElementNames = new Set(
-    source?.color.elements.map(({ name }) => name) ?? [],
+  const sourceElementIds = new Set(
+    source?.color.elements.map(({ id }) => id) ?? [],
   );
 
   const tokenFor = ({ color }: KernelPlace, absent: boolean) =>
     `{ ${color.elements
-      .map(({ name, type }) => {
+      .map(({ id, type }) => {
         const value =
-          absent && name === "present"
+          absent && id === "present"
             ? "false"
-            : sourceElementNames.has(name)
-              ? `source.${name}`
-              : (elementDefaults[name] ?? defaultValues[type]);
+            : sourceElementIds.has(id)
+              ? `source.${id}`
+              : (elementDefaults[id] ?? defaultValues[type]);
 
-        return `${name}: ${value}`;
+        return `${id}: ${value}`;
       })
       .join(", ")} }`;
 
@@ -68,12 +69,12 @@ export const withKernel = (
 
   const lines = [
     ...(source
-      ? [`const source = input[${JSON.stringify(source.name)}][0];`]
+      ? [`const source = input[${JSON.stringify(source.id)}][0];`]
       : []),
     "return {",
     ...outputs.map(
       ({ place, absent }) =>
-        `  ${JSON.stringify(place.name)}: [${tokenFor(place, absent)}],`,
+        `  ${JSON.stringify(place.id)}: [${tokenFor(place, absent)}],`,
     ),
     "};",
   ];

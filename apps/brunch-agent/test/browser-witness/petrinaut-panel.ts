@@ -12,11 +12,7 @@ import {
 } from "@earendil-works/pi-ai";
 
 import { clientToolHistoryFrom } from "@hashintel/brunch-agent";
-import {
-  canonicalizePetrinautIds,
-  toPetrinautId,
-  type SDCPN,
-} from "@hashintel/petrinaut-core";
+import { toPetrinautId, type SDCPN } from "@hashintel/petrinaut-core";
 
 import {
   isAppliedChange,
@@ -46,13 +42,12 @@ const experimentNet: SDCPN = {
   scenarios: [
     {
       id: "baseline",
-      name: "Baseline",
       scenarioParameters: [],
       parameterOverrides: {},
       initialState: { type: "per_place", content: {} },
     },
   ],
-  metrics: [{ id: "throughput", name: "Throughput", code: "return 1;" }],
+  metrics: [{ id: "throughput", code: "return 1;" }],
 };
 const experimentNetId = toPetrinautId("experiment-net");
 const draftNetId = toPetrinautId("draft-net");
@@ -96,11 +91,10 @@ const canonicalConstruction = async () => {
     toolCall(
       "addType",
       {
-        id: "item",
-        name: "Item",
+        id: "Item",
         iconSlug: "circle",
         displayColor: "#1E90FF",
-        elements: [{ elementId: "level", name: "level", type: "real" }],
+        elements: [{ id: "level", type: "real" }],
         targetComponentId: null,
       },
       "type-1",
@@ -108,9 +102,8 @@ const canonicalConstruction = async () => {
     toolCall(
       "addDifferentialEquation",
       {
-        id: "decay",
-        name: "Decay",
-        colorId: "item",
+        id: "Decay",
+        colorId: "Item",
         code: dirtyCode,
         arity: 1,
         targetComponentId: null,
@@ -120,11 +113,10 @@ const canonicalConstruction = async () => {
     toolCall(
       "addPlace",
       {
-        id: "store",
-        name: "Store",
-        colorId: "item",
+        id: "Store",
+        colorId: "Item",
         dynamicsEnabled: true,
-        dynamics: [{ differentialEquationId: "decay" }],
+        dynamics: [{ differentialEquationId: "Decay" }],
         x: 0,
         y: 0,
         targetComponentId: null,
@@ -135,7 +127,7 @@ const canonicalConstruction = async () => {
     toolCall(
       "updateDifferentialEquation",
       {
-        equationId: "decay",
+        equationId: "Decay",
         update: { code: repairedCode },
         targetComponentId: null,
       },
@@ -188,7 +180,7 @@ const canonicalConstruction = async () => {
     (after.output as { definition: SDCPN }).definition.places.map(
       ({ id }) => id,
     ),
-    [toPetrinautId("store")],
+    ["Store"],
   );
   const stored = await fixture.storedDocument<{ sdcpn: SDCPN }>(
     page,
@@ -197,7 +189,7 @@ const canonicalConstruction = async () => {
   assert(stored);
   assert.deepEqual(
     stored.sdcpn.differentialEquations.map(({ id, code }) => ({ id, code })),
-    [{ id: toPetrinautId("decay"), code: repairedCode }],
+    [{ id: "Decay", code: repairedCode }],
   );
 };
 
@@ -248,8 +240,8 @@ const directExperiment = async () => {
     sdcpn: SDCPN;
   }>(page, binding.documentId);
   assert.equal(stored?.revisionId, `${experimentNetId}-revision`);
-  // The website stores the net with its ids converted.
-  assert.deepEqual(stored.sdcpn, canonicalizePetrinautIds(experimentNet));
+  // The website stores the net as it was saved: its ids are already readable.
+  assert.deepEqual(stored.sdcpn, experimentNet);
 };
 
 /** A drafted experiment reaches the real card, and Dismiss stays in the browser. */
@@ -354,8 +346,7 @@ const callsAfterStreamLoss = async () => {
       return toolCall(
         "addPlace",
         {
-          id: "queue",
-          name: "Queue",
+          id: "Queue",
           colorId: null,
           dynamicsEnabled: false,
           x: 0,
@@ -415,7 +406,7 @@ const callsAfterStreamLoss = async () => {
       binding.documentId,
     );
     assert.deepEqual(
-      stored?.sdcpn.places.map(({ name }) => name),
+      stored?.sdcpn.places.map(({ id }) => id),
       ["Queue"],
     );
   } finally {

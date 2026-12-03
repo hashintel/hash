@@ -55,8 +55,7 @@ const savedDocument = (id: string, lastUpdated: string) => ({
     ...emptyDefinition,
     places: [
       {
-        id: toPetrinautId(`${id}-place`),
-        name: "Place",
+        id: "Place",
         x: 0,
         y: 0,
         colorId: null,

@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  canonicalizePetrinautIds,
   checkComposition,
+  checkEntityIds,
   findFusionWithMember,
   getArcEndpoint,
+  migrateSDCPN,
   parseSDCPNFile,
   serializeSDCPN,
-  toPetrinautId,
 } from "@hashintel/petrinaut-core";
 import { compilePetrinautModel } from "@hashintel/petrinaut-core/compiled-model";
 import { typedActionDefinitions as actions } from "@local/hash-isomorphic-utils/flows/action-definitions";
@@ -34,9 +34,11 @@ import {
   generateIteratorPlaceKey,
   generateOutputPortKey,
   generateOutputValueKey,
+  generatePayloadColorKey,
   generatePendingPlaceKey,
   generateStepTransitionKey,
   generateValuePlaceKey,
+  getFlowNetElementId,
 } from "./flow-net-keys.js";
 import {
   fileFlowDefinition,
@@ -46,8 +48,12 @@ import {
   sharedOutputFlowDefinition,
 } from "./testing/flow-definitions.js";
 
-import type { TransitionMetadata } from "./flow-net-metadata.js";
-import type { SDCPN } from "@hashintel/petrinaut-core";
+import type {
+  FlowNetIds,
+  SubnetMetadata,
+  TransitionMetadata,
+} from "./flow-net-metadata.js";
+import type { ArcEndpoint, JsonValue, SDCPN } from "@hashintel/petrinaut-core";
 import type {
   ActionStepDefinition,
   FlowDefinition,
@@ -58,14 +64,35 @@ import type {
 const roleOf = (transition: SDCPN["transitions"][number]) =>
   transition.metadata?.role;
 
-/** Finds the place or transition whose id is made from `key`, e.g. `t.startStep.1`. */
-const byKey =
-  (key: string) =>
-  ({ id }: { id: string }) =>
-    id === toPetrinautId(key);
+/** The root net, or a subnet: each records the ids of its elements by key. */
+type Net = { metadata?: Record<string, JsonValue> };
 
-const placeEndpointOf = (key: string) =>
-  ({ kind: "place", placeId: toPetrinautId(key) }) as const;
+const idsOf = (net: Net) => (net.metadata?.ids ?? {}) as FlowNetIds;
+
+/** The id of the element of a net built under `key`, e.g. `t.startStep.1`, if the net has one. */
+const idOf = (net: Net, key: string): string | undefined => idsOf(net)[key];
+
+/** The key the element of a net with this id was built under. */
+const keyOf = (net: Net, id: string) =>
+  Object.entries(idsOf(net)).find(([, idOfKey]) => idOfKey === id)?.[0];
+
+/** Finds the place, transition or instance of a net built under `key`. */
+const byKey =
+  (net: Net, key: string) =>
+  ({ id }: { id: string }) =>
+    id === idOf(net, key);
+
+const placeEndpointOf = (sdcpn: SDCPN, key: string) =>
+  ({ kind: "place", placeId: getFlowNetElementId(sdcpn, key) }) as const;
+
+/** The subnet a step's instance is an instance of. */
+const subnetOf = (sdcpn: SDCPN, stepId: string) => {
+  const instance = sdcpn.componentInstances?.find(
+    byKey(sdcpn, generateInstanceKey(stepId)),
+  );
+
+  return sdcpn.components?.find(({ id }) => id === instance?.component.id);
+};
 
 /** Every action step of a definition, including those inside `forEach` steps. */
 const actionStepsOf = (
@@ -75,25 +102,23 @@ const actionStepsOf = (
     step.kind === "action" ? [step] : actionStepsOf(step.steps),
   );
 
-/** The kinds a colour's tokens may carry, from its name: `Text`, `Text[]`, or `Text | WebPage`. */
-const kindsOfColorName = (name: string) =>
-  name.replace(/\[\]$/, "").split(" | ") as PayloadKind[];
+/**
+ * The kinds a colour's tokens may carry, from the key it was built under: `color.Text`, `color.Text[]`, or
+ * `color.oneOf(Text|WebPage)`.
+ */
+const kindsOfColorKey = (key: string) =>
+  key
+    .replace(/^color\./, "")
+    .replace(/\[\]$/, "")
+    .replace(/^oneOf\((.*)\)$/, "$1")
+    .split("|") as PayloadKind[];
 
-/** The colour of a place of the root net, or of a port of a step's instance. */
-const colorAt = (
-  sdcpn: SDCPN,
-  endpoint:
-    | { kind: "place"; placeId: string }
-    | {
-        kind: "componentPort";
-        componentInstanceId: string;
-        portPlaceId: string;
-      },
-) => {
+/** The key of the colour of a place of the root net, or of a port of a step's instance. */
+const colorKeyAt = (sdcpn: SDCPN, endpoint: ArcEndpoint) => {
   if (endpoint.kind === "place") {
     const place = sdcpn.places.find(({ id }) => id === endpoint.placeId);
 
-    return sdcpn.types.find(({ id }) => id === place?.colorId);
+    return place?.colorId ? keyOf(sdcpn, place.colorId) : undefined;
   }
 
   const instance = sdcpn.componentInstances?.find(
@@ -104,38 +129,41 @@ const colorAt = (
   );
   const port = subnet?.places.find(({ id }) => id === endpoint.portPlaceId);
 
-  return subnet?.types.find(({ id }) => id === port?.colorId);
+  return subnet && port?.colorId ? keyOf(subnet, port.colorId) : undefined;
 };
 
-/** The colour of the port a step's instance takes an input through. */
-const inputPortColor = (sdcpn: SDCPN, stepId: string, inputName: string) => {
-  const instance = sdcpn.componentInstances?.find(
-    byKey(generateInstanceKey(stepId)),
-  );
-  const subnet = sdcpn.components?.find(
-    ({ id }) => id === instance?.component.id,
-  );
-  const port = subnet?.places.find(
-    ({ isPort, name }) => isPort && name === inputName,
+/** The key of the colour of the port a step's instance takes an input through. */
+const inputPortColorKey = (sdcpn: SDCPN, stepId: string, inputName: string) => {
+  const subnet = subnetOf(sdcpn, stepId);
+
+  if (!subnet) {
+    return undefined;
+  }
+
+  const { subnetName } = subnet.metadata as SubnetMetadata;
+  const port = subnet.places.find(
+    byKey(subnet, generateInputPortKey(subnetName, inputName)),
   );
 
-  return subnet?.types.find(({ id }) => id === port?.colorId);
+  return port?.isPort && port.colorId ? keyOf(subnet, port.colorId) : undefined;
 };
 
-/** The ids of a net's places, transitions and instances, which must all differ. */
-const idsOf = (sdcpn: SDCPN) => [
+/** The ids of the root net's places, transitions, colours and instances, which must all differ. */
+const elementIdsOf = (sdcpn: SDCPN) => [
   ...sdcpn.places.map(({ id }) => id),
   ...sdcpn.transitions.map(({ id }) => id),
+  ...sdcpn.types.map(({ id }) => id),
   ...(sdcpn.componentInstances ?? []).map(({ id }) => id),
 ];
 
-const portEndpointOf = (componentInstanceId: string, portKey: string) =>
+const portEndpointOf = (sdcpn: SDCPN, stepId: string, portKey: string) =>
   ({
     kind: "componentPort",
-    componentInstanceId: toPetrinautId(
-      generateInstanceKey(componentInstanceId),
+    componentInstanceId: getFlowNetElementId(
+      sdcpn,
+      generateInstanceKey(stepId),
     ),
-    portPlaceId: toPetrinautId(portKey),
+    portPlaceId: getFlowNetElementId(subnetOf(sdcpn, stepId) ?? {}, portKey),
   }) as const;
 
 describe("compileFlowDefinition", () => {
@@ -168,17 +196,36 @@ describe("compileFlowDefinition", () => {
         expect(() => compilePetrinautModel({ sdcpn })).not.toThrow();
       });
 
-      it("has only Petrinaut ids, so loading it in Petrinaut leaves it as it is", async () => {
+      it("has only ids Petrinaut accepts, so loading it in Petrinaut leaves its ids as they are", async () => {
         const sdcpn = await compileFlowDefinition(flowDefinition);
 
-        expect(canonicalizePetrinautIds(sdcpn)).toBe(sdcpn);
+        /* Every id is one of its kind, and no two elements of a net share one: kernels address places by id. */
+        expect(checkEntityIds(sdcpn)).toEqual([]);
+        expect(migrateSDCPN(sdcpn).idMigration).toBeNull();
 
-        const ids = idsOf(sdcpn);
+        const ids = elementIdsOf(sdcpn);
         expect(new Set(ids).size).toBe(ids.length);
+      });
 
-        /* Kernels address places by name. */
-        const placeNames = sdcpn.places.map((place) => place.name);
-        expect(new Set(placeNames).size).toBe(placeNames.length);
+      it("records the id of every element by its key", async () => {
+        const sdcpn = await compileFlowDefinition(flowDefinition);
+
+        expect(Object.values(idsOf(sdcpn)).sort()).toEqual(
+          [
+            ...elementIdsOf(sdcpn),
+            ...(sdcpn.components ?? []).map(({ id }) => id),
+          ].sort(),
+        );
+
+        for (const subnet of sdcpn.components ?? []) {
+          expect(Object.values(idsOf(subnet)).sort(), subnet.id).toEqual(
+            [
+              ...subnet.places.map(({ id }) => id),
+              ...subnet.transitions.map(({ id }) => id),
+              ...subnet.types.map(({ id }) => id),
+            ].sort(),
+          );
+        }
       });
 
       it("feeds each input port a value of a kind the port accepts", async () => {
@@ -188,11 +235,11 @@ describe("compileFlowDefinition", () => {
         for (const step of actionStepsOf(flowDefinition.steps)) {
           for (const inputName of Object.keys(step.inputs)) {
             const kind = shapes.getInputKind(step.stepId, inputName);
-            const color = inputPortColor(sdcpn, step.stepId, inputName);
+            const colorKey = inputPortColorKey(sdcpn, step.stepId, inputName);
 
             expect(kind, `${step.stepId}.${inputName}`).not.toBeNull();
             expect(
-              kindsOfColorName(color?.name ?? ""),
+              kindsOfColorKey(colorKey ?? ""),
               `${step.stepId}.${inputName}`,
             ).toContain(kind);
           }
@@ -205,7 +252,7 @@ describe("compileFlowDefinition", () => {
 
         const flowOutputs = sdcpn.metadata?.flowOutputs as Record<
           string,
-          Parameters<typeof colorAt>[1]
+          ArcEndpoint
         >;
 
         for (const output of flowDefinition.outputs) {
@@ -216,8 +263,9 @@ describe("compileFlowDefinition", () => {
           const endpoint = flowOutputs[output.name];
 
           expect(endpoint, output.name).toBeDefined();
-          expect(colorAt(sdcpn, endpoint!)?.name, output.name).toBe(
-            `${shape?.payloadKind}${shape?.array ? "[]" : ""}`,
+          expect(shape, output.name).toBeDefined();
+          expect(colorKeyAt(sdcpn, endpoint!), output.name).toBe(
+            generatePayloadColorKey(shape!.payloadKind, shape!.array),
           );
         }
       });
@@ -251,8 +299,10 @@ describe("compileFlowDefinition", () => {
     );
 
     expect(
-      findFusionWithMember(sdcpn, placeEndpointOf(failedStepRunsPlaceKey))
-        ?.members,
+      findFusionWithMember(
+        sdcpn,
+        placeEndpointOf(sdcpn, failedStepRunsPlaceKey),
+      )?.members,
     ).toEqual([
       ...(
         [
@@ -263,9 +313,13 @@ describe("compileFlowDefinition", () => {
           ["4", "answerQuestion"],
         ] as const
       ).map(([stepId, actionDefinitionId]) =>
-        portEndpointOf(stepId, generateGaveUpPortKey(actionDefinitionId)),
+        portEndpointOf(
+          sdcpn,
+          stepId,
+          generateGaveUpPortKey(actionDefinitionId),
+        ),
       ),
-      placeEndpointOf(failedStepRunsPlaceKey),
+      placeEndpointOf(sdcpn, failedStepRunsPlaceKey),
     ]);
   });
 
@@ -291,9 +345,10 @@ describe("compileFlowDefinition", () => {
       ).flowDefinition,
     );
 
-    const ids = idsOf(sdcpn);
+    const ids = elementIdsOf(sdcpn);
 
     expect(new Set(ids).size).toBe(ids.length);
+    expect(checkEntityIds(sdcpn)).toEqual([]);
     expect(() => compilePetrinautModel({ sdcpn })).not.toThrow();
   });
 
@@ -324,19 +379,19 @@ describe("compileFlowDefinition", () => {
       ).flowDefinition,
     );
 
-    const ids = idsOf(sdcpn);
+    /* Both outputs' places are labelled `output.a.b.fileEntity` but for a `~`, and kernels address places by id. */
+    const ids = elementIdsOf(sdcpn);
     expect(new Set(ids).size).toBe(ids.length);
-
-    const placeNames = sdcpn.places.map((place) => place.name);
-    expect(new Set(placeNames).size).toBe(placeNames.length);
+    expect(checkEntityIds(sdcpn)).toEqual([]);
 
     const collected = placeEndpointOf(
+      sdcpn,
       generateValuePlaceKey(generateOutputValueKey("a", "b.fileEntity")),
     );
 
     expect(
       sdcpn.transitions.find(
-        byKey(generateStepTransitionKey("finishCollecting", "a")),
+        byKey(sdcpn, generateStepTransitionKey("finishCollecting", "a")),
       )?.outputArcs,
     ).toContainEqual({ endpoint: collected, weight: 1 });
     expect(
@@ -385,14 +440,19 @@ describe("compileFlowDefinition", () => {
 
     expect(sdcpn.metadata?.flowInputs).toEqual({
       url: [
-        placeEndpointOf(generateValuePlaceKey(generateInputValueKey("url"))),
         placeEndpointOf(
+          sdcpn,
+          generateValuePlaceKey(generateInputValueKey("url")),
+        ),
+        placeEndpointOf(
+          sdcpn,
           generateCopyPlaceKey(
             generateInputValueKey("url"),
             generateInputConsumerKey("a", "url"),
           ),
         ),
         placeEndpointOf(
+          sdcpn,
           generateCopyPlaceKey(
             generateInputValueKey("url"),
             generateInputConsumerKey("b", "url"),
@@ -400,13 +460,16 @@ describe("compileFlowDefinition", () => {
         ),
       ],
       urls: [
-        placeEndpointOf(generateValuePlaceKey(generateInputValueKey("urls"))),
+        placeEndpointOf(
+          sdcpn,
+          generateValuePlaceKey(generateInputValueKey("urls")),
+        ),
       ],
     });
     /* Only the top-level steps: a step inside a forEach gets its Pending token when an item starts. */
     expect(sdcpn.metadata?.pendingAtStart).toEqual(
       ["a", "b", "c", "each"].map((stepId) =>
-        placeEndpointOf(generatePendingPlaceKey(stepId)),
+        placeEndpointOf(sdcpn, generatePendingPlaceKey(stepId)),
       ),
     );
   });
@@ -438,11 +501,9 @@ describe("compileFlowDefinition", () => {
       ).flowDefinition,
     );
 
-    const ids = idsOf(sdcpn);
+    const ids = elementIdsOf(sdcpn);
     expect(new Set(ids).size).toBe(ids.length);
-
-    const placeNames = sdcpn.places.map((place) => place.name);
-    expect(new Set(placeNames).size).toBe(placeNames.length);
+    expect(checkEntityIds(sdcpn)).toEqual([]);
 
     expect(() => compilePetrinautModel({ sdcpn })).not.toThrow();
   });
@@ -496,15 +557,19 @@ describe("compileFlowDefinition", () => {
         ).flowDefinition,
       );
 
-    const inputSourcesOf = async (swapped: boolean) =>
-      (await compileWithInputsSwapped(swapped)).transitions.find(
-        byKey(generateStepTransitionKey("startStep", "1")),
+    const inputSourcesOf = (sdcpn: SDCPN) =>
+      sdcpn.transitions.find(
+        byKey(sdcpn, generateStepTransitionKey("startStep", "1")),
       )?.metadata?.inputSources;
 
-    expect(await inputSourcesOf(false)).toEqual({
+    const sdcpn = await compileWithInputsSwapped(false);
+    const swapped = await compileWithInputsSwapped(true);
+
+    expect(inputSourcesOf(sdcpn)).toEqual({
       url: {
         kind: "value",
         from: placeEndpointOf(
+          sdcpn,
           generateValuePlaceKey(generateInputValueKey("a")),
         ),
         access: "read",
@@ -512,20 +577,23 @@ describe("compileFlowDefinition", () => {
       description: {
         kind: "value",
         from: placeEndpointOf(
+          sdcpn,
           generateValuePlaceKey(generateInputValueKey("b")),
         ),
         access: "read",
       },
       displayName: { kind: "absent" },
     });
-    expect(await inputSourcesOf(true)).toMatchObject({
+    expect(inputSourcesOf(swapped)).toMatchObject({
       url: {
         from: placeEndpointOf(
+          swapped,
           generateValuePlaceKey(generateInputValueKey("b")),
         ),
       },
       description: {
         from: placeEndpointOf(
+          swapped,
           generateValuePlaceKey(generateInputValueKey("a")),
         ),
       },
@@ -600,14 +668,16 @@ describe("compileFlowDefinition", () => {
     });
 
     const startCreate = sdcpn.transitions.find(
-      byKey(generateStepTransitionKey("startStep", "create")),
+      byKey(sdcpn, generateStepTransitionKey("startStep", "create")),
     );
 
     const name = placeEndpointOf(
+      sdcpn,
       generateValuePlaceKey(generateInputValueKey("name")),
     );
     /* The second of the values the properties take. */
     const bioCopy = placeEndpointOf(
+      sdcpn,
       generateCopyPlaceKey(
         generateOutputValueKey("answer", "explanation"),
         generateInputPartConsumerKey("create", "properties", 1),
@@ -617,7 +687,7 @@ describe("compileFlowDefinition", () => {
     expect(
       startCreate?.inputArcs.map((arc) => [getArcEndpoint(arc), arc.type]),
     ).toEqual([
-      [placeEndpointOf(generatePendingPlaceKey("create")), "standard"],
+      [placeEndpointOf(sdcpn, generatePendingPlaceKey("create")), "standard"],
       [name, "read"],
       [bioCopy, "standard"],
     ]);
@@ -661,11 +731,12 @@ describe("compileFlowDefinition", () => {
 
     expect(
       sdcpn.transitions.find(
-        byKey(generateStepTransitionKey("startStep", "x.runAfter")),
+        byKey(sdcpn, generateStepTransitionKey("startStep", "x.runAfter")),
       )?.metadata?.inputSources,
     ).toMatchObject({
       url: {
         from: placeEndpointOf(
+          sdcpn,
           generateValuePlaceKey(generateInputValueKey("url")),
         ),
       },
@@ -690,49 +761,48 @@ describe("compileFlowDefinition", () => {
 
     const startOf = (stepId: string) =>
       sdcpn.transitions.find(
-        byKey(generateStepTransitionKey("startStep", stepId)),
+        byKey(sdcpn, generateStepTransitionKey("startStep", stepId)),
       );
-    /** The name of the place of the root net an endpoint points at. */
-    const holderOf = (endpoint: ReturnType<typeof getArcEndpoint>) =>
-      endpoint.kind === "place"
-        ? sdcpn.places.find(({ id }) => id === endpoint.placeId)?.name
-        : "a port";
     const readsOf = (stepId: string) =>
       startOf(stepId)
         ?.inputArcs.filter(({ type }) => type === "read")
-        .map((arc) => holderOf(getArcEndpoint(arc)));
+        .map((arc) => getArcEndpoint(arc));
     const pathsOf = (stepId: string) =>
       (
         startOf(stepId)?.metadata as
           | Extract<TransitionMetadata, { role: "startStep" }>
           | undefined
-      )?.paths?.map(holderOf);
-    const url = generateInputValueKey("url");
-    const checkFalse = generateOutputValueKey("check", "false");
-    const checkTrue = generateOutputValueKey("check", "true");
+      )?.paths;
+
+    /* What the endpoints hold: the flow input, and the places `check`'s outputs and Done port are fused with. */
+    const url = placeEndpointOf(
+      sdcpn,
+      generateValuePlaceKey(generateInputValueKey("url")),
+    );
+    const checkOutput = (outputName: string) =>
+      placeEndpointOf(
+        sdcpn,
+        generateValuePlaceKey(generateOutputValueKey("check", outputName)),
+      );
+    const checkDone = placeEndpointOf(sdcpn, generateDonePlaceKey("check"));
 
     /* No reads its path's output, and lists it as a path. */
-    expect(readsOf("no")).toEqual([url, checkFalse]);
-    expect(pathsOf("no")).toEqual([checkFalse]);
+    expect(readsOf("no")).toEqual([url, checkOutput("false")]);
+    expect(pathsOf("no")).toEqual([checkOutput("false")]);
 
     /* Yes also takes its value from its path's output, through the same arc, which is still a path. */
-    expect(readsOf("yes")).toEqual([checkTrue]);
-    expect(pathsOf("yes")).toEqual([checkTrue]);
+    expect(readsOf("yes")).toEqual([checkOutput("true")]);
+    expect(pathsOf("yes")).toEqual([checkOutput("true")]);
 
     /* A step after the if, on neither path, reads the place its Done port is fused with, whichever path it took. */
-    expect(readsOf("afterCheck")).toEqual([url, "Done: check"]);
+    expect(readsOf("afterCheck")).toEqual([url, checkDone]);
     expect(pathsOf("afterCheck")).toBeUndefined();
 
-    expect(
-      findFusionWithMember(
-        sdcpn,
-        placeEndpointOf(generateDonePlaceKey("check")),
-      )?.members,
-    ).toEqual([
+    expect(findFusionWithMember(sdcpn, checkDone)?.members).toEqual([
       expect.objectContaining({
-        componentInstanceId: toPetrinautId(generateInstanceKey("check")),
+        componentInstanceId: idOf(sdcpn, generateInstanceKey("check")),
       }),
-      placeEndpointOf(generateDonePlaceKey("check")),
+      checkDone,
     ]);
   });
 
@@ -771,24 +841,25 @@ describe("compileFlowDefinition", () => {
 
     expect(
       sdcpn.transitions.find(
-        byKey(generateStepTransitionKey("startStep", "follow")),
+        byKey(sdcpn, generateStepTransitionKey("startStep", "follow")),
       )?.inputArcs,
     ).toContainEqual({
-      endpoint: placeEndpointOf(generateDonePlaceKey("check")),
+      endpoint: placeEndpointOf(sdcpn, generateDonePlaceKey("check")),
       weight: 1,
       type: "read",
     });
     expect(
       sdcpn.transitions.find(
-        byKey(generateCopyOutputTransitionKey("check", "true")),
+        byKey(sdcpn, generateCopyOutputTransitionKey("check", "true")),
       ),
     ).toBeUndefined();
     expect(
       sdcpn.transitions.find(
-        byKey(generateStepTransitionKey("startStep", "take")),
+        byKey(sdcpn, generateStepTransitionKey("startStep", "take")),
       )?.inputArcs,
     ).toContainEqual({
       endpoint: placeEndpointOf(
+        sdcpn,
         generateValuePlaceKey(generateOutputValueKey("check", "true")),
       ),
       weight: 1,
@@ -831,10 +902,11 @@ describe("compileFlowDefinition", () => {
 
     expect(
       sdcpn.transitions.find(
-        byKey(generateStepTransitionKey("startStep", "follow")),
+        byKey(sdcpn, generateStepTransitionKey("startStep", "follow")),
       )?.inputArcs,
     ).toContainEqual({
       endpoint: placeEndpointOf(
+        sdcpn,
         generateValuePlaceKey(generateOutputValueKey("check", "true")),
       ),
       weight: 1,
@@ -876,6 +948,7 @@ describe("compileFlowDefinition", () => {
 
     const copyFor = (stepId: string) =>
       placeEndpointOf(
+        sdcpn,
         generateCopyPlaceKey(
           generateItemValueKey("each"),
           generateInputConsumerKey(stepId, "url"),
@@ -884,14 +957,14 @@ describe("compileFlowDefinition", () => {
 
     expect(
       sdcpn.transitions
-        .find(byKey(generateStepTransitionKey("startItem", "each")))
+        .find(byKey(sdcpn, generateStepTransitionKey("startItem", "each")))
         ?.outputArcs.map(({ endpoint }) => endpoint),
     ).toEqual(expect.arrayContaining([copyFor("a"), copyFor("b")]));
 
     for (const stepId of ["a", "b"]) {
       expect(
         sdcpn.transitions.find(
-          byKey(generateStepTransitionKey("startStep", stepId)),
+          byKey(sdcpn, generateStepTransitionKey("startStep", stepId)),
         )?.inputArcs,
       ).toContainEqual({
         endpoint: copyFor(stepId),
@@ -941,8 +1014,9 @@ describe("compileFlowDefinition", () => {
 
     const maxRetriesOf = (stepId: string) =>
       Object.values(
-        sdcpn.componentInstances?.find(byKey(generateInstanceKey(stepId)))
-          ?.parameterValues ?? {},
+        sdcpn.componentInstances?.find(
+          byKey(sdcpn, generateInstanceKey(stepId)),
+        )?.parameterValues ?? {},
       );
 
     expect(maxRetriesOf("retried")).toEqual(["5"]);
@@ -958,20 +1032,20 @@ describe("compileFlowDefinition", () => {
 
     expect(forEachTransitions).toEqual([
       [
-        toPetrinautId(generateStepTransitionKey("startForEach", "3")),
+        idOf(sdcpn, generateStepTransitionKey("startForEach", "3")),
         "startForEach",
       ],
-      [toPetrinautId(generateStepTransitionKey("startItem", "3")), "startItem"],
+      [idOf(sdcpn, generateStepTransitionKey("startItem", "3")), "startItem"],
       [
-        toPetrinautId(generateStepTransitionKey("startCollecting", "3")),
+        idOf(sdcpn, generateStepTransitionKey("startCollecting", "3")),
         "startCollecting",
       ],
       [
-        toPetrinautId(generateStepTransitionKey("collectItem", "3")),
+        idOf(sdcpn, generateStepTransitionKey("collectItem", "3")),
         "collectItem",
       ],
       [
-        toPetrinautId(generateStepTransitionKey("finishCollecting", "3")),
+        idOf(sdcpn, generateStepTransitionKey("finishCollecting", "3")),
         "finishCollecting",
       ],
     ]);
@@ -979,33 +1053,35 @@ describe("compileFlowDefinition", () => {
     /* It iterates over step 2's output, read from the place its port is fused with. */
     expect(
       sdcpn.transitions.find(
-        byKey(generateStepTransitionKey("startForEach", "3")),
+        byKey(sdcpn, generateStepTransitionKey("startForEach", "3")),
       )?.metadata?.array,
     ).toEqual(
       placeEndpointOf(
+        sdcpn,
         generateValuePlaceKey(generateOutputValueKey("2", "persistedEntities")),
       ),
     );
 
     const startItem = sdcpn.transitions.find(
-      byKey(generateStepTransitionKey("startItem", "3")),
+      byKey(sdcpn, generateStepTransitionKey("startItem", "3")),
     );
 
     /* Each item starts both nested steps. */
     expect(startItem?.outputArcs.map(({ endpoint }) => endpoint)).toEqual([
-      placeEndpointOf(generateIteratorPlaceKey("3")),
-      placeEndpointOf(generateValuePlaceKey(generateItemValueKey("3"))),
-      placeEndpointOf(generatePendingPlaceKey("3.1")),
-      placeEndpointOf(generatePendingPlaceKey("3.2")),
+      placeEndpointOf(sdcpn, generateIteratorPlaceKey("3")),
+      placeEndpointOf(sdcpn, generateValuePlaceKey(generateItemValueKey("3"))),
+      placeEndpointOf(sdcpn, generatePendingPlaceKey("3.1")),
+      placeEndpointOf(sdcpn, generatePendingPlaceKey("3.2")),
     ]);
 
     /* The draft flag is read by every item, never consumed. */
     const persistInvestors = sdcpn.transitions.find(
-      byKey(generateStepTransitionKey("startStep", "3.2")),
+      byKey(sdcpn, generateStepTransitionKey("startStep", "3.2")),
     );
 
     expect(persistInvestors?.inputArcs).toContainEqual({
       endpoint: placeEndpointOf(
+        sdcpn,
         generateValuePlaceKey(generateInputValueKey("draft")),
       ),
       weight: 1,
@@ -1058,19 +1134,24 @@ describe("compileFlowDefinition", () => {
         ).flowDefinition,
       );
 
-    const outputPort = portEndpointOf(
-      "research",
-      generateOutputPortKey("researchEntities", "proposedEntities"),
-    );
+    const outputPort = (sdcpn: SDCPN) =>
+      portEndpointOf(
+        sdcpn,
+        "research",
+        generateOutputPortKey("researchEntities", "proposedEntities"),
+      );
 
-    const sharedPlace = placeEndpointOf(
-      generateValuePlaceKey(
-        generateOutputValueKey("research", "proposedEntities"),
-      ),
-    );
-
-    const copyPlace = (stepId: string) =>
+    const sharedPlace = (sdcpn: SDCPN) =>
       placeEndpointOf(
+        sdcpn,
+        generateValuePlaceKey(
+          generateOutputValueKey("research", "proposedEntities"),
+        ),
+      );
+
+    const copyPlace = (sdcpn: SDCPN, stepId: string) =>
+      placeEndpointOf(
+        sdcpn,
         generateCopyPlaceKey(
           generateOutputValueKey("research", "proposedEntities"),
           generateInputConsumerKey(stepId, "proposedEntities"),
@@ -1079,30 +1160,33 @@ describe("compileFlowDefinition", () => {
 
     const routeInputArc = (sdcpn: SDCPN, stepId: string) =>
       sdcpn.transitions
-        .find(byKey(generateStepTransitionKey("startStep", stepId)))
+        .find(byKey(sdcpn, generateStepTransitionKey("startStep", stepId)))
         ?.inputArcs.find(
           ({ endpoint }) =>
             endpoint?.kind !== "place" ||
-            endpoint.placeId !== toPetrinautId(generatePendingPlaceKey(stepId)),
+            endpoint.placeId !== idOf(sdcpn, generatePendingPlaceKey(stepId)),
         );
 
     const copyTransition = (sdcpn: SDCPN) =>
       sdcpn.transitions.find(
-        byKey(generateCopyOutputTransitionKey("research", "proposedEntities")),
+        byKey(
+          sdcpn,
+          generateCopyOutputTransitionKey("research", "proposedEntities"),
+        ),
       );
 
     it("fuses the output port with a place every reader reads, when nothing consumes it", async () => {
       const sdcpn = await compileWithConsumers(["read", "read"]);
 
       expect(copyTransition(sdcpn)).toBeUndefined();
-      expect(findFusionWithMember(sdcpn, outputPort)?.members).toEqual([
-        outputPort,
-        sharedPlace,
+      expect(findFusionWithMember(sdcpn, outputPort(sdcpn))?.members).toEqual([
+        outputPort(sdcpn),
+        sharedPlace(sdcpn),
       ]);
 
       for (const stepId of ["persist0", "persist1"]) {
         expect(routeInputArc(sdcpn, stepId)).toEqual({
-          endpoint: sharedPlace,
+          endpoint: sharedPlace(sdcpn),
           weight: 1,
           type: "read",
         });
@@ -1113,13 +1197,13 @@ describe("compileFlowDefinition", () => {
       const sdcpn = await compileWithConsumers(["consume"]);
 
       expect(copyTransition(sdcpn)).toBeUndefined();
-      expect(findFusionWithMember(sdcpn, outputPort)?.members).toEqual([
-        outputPort,
-        sharedPlace,
+      expect(findFusionWithMember(sdcpn, outputPort(sdcpn))?.members).toEqual([
+        outputPort(sdcpn),
+        sharedPlace(sdcpn),
       ]);
 
       expect(routeInputArc(sdcpn, "persist0")).toEqual({
-        endpoint: sharedPlace,
+        endpoint: sharedPlace(sdcpn),
         weight: 1,
         type: "standard",
       });
@@ -1129,12 +1213,12 @@ describe("compileFlowDefinition", () => {
       const sdcpn = await compileWithConsumers([], { asFlowOutput: true });
 
       expect(copyTransition(sdcpn)).toBeUndefined();
-      expect(findFusionWithMember(sdcpn, outputPort)?.members).toEqual([
-        outputPort,
-        sharedPlace,
+      expect(findFusionWithMember(sdcpn, outputPort(sdcpn))?.members).toEqual([
+        outputPort(sdcpn),
+        sharedPlace(sdcpn),
       ]);
       expect(sdcpn.metadata?.flowOutputs).toEqual({
-        proposedEntities: sharedPlace,
+        proposedEntities: sharedPlace(sdcpn),
       });
     });
 
@@ -1144,27 +1228,27 @@ describe("compileFlowDefinition", () => {
       const copy = copyTransition(sdcpn);
 
       /* `copyOutput` takes the output from the port, so the port can't be fused with a place it puts it in. */
-      expect(findFusionWithMember(sdcpn, outputPort)).toBeUndefined();
+      expect(findFusionWithMember(sdcpn, outputPort(sdcpn))).toBeUndefined();
       expect(copy?.metadata).toMatchObject({
         role: "copyOutput",
         stepId: "research",
         outputName: "proposedEntities",
       });
       expect(copy?.inputArcs.map(({ endpoint }) => endpoint)).toEqual([
-        outputPort,
+        outputPort(sdcpn),
       ]);
       expect(copy?.outputArcs.map(({ endpoint }) => endpoint)).toEqual([
-        sharedPlace,
-        copyPlace("persist0"),
+        sharedPlace(sdcpn),
+        copyPlace(sdcpn, "persist0"),
       ]);
 
       expect(routeInputArc(sdcpn, "persist0")).toEqual({
-        endpoint: copyPlace("persist0"),
+        endpoint: copyPlace(sdcpn, "persist0"),
         weight: 1,
         type: "standard",
       });
       expect(routeInputArc(sdcpn, "persist1")).toEqual({
-        endpoint: sharedPlace,
+        endpoint: sharedPlace(sdcpn),
         weight: 1,
         type: "read",
       });
@@ -1175,7 +1259,7 @@ describe("compileFlowDefinition", () => {
 
       expect(
         copyTransition(sdcpn)?.outputArcs.map(({ endpoint }) => endpoint),
-      ).toEqual([copyPlace("persist0"), copyPlace("persist1")]);
+      ).toEqual([copyPlace(sdcpn, "persist0"), copyPlace(sdcpn, "persist1")]);
     });
 
     it("copies a flow output that a step consumes", async () => {
@@ -1185,9 +1269,9 @@ describe("compileFlowDefinition", () => {
 
       expect(
         copyTransition(sdcpn)?.outputArcs.map(({ endpoint }) => endpoint),
-      ).toEqual([sharedPlace, copyPlace("persist0")]);
+      ).toEqual([sharedPlace(sdcpn), copyPlace(sdcpn, "persist0")]);
       expect(sdcpn.metadata?.flowOutputs).toEqual({
-        proposedEntities: sharedPlace,
+        proposedEntities: sharedPlace(sdcpn),
       });
     });
 
@@ -1207,20 +1291,20 @@ describe("compileFlowDefinition", () => {
             [generateStepTransitionKey("startStep", "persist0"), "persist0"],
             [generateStepTransitionKey("startStep", "persist1"), "persist1"],
           ] satisfies [key: string, stepId: string][]
-        ).map(([key, stepId]) => [toPetrinautId(key), stepId]),
+        ).map(([key, stepId]) => [idOf(sdcpn, key), stepId]),
       );
     });
 
     /*
-     * A run's marking is stored against these ids, so changing how they're made would lose track of the runs
-     * of every flow.
+     * An id is its element's label in the case of its kind, so it reads as what the element is for. A run's marking
+     * is held against these ids, which each net records by key.
      */
-    it("gives places and transitions ids made from the step ids", async () => {
+    it("gives places, transitions and instances readable ids made from the step ids", async () => {
       const sdcpn = await compileWithConsumers(["consume", "read"]);
 
-      const idsOfKeys = (keys: string[]) => keys.map(toPetrinautId).sort();
+      const idsOfKeys = (keys: string[]) => keys.map((key) => idOf(sdcpn, key));
 
-      expect(sdcpn.places.map(({ id }) => id).sort()).toEqual(
+      expect(
         idsOfKeys([
           failedStepRunsPlaceKey,
           generateValuePlaceKey(generateInputValueKey("prompt")),
@@ -1235,20 +1319,90 @@ describe("compileFlowDefinition", () => {
           generatePendingPlaceKey("persist1"),
           generatePendingPlaceKey("research"),
         ]),
+      ).toEqual([
+        "FailedStepRuns",
+        "InputPrompt",
+        "OutputResearchProposedEntities",
+        "CopyForPersist0ProposedEntities",
+        "PendingPersist0",
+        "PendingPersist1",
+        "PendingResearch",
+      ]);
+      expect(sdcpn.places.map(({ id }) => id).sort()).toEqual(
+        [
+          "FailedStepRuns",
+          "InputPrompt",
+          "OutputResearchProposedEntities",
+          "CopyForPersist0ProposedEntities",
+          "PendingPersist0",
+          "PendingPersist1",
+          "PendingResearch",
+        ].sort(),
       );
-      expect(sdcpn.transitions.map(({ id }) => id).sort()).toEqual(
+
+      expect(
         idsOfKeys([
           generateCopyOutputTransitionKey("research", "proposedEntities"),
           generateStepTransitionKey("startStep", "persist0"),
           generateStepTransitionKey("startStep", "persist1"),
           generateStepTransitionKey("startStep", "research"),
         ]),
+      ).toEqual([
+        "CopyResearchProposedEntities",
+        "StartPersist0",
+        "StartPersist1",
+        "StartResearch",
+      ]);
+      expect(sdcpn.transitions.map(({ id }) => id).sort()).toEqual(
+        [
+          "CopyResearchProposedEntities",
+          "StartPersist0",
+          "StartPersist1",
+          "StartResearch",
+        ].sort(),
       );
-      expect(sdcpn.componentInstances?.map(({ id }) => id)).toEqual(
+
+      expect(sdcpn.componentInstances?.map(({ id }) => id)).toEqual([
+        "ResearchResearchEntities",
+        "Persist0PersistEntities",
+        "Persist1PersistEntities",
+      ]);
+      expect(
         ["research", "persist0", "persist1"].map((stepId) =>
-          toPetrinautId(generateInstanceKey(stepId)),
+          idOf(sdcpn, generateInstanceKey(stepId)),
         ),
-      );
+      ).toEqual(sdcpn.componentInstances?.map(({ id }) => id));
+    });
+
+    it("numbers an id another element of the net already has", async () => {
+      /* Steps `a.b` and `aB` are both labelled `AB` in an id, as are the places and transitions made for them. */
+      const sdcpn = await compileFlowDefinition({
+        name: "Step ids that read alike",
+        description: "",
+        inputs: [
+          { name: "url", payloadKind: "Text", array: false, required: true },
+        ],
+        steps: ["a.b", "aB"].map((stepId) => ({
+          kind: "action",
+          stepId,
+          actionDefinitionId: "getFileFromUrl",
+          description: "",
+          inputs: { url: { kind: "flow-input", inputName: "url" } },
+        })),
+        outputs: [],
+      });
+
+      expect(
+        ["a.b", "aB"].map((stepId) => [
+          idOf(sdcpn, generatePendingPlaceKey(stepId)),
+          idOf(sdcpn, generateStepTransitionKey("startStep", stepId)),
+          idOf(sdcpn, generateInstanceKey(stepId)),
+        ]),
+      ).toEqual([
+        ["PendingAB", "StartAB", "ABGetFileFromUrl"],
+        ["PendingAB2", "StartAB2", "ABGetFileFromUrl2"],
+      ]);
+      expect(checkEntityIds(sdcpn)).toEqual([]);
     });
   });
 
@@ -1273,12 +1427,16 @@ describe("compileFlowDefinition", () => {
     );
 
     const startStep = sdcpn.transitions.find(
-      byKey(generateStepTransitionKey("startStep", "1")),
+      byKey(sdcpn, generateStepTransitionKey("startStep", "1")),
     );
 
     expect(startStep?.outputArcs.map(({ endpoint }) => endpoint)).toEqual(
       actions.getFileFromUrl.inputs.map(({ name }) =>
-        portEndpointOf("1", generateInputPortKey("getFileFromUrl", name)),
+        portEndpointOf(
+          sdcpn,
+          "1",
+          generateInputPortKey("getFileFromUrl", name),
+        ),
       ),
     );
 
@@ -1295,10 +1453,19 @@ describe("compileFlowDefinition", () => {
         }),
     );
 
+    /* A port's id is its input's name in PascalCase. */
+    expect(
+      actions.getFileFromUrl.inputs.map(({ name }) =>
+        idOf(
+          subnetOf(sdcpn, "1") ?? {},
+          generateInputPortKey("getFileFromUrl", name),
+        ),
+      ),
+    ).toEqual(["Url", "Description", "DisplayName"]);
     expect(presentByPort).toEqual({
-      url: true,
-      description: false,
-      displayName: false,
+      Url: true,
+      Description: false,
+      DisplayName: false,
     });
   });
 });

@@ -1,21 +1,14 @@
 import { expect, test } from "vitest";
 
-import { toPetrinautId } from "@hashintel/petrinaut-core";
-
 import {
   namesSelectionItem,
   netElementSelectionItem,
 } from "./brunch-ledger-selection";
 
-test("a written net element ID becomes the selection the document stores", () => {
-  expect(netElementSelectionItem({ kind: "place", id: "queue" })).toEqual({
+test("a net element address is the selection the document stores, under the same ID", () => {
+  expect(netElementSelectionItem({ kind: "place", id: "Queue" })).toEqual({
     type: "place",
-    id: toPetrinautId("queue"),
-  });
-  const stored = toPetrinautId("queue");
-  expect(netElementSelectionItem({ kind: "place", id: stored })).toEqual({
-    type: "place",
-    id: stored,
+    id: "Queue",
   });
 });
 
@@ -25,11 +18,12 @@ test("kinds the editor cannot select have no selection", () => {
   );
 });
 
-test("an address names a selected item of its kind by written or stored ID", () => {
-  const item = { type: "place", id: toPetrinautId("queue") } as const;
-  expect(namesSelectionItem({ kind: "place", id: "queue" }, item)).toBe(true);
-  expect(namesSelectionItem({ kind: "transition", id: "queue" }, item)).toBe(
+test("an address names a selected item of its kind under the same ID, case included", () => {
+  const item = { type: "place", id: "Queue" } as const;
+  expect(namesSelectionItem({ kind: "place", id: "Queue" }, item)).toBe(true);
+  expect(namesSelectionItem({ kind: "transition", id: "Queue" }, item)).toBe(
     false,
   );
-  expect(namesSelectionItem({ kind: "place", id: "other" }, item)).toBe(false);
+  expect(namesSelectionItem({ kind: "place", id: "Other" }, item)).toBe(false);
+  expect(namesSelectionItem({ kind: "place", id: "queue" }, item)).toBe(false);
 });

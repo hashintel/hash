@@ -10,7 +10,7 @@ import {
   generateStartPortKey,
   generateStepTransitionKey,
   generateSubnetKey,
-  maxRetriesParameterKey,
+  maxRetriesParameterId,
 } from "../flow-net-keys.js";
 import { getActionDefinition } from "./shared/flow-steps.js";
 import { defaultMaxRetries } from "./shared/max-retries.js";
@@ -20,7 +20,6 @@ import {
   outputArc,
   placeEndpoint,
   portEndpoint,
-  toPetrinautEndpoint,
 } from "./shared/net-elements.js";
 import { consumes } from "./shared/value-places.js";
 
@@ -75,7 +74,7 @@ export const compileActionStep = ({
     source: ValueSource,
   ): ConnectedValue => ({
     kind: "value",
-    from: toPetrinautEndpoint(arc.endpoint),
+    from: arc.endpoint,
     access: consumes(source) ? "consume" : "read",
     ...(source.kind !== "constant" && source.wrap ? { wrap: true } : {}),
     ...(source.kind !== "constant" && source.whenMissing
@@ -162,13 +161,13 @@ export const compileActionStep = ({
   net.addTransitions(
     createTransition({
       id: startStepKey,
-      name: `Start ${step.stepId}`,
+      label: `Start ${step.stepId}`,
       description: `Starts step ${step.stepId} once its inputs are available, feeding every input of ${step.actionDefinitionId}: connected values, constants, values built from several, and absent values for unconnected optional inputs.`,
       metadata: {
         role: "startStep",
         stepId: step.stepId,
         inputSources,
-        ...(paths.length > 0 ? { paths: paths.map(toPetrinautEndpoint) } : {}),
+        ...(paths.length > 0 ? { paths } : {}),
       },
       inputArcs: [
         inputArc(placeEndpoint(generatePendingPlaceKey(step.stepId))),
@@ -183,7 +182,7 @@ export const compileActionStep = ({
 
   net.addComponentInstance({
     id: generateInstanceKey(step.stepId),
-    name: `${step.stepId}: ${step.actionDefinitionId}`,
+    label: `${step.stepId}: ${step.actionDefinitionId}`,
     description: step.description,
     metadata: {
       actionDefinitionId: step.actionDefinitionId,
@@ -191,7 +190,7 @@ export const compileActionStep = ({
     } satisfies InstanceMetadata,
     component: { id: generateSubnetKey(subnetName) },
     parameterValues: {
-      [maxRetriesParameterKey]: String(step.retryCount ?? defaultMaxRetries),
+      [maxRetriesParameterId]: String(step.retryCount ?? defaultMaxRetries),
     },
     x: 0,
     y: 0,

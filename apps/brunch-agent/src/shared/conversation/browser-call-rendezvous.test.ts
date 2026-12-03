@@ -23,7 +23,7 @@ it("accepts one issued, bound result and refuses unsolicited, forged, conflictin
     instanceId: "owner",
     toolCallId: crypto.randomUUID(),
     toolName: "addPlace",
-    canonicalInput: { name: "Queue" },
+    canonicalInput: { id: "Queue" },
     binding,
     verify,
   };
@@ -53,9 +53,9 @@ it("accepts one issued, bound result and refuses unsolicited, forged, conflictin
   expect(settleBrowserCall({ ...reply, binding: "wrong-document" })).toBe(
     "not-issued",
   );
-  expect(
-    settleBrowserCall({ ...reply, canonicalInput: { name: "Other" } }),
-  ).toBe("not-issued");
+  expect(settleBrowserCall({ ...reply, canonicalInput: { id: "Other" } })).toBe(
+    "not-issued",
+  );
   expect(settleBrowserCall({ ...reply, toolName: "removePlace" })).toBe(
     "not-issued",
   );
@@ -333,7 +333,7 @@ it("hands the browser the expected revision and reports a stale document without
     instanceId: "owner",
     toolCallId: crypto.randomUUID(),
     toolName: "addPlace",
-    canonicalInput: { name: "Queue" },
+    canonicalInput: { id: "Queue" },
     binding,
     expectedRevision: "r7",
   };

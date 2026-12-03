@@ -2,19 +2,39 @@ import { stepRunIdSeparator } from "@local/hash-isomorphic-utils/flows/step-run-
 
 import type {
   ActionLifecycleRole,
+  FlowNetIds,
   TransitionRole,
 } from "./flow-net-metadata.js";
-import type {
-  ActionDefinition,
-  FlowActionDefinitionId,
-  PayloadKind,
-} from "@local/hash-isomorphic-utils/flows/types";
+import type { JsonValue } from "@hashintel/petrinaut-core";
+import type { PayloadKind } from "@local/hash-isomorphic-utils/flows/types";
 
 /*
- * The keys a compiled flow net is built from. Every place, transition, instance, subnet, parameter and colour has a
- * readable key, and its id in the net is the Petrinaut id of that key (`toPetrinautId`). Anything that needs an
- * element's id works it out from its key, made with these functions.
+ * The keys a compiled flow net is built from. Every place, transition, instance, subnet and colour has a key, which
+ * is a function of the flow definition alone. Its id in the net is readable, at most 32 characters and unique within
+ * its net, so it isn't a function of the key: the compiler assigns it, and records it by key in the net's metadata
+ * (`FlowNetIds`). Anything that needs an element's id makes its key with these functions, and looks the id up with
+ * `getFlowNetElementId`.
  */
+
+/**
+ * The id of the element built under `key` in a compiled net: the root net for its places, transitions, colours and
+ * instances and for the subnets, and a subnet for what's inside it.
+ *
+ * @throws if the net records no id for the key.
+ */
+export const getFlowNetElementId = (
+  net: { metadata?: Record<string, JsonValue> },
+  key: string,
+): string => {
+  const ids = net.metadata?.ids as FlowNetIds | undefined;
+  const id = ids && Object.hasOwn(ids, key) ? ids[key] : undefined;
+
+  if (id === undefined) {
+    throw new Error(`The net has no element with the key "${key}"`);
+  }
+
+  return id;
+};
 
 /** Separates the parts of a key, as in `t.startStep.<step>`. */
 export const keyPartSeparator = ".";
@@ -174,11 +194,7 @@ export const generateActionSubnetName = (
 export const generateSubnetKey = (subnetName: string) =>
   joinKey("subnet", subnetName);
 
-/**
- * A place or transition inside a subnet. Keys inside a subnet are prefixed with its name, because Petrinaut keys
- * some compiled artifacts (such as transition kernels) by unscoped id, so ids must be unique across every subnet
- * of a net.
- */
+/** A place or transition inside a subnet. Keys inside a subnet are prefixed with its name. */
 export const generateSubnetElementKey = (
   elementKind: "p" | "t",
   subnetName: string,
@@ -199,27 +215,14 @@ export const generateStartPortKey = (subnetName: string) =>
 export const generateDonePortKey = (subnetName: string) =>
   generateSubnetElementKey("p", subnetName, "done");
 
-/**
- * The name of an action's `Done` port. `succeedAttempt`'s kernel addresses it and the outputs by name, and an output
- * can have any name, so it's `Done` with as many `_` appended as it takes to be no output's.
- */
-export const generateDonePortName = ({
-  outputs,
-}: Pick<ActionDefinition<FlowActionDefinitionId>, "outputs">) => {
-  const outputNames = new Set(outputs.map(({ name }) => name));
-  let name = "Done";
-
-  while (outputNames.has(name)) {
-    name = `${name}_`;
-  }
-
-  return name;
-};
-
 export const generateGaveUpPortKey = (subnetName: string) =>
   generateSubnetElementKey("p", subnetName, "gaveUp");
 
-export const maxRetriesParameterKey = joinKey("param", "maxRetries");
+/**
+ * The id of a subnet's parameter for how many times its action is retried, which is what code reads it by. It's
+ * the same in every subnet: no other element of a subnet has a snake_case id.
+ */
+export const maxRetriesParameterId = "max_retries";
 
 /*
  * Colours.
@@ -230,12 +233,6 @@ const arrayName = (name: string, array: boolean) =>
 
 const sortedKinds = (kinds: readonly PayloadKind[]) =>
   [...new Set(kinds)].sort();
-
-/** The name of a colour of payload tokens, e.g. `Text[]` or `Text | WebPage`. */
-export const generatePayloadColorName = (
-  kinds: readonly PayloadKind[],
-  array: boolean,
-) => arrayName(sortedKinds(kinds).join(" | "), array);
 
 export const generatePayloadColorKey = (kind: PayloadKind, array: boolean) =>
   joinKey("color", arrayName(kind, array));

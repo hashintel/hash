@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import {
   petrinautExperimentRequestSchema,
-  toPetrinautId,
   type PetrinautExperimentResult,
 } from "@hashintel/petrinaut-core";
 
@@ -62,13 +61,13 @@ const completedMessage = (
       state: "output-available",
       input: petrinautExperimentRequestSchema.parse({
         name: "Outbreak baseline",
-        scenarioId: "scenario__seasonal_flu",
+        scenarioId: "seasonal_flu",
         scenarioParameterValues: {},
         runCount: 256,
         seed: 42,
         dt: 0.01,
         maxTime: 20,
-        metricIds: ["metric__infected_fraction"],
+        metricIds: ["infected_fraction"],
         execution: { mode: "simulate" },
       }),
       output: {
@@ -77,10 +76,14 @@ const completedMessage = (
         name: "Outbreak baseline",
         runsCompleted: 173,
         metrics: [
-          { id: "metric__unrelated", label: "Other", value: 0.99 },
           {
-            id: toPetrinautId("metric__infected_fraction"),
-            label: "Infected Fraction",
+            id: "recovered_fraction",
+            label: "recovered_fraction",
+            value: 0.99,
+          },
+          {
+            id: "infected_fraction",
+            label: "infected_fraction",
             value: 0.123456,
           },
         ],
@@ -212,8 +215,8 @@ describe("experiment integration demo", () => {
     {
       metrics: [
         {
-          id: toPetrinautId("metric__infected_fraction"),
-          label: "Infected Fraction",
+          id: "infected_fraction",
+          label: "infected_fraction",
           value: null,
         },
       ],
@@ -238,8 +241,8 @@ describe("experiment integration demo", () => {
       completedMessage({
         metrics: [
           {
-            id: toPetrinautId("metric__infected_fraction"),
-            label: "Infected Fraction",
+            id: "infected_fraction",
+            label: "infected_fraction",
             value: 0,
           },
         ],

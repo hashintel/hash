@@ -276,74 +276,51 @@ const requiresBrunchMutationApproval = (
 const spacedWords = (camelCase: string) =>
   camelCase.replace(/[A-Z]/gu, (letter) => ` ${letter.toLowerCase()}`);
 
-type NamedItem = { readonly id: string; readonly name: string };
+/**
+ * How the card names a parameter: by its name, the label the user reads, in
+ * the net the call targets, the root net when it names no component. By its
+ * ID when the parameter is gone or its name is empty.
+ */
+type ParameterLabel = (
+  parameterId: string,
+  targetComponentId: string | null | undefined,
+) => string;
 
-type NetItems = Pick<
-  SDCPN,
-  | "places"
-  | "transitions"
-  | "types"
-  | "differentialEquations"
-  | "parameters"
-  | "componentInstances"
-  | "fusions"
->;
+const parameterLabelOf =
+  (definition: SDCPN): ParameterLabel =>
+  (parameterId, targetComponentId) => {
+    const net =
+      targetComponentId == null
+        ? definition
+        : definition.components?.find(({ id }) => id === targetComponentId);
+    return (
+      net?.parameters.find(({ id }) => id === parameterId)?.name || parameterId
+    );
+  };
 
-const namedNetItemsOf = (net: NetItems): NamedItem[] => [
-  ...net.places,
-  ...net.transitions,
-  ...net.types,
-  ...net.types.flatMap(({ elements }) =>
-    elements.map(({ elementId, name }) => ({ id: elementId, name })),
-  ),
-  ...net.differentialEquations,
-  ...net.parameters,
-  ...(net.componentInstances ?? []),
-  ...(net.fusions ?? []),
-];
-
-/** The document's named items, components included. Ids are UUIDs, so names describe removals. */
-const namedItemsOf = (definition: SDCPN): NamedItem[] => [
-  ...namedNetItemsOf(definition),
-  ...(definition.scenarios ?? []),
-  ...(definition.metrics ?? []),
-  ...(definition.components ?? []).flatMap((component) => [
-    component,
-    ...namedNetItemsOf(component),
-  ]),
-];
-
-/** Looks up an item's name, falling back to its id when the item is unnamed or gone. */
-const nameLookupOf = (definition: SDCPN): ((id: string) => string) => {
-  const namesById = new Map(
-    namedItemsOf(definition).map(({ id, name }) => [id, name]),
-  );
-  return (id) => namesById.get(id) || id;
-};
-
-const endpointName = (
-  endpoint: ArcEndpoint,
-  nameOf: (id: string) => string,
-): string =>
+/** An arc's place end, by ID: the place's, or the instance's and its port's. */
+const endpointName = (endpoint: ArcEndpoint): string =>
   endpoint.kind === "place"
-    ? nameOf(endpoint.placeId)
-    : `${nameOf(endpoint.componentInstanceId)} / ${nameOf(endpoint.portPlaceId)}`;
+    ? endpoint.placeId
+    : `${endpoint.componentInstanceId} / ${endpoint.portPlaceId}`;
 
 /** An arc id names its ends by endpoint key, a transition by its id. */
-const arcEndName = (end: string, nameOf: (id: string) => string): string => {
+const arcEndName = (end: string): string => {
   const endpoint = parseArcEndpointKey(end);
-  return endpoint ? endpointName(endpoint, nameOf) : nameOf(end);
+  return endpoint ? endpointName(endpoint) : end;
 };
 
+/** An item of a batch removal: an arc by its two ends, a parameter by its name, any other by its ID. */
 const describeItem = (
   type: string,
   id: string,
-  nameOf: (id: string) => string,
+  parameterLabel: (parameterId: string) => string,
 ): string => {
   const arc = type === "arc" ? parseArcId(id) : null;
-  return arc
-    ? `${arcEndName(arc.sourceId, nameOf)} → ${arcEndName(arc.targetId, nameOf)}`
-    : nameOf(id);
+  if (arc) {
+    return `${arcEndName(arc.sourceId)} → ${arcEndName(arc.targetId)}`;
+  }
+  return type === "parameter" ? parameterLabel(id) : id;
 };
 
 /** Whether a canonical call's operation removes what the user built. */
@@ -356,100 +333,98 @@ const isDestructiveOperation = (
 
 /**
  * What one canonical removal removes, in the card's words, and what an update
- * the card shows takes with it; nothing for any other call.
+ * the card shows takes with it; nothing for any other call. An entity is
+ * named by its ID, the one name it has, and a parameter by its name.
  */
 const canonicalRemovalDescriptions = (
   toolName: string,
   input: unknown,
-  nameOf: (id: string) => string,
+  parameterLabel: ParameterLabel,
 ): readonly string[] => {
   if (toolName === "updatePlace")
     return [
-      `Remove arcs and fusion memberships on port — ${nameOf(mutationActionInputSchemas.updatePlace.parse(input).placeId)}`,
+      `Remove arcs and fusion memberships on port — ${mutationActionInputSchemas.updatePlace.parse(input).placeId}`,
     ];
   if (toolName === "updateComponentInstance")
     return [
-      `Remove arcs and fusion memberships on component instance — ${nameOf(mutationActionInputSchemas.updateComponentInstance.parse(input).instanceId)}`,
+      `Remove arcs and fusion memberships on component instance — ${mutationActionInputSchemas.updateComponentInstance.parse(input).instanceId}`,
     ];
   if (!isDestructiveOperation(toolName)) return [];
   switch (toolName) {
     case "removePlace":
       return [
-        `Remove place — ${nameOf(mutationActionInputSchemas.removePlace.parse(input).placeId)}`,
+        `Remove place — ${mutationActionInputSchemas.removePlace.parse(input).placeId}`,
       ];
     case "removeTransition":
       return [
-        `Remove transition — ${nameOf(mutationActionInputSchemas.removeTransition.parse(input).transitionId)}`,
+        `Remove transition — ${mutationActionInputSchemas.removeTransition.parse(input).transitionId}`,
       ];
     case "removeArc": {
       const { arcDirection, endpoint, placeId, transitionId } =
         mutationActionInputSchemas.removeArc.parse(input);
-      const target =
-        placeId !== undefined
-          ? nameOf(placeId)
-          : endpoint && endpointName(endpoint, nameOf);
-      return [
-        `Remove ${arcDirection} arc — ${nameOf(transitionId)} ↔ ${target}`,
-      ];
+      const target = placeId ?? (endpoint && endpointName(endpoint));
+      return [`Remove ${arcDirection} arc — ${transitionId} ↔ ${target}`];
     }
     case "removeType":
       return [
-        `Remove type — ${nameOf(mutationActionInputSchemas.removeType.parse(input).typeId)}`,
+        `Remove type — ${mutationActionInputSchemas.removeType.parse(input).typeId}`,
       ];
     case "removeTypeElement": {
       const { elementId, typeId } =
         mutationActionInputSchemas.removeTypeElement.parse(input);
-      return [`Remove type element — ${nameOf(typeId)} / ${nameOf(elementId)}`];
+      return [`Remove type element — ${typeId} / ${elementId}`];
     }
     case "removeDifferentialEquation":
       return [
-        `Remove differential equation — ${nameOf(mutationActionInputSchemas.removeDifferentialEquation.parse(input).equationId)}`,
+        `Remove differential equation — ${mutationActionInputSchemas.removeDifferentialEquation.parse(input).equationId}`,
       ];
-    case "removeParameter":
+    case "removeParameter": {
+      const { parameterId, targetComponentId } =
+        mutationActionInputSchemas.removeParameter.parse(input);
       return [
-        `Remove parameter — ${nameOf(mutationActionInputSchemas.removeParameter.parse(input).parameterId)}`,
+        `Remove parameter — ${parameterLabel(parameterId, targetComponentId)}`,
       ];
+    }
     case "removeScenario":
       return [
-        `Remove scenario — ${nameOf(mutationActionInputSchemas.removeScenario.parse(input).scenarioId)}`,
+        `Remove scenario — ${mutationActionInputSchemas.removeScenario.parse(input).scenarioId}`,
       ];
     case "removeMetric":
       return [
-        `Remove metric — ${nameOf(mutationActionInputSchemas.removeMetric.parse(input).metricId)}`,
+        `Remove metric — ${mutationActionInputSchemas.removeMetric.parse(input).metricId}`,
       ];
     case "removeComponent":
       return [
-        `Remove component — ${nameOf(mutationActionInputSchemas.removeComponent.parse(input).componentId)}`,
+        `Remove component — ${mutationActionInputSchemas.removeComponent.parse(input).componentId}`,
       ];
     case "removeComponentInstance":
       return [
-        `Remove component instance — ${nameOf(mutationActionInputSchemas.removeComponentInstance.parse(input).instanceId)}`,
+        `Remove component instance — ${mutationActionInputSchemas.removeComponentInstance.parse(input).instanceId}`,
       ];
     case "removeFusion":
       return [
-        `Remove fusion — ${nameOf(mutationActionInputSchemas.removeFusion.parse(input).fusionId)}`,
+        `Remove fusion — ${mutationActionInputSchemas.removeFusion.parse(input).fusionId}`,
       ];
     case "removeFusionMember": {
       const { fusionId, member } =
         mutationActionInputSchemas.removeFusionMember.parse(input);
-      return [
-        `Remove fusion member — ${nameOf(fusionId)} / ${endpointName(member, nameOf)}`,
-      ];
+      return [`Remove fusion member — ${fusionId} / ${endpointName(member)}`];
     }
     case "replaceFusionMember": {
       const { fusionId, member, replacement } =
         mutationActionInputSchemas.replaceFusionMember.parse(input);
       return [
-        `Replace fusion member — ${nameOf(fusionId)} / ${endpointName(member, nameOf)} with ${endpointName(replacement, nameOf)}`,
+        `Replace fusion member — ${fusionId} / ${endpointName(member)} with ${endpointName(replacement)}`,
       ];
     }
-    case "deleteItemsByIds":
-      return mutationActionInputSchemas.deleteItemsByIds
-        .parse(input)
-        .items.map(
-          ({ id, type }) =>
-            `Remove ${spacedWords(type)} — ${describeItem(type, id, nameOf)}`,
-        );
+    case "deleteItemsByIds": {
+      const { items, targetComponentId } =
+        mutationActionInputSchemas.deleteItemsByIds.parse(input);
+      return items.map(
+        ({ id, type }) =>
+          `Remove ${spacedWords(type)} — ${describeItem(type, id, (parameterId) => parameterLabel(parameterId, targetComponentId))}`,
+      );
+    }
     default: {
       // Every destructive operation has the card's wording.
       const unworded: never = toolName;
@@ -462,10 +437,10 @@ const canonicalRemovalDescriptions = (
 const removalDescriptions = (
   toolName: string,
   input: unknown,
-  nameOf: (id: string) => string,
+  parameterLabel: ParameterLabel,
 ): readonly string[] =>
   canonicalCallsOf(toolName, input).flatMap((call) =>
-    canonicalRemovalDescriptions(call.toolName, call.input, nameOf),
+    canonicalRemovalDescriptions(call.toolName, call.input, parameterLabel),
   );
 
 /** The document a save names. */
@@ -582,10 +557,10 @@ export const createBrunchMutationApprovalWidget = (
     toolCallId,
     net,
   }: WidgetProps & {
-    /** The open net, which names the items being removed. */
+    /** The open net, which holds the name of a parameter being removed. */
     readonly net: BrunchEditorApi["document"]["net"];
   }) => {
-    const nameOf = nameLookupOf(useStore(net));
+    const parameterLabel = parameterLabelOf(useStore(net));
     return (
       <section
         className={containerStyle}
@@ -599,9 +574,11 @@ export const createBrunchMutationApprovalWidget = (
             fontSize: "sm",
           })}
         >
-          {removalDescriptions(toolName, input, nameOf).map((description) => (
-            <li key={description}>{description}</li>
-          ))}
+          {removalDescriptions(toolName, input, parameterLabel).map(
+            (description) => (
+              <li key={description}>{description}</li>
+            ),
+          )}
         </ul>
         <p className={css({ fontSize: "xs", color: "neutral.s90" })}>
           Associated arcs or references may also be removed. Always allow

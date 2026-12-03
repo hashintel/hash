@@ -12,8 +12,7 @@ const definition = {
   metadata: { host: "opaque" },
   places: [
     {
-      id: "p1",
-      name: "Queue",
+      id: "Queue",
       colorId: null,
       x: 10,
       y: 20,
@@ -23,9 +22,8 @@ const definition = {
   ],
   transitions: [
     {
-      id: "t1",
-      name: "Serve",
-      inputArcs: [{ placeId: "p1", weight: 1, type: "standard" }],
+      id: "Serve",
+      inputArcs: [{ placeId: "Queue", weight: 1, type: "standard" }],
       outputArcs: [],
       lambdaType: "stochastic",
       lambdaCode: "return 1;",
@@ -34,29 +32,26 @@ const definition = {
       y: 40,
     },
   ],
-  types: [{ id: "c1", name: "Job", iconSlug: "box", displayColor: "#fff" }],
-  differentialEquations: [{ id: "d1", name: "Cool", colorId: "c1", code: "x" }],
+  types: [{ id: "Job", iconSlug: "box", displayColor: "#fff" }],
+  differentialEquations: [{ id: "Cool", colorId: "Job", code: "x" }],
   parameters: [],
 };
 
 test("the structure drops presentational fields and keeps every core property and code", () => {
   expect(projectNetDefinition(definition, "structure")).toEqual({
-    places: [{ id: "p1", name: "Queue", colorId: null }],
+    places: [{ id: "Queue", colorId: null }],
     transitions: [
       {
-        id: "t1",
-        name: "Serve",
-        inputArcs: [{ placeId: "p1", weight: 1, type: "standard" }],
+        id: "Serve",
+        inputArcs: [{ placeId: "Queue", weight: 1, type: "standard" }],
         outputArcs: [],
         lambdaType: "stochastic",
         lambdaCode: "return 1;",
         transitionKernelCode: "",
       },
     ],
-    types: [{ id: "c1", name: "Job" }],
-    differentialEquations: [
-      { id: "d1", name: "Cool", colorId: "c1", code: "x" },
-    ],
+    types: [{ id: "Job" }],
+    differentialEquations: [{ id: "Cool", colorId: "Job", code: "x" }],
     parameters: [],
   });
 });
@@ -73,8 +68,8 @@ test("the outline also drops code bodies", () => {
   const outline = projectNetDefinition(definition, "outline");
   expect(JSON.stringify(outline)).not.toMatch(/lambdaCode|KernelCode|"code"/u);
   expect(outline).toMatchObject({
-    transitions: [{ id: "t1", lambdaType: "stochastic" }],
-    differentialEquations: [{ id: "d1", name: "Cool", colorId: "c1" }],
+    transitions: [{ id: "Serve", lambdaType: "stochastic" }],
+    differentialEquations: [{ id: "Cool", colorId: "Job" }],
   });
 });
 
@@ -88,10 +83,9 @@ const scenarioDefinition = {
   parameters: [],
   scenarios: [
     {
-      id: "s-adhoc",
-      name: "Ad hoc",
+      id: "ad_hoc",
       scenarioParameters: [],
-      parameterOverrides: { "param-1": "scenario.rate * 2" },
+      parameterOverrides: { service_rate: "scenario.rate * 2" },
       initialState: {
         type: "adhoc",
         content: {
@@ -104,10 +98,10 @@ const scenarioDefinition = {
             },
           ],
           netParameters: [
-            { parameterId: "param-1", expression: "rate", optimize: null },
+            { parameterId: "service_rate", expression: "rate", optimize: null },
           ],
           places: {
-            p1: {
+            Queue: {
               kind: "coloured",
               variables: [],
               rows: [{ kind: "fixed", cells: [sharedValue("1")] }],
@@ -117,7 +111,7 @@ const scenarioDefinition = {
                 metadata: sharedValue("30"),
                 code: sharedValue("40"),
               },
-              retainedSharedColumns: { rateCode: sharedValue("50") },
+              retainedSharedColumns: { rate_code: sharedValue("50") },
             },
           },
         },
@@ -125,8 +119,7 @@ const scenarioDefinition = {
       futureField: { x: 1, code: "kept" },
     },
     {
-      id: "s-code",
-      name: "Code",
+      id: "code",
       scenarioParameters: [],
       parameterOverrides: {},
       initialState: { type: "code", content: "return { Queue: [] };" },
@@ -142,21 +135,21 @@ test("user-named ad-hoc shared columns survive both views", () => {
           initialState: {
             content: {
               places: {
-                p1: {
+                Queue: {
                   sharedColumns: {
                     x: { optimize: null },
                     y: { optimize: null },
                     metadata: { optimize: null },
                     code: { optimize: null },
                   },
-                  retainedSharedColumns: { rateCode: { optimize: null } },
+                  retainedSharedColumns: { rate_code: { optimize: null } },
                 },
               },
             },
           },
           futureField: { x: 1, code: "kept" },
         },
-        { id: "s-code" },
+        { id: "code" },
       ],
     });
   }
@@ -175,8 +168,7 @@ test("the outline drops scenario code and expressions but keeps the ad-hoc shape
     ...scenarioDefinition,
     scenarios: [
       {
-        id: "s-adhoc",
-        name: "Ad hoc",
+        id: "ad_hoc",
         scenarioParameters: [],
         initialState: {
           type: "adhoc",
@@ -184,9 +176,9 @@ test("the outline drops scenario code and expressions but keeps the ad-hoc shape
             variables: [
               { name: "rate", type: "real", optimize: { scale: "linear" } },
             ],
-            netParameters: [{ parameterId: "param-1", optimize: null }],
+            netParameters: [{ parameterId: "service_rate", optimize: null }],
             places: {
-              p1: {
+              Queue: {
                 kind: "coloured",
                 variables: [],
                 rows: [{ kind: "fixed", cells: [{ optimize: null }] }],
@@ -196,7 +188,7 @@ test("the outline drops scenario code and expressions but keeps the ad-hoc shape
                   metadata: { optimize: null },
                   code: { optimize: null },
                 },
-                retainedSharedColumns: { rateCode: { optimize: null } },
+                retainedSharedColumns: { rate_code: { optimize: null } },
               },
             },
           },
@@ -204,8 +196,7 @@ test("the outline drops scenario code and expressions but keeps the ad-hoc shape
         futureField: { x: 1, code: "kept" },
       },
       {
-        id: "s-code",
-        name: "Code",
+        id: "code",
         scenarioParameters: [],
         initialState: { type: "code" },
       },
@@ -219,8 +210,7 @@ test("presentational and code fields are stripped from component items too", () 
       ...definition,
       components: [
         {
-          id: "n1",
-          name: "Sub",
+          id: "Desk",
           iconSvg: "<svg><circle r='4'/></svg>",
           displayColor: "#3b82f6",
           ...definition,
@@ -232,9 +222,9 @@ test("presentational and code fields are stripped from component items too", () 
   expect(nested).toMatchObject({
     components: [
       {
-        id: "n1",
-        places: [{ id: "p1", name: "Queue", colorId: null }],
-        transitions: [{ id: "t1", lambdaType: "stochastic" }],
+        id: "Desk",
+        places: [{ id: "Queue", colorId: null }],
+        transitions: [{ id: "Serve", lambdaType: "stochastic" }],
       },
     ],
   });

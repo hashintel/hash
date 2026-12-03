@@ -30,7 +30,7 @@ export const parseNetReaderInput = (value: unknown) =>
 
 export const netReaderDescriptions: Record<NetReaderLevel, string> = {
   outline:
-    "Read a compact outline of the current net: ids, names and core properties of places, transitions with their input and output arcs, token types, parameters, equations, scenarios, metrics, components and component instances. Code and expressions are left out: lambda, kernel, equation and metric code, parameter overrides, component parameter values, and scenario initial states other than the shape of an ad-hoc one. Canvas positions, visual settings and host metadata are left out too. Returns { title, definition, extensions }.",
+    "Read a compact outline of the current net: ids and core properties of places, transitions with their input and output arcs, token types, parameters, equations, scenarios, metrics, components and component instances. Code and expressions are left out: lambda, kernel, equation and metric code, parameter overrides, component parameter values, and scenario initial states other than the shape of an ad-hoc one. Canvas positions, visual settings and host metadata are left out too. Returns { title, definition, extensions }.",
   structure:
     "Read the current net's structure with every core property, including lambda, kernel, equation, scenario and metric code. Canvas positions, visualizer code, icons, colours and host metadata are left out. Returns { title, definition, extensions }.",
 };

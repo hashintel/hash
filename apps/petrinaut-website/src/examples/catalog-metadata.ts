@@ -50,7 +50,7 @@ export type ExampleCatalogEntry = Readonly<{
   slug: ExampleSlug;
   title: string;
   source: ExampleSource;
-  /** Safe UI ranges for scenario parameters, keyed by identifier. */
+  /** Safe UI ranges for scenario parameters, keyed by ID. */
   parameterBounds: Readonly<Record<string, ExampleSimulationParameterBounds>>;
 }>;
 

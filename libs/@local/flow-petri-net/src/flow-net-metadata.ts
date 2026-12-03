@@ -6,9 +6,16 @@ import type {
 
 /*
  * What a compiled flow net records in its elements' metadata, for an executor that runs it and anything that
- * reads it, such as a run's view. Endpoints are given by Petrinaut id, as the net's arcs are. Every one is a place of
- * the root net: a port it records a value at is fused with one.
+ * reads it, such as a run's view. Endpoints are given by id, as the net's arcs are. Every one is a place of the
+ * root net: a port it records a value at is fused with one.
  */
+
+/**
+ * The id of each element of one net, by the key the compiler builds it under (see `flow-net-keys.ts`). An id is
+ * readable and unique within its net only, so it can't be worked out from the key alone: anything that needs an
+ * element's id reads it here (see `getFlowNetElementId`).
+ */
+export type FlowNetIds = Record<string, string>;
 
 /**
  * What a transition does in a flow net, for the executor that runs it and for anyone reading the net.
@@ -103,10 +110,18 @@ export type InstanceMetadata = {
 };
 
 /** An action's subnet. */
-export type SubnetMetadata = { actionDefinitionId: string };
+export type SubnetMetadata = {
+  actionDefinitionId: string;
+  /** What prefixes the keys inside the subnet (see `generateActionSubnetName`). */
+  subnetName: string;
+  /** The ids of the subnet's places, transitions and colours. */
+  ids: FlowNetIds;
+};
 
 /** The root net. */
 export type FlowNetMetadata = {
+  /** The ids of the root net's places, transitions, colours and instances, and of each subnet. */
+  ids: FlowNetIds;
   /** Flow input name → the places a run puts its value in when it starts. */
   flowInputs: Record<string, PlaceArcEndpoint[]>;
   /** The places a run puts a `Pending` token in when it starts: one per top-level step. */

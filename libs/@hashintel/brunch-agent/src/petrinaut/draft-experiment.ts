@@ -1,8 +1,8 @@
 import { z } from "zod";
 
 import {
+  entityReferenceSchema,
   petrinautExperimentRequestSchema,
-  petrinautIdSchema,
 } from "@hashintel/petrinaut-core";
 
 const nonempty = z.string().min(1);
@@ -37,7 +37,7 @@ const unsupportedConditionSchema = z.strictObject({
     .describe(
       "True for a hard or load-bearing restriction: Run stays unavailable. False only when the person explicitly accepts a reporting-only exploration without enforcing this condition. Omission blocks Run.",
     ),
-  reportedByMetricId: petrinautIdSchema
+  reportedByMetricId: entityReferenceSchema
     .optional()
     .describe(
       "A saved metric in `experiment.metricIds` that observes this condition. It is reported beside the result, never enforced.",
@@ -51,7 +51,7 @@ const unsupportedConditionSchema = z.strictObject({
 export const draftPetrinautExperimentInputSchema = z
   .strictObject({
     experiment: petrinautExperimentRequestSchema.describe(
-      "The experiment to draft, in Petrinaut's own request shape. Use identifiers from the latest canonical getLatestNetDefinition result; the host finds that read in history, not a model-supplied hash or call ID. Drafting does not run it.",
+      "The experiment to draft, in Petrinaut's own request shape. Use IDs from the latest canonical getLatestNetDefinition result, written exactly; the host finds that read in history, not a model-supplied hash or call ID. Drafting does not run it.",
     ),
     declarations: z
       .array(declarationSchema)

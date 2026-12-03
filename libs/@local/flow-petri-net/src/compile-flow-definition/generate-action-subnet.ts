@@ -1,14 +1,14 @@
+import { formatEntityId } from "@hashintel/petrinaut-core";
+
 import {
   generateActionSubnetName,
   generateDonePortKey,
-  generateDonePortName,
   generateGaveUpPortKey,
   generateInputPortKey,
   generateOutputPortKey,
   generateStartPortKey,
   generateSubnetElementKey,
-  generateSubnetKey,
-  maxRetriesParameterKey,
+  maxRetriesParameterId,
   type ResolvedKinds,
 } from "../flow-net-keys.js";
 import {
@@ -24,9 +24,17 @@ import {
   createPlace,
   createTransition,
   inputArc,
+  type Labelled,
   outputArc,
   placeEndpoint,
 } from "./shared/net-elements.js";
+import {
+  assignNetIds,
+  idOfKey,
+  withId,
+  withPlaceIds,
+  withTransitionIds,
+} from "./shared/net-ids.js";
 
 import type { SubnetMetadata } from "../flow-net-metadata.js";
 import type { ArcEndpoint, Color, Component } from "@hashintel/petrinaut-core";
@@ -45,7 +53,7 @@ const portColor = (
     | ActionDefinition<FlowActionDefinitionId>["inputs"][number]
     | ActionDefinition<FlowActionDefinitionId>["outputs"][number],
   resolvedKinds: ResolvedKinds,
-): Color => {
+): Labelled<Color> => {
   if ("kindFrom" in definition) {
     const kind = resolvedKinds[definition.kindFrom];
 
@@ -88,6 +96,11 @@ const portColor = (
  * - `succeedAttempt` puts a token in every output port (with `present` false for an optional output the action didn't
  *   produce), and one in the `Done` port, which a step that runs after it reads. `failAttempt` and `retryAttempt`
  *   loop until `giveUp`, bounded by the `max_retries` parameter.
+ *
+ * A port's id is its input's or output's name in PascalCase, with a number where another place of the subnet has
+ * it already, and a transition's id is its role: the action's name is too long to tell them apart within an id.
+ * The subnet's `metadata.ids` gives each by its key. The subnet's own id is made from its name: a net that holds
+ * several subnets settles any id two of them share.
  */
 export const generateActionSubnet = async (
   actionDefinition: ActionDefinition<FlowActionDefinitionId>,
@@ -102,9 +115,11 @@ export const generateActionSubnet = async (
     resolvedKinds,
   );
 
-  const colors = new Map<string, Color>([[lifecycleColor.id, lifecycleColor]]);
+  const colors = new Map<string, Labelled<Color>>([
+    [lifecycleColor.id, lifecycleColor],
+  ]);
 
-  const addColor = (color: Color) => {
+  const addColor = (color: Labelled<Color>) => {
     colors.set(color.id, color);
     return color.id;
   };
@@ -114,7 +129,7 @@ export const generateActionSubnet = async (
       ? inputs.map((input) =>
           createPlace({
             id: generateInputPortKey(subnetName, input.name),
-            name: input.name,
+            label: input.name,
             description: [
               input.description ?? `The ${input.name} input.`,
               input.required ? "Required." : "Optional.",
@@ -126,7 +141,7 @@ export const generateActionSubnet = async (
       : [
           createPlace({
             id: generateStartPortKey(subnetName),
-            name: "Start",
+            label: "Start",
             description: "Starts the action (it has no inputs).",
             colorId: lifecycleColor.id,
             portDirection: "in",
@@ -137,7 +152,7 @@ export const generateActionSubnet = async (
     ...outputs.map((output) =>
       createPlace({
         id: generateOutputPortKey(subnetName, output.name),
-        name: output.name,
+        label: output.name,
         description: [
           output.description ?? `The ${output.name} output.`,
           output.required ? "Always produced." : "May be missing.",
@@ -148,7 +163,7 @@ export const generateActionSubnet = async (
     ),
     createPlace({
       id: generateDonePortKey(subnetName),
-      name: generateDonePortName(actionDefinition),
+      label: "Done",
       description: `${name} succeeded.`,
       colorId: lifecycleColor.id,
       portDirection: "out",
@@ -157,14 +172,14 @@ export const generateActionSubnet = async (
 
   const inProgress = createPlace({
     id: generateSubnetElementKey("p", subnetName, "inProgress"),
-    name: "InProgress",
+    label: "InProgress",
     description: `${name} is running.`,
     colorId: lifecycleColor.id,
   });
 
   const failed = createPlace({
     id: generateSubnetElementKey("p", subnetName, "failed"),
-    name: "Failed",
+    label: "Failed",
     description: `An attempt to run ${name} failed.`,
     colorId: lifecycleColor.id,
   });
@@ -172,7 +187,7 @@ export const generateActionSubnet = async (
   /* Typed as the run's failed steps it's fused with. */
   const gaveUp = createPlace({
     id: generateGaveUpPortKey(subnetName),
-    name: "GaveUp",
+    label: "GaveUp",
     description: `${name} failed on every attempt.`,
     colorId: addColor(stepFailureColor),
     portDirection: "out",
@@ -183,7 +198,7 @@ export const generateActionSubnet = async (
   const transitions = [
     createTransition({
       id: generateSubnetElementKey("t", subnetName, "startAttempt"),
-      name: `Start ${name}`,
+      label: "StartAttempt",
       description: `Start running ${name} with the step's inputs.`,
       metadata: { role: "startAttempt" },
       inputArcs: inputPorts.map((port) => inputArc(placeEndpoint(port.id))),
@@ -191,7 +206,7 @@ export const generateActionSubnet = async (
     }),
     createTransition({
       id: generateSubnetElementKey("t", subnetName, "succeedAttempt"),
-      name: `${name} succeeded`,
+      label: "SucceedAttempt",
       description: `${name} completed, producing its outputs.`,
       metadata: { role: "succeedAttempt" },
       inputArcs: [inputArc(placeEndpoint(inProgress.id))],
@@ -199,7 +214,7 @@ export const generateActionSubnet = async (
     }),
     createTransition({
       id: generateSubnetElementKey("t", subnetName, "failAttempt"),
-      name: `${name} failed`,
+      label: "FailAttempt",
       description: `An attempt to run ${name} failed.`,
       metadata: { role: "failAttempt" },
       inputArcs: [inputArc(placeEndpoint(inProgress.id))],
@@ -207,7 +222,7 @@ export const generateActionSubnet = async (
     }),
     createTransition({
       id: generateSubnetElementKey("t", subnetName, "retryAttempt"),
-      name: `Retry ${name}`,
+      label: "RetryAttempt",
       description: `Try ${name} again, while fewer than max_retries attempts have been made.`,
       metadata: { role: "retryAttempt" },
       inputArcs: [inputArc(placeEndpoint(failed.id))],
@@ -215,7 +230,7 @@ export const generateActionSubnet = async (
     }),
     createTransition({
       id: generateSubnetElementKey("t", subnetName, "giveUp"),
-      name: `Give up on ${name}`,
+      label: "GiveUp",
       description: `Stop trying ${name} once max_retries attempts have failed.`,
       metadata: { role: "giveUp" },
       inputArcs: [inputArc(placeEndpoint(failed.id))],
@@ -223,11 +238,17 @@ export const generateActionSubnet = async (
     }),
   ];
 
-  const placesById = new Map(places.map((place) => [place.id, place]));
+  const ids = assignNetIds({
+    places,
+    colors: [...colors.values()],
+    transitions,
+  });
+
+  const placesByKey = new Map(places.map((place) => [place.id, place]));
 
   const resolvePlace = (endpoint: ArcEndpoint): KernelPlace => {
     const place =
-      endpoint.kind === "place" ? placesById.get(endpoint.placeId) : undefined;
+      endpoint.kind === "place" ? placesByKey.get(endpoint.placeId) : undefined;
     const color = place?.colorId ? colors.get(place.colorId) : undefined;
 
     if (!place || !color) {
@@ -236,31 +257,43 @@ export const generateActionSubnet = async (
       );
     }
 
-    return { name: place.name, color };
+    return { id: idOfKey(ids, place.id), color };
+  };
+
+  const resolveEndpoint = (endpoint: ArcEndpoint): ArcEndpoint => {
+    if (endpoint.kind !== "place") {
+      throw new Error(
+        `Subnet for ${actionDefinitionId} has an arc to a port of an instance`,
+      );
+    }
+
+    return placeEndpoint(idOfKey(ids, endpoint.placeId));
   };
 
   const nodes = {
-    places,
+    places: places.map((place) => withPlaceIds(place, ids)),
     transitions: transitions.map((transition) =>
-      withKernel(transition, resolvePlace),
+      withTransitionIds(
+        withKernel(transition, resolvePlace),
+        ids,
+        resolveEndpoint,
+      ),
     ),
   };
   const laidOut = layout ? await layOut(nodes) : nodes;
 
   return {
-    id: generateSubnetKey(subnetName),
-    name: actionDefinitionId,
+    id: formatEntityId("component", subnetName),
     description,
-    metadata: { actionDefinitionId } satisfies SubnetMetadata,
+    metadata: { actionDefinitionId, subnetName, ids } satisfies SubnetMetadata,
     places: laidOut.places,
     transitions: laidOut.transitions,
-    types: [...colors.values()],
+    types: [...colors.values()].map((color) => withId(color, ids)),
     differentialEquations: [],
     parameters: [
       {
-        id: maxRetriesParameterKey,
+        id: maxRetriesParameterId,
         name: "Max retries",
-        variableName: "max_retries",
         type: "integer",
         defaultValue: String(defaultMaxRetries),
       },

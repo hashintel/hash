@@ -5,10 +5,10 @@ import { act, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import {
-  canonicalizePetrinautIds,
   isPetrinautId,
   toPetrinautId,
   type SDCPN,
+  type SDCPNInput,
 } from "@hashintel/petrinaut-core";
 
 import {
@@ -54,8 +54,7 @@ const drawnNet: SDCPN = {
   ...emptySDCPN,
   places: [
     {
-      id: "place-1",
-      name: "Susceptible",
+      id: "Susceptible",
       colorId: null,
       dynamicsEnabled: false,
       x: 0,
@@ -64,11 +63,15 @@ const drawnNet: SDCPN = {
   ],
 };
 
+/** A stored entry, with a net of the current shape or of an older one. */
 const storedNet = (
   id: string,
-  sdcpn: SDCPN,
+  sdcpn: SDCPNInput,
   lastUpdated = new Date(0).toISOString(),
-): [string, SDCPNInLocalStorage] => [id, { id, title: id, sdcpn, lastUpdated }];
+): [string, Omit<SDCPNInLocalStorage, "sdcpn"> & { sdcpn: SDCPNInput }] => [
+  id,
+  { id, title: id, sdcpn, lastUpdated },
+];
 
 const drawnNetId = toPetrinautId("net-drawn");
 
@@ -184,21 +187,11 @@ describe("startEmptyNetInStorage", () => {
   });
 
   test("keeps an entry whose net this version cannot read, without listing it", () => {
-    // A place another version of the editor wrote, with a dynamics term that
-    // names no equation: canonicalizing its ids throws on the missing field.
+    // A transition another version of the editor wrote, with no arcs of its
+    // own: reading the net throws on the missing lists.
     const foreignVersionNet = {
       ...drawnNet,
-      places: [
-        {
-          id: "p-foreign",
-          name: "Foreign",
-          colorId: null,
-          dynamicsEnabled: false,
-          dynamics: [{}],
-          x: 0,
-          y: 0,
-        },
-      ],
+      transitions: [{ id: "Foreign", x: 0, y: 0 }],
     } as unknown as SDCPN;
     const foreignVersionEntry = {
       id: "net-foreign-version",
@@ -278,6 +271,18 @@ describe("latestOrNewNetInStorage", () => {
     expect(Object.keys(readNets(storage))).toHaveLength(2);
   });
 
+  test("does not write a record that is already as this version writes it", () => {
+    const net = createLocalStorageNetRecord({
+      petriNetDefinition: drawnNet,
+      title: "Drawn",
+    });
+    const storage = createStorage(JSON.stringify({ [net.id]: net }));
+    const setItem = vi.spyOn(storage, "setItem");
+
+    expect(latestOrNewNetInStorage(storage)).toStrictEqual(net);
+    expect(setItem).not.toHaveBeenCalled();
+  });
+
   test("starts an empty net when the browser holds none", () => {
     const storage = createStorage();
 
@@ -340,7 +345,8 @@ describe("useLocalStorageSDCPNs", () => {
 describe("legacy net ids", () => {
   afterEach(() => localStorage.clear());
 
-  const componentNet: SDCPN = {
+  /** A net as stored before ids were readable: each entity has a name beside its id. */
+  const componentNet: SDCPNInput = {
     ...emptySDCPN,
     components: [{ ...emptySDCPN, id: "component__a", name: "Component" }],
     componentInstances: [
@@ -367,10 +373,61 @@ describe("legacy net ids", () => {
     const written = readNets(localStorage);
     expect(Object.keys(written)).toStrictEqual([netId]);
     expect(written[netId]?.id).toBe(netId);
-    expect(written[netId]?.sdcpn.components?.[0]?.id).toBe(
-      toPetrinautId("component__a"),
-    );
+    expect(written[netId]?.sdcpn.components?.[0]?.id).toBe("Component");
     expect(result.current.storedSDCPNs).toStrictEqual(written);
+  });
+
+  test("gives a record stored before ids were readable the ids its names make", () => {
+    const olderNet: SDCPNInput = {
+      ...emptySDCPN,
+      places: [
+        {
+          id: "place-1",
+          name: "Susceptible",
+          colorId: null,
+          dynamicsEnabled: false,
+          x: 0,
+          y: 0,
+        },
+      ],
+      transitions: [
+        {
+          id: "transition-1",
+          name: "Infect someone",
+          inputArcs: [{ placeId: "place-1", weight: 1, type: "standard" }],
+          outputArcs: [],
+          lambdaType: "predicate",
+          lambdaCode: "",
+          transitionKernelCode: "",
+          x: 0,
+          y: 0,
+        },
+      ],
+    };
+    localStorage.setItem(
+      rootLocalStorageKey,
+      JSON.stringify(Object.fromEntries([storedNet(drawnNetId, olderNet)])),
+    );
+
+    const { result } = renderHook(() => useLocalStorageSDCPNs());
+
+    const written = readNets(localStorage)[drawnNetId]?.sdcpn;
+    expect(written?.places).toStrictEqual(drawnNet.places);
+    expect(written?.transitions).toStrictEqual([
+      {
+        id: "InfectSomeone",
+        inputArcs: [{ placeId: "Susceptible", weight: 1, type: "standard" }],
+        outputArcs: [],
+        lambdaType: "predicate",
+        lambdaCode: "",
+        transitionKernelCode: "",
+        x: 0,
+        y: 0,
+      },
+    ]);
+    expect(result.current.storedSDCPNs[drawnNetId]?.sdcpn).toStrictEqual(
+      written,
+    );
   });
 
   test("rewrites a record stored with `subnets` and `subnetId` as components", () => {
@@ -384,7 +441,7 @@ describe("legacy net ids", () => {
           subnetId: component.id,
         }),
       ),
-    } as unknown as SDCPN;
+    } as unknown as SDCPNInput;
     localStorage.setItem(
       rootLocalStorageKey,
       JSON.stringify(Object.fromEntries([storedNet("net-1", storedBefore)])),
@@ -394,9 +451,9 @@ describe("legacy net ids", () => {
 
     const written = readNets(localStorage)[toPetrinautId("net-1")]?.sdcpn;
     expect(written).not.toHaveProperty("subnets");
-    expect(written?.components?.[0]?.id).toBe(toPetrinautId("component__a"));
+    expect(written?.components?.[0]?.id).toBe("Component");
     expect(written?.componentInstances?.[0]).toMatchObject({
-      component: { id: toPetrinautId("component__a") },
+      component: { id: "Component" },
     });
     expect(written?.componentInstances?.[0]).not.toHaveProperty("subnetId");
   });
@@ -435,8 +492,6 @@ describe("legacy net ids", () => {
 
     renderHook(() => useLocalStorageSDCPNs());
 
-    expect(readNets(localStorage)[netId]?.sdcpn).toStrictEqual(
-      canonicalizePetrinautIds(drawnNet),
-    );
+    expect(readNets(localStorage)[netId]?.sdcpn).toStrictEqual(drawnNet);
   });
 });

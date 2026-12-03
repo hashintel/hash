@@ -139,8 +139,7 @@ type StandardSchema = {
   };
 };
 const place = {
-  id: "queue",
-  name: "Queue",
+  id: "Queue",
   colorId: null,
   dynamicsEnabled: false,
   x: 0,
@@ -286,6 +285,8 @@ test("a document binding mounts the guidance, the Ledger, HASH's graph reads and
       "petrinaut_replace_fusion_member",
       // An interface's default implementation is set, never created or removed.
       "petrinaut_set_implementation",
+      // An ID changes through one tool for every kind, never through an update.
+      "petrinaut_rename_entity",
       ...[
         "place",
         "transition",

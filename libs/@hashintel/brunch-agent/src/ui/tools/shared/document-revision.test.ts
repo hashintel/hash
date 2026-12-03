@@ -22,9 +22,8 @@ type NetOverrides = {
 };
 
 const basePlace: Place = {
-  id: "place-dryer",
-  name: "Dryer",
-  colorId: "type-load",
+  id: "Dryer",
+  colorId: "Load",
   dynamicsEnabled: false,
   x: 0,
   y: 0,
@@ -34,9 +33,8 @@ const makeNet = (overrides: NetOverrides = {}): SDCPN => ({
   places: [{ ...basePlace, ...overrides.place }],
   transitions: [
     {
-      id: "transition-dry",
-      name: "Dry",
-      inputArcs: [{ placeId: "place-dryer", weight: 1, type: "standard" }],
+      id: "Dry",
+      inputArcs: [{ placeId: "Dryer", weight: 1, type: "standard" }],
       outputArcs: [],
       lambdaType: "stochastic",
       lambdaCode: "return 1;",
@@ -48,8 +46,7 @@ const makeNet = (overrides: NetOverrides = {}): SDCPN => ({
   ],
   types: [
     {
-      id: "type-load",
-      name: "Load",
+      id: "Load",
       iconSlug: "circle",
       displayColor: "#FF0000",
       elements: [],
@@ -60,9 +57,8 @@ const makeNet = (overrides: NetOverrides = {}): SDCPN => ({
   parameters: [],
   componentInstances: [
     {
-      id: "instance-1",
-      name: "Line",
-      component: { id: "component-1" },
+      id: "MainLine",
+      component: { id: "Line" },
       parameterValues: {},
       x: 0,
       y: 0,
@@ -71,9 +67,8 @@ const makeNet = (overrides: NetOverrides = {}): SDCPN => ({
   ],
   components: [
     {
-      id: "component-1",
-      name: "Line",
-      places: [{ ...basePlace, id: "place-inner", ...overrides.innerPlace }],
+      id: "Line",
+      places: [{ ...basePlace, id: "Inner", ...overrides.innerPlace }],
       transitions: [],
       types: [],
       differentialEquations: [],
@@ -121,7 +116,7 @@ describe("documentRevisionOf", () => {
   });
 
   test.each<[string, NetOverrides]>([
-    ["rename a place", { place: { name: "Tumbler" } }],
+    ["rename a place", { place: { id: "Tumbler" } }],
     [
       "edit transition lambda code",
       { transition: { lambdaCode: "return 2;" } },

@@ -1,21 +1,21 @@
-import {
-  getArcEndpoint,
-  scopedId,
-  toPetrinautId,
-} from "@hashintel/petrinaut-core";
+import { getArcEndpoint, scopedId } from "@hashintel/petrinaut-core";
 import { actionDefinitions } from "@local/hash-isomorphic-utils/flows/action-definitions";
 
 import {
   generateAccumulatorPlaceKey,
-  generateDonePortName,
+  generateDonePortKey,
+  generateInputPortKey,
   generateIteratorPlaceKey,
+  generateOutputPortKey,
   generatePendingPlaceKey,
+  getFlowNetElementId,
 } from "./flow-net-keys.js";
 
 import type {
   ConnectedValue,
   FlowNetMetadata,
   InstanceMetadata,
+  SubnetMetadata,
   TransitionMetadata,
   TransitionRole,
 } from "./flow-net-metadata.js";
@@ -259,7 +259,6 @@ const rootPath = (endpoint: ArcEndpoint): FlowNetPath =>
   endpoint.kind === "place"
     ? [endpoint.placeId]
     : [endpoint.componentInstanceId, endpoint.portPlaceId];
-const placeIdOf = (key: string) => toPetrinautId(key);
 
 /** The step an action's subnet runs for, in one of its instances. */
 type InstanceScope = {
@@ -267,15 +266,65 @@ type InstanceScope = {
   stepId: string;
   actionDefinition: ActionDefinition<FlowActionDefinitionId>;
   subnet: IndexedSubnet;
+  /** The id of the subnet's port for each of the action's inputs and outputs → the input's or output's name. */
+  portNames: Map<string, string>;
+  /** The id of the subnet's `Done` port. */
+  donePortId: string;
 };
 
 const pathIn = (scope: InstanceScope | null, id: string): FlowNetPath =>
   scope ? [scope.instance.id, id] : [id];
 
-const instancePlaceName = (scope: InstanceScope, path: FlowNetPath) =>
-  path.length === 2 && path[0] === scope.instance.id
-    ? scope.subnet.subnet.places.find(({ id }) => id === path[1])?.name
+/**
+ * The ports of an action's subnet, which the subnet's metadata gives by key: a port's id says nothing of the input
+ * or output it's for.
+ */
+const portsOf = (
+  { subnet }: IndexedSubnet,
+  { inputs, outputs }: ActionDefinition<FlowActionDefinitionId>,
+): Pick<InstanceScope, "portNames" | "donePortId"> => {
+  const { subnetName } = subnet.metadata as Partial<SubnetMetadata>;
+
+  if (subnetName === undefined) {
+    throw new FlowNetInterpreterError(
+      `Subnet "${subnet.id}" doesn't say what its keys are prefixed with`,
+    );
+  }
+
+  return {
+    portNames: new Map([
+      ...inputs.map(
+        ({ name }) =>
+          [
+            getFlowNetElementId(subnet, generateInputPortKey(subnetName, name)),
+            name,
+          ] as const,
+      ),
+      ...outputs.map(
+        ({ name }) =>
+          [
+            getFlowNetElementId(
+              subnet,
+              generateOutputPortKey(subnetName, name),
+            ),
+            name,
+          ] as const,
+      ),
+    ]),
+    donePortId: getFlowNetElementId(subnet, generateDonePortKey(subnetName)),
+  };
+};
+
+/** The input or output of its action that a port of a step's instance is for, if any. */
+const instancePortName = (scope: InstanceScope, path: FlowNetPath) => {
+  const [instanceId, portId, ...rest] = path;
+
+  return instanceId === scope.instance.id &&
+    portId !== undefined &&
+    rest.length === 0
+    ? scope.portNames.get(portId)
     : undefined;
+};
 
 type IndexedSubnet = {
   subnet: Component;
@@ -298,7 +347,7 @@ const roleOf = (transition: Transition): TransitionRole => {
 
   if (typeof role !== "string") {
     throw new FlowNetInterpreterError(
-      `Transition "${transition.name}" has no role`,
+      `Transition "${transition.id}" has no role`,
     );
   }
 
@@ -311,7 +360,7 @@ const singleOutputPlaceId = (transition: Transition) => {
 
   if (!endpoint || endpoint.kind !== "place" || otherArcs.length > 0) {
     throw new FlowNetInterpreterError(
-      `Transition "${transition.name}" doesn't put a token in exactly one place`,
+      `Transition "${transition.id}" doesn't put a token in exactly one place`,
     );
   }
 
@@ -328,7 +377,7 @@ const indexSubnet = (subnet: Component): IndexedSubnet => {
 
     if (!transition) {
       throw new FlowNetInterpreterError(
-        `Subnet "${subnet.name}" has no ${role} transition`,
+        `Subnet "${subnet.id}" has no ${role} transition`,
       );
     }
 
@@ -343,7 +392,7 @@ const indexSubnet = (subnet: Component): IndexedSubnet => {
 
       if (endpoint.kind !== "place") {
         throw new FlowNetInterpreterError(
-          `Subnet "${subnet.name}" starts an attempt from outside itself`,
+          `Subnet "${subnet.id}" starts an attempt from outside itself`,
         );
       }
 
@@ -375,12 +424,15 @@ export const startFlowNetRun = (
     waitForStepStarts?: boolean;
   },
 ): FlowNetRun => {
-  const { flowInputs, pendingAtStart } =
+  const { ids, flowInputs, pendingAtStart } =
     (net.metadata as Partial<FlowNetMetadata> | undefined) ?? {};
 
-  if (!flowInputs || !pendingAtStart) {
+  if (!ids || !flowInputs || !pendingAtStart) {
     throw new FlowNetInterpreterError("The net isn't a compiled flow net");
   }
+
+  /** The id of the root net's place built under a key. */
+  const placeIdOf = (key: string) => getFlowNetElementId(net, key);
 
   const subnetsById = new Map(
     (net.components ?? []).map((subnet) => [subnet.id, indexSubnet(subnet)]),
@@ -394,7 +446,7 @@ export const startFlowNetRun = (
 
     if (anchor?.kind !== "place") {
       throw new FlowNetInterpreterError(
-        `Fusion "${fusion.name}" has no place of the root net`,
+        `Fusion "${fusion.id}" has no place of the root net`,
       );
     }
 
@@ -423,7 +475,7 @@ export const startFlowNetRun = (
 
     if (!("stepId" in transitionMetadata)) {
       throw new FlowNetInterpreterError(
-        `Transition "${rootTransition.transition.name}" of the root net names no step`,
+        `Transition "${rootTransition.transition.id}" of the root net names no step`,
       );
     }
 
@@ -475,6 +527,7 @@ export const startFlowNetRun = (
       stepId: transitionMetadata.stepId,
       actionDefinition,
       subnet,
+      ...portsOf(subnet, actionDefinition),
     };
 
     scopesByInstanceId.set(instance.id, scope);
@@ -544,7 +597,7 @@ export const startFlowNetRun = (
 
     if (endpoint.kind !== "place") {
       throw new FlowNetInterpreterError(
-        `Subnet "${scope.subnet.subnet.name}" has an arc to a port of another instance`,
+        `Subnet "${scope.subnet.subnet.id}" has an arc to a port of another instance`,
       );
     }
 
@@ -588,7 +641,7 @@ export const startFlowNetRun = (
 
     if (!anchorArc) {
       throw new FlowNetInterpreterError(
-        `Transition "${transition.name}" takes nothing from ${flowNetPathKey(anchorPath)}`,
+        `Transition "${transition.id}" takes nothing from ${flowNetPathKey(anchorPath)}`,
       );
     }
 
@@ -602,7 +655,7 @@ export const startFlowNetRun = (
       for (const { arc, path } of arcs) {
         if (arc.type === "inhibitor") {
           throw new FlowNetInterpreterError(
-            `Transition "${transition.name}" has an inhibitor arc`,
+            `Transition "${transition.id}" has an inhibitor arc`,
           );
         }
 
@@ -712,7 +765,7 @@ export const startFlowNetRun = (
 
     if (!arc || otherArcs.length > 0) {
       throw new FlowNetInterpreterError(
-        `Transition "${transition.name}" doesn't take from exactly one place`,
+        `Transition "${transition.id}" doesn't take from exactly one place`,
       );
     }
 
@@ -732,7 +785,7 @@ export const startFlowNetRun = (
       return { kind: "signal", itemPath };
     }
 
-    const inputName = instancePlaceName(scope, portPath);
+    const inputName = instancePortName(scope, portPath);
     const source = inputName ? metadata.inputSources[inputName] : undefined;
 
     if (!inputName || !source) {
@@ -1140,7 +1193,7 @@ export const startFlowNetRun = (
       case "retryAttempt":
       case "giveUp":
         throw new FlowNetInterpreterError(
-          `Transition "${transition.name}" of the root net has the role of an action's attempt`,
+          `Transition "${transition.id}" of the root net has the role of an action's attempt`,
         );
     }
   };
@@ -1337,7 +1390,6 @@ export const startFlowNetRun = (
       case "succeedAttempt": {
         const { scope, path, token } = attemptToEnd(stepRun);
         const { itemPath } = token;
-        const donePortName = generateDonePortName(scope.actionDefinition);
         const { outputNames } = held;
 
         return fireAttemptTransition({
@@ -1345,11 +1397,16 @@ export const startFlowNetRun = (
           role: "succeedAttempt",
           from: { path, token },
           produce: (outputPath): FlowNetToken => {
-            const outputName = instancePlaceName(scope, outputPath);
-
-            if (outputName === donePortName) {
+            if (
+              isSameFlowNetPath(outputPath, [
+                scope.instance.id,
+                scope.donePortId,
+              ])
+            ) {
               return { kind: "signal", itemPath };
             }
+
+            const outputName = instancePortName(scope, outputPath);
 
             if (!outputName) {
               throw new FlowNetInterpreterError(
@@ -1554,7 +1611,7 @@ export const startFlowNetRun = (
       const inputs: FlowNetAttemptInputs["inputs"] = {};
 
       for (const { path, token } of firing.consumed) {
-        const inputName = instancePlaceName(scope, path);
+        const inputName = instancePortName(scope, path);
 
         if (!inputName || token.kind !== "value") {
           throw new FlowNetInterpreterError(

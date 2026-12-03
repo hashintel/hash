@@ -5,7 +5,6 @@ import {
   checkComposition,
   findFusionWithMember,
   getArcEndpoint,
-  toPetrinautId,
 } from "@hashintel/petrinaut-core";
 import {
   actionDefinitions,
@@ -25,6 +24,7 @@ import {
   generateOutputValueKey,
   generatePendingPlaceKey,
   generateValuePlaceKey,
+  getFlowNetElementId,
 } from "./flow-net-keys.js";
 import {
   flowNetPathKey,
@@ -63,7 +63,25 @@ import type {
   StepInputSource,
 } from "@local/hash-isomorphic-utils/flows/types";
 
-const placeAt = (key: string): FlowNetPath => [toPetrinautId(key)];
+/** Where the place of the root net built under `key` is. */
+const placeAt = (net: SDCPN, key: string): FlowNetPath => [
+  getFlowNetElementId(net, key),
+];
+
+/** Where the port built under `portKey` is, in a step's instance of its action's subnet. */
+const portAt = (net: SDCPN, stepId: string, portKey: string): FlowNetPath => {
+  const instanceId = getFlowNetElementId(net, generateInstanceKey(stepId));
+  const instance = net.componentInstances?.find(({ id }) => id === instanceId);
+  const subnet = net.components?.find(
+    ({ id }) => id === instance?.component.id,
+  );
+
+  if (!subnet) {
+    throw new Error(`Step "${stepId}" has no instance of a subnet`);
+  }
+
+  return [instanceId, getFlowNetElementId(subnet, portKey)];
+};
 
 const tokensAt = (run: FlowNetRun, path: FlowNetPath) =>
   run
@@ -327,9 +345,9 @@ const leftoverKinds = (run: FlowNetRun) =>
   new Set(run.marking().map(({ token }) => token.kind));
 
 describe("flow net paths", () => {
-  const placeId = toPetrinautId("p.place");
-  const instanceId = toPetrinautId(generateInstanceKey("a"));
-  const otherPlaceId = toPetrinautId("p.otherPlace");
+  const placeId = "Place";
+  const instanceId = "Instance";
+  const otherPlaceId = "OtherPlace";
 
   it("tells a path apart from its prefix and from a path that differs after it", () => {
     expect(
@@ -393,8 +411,8 @@ describe("flow net paths", () => {
     expect(firstAttempt.at(-1)).toBe(secondAttempt.at(-1));
     expect(new Set([firstAttempt[0], secondAttempt[0]])).toEqual(
       new Set([
-        toPetrinautId(generateInstanceKey("first")),
-        toPetrinautId(generateInstanceKey("second")),
+        getFlowNetElementId(net, generateInstanceKey("first")),
+        getFlowNetElementId(net, generateInstanceKey("second")),
       ]),
     );
     expect(flowNetPathKey(firstAttempt)).not.toBe(
@@ -457,6 +475,7 @@ describe("startFlowNetRun", () => {
 
     expect(fileOutput).toEqual(
       placeAt(
+        net,
         generateValuePlaceKey(generateOutputValueKey("get", "fileEntity")),
       ),
     );
@@ -474,10 +493,7 @@ describe("startFlowNetRun", () => {
       },
     ]);
     expect(
-      tokensAt(run, [
-        toPetrinautId(generateInstanceKey("get")),
-        toPetrinautId(generateDonePortKey("getFileFromUrl")),
-      ]),
+      tokensAt(run, portAt(net, "get", generateDonePortKey("getFileFromUrl"))),
     ).toEqual([{ kind: "signal", itemPath: [] }]);
     expectFiringsFollowArcs(net, run);
     expectActualModeReplays(run);
@@ -505,7 +521,7 @@ describe("startFlowNetRun", () => {
       run.fire({ role: "giveUp", stepRun }).map(({ role }) => role),
     ).toEqual(["giveUp"]);
     expect(run.held()).toEqual([]);
-    expect(tokensAt(run, placeAt(failedStepRunsPlaceKey))).toEqual([
+    expect(tokensAt(run, placeAt(net, failedStepRunsPlaceKey))).toEqual([
       { kind: "stepFailure", stepId: "get", itemPath: [] },
     ]);
     expectFiringsFollowArcs(net, run);
@@ -533,7 +549,7 @@ describe("startFlowNetRun", () => {
     }
 
     expect(run.held()).toEqual([]);
-    expect(tokensAt(run, placeAt(failedStepRunsPlaceKey))).toEqual([
+    expect(tokensAt(run, placeAt(net, failedStepRunsPlaceKey))).toEqual([
       { kind: "stepFailure", stepId: "get", itemPath: [1] },
       { kind: "stepFailure", stepId: "get", itemPath: [0] },
     ]);
@@ -755,7 +771,8 @@ describe("startFlowNetRun", () => {
         },
       ).flowDefinition,
     );
-    const summaryPlaceId = toPetrinautId(
+    const summaryPlaceId = getFlowNetElementId(
+      net,
       generateValuePlaceKey(generateOutputValueKey("summarize", "summary")),
     );
 
@@ -1431,7 +1448,7 @@ describe("startFlowNetRun", () => {
 
         for (const stepId of allStepIds(flowDefinition.steps)) {
           expect(
-            tokensAt(run, placeAt(generatePendingPlaceKey(stepId))),
+            tokensAt(run, placeAt(net, generatePendingPlaceKey(stepId))),
           ).toEqual([]);
         }
 
@@ -1521,7 +1538,7 @@ describe("startFlowNetRun", () => {
           return succeed(held);
         });
 
-        expect(tokensAt(run, placeAt(failedStepRunsPlaceKey))).toEqual([
+        expect(tokensAt(run, placeAt(net, failedStepRunsPlaceKey))).toEqual([
           expect.objectContaining({ kind: "stepFailure", stepId: gaveUp }),
         ]);
         expect(leftoverKinds(run)).not.toContain("attempt");

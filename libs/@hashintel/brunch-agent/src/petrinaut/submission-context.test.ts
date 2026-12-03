@@ -24,8 +24,8 @@ const submitted = (
 test("round trips an allowance, words and a selection, and sends nothing without any", () => {
   const budget = interviewBudget("quick", 3, 1);
   const selection = [
-    { type: "place", id: "queue" },
-    { type: "transition", id: "serve" },
+    { type: "place", id: "Queue" },
+    { type: "transition", id: "Serve" },
   ] as const;
   expect(
     readPetrinautSubmissionContext(

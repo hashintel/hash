@@ -4,7 +4,6 @@ import {
   applyActualModeTransitionFiring,
   createActualModeRecording,
   parseActualModeRecording,
-  toPetrinautId,
 } from "@hashintel/petrinaut-core";
 import { typedActionDefinitions as actions } from "@local/hash-isomorphic-utils/flows/action-definitions";
 import {
@@ -22,6 +21,7 @@ import {
   generateInstanceKey,
   generateOutputValueKey,
   generateValuePlaceKey,
+  getFlowNetElementId,
 } from "./flow-net-keys.js";
 import { startFlowNetRun } from "./interpret-flow-net.js";
 import {
@@ -230,7 +230,7 @@ describe("replayFlowRunEvents", () => {
         .filter((role) => role === "giveUp"),
     ).toEqual(["giveUp"]);
     expect(replay.marking).toContainEqual({
-      path: [toPetrinautId(failedStepRunsPlaceKey)],
+      path: [getFlowNetElementId(net, failedStepRunsPlaceKey)],
       token: { kind: "stepFailure", stepId: "get", itemPath: [] },
     });
     expect(replay.held).toEqual([]);
@@ -662,7 +662,7 @@ describe("toRootNetActualModeExecution", () => {
     expect(
       transitionFirings.filter(
         ({ transitionId }) =>
-          transitionId === toPetrinautId(generateInstanceKey("get")),
+          transitionId === getFlowNetElementId(net, generateInstanceKey("get")),
       ),
     ).toHaveLength(2);
   });
@@ -703,8 +703,8 @@ describe("toRootNetActualModeExecution", () => {
 
     expect(transitionFirings).toContainEqual(
       expect.objectContaining({
-        transitionId: toPetrinautId(generateInstanceKey("get")),
-        output: { [toPetrinautId(failedStepRunsPlaceKey)]: 1 },
+        transitionId: getFlowNetElementId(net, generateInstanceKey("get")),
+        output: { [getFlowNetElementId(net, failedStepRunsPlaceKey)]: 1 },
       }),
     );
   });
@@ -760,13 +760,16 @@ describe("toRootNetActualModeExecution", () => {
     /* `copyOutput` takes the output from the research step's port, which isn't a place of the root net. */
     expect(transitionFirings).toContainEqual(
       expect.objectContaining({
-        transitionId: toPetrinautId(
+        transitionId: getFlowNetElementId(
+          net,
           generateCopyOutputTransitionKey("research", "proposedEntities"),
         ),
         input: {},
         output: {
-          [toPetrinautId(generateValuePlaceKey(proposedEntities))]: 1,
-          [toPetrinautId(
+          [getFlowNetElementId(net, generateValuePlaceKey(proposedEntities))]:
+            1,
+          [getFlowNetElementId(
+            net,
             generateCopyPlaceKey(
               proposedEntities,
               generateInputConsumerKey("persist", "proposedEntities"),
