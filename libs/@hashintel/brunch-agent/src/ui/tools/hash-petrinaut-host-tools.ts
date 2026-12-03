@@ -18,6 +18,7 @@ import {
   executeSetNetTitle,
 } from "../chat/ai-assistant-panel";
 import { readUserGuidePage } from "../chat/docs/user-guide";
+import { runCheckedExperiment } from "../run-checked-experiment";
 import { netReadOutput } from "./brunch-petrinaut-tools";
 
 import type {
@@ -129,8 +130,12 @@ const standIns: Partial<
       },
       applyAutoLayout: document.edit.applyAutoLayout,
     }),
-  petrinaut_create_experiment: (input, { experiments, signal }) =>
-    experiments.run(petrinautExperimentRequestSchema.parse(input), { signal }),
+  petrinaut_create_experiment: (input, { document, experiments, signal }) =>
+    runCheckedExperiment(
+      { document, experiments },
+      petrinautExperimentRequestSchema.parse(input),
+      { signal },
+    ),
   // The page `readPetrinautDoc` reads: Brunch's own for its assistant.
   petrinaut_read_guide: (input) =>
     readUserGuidePage(readPetrinautDocToolInputSchema.parse(input).doc),

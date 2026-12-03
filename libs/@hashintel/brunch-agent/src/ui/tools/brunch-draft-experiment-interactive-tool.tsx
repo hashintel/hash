@@ -29,6 +29,7 @@ import {
   WithBrunchEditorApi,
   type BrunchEditorApi,
 } from "../editor-api-plugin";
+import { runCheckedExperiment } from "../run-checked-experiment";
 import {
   describeBudget,
   describeExperiment,
@@ -54,7 +55,10 @@ import type {
 
 /** The part of the Brunch plugin's `api` the draft card uses. */
 export type BrunchDraftExperimentApi = {
-  readonly document: Pick<BrunchEditorApi["document"], "net">;
+  readonly document: Pick<
+    BrunchEditorApi["document"],
+    "net" | "imports" | "extensions"
+  >;
   readonly experiments: BrunchEditorApi["experiments"];
   readonly editor: Pick<BrunchEditorApi["editor"], "navigate">;
 };
@@ -498,7 +502,8 @@ export const BrunchDraftExperimentWidget = ({
       run: { phase: "running", controller, progress: null },
     });
     try {
-      const result = await api.experiments.run(current.prepared.request, {
+      // A request whose code doesn't compile starts nothing and fails here.
+      const result = await runCheckedExperiment(api, current.prepared.request, {
         signal: controller.signal,
         onProgress: (progress) =>
           editorDrafts.update(toolCallId, {
