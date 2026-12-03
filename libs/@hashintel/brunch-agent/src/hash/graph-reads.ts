@@ -462,7 +462,7 @@ export const hashEntityReadInputSchema = v.strictObject({
         `fullValuesFor names at most ${hashEntityReadMaxFullValuesFor} values; split the rest across further reads.`,
       ),
       v.description(
-        `Values to show where the read would otherwise summarise them (> 500 B), at most ${hashEntityReadMaxFullValuesFor}: an entity id for all that entity's values, or { entityId, path, offset?, limit? } for one value or a slice of one. Neither changes which entities are read: read them by entityIds too.`,
+        `Values to show where the read would otherwise summarise them (> 500 B), at most ${hashEntityReadMaxFullValuesFor}: an entity id for all that entity's values, or { entityId, path, offset?, limit? } for one value or a slice of one. An entity id without a draft part names every edition of that entity the read returns, its drafts included; a draft's id names that draft only. Neither changes which entities are read: read them by entityIds too.`,
       ),
     ),
   ),
@@ -823,7 +823,18 @@ const hashEntitySchema = v.object({
   draft: v.boolean(),
   matched: v.boolean(),
   linkData: v.optional(
-    v.object({ leftEntityId: v.string(), rightEntityId: v.string() }),
+    v.object({
+      leftEntityId: v.string(),
+      rightEntityId: v.string(),
+      /**
+       * Set when the link's left (or right) entity was not returned and the
+       * web its id names is neither the user's own nor one of their
+       * organizations'; the page decides, since it knows the user's webs.
+       * Absent from pages that predate it.
+       */
+      leftEntityExternal: v.optional(v.literal(true)),
+      rightEntityExternal: v.optional(v.literal(true)),
+    }),
   ),
 });
 
@@ -1013,6 +1024,17 @@ export const hashEntityCountJoinResultSchema = v.variant("outcome", [
     examples: v.array(hashEntityCountJoinEntitySchema),
     reads: v.array(hashEntityCountJoinReadSchema),
     requests: countSchema,
+    /**
+     * Set when the count was settled at 0 without reading because a link type
+     * an `exists: true` condition follows had no links to follow: the first
+     * such step, in `where` order. Absent from pages that predate it.
+     */
+    stepWithoutLinks: v.optional(
+      v.object({
+        linkType: v.string(),
+        direction: v.picklist(["outgoing", "incoming"]),
+      }),
+    ),
   }),
   v.object({
     outcome: v.literal("refused"),

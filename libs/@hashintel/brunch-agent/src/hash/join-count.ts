@@ -23,6 +23,7 @@ import {
   hashEntityCountDefaultGroups,
   hashEntityCountDefaultJoinEntities,
   hashEntityCountGroupByPath,
+  hashEntityCountMaxJoinEntities,
   hashEntityCountMaxJoinLinkTypes,
   hashEntityCountMaxJoinRequests,
   hashEntityCountWhereConditions,
@@ -617,9 +618,9 @@ const readAllPages = async <Cursor>({
       const message =
         error instanceof Error ? error.message : "The HASH query failed.";
       return {
-        reason: ensureSentence(
+        reason: `${ensureSentence(
           `Reading ${readName(name)} failed on page ${page}: ${message}`,
-        ),
+        )} Repeat the count once; if it fails again, narrow it by webIds or propertyEquals.`,
         entities: [...read.values()],
       };
     }
@@ -628,7 +629,7 @@ const readAllPages = async <Cursor>({
     }
     if (budget !== undefined && budget.add(result.entities.length)) {
       return {
-        reason: `Reading ${readName(name)} took the reads past the ${entityCount(budget.limit)} limit: paging returned more entities than sizing reported at the same snapshot.`,
+        reason: `Reading ${readName(name)} took the reads past the ${entityCount(budget.limit)} limit: paging returned more entities than sizing reported at the same snapshot. ${budget.limit < hashEntityCountMaxJoinEntities ? `Raise maxJoinEntities (up to ${hashEntityCountMaxJoinEntities.toLocaleString("en-US")}) or narrow` : "Narrow"} the count by webIds or propertyEquals.`,
         entities: [...read.values()],
       };
     }
@@ -764,16 +765,13 @@ export const runHashEntityJoinCount = async <Cursor>(
   // at the pinned snapshot, no counted entity can qualify. Skip this shortcut
   // under `includeDrafts: true` so `ofType` still reports deduplicated entities
   // rather than raw edition rows from `graph.size`.
-  const impossibleExists =
-    input.includeDrafts !== true &&
-    hashEntityCountWhereConditions(input.where).some(
-      (condition) =>
-        condition.exists &&
-        condition.path.some(
-          (step) => (linkSizeByType.get(step.linkType) ?? 0) === 0,
-        ),
-    );
-  if (impossibleExists) {
+  const stepWithoutLinks =
+    input.includeDrafts === true
+      ? undefined
+      : hashEntityCountWhereConditions(input.where)
+          .flatMap((condition) => (condition.exists ? condition.path : []))
+          .find((step) => (linkSizeByType.get(step.linkType) ?? 0) === 0);
+  if (stepWithoutLinks !== undefined) {
     return {
       outcome: "counted",
       webScope,
@@ -786,6 +784,10 @@ export const runHashEntityJoinCount = async <Cursor>(
         ...linkPlans.map(({ name }) => ({ ...name, entities: 0 })),
       ],
       requests,
+      stepWithoutLinks: {
+        linkType: stepWithoutLinks.linkType,
+        direction: stepWithoutLinks.direction,
+      },
     };
   }
 

@@ -3,6 +3,7 @@ import { expect, test, vi } from "vitest";
 import {
   type HashEntityCountInput,
   type HashEntityReadResult,
+  type HashEntityTypeReadResult,
   hashEntityReadDefaultLimit,
   hashEntityReadMaxTraversalDepth,
   hashEntityTypeReadDefaultLimit,
@@ -1779,6 +1780,141 @@ test("an entity read never runs with an empty web scope, which would filter by n
   expect(() => hashEntityReadRequest({}, [])).toThrow(/can't be empty/u);
 });
 
+/** `entries` as an object whose keys come in the order given. */
+const inKeyOrder = (entries: readonly (readonly [string, unknown])[]) =>
+  Object.fromEntries(entries);
+
+/** Equal values with equal key order at every depth, as they serialise. */
+const expectIdentical = (left: unknown, right: unknown) => {
+  expect(right).toEqual(left);
+  expect(JSON.stringify(right)).toBe(JSON.stringify(left));
+};
+
+const ratingUrl = "https://hash.ai/@alice/types/property-type/rating/";
+const addressUrl = "https://hash.ai/@alice/types/property-type/address/";
+const streetUrl = "https://hash.ai/@alice/types/property-type/street/";
+const cityUrl = "https://hash.ai/@alice/types/property-type/city/";
+const definitionUrl = "https://hash.ai/@alice/types/property-type/definition/";
+
+test("identical reads give identical results whatever order the graph delivers an entity's properties, nested property objects, object values and types in: each sorted by key, arrays in their own order", async () => {
+  const deliveredWith = (reversed: boolean) => {
+    const order = (entries: (readonly [string, unknown])[]) =>
+      inKeyOrder(reversed ? [...entries].reverse() : entries);
+    const supplier = entity({
+      entityId: `${aliceWebId}~${supplierUuid}`,
+      editionId: "edition-2",
+      properties: order([
+        [nameUrl, "Acme Parts"],
+        [ratingUrl, [3, 1, 2]],
+        [
+          addressUrl,
+          order([
+            [streetUrl, "1 Main St"],
+            [cityUrl, "Springfield"],
+          ]),
+        ],
+        [
+          definitionUrl,
+          order([
+            [
+              "places",
+              [
+                order([
+                  ["name", "p1"],
+                  ["id", "a"],
+                ]),
+              ],
+            ],
+            ["arcs", []],
+          ]),
+        ],
+      ]),
+    });
+    supplier.inner.metadata.entityTypeIds = reversed
+      ? [supplierTypeId, hasTypeId]
+      : [hasTypeId, supplierTypeId];
+    return {
+      queryEntitySubgraph: {
+        ...response.queryEntitySubgraph,
+        subgraph: {
+          ...response.queryEntitySubgraph.subgraph,
+          vertices: {
+            [`${aliceWebId}~${supplierUuid}`]: {
+              "2026-10-26T00:00:00Z": supplier,
+            },
+          },
+        },
+      },
+    } as unknown as QueryEntitySubgraphQuery;
+  };
+  const read = async (reversed: boolean) =>
+    (await run(() => Promise.resolve(deliveredWith(reversed)), {
+      entityTypes: ["Supplier"],
+    })) as HashEntityReadResult;
+
+  const first = await read(false);
+  expectIdentical(first, await read(true));
+  const [supplier] = first.entities;
+  expect(supplier?.entityTypeIds).toEqual([supplierTypeId, hasTypeId]);
+  expect(JSON.stringify(supplier?.properties)).toBe(
+    JSON.stringify({
+      [addressUrl]: { [cityUrl]: "Springfield", [streetUrl]: "1 Main St" },
+      [definitionUrl]: { arcs: [], places: [{ id: "a", name: "p1" }] },
+      [nameUrl]: "Acme Parts",
+      [ratingUrl]: [3, 1, 2],
+    }),
+  );
+});
+
+test("with properties chosen, an entity id without a draft part in fullValuesFor keeps every property of each edition of that entity, and a draft's id only of that draft", async () => {
+  const liveId = `${aliceWebId}~${supplierUuid}`;
+  const draftId = `${liveId}~${draft1Uuid}`;
+  const editions = {
+    queryEntitySubgraph: {
+      ...response.queryEntitySubgraph,
+      subgraph: {
+        roots: [liveId, draftId].map((baseId) => ({
+          baseId,
+          revisionId: "2026-10-26T00:00:00Z",
+        })),
+        vertices: Object.fromEntries(
+          [liveId, draftId].map((entityId) => [
+            entityId,
+            {
+              "2026-10-26T00:00:00Z": entity({
+                entityId,
+                editionId: `edition-${entityId}`,
+                properties: { [nameUrl]: "Acme Parts", [ratingUrl]: 4 },
+              }),
+            },
+          ]),
+        ),
+        edges: {},
+        temporalAxes: {},
+      },
+    },
+  } as unknown as QueryEntitySubgraphQuery;
+  const propertiesWith = async (fullValuesFor: readonly string[]) =>
+    (
+      (await run(() => Promise.resolve(editions), {
+        entityIds: [liveId],
+        includeDrafts: true,
+        properties: [nameUrl],
+        fullValuesFor,
+      })) as HashEntityReadResult
+    ).entities.map(({ entityId, properties }) => [entityId, properties]);
+
+  const everyProperty = { [nameUrl]: "Acme Parts", [ratingUrl]: 4 };
+  expect(await propertiesWith([liveId])).toEqual([
+    [liveId, everyProperty],
+    [draftId, everyProperty],
+  ]);
+  expect(await propertiesWith([draftId])).toEqual([
+    [liveId, { [nameUrl]: "Acme Parts" }],
+    [draftId, everyProperty],
+  ]);
+});
+
 /** One matched entity in each of four webs, and links reaching others. */
 const acrossWebs = {
   queryEntitySubgraph: {
@@ -1882,6 +2018,80 @@ test("with no user signed in, every entity read by id is external, since none is
       await externality({ entityIds: [`${aliceWebId}~${ownUuid}`] }, false)
     ).every(({ external }) => external === true),
   ).toBe(true);
+});
+
+test("a link's endpoint that wasn't returned is marked external when its id names a web outside the user's own and org webs", async () => {
+  const linkTo = (rightEntityId: string, linkId: string) =>
+    entity({
+      entityId: linkId,
+      editionId: `edition-${linkId}`,
+      properties: {},
+      linkData: { leftEntityId: `${aliceWebId}~${ownUuid}`, rightEntityId },
+    });
+  const strangerEndpoint = `${strangerWebId}~${reachedUuid}`;
+  const ownEndpoint = `${orgWebId}~${orgUuid}`;
+  const returnedEndpoint = `${hashWebId}~${namedUuid}`;
+  const links = [
+    linkTo(strangerEndpoint, `${aliceWebId}~${linkUuid}`),
+    linkTo(ownEndpoint, `${aliceWebId}~${sharedLinkUuid}`),
+    linkTo(returnedEndpoint, `${aliceWebId}~${linkToLinkUuid}`),
+  ];
+  const linksResponse = {
+    queryEntitySubgraph: {
+      ...response.queryEntitySubgraph,
+      subgraph: {
+        roots: [
+          {
+            baseId: `${aliceWebId}~${ownUuid}`,
+            revisionId: "2026-10-26T00:00:00Z",
+          },
+        ],
+        vertices: Object.fromEntries(
+          [
+            entity({
+              entityId: `${aliceWebId}~${ownUuid}`,
+              editionId: "e1",
+              properties: {},
+            }),
+            entity({
+              entityId: returnedEndpoint,
+              editionId: "e3",
+              properties: {},
+            }),
+            ...links,
+          ].map((vertex) => [
+            vertex.inner.metadata.recordId.entityId,
+            { "2026-10-26T00:00:00Z": vertex },
+          ]),
+        ),
+        edges: {},
+        temporalAxes: {},
+      },
+    },
+  } as unknown as QueryEntitySubgraphQuery;
+
+  const output = (await run(() => Promise.resolve(linksResponse), {
+    entityIds: [`${aliceWebId}~${ownUuid}`],
+  })) as HashEntityReadResult;
+  const linkDataTo = (rightEntityId: string) =>
+    output.entities.find(
+      ({ linkData }) => linkData?.rightEntityId === rightEntityId,
+    )?.linkData;
+
+  expect(linkDataTo(strangerEndpoint)).toEqual({
+    leftEntityId: `${aliceWebId}~${ownUuid}`,
+    rightEntityId: strangerEndpoint,
+    rightEntityExternal: true,
+  });
+  // Unread but in the user's org web, and read though external: unmarked.
+  expect(linkDataTo(ownEndpoint)).toEqual({
+    leftEntityId: `${aliceWebId}~${ownUuid}`,
+    rightEntityId: ownEndpoint,
+  });
+  expect(linkDataTo(returnedEndpoint)).toEqual({
+    leftEntityId: `${aliceWebId}~${ownUuid}`,
+    rightEntityId: returnedEndpoint,
+  });
 });
 
 const latestOnly = { equal: [{ path: ["version"] }, { parameter: "latest" }] };
@@ -2104,16 +2314,82 @@ test("the type read runs the request it built and returns each type closed, with
           { baseUrl: propertyUrl("rating"), title: "Rating" },
         ],
         links: [
+          { linkEntityTypeId: typeUrl("knows") },
           {
             linkEntityTypeId: typeUrl("supplies"),
             title: "Supplies",
             destinationEntityTypeIds: [typeUrl("product")],
           },
-          { linkEntityTypeId: typeUrl("knows") },
         ],
       },
     ],
   });
+});
+
+test("identical type reads give identical results whatever order the graph delivers a type's properties and links in: each listed by its key, a link's destinations in their schema's order", async () => {
+  const [closed] = typesResponse.queryEntityTypes.closedEntityTypes ?? [];
+  const deliveredWith = (reversed: boolean) => {
+    const order = <Entry>(entries: Entry[]) =>
+      reversed ? [...entries].reverse() : entries;
+    return {
+      queryEntityTypes: {
+        ...typesResponse.queryEntityTypes,
+        closedEntityTypes: [
+          {
+            ...closed,
+            properties: inKeyOrder(
+              order(Object.entries(closed?.properties ?? {})),
+            ),
+            links: inKeyOrder(
+              order([
+                ...Object.entries(closed?.links ?? {}),
+                [
+                  typeUrl("buys-from"),
+                  {
+                    type: "array",
+                    items: {
+                      oneOf: [
+                        { $ref: typeUrl("warehouse") },
+                        { $ref: typeUrl("depot") },
+                      ],
+                    },
+                  },
+                ],
+              ]),
+            ),
+          },
+        ],
+      },
+    } as unknown as QueryEntityTypesQuery;
+  };
+  const read = (reversed: boolean) =>
+    runTool(
+      createHashEntityTypeReadTool(
+        () => Promise.resolve(deliveredWith(reversed)),
+        () => reader,
+      ),
+      {},
+    );
+
+  const first = await read(false);
+  expectIdentical(first, await read(true));
+  const [type] = (first as HashEntityTypeReadResult).entityTypes;
+  expect(type?.properties.map(({ baseUrl }) => baseUrl)).toEqual([
+    propertyUrl("name"),
+    propertyUrl("rating"),
+  ]);
+  expect(type?.links).toEqual([
+    {
+      linkEntityTypeId: typeUrl("buys-from"),
+      destinationEntityTypeIds: [typeUrl("warehouse"), typeUrl("depot")],
+    },
+    { linkEntityTypeId: typeUrl("knows") },
+    {
+      linkEntityTypeId: typeUrl("supplies"),
+      title: "Supplies",
+      destinationEntityTypeIds: [typeUrl("product")],
+    },
+  ]);
 });
 
 test("latest-version type reads report hasMore without a broken cursor, allVersions returns cursor, and draft/invalid cursors settle with an error without querying", async () => {
@@ -3163,7 +3439,7 @@ test("a count by links whose page fails settles incomplete, with no count", asyn
   expect(output).toMatchObject({
     outcome: "incomplete",
     reason:
-      "Reading the Has Line Item links failed on page 2: HASH didn't respond in time.",
+      "Reading the Has Line Item links failed on page 2: HASH didn't respond in time. Repeat the count once; if it fails again, narrow it by webIds or propertyEquals.",
   });
   expect(output).not.toHaveProperty("count");
 });

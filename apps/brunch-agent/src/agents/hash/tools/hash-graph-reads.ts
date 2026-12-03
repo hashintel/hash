@@ -1011,7 +1011,18 @@ const renderHashEntityRead = (
       pathsFor.set(entry.entityId, paths);
     }
   }
-  const readIds = new Set(entities.map(({ entityId }) => entityId));
+  // An id without a draft part names every edition of that entity read.
+  const readIds = new Set(
+    entities.flatMap(({ entityId }) => [entityId, hashBaseEntityId(entityId)]),
+  );
+  const isFullFor = (entityId: string) =>
+    full.has(entityId) || full.has(hashBaseEntityId(entityId));
+  const pathRequestsFor = (entityId: string) => [
+    ...new Map([
+      ...(pathsFor.get(hashBaseEntityId(entityId)) ?? []),
+      ...(pathsFor.get(entityId) ?? []),
+    ]).values(),
+  ];
   const unmatchedFull = [...new Set([...full, ...pathsFor.keys()])].filter(
     (id) => !readIds.has(id),
   );
@@ -1055,7 +1066,7 @@ const renderHashEntityRead = (
   const shownKeys = new Set<string>();
   const topLevelKeys = new Set<string>();
   for (const { entityId, properties } of entities) {
-    const showAllForEntity = full.has(entityId);
+    const showAllForEntity = isFullFor(entityId);
     for (const [baseUrl, value] of Object.entries(properties)) {
       topLevelKeys.add(baseUrl);
       if (!showAllForEntity && !isShown(baseUrl)) continue;
@@ -1099,11 +1110,20 @@ const renderHashEntityRead = (
   const linked = entities.filter(({ matched }) => !matched).length;
   const traversedSources = traversedSourceIds(entities, traversalDepth);
   const endpointMissingNote = unreadEndpointNote({ includeDrafts });
-  const renderEndpoint = (entityId: string, endpointsTraversed: boolean) =>
+  const renderEndpoint = (
+    entityId: string,
+    endpointsTraversed: boolean,
+    external: true | undefined,
+  ) =>
     endpointsTraversed && !readBaseIds.has(hashBaseEntityId(entityId))
-      ? `${entityId} ${endpointMissingNote}`
+      ? `${entityId} ${endpointMissingNote}${external === true ? " (external web)" : ""}`
       : entityId;
-  const anyExternal = entities.some(({ external }) => external === true);
+  const anyExternal = entities.some(
+    ({ external, linkData }) =>
+      external === true ||
+      linkData?.leftEntityExternal === true ||
+      linkData?.rightEntityExternal === true,
+  );
   const anyLabelClipped = entities.some(({ label }) => isLongLabel(label));
 
   const budget = renderBudgetWith({ stopAt: hashReadMaxMaxTokens });
@@ -1140,8 +1160,8 @@ const renderHashEntityRead = (
       ...(entity.linkData === undefined
         ? []
         : [
-            `  linksFrom: ${renderEndpoint(entity.linkData.leftEntityId, endpointsTraversed)}`,
-            `  linksTo: ${renderEndpoint(entity.linkData.rightEntityId, endpointsTraversed)}`,
+            `  linksFrom: ${renderEndpoint(entity.linkData.leftEntityId, endpointsTraversed, entity.linkData.leftEntityExternal)}`,
+            `  linksTo: ${renderEndpoint(entity.linkData.rightEntityId, endpointsTraversed, entity.linkData.rightEntityExternal)}`,
           ]),
     ];
     const headStop = budget.charge(lines.join("\n"));
@@ -1152,7 +1172,7 @@ const renderHashEntityRead = (
     };
     let summarisedHere = false;
 
-    const isFull = full.has(entity.entityId);
+    const isFull = isFullFor(entity.entityId);
     for (const [baseUrl, value] of Object.entries(entity.properties)) {
       if (!isFull && !isShown(baseUrl)) continue;
       // A full value whose JSON alone would pass the budget stops the render
@@ -1170,7 +1190,7 @@ const renderHashEntityRead = (
     }
 
     const shownParts = new Set<string>();
-    for (const request of pathsFor.get(entity.entityId)?.values() ?? []) {
+    for (const request of pathRequestsFor(entity.entityId)) {
       const at = valueAtPath(entity.properties, request.path, nameOf);
       if (!at.found) {
         const stop = add(`  path ${JSON.stringify(request.path)}: ${at.note}`);
@@ -1844,7 +1864,7 @@ export const hashEntityCountJoinForModel = (
       `Incomplete: no count. ${result.reason}`,
       "What was read is not all there is, so it is not an answer: report no count, group or example from it.",
       `Read before it stopped: ${renderJoinReads(result.reads)}, in ${requestCount(result.requests)}.`,
-      `Repeat the count; if it stops again, narrow it by webIds or propertyEquals, raise maxJoinEntities (up to ${formattedMaxJoinEntities}), or tell the user the count couldn't be completed.`,
+      "If you can't do what it says, tell the user the count couldn't be completed.",
     ].join("\n");
 
   const scope =
@@ -1931,6 +1951,17 @@ export const hashEntityCountJoinForModel = (
       .links.filter(({ endpointAnchor }) => endpointAnchor !== undefined)
       .map(({ linkType }) => linkType),
   );
+  const noLinksAtCounted = (step: HashEntityCountStep) =>
+    `no ${plainOrQuoted(step.linkType)} link in the webs counted ${step.direction === "incoming" ? "ends" : "starts"} at any ${entityTypes.length === 1 ? typeNames : `of ${typeNames}`}`;
+  const directionCheck = (step: HashEntityCountStep) =>
+    `check that ${renderStep(step)} is the direction you meant and which types ${plainOrQuoted(step.linkType)} joins`;
+  const { stepWithoutLinks } = result;
+  const knownWithoutReadingWhy =
+    stepWithoutLinks === undefined
+      ? "a link type that an exists: true condition follows had none of the links this count would follow, so no entity can qualify"
+      : anchoredLinkTypes.has(stepWithoutLinks.linkType)
+        ? `${noLinksAtCounted(stepWithoutLinks)}, so no counted entity can qualify; before trusting this 0, ${directionCheck(stepWithoutLinks)}`
+        : `the webs counted hold no ${plainOrQuoted(stepWithoutLinks.linkType)} links, so no entity can qualify under following ${renderStep(stepWithoutLinks)}`;
   const holdsForEveryNote = (
     condition: ReturnType<typeof hashEntityCountWhereConditions>[number],
   ) => {
@@ -1942,9 +1973,9 @@ export const hashEntityCountJoinForModel = (
     if (emptyStep === undefined) return undefined;
     const link = plainOrQuoted(emptyStep.linkType);
     const noLinks = anchoredLinkTypes.has(emptyStep.linkType)
-      ? `no ${link} link in the webs counted ${emptyStep.direction === "incoming" ? "ends" : "starts"} at any ${entityTypes.length === 1 ? typeNames : `of ${typeNames}`}`
+      ? noLinksAtCounted(emptyStep)
       : `the webs counted hold no ${link} links`;
-    return `note: ${noLinks} (0 read; this speaks of the links this count read, so of drafts and archived links only if includeDrafts or includeArchived included them), so this path reaches no entity from any counted entity and this exists: false condition holds for every one of them. Before using this count, check that ${renderStep(emptyStep)} is the direction you meant and which types ${link} joins: an entity type read with ${brunchTools.hashQueryEntityTypes} lists under links: each link type its entities may have outgoing and the types it may point to.`;
+    return `note: ${noLinks} (0 read; this speaks of the links this count read, so of drafts and archived links only if includeDrafts or includeArchived included them), so this path reaches no entity from any counted entity and this exists: false condition holds for every one of them. Before using this count, ${directionCheck(emptyStep)}: an entity type read with ${brunchTools.hashQueryEntityTypes} lists under links: each link type its entities may have outgoing and the types it may point to.`;
   };
   const whereLines: string[] = [];
   for (const condition of hashEntityCountWhereConditions(where)) {
@@ -1957,7 +1988,7 @@ export const hashEntityCountJoinForModel = (
 
   const text = [
     knownWithoutReading
-      ? `entities: 0 of ${formatInt(result.ofType)} ${typeNames} (known without reading them: a link type that an exists: true condition follows has no links in the counted webs, so no entity can qualify)`
+      ? `entities: 0 of ${formatInt(result.ofType)} ${typeNames} (known without reading them: ${knownWithoutReadingWhy})`
       : `entities: ${formatInt(result.count)} (of ${formatInt(result.ofType)} ${typeNames} read)`,
     scope,
     filtersLine,

@@ -846,7 +846,7 @@ test("an entity count across links that stopped part-way reaches the model as in
     "Incomplete: no count. Reading the Fulfills links failed on page 2: HASH didn't respond in time.",
     "What was read is not all there is, so it is not an answer: report no count, group or example from it.",
     'Read before it stopped: 3 "Sales Order", 4 "Has Line Item" links, 2 Fulfills links, 3 "Has Customer" links, in 9 graph requests.',
-    "Repeat the count; if it stops again, narrow it by webIds or propertyEquals, raise maxJoinEntities (up to 100,000), or tell the user the count couldn't be completed.",
+    "If you can't do what it says, tell the user the count couldn't be completed.",
   ]);
 });
 

@@ -713,6 +713,21 @@ test("a count by links settles as counted, refused or incomplete, without webSco
     requests: 4,
   };
   expect(v.parse(hashEntityCountJoinResultSchema, counted)).toEqual(counted);
+  // A count settled without reading names the step whose links it lacked.
+  const settledWithoutReading = {
+    ...counted,
+    count: 0,
+    stepWithoutLinks: { linkType: "Has Customer", direction: "outgoing" },
+  };
+  expect(
+    v.parse(hashEntityCountJoinResultSchema, settledWithoutReading),
+  ).toEqual(settledWithoutReading);
+  expect(
+    v.safeParse(hashEntityCountJoinResultSchema, {
+      ...counted,
+      stepWithoutLinks: { linkType: "Has Customer", direction: "sideways" },
+    }).success,
+  ).toBe(false);
   const refused = {
     outcome: "refused",
     reads,

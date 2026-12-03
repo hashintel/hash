@@ -873,8 +873,9 @@ describe("the paged read", () => {
       throw new Error(`Expected incomplete outcome, got ${result.outcome}`);
     }
     expect(result.reason).toContain(
-      "took the reads past the 3,000 entities limit: paging returned more entities than sizing reported at the same snapshot.",
+      "took the reads past the 3,000 entities limit: paging returned more entities than sizing reported at the same snapshot. Raise maxJoinEntities (up to 100,000) or narrow the count by webIds or propertyEquals.",
     );
+    expect(result.reason).not.toContain("Repeat");
     expect(
       result.reads.map(({ role, entityTypes }) => ({ role, entityTypes })),
     ).toEqual([
@@ -901,7 +902,7 @@ describe("the paged read", () => {
       throw new Error(`Expected incomplete outcome, got ${result.outcome}`);
     }
     expect(result.reason).toBe(
-      "Reading the Fulfills links failed on page 2: HASH didn't respond in time.",
+      "Reading the Fulfills links failed on page 2: HASH didn't respond in time. Repeat the count once; if it fails again, narrow it by webIds or propertyEquals.",
     );
     expect(result.reads).toContainEqual({
       role: "link",
@@ -925,7 +926,7 @@ describe("the paged read", () => {
     expect(result).toMatchObject({
       outcome: "incomplete",
       reason:
-        "Reading the grouped entities failed on page 1: HASH didn't respond in time.",
+        "Reading the grouped entities failed on page 1: HASH didn't respond in time. Repeat the count once; if it fails again, narrow it by webIds or propertyEquals.",
     });
   });
 
@@ -1021,6 +1022,8 @@ describe("the paged read", () => {
         { role: "link", entityTypes: ["Has Customer"], entities: 0 },
       ],
       requests: 4,
+      // The first exists: true step whose link type had no links.
+      stepWithoutLinks: fulfilledBy,
     });
     expect(graph.page).not.toHaveBeenCalled();
   });

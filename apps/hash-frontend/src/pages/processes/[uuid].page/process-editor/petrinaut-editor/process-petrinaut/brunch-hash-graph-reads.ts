@@ -449,10 +449,44 @@ const collectPropertyKeys = (value: unknown, found: Set<string>) => {
   }
 };
 
+const compareText = (left: string, right: string) =>
+  left < right ? -1 : left > right ? 1 : 0;
+
+/** `[key, value]` pairs ordered by key, by code unit. */
+const byKey = <Value>(entries: [string, Value][]): [string, Value][] =>
+  entries.sort(([left], [right]) => compareText(left, right));
+
+/**
+ * `value` with every object's keys in code-unit order, at every depth, and
+ * arrays in their own order. The graph holds an entity's properties, each
+ * nested property object, and each object a data-type value holds (such as a
+ * Petri net's definition) in Rust hash maps (`PropertyObject`,
+ * `PropertyValue::Object`), so it serialises their keys in a different order
+ * on every call: their order carries nothing, and sorting them makes identical
+ * reads identical. Built via `Object.fromEntries` (`CreateDataPropertyOrThrow`)
+ * so a `"__proto__"` key never mutates a prototype.
+ */
+const withSortedKeys = (value: unknown): unknown =>
+  Array.isArray(value)
+    ? value.map(withSortedKeys)
+    : typeof value === "object" && value !== null
+      ? Object.fromEntries(
+          byKey(Object.entries(value)).map(([key, item]) => [
+            key,
+            withSortedKeys(item),
+          ]),
+        )
+      : value;
+
+/** Whether `fullValuesFor` names this edition: by its own id, or by the id of its entity without a draft part. */
+const namesEdition = (named: string, entityId: string) =>
+  named === entityId || named === hashBaseEntityId(entityId);
+
 /**
  * When `properties` is set, keeps only chosen property base URLs plus any
  * property targeted by `fullValuesFor` (a whole-entity id keeps every property
- * on that entity; `{ entityId, path }` keeps the top-level property matching
+ * on that entity, or, without a draft part, on every edition of it;
+ * `{ entityId, path }` keeps the top-level property matching
  * `path[0]` by exact key, base URL, or shared slug).
  */
 const projectEntityProperties = (
@@ -464,12 +498,16 @@ const projectEntityProperties = (
   if (selectedBaseUrls === undefined) {
     return properties;
   }
-  if (fullValuesFor.some((entry) => entry === entityId)) {
+  if (
+    fullValuesFor.some(
+      (entry) => typeof entry === "string" && namesEdition(entry, entityId),
+    )
+  ) {
     return properties;
   }
   const pathFirstSteps = fullValuesFor.flatMap((entry) =>
     typeof entry === "object" &&
-    entry.entityId === entityId &&
+    namesEdition(entry.entityId, entityId) &&
     entry.path[0] !== undefined
       ? [entry.path[0]]
       : [],
@@ -515,9 +553,6 @@ const rootOrderOf = (
     ]),
   );
 
-const compareText = (left: string, right: string) =>
-  left < right ? -1 : left > right ? 1 : 0;
-
 /**
  * `editions` in an order that depends only on which editions they are, not on
  * the order the graph serialised its vertices (a hash map, so a different
@@ -561,9 +596,12 @@ const inPageOrder = <Edition extends EditionRecord>(
  * `metadata.archived` or their `archived` property are left out (the request's
  * filter applies only to matched roots, not traversed entities). Given
  * `onlyDrafts`, retain named drafts and draft links touching them without
- * expanding that set. Entities outside `ownWebIds` are marked `external`.
+ * expanding that set. Entities outside `ownWebIds` are marked `external`, and
+ * so is a link's endpoint that wasn't returned when its id names such a web.
  * Matched entities come first, in the graph's page order, then those reached
- * by links (`inPageOrder`), so identical reads give identical results.
+ * by links (`inPageOrder`), and each entity's types and the keys of its
+ * properties at every depth are sorted (`withSortedKeys`), so identical reads
+ * give identical results.
  * When more follow, the result's `cursor` is the token `issueCursor` gives
  * for the graph's cursor and the snapshot time this page resolved.
  */
@@ -666,9 +704,22 @@ const hashEntityReadResult = (
       (closedType?.allOf ?? []).map(({ $id, title }) => [$id, title] as const),
     ),
   );
+  // An entity's types are a hash set in the graph, so sort them by id.
+  const typeIdsOf = ({ metadata }: (typeof entities)[number]["entity"]) =>
+    [...metadata.entityTypeIds].sort(compareText);
   const usedTypeIds = new Set(
-    entities.flatMap(({ entity }) => entity.metadata.entityTypeIds),
+    entities.flatMap(({ entity }) => typeIdsOf(entity)),
   );
+  const returnedBaseIds = new Set(
+    entities.map(({ entity }) =>
+      hashBaseEntityId(entity.metadata.recordId.entityId),
+    ),
+  );
+  // A link endpoint that wasn't returned is marked external by the web its id
+  // names, as a returned entity is.
+  const isUnreadExternal = (entityId: EntityId) =>
+    !returnedBaseIds.has(hashBaseEntityId(entityId)) &&
+    !ownWebIds.has(extractWebIdFromEntityId(entityId));
   const resolvedTemporalAxes = subgraph.temporalAxes.resolved;
 
   return {
@@ -686,9 +737,14 @@ const hashEntityReadResult = (
         editionId,
         webId,
         ...(ownWebIds.has(webId) ? {} : { external: true as const }),
-        entityTypeIds: entity.metadata.entityTypeIds,
+        entityTypeIds: typeIdsOf(entity),
         ...(label === undefined ? {} : { label }),
-        properties,
+        properties: Object.fromEntries(
+          byKey(Object.entries(properties)).map(([key, value]) => [
+            key,
+            withSortedKeys(value),
+          ]),
+        ),
         draft: extractDraftIdFromEntityId(entityId) !== undefined,
         matched: matched.has(editionId),
         ...(linkData === undefined
@@ -697,6 +753,12 @@ const hashEntityReadResult = (
               linkData: {
                 leftEntityId: linkData.leftEntityId,
                 rightEntityId: linkData.rightEntityId,
+                ...(isUnreadExternal(linkData.leftEntityId)
+                  ? { leftEntityExternal: true as const }
+                  : {}),
+                ...(isUnreadExternal(linkData.rightEntityId)
+                  ? { rightEntityExternal: true as const }
+                  : {}),
               },
             }),
       };
@@ -994,7 +1056,7 @@ export const hashEntityTypeReadRequest = (
 };
 
 /**
- * Each returned type with its properties (keyed by base URL, carrying title
+ * Each returned type with its properties (keyed by base URL and listed by it, carrying title
  * and description/units where resolved), its links, and either `cursor` (when
  * cursor continuation is supported) or `hasMore: true` (when `version == "latest"`
  * hit `limit` and cursors are unavailable under H-1442). A type is marked
@@ -1060,7 +1122,9 @@ const hashEntityTypeReadResult = (
     }
     const projectedProperties: HashEntityTypeReadResult["entityTypes"][number]["properties"] =
       [];
-    for (const [baseUrl, value] of Object.entries(properties)) {
+    // A type's properties and links are hash maps in the graph, so they are
+    // listed by key; each link's destinations keep their schema's order.
+    for (const [baseUrl, value] of byKey(Object.entries(properties))) {
       const ref = "items" in value ? value.items.$ref : value.$ref;
       const propertyDef = definitions?.propertyTypes[ref];
       estimatedBytes +=
@@ -1086,7 +1150,7 @@ const hashEntityTypeReadResult = (
     }
     const projectedLinks: HashEntityTypeReadResult["entityTypes"][number]["links"] =
       [];
-    for (const [linkEntityTypeId, value] of Object.entries(links)) {
+    for (const [linkEntityTypeId, value] of byKey(Object.entries(links))) {
       const title =
         definitions?.entityTypes[linkEntityTypeId as VersionedUrl]?.title;
       const destinations =

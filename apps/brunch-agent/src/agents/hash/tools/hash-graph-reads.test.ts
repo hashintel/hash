@@ -189,6 +189,70 @@ test("an entity named in fullValuesFor shows its values in full; others stay sum
   expect(text).not.toContain("fullValuesFor matched no entity read");
 });
 
+test("an entity id without a draft part in fullValuesFor shows every edition of that entity in full, a draft's id that draft only, in either form", () => {
+  const draft = {
+    ...net,
+    entityId: `${net.entityId}~draft-1`,
+    editionId: "edition-net-draft",
+    draft: true,
+  };
+  const blockOf = (text: string, entityId: string) => {
+    const start = text.indexOf(`  entityId: ${entityId}\n`);
+    const end = text.indexOf("\n- ", start);
+    return text.slice(start, end === -1 ? undefined : end);
+  };
+  const inFull = `  definition_object: ${JSON.stringify(definition)}`;
+  const parametersPath = ["definition_object", "parameters"];
+
+  const byEntity = hashEntityReadForModel(read([net, draft]), [net.entityId]);
+  expect(blockOf(byEntity, net.entityId)).toContain(inFull);
+  expect(blockOf(byEntity, draft.entityId)).toContain(inFull);
+  expect(byEntity).not.toContain("fullValuesFor matched no entity read");
+
+  const byDraft = hashEntityReadForModel(read([net, draft]), [draft.entityId]);
+  expect(blockOf(byDraft, net.entityId)).not.toContain(inFull);
+  expect(blockOf(byDraft, draft.entityId)).toContain(inFull);
+
+  const pathByEntity = pathRead([net, draft], net.entityId, parametersPath);
+  expect(blockOf(pathByEntity, net.entityId)).toContain(
+    pathLine(pathByEntity, parametersPath),
+  );
+  expect(blockOf(pathByEntity, draft.entityId)).toContain(
+    pathLine(pathByEntity, parametersPath),
+  );
+  expect(pathByEntity).not.toContain("fullValuesFor matched no entity read");
+
+  const pathByDraft = pathRead([net, draft], draft.entityId, parametersPath);
+  expect(blockOf(pathByDraft, net.entityId)).not.toContain(
+    `path ${JSON.stringify(parametersPath)}`,
+  );
+  expect(blockOf(pathByDraft, draft.entityId)).toContain(
+    pathLine(pathByDraft, parametersPath),
+  );
+});
+
+test("an entity's properties are listed in the order the result gives them", () => {
+  const ordered = (keys: string[]) =>
+    hashEntityReadForModel(
+      read([
+        {
+          ...person,
+          properties: Object.fromEntries(keys.map((key) => [key, key.length])),
+        },
+      ]),
+    )
+      .split("\n")
+      .filter((line) => /^ {2}(?:email|shortname):/u.test(line));
+  expect(ordered([property("shortname"), property("email")])).toEqual([
+    `  shortname: ${property("shortname").length}`,
+    `  email: ${property("email").length}`,
+  ]);
+  expect(ordered([property("email"), property("shortname")])).toEqual([
+    `  email: ${property("email").length}`,
+    `  shortname: ${property("shortname").length}`,
+  ]);
+});
+
 test("ids in fullValuesFor that match no entity read are named", () => {
   const missing = `${personWebId}~missing`;
   const text = hashEntityReadForModel(read([net]), [net.entityId, missing]);
@@ -475,6 +539,28 @@ test("a read that followed links marks a link's end it didn't return as not read
       `  linksTo: ${net.entityId} (not read: hidden from the user, archived, or a draft left out)`,
     );
   }
+});
+
+test("a link's end that wasn't read is marked external when the page marks it so, and the read says once what that means", () => {
+  const link = {
+    ...person,
+    entityId: `${personWebId}~link`,
+    label: undefined,
+    matched: false,
+    linkData: {
+      leftEntityId: person.entityId,
+      rightEntityId: "stranger-web~net",
+      rightEntityExternal: true as const,
+    },
+  };
+  const lines = hashEntityReadForModel(read([person, link])).split("\n");
+  expect(lines).toContain(`  linksFrom: ${person.entityId}`);
+  expect(lines).toContain(
+    "  linksTo: stranger-web~net (not read: hidden from the user, archived, or a draft left out) (external web)",
+  );
+  expect(
+    lines.filter((line) => line === hashEntityReadExternalNote),
+  ).toHaveLength(1);
 });
 
 test("a read at traversalDepth 0 marks no link's ends, since it fetched none", () => {
@@ -1779,7 +1865,7 @@ test("an incomplete count by links shows no count, says it is not an answer, wha
     {
       outcome: "incomplete",
       reason:
-        "Reading the Fulfills links failed on page 2: HASH didn't respond in time.",
+        "Reading the Fulfills links failed on page 2: HASH didn't respond in time. Repeat the count once; if it fails again, narrow it by webIds or propertyEquals.",
       reads: [
         { role: "counted", entityTypes: ["Sales Order"], entities: 520 },
         { role: "link", entityTypes: ["Fulfills"], entities: 1000 },
@@ -1789,10 +1875,10 @@ test("an incomplete count by links shows no count, says it is not an answer, wha
     undeliveredByCustomer,
   );
   expect(text.split("\n")).toEqual([
-    "Incomplete: no count. Reading the Fulfills links failed on page 2: HASH didn't respond in time.",
+    "Incomplete: no count. Reading the Fulfills links failed on page 2: HASH didn't respond in time. Repeat the count once; if it fails again, narrow it by webIds or propertyEquals.",
     "What was read is not all there is, so it is not an answer: report no count, group or example from it.",
     'Read before it stopped: 520 "Sales Order", 1,000 Fulfills links, in 6 graph requests.',
-    "Repeat the count; if it stops again, narrow it by webIds or propertyEquals, raise maxJoinEntities (up to 100,000), or tell the user the count couldn't be completed.",
+    "If you can't do what it says, tell the user the count couldn't be completed.",
   ]);
   expect(text).not.toMatch(/^entities:/mu);
 });
@@ -2496,30 +2582,59 @@ test("an empty read by entity ids alone names the type and property filters comb
 });
 
 test("a count by links settled without reading, because a followed link type has no links, says so rather than claiming entities were read", () => {
+  const settled = {
+    outcome: "counted" as const,
+    webScope: "default" as const,
+    ofType: 500,
+    count: 0,
+    examples: [],
+    reads: [
+      { role: "counted" as const, entityTypes: ["Sales Order"], entities: 0 },
+      { role: "link" as const, entityTypes: ["Has Customer"], entities: 0 },
+    ],
+    requests: 2,
+  };
+  const hasCustomer = {
+    linkType: "Has Customer",
+    direction: "outgoing" as const,
+  };
+  const outgoing = { path: [hasCustomer], exists: true };
+  // Used only at step 0 in one direction, the link read is anchored to the
+  // counted types: only links starting at them were sized.
   const text = hashEntityCountJoinForModel(
-    {
-      outcome: "counted",
-      webScope: "default",
-      ofType: 500,
-      count: 0,
-      examples: [],
-      reads: [
-        { role: "counted", entityTypes: ["Sales Order"], entities: 0 },
-        { role: "link", entityTypes: ["Has Customer"], entities: 0 },
-      ],
-      requests: 2,
-    },
-    {
-      entityTypes: ["Sales Order"],
-      where: {
-        path: [{ linkType: "Has Customer", direction: "outgoing" }],
-        exists: true,
-      },
-    },
+    { ...settled, stepWithoutLinks: hasCustomer },
+    { entityTypes: ["Sales Order"], where: outgoing },
   );
   const lines = text.split("\n");
   expect(lines[0]).toBe(
-    'entities: 0 of 500 "Sales Order" (known without reading them: a link type that an exists: true condition follows has no links in the counted webs, so no entity can qualify)',
+    'entities: 0 of 500 "Sales Order" (known without reading them: no "Has Customer" link in the webs counted starts at any "Sales Order", so no counted entity can qualify; before trusting this 0, check that "Has Customer" (outgoing) is the direction you meant and which types "Has Customer" joins)',
+  );
+  // Followed in two directions, it is read unanchored: the webs hold none.
+  expect(
+    hashEntityCountJoinForModel(
+      { ...settled, stepWithoutLinks: hasCustomer },
+      {
+        entityTypes: ["Sales Order"],
+        where: [
+          outgoing,
+          {
+            path: [{ linkType: "Has Customer", direction: "incoming" }],
+            exists: true,
+          },
+        ],
+      },
+    ).split("\n")[0],
+  ).toBe(
+    'entities: 0 of 500 "Sales Order" (known without reading them: the webs counted hold no "Has Customer" links, so no entity can qualify under following "Has Customer" (outgoing))',
+  );
+  // From a page that predates naming the step: true without it.
+  expect(
+    hashEntityCountJoinForModel(settled, {
+      entityTypes: ["Sales Order"],
+      where: outgoing,
+    }).split("\n")[0],
+  ).toBe(
+    'entities: 0 of 500 "Sales Order" (known without reading them: a link type that an exists: true condition follows had none of the links this count would follow, so no entity can qualify)',
   );
   expect(lines.at(-1)).toBe(
     "read: no entities, only sizes, in 2 graph requests",
