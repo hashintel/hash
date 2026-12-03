@@ -44,16 +44,18 @@ graph TD
     32[<a href="../hash_integrations_definition/index.html">hash-integrations-definition</a>]
     33[<a href="../hash_integrations_engine/index.html">hash-integrations-engine</a>]
     34[<a href="../hash_middleware/index.html">hash-middleware</a>]
-    35[<a href="../hash_temporal_client/index.html">hash-temporal-client</a>]
-    36[<a href="../error_stack/index.html">error-stack</a>]
-    37[<a href="../hash_graph_benches/index.html">hash-graph-benches</a>]
-    38[<a href="../hash_graph_integration/index.html">hash-graph-integration</a>]
-    39[<a href="../hash_graph_test_data/index.html">hash-graph-test-data</a>]
-    40[<a href="../hash_integrations_graph_tests/index.html">hash-integrations-graph-tests</a>]
+    35[<a href="../hash_queue/index.html">hash-queue</a>]
+    36[<a href="../hash_temporal_client/index.html">hash-temporal-client</a>]
+    37[<a href="../error_stack/index.html">error-stack</a>]
+    38[<a href="../hash_graph_benches/index.html">hash-graph-benches</a>]
+    39[<a href="../hash_graph_integration/index.html">hash-graph-integration</a>]
+    40[<a href="../hash_graph_test_data/index.html">hash-graph-test-data</a>]
+    41[<a href="../hash_integrations_graph_tests/index.html">hash-integrations-graph-tests</a>]
     0 --> 5
     0 --> 6
+    0 --> 35
     1 --> 14
-    1 -.-> 39
+    1 -.-> 40
     2 -.-> 3
     2 --> 24
     3 --> 4
@@ -76,11 +78,11 @@ graph TD
     12 --> 17
     13 --> 9
     13 --> 16
-    13 --> 35
+    13 --> 36
     14 --> 2
     15 --> 13
-    16 -.-> 39
-    17 -.-> 39
+    16 -.-> 40
+    17 -.-> 40
     18 --> 21
     19 --> 2
     20 -.-> 1
@@ -91,7 +93,7 @@ graph TD
     23 --> 4
     24 -.-> 23
     24 --> 23
-    24 --> 36
+    24 --> 37
     25 -.-> 26
     26 --> 28
     26 --> 31
@@ -107,9 +109,10 @@ graph TD
     33 --> 32
     33 --> 34
     34 --> 1
-    35 --> 1
-    37 -.-> 5
-    38 -.-> 12
-    39 --> 13
-    40 -.-> 12
-    40 -.-> 33
+    35 -.-> 36
+    36 --> 1
+    38 -.-> 5
+    39 -.-> 12
+    40 --> 13
+    41 -.-> 12
+    41 -.-> 33

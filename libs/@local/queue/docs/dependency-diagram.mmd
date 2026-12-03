@@ -8,36 +8,39 @@ graph TD
     %% --> : Normal dependency
     %% -.-> : Dev dependency
     %% ---> : Build dependency
-    0[<a href="../type_system/index.html">type-system</a>]
-    1[<a href="../hash_codec/index.html">hash-codec</a>]
-    2[<a href="../hash_codegen/index.html">hash-codegen</a>]
-    3[<a href="../hash_doc_mermaid/index.html">hash-doc-mermaid</a>]
-    4[<a href="../hash_graph_authorization/index.html">hash-graph-authorization</a>]
-    5[<a href="../hash_graph_store/index.html">hash-graph-store</a>]
-    6[<a href="../hash_graph_temporal_versioning/index.html">hash-graph-temporal-versioning</a>]
-    7[<a href="../hash_graph_types/index.html">hash-graph-types</a>]
-    8[<a href="../harpc_types/index.html">harpc-types</a>]
-    9[<a href="../harpc_wire_protocol/index.html">harpc-wire-protocol</a>]
-    10[hash-queue]
-    class 10 root
-    11[<a href="../hash_temporal_client/index.html">hash-temporal-client</a>]
-    12[<a href="../error_stack/index.html">error-stack</a>]
-    13[<a href="../hash_graph_test_data/index.html">hash-graph-test-data</a>]
+    0[<a href="../hash_graph/index.html">hash-graph</a>]
+    1[<a href="../type_system/index.html">type-system</a>]
+    2[<a href="../hash_codec/index.html">hash-codec</a>]
+    3[<a href="../hash_codegen/index.html">hash-codegen</a>]
+    4[<a href="../hash_doc_mermaid/index.html">hash-doc-mermaid</a>]
+    5[<a href="../hash_graph_authorization/index.html">hash-graph-authorization</a>]
+    6[<a href="../hash_graph_store/index.html">hash-graph-store</a>]
+    7[<a href="../hash_graph_temporal_versioning/index.html">hash-graph-temporal-versioning</a>]
+    8[<a href="../hash_graph_types/index.html">hash-graph-types</a>]
+    9[<a href="../harpc_types/index.html">harpc-types</a>]
+    10[<a href="../harpc_wire_protocol/index.html">harpc-wire-protocol</a>]
+    11[hash-queue]
+    class 11 root
+    12[<a href="../hash_temporal_client/index.html">hash-temporal-client</a>]
+    13[<a href="../error_stack/index.html">error-stack</a>]
+    14[<a href="../hash_graph_test_data/index.html">hash-graph-test-data</a>]
     0 --> 6
-    0 -.-> 13
-    1 -.-> 2
-    1 --> 9
-    2 --> 3
-    4 --> 0
-    5 --> 4
-    5 --> 7
-    5 --> 11
-    6 --> 1
-    7 -.-> 13
-    8 --> 3
-    9 -.-> 8
-    9 --> 8
-    9 --> 12
-    10 -.-> 11
-    11 --> 0
-    13 --> 5
+    0 --> 11
+    1 --> 7
+    1 -.-> 14
+    2 -.-> 3
+    2 --> 10
+    3 --> 4
+    5 --> 1
+    6 --> 5
+    6 --> 8
+    6 --> 12
+    7 --> 2
+    8 -.-> 14
+    9 --> 4
+    10 -.-> 9
+    10 --> 9
+    10 --> 13
+    11 -.-> 12
+    12 --> 1
+    14 --> 6
