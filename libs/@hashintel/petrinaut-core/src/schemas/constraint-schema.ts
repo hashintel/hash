@@ -18,7 +18,7 @@ export const modelConstraintSchema = z
         "A condition in the expression language, over the places, parameters and metrics of the root net by ID.",
         "It compares numbers (`<`, `<=`, `>`, `>=`, `=`, `<>`) and joins conditions with `and`, `or`, `not` and `=>`.",
         "`ALWAYS(condition, from, to)`, `EVENTUALLY(condition, from, to)` and `UNTIL(condition, release, from, to)` read a whole run; the window is optional.",
-        "Examples: `Queue.count <= 10`, `ALWAYS(Infected.count < 500, 0, 50)`.",
+        "Examples: `Queue <= 10`, `ALWAYS(Infected < 500, 0, 50)`.",
       ].join(" "),
     }),
     dialect: z.enum(["formula", "fluent"]).optional().meta({

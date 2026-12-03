@@ -112,7 +112,7 @@ describe("assistExpression", () => {
   });
 
   it("stops after the attempts allowed and applies nothing", async () => {
-    const wrong = { expression: "Queue + 1", note: "" };
+    const wrong = { expression: "Queue.wait + 1", note: "" };
     const { result, asked } = await ask([wrong, wrong, wrong, wrong, wrong], {
       maxAttempts: 3,
     });
@@ -167,22 +167,22 @@ describe("assistExpression", () => {
   });
 
   it("asks for a fix where there are no words, with what is wrong", async () => {
-    const { asked } = await ask(
-      [{ expression: "Infected.count + 1", note: "" }],
-      { request: "  ", current: "Infected + 1" },
-    );
+    const { asked } = await ask([{ expression: "Infected + 1", note: "" }], {
+      request: "  ",
+      current: "Infcted + 1",
+    });
     const opening = asked[0]?.[0]?.content ?? "";
     expect(opening).toContain("Fix the expression");
-    expect(opening).toContain("<current_expression>\nInfected + 1");
-    expect(opening).toContain("on `Infected`");
+    expect(opening).toContain("<current_expression>\nInfcted + 1");
+    expect(opening).toContain("on `Infcted`");
   });
 
   it("reports each attempt as it is checked", async () => {
     const seen: number[] = [];
     await ask(
       [
+        { expression: "Queue.wait", note: "" },
         { expression: "Queue", note: "" },
-        { expression: "Queue.count", note: "" },
       ],
       {
         onAttempt: (attempt, attempts) =>
@@ -297,7 +297,7 @@ describe("canAssist", () => {
       canAssist(request, current, model, metric, "formula");
     expect(can("the longest wait", "")).toBe(true);
     expect(can("", "")).toBe(false);
-    expect(can("", "Queue.count")).toBe(false);
-    expect(can("", "Queue + 1")).toBe(true);
+    expect(can("", "Queue + 1")).toBe(false);
+    expect(can("", "Queue.wait + 1")).toBe(true);
   });
 });

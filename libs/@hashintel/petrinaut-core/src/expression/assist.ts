@@ -70,15 +70,17 @@ export type AssistResult =
 
 const styleRules: Record<ExpressionDialect, string[]> = {
   formula: [
-    "A function is written before its arguments, in capitals: `ROUND(RATIO(Infected.count, Population) * 100)`.",
+    "A function is written before its arguments, in capitals: `ROUND(RATIO(Infected, Population) * 100)`.",
     "Comparisons are `<`, `<=`, `>`, `>=`, `=` and `<>`. Conditions combine with `AND`, `OR`, `NOT` and `=>` (implies).",
     "What works on a list of tokens takes the list first, then what it computes for each token: `SUM(Queue, .wait * .priority)`, `FILTER(Queue, .urgent)`.",
+    "`SUM`, `AVERAGE`, `MIN` and `MAX` are over the tokens of a list only where the argument after the list reads the token: `MAX(Queue, .wait)`. Where it reads none, every argument is a number: `MAX(Queue, Served)` is the larger of two counts.",
     `\`REDUCE(list, step, initial)\` builds a number token by token. In \`step\`, \`${accumulatorWord}\` is the result so far: \`REDUCE(Queue, MAX(${accumulatorWord}, .wait), 0)\`.`,
   ],
   fluent: [
-    "A function is written in lower case: `round(ratio(Infected.count, Population) * 100)`.",
+    "A function is written in lower case: `round(ratio(Infected, Population) * 100)`.",
     "Comparisons are `<`, `<=`, `>`, `>=`, `==` and `!=`. Conditions combine with `&&`, `||`, `!` and `=>` (implies).",
-    "What works on a list of tokens is a method of the list, and takes what it computes for each token: `Queue.sum(.wait * .priority)`, `Queue.filter(.urgent).count`. It is never written as a function with the list as its first argument.",
+    "What works on a list of tokens is a method of the list, and takes what it computes for each token: `Queue.sum(.wait * .priority)`, `Queue.filter(.urgent)`. It is never written as a function with the list as its first argument.",
+    "`sum`, `average`, `min` and `max` as functions take numbers: `max(Queue, Served)` is the larger of two counts. As methods they read the token: `Queue.max(.wait)`.",
     `\`list.reduce(step, initial)\` builds a number token by token. In \`step\`, \`${accumulatorWord}\` is the result so far: \`Queue.reduce(max(${accumulatorWord}, .wait), 0)\`.`,
     "No arrow function is written: the per-token argument is the expression itself, with `.name` for the attributes of the token.",
   ],
@@ -87,9 +89,9 @@ const styleRules: Record<ExpressionDialect, string[]> = {
 const sharedRules = [
   "Values are numbers, conditions (`true`, `false`) and lists of tokens. There are no strings, no arrays, no objects and no statements.",
   "Arithmetic is `+`, `-`, `*`, `/` and `^`. Parentheses group.",
-  "A place is the list of its tokens, not a number. `Place.count` is how many tokens it holds, and `count` is the only thing written after a dot on a list. No token is reached by its position.",
+  "A place is the list of its tokens. Written where a number is needed, a list is how many tokens it holds: `Infected / Population`, `Queue > 10`. `Place.count` says the same and is never needed. `count` is the only thing written after a dot on a list, and no token is reached by its position.",
   "In the argument a function computes for each token, an attribute of that token is a name after a dot: `.wait`. An attribute is never read from a place itself.",
-  "A place whose tokens carry no attributes has `.count` only: no function on a list works on it.",
+  "A place whose tokens carry no attributes is its count only: no function on a list works on it.",
   "A parameter stands for its value, and so does a metric. A metric cannot read itself.",
   'A name that is not one plain word is written between double quotes: `"Served today"`.',
   "`let name = value in body` gives a value a name for the rest of the expression. Several follow one another without parentheses, each on a line of its own.",

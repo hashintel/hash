@@ -50,12 +50,8 @@ export const resultOf = ({
   typingAt: number | null;
   focused: boolean;
 }): ExpressionResult => {
-  const { tree, references, diagnostics, type, lowered } = analyzeExpression(
-    text,
-    model,
-    target,
-    dialect,
-  );
+  const analysis = analyzeExpression(text, model, target, dialect);
+  const { tree, diagnostics, type, lowered } = analysis;
   if (tree === null) {
     return { kind: "empty", target: target.kind };
   }
@@ -75,7 +71,7 @@ export const resultOf = ({
     return { kind: focused ? "incomplete" : "error", diagnostic: incomplete };
   }
   if (target.kind === "metric") {
-    const value = evaluateExpression(tree, references, valuesOfModel(model));
+    const value = evaluateExpression(tree, analysis, valuesOfModel(model));
     return {
       kind: "number",
       value: typeof value === "number" ? value : null,
@@ -83,7 +79,7 @@ export const resultOf = ({
     };
   }
   if (run) {
-    const holds = evaluateExpression(tree, references, {
+    const holds = evaluateExpression(tree, analysis, {
       trace: run.trace,
       at: 0,
     });
@@ -99,7 +95,7 @@ export const resultOf = ({
       horizon: lowered?.kind === "constraint" ? lowered.program.horizon : null,
     };
   }
-  const holds = evaluateExpression(tree, references, valuesOfModel(model));
+  const holds = evaluateExpression(tree, analysis, valuesOfModel(model));
   return {
     kind: "condition",
     holds: typeof holds === "boolean" ? holds : null,

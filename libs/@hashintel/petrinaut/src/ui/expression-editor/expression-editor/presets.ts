@@ -15,11 +15,11 @@ export const epidemicModel: ExpressionModel = {
   metrics: [
     {
       name: "Population",
-      expression: "Susceptible.count + Infected.count + Recovered.count",
+      expression: "Susceptible + Infected + Recovered",
     },
     {
       name: "Infected share",
-      expression: "RATIO(Infected.count, Population)",
+      expression: "RATIO(Infected, Population)",
     },
     { name: "Legacy", expression: null },
   ],
@@ -56,7 +56,7 @@ export const serviceModel: ExpressionModel = {
   metrics: [
     {
       name: "Desks",
-      expression: '"Idle desks".count + "Busy desks".count',
+      expression: '"Idle desks" + "Busy desks"',
     },
   ],
 };

@@ -1,4 +1,4 @@
-import { targetOf, type ResolvedReference } from "./check";
+import { isOverTokens, targetOf, type CheckedNames } from "./check";
 import { functionNamed, type PercentileMethod } from "./functions";
 import {
   windowOf,
@@ -50,9 +50,6 @@ type Scope = ReadonlyMap<
 
 const noScope: Scope = new Map();
 
-const numberOf = (value: ExpressionValue): number | null =>
-  typeof value === "number" ? value : null;
-
 const booleanOf = (value: ExpressionValue): boolean | null =>
   typeof value === "boolean" ? value : null;
 
@@ -60,6 +57,18 @@ const tokensOf = (value: ExpressionValue): PlaceValue | null =>
   typeof value === "object" && value !== null && "tokens" in value
     ? value
     : null;
+
+const countOf = (list: PlaceValue): number | null =>
+  list.tokens?.length ?? list.count;
+
+/** A value where a number is needed: a list of tokens is how many it holds. */
+const numberOf = (value: ExpressionValue): number | null => {
+  if (typeof value === "number") {
+    return value;
+  }
+  const list = tokensOf(value);
+  return list ? countOf(list) : null;
+};
 
 /** A function of numbers on the numbers given, or null for a function that is none. */
 const computeNumbers = (callee: string, numbers: number[]): number | null => {
@@ -155,7 +164,7 @@ const computeBinary = (
 
 /** Makes the function that reads one part of a tree at one sample. */
 const createReader = (
-  references: readonly ResolvedReference[],
+  checked: CheckedNames,
   on: ExpressionValues | { trace: ExpressionTrace; at: number },
 ): ((
   node: ExpressionNode,
@@ -163,6 +172,7 @@ const createReader = (
   scope: Scope,
   rows: readonly Row[],
 ) => ExpressionValue) => {
+  const { references } = checked;
   const trace = "trace" in on ? on.trace : null;
 
   /** The samples a window covers, counted from the sample `at`. */
@@ -244,9 +254,7 @@ const createReader = (
         return rows.at(-1)?.token[node.attribute] ?? null;
       case "access": {
         const list = tokensOf(sub(node.target));
-        return list && node.attribute === "count"
-          ? (list.tokens?.length ?? list.count)
-          : null;
+        return list && node.attribute === "count" ? countOf(list) : null;
       }
       case "unary": {
         const operand = sub(node.operand);
@@ -304,7 +312,11 @@ const createReader = (
           (token: TokenValues, soFar?: number): ExpressionValue =>
             read(argument, at, scope, [...rows, { token, soFar }]);
 
-        const list = first ? tokensOf(sub(first)) : null;
+        // The form on a list, as the check read the call: a function with
+        // both forms given a list first is a function of numbers where the
+        // argument after the list reads no token.
+        const list =
+          first && isOverTokens(checked, node) ? tokensOf(sub(first)) : null;
         if (list && second) {
           const { tokens } = list;
           if (!tokens) {
@@ -402,14 +414,22 @@ const createReader = (
  * Computes a checked tree. On `values` alone it reads one instant, and a
  * part that reads a whole run is null. On a `trace` it reads the run from the
  * sample `at`: a window that runs past the last sample is judged on the
- * samples there are. Null where a value is unknown or an operand is missing.
+ * samples there are. A tree that is a list of tokens comes to how many
+ * tokens it holds. Null where a value is unknown or an operand is missing.
  */
 export const evaluateExpression = (
   tree: ExpressionNode,
-  references: readonly ResolvedReference[],
+  checked: CheckedNames,
   on: ExpressionValues | { trace: ExpressionTrace; at: number },
-): ExpressionValue =>
-  createReader(references, on)(tree, "trace" in on ? on.at : 0, noScope, []);
+): number | boolean | null => {
+  const value = createReader(checked, on)(
+    tree,
+    "trace" in on ? on.at : 0,
+    noScope,
+    [],
+  );
+  return typeof value === "boolean" ? value : numberOf(value);
+};
 
 /**
  * The value of each `let` an expression opens with, in the order of the
@@ -417,10 +437,10 @@ export const evaluateExpression = (
  */
 export const evaluateBindings = (
   tree: ExpressionNode,
-  references: readonly ResolvedReference[],
+  checked: CheckedNames,
   values: ExpressionValues,
 ): { binding: LetNode; value: ExpressionValue }[] => {
-  const read = createReader(references, values);
+  const read = createReader(checked, values);
   const bindings: { binding: LetNode; value: ExpressionValue }[] = [];
   let scope = noScope;
   for (let node = tree; node.kind === "let"; node = node.body) {
