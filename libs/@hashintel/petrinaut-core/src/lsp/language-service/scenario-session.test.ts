@@ -13,23 +13,23 @@ import type { ScenarioSessionData } from "./generate-virtual-files";
 const SDCPN = createSDCPN({
   types: [
     {
-      id: "c1",
+      id: "Satellite",
       elements: [
-        { name: "x", type: "real" },
-        { name: "y", type: "real" },
-        { name: "direction", type: "real" },
-        { name: "velocity", type: "real" },
+        { id: "x", type: "real" },
+        { id: "y", type: "real" },
+        { id: "direction", type: "real" },
+        { id: "velocity", type: "real" },
       ],
     },
   ],
-  places: [{ id: "pl1", name: "Space", colorId: "c1" }],
-  parameters: [{ id: "p1", variableName: "planet_radius", type: "real" }],
+  places: [{ id: "Space", colorId: "Satellite" }],
+  parameters: [{ id: "planet_radius", type: "real" }],
 });
 
 const SESSION_DEFAULTS: Omit<ScenarioSessionData, "initialStateCode"> = {
   sessionId: "sess1",
   scenarioParameters: [
-    { identifier: "number_of_satellites", type: "integer", default: 3 },
+    { id: "number_of_satellites", type: "integer", default: 3 },
   ],
   parameterOverrides: {},
   initialState: {},

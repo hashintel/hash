@@ -12,8 +12,7 @@ describe("stochastic firing through the full frame loop", () => {
     const sdcpn: SDCPN = {
       places: [
         {
-          id: "p_sink",
-          name: "Sink",
+          id: "Sink",
           colorId: null,
           dynamicsEnabled: false,
           x: 0,
@@ -22,10 +21,9 @@ describe("stochastic firing through the full frame loop", () => {
       ],
       transitions: [
         {
-          id: "t_source",
-          name: "Source",
+          id: "Source",
           inputArcs: [],
-          outputArcs: [{ placeId: "p_sink", weight: 1 }],
+          outputArcs: [{ placeId: "Sink", weight: 1 }],
           lambdaType: "stochastic",
           lambdaCode: "export default Lambda((input, parameters) => 0.213);",
           transitionKernelCode: "",
@@ -74,8 +72,7 @@ describe("stochastic firing through the full frame loop", () => {
     const sdcpn: SDCPN = {
       places: [
         {
-          id: "p_x",
-          name: "X",
+          id: "X",
           colorId: null,
           dynamicsEnabled: false,
           x: 0,
@@ -84,9 +81,8 @@ describe("stochastic firing through the full frame loop", () => {
       ],
       transitions: [
         {
-          id: "t_death",
-          name: "Death",
-          inputArcs: [{ placeId: "p_x", weight: 1, type: "standard" }],
+          id: "Death",
+          inputArcs: [{ placeId: "X", weight: 1, type: "standard" }],
           outputArcs: [],
           lambdaType: "stochastic",
           lambdaCode: "return parameters.mu * input.X.count;",
@@ -99,9 +95,8 @@ describe("stochastic firing through the full frame loop", () => {
       differentialEquations: [],
       parameters: [
         {
-          id: "param_mu",
+          id: "mu",
           name: "mu",
-          variableName: "mu",
           type: "real",
           defaultValue: "0.5",
         },
@@ -120,7 +115,7 @@ describe("stochastic firing through the full frame loop", () => {
     for (let seed = 1; seed <= runs; seed++) {
       let simulation = buildSimulation({
         sdcpn,
-        initialMarking: { p_x: initialCount },
+        initialMarking: { X: initialCount },
         parameterValues: { mu: "0.5" },
         seed,
         dt,
@@ -139,7 +134,7 @@ describe("stochastic firing through the full frame loop", () => {
         readEngineFrame(
           simulation.frameLayout,
           simulation.frames[0]!,
-        ).getPlaceState("p_x")?.count ?? 0;
+        ).getPlaceState("X")?.count ?? 0;
     }
 
     // Mean of 50 Binomial(40, e^-1) runs: 14.7 ± 0.43; allow 4 standard

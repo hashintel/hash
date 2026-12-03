@@ -5,9 +5,9 @@
 import { z } from "zod";
 
 import { constraintListSchema } from "../constraints/constraint";
-import { petrinautIdSchema } from "../document/petrinaut-id";
 import { parseSDCPNFile } from "../file-format/parse-sdcpn-file";
 import { sdcpnSchema } from "../file-format/types";
+import { entityReferenceSchema } from "../validation/entity-id";
 
 import type { AbortSignalLike } from "../environment/environment";
 
@@ -136,7 +136,7 @@ function addIssue(
 
 export const petrinautOptimizationObjectiveSchema = z
   .strictObject({
-    metricId: petrinautIdSchema,
+    metricId: entityReferenceSchema,
     direction: z.enum(["maximize", "minimize"]),
   })
   .meta({
@@ -188,7 +188,7 @@ const optimizationModelSchema = z
 
 const optimizationScenarioSchema = z
   .strictObject({
-    id: petrinautIdSchema,
+    id: entityReferenceSchema,
     parameterBindings: z.record(
       z.string(),
       petrinautOptimizationParameterBindingSchema,
@@ -201,7 +201,7 @@ const optimizationScenarioSchema = z
 
 function validateScenarioParameterDefault(
   parameter: {
-    identifier: string;
+    id: string;
     type: "real" | "integer" | "boolean" | "ratio";
     default: number;
   },
@@ -212,7 +212,7 @@ function validateScenarioParameterDefault(
     addIssue(
       context,
       path,
-      `Integer scenario parameter "${parameter.identifier}" requires an integer default`,
+      `Integer scenario parameter "${parameter.id}" requires an integer default`,
     );
   } else if (
     parameter.type === "ratio" &&
@@ -221,7 +221,7 @@ function validateScenarioParameterDefault(
     addIssue(
       context,
       path,
-      `Ratio scenario parameter "${parameter.identifier}" requires a default between 0 and 1`,
+      `Ratio scenario parameter "${parameter.id}" requires a default between 0 and 1`,
     );
   } else if (
     parameter.type === "boolean" &&
@@ -231,7 +231,7 @@ function validateScenarioParameterDefault(
     addIssue(
       context,
       path,
-      `Boolean scenario parameter "${parameter.identifier}" requires a default of 0 or 1`,
+      `Boolean scenario parameter "${parameter.id}" requires a default of 0 or 1`,
     );
   }
 }
@@ -308,17 +308,14 @@ export const petrinautOptimizationManifestSchema = z
       );
     }
 
-    const parametersByIdentifier = new Map(
-      scenario.scenarioParameters.map((parameter) => [
-        parameter.identifier,
-        parameter,
-      ]),
+    const parametersById = new Map(
+      scenario.scenarioParameters.map((parameter) => [parameter.id, parameter]),
     );
-    if (parametersByIdentifier.size !== scenario.scenarioParameters.length) {
+    if (parametersById.size !== scenario.scenarioParameters.length) {
       addIssue(
         context,
         ["model", "definition", "scenarios", 0, "scenarioParameters"],
-        "Scenario parameter identifiers must be unique",
+        "Scenario parameter ids must be unique",
       );
     }
 
@@ -327,7 +324,7 @@ export const petrinautOptimizationManifestSchema = z
       const path: PropertyKey[] = [
         "scenario",
         "parameterBindings",
-        parameter.identifier,
+        parameter.id,
       ];
       validateScenarioParameterDefault(parameter, context, [
         "model",
@@ -341,9 +338,9 @@ export const petrinautOptimizationManifestSchema = z
 
       const binding = Object.hasOwn(
         manifest.scenario.parameterBindings,
-        parameter.identifier,
+        parameter.id,
       )
-        ? manifest.scenario.parameterBindings[parameter.identifier]
+        ? manifest.scenario.parameterBindings[parameter.id]
         : undefined;
       if (!binding) {
         addIssue(context, path, "Every scenario parameter requires a binding");
@@ -426,7 +423,7 @@ export const petrinautOptimizationManifestSchema = z
     }
 
     for (const identifier of Object.keys(manifest.scenario.parameterBindings)) {
-      if (!parametersByIdentifier.has(identifier)) {
+      if (!parametersById.has(identifier)) {
         addIssue(
           context,
           ["scenario", "parameterBindings", identifier],

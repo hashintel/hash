@@ -24,8 +24,7 @@ vi.mock("elkjs", () => ({
 const net: SDCPN = {
   places: [
     {
-      id: "place",
-      name: "Place",
+      id: "Place",
       colorId: null,
       dynamicsEnabled: false,
       x: 0,
@@ -56,7 +55,7 @@ describe("calculateGraphLayout", () => {
       await import("../index");
     const port = (portPlaceId: string) => ({
       kind: "componentPort" as const,
-      componentInstanceId: "m1",
+      componentInstanceId: "M1",
       portPlaceId,
     });
 
@@ -65,9 +64,8 @@ describe("calculateGraphLayout", () => {
         ...net,
         componentInstances: [
           {
-            id: "m1",
-            name: "M1",
-            component: { id: "stage" },
+            id: "M1",
+            component: { id: "Stage" },
             parameterValues: {},
             x: 0,
             y: 0,
@@ -75,22 +73,21 @@ describe("calculateGraphLayout", () => {
         ],
         fusions: [
           {
-            id: "loop",
-            name: "Loop",
+            id: "Loop",
             members: [
-              { kind: "place", placeId: "place" },
-              port("in"),
-              port("out"),
+              { kind: "place", placeId: "Place" },
+              port("In"),
+              port("Out"),
             ],
           },
-          { id: "self", name: "Self", members: [port("a"), port("b")] },
+          { id: "Self", members: [port("A"), port("B")] },
         ],
       },
       layoutNodeDimensions,
     );
 
     expect(elkCalls.edges).toEqual([
-      { id: "fusion__loop-place-m1", sources: ["place"], targets: ["m1"] },
+      { id: "fusion__Loop-Place-M1", sources: ["Place"], targets: ["M1"] },
     ]);
   });
 
@@ -103,14 +100,13 @@ describe("calculateGraphLayout", () => {
         ...net,
         fusions: [
           {
-            id: "dangling",
-            name: "Dangling",
+            id: "Dangling",
             members: [
-              { kind: "place", placeId: "place" },
+              { kind: "place", placeId: "Place" },
               {
                 kind: "componentPort",
-                componentInstanceId: "gone",
-                portPlaceId: "in",
+                componentInstanceId: "Gone",
+                portPlaceId: "In",
               },
             ],
           },

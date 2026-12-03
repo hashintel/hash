@@ -63,8 +63,8 @@ const composing: {
     isOfLibraryOnOffer(component, isOffered) &&
     (implementation === undefined ||
       isOfLibraryOnOffer(implementation, isOffered)),
-  // An update may rename the instance or set its parameters; where it names
-  // a component or an implementation, that is one of a library on offer too.
+  // An update may set the parameters of the instance; where it names a
+  // component or an implementation, that is one of a library on offer too.
   // One that clears its choice names none.
   updateComponentInstance: ({ update }, isOffered) =>
     (update.component === undefined ||
@@ -79,6 +79,8 @@ const composing: {
   addFusionMember: true,
   removeFusionMember: true,
   replaceFusionMember: true,
+  // What composing places and wires, it also gives another id.
+  renameEntity: ({ kind }) => kind === "componentInstance" || kind === "fusion",
   deleteItemsByIds: ({ items }) =>
     items.every(
       ({ type }) => type === "componentInstance" || type === "fusion",

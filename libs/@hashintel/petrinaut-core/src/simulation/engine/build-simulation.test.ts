@@ -43,14 +43,13 @@ describe("buildSimulation", () => {
       sdcpn: {
         types: [
           {
-            id: "type1",
-            name: "Typed entity",
+            id: "TypedEntity",
             iconSlug: "circle",
             displayColor: "#FF0000",
             elements: [
-              { elementId: "e1", name: "amount", type: "real" },
-              { elementId: "e2", name: "count", type: "integer" },
-              { elementId: "e3", name: "active", type: "boolean" },
+              { id: "amount", type: "real" },
+              { id: "count", type: "integer" },
+              { id: "active", type: "boolean" },
             ],
           },
         ],
@@ -58,9 +57,8 @@ describe("buildSimulation", () => {
         parameters: [],
         places: [
           {
-            id: "p1",
-            name: "Place 1",
-            colorId: "type1",
+            id: "Place1",
+            colorId: "TypedEntity",
             dynamicsEnabled: false,
             x: 0,
             y: 0,
@@ -69,7 +67,7 @@ describe("buildSimulation", () => {
         transitions: [],
       },
       initialMarking: {
-        p1: [
+        Place1: [
           {
             amount: 1.25,
             count: 2.7,
@@ -118,8 +116,7 @@ describe("buildSimulation", () => {
         parameters: [],
         places: [
           {
-            id: "p1",
-            name: "Input",
+            id: "Input",
             colorId: null,
             dynamicsEnabled: false,
             x: 0,
@@ -128,9 +125,8 @@ describe("buildSimulation", () => {
         ],
         transitions: [
           {
-            id: "t1",
-            name: "Move",
-            inputArcs: [{ placeId: "p1", weight: 1, type: "standard" }],
+            id: "Move",
+            inputArcs: [{ placeId: "Input", weight: 1, type: "standard" }],
             outputArcs: [],
             lambdaType: "predicate",
             lambdaCode: "export default Lambda((",
@@ -147,16 +143,16 @@ describe("buildSimulation", () => {
         parameters: true,
         components: true,
       },
-      initialMarking: { p1: 1 },
+      initialMarking: { Input: 1 },
       parameterValues: {},
       seed: 42,
       dt: 0.1,
       maxTime: null,
     });
 
-    expect(callLambda(simulation.compiledTransitions.get("t1")?.lambdaFn)).toBe(
-      true,
-    );
+    expect(
+      callLambda(simulation.compiledTransitions.get("Move")?.lambdaFn),
+    ).toBe(true);
   });
 
   it("uses an always-firing stochastic Lambda when stochasticity is enabled and Lambda code is empty", () => {
@@ -167,8 +163,7 @@ describe("buildSimulation", () => {
         parameters: [],
         places: [
           {
-            id: "p1",
-            name: "Input",
+            id: "Input",
             colorId: null,
             dynamicsEnabled: false,
             x: 0,
@@ -177,9 +172,8 @@ describe("buildSimulation", () => {
         ],
         transitions: [
           {
-            id: "t1",
-            name: "Move",
-            inputArcs: [{ placeId: "p1", weight: 1, type: "standard" }],
+            id: "Move",
+            inputArcs: [{ placeId: "Input", weight: 1, type: "standard" }],
             outputArcs: [],
             lambdaType: "stochastic",
             lambdaCode: "",
@@ -189,16 +183,16 @@ describe("buildSimulation", () => {
           },
         ],
       },
-      initialMarking: { p1: 1 },
+      initialMarking: { Input: 1 },
       parameterValues: {},
       seed: 42,
       dt: 0.1,
       maxTime: null,
     });
 
-    expect(callLambda(simulation.compiledTransitions.get("t1")?.lambdaFn)).toBe(
-      Infinity,
-    );
+    expect(
+      callLambda(simulation.compiledTransitions.get("Move")?.lambdaFn),
+    ).toBe(Infinity);
   });
 
   it("compiles predicate Lambda code when only stochasticity is enabled", () => {
@@ -209,8 +203,7 @@ describe("buildSimulation", () => {
         parameters: [],
         places: [
           {
-            id: "p1",
-            name: "Input",
+            id: "Input",
             colorId: null,
             dynamicsEnabled: false,
             x: 0,
@@ -219,9 +212,8 @@ describe("buildSimulation", () => {
         ],
         transitions: [
           {
-            id: "t1",
-            name: "Move",
-            inputArcs: [{ placeId: "p1", weight: 1, type: "standard" }],
+            id: "Move",
+            inputArcs: [{ placeId: "Input", weight: 1, type: "standard" }],
             outputArcs: [],
             lambdaType: "predicate",
             lambdaCode: "export default Lambda(() => false);",
@@ -238,16 +230,16 @@ describe("buildSimulation", () => {
         parameters: true,
         components: true,
       },
-      initialMarking: { p1: 1 },
+      initialMarking: { Input: 1 },
       parameterValues: {},
       seed: 42,
       dt: 0.1,
       maxTime: null,
     });
 
-    expect(callLambda(simulation.compiledTransitions.get("t1")?.lambdaFn)).toBe(
-      false,
-    );
+    expect(
+      callLambda(simulation.compiledTransitions.get("Move")?.lambdaFn),
+    ).toBe(false);
   });
 
   it("still compiles predicate Lambda code when stochasticity is disabled but coloured inputs exist", () => {
@@ -256,20 +248,18 @@ describe("buildSimulation", () => {
         sdcpn: {
           types: [
             {
-              id: "type1",
-              name: "Type 1",
+              id: "Type1",
               iconSlug: "circle",
               displayColor: "#FF0000",
-              elements: [{ elementId: "e1", name: "x", type: "real" }],
+              elements: [{ id: "x", type: "real" }],
             },
           ],
           differentialEquations: [],
           parameters: [],
           places: [
             {
-              id: "p1",
-              name: "Input",
-              colorId: "type1",
+              id: "Input",
+              colorId: "Type1",
               dynamicsEnabled: false,
               x: 0,
               y: 0,
@@ -277,9 +267,8 @@ describe("buildSimulation", () => {
           ],
           transitions: [
             {
-              id: "t1",
-              name: "Move",
-              inputArcs: [{ placeId: "p1", weight: 1, type: "standard" }],
+              id: "Move",
+              inputArcs: [{ placeId: "Input", weight: 1, type: "standard" }],
               outputArcs: [],
               lambdaType: "predicate",
               lambdaCode: "export default Lambda((",
@@ -310,20 +299,18 @@ describe("buildSimulation", () => {
       sdcpn: {
         types: [
           {
-            id: "type1",
-            name: "Type 1",
+            id: "Type1",
             iconSlug: "circle",
             displayColor: "#FF0000",
-            elements: [{ elementId: "e1", name: "x", type: "real" }],
+            elements: [{ id: "x", type: "real" }],
           },
         ],
         differentialEquations: [],
         parameters: [],
         places: [
           {
-            id: "p1",
-            name: "Target",
-            colorId: "type1",
+            id: "Target",
+            colorId: "Type1",
             dynamicsEnabled: false,
             x: 0,
             y: 0,
@@ -331,10 +318,9 @@ describe("buildSimulation", () => {
         ],
         transitions: [
           {
-            id: "t1",
-            name: "Create",
+            id: "Create",
             inputArcs: [],
-            outputArcs: [{ placeId: "p1", weight: 1 }],
+            outputArcs: [{ placeId: "Target", weight: 1 }],
             lambdaType: "predicate",
             lambdaCode: "",
             transitionKernelCode: `export default TransitionKernel(() => {
@@ -365,9 +351,9 @@ describe("buildSimulation", () => {
       input.sdcpn,
       input.extensions,
     );
-    expect(artifacts.kernels.t1).toBeUndefined();
+    expect(artifacts.kernels.Create).toBeUndefined();
     expect(failures).toMatchObject([
-      { itemId: "t1", itemType: "transition-kernel" },
+      { itemId: "Create", itemType: "transition-kernel" },
     ]);
     expect(failures[0]!.diagnostics[0]!.message).toMatch(
       /Distribution|stochasticity/,
@@ -384,9 +370,8 @@ describe("buildSimulation", () => {
         differentialEquations: [],
         parameters: [
           {
-            id: "param-1",
+            id: "rate",
             name: "Rate",
-            variableName: "rate",
             type: "real",
             defaultValue: "1",
           },
@@ -419,8 +404,7 @@ describe("buildSimulation", () => {
         parameters: [],
         places: [
           {
-            id: "root-input",
-            name: "RootInput",
+            id: "RootInput",
             colorId: null,
             dynamicsEnabled: false,
             x: 0,
@@ -429,15 +413,14 @@ describe("buildSimulation", () => {
         ],
         transitions: [
           {
-            id: "send",
-            name: "Send",
-            inputArcs: [{ placeId: "root-input", weight: 1, type: "standard" }],
+            id: "Send",
+            inputArcs: [{ placeId: "RootInput", weight: 1, type: "standard" }],
             outputArcs: [
               {
                 endpoint: {
                   kind: "componentPort",
-                  componentInstanceId: "processor-1",
-                  portPlaceId: "port-in",
+                  componentInstanceId: "Processor1",
+                  portPlaceId: "PortIn",
                 },
                 weight: 1,
               },
@@ -449,14 +432,13 @@ describe("buildSimulation", () => {
             y: 0,
           },
           {
-            id: "receive",
-            name: "Receive",
+            id: "Receive",
             inputArcs: [
               {
                 endpoint: {
                   kind: "componentPort",
-                  componentInstanceId: "processor-1",
-                  portPlaceId: "port-out",
+                  componentInstanceId: "Processor1",
+                  portPlaceId: "PortOut",
                 },
                 weight: 1,
                 type: "standard",
@@ -472,9 +454,8 @@ describe("buildSimulation", () => {
         ],
         componentInstances: [
           {
-            id: "processor-1",
-            name: "Processor 1",
-            component: { id: "processor-component" },
+            id: "Processor1",
+            component: { id: "Processor" },
             parameterValues: {},
             x: 100,
             y: 0,
@@ -482,12 +463,10 @@ describe("buildSimulation", () => {
         ],
         components: [
           {
-            id: "processor-component",
-            name: "Processor",
+            id: "Processor",
             places: [
               {
-                id: "port-in",
-                name: "Port In",
+                id: "PortIn",
                 colorId: null,
                 dynamicsEnabled: false,
                 isPort: true,
@@ -495,8 +474,7 @@ describe("buildSimulation", () => {
                 y: 0,
               },
               {
-                id: "port-out",
-                name: "Port Out",
+                id: "PortOut",
                 colorId: null,
                 dynamicsEnabled: false,
                 isPort: true,
@@ -506,12 +484,9 @@ describe("buildSimulation", () => {
             ],
             transitions: [
               {
-                id: "process",
-                name: "Process",
-                inputArcs: [
-                  { placeId: "port-in", weight: 1, type: "standard" },
-                ],
-                outputArcs: [{ placeId: "port-out", weight: 1 }],
+                id: "Process",
+                inputArcs: [{ placeId: "PortIn", weight: 1, type: "standard" }],
+                outputArcs: [{ placeId: "PortOut", weight: 1 }],
                 lambdaType: "predicate",
                 lambdaCode: "",
                 transitionKernelCode: "",
@@ -526,7 +501,7 @@ describe("buildSimulation", () => {
           },
         ],
       },
-      initialMarking: { "root-input": 2 },
+      initialMarking: { RootInput: 2 },
       parameterValues: {},
       seed: 42,
       dt: 0.1,
@@ -538,37 +513,37 @@ describe("buildSimulation", () => {
     );
 
     expect([...simulation.places.keys()].sort()).toEqual([
-      "processor-1::port-in",
-      "processor-1::port-out",
-      "root-input",
+      "Processor1::PortIn",
+      "Processor1::PortOut",
+      "RootInput",
     ]);
     expect([...simulation.transitions.keys()].sort()).toEqual([
-      "processor-1::process",
-      "receive",
-      "send",
+      "Processor1::Process",
+      "Receive",
+      "Send",
     ]);
-    expect(simulation.compiledTransitions.get("send")?.outputPlaces).toEqual([
+    expect(simulation.compiledTransitions.get("Send")?.outputPlaces).toEqual([
       {
-        placeId: "processor-1::port-in",
-        placeName: "Processor 1::Port In",
+        placeId: "Processor1::PortIn",
+        placeName: "Processor1::PortIn",
         weight: 1,
         elements: null,
         tokenLayout: null,
       },
     ]);
-    expect(simulation.compiledTransitions.get("receive")?.inputPlaces).toEqual([
+    expect(simulation.compiledTransitions.get("Receive")?.inputPlaces).toEqual([
       {
-        placeId: "processor-1::port-out",
-        placeName: "Processor 1::Port Out",
+        placeId: "Processor1::PortOut",
+        placeName: "Processor1::PortOut",
         weight: 1,
         arcType: "standard",
         elements: null,
         tokenLayout: null,
       },
     ]);
-    expect(frame.places["root-input"]?.count).toBe(2);
-    expect(frame.places["processor-1::port-in"]?.count).toBe(0);
-    expect(frame.places["processor-1::port-out"]?.count).toBe(0);
+    expect(frame.places.RootInput?.count).toBe(2);
+    expect(frame.places["Processor1::PortIn"]?.count).toBe(0);
+    expect(frame.places["Processor1::PortOut"]?.count).toBe(0);
   });
 
   it("builds a simulation with a single place and initial tokens", () => {
@@ -576,33 +551,30 @@ describe("buildSimulation", () => {
       sdcpn: {
         types: [
           {
-            id: "type1",
-            name: "Type 1",
+            id: "Type1",
             iconSlug: "circle",
             displayColor: "#FF0000",
             elements: [
-              { elementId: "e1", name: "x", type: "real" },
-              { elementId: "e2", name: "y", type: "real" },
+              { id: "x", type: "real" },
+              { id: "y", type: "real" },
             ],
           },
         ],
         differentialEquations: [
           {
             arity: 1,
-            id: "diffeq1",
-            name: "Differential Equation 1",
-            colorId: "type1",
+            id: "DifferentialEquation1",
+            colorId: "Type1",
             code: "export default Dynamics((token) => ({}));",
           },
         ],
         parameters: [],
         places: [
           {
-            id: "p1",
-            name: "Place 1",
-            colorId: "type1",
+            id: "Place1",
+            colorId: "Type1",
             dynamicsEnabled: true,
-            dynamics: [{ differentialEquationId: "diffeq1" }],
+            dynamics: [{ differentialEquationId: "DifferentialEquation1" }],
             x: 0,
             y: 0,
           },
@@ -610,7 +582,7 @@ describe("buildSimulation", () => {
         transitions: [],
       },
       initialMarking: {
-        p1: [
+        Place1: [
           { x: 1.0, y: 2.0 },
           { x: 3.0, y: 4.0 },
         ],
@@ -641,25 +613,25 @@ describe("buildSimulation", () => {
     expect(Object.keys(frame.transitions).length).toBe(0);
 
     // Verify place state
-    const p1State = frame.places.p1;
+    const p1State = frame.places.Place1;
     expect(p1State).toBeDefined();
     expect(p1State?.count).toBe(2);
     expect(p1State?.byteOffset).toBe(0);
-    const p1Type = simulationInstance.places.get("p1")?.colorId;
-    expect(p1Type).toBe("type1");
+    const p1Type = simulationInstance.places.get("Place1")?.colorId;
+    expect(p1Type).toBe("Type1");
     const typeDefinition = input.sdcpn.types.find((tp) => tp.id === p1Type);
     expect(typeDefinition?.elements.length).toBe(2);
 
     // Verify buffer contains the correct token values
     expect(
-      decodePlaceTokens(simulationInstance.frameLayout, engineFrame, "p1"),
+      decodePlaceTokens(simulationInstance.frameLayout, engineFrame, "Place1"),
     ).toEqual([
       { x: 1.0, y: 2.0 },
       { x: 3.0, y: 4.0 },
     ]);
 
     // Verify compiled functions exist
-    expect(simulationInstance.differentialEquationFns.has("p1")).toBe(true);
+    expect(simulationInstance.differentialEquationFns.has("Place1")).toBe(true);
   });
 
   it("builds a simulation with multiple places, transitions, and proper buffer layout", () => {
@@ -667,100 +639,91 @@ describe("buildSimulation", () => {
       sdcpn: {
         types: [
           {
-            id: "type1",
-            name: "Type 1",
+            id: "Type1",
             iconSlug: "circle",
             displayColor: "#FF0000",
-            elements: [{ elementId: "e1", name: "x", type: "real" }],
+            elements: [{ id: "x", type: "real" }],
           },
           {
-            id: "type2",
-            name: "Type 2",
+            id: "Type2",
             iconSlug: "square",
             displayColor: "#00FF00",
             elements: [
-              { elementId: "e1", name: "x", type: "real" },
-              { elementId: "e2", name: "y", type: "real" },
+              { id: "x", type: "real" },
+              { id: "y", type: "real" },
             ],
           },
         ],
         differentialEquations: [
           {
             arity: 1,
-            id: "diffeq1",
-            name: "Differential Equation 1",
-            colorId: "type1",
+            id: "DifferentialEquation1",
+            colorId: "Type1",
             code: "export default Dynamics((token) => ({}));",
           },
           {
             arity: 1,
-            id: "diffeq2",
-            name: "Differential Equation 2",
-            colorId: "type2",
+            id: "DifferentialEquation2",
+            colorId: "Type2",
             code: "export default Dynamics((token) => ({}));",
           },
         ],
         parameters: [],
         places: [
           {
-            id: "p1",
-            name: "Place 1",
-            colorId: "type1",
+            id: "Place1",
+            colorId: "Type1",
             dynamicsEnabled: true,
-            dynamics: [{ differentialEquationId: "diffeq1" }],
+            dynamics: [{ differentialEquationId: "DifferentialEquation1" }],
             x: 0,
             y: 0,
           },
           {
-            id: "p2",
-            name: "Place 2",
-            colorId: "type2",
+            id: "Place2",
+            colorId: "Type2",
             dynamicsEnabled: true,
-            dynamics: [{ differentialEquationId: "diffeq2" }],
+            dynamics: [{ differentialEquationId: "DifferentialEquation2" }],
             x: 100,
             y: 0,
           },
           {
-            id: "p3",
-            name: "Place 3",
-            colorId: "type1",
+            id: "Place3",
+            colorId: "Type1",
             dynamicsEnabled: true,
-            dynamics: [{ differentialEquationId: "diffeq1" }],
+            dynamics: [{ differentialEquationId: "DifferentialEquation1" }],
             x: 200,
             y: 0,
           },
         ],
         transitions: [
           {
-            id: "t1",
-            name: "Transition 1",
-            inputArcs: [{ placeId: "p1", weight: 1, type: "standard" }],
-            outputArcs: [{ placeId: "p2", weight: 1 }],
+            id: "Transition1",
+            inputArcs: [{ placeId: "Place1", weight: 1, type: "standard" }],
+            outputArcs: [{ placeId: "Place2", weight: 1 }],
             lambdaType: "stochastic",
             lambdaCode: "export default Lambda((tokens) => { return 1.0; });",
             transitionKernelCode:
-              'export default TransitionKernel((input) => ({ "Place 2": [{ x: 1.0, y: 2.0 }] }));',
+              "export default TransitionKernel((input) => ({ Place2: [{ x: 1.0, y: 2.0 }] }));",
             x: 50,
             y: 0,
           },
           {
-            id: "t2",
-            name: "Transition 2",
-            inputArcs: [{ placeId: "p2", weight: 1, type: "standard" }],
-            outputArcs: [{ placeId: "p3", weight: 1 }],
+            id: "Transition2",
+            inputArcs: [{ placeId: "Place2", weight: 1, type: "standard" }],
+            outputArcs: [{ placeId: "Place3", weight: 1 }],
             lambdaType: "stochastic",
             lambdaCode: "export default Lambda((tokens) => { return 2.0; });",
             transitionKernelCode:
-              'export default TransitionKernel((input) => ({ "Place 3": [{ x: 5.0 }] }));',
+              "export default TransitionKernel((input) => ({ Place3: [{ x: 5.0 }] }));",
             x: 150,
             y: 0,
           },
         ],
       },
       initialMarking: {
-        p1: [{ x: 10.0 }, { x: 20.0 }, { x: 30.0 }],
-        p2: [{ x: 1.0, y: 2.0 }],
-        // p3 has no initial tokens
+        Place1: [{ x: 10.0 }, { x: 20.0 }, { x: 30.0 }],
+        Place2: [{ x: 1.0, y: 2.0 }],
+        // Place3 has no initial tokens
       },
       parameterValues: {},
       seed: 123,
@@ -782,61 +745,65 @@ describe("buildSimulation", () => {
     // Verify all places exist
     expect(Object.keys(frame.places).length).toBe(3);
 
-    // Verify p1 state (places are sorted by ID, so p1 comes first)
-    const p1State = frame.places.p1;
+    // Verify Place1 state (places are sorted by ID, so Place1 comes first)
+    const p1State = frame.places.Place1;
     expect(p1State?.count).toBe(3);
     expect(p1State?.byteOffset).toBe(0);
-    const p1Type = simulationInstance.places.get("p1")?.colorId;
-    expect(p1Type).toBe("type1");
+    const p1Type = simulationInstance.places.get("Place1")?.colorId;
+    expect(p1Type).toBe("Type1");
     const p1TypeDef = input.sdcpn.types.find((tp) => tp.id === p1Type);
     expect(p1TypeDef?.elements.length).toBe(1);
 
-    // Verify p2 state (comes after p1)
-    const p2State = frame.places.p2;
+    // Verify Place2 state (comes after Place1)
+    const p2State = frame.places.Place2;
     expect(p2State?.count).toBe(1);
-    expect(p2State?.byteOffset).toBe(24); // After p1's 3 tokens × 8-byte stride
-    const p2Type = simulationInstance.places.get("p2")?.colorId;
-    expect(p2Type).toBe("type2");
+    expect(p2State?.byteOffset).toBe(24); // After Place1's 3 tokens × 8-byte stride
+    const p2Type = simulationInstance.places.get("Place2")?.colorId;
+    expect(p2Type).toBe("Type2");
     const p2TypeDef = input.sdcpn.types.find((tp) => tp.id === p2Type);
     expect(p2TypeDef?.elements.length).toBe(2);
 
-    // Verify p3 state (comes after p2, has no tokens)
-    const p3State = frame.places.p3;
+    // Verify Place3 state (comes after Place2, has no tokens)
+    const p3State = frame.places.Place3;
     expect(p3State?.count).toBe(0);
-    expect(p3State?.byteOffset).toBe(40); // After p1's 24 bytes + p2's 16 bytes
-    const p3Type = simulationInstance.places.get("p3")?.colorId;
-    expect(p3Type).toBe("type1");
+    expect(p3State?.byteOffset).toBe(40); // After Place1's 24 bytes + Place2's 16 bytes
+    const p3Type = simulationInstance.places.get("Place3")?.colorId;
+    expect(p3Type).toBe("Type1");
     const p3TypeDef = input.sdcpn.types.find((tp) => tp.id === p3Type);
     expect(p3TypeDef?.elements.length).toBe(1);
 
-    // Verify buffer layout: [p1: {x:10}, {x:20}, {x:30} | p2: {x:1, y:2}]
+    // Verify buffer layout: [Place1: {x:10}, {x:20}, {x:30} | Place2: {x:1, y:2}]
     expect(
-      decodePlaceTokens(simulationInstance.frameLayout, engineFrame, "p1"),
+      decodePlaceTokens(simulationInstance.frameLayout, engineFrame, "Place1"),
     ).toEqual([{ x: 10 }, { x: 20 }, { x: 30 }]);
     expect(
-      decodePlaceTokens(simulationInstance.frameLayout, engineFrame, "p2"),
+      decodePlaceTokens(simulationInstance.frameLayout, engineFrame, "Place2"),
     ).toEqual([{ x: 1, y: 2 }]);
     expect(
-      decodePlaceTokens(simulationInstance.frameLayout, engineFrame, "p3"),
+      decodePlaceTokens(simulationInstance.frameLayout, engineFrame, "Place3"),
     ).toEqual([]);
 
     // Verify transitions exist with initial state
     expect(Object.keys(frame.transitions).length).toBe(2);
-    expect(frame.transitions.t1?.timeSinceLastFiringMs).toBe(0);
-    expect(frame.transitions.t2?.timeSinceLastFiringMs).toBe(0);
-    expect(frame.transitions.t1).not.toHaveProperty("instance");
-    expect(simulationInstance.transitions.get("t1")?.name).toBe("Transition 1");
+    expect(frame.transitions.Transition1?.timeSinceLastFiringMs).toBe(0);
+    expect(frame.transitions.Transition2?.timeSinceLastFiringMs).toBe(0);
+    expect(frame.transitions.Transition1).not.toHaveProperty("instance");
+    expect(simulationInstance.transitions.get("Transition1")?.id).toBe(
+      "Transition1",
+    );
 
     // Verify all compiled functions exist
     expect(simulationInstance.differentialEquationFns.size).toBe(3);
     expect(simulationInstance.compiledTransitions.size).toBe(2);
 
     // Verify compiled functions are callable
-    const compiledTransition = simulationInstance.compiledTransitions.get("t1");
+    const compiledTransition =
+      simulationInstance.compiledTransitions.get("Transition1");
     expect(compiledTransition).toBeDefined();
     expect(typeof compiledTransition?.lambdaFn).toBe("function");
 
-    const kernelTransition = simulationInstance.compiledTransitions.get("t2");
+    const kernelTransition =
+      simulationInstance.compiledTransitions.get("Transition2");
     expect(kernelTransition).toBeDefined();
     expect(typeof kernelTransition?.kernelFn).toBe("function");
   });
@@ -846,30 +813,27 @@ describe("buildSimulation", () => {
       sdcpn: {
         types: [
           {
-            id: "type1",
-            name: "Type 1",
+            id: "Type1",
             iconSlug: "circle",
             displayColor: "#FF0000",
-            elements: [{ elementId: "e1", name: "x", type: "real" }],
+            elements: [{ id: "x", type: "real" }],
           },
         ],
         differentialEquations: [
           {
             arity: 1,
-            id: "diffeq1",
-            name: "Differential Equation 1",
-            colorId: "type1",
+            id: "DifferentialEquation1",
+            colorId: "Type1",
             code: "export default Dynamics((token) => ({}));",
           },
         ],
         parameters: [],
         places: [
           {
-            id: "p1",
-            name: "Place 1",
-            colorId: "type1",
+            id: "Place1",
+            colorId: "Type1",
             dynamicsEnabled: true,
-            dynamics: [{ differentialEquationId: "diffeq1" }],
+            dynamics: [{ differentialEquationId: "DifferentialEquation1" }],
             x: 0,
             y: 0,
           },
@@ -895,33 +859,30 @@ describe("buildSimulation", () => {
       sdcpn: {
         types: [
           {
-            id: "type1",
-            name: "Type 1",
+            id: "Type1",
             iconSlug: "circle",
             displayColor: "#FF0000",
             elements: [
-              { elementId: "e1", name: "x", type: "real" },
-              { elementId: "e2", name: "y", type: "real" },
+              { id: "x", type: "real" },
+              { id: "y", type: "real" },
             ],
           },
         ],
         differentialEquations: [
           {
             arity: 1,
-            id: "diffeq1",
-            name: "Differential Equation 1",
-            colorId: "type1",
+            id: "DifferentialEquation1",
+            colorId: "Type1",
             code: "export default Dynamics((token) => ({}));",
           },
         ],
         parameters: [],
         places: [
           {
-            id: "p1",
-            name: "Place 1",
-            colorId: "type1", // Type has 2 dimensions
+            id: "Place1",
+            colorId: "Type1", // Type has 2 dimensions
             dynamicsEnabled: true,
-            dynamics: [{ differentialEquationId: "diffeq1" }],
+            dynamics: [{ differentialEquationId: "DifferentialEquation1" }],
             x: 0,
             y: 0,
           },
@@ -929,7 +890,7 @@ describe("buildSimulation", () => {
         transitions: [],
       },
       initialMarking: {
-        p1: 2,
+        Place1: 2,
       },
       parameterValues: {},
       seed: 42,
@@ -938,7 +899,7 @@ describe("buildSimulation", () => {
     };
 
     expect(() => buildSimulation(input)).toThrow(
-      "Initial marking for colored place p1 must be an array of token records",
+      "Initial marking for colored place Place1 must be an array of token records",
     );
   });
 
@@ -952,7 +913,6 @@ describe("buildSimulation", () => {
         transitions: [
           {
             id: "constructor",
-            name: "Transition 1",
             inputArcs: [],
             outputArcs: [],
             lambdaType: "predicate",
@@ -983,8 +943,7 @@ describe("buildSimulation", () => {
         parameters: [],
         places: [
           {
-            id: "p1",
-            name: "Place 1",
+            id: "Place1",
             colorId: null,
             dynamicsEnabled: false,
             x: 0,
@@ -994,7 +953,7 @@ describe("buildSimulation", () => {
         transitions: [],
       },
       // An own `__proto__` key, as JSON.parse would produce it. The place id
-      // "p1" has no entry, and nothing may leak in from the prototype chain.
+      // "Place1" has no entry, and nothing may leak in from the prototype chain.
       initialMarking: JSON.parse('{"__proto__": 3}') as Record<string, number>,
       parameterValues: {},
       seed: 42,
@@ -1005,5 +964,45 @@ describe("buildSimulation", () => {
     expect(() => buildSimulation(input)).toThrow(
       "Place with ID __proto__ in initialMarking does not exist in SDCPN",
     );
+  });
+
+  describe("ids", () => {
+    const place = (id: string) => ({
+      id,
+      colorId: null,
+      dynamicsEnabled: false,
+      x: 0,
+      y: 0,
+    });
+    const inputWith = (
+      places: ReturnType<typeof place>[],
+    ): SimulationInput => ({
+      sdcpn: {
+        types: [],
+        differentialEquations: [],
+        parameters: [],
+        places,
+        transitions: [],
+      },
+      initialMarking: {},
+      parameterValues: {},
+      seed: 42,
+      dt: 0.1,
+      maxTime: null,
+    });
+
+    it("refuses a net in which two entities share an id", () => {
+      expect(() =>
+        buildSimulation(inputWith([place("Queue"), place("Queue")])),
+      ).toThrow(
+        "The net cannot run until its ids are fixed. Place `Queue` shares its id with another place of the net. Every id is unique there.",
+      );
+    });
+
+    it("refuses a net with an id that is not an id of its kind", () => {
+      expect(() => buildSimulation(inputWith([place("waiting room")]))).toThrow(
+        "The net cannot run until its ids are fixed. Place `waiting room` of the net: The id of a place is written in PascalCase",
+      );
+    });
   });
 });

@@ -27,29 +27,25 @@ const compile = (
 
 const param = (
   id: string,
-  variableName: string,
   defaultValue: string,
   type: Parameter["type"] = "real",
 ): Parameter => ({
   id,
-  name: variableName,
-  variableName,
+  name: id,
   type,
   defaultValue,
 });
 
 const scenario = (overrides: Partial<Scenario> = {}): Scenario => ({
-  id: "s1",
-  name: "Test",
+  id: "test",
   scenarioParameters: [],
   parameterOverrides: {},
   initialState: { type: "per_place", content: {} },
   ...overrides,
 });
 
-const place = (id: string, name: string, colorId: string | null): Place => ({
+const place = (id: string, colorId: string | null): Place => ({
   id,
-  name,
   colorId,
   dynamicsEnabled: false,
   x: 0,
@@ -58,12 +54,11 @@ const place = (id: string, name: string, colorId: string | null): Place => ({
 
 const color = (id: string): Color => ({
   id,
-  name: "Type 1",
   iconSlug: "circle",
   displayColor: "#000000",
   elements: [
-    { elementId: "x", name: "x", type: "real" },
-    { elementId: "y", name: "y", type: "real" },
+    { id: "x", type: "real" },
+    { id: "y", type: "real" },
   ],
 });
 
@@ -72,7 +67,7 @@ const color = (id: string): Color => ({
 describe("compileScenario", () => {
   describe("basic evaluation", () => {
     it("returns net parameter defaults when no overrides", () => {
-      const result = compile(scenario(), [param("p1", "x", "10")]);
+      const result = compile(scenario(), [param("x", "10")]);
 
       expect(result).toEqual({
         ok: true,
@@ -85,8 +80,8 @@ describe("compileScenario", () => {
     });
 
     it("evaluates a constant parameter override", () => {
-      const result = compile(scenario({ parameterOverrides: { p1: "42" } }), [
-        param("p1", "x", "10"),
+      const result = compile(scenario({ parameterOverrides: { x: "42" } }), [
+        param("x", "10"),
       ]);
 
       expect(result.ok).toBe(true);
@@ -97,11 +92,11 @@ describe("compileScenario", () => {
 
     it("preserves boolean defaults and overrides as boolean strings", () => {
       const withDefault = compile(scenario(), [
-        param("enabled", "enabled", "true", "boolean"),
+        param("enabled", "true", "boolean"),
       ]);
       const withOverride = compile(
         scenario({ parameterOverrides: { enabled: "false" } }),
-        [param("enabled", "enabled", "true", "boolean")],
+        [param("enabled", "true", "boolean")],
       );
 
       expect(withDefault).toMatchObject({
@@ -117,7 +112,7 @@ describe("compileScenario", () => {
     it("rejects fractional integer parameter overrides", () => {
       const result = compile(
         scenario({ parameterOverrides: { count: "1.5" } }),
-        [param("count", "count", "1", "integer")],
+        [param("count", "1", "integer")],
       );
 
       expect(result).toEqual({
@@ -136,30 +131,30 @@ describe("compileScenario", () => {
     it("evaluates an initial state expression", () => {
       const result = compile(
         scenario({
-          initialState: { type: "per_place", content: { place1: "100" } },
+          initialState: { type: "per_place", content: { Place1: "100" } },
         }),
         [],
       );
 
       expect(result.ok).toBe(true);
       if (result.ok) {
-        expect(result.result.initialState.place1).toBe(100);
+        expect(result.result.initialState.Place1).toBe(100);
       }
     });
 
     it("treats empty expressions as defaults", () => {
       const result = compile(
         scenario({
-          parameterOverrides: { p1: "", p2: "  " },
-          initialState: { type: "per_place", content: { place1: "" } },
+          parameterOverrides: { x: "", y: "  " },
+          initialState: { type: "per_place", content: { Place1: "" } },
         }),
-        [param("p1", "x", "5"), param("p2", "y", "7")],
+        [param("x", "5"), param("y", "7")],
       );
 
       expect(result.ok).toBe(true);
       if (result.ok) {
         expect(result.result.parameterValues).toEqual({ x: "5", y: "7" });
-        expect(result.result.initialState.place1).toBe(0);
+        expect(result.result.initialState.Place1).toBe(0);
       }
     });
   });
@@ -168,12 +163,10 @@ describe("compileScenario", () => {
     it("makes scenario parameters accessible via scenario object", () => {
       const result = compile(
         scenario({
-          scenarioParameters: [
-            { type: "real", identifier: "rate", default: 3.5 },
-          ],
-          parameterOverrides: { p1: "scenario.rate * 2" },
+          scenarioParameters: [{ type: "real", id: "rate", default: 3.5 }],
+          parameterOverrides: { x: "scenario.rate * 2" },
         }),
-        [param("p1", "x", "0")],
+        [param("x", "0")],
       );
 
       expect(result.ok).toBe(true);
@@ -185,12 +178,10 @@ describe("compileScenario", () => {
     it("allows scenario params in initial state expressions", () => {
       const result = compile(
         scenario({
-          scenarioParameters: [
-            { type: "integer", identifier: "count", default: 50 },
-          ],
+          scenarioParameters: [{ type: "integer", id: "count", default: 50 }],
           initialState: {
             type: "per_place",
-            content: { place1: "scenario.count" },
+            content: { Place1: "scenario.count" },
           },
         }),
         [],
@@ -198,19 +189,17 @@ describe("compileScenario", () => {
 
       expect(result.ok).toBe(true);
       if (result.ok) {
-        expect(result.result.initialState.place1).toBe(50);
+        expect(result.result.initialState.Place1).toBe(50);
       }
     });
 
     it("exposes boolean scenario parameters as booleans to bindings", () => {
       const result = compile(
         scenario({
-          scenarioParameters: [
-            { type: "boolean", identifier: "enabled", default: 1 },
-          ],
+          scenarioParameters: [{ type: "boolean", id: "enabled", default: 1 }],
           parameterOverrides: { enabled: "scenario.enabled" },
         }),
-        [param("enabled", "enabled", "false", "boolean")],
+        [param("enabled", "false", "boolean")],
       );
 
       expect(result).toMatchObject({
@@ -222,16 +211,14 @@ describe("compileScenario", () => {
     it("uses supplied scenario parameter values over defaults", () => {
       const result = compile(
         scenario({
-          scenarioParameters: [
-            { type: "integer", identifier: "count", default: 50 },
-          ],
-          parameterOverrides: { p1: "scenario.count * 2" },
+          scenarioParameters: [{ type: "integer", id: "count", default: 50 }],
+          parameterOverrides: { x: "scenario.count * 2" },
           initialState: {
             type: "per_place",
-            content: { place1: "scenario.count" },
+            content: { Place1: "scenario.count" },
           },
         }),
-        [param("p1", "x", "0")],
+        [param("x", "0")],
         [],
         [],
         { scenarioParameterValues: { count: 75 } },
@@ -240,16 +227,14 @@ describe("compileScenario", () => {
       expect(result.ok).toBe(true);
       if (result.ok) {
         expect(result.result.parameterValues.x).toBe("150");
-        expect(result.result.initialState.place1).toBe(75);
+        expect(result.result.initialState.Place1).toBe(75);
       }
     });
 
     it("rejects non-finite supplied scenario parameter values", () => {
       const result = compile(
         scenario({
-          scenarioParameters: [
-            { type: "real", identifier: "rate", default: 1 },
-          ],
+          scenarioParameters: [{ type: "real", id: "rate", default: 1 }],
         }),
         [],
         [],
@@ -273,8 +258,8 @@ describe("compileScenario", () => {
   describe("expression features", () => {
     it("supports Math functions", () => {
       const result = compile(
-        scenario({ parameterOverrides: { p1: "Math.sqrt(144)" } }),
-        [param("p1", "x", "0")],
+        scenario({ parameterOverrides: { x: "Math.sqrt(144)" } }),
+        [param("x", "0")],
       );
 
       expect(result.ok).toBe(true);
@@ -286,14 +271,12 @@ describe("compileScenario", () => {
     it("supports complex expressions with both parameters and scenario", () => {
       const result = compile(
         scenario({
-          scenarioParameters: [
-            { type: "real", identifier: "altitude", default: 80 },
-          ],
+          scenarioParameters: [{ type: "real", id: "altitude", default: 80 }],
           parameterOverrides: {
-            p1: "Math.sqrt(400000 / scenario.altitude)",
+            velocity: "Math.sqrt(400000 / scenario.altitude)",
           },
         }),
-        [param("p1", "velocity", "0")],
+        [param("velocity", "0")],
       );
 
       expect(result.ok).toBe(true);
@@ -307,12 +290,10 @@ describe("compileScenario", () => {
     it("supports ternary expressions", () => {
       const result = compile(
         scenario({
-          scenarioParameters: [
-            { type: "boolean", identifier: "large", default: 1 },
-          ],
+          scenarioParameters: [{ type: "boolean", id: "large", default: 1 }],
           initialState: {
             type: "per_place",
-            content: { place1: "scenario.large ? 1000 : 10" },
+            content: { Place1: "scenario.large ? 1000 : 10" },
           },
         }),
         [],
@@ -320,35 +301,35 @@ describe("compileScenario", () => {
 
       expect(result.ok).toBe(true);
       if (result.ok) {
-        expect(result.result.initialState.place1).toBe(1000);
+        expect(result.result.initialState.Place1).toBe(1000);
       }
     });
 
     it("rounds initial state to integers", () => {
       const result = compile(
         scenario({
-          initialState: { type: "per_place", content: { place1: "3.7" } },
+          initialState: { type: "per_place", content: { Place1: "3.7" } },
         }),
         [],
       );
 
       expect(result.ok).toBe(true);
       if (result.ok) {
-        expect(result.result.initialState.place1).toBe(4);
+        expect(result.result.initialState.Place1).toBe(4);
       }
     });
 
     it("clamps negative initial state to 0", () => {
       const result = compile(
         scenario({
-          initialState: { type: "per_place", content: { place1: "-5" } },
+          initialState: { type: "per_place", content: { Place1: "-5" } },
         }),
         [],
       );
 
       expect(result.ok).toBe(true);
       if (result.ok) {
-        expect(result.result.initialState.place1).toBe(0);
+        expect(result.result.initialState.Place1).toBe(0);
       }
     });
   });
@@ -360,7 +341,7 @@ describe("compileScenario", () => {
           initialState: {
             type: "per_place",
             content: {
-              place1: [
+              Place1: [
                 [1, 2],
                 [4, 5],
               ],
@@ -370,9 +351,8 @@ describe("compileScenario", () => {
         [],
         [
           {
-            id: "place1",
-            name: "Place 1",
-            colorId: "type1",
+            id: "Place1",
+            colorId: "Type1",
             dynamicsEnabled: false,
             x: 0,
             y: 0,
@@ -380,13 +360,12 @@ describe("compileScenario", () => {
         ],
         [
           {
-            id: "type1",
-            name: "Type 1",
+            id: "Type1",
             iconSlug: "circle",
             displayColor: "#000000",
             elements: [
-              { elementId: "x", name: "x", type: "real" },
-              { elementId: "y", name: "y", type: "real" },
+              { id: "x", type: "real" },
+              { id: "y", type: "real" },
             ],
           },
         ],
@@ -394,7 +373,7 @@ describe("compileScenario", () => {
 
       expect(result.ok).toBe(true);
       if (result.ok) {
-        expect(result.result.initialState.place1).toEqual([
+        expect(result.result.initialState.Place1).toEqual([
           { x: 1, y: 2 },
           { x: 4, y: 5 },
         ]);
@@ -407,22 +386,21 @@ describe("compileScenario", () => {
           initialState: {
             type: "per_place",
             content: {
-              place1: [[1.5, 2.7, true], []],
+              Place1: [[1.5, 2.7, true], []],
             },
           },
         }),
         [],
-        [place("place1", "Place 1", "type1")],
+        [place("Place1", "Type1")],
         [
           {
-            id: "type1",
-            name: "Typed entity",
+            id: "Type1",
             iconSlug: "circle",
             displayColor: "#000000",
             elements: [
-              { elementId: "amount", name: "amount", type: "real" },
-              { elementId: "count", name: "count", type: "integer" },
-              { elementId: "active", name: "active", type: "boolean" },
+              { id: "amount", type: "real" },
+              { id: "count", type: "integer" },
+              { id: "active", type: "boolean" },
             ],
           },
         ],
@@ -430,7 +408,7 @@ describe("compileScenario", () => {
 
       expect(result.ok).toBe(true);
       if (result.ok) {
-        expect(result.result.initialState.place1).toEqual([
+        expect(result.result.initialState.Place1).toEqual([
           {
             amount: 1.5,
             count: 3,
@@ -450,7 +428,7 @@ describe("compileScenario", () => {
         scenario({
           initialState: {
             type: "per_place",
-            content: { place1: [] },
+            content: { Place1: [] },
           },
         }),
         [],
@@ -458,7 +436,7 @@ describe("compileScenario", () => {
 
       expect(result.ok).toBe(true);
       if (result.ok) {
-        expect(result.result.initialState.place1).toEqual([]);
+        expect(result.result.initialState.Place1).toEqual([]);
       }
     });
 
@@ -467,17 +445,17 @@ describe("compileScenario", () => {
         scenario({
           initialState: {
             type: "per_place",
-            content: { place1: [[], []] },
+            content: { Place1: [[], []] },
           },
         }),
         [],
-        [place("place1", "Place 1", "type1")],
-        [color("type1")],
+        [place("Place1", "Type1")],
+        [color("Type1")],
       );
 
       expect(result.ok).toBe(true);
       if (result.ok) {
-        expect(result.result.initialState.place1).toEqual([
+        expect(result.result.initialState.Place1).toEqual([
           { x: 0, y: 0 },
           { x: 0, y: 0 },
         ]);
@@ -490,8 +468,8 @@ describe("compileScenario", () => {
           initialState: {
             type: "per_place",
             content: {
-              uncolored: "42",
-              colored: [
+              Uncolored: "42",
+              Colored: [
                 [10, 20],
                 [30, 40],
               ],
@@ -499,17 +477,14 @@ describe("compileScenario", () => {
           },
         }),
         [],
-        [
-          place("uncolored", "Uncolored", null),
-          place("colored", "Colored", "type1"),
-        ],
-        [color("type1")],
+        [place("Uncolored", null), place("Colored", "Type1")],
+        [color("Type1")],
       );
 
       expect(result.ok).toBe(true);
       if (result.ok) {
-        expect(result.result.initialState.uncolored).toBe(42);
-        expect(result.result.initialState.colored).toEqual([
+        expect(result.result.initialState.Uncolored).toBe(42);
+        expect(result.result.initialState.Colored).toEqual([
           { x: 10, y: 20 },
           { x: 30, y: 40 },
         ]);
@@ -522,7 +497,7 @@ describe("compileScenario", () => {
           initialState: {
             type: "per_place",
             content: {
-              colored: [[10, 20]],
+              Colored: [[10, 20]],
             },
           },
         }),
@@ -534,9 +509,9 @@ describe("compileScenario", () => {
         expect(result.errors).toEqual([
           {
             source: "initialState",
-            itemId: "colored",
+            itemId: "Colored",
             message:
-              'Initial state for place "colored" uses colored token rows, but the place does not exist.',
+              'Initial state for place "Colored" uses colored token rows, but the place does not exist.',
           },
         ]);
       }
@@ -548,7 +523,7 @@ describe("compileScenario", () => {
           initialState: {
             type: "per_place",
             content: {
-              colored: [[], []],
+              Colored: [[], []],
             },
           },
         }),
@@ -560,9 +535,9 @@ describe("compileScenario", () => {
         expect(result.errors).toEqual([
           {
             source: "initialState",
-            itemId: "colored",
+            itemId: "Colored",
             message:
-              'Initial state for place "colored" uses colored token rows, but the place does not exist.',
+              'Initial state for place "Colored" uses colored token rows, but the place does not exist.',
           },
         ]);
       }
@@ -574,12 +549,12 @@ describe("compileScenario", () => {
           initialState: {
             type: "per_place",
             content: {
-              colored: [[10, 20]],
+              Colored: [[10, 20]],
             },
           },
         }),
         [],
-        [place("colored", "Colored", "missing-type")],
+        [place("Colored", "MissingType")],
       );
 
       expect(result.ok).toBe(false);
@@ -587,9 +562,9 @@ describe("compileScenario", () => {
         expect(result.errors).toEqual([
           {
             source: "initialState",
-            itemId: "colored",
+            itemId: "Colored",
             message:
-              'Initial state for place "colored" uses colored token rows, but the place has no color elements.',
+              'Initial state for place "Colored" uses colored token rows, but the place has no color elements.',
           },
         ]);
       }
@@ -601,12 +576,12 @@ describe("compileScenario", () => {
           initialState: {
             type: "per_place",
             content: {
-              colored: [[], []],
+              Colored: [[], []],
             },
           },
         }),
         [],
-        [place("colored", "Colored", "missing-type")],
+        [place("Colored", "MissingType")],
       );
 
       expect(result.ok).toBe(false);
@@ -614,9 +589,9 @@ describe("compileScenario", () => {
         expect(result.errors).toEqual([
           {
             source: "initialState",
-            itemId: "colored",
+            itemId: "Colored",
             message:
-              'Initial state for place "colored" uses colored token rows, but the place has no color elements.',
+              'Initial state for place "Colored" uses colored token rows, but the place has no color elements.',
           },
         ]);
       }
@@ -625,23 +600,22 @@ describe("compileScenario", () => {
 
   describe("uuid elements", () => {
     const uuidType: Color = {
-      id: "type1",
-      name: "Typed entity",
+      id: "Type1",
       iconSlug: "circle",
       displayColor: "#000000",
       elements: [
-        { elementId: "id", name: "id", type: "uuid" },
-        { elementId: "x", name: "x", type: "real" },
+        { id: "id", type: "uuid" },
+        { id: "x", type: "real" },
       ],
     };
 
     const compileRows = (rows: (number | boolean | string)[][]) =>
       compile(
         scenario({
-          initialState: { type: "per_place", content: { place1: rows } },
+          initialState: { type: "per_place", content: { Place1: rows } },
         }),
         [],
-        [place("place1", "Place 1", "type1")],
+        [place("Place1", "Type1")],
         [uuidType],
       );
 
@@ -650,7 +624,7 @@ describe("compileScenario", () => {
         throw new Error("Expected scenario to compile");
       }
       return (
-        result.result.initialState.place1 as Record<string, unknown>[]
+        result.result.initialState.Place1 as Record<string, unknown>[]
       )[0]!.id;
     };
 
@@ -659,7 +633,7 @@ describe("compileScenario", () => {
 
       expect(result.ok).toBe(true);
       if (result.ok) {
-        expect(result.result.initialState.place1).toEqual([
+        expect(result.result.initialState.Place1).toEqual([
           { id: "0f9a3b5c-7d1e-4a2b-8c3d-4e5f6a7b8c9d", x: 1 },
         ]);
         // JSON-serializable at rest.
@@ -684,7 +658,7 @@ describe("compileScenario", () => {
 
       expect(result.ok).toBe(true);
       if (result.ok) {
-        expect(result.result.initialState.place1).toEqual([
+        expect(result.result.initialState.Place1).toEqual([
           { id: "00000000-0000-0000-0000-000000000000", x: 0 },
         ]);
       }
@@ -693,23 +667,22 @@ describe("compileScenario", () => {
 
   describe("string elements", () => {
     const stringType: Color = {
-      id: "type1",
-      name: "Labelled entity",
+      id: "Type1",
       iconSlug: "circle",
       displayColor: "#000000",
       elements: [
-        { elementId: "label", name: "label", type: "string" },
-        { elementId: "x", name: "x", type: "real" },
+        { id: "label", type: "string" },
+        { id: "x", type: "real" },
       ],
     };
 
     const compileRows = (rows: (number | boolean | string)[][]) =>
       compile(
         scenario({
-          initialState: { type: "per_place", content: { place1: rows } },
+          initialState: { type: "per_place", content: { Place1: rows } },
         }),
         [],
-        [place("place1", "Place 1", "type1")],
+        [place("Place1", "Type1")],
         [stringType],
       );
 
@@ -722,7 +695,7 @@ describe("compileScenario", () => {
 
       expect(result.ok).toBe(true);
       if (result.ok) {
-        expect(result.result.initialState.place1).toEqual([
+        expect(result.result.initialState.Place1).toEqual([
           { label: "alpha", x: 1 },
           { label: "  spaced text  ", x: 2 },
           { label: "", x: 3 },
@@ -736,7 +709,7 @@ describe("compileScenario", () => {
       const missing = compileRows([[]]);
       expect(missing.ok).toBe(true);
       if (missing.ok) {
-        expect(missing.result.initialState.place1).toEqual([
+        expect(missing.result.initialState.Place1).toEqual([
           { label: "", x: 0 },
         ]);
       }
@@ -744,7 +717,7 @@ describe("compileScenario", () => {
       const numeric = compileRows([[42, 1]]);
       expect(numeric.ok).toBe(true);
       if (numeric.ok) {
-        expect(numeric.result.initialState.place1).toEqual([
+        expect(numeric.result.initialState.Place1).toEqual([
           { label: "42", x: 1 },
         ]);
       }
@@ -755,41 +728,41 @@ describe("compileScenario", () => {
     it("initial state sees overridden parameter values", () => {
       const result = compile(
         scenario({
-          parameterOverrides: { p1: "99" },
+          parameterOverrides: { x: "99" },
           initialState: {
             type: "per_place",
-            content: { place1: "parameters.x" },
+            content: { Place1: "parameters.x" },
           },
         }),
-        [param("p1", "x", "1")],
+        [param("x", "1")],
       );
 
       expect(result.ok).toBe(true);
       if (result.ok) {
         // parameters.x should be the overridden 99, not the default 1
-        expect(result.result.initialState.place1).toBe(99);
+        expect(result.result.initialState.Place1).toBe(99);
       }
     });
   });
 
   describe("error handling", () => {
     it("reports syntax errors in expressions", () => {
-      const result = compile(scenario({ parameterOverrides: { p1: "1 +" } }), [
-        param("p1", "x", "0"),
+      const result = compile(scenario({ parameterOverrides: { x: "1 +" } }), [
+        param("x", "0"),
       ]);
 
       expect(result.ok).toBe(false);
       if (!result.ok) {
         expect(result.errors).toHaveLength(1);
         expect(result.errors[0]!.source).toBe("parameterOverride");
-        expect(result.errors[0]!.itemId).toBe("p1");
+        expect(result.errors[0]!.itemId).toBe("x");
       }
     });
 
     it("reports non-numeric results", () => {
       const result = compile(
-        scenario({ parameterOverrides: { p1: '"hello"' } }),
-        [param("p1", "x", "0")],
+        scenario({ parameterOverrides: { x: '"hello"' } }),
+        [param("x", "0")],
       );
 
       expect(result.ok).toBe(false);
@@ -801,7 +774,7 @@ describe("compileScenario", () => {
     it("reports NaN results", () => {
       const result = compile(
         scenario({
-          initialState: { type: "per_place", content: { place1: "0 / 0" } },
+          initialState: { type: "per_place", content: { Place1: "0 / 0" } },
         }),
         [],
       );
@@ -814,8 +787,8 @@ describe("compileScenario", () => {
 
     it("reports runtime errors (undefined variable)", () => {
       const result = compile(
-        scenario({ parameterOverrides: { p1: "nonexistent" } }),
-        [param("p1", "x", "0")],
+        scenario({ parameterOverrides: { x: "nonexistent" } }),
+        [param("x", "0")],
       );
 
       expect(result.ok).toBe(false);
@@ -827,13 +800,13 @@ describe("compileScenario", () => {
     it("collects multiple errors", () => {
       const result = compile(
         scenario({
-          parameterOverrides: { p1: "bad +", p2: '"string"' },
+          parameterOverrides: { x: "bad +", y: '"string"' },
           initialState: {
             type: "per_place",
-            content: { place1: "also bad +" },
+            content: { Place1: "also bad +" },
           },
         }),
-        [param("p1", "x", "0"), param("p2", "y", "0")],
+        [param("x", "0"), param("y", "0")],
       );
 
       expect(result.ok).toBe(false);
@@ -849,8 +822,8 @@ describe("compileScenario", () => {
   describe("restricted subset", () => {
     const rejects = (expression: string) => {
       const result = compile(
-        scenario({ parameterOverrides: { p1: expression } }),
-        [param("p1", "x", "0")],
+        scenario({ parameterOverrides: { x: expression } }),
+        [param("x", "0")],
       );
       expect(result.ok).toBe(false);
       return result.ok ? [] : result.errors;
@@ -896,8 +869,8 @@ describe("compileScenario", () => {
 
     it("allows Math", () => {
       const result = compile(
-        scenario({ parameterOverrides: { p1: "Math.PI" } }),
-        [param("p1", "x", "0")],
+        scenario({ parameterOverrides: { x: "Math.PI" } }),
+        [param("x", "0")],
       );
 
       expect(result.ok).toBe(true);
@@ -910,10 +883,10 @@ describe("compileScenario", () => {
       const result = compile(
         scenario({
           parameterOverrides: {
-            p1: "[1, 2, 3].map((n) => n * 2).concat([0]).length",
+            x: "[1, 2, 3].map((n) => n * 2).concat([0]).length",
           },
         }),
-        [param("p1", "x", "0")],
+        [param("x", "0")],
       );
 
       expect(result).toMatchObject({
@@ -923,8 +896,8 @@ describe("compileScenario", () => {
     });
 
     it("does not mutate built-in prototypes while evaluating", () => {
-      compile(scenario({ parameterOverrides: { p1: "1 + 1" } }), [
-        param("p1", "x", "0"),
+      compile(scenario({ parameterOverrides: { x: "1 + 1" } }), [
+        param("x", "0"),
       ]);
       expect({}.constructor).toBe(Object);
       expect(Object.constructor).toBe(Function);
@@ -932,13 +905,10 @@ describe("compileScenario", () => {
   });
 
   describe("initial state as code", () => {
-    const netPlaces = [
-      place("pl1", "Space", "c1"),
-      place("pl2", "Queue", null),
-    ];
-    const netTypes = [color("c1")];
+    const netPlaces = [place("Space", "Type1"), place("Queue", null)];
+    const netTypes = [color("Type1")];
 
-    it("reports unknown place names even when the checker cannot see them", () => {
+    it("reports unknown place ids even when the checker cannot see them", () => {
       // A ternary over records with different keys collapses the inferred
       // return type to unknown, so the type checker cannot flag `Nowhere`;
       // evaluation reports it instead of silently skipping.
@@ -976,7 +946,7 @@ describe("compileScenario", () => {
       // `Array.from({ length: 2.7 })` has 2 elements in JavaScript.
       expect(result.ok).toBe(true);
       if (result.ok) {
-        expect(result.result.initialState.pl2).toBe(2);
+        expect(result.result.initialState.Queue).toBe(2);
       }
     });
 
@@ -987,7 +957,7 @@ describe("compileScenario", () => {
       const result = compile(
         scenario({
           scenarioParameters: [
-            { identifier: "number_of_satellites", type: "integer", default: 3 },
+            { id: "number_of_satellites", type: "integer", default: 3 },
           ],
           initialState: {
             type: "code",
@@ -1006,7 +976,7 @@ describe("compileScenario", () => {
 
       expect(result.ok).toBe(true);
       if (result.ok) {
-        expect(result.result.initialState.pl1).toEqual([
+        expect(result.result.initialState.Space).toEqual([
           { x: 0, y: 0 },
           { x: 10, y: 10 },
           { x: 20, y: 20 },
@@ -1018,7 +988,7 @@ describe("compileScenario", () => {
       const result = compile(
         scenario({
           scenarioParameters: [
-            { identifier: "number_of_satellites", type: "integer", default: 2 },
+            { id: "number_of_satellites", type: "integer", default: 2 },
           ],
           initialState: {
             type: "code",
@@ -1035,11 +1005,11 @@ describe("compileScenario", () => {
 
       expect(result.ok).toBe(true);
       if (result.ok) {
-        expect(result.result.initialState.pl1).toEqual([
+        expect(result.result.initialState.Space).toEqual([
           { x: 0, y: 0 },
           { x: 10, y: 0 },
         ]);
-        expect(result.result.initialState.pl2).toBe(4);
+        expect(result.result.initialState.Queue).toBe(4);
       }
     });
 
@@ -1071,10 +1041,10 @@ describe("compileScenario", () => {
       const result = compile(
         scenario({
           parameterOverrides: {
-            p1: "range(3).length + range(2, 6).length",
+            x: "range(3).length + range(2, 6).length",
           },
         }),
-        [param("p1", "x", "0")],
+        [param("x", "0")],
       );
 
       expect(result.ok).toBe(true);
@@ -1088,25 +1058,25 @@ describe("compileScenario", () => {
         scenario({
           initialState: {
             type: "per_place",
-            content: { pl2: "range(0, 10, 2).length" },
+            content: { Queue: "range(0, 10, 2).length" },
           },
         }),
         [],
-        [place("pl2", "Queue", null)],
+        [place("Queue", null)],
       );
 
       expect(result.ok).toBe(true);
       if (result.ok) {
-        expect(result.result.initialState.pl2).toBe(5);
+        expect(result.result.initialState.Queue).toBe(5);
       }
     });
 
     it("reports the length-cap error instead of freezing", () => {
       const result = compile(
         scenario({
-          parameterOverrides: { p1: "range(1e12).length" },
+          parameterOverrides: { x: "range(1e12).length" },
         }),
-        [param("p1", "x", "0")],
+        [param("x", "0")],
       );
 
       expect(result.ok).toBe(false);
@@ -1123,12 +1093,15 @@ describe("compileScenario", () => {
 
 describe("prepareScenarioCompiler", () => {
   const sweptScenario = scenario({
-    scenarioParameters: [{ identifier: "speed", type: "real", default: 1 }],
-    parameterOverrides: { p1: "scenario.speed * 2" },
-    initialState: { type: "per_place", content: { pl1: "scenario.speed + 1" } },
+    scenarioParameters: [{ id: "speed", type: "real", default: 1 }],
+    parameterOverrides: { rate: "scenario.speed * 2" },
+    initialState: {
+      type: "per_place",
+      content: { Waiting: "scenario.speed + 1" },
+    },
   });
-  const netParameters = [param("p1", "rate", "0.5")];
-  const places = [place("pl1", "Waiting", null)];
+  const netParameters = [param("rate", "0.5")];
+  const places = [place("Waiting", null)];
 
   it("compiles repeatedly, matching the one-shot compiler at each assignment", () => {
     const prepared = prepareScenarioCompiler(
@@ -1162,12 +1135,12 @@ describe("prepareScenarioCompiler", () => {
     // The default assignment: overrides evaluate from the defaults template,
     // not from the mutated bindings of the previous call.
     expect(second.result.parameterValues.rate).toBe("2");
-    expect(second.result.initialState.pl1).toBe(2);
+    expect(second.result.initialState.Waiting).toBe(2);
   });
 
   it("reports a type error on every compile, found once at preparation", () => {
     const broken = scenario({
-      parameterOverrides: { p1: "scenario.missing + 1" },
+      parameterOverrides: { rate: "scenario.missing + 1" },
     });
     const prepared = prepareScenarioCompiler(
       broken,
@@ -1185,17 +1158,17 @@ describe("prepareScenarioCompiler", () => {
 
   it("compiles parameter numbers without evaluating the initial state", () => {
     const brokenInitialState = scenario({
-      scenarioParameters: [{ identifier: "speed", type: "real", default: 1 }],
-      parameterOverrides: { p1: "scenario.speed * 2" },
+      scenarioParameters: [{ id: "speed", type: "real", default: 1 }],
+      parameterOverrides: { rate: "scenario.speed * 2" },
       // An initial-state expression that fails at evaluation: `compile`
       // reports it, the parameters-only entry point never runs it.
-      initialState: { type: "per_place", content: { pl1: "unknown_name" } },
+      initialState: { type: "per_place", content: { Waiting: "unknown_name" } },
     });
     const prepared = prepareScenarioCompiler(
       brokenInitialState,
       lowerScenarioToHir(brokenInitialState),
-      [param("p1", "rate", "0.5"), param("p2", "enabled", "false", "boolean")],
-      [place("pl1", "Waiting", null)],
+      [param("rate", "0.5"), param("enabled", "false", "boolean")],
+      [place("Waiting", null)],
     );
 
     expect(prepared.compile({ speed: 3 }).ok).toBe(false);
@@ -1208,12 +1181,12 @@ describe("prepareScenarioCompiler", () => {
 
   it("fails compileParameterNumbers on override errors, like compile", () => {
     const broken = scenario({
-      parameterOverrides: { p1: "scenario.missing + 1" },
+      parameterOverrides: { rate: "scenario.missing + 1" },
     });
     const prepared = prepareScenarioCompiler(
       broken,
       lowerScenarioToHir(broken),
-      [param("p1", "rate", "0.5")],
+      [param("rate", "0.5")],
     );
     const outcome = prepared.compileParameterNumbers({});
     expect(outcome.ok).toBe(false);

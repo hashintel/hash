@@ -14,7 +14,7 @@ import {
   type DocumentIndex,
   type RunningComponent,
 } from "./interfaces";
-import { scopedId, scopeSeparator } from "./scoped-id";
+import { compiledItemKey, scopedId, scopeSeparator } from "./scoped-id";
 
 import type { InitialMarking } from "../simulation/api";
 import type { ParameterValues } from "../simulation/engine/types";
@@ -37,6 +37,12 @@ export type FlattenedSimulationDefinition = {
   transitionParameterValues: Map<ID, ParameterValues>;
   placeParameterValues: Map<ID, ParameterValues>;
   arcPlaceNameOverrides: Map<string, string>;
+  /**
+   * The `compiledItemKey` of each transition and differential equation that
+   * a component defines, by its id in the flattened net. An item of the root
+   * net is absent: its id is its key.
+   */
+  compiledItemKeys: Map<ID, string>;
 };
 
 export const getArcPlaceNameOverrideKey = ({
@@ -47,13 +53,14 @@ export const getArcPlaceNameOverrideKey = ({
   placeId: ID;
 }): string => `${transitionId}\u0000${placeId}`;
 
+/** What code reads a port of `instance` by: `<instance id>::<port id>`. */
 const scopedPortPlaceName = ({
   instance,
-  portName,
+  port,
 }: {
   instance: ComponentInstance;
-  portName: string;
-}): string => `${instance.name}${scopeSeparator}${portName}`;
+  port: Place;
+}): string => `${instance.id}${scopeSeparator}${port.id}`;
 
 const coerceParameterValue = (
   parameter: Parameter,
@@ -70,10 +77,10 @@ const deriveInstanceParameterValues = (
   parameters: readonly Parameter[],
   parameterValuesById: Record<ID, string>,
 ): ParameterValues => {
-  // Keyed by parameter variable names from the net definition: no prototype.
+  // Keyed by parameter ids from the net definition: no prototype.
   const values: ParameterValues = createUserKeyedRecord();
   for (const parameter of parameters) {
-    values[parameter.variableName] = coerceParameterValue(
+    values[parameter.id] = coerceParameterValue(
       parameter,
       getOwn(parameterValuesById, parameter.id),
     );
@@ -107,6 +114,7 @@ type FlattenContext = {
   transitionParameterValues: Map<ID, ParameterValues>;
   placeParameterValues: Map<ID, ParameterValues>;
   arcPlaceNameOverrides: Map<string, string>;
+  compiledItemKeys: Map<ID, string>;
   /** Every fusion of every net, as flat place ids, applied once flattening is done. */
   fusionGroups: FusionGroup[];
   /** For each flat equation, the `equationKey` of the equation it is a copy of. */
@@ -165,12 +173,12 @@ const requireRunningComponent = (
   );
   if (binding === null) {
     throw new Error(
-      `Component instance \`${instance.name}\` references ${describeMissingComponent(instance.component)}.`,
+      `Component instance \`${instance.id}\` references ${describeMissingComponent(instance.component)}.`,
     );
   }
   if (binding.kind === "unbound") {
     throw new Error(
-      `Component instance \`${instance.name}\` has no implementation to run: ${describeUnboundInstance(binding, instance.name)}`,
+      `Component instance \`${instance.id}\` has no implementation to run: ${describeUnboundInstance(binding, instance.id)}`,
     );
   }
   if (binding.kind === "bound") {
@@ -185,11 +193,11 @@ const requireRunningComponent = (
     ).find(({ severity }) => severity === "error");
     if (shortfall) {
       throw new Error(
-        `Component instance \`${instance.name}\` cannot run \`${binding.implementation.name}\`: ${shortfall.message}`,
+        `Component instance \`${instance.id}\` cannot run \`${binding.implementation.id}\`: ${shortfall.message}`,
       );
     }
   }
-  const running = runningComponent(binding, ctx.index);
+  const running = runningComponent(binding);
   ctx.runningComponents.set(key, running);
   return running;
 };
@@ -221,26 +229,28 @@ const flatPortPlace = ({
     );
   }
 
-  const { declared, portId } = requireRunningComponent(ctx, instance);
+  const { declared } = requireRunningComponent(ctx, instance);
 
   const port = declared.places.find(
     (place) => place.id === endpoint.portPlaceId,
   );
   if (!port) {
     throw new Error(
-      `${referrer} references component port place ID \`${endpoint.portPlaceId}\` which does not exist in component \`${declared.name}\`.`,
+      `${referrer} references component port place ID \`${endpoint.portPlaceId}\` which does not exist in component \`${declared.id}\`.`,
     );
   }
   if (!port.isPort) {
     throw new Error(
-      `${referrer} references component place \`${port.name}\`, but only places marked \`isPort\` can be used as component ports.`,
+      `${referrer} references component place \`${port.id}\`, but only places marked \`isPort\` can be used as component ports.`,
     );
   }
 
   return {
     instance,
     port,
-    placeId: scopedId([...path, instance.id, portId(endpoint.portPlaceId)]),
+    // What runs for an interface has the port under the id the interface
+    // declares it by.
+    placeId: scopedId([...path, instance.id, endpoint.portPlaceId]),
   };
 };
 
@@ -272,7 +282,7 @@ const mapArcToFlatPlace = ({
   });
   ctx.arcPlaceNameOverrides.set(
     getArcPlaceNameOverrideKey({ transitionId, placeId }),
-    scopedPortPlaceName({ instance, portName: port.name }),
+    scopedPortPlaceName({ instance, port }),
   );
   return placeId;
 };
@@ -349,7 +359,7 @@ const collectFusionGroups = ({
   // anchors, into one place.
   const fusedEndpoints = new Set<string>();
   for (const fusion of net.fusions ?? []) {
-    const label = `\`${fusion.name}\``;
+    const label = `\`${fusion.id}\``;
     if (fusionMemberIssues(fusion.members).multipleAnchors) {
       throw new Error(
         `Fusion ${label} holds more than one place of its net: they would become one place.`,
@@ -381,7 +391,7 @@ const collectFusionGroups = ({
       }
       return placeId;
     });
-    ctx.fusionGroups.push({ name: fusion.name, placeIds });
+    ctx.fusionGroups.push({ name: fusion.id, placeIds });
   }
 };
 
@@ -421,6 +431,9 @@ const flattenNet = ({
     assertUniqueFlatId({ ctx, kind: "differentialEquations", id });
     equationIdMap.set(equation.id, id);
     ctx.equationKeys.set(id, equationKey(netId, equation.id));
+    if (netId !== null) {
+      ctx.compiledItemKeys.set(id, compiledItemKey(netId, equation.id));
+    }
     ctx.target.differentialEquations.push({
       ...equation,
       id,
@@ -456,6 +469,9 @@ const flattenNet = ({
     const id = scopedId([...path, transition.id]);
     assertUniqueFlatId({ ctx, kind: "transitions", id });
     ctx.transitionParameterValues.set(id, parameterValues);
+    if (netId !== null) {
+      ctx.compiledItemKeys.set(id, compiledItemKey(netId, transition.id));
+    }
 
     const cloneBase: Omit<Transition, "inputArcs" | "outputArcs"> = {
       ...transition,
@@ -492,27 +508,21 @@ const flattenNet = ({
   }
 
   for (const instance of net.componentInstances ?? []) {
-    const { declared, running, parameterId } = requireRunningComponent(
-      ctx,
-      instance,
-    );
+    const { declared, running } = requireRunningComponent(ctx, instance);
     if (activeComponentIds.includes(running.id)) {
-      const nameOf = (componentId: ID) =>
-        ctx.source.components?.find(({ id }) => id === componentId)?.name ??
-        componentId;
       throw new Error(
         `Component cycle detected: ${[...activeComponentIds, running.id]
-          .map((componentId) => `\`${nameOf(componentId)}\``)
+          .map((componentId) => `\`${componentId}\``)
           .join(" -> ")}.`,
       );
     }
     // The instance's values are keyed by the declared component's parameter
     // ids, and a parameter it leaves alone has the declared default: what the
     // instance's properties show. The running component's parameters of the
-    // same variable names take them, and its other parameters keep their own.
+    // same ids take them, and its other parameters keep their own.
     const runningParameterValues = Object.fromEntries(
       declared.parameters.map((parameter) => [
-        parameterId(parameter.id),
+        parameter.id,
         getOwn(instance.parameterValues, parameter.id) ??
           parameter.defaultValue,
       ]),
@@ -576,6 +586,7 @@ export const flattenComponentInstancesForSimulation = ({
         transitionParameterValues,
         placeParameterValues,
         arcPlaceNameOverrides: new Map(),
+        compiledItemKeys: new Map(),
       };
     }
   }
@@ -607,6 +618,7 @@ export const flattenComponentInstancesForSimulation = ({
     transitionParameterValues: new Map(),
     placeParameterValues: new Map(),
     arcPlaceNameOverrides: new Map(),
+    compiledItemKeys: new Map(),
     fusionGroups: [],
     equationKeys: new Map(),
     runningComponents: new Map(),
@@ -656,5 +668,6 @@ export const flattenComponentInstancesForSimulation = ({
     transitionParameterValues: ctx.transitionParameterValues,
     placeParameterValues: ctx.placeParameterValues,
     arcPlaceNameOverrides: ctx.arcPlaceNameOverrides,
+    compiledItemKeys: ctx.compiledItemKeys,
   };
 };

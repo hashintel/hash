@@ -34,13 +34,13 @@ import type { InitialStateOutcome } from "./compile-scenario/initial-state";
 import type { PreparedScenarioItem } from "./compile-scenario/prepared-items";
 
 /**
- * A token count for an uncoloured place, or token records keyed by color
- * element name for a coloured one.
+ * A token count for an uncoloured place, or token records keyed by token
+ * attribute id for a coloured one.
  */
 export type CompiledPlaceMarking = InitialPlaceMarking;
 
 export interface CompiledScenarioResult {
-  /** Resolved parameter values keyed by variable name, as the worker reads them. */
+  /** Resolved parameter values keyed by parameter id, as the worker reads them. */
   parameterValues: Record<string, string>;
   /** Resolved initial marking keyed by place id. */
   initialState: InitialMarking;
@@ -61,7 +61,7 @@ export type ScenarioParameterValues = Record<string, number>;
 
 export interface CompileScenarioOptions {
   /**
-   * Concrete scenario parameter values keyed by scenario parameter identifier.
+   * Concrete scenario parameter values keyed by scenario parameter id.
    * When omitted, the scenario's own default values are used.
    */
   scenarioParameterValues?: ScenarioParameterValues;
@@ -155,7 +155,7 @@ export const prepareScenarioCompiler = (
   types: Color[] = [],
 ): PreparedScenarioCompiler => {
   const scenarioParameters = scenario.scenarioParameters.filter(
-    (sp) => sp.identifier.trim() !== "",
+    (sp) => sp.id.trim() !== "",
   );
 
   // A default that does not parse fails identically at every assignment, so
@@ -164,7 +164,7 @@ export const prepareScenarioCompiler = (
   const defaultErrors: ScenarioCompilationError[] = [];
   for (const param of netParameters) {
     try {
-      defaultsTemplate[param.variableName] = parseParameterValue(
+      defaultsTemplate[param.id] = parseParameterValue(
         param,
         param.defaultValue,
       );
@@ -246,7 +246,6 @@ export const prepareScenarioCompiler = (
   }
 
   const placeById = new Map(places.map((p) => [p.id, p]));
-  const placeByName = new Map(places.map((p) => [p.name, p]));
 
   /** Steps 1–2 at one assignment. */
   const evaluateParameters = (
@@ -260,21 +259,17 @@ export const prepareScenarioCompiler = (
 
     const scenarioObj: NetParameterValues = createUserKeyedRecord();
     for (const sp of scenarioParameters) {
-      const value =
-        getOwn(scenarioParameterValues, sp.identifier) ?? sp.default;
+      const value = getOwn(scenarioParameterValues, sp.id) ?? sp.default;
       if (!Number.isFinite(value)) {
         errors.push({
           source: "scenarioParameter",
-          itemId: sp.identifier,
-          message: `Scenario parameter "${sp.identifier}" must be a finite number.`,
+          itemId: sp.id,
+          message: `Scenario parameter "${sp.id}" must be a finite number.`,
         });
-        scenarioObj[sp.identifier] = decodeScenarioParameterValue(
-          sp,
-          sp.default,
-        );
+        scenarioObj[sp.id] = decodeScenarioParameterValue(sp, sp.default);
         continue;
       }
-      scenarioObj[sp.identifier] = decodeScenarioParameterValue(sp, value);
+      scenarioObj[sp.id] = decodeScenarioParameterValue(sp, value);
     }
 
     const parameters: NetParameterValues = Object.assign(
@@ -296,7 +291,7 @@ export const prepareScenarioCompiler = (
         errors.push({
           source: "parameterOverride",
           itemId,
-          message: `Parameter "${param.name}": ${evaluated.message}`,
+          message: `Parameter "${param.id}": ${evaluated.message}`,
         });
         continue;
       }
@@ -305,11 +300,11 @@ export const prepareScenarioCompiler = (
         errors.push({
           source: "parameterOverride",
           itemId,
-          message: `Parameter "${param.name}" ${coerced.message}`,
+          message: `Parameter "${param.id}" ${coerced.message}`,
         });
         continue;
       }
-      parameters[param.variableName] = coerced.value;
+      parameters[param.id] = coerced.value;
     }
 
     return { errors, parameters, bindings };
@@ -334,7 +329,7 @@ export const prepareScenarioCompiler = (
     return compileCodeModeInitialState({
       prepared: preparedInitialStateCode,
       bindings,
-      placeByName,
+      placeById,
       typeById,
     });
   };

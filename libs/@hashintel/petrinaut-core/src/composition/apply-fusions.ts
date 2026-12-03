@@ -20,7 +20,7 @@ import type {
 
 /** One fusion, as flat place ids. */
 export type FusionGroup = {
-  /** The fusion's name, which the fused place takes. */
+  /** What messages call the fusion: its id. */
   name: string;
   placeIds: ID[];
 };
@@ -44,8 +44,8 @@ type AppliedFusions = {
 /**
  * For each place merged away, the place that leads its set: a union-find over
  * the groups' place ids. A set is led by its outermost place, the one nearest
- * the root net: it keeps its name, so a root place fused with ports keeps the
- * name metrics and scenarios refer to.
+ * the root net: it keeps its id, so a root place fused with ports stays the
+ * place metrics and scenarios refer to.
  */
 const mergedPlaceAliases = (groups: readonly FusionGroup[]): Map<ID, ID> => {
   const parent = new Map<ID, ID>();
@@ -130,7 +130,7 @@ const reconcile = (
 ): boolean => {
   const disagree = (on: string) =>
     new Error(
-      `Fusion \`${fusionName}\` joins places \`${fused.name}\` and \`${member.name}\` ${on}.`,
+      `Fusion \`${fusionName}\` joins places \`${fused.id}\` and \`${member.id}\` ${on}.`,
     );
   const typeOf = (place: Place) =>
     place.colorId
@@ -192,7 +192,7 @@ const redirectArcs = <Arc extends InputArc | OutputArc>(
     // Two arcs that shared a place before any merge are not the fusion's doing.
     if (earlier !== undefined && (earlier || merged)) {
       throw new Error(
-        `Transition \`${transition.name}\` reaches one fused place through two arcs of the same kind. Keep one of them.`,
+        `Transition \`${transition.id}\` reaches one fused place through two arcs of the same kind. Keep one of them.`,
       );
     }
     reached.set(key, merged);
@@ -203,12 +203,11 @@ const redirectArcs = <Arc extends InputArc | OutputArc>(
 /**
  * Applies the fusion groups to a flat net in place: merged places leave
  * `net.places`, arcs move to the fused place, and the fused place takes on
- * what its members declare and its fusion's name.
+ * what its members declare. It keeps the id of the place that leads its set:
+ * the anchor of the outermost fusion, else the first port of that fusion.
  *
- * `groups` lists a net's fusions after those of its instances: a place that
- * is fused inside its component and again in the net above goes by the name
- * of the outer fusion. `equationKeys` says which flat equations are copies
- * of one definition, which fused places may both run.
+ * `equationKeys` says which flat equations are copies of one definition,
+ * which fused places may both run.
  */
 export const applyFusions = (
   net: FlatNet,
@@ -234,18 +233,6 @@ export const applyFusions = (
       if (reconcile(net, fused, member, group.name, equationKeys)) {
         dynamicsDonors.set(fusedId, id);
       }
-    }
-  }
-  // A fusion names the fused place when that place is one of its own
-  // members, not a place fused in from the net above.
-  for (const { name, placeIds } of groups) {
-    const [first] = placeIds;
-    const fused =
-      first === undefined
-        ? undefined
-        : placeById.get(aliases.get(first) ?? first);
-    if (fused && placeIds.includes(fused.id)) {
-      fused.name = name;
     }
   }
   net.places = net.places.filter((place) => !aliases.has(place.id));

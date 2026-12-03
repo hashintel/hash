@@ -25,9 +25,9 @@ import type { SimulationTransitionState } from "./transition-state";
 
 export type ColorElement = Color["elements"][number];
 
-/** Shorthand for `real` elements with the given names. */
-export const realElements = (...names: string[]): ColorElement[] =>
-  names.map((name) => ({ elementId: name, name, type: "real" as const }));
+/** Shorthand for `real` elements with the given ids. */
+export const realElements = (...ids: string[]): ColorElement[] =>
+  ids.map((id) => ({ id, type: "real" as const }));
 
 /**
  * One place's fixture: either a coloured place with token records, or an
@@ -103,7 +103,6 @@ export function decodePlaceTokens(
 
 const makeStubTransition = (id: ID): Transition => ({
   id,
-  name: id,
   inputArcs: [],
   outputArcs: [],
   lambdaType: "stochastic",
@@ -115,8 +114,8 @@ const makeStubTransition = (id: ID): Transition => ({
 
 /**
  * Builds an engine frame (and its layout, attached as `.layout`) from
- * readable per-place fixtures. Coloured places get a synthetic colour named
- * `color:<placeId>` carrying the given elements.
+ * readable per-place fixtures. Coloured places get a synthetic colour with the
+ * id `Color<placeId>` carrying the given elements.
  */
 export function makeTestFrame({
   places,
@@ -132,10 +131,9 @@ export function makeTestFrame({
   const sdcpnPlaces = Object.entries(places).map(([placeId, spec]) => {
     let colorId: string | null = null;
     if (spec.elements) {
-      colorId = `color:${placeId}`;
+      colorId = `Color${placeId}`;
       types.push({
         id: colorId,
-        name: colorId,
         iconSlug: "circle",
         displayColor: "#000000",
         elements: [...spec.elements],
@@ -143,7 +141,6 @@ export function makeTestFrame({
     }
     return {
       id: placeId,
-      name: placeId,
       colorId,
       dynamicsEnabled: false,
       x: 0,

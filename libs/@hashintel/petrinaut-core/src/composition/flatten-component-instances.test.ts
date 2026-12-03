@@ -20,7 +20,6 @@ import type {
 
 const place = (id: string, overrides: Partial<Place> = {}): Place => ({
   id,
-  name: id,
   colorId: null,
   dynamicsEnabled: false,
   x: 0,
@@ -33,7 +32,6 @@ const transition = (
   overrides: Partial<Transition> = {},
 ): Transition => ({
   id,
-  name: id,
   inputArcs: [],
   outputArcs: [],
   lambdaType: "predicate",
@@ -50,7 +48,6 @@ const parameter = (
 ): Parameter => ({
   id,
   name: id,
-  variableName: id,
   type: "real",
   defaultValue: "0",
   ...overrides,
@@ -62,7 +59,6 @@ const componentInstance = (
   overrides: Partial<ComponentInstance> = {},
 ): ComponentInstance => ({
   id,
-  name: id,
   component: { id: componentId },
   parameterValues: {},
   x: 0,
@@ -75,7 +71,6 @@ const component = (
   overrides: Partial<Component> = {},
 ): Component => ({
   id,
-  name: id,
   places: [],
   transitions: [],
   types: [],
@@ -116,20 +111,20 @@ describe("flattenComponentInstancesForSimulation", () => {
   it("returns the source definition when there are no component instances or component-port arcs", () => {
     const rootParameterValues = { rate: 2 };
     const definition = sdcpn({
-      places: [place("root")],
-      transitions: [transition("tick")],
+      places: [place("Root")],
+      transitions: [transition("Tick")],
     });
 
     const result = flatten({
       definition,
-      initialMarking: { root: 3 },
+      initialMarking: { Root: 3 },
       rootParameterValues,
     });
 
     expect(result.sdcpn).toBe(definition);
-    expect(result.initialMarking).toEqual({ root: 3 });
-    expect(result.placeParameterValues.get("root")).toBe(rootParameterValues);
-    expect(result.transitionParameterValues.get("tick")).toBe(
+    expect(result.initialMarking).toEqual({ Root: 3 });
+    expect(result.placeParameterValues.get("Root")).toBe(rootParameterValues);
+    expect(result.transitionParameterValues.get("Tick")).toBe(
       rootParameterValues,
     );
     expect(result.arcPlaceNameOverrides.size).toBe(0);
@@ -137,65 +132,59 @@ describe("flattenComponentInstancesForSimulation", () => {
 
   it("flattens a component instance and rewrites component-port arcs to the scoped port place", () => {
     const color = {
-      id: "token",
-      name: "Token",
+      id: "Token",
       iconSlug: "circle",
       displayColor: "#ff0000",
-      elements: [{ elementId: "x", name: "x", type: "real" as const }],
+      elements: [{ id: "x", type: "real" as const }],
     };
     const equation: DifferentialEquation = {
-      id: "flow",
-      name: "Flow",
-      colorId: "token",
+      id: "Flow",
+      colorId: "Token",
       code: "export default Dynamics((token) => ({}));",
       arity: 1,
     };
     const pairwise: DifferentialEquation = {
-      id: "pull",
-      name: "Pull",
-      colorId: "token",
+      id: "Pull",
+      colorId: "Token",
       code: "return [{ x: 1 }, { x: -1 }];",
       arity: 2,
     };
     const definition = sdcpn({
-      places: [place("root")],
+      places: [place("Root")],
       transitions: [
-        transition("send", {
-          inputArcs: [{ placeId: "root", weight: 1, type: "standard" }],
+        transition("Send", {
+          inputArcs: [{ placeId: "Root", weight: 1, type: "standard" }],
           outputArcs: [
             {
               endpoint: {
                 kind: "componentPort",
-                componentInstanceId: "worker",
-                portPlaceId: "port-in",
+                componentInstanceId: "Worker",
+                portPlaceId: "PortIn",
               },
               weight: 2,
             },
           ],
         }),
       ],
-      componentInstances: [
-        componentInstance("worker", "processor", { name: "Worker" }),
-      ],
+      componentInstances: [componentInstance("Worker", "Processor")],
       components: [
-        component("processor", {
+        component("Processor", {
           types: [color],
           differentialEquations: [equation, pairwise],
           places: [
-            place("port-in", {
-              name: "Port In",
+            place("PortIn", {
               isPort: true,
-              colorId: "token",
+              colorId: "Token",
               dynamicsEnabled: true,
               dynamics: [
-                { differentialEquationId: "flow" },
-                { differentialEquationId: "pull" },
+                { differentialEquationId: "Flow" },
+                { differentialEquationId: "Pull" },
               ],
             }),
           ],
           transitions: [
-            transition("process", {
-              inputArcs: [{ placeId: "port-in", weight: 1, type: "standard" }],
+            transition("Process", {
+              inputArcs: [{ placeId: "PortIn", weight: 1, type: "standard" }],
             }),
           ],
         }),
@@ -204,69 +193,63 @@ describe("flattenComponentInstancesForSimulation", () => {
 
     const result = flatten({
       definition,
-      initialMarking: { root: 1 },
+      initialMarking: { Root: 1 },
     });
 
     expect(result.sdcpn.componentInstances).toEqual([]);
     expect(result.sdcpn.components).toEqual([]);
-    expect(result.sdcpn.types.map(({ id }) => id)).toEqual(["worker::token"]);
+    expect(result.sdcpn.types.map(({ id }) => id)).toEqual(["Worker::Token"]);
     expect(result.sdcpn.differentialEquations).toMatchObject([
-      { id: "worker::flow", colorId: "worker::token" },
-      { id: "worker::pull", colorId: "worker::token", arity: 2 },
+      { id: "Worker::Flow", colorId: "Worker::Token" },
+      { id: "Worker::Pull", colorId: "Worker::Token", arity: 2 },
     ]);
     expect(result.sdcpn.places).toMatchObject([
-      { id: "root" },
+      { id: "Root" },
       {
-        id: "worker::port-in",
-        colorId: "worker::token",
+        id: "Worker::PortIn",
+        colorId: "Worker::Token",
         dynamics: [
-          { differentialEquationId: "worker::flow" },
-          { differentialEquationId: "worker::pull" },
+          { differentialEquationId: "Worker::Flow" },
+          { differentialEquationId: "Worker::Pull" },
         ],
       },
     ]);
     expect(result.sdcpn.places[0]).not.toHaveProperty("dynamics");
     expect(result.sdcpn.transitions).toMatchObject([
       {
-        id: "send",
-        outputArcs: [{ placeId: "worker::port-in", weight: 2 }],
+        id: "Send",
+        outputArcs: [{ placeId: "Worker::PortIn", weight: 2 }],
       },
       {
-        id: "worker::process",
-        inputArcs: [
-          { placeId: "worker::port-in", weight: 1, type: "standard" },
-        ],
+        id: "Worker::Process",
+        inputArcs: [{ placeId: "Worker::PortIn", weight: 1, type: "standard" }],
       },
     ]);
     expect(
       result.arcPlaceNameOverrides.get(
         getArcPlaceNameOverrideKey({
-          transitionId: "send",
-          placeId: "worker::port-in",
+          transitionId: "Send",
+          placeId: "Worker::PortIn",
         }),
       ),
-    ).toBe("Worker::Port In");
+    ).toBe("Worker::PortIn");
   });
 
   it("flattens multiple instances of the same component with distinct parameter values", () => {
     const definition = sdcpn({
       componentInstances: [
-        componentInstance("fast", "worker", {
+        componentInstance("Fast", "Worker", {
           parameterValues: { rate: "5", enabled: "false" },
         }),
-        componentInstance("slow", "worker"),
+        componentInstance("Slow", "Worker"),
       ],
       components: [
-        component("worker", {
-          places: [place("slot")],
-          transitions: [transition("tick")],
+        component("Worker", {
+          places: [place("Slot")],
+          transitions: [transition("Tick")],
           parameters: [
-            parameter("rate", {
-              variableName: "rate",
-              defaultValue: "3",
-            }),
+            parameter("rate", { defaultValue: "3" }),
             parameter("enabled", {
-              variableName: "enabled",
               type: "boolean",
               defaultValue: "true",
             }),
@@ -278,28 +261,28 @@ describe("flattenComponentInstancesForSimulation", () => {
     const result = flatten({ definition });
 
     expect(result.sdcpn.places.map(({ id }) => id).sort()).toEqual([
-      "fast::slot",
-      "slow::slot",
+      "Fast::Slot",
+      "Slow::Slot",
     ]);
     expect(result.sdcpn.transitions.map(({ id }) => id).sort()).toEqual([
-      "fast::tick",
-      "slow::tick",
+      "Fast::Tick",
+      "Slow::Tick",
     ]);
     expect(result.sdcpn.parameters.map(({ id }) => id).sort()).toEqual([
-      "fast::enabled",
-      "fast::rate",
-      "slow::enabled",
-      "slow::rate",
+      "Fast::enabled",
+      "Fast::rate",
+      "Slow::enabled",
+      "Slow::rate",
     ]);
-    expect(result.placeParameterValues.get("fast::slot")).toEqual({
+    expect(result.placeParameterValues.get("Fast::Slot")).toEqual({
       rate: 5,
       enabled: false,
     });
-    expect(result.transitionParameterValues.get("fast::tick")).toEqual({
+    expect(result.transitionParameterValues.get("Fast::Tick")).toEqual({
       rate: 5,
       enabled: false,
     });
-    expect(result.placeParameterValues.get("slow::slot")).toEqual({
+    expect(result.placeParameterValues.get("Slow::Slot")).toEqual({
       rate: 3,
       enabled: true,
     });
@@ -307,15 +290,15 @@ describe("flattenComponentInstancesForSimulation", () => {
 
   it("flattens nested component instances into nested scoped IDs", () => {
     const definition = sdcpn({
-      componentInstances: [componentInstance("outer", "outer-component")],
+      componentInstances: [componentInstance("Outer", "OuterComponent")],
       components: [
-        component("outer-component", {
-          places: [place("outer-place")],
-          componentInstances: [componentInstance("inner", "inner-component")],
+        component("OuterComponent", {
+          places: [place("OuterPlace")],
+          componentInstances: [componentInstance("Inner", "InnerComponent")],
         }),
-        component("inner-component", {
-          places: [place("leaf")],
-          transitions: [transition("leaf-transition")],
+        component("InnerComponent", {
+          places: [place("Leaf")],
+          transitions: [transition("LeafTransition")],
         }),
       ],
     });
@@ -323,34 +306,34 @@ describe("flattenComponentInstancesForSimulation", () => {
     const result = flatten({ definition });
 
     expect(result.sdcpn.places.map(({ id }) => id).sort()).toEqual([
-      "outer::inner::leaf",
-      "outer::outer-place",
+      "Outer::Inner::Leaf",
+      "Outer::OuterPlace",
     ]);
     expect(result.sdcpn.transitions.map(({ id }) => id)).toEqual([
-      "outer::inner::leaf-transition",
+      "Outer::Inner::LeafTransition",
     ]);
   });
 
   it("throws when an instance references a missing component", () => {
     const definition = sdcpn({
-      componentInstances: [componentInstance("missing", "missing-component")],
+      componentInstances: [componentInstance("Missing", "MissingComponent")],
     });
 
     expect(() => flatten({ definition })).toThrow(
-      "references component ID `missing-component` which does not exist",
+      "references component ID `MissingComponent` which does not exist",
     );
   });
 
   it("throws when a component-port arc references a missing component instance", () => {
     const definition = sdcpn({
       transitions: [
-        transition("send", {
+        transition("Send", {
           outputArcs: [
             {
               endpoint: {
                 kind: "componentPort",
-                componentInstanceId: "missing-instance",
-                portPlaceId: "port",
+                componentInstanceId: "MissingInstance",
+                portPlaceId: "Port",
               },
               weight: 1,
             },
@@ -360,54 +343,54 @@ describe("flattenComponentInstancesForSimulation", () => {
     });
 
     expect(() => flatten({ definition })).toThrow(
-      "component instance ID `missing-instance`",
+      "component instance ID `MissingInstance`",
     );
   });
 
   it("throws when a component-port arc references a missing component port", () => {
     const definition = sdcpn({
       transitions: [
-        transition("send", {
+        transition("Send", {
           outputArcs: [
             {
               endpoint: {
                 kind: "componentPort",
-                componentInstanceId: "worker",
-                portPlaceId: "missing-port",
+                componentInstanceId: "Worker",
+                portPlaceId: "MissingPort",
               },
               weight: 1,
             },
           ],
         }),
       ],
-      componentInstances: [componentInstance("worker", "worker-component")],
-      components: [component("worker-component", { places: [place("port")] })],
+      componentInstances: [componentInstance("Worker", "WorkerComponent")],
+      components: [component("WorkerComponent", { places: [place("Port")] })],
     });
 
     expect(() => flatten({ definition })).toThrow(
-      "port place ID `missing-port`",
+      "port place ID `MissingPort`",
     );
   });
 
   it("throws when a component-port arc references a non-port place", () => {
     const definition = sdcpn({
       transitions: [
-        transition("send", {
+        transition("Send", {
           outputArcs: [
             {
               endpoint: {
                 kind: "componentPort",
-                componentInstanceId: "worker",
-                portPlaceId: "internal",
+                componentInstanceId: "Worker",
+                portPlaceId: "Internal",
               },
               weight: 1,
             },
           ],
         }),
       ],
-      componentInstances: [componentInstance("worker", "worker-component")],
+      componentInstances: [componentInstance("Worker", "WorkerComponent")],
       components: [
-        component("worker-component", { places: [place("internal")] }),
+        component("WorkerComponent", { places: [place("Internal")] }),
       ],
     });
 
@@ -418,28 +401,26 @@ describe("flattenComponentInstancesForSimulation", () => {
 
   it("throws when component references form a cycle", () => {
     const definition = sdcpn({
-      componentInstances: [componentInstance("outer", "outer-component")],
+      componentInstances: [componentInstance("Outer", "OuterComponent")],
       components: [
-        component("outer-component", {
-          componentInstances: [componentInstance("inner", "inner-component")],
+        component("OuterComponent", {
+          componentInstances: [componentInstance("Inner", "InnerComponent")],
         }),
-        component("inner-component", {
-          componentInstances: [componentInstance("again", "outer-component")],
+        component("InnerComponent", {
+          componentInstances: [componentInstance("Again", "OuterComponent")],
         }),
       ],
     });
 
     expect(() => flatten({ definition })).toThrow(
-      "Component cycle detected: `outer-component` -> `inner-component` -> `outer-component`",
+      "Component cycle detected: `OuterComponent` -> `InnerComponent` -> `OuterComponent`",
     );
   });
 
   it("throws when IDs contain the component scope separator", () => {
     const definition = sdcpn({
-      componentInstances: [
-        componentInstance("worker::one", "worker-component"),
-      ],
-      components: [component("worker-component", { places: [place("slot")] })],
+      componentInstances: [componentInstance("Worker::One", "WorkerComponent")],
+      components: [component("WorkerComponent", { places: [place("Slot")] })],
     });
 
     expect(() => flatten({ definition })).toThrow("scope separator `::`");
@@ -448,87 +429,82 @@ describe("flattenComponentInstancesForSimulation", () => {
   it("throws when duplicate component instance IDs produce duplicate flattened IDs", () => {
     const definition = sdcpn({
       componentInstances: [
-        componentInstance("worker", "worker-component"),
-        componentInstance("worker", "worker-component"),
+        componentInstance("Worker", "WorkerComponent"),
+        componentInstance("Worker", "WorkerComponent"),
       ],
-      components: [component("worker-component", { places: [place("slot")] })],
+      components: [component("WorkerComponent", { places: [place("Slot")] })],
     });
 
     expect(() => flatten({ definition })).toThrow(
-      "duplicate places ID `worker::slot`",
+      "duplicate places ID `Worker::Slot`",
     );
   });
 });
 
 describe("flattenComponentInstancesForSimulation with fusions", () => {
   const machine = () =>
-    component("machine", {
-      places: [
-        place("in", { name: "In", isPort: true }),
-        place("out", { name: "Out", isPort: true }),
-      ],
+    component("Machine", {
+      places: [place("In", { isPort: true }), place("Out", { isPort: true })],
       transitions: [
-        transition("work", {
-          inputArcs: [{ placeId: "in", weight: 1, type: "standard" }],
-          outputArcs: [{ placeId: "out", weight: 1 }],
+        transition("Work", {
+          inputArcs: [{ placeId: "In", weight: 1, type: "standard" }],
+          outputArcs: [{ placeId: "Out", weight: 1 }],
         }),
       ],
     });
 
-  it("fuses a root place with an instance port, keeping the root place's id under the fusion's name", () => {
+  it("fuses a root place with an instance port, keeping the root place's id", () => {
     const definition = sdcpn({
-      places: [place("buffer", { name: "Buffer" })],
+      places: [place("Buffer")],
       transitions: [
-        transition("feed", {
-          outputArcs: [{ placeId: "buffer", weight: 1 }],
+        transition("Feed", {
+          outputArcs: [{ placeId: "Buffer", weight: 1 }],
         }),
       ],
-      componentInstances: [componentInstance("m1", "machine")],
+      componentInstances: [componentInstance("M1", "Machine")],
       components: [machine()],
       fusions: [
         {
-          id: "f1",
-          name: "Belt",
+          id: "Belt",
           members: [
-            { kind: "place", placeId: "buffer" },
+            { kind: "place", placeId: "Buffer" },
             {
               kind: "componentPort",
-              componentInstanceId: "m1",
-              portPlaceId: "in",
+              componentInstanceId: "M1",
+              portPlaceId: "In",
             },
           ],
         },
       ],
     });
 
-    const result = flatten({ definition, initialMarking: { buffer: 2 } });
+    const result = flatten({ definition, initialMarking: { Buffer: 2 } });
 
-    expect(result.sdcpn.places.map(({ id, name }) => [id, name])).toEqual([
-      ["buffer", "Belt"],
-      ["m1::out", "Out"],
+    expect(result.sdcpn.places.map(({ id }) => id)).toEqual([
+      "Buffer",
+      "M1::Out",
     ]);
     expect(
-      result.sdcpn.transitions.find(({ id }) => id === "m1::work")!.inputArcs,
-    ).toEqual([{ placeId: "buffer", weight: 1, type: "standard" }]);
-    expect(result.initialMarking).toEqual({ buffer: 2 });
-    expect(result.placeParameterValues.has("m1::in")).toBe(false);
+      result.sdcpn.transitions.find(({ id }) => id === "M1::Work")!.inputArcs,
+    ).toEqual([{ placeId: "Buffer", weight: 1, type: "standard" }]);
+    expect(result.initialMarking).toEqual({ Buffer: 2 });
+    expect(result.placeParameterValues.has("M1::In")).toBe(false);
   });
 
   it("gives a fused place its anchor's marking over a merged port's, in either order", () => {
     const definition = sdcpn({
-      places: [place("buffer")],
-      componentInstances: [componentInstance("m1", "machine")],
+      places: [place("Buffer")],
+      componentInstances: [componentInstance("M1", "Machine")],
       components: [machine()],
       fusions: [
         {
-          id: "f1",
-          name: "F1",
+          id: "F1",
           members: [
-            { kind: "place", placeId: "buffer" },
+            { kind: "place", placeId: "Buffer" },
             {
               kind: "componentPort",
-              componentInstanceId: "m1",
-              portPlaceId: "in",
+              componentInstanceId: "M1",
+              portPlaceId: "In",
             },
           ],
         },
@@ -537,33 +513,32 @@ describe("flattenComponentInstancesForSimulation with fusions", () => {
     const markingOf = (initialMarking: InitialMarking) =>
       flatten({ definition, initialMarking }).initialMarking;
 
-    expect(markingOf({ "m1::in": 5, buffer: 3 })).toEqual({ buffer: 3 });
-    expect(markingOf({ buffer: 3, "m1::in": 5 })).toEqual({ buffer: 3 });
+    expect(markingOf({ "M1::In": 5, Buffer: 3 })).toEqual({ Buffer: 3 });
+    expect(markingOf({ Buffer: 3, "M1::In": 5 })).toEqual({ Buffer: 3 });
     // Without one on the anchor, the port's marking is the fused place's.
-    expect(markingOf({ "m1::in": 5 })).toEqual({ buffer: 5 });
+    expect(markingOf({ "M1::In": 5 })).toEqual({ Buffer: 5 });
   });
 
   it("fuses two instance ports into one shared place", () => {
     const definition = sdcpn({
       componentInstances: [
-        componentInstance("m1", "machine"),
-        componentInstance("m2", "machine"),
+        componentInstance("M1", "Machine"),
+        componentInstance("M2", "Machine"),
       ],
       components: [machine()],
       fusions: [
         {
-          id: "f1",
-          name: "Conveyor",
+          id: "Conveyor",
           members: [
             {
               kind: "componentPort",
-              componentInstanceId: "m1",
-              portPlaceId: "out",
+              componentInstanceId: "M1",
+              portPlaceId: "Out",
             },
             {
               kind: "componentPort",
-              componentInstanceId: "m2",
-              portPlaceId: "in",
+              componentInstanceId: "M2",
+              portPlaceId: "In",
             },
           ],
         },
@@ -572,34 +547,34 @@ describe("flattenComponentInstancesForSimulation with fusions", () => {
 
     const result = flatten({ definition });
 
-    expect(result.sdcpn.places.map(({ id, name }) => [id, name])).toEqual([
-      ["m1::in", "In"],
-      ["m1::out", "Conveyor"],
-      ["m2::out", "Out"],
+    // With no anchor, the shared place keeps the id of the fusion's first port.
+    expect(result.sdcpn.places.map(({ id }) => id)).toEqual([
+      "M1::In",
+      "M1::Out",
+      "M2::Out",
     ]);
     expect(
-      result.sdcpn.transitions.find(({ id }) => id === "m2::work")!.inputArcs,
-    ).toEqual([{ placeId: "m1::out", weight: 1, type: "standard" }]);
+      result.sdcpn.transitions.find(({ id }) => id === "M2::Work")!.inputArcs,
+    ).toEqual([{ placeId: "M1::Out", weight: 1, type: "standard" }]);
   });
 
   it("applies fusions declared inside a component to the nested instances", () => {
     const definition = sdcpn({
-      componentInstances: [componentInstance("line", "line")],
+      componentInstances: [componentInstance("Line1", "Line")],
       components: [
         machine(),
-        component("line", {
-          places: [place("feed", { name: "Feed", isPort: true })],
-          componentInstances: [componentInstance("m1", "machine")],
+        component("Line", {
+          places: [place("Feed", { isPort: true })],
+          componentInstances: [componentInstance("M1", "Machine")],
           fusions: [
             {
-              id: "f1",
-              name: "F1",
+              id: "F1",
               members: [
-                { kind: "place", placeId: "feed" },
+                { kind: "place", placeId: "Feed" },
                 {
                   kind: "componentPort",
-                  componentInstanceId: "m1",
-                  portPlaceId: "in",
+                  componentInstanceId: "M1",
+                  portPlaceId: "In",
                 },
               ],
             },
@@ -611,32 +586,31 @@ describe("flattenComponentInstancesForSimulation with fusions", () => {
     const result = flatten({ definition });
 
     expect(result.sdcpn.places.map(({ id }) => id)).toEqual([
-      "line::feed",
-      "line::m1::out",
+      "Line1::Feed",
+      "Line1::M1::Out",
     ]);
     expect(
-      result.sdcpn.transitions.find(({ id }) => id === "line::m1::work")!
+      result.sdcpn.transitions.find(({ id }) => id === "Line1::M1::Work")!
         .inputArcs[0]!.placeId,
-    ).toBe("line::feed");
+    ).toBe("Line1::Feed");
   });
 
   it("rejects a fusion member that is not a port", () => {
     const definition = sdcpn({
-      places: [place("buffer")],
-      componentInstances: [componentInstance("m1", "machine")],
+      places: [place("Buffer")],
+      componentInstances: [componentInstance("M1", "Machine")],
       components: [
-        component("machine", { places: [place("hidden", { isPort: false })] }),
+        component("Machine", { places: [place("Hidden", { isPort: false })] }),
       ],
       fusions: [
         {
-          id: "f1",
-          name: "F1",
+          id: "F1",
           members: [
-            { kind: "place", placeId: "buffer" },
+            { kind: "place", placeId: "Buffer" },
             {
               kind: "componentPort",
-              componentInstanceId: "m1",
-              portPlaceId: "hidden",
+              componentInstanceId: "M1",
+              portPlaceId: "Hidden",
             },
           ],
         },
@@ -644,25 +618,24 @@ describe("flattenComponentInstancesForSimulation with fusions", () => {
     });
 
     expect(() => flatten({ definition })).toThrow(
-      /Fusion `F1` references component place `hidden`, but only places marked `isPort`/,
+      /Fusion `F1` references component place `Hidden`, but only places marked `isPort`/,
     );
   });
 
   it("rejects a fusion that holds two places of its net", () => {
     const definition = sdcpn({
-      places: [place("first"), place("second")],
+      places: [place("First"), place("Second")],
       fusions: [
         {
-          id: "f1",
-          name: "F1",
+          id: "F1",
           members: [
-            { kind: "place", placeId: "first" },
-            { kind: "place", placeId: "second" },
+            { kind: "place", placeId: "First" },
+            { kind: "place", placeId: "Second" },
           ],
         },
       ],
       // An instance, so flattening does not take its shortcut.
-      componentInstances: [componentInstance("m1", "machine")],
+      componentInstances: [componentInstance("M1", "Machine")],
       components: [machine()],
     });
 
@@ -673,14 +646,13 @@ describe("flattenComponentInstancesForSimulation with fusions", () => {
 
   it("rejects a fusion of a net with no instance, which has nothing to take a shortcut past", () => {
     const definition = sdcpn({
-      places: [place("first"), place("second")],
+      places: [place("First"), place("Second")],
       fusions: [
         {
-          id: "f1",
-          name: "F1",
+          id: "F1",
           members: [
-            { kind: "place", placeId: "first" },
-            { kind: "place", placeId: "second" },
+            { kind: "place", placeId: "First" },
+            { kind: "place", placeId: "Second" },
           ],
         },
       ],
@@ -694,23 +666,21 @@ describe("flattenComponentInstancesForSimulation with fusions", () => {
   it("rejects two fusions of one net that share a member", () => {
     const port = {
       kind: "componentPort" as const,
-      componentInstanceId: "m1",
-      portPlaceId: "in",
+      componentInstanceId: "M1",
+      portPlaceId: "In",
     };
     const definition = sdcpn({
-      places: [place("first"), place("second")],
-      componentInstances: [componentInstance("m1", "machine")],
+      places: [place("First"), place("Second")],
+      componentInstances: [componentInstance("M1", "Machine")],
       components: [machine()],
       fusions: [
         {
-          id: "f1",
-          name: "F1",
-          members: [{ kind: "place", placeId: "first" }, port],
+          id: "F1",
+          members: [{ kind: "place", placeId: "First" }, port],
         },
         {
-          id: "f2",
-          name: "F2",
-          members: [{ kind: "place", placeId: "second" }, port],
+          id: "F2",
+          members: [{ kind: "place", placeId: "Second" }, port],
         },
       ],
     });
@@ -720,24 +690,23 @@ describe("flattenComponentInstancesForSimulation with fusions", () => {
     );
   });
 
-  it("names an anchor inside a component after its fusion", () => {
+  it("keeps the id of an anchor inside a component that is no port", () => {
     const definition = sdcpn({
-      componentInstances: [componentInstance("line", "line")],
+      componentInstances: [componentInstance("Line1", "Line")],
       components: [
         machine(),
-        component("line", {
-          places: [place("feed", { name: "Feed" })],
-          componentInstances: [componentInstance("m1", "machine")],
+        component("Line", {
+          places: [place("Feed")],
+          componentInstances: [componentInstance("M1", "Machine")],
           fusions: [
             {
-              id: "f1",
-              name: "Belt",
+              id: "Belt",
               members: [
-                { kind: "place", placeId: "feed" },
+                { kind: "place", placeId: "Feed" },
                 {
                   kind: "componentPort",
-                  componentInstanceId: "m1",
-                  portPlaceId: "in",
+                  componentInstanceId: "M1",
+                  portPlaceId: "In",
                 },
               ],
             },
@@ -748,65 +717,62 @@ describe("flattenComponentInstancesForSimulation with fusions", () => {
 
     const result = flatten({ definition });
 
-    expect(
-      result.sdcpn.places.find(({ id }) => id === "line::feed"),
-    ).toMatchObject({ name: "Belt" });
+    expect(result.sdcpn.places.map(({ id }) => id)).toEqual([
+      "Line1::Feed",
+      "Line1::M1::Out",
+    ]);
   });
 
   describe("dynamics on a fused port", () => {
     /** A bath whose port cools at the bath's own rate. */
     const bath = () =>
-      component("bath", {
+      component("Bath", {
         types: [
           {
-            id: "part",
-            name: "Part",
+            id: "Part",
             iconSlug: "circle",
             displayColor: "#000",
-            elements: [{ elementId: "t", name: "temperature", type: "real" }],
+            elements: [{ id: "temperature", type: "real" }],
           },
         ],
         differentialEquations: [
-          { id: "cool", name: "Cool", colorId: "part", code: "", arity: 1 },
+          { id: "Cool", colorId: "Part", code: "", arity: 1 },
         ],
         parameters: [parameter("rate", { defaultValue: "2" })],
         places: [
-          place("pool", {
-            name: "Pool",
+          place("Pool", {
             isPort: true,
-            colorId: "part",
+            colorId: "Part",
             dynamicsEnabled: true,
-            dynamics: [{ differentialEquationId: "cool" }],
+            dynamics: [{ differentialEquationId: "Cool" }],
           }),
         ],
       });
     const poolOf = (instanceId: string) => ({
       kind: "componentPort" as const,
       componentInstanceId: instanceId,
-      portPlaceId: "pool",
+      portPlaceId: "Pool",
     });
 
     it("runs a port's equations on the root place fused with it, with the instance's parameter values", () => {
       const definition = sdcpn({
         types: [
           {
-            id: "part",
-            name: "Part",
+            id: "Part",
             iconSlug: "circle",
             displayColor: "#000",
-            elements: [{ elementId: "t", name: "temperature", type: "real" }],
+            elements: [{ id: "temperature", type: "real" }],
           },
         ],
-        places: [place("tank", { name: "Tank", colorId: "part" })],
+        places: [place("Tank", { colorId: "Part" })],
         componentInstances: [
-          componentInstance("b1", "bath", { parameterValues: { rate: "5" } }),
+          componentInstance("B1", "Bath", { parameterValues: { rate: "5" } }),
         ],
         components: [bath()],
         fusions: [
           {
-            id: "f1",
-            name: "F1",
-            members: [{ kind: "place", placeId: "tank" }, poolOf("b1")],
+            id: "F1",
+            members: [{ kind: "place", placeId: "Tank" }, poolOf("B1")],
           },
         ],
       });
@@ -816,44 +782,40 @@ describe("flattenComponentInstancesForSimulation with fusions", () => {
         rootParameterValues: { rate: 99 },
       });
 
-      expect(result.sdcpn.places.find(({ id }) => id === "tank")).toMatchObject(
+      expect(result.sdcpn.places.find(({ id }) => id === "Tank")).toMatchObject(
         {
           dynamicsEnabled: true,
-          dynamics: [{ differentialEquationId: "b1::cool" }],
+          dynamics: [{ differentialEquationId: "B1::Cool" }],
         },
       );
-      expect(result.placeParameterValues.get("tank")).toEqual({ rate: 5 });
+      expect(result.placeParameterValues.get("Tank")).toEqual({ rate: 5 });
     });
 
     it("lets two instances of one component share a fused port that runs dynamics", () => {
       const definition = sdcpn({
         componentInstances: [
-          componentInstance("b1", "bath"),
-          componentInstance("b2", "bath"),
+          componentInstance("B1", "Bath"),
+          componentInstance("B2", "Bath"),
         ],
         components: [bath()],
-        fusions: [
-          { id: "f1", name: "F1", members: [poolOf("b1"), poolOf("b2")] },
-        ],
+        fusions: [{ id: "F1", members: [poolOf("B1"), poolOf("B2")] }],
       });
 
       const result = flatten({ definition });
 
       expect(result.sdcpn.places).toMatchObject([
-        { id: "b1::pool", dynamics: [{ differentialEquationId: "b1::cool" }] },
+        { id: "B1::Pool", dynamics: [{ differentialEquationId: "B1::Cool" }] },
       ]);
     });
 
     it("refuses the ports of two components that each define an equation under one id", () => {
       const kiln: Component = {
         ...bath(),
-        id: "kiln",
-        name: "kiln",
+        id: "Kiln",
         differentialEquations: [
           {
-            id: "cool",
-            name: "Cool",
-            colorId: "part",
+            id: "Cool",
+            colorId: "Part",
             code: "return { temperature: 1 };",
             arity: 1,
           },
@@ -861,17 +823,15 @@ describe("flattenComponentInstancesForSimulation with fusions", () => {
       };
       const definition = sdcpn({
         componentInstances: [
-          componentInstance("b1", "bath"),
-          componentInstance("k1", "kiln"),
+          componentInstance("B1", "Bath"),
+          componentInstance("K1", "Kiln"),
         ],
         components: [bath(), kiln],
-        fusions: [
-          { id: "f1", name: "F1", members: [poolOf("b1"), poolOf("k1")] },
-        ],
+        fusions: [{ id: "F1", members: [poolOf("B1"), poolOf("K1")] }],
       });
 
       expect(() => flatten({ definition })).toThrow(
-        /Fusion `F1` joins places `Pool` and `Pool` that run different differential equations/,
+        /Fusion `F1` joins places `B1::Pool` and `K1::Pool` that run different differential equations/,
       );
     });
 
@@ -880,88 +840,80 @@ describe("flattenComponentInstancesForSimulation with fusions", () => {
         types: bath().types,
         differentialEquations: [
           {
-            id: "cool",
-            name: "Cool",
-            colorId: "part",
+            id: "Cool",
+            colorId: "Part",
             code: "return { temperature: 1 };",
             arity: 1,
           },
         ],
         places: [
-          place("tank", {
-            name: "Tank",
-            colorId: "part",
+          place("Tank", {
+            colorId: "Part",
             dynamicsEnabled: true,
-            dynamics: [{ differentialEquationId: "cool" }],
+            dynamics: [{ differentialEquationId: "Cool" }],
           }),
         ],
-        componentInstances: [componentInstance("b1", "bath")],
+        componentInstances: [componentInstance("B1", "Bath")],
         components: [bath()],
         fusions: [
           {
-            id: "f1",
-            name: "F1",
-            members: [{ kind: "place", placeId: "tank" }, poolOf("b1")],
+            id: "F1",
+            members: [{ kind: "place", placeId: "Tank" }, poolOf("B1")],
           },
         ],
       });
 
       expect(() => flatten({ definition })).toThrow(
-        /Fusion `F1` joins places `Tank` and `Pool` that run different differential equations/,
+        /Fusion `F1` joins places `Tank` and `B1::Pool` that run different differential equations/,
       );
     });
   });
 
   describe("interfaces", () => {
     /** A stage signature: In consumed, Out produced, a rate parameter. */
-    const stage = component("stage", {
+    const stage = component("Stage", {
       interface: true,
       places: [
-        place("stage_in", { name: "In", isPort: true, portDirection: "in" }),
-        place("stage_out", { name: "Out", isPort: true, portDirection: "out" }),
+        place("In", { isPort: true, portDirection: "in" }),
+        place("Out", { isPort: true, portDirection: "out" }),
       ],
-      parameters: [parameter("stage_rate", { variableName: "rate" })],
+      parameters: [parameter("rate")],
     });
 
-    /** An implementation of the stage, its ports and parameter under its own ids. */
+    /** An implementation of the stage, with its ports, its parameter and a transition of its own. */
     const implementation = (id: string) =>
       component(id, {
-        implements: ["stage"],
-        places: [
-          place(`${id}_in`, { name: "In", isPort: true }),
-          place(`${id}_out`, { name: "Out", isPort: true }),
-        ],
+        implements: ["Stage"],
+        places: [place("In", { isPort: true }), place("Out", { isPort: true })],
         transitions: [
-          transition(`${id}_work`, {
-            inputArcs: [{ placeId: `${id}_in`, weight: 1, type: "standard" }],
-            outputArcs: [{ placeId: `${id}_out`, weight: 1 }],
+          transition(`${id}Work`, {
+            inputArcs: [{ placeId: "In", weight: 1, type: "standard" }],
+            outputArcs: [{ placeId: "Out", weight: 1 }],
           }),
         ],
-        parameters: [
-          parameter(`${id}_rate`, { variableName: "rate", defaultValue: "1" }),
-        ],
+        parameters: [parameter("rate", { defaultValue: "1" })],
       });
 
     it("runs the document's default implementation for an instance of an interface", () => {
       const definition = sdcpn({
         transitions: [
-          transition("feed", {
+          transition("Feed", {
             outputArcs: [
               {
                 endpoint: {
                   kind: "componentPort",
-                  componentInstanceId: "s1",
-                  portPlaceId: "stage_in",
+                  componentInstanceId: "S1",
+                  portPlaceId: "In",
                 },
                 weight: 1,
               },
             ],
           }),
         ],
-        componentInstances: [componentInstance("s1", "stage")],
-        components: [stage, implementation("fast")],
+        componentInstances: [componentInstance("S1", "Stage")],
+        components: [stage, implementation("Fast")],
         implementations: [
-          { interface: { id: "stage" }, component: { id: "fast" } },
+          { interface: { id: "Stage" }, component: { id: "Fast" } },
         ],
       });
 
@@ -969,14 +921,14 @@ describe("flattenComponentInstancesForSimulation with fusions", () => {
 
       expect(result.sdcpn.components).toEqual([]);
       expect(result.sdcpn.places.map(({ id }) => id)).toEqual([
-        "s1::fast_in",
-        "s1::fast_out",
+        "S1::In",
+        "S1::Out",
       ]);
       expect(result.sdcpn.transitions).toMatchObject([
-        { id: "feed", outputArcs: [{ placeId: "s1::fast_in", weight: 1 }] },
+        { id: "Feed", outputArcs: [{ placeId: "S1::In", weight: 1 }] },
         {
-          id: "s1::fast_work",
-          inputArcs: [{ placeId: "s1::fast_in", weight: 1, type: "standard" }],
+          id: "S1::FastWork",
+          inputArcs: [{ placeId: "S1::In", weight: 1, type: "standard" }],
         },
       ]);
     });
@@ -984,50 +936,49 @@ describe("flattenComponentInstancesForSimulation with fusions", () => {
     it("lets an instance choose its implementation over the document's default", () => {
       const definition = sdcpn({
         componentInstances: [
-          componentInstance("s1", "stage"),
-          componentInstance("s2", "stage", { implementation: { id: "slow" } }),
+          componentInstance("S1", "Stage"),
+          componentInstance("S2", "Stage", { implementation: { id: "Slow" } }),
         ],
-        components: [stage, implementation("fast"), implementation("slow")],
+        components: [stage, implementation("Fast"), implementation("Slow")],
         implementations: [
-          { interface: { id: "stage" }, component: { id: "fast" } },
+          { interface: { id: "Stage" }, component: { id: "Fast" } },
         ],
       });
 
       const result = flatten({ definition });
 
       expect(result.sdcpn.transitions.map(({ id }) => id)).toEqual([
-        "s1::fast_work",
-        "s2::slow_work",
+        "S1::FastWork",
+        "S2::SlowWork",
       ]);
     });
 
     it("throws for an instance of an interface with nothing bound", () => {
       const definition = sdcpn({
-        componentInstances: [componentInstance("s1", "stage")],
-        components: [stage, implementation("fast")],
+        componentInstances: [componentInstance("S1", "Stage")],
+        components: [stage, implementation("Fast")],
       });
 
       expect(() => flatten({ definition })).toThrow(/no implementation to run/);
     });
 
-    it("fuses through an interface port onto the implementation's port of the same name", () => {
+    it("fuses through an interface port onto the implementation's port of the same id", () => {
       const definition = sdcpn({
-        places: [place("buffer")],
-        componentInstances: [componentInstance("s1", "stage")],
-        components: [stage, implementation("fast")],
+        places: [place("Buffer")],
+        componentInstances: [componentInstance("S1", "Stage")],
+        components: [stage, implementation("Fast")],
         implementations: [
-          { interface: { id: "stage" }, component: { id: "fast" } },
+          { interface: { id: "Stage" }, component: { id: "Fast" } },
         ],
         fusions: [
           {
-            id: "f1",
-            name: "F1",
+            id: "F1",
             members: [
-              { kind: "place", placeId: "buffer" },
+              { kind: "place", placeId: "Buffer" },
               {
                 kind: "componentPort",
-                componentInstanceId: "s1",
-                portPlaceId: "stage_in",
+                componentInstanceId: "S1",
+                portPlaceId: "In",
               },
             ],
           },
@@ -1036,70 +987,63 @@ describe("flattenComponentInstancesForSimulation with fusions", () => {
 
       const result = flatten({ definition });
 
-      expect(result.sdcpn.places.map(({ id }) => id)).not.toContain(
-        "s1::fast_in",
-      );
+      expect(result.sdcpn.places.map(({ id }) => id)).toEqual([
+        "Buffer",
+        "S1::Out",
+      ]);
       expect(
-        result.sdcpn.transitions.find(({ id }) => id === "s1::fast_work")!
+        result.sdcpn.transitions.find(({ id }) => id === "S1::FastWork")!
           .inputArcs,
-      ).toEqual([{ placeId: "buffer", weight: 1, type: "standard" }]);
+      ).toEqual([{ placeId: "Buffer", weight: 1, type: "standard" }]);
     });
 
-    it("maps the interface's parameters onto the implementation's by variable name", () => {
+    it("gives the implementation's parameter the value the instance sets for the interface's of the same id", () => {
       const definition = sdcpn({
         componentInstances: [
-          componentInstance("s1", "stage", {
-            parameterValues: { stage_rate: "5" },
+          componentInstance("S1", "Stage", {
+            parameterValues: { rate: "5" },
           }),
         ],
-        components: [stage, implementation("fast")],
+        components: [stage, implementation("Fast")],
         implementations: [
-          { interface: { id: "stage" }, component: { id: "fast" } },
+          { interface: { id: "Stage" }, component: { id: "Fast" } },
         ],
       });
 
       const result = flatten({ definition });
 
-      expect(result.sdcpn.parameters.map(({ id }) => id)).toEqual([
-        "s1::fast_rate",
-      ]);
-      expect(result.transitionParameterValues.get("s1::fast_work")).toEqual({
+      expect(result.sdcpn.parameters.map(({ id }) => id)).toEqual(["S1::rate"]);
+      expect(result.transitionParameterValues.get("S1::FastWork")).toEqual({
         rate: 5,
       });
     });
 
     it("runs an instance that sets no value at the interface's default, not the implementation's", () => {
       const definition = sdcpn({
-        componentInstances: [componentInstance("s1", "stage")],
+        componentInstances: [componentInstance("S1", "Stage")],
         components: [
           {
             ...stage,
-            parameters: [
-              parameter("stage_rate", {
-                variableName: "rate",
-                defaultValue: "5",
-              }),
-            ],
+            parameters: [parameter("rate", { defaultValue: "5" })],
           },
-          implementation("fast"),
+          implementation("Fast"),
         ],
         implementations: [
-          { interface: { id: "stage" }, component: { id: "fast" } },
+          { interface: { id: "Stage" }, component: { id: "Fast" } },
         ],
       });
 
       expect(
-        flatten({ definition }).transitionParameterValues.get("s1::fast_work"),
+        flatten({ definition }).transitionParameterValues.get("S1::FastWork"),
       ).toEqual({ rate: 5 });
     });
 
     it("throws when the implementation's port holds another token type than the interface's", () => {
       const colour = (id: string, type: "real" | "integer") => ({
         id,
-        name: id,
         iconSlug: "circle",
         displayColor: "#000",
-        elements: [{ elementId: `${id}_x`, name: "x", type }],
+        elements: [{ id: "x", type }],
       });
       const typed = (
         base: Component,
@@ -1112,53 +1056,53 @@ describe("flattenComponentInstancesForSimulation with fusions", () => {
           places: base.places.map((port) => ({ ...port, colorId })),
         });
       const definition = sdcpn({
-        componentInstances: [componentInstance("s1", "stage")],
+        componentInstances: [componentInstance("S1", "Stage")],
         components: [
-          typed(stage, "reals", "real"),
-          typed(implementation("fast"), "integers", "integer"),
+          typed(stage, "Reals", "real"),
+          typed(implementation("Fast"), "Integers", "integer"),
         ],
         implementations: [
-          { interface: { id: "stage" }, component: { id: "fast" } },
+          { interface: { id: "Stage" }, component: { id: "Fast" } },
         ],
       });
 
       expect(() => flatten({ definition })).toThrow(
-        /`s1` cannot run `fast`: Port In of fast holds a different token type/,
+        /`S1` cannot run `Fast`: Port In of Fast holds a different token type/,
       );
     });
 
     it("throws when an implementation runs inside itself, naming the components", () => {
-      const nested = component("fast", {
-        ...implementation("fast"),
-        componentInstances: [componentInstance("again", "stage")],
+      const nested = component("Fast", {
+        ...implementation("Fast"),
+        componentInstances: [componentInstance("Again", "Stage")],
       });
       const definition = sdcpn({
-        componentInstances: [componentInstance("s1", "stage")],
+        componentInstances: [componentInstance("S1", "Stage")],
         components: [stage, nested],
         implementations: [
-          { interface: { id: "stage" }, component: { id: "fast" } },
+          { interface: { id: "Stage" }, component: { id: "Fast" } },
         ],
       });
 
       expect(() => flatten({ definition })).toThrow(
-        "Component cycle detected: `fast` -> `fast`",
+        "Component cycle detected: `Fast` -> `Fast`",
       );
     });
 
     it("throws when the implementation lacks a port of the interface", () => {
-      const partial = component("partial", {
-        implements: ["stage"],
-        places: [place("partial_in", { name: "In", isPort: true })],
+      const partial = component("Partial", {
+        implements: ["Stage"],
+        places: [place("In", { isPort: true })],
       });
       const definition = sdcpn({
         transitions: [
-          transition("drain", {
+          transition("Drain", {
             inputArcs: [
               {
                 endpoint: {
                   kind: "componentPort",
-                  componentInstanceId: "s1",
-                  portPlaceId: "stage_out",
+                  componentInstanceId: "S1",
+                  portPlaceId: "Out",
                 },
                 weight: 1,
                 type: "standard",
@@ -1167,43 +1111,40 @@ describe("flattenComponentInstancesForSimulation with fusions", () => {
           }),
         ],
         componentInstances: [
-          componentInstance("s1", "stage", {
-            implementation: { id: "partial" },
+          componentInstance("S1", "Stage", {
+            implementation: { id: "Partial" },
           }),
         ],
         components: [stage, partial],
       });
 
       expect(() => flatten({ definition })).toThrow(
-        /`s1` cannot run `partial`: partial has no port named Out/,
+        /`S1` cannot run `Partial`: Partial has no port Out/,
       );
     });
 
     it("checks an implementation once for its instance, however many fusions reach its ports", () => {
       const indices = Array.from({ length: 1000 }, (_, index) => index);
-      const ports = (componentId: string) =>
-        indices.map((index) =>
-          place(`${componentId}_${index}`, { name: `P${index}`, isPort: true }),
-        );
+      const ports = () =>
+        indices.map((index) => place(`P${index}`, { isPort: true }));
       const definition = sdcpn({
-        places: indices.map((index) => place(`root_${index}`)),
-        componentInstances: [componentInstance("w1", "wide")],
+        places: indices.map((index) => place(`Root${index}`)),
+        componentInstances: [componentInstance("W1", "Wide")],
         components: [
-          component("wide", { interface: true, places: ports("wide") }),
-          component("impl", { implements: ["wide"], places: ports("impl") }),
+          component("Wide", { interface: true, places: ports() }),
+          component("Impl", { implements: ["Wide"], places: ports() }),
         ],
         implementations: [
-          { interface: { id: "wide" }, component: { id: "impl" } },
+          { interface: { id: "Wide" }, component: { id: "Impl" } },
         ],
         fusions: indices.map((index) => ({
-          id: `f${index}`,
-          name: `F${index}`,
+          id: `F${index}`,
           members: [
-            { kind: "place", placeId: `root_${index}` },
+            { kind: "place", placeId: `Root${index}` },
             {
               kind: "componentPort",
-              componentInstanceId: "w1",
-              portPlaceId: `wide_${index}`,
+              componentInstanceId: "W1",
+              portPlaceId: `P${index}`,
             },
           ],
         })),
@@ -1214,7 +1155,7 @@ describe("flattenComponentInstancesForSimulation with fusions", () => {
       const elapsedMs = Date.now() - started;
 
       expect(result.sdcpn.places.map(({ id }) => id)).toEqual(
-        indices.map((index) => `root_${index}`),
+        indices.map((index) => `Root${index}`),
       );
       // One check takes milliseconds; one for every fusion takes several
       // seconds.
@@ -1225,17 +1166,17 @@ describe("flattenComponentInstancesForSimulation with fusions", () => {
       const size = 10_000;
       const definition = sdcpn({
         componentInstances: Array.from({ length: size }, (_, index) =>
-          componentInstance(`s${index}`, "stage"),
+          componentInstance(`S${index}`, "Stage"),
         ),
-        components: [stage, implementation("fast")],
+        components: [stage, implementation("Fast")],
         implementations: [
           ...Array.from({ length: 25 * size }, (_, index) => ({
-            interface: { id: `other${index}` },
-            component: { id: "fast" },
+            interface: { id: `Other${index}` },
+            component: { id: "Fast" },
           })),
-          { interface: { id: "stage" }, component: { id: "fast" } },
+          { interface: { id: "Stage" }, component: { id: "Fast" } },
           // Of two entries for one interface the first applies.
-          { interface: { id: "stage" }, component: { id: "gone" } },
+          { interface: { id: "Stage" }, component: { id: "Gone" } },
         ],
       });
 
@@ -1244,33 +1185,33 @@ describe("flattenComponentInstancesForSimulation with fusions", () => {
       const elapsedMs = Date.now() - started;
 
       expect(result.sdcpn.transitions).toHaveLength(size);
-      expect(result.sdcpn.transitions[0]?.id).toBe("s0::fast_work");
+      expect(result.sdcpn.transitions[0]?.id).toBe("S0::FastWork");
       // One read of the list takes milliseconds; a search of it for every
       // instance takes several seconds.
       expect(elapsedMs).toBeLessThan(1_000);
     });
 
     it("checks what runs once for the instances bound alike, however many", () => {
-      // Five thousand ports of one name on the interface, which all map onto
+      // Five thousand ports of one id on the interface, which all stand for
       // the implementation's one: nothing but the check grows with them.
-      const wide = component("wide", {
+      const wide = component("Wide", {
         interface: true,
-        places: Array.from({ length: 5_000 }, (_, index) =>
-          place(`wide_${index}`, { name: "In", isPort: true }),
+        places: Array.from({ length: 5_000 }, () =>
+          place("In", { isPort: true }),
         ),
       });
-      const narrow = component("narrow", {
-        implements: ["wide"],
-        places: [place("narrow_in", { name: "In", isPort: true })],
+      const narrow = component("Narrow", {
+        implements: ["Wide"],
+        places: [place("In", { isPort: true })],
       });
       const instances = 2_000;
       const definition = sdcpn({
         componentInstances: Array.from({ length: instances }, (_, index) =>
-          componentInstance(`s${index}`, "wide"),
+          componentInstance(`S${index}`, "Wide"),
         ),
         components: [wide, narrow],
         implementations: [
-          { interface: { id: "wide" }, component: { id: "narrow" } },
+          { interface: { id: "Wide" }, component: { id: "Narrow" } },
         ],
       });
 
@@ -1286,37 +1227,30 @@ describe("flattenComponentInstancesForSimulation with fusions", () => {
 
     it("reads an interface's token types once, however many instances of it run", () => {
       const size = 10_000;
-      const weight = { elementId: "w", name: "weight", type: "real" } as const;
+      const weight = { id: "weight", type: "real" } as const;
       const color = (id: string): Color => ({
         id,
-        name: id,
         iconSlug: "circle",
         displayColor: "#000",
         elements: [weight],
       });
-      const typed = component("typed", {
+      const typed = component("Typed", {
         interface: true,
         types: Array.from({ length: size }, (_, index) =>
-          color(`type-${index}`),
+          color(`Type${index}`),
         ),
-        places: [
-          place("typed_in", {
-            name: "In",
-            isPort: true,
-            colorId: `type-${size - 1}`,
-          }),
-        ],
+        places: [place("In", { isPort: true, colorId: `Type${size - 1}` })],
       });
-      const small = component("small", {
-        implements: ["typed"],
-        types: [color("t")],
-        places: [place("small_in", { name: "In", isPort: true, colorId: "t" })],
+      const small = component("Small", {
+        implements: ["Typed"],
+        types: [color("Load")],
+        places: [place("In", { isPort: true, colorId: "Load" })],
       });
       const instances = 5_000;
       const definition = sdcpn({
         componentInstances: Array.from({ length: instances }, (_, index) =>
-          componentInstance(`s${index}`, "typed", {
-            implementation: { id: "small" },
+          componentInstance(`S${index}`, "Typed", {
+            implementation: { id: "Small" },
           }),
         ),
         components: [typed, small],

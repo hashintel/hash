@@ -25,12 +25,11 @@ const sirConfig = {
   runCount: 6,
 };
 
-/** A source firing at rate 5 into `sink`. */
+/** A source firing at rate 5 into `Sink`. */
 const poisson: SDCPN = {
   places: [
     {
-      id: "sink",
-      name: "Sink",
+      id: "Sink",
       colorId: null,
       dynamicsEnabled: false,
       x: 0,
@@ -39,10 +38,9 @@ const poisson: SDCPN = {
   ],
   transitions: [
     {
-      id: "arrive",
-      name: "Arrive",
+      id: "Arrive",
       inputArcs: [],
-      outputArcs: [{ placeId: "sink", weight: 1 }],
+      outputArcs: [{ placeId: "Sink", weight: 1 }],
       lambdaType: "stochastic",
       lambdaCode: "export default Lambda(() => 5);",
       transitionKernelCode: "",
@@ -56,13 +54,12 @@ const poisson: SDCPN = {
 };
 
 /**
- * An untimed net. `move` drains `source` into `sink`. `never` keeps its
+ * An untimed net. `Move` drains `Source` into `Sink`. `Never` keeps its
  * token, and its guard never holds.
  */
 const drain: SDCPN = {
-  places: ["source", "sink", "hold"].map((id) => ({
+  places: ["Source", "Sink", "Hold"].map((id) => ({
     id,
-    name: id,
     colorId: null,
     dynamicsEnabled: false,
     x: 0,
@@ -70,10 +67,9 @@ const drain: SDCPN = {
   })),
   transitions: [
     {
-      id: "move",
-      name: "Move",
-      inputArcs: [{ placeId: "source", weight: 1, type: "standard" }],
-      outputArcs: [{ placeId: "sink", weight: 1 }],
+      id: "Move",
+      inputArcs: [{ placeId: "Source", weight: 1, type: "standard" }],
+      outputArcs: [{ placeId: "Sink", weight: 1 }],
       lambdaType: "predicate",
       lambdaCode: "",
       transitionKernelCode: "",
@@ -81,9 +77,8 @@ const drain: SDCPN = {
       y: 0,
     },
     {
-      id: "never",
-      name: "Never",
-      inputArcs: [{ placeId: "hold", weight: 1, type: "read" }],
+      id: "Never",
+      inputArcs: [{ placeId: "Hold", weight: 1, type: "read" }],
       outputArcs: [],
       lambdaType: "predicate",
       lambdaCode: "export default Lambda(() => false);",
@@ -116,7 +111,7 @@ const adaptivePoisson = (metric: MonteCarloFrameMetric, runCount: number) =>
   createMonteCarloSimulator({
     sdcpn: poisson,
     hirArtifacts: compileHirArtifacts(poisson).artifacts,
-    initialMarking: { sink: 0 },
+    initialMarking: { Sink: 0 },
     parameterValues: {},
     seed: 4,
     dt: 0.25,
@@ -193,7 +188,7 @@ describe("an experiment whose runs a stepper advances", () => {
       createMonteCarloSimulator({
         sdcpn: poisson,
         hirArtifacts: compileHirArtifacts(poisson).artifacts,
-        initialMarking: { sink: 0 },
+        initialMarking: { Sink: 0 },
         parameterValues: {},
         seed: 4,
         dt: 0.25,
@@ -207,7 +202,7 @@ describe("an experiment whose runs a stepper advances", () => {
     const counts = (simulator: ReturnType<typeof create>) =>
       Array.from(
         { length: 200 },
-        (_, run) => simulator.getRunSnapshot(run).placeTokenCounts.sink ?? 0,
+        (_, run) => simulator.getRunSnapshot(run).placeTokenCounts.Sink ?? 0,
       );
 
     const first = create();
@@ -263,7 +258,7 @@ describe("an experiment whose runs a stepper advances", () => {
     const simulator = createMonteCarloSimulator({
       sdcpn: poisson,
       hirArtifacts: compileHirArtifacts(poisson).artifacts,
-      initialMarking: { sink: 0 },
+      initialMarking: { Sink: 0 },
       parameterValues: {},
       seed: 4,
       dt: 0.25,
@@ -309,7 +304,7 @@ describe("an experiment whose runs a stepper advances", () => {
 
   it("shows a metric the transitions that fired since the sample before", () => {
     const { metric, samples } = readingsOf((frame) => {
-      const state = frame.getTransitionState("arrive")!;
+      const state = frame.getTransitionState("Arrive")!;
       return { fired: state.firedInThisFrame, count: state.firingCount };
     });
     const simulator = adaptivePoisson(metric, 20);
@@ -334,7 +329,7 @@ describe("an experiment whose runs a stepper advances", () => {
       const simulator = createMonteCarloSimulator({
         sdcpn: poisson,
         hirArtifacts: compileHirArtifacts(poisson).artifacts,
-        initialMarking: { sink: 0 },
+        initialMarking: { Sink: 0 },
         parameterValues: {},
         seed: 4,
         dt: 0.1,
@@ -370,12 +365,12 @@ describe("an experiment whose runs a stepper advances", () => {
         createRunDriver?: ReturnType<typeof createStepperRunDriverFactory>,
       ) => {
         const { metric, samples } = readingsOf((frame) =>
-          frame.getPlaceTokenCount("sink"),
+          frame.getPlaceTokenCount("Sink"),
         );
         const simulator = createMonteCarloSimulator({
           sdcpn: drain,
           hirArtifacts: compileHirArtifacts(drain).artifacts,
-          initialMarking: { source: 3, sink: 0, hold: 1 },
+          initialMarking: { Source: 3, Sink: 0, Hold: 1 },
           parameterValues: {},
           seed: 4,
           // A sample per step.
@@ -396,7 +391,7 @@ describe("an experiment whose runs a stepper advances", () => {
 
       const engine = sinkPerStep();
       // Three steps move the tokens. The fourth fires nothing and ends the
-      // run, though `never` still has its token.
+      // run, though `Never` still has its token.
       expect(engine.samples).toEqual([
         [0, 0],
         [1, 1],

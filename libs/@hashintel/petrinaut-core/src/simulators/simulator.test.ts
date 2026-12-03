@@ -31,8 +31,7 @@ const timedNet: SDCPN = {
   ...emptyNet,
   transitions: [
     {
-      id: "arrive",
-      name: "Arrive",
+      id: "Arrive",
       inputArcs: [],
       outputArcs: [],
       lambdaType: "stochastic",

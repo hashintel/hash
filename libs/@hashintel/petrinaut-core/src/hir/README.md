@@ -49,7 +49,7 @@ No file gathers the imports that other blocks of Core make by path:
 | Importer                                             | Files it imports                                                                                                                                                                                     |
 | ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | The constraints, the view HIR and the scenarios      | `hir.ts`, `hir-schema.ts`, `surface-context.ts`, `lower-typescript.ts`, `typecheck.ts`, `interpret.ts`, `instantiate.ts`, `emit-buffer-js.ts`, `metric-shape.ts`, `user-code-form.ts`, `scenario.ts` |
-| The language service, with its client and its worker | `compile.ts`, `classify-net.ts`, `metric-shape.ts`, `surface-context.ts`                                                                                                                             |
+| The language service, with its client and its worker | `compile.ts`, `classify-net.ts`, `metric-shape.ts`, `surface-context.ts`, `arc-token-type.ts`                                                                                                        |
 | The WebGPU backend and the solver of the steppers    | `hir.ts`, `surface-context.ts`, `typecheck.ts`                                                                                                                                                       |
 | The frames                                           | `instantiate.ts`                                                                                                                                                                                     |
 
@@ -105,6 +105,7 @@ outside the supported HIR subset is a blocking diagnostic.
 | `hir.ts`              | JSON-friendly expression tree, node ids, spans and the `HirType` algebra. |
 | `lower-typescript.ts` | Lowers the accepted TypeScript subset to HIR.                             |
 | `surface-context.ts`  | Builds model-derived facts for each surface.                              |
+| `arc-token-type.ts`   | Resolves the place an arc reaches and its token type, in the place's net. |
 | `typecheck.ts`        | Infers node types and checks HIR against the surface context.             |
 | `analyze.ts`          | Computes dependencies, distribution DAGs and binding usage.               |
 | `lint.ts`             | Converts semantic checks into editor diagnostics.                         |

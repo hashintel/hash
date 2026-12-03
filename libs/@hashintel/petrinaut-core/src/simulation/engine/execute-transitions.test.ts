@@ -24,21 +24,19 @@ import type { Color, Place, Transition } from "../../types/sdcpn";
 import type { SimulationInstance } from "./types";
 
 const type1: Color = {
-  id: "type1",
-  name: "Type1",
+  id: "Type1",
   iconSlug: "circle",
   displayColor: "#FF0000",
-  elements: [{ elementId: "e1", name: "x", type: "real" }],
+  elements: [{ id: "x", type: "real" }],
 };
 
 const type2: Color = {
-  id: "type2",
-  name: "Type2",
+  id: "Type2",
   iconSlug: "square",
   displayColor: "#00FF00",
   elements: [
-    { elementId: "e1", name: "x", type: "real" },
-    { elementId: "e2", name: "y", type: "real" },
+    { id: "x", type: "real" },
+    { id: "y", type: "real" },
   ],
 };
 
@@ -48,10 +46,9 @@ const transitionState = (timeSinceLastFiringMs = 1.0) => ({
   firingCount: 0,
 });
 
-function makePlace(id: string, name: string, colorId: string | null): Place {
+function makePlace(id: string, colorId: string | null): Place {
   return {
     id,
-    name,
     colorId,
     dynamicsEnabled: false,
     x: 0,
@@ -64,7 +61,6 @@ function makeTransition(
     Partial<Omit<Transition, "id" | "inputArcs" | "outputArcs">>,
 ): Transition {
   return {
-    name: "Transition",
     lambdaType: "stochastic",
     lambdaCode: "",
     transitionKernelCode: "",
@@ -100,6 +96,7 @@ function makeSimulation({
     ),
     types: new Map(types.map((type) => [type.id, type])),
     differentialEquationFns: new Map(),
+    compiledItemKeys: new Map(),
     compiledTransitions: new Map(
       transitions.map((transition) => {
         const lambdaFn = lambdaFns.get(transition.id);
@@ -165,20 +162,20 @@ const constantKernel =
 describe("executeTransitions", () => {
   it("returns the original frame when no transitions can fire", () => {
     const transition = makeTransition({
-      id: "t1",
-      inputArcs: [{ placeId: "p1", weight: 1, type: "standard" }],
-      outputArcs: [{ placeId: "p2", weight: 1 }],
+      id: "Transition1",
+      inputArcs: [{ placeId: "Place1", weight: 1, type: "standard" }],
+      outputArcs: [{ placeId: "Place2", weight: 1 }],
     });
     const simulation = makeSimulation({
       transitions: [transition],
-      lambdaFns: new Map([["t1", () => 1.0]]),
+      lambdaFns: new Map([["Transition1", () => 1.0]]),
     });
     const frame = makeTestFrame({
       places: {
-        p1: { elements: type1.elements, tokens: [] },
+        Place1: { elements: type1.elements, tokens: [] },
       },
       transitions: {
-        t1: transitionState(),
+        Transition1: transitionState(),
       },
     });
 
@@ -195,27 +192,24 @@ describe("executeTransitions", () => {
 
   it("removes tokens and adds new tokens when a single transition fires", () => {
     const transition = makeTransition({
-      id: "t1",
-      inputArcs: [{ placeId: "p1", weight: 1, type: "standard" }],
-      outputArcs: [{ placeId: "p2", weight: 1 }],
+      id: "Transition1",
+      inputArcs: [{ placeId: "Place1", weight: 1, type: "standard" }],
+      outputArcs: [{ placeId: "Place2", weight: 1 }],
     });
     const simulation = makeSimulation({
-      places: [
-        makePlace("p1", "Place 1", "type1"),
-        makePlace("p2", "Place 2", "type1"),
-      ],
+      places: [makePlace("Place1", "Type1"), makePlace("Place2", "Type1")],
       transitions: [transition],
       types: [type1],
-      lambdaFns: new Map([["t1", () => 10.0]]),
-      kernelFns: new Map([["t1", constantKernel(2.0)]]),
+      lambdaFns: new Map([["Transition1", () => 10.0]]),
+      kernelFns: new Map([["Transition1", constantKernel(2.0)]]),
     });
     const frame = makeTestFrame({
       places: {
-        p1: { elements: type1.elements, tokens: [{ x: 1.0 }, { x: 1.5 }] },
-        p2: { elements: type1.elements, tokens: [] },
+        Place1: { elements: type1.elements, tokens: [{ x: 1.0 }, { x: 1.5 }] },
+        Place2: { elements: type1.elements, tokens: [] },
       },
       transitions: {
-        t1: transitionState(),
+        Transition1: transitionState(),
       },
     });
 
@@ -226,42 +220,42 @@ describe("executeTransitions", () => {
       simulation.rngState,
     );
 
-    expect(result.frame.places.p1?.count).toBe(1);
-    expect(decodePlaceTokens(frame.layout, result.rawFrame, "p1")).toEqual([
+    expect(result.frame.places.Place1?.count).toBe(1);
+    expect(decodePlaceTokens(frame.layout, result.rawFrame, "Place1")).toEqual([
       { x: 1.5 },
     ]);
-    expect(result.frame.places.p2?.count).toBe(1);
-    expect(decodePlaceTokens(frame.layout, result.rawFrame, "p2")).toEqual([
+    expect(result.frame.places.Place2?.count).toBe(1);
+    expect(decodePlaceTokens(frame.layout, result.rawFrame, "Place2")).toEqual([
       { x: 2.0 },
     ]);
-    expect(result.frame.transitions.t1?.timeSinceLastFiringMs).toBe(0);
+    expect(result.frame.transitions.Transition1?.timeSinceLastFiringMs).toBe(0);
     expect(result.transitionFired).toBe(true);
   });
 
   it("keeps read arc tokens in the frame when a transition fires", () => {
     const transition = makeTransition({
-      id: "t1",
+      id: "Transition1",
       inputArcs: [
-        { placeId: "p1", weight: 1, type: "standard" },
-        { placeId: "p2", weight: 1, type: "read" },
+        { placeId: "Source", weight: 1, type: "standard" },
+        { placeId: "Guard", weight: 1, type: "read" },
       ],
-      outputArcs: [{ placeId: "p3", weight: 1 }],
+      outputArcs: [{ placeId: "Target", weight: 1 }],
       lambdaType: "predicate",
     });
     const simulation = makeSimulation({
       places: [
-        makePlace("p1", "Source", "type1"),
-        makePlace("p2", "Guard", "type1"),
-        makePlace("p3", "Target", "type1"),
+        makePlace("Source", "Type1"),
+        makePlace("Guard", "Type1"),
+        makePlace("Target", "Type1"),
       ],
       transitions: [transition],
       types: [type1],
-      lambdaFns: new Map([["t1", () => true]]),
+      lambdaFns: new Map([["Transition1", () => true]]),
       kernelFns: new Map<string, HirCompiledBufferKernel>([
         [
-          "t1",
+          "Transition1",
           (f64, _u64, _u8, placeBases, indices, outF64) => {
-            // Forward the read arc (Guard) token's x — type1 stride is 8.
+            // Forward the read arc (Guard) token's x — Type1 stride is 8.
             outF64[0] = f64[(placeBases[1]! + indices[1]! * 8) / 8]!;
           },
         ],
@@ -269,12 +263,12 @@ describe("executeTransitions", () => {
     });
     const frame = makeTestFrame({
       places: {
-        p1: { elements: type1.elements, tokens: [{ x: 3.0 }] },
-        p2: { elements: type1.elements, tokens: [{ x: 7.0 }] },
-        p3: { elements: type1.elements, tokens: [] },
+        Source: { elements: type1.elements, tokens: [{ x: 3.0 }] },
+        Guard: { elements: type1.elements, tokens: [{ x: 7.0 }] },
+        Target: { elements: type1.elements, tokens: [] },
       },
       transitions: {
-        t1: transitionState(),
+        Transition1: transitionState(),
       },
     });
 
@@ -286,14 +280,16 @@ describe("executeTransitions", () => {
     );
 
     expect(result.transitionFired).toBe(true);
-    expect(result.frame.places.p1?.count).toBe(0);
-    expect(result.frame.places.p2?.count).toBe(1);
-    expect(result.frame.places.p3?.count).toBe(1);
-    expect(decodePlaceTokens(frame.layout, result.rawFrame, "p1")).toEqual([]);
-    expect(decodePlaceTokens(frame.layout, result.rawFrame, "p2")).toEqual([
+    expect(result.frame.places.Source?.count).toBe(0);
+    expect(result.frame.places.Guard?.count).toBe(1);
+    expect(result.frame.places.Target?.count).toBe(1);
+    expect(decodePlaceTokens(frame.layout, result.rawFrame, "Source")).toEqual(
+      [],
+    );
+    expect(decodePlaceTokens(frame.layout, result.rawFrame, "Guard")).toEqual([
       { x: 7.0 },
     ]);
-    expect(decodePlaceTokens(frame.layout, result.rawFrame, "p3")).toEqual([
+    expect(decodePlaceTokens(frame.layout, result.rawFrame, "Target")).toEqual([
       { x: 7.0 },
     ]);
   });
@@ -301,45 +297,45 @@ describe("executeTransitions", () => {
   it("executes multiple transitions sequentially with proper token removal between each", () => {
     const transitions = [
       makeTransition({
-        id: "t1",
-        inputArcs: [{ placeId: "p1", weight: 1, type: "standard" }],
-        outputArcs: [{ placeId: "p2", weight: 1 }],
+        id: "Transition1",
+        inputArcs: [{ placeId: "Place1", weight: 1, type: "standard" }],
+        outputArcs: [{ placeId: "Place2", weight: 1 }],
       }),
       makeTransition({
-        id: "t2",
-        inputArcs: [{ placeId: "p1", weight: 1, type: "standard" }],
-        outputArcs: [{ placeId: "p3", weight: 1 }],
+        id: "Transition2",
+        inputArcs: [{ placeId: "Place1", weight: 1, type: "standard" }],
+        outputArcs: [{ placeId: "Place3", weight: 1 }],
       }),
     ];
     const simulation = makeSimulation({
       places: [
-        makePlace("p1", "Place 1", "type1"),
-        makePlace("p2", "Place 2", "type1"),
-        makePlace("p3", "Place 3", "type1"),
+        makePlace("Place1", "Type1"),
+        makePlace("Place2", "Type1"),
+        makePlace("Place3", "Type1"),
       ],
       transitions,
       types: [type1],
       lambdaFns: new Map([
-        ["t1", () => 10.0],
-        ["t2", () => 10.0],
+        ["Transition1", () => 10.0],
+        ["Transition2", () => 10.0],
       ]),
       kernelFns: new Map([
-        ["t1", constantKernel(5.0)],
-        ["t2", constantKernel(10.0)],
+        ["Transition1", constantKernel(5.0)],
+        ["Transition2", constantKernel(10.0)],
       ]),
     });
     const frame = makeTestFrame({
       places: {
-        p1: {
+        Place1: {
           elements: type1.elements,
           tokens: [{ x: 1.0 }, { x: 2.0 }, { x: 3.0 }],
         },
-        p2: { elements: type1.elements, tokens: [] },
-        p3: { elements: type1.elements, tokens: [] },
+        Place2: { elements: type1.elements, tokens: [] },
+        Place3: { elements: type1.elements, tokens: [] },
       },
       transitions: {
-        t1: transitionState(),
-        t2: transitionState(),
+        Transition1: transitionState(),
+        Transition2: transitionState(),
       },
     });
 
@@ -350,36 +346,33 @@ describe("executeTransitions", () => {
       simulation.rngState,
     );
 
-    expect(result.frame.places.p1?.count).toBe(1);
-    expect(result.frame.places.p2?.count).toBe(1);
-    expect(result.frame.places.p3?.count).toBe(1);
-    expect(result.frame.transitions.t1?.timeSinceLastFiringMs).toBe(0);
-    expect(result.frame.transitions.t2?.timeSinceLastFiringMs).toBe(0);
+    expect(result.frame.places.Place1?.count).toBe(1);
+    expect(result.frame.places.Place2?.count).toBe(1);
+    expect(result.frame.places.Place3?.count).toBe(1);
+    expect(result.frame.transitions.Transition1?.timeSinceLastFiringMs).toBe(0);
+    expect(result.frame.transitions.Transition2?.timeSinceLastFiringMs).toBe(0);
   });
 
   it("handles transitions with multi-dimensional tokens", () => {
     const transition = makeTransition({
-      id: "t1",
-      inputArcs: [{ placeId: "p1", weight: 1, type: "standard" }],
-      outputArcs: [{ placeId: "p2", weight: 1 }],
+      id: "Transition1",
+      inputArcs: [{ placeId: "Place1", weight: 1, type: "standard" }],
+      outputArcs: [{ placeId: "Place2", weight: 1 }],
     });
     const simulation = makeSimulation({
-      places: [
-        makePlace("p1", "Place 1", "type2"),
-        makePlace("p2", "Place 2", "type2"),
-      ],
+      places: [makePlace("Place1", "Type2"), makePlace("Place2", "Type2")],
       transitions: [transition],
       types: [type2],
-      lambdaFns: new Map([["t1", () => 10.0]]),
-      kernelFns: new Map([["t1", constantKernel(3.0, 4.0)]]),
+      lambdaFns: new Map([["Transition1", () => 10.0]]),
+      kernelFns: new Map([["Transition1", constantKernel(3.0, 4.0)]]),
     });
     const frame = makeTestFrame({
       places: {
-        p1: { elements: type2.elements, tokens: [{ x: 1.0, y: 2.0 }] },
-        p2: { elements: type2.elements, tokens: [] },
+        Place1: { elements: type2.elements, tokens: [{ x: 1.0, y: 2.0 }] },
+        Place2: { elements: type2.elements, tokens: [] },
       },
       transitions: {
-        t1: transitionState(),
+        Transition1: transitionState(),
       },
     });
 
@@ -390,9 +383,9 @@ describe("executeTransitions", () => {
       simulation.rngState,
     );
 
-    expect(result.frame.places.p1?.count).toBe(0);
-    expect(result.frame.places.p2?.count).toBe(1);
-    expect(decodePlaceTokens(frame.layout, result.rawFrame, "p2")).toEqual([
+    expect(result.frame.places.Place1?.count).toBe(0);
+    expect(result.frame.places.Place2?.count).toBe(1);
+    expect(decodePlaceTokens(frame.layout, result.rawFrame, "Place2")).toEqual([
       { x: 3.0, y: 4.0 },
     ]);
   });
@@ -400,40 +393,37 @@ describe("executeTransitions", () => {
   it("updates timeSinceLastFiringMs for transitions that did not fire", () => {
     const transitions = [
       makeTransition({
-        id: "t1",
-        inputArcs: [{ placeId: "p1", weight: 1, type: "standard" }],
-        outputArcs: [{ placeId: "p2", weight: 1 }],
+        id: "Transition1",
+        inputArcs: [{ placeId: "Place1", weight: 1, type: "standard" }],
+        outputArcs: [{ placeId: "Place2", weight: 1 }],
       }),
       makeTransition({
-        id: "t2",
-        inputArcs: [{ placeId: "p1", weight: 1, type: "standard" }],
-        outputArcs: [{ placeId: "p2", weight: 1 }],
+        id: "Transition2",
+        inputArcs: [{ placeId: "Place1", weight: 1, type: "standard" }],
+        outputArcs: [{ placeId: "Place2", weight: 1 }],
       }),
     ];
     const simulation = makeSimulation({
-      places: [
-        makePlace("p1", "Place 1", "type1"),
-        makePlace("p2", "Place 2", "type1"),
-      ],
+      places: [makePlace("Place1", "Type1"), makePlace("Place2", "Type1")],
       transitions,
       types: [type1],
       lambdaFns: new Map([
-        ["t1", () => 10.0],
-        ["t2", () => 0.001],
+        ["Transition1", () => 10.0],
+        ["Transition2", () => 0.001],
       ]),
       kernelFns: new Map([
-        ["t1", constantKernel(2.0)],
-        ["t2", constantKernel(3.0)],
+        ["Transition1", constantKernel(2.0)],
+        ["Transition2", constantKernel(3.0)],
       ]),
     });
     const frame = makeTestFrame({
       places: {
-        p1: { elements: type1.elements, tokens: [{ x: 1.0 }, { x: 1.5 }] },
-        p2: { elements: type1.elements, tokens: [] },
+        Place1: { elements: type1.elements, tokens: [{ x: 1.0 }, { x: 1.5 }] },
+        Place2: { elements: type1.elements, tokens: [] },
       },
       transitions: {
-        t1: transitionState(0.5),
-        t2: transitionState(0.3),
+        Transition1: transitionState(0.5),
+        Transition2: transitionState(0.3),
       },
     });
 
@@ -444,7 +434,9 @@ describe("executeTransitions", () => {
       simulation.rngState,
     );
 
-    expect(result.frame.transitions.t1?.timeSinceLastFiringMs).toBe(0);
-    expect(result.frame.transitions.t2?.timeSinceLastFiringMs).toBe(0.4);
+    expect(result.frame.transitions.Transition1?.timeSinceLastFiringMs).toBe(0);
+    expect(result.frame.transitions.Transition2?.timeSinceLastFiringMs).toBe(
+      0.4,
+    );
   });
 });

@@ -27,33 +27,31 @@ function check(sdcpn: SDCPN, extensions?: PetrinautExtensionSettings) {
 
 describe("checkSDCPN", () => {
   describe("Color IDs with special characters", () => {
-    it("handles UUID-style color IDs with dashes", () => {
-      // GIVEN - color ID in UUID format
+    it("checks the code of a net whose token type id is not a readable id", () => {
+      // GIVEN - a token type id no file written today holds
       const sdcpn = createSDCPN({
         types: [
           {
             id: "f8e9d7c6-b5a4-3210-fedc-ba9876543210",
-            elements: [{ name: "value", type: "real" }],
+            elements: [{ id: "value", type: "real" }],
           },
         ],
         places: [
           {
-            id: "place1",
-            name: "Source",
+            id: "Source",
             colorId: "f8e9d7c6-b5a4-3210-fedc-ba9876543210",
           },
           {
-            id: "place2",
-            name: "Target",
+            id: "Target",
             colorId: "f8e9d7c6-b5a4-3210-fedc-ba9876543210",
           },
         ],
         transitions: [
           {
-            id: "t1",
+            id: "T1",
             lambdaType: "predicate",
-            inputArcs: [{ placeId: "place1", weight: 1, type: "standard" }],
-            outputArcs: [{ placeId: "place2", weight: 1 }],
+            inputArcs: [{ placeId: "Source", weight: 1, type: "standard" }],
+            outputArcs: [{ placeId: "Target", weight: 1 }],
             lambdaCode: `export default Lambda((input, parameters) => {
               return input.Source[0].value > 0;
             });`,
@@ -67,9 +65,46 @@ describe("checkSDCPN", () => {
       // WHEN
       const result = check(sdcpn);
 
-      // THEN - should be valid
-      expect(result.isValid).toBe(true);
+      // THEN - the code reads its tokens, and the id is what stops a run
       expect(result.itemDiagnostics).toHaveLength(0);
+      expect(result.isValid).toBe(false);
+      expect(
+        result.entityIdProblems.map(({ entityKind, id, reason }) => ({
+          entityKind,
+          id,
+          reason,
+        })),
+      ).toEqual([
+        {
+          entityKind: "type",
+          id: "f8e9d7c6-b5a4-3210-fedc-ba9876543210",
+          reason: "invalid",
+        },
+      ]);
+    });
+  });
+
+  describe("Entity ids", () => {
+    it("is not valid when two entities of the net share an id", () => {
+      const sdcpn = createSDCPN({
+        places: [{ id: "Queue" }, { id: "Queue" }],
+      });
+
+      const result = check(sdcpn);
+
+      expect(result.itemDiagnostics).toHaveLength(0);
+      expect(result.isValid).toBe(false);
+      expect(result.entityIdProblems.map(({ message }) => message)).toEqual([
+        "Place `Queue` shares its id with another place of the net. Every id is unique there.",
+        "Place `Queue` shares its id with another place of the net. Every id is unique there.",
+      ]);
+    });
+
+    it("has no id problem in a net whose ids are readable and unique", () => {
+      const result = check(createSDCPN({ places: [{ id: "Queue" }] }));
+
+      expect(result.isValid).toBe(true);
+      expect(result.entityIdProblems).toEqual([]);
     });
   });
 
@@ -77,10 +112,10 @@ describe("checkSDCPN", () => {
     it("returns valid for code accessing defined token properties", () => {
       // GIVEN
       const sdcpn = createSDCPN({
-        types: [{ id: "color1", elements: [{ name: "x", type: "real" }] }],
+        types: [{ id: "Color1", elements: [{ id: "x", type: "real" }] }],
         differentialEquations: [
           {
-            colorId: "color1",
+            colorId: "Color1",
             code: `export default Dynamics((token, parameters) => {
               const value = token.x;
               return { x: value };
@@ -102,17 +137,17 @@ describe("checkSDCPN", () => {
       const sdcpn = createSDCPN({
         types: [
           {
-            id: "color1",
-            elements: [{ name: "x", type: "real" }],
+            id: "Color1",
+            elements: [{ id: "x", type: "real" }],
           },
         ],
         parameters: [
-          { id: "p1", variableName: "alpha", type: "real" },
-          { id: "p2", variableName: "enabled", type: "boolean" },
+          { id: "alpha", type: "real" },
+          { id: "enabled", type: "boolean" },
         ],
         differentialEquations: [
           {
-            colorId: "color1",
+            colorId: "Color1",
             code: `export default Dynamics(({ x }, parameters) => {
               const a = parameters.alpha;
               const e = parameters.enabled;
@@ -140,13 +175,13 @@ describe("checkSDCPN", () => {
       const sdcpn = createSDCPN({
         types: [
           {
-            id: "color1",
-            elements: [{ name: "x", type: "real" }],
+            id: "Color1",
+            elements: [{ id: "x", type: "real" }],
           },
         ],
         differentialEquations: [
           {
-            colorId: "color1",
+            colorId: "Color1",
             code: `export default Dynamics((token, parameters) => {
               const value = token.undefinedProperty;
               return { x: value };
@@ -175,17 +210,17 @@ describe("checkSDCPN", () => {
       const sdcpn = createSDCPN({
         types: [
           {
-            id: "color1",
+            id: "Color1",
             elements: [
-              { name: "x", type: "real" },
-              { name: "count", type: "integer" },
-              { name: "flag", type: "boolean" },
+              { id: "x", type: "real" },
+              { id: "count", type: "integer" },
+              { id: "flag", type: "boolean" },
             ],
           },
         ],
         differentialEquations: [
           {
-            colorId: "color1",
+            colorId: "Color1",
             code: `export default Dynamics(({ x, count, flag }, parameters) => {
               return { x: flag ? x + count : x };
             });`,
@@ -206,16 +241,16 @@ describe("checkSDCPN", () => {
       const sdcpn = createSDCPN({
         types: [
           {
-            id: "color1",
+            id: "Color1",
             elements: [
-              { name: "x", type: "real" },
-              { name: "flag", type: "boolean" },
+              { id: "x", type: "real" },
+              { id: "flag", type: "boolean" },
             ],
           },
         ],
         differentialEquations: [
           {
-            colorId: "color1",
+            colorId: "Color1",
             code: `export default Dynamics(({ x }, parameters) => {
               return { x: 1, flag: 0 };
             });`,
@@ -247,14 +282,14 @@ describe("checkSDCPN", () => {
       const sdcpn = createSDCPN({
         types: [
           {
-            id: "color1",
-            elements: [{ name: "x", type: "real" }],
+            id: "Color1",
+            elements: [{ id: "x", type: "real" }],
           },
         ],
-        parameters: [{ id: "p1", variableName: "alpha", type: "real" }],
+        parameters: [{ id: "alpha", type: "real" }],
         differentialEquations: [
           {
-            colorId: "color1",
+            colorId: "Color1",
             code: `export default Dynamics((token, parameters) => {
               const value = parameters.undefinedParam;
               return { x: value };
@@ -279,10 +314,10 @@ describe("checkSDCPN", () => {
     it("returns invalid for syntax errors in TypeScript code", () => {
       // GIVEN
       const sdcpn = createSDCPN({
-        types: [{ id: "color1" }],
+        types: [{ id: "Color1" }],
         differentialEquations: [
           {
-            colorId: "color1",
+            colorId: "Color1",
             code: `export default Dynamics((token, parameters) => {
               const x = ;
             });`,
@@ -308,14 +343,14 @@ describe("checkSDCPN", () => {
       createSDCPN({
         types: [
           {
-            id: "color1",
+            id: "Color1",
             elements: [
-              { name: "x", type: "real" },
-              { name: "v", type: "real" },
+              { id: "x", type: "real" },
+              { id: "v", type: "real" },
             ],
           },
         ],
-        differentialEquations: [{ colorId: "color1", code, arity }],
+        differentialEquations: [{ colorId: "Color1", code, arity }],
       });
     const single = equationOver(1);
     const pairwise = equationOver(2);
@@ -371,9 +406,9 @@ return [{ v: d }, { v: -d }];`),
     it("reports an arity outside the supported range without sizing types by it", () => {
       const result = check(
         createSDCPN({
-          types: [{ id: "color1", elements: [{ name: "x", type: "real" }] }],
+          types: [{ id: "Color1", elements: [{ id: "x", type: "real" }] }],
           differentialEquations: [
-            { colorId: "color1", code: "return { x: 1 };", arity: 100_000_000 },
+            { colorId: "Color1", code: "return { x: 1 };", arity: 100_000_000 },
           ],
         }),
       );
@@ -434,13 +469,13 @@ return [{ v: b.x - a.x }];`),
     it("returns valid for Lambda code accessing input tokens", () => {
       // GIVEN
       const sdcpn = createSDCPN({
-        types: [{ id: "color1", elements: [{ name: "x", type: "real" }] }],
-        places: [{ id: "place1", name: "Source", colorId: "color1" }],
+        types: [{ id: "Color1", elements: [{ id: "x", type: "real" }] }],
+        places: [{ id: "Source", colorId: "Color1" }],
         transitions: [
           {
-            id: "t1",
+            id: "T1",
             lambdaType: "predicate",
-            inputArcs: [{ placeId: "place1", weight: 1, type: "standard" }],
+            inputArcs: [{ placeId: "Source", weight: 1, type: "standard" }],
             outputArcs: [],
             lambdaCode: `export default Lambda((input, parameters) => {
               const token = input.Source[0];
@@ -461,13 +496,13 @@ return [{ v: b.x - a.x }];`),
     it("returns invalid when accessing undefined input place in Lambda", () => {
       // GIVEN
       const sdcpn = createSDCPN({
-        types: [{ id: "color1", elements: [{ name: "x", type: "real" }] }],
-        places: [{ id: "place1", name: "Source", colorId: "color1" }],
+        types: [{ id: "Color1", elements: [{ id: "x", type: "real" }] }],
+        places: [{ id: "Source", colorId: "Color1" }],
         transitions: [
           {
-            id: "t1",
+            id: "T1",
             lambdaType: "predicate",
-            inputArcs: [{ placeId: "place1", weight: 1, type: "standard" }],
+            inputArcs: [{ placeId: "Source", weight: 1, type: "standard" }],
             outputArcs: [],
             lambdaCode: `export default Lambda((input, parameters) => {
               const token = input.UndefinedPlace[0];
@@ -494,13 +529,13 @@ return [{ v: b.x - a.x }];`),
     it("returns invalid when Lambda returns wrong type for predicate", () => {
       // GIVEN
       const sdcpn = createSDCPN({
-        types: [{ id: "color1", elements: [{ name: "x", type: "real" }] }],
-        places: [{ id: "place1", name: "Source", colorId: "color1" }],
+        types: [{ id: "Color1", elements: [{ id: "x", type: "real" }] }],
+        places: [{ id: "Source", colorId: "Color1" }],
         transitions: [
           {
-            id: "t1",
+            id: "T1",
             lambdaType: "predicate",
-            inputArcs: [{ placeId: "place1", weight: 1, type: "standard" }],
+            inputArcs: [{ placeId: "Source", weight: 1, type: "standard" }],
             outputArcs: [],
             lambdaCode: `export default Lambda((input, parameters) => {
               return 42;
@@ -523,13 +558,13 @@ return [{ v: b.x - a.x }];`),
     it("returns valid for stochastic Lambda returning number", () => {
       // GIVEN
       const sdcpn = createSDCPN({
-        types: [{ id: "color1", elements: [{ name: "rate", type: "real" }] }],
-        places: [{ id: "place1", name: "Source", colorId: "color1" }],
+        types: [{ id: "Color1", elements: [{ id: "rate", type: "real" }] }],
+        places: [{ id: "Source", colorId: "Color1" }],
         transitions: [
           {
-            id: "t1",
+            id: "T1",
             lambdaType: "stochastic",
-            inputArcs: [{ placeId: "place1", weight: 1, type: "standard" }],
+            inputArcs: [{ placeId: "Source", weight: 1, type: "standard" }],
             outputArcs: [],
             lambdaCode: `export default Lambda((input, parameters) => {
               return input.Source[0].rate;
@@ -548,12 +583,12 @@ return [{ v: b.x - a.x }];`),
 
     it("does not lint Lambda code when transition lambdas are unavailable", () => {
       const sdcpn = createSDCPN({
-        places: [{ id: "place1", name: "Source", colorId: null }],
+        places: [{ id: "Source", colorId: null }],
         transitions: [
           {
-            id: "t1",
+            id: "T1",
             lambdaType: "predicate",
-            inputArcs: [{ placeId: "place1", weight: 1, type: "standard" }],
+            inputArcs: [{ placeId: "Source", weight: 1, type: "standard" }],
             outputArcs: [],
             lambdaCode: `export default Lambda((input, parameters) => {
               return input.Source[0].missing;
@@ -576,13 +611,13 @@ return [{ v: b.x - a.x }];`),
 
     it("still lints predicate Lambda code when stochasticity is disabled but coloured inputs exist", () => {
       const sdcpn = createSDCPN({
-        types: [{ id: "color1", elements: [{ name: "x", type: "real" }] }],
-        places: [{ id: "place1", name: "Source", colorId: "color1" }],
+        types: [{ id: "Color1", elements: [{ id: "x", type: "real" }] }],
+        places: [{ id: "Source", colorId: "Color1" }],
         transitions: [
           {
-            id: "t1",
+            id: "T1",
             lambdaType: "predicate",
-            inputArcs: [{ placeId: "place1", weight: 1, type: "standard" }],
+            inputArcs: [{ placeId: "Source", weight: 1, type: "standard" }],
             outputArcs: [],
             lambdaCode: `export default Lambda((input, parameters) => {
               return input.Source[0].missing;
@@ -611,14 +646,14 @@ return [{ v: b.x - a.x }];`),
         ...createSDCPN({
           transitions: [
             {
-              id: "t1",
+              id: "T1",
               lambdaType: "predicate",
               inputArcs: [
                 {
                   endpoint: {
                     kind: "componentPort",
-                    componentInstanceId: "instance-1",
-                    portPlaceId: "port-in",
+                    componentInstanceId: "Instance1",
+                    portPlaceId: "PortIn",
                   },
                   weight: 1,
                   type: "standard",
@@ -626,16 +661,15 @@ return [{ v: b.x - a.x }];`),
               ],
               outputArcs: [],
               lambdaCode: `export default Lambda((input) => {
-                return input["Instance 1::PortIn"][0].missing > 0;
+                return input["Instance1::PortIn"][0].missing > 0;
               });`,
             },
           ],
         }),
         componentInstances: [
           {
-            id: "instance-1",
-            name: "Instance 1",
-            component: { id: "component-1" },
+            id: "Instance1",
+            component: { id: "Component1" },
             parameterValues: {},
             x: 0,
             y: 0,
@@ -643,22 +677,19 @@ return [{ v: b.x - a.x }];`),
         ],
         components: [
           {
-            id: "component-1",
-            name: "Component 1",
+            id: "Component1",
             types: [
               {
-                id: "component-color",
-                name: "Component Color",
+                id: "ComponentColor",
                 iconSlug: "circle",
                 displayColor: "#ff0000",
-                elements: [{ elementId: "x", name: "x", type: "real" }],
+                elements: [{ id: "x", type: "real" }],
               },
             ],
             places: [
               {
-                id: "port-in",
-                name: "PortIn",
-                colorId: "component-color",
+                id: "PortIn",
+                colorId: "ComponentColor",
                 dynamicsEnabled: false,
                 isPort: true,
                 x: 0,
@@ -693,16 +724,16 @@ return [{ v: b.x - a.x }];`),
     it("returns valid for valid TransitionKernel code", () => {
       // GIVEN
       const sdcpn = createSDCPN({
-        types: [{ id: "color1", elements: [{ name: "x", type: "real" }] }],
+        types: [{ id: "Color1", elements: [{ id: "x", type: "real" }] }],
         places: [
-          { id: "place1", name: "Source", colorId: "color1" },
-          { id: "place2", name: "Target", colorId: "color1" },
+          { id: "Source", colorId: "Color1" },
+          { id: "Target", colorId: "Color1" },
         ],
         transitions: [
           {
-            id: "t1",
-            inputArcs: [{ placeId: "place1", weight: 1, type: "standard" }],
-            outputArcs: [{ placeId: "place2", weight: 1 }],
+            id: "T1",
+            inputArcs: [{ placeId: "Source", weight: 1, type: "standard" }],
+            outputArcs: [{ placeId: "Target", weight: 1 }],
             transitionKernelCode: `export default TransitionKernel((input, parameters) => {
               return { Target: [input.Source[0]] };
             });`,
@@ -720,16 +751,16 @@ return [{ v: b.x - a.x }];`),
 
     it("allows plain TransitionKernel outputs when stochasticity is disabled", () => {
       const sdcpn = createSDCPN({
-        types: [{ id: "color1", elements: [{ name: "x", type: "real" }] }],
+        types: [{ id: "Color1", elements: [{ id: "x", type: "real" }] }],
         places: [
-          { id: "place1", name: "Source", colorId: "color1" },
-          { id: "place2", name: "Target", colorId: "color1" },
+          { id: "Source", colorId: "Color1" },
+          { id: "Target", colorId: "Color1" },
         ],
         transitions: [
           {
-            id: "t1",
-            inputArcs: [{ placeId: "place1", weight: 1, type: "standard" }],
-            outputArcs: [{ placeId: "place2", weight: 1 }],
+            id: "T1",
+            inputArcs: [{ placeId: "Source", weight: 1, type: "standard" }],
+            outputArcs: [{ placeId: "Target", weight: 1 }],
             transitionKernelCode: `export default TransitionKernel((input, parameters) => {
               return { Target: [{ x: input.Source[0].x + 1 }] };
             });`,
@@ -754,17 +785,17 @@ return [{ v: b.x - a.x }];`),
       // real and discrete elements
       const types = [
         {
-          id: "color1",
+          id: "Color1",
           elements: [
-            { name: "x", type: "real" as const },
-            { name: "count", type: "integer" as const },
-            { name: "active", type: "boolean" as const },
+            { id: "x", type: "real" as const },
+            { id: "count", type: "integer" as const },
+            { id: "active", type: "boolean" as const },
           ],
         },
       ];
       const places = [
-        { id: "place1", name: "Source", colorId: "color1" },
-        { id: "place2", name: "Target", colorId: "color1" },
+        { id: "Source", colorId: "Color1" },
+        { id: "Target", colorId: "Color1" },
       ];
       const kernel = (body: string) =>
         createSDCPN({
@@ -772,9 +803,9 @@ return [{ v: b.x - a.x }];`),
           places,
           transitions: [
             {
-              id: "t1",
-              inputArcs: [{ placeId: "place1", weight: 1, type: "standard" }],
-              outputArcs: [{ placeId: "place2", weight: 1 }],
+              id: "T1",
+              inputArcs: [{ placeId: "Source", weight: 1, type: "standard" }],
+              outputArcs: [{ placeId: "Target", weight: 1 }],
               transitionKernelCode: `export default TransitionKernel((input, parameters) => {
                 return { Target: [${body}] };
               });`,
@@ -810,16 +841,16 @@ return [{ v: b.x - a.x }];`),
 
     it("returns invalid when TransitionKernel uses Distribution while stochasticity is disabled", () => {
       const sdcpn = createSDCPN({
-        types: [{ id: "color1", elements: [{ name: "x", type: "real" }] }],
+        types: [{ id: "Color1", elements: [{ id: "x", type: "real" }] }],
         places: [
-          { id: "place1", name: "Source", colorId: "color1" },
-          { id: "place2", name: "Target", colorId: "color1" },
+          { id: "Source", colorId: "Color1" },
+          { id: "Target", colorId: "Color1" },
         ],
         transitions: [
           {
-            id: "t1",
-            inputArcs: [{ placeId: "place1", weight: 1, type: "standard" }],
-            outputArcs: [{ placeId: "place2", weight: 1 }],
+            id: "T1",
+            inputArcs: [{ placeId: "Source", weight: 1, type: "standard" }],
+            outputArcs: [{ placeId: "Target", weight: 1 }],
             transitionKernelCode: `export default TransitionKernel((input, parameters) => {
               return { Target: [{ x: Distribution.Uniform(0, 1) }] };
             });`,
@@ -845,16 +876,16 @@ return [{ v: b.x - a.x }];`),
     it("returns invalid when TransitionKernel returns wrong output place", () => {
       // GIVEN
       const sdcpn = createSDCPN({
-        types: [{ id: "color1", elements: [{ name: "x", type: "real" }] }],
+        types: [{ id: "Color1", elements: [{ id: "x", type: "real" }] }],
         places: [
-          { id: "place1", name: "Source", colorId: "color1" },
-          { id: "place2", name: "Target", colorId: "color1" },
+          { id: "Source", colorId: "Color1" },
+          { id: "Target", colorId: "Color1" },
         ],
         transitions: [
           {
-            id: "t1",
-            inputArcs: [{ placeId: "place1", weight: 1, type: "standard" }],
-            outputArcs: [{ placeId: "place2", weight: 1 }],
+            id: "T1",
+            inputArcs: [{ placeId: "Source", weight: 1, type: "standard" }],
+            outputArcs: [{ placeId: "Target", weight: 1 }],
             transitionKernelCode: `export default TransitionKernel((input, parameters) => {
               return { WrongPlace: [input.Source[0]] };
             });`,
@@ -876,16 +907,16 @@ return [{ v: b.x - a.x }];`),
     it("returns invalid when TransitionKernel output has wrong token count", () => {
       // GIVEN
       const sdcpn = createSDCPN({
-        types: [{ id: "color1", elements: [{ name: "x", type: "real" }] }],
+        types: [{ id: "Color1", elements: [{ id: "x", type: "real" }] }],
         places: [
-          { id: "place1", name: "Source", colorId: "color1" },
-          { id: "place2", name: "Target", colorId: "color1" },
+          { id: "Source", colorId: "Color1" },
+          { id: "Target", colorId: "Color1" },
         ],
         transitions: [
           {
-            id: "t1",
-            inputArcs: [{ placeId: "place1", weight: 1, type: "standard" }],
-            outputArcs: [{ placeId: "place2", weight: 2 }], // expects 2 tokens
+            id: "T1",
+            inputArcs: [{ placeId: "Source", weight: 1, type: "standard" }],
+            outputArcs: [{ placeId: "Target", weight: 2 }], // expects 2 tokens
             transitionKernelCode: `export default TransitionKernel((input, parameters) => {
               return { Target: [input.Source[0]] };
             });`,
@@ -909,17 +940,17 @@ return [{ v: b.x - a.x }];`),
     it("returns valid when accessing parameters in TransitionKernel", () => {
       // GIVEN
       const sdcpn = createSDCPN({
-        types: [{ id: "color1", elements: [{ name: "x", type: "real" }] }],
+        types: [{ id: "Color1", elements: [{ id: "x", type: "real" }] }],
         places: [
-          { id: "place1", name: "Source", colorId: "color1" },
-          { id: "place2", name: "Target", colorId: "color1" },
+          { id: "Source", colorId: "Color1" },
+          { id: "Target", colorId: "Color1" },
         ],
-        parameters: [{ id: "p1", variableName: "multiplier", type: "real" }],
+        parameters: [{ id: "multiplier", type: "real" }],
         transitions: [
           {
-            id: "t1",
-            inputArcs: [{ placeId: "place1", weight: 1, type: "standard" }],
-            outputArcs: [{ placeId: "place2", weight: 1 }],
+            id: "T1",
+            inputArcs: [{ placeId: "Source", weight: 1, type: "standard" }],
+            outputArcs: [{ placeId: "Target", weight: 1 }],
             transitionKernelCode: `export default TransitionKernel((input, parameters) => {
               const newX = input.Source[0].x * parameters.multiplier;
               return { Target: [{ x: newX }] };
@@ -937,22 +968,22 @@ return [{ v: b.x - a.x }];`),
     });
 
     it("returns invalid when indexing an uncoloured input place's tokens", () => {
-      // GIVEN - place2 has no color, so `input.Untyped` exposes `.count` only
+      // GIVEN - Untyped has no color, so `input.Untyped` exposes `.count` only
       const sdcpn = createSDCPN({
-        types: [{ id: "color1", elements: [{ name: "x", type: "real" }] }],
+        types: [{ id: "Color1", elements: [{ id: "x", type: "real" }] }],
         places: [
-          { id: "place1", name: "Source", colorId: "color1" },
-          { id: "place2", name: "Untyped", colorId: null },
-          { id: "place3", name: "Target", colorId: "color1" },
+          { id: "Source", colorId: "Color1" },
+          { id: "Untyped", colorId: null },
+          { id: "Target", colorId: "Color1" },
         ],
         transitions: [
           {
-            id: "t1",
+            id: "T1",
             inputArcs: [
-              { placeId: "place1", weight: 1, type: "standard" },
-              { placeId: "place2", weight: 1, type: "standard" },
+              { placeId: "Source", weight: 1, type: "standard" },
+              { placeId: "Untyped", weight: 1, type: "standard" },
             ],
-            outputArcs: [{ placeId: "place3", weight: 1 }],
+            outputArcs: [{ placeId: "Target", weight: 1 }],
             transitionKernelCode: `export default TransitionKernel((input, parameters) => {
               // Untyped tokens carry no values; only its count is readable
               const token = input.Untyped[0];
@@ -982,20 +1013,20 @@ return [{ v: b.x - a.x }];`),
     it("accepts reading an uncoloured input place's count", () => {
       // GIVEN
       const sdcpn = createSDCPN({
-        types: [{ id: "color1", elements: [{ name: "x", type: "real" }] }],
+        types: [{ id: "Color1", elements: [{ id: "x", type: "real" }] }],
         places: [
-          { id: "place1", name: "Source", colorId: "color1" },
-          { id: "place2", name: "Untyped", colorId: null },
-          { id: "place3", name: "Target", colorId: "color1" },
+          { id: "Source", colorId: "Color1" },
+          { id: "Untyped", colorId: null },
+          { id: "Target", colorId: "Color1" },
         ],
         transitions: [
           {
-            id: "t1",
+            id: "T1",
             inputArcs: [
-              { placeId: "place1", weight: 1, type: "standard" },
-              { placeId: "place2", weight: 1, type: "inhibitor" },
+              { placeId: "Source", weight: 1, type: "standard" },
+              { placeId: "Untyped", weight: 1, type: "inhibitor" },
             ],
-            outputArcs: [{ placeId: "place3", weight: 1 }],
+            outputArcs: [{ placeId: "Target", weight: 1 }],
             transitionKernelCode: `return { Target: [{ x: input.Source[0].x + input.Source.count + input.Untyped.count }] };`,
           },
         ],
@@ -1010,22 +1041,22 @@ return [{ v: b.x - a.x }];`),
     });
 
     it("returns invalid when returning untyped output place instead of typed one", () => {
-      // GIVEN - place2 has no color, so it should not be allowed in output
+      // GIVEN - Untyped has no color, so it should not be allowed in output
       // The TransitionKernel returns only Untyped instead of Target, which should error
       const sdcpn = createSDCPN({
-        types: [{ id: "color1", elements: [{ name: "x", type: "real" }] }],
+        types: [{ id: "Color1", elements: [{ id: "x", type: "real" }] }],
         places: [
-          { id: "place1", name: "Source", colorId: "color1" },
-          { id: "place2", name: "Untyped", colorId: null },
-          { id: "place3", name: "Target", colorId: "color1" },
+          { id: "Source", colorId: "Color1" },
+          { id: "Untyped", colorId: null },
+          { id: "Target", colorId: "Color1" },
         ],
         transitions: [
           {
-            id: "t1",
-            inputArcs: [{ placeId: "place1", weight: 1, type: "standard" }],
+            id: "T1",
+            inputArcs: [{ placeId: "Source", weight: 1, type: "standard" }],
             outputArcs: [
-              { placeId: "place2", weight: 1 },
-              { placeId: "place3", weight: 1 },
+              { placeId: "Untyped", weight: 1 },
+              { placeId: "Target", weight: 1 },
             ],
             transitionKernelCode: `export default TransitionKernel((input, parameters) => {
               // Missing Target which is required - should fail
@@ -1049,18 +1080,18 @@ return [{ v: b.x - a.x }];`),
     it("returns invalid when accessing undefined property on input token", () => {
       // GIVEN - Access a property that doesn't exist on the token type
       const sdcpn = createSDCPN({
-        types: [{ id: "color1", elements: [{ name: "x", type: "real" }] }],
+        types: [{ id: "Color1", elements: [{ id: "x", type: "real" }] }],
         places: [
-          { id: "place1", name: "Source", colorId: "color1" },
-          { id: "place2", name: "Target", colorId: "color1" },
+          { id: "Source", colorId: "Color1" },
+          { id: "Target", colorId: "Color1" },
         ],
         transitions: [
           {
-            id: "t1",
-            inputArcs: [{ placeId: "place1", weight: 1, type: "standard" }],
-            outputArcs: [{ placeId: "place2", weight: 1 }],
+            id: "T1",
+            inputArcs: [{ placeId: "Source", weight: 1, type: "standard" }],
+            outputArcs: [{ placeId: "Target", weight: 1 }],
             transitionKernelCode: `export default TransitionKernel((input, parameters) => {
-              // Accessing 'nonExistentProperty' should fail since color1 only has 'x'
+              // Accessing 'nonExistentProperty' should fail since Color1 only has 'x'
               const value = input.Source[0].nonExistentProperty;
               return { Target: [{ x: value }] };
             });`,
@@ -1087,29 +1118,28 @@ return [{ v: b.x - a.x }];`),
         ...createSDCPN({
           transitions: [
             {
-              id: "t1",
+              id: "T1",
               inputArcs: [],
               outputArcs: [
                 {
                   endpoint: {
                     kind: "componentPort",
-                    componentInstanceId: "instance-1",
-                    portPlaceId: "port-out",
+                    componentInstanceId: "Instance1",
+                    portPlaceId: "PortOut",
                   },
                   weight: 1,
                 },
               ],
               transitionKernelCode: `export default TransitionKernel(() => {
-                return { "Instance 1::PortOut": [{ x: "not a number" }] };
+                return { "Instance1::PortOut": [{ x: "not a number" }] };
               });`,
             },
           ],
         }),
         componentInstances: [
           {
-            id: "instance-1",
-            name: "Instance 1",
-            component: { id: "component-1" },
+            id: "Instance1",
+            component: { id: "Component1" },
             parameterValues: {},
             x: 0,
             y: 0,
@@ -1117,22 +1147,19 @@ return [{ v: b.x - a.x }];`),
         ],
         components: [
           {
-            id: "component-1",
-            name: "Component 1",
+            id: "Component1",
             types: [
               {
-                id: "component-color",
-                name: "Component Color",
+                id: "ComponentColor",
                 iconSlug: "circle",
                 displayColor: "#ff0000",
-                elements: [{ elementId: "x", name: "x", type: "real" }],
+                elements: [{ id: "x", type: "real" }],
               },
             ],
             places: [
               {
-                id: "port-out",
-                name: "PortOut",
-                colorId: "component-color",
+                id: "PortOut",
+                colorId: "ComponentColor",
                 dynamicsEnabled: false,
                 isPort: true,
                 x: 0,
@@ -1164,16 +1191,16 @@ return [{ v: b.x - a.x }];`),
   describe("UUID elements", () => {
     const uuidTypes = [
       {
-        id: "color1",
+        id: "Color1",
         elements: [
-          { name: "id", type: "uuid" as const },
-          { name: "x", type: "real" as const },
+          { id: "id", type: "uuid" as const },
+          { id: "x", type: "real" as const },
         ],
       },
     ];
     const uuidPlaces = [
-      { id: "place1", name: "Source", colorId: "color1" },
-      { id: "place2", name: "Target", colorId: "color1" },
+      { id: "Source", colorId: "Color1" },
+      { id: "Target", colorId: "Color1" },
     ];
     const uuidKernel = (body: string) =>
       createSDCPN({
@@ -1181,9 +1208,9 @@ return [{ v: b.x - a.x }];`),
         places: uuidPlaces,
         transitions: [
           {
-            id: "t1",
-            inputArcs: [{ placeId: "place1", weight: 1, type: "standard" }],
-            outputArcs: [{ placeId: "place2", weight: 1 }],
+            id: "T1",
+            inputArcs: [{ placeId: "Source", weight: 1, type: "standard" }],
+            outputArcs: [{ placeId: "Target", weight: 1 }],
             transitionKernelCode: `export default TransitionKernel((input, parameters) => {
               return { Target: [${body}] };
             });`,
@@ -1197,10 +1224,10 @@ return [{ v: b.x - a.x }];`),
         places: uuidPlaces,
         transitions: [
           {
-            id: "t1",
+            id: "T1",
             lambdaType: "predicate",
-            inputArcs: [{ placeId: "place1", weight: 2, type: "standard" }],
-            outputArcs: [{ placeId: "place2", weight: 1 }],
+            inputArcs: [{ placeId: "Source", weight: 2, type: "standard" }],
+            outputArcs: [{ placeId: "Target", weight: 1 }],
             lambdaCode: `export default Lambda((input, parameters) => {
               return input.Source[0].id === input.Source[1].id;
             });`,
@@ -1223,10 +1250,10 @@ return [{ v: b.x - a.x }];`),
         places: uuidPlaces,
         transitions: [
           {
-            id: "t1",
+            id: "T1",
             lambdaType: "predicate",
-            inputArcs: [{ placeId: "place1", weight: 1, type: "standard" }],
-            outputArcs: [{ placeId: "place2", weight: 1 }],
+            inputArcs: [{ placeId: "Source", weight: 1, type: "standard" }],
+            outputArcs: [{ placeId: "Target", weight: 1 }],
             lambdaCode: `export default Lambda((input, parameters) => {
               return input.Source[0].id * 2 > 0;
             });`,
@@ -1289,16 +1316,16 @@ return [{ v: b.x - a.x }];`),
   describe("string elements", () => {
     const stringTypes = [
       {
-        id: "color1",
+        id: "Color1",
         elements: [
-          { name: "label", type: "string" as const },
-          { name: "x", type: "real" as const },
+          { id: "label", type: "string" as const },
+          { id: "x", type: "real" as const },
         ],
       },
     ];
     const stringPlaces = [
-      { id: "place1", name: "Source", colorId: "color1" },
-      { id: "place2", name: "Target", colorId: "color1" },
+      { id: "Source", colorId: "Color1" },
+      { id: "Target", colorId: "Color1" },
     ];
     const stringKernel = (body: string) =>
       createSDCPN({
@@ -1306,9 +1333,9 @@ return [{ v: b.x - a.x }];`),
         places: stringPlaces,
         transitions: [
           {
-            id: "t1",
-            inputArcs: [{ placeId: "place1", weight: 1, type: "standard" }],
-            outputArcs: [{ placeId: "place2", weight: 1 }],
+            id: "T1",
+            inputArcs: [{ placeId: "Source", weight: 1, type: "standard" }],
+            outputArcs: [{ placeId: "Target", weight: 1 }],
             transitionKernelCode: `export default TransitionKernel((input, parameters) => {
               return { Target: [${body}] };
             });`,
@@ -1322,10 +1349,10 @@ return [{ v: b.x - a.x }];`),
         places: stringPlaces,
         transitions: [
           {
-            id: "t1",
+            id: "T1",
             lambdaType: "predicate",
-            inputArcs: [{ placeId: "place1", weight: 1, type: "standard" }],
-            outputArcs: [{ placeId: "place2", weight: 1 }],
+            inputArcs: [{ placeId: "Source", weight: 1, type: "standard" }],
+            outputArcs: [{ placeId: "Target", weight: 1 }],
             lambdaCode: `export default Lambda((input, parameters) => {
               return input.Source[0].label === "queued" && input.Source[0].label.startsWith("q");
             });`,
@@ -1360,10 +1387,10 @@ return [{ v: b.x - a.x }];`),
         places: stringPlaces,
         transitions: [
           {
-            id: "t1",
+            id: "T1",
             lambdaType: "predicate",
-            inputArcs: [{ placeId: "place1", weight: 1, type: "standard" }],
-            outputArcs: [{ placeId: "place2", weight: 1 }],
+            inputArcs: [{ placeId: "Source", weight: 1, type: "standard" }],
+            outputArcs: [{ placeId: "Target", weight: 1 }],
             lambdaCode: `export default Lambda((input, parameters) => {
               return input.Source[0].label * 2 > 0;
             });`,
@@ -1401,11 +1428,11 @@ return [{ v: b.x - a.x }];`),
     it("reports errors from multiple items", () => {
       // GIVEN - SDCPN with errors in both a differential equation and a transition
       const sdcpn = createSDCPN({
-        types: [{ id: "color1", elements: [{ name: "x", type: "real" }] }],
-        places: [{ id: "place1", name: "Source", colorId: "color1" }],
+        types: [{ id: "Color1", elements: [{ id: "x", type: "real" }] }],
+        places: [{ id: "Source", colorId: "Color1" }],
         differentialEquations: [
           {
-            colorId: "color1",
+            colorId: "Color1",
             code: `export default Dynamics((tokens, parameters) => {
               const value = tokens[0].undefinedProp;
               return tokens;
@@ -1414,9 +1441,9 @@ return [{ v: b.x - a.x }];`),
         ],
         transitions: [
           {
-            id: "t1",
+            id: "T1",
             lambdaType: "predicate",
-            inputArcs: [{ placeId: "place1", weight: 1, type: "standard" }],
+            inputArcs: [{ placeId: "Source", weight: 1, type: "standard" }],
             outputArcs: [],
             lambdaCode: `export default Lambda((input, parameters) => {
               return input.UndefinedPlace[0];
@@ -1450,13 +1477,13 @@ return [{ v: b.x - a.x }];`),
       // Lambda code is valid, but TransitionKernel code is invalid
       // Since there are no output places, TransitionKernel should not be checked
       const sdcpn = createSDCPN({
-        types: [{ id: "color1", elements: [{ name: "x", type: "real" }] }],
-        places: [{ id: "placeIn", name: "PlaceIn", colorId: "color1" }],
+        types: [{ id: "Color1", elements: [{ id: "x", type: "real" }] }],
+        places: [{ id: "PlaceIn", colorId: "Color1" }],
         transitions: [
           {
-            id: "transitionA",
+            id: "TransitionA",
             lambdaType: "predicate",
-            inputArcs: [{ placeId: "placeIn", weight: 1, type: "standard" }],
+            inputArcs: [{ placeId: "PlaceIn", weight: 1, type: "standard" }],
             outputArcs: [],
             lambdaCode: `export default Lambda((input, parameters) => {
               return input.PlaceIn[0].x > 0;
@@ -1467,9 +1494,9 @@ return [{ v: b.x - a.x }];`),
             });`,
           },
           {
-            id: "transitionB",
+            id: "TransitionB",
             lambdaType: "predicate",
-            inputArcs: [{ placeId: "placeIn", weight: 1, type: "standard" }],
+            inputArcs: [{ placeId: "PlaceIn", weight: 1, type: "standard" }],
             outputArcs: [],
             lambdaCode: `export default Lambda((input, parameters) => {
               return input.PlaceIn[0].x < 100;
@@ -1495,17 +1522,17 @@ return [{ v: b.x - a.x }];`),
       // Lambda code is valid, but TransitionKernel code is invalid
       // Since there are no coloured output places, TransitionKernel should not be checked
       const sdcpn = createSDCPN({
-        types: [{ id: "color1", elements: [{ name: "x", type: "real" }] }],
+        types: [{ id: "Color1", elements: [{ id: "x", type: "real" }] }],
         places: [
-          { id: "placeIn", name: "PlaceIn", colorId: "color1" },
-          { id: "placeOut", name: "PlaceOut", colorId: null }, // uncoloured place
+          { id: "PlaceIn", colorId: "Color1" },
+          { id: "PlaceOut", colorId: null }, // uncoloured place
         ],
         transitions: [
           {
-            id: "transitionA",
+            id: "TransitionA",
             lambdaType: "predicate",
-            inputArcs: [{ placeId: "placeIn", weight: 1, type: "standard" }],
-            outputArcs: [{ placeId: "placeOut", weight: 1 }],
+            inputArcs: [{ placeId: "PlaceIn", weight: 1, type: "standard" }],
+            outputArcs: [{ placeId: "PlaceOut", weight: 1 }],
             lambdaCode: `export default Lambda((input, parameters) => {
               return input.PlaceIn[0].x > 0;
             });`,
@@ -1533,17 +1560,17 @@ return [{ v: b.x - a.x }];`),
   return input.Source[0].value * Math.random();
 });`;
       const sdcpn = createSDCPN({
-        types: [{ id: "color1", elements: [{ name: "value", type: "real" }] }],
+        types: [{ id: "Color1", elements: [{ id: "value", type: "real" }] }],
         places: [
-          { id: "place1", name: "Source", colorId: "color1" },
-          { id: "place2", name: "Target", colorId: "color1" },
+          { id: "Source", colorId: "Color1" },
+          { id: "Target", colorId: "Color1" },
         ],
         transitions: [
           {
-            id: "t1",
+            id: "T1",
             lambdaType: "stochastic",
-            inputArcs: [{ placeId: "place1", weight: 1, type: "standard" }],
-            outputArcs: [{ placeId: "place2", weight: 1 }],
+            inputArcs: [{ placeId: "Source", weight: 1, type: "standard" }],
+            outputArcs: [{ placeId: "Target", weight: 1 }],
             lambdaCode,
             transitionKernelCode: `export default TransitionKernel((input, parameters) => {
               return { Target: [input.Source[0]] };
@@ -1577,17 +1604,17 @@ return [{ v: b.x - a.x }];`),
     it("skips HIR lints when TypeScript already reports errors", () => {
       // GIVEN — code with a TS error (unknown property)
       const sdcpn = createSDCPN({
-        types: [{ id: "color1", elements: [{ name: "value", type: "real" }] }],
+        types: [{ id: "Color1", elements: [{ id: "value", type: "real" }] }],
         places: [
-          { id: "place1", name: "Source", colorId: "color1" },
-          { id: "place2", name: "Target", colorId: "color1" },
+          { id: "Source", colorId: "Color1" },
+          { id: "Target", colorId: "Color1" },
         ],
         transitions: [
           {
-            id: "t1",
+            id: "T1",
             lambdaType: "predicate",
-            inputArcs: [{ placeId: "place1", weight: 1, type: "standard" }],
-            outputArcs: [{ placeId: "place2", weight: 1 }],
+            inputArcs: [{ placeId: "Source", weight: 1, type: "standard" }],
+            outputArcs: [{ placeId: "Target", weight: 1 }],
             lambdaCode: `export default Lambda((input, parameters) => {
               return input.Source[0].missing > Math.random();
             });`,
@@ -1614,17 +1641,17 @@ return [{ v: b.x - a.x }];`),
     it("marks out-of-subset code as an error (it cannot be compiled)", () => {
       // GIVEN — valid TS using a loop (outside the HIR subset)
       const sdcpn = createSDCPN({
-        types: [{ id: "color1", elements: [{ name: "value", type: "real" }] }],
+        types: [{ id: "Color1", elements: [{ id: "value", type: "real" }] }],
         places: [
-          { id: "place1", name: "Source", colorId: "color1" },
-          { id: "place2", name: "Target", colorId: "color1" },
+          { id: "Source", colorId: "Color1" },
+          { id: "Target", colorId: "Color1" },
         ],
         transitions: [
           {
-            id: "t1",
+            id: "T1",
             lambdaType: "predicate",
-            inputArcs: [{ placeId: "place1", weight: 1, type: "standard" }],
-            outputArcs: [{ placeId: "place2", weight: 1 }],
+            inputArcs: [{ placeId: "Source", weight: 1, type: "standard" }],
+            outputArcs: [{ placeId: "Target", weight: 1 }],
             lambdaCode: `export default Lambda((input, parameters) => {
               let total = 0;
               for (const token of input.Source) {
@@ -1664,26 +1691,25 @@ return [{ v: b.x - a.x }];`),
       lambdaType?: "predicate" | "stochastic";
     }) =>
       createSDCPN({
-        types: [{ id: "color1", elements: [{ name: "x", type: "real" }] }],
+        types: [{ id: "Color1", elements: [{ id: "x", type: "real" }] }],
         places: [
-          { id: "place1", name: "Source", colorId: "color1" },
-          { id: "place2", name: "Target", colorId: "color1" },
+          { id: "Source", colorId: "Color1" },
+          { id: "Target", colorId: "Color1" },
         ],
         parameters: [
           {
-            id: "param1",
+            id: "rate",
             name: "Rate",
-            variableName: "rate",
             type: "real",
             defaultValue: "1",
           },
         ],
         transitions: [
           {
-            id: "t1",
+            id: "T1",
             lambdaType: transition.lambdaType ?? "predicate",
-            inputArcs: [{ placeId: "place1", weight: 1, type: "standard" }],
-            outputArcs: [{ placeId: "place2", weight: 1 }],
+            inputArcs: [{ placeId: "Source", weight: 1, type: "standard" }],
+            outputArcs: [{ placeId: "Target", weight: 1 }],
             lambdaCode: transition.lambdaCode ?? "",
             transitionKernelCode: transition.transitionKernelCode ?? "",
           },
@@ -1705,18 +1731,17 @@ return { Target: [{ x: source.x + parameters.rate }] };`,
 
     it("accepts a bare body for a differential equation", () => {
       const sdcpn = createSDCPN({
-        types: [{ id: "color1", elements: [{ name: "x", type: "real" }] }],
+        types: [{ id: "Color1", elements: [{ id: "x", type: "real" }] }],
         differentialEquations: [
           {
-            colorId: "color1",
+            colorId: "Color1",
             code: `return { x: -token.x * parameters.rate };`,
           },
         ],
         parameters: [
           {
-            id: "param1",
+            id: "rate",
             name: "Rate",
-            variableName: "rate",
             type: "real",
             defaultValue: "1",
           },
@@ -1835,17 +1860,15 @@ return true;`;
       createSDCPN({
         types: [
           {
-            id: "color1",
+            id: "Color1",
             elements: [
-              { name: "x", type: "real" },
-              { name: "y", type: "real" },
+              { id: "x", type: "real" },
+              { id: "y", type: "real" },
             ],
           },
         ],
-        places: [
-          { id: "place1", name: "Space", colorId: "color1", visualizerCode },
-        ],
-        parameters: [{ id: "p1", variableName: "radius", type: "real" }],
+        places: [{ id: "Space", colorId: "Color1", visualizerCode }],
+        parameters: [{ id: "radius", type: "real" }],
       });
 
     it("passes a visualizer that draws the place's tokens with its parameters", () => {
@@ -1874,9 +1897,9 @@ return true;`;
       expect(result.isValid).toBe(true);
       expect(result.itemDiagnostics).toHaveLength(1);
       expect(result.itemDiagnostics[0]).toMatchObject({
-        itemId: "place1",
+        itemId: "Space",
         itemType: "place-visualizer",
-        filePath: "/places/place1/visualizer/code.jsx",
+        filePath: "/places/Space/visualizer/code.jsx",
       });
       expect(
         result.itemDiagnostics[0]?.diagnostics.map(
@@ -1903,12 +1926,12 @@ return true;`;
 describe("net class", () => {
   it("classifies the net it checks, with or without errors in its code", () => {
     const sdcpn = createSDCPN({
-      places: [{ id: "p1", name: "Queue" }],
+      places: [{ id: "Queue" }],
       transitions: [
         {
           lambdaType: "stochastic",
           lambdaCode: "return 1 +;",
-          outputArcs: [{ placeId: "p1", weight: 1 }],
+          outputArcs: [{ placeId: "Queue", weight: 1 }],
         },
       ],
     });
@@ -1926,40 +1949,36 @@ describe("metric shapes", () => {
   it("classifies every metric that lowers, and skips one that does not", () => {
     const sdcpn: SDCPN = {
       ...createSDCPN({
-        types: [{ id: "c", elements: [{ name: "x", type: "real" }] }],
+        types: [{ id: "Body", elements: [{ id: "x", type: "real" }] }],
         places: [
-          { id: "p1", name: "Moving", colorId: "c", dynamicsEnabled: true },
-          { id: "p2", name: "Still", colorId: "c" },
+          { id: "Moving", colorId: "Body", dynamicsEnabled: true },
+          { id: "Still", colorId: "Body" },
         ],
       }),
       metrics: [
         {
-          id: "m-count",
-          name: "Count",
+          id: "moving_count",
           code: "return state.places.Moving.count;",
         },
         {
-          id: "m-still",
-          name: "Still x",
+          id: "still_x",
           code: "return state.places.Still.tokens[0].x;",
         },
         {
-          id: "m-moving",
-          name: "Moving x",
+          id: "moving_x",
           code: "return state.places.Moving.tokens[0].x;",
         },
         {
-          id: "m-broken",
-          name: "Broken",
+          id: "broken",
           code: "return state.places.Moving.count +;",
         },
       ],
     };
     const result = check(sdcpn, DEFAULT_PETRINAUT_EXTENSIONS);
     expect(result.metricShapes).toEqual({
-      "m-count": "discrete",
-      "m-still": "discrete",
-      "m-moving": "continuous",
+      moving_count: "discrete",
+      still_x: "discrete",
+      moving_x: "continuous",
     });
   });
 });

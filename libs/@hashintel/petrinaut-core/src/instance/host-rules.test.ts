@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import { logistics } from "../composition/libraries.test-helpers";
-import { toPetrinautId } from "../document/petrinaut-id";
 import { createJsonDocHandle } from "../handle/json-doc-handle/create-json-doc-handle";
 import { composesOnly, sameRules } from "./host-rules";
 import { createPetrinaut } from "./instance";
@@ -14,24 +13,21 @@ const warehouse: Library = {
   name: "Warehouse",
   components: [
     {
-      id: "packer",
-      name: "Packer",
+      id: "Packer",
       ports: [
-        { id: "orders", name: "Orders", direction: "in" },
-        { id: "parcels", name: "Parcels", direction: "out" },
+        { id: "Orders", direction: "in" },
+        { id: "Parcels", direction: "out" },
       ],
     },
   ],
 };
 /** A library the document's host knows and does not offer. */
 const depot: Library = { ...warehouse, id: "@hashintel/depot", name: "Depot" };
-const packer: ComponentReference = { from: warehouse.id, id: "packer" };
-const own: ComponentReference = { id: "own" };
-const portId = toPetrinautId;
+const packer: ComponentReference = { from: warehouse.id, id: "Packer" };
+const own: ComponentReference = { id: "Own" };
 
 const instanceOf = (id: string, component: ComponentReference) => ({
   id,
-  name: id === "a" ? "PackerA" : "PackerB",
   component,
   parameterValues: {},
   x: 0,
@@ -42,8 +38,7 @@ const instanceOf = (id: string, component: ComponentReference) => ({
 const initial = (): SDCPN => ({
   places: [
     {
-      id: "buffer",
-      name: "Buffer",
+      id: "Buffer",
       colorId: null,
       dynamicsEnabled: false,
       x: 0,
@@ -56,8 +51,7 @@ const initial = (): SDCPN => ({
   parameters: [],
   components: [
     {
-      id: "own",
-      name: "Own",
+      id: "Own",
       places: [],
       transitions: [],
       types: [],
@@ -85,43 +79,57 @@ describe("an instance that only composes", () => {
   it("places, wires, arranges and removes instances of what the host offers", () => {
     const { mutations, definition } = compose();
 
-    mutations.addComponentInstance(instanceOf("a", packer));
-    mutations.addComponentInstance(instanceOf("b", packer));
+    mutations.addComponentInstance(instanceOf("PackerA", packer));
+    mutations.addComponentInstance(instanceOf("PackerB", packer));
     mutations.addFusion({
-      id: "belt",
+      id: "Belt",
       members: [
         {
           kind: "componentPort",
-          componentInstanceId: "a",
-          portPlaceId: portId("parcels"),
+          componentInstanceId: "PackerA",
+          portPlaceId: "Parcels",
         },
         {
           kind: "componentPort",
-          componentInstanceId: "b",
-          portPlaceId: portId("orders"),
+          componentInstanceId: "PackerB",
+          portPlaceId: "Orders",
         },
       ],
     });
-    mutations.updateComponentInstance({
-      instanceId: "a",
-      update: { name: "First" },
+    mutations.renameEntity({
+      kind: "componentInstance",
+      id: "PackerA",
+      to: "First",
     });
+    mutations.renameEntity({ kind: "fusion", id: "Belt", to: "Conveyor" });
     mutations.commitNodePositions({
       commits: [
-        { id: "a", itemType: "componentInstance", position: { x: 40, y: 0 } },
+        {
+          id: "First",
+          itemType: "componentInstance",
+          position: { x: 40, y: 0 },
+        },
       ],
     });
 
     expect(definition.get().componentInstances).toMatchObject([
-      { name: "First", x: 40 },
-      { name: "PackerB" },
+      { id: "First", x: 40 },
+      { id: "PackerB" },
     ]);
-    expect(definition.get().fusions).toHaveLength(1);
+    expect(definition.get().fusions).toMatchObject([
+      {
+        id: "Conveyor",
+        members: [
+          { componentInstanceId: "First", portPlaceId: "Parcels" },
+          { componentInstanceId: "PackerB", portPlaceId: "Orders" },
+        ],
+      },
+    ]);
 
     mutations.deleteItemsByIds({
       items: [
-        { type: "fusion", id: "belt" },
-        { type: "componentInstance", id: "b" },
+        { type: "fusion", id: "Conveyor" },
+        { type: "componentInstance", id: "PackerB" },
       ],
     });
     expect(definition.get().fusions).toBeUndefined();
@@ -132,12 +140,12 @@ describe("an instance that only composes", () => {
     const { mutations, definition } = compose();
 
     mutations.updatePlacePosition({
-      placeId: "buffer",
+      placeId: "Buffer",
       position: { x: 10, y: 20 },
     });
     mutations.commitNodePositions({
       commits: [
-        { id: "buffer", itemType: "place", position: { x: 30, y: 20 } },
+        { id: "Buffer", itemType: "place", position: { x: 30, y: 20 } },
       ],
     });
 
@@ -150,33 +158,56 @@ describe("an instance that only composes", () => {
 
     expect(() =>
       mutations.addPlace({
-        id: "p",
-        name: "Extra",
+        id: "Extra",
         colorId: null,
         dynamicsEnabled: false,
         x: 0,
         y: 0,
       }),
     ).toThrow(`${onlyComposes} Refused: \`addPlace\`.`);
-    expect(() => mutations.removeComponent({ componentId: "own" })).toThrow(
+    expect(() => mutations.removeComponent({ componentId: "Own" })).toThrow(
       onlyComposes,
     );
     expect(() =>
-      mutations.deleteItemsByIds({ items: [{ type: "place", id: "buffer" }] }),
+      mutations.deleteItemsByIds({ items: [{ type: "place", id: "Buffer" }] }),
     ).toThrow(onlyComposes);
+    expect(definition.get()).toBe(before);
+  });
+
+  it("gives another id to nothing but an instance or a fusion", () => {
+    const { mutations, mutationRefusal, definition } = compose();
+    const before = definition.get();
+
+    expect(() =>
+      mutations.renameEntity({ kind: "place", id: "Buffer", to: "Store" }),
+    ).toThrow(`${onlyComposes} Refused: \`renameEntity\`.`);
+    expect(
+      mutationRefusal("renameEntity", {
+        kind: "component",
+        id: "Own",
+        to: "Mine",
+      }),
+    ).toBe(onlyComposes);
+    expect(
+      mutationRefusal("renameEntity", {
+        kind: "fusion",
+        id: "Belt",
+        to: "Conveyor",
+      }),
+    ).toBeNull();
     expect(definition.get()).toBe(before);
   });
 
   it("refuses an instance of a component of the document", () => {
     const { mutations } = compose();
-    mutations.addComponentInstance(instanceOf("a", packer));
+    mutations.addComponentInstance(instanceOf("PackerA", packer));
 
-    expect(() => mutations.addComponentInstance(instanceOf("b", own))).toThrow(
-      onlyComposes,
-    );
+    expect(() =>
+      mutations.addComponentInstance(instanceOf("PackerB", own)),
+    ).toThrow(onlyComposes);
     expect(() =>
       mutations.updateComponentInstance({
-        instanceId: "a",
+        instanceId: "PackerA",
         update: { component: own },
       }),
     ).toThrow(onlyComposes);
@@ -187,7 +218,7 @@ describe("an instance that only composes", () => {
       ...initial(),
       imports: [{ id: depot.id }],
     });
-    const fromDepot = instanceOf("a", { from: depot.id, id: "packer" });
+    const fromDepot = instanceOf("PackerA", { from: depot.id, id: "Packer" });
 
     expect(mutationRefusal("addComponentInstance", fromDepot)).toBe(
       onlyComposes,
@@ -202,8 +233,8 @@ describe("an instance that only composes", () => {
 
     expect(() =>
       mutations.addComponentInstance({
-        ...instanceOf("a", packer),
-        targetComponentId: "own",
+        ...instanceOf("PackerA", packer),
+        targetComponentId: "Own",
       }),
     ).toThrow(onlyComposes);
     expect(definition.get().components).toHaveLength(1);
@@ -229,7 +260,7 @@ describe("an instance that only composes", () => {
     const { commands, commandRefusal } = compose();
 
     expect(() =>
-      commands.applyAutoLayout({ targetComponentId: "own" }),
+      commands.applyAutoLayout({ targetComponentId: "Own" }),
     ).toThrow("only places and connects the components it is given");
     expect(commandRefusal("applyAutoLayout", {})).toBeNull();
     await expect(commands.applyAutoLayout()).resolves.toBeDefined();
@@ -239,13 +270,13 @@ describe("an instance that only composes", () => {
     const { mutationRefusal, definition } = compose();
 
     expect(
-      mutationRefusal("addComponentInstance", instanceOf("a", packer)),
+      mutationRefusal("addComponentInstance", instanceOf("PackerA", packer)),
     ).toBeNull();
-    expect(mutationRefusal("addComponentInstance", instanceOf("a", own))).toBe(
-      onlyComposes,
-    );
-    expect(mutationRefusal("removeFusion", { fusionId: "belt" })).toBeNull();
-    expect(mutationRefusal("removeComponent", { componentId: "own" })).toBe(
+    expect(
+      mutationRefusal("addComponentInstance", instanceOf("PackerA", own)),
+    ).toBe(onlyComposes);
+    expect(mutationRefusal("removeFusion", { fusionId: "Belt" })).toBeNull();
+    expect(mutationRefusal("removeComponent", { componentId: "Own" })).toBe(
       onlyComposes,
     );
     expect(definition.get().componentInstances).toBeUndefined();
@@ -255,8 +286,8 @@ describe("an instance that only composes", () => {
 describe("the implementation an instance that only composes chooses", () => {
   /** The logistics library again, which the document imports and the host does not offer. */
   const surplus: Library = { ...logistics, id: "@hashintel/surplus" };
-  const scale: ComponentReference = { from: logistics.id, id: "scale" };
-  const belt: ComponentReference = { from: logistics.id, id: "belt" };
+  const scale: ComponentReference = { from: logistics.id, id: "Scale" };
+  const belt: ComponentReference = { from: logistics.id, id: "Belt" };
 
   const composeLogistics = () =>
     createPetrinaut({
@@ -275,26 +306,26 @@ describe("the implementation an instance that only composes chooses", () => {
       definition.get().componentInstances?.[0]?.implementation;
 
     mutations.addComponentInstance({
-      ...instanceOf("a", scale),
+      ...instanceOf("PackerA", scale),
       implementation: belt,
     });
     expect(chosen()).toEqual(belt);
 
     mutations.updateComponentInstance({
-      instanceId: "a",
+      instanceId: "PackerA",
       update: { implementation: undefined },
     });
     expect(chosen()).toBeUndefined();
 
     mutations.updateComponentInstance({
-      instanceId: "a",
+      instanceId: "PackerA",
       update: { implementation: belt },
     });
     expect(chosen()).toEqual(belt);
 
     // As an update that arrives as JSON clears it.
     mutations.updateComponentInstance({
-      instanceId: "a",
+      instanceId: "PackerA",
       update: { implementation: null },
     });
     expect(chosen()).toBeUndefined();
@@ -304,14 +335,14 @@ describe("the implementation an instance that only composes chooses", () => {
     ["a component of the document", own],
     [
       "a component of a library that is not on offer, though the document imports it",
-      { from: surplus.id, id: "belt" },
+      { from: surplus.id, id: "Belt" },
     ],
   ])("is never %s", (_label, implementation) => {
     const { mutations, mutationRefusal, definition } = composeLogistics();
-    mutations.addComponentInstance(instanceOf("a", scale));
+    mutations.addComponentInstance(instanceOf("PackerA", scale));
     const before = definition.get();
-    const added = { ...instanceOf("b", scale), implementation };
-    const updated = { instanceId: "a", update: { implementation } };
+    const added = { ...instanceOf("PackerB", scale), implementation };
+    const updated = { instanceId: "PackerA", update: { implementation } };
 
     expect(mutationRefusal("addComponentInstance", added)).toBe(onlyComposes);
     expect(() => mutations.addComponentInstance(added)).toThrow(onlyComposes);
@@ -332,7 +363,7 @@ describe("the implementation an instance that only composes chooses", () => {
     });
 
     mutations.addComponentInstance({
-      ...instanceOf("a", scale),
+      ...instanceOf("PackerA", scale),
       implementation: own,
     });
 
@@ -354,12 +385,12 @@ describe("an instance the rules leave to edit everything", () => {
         rules: given,
       });
 
-    mutations.addComponentInstance(instanceOf("b", own));
+    mutations.addComponentInstance(instanceOf("PackerB", own));
 
     expect(composesOnly(rules)).toBe(false);
     expect(definition.get().componentInstances).toHaveLength(1);
     expect(
-      mutationRefusal("addPlace", { targetComponentId: "own" }),
+      mutationRefusal("addPlace", { targetComponentId: "Own" }),
     ).toBeNull();
     expect(commandRefusal("applyClipboardPaste", {})).toBeNull();
   });

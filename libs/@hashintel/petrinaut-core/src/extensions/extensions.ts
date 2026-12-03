@@ -551,7 +551,6 @@ const cloneComponent = (
 ): NonNullable<SDCPN["components"]>[number] => {
   const next: NonNullable<SDCPN["components"]>[number] = {
     id: component.id,
-    name: component.name,
     places: component.places.map(clonePlace),
     transitions: component.transitions.map((transition) => ({
       ...transition,

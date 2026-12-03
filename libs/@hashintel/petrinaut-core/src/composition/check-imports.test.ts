@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 
-import { toPetrinautId } from "../document/petrinaut-id";
 import { checkComposition } from "./check-composition";
 import { implementationsOf } from "./check-interfaces";
 import { resolveImplementation } from "./interfaces";
@@ -22,12 +21,11 @@ const resolved: ImportStates = new Map([
 ]);
 const libraries = new Map([[logistics.id, library]]);
 
-const scale: ComponentReference = { from: logistics.id, id: "scale" };
-const belt: ComponentReference = { from: logistics.id, id: "belt" };
+const scale: ComponentReference = { from: logistics.id, id: "Scale" };
+const belt: ComponentReference = { from: logistics.id, id: "Belt" };
 
 const place = (id: string, overrides: Partial<Place> = {}): Place => ({
   id,
-  name: id,
   colorId: null,
   dynamicsEnabled: false,
   x: 0,
@@ -41,7 +39,6 @@ const instanceOf = (
   implementation?: ComponentReference,
 ): ComponentInstance => ({
   id,
-  name: id,
   component,
   parameterValues: {},
   ...(implementation ? { implementation } : {}),
@@ -59,14 +56,10 @@ const net = (overrides: Partial<SDCPN> = {}): SDCPN => ({
   ...overrides,
 });
 
-/** A component of the document with the ports of `scale` and no parameter. */
+/** A component of the document with the ports of `Scale` and no parameter. */
 const handScale: Component = {
-  id: "hand-scale",
-  name: "HandScale",
-  places: [
-    place("hand-in", { name: "In", isPort: true }),
-    place("hand-out", { name: "Out", isPort: true }),
-  ],
+  id: "HandScale",
+  places: [place("In", { isPort: true }), place("Out", { isPort: true })],
   transitions: [],
   types: [],
   differentialEquations: [],
@@ -82,13 +75,12 @@ const codes = (sdcpn: SDCPN, imports?: ImportStates) =>
 
 describe("checkComposition with imports", () => {
   const wired = net({
-    places: [place("stock")],
+    places: [place("Stock")],
     transitions: [
       {
-        id: "supply",
-        name: "Supply",
+        id: "Supply",
         inputArcs: [],
-        outputArcs: [{ placeId: "stock", weight: 1 }],
+        outputArcs: [{ placeId: "Stock", weight: 1 }],
         lambdaType: "predicate",
         lambdaCode: "",
         transitionKernelCode: "",
@@ -96,20 +88,16 @@ describe("checkComposition with imports", () => {
         y: 0,
       },
     ],
-    componentInstances: [
-      instanceOf("belt-1", belt),
-      instanceOf("belt-2", belt),
-    ],
+    componentInstances: [instanceOf("Belt1", belt), instanceOf("Belt2", belt)],
     fusions: [
       {
-        id: "feed",
-        name: "Feed",
+        id: "Feed",
         members: [
-          { kind: "place", placeId: "stock" },
+          { kind: "place", placeId: "Stock" },
           {
             kind: "componentPort",
-            componentInstanceId: "belt-1",
-            portPlaceId: toPetrinautId("in"),
+            componentInstanceId: "Belt1",
+            portPlaceId: "In",
           },
         ],
       },
@@ -167,7 +155,7 @@ describe("checkComposition with imports", () => {
     const failed: ImportStates = new Map([
       [logistics.id, { status: "failed", message: "The registry is offline." }],
     ]);
-    const stage: Component = { ...handScale, id: "stage", interface: true };
+    const stage: Component = { ...handScale, id: "Stage", interface: true };
     const messages = (sdcpn: SDCPN) =>
       checkComposition(sdcpn, failed).flatMap((problem) =>
         problem.kind === "import" ? [problem.message] : [],
@@ -177,7 +165,7 @@ describe("checkComposition with imports", () => {
       messages(
         net({
           components: [stage],
-          componentInstances: [instanceOf("stage-1", { id: "stage" }, belt)],
+          componentInstances: [instanceOf("Stage1", { id: "Stage" }, belt)],
         }),
       ),
     ).toEqual([
@@ -188,11 +176,11 @@ describe("checkComposition with imports", () => {
         net({
           components: [stage],
           componentInstances: [
-            instanceOf("stage-1", { id: "stage" }),
-            instanceOf("stage-2", { id: "stage" }),
-            instanceOf("stage-3", { id: "stage" }, { id: handScale.id }),
+            instanceOf("Stage1", { id: "Stage" }),
+            instanceOf("Stage2", { id: "Stage" }),
+            instanceOf("Stage3", { id: "Stage" }, { id: handScale.id }),
           ],
-          implementations: [{ interface: { id: "stage" }, component: belt }],
+          implementations: [{ interface: { id: "Stage" }, component: belt }],
         }),
       ),
     ).toEqual([
@@ -201,7 +189,7 @@ describe("checkComposition with imports", () => {
   });
 
   it("reports a library only a binding names without the document importing it", () => {
-    const stage: Component = { ...handScale, id: "stage", interface: true };
+    const stage: Component = { ...handScale, id: "Stage", interface: true };
     const messages = (sdcpn: SDCPN) =>
       checkComposition(sdcpn, resolved).flatMap((problem) =>
         problem.kind === "import" ? [problem.message] : [],
@@ -212,7 +200,7 @@ describe("checkComposition with imports", () => {
         net({
           imports: undefined,
           components: [stage],
-          componentInstances: [instanceOf("stage-1", { id: "stage" }, belt)],
+          componentInstances: [instanceOf("Stage1", { id: "Stage" }, belt)],
         }),
       ),
     ).toEqual([
@@ -223,7 +211,7 @@ describe("checkComposition with imports", () => {
         net({
           imports: undefined,
           components: [stage],
-          implementations: [{ interface: { id: "stage" }, component: belt }],
+          implementations: [{ interface: { id: "Stage" }, component: belt }],
         }),
       ),
     ).toEqual([
@@ -232,15 +220,15 @@ describe("checkComposition with imports", () => {
   });
 
   describe("a component its library does not have", () => {
-    const crane: ComponentReference = { from: logistics.id, id: "crane" };
-    const stage: Component = { ...handScale, id: "stage", interface: true };
+    const crane: ComponentReference = { from: logistics.id, id: "Crane" };
+    const stage: Component = { ...handScale, id: "Stage", interface: true };
     const named = net({
       components: [
-        { ...handScale, componentInstances: [instanceOf("crane-2", crane)] },
+        { ...handScale, componentInstances: [instanceOf("Crane2", crane)] },
       ],
       componentInstances: [
-        instanceOf("crane-1", crane),
-        instanceOf("belt-1", belt),
+        instanceOf("Crane1", crane),
+        instanceOf("Belt1", belt),
       ],
     });
 
@@ -255,16 +243,16 @@ describe("checkComposition with imports", () => {
         {
           ...problem,
           componentId: null,
-          instanceId: "crane-1",
+          instanceId: "Crane1",
           message:
-            "crane-1 names the component `crane`, which the library `@hashintel/logistics` does not have.",
+            "Crane1 names the component `Crane`, which the library `@hashintel/logistics` does not have.",
         },
         {
           ...problem,
           componentId: handScale.id,
-          instanceId: "crane-2",
+          instanceId: "Crane2",
           message:
-            "crane-2 names the component `crane`, which the library `@hashintel/logistics` does not have.",
+            "Crane2 names the component `Crane`, which the library `@hashintel/logistics` does not have.",
         },
       ]);
     });
@@ -293,25 +281,25 @@ describe("checkComposition with imports", () => {
           net({
             components: [stage],
             componentInstances: [
-              instanceOf("stage-1", { id: "stage" }, crane),
-              instanceOf("scale-1", scale, crane),
+              instanceOf("Stage1", { id: "Stage" }, crane),
+              instanceOf("Scale1", scale, crane),
             ],
           }),
         ),
       ).toEqual([
-        "stage-1 names an implementation that does not exist.",
-        "scale-1 names an implementation that does not exist.",
+        "Stage1 names an implementation that does not exist.",
+        "Scale1 names an implementation that does not exist.",
       ]);
       expect(
         messages(
           net({
             components: [stage],
-            componentInstances: [instanceOf("stage-1", { id: "stage" })],
-            implementations: [{ interface: { id: "stage" }, component: crane }],
+            componentInstances: [instanceOf("Stage1", { id: "Stage" })],
+            implementations: [{ interface: { id: "Stage" }, component: crane }],
           }),
         ),
       ).toEqual([
-        "stage-1 chooses no implementation, and the document's default for HandScale names an implementation that does not exist.",
+        "Stage1 chooses no implementation, and the document's default for Stage names an implementation that does not exist.",
       ]);
     });
   });
@@ -321,14 +309,13 @@ describe("checkComposition with imports", () => {
       ...wired,
       fusions: [
         {
-          id: "feed",
-          name: "Feed",
+          id: "Feed",
           members: [
-            { kind: "place", placeId: "stock" },
+            { kind: "place", placeId: "Stock" },
             {
               kind: "componentPort",
-              componentInstanceId: "belt-1",
-              portPlaceId: toPetrinautId("spill"),
+              componentInstanceId: "Belt1",
+              portPlaceId: "Spill",
             },
           ],
         },
@@ -339,25 +326,25 @@ describe("checkComposition with imports", () => {
   });
 
   it("reports an instance of an interface of an import with nothing bound", () => {
-    const sdcpn = net({ componentInstances: [instanceOf("scale-1", scale)] });
+    const sdcpn = net({ componentInstances: [instanceOf("Scale1", scale)] });
 
     expect(codes(sdcpn, resolved)).toEqual(["unbound-instance"]);
   });
 
   it("takes a component of an import as the implementation an instance chooses", () => {
     const sdcpn = net({
-      componentInstances: [instanceOf("scale-1", scale, belt)],
+      componentInstances: [instanceOf("Scale1", scale, belt)],
     });
 
     expect(checkComposition(sdcpn, resolved)).toEqual([]);
     expect(
       resolveImplementation(sdcpn, sdcpn.componentInstances![0]!, libraries),
-    ).toMatchObject({ kind: "bound", implementation: { name: "Belt" } });
+    ).toMatchObject({ kind: "bound", implementation: { id: "Belt" } });
   });
 
   it("takes the document's default for an interface of an import", () => {
     const sdcpn = net({
-      componentInstances: [instanceOf("scale-1", scale)],
+      componentInstances: [instanceOf("Scale1", scale)],
       implementations: [{ interface: scale, component: belt }],
     });
 
@@ -367,13 +354,13 @@ describe("checkComposition with imports", () => {
   it("holds a component bound to an interface of an import to its ports and parameters, at the instance", () => {
     const sdcpn = net({
       components: [handScale],
-      componentInstances: [instanceOf("scale-1", scale, { id: handScale.id })],
+      componentInstances: [instanceOf("Scale1", scale, { id: handScale.id })],
     });
 
     expect(checkComposition(sdcpn, resolved)).toContainEqual({
       kind: "interface",
       componentId: null,
-      instanceId: "scale-1",
+      instanceId: "Scale1",
       code: "missing-parameter",
       severity: "error",
       message: "HandScale has no parameter rate, which Scale declares.",
@@ -393,10 +380,10 @@ describe("checkComposition with imports", () => {
 
   it("does not take an interface of the document and one of an import under one id for the same", () => {
     const sdcpn = net({
-      components: [{ ...handScale, id: "scale", interface: true }],
+      components: [{ ...handScale, id: "Scale", interface: true }],
       implementations: [
         { interface: scale, component: belt },
-        { interface: { id: "scale" }, component: belt },
+        { interface: { id: "Scale" }, component: belt },
       ],
     });
 
@@ -407,13 +394,11 @@ describe("checkComposition with imports", () => {
 describe("implementationsOf across libraries", () => {
   const fitting: Component = {
     ...handScale,
-    id: "fitting",
-    name: "Fitting",
+    id: "Fitting",
     parameters: [
       {
-        id: "fitting-rate",
+        id: "rate",
         name: "Rate",
-        variableName: "rate",
         type: "real",
         defaultValue: "2",
       },
@@ -423,7 +408,7 @@ describe("implementationsOf across libraries", () => {
     implementationsOf(sdcpn, iface, libraries).map(
       ({ reference, component }) => [
         reference.from ?? "document",
-        component.name,
+        component.id,
       ],
     );
 
@@ -435,16 +420,11 @@ describe("implementationsOf across libraries", () => {
   });
 
   it("lists the components that say they implement an interface of the document, then the components of imports that fit it", () => {
-    const iface: Component = {
-      ...fitting,
-      id: "stage",
-      name: "Stage",
-      interface: true,
-    };
-    const declared: Component = { ...handScale, implements: ["stage"] };
+    const iface: Component = { ...fitting, id: "Stage", interface: true };
+    const declared: Component = { ...handScale, implements: ["Stage"] };
 
     expect(
-      names({ id: "stage" }, net({ components: [iface, declared, fitting] })),
+      names({ id: "Stage" }, net({ components: [iface, declared, fitting] })),
     ).toEqual([
       ["document", "HandScale"],
       [logistics.id, "Belt"],

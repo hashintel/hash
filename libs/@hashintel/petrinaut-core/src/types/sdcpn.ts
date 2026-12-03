@@ -4,8 +4,12 @@
  */
 
 /**
- * An entity id: a lowercase UUID (see `isPetrinautId`). Documents written
- * with other ids are converted when they load (see `canonicalizePetrinautIds`).
+ * An entity id: a readable name in the case of its kind, PascalCase for what
+ * is drawn or defined and snake_case for what is read as a value (see
+ * `validation/entity-id.ts`). It is the one name an entity has: arcs and
+ * other references name it, and so does code. An id is unique within its
+ * net. Documents saved with UUIDs and separate names are converted when they
+ * load (see `file-format/legacy/migrate-legacy-entity-ids.ts`).
  */
 export type ID = string;
 
@@ -70,13 +74,11 @@ export type FusionMember = ArcEndpoint;
  *
  * At most one member is a place of the net itself, the anchor, which gives
  * the fused place its id, initial marking and visualizer; the others are
- * ports of the net's component instances. The fused place goes by the
- * fusion's name. Members agree on their token type, capacity and dynamics,
- * which `checkFusions` verifies.
+ * ports of the net's component instances. Members agree on their token type,
+ * capacity and dynamics, which `checkFusions` verifies.
  */
 export type Fusion = {
   id: ID;
-  name: string;
   description?: string;
   members: FusionMember[];
 };
@@ -102,7 +104,6 @@ export type OutputArc = ArcEndpointReference & {
 
 export type Transition = {
   id: ID;
-  name: string;
   description?: string;
   /** Host-defined data, opaque to Petrinaut. */
   metadata?: Record<string, JsonValue>;
@@ -122,8 +123,8 @@ export type PlaceDynamicsTerm = {
 };
 
 export type Place = {
+  /** What code reads the place by: `input.<id>` in a transition's code. */
   id: ID;
-  name: string;
   description?: string;
   colorId: null | ID;
   /** Whether the place's `dynamics` run; the list is kept while off. */
@@ -169,28 +170,30 @@ export type Place = {
 
 export type Color = {
   id: ID;
-  name: string;
   description?: string;
   iconSlug: string; // e.g., "circle", "square"
   displayColor: string; // e.g., "#FF0000"
   elements: {
-    elementId: string;
-    name: string;
+    /**
+     * What code reads the attribute by: `token.<id>`. Unique within its
+     * token type, and the key of the attribute in a token's values.
+     */
+    id: ID;
     type: ColorElementType;
   }[];
 };
 
 export type Parameter = {
+  /** What code reads the parameter by: `parameters.<id>`. */
   id: ID;
+  /** A label for readers. Code never reads it, and it need not be unique. */
   name: string;
-  variableName: string;
   type: "real" | "integer" | "boolean";
   defaultValue: string;
 };
 
 export type DifferentialEquation = {
   id: ID;
-  name: string;
   colorId: ID | null;
   code: string;
   /**
@@ -282,7 +285,7 @@ export type AdHocColouredPlace = {
   variables: AdHocVariable[];
   rows: AdHocRow[];
   /**
-   * Shared column values, keyed by colour element name. A shared column's
+   * Shared column values, keyed by colour element id. A shared column's
    * value supersedes every cell in that column: the cells' own states are
    * kept (so un-sharing restores them exactly) but not evaluated and not
    * emitted as parameters while the share is in place.
@@ -325,7 +328,12 @@ export type AdHocScenarioState = {
  */
 export type ScenarioParameter = {
   type: "real" | "integer" | "boolean" | "ratio";
-  identifier: string;
+  /**
+   * What scenario code reads the parameter by: `scenario.<id>`. Unique
+   * within its scenario. A scenario stands outside the net, so the id may be
+   * one the net also uses.
+   */
+  id: ID;
   default: number;
 };
 
@@ -337,7 +345,6 @@ export type ScenarioParameter = {
  */
 export type Scenario = {
   id: ID;
-  name: string;
   description?: string;
   /** Parameters that only exist within this scenario. */
   scenarioParameters: ScenarioParameter[];
@@ -390,11 +397,10 @@ export type Scenario = {
  */
 export type Metric = {
   id: ID;
-  name: string;
   description?: string;
   /**
    * Function body invoked with `state` in scope. Must `return` a number.
-   * `state.places.<Name>` exposes `count` and a typed `tokens` array per
+   * `state.places.<id>` exposes `count` and a typed `tokens` array per
    * place; the body is compiled through the HIR (`buildMetricContext`).
    */
   code: string;
@@ -425,9 +431,8 @@ export type DefaultImplementation = {
 
 /** An instance of a component placed inside a net. */
 export type ComponentInstance = {
+  /** What code scopes a port by: `input["<id>::<port id>"]`. */
   id: ID;
-  /** Display name for this instance. */
-  name: string;
   description?: string;
   /** Host-defined data, opaque to Petrinaut. */
   metadata?: Record<string, JsonValue>;
@@ -449,9 +454,8 @@ export type ComponentInstance = {
 };
 
 export type Component = {
-  /** Component id, a lowercase UUID (see `isPetrinautId`). */
+  /** Unique among the components of the document. */
   id: ID;
-  name: string;
   description?: string;
   /** Host-defined data, opaque to Petrinaut. */
   metadata?: Record<string, JsonValue>;
@@ -471,7 +475,7 @@ export type Component = {
   interface?: true;
   /**
    * The interfaces this component implements. For each, it has a port of the
-   * same name and token type and a parameter of each variable name.
+   * same id and token type and a parameter of each id.
    */
   implements?: ID[];
   places: Place[];

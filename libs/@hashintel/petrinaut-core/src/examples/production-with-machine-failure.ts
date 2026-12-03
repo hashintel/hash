@@ -6,13 +6,13 @@ import type { SDCPN } from "../types/sdcpn";
  * Manufacturing line where machines produce goods, accumulate damage, break
  * down, and are repaired by travelling technicians.
  *
- * Demonstrates three typed places (Machine, Machine-Producing-Product, and
+ * Demonstrates three typed places (Machine, MachineProducingProduct, and
  * Technician) with continuous dynamics: production progress advances, damage
  * is repaired, and technicians travel toward the site. Production is a race
- * between a predicate "Production Success" (fires once `transformation_progress
- * >= 1`) and a stochastic "Machine Fail" whose rate is `machine_damage_ratio **
+ * between a predicate "ProductionSuccess" (fires once `transformation_progress
+ * >= 1`) and a stochastic "MachineFail" whose rate is `machine_damage_ratio **
  * 100`, so failure becomes overwhelmingly likely only as damage approaches 1.
- * The "Default Production" scenario seeds configurable raw material, machine
+ * The `default_production` scenario seeds configurable raw material, machine
  * count, and initial machine damage.
  *
  * See `docs/examples.md` (Production with Machine Failure) for the walkthrough.
@@ -25,8 +25,7 @@ export const productionMachines: { title: string; petriNetDefinition: SDCPN } =
         "Manufacturing line where machines turn raw material into products, accumulate damage as they run, break down, and are repaired by travelling technicians. Production is a race between finishing a batch and a damage-driven failure hazard.",
       places: [
         {
-          id: "place__d662407f-c56d-4a96-bcbb-ead785a9c594",
-          name: "RawMaterial",
+          id: "RawMaterial",
           description:
             "Stock of unprocessed material; each production run consumes one unit.",
           colorId: null,
@@ -36,32 +35,27 @@ export const productionMachines: { title: string; petriNetDefinition: SDCPN } =
           y: -27 * GRID_SIZE,
         },
         {
-          id: "place__2bdd959f-a5bc-404a-bd03-34fafcef66b8",
-          name: "AvailableMachines",
+          id: "AvailableMachines",
           description:
             "Idle machines ready to start a production run, each carrying the damage it has accumulated so far.",
-          colorId: "type__1762560152725",
+          colorId: "Machine",
           dynamicsEnabled: false,
           showAsInitialState: true,
           x: -10 * GRID_SIZE,
           y: 5 * GRID_SIZE,
         },
         {
-          id: "place__81e551b4-11dc-4781-9cd7-dd882fd7e947",
-          name: "MachinesProducing",
+          id: "MachinesProducing",
           description:
             "Machines working on a batch. The Production Dynamics advance their transformation progress while adding wear, so a long run raises the failure hazard.",
-          colorId: "type__1762560154179",
+          colorId: "MachineProducingProduct",
           dynamicsEnabled: true,
-          dynamics: [
-            { differentialEquationId: "ca26e5e2-0373-46a9-920e-a6eacadd92e8" },
-          ],
+          dynamics: [{ differentialEquationId: "ProductionDynamics" }],
           x: 25 * GRID_SIZE,
           y: -15 * GRID_SIZE,
         },
         {
-          id: "place__d5f92ae2-c8c4-49cb-935e-4a35e4f7b5fe",
-          name: "BadProduct",
+          id: "BadProduct",
           description:
             "Defective output: one token per batch ruined by a machine failure mid-run.",
           colorId: null,
@@ -70,8 +64,7 @@ export const productionMachines: { title: string; petriNetDefinition: SDCPN } =
           y: -7 * GRID_SIZE,
         },
         {
-          id: "place__7b695ff5-a397-4237-8e30-ddf8cbc9e2c4",
-          name: "GoodProduct",
+          id: "GoodProduct",
           description:
             "Finished output: one token per batch completed without a failure.",
           colorId: null,
@@ -80,57 +73,48 @@ export const productionMachines: { title: string; petriNetDefinition: SDCPN } =
           y: -15 * GRID_SIZE,
         },
         {
-          id: "place__e5af0410-d80a-4c8b-b3bf-692918b98e6c",
-          name: "BrokenMachines",
+          id: "BrokenMachines",
           description:
             "Machines that failed mid-run and are waiting for a technician to be dispatched.",
-          colorId: "type__1762560152725",
+          colorId: "Machine",
           dynamicsEnabled: false,
           x: 74 * GRID_SIZE,
           y: 6 * GRID_SIZE,
         },
         {
-          id: "place__17c65d6e-0c3e-48e6-a677-2914e28131ac",
-          name: "MachinesBeingRepaired",
+          id: "MachinesBeingRepaired",
           description:
             "Machines paired with a technician. The Reparation Dynamics drive their damage ratio down to zero.",
-          colorId: "type__1762560152725",
+          colorId: "Machine",
           dynamicsEnabled: true,
-          dynamics: [
-            { differentialEquationId: "5bfea547-faaf-4626-8662-6400d07c049e" },
-          ],
+          dynamics: [{ differentialEquationId: "ReparationDynamics" }],
           x: -39 * GRID_SIZE,
           y: 27 * GRID_SIZE,
         },
         {
-          id: "place__4b72cf19-907b-4fc0-ac0a-555453e95d4b",
-          name: "TechniciansComing",
+          id: "TechniciansComing",
           description:
             "Technicians travelling to the site. The Technician Travel Dynamics count their remaining distance down to zero.",
-          colorId: "type__1762560159263",
+          colorId: "Technician",
           dynamicsEnabled: true,
-          dynamics: [
-            { differentialEquationId: "887245c3-183c-4dac-a1aa-d602d21b6450" },
-          ],
+          dynamics: [{ differentialEquationId: "TechnicianTravelDynamics" }],
           x: 57 * GRID_SIZE,
           y: 53 * GRID_SIZE,
         },
         {
-          id: "place__eaca89b8-1db1-45fa-8c3a-6eb6f0419ffa",
-          name: "AvailableTechnicians",
+          id: "AvailableTechnicians",
           description:
             "Technicians on site and ready to be paired with a machine that needs repair.",
-          colorId: "type__1762560159263",
+          colorId: "Technician",
           dynamicsEnabled: false,
           x: 93 * GRID_SIZE,
           y: 53 * GRID_SIZE,
         },
         {
-          id: "place__9cb073fb-f1d7-4613-8b10-8d1b08796f24",
-          name: "MachinesToRepair",
+          id: "MachinesToRepair",
           description:
             "Broken machines whose technician has been dispatched, queued until one is free to start the repair.",
-          colorId: "type__1762560152725",
+          colorId: "Machine",
           dynamicsEnabled: false,
           x: 74 * GRID_SIZE,
           y: 39 * GRID_SIZE,
@@ -138,24 +122,23 @@ export const productionMachines: { title: string; petriNetDefinition: SDCPN } =
       ],
       transitions: [
         {
-          id: "transition__76f23aa1-404a-4696-ac14-5a634af01221",
-          name: "Production Success",
+          id: "ProductionSuccess",
           description:
             "The batch completes once transformation progress reaches 100%: a good product ships and the machine returns to the available pool, keeping its wear.",
           inputArcs: [
             {
-              placeId: "place__81e551b4-11dc-4781-9cd7-dd882fd7e947",
+              placeId: "MachinesProducing",
               weight: 1,
               type: "standard",
             },
           ],
           outputArcs: [
             {
-              placeId: "place__7b695ff5-a397-4237-8e30-ddf8cbc9e2c4",
+              placeId: "GoodProduct",
               weight: 1,
             },
             {
-              placeId: "place__2bdd959f-a5bc-404a-bd03-34fafcef66b8",
+              placeId: "AvailableMachines",
               weight: 1,
             },
           ],
@@ -175,24 +158,23 @@ return {
           y: -15 * GRID_SIZE,
         },
         {
-          id: "transition__b524484d-263e-4065-b8b2-7a8e49529260",
-          name: "Machine Fail",
+          id: "MachineFail",
           description:
             "A producing machine breaks down, ruining the batch. The hazard is the damage ratio raised to the 100th power, so failure is rare until a machine is badly worn.",
           inputArcs: [
             {
-              placeId: "place__81e551b4-11dc-4781-9cd7-dd882fd7e947",
+              placeId: "MachinesProducing",
               weight: 1,
               type: "standard",
             },
           ],
           outputArcs: [
             {
-              placeId: "place__d5f92ae2-c8c4-49cb-935e-4a35e4f7b5fe",
+              placeId: "BadProduct",
               weight: 1,
             },
             {
-              placeId: "place__e5af0410-d80a-4c8b-b3bf-692918b98e6c",
+              placeId: "BrokenMachines",
               weight: 1,
             },
           ],
@@ -215,25 +197,24 @@ return {
           y: -7 * GRID_SIZE,
         },
         {
-          id: "transition__c4b30ba4-da08-4407-b97b-41e2db5d6879",
-          name: "Start Production",
+          id: "StartProduction",
           description:
             "Pairs one unit of raw material with an idle machine and starts a batch, resetting the machine's transformation progress to zero.",
           inputArcs: [
             {
-              placeId: "place__d662407f-c56d-4a96-bcbb-ead785a9c594",
+              placeId: "RawMaterial",
               weight: 1,
               type: "standard",
             },
             {
-              placeId: "place__2bdd959f-a5bc-404a-bd03-34fafcef66b8",
+              placeId: "AvailableMachines",
               weight: 1,
               type: "standard",
             },
           ],
           outputArcs: [
             {
-              placeId: "place__81e551b4-11dc-4781-9cd7-dd882fd7e947",
+              placeId: "MachinesProducing",
               weight: 1,
             },
           ],
@@ -255,20 +236,19 @@ return {
           y: -15 * GRID_SIZE,
         },
         {
-          id: "transition__cc61df1f-00f3-456f-8a80-03e8b68f3007",
-          name: "Finish Repair",
+          id: "FinishRepair",
           description:
             "Once the repair dynamics have driven a machine's damage to zero, it returns to the available pool fully repaired.",
           inputArcs: [
             {
-              placeId: "place__17c65d6e-0c3e-48e6-a677-2914e28131ac",
+              placeId: "MachinesBeingRepaired",
               weight: 1,
               type: "standard",
             },
           ],
           outputArcs: [
             {
-              placeId: "place__2bdd959f-a5bc-404a-bd03-34fafcef66b8",
+              placeId: "AvailableMachines",
               weight: 1,
             },
           ],
@@ -287,24 +267,23 @@ return {
           y: 27 * GRID_SIZE,
         },
         {
-          id: "transition__11f0b21a-d0f2-4bd5-b4c1-d23627f921c5",
-          name: "Call Technician",
+          id: "CallTechnician",
           description:
             "Dispatches a technician for a broken machine (starting 10 distance units away) and queues the machine for repair.",
           inputArcs: [
             {
-              placeId: "place__e5af0410-d80a-4c8b-b3bf-692918b98e6c",
+              placeId: "BrokenMachines",
               weight: 1,
               type: "standard",
             },
           ],
           outputArcs: [
             {
-              placeId: "place__4b72cf19-907b-4fc0-ac0a-555453e95d4b",
+              placeId: "TechniciansComing",
               weight: 1,
             },
             {
-              placeId: "place__9cb073fb-f1d7-4613-8b10-8d1b08796f24",
+              placeId: "MachinesToRepair",
               weight: 1,
             },
           ],
@@ -324,20 +303,19 @@ return {
           y: 49 * GRID_SIZE,
         },
         {
-          id: "transition__514730c0-7ac5-47d5-8def-91446a248a83",
-          name: "Technician Ready",
+          id: "TechnicianReady",
           description:
             "A travelling technician arrives on site (remaining distance zero) and becomes available for repair work.",
           inputArcs: [
             {
-              placeId: "place__4b72cf19-907b-4fc0-ac0a-555453e95d4b",
+              placeId: "TechniciansComing",
               weight: 1,
               type: "standard",
             },
           ],
           outputArcs: [
             {
-              placeId: "place__eaca89b8-1db1-45fa-8c3a-6eb6f0419ffa",
+              placeId: "AvailableTechnicians",
               weight: 1,
             },
           ],
@@ -355,25 +333,24 @@ return {
           y: 53 * GRID_SIZE,
         },
         {
-          id: "transition__0efcd1bf-b1ff-466f-8a8f-c329ddce0ce8",
-          name: "Start Repair",
+          id: "StartRepair",
           description:
             "Pairs an available technician with a waiting machine and begins working its damage back down.",
           inputArcs: [
             {
-              placeId: "place__eaca89b8-1db1-45fa-8c3a-6eb6f0419ffa",
+              placeId: "AvailableTechnicians",
               weight: 1,
               type: "standard",
             },
             {
-              placeId: "place__9cb073fb-f1d7-4613-8b10-8d1b08796f24",
+              placeId: "MachinesToRepair",
               weight: 1,
               type: "standard",
             },
           ],
           outputArcs: [
             {
-              placeId: "place__17c65d6e-0c3e-48e6-a677-2914e28131ac",
+              placeId: "MachinesBeingRepaired",
               weight: 1,
             },
           ],
@@ -395,51 +372,44 @@ return {
       ],
       types: [
         {
-          id: "type__1762560152725",
-          name: "Machine",
+          id: "Machine",
           description:
             "A machine idle, broken, or under repair, tracked by its accumulated damage ratio (0 = pristine, 1 = certain failure).",
           iconSlug: "circle",
           displayColor: "#3b82f6",
           elements: [
             {
-              elementId: "element__1762560152725_3",
-              name: "machine_damage_ratio",
+              id: "machine_damage_ratio",
               type: "real",
             },
           ],
         },
         {
-          id: "type__1762560154179",
-          name: "Machine Producing Product",
+          id: "MachineProducingProduct",
           description:
             "A machine mid-batch: its damage ratio plus the batch's transformation progress (complete at 1).",
           iconSlug: "circle",
           displayColor: "#733bf6ff",
           elements: [
             {
-              elementId: "element__1762560154179_2",
-              name: "machine_damage_ratio",
+              id: "machine_damage_ratio",
               type: "real",
             },
             {
-              elementId: "element__1762560154179_3",
-              name: "transformation_progress",
+              id: "transformation_progress",
               type: "real",
             },
           ],
         },
         {
-          id: "type__1762560159263",
-          name: "Technician",
+          id: "Technician",
           description:
             "A repair technician, tracked by their remaining travel distance to the site.",
           iconSlug: "circle",
           displayColor: "#3bf689ff",
           elements: [
             {
-              elementId: "element__1762560159263_2",
-              name: "distance_to_site",
+              id: "distance_to_site",
               type: "real",
             },
           ],
@@ -447,9 +417,8 @@ return {
       ],
       differentialEquations: [
         {
-          id: "5bfea547-faaf-4626-8662-6400d07c049e",
-          name: "Reparation Dynamics",
-          colorId: "type__1762560152725",
+          id: "ReparationDynamics",
+          colorId: "Machine",
           arity: 1,
           code: `// Applies to machines in the MachinesBeingRepaired place. Dynamics return the
 // DERIVATIVE of each attribute, so a negative value means the damage ratio
@@ -459,9 +428,8 @@ return {
 };`,
         },
         {
-          id: "ca26e5e2-0373-46a9-920e-a6eacadd92e8",
-          name: "Production Dynamics",
-          colorId: "type__1762560154179",
+          id: "ProductionDynamics",
+          colorId: "MachineProducingProduct",
           arity: 1,
           code: `// Applies to machines actively producing (the MachinesProducing place).
 // While producing, the machine accumulates damage at \`damage_per_second\` and
@@ -474,9 +442,8 @@ return {
 };`,
         },
         {
-          id: "887245c3-183c-4dac-a1aa-d602d21b6450",
-          name: "Technician Travel Dynamics",
-          colorId: "type__1762560159263",
+          id: "TechnicianTravelDynamics",
+          colorId: "Technician",
           arity: 1,
           code: `// Applies to technicians in the TechniciansComing place. They close the gap
 // to the site at a constant 2 units/sec; once distance_to_site reaches 0 the
@@ -488,36 +455,31 @@ return {
       ],
       parameters: [
         {
-          id: "param__damage_per_second",
+          id: "damage_per_second",
           name: "Damage Per Second",
-          variableName: "damage_per_second",
           type: "real",
           defaultValue: "0.05",
         },
         {
-          id: "param__damage_reparation_per_second",
+          id: "damage_reparation_per_second",
           name: "Damage Reparation Per Second",
-          variableName: "damage_reparation_per_second",
           type: "real",
           defaultValue: "0.333",
         },
       ],
       metrics: [
         {
-          id: "metric__good_products",
-          name: "Good products",
+          id: "good_products",
           description: "Cumulative count of products that passed and shipped.",
           code: `return state.places.GoodProduct.count;`,
         },
         {
-          id: "metric__defective_products",
-          name: "Defective products",
+          id: "defective_products",
           description: "Cumulative count of products that came out defective.",
           code: `return state.places.BadProduct.count;`,
         },
         {
-          id: "metric__yield",
-          name: "Yield",
+          id: "yield",
           description:
             "Share of finished products that were good rather than defective.",
           code: `const good = state.places.GoodProduct.count;
@@ -526,8 +488,7 @@ const total = good + bad;
 return total === 0 ? 1 : good / total;`,
         },
         {
-          id: "metric__machines_down",
-          name: "Machines down",
+          id: "machines_down",
           description:
             "Machines that are broken, waiting for a technician, or being repaired (i.e. not producing).",
           code: `return (
@@ -537,8 +498,7 @@ return total === 0 ? 1 : good / total;`,
 );`,
         },
         {
-          id: "metric__average_machine_damage",
-          name: "Average machine damage",
+          id: "average_machine_damage",
           description:
             "Mean damage ratio across machines that are available or currently producing.",
           code: `const fleet = state.places.AvailableMachines.tokens.concat(
@@ -550,14 +510,13 @@ return fleet.reduce((sum, m) => sum + m.machine_damage_ratio, 0) / fleet.length;
       ],
       scenarios: [
         {
-          id: "scenario__default_production",
-          name: "Default Production",
+          id: "default_production",
           description:
             "Configurable raw material, machine count, and initial machine damage.",
           scenarioParameters: [
-            { type: "integer", identifier: "raw_material", default: 10 },
-            { type: "integer", identifier: "machines_count", default: 3 },
-            { type: "ratio", identifier: "initial_machine_damage", default: 0 },
+            { type: "integer", id: "raw_material", default: 10 },
+            { type: "integer", id: "machines_count", default: 3 },
+            { type: "ratio", id: "initial_machine_damage", default: 0 },
           ],
           parameterOverrides: {},
           initialState: {
@@ -588,14 +547,14 @@ return fleet.reduce((sum, m) => sum + m.machine_damage_ratio, 0) / fleet.length;
               ],
               netParameters: [],
               places: {
-                "place__d662407f-c56d-4a96-bcbb-ead785a9c594": {
+                RawMaterial: {
                   kind: "uncoloured",
                   count: {
                     expression: "scenario.raw_material",
                     optimize: null,
                   },
                 },
-                "place__2bdd959f-a5bc-404a-bd03-34fafcef66b8": {
+                AvailableMachines: {
                   kind: "coloured",
                   variables: [],
                   rows: [

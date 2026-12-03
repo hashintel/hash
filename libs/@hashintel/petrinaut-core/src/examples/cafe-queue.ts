@@ -32,8 +32,7 @@ export const cafeQueue: { title: string; petriNetDefinition: SDCPN } = {
       "Stochastic café service: customers arrive at a fixed rate, wait for a free member of staff, are served, and leave. The staff pool (FreeStaff plus Serving) is conserved, so whether the Waiting queue drains or grows depends on the arrival rate against the two service rates.",
     places: [
       {
-        id: "place__waiting",
-        name: "Waiting",
+        id: "Waiting",
         description:
           "Customers queued for service. Arrive feeds it and BeginService drains it, so it grows whenever arrivals outpace the staff.",
         colorId: null,
@@ -43,8 +42,7 @@ export const cafeQueue: { title: string; petriNetDefinition: SDCPN } = {
         y: 8 * GRID_SIZE,
       },
       {
-        id: "place__free_staff",
-        name: "FreeStaff",
+        id: "FreeStaff",
         description:
           "Staff members free to take the next customer. FreeStaff plus Serving is the fixed staff pool.",
         colorId: null,
@@ -54,8 +52,7 @@ export const cafeQueue: { title: string; petriNetDefinition: SDCPN } = {
         y: 20 * GRID_SIZE,
       },
       {
-        id: "place__serving",
-        name: "Serving",
+        id: "Serving",
         description:
           "Customer and staff pairs at the counter mid-service; each completes at the service rate.",
         colorId: null,
@@ -64,8 +61,7 @@ export const cafeQueue: { title: string; petriNetDefinition: SDCPN } = {
         y: 8 * GRID_SIZE,
       },
       {
-        id: "place__served",
-        name: "Served",
+        id: "Served",
         description:
           "Customers who have been served and left: a cumulative count of throughput.",
         colorId: null,
@@ -76,14 +72,13 @@ export const cafeQueue: { title: string; petriNetDefinition: SDCPN } = {
     ],
     transitions: [
       {
-        id: "transition__arrive",
-        name: "Arrive",
+        id: "Arrive",
         description:
           "Source transition with no inputs: adds one customer to Waiting at arrival_rate regardless of the queue's state.",
         inputArcs: [],
         outputArcs: [
           {
-            placeId: "place__waiting",
+            placeId: "Waiting",
             weight: 1,
           },
         ],
@@ -102,25 +97,24 @@ return {
         y: 8 * GRID_SIZE,
       },
       {
-        id: "transition__begin_service",
-        name: "BeginService",
+        id: "BeginService",
         description:
           "Pairs one Waiting customer with one FreeStaff member and moves them into Serving at begin_rate; stalls when either is empty.",
         inputArcs: [
           {
-            placeId: "place__waiting",
+            placeId: "Waiting",
             weight: 1,
             type: "standard",
           },
           {
-            placeId: "place__free_staff",
+            placeId: "FreeStaff",
             weight: 1,
             type: "standard",
           },
         ],
         outputArcs: [
           {
-            placeId: "place__serving",
+            placeId: "Serving",
             weight: 1,
           },
         ],
@@ -139,24 +133,23 @@ return {
         y: 14 * GRID_SIZE,
       },
       {
-        id: "transition__finish_service",
-        name: "FinishService",
+        id: "FinishService",
         description:
           "A service in progress completes at service_rate: the customer moves to Served and the staff member returns to FreeStaff.",
         inputArcs: [
           {
-            placeId: "place__serving",
+            placeId: "Serving",
             weight: 1,
             type: "standard",
           },
         ],
         outputArcs: [
           {
-            placeId: "place__served",
+            placeId: "Served",
             weight: 1,
           },
           {
-            placeId: "place__free_staff",
+            placeId: "FreeStaff",
             weight: 1,
           },
         ],
@@ -179,40 +172,36 @@ return {
     differentialEquations: [],
     parameters: [
       {
-        id: "param__arrival_rate",
+        id: "arrival_rate",
         name: "Arrival Rate",
-        variableName: "arrival_rate",
         type: "real",
         defaultValue: "1.2",
       },
       {
-        id: "param__begin_rate",
+        id: "begin_rate",
         name: "Begin Service Rate",
-        variableName: "begin_rate",
         type: "real",
         defaultValue: "0.4",
       },
       {
-        id: "param__service_rate",
+        id: "service_rate",
         name: "Service Rate",
-        variableName: "service_rate",
         type: "real",
         defaultValue: "0.5",
       },
     ],
     scenarios: [
       {
-        id: "scenario__morning_rush",
-        name: "Morning Rush",
+        id: "morning_rush",
         description:
           "A backlog of 12 customers hits 3 staff at the default rates. Sweep arrival_rate against service_rate to find where the queue stops growing.",
         scenarioParameters: [
-          { type: "real", identifier: "arrival_rate", default: 1.2 },
-          { type: "real", identifier: "service_rate", default: 0.5 },
+          { type: "real", id: "arrival_rate", default: 1.2 },
+          { type: "real", id: "service_rate", default: 0.5 },
         ],
         parameterOverrides: {
-          param__arrival_rate: "scenario.arrival_rate",
-          param__service_rate: "scenario.service_rate",
+          arrival_rate: "scenario.arrival_rate",
+          service_rate: "scenario.service_rate",
         },
         initialState: {
           type: "adhoc",
@@ -235,39 +224,39 @@ return {
             ],
             netParameters: [
               {
-                parameterId: "param__arrival_rate",
+                parameterId: "arrival_rate",
                 expression: "scenario.arrival_rate",
                 optimize: null,
               },
               {
-                parameterId: "param__service_rate",
+                parameterId: "service_rate",
                 expression: "scenario.service_rate",
                 optimize: null,
               },
             ],
             places: {
-              place__waiting: {
+              Waiting: {
                 kind: "uncoloured",
                 count: {
                   expression: "12",
                   optimize: null,
                 },
               },
-              place__free_staff: {
+              FreeStaff: {
                 kind: "uncoloured",
                 count: {
                   expression: "3",
                   optimize: null,
                 },
               },
-              place__serving: {
+              Serving: {
                 kind: "uncoloured",
                 count: {
                   expression: "0",
                   optimize: null,
                 },
               },
-              place__served: {
+              Served: {
                 kind: "uncoloured",
                 count: {
                   expression: "0",

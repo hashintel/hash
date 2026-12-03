@@ -38,9 +38,8 @@ const createSDCPN = (
 ): SDCPN => ({
   places: [
     {
-      id: "place-1",
-      name: "Input",
-      colorId: place.colorId ?? "type-1",
+      id: "Input",
+      colorId: place.colorId ?? "Token",
       dynamicsEnabled: false,
       x: 0,
       y: 0,
@@ -49,9 +48,8 @@ const createSDCPN = (
   ],
   transitions: [
     {
-      id: "transition-1",
-      name: "Fire",
-      inputArcs: [{ placeId: "place-1", weight: 1, type: "standard" as const }],
+      id: "Fire",
+      inputArcs: [{ placeId: "Input", weight: 1, type: "standard" as const }],
       outputArcs: [],
       lambdaType: "predicate",
       lambdaCode: "export default Lambda(() => true);",
@@ -63,11 +61,10 @@ const createSDCPN = (
   ],
   types: [
     {
-      id: "type-1",
-      name: "Token",
+      id: "Token",
       iconSlug: "circle",
       displayColor: "#808080",
-      elements: [{ elementId: "element-1", name: "x", type: "real" }],
+      elements: [{ id: "x", type: "real" }],
     },
   ],
   differentialEquations: [],
@@ -80,14 +77,13 @@ const createComponentPortSDCPN = (
   places: [],
   transitions: [
     {
-      id: "transition-1",
-      name: "Fire",
+      id: "Fire",
       inputArcs: [
         {
           endpoint: {
             kind: "componentPort",
-            componentInstanceId: "instance-1",
-            portPlaceId: "port-in",
+            componentInstanceId: "Instance1",
+            portPlaceId: "PortIn",
           },
           weight: 1,
           type: "standard",
@@ -97,8 +93,8 @@ const createComponentPortSDCPN = (
         {
           endpoint: {
             kind: "componentPort",
-            componentInstanceId: "instance-1",
-            portPlaceId: "port-out",
+            componentInstanceId: "Instance1",
+            portPlaceId: "PortOut",
           },
           weight: 1,
         },
@@ -116,9 +112,8 @@ const createComponentPortSDCPN = (
   parameters: [],
   componentInstances: [
     {
-      id: "instance-1",
-      name: "Instance 1",
-      component: { id: "component-1" },
+      id: "Instance1",
+      component: { id: "Component1" },
       parameterValues: {},
       x: 0,
       y: 0,
@@ -126,22 +121,19 @@ const createComponentPortSDCPN = (
   ],
   components: [
     {
-      id: "component-1",
-      name: "Component 1",
+      id: "Component1",
       places: [
         {
-          id: "port-in",
-          name: "Port In",
-          colorId: "type-1",
+          id: "PortIn",
+          colorId: "Token",
           dynamicsEnabled: false,
           isPort: true,
           x: 0,
           y: 0,
         },
         {
-          id: "port-out",
-          name: "Port Out",
-          colorId: "type-1",
+          id: "PortOut",
+          colorId: "Token",
           dynamicsEnabled: false,
           isPort: true,
           x: 0,
@@ -151,11 +143,10 @@ const createComponentPortSDCPN = (
       transitions: [],
       types: [
         {
-          id: "type-1",
-          name: "Token",
+          id: "Token",
           iconSlug: "circle",
           displayColor: "#808080",
-          elements: [{ elementId: "element-1", name: "x", type: "real" }],
+          elements: [{ id: "x", type: "real" }],
         },
       ],
       differentialEquations: [],
@@ -195,7 +186,7 @@ describe("transition logic availability", () => {
 
   it("allows predicate lambda authoring for coloured read inputs", () => {
     const sdcpn = createSDCPN({
-      inputArcs: [{ placeId: "place-1", weight: 1, type: "read" as const }],
+      inputArcs: [{ placeId: "Input", weight: 1, type: "read" as const }],
     });
 
     expect(
@@ -212,9 +203,7 @@ describe("transition logic availability", () => {
 
   it("ignores inhibitor arcs for predicate lambda authoring", () => {
     const sdcpn = createSDCPN({
-      inputArcs: [
-        { placeId: "place-1", weight: 1, type: "inhibitor" as const },
-      ],
+      inputArcs: [{ placeId: "Input", weight: 1, type: "inhibitor" as const }],
     });
 
     expect(
@@ -278,7 +267,7 @@ describe("transition logic availability", () => {
     const sdcpn = createSDCPN(
       {
         lambdaType: "stochastic",
-        outputArcs: [{ placeId: "place-1", weight: 1 }],
+        outputArcs: [{ placeId: "Input", weight: 1 }],
       },
       { colorId: null },
     );
@@ -343,9 +332,9 @@ describe("transition logic availability", () => {
     const sdcpn = createSDCPN(
       {
         lambdaType: "stochastic",
-        outputArcs: [{ placeId: "place-1", weight: 1 }],
+        outputArcs: [{ placeId: "Input", weight: 1 }],
       },
-      { colorId: "type-1" },
+      { colorId: "Token" },
     );
 
     const sanitized = sanitizeSDCPNForExtensions(sdcpn, {
@@ -362,7 +351,7 @@ describe("transition logic availability", () => {
       lambdaCode: "",
       transitionKernelCode: "",
     });
-    expect(sdcpn.places[0]!.colorId).toBe("type-1");
+    expect(sdcpn.places[0]!.colorId).toBe("Token");
     expect(sdcpn.transitions[0]!.lambdaCode).not.toBe("");
   });
 
@@ -389,17 +378,16 @@ describe("transition logic availability", () => {
 
   it("converts coloured scenario initial-state rows to uncoloured counts when colours are disabled", () => {
     const sdcpn = {
-      ...createSDCPN({}, { colorId: "type-1" }),
+      ...createSDCPN({}, { colorId: "Token" }),
       scenarios: [
         {
-          id: "scenario-1",
-          name: "Scenario 1",
+          id: "baseline",
           scenarioParameters: [],
           parameterOverrides: {},
           initialState: {
             type: "per_place" as const,
             content: {
-              "place-1": [[1], [2]],
+              Input: [[1], [2]],
             },
           },
         },
@@ -414,12 +402,12 @@ describe("transition logic availability", () => {
 
     expect(sanitized.scenarios?.[0]?.initialState).toEqual({
       type: "per_place",
-      content: { "place-1": "2" },
+      content: { Input: "2" },
     });
     expect(sdcpn.scenarios[0]!.initialState).toEqual({
       type: "per_place",
       content: {
-        "place-1": [[1], [2]],
+        Input: [[1], [2]],
       },
     });
   });
@@ -442,8 +430,7 @@ describe("transition logic availability", () => {
       ...createSDCPN(),
       components: [
         {
-          id: "component-1",
-          name: "Component 1",
+          id: "Component1",
           places: [],
           transitions: [],
           types: [],
@@ -468,8 +455,7 @@ describe("transition logic availability", () => {
       ...createSDCPN(),
       components: [
         {
-          id: "component-1",
-          name: "Component 1",
+          id: "Component1",
           iconSvg,
           displayColor: "#3b82f6",
           places: [],
@@ -493,8 +479,7 @@ describe("transition logic availability", () => {
       metadata: { source: { app: "host", tags: ["sir"] } },
       components: [
         {
-          id: "component-1",
-          name: "Component 1",
+          id: "Component1",
           description: "A reusable stage",
           metadata: { owner: "host" },
           places: [],
@@ -531,8 +516,8 @@ describe("transition logic availability", () => {
       {
         dynamicsEnabled: true,
         dynamics: [
-          { differentialEquationId: "equation-1" },
-          { differentialEquationId: "equation-2" },
+          { differentialEquationId: "Equation1" },
+          { differentialEquationId: "Equation2" },
         ],
       },
     );
@@ -555,8 +540,8 @@ describe("transition logic availability", () => {
       {
         dynamicsEnabled: true,
         dynamics: [
-          { differentialEquationId: "equation-1" },
-          { differentialEquationId: "equation-2" },
+          { differentialEquationId: "Equation1" },
+          { differentialEquationId: "Equation2" },
         ],
       },
     );
@@ -579,14 +564,13 @@ describe("transition logic availability", () => {
       places: createSDCPN().places,
       fusions: [
         {
-          id: "fusion-1",
-          name: "Fusion-1",
+          id: "Fusion1",
           members: [
-            { kind: "place", placeId: "place-1" },
+            { kind: "place", placeId: "Input" },
             {
               kind: "componentPort",
-              componentInstanceId: "instance-1",
-              portPlaceId: "port-1",
+              componentInstanceId: "Instance1",
+              portPlaceId: "Port1",
             },
           ],
         },
@@ -623,11 +607,10 @@ type Place = SDCPN["places"][number];
 type Transition = SDCPN["transitions"][number];
 
 const tokenType: SDCPN["types"][number] = {
-  id: "type-1",
-  name: "Token",
+  id: "Token",
   iconSlug: "circle",
   displayColor: "#808080",
-  elements: [{ elementId: "element-1", name: "x", type: "real" }],
+  elements: [{ id: "x", type: "real" }],
 };
 
 const placeOf = (
@@ -636,7 +619,6 @@ const placeOf = (
   rest: Partial<Place> = {},
 ): Place => ({
   id,
-  name: id,
   colorId,
   dynamicsEnabled: false,
   x: 0,
@@ -671,14 +653,13 @@ const fromPort = (
   type: "standard",
 });
 
-/** A predicate transition with a lambda and a kernel written, named `name`. */
+/** A predicate transition with a lambda and a kernel written. */
 const transitionOf = (
-  name: string,
+  id: string,
   inputArcs: Transition["inputArcs"],
   outputArcs: Transition["outputArcs"],
 ): Transition => ({
-  id: name,
-  name,
+  id,
   inputArcs,
   outputArcs,
   lambdaType: "predicate",
@@ -690,58 +671,56 @@ const transitionOf = (
 
 /**
  * A net with places of its own, an instance of one of its components, an
- * instance of a component of an import, and a fusion. Each transition is
- * named after what its arcs reach. The component has a plain place under the
+ * instance of a component of an import, and a fusion. The id of each
+ * transition says what its arcs reach. The component has a plain place under the
  * id of a typed place of the net.
  */
 const createComposedSDCPN = (): SDCPN => ({
-  places: [placeOf("typed", "type-1"), placeOf("plain", null)],
+  places: [placeOf("Typed", "Token"), placeOf("Plain", null)],
   transitions: [
-    transitionOf("typed places", [fromPlace("typed")], [toPlace("typed")]),
-    transitionOf("plain places", [fromPlace("plain")], [toPlace("plain")]),
+    transitionOf("TypedPlaces", [fromPlace("Typed")], [toPlace("Typed")]),
+    transitionOf("PlainPlaces", [fromPlace("Plain")], [toPlace("Plain")]),
     transitionOf(
-      "typed place behind an inhibitor",
-      [{ placeId: "typed", weight: 1, type: "inhibitor" }],
-      [toPlace("plain")],
+      "TypedPlaceBehindAnInhibitor",
+      [{ placeId: "Typed", weight: 1, type: "inhibitor" }],
+      [toPlace("Plain")],
     ),
     transitionOf(
-      "typed ports",
-      [fromPort("instance-1", "port-typed")],
-      [toPort("instance-1", "port-typed")],
+      "TypedPorts",
+      [fromPort("Instance1", "PortTyped")],
+      [toPort("Instance1", "PortTyped")],
     ),
     transitionOf(
-      "plain port and place inside the component",
-      [fromPort("instance-1", "port-plain")],
-      [toPort("instance-1", "inner")],
+      "PlainPortAndInnerPlace",
+      [fromPort("Instance1", "PortPlain")],
+      [toPort("Instance1", "Inner")],
     ),
     transitionOf(
-      "ports of an import",
-      [fromPort("instance-2", "port")],
-      [toPort("instance-2", "port")],
+      "PortsOfAnImport",
+      [fromPort("Instance2", "Port")],
+      [toPort("Instance2", "Port")],
     ),
     transitionOf(
-      "missing place and instance",
-      [fromPlace("missing")],
-      [toPort("missing", "port-typed")],
+      "MissingPlaceAndInstance",
+      [fromPlace("Missing")],
+      [toPort("Missing", "PortTyped")],
     ),
-    transitionOf("no arcs", [], []),
+    transitionOf("NoArcs", [], []),
   ],
   types: [tokenType],
   differentialEquations: [],
   parameters: [],
   componentInstances: [
     {
-      id: "instance-1",
-      name: "Instance 1",
-      component: { id: "component-1" },
+      id: "Instance1",
+      component: { id: "Component1" },
       parameterValues: {},
       x: 0,
       y: 0,
     },
     {
-      id: "instance-2",
-      name: "Instance 2",
-      component: { from: "library-1", id: "remote" },
+      id: "Instance2",
+      component: { from: "library-1", id: "Remote" },
       parameterValues: {},
       x: 0,
       y: 0,
@@ -749,38 +728,36 @@ const createComposedSDCPN = (): SDCPN => ({
   ],
   fusions: [
     {
-      id: "fusion-1",
-      name: "Fusion",
+      id: "Fusion1",
       members: [
-        { kind: "place", placeId: "typed" },
+        { kind: "place", placeId: "Typed" },
         {
           kind: "componentPort",
-          componentInstanceId: "instance-1",
-          portPlaceId: "port-typed",
+          componentInstanceId: "Instance1",
+          portPlaceId: "PortTyped",
         },
       ],
     },
   ],
   components: [
     {
-      id: "component-1",
-      name: "Component",
+      id: "Component1",
       places: [
-        placeOf("port-typed", "type-1", { isPort: true }),
-        placeOf("port-plain", null, { isPort: true }),
-        placeOf("inner", "type-1"),
-        placeOf("typed", null),
+        placeOf("PortTyped", "Token", { isPort: true }),
+        placeOf("PortPlain", null, { isPort: true }),
+        placeOf("Inner", "Token"),
+        placeOf("Typed", null),
       ],
       transitions: [
         transitionOf(
-          "typed places of the component",
-          [fromPlace("port-typed")],
-          [toPlace("inner")],
+          "TypedPlacesOfTheComponent",
+          [fromPlace("PortTyped")],
+          [toPlace("Inner")],
         ),
         transitionOf(
-          "plain place under the id of a typed place of the net",
-          [fromPlace("typed")],
-          [toPlace("typed")],
+          "PlainPlaceUnderATypedPlacesId",
+          [fromPlace("Typed")],
+          [toPlace("Typed")],
         ),
       ],
       types: [tokenType],
@@ -799,9 +776,8 @@ const readLibraries: ResolvedLibraries = new Map([
       name: "Library",
       components: [
         {
-          id: "remote",
-          name: "Remote",
-          places: [placeOf("port", null, { isPort: true })],
+          id: "Remote",
+          places: [placeOf("Port", null, { isPort: true })],
           transitions: [],
           types: [],
           differentialEquations: [],
@@ -818,21 +794,21 @@ const withoutStochasticity: PetrinautExtensionSettings = {
 };
 
 /**
- * Whether a predicate and a kernel can be written, by name of transition,
+ * Whether a predicate and a kernel can be written, by id of transition,
  * for the composed net with colours and components on and no rates.
  */
 const composedAvailability: Record<string, [boolean, boolean]> = {
-  "typed places": [true, true],
-  "plain places": [false, false],
-  "typed place behind an inhibitor": [false, false],
-  "typed ports": [true, true],
-  "plain port and place inside the component": [false, false],
+  TypedPlaces: [true, true],
+  PlainPlaces: [false, false],
+  TypedPlaceBehindAnInhibitor: [false, false],
+  TypedPorts: [true, true],
+  PlainPortAndInnerPlace: [false, false],
   // What a port of an import carries cannot be told until the import is read.
-  "ports of an import": [true, true],
-  "missing place and instance": [false, false],
-  "no arcs": [false, false],
-  "typed places of the component": [true, true],
-  "plain place under the id of a typed place of the net": [false, false],
+  PortsOfAnImport: [true, true],
+  MissingPlaceAndInstance: [false, false],
+  NoArcs: [false, false],
+  TypedPlacesOfTheComponent: [true, true],
+  PlainPlaceUnderATypedPlacesId: [false, false],
 };
 
 const netsOf = (sdcpn: SDCPN) => [sdcpn, ...(sdcpn.components ?? [])];
@@ -851,8 +827,7 @@ describe("a pass over the transitions of a net", () => {
         libraries,
       );
       return net.transitions.map(
-        (transition) =>
-          [transition.name, readAvailability(transition)] as const,
+        (transition) => [transition.id, readAvailability(transition)] as const,
       );
     });
 
@@ -865,7 +840,7 @@ describe("a pass over the transitions of a net", () => {
       net.transitions.map(
         (transition) =>
           [
-            transition.name,
+            transition.id,
             getTransitionLogicAvailability(
               transition,
               sdcpn,
@@ -889,8 +864,8 @@ describe("a pass over the transitions of a net", () => {
         libraries?: ResolvedLibraries,
       ) =>
         Object.fromEntries(
-          ask(sdcpn, extensions, libraries).map(([name, availability]) => [
-            name,
+          ask(sdcpn, extensions, libraries).map(([id, availability]) => [
+            id,
             [availability.predicateLambda, availability.transitionKernel],
           ]),
         );
@@ -900,30 +875,27 @@ describe("a pass over the transitions of a net", () => {
       );
       expect(predicateAndKernel(withoutStochasticity, readLibraries)).toEqual({
         ...composedAvailability,
-        "ports of an import": [false, false],
+        PortsOfAnImport: [false, false],
       });
       expect(
         predicateAndKernel({ ...withoutStochasticity, components: false }),
       ).toEqual({
         ...composedAvailability,
-        "typed ports": [false, false],
-        "ports of an import": [false, false],
+        TypedPorts: [false, false],
+        PortsOfAnImport: [false, false],
       });
       expect(
         predicateAndKernel({ ...withoutStochasticity, colors: false }),
       ).toEqual(
         Object.fromEntries(
-          Object.keys(composedAvailability).map((name) => [
-            name,
-            [false, false],
-          ]),
+          Object.keys(composedAvailability).map((id) => [id, [false, false]]),
         ),
       );
       // A rate needs no typed input, and a kernel still needs a typed output.
       expect(predicateAndKernel(allEnabled)).toEqual(
         Object.fromEntries(
-          Object.entries(composedAvailability).map(([name, [, kernel]]) => [
-            name,
+          Object.entries(composedAvailability).map(([id, [, kernel]]) => [
+            id,
             [true, kernel],
           ]),
         ),
@@ -935,7 +907,7 @@ describe("a pass over the transitions of a net", () => {
     Object.fromEntries(
       netsOf(sdcpn).flatMap((net) =>
         net.transitions.map((transition) => [
-          transition.name,
+          transition.id,
           [
             transition.lambdaCode !== "",
             transition.transitionKernelCode !== "",
@@ -961,30 +933,30 @@ describe("a pass over the transitions of a net", () => {
     });
 
     expect(writtenCode(sanitized)).toEqual({
-      "typed places": [true, true],
-      "plain places": [false, false],
-      "typed place behind an inhibitor": [false, false],
-      "typed ports": [false, false],
-      "plain port and place inside the component": [false, false],
-      "ports of an import": [false, false],
-      "missing place and instance": [false, false],
-      "no arcs": [false, false],
+      TypedPlaces: [true, true],
+      PlainPlaces: [false, false],
+      TypedPlaceBehindAnInhibitor: [false, false],
+      TypedPorts: [false, false],
+      PlainPortAndInnerPlace: [false, false],
+      PortsOfAnImport: [false, false],
+      MissingPlaceAndInstance: [false, false],
+      NoArcs: [false, false],
     });
     expect(
-      sanitized.transitions.find(({ name }) => name === "typed ports"),
+      sanitized.transitions.find(({ id }) => id === "TypedPorts"),
     ).toMatchObject({ inputArcs: [], outputArcs: [] });
     expect(sanitized).not.toHaveProperty("fusions");
   });
 
   it("reads the places as they are when the pass starts", () => {
-    const sdcpn = createSDCPN({ outputArcs: [toPlace("place-2")] });
+    const sdcpn = createSDCPN({ outputArcs: [toPlace("Output")] });
     const kernelCode = sdcpn.transitions[0]!.transitionKernelCode;
 
     // The output place is not in the net yet.
     stripDisabledExtensionData(sdcpn, allEnabled);
     expect(sdcpn.transitions[0]!.transitionKernelCode).toBe("");
 
-    sdcpn.places.push(placeOf("place-2", "type-1"));
+    sdcpn.places.push(placeOf("Output", "Token"));
     sdcpn.transitions[0]!.transitionKernelCode = kernelCode;
     stripDisabledExtensionData(sdcpn, allEnabled);
     expect(sdcpn.transitions[0]!.transitionKernelCode).toBe(kernelCode);
@@ -1002,8 +974,8 @@ describe("a pass over the transitions of a net", () => {
   const createCountedNet = (transitionCount: number) => {
     let placeIdReads = 0;
     const sdcpn: SDCPN = {
-      places: ["place-1", "place-2", "place-3"].map((id) =>
-        Object.defineProperty(placeOf(id, "type-1"), "id", {
+      places: ["Left", "Right", "Joined"].map((id) =>
+        Object.defineProperty(placeOf(id, "Token"), "id", {
           enumerable: true,
           get: () => {
             placeIdReads += 1;
@@ -1013,9 +985,9 @@ describe("a pass over the transitions of a net", () => {
       ),
       transitions: Array.from({ length: transitionCount }, (_, index) =>
         transitionOf(
-          `transition-${index}`,
-          [fromPlace("place-1"), fromPlace("place-2")],
-          [toPlace("place-3")],
+          `Transition${index}`,
+          [fromPlace("Left"), fromPlace("Right")],
+          [toPlace("Joined")],
         ),
       ),
       types: [tokenType],

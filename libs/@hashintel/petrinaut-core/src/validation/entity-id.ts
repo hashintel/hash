@@ -3,11 +3,12 @@
  * and the one name structure and code both refer to it by.
  *
  * What is drawn or defined is PascalCase, and what is read as a value is
- * snake_case, so the case of an id says which it is. A place and a fusion are
- * PascalCase because code reads them as `input.<id>`, a parameter and a token
- * attribute snake_case because code reads them as `parameters.<id>` and
- * `token.<id>`.
+ * snake_case, so the case of an id says which it is. Code reads a place as
+ * `input.<id>`, and a parameter and a token attribute as `parameters.<id>`
+ * and `token.<id>`.
  */
+import { z } from "zod";
+
 import { isDangerousRecordKey } from "./record-keys";
 
 /** The most characters an id holds. */
@@ -246,3 +247,22 @@ export const newEntityId = (
     taken,
   );
 };
+
+/**
+ * The id of an entity of `kind`, as an action takes it: a text that is not
+ * one is refused with the reason `validateEntityId` gives.
+ */
+export const entityIdSchema = (kind: EntityIdKind) =>
+  z.string().superRefine((id, context) => {
+    const result = validateEntityId(kind, id);
+    if (!result.valid) {
+      context.addIssue({ code: "custom", message: result.error });
+    }
+  });
+
+/**
+ * A reference to an entity by its id: an arc's place, a place's token type.
+ * It is any text here. Whether it names an entity is for the checks of the
+ * net to say.
+ */
+export const entityReferenceSchema = z.string().min(1);

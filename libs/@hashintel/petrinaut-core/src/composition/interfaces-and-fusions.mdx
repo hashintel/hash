@@ -55,16 +55,16 @@ The checks an interface adds, in `composition/check-interfaces.ts`:
 | An interface holds a transition or an instance                         | error    |
 | An interface implements an interface                                   | error    |
 | A component implements something that is not an interface              | error    |
-| An implementation lacks a port the interface declares, matched by name | error    |
+| An implementation lacks a port the interface declares, matched by id   | error    |
 | Matching ports differ structurally in token type                       | error    |
 | Matching ports disagree on direction, declared or read off the arcs    | warning  |
-| An implementation lacks an interface parameter, by variable name       | error    |
+| An implementation lacks an interface parameter, matched by id          | error    |
 | Matching parameters differ in type                                     | error    |
 | The document has two default implementations for one interface         | error    |
 | An instance of an interface has no implementation bound                | error    |
 | A component holds an instance that runs it, directly or through others | error    |
 
-Matching by **name** is the rule a reader can check by eye. Extra ports and
+Matching by **id** is the rule a reader can check by eye. Extra ports and
 parameters on an implementation are allowed; through the interface they are
 unreachable, which is what width subtyping means here.
 
@@ -82,7 +82,7 @@ Three things people mean by inheritance, and what each should be:
 
 1. **Interface extension**: `extends` on an interface, not in the model yet.
    The derived interface includes the base's ports and parameters and adds its
-   own; a port name present in both must agree on type. An implementation of
+   own; a port id present in both must agree on type. An implementation of
    the derived interface is an implementation of the base, so an instance of
    the base accepts it. Nominal, cheap, the natural step after interfaces.
 2. **Implementation derivation**: "FastStage is Stage with a different rate".
@@ -179,8 +179,8 @@ Today the chain has its two document ends: the instance's own choice, then the
 document's default. The scenario's and the provider's slots come with their
 layers and sit between those ends without changing them.
 
-The flattener resolves each instance to the component that runs for it and maps
-the interface's ports and parameters onto the implementation's by name; the
+The flattener resolves each instance to the component that runs for it and reads
+the interface's ports and parameters as the implementation's of the same id; the
 rest of it is untouched: the chosen component is scoped under the instance's id
 exactly as a concrete one is, so port arcs and fusions written against the
 interface's ports land on the implementation's. Bindings keyed by interface

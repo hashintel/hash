@@ -521,8 +521,7 @@ function updateValueAt(
       });
     case "column":
       return updateColouredPlace(state, context, target.placeId, (place) => {
-        const field = placeElements(context, target.placeId)[target.column]
-          ?.name;
+        const field = placeElements(context, target.placeId)[target.column]?.id;
         const shared = field ? place.sharedColumns[field] : undefined;
         if (!field || !shared) {
           return place;

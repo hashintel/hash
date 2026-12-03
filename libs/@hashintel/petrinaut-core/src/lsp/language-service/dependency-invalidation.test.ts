@@ -2,7 +2,6 @@ import ts from "@typescript/typescript6";
 import { describe, expect, it } from "vitest";
 
 import { checkDefinition } from "../../diagnostics";
-import { toPetrinautId } from "../../document/petrinaut-id";
 import { createJsonDocHandle } from "../../handle";
 import { createPetrinaut } from "../../instance/instance";
 import { SOURCE_PREDICATE_IN_TIMED_NET_CODE } from "./check-net-timing";
@@ -10,13 +9,14 @@ import { createSDCPN } from "./create-sdcpn.test-helpers";
 
 import type { SDCPN } from "../../types/sdcpn";
 
-const idOf = toPetrinautId;
-
 /**
  * Code that never changes can still stop compiling when something it depends
- * on changes: a token element, a parameter name, a place name an arc keys
- * input by, or the arc itself. Each case here applies one canonical mutation
- * that does not touch any code and asserts the compiler reports it.
+ * on changes: the id of a token element, of a parameter or of a place an arc
+ * keys input by, or the arc itself. Each case here applies one change that
+ * does not touch any code and asserts the compiler reports it.
+ *
+ * An id changed through the instance is carried into the code that reads it,
+ * so the cases that change an id edit the document as a host would by hand.
  */
 
 const errorsOf = (sdcpn: SDCPN) =>
@@ -33,24 +33,22 @@ const cleanNet = () =>
   createSDCPN({
     types: [
       {
-        id: "item",
-        name: "Item",
-        elements: [{ elementId: "level", name: "level", type: "real" }],
+        id: "Item",
+        elements: [{ id: "level", type: "real" }],
       },
     ],
     parameters: [
       {
-        id: "decay",
+        id: "decay_rate",
         name: "Decay rate",
-        variableName: "decay_rate",
         type: "real",
         defaultValue: "0.02",
       },
     ],
     differentialEquations: [
       {
-        id: "decay-dynamics",
-        colorId: "item",
+        id: "Decay",
+        colorId: "Item",
         arity: 1,
         code: `export default Dynamics(({ level }, parameters) => ({
           level: -parameters.decay_rate * level,
@@ -59,21 +57,19 @@ const cleanNet = () =>
     ],
     places: [
       {
-        id: "store",
-        name: "Store",
-        colorId: "item",
+        id: "Store",
+        colorId: "Item",
         dynamicsEnabled: true,
-        dynamics: [{ differentialEquationId: "decay-dynamics" }],
+        dynamics: [{ differentialEquationId: "Decay" }],
       },
-      { id: "shipped", name: "Shipped", colorId: "item" },
+      { id: "Shipped", colorId: "Item" },
     ],
     transitions: [
       {
-        id: "ship",
-        name: "Ship",
+        id: "Ship",
         lambdaType: "predicate",
-        inputArcs: [{ placeId: "store", weight: 1, type: "standard" }],
-        outputArcs: [{ placeId: "shipped", weight: 1 }],
+        inputArcs: [{ placeId: "Store", weight: 1, type: "standard" }],
+        outputArcs: [{ placeId: "Shipped", weight: 1 }],
         lambdaCode: `export default Lambda((input) => input.Store[0].level > 0);`,
         transitionKernelCode: `export default TransitionKernel((input) => ({
           Shipped: [{ level: input.Store[0].level }],
@@ -102,43 +98,50 @@ describe("dependency changes invalidate untouched code", () => {
     expect(errorsOf(cleanNet())).toEqual([]);
   });
 
-  it("renaming a token element dirties dynamics and transition code that read it", () => {
-    const errors = errorsOf(
-      mutated((mutations) =>
-        mutations.updateTypeElement({
-          typeId: "item",
-          elementId: "level",
-          update: { name: "quantity" },
-        }),
-      ),
-    );
+  it("a token element under another id dirties dynamics and transition code that read it", () => {
+    const net = cleanNet();
+    const errors = errorsOf({
+      ...net,
+      types: net.types.map((type) => ({
+        ...type,
+        elements: type.elements.map((element) =>
+          element.id === "level" ? { ...element, id: "quantity" } : element,
+        ),
+      })),
+    });
     expect(errors.length).toBeGreaterThanOrEqual(2);
     expect(errors.every((error) => /level/u.test(error.message))).toBe(true);
   });
 
-  it("renaming a parameter variable dirties dynamics that read it", () => {
-    const errors = errorsOf(
-      mutated((mutations) =>
-        mutations.updateParameter({
-          parameterId: "decay",
-          update: { variableName: "pick_rate" },
-        }),
+  it("a parameter under another id dirties dynamics that read it", () => {
+    const net = cleanNet();
+    const errors = errorsOf({
+      ...net,
+      parameters: net.parameters.map((parameter) =>
+        parameter.id === "decay_rate"
+          ? { ...parameter, id: "pick_rate" }
+          : parameter,
       ),
-    );
+    });
     expect(errors).toHaveLength(1);
     expect(errors[0]?.code).toBe(2339);
     expect(errors[0]?.message).toContain("decay_rate");
   });
 
-  it("renaming a place dirties transition code keyed by its name", () => {
-    const errors = errorsOf(
-      mutated((mutations) =>
-        mutations.updatePlace({
-          placeId: "store",
-          update: { name: "Warehouse" },
-        }),
+  it("a place under another id dirties transition code keyed by it", () => {
+    const net = cleanNet();
+    const errors = errorsOf({
+      ...net,
+      places: net.places.map((place) =>
+        place.id === "Store" ? { ...place, id: "Warehouse" } : place,
       ),
-    );
+      transitions: net.transitions.map((transition) => ({
+        ...transition,
+        inputArcs: transition.inputArcs.map((arc) =>
+          arc.placeId === "Store" ? { ...arc, placeId: "Warehouse" } : arc,
+        ),
+      })),
+    });
     expect(errors.length).toBeGreaterThanOrEqual(2);
     expect(errors.every((error) => /Store/u.test(error.message))).toBe(true);
   });
@@ -147,9 +150,9 @@ describe("dependency changes invalidate untouched code", () => {
     const errors = errorsOf(
       mutated((mutations) =>
         mutations.removeArc({
-          transitionId: "ship",
+          transitionId: "Ship",
           arcDirection: "input",
-          placeId: "store",
+          placeId: "Store",
         }),
       ),
     );
@@ -171,8 +174,8 @@ describe("dependency changes invalidate untouched code", () => {
     const errors = errorsOf(
       mutated((mutations) =>
         mutations.updateArcType({
-          transitionId: "ship",
-          placeId: "store",
+          transitionId: "Ship",
+          placeId: "Store",
           type: "inhibitor",
         }),
       ),
@@ -187,16 +190,15 @@ describe("dependency changes invalidate untouched code", () => {
     const errors = errorsOf(
       mutated((mutations) => {
         mutations.addType({
-          id: "crate",
-          name: "Crate",
+          id: "Crate",
           iconSlug: "circle",
           displayColor: "#00AA00",
-          elements: [{ elementId: "count", name: "count", type: "integer" }],
+          elements: [{ id: "count", type: "integer" }],
         });
         mutations.updatePlace({
-          placeId: "store",
+          placeId: "Store",
           update: {
-            colorId: "crate",
+            colorId: "Crate",
             dynamicsEnabled: false,
             dynamics: [],
           },
@@ -220,23 +222,20 @@ describe("removing net-level state", () => {
     mutations: ReturnType<typeof createPetrinaut>["mutations"],
   ) => {
     mutations.addType({
-      id: "pallet",
-      name: "Pallet",
+      id: "Pallet",
       iconSlug: "square",
       displayColor: "#888888",
-      elements: [{ elementId: "slots", name: "slots", type: "integer" }],
+      elements: [{ id: "slots", type: "integer" }],
     });
     mutations.addParameter({
-      id: "unused-rate",
+      id: "unused_rate",
       name: "Unused rate",
-      variableName: "unused_rate",
       type: "real",
       defaultValue: "1",
     });
     mutations.addDifferentialEquation({
-      id: "idle-dynamics",
-      name: "Idle",
-      colorId: "pallet",
+      id: "Idle",
+      colorId: "Pallet",
       arity: 1,
       code: `export default Dynamics((pallet) => ({ slots: 0 }));`,
     });
@@ -245,15 +244,15 @@ describe("removing net-level state", () => {
   it("unused type, element, parameter and equation removals stay compiler-clean", () => {
     const definition = mutated((mutations) => {
       withUnused(mutations);
-      mutations.removeTypeElement({ typeId: "pallet", elementId: "slots" });
-      mutations.removeDifferentialEquation({ equationId: "idle-dynamics" });
-      mutations.removeParameter({ parameterId: "unused-rate" });
-      mutations.removeType({ typeId: "pallet" });
+      mutations.removeTypeElement({ typeId: "Pallet", elementId: "slots" });
+      mutations.removeDifferentialEquation({ equationId: "Idle" });
+      mutations.removeParameter({ parameterId: "unused_rate" });
+      mutations.removeType({ typeId: "Pallet" });
     });
-    expect(definition.types.map(({ id }) => id)).toEqual([idOf("item")]);
-    expect(definition.parameters.map(({ id }) => id)).toEqual([idOf("decay")]);
+    expect(definition.types.map(({ id }) => id)).toEqual(["Item"]);
+    expect(definition.parameters.map(({ id }) => id)).toEqual(["decay_rate"]);
     expect(definition.differentialEquations.map(({ id }) => id)).toEqual([
-      idOf("decay-dynamics"),
+      "Decay",
     ]);
     expect(errorsOf(definition)).toEqual([]);
   });
@@ -261,7 +260,7 @@ describe("removing net-level state", () => {
   it("removing a referenced parameter dirties the dynamics that read it", () => {
     const errors = errorsOf(
       mutated((mutations) =>
-        mutations.removeParameter({ parameterId: "decay" }),
+        mutations.removeParameter({ parameterId: "decay_rate" }),
       ),
     );
     expect(errors).toHaveLength(1);
@@ -272,7 +271,7 @@ describe("removing net-level state", () => {
   it("removing a referenced token element dirties every reader of that element", () => {
     const errors = errorsOf(
       mutated((mutations) =>
-        mutations.removeTypeElement({ typeId: "item", elementId: "level" }),
+        mutations.removeTypeElement({ typeId: "Item", elementId: "level" }),
       ),
     );
     // Dynamics and the kernel's output read `level`; the kernel's output row
@@ -294,12 +293,12 @@ describe("removing net-level state", () => {
 
   it("removing a referenced equation clears the place's dynamics reference and stays clean", () => {
     const definition = mutated((mutations) =>
-      mutations.removeDifferentialEquation({ equationId: "decay-dynamics" }),
+      mutations.removeDifferentialEquation({ equationId: "Decay" }),
     );
     // The cascade is complete in the canonical definition: no place still
     // names the removed equation, so nothing is left half-referenced.
     expect(
-      definition.places.find(({ id }) => id === idOf("store"))?.dynamics,
+      definition.places.find(({ id }) => id === "Store")?.dynamics,
     ).toEqual([]);
     expect(definition.differentialEquations).toEqual([]);
     expect(errorsOf(definition)).toEqual([]);
@@ -307,7 +306,7 @@ describe("removing net-level state", () => {
 
   it("removing a referenced type uncolours its places and equation and dirties the code that read its tokens", () => {
     const definition = mutated((mutations) =>
-      mutations.removeType({ typeId: "item" }),
+      mutations.removeType({ typeId: "Item" }),
     );
     expect(definition.types).toEqual([]);
     expect(definition.places.every(({ colorId }) => colorId === null)).toBe(

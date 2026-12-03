@@ -9,8 +9,7 @@ import type { LowerConstraintContext } from "./lower";
 const sdcpn: SDCPN = {
   places: [
     {
-      id: "place-queue",
-      name: "Queue",
+      id: "Queue",
       colorId: null,
       dynamicsEnabled: false,
       x: 0,
@@ -21,9 +20,8 @@ const sdcpn: SDCPN = {
   types: [],
   parameters: [
     {
-      id: "param-rate",
+      id: "rate",
       name: "Rate",
-      variableName: "rate",
       type: "real",
       defaultValue: "1.5",
     },
@@ -34,8 +32,8 @@ const sdcpn: SDCPN = {
 const context: LowerConstraintContext = {
   netParameters: sdcpn.parameters,
   scenarioParameters: [
-    { identifier: "min_load", type: "integer", default: 2 },
-    { identifier: "max_load", type: "integer", default: 8 },
+    { id: "min_load", type: "integer", default: 2 },
+    { id: "max_load", type: "integer", default: 8 },
   ],
   sdcpn,
 };

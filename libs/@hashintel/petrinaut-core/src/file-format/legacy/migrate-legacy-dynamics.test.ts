@@ -7,7 +7,11 @@ import {
   disposeLanguageServers,
   syncLanguageServers,
 } from "../../lsp/language-service/language-servers";
+import { normalizeSDCPN } from "../sdcpn-input";
 import { migrateLegacyDynamics } from "./migrate-legacy-dynamics";
+
+import type { SDCPN } from "../../types/sdcpn";
+import type { SDCPNInput } from "../sdcpn-input";
 
 const wholePlaceCode = `const k = parameters.k;
 return tokens.map(({ x }) => ({ x: -k * x }));`;
@@ -15,6 +19,16 @@ return tokens.map(({ x }) => ({ x: -k * x }));`;
 const oneTokenCode = `const k = parameters.k;
 const { x } = token;
 return { x: -k * x };`;
+
+const check = (sdcpn: SDCPN) => {
+  const servers = createLanguageServers();
+  try {
+    syncLanguageServers(servers, sdcpn);
+    return checkSDCPN(sdcpn, servers);
+  } finally {
+    disposeLanguageServers(servers);
+  }
+};
 
 describe("migrateLegacyDynamics", () => {
   it("turns a place's legacy equation link into its first dynamics term", () => {
@@ -99,41 +113,100 @@ describe("migrateLegacyDynamics", () => {
 
   it("makes a net saved with whole-place code pass the language check", () => {
     const legacy = createSDCPN({
-      types: [{ id: "color", elements: [{ name: "x", type: "real" }] }],
+      types: [{ id: "Fluid", elements: [{ id: "x", type: "real" }] }],
       places: [
         {
-          id: "place",
-          name: "Place",
-          colorId: "color",
+          id: "Tank",
+          colorId: "Fluid",
           dynamicsEnabled: true,
-          dynamics: [{ differentialEquationId: "dynamics" }],
+          dynamics: [{ differentialEquationId: "Decay" }],
         },
       ],
       parameters: [
         {
           id: "k",
-          name: "k",
+          name: "Decay rate",
+          type: "real",
+          defaultValue: "1",
+        },
+      ],
+      differentialEquations: [
+        { id: "Decay", colorId: "Fluid", code: wholePlaceCode },
+      ],
+    });
+    expect(check(legacy).isValid).toBe(false);
+    const migrated = migrateLegacyDynamics(legacy);
+    const result = check(migrated);
+    expect(result.itemDiagnostics).toEqual([]);
+    expect(result.isValid).toBe(true);
+  });
+
+  it("makes a net saved with whole-place code, before ids were readable, pass the language check once it is loaded", () => {
+    // Stored JSON reaches the loader typed as the editor's own shape. The
+    // equation is linked the old way, reads the whole place, and reads a
+    // token attribute by a name that is not the id the attribute takes.
+    const stored = {
+      types: [
+        {
+          id: "c1",
+          name: "Fluid",
+          iconSlug: "circle",
+          displayColor: "#FF0000",
+          elements: [{ elementId: "e1", name: "fillLevel", type: "real" }],
+        },
+      ],
+      places: [
+        {
+          id: "p1",
+          name: "Storage tank",
+          colorId: "c1",
+          dynamicsEnabled: true,
+          differentialEquationId: "de1",
+          x: 0,
+          y: 0,
+        },
+      ],
+      transitions: [],
+      parameters: [
+        {
+          id: "x1",
+          name: "Decay rate",
           variableName: "k",
           type: "real",
           defaultValue: "1",
         },
       ],
       differentialEquations: [
-        { id: "dynamics", colorId: "color", code: wholePlaceCode },
+        {
+          id: "de1",
+          name: "Decay",
+          colorId: "c1",
+          code: `const k = parameters.k;
+return tokens.map(({ fillLevel }) => ({ fillLevel: -k * fillLevel }));`,
+        },
       ],
+    } as unknown as SDCPNInput;
+
+    const loaded = normalizeSDCPN(stored);
+
+    expect(loaded.places[0]).toMatchObject({
+      id: "StorageTank",
+      colorId: "Fluid",
+      dynamics: [{ differentialEquationId: "Decay" }],
     });
-    const check = (sdcpn: typeof legacy) => {
-      const servers = createLanguageServers();
-      try {
-        syncLanguageServers(servers, sdcpn);
-        return checkSDCPN(sdcpn, servers);
-      } finally {
-        disposeLanguageServers(servers);
-      }
-    };
-    expect(check(legacy).isValid).toBe(false);
-    const migrated = migrateLegacyDynamics(legacy);
-    const result = check(migrated);
+    // The code takes the one-token form first, then the id of the attribute:
+    // the local it goes on to read keeps its name.
+    expect(loaded.differentialEquations).toEqual([
+      {
+        id: "Decay",
+        colorId: "Fluid",
+        arity: 1,
+        code: `const k = parameters.k;
+const { fill_level: fillLevel } = token;
+return { fill_level: -k * fillLevel };`,
+      },
+    ]);
+    const result = check(loaded);
     expect(result.itemDiagnostics).toEqual([]);
     expect(result.isValid).toBe(true);
   });

@@ -33,7 +33,7 @@ export const discreteTypesByPlaceId = (
     const types = new Map<string, DiscreteType>();
     for (const element of color?.elements ?? []) {
       if (element.type === "integer" || element.type === "boolean") {
-        types.set(element.name, element.type);
+        types.set(element.id, element.type);
       }
     }
     byPlace.set(place.id, types);
