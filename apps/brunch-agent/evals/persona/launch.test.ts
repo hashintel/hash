@@ -105,6 +105,12 @@ test("both launcher children override inherited campaign accounting", () => {
   ).toBeUndefined();
 });
 
+test("services export finished spans well inside the launcher's stop gap", () => {
+  vi.stubEnv("DEBUG", "");
+  vi.stubEnv("OTEL_BSP_SCHEDULE_DELAY", "5000");
+  expect(personaEnvironment().OTEL_BSP_SCHEDULE_DELAY).toBe("200");
+});
+
 test.each([false, true])(
   "resume reads original stores without consulting accounting (legacy: %s)",
   async (legacy) => {
