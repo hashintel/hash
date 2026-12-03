@@ -499,6 +499,7 @@ export const hashPetrinautTools = {
   petrinaut_create_fusion_member: mapped("addFusionMember"),
   petrinaut_remove_fusion_member: mapped("removeFusionMember"),
   petrinaut_replace_fusion_member: mapped("replaceFusionMember"),
+  petrinaut_rename_entity: mapped("renameEntity"),
   petrinaut_get_net: standIn({
     operation: "getLatestNetDefinition",
     description:
@@ -506,7 +507,7 @@ export const hashPetrinautTools = {
     shape: {
       detail: netDetailSchema.meta({
         description:
-          "`outline`: ids, names and core properties of places, transitions with their input and output arcs, token types, parameters, equations, scenarios, metrics, components and component instances; code and expressions (lambda, kernel, equation and metric code, parameter overrides, component parameter values, scenario initial states other than the shape of an ad-hoc one), canvas positions, visual settings and host metadata are left out. `structure`: every core property, code and expressions included; canvas positions, visualizer code, icons, colours and host metadata left out. `full`: the complete definition, positions and visualizer code included.",
+          "`outline`: ids and core properties of places, transitions with their input and output arcs, token types, parameters, equations, scenarios, metrics, components and component instances; code and expressions (lambda, kernel, equation and metric code, parameter overrides, component parameter values, scenario initial states other than the shape of an ad-hoc one), canvas positions, visual settings and host metadata are left out. `structure`: every core property, code and expressions included; canvas positions, visualizer code, icons, colours and host metadata left out. `full`: the complete definition, positions and visualizer code included.",
       }),
     },
   }),

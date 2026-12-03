@@ -51,9 +51,8 @@ delete process.env.HASH_OTLP_ENDPOINT;
 
 const documentId = toPetrinautId("experiment-results-net");
 const net: SDCPN = {
-  places: ["Waiting", "Completed"].map((name, index) => ({
-    id: name.toLowerCase(),
-    name,
+  places: ["Waiting", "Completed"].map((id, index) => ({
+    id,
     colorId: null,
     dynamicsEnabled: false,
     x: index * 200,
@@ -66,31 +65,28 @@ const net: SDCPN = {
   scenarios: [
     {
       id: "snapshot",
-      name: "Snapshot",
       scenarioParameters: [],
       parameterOverrides: {},
       initialState: {
         type: "per_place",
-        content: { waiting: "7", completed: "3" },
+        content: { Waiting: "7", Completed: "3" },
       },
     },
   ],
   metrics: [
     {
-      id: "waiting-count",
-      name: "Waiting orders",
+      id: "waiting_orders",
       code: "return state.places.Waiting.count;",
     },
     {
-      id: "completed-count",
-      name: "Completed orders",
+      id: "completed_orders",
       code: "return state.places.Completed.count;",
     },
   ],
 };
 
 const opening =
-  "This saved net is a static snapshot of orders: Waiting and Completed are order counts, and there are deliberately no transitions. I want a baseline report, not optimisation or a model change. Please draft one simulation named Order snapshot using the saved Snapshot scenario and both saved metrics, two runs, seed 42, dt 1 and maxTime 1. There are no restrictions or tunable levers. I will review and run it, then ask about the results.";
+  "This saved net is a static snapshot of orders: Waiting and Completed are order counts, and there are deliberately no transitions. I want a baseline report, not optimisation or a model change. Please draft one simulation named Order snapshot using the saved snapshot scenario and both saved metrics, two runs, seed 42, dt 1 and maxTime 1. There are no restrictions or tunable levers. I will review and run it, then ask about the results.";
 const followUp =
   "Using the experiment that just finished, what percentage of the orders are completed, and how many are still waiting? Does that tell us how quickly we process orders? Answer from these results without running another experiment or changing the model.";
 const interpretation =
@@ -116,8 +112,8 @@ const assertResult = (text: string) => {
   assert.deepEqual(
     Object.fromEntries(result.metrics.map(({ id, value }) => [id, value])),
     {
-      [toPetrinautId("waiting-count")]: 7,
-      [toPetrinautId("completed-count")]: 3,
+      waiting_orders: 7,
+      completed_orders: 3,
     },
   );
   return result;
@@ -149,7 +145,7 @@ if (!live) {
           seed: 42,
           dt: 1,
           maxTime: 1,
-          metricIds: ["waiting-count", "completed-count"],
+          metricIds: ["waiting_orders", "completed_orders"],
           execution: { mode: "simulate" },
         },
         declarations: [

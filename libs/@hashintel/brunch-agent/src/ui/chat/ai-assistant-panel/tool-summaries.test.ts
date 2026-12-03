@@ -1,33 +1,34 @@
 import { describe, expect, test } from "vitest";
 
-import {
-  canonicalizePetrinautIds,
-  type SDCPN,
-} from "@hashintel/petrinaut-core";
-
 import { summarizePetrinautAiToolCall } from "./tool-summaries";
 
-// A loaded document holds converted ids; the assistant's inputs keep its own.
-const definition: SDCPN = canonicalizePetrinautIds({
+import type { SDCPN } from "@hashintel/petrinaut-core";
+
+const definition: SDCPN = {
   differentialEquations: [],
-  parameters: [],
+  parameters: [
+    {
+      id: "arrival_rate",
+      name: "Arrival rate",
+      type: "real",
+      defaultValue: "1",
+    },
+  ],
   places: [
     {
       colorId: null,
       dynamicsEnabled: false,
-      id: "place__buffer",
-      name: "Buffer",
+      id: "Buffer",
       x: 0,
       y: 0,
     },
   ],
   transitions: [
     {
-      id: "transition__ship",
+      id: "Ship",
       inputArcs: [],
       lambdaCode: "return true;",
       lambdaType: "predicate",
-      name: "Ship",
       outputArcs: [],
       transitionKernelCode: "return tokens;",
       x: 0,
@@ -35,15 +36,15 @@ const definition: SDCPN = canonicalizePetrinautIds({
     },
   ],
   types: [],
-});
+};
 
 describe("summarizePetrinautAiToolCall", () => {
-  test("falls back to existing entity names when updates omit names", () => {
+  test("names an entity by its ID, and a parameter by its existing name when an update omits one", () => {
     expect(
       summarizePetrinautAiToolCall(
         {
           input: {
-            placeId: "place__buffer",
+            placeId: "Buffer",
             update: { dynamicsEnabled: true },
           },
           toolName: "updatePlace",
@@ -57,36 +58,81 @@ describe("summarizePetrinautAiToolCall", () => {
         {
           input: {
             position: { x: 10, y: 20 },
-            transitionId: "transition__ship",
+            transitionId: "Ship",
           },
           toolName: "updateTransitionPosition",
         },
         { definition },
       ).title,
     ).toBe("Moved transition Ship");
-  });
 
-  test("prefers updated names while retaining previous names as detail", () => {
     expect(
       summarizePetrinautAiToolCall(
         {
           input: {
-            placeId: "place__buffer",
-            update: { name: "Queue" },
+            parameterId: "arrival_rate",
+            update: { defaultValue: "2" },
           },
-          toolName: "updatePlace",
+          toolName: "updateParameter",
+        },
+        { definition },
+      ).title,
+    ).toBe("Updated parameter Arrival rate");
+  });
+
+  test("prefers a parameter's updated name while retaining its previous name as detail", () => {
+    expect(
+      summarizePetrinautAiToolCall(
+        {
+          input: {
+            parameterId: "arrival_rate",
+            update: { name: "Demand rate" },
+          },
+          toolName: "updateParameter",
         },
         { definition },
       ),
     ).toMatchObject({
-      detail: "Previous name: Buffer",
-      title: "Updated place Queue",
+      detail: "Previous name: Arrival rate",
+      title: "Updated parameter Demand rate",
+    });
+  });
+
+  test("says which ID an entity had and which it takes, and shows it under the new one", () => {
+    expect(
+      summarizePetrinautAiToolCall(
+        {
+          input: { kind: "place", id: "Buffer", to: "Stock" },
+          toolName: "renameEntity",
+        },
+        { definition },
+      ),
+    ).toEqual({
+      title: "Renamed place Buffer to Stock",
+      target: { kind: "selection", item: { type: "place", id: "Stock" } },
+    });
+    expect(
+      summarizePetrinautAiToolCall(
+        {
+          input: {
+            kind: "typeElement",
+            id: "weight",
+            to: "mass",
+            ownerId: "Parcel",
+          },
+          toolName: "renameEntity",
+        },
+        { definition },
+      ),
+    ).toEqual({
+      title: "Renamed type element weight to mass",
+      target: { kind: "selection", item: { type: "type", id: "Parcel" } },
     });
   });
 
   test("names the requested action when asked for action wording", () => {
     const removal = {
-      input: { placeId: "place__buffer" },
+      input: { placeId: "Buffer" },
       toolName: "removePlace",
     } as const;
     expect(
@@ -101,8 +147,8 @@ describe("summarizePetrinautAiToolCall", () => {
         {
           input: {
             arcDirection: "input",
-            placeId: "place__buffer",
-            transitionId: "transition__ship",
+            placeId: "Buffer",
+            transitionId: "Ship",
             type: "read",
             weight: 1,
           },
@@ -114,6 +160,60 @@ describe("summarizePetrinautAiToolCall", () => {
       detail: "Buffer <-> Ship",
       title: "Add read input arc",
     });
+    // Until the change is confirmed, the entity still has the ID it had.
+    expect(
+      summarizePetrinautAiToolCall(
+        {
+          input: { kind: "place", id: "Buffer", to: "Stock" },
+          toolName: "renameEntity",
+        },
+        { definition, wording: "action" },
+      ),
+    ).toEqual({
+      title: "Rename place Buffer to Stock",
+      target: { kind: "selection", item: { type: "place", id: "Buffer" } },
+    });
+  });
+
+  test("names a component's parameter by the name it has in that component", () => {
+    const composed: SDCPN = {
+      ...definition,
+      components: [
+        {
+          id: "Dock",
+          places: [],
+          transitions: [],
+          types: [],
+          differentialEquations: [],
+          parameters: [
+            {
+              id: "arrival_rate",
+              name: "Truck arrival rate",
+              type: "real",
+              defaultValue: "1",
+            },
+          ],
+        },
+      ],
+    };
+    expect(
+      summarizePetrinautAiToolCall(
+        {
+          input: { parameterId: "arrival_rate", targetComponentId: "Dock" },
+          toolName: "removeParameter",
+        },
+        { definition: composed },
+      ).title,
+    ).toBe("Removed parameter Truck arrival rate");
+    expect(
+      summarizePetrinautAiToolCall(
+        {
+          input: { parameterId: "arrival_rate" },
+          toolName: "removeParameter",
+        },
+        { definition: composed },
+      ).title,
+    ).toBe("Removed parameter Arrival rate");
   });
 
   test("summarizes typed input arcs from AI addArc calls", () => {
@@ -122,8 +222,8 @@ describe("summarizePetrinautAiToolCall", () => {
         {
           input: {
             arcDirection: "input",
-            placeId: "place__buffer",
-            transitionId: "transition__ship",
+            placeId: "Buffer",
+            transitionId: "Ship",
             type: "read",
             weight: 1,
           },

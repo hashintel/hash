@@ -84,8 +84,7 @@ afterAll(async () => {
 
 const toolName = "petrinaut_create_place";
 const place = {
-  id: "queue",
-  name: "Queue",
+  id: "Queue",
   colorId: null,
   dynamicsEnabled: false,
   x: 0,
@@ -187,8 +186,7 @@ const createPlaceAfterRead = async (
 const readBack = {
   places: [
     {
-      id: "queue",
-      name: "Queue",
+      id: "Queue",
       colorId: null,
       dynamicsEnabled: false,
     },
@@ -227,7 +225,7 @@ test("a call naming the page's editor is issued as a change against the revision
   const { capability: _capability, ...issued } = claim ?? {};
   expect(issued).toMatchObject({
     toolName,
-    input: { editor_id: hashProcessEditorId, name: "Queue" },
+    input: { editor_id: hashProcessEditorId, id: "Queue" },
     expectedRevision: "r1",
   });
   expect(seen?.isError).toBe(false);

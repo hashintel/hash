@@ -1,4 +1,4 @@
-import { canonicalizePetrinautIds } from "@hashintel/petrinaut-core";
+import { uniqueEntityId } from "@hashintel/petrinaut-core";
 import { assertValidFlowDefinition } from "@local/hash-isomorphic-utils/flows/validate-flow-definition";
 
 import { compileActionStep } from "./compile-flow-definition/compile-action-step.js";
@@ -20,17 +20,29 @@ import { layOut } from "./compile-flow-definition/shared/lay-out.js";
 import { createNetBuilder } from "./compile-flow-definition/shared/net-builder.js";
 import {
   placeEndpoint,
-  toPetrinautEndpoint,
+  portEndpoint,
 } from "./compile-flow-definition/shared/net-elements.js";
+import {
+  assignNetIds,
+  idOfKey,
+  withId,
+  withPlaceIds,
+  withTransitionIds,
+} from "./compile-flow-definition/shared/net-ids.js";
 import { placeValues } from "./compile-flow-definition/shared/value-places.js";
 import {
   failedStepRunsPlaceKey,
   generateActionSubnetName,
   generatePendingPlaceKey,
+  generateSubnetKey,
 } from "./flow-net-keys.js";
 
-import type { FlowNetMetadata } from "./flow-net-metadata.js";
-import type { ArcEndpoint, SDCPN } from "@hashintel/petrinaut-core";
+import type {
+  FlowNetIds,
+  FlowNetMetadata,
+  SubnetMetadata,
+} from "./flow-net-metadata.js";
+import type { ArcEndpoint, Component, SDCPN } from "@hashintel/petrinaut-core";
 import type {
   ActionStepDefinition,
   FlowDefinition,
@@ -58,6 +70,10 @@ import type {
  * so it builds in Petrinaut but doesn't simulate meaningfully. Every transition added for a step names it in
  * `metadata.stepId`. The root's `metadata.flowOutputs` gives the endpoint each flow output is found at.
  *
+ * The net is built from keys (`p.input.prompt`, `t.startStep.1`, see `flow-net-keys.ts`), and each element then
+ * takes a readable id that is unique within its net (see `assignNetIds`). The root's and each subnet's
+ * `metadata.ids` give every id by its key.
+ *
  * The result is deterministic, so compiled nets can be compared and stored.
  *
  * @throws if the definition has validation errors.
@@ -84,7 +100,7 @@ export const compileFlowDefinition = async (
   for (const { step } of steps.entries) {
     net.addPlace({
       id: generatePendingPlaceKey(step.stepId),
-      name: `Pending: ${step.stepId}`,
+      label: `Pending: ${step.stepId}`,
       description: `Step ${step.stepId} has yet to start.`,
       colorId: pendingColor.id,
     });
@@ -92,7 +108,7 @@ export const compileFlowDefinition = async (
 
   net.addPlace({
     id: failedStepRunsPlaceKey,
-    name: "FailedStepRuns",
+    label: "FailedStepRuns",
     description: "Steps that gave up after exhausting their retries.",
     colorId: stepFailureColor.id,
   });
@@ -125,8 +141,10 @@ export const compileFlowDefinition = async (
     }
   }
 
-  const subnets = await Promise.all(
-    [...usedSubnets.keys()].sort().map((subnetName) => {
+  const subnetNames = [...usedSubnets.keys()].sort();
+
+  const generatedSubnets = await Promise.all(
+    subnetNames.map((subnetName) => {
       const { step, resolvedKinds } = usedSubnets.get(subnetName)!;
 
       return generateActionSubnet(getActionDefinition(step), resolvedKinds, {
@@ -135,85 +153,133 @@ export const compileFlowDefinition = async (
     }),
   );
 
-  const placesById = new Map(net.places.map((place) => [place.id, place]));
-  const instancesById = new Map(
+  const colors = [...net.colors.values()];
+
+  const ids: FlowNetIds = assignNetIds({
+    places: net.places,
+    componentInstances: net.componentInstances,
+    colors,
+    transitions: net.transitions,
+  });
+
+  /* A component's id is unique among the components of the document, whatever the ids inside the nets. */
+  const subnetsByKey = new Map<string, Component>();
+  const subnetIds = new Set<string>();
+
+  for (const [index, subnet] of generatedSubnets.entries()) {
+    const key = generateSubnetKey(subnetNames[index]!);
+    const id = uniqueEntityId("component", subnet.id, subnetIds);
+
+    subnetIds.add(id);
+    ids[key] = id;
+    subnetsByKey.set(key, { ...subnet, id });
+  }
+
+  const placesByKey = new Map(net.places.map((place) => [place.id, place]));
+  const instancesByKey = new Map(
     net.componentInstances.map((instance) => [instance.id, instance]),
   );
-  const subnetsById = new Map(subnets.map((subnet) => [subnet.id, subnet]));
+
+  /** The subnet a port of an instance is in, the port's place there, and that place's colour. */
+  const resolvePort = (
+    endpoint: Extract<ArcEndpoint, { kind: "componentPort" }>,
+  ) => {
+    const instance = instancesByKey.get(endpoint.componentInstanceId);
+    const subnet = instance
+      ? subnetsByKey.get(instance.component.id)
+      : undefined;
+    const portId = subnet
+      ? (subnet.metadata as SubnetMetadata).ids[endpoint.portPlaceId]
+      : undefined;
+    const port = subnet?.places.find(({ id }) => id === portId);
+    const color = port?.colorId
+      ? subnet?.types.find(({ id }) => id === port.colorId)
+      : undefined;
+
+    if (!port || !color) {
+      throw new Error(
+        `There is no port "${endpoint.portPlaceId}" on instance "${endpoint.componentInstanceId}"`,
+      );
+    }
+
+    return { port, color };
+  };
+
+  const resolveEndpoint = (endpoint: ArcEndpoint): ArcEndpoint =>
+    endpoint.kind === "place"
+      ? placeEndpoint(idOfKey(ids, endpoint.placeId))
+      : portEndpoint(
+          idOfKey(ids, endpoint.componentInstanceId),
+          resolvePort(endpoint).port.id,
+        );
 
   const resolvePlace = (endpoint: ArcEndpoint): KernelPlace => {
     if (endpoint.kind === "place") {
-      const place = placesById.get(endpoint.placeId);
+      const place = placesByKey.get(endpoint.placeId);
       const color = place?.colorId ? net.colors.get(place.colorId) : undefined;
 
       if (!place || !color) {
         throw new Error(`There is no coloured place "${endpoint.placeId}"`);
       }
 
-      return { name: place.name, color };
+      return { id: idOfKey(ids, place.id), color };
     }
 
-    const instance = instancesById.get(endpoint.componentInstanceId);
-    const subnet = instance
-      ? subnetsById.get(instance.component.id)
-      : undefined;
-    const port = subnet?.places.find(({ id }) => id === endpoint.portPlaceId);
-    const color = port?.colorId
-      ? subnet?.types.find(({ id }) => id === port.colorId)
-      : undefined;
+    const { port, color } = resolvePort(endpoint);
 
-    if (!instance || !port || !color) {
-      throw new Error(
-        `There is no port "${endpoint.portPlaceId}" on instance "${endpoint.componentInstanceId}"`,
-      );
-    }
-
-    /* Kernels address a port of an instance by the instance's and the port's names. */
-    return { name: `${instance.name}::${port.name}`, color };
+    /* Kernels address a port of an instance by the instance's and the port's ids. */
+    return {
+      id: `${idOfKey(ids, endpoint.componentInstanceId)}::${port.id}`,
+      color,
+    };
   };
 
   const nodes = {
-    places: net.places,
+    places: net.places.map((place) => withPlaceIds(place, ids)),
     transitions: net.transitions.map((transition) =>
-      withKernel(transition, resolvePlace, (endpoint) =>
-        net.isAbsentInputPort(transition.id, endpoint),
+      withTransitionIds(
+        withKernel(transition, resolvePlace, (endpoint) =>
+          net.isAbsentInputPort(transition.id, endpoint),
+        ),
+        ids,
+        resolveEndpoint,
       ),
     ),
-    componentInstances: net.componentInstances,
+    componentInstances: net.componentInstances.map((instance) => ({
+      ...withId(instance, ids),
+      component: { id: idOfKey(ids, instance.component.id) },
+    })),
   };
   const laidOut = layout ? await layOut(nodes) : nodes;
 
-  /*
-   * The net is built from readable keys (`p.input.prompt`, `t.startStep.1`), and every id is the Petrinaut id
-   * (a UUIDv5) of its key, which is what Petrinaut would convert it to when loading the net.
-   */
-  return canonicalizePetrinautIds({
+  return {
     description: flowDefinition.description,
     metadata: {
+      ids,
       flowInputs: Object.fromEntries(
         Object.entries(values.flowInputEndpoints).map(([name, endpoints]) => [
           name,
-          endpoints.map(toPetrinautEndpoint),
+          endpoints.map(resolveEndpoint),
         ]),
       ),
       pendingAtStart: flowDefinition.steps.map(({ stepId }) =>
-        toPetrinautEndpoint(placeEndpoint(generatePendingPlaceKey(stepId))),
+        resolveEndpoint(placeEndpoint(generatePendingPlaceKey(stepId))),
       ),
       flowOutputs: Object.fromEntries(
         Object.entries(values.flowOutputEndpoints).map(([name, endpoint]) => [
           name,
-          toPetrinautEndpoint(endpoint),
+          resolveEndpoint(endpoint),
         ]),
       ),
     } satisfies FlowNetMetadata,
     places: laidOut.places,
     transitions: laidOut.transitions,
-    types: [...net.colors.values()],
+    types: colors.map((color) => withId(color, ids)),
     differentialEquations: [],
     parameters: [],
     scenarios: [],
     metrics: [],
-    components: subnets,
+    components: [...subnetsByKey.values()],
     componentInstances: laidOut.componentInstances,
-  });
+  };
 };

@@ -33,7 +33,6 @@ import {
   draftPetrinautExperimentInputSchema,
   zOfferAnswersInput,
 } from "@hashintel/brunch-agent";
-import { toPetrinautId } from "@hashintel/petrinaut-core";
 
 import { createOfferAnswersTool } from "../src/agents/shared/offer-answers.ts";
 import { createBrunchContextProjection } from "../src/shared/context-projection.ts";
@@ -412,7 +411,7 @@ const toolPart = (snapshot: FlueConversationSnapshot, toolCallId: string) =>
 
 const experiment = {
   name: "Vans on the parcel route",
-  scenarioId: "scenario-peak",
+  scenarioId: "peak",
   scenarioParameterValues: {
     vans: { mode: "range" as const, min: 2, max: 8 },
   },
@@ -420,10 +419,10 @@ const experiment = {
   seed: 7,
   dt: 0.5,
   maxTime: 120,
-  metricIds: ["metric-wait", "metric-late"],
+  metricIds: ["wait_time", "late_parcels"],
   execution: {
     mode: "optimize" as const,
-    objectiveMetricId: "metric-wait",
+    objectiveMetricId: "wait_time",
     direction: "minimize" as const,
     steps: 10,
     runsPerStep: 4,
@@ -438,7 +437,7 @@ const draft = (
     {
       condition: "No parcel may wait more than 30 minutes.",
       reason: "The request carries no constraints.",
-      reportedByMetricId: patch.reportedBy ?? "metric-late",
+      reportedByMetricId: patch.reportedBy ?? "late_parcels",
     },
   ],
 });
@@ -468,7 +467,7 @@ describe("native tool schemas through the Flue/Pi tool loop", () => {
     const executed = browserCalls[0]?.input as ReturnType<typeof draft>;
     expect(executed.unsupported[0]).toMatchObject({
       blocksRun: true,
-      reportedByMetricId: toPetrinautId("metric-late"),
+      reportedByMetricId: "late_parcels",
     });
     expect(validations).toBe(1);
     const history = await client.history();
@@ -490,7 +489,7 @@ describe("native tool schemas through the Flue/Pi tool loop", () => {
           [
             fauxToolCall(
               brunchTools.draftPetrinautExperiment,
-              draft({ reportedBy: "metric-unlisted" }),
+              draft({ reportedBy: "unlisted" }),
               { id: "draft-refined" },
             ),
             fauxToolCall(

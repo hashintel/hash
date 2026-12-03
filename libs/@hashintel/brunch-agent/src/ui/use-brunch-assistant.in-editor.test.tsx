@@ -141,13 +141,12 @@ const definition: SDCPN = {
   scenarios: [
     {
       id: "baseline",
-      name: "Baseline",
       scenarioParameters: [],
       parameterOverrides: {},
       initialState: { type: "per_place", content: {} },
     },
   ],
-  metrics: [{ id: "throughput", name: "Throughput", code: "return 1;" }],
+  metrics: [{ id: "throughput", code: "return 1;" }],
 };
 const proposal = {
   experiment: {

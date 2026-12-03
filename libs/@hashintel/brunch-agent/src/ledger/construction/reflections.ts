@@ -18,7 +18,7 @@ export const netElementAddressSchema = v.pipe(
       v.string(),
       v.minLength(1),
       v.description(
-        "The ID you gave the element when you created it, or for an element you did not create the ID from an inspection; never a display name or Ledger entity ID.",
+        "The ID the element has in the net now, written exactly, case included: the ID you gave it when you created it or last renamed it, or for an element you did not create the ID from an inspection; never a parameter's `name` label or a Ledger entity ID.",
       ),
     ),
   }),

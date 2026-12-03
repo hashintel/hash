@@ -41,9 +41,7 @@ const elementIds = (net: SDCPN, kind: NetElementAddress["kind"]): string[] => {
       return nets.flatMap(({ types }) => types.map(({ id }) => id));
     case "typeElement":
       return nets.flatMap(({ types }) =>
-        types.flatMap(({ elements }) =>
-          elements.map(({ elementId }) => elementId),
-        ),
+        types.flatMap(({ elements }) => elements.map(({ id }) => id)),
       );
     case "differentialEquation":
       return nets.flatMap(({ differentialEquations }) =>

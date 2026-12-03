@@ -1,7 +1,5 @@
 import { expect, test } from "vitest";
 
-import { toPetrinautId } from "@hashintel/petrinaut-core";
-
 import { callsForElement } from "./net-changes.ts";
 
 import type { FlueConversationSnapshot } from "@flue/sdk";
@@ -34,19 +32,18 @@ const snapshot = {
       display: "visible",
       parts: [
         applied("arc-kind", "updateArcType", {
-          transitionId: "serve",
-          placeId: "queue",
+          transitionId: "Serve",
+          placeId: "Queue",
           arcDirection: "input",
           type: "inhibitor",
         }),
         applied("element", "addTypeElement", {
-          typeId: "customer",
-          element: { elementId: "age", name: "age", type: "real" },
+          typeId: "Customer",
+          element: { id: "age", type: "real" },
         }),
         applied("place", "petrinaut_create_place", {
           editor_id: "process-editor",
-          id: "queue",
-          name: "Queue",
+          id: "Queue",
           colorId: null,
           dynamicsEnabled: false,
           x: 0,
@@ -54,15 +51,15 @@ const snapshot = {
         }),
         applied("place-moved", "petrinaut_update_place", {
           editor_id: "process-editor",
-          placeId: "queue",
+          placeId: "Queue",
           position: { x: 100, y: 200 },
         }),
         applied("arc-moved", "petrinaut_update_arc", {
           editor_id: "process-editor",
-          transitionId: "serve",
+          transitionId: "Serve",
           arcDirection: "input",
-          placeId: "queue",
-          newPlaceId: "buffer",
+          placeId: "Queue",
+          newPlaceId: "Buffer",
           weight: 2,
         }),
       ],
@@ -80,11 +77,11 @@ test("a change is attributed by the element kinds its canonical tool targets, no
   // An arc's type is its arc kind, never a token type that shares the ID.
   expect(attributed("type", "inhibitor")).toEqual([]);
   // A type element belongs to its type.
-  expect(attributed("type", "customer")).toEqual(["element"]);
+  expect(attributed("type", "Customer")).toEqual(["element"]);
 });
 
 test("a HASH Petrinaut tool's change is attributed by the element kinds its canonical operation targets", () => {
-  expect(attributed("place", toPetrinautId("queue"))).toEqual(["place"]);
+  expect(attributed("place", "Queue")).toEqual(["place"]);
 });
 
 const arcAttributed = (placeId: string) =>
@@ -92,20 +89,20 @@ const arcAttributed = (placeId: string) =>
     kind: "arc",
     id: "arc",
     arc: {
-      transitionId: toPetrinautId("serve"),
+      transitionId: "Serve",
       arcDirection: "input",
-      placeId: toPetrinautId(placeId),
+      placeId,
     },
   }).map(({ toolCallId }) => toolCallId);
 
 test("a merged arc update is attributed, through the canonical calls it makes, to the arc it retargeted and reweighted", () => {
-  expect(arcAttributed("buffer")).toEqual(["arc-moved"]);
+  expect(arcAttributed("Buffer")).toEqual(["arc-moved"]);
   // The arc it moved away from keeps only its own changes.
-  expect(arcAttributed("queue")).toEqual(["arc-kind"]);
+  expect(arcAttributed("Queue")).toEqual(["arc-kind"]);
 });
 
-test("a change written with the model's own ids is attributed to the converted element the document holds", () => {
-  expect(attributed("type", toPetrinautId("customer"))).toEqual(["element"]);
-  // Only values under id keys convert, so the element type `real` names no type.
-  expect(attributed("type", toPetrinautId("real"))).toEqual([]);
+test("a change is attributed to the element whose ID it wrote exactly, case included", () => {
+  expect(attributed("type", "Customer")).toEqual(["element"]);
+  expect(attributed("type", "customer")).toEqual([]);
+  expect(attributed("place", "queue")).toEqual([]);
 });

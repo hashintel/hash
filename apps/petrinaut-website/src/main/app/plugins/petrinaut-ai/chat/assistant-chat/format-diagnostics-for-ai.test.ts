@@ -2,7 +2,6 @@ import { describe, expect, test } from "vitest";
 
 import { formatDiagnosticsForAi } from "./format-diagnostics-for-ai";
 
-import type { SDCPN } from "@hashintel/petrinaut-core";
 import type { DiagnosticsSnapshot } from "@hashintel/petrinaut/ui/plugin";
 
 type Diagnostic =
@@ -13,44 +12,6 @@ type Diagnostic =
 /** LSP severity codes. */
 const errorSeverity = 1;
 const warningSeverity = 2;
-
-const definition: SDCPN = {
-  places: [
-    {
-      id: "place__ward",
-      name: "Ward",
-      colorId: null,
-      dynamicsEnabled: false,
-      visualizerCode: "",
-      x: 0,
-      y: 0,
-    },
-  ],
-  transitions: [
-    {
-      id: "transition__infect",
-      name: "Infect",
-      inputArcs: [],
-      outputArcs: [],
-      lambdaType: "predicate",
-      lambdaCode: "",
-      transitionKernelCode: "",
-      x: 0,
-      y: 0,
-    },
-  ],
-  types: [],
-  differentialEquations: [
-    {
-      arity: 1,
-      id: "de__viral_load",
-      name: "Viral load",
-      colorId: null,
-      code: "",
-    },
-  ],
-  parameters: [],
-};
 
 const diagnostic = (
   message: string,
@@ -70,7 +31,6 @@ describe("formatDiagnosticsForAi", () => {
   test("reports that no errors or warnings were found in net function code", () => {
     expect(
       formatDiagnosticsForAi({
-        definition,
         diagnosticsByUri: new Map(),
       }),
     ).toBe(
@@ -78,10 +38,10 @@ describe("formatDiagnosticsForAi", () => {
     );
   });
 
-  test("formats transition, differential-equation and visualizer diagnostics", () => {
+  test("formats transition, differential-equation and visualizer diagnostics, each by the ID of its entity", () => {
     const diagnosticsByUri = new Map<string, Diagnostic[]>([
       [
-        "inmemory://sdcpn/transitions/transition__infect/lambda.ts",
+        "inmemory://sdcpn/transitions/Infect/lambda.ts",
         [
           diagnostic("Cannot find name 'infected'.", {
             code: 2304,
@@ -93,7 +53,7 @@ describe("formatDiagnosticsForAi", () => {
         ],
       ],
       [
-        "inmemory://sdcpn/transitions/transition__infect/kernel.ts",
+        "inmemory://sdcpn/transitions/Infect/kernel.ts",
         [
           diagnostic("Type 'string' is not assignable to type 'number'.", {
             code: 2322,
@@ -102,7 +62,7 @@ describe("formatDiagnosticsForAi", () => {
         ],
       ],
       [
-        "inmemory://sdcpn/differential-equations/de__viral_load.ts",
+        "inmemory://sdcpn/differential-equations/ViralLoad.ts",
         [
           diagnostic("Declaration or statement expected.", {
             code: 1128,
@@ -114,7 +74,7 @@ describe("formatDiagnosticsForAi", () => {
         ],
       ],
       [
-        "inmemory://sdcpn/places/place__ward/visualizer.jsx",
+        "inmemory://sdcpn/places/Ward/visualizer.jsx",
         [
           diagnostic("Property 'strokeWidht' does not exist.", {
             code: 2322,
@@ -123,12 +83,12 @@ describe("formatDiagnosticsForAi", () => {
       ],
     ]);
 
-    expect(formatDiagnosticsForAi({ definition, diagnosticsByUri })).toBe(
+    expect(formatDiagnosticsForAi({ diagnosticsByUri })).toBe(
       [
         "Current TypeScript diagnostics (4 issues):",
         "- Transition: Infect lambda: error TS2304 at Ln 4, Col 11: Cannot find name 'infected'.",
         "- Transition: Infect kernel: warning TS2322 at Ln 2, Col 3: Type 'string' is not assignable to type 'number'.",
-        "- Differential Equation: Viral load: error TS1128 at Ln 1, Col 1: Declaration or statement expected.",
+        "- Differential Equation: ViralLoad: error TS1128 at Ln 1, Col 1: Declaration or statement expected.",
         "- Place: Ward visualizer: error TS2322 at Ln 2, Col 3: Property 'strokeWidht' does not exist.",
       ].join("\n"),
     );
@@ -137,14 +97,13 @@ describe("formatDiagnosticsForAi", () => {
   test("limits long diagnostics lists", () => {
     const diagnosticsByUri = new Map<string, Diagnostic[]>([
       [
-        "inmemory://sdcpn/transitions/transition__infect/lambda.ts",
+        "inmemory://sdcpn/transitions/Infect/lambda.ts",
         [diagnostic("First"), diagnostic("Second"), diagnostic("Third")],
       ],
     ]);
 
     expect(
       formatDiagnosticsForAi({
-        definition,
         diagnosticsByUri,
         maxDiagnostics: 2,
       }),

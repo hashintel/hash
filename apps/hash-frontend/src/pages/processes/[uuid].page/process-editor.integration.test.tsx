@@ -16,7 +16,6 @@ import { StrictMode, use, useLayoutEffect } from "react";
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
 import { brunchTools, hashPetrinautTools } from "@hashintel/brunch-agent";
-import { canonicalizePetrinautIds } from "@hashintel/petrinaut-core";
 
 import { exampleTileBySlug } from "../../processes.page/example-tiles-data";
 import ProcessRoutePage from "../[uuid].page";
@@ -888,8 +887,11 @@ const createdId = `${webId}~${uuidCreated}` as EntityId;
 const draftUrl = `/processes/${uuidCreated}?draftWeb=${webId}`;
 const firstSaved = "2026-10-24T00:00:00.000Z";
 
-/** A net whose place has a legacy (non-UUID) id, which a load converts. */
-const definition = (name: string): SDCPN => ({
+/**
+ * A net as it was saved before ids were readable, which a load converts: its
+ * place's name becomes the place's id.
+ */
+const storedDefinition = (name: string): PetrinautCore.SDCPNInput => ({
   places: [
     {
       id: `place-${name}`,
@@ -906,6 +908,15 @@ const definition = (name: string): SDCPN => ({
   parameters: [],
 });
 
+/** What a load makes of `storedDefinition`, for a name that is an id already. */
+const loadedDefinition = (placeId: string): SDCPN => ({
+  places: [{ id: placeId, colorId: null, dynamicsEnabled: false, x: 0, y: 0 }],
+  transitions: [],
+  types: [],
+  differentialEquations: [],
+  parameters: [],
+});
+
 const graphNet = (
   entityId: EntityId,
   name: string,
@@ -914,7 +925,12 @@ const graphNet = (
   entityId,
   editable,
   revisions: [
-    { decisionTime: firstSaved, title: name, definition: definition(name) },
+    {
+      decisionTime: firstSaved,
+      title: name,
+      // As the graph returns it: in the shape it was saved in.
+      definition: storedDefinition(name) as SDCPN,
+    },
   ],
 });
 
@@ -1028,10 +1044,10 @@ const leaveIsBlocked = () => {
 
 const editTitle = (title: string) => act(() => topBar().onTitleChange(title));
 
-const renamePlace = (name: string) =>
+const describePlace = (description: string) =>
   act(() =>
     editor().handle.change((draft) => {
-      draft.places[0]!.name = name;
+      draft.places[0]!.description = description;
     }),
   );
 
@@ -1050,7 +1066,7 @@ test("each deliberate load opens a fresh handle; rerenders, history, permission 
   await waitFor(() => expect(observed.editor).not.toBeNull());
   await settle();
   const first = editor().handle;
-  expect(first.doc()).toEqual(canonicalizePetrinautIds(definition("A")));
+  expect(first.doc()).toEqual(loadedDefinition("A"));
   expect(topBar()).toMatchObject({
     title: "A",
     readonly: false,
@@ -1151,7 +1167,7 @@ test("unsaved edits guard the tab and the switch; declining keeps them, discardi
   const handleA = editor().handle;
   expect(leaveIsBlocked()).toBe(false);
 
-  renamePlace("edited");
+  describePlace("edited");
   await settle();
   expect(topBar().isDirty).toBe(true);
   expect(leaveIsBlocked()).toBe(true);
@@ -1164,7 +1180,7 @@ test("unsaved edits guard the tab and the switch; declining keeps them, discardi
   expect(observed.alert).toBeNull();
   expect(url()).toBe(`/processes/${uuidA}`);
   expect(editor().handle).toBe(handleA);
-  expect(handleA.doc()?.places[0]?.name).toBe("edited");
+  expect(handleA.doc()?.places[0]?.description).toBe("edited");
   expect(topBar().isDirty).toBe(true);
   expect(leaveIsBlocked()).toBe(true);
 
@@ -1173,9 +1189,7 @@ test("unsaved edits guard the tab and the switch; declining keeps them, discardi
   await settle();
 
   expect(editor().handle).not.toBe(handleA);
-  expect(editor().handle.doc()).toEqual(
-    canonicalizePetrinautIds(definition("B")),
-  );
+  expect(editor().handle.doc()).toEqual(loadedDefinition("B"));
   expect(topBar()).toMatchObject({ title: "B", isDirty: false });
   expect(observed.brunch?.openDocument?.documentId).toBe(netBId);
   expect(leaveIsBlocked()).toBe(false);
@@ -1184,7 +1198,7 @@ test("unsaved edits guard the tab and the switch; declining keeps them, discardi
 test("Save persists the net as pressed, returns its history, and keeps edits made meanwhile unsaved", async () => {
   await renderRoute(`/processes/${uuidA}`);
   const handle = editor().handle;
-  renamePlace("submitted");
+  describePlace("submitted");
   editTitle("A submitted");
   const submitted = structuredClone(handle.doc());
 
@@ -1200,10 +1214,17 @@ test("Save persists the net as pressed, returns its history, and keeps edits mad
       definition: submitted,
     },
   ]);
-  // The legacy id goes out converted.
-  expect(submitted?.places[0]?.id).not.toBe("place-A");
+  // The place goes out converted: under the id its name gave it.
+  expect(submitted?.places[0]).toEqual({
+    id: "A",
+    description: "submitted",
+    colorId: null,
+    dynamicsEnabled: false,
+    x: 0,
+    y: 0,
+  });
 
-  renamePlace("later");
+  describePlace("later");
   editTitle("A later");
   act(() => release());
   await settle();
@@ -1225,7 +1246,7 @@ test("Save persists the net as pressed, returns its history, and keeps edits mad
   expect(leaveIsBlocked()).toBe(true);
 
   // Undoing the later edits returns to exactly what was saved.
-  renamePlace("submitted");
+  describePlace("submitted");
   editTitle("A submitted");
   await settle();
   expect(topBar().isDirty).toBe(false);
@@ -1853,7 +1874,7 @@ const agentSave = (
 
 test("Brunch's agent save writes the open net through the editor's Save, and settles once saved with the edits made meanwhile still dirty", async () => {
   await renderRoute(`/processes/${uuidA}`);
-  renamePlace("A-agent");
+  describePlace("A-agent");
   const submitted = editor().handle.doc();
   const release = holdNextWrite();
 
@@ -1865,7 +1886,7 @@ test("Brunch's agent save writes the open net through the editor's Save, and set
     status: "not-started",
     reason: "A save of this net is already in progress.",
   });
-  renamePlace("A-later");
+  describePlace("A-later");
 
   act(() => release());
   await settle();
@@ -2147,7 +2168,7 @@ test("picking an earlier revision tells Brunch of a version load, which Saves ke
 
 test("leaving a net while Brunch's agent save of it is pending settles the save as unconfirmed, and its write still lands", async () => {
   await renderRoute(`/processes/${uuidA}`);
-  renamePlace("A-agent");
+  describePlace("A-agent");
   const release = holdNextWrite();
   const saved = agentSave(netAId);
   await settle();

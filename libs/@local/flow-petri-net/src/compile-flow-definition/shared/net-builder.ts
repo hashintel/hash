@@ -6,32 +6,33 @@ import {
 import { createPlace } from "./net-elements.js";
 
 import type { ValueShape } from "./flow-steps.js";
+import type { FlowTransition, Labelled } from "./net-elements.js";
 import type {
   ArcEndpoint,
   Color,
   ComponentInstance,
   Place,
-  Transition,
 } from "@hashintel/petrinaut-core";
 
 /**
  * The root net as it's built: its places, transitions, colours and subnet instances, in the order they're added.
+ * Each is under its key, and so is every reference to it, until the net is finished and each takes its id.
  */
 export type NetBuilder = ReturnType<typeof createNetBuilder>;
 
 export const createNetBuilder = () => {
-  const colors = new Map<string, Color>(
+  const colors = new Map<string, Labelled<Color>>(
     [pendingColor, stepFailureColor].map((color) => [color.id, color]),
   );
 
-  const places: Place[] = [];
-  const transitions: Transition[] = [];
-  const componentInstances: ComponentInstance[] = [];
+  const places: Labelled<Place>[] = [];
+  const transitions: FlowTransition[] = [];
+  const componentInstances: Labelled<ComponentInstance>[] = [];
 
-  /** Transition id → the input ports it feeds that nothing is connected to. */
+  /** Transition key → the keys of the input ports it feeds that nothing is connected to. */
   const absentInputPorts = new Map<string, Set<string>>();
 
-  const registerColor = (color: Color) => {
+  const registerColor = (color: Labelled<Color>) => {
     colors.set(color.id, color);
     return color.id;
   };
@@ -48,18 +49,18 @@ export const createNetBuilder = () => {
       places.push(createPlace(place));
       return place.id;
     },
-    addTransitions: (...newTransitions: Transition[]) => {
+    addTransitions: (...newTransitions: FlowTransition[]) => {
       transitions.push(...newTransitions);
     },
-    addComponentInstance: (instance: ComponentInstance) => {
+    addComponentInstance: (instance: Labelled<ComponentInstance>) => {
       componentInstances.push(instance);
     },
     /** Records the input ports a transition feeds that nothing is connected to, which it gives absent tokens. */
-    markAbsentInputPorts: (transitionId: string, portIds: string[]) => {
-      absentInputPorts.set(transitionId, new Set(portIds));
+    markAbsentInputPorts: (transitionKey: string, portKeys: string[]) => {
+      absentInputPorts.set(transitionKey, new Set(portKeys));
     },
-    isAbsentInputPort: (transitionId: string, endpoint: ArcEndpoint) =>
+    isAbsentInputPort: (transitionKey: string, endpoint: ArcEndpoint) =>
       endpoint.kind === "componentPort" &&
-      (absentInputPorts.get(transitionId)?.has(endpoint.portPlaceId) ?? false),
+      (absentInputPorts.get(transitionKey)?.has(endpoint.portPlaceId) ?? false),
   };
 };

@@ -51,8 +51,7 @@ test("the empty-net prompt starts a chat that edits the net, saving the transcri
           toolCallId: "add-queue",
           toolName: "addPlace",
           input: {
-            id: "queue",
-            name: "Queue",
+            id: "Queue",
             colorId: null,
             dynamicsEnabled: false,
             x: 0,
@@ -90,7 +89,7 @@ test("the empty-net prompt starts a chat that edits the net, saving the transcri
   await screen.findByText("Added the queue.", {}, { timeout: 4_000 });
   expect(fetch).toHaveBeenCalledTimes(2);
   expect(fetch.mock.calls[0]?.[0]).toBe("/api/chat");
-  expect(handle.doc()?.places.map(({ name }) => name)).toEqual(["Queue"]);
+  expect(handle.doc()?.places.map(({ id }) => id)).toEqual(["Queue"]);
   const stored = JSON.parse(
     localStorage.getItem("petrinaut-ai-messages") ?? "{}",
   ) as Record<string, PetrinautAiMessage[]>;

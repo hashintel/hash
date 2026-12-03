@@ -251,8 +251,8 @@ export const supportDeskLedger: LedgerState = {
       address: "r1",
       text: "Modelled the desk as one queue place feeding a handling transition holding six agent tokens; arrivals use a Poisson rate of 50/hr and handle times an exponential six-minute mean, standing in for the export's \u201crandom around the rate\u201d working assumption.",
       netElements: [
-        { kind: "place", id: "p-queue" },
-        { kind: "transition", id: "t-handle" },
+        { kind: "place", id: "Queue" },
+        { kind: "transition", id: "Handle" },
       ],
       claims: ["c5", "c6", "c7"],
       entities: ["e9", "e10"],
@@ -261,7 +261,7 @@ export const supportDeskLedger: LedgerState = {
     {
       address: "r2",
       text: "The ten-minute promise is tracked as a maximum-wait metric, not enforced by the net: a run reports breaches, it cannot prevent them.",
-      netElements: [{ kind: "metric", id: "m-max-wait" }],
+      netElements: [{ kind: "metric", id: "max_wait" }],
       claims: ["c8"],
       entities: [],
       discharges: ["o2"],

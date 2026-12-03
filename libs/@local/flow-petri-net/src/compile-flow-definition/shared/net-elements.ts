@@ -1,7 +1,6 @@
 import {
   componentPortArcEndpoint,
   placeArcEndpoint,
-  toPetrinautId,
 } from "@hashintel/petrinaut-core";
 
 import type { TransitionMetadata } from "../../flow-net-metadata.js";
@@ -14,21 +13,32 @@ import type {
   Transition,
 } from "@hashintel/petrinaut-core";
 
+/**
+ * An element as the compiler builds it. Its `id` is its key (see `flow-net-keys.ts`), as is every reference to it,
+ * and `label` is what its id in the compiled net is made from (see `assignNetIds`).
+ */
+export type Labelled<Element> = Element & { label: string };
+
+/** A transition as the compiler builds it, with the metadata the executor interprets it by. */
+export type FlowTransition = Labelled<Transition> & {
+  metadata: TransitionMetadata;
+};
+
 export const createPlace = ({
   id,
-  name,
+  label,
   description,
   colorId,
   isPort = false,
 }: {
   id: string;
-  name: string;
+  label: string;
   description: string;
   colorId: string;
   isPort?: boolean;
-}): Place => ({
+}): Labelled<Place> => ({
   id,
-  name,
+  label,
   description,
   colorId,
   dynamicsEnabled: false,
@@ -46,21 +56,21 @@ export const createPlace = ({
  */
 export const createTransition = ({
   id,
-  name,
+  label,
   description,
   metadata,
   inputArcs,
   outputArcs,
 }: {
   id: string;
-  name: string;
+  label: string;
   description: string;
   metadata: TransitionMetadata;
   inputArcs: InputArc[];
   outputArcs: OutputArc[];
-}): Transition => ({
+}): FlowTransition => ({
   id,
-  name,
+  label,
   description,
   metadata,
   inputArcs,
@@ -80,18 +90,6 @@ export const portEndpoint = (
   portPlaceId: string,
 ): ArcEndpoint =>
   componentPortArcEndpoint({ componentInstanceId, portPlaceId });
-
-/**
- * An endpoint with its ids converted to Petrinaut ids, as `canonicalizePetrinautIds` converts the endpoints of
- * arcs, for an endpoint held in metadata, which it leaves as it is.
- */
-export const toPetrinautEndpoint = (endpoint: ArcEndpoint): ArcEndpoint =>
-  endpoint.kind === "place"
-    ? placeEndpoint(toPetrinautId(endpoint.placeId))
-    : portEndpoint(
-        toPetrinautId(endpoint.componentInstanceId),
-        toPetrinautId(endpoint.portPlaceId),
-      );
 
 /** An arc into a transition. Unlike a Petrinaut `InputArc`, its `endpoint` is always set. */
 export const inputArc = (

@@ -12,7 +12,7 @@ import { useEffect, useState } from "react";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 
 import { canonicalContent } from "@hashintel/brunch-agent";
-import { createJsonDocHandle, toPetrinautId } from "@hashintel/petrinaut-core";
+import { createJsonDocHandle } from "@hashintel/petrinaut-core";
 import { Petrinaut } from "@hashintel/petrinaut/ui";
 import {
   definePetrinautPlugin,
@@ -248,8 +248,7 @@ test("shows the editor's selection on the composer and sends it with the message
         initial: {
           places: [
             {
-              id: "queue",
-              name: "Queue",
+              id: "Queue",
               colorId: null,
               dynamicsEnabled: false,
               x: 0,
@@ -270,7 +269,7 @@ test("shows the editor's selection on the composer and sends it with the message
   act(() =>
     editor?.navigate((current) => ({
       ...current,
-      selection: [{ type: "place", id: "queue" }],
+      selection: [{ type: "place", id: "Queue" }],
     })),
   );
   expect(await screen.findByText("Asking about place: Queue")).toBeTruthy();
@@ -280,12 +279,12 @@ test("shows the editor's selection on the composer and sends it with the message
   );
   fireEvent.click(screen.getByRole("button", { name: "Send message" }));
   await screen.findByText("It holds work.", {}, { timeout: 4_000 });
-  // The editor selects the ID the document stores, which Brunch's net reads
-  // also return.
+  // The selection carries the ID the document stores, which Brunch's net
+  // reads also return.
   expect(bodies).toEqual([
     {
       inputMode: "text",
-      selection: [{ type: "place", id: toPetrinautId("queue") }],
+      selection: [{ type: "place", id: "Queue" }],
     },
   ]);
 
@@ -303,18 +302,17 @@ test("lists at most 50 selected elements on the composer, shortened, and says ho
     editor = api.editor;
     return {};
   });
-  const places = Array.from({ length: 60 }, (_, index) => ({
-    id: `place${index}`,
-    name: `Place${index}${"X".repeat(100)}`,
-    colorId: null,
-    dynamicsEnabled: false,
-    x: index * 10,
-    y: 0,
+  // An ID is too short to need shortening; a parameter's name is not.
+  const parameters = Array.from({ length: 60 }, (_, index) => ({
+    id: `rate_${index}`,
+    name: `Rate${index}${"X".repeat(100)}`,
+    type: "real" as const,
+    defaultValue: "1",
   }));
   render(
     <Petrinaut
       handle={createJsonDocHandle({
-        initial: { places, transitions: [] },
+        initial: { places: [], transitions: [], parameters },
       })}
       plugins={[
         selectionPlugin,
@@ -333,9 +331,9 @@ test("lists at most 50 selected elements on the composer, shortened, and says ho
   act(() =>
     editor?.navigate((current) => ({
       ...current,
-      selection: places.map(({ id }) => ({
-        type: "place" as const,
-        id: toPetrinautId(id),
+      selection: parameters.map(({ id }) => ({
+        type: "parameter" as const,
+        id,
       })),
     })),
   );
@@ -348,7 +346,7 @@ test("lists at most 50 selected elements on the composer, shortened, and says ho
     tooltip
       .slice(0, 50)
       .every(
-        (label) => label.startsWith("place: Place") && label.length === 80,
+        (label) => label.startsWith("parameter: Rate") && label.length === 80,
       ),
   ).toBe(true);
 });
@@ -410,9 +408,8 @@ test("sends a Voice turn with the selection it finished with, and shows it in th
     }, [reportVoiceSessionState]);
     return null;
   };
-  const place = (id: string, name: string) => ({
+  const place = (id: string) => ({
     id,
-    name,
     colorId: null,
     dynamicsEnabled: false,
     x: 0,
@@ -422,7 +419,7 @@ test("sends a Voice turn with the selection it finished with, and shows it in th
     <Petrinaut
       handle={createJsonDocHandle({
         initial: {
-          places: [place("queue", "Queue"), place("server", "Server")],
+          places: [place("Queue"), place("Server")],
           transitions: [],
         },
       })}
@@ -447,10 +444,10 @@ test("sends a Voice turn with the selection it finished with, and shows it in th
   act(() =>
     editor?.navigate((current) => ({
       ...current,
-      selection: [{ type: "place", id: "queue" }],
+      selection: [{ type: "place", id: "Queue" }],
     })),
   );
-  const queue = [{ type: "place" as const, id: toPetrinautId("queue") }];
+  const queue = [{ type: "place" as const, id: "Queue" }];
   // The Voice dock names the selection a spoken turn will carry.
   expect(await screen.findByText("Asking about place: Queue")).toBeTruthy();
   expect(voice?.readSelection()).toEqual({
@@ -460,7 +457,7 @@ test("sends a Voice turn with the selection it finished with, and shows it in th
 
   // A selection captured as the person finished speaking wins over the
   // editor's selection when the turn is sent.
-  const server = [{ type: "place" as const, id: toPetrinautId("server") }];
+  const server = [{ type: "place" as const, id: "Server" }];
   act(() => {
     void voice?.submitVoiceInput({ text: "Make this two", selection: server });
   });
@@ -491,8 +488,7 @@ test("sends a Voice turn with the selection it finished with, and shows it in th
 
 test("runs automatic tools against the editor through refusal-aware plugin edits", async () => {
   const place = {
-    id: "queue",
-    name: "Queue",
+    id: "Queue",
     colorId: null,
     dynamicsEnabled: false,
     x: 0,
@@ -590,8 +586,7 @@ test("refuses layout on a read-only net before asking for consent", async () => 
 test("refuses a static mutation on a read-only net before its host boundary runs", async () => {
   const transport = transportOf([
     staticToolCall("read-only-place", "addPlace", {
-      id: "queue",
-      name: "Queue",
+      id: "Queue",
       colorId: null,
       dynamicsEnabled: false,
       x: 0,
@@ -686,8 +681,7 @@ test("starts Voice from the composer in the editor's panel and pauses it when th
 
 test("a call claimed in one editor never runs in a replacement with identical content, and posts no result (T1)", async () => {
   const place = {
-    id: "queue",
-    name: "Queue",
+    id: "Queue",
     colorId: null,
     dynamicsEnabled: false,
     x: 0,

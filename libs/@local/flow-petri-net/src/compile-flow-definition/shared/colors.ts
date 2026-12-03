@@ -3,12 +3,12 @@ import {
   generateIteratorColorKey,
   generateOneOfPayloadColorKey,
   generatePayloadColorKey,
-  generatePayloadColorName,
   lifecycleColorKey,
   pendingColorKey,
   stepFailureColorKey,
 } from "../../flow-net-keys.js";
 
+import type { Labelled } from "./net-elements.js";
 import type { Color, ColorElementType } from "@hashintel/petrinaut-core";
 import type { PayloadKind } from "@local/hash-isomorphic-utils/flows/types";
 
@@ -18,11 +18,8 @@ import type { PayloadKind } from "@local/hash-isomorphic-utils/flows/types";
  * to their value rather than the value itself: the value lives in the run's payload storage.
  */
 
-const element = (name: string, type: ColorElementType) => ({
-  elementId: name,
-  name,
-  type,
-});
+/** An attribute of a colour's tokens. Its id is what kernels read it by, so it's written in snake_case. */
+const element = (id: string, type: ColorElementType) => ({ id, type });
 
 const runElements = [
   element("run_id", "string"),
@@ -35,15 +32,15 @@ const runElements = [
 
 const createColor = ({
   id,
-  name,
+  label,
   description,
   displayColor,
   elements,
-}: Omit<Color, "iconSlug" | "elements"> & {
+}: Omit<Labelled<Color>, "iconSlug" | "elements"> & {
   elements: Color["elements"];
-}): Color => ({
+}): Labelled<Color> => ({
   id,
-  name,
+  label,
   description,
   iconSlug: "circle",
   displayColor,
@@ -88,20 +85,30 @@ const payloadElements = (array: boolean) => [
   ...(array ? [element("item_count", "integer")] : []),
 ];
 
+const sortedKinds = (kinds: readonly PayloadKind[]) =>
+  [...new Set(kinds)].sort();
+
+/**
+ * What the id of a colour of payload tokens is made from, e.g. `Text array` or `Text or WebPage`: an id holds
+ * letters and digits alone, so it can't tell `Text[]` from `Text`.
+ */
+const payloadColorLabel = (kinds: readonly PayloadKind[], array: boolean) =>
+  `${sortedKinds(kinds).join(" or ")}${array ? " array" : ""}`;
+
 /**
  * The colour of a token carrying a payload of one kind: a flow input, a step input or output, or a `forEach` item.
  */
-export const createPayloadColor = (kind: PayloadKind, array: boolean): Color =>
+export const createPayloadColor = (
+  kind: PayloadKind,
+  array: boolean,
+): Labelled<Color> =>
   createColor({
     id: generatePayloadColorKey(kind, array),
-    name: generatePayloadColorName([kind], array),
+    label: payloadColorLabel([kind], array),
     description: `A reference to ${array ? "an array of" : "a"} ${kind} payload${array ? "s" : ""}. \`present\` is false when an optional value is missing.`,
     displayColor: payloadKindDisplayColors[kind],
     elements: payloadElements(array),
   });
-
-const sortedKinds = (kinds: readonly PayloadKind[]) =>
-  [...new Set(kinds)].sort();
 
 /**
  * The colour of a token for an action input that accepts any of several kinds. `kind` is the kind of the payload the
@@ -110,10 +117,10 @@ const sortedKinds = (kinds: readonly PayloadKind[]) =>
 export const createOneOfPayloadColor = (
   kinds: readonly PayloadKind[],
   array: boolean,
-): Color =>
+): Labelled<Color> =>
   createColor({
     id: generateOneOfPayloadColorKey(kinds, array),
-    name: generatePayloadColorName(kinds, array),
+    label: payloadColorLabel(kinds, array),
     description: `A reference to ${array ? "an array of payloads" : "a payload"} of one of these kinds: ${sortedKinds(kinds).join(", ")}. \`kind\` is the payload's kind, and \`present\` is false when an optional value is missing.`,
     displayColor: oneOfDisplayColor,
     elements: [element("kind", "string"), ...payloadElements(array)],
@@ -121,7 +128,7 @@ export const createOneOfPayloadColor = (
 
 export const pendingColor = createColor({
   id: pendingColorKey,
-  name: "Pending",
+  label: "Pending",
   description:
     "A step that has yet to start in a run (or for an item). Starting the step consumes it, so each step starts once.",
   displayColor: "#9CA3AF",
@@ -130,7 +137,7 @@ export const pendingColor = createColor({
 
 export const lifecycleColor = createColor({
   id: lifecycleColorKey,
-  name: "ActionAttempt",
+  label: "ActionAttempt",
   description:
     "An action running for a run (or item), with its attempts so far.",
   displayColor: "#F59E0B",
@@ -139,7 +146,7 @@ export const lifecycleColor = createColor({
 
 export const stepFailureColor = createColor({
   id: stepFailureColorKey,
-  name: "StepFailure",
+  label: "StepFailure",
   description: "A step that gave up after exhausting its retries.",
   displayColor: "#DC2626",
   elements: [element("step_id", "string")],
@@ -149,10 +156,10 @@ export const stepFailureColor = createColor({
  * The colour of the token a `forEach` step iterates over an array of `kind` with: `next` is the index of the next
  * item to fan out, of `item_count`.
  */
-export const createIteratorColor = (kind: PayloadKind): Color =>
+export const createIteratorColor = (kind: PayloadKind): Labelled<Color> =>
   createColor({
     id: generateIteratorColorKey(kind),
-    name: `Iterator<${kind}>`,
+    label: `Iterator<${kind}>`,
     description: `Iterates over an array of ${kind} payloads for a forEach step: \`next\` is the index of the next item to fan out, of \`item_count\`.`,
     displayColor: payloadKindDisplayColors[kind],
     elements: [
@@ -164,7 +171,7 @@ export const createIteratorColor = (kind: PayloadKind): Color =>
 
 export const accumulatorColor = createColor({
   id: accumulatorColorKey,
-  name: "Accumulator",
+  label: "Accumulator",
   description:
     "Counts the items of a forEach step that have finished: the step completes when `done` equals `expected`.",
   displayColor: "#7C3AED",

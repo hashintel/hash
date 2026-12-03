@@ -1,7 +1,5 @@
 import { expect, test } from "vitest";
 
-import { toPetrinautId } from "@hashintel/petrinaut-core";
-
 import { queryBasis } from "./query-basis.ts";
 
 import type { FlueConversationSnapshot } from "@flue/sdk";
@@ -16,8 +14,7 @@ const browser = {
 const definition = {
   places: [
     {
-      id: "queue",
-      name: "Queue",
+      id: "Queue",
       colorId: null,
       dynamicsEnabled: false,
       x: 0,
@@ -87,7 +84,7 @@ const snapshot = {
           toolName: "addPlace",
           toolCallId: "add-queue",
           state: "output-available",
-          input: { id: "queue", name: "Queue" },
+          input: { id: "Queue" },
           output: {
             brunchBrowserResult: true,
             output: { title: "Added place Queue", applied: true },
@@ -136,7 +133,7 @@ const queueReflection = committed(
       "reflection/create",
       {
         text: "The Queue place holds waiting cases.",
-        netElements: [{ kind: "place", id: "queue" }],
+        netElements: [{ kind: "place", id: "Queue" }],
         claims: ["c1"],
       },
     ],
@@ -146,10 +143,10 @@ const queueReflection = committed(
 
 test("query_basis reports no recorded basis for an element no reflection names", () => {
   expect(
-    queryBasis({ snapshot, browser, query: { kind: "place", name: "Queue" } }),
+    queryBasis({ snapshot, browser, query: { kind: "place", id: "Queue" } }),
   ).toMatchObject({
     disposition: "basis-absent",
-    target: { id: "queue" },
+    target: { id: "Queue" },
     basis: undefined,
     changes: [
       {
@@ -191,7 +188,7 @@ test("query_basis returns the reflection naming an element, what it rests on, an
   const result = queryBasis({
     snapshot: history,
     browser,
-    query: { kind: "place", name: "Queue" },
+    query: { kind: "place", id: "Queue" },
   });
   expect(result).toMatchObject({
     disposition: "basis-declared",
@@ -203,7 +200,7 @@ test("query_basis returns the reflection naming an element, what it rests on, an
       {
         id: "r1",
         text: "The Queue place holds waiting cases.",
-        netElements: [{ kind: "place", id: "queue" }],
+        netElements: [{ kind: "place", id: "Queue" }],
         claims: ["c1"],
         turn: "user-1",
       },
@@ -266,7 +263,7 @@ test("query_basis marks a claim the basis rests on that a later claim replaced",
     queryBasis({
       snapshot: history,
       browser,
-      query: { kind: "place", name: "Queue" },
+      query: { kind: "place", id: "Queue" },
     }).basis?.superseded,
   ).toEqual({ c1: "c2" });
 });
@@ -275,13 +272,12 @@ test("query_basis matches a reflection that names an arc by Petrinaut's generate
   const [queue] = definition.places;
   const withArc = {
     ...definition,
-    places: [queue, { ...queue, id: "served", name: "Served" }],
+    places: [queue, { ...queue, id: "Served" }],
     transitions: [
       {
-        id: "serve",
-        name: "Serve",
-        inputArcs: [{ placeId: "queue", weight: 1, type: "standard" }],
-        outputArcs: [{ placeId: "served", weight: 1 }],
+        id: "Serve",
+        inputArcs: [{ placeId: "Queue", weight: 1, type: "standard" }],
+        outputArcs: [{ placeId: "Served", weight: 1 }],
         lambdaType: "predicate",
         lambdaCode: "",
         transitionKernelCode: "",
@@ -306,7 +302,7 @@ test("query_basis matches a reflection that names an arc by Petrinaut's generate
         "reflection/create",
         {
           text: "Serving takes the oldest waiting case.",
-          netElements: [{ kind: "arc", id: "$A_place:queue___serve" }],
+          netElements: [{ kind: "arc", id: "$A_place:Queue___Serve" }],
           claims: ["c1"],
         },
       ],
@@ -324,14 +320,14 @@ test("query_basis matches a reflection that names an arc by Petrinaut's generate
       browser,
       query: {
         kind: "arc",
-        transitionId: "serve",
+        transitionId: "Serve",
         arcDirection: "input",
-        placeId: "queue",
+        placeId: "Queue",
       },
     }),
   ).toMatchObject({
     disposition: "basis-declared",
-    target: { id: "$A_place:queue___serve" },
+    target: { id: "$A_place:Queue___Serve" },
     basis: { reflections: [{ id: "r1" }] },
   });
 });
@@ -341,7 +337,7 @@ test("query_basis finds an element inside a component and the call that added it
   const intoComponent = {
     ...add,
     toolCallId: "add-triage",
-    input: { id: "triage", name: "Triage", targetComponentId: "intake" },
+    input: { id: "Triage", targetComponentId: "Intake" },
   };
   const readWithComponent = {
     ...read,
@@ -353,9 +349,8 @@ test("query_basis finds an element inside a component and the call that added it
           ...definition,
           components: [
             {
-              id: "intake",
-              name: "Intake",
-              places: [{ ...queue, id: "triage", name: "Triage" }],
+              id: "Intake",
+              places: [{ ...queue, id: "Triage" }],
               transitions: [],
               types: [],
               parameters: [],
@@ -379,11 +374,11 @@ test("query_basis finds an element inside a component and the call that added it
     queryBasis({
       snapshot: history,
       browser,
-      query: { kind: "place", name: "Triage" },
+      query: { kind: "place", id: "Triage" },
     }),
   ).toMatchObject({
     disposition: "basis-absent",
-    target: { id: "triage" },
+    target: { id: "Triage" },
     changes: [{ toolCallId: "add-triage", petrinautRevisionId: "revision-2" }],
   });
 });
@@ -431,15 +426,15 @@ test("query_basis finds a component and what is inside it in a view recorded wit
   const find = (query: Parameters<typeof queryBasis>[0]["query"]) =>
     queryBasis({ snapshot: history, browser, query });
 
-  expect(find({ kind: "component", name: "Intake" })).toMatchObject({
+  expect(find({ kind: "component", id: "intake" })).toMatchObject({
     disposition: "basis-absent",
     target: { id: "intake" },
   });
-  expect(find({ kind: "place", name: "Triage" })).toMatchObject({
+  expect(find({ kind: "place", id: "triage" })).toMatchObject({
     disposition: "basis-absent",
     target: { id: "triage" },
   });
-  expect(find({ kind: "componentInstance", name: "Desk1" })).toMatchObject({
+  expect(find({ kind: "componentInstance", id: "desk-1" })).toMatchObject({
     disposition: "basis-absent",
     target: { id: "desk-1" },
   });
@@ -447,7 +442,6 @@ test("query_basis finds a component and what is inside it in a view recorded wit
 
 test("query_basis reads the calls and reflections recorded before a component was called a component", () => {
   const editor = { editor_id: "process-editor" };
-  const deskId = toPetrinautId("desk");
   const applied = (
     toolCallId: string,
     toolName: string,
@@ -482,13 +476,13 @@ test("query_basis reads the calls and reflections recorded before a component wa
     applied(
       "define-desk",
       "petrinaut_create_subnet",
-      { id: "desk", name: "Desk", ...net },
+      { id: "Desk", ...net },
       3,
     ),
     applied(
-      "rename-desk",
+      "annotate-desk",
       "petrinaut_update_subnet",
-      { subnetId: "desk", update: { name: "Desk" } },
+      { subnetId: "Desk", update: { description: "One desk." } },
       4,
     ),
     // The tools for an instance, under the names the component tools have today.
@@ -496,9 +490,8 @@ test("query_basis reads the calls and reflections recorded before a component wa
       "place-desk",
       "petrinaut_create_component",
       {
-        id: "desk-1",
-        name: "Desk1",
-        subnetId: "desk",
+        id: "Desk1",
+        subnetId: "Desk",
         parameterValues: {},
         x: 0,
         y: 0,
@@ -506,23 +499,27 @@ test("query_basis reads the calls and reflections recorded before a component wa
       5,
     ),
     applied(
-      "move-desk",
+      "describe-instance",
       "petrinaut_update_component",
-      { instanceId: "desk-1", update: { name: "Desk1" }, targetSubnetId: null },
+      {
+        instanceId: "Desk1",
+        update: { description: "The first desk." },
+        targetSubnetId: null,
+      },
       6,
     ),
     // An input neither tool takes.
     applied(
       "unreadable",
       "petrinaut_update_component",
-      { instanceId: "desk-1", moved: true },
+      { instanceId: "Desk1", moved: true },
       7,
     ),
     // Today's tool for a component, under its own name.
     applied(
       "describe-desk",
       "petrinaut_update_component",
-      { componentId: "desk", update: { name: "Desk" } },
+      { componentId: "Desk", update: { description: "The front desk." } },
       8,
     ),
   ];
@@ -534,7 +531,7 @@ test("query_basis reads the calls and reflections recorded before a component wa
         "reflection/create",
         {
           text: "One net stands for every desk.",
-          netElements: [{ kind: "subnet", id: "desk" }],
+          netElements: [{ kind: "subnet", id: "Desk" }],
           claims: ["c1"],
         },
       ],
@@ -551,15 +548,14 @@ test("query_basis reads the calls and reflections recorded before a component wa
           ...definition,
           componentInstances: [
             {
-              id: toPetrinautId("desk-1"),
-              name: "Desk1",
-              component: { id: deskId },
+              id: "Desk1",
+              component: { id: "Desk" },
               parameterValues: {},
               x: 0,
               y: 0,
             },
           ],
-          components: [{ id: deskId, name: "Desk", ...net }],
+          components: [{ id: "Desk", ...net }],
         },
       },
       metadata: { documentRevision: { before: "revision-8" } },
@@ -578,17 +574,17 @@ test("query_basis reads the calls and reflections recorded before a component wa
   const find = (query: Parameters<typeof queryBasis>[0]["query"]) =>
     queryBasis({ snapshot: history, browser, query });
 
-  expect(find({ kind: "component", name: "Desk" })).toMatchObject({
+  expect(find({ kind: "component", id: "Desk" })).toMatchObject({
     disposition: "basis-declared",
-    target: { id: deskId },
+    target: { id: "Desk" },
     basis: { reflections: [{ id: "r1" }] },
     changes: [
       { toolCallId: "define-desk", operation: "petrinaut_create_component" },
-      { toolCallId: "rename-desk", operation: "petrinaut_update_component" },
+      { toolCallId: "annotate-desk", operation: "petrinaut_update_component" },
       { toolCallId: "describe-desk", operation: "petrinaut_update_component" },
     ],
   });
-  expect(find({ kind: "componentInstance", name: "Desk1" })).toMatchObject({
+  expect(find({ kind: "componentInstance", id: "Desk1" })).toMatchObject({
     disposition: "basis-absent",
     changes: [
       {
@@ -596,14 +592,14 @@ test("query_basis reads the calls and reflections recorded before a component wa
         operation: "petrinaut_create_component_instance",
       },
       {
-        toolCallId: "move-desk",
+        toolCallId: "describe-instance",
         operation: "petrinaut_update_component_instance",
       },
     ],
   });
 });
 
-test("query_basis finds a fusion by its name or its ID, and never mistakes it for an arc", () => {
+test("query_basis finds a fusion by its ID, and never mistakes it for an arc", () => {
   const readWithFusions = {
     ...read,
     output: {
@@ -613,8 +609,8 @@ test("query_basis finds a fusion by its name or its ID, and never mistakes it fo
         definition: {
           ...definition,
           fusions: [
-            { id: "belt", name: "Belt", members: [] },
-            { id: "spare", name: "Spare", members: [] },
+            { id: "Belt", members: [] },
+            { id: "Spare", members: [] },
           ],
         },
       },
@@ -625,22 +621,25 @@ test("query_basis finds a fusion by its name or its ID, and never mistakes it fo
     ...snapshot,
     messages: [user, { ...assistant, parts: [commit, add, readWithFusions] }],
   } as FlueConversationSnapshot;
-  const find = (query: { kind: "fusion"; name?: string; id?: string }) =>
+  const find = (query: { kind: "fusion" | "arc"; id: string }) =>
     queryBasis({ snapshot: history, browser, query });
 
-  expect(find({ kind: "fusion", name: "Belt" })).toMatchObject({
+  expect(find({ kind: "fusion", id: "Belt" })).toMatchObject({
     disposition: "basis-absent",
-    target: { id: "belt" },
+    target: { id: "Belt" },
   });
-  expect(find({ kind: "fusion", id: "spare" })).toMatchObject({
+  expect(find({ kind: "fusion", id: "Spare" })).toMatchObject({
     disposition: "basis-absent",
-    target: { id: "spare" },
+    target: { id: "Spare" },
+  });
+  expect(find({ kind: "arc", id: "Belt" })).toMatchObject({
+    disposition: "not-found",
   });
 });
 
 test("query_basis answers from the read-back of a change made after the latest read", () => {
   const [queue] = definition.places;
-  const dryer = { ...queue, id: "dryer", name: "Dryer" };
+  const dryer = { ...queue, id: "Dryer" };
   const build = {
     id: "assistant-build",
     role: "assistant",
@@ -652,7 +651,7 @@ test("query_basis answers from the read-back of a change made after the latest r
         toolName: "addPlace",
         toolCallId: "add-dryer",
         state: "output-available",
-        input: { id: "dryer", name: "Dryer" },
+        input: { id: "Dryer" },
         output: {
           brunchBrowserResult: true,
           output: { title: "Added place Dryer", applied: true },
@@ -673,11 +672,11 @@ test("query_basis answers from the read-back of a change made after the latest r
     queryBasis({
       snapshot: history,
       browser,
-      query: { kind: "place", name: "Dryer" },
+      query: { kind: "place", id: "Dryer" },
     }),
   ).toMatchObject({
     disposition: "basis-absent",
-    target: { id: "dryer" },
+    target: { id: "Dryer" },
     readToolCallId: "add-dryer",
     changes: [{ toolCallId: "add-dryer", petrinautRevisionId: "revision-3" }],
   });

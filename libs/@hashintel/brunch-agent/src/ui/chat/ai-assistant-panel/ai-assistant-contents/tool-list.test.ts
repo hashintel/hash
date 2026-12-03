@@ -36,8 +36,7 @@ const row = (
   );
 
 const place = {
-  id: "queue",
-  name: "Queue",
+  id: "Queue",
   colorId: null,
   dynamicsEnabled: false,
   x: 0,
@@ -65,7 +64,7 @@ describe("HASH's Petrinaut tool rows", () => {
   });
 
   test("present a removal with the canonical removal's tone", () => {
-    const input = { placeId: "queue", targetComponentId: null };
+    const input = { placeId: "Queue", targetComponentId: null };
     const hash = row("petrinaut_remove_place", "input-available", {
       ...input,
       editor_id: hashProcessEditorId,
@@ -81,19 +80,19 @@ describe("HASH's Petrinaut tool rows", () => {
       "petrinaut_update_place",
       "input-available",
       onEditor({
-        placeId: "queue",
-        update: { name: "Line" },
+        placeId: "Queue",
+        update: { capacity: 5 },
         position: { x: 10, y: 20 },
         targetComponentId: null,
       }),
     );
     const fields = row("updatePlace", "input-available", {
-      placeId: "queue",
-      update: { name: "Line" },
+      placeId: "Queue",
+      update: { capacity: 5 },
       targetComponentId: null,
     });
     const position = row("updatePlacePosition", "input-available", {
-      placeId: "queue",
+      placeId: "Queue",
       position: { x: 10, y: 20 },
       targetComponentId: null,
     });
@@ -101,6 +100,7 @@ describe("HASH's Petrinaut tool rows", () => {
     expect(hash.summary.title).toBe(
       `${fields.summary.title}; ${position.summary.title}`,
     );
+    expect(hash.summary.title).toBe("Update place Queue; Move place Queue");
     expect(hash.summary.target).toEqual(fields.summary.target);
   });
 

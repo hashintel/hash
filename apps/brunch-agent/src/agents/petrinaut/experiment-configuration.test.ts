@@ -25,41 +25,40 @@ const reference = readFileSync(
   "utf8",
 );
 
-const scenarioId = "6e792c42-acc9-5f43-8f94-0386e6271503";
-const overflowCountId = "c79083a2-abca-5ab2-b891-a229fa69e604";
-const peakLevelId = "5d0f3a4e-2b7c-5e1a-9c3d-7f8e6a5b4c21";
-const minHeadroomId = "33183274-404a-57ff-acb1-237b7a3cc566";
+const scenarioId = "summer_night";
+const overflowCountId = "overflow_count";
+const peakLevelId = "peak_level";
+const minHeadroomId = "min_headroom";
 
 const net = {
   title: "Hillcrest reservoir overflow options",
   scenarios: [
     {
       id: scenarioId,
-      name: "Summer night from 4:10",
-      parameters: [
-        { identifier: "vsd_speed_fraction", type: "ratio", default: 1 },
-        { identifier: "cut_out_level_m", type: "real", default: 5.4 },
-        { identifier: "initial_level_m", type: "real", default: 5.2 },
-        { identifier: "initial_indicated_level_m", type: "real", default: 5.2 },
-        { identifier: "initial_comms_ok", type: "boolean", default: false },
+      description: "Summer night from 4:10",
+      scenarioParameters: [
+        { id: "vsd_speed_fraction", type: "ratio", default: 1 },
+        { id: "cut_out_level_m", type: "real", default: 5.4 },
+        { id: "initial_level_m", type: "real", default: 5.2 },
+        { id: "initial_indicated_level_m", type: "real", default: 5.2 },
+        { id: "initial_comms_ok", type: "boolean", default: false },
       ],
     },
   ],
   metrics: [
     {
       id: overflowCountId,
-      name: "Overflow count",
-      kind: "accumulated count of weir crossings",
+      description: "Overflow count: accumulated count of weir crossings",
     },
     {
       id: peakLevelId,
-      name: "Peak physical level",
-      kind: "peak of the physical level over the run, in metres",
+      description:
+        "Peak physical level: peak of the physical level over the run, in metres",
     },
     {
       id: minHeadroomId,
-      name: "Lowest headroom above fire reserve",
-      kind: "minimum over the run, in metres",
+      description:
+        "Lowest headroom above fire reserve: minimum over the run, in metres",
     },
   ],
 };
@@ -91,7 +90,7 @@ const createExperimentParameters = {
     scenarioParameterValues: {
       type: "object",
       description:
-        "Scenario parameter identifiers mapped to { mode: 'fixed', value } or { mode: 'range', min, max }. Omitted parameters use their saved defaults.",
+        "Scenario parameter ids mapped to { mode: 'fixed', value } or { mode: 'range', min, max }. Omitted parameters use their saved defaults.",
       additionalProperties: {
         type: "object",
         properties: {
@@ -128,10 +127,10 @@ const live = process.env.BRUNCH_LIVE_MODEL_TESTS === "1";
 
 const fixedNumber = (
   request: PetrinautExperimentRequest,
-  identifier: string,
+  parameterId: string,
   fallback: number,
 ) => {
-  const value = request.scenarioParameterValues[identifier];
+  const value = request.scenarioParameterValues[parameterId];
   return value?.mode === "fixed" && typeof value.value === "number"
     ? value.value
     : fallback;
@@ -147,17 +146,13 @@ const stubResult = (request: PetrinautExperimentRequest) => {
     status: "complete",
     runsCompleted: request.runCount,
     metrics: [
-      { id: overflowCountId, label: "Overflow count", value: stopped ? 0 : 1 },
+      { id: overflowCountId, label: overflowCountId, value: stopped ? 0 : 1 },
       {
         id: peakLevelId,
-        label: "Peak physical level",
+        label: peakLevelId,
         value: stopped ? 5.2 : 5.8 + 0.4 * speed,
       },
-      {
-        id: minHeadroomId,
-        label: "Lowest headroom above fire reserve",
-        value: 1.8,
-      },
+      { id: minHeadroomId, label: minHeadroomId, value: 1.8 },
     ],
   };
 };

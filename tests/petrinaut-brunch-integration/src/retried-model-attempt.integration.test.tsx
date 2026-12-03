@@ -174,19 +174,15 @@ const initialDefinition: SDCPN = {
   differentialEquations: [],
   parameters: [],
 };
-const scenarioNamed = (id: string, name: string) => ({
+const scenarioWithId = (id: string) => ({
   id,
-  name,
   scenarioParameters: [],
   parameterOverrides: {},
   initialState: { type: "per_place" as const, content: {} },
 });
-const supersededScenario = scenarioNamed("superseded", "Superseded scenario");
-const replacementScenario = scenarioNamed(
-  "replacement",
-  "Replacement scenario",
-);
-const laterMetric = { id: "later", name: "Later metric", code: "return 1;" };
+const supersededScenario = scenarioWithId("superseded_scenario");
+const replacementScenario = scenarioWithId("replacement_scenario");
+const laterMetric = { id: "later_metric", code: "return 1;" };
 const finalText = "Recorded the scenario and metric after the retry.";
 
 const chunkIndex = (predicate: (chunk: UIMessageChunk) => boolean): number =>
@@ -274,8 +270,8 @@ test("a model attempt Flue retries never runs, and the panel settles on the hist
     const changes: { scenarios: string[]; metrics: string[] }[] = [];
     const unsubscribe = handle.subscribe((event) =>
       changes.push({
-        scenarios: event.next.scenarios?.map(({ name }) => name) ?? [],
-        metrics: event.next.metrics?.map(({ name }) => name) ?? [],
+        scenarios: event.next.scenarios?.map(({ id }) => id) ?? [],
+        metrics: event.next.metrics?.map(({ id }) => id) ?? [],
       }),
     );
     fireEvent.click(showPanel);
@@ -288,7 +284,7 @@ test("a model attempt Flue retries never runs, and the panel settles on the hist
     let supersededRowShown = false;
     const rowObserver = new MutationObserver(() => {
       supersededRowShown ||= document.body.textContent.includes(
-        "Superseded scenario",
+        supersededScenario.id,
       );
     });
     rowObserver.observe(document.body, {
@@ -352,8 +348,8 @@ test("a model attempt Flue retries never runs, and the panel settles on the hist
       fixture.claims.get("superseded-call")?.every((status) => status === 404),
     ).toBe(true);
     expect(changes).toEqual([
-      { scenarios: ["Replacement scenario"], metrics: [] },
-      { scenarios: ["Replacement scenario"], metrics: ["Later metric"] },
+      { scenarios: ["replacement_scenario"], metrics: [] },
+      { scenarios: ["replacement_scenario"], metrics: ["later_metric"] },
     ]);
     const history = await fixture.client?.history();
     if (!history)
@@ -375,11 +371,13 @@ test("a model attempt Flue retries never runs, and the panel settles on the hist
     expect(supersededRowShown).toBe(true);
     await waitFor(
       () =>
-        expect(document.body.textContent).not.toContain("Superseded scenario"),
+        expect(document.body.textContent).not.toContain(supersededScenario.id),
       { timeout: 10_000 },
     );
-    expect(document.body.textContent).toContain("Added scenario Replacement");
-    expect(document.body.textContent).toContain("Added metric Later metric");
+    expect(document.body.textContent).toContain(
+      "Added scenario replacement_scenario",
+    );
+    expect(document.body.textContent).toContain("Added metric later_metric");
     expect(document.body.textContent).toContain(finalText);
     unsubscribe();
   } finally {

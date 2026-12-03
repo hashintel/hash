@@ -14,7 +14,6 @@ import {
   createPetrinaut,
   type PetrinautExperimentResult,
   type SDCPN,
-  toPetrinautId,
 } from "@hashintel/petrinaut-core";
 
 import {
@@ -67,24 +66,22 @@ const emptyNet: SDCPN = {
   differentialEquations: [],
   parameters: [],
 };
-const placeNamed = (id: string, name: string) => ({
+const placeOf = (id: string) => ({
   id,
-  name,
   colorId: null,
   dynamicsEnabled: false,
   x: 0,
   y: 0,
 });
-const place = { ...placeNamed("queue", "Queue"), targetComponentId: null };
+const place = { ...placeOf("Queue"), targetComponentId: null };
 /** Two places and a transition taking one token from the first. */
 const servedNet: SDCPN = {
   ...emptyNet,
-  places: [placeNamed("queue", "Queue"), placeNamed("buffer", "Buffer")],
+  places: [placeOf("Queue"), placeOf("Buffer")],
   transitions: [
     {
-      id: "serve",
-      name: "Serve",
-      inputArcs: [{ placeId: "queue", weight: 1, type: "standard" }],
+      id: "Serve",
+      inputArcs: [{ placeId: "Queue", weight: 1, type: "standard" }],
       outputArcs: [],
       lambdaType: "predicate",
       lambdaCode: "",
@@ -223,9 +220,7 @@ test("a call for the page's editor adds the place and settles with the revisions
       ...place,
     })
   ).outcome();
-  expect(definition.places).toMatchObject([
-    { id: toPetrinautId("queue"), name: "Queue" },
-  ]);
+  expect(definition.places).toMatchObject([{ id: "Queue" }]);
   expect(result?.output).not.toMatchObject({ applied: false });
   expect(result?.metadata).toEqual({
     documentRevision: { before, after: revision },
@@ -233,8 +228,7 @@ test("a call for the page's editor adds the place and settles with the revisions
       ...emptyNet,
       places: [
         {
-          id: toPetrinautId("queue"),
-          name: "Queue",
+          id: "Queue",
           colorId: null,
           dynamicsEnabled: false,
         },
@@ -260,7 +254,7 @@ test("a call naming an editor the page doesn't show fails as started and leaves 
   ]);
 });
 
-test.each(["buffer", "queue"])(
+test.each(["Buffer", "Queue"])(
   "a merged arc update retargets to %s and reweights the arc in one call, with one revision before and one after",
   async (newPlaceId) => {
     const { before, definition, revision, result } = await (
@@ -268,9 +262,9 @@ test.each(["buffer", "queue"])(
         "petrinaut_update_arc",
         {
           editor_id: hashProcessEditorId,
-          transitionId: "serve",
+          transitionId: "Serve",
           arcDirection: "input",
-          placeId: "queue",
+          placeId: "Queue",
           newPlaceId,
           weight: 3,
         },
@@ -278,7 +272,7 @@ test.each(["buffer", "queue"])(
       )
     ).outcome();
     expect(definition.transitions[0]?.inputArcs).toEqual([
-      { placeId: toPetrinautId(newPlaceId), weight: 3, type: "standard" },
+      { placeId: newPlaceId, weight: 3, type: "standard" },
     ]);
     expect(result?.output).toMatchObject({ applied: true });
     const metadata = result?.metadata as ClientToolResultMetadata | undefined;
@@ -288,7 +282,7 @@ test.each(["buffer", "queue"])(
     });
     expect(revision).not.toBe(before);
     expect(metadata?.readBack?.transitions[0]?.inputArcs).toEqual([
-      { placeId: toPetrinautId(newPlaceId), weight: 3, type: "standard" },
+      { placeId: newPlaceId, weight: 3, type: "standard" },
     ]);
   },
 );
@@ -299,10 +293,10 @@ test("a merged arc update whose retarget fails changes nothing, its reweight inc
       "petrinaut_update_arc",
       {
         editor_id: hashProcessEditorId,
-        transitionId: "serve",
+        transitionId: "Serve",
         arcDirection: "input",
-        placeId: "queue",
-        newPlaceId: "missing",
+        placeId: "Queue",
+        newPlaceId: "Missing",
         weight: 3,
       },
       { initial: servedNet },
@@ -318,10 +312,10 @@ test("a merged arc update whose retarget fails changes nothing, its reweight inc
       "petrinaut_update_arc",
       {
         editor_id: hashProcessEditorId,
-        transitionId: "serve",
+        transitionId: "Serve",
         arcDirection: "input",
-        placeId: "buffer",
-        newPlaceId: "queue",
+        placeId: "Buffer",
+        newPlaceId: "Queue",
         weight: 3,
       },
       { initial: servedNet },
@@ -334,7 +328,7 @@ test("a merged arc update whose retarget fails changes nothing, its reweight inc
 
 test("a HASH remove waits on the destructive-edit card, which offers Always allow, and runs once allowed", async () => {
   const coordinator = createBrunchMutationApprovalCoordinator();
-  const input = { editor_id: hashProcessEditorId, placeId: "queue" };
+  const input = { editor_id: hashProcessEditorId, placeId: "Queue" };
   const { outcome } = await runIssuedCall("petrinaut_remove_place", input, {
     initial: servedNet,
     admit: createBrunchMutationAdmission(coordinator, () => undefined),
@@ -362,7 +356,7 @@ test("a HASH remove waits on the destructive-edit card, which offers Always allo
   coordinator.resolve("call", "allow");
   const { definition, result } = await outcome();
   expect(result?.output).toMatchObject({ applied: true });
-  expect(definition.places.map(({ name }) => name)).toEqual(["Buffer"]);
+  expect(definition.places.map(({ id }) => id)).toEqual(["Buffer"]);
   // Its arc went with it.
   expect(definition.transitions[0]?.inputArcs).toEqual([]);
 });
@@ -390,7 +384,7 @@ test("petrinaut_get_net reads the net at the detail asked for, with its title an
     )?.definition.transitions[0];
   };
   const outline = await transitionAt("outline");
-  expect(outline).toMatchObject({ name: "Serve" });
+  expect(outline).toMatchObject({ id: "Serve" });
   expect(outline).not.toHaveProperty("lambdaCode");
   expect(outline).not.toHaveProperty("x");
   const structure = await transitionAt("structure");

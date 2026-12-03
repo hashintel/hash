@@ -1,33 +1,18 @@
 import {
-  canonicalizeArcId,
   generateArcId,
   getArcEndpointKey,
   placeArcEndpoint,
-  toPetrinautId,
 } from "@hashintel/petrinaut-core";
 
-import type { NetElementKind } from "./petrinaut-tool-effects";
 import type { PetrinautAiToolInput } from "@hashintel/petrinaut-core/ai";
 
 /**
- * Whether `written` names `id`: as written, or as the converted id the
- * document stores for an id the model invented. Flue keeps the model's raw
- * arguments, while ids read from the document are converted.
+ * Whether `written` names the net element stored under `id`. The document
+ * stores an element under the ID it was written with, so the two are compared
+ * as they are, case included.
  */
 export const namesId = (written: unknown, id: string): boolean =>
-  typeof written === "string" &&
-  (written === id ||
-    toPetrinautId(written) === id ||
-    canonicalizeArcId(written) === id);
-
-/** The ID the document stores for a net element the model may have written by its own ID. */
-export const storedNetElementId = ({
-  kind,
-  id,
-}: {
-  readonly kind: NetElementKind;
-  readonly id: string;
-}): string => (kind === "arc" ? canonicalizeArcId(id) : toPetrinautId(id));
+  written === id;
 
 /** An arc by its endpoints, as the arc actions identify it. */
 export interface ArcElement {
