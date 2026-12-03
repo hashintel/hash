@@ -5,6 +5,7 @@ import {
   entityRenameEffects,
   renameEntityId,
   takenEntityIds,
+  type IdBearingDocument,
 } from "./entity-ids";
 
 import type { SDCPN } from "../types/sdcpn";
@@ -292,6 +293,83 @@ describe("renameEntityId", () => {
       scenarioParameters: [{ id: "customers" }],
       parameterOverrides: { service_rate: "scenario.customers / 5" },
       initialState: { content: { Queue: "scenario.customers" } },
+    });
+  });
+
+  it("renames what an ad-hoc scenario holds: its Variable, its places and the parameters it sets", () => {
+    const adHoc: IdBearingDocument = {
+      ...net,
+      scenarios: [
+        {
+          id: "rush_hour",
+          scenarioParameters: [{ id: "arrivals" }],
+          initialState: {
+            type: "adhoc",
+            content: {
+              variables: [
+                { name: "arrivals", expression: "10" },
+                { name: "staff", expression: "scenario.arrivals / 5" },
+              ],
+              netParameters: [
+                { parameterId: "service_rate", expression: "scenario.staff" },
+              ],
+              places: {
+                Queue: {
+                  kind: "uncoloured",
+                  count: { expression: "scenario.arrivals" },
+                },
+              },
+            },
+          },
+        },
+      ],
+    };
+    const stateOf = (sdcpn: IdBearingDocument) =>
+      sdcpn.scenarios![0]!.initialState!.content;
+
+    expect(
+      stateOf(
+        renameEntityId(adHoc, {
+          kind: "scenarioParameter",
+          componentId: null,
+          ownerId: "rush_hour",
+          from: "arrivals",
+          to: "customers",
+        }).sdcpn,
+      ),
+    ).toEqual({
+      variables: [
+        { name: "customers", expression: "10" },
+        { name: "staff", expression: "scenario.customers / 5" },
+      ],
+      netParameters: [
+        { parameterId: "service_rate", expression: "scenario.staff" },
+      ],
+      places: {
+        Queue: {
+          kind: "uncoloured",
+          count: { expression: "scenario.customers" },
+        },
+      },
+    });
+
+    const renamed = renameEntityId(
+      renameEntityId(adHoc, {
+        kind: "place",
+        componentId: null,
+        from: "Queue",
+        to: "Backlog",
+      }).sdcpn,
+      {
+        kind: "parameter",
+        componentId: null,
+        from: "service_rate",
+        to: "pace",
+      },
+    ).sdcpn;
+    expect(stateOf(renamed)).toMatchObject({
+      netParameters: [{ parameterId: "pace" }],
+      places: { Backlog: { kind: "uncoloured" } },
     });
   });
 
