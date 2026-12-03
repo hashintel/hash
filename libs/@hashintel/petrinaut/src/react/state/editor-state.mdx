@@ -87,6 +87,11 @@ Clicking a row of a list:
   `UndoRedoContextValue` holds it: the three fields are `ReadableStore`.
 - **The same rules hold for the settings.** A reader of one setting does not
   render when another is saved. Held by `user-settings-provider.test.tsx`.
+- **The timeline keeps its metric when the metric takes another id.** The
+  timeline view names the metric by id, and an id that is gone plots nothing.
+  `EditorProvider` reads the rename from the metrics of the document during
+  render, with `renamedIds` of [the shared helpers](layer:react.shared).
+  Held by the rename tests of `editor-provider.test.tsx`.
 
 ## Pitfalls
 

@@ -8,6 +8,8 @@ import {
   type SDCPN,
 } from "@hashintel/petrinaut-core";
 
+import { renamedIds } from "../../shared/renamed-ids";
+
 type ColorElement = Color["elements"][number];
 
 type TokenRecord = Record<string, InitialTokenAttributeValue>;
@@ -52,9 +54,8 @@ export function snapshotTypeElements(sdcpn: SDCPN): TypeElementsSnapshot {
 
 /**
  * The element each of `nextElements` was before, by the id it has now. An
- * element is the one that had its id. A renamed element has an id the type
- * did not have, and stands where an element whose id is gone stood: a rename
- * keeps the order and the length of the list. An added element is absent.
+ * element is the one that had its id, or the one whose id changed in place
+ * to it, as `renamedIds` reads it. An added element is absent.
  */
 const previousElementsByCurrentId = (
   previousElements: readonly ColorElement[],
@@ -63,16 +64,20 @@ const previousElementsByCurrentId = (
   const previousById = new Map(
     previousElements.map((element) => [element.id, element]),
   );
-  const nextIds = new Set(nextElements.map((element) => element.id));
-  const sameLength = previousElements.length === nextElements.length;
   const previousByCurrentId = new Map<string, ColorElement>();
-  for (const [index, element] of nextElements.entries()) {
+  for (const element of nextElements) {
     const kept = previousById.get(element.id);
-    const inPlace = previousElements[index];
     if (kept) {
       previousByCurrentId.set(element.id, kept);
-    } else if (sameLength && inPlace && !nextIds.has(inPlace.id)) {
-      previousByCurrentId.set(element.id, inPlace);
+    }
+  }
+  for (const [previousId, currentId] of renamedIds(
+    previousElements,
+    nextElements,
+  )) {
+    const renamed = previousById.get(previousId);
+    if (renamed) {
+      previousByCurrentId.set(currentId, renamed);
     }
   }
   return previousByCurrentId;

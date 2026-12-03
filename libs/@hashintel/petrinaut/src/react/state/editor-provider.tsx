@@ -1,8 +1,10 @@
 import { use, useEffect, useRef, useState } from "react";
 
+import { SDCPNContext } from "../document/sdcpn-context";
 import { useComposesOnly } from "../document/use-composes-only";
 import { ActualModeContext } from "../host/actual-mode-context";
 import { usePetrinautNavigation } from "../navigation/navigation";
+import { renamedIds } from "../shared/renamed-ids";
 import { usePublished } from "../shared/select-from-context";
 import { useLatest } from "../shared/use-latest";
 import {
@@ -57,6 +59,25 @@ export const EditorProvider: React.FC<EditorProviderProps> = ({ children }) => {
       : userSettings.activeBottomPanelTab,
     timelineChartType: userSettings.timelineChartType,
   }));
+
+  // The timeline keeps the metric it shows when the metric's id changes. The
+  // context is read, not a part of it: the metrics and the view then change
+  // in one commit for what reads both.
+  const { metrics } = use(SDCPNContext).petriNetDefinition;
+  const [followedMetrics, setFollowedMetrics] = useState(metrics);
+  if (followedMetrics !== metrics) {
+    setFollowedMetrics(metrics);
+    const renamedMetricId =
+      state.timelineView.kind === "metric"
+        ? renamedIds(followedMetrics, metrics).get(state.timelineView.metricId)
+        : undefined;
+    if (renamedMetricId !== undefined) {
+      setState({
+        ...state,
+        timelineView: { kind: "metric", metricId: renamedMetricId },
+      });
+    }
+  }
 
   const resolved = useResolvedLocation();
 
