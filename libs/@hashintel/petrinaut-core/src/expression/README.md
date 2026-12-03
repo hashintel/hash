@@ -90,7 +90,9 @@ A place is the list of its tokens, not how many there are. A list has `.count` a
 
 A name is looked up among the names around it, innermost first: the values `let`s name, and `acc` inside a `REDUCE`. Then it is looked up among the places, then the parameters, then the metrics. A place stands for the list of its tokens, a parameter for its value, a metric for its value.
 
-A metric reads another metric by its name, whichever style either is written in. Reading must end: a metric that reads itself, straight or through others, is an error at the name that starts the chain. A metric written in TypeScript is read too: its value is unknown to the editor, and the body reads it as `metrics["Name"]`, which the metric surface resolves.
+In a net, the name of a place, a parameter, a metric and a token attribute is its id. A net gives no two of them one id, so the order of the lookup settles nothing there.
+
+A metric reads another metric by its id, whichever style either is written in. Reading must end: a metric that reads itself, straight or through others, is an error at the name that starts the chain. A metric written in TypeScript is read too: its value is unknown to the editor, and the body reads it as `metrics["id"]`, which the metric surface resolves.
 
 ## What an expression lowers to
 
@@ -110,6 +112,7 @@ Other blocks import `expression.ts`:
 - `convertExpressionText` writes a text in the other style.
 - `readMetricExpression(code)`, `writeMetricExpression(text, body, previousCode, dialect)` and `staleMetricCodes(metrics, names)` read and write the expression kept in a metric's code. `metricCodesAfterEdit(metrics, metricId, text, dialect, names)` answers every code that changes when one metric takes a text, and `isTypeScriptMetric(code)` says whether a metric holds no expression.
 - `expressionModelOfNet(net, marking)` in `net-model.ts` gives the model an expression of a net is written against: its places, parameters and metrics, with their values where a marking is given.
+- `renameInExpression(text, model, target, dialect, renames)` in `rename.ts` writes a text again with the names that changed. The rename of an id calls it for each metric and constraint, in [the document](layer:core.document).
 - `expressionFunctions`, `listFunctions`, `functionNamed`, `parametersOf`, `parameterAt`, `signatureOf` and `writeFunctionName` describe the functions, and `walkExpression` and `writeName` read and write a tree.
 
 And `assist.ts`, for writing an expression from a request in words:

@@ -51,7 +51,7 @@ const ofExpression = (diagnostic: ExpressionDiagnostic): ts.Diagnostic =>
  * in TypeScript reports what its code does not compile for.
  */
 export const checkMetric = (
-  metric: Pick<Metric, "name" | "code">,
+  metric: Pick<Metric, "id" | "code">,
   model: ExpressionModel,
   compileErrors: readonly HirDiagnostic[],
 ): CheckedText => {
@@ -65,7 +65,7 @@ export const checkMetric = (
   const { diagnostics } = analyzeExpression(
     kept.text,
     model,
-    { kind: "metric", self: metric.name },
+    { kind: "metric", self: metric.id },
     kept.dialect,
   );
   if (diagnostics.length > 0) {

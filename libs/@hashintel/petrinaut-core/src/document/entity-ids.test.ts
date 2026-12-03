@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 
+import { staleMetricCodes } from "../expression/expression";
+import { readMetricExpression } from "../expression/metric-code";
+import { expressionModelOfNet } from "../expression/net-model";
 import {
   entityIdsInScope,
   entityRenameEffects,
@@ -486,8 +489,8 @@ describe("entityIdsInScope", () => {
     ).toEqual(["In", "speed"]);
   });
 
-  it("gives a metric and a scenario the ids of the root net, whatever net is named", () => {
-    for (const kind of ["metric", "scenario"] as const) {
+  it("gives a metric, a constraint and a scenario the ids of the root net, whatever net is named", () => {
+    for (const kind of ["metric", "constraint", "scenario"] as const) {
       expect(
         sorted(entityIdsInScope(net, { kind, componentId: "Desk" })),
       ).toEqual(sorted(takenEntityIds(net, null)));
@@ -524,5 +527,180 @@ describe("entityIdsInScope", () => {
         ownerId: "Customer",
       }).size,
     ).toBe(0);
+  });
+});
+
+describe("a rename in the expressions of the document", () => {
+  /** `document` with the body of each metric lowered from its expression. */
+  const lowered = (document: SDCPN): SDCPN => {
+    const stale = staleMetricCodes(
+      document.metrics ?? [],
+      expressionModelOfNet(document),
+    );
+    return {
+      ...document,
+      metrics: (document.metrics ?? []).map((metric) => ({
+        ...metric,
+        code: stale.find(({ id }) => id === metric.id)?.code ?? metric.code,
+      })),
+    };
+  };
+  const expressionOf = (document: SDCPN, metricId: string) =>
+    readMetricExpression(
+      document.metrics?.find(({ id }) => id === metricId)?.code ?? "",
+    )?.text;
+  /** No body is left that its expression does not lower to. */
+  const expectBodiesToFollow = (document: SDCPN) =>
+    expect(
+      staleMetricCodes(document.metrics ?? [], expressionModelOfNet(document)),
+    ).toEqual([]);
+
+  const written = lowered({
+    ...net,
+    metrics: [
+      {
+        id: "waiting",
+        code: "// expression: Queue.count * service_rate\nreturn 0;",
+      },
+      { id: "longest", code: "// expression: MAX(Queue, .wait)\nreturn 0;" },
+      {
+        id: "pressure",
+        code: "// expression: let wait = waiting in wait + longest\nreturn 0;",
+      },
+      {
+        id: "by_hand",
+        code: "return metrics.waiting + state.places.Queue.count;",
+      },
+    ],
+    constraints: [
+      { id: "short_queue", expression: "Queue.count <= 10 AND waiting < 5" },
+      {
+        id: "light_load",
+        expression: "Queue.sum(.wait) < 100",
+        dialect: "fluent",
+      },
+    ],
+  });
+
+  it("starts from bodies that follow from their expressions", () => {
+    expectBodiesToFollow(written);
+    expect(written.metrics![0]!.code).toContain('state.places["Queue"]');
+  });
+
+  it("writes the new id of a place in each expression, and lowers the bodies again", () => {
+    const { sdcpn, effects } = renameEntityId(written, {
+      kind: "place",
+      componentId: null,
+      from: "Queue",
+      to: "Line",
+    });
+    expect(expressionOf(sdcpn, "waiting")).toBe("Line.count * service_rate");
+    expect(expressionOf(sdcpn, "longest")).toBe("MAX(Line, .wait)");
+    // It reads the place through the metrics it reads: its text stays.
+    expect(expressionOf(sdcpn, "pressure")).toBe(
+      "let wait = waiting in wait + longest",
+    );
+    expect(sdcpn.metrics!.map(({ code }) => code).join("\n")).not.toContain(
+      "Queue",
+    );
+    expect(sdcpn.metrics![3]!.code).toBe(
+      "return metrics.waiting + state.places.Line.count;",
+    );
+    expect(sdcpn.constraints).toEqual([
+      { id: "short_queue", expression: "Line.count <= 10 AND waiting < 5" },
+      {
+        id: "light_load",
+        expression: "Line.sum(.wait) < 100",
+        dialect: "fluent",
+      },
+    ]);
+    expectBodiesToFollow(sdcpn);
+    // The lambda and the kernel of `Serve`, three metrics and two constraints.
+    expect(effects.code).toBe(7);
+    expect(effects.unrewritten).toEqual([]);
+  });
+
+  it("writes the new id of a token attribute where it is read from a token, and leaves a value a `let` names", () => {
+    const { sdcpn } = renameEntityId(written, {
+      kind: "typeElement",
+      componentId: null,
+      ownerId: "Customer",
+      from: "wait",
+      to: "delay",
+    });
+    expect(expressionOf(sdcpn, "longest")).toBe("MAX(Queue, .delay)");
+    expect(expressionOf(sdcpn, "pressure")).toBe(
+      "let wait = waiting in wait + longest",
+    );
+    expect(sdcpn.constraints![1]!.expression).toBe("Queue.sum(.delay) < 100");
+    expectBodiesToFollow(sdcpn);
+  });
+
+  it("writes the new id of a metric and of a parameter where an expression reads them", () => {
+    const metric = renameEntityId(written, {
+      kind: "metric",
+      componentId: null,
+      from: "waiting",
+      to: "backlog_size",
+    }).sdcpn;
+    expect(expressionOf(metric, "pressure")).toBe(
+      "let wait = backlog_size in wait + longest",
+    );
+    expect(metric.metrics![3]!.code).toBe(
+      "return metrics.backlog_size + state.places.Queue.count;",
+    );
+    expect(metric.constraints![0]!.expression).toBe(
+      "Queue.count <= 10 AND backlog_size < 5",
+    );
+    expectBodiesToFollow(metric);
+
+    const parameter = renameEntityId(written, {
+      kind: "parameter",
+      componentId: null,
+      from: "service_rate",
+      to: "rate",
+    }).sdcpn;
+    expect(expressionOf(parameter, "waiting")).toBe("Queue.count * rate");
+    expectBodiesToFollow(parameter);
+  });
+
+  it("renames a constraint, which nothing reads", () => {
+    const { sdcpn, effects } = renameEntityId(written, {
+      kind: "constraint",
+      componentId: null,
+      from: "short_queue",
+      to: "queue_stays_short",
+    });
+    expect(sdcpn.constraints!.map(({ id }) => id)).toEqual([
+      "queue_stays_short",
+      "light_load",
+    ]);
+    expect(sdcpn.metrics).toBe(written.metrics);
+    expect(effects).toEqual({
+      arcs: 0,
+      references: 0,
+      code: 0,
+      unrewritten: [],
+    });
+    expect(
+      entityIdsInScope(written, { kind: "constraint", componentId: null }).has(
+        "short_queue",
+      ),
+    ).toBe(true);
+  });
+
+  it("leaves an expression that does not parse to its end as it is around the names it can read", () => {
+    const broken: SDCPN = {
+      ...written,
+      constraints: [{ id: "draft", expression: "Queue.count <= (" }],
+    };
+    expect(
+      renameEntityId(broken, {
+        kind: "place",
+        componentId: null,
+        from: "Queue",
+        to: "Line",
+      }).sdcpn.constraints,
+    ).toEqual([{ id: "draft", expression: "Line.count <= (" }]);
   });
 });

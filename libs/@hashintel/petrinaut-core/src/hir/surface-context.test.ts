@@ -335,6 +335,17 @@ describe("a net without components", () => {
         },
       ],
       stochasticity: true,
+      // The root net reads the metrics of the document, and it has none.
+      metricContext: {
+        surface: "metric",
+        parameters: [],
+        places: [
+          { name: "Queue", elements: [priority] },
+          { name: "Served", elements: [priority] },
+        ],
+        metrics: [],
+        expected: "real",
+      },
     });
   });
 });
