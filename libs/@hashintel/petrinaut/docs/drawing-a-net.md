@@ -30,7 +30,7 @@ The toolbar blurs the canvas behind it. Chromium browsers also show a refractive
 
 ## Properties panel
 
-Select an entity to inspect its properties. Subtle lines separate section headers from their content. Places use the same Name and Description fields as transitions and types.
+Select an entity to inspect its properties. Subtle lines separate section headers from their content. Places use the same ID and Description fields as transitions and types.
 
 Place settings include an **Options** section for **Component port**, **Token capacity**, and **Default starting place**. Click a checkbox or its label to toggle the setting. Enabling Token capacity expands a compact **Maximum tokens** row beneath it. Point at the info icons for an explanation of each option.
 
@@ -103,7 +103,7 @@ scroll position, expanded cells, search, and filters.
 controls. Use it to add or remove nodes and arcs and to arrange the net.
 
 **Definitions** lists places, transitions, types, differential equations, and
-parameters as expandable cells. Open a cell to edit its name, fields, arc
+parameters as expandable cells. Open a cell to edit its ID, fields, arc
 weights, type assignments, or code. Use the search and kind filters to narrow
 the list, or switch its order between document and dependency order. The graph
 on the right shows how the selected entity connects to the rest of the net.
@@ -120,9 +120,28 @@ Use the bottom toolbar to add nodes:
 - **Add Place** (shortcut: **N**) -- click the canvas to drop a place, or click and drag the button onto the canvas.
 - **Add Transition** (shortcut: **T**) -- click the canvas to drop a transition, or drag the button onto the canvas.
 
-New nodes are named automatically (Place1, Place2, Transition1, etc.). Rename them by selecting the node and editing the name in the properties panel. Places, transitions, component instances, and types can also carry an optional **Description**, edited in the same panel below the name.
+New nodes get an ID automatically (`Place1`, `Place2`, `Transition1`, etc.). Rename one by selecting the node and editing its **ID** in the properties panel: see [IDs](#ids). Places, transitions, component instances, and types can also carry an optional **Description**, edited in the same panel below the ID.
 
 <img width="160" height="58" alt="add-place-transition-toolbar" src="https://github.com/user-attachments/assets/9bb72c0b-6faa-4d17-a74d-ae6962087dab" />
+
+## IDs
+
+Everything in a net has one **ID**: places, transitions, component instances, fusions, token types and their dimensions, differential equations, parameters, metrics, scenarios and scenario parameters. The ID is what the canvas and every list show, and what code reads: `input.Queue`, `parameters.arrival_rate`, `state.places.Queue.count`. Nothing has a separate name, except a parameter, which keeps a **Name** as a label beside its ID.
+
+| Written in                                                           | For                                                                                                | Example                   |
+| -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- | ------------------------- |
+| PascalCase: a capital letter, then letters and digits                | places, transitions, component instances, fusions, token types, differential equations, components | `ServeCustomer`, `Stage1` |
+| snake_case: lowercase words and digits, joined by single underscores | parameters, metrics, scenarios, dimensions of a token type, scenario parameters                    | `arrival_rate`            |
+
+An ID has 32 characters at most. It cannot be a word that code reserves: `and`, `or`, `not`, `let`, `in`, `true`, `false`, `null`, `acc`, or a built-in JavaScript property name such as `constructor`.
+
+An ID is unique within its net, whatever the kind: a place and a transition of one net cannot both be `Queue`. Case counts, so a place `Queue` and a parameter `queue` stand together. Metrics and scenarios share the IDs of the main net. Each [component](composition.md) is a net of its own, so a component can have a place `Queue` when the main net has one. The dimensions of a token type are unique within that type, and the parameters of a scenario within that scenario.
+
+- **New entities** -- a new entity starts with the next free ID of its kind: `Place1`, `Transition1`, `Type1`, `parameter_1`, `dimension_1`. A component instance takes the ID of its component, numbered when that is taken.
+- **Renaming** -- select the entity and edit **ID** in the properties panel. The ID is checked when you leave the field. A valid one renames the entity, and every arc, reference and piece of code that reads it follows in the same step, so one Undo restores all of it. An ID that is not valid, or that something else in the net has, shows the reason under the field and changes nothing. The **ID** field of a cell in the Definitions view does the same. A metric or a scenario is renamed from its panel in Simulate mode, when you save it. In the **Dimensions** table and in the list of nets, what you type is turned into the nearest ID: `packing line` becomes `PackingLine` for a component.
+- **Copies** -- a pasted entity whose ID is taken gets a number: a copy of `Queue` is `Queue2`, and a copy of `arrival_rate` is `arrival_rate_2`.
+- **Problems** -- a net with an ID that is not valid, or that two entities share, does not run: **Play** is disabled and reads **Fix errors to run simulation**. A file edited by hand can hold one. Each problem is listed under **IDs** in the **Diagnostics** tab and counts as an error on its indicator. Click a problem to select its entity when it is in the net you have open. The net runs again once each is renamed.
+- **Older files** -- a file saved by an earlier version had a hidden ID and a separate name for each entity. Opening one makes each name the ID, in the right case: a place `Raw material` becomes `RawMaterial`, a token dimension `machineDamage` becomes `machine_damage`, and a parameter keeps its name while its variable name becomes its ID. Two names that give the same ID are numbered, and code that read an old name is updated to the new ID. Code that could not be updated is left as it was and shows its errors under **Diagnostics**. Saving the file writes the new form.
 
 ## Connecting with arcs
 
@@ -241,7 +260,7 @@ The tree is a single Tab stop. Arrow keys move through the rows and select as th
 
 ## Search
 
-Press **Cmd+F** / **Ctrl+F** to open a search bar. Type to filter entities by name. Press **Escape** to close.
+Press **Cmd+F** / **Ctrl+F** to open a search bar. Type to filter entities by ID. Press **Escape** to close.
 
 ArrowDown moves from the search input into the results; arrows then walk the results and select as they move, and ArrowUp from the first result returns to the input.
 
