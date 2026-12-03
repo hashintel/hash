@@ -29,6 +29,7 @@ import {
   type PetrinautExperimentResult,
   createPetrinaut,
   getLatestNetDefinitionToolName,
+  petrinautExperimentRequestSchema,
   setNetTitleToolName,
   type LanguageClient,
   type SDCPN,
@@ -7997,6 +7998,84 @@ describe("AI experiment requests", () => {
       expect.objectContaining({
         type: "tool-createExperiment",
         output: result,
+      }),
+    );
+  });
+
+  /** One place, the request's scenario, and its metric with `metricCode`. */
+  const measuredNet = (metricCode: string): SDCPN => ({
+    ...emptySDCPN,
+    places: [
+      {
+        id: "queue",
+        name: "Queue",
+        colorId: null,
+        dynamicsEnabled: false,
+        x: 0,
+        y: 0,
+      },
+    ],
+    scenarios: [
+      {
+        id: "scenario-1",
+        name: "Base",
+        scenarioParameters: [],
+        parameterOverrides: {},
+        initialState: { type: "per_place", content: { queue: "3" } },
+      },
+    ],
+    metrics: [{ id: "metric-1", name: "Count", code: metricCode }],
+  });
+
+  test("runs a request whose code compiles, unchanged", async () => {
+    const runExperiment = vi.fn<PetrinautExperimentHost["runExperiment"]>(
+      async () => result,
+    );
+    const { transport } = createTransport();
+    renderTestPanel({
+      aiAssistant: { transport },
+      initialMessage: "Run an experiment",
+      petriNetDefinition: measuredNet("return state.places.Queue.count;"),
+      experimentHost: { runExperiment },
+    });
+
+    await screen.findByText("Result received");
+    expect(runExperiment).toHaveBeenCalledExactlyOnceWith(
+      petrinautExperimentRequestSchema.parse(request),
+      expect.objectContaining({ signal: expect.any(AbortSignal) as unknown }),
+    );
+  });
+
+  test("starts nothing for a request whose metric doesn't compile, and sends the errors as its result", async () => {
+    const runExperiment = vi.fn<PetrinautExperimentHost["runExperiment"]>(
+      async () => result,
+    );
+    const { transport, sendMessages } = createTransport();
+    renderTestPanel({
+      aiAssistant: { transport },
+      initialMessage: "Run an experiment",
+      petriNetDefinition: measuredNet("return state.places.Queue.count +;"),
+      experimentHost: { runExperiment },
+    });
+
+    await screen.findByText("Result received");
+    expect(runExperiment).not.toHaveBeenCalled();
+    expect(
+      sendMessages.mock.calls[1]?.[0].messages.flatMap(
+        (message) => message.parts,
+      ),
+    ).toContainEqual(
+      expect.objectContaining({
+        type: "tool-createExperiment",
+        output: {
+          status: "error",
+          experimentId: null,
+          name: request.name,
+          message:
+            'The experiment did not start because its code does not compile:\nMetric "Count" did not compile: Expression expected.',
+          runsCompleted: 0,
+          metrics: [],
+        },
       }),
     );
   });

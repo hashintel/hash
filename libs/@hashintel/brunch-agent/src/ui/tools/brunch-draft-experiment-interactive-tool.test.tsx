@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   canonicalizePetrinautIds,
+  DEFAULT_PETRINAUT_EXTENSIONS,
   createJsonDocHandle,
   createPetrinaut,
   createReadableStore,
@@ -72,6 +73,7 @@ import type {
 } from "@hashintel/brunch-agent";
 import type {
   AbortSignalLike,
+  ImportStates,
   Petrinaut,
   PetrinautExperimentHost,
   PetrinautExperimentProgress,
@@ -223,7 +225,11 @@ const renderWidget = ({
       handle: { doc: () => definition.get() },
     } as unknown as Petrinaut);
   const api: BrunchDraftExperimentApi = {
-    document: { net: instance.definition },
+    document: {
+      net: instance.definition,
+      imports: createReadableStore<ImportStates>(new Map()),
+      extensions: DEFAULT_PETRINAUT_EXTENSIONS,
+    },
     experiments: {
       records: createReadableStore<readonly ExperimentRecord[]>([]),
       optimizationUnavailableReason: createReadableStore(
@@ -897,6 +903,15 @@ describe("BrunchDraftExperimentWidget", () => {
     fireEvent.click(screen.getByRole("button", { name: "Run" }));
 
     await waitFor(() => expect(runExperiment).toHaveBeenCalledTimes(1));
+    // A request that compiles reaches the host as the card prepared it.
+    expect(runExperiment).toHaveBeenCalledWith(
+      prepareExperiment(makeRequest(), makeDefinition(), "Support desk")
+        .request,
+      expect.objectContaining({
+        signal: expect.any(AbortSignal) as unknown,
+        onProgress: expect.any(Function) as unknown,
+      }),
+    );
     expect(runExperiment.mock.calls[0]![0]).toMatchObject({
       scenarioId: toPetrinautId("scenario__peak_demand"),
       execution: { mode: "optimize", direction: "minimize" },
@@ -935,6 +950,38 @@ describe("BrunchDraftExperimentWidget", () => {
     expect(screen.getByText("15 runs")).toBeTruthy();
     expect(runExperiment).toHaveBeenCalledTimes(1);
     expect(submit).toHaveBeenCalledTimes(1);
+  });
+
+  it("starts nothing when a metric doesn't compile, and shows the errors as the run's failure", async () => {
+    const runExperiment = vi.fn(() => Promise.resolve(finishedResult));
+    const definition = makeDefinition();
+    const { submit } = renderWidget({
+      input: makeInput(),
+      toolCallId: "call_draft_uncompiled",
+      state: awaiting,
+      definition: createReadableStore({
+        ...definition,
+        metrics: (definition.metrics ?? []).map((metric) =>
+          metric.name === "Abandonment rate"
+            ? { ...metric, code: "return 0 +;" }
+            : metric,
+        ),
+      }),
+      runExperiment,
+    });
+    await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+
+    fireEvent.click(screen.getByRole("button", { name: "Run" }));
+
+    await waitFor(() =>
+      expect(screen.getByRole("status").textContent).toBe("Failed"),
+    );
+    expect(runExperiment).not.toHaveBeenCalled();
+    expect(
+      screen.getByText(
+        /Metric "Abandonment rate" did not compile: Expression expected\./u,
+      ),
+    ).toBeTruthy();
   });
 
   it("retries a run failure from the host", async () => {
@@ -1488,7 +1535,8 @@ describe("BrunchDraftExperimentWidget", () => {
         runButton.click();
         runButton.click();
       });
-      expect(runExperiment).toHaveBeenCalledTimes(1);
+      // The run starts once the check has loaded, still only once.
+      await waitFor(() => expect(runExperiment).toHaveBeenCalledTimes(1));
       expect(screen.getByRole("status").textContent).toBe("Validating");
       act(() =>
         reportProgress?.({

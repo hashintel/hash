@@ -15,7 +15,7 @@ The experiment request, its limits, and what the draft and run tools do. Whether
 | `maxTime`, `dt`                       | simulation time units                                                                               | `dt ≤ maxTime` and `maxTime / dt ≤ 1,000,000`; integer divisibility is not required.                                                                                                                                          |
 | `runCount`, `seed`                    | run count and random seed                                                                           | `runsPerStep ≤ runCount`.                                                                                                                                                                                                     |
 
-The request carries no units and no constraints or constraint policy, so no restriction reaches execution. Saved scenario and metric code is compiled when the experiment is created, not by getNetCompilationErrors.
+The request carries no units and no constraints or constraint policy, so no restriction reaches execution. Saved scenario and metric code is checked before the run starts, not by getNetCompilationErrors. A failed check starts no experiment. From `createExperiment` its errors come back as the run's error result, so correct the code and ask again; a draft's run is not reported to you, and its card shows the errors to the USER. The check does not catch a metric that fails part-way through a run.
 
 ## Size
 

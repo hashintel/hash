@@ -15,7 +15,7 @@ The experiment request, its limits, and when to run one. Whether an experiment i
 | `maxTime`, `dt`                       | simulation time units                                                                               | `dt ≤ maxTime` and `maxTime / dt ≤ 1,000,000`; integer divisibility is not required.                                                                                                                                          |
 | `runCount`, `seed`                    | run count and random seed                                                                           | `runsPerStep ≤ runCount`.                                                                                                                                                                                                     |
 
-The request carries no units and no constraints or constraint policy, so no restriction reaches execution. Saved scenario and metric code is compiled when the experiment is created, not by `petrinaut_get_diagnostics`.
+The request carries no units and no constraints or constraint policy, so no restriction reaches execution. Saved scenario and metric code is checked before the run starts, not by `petrinaut_get_diagnostics`. A failed check starts no experiment, and `petrinaut_create_experiment` returns its errors as the run's error result, so correct the code and call it again. The check does not catch a metric that fails part-way through a run.
 
 ## Size
 
