@@ -36,11 +36,25 @@ export type ResolvedReference = {
   target: ReferenceTarget;
 };
 
-/** What lowering reads of a tree that checks: what each name stands for, and the type of each part. */
+/**
+ * What lowering reads of a tree that checks: what each name stands for, the
+ * type of each part, and where the name of each call of the form on a list
+ * of tokens starts.
+ */
 export type CheckedTree = {
   references: readonly ResolvedReference[];
   types: ReadonlyMap<ExpressionNode, ExpressionType>;
+  overTokens: readonly number[];
 };
+
+/** What computing reads of a tree that checks. */
+export type CheckedNames = Pick<CheckedTree, "references" | "overTokens">;
+
+/** Whether the check read a call as the form on a list of tokens. */
+export const isOverTokens = (
+  checked: Pick<CheckedTree, "overTokens">,
+  node: CallNode,
+): boolean => checked.overTokens.includes(node.calleeSpan.from);
 
 /** What the name a node reads was resolved to. */
 export const targetOf = (
@@ -181,14 +195,17 @@ type Row = {
   attributes: ReadonlyMap<string, "number" | "boolean">;
   /** Whether the function is a REDUCE, where `acc` is the result so far. */
   accumulator: boolean;
+  /** Set once the argument reads an attribute of the token. */
+  read: boolean;
 };
 
 /**
  * Resolves each name of a tree against the model, gives every part its type,
  * and reports what does not fit: a name nobody has, a metric that reads
- * itself, a function given the wrong arguments, a list where a number is
- * needed, and a result that is not what the target is. A chain of metrics
- * that never ends is looked for where `metricsReadBy` is given.
+ * itself, a function given the wrong arguments, and a result that is not
+ * what the target is. A list of tokens where a number is needed is how many
+ * tokens it holds. A chain of metrics that never ends is looked for where
+ * `metricsReadBy` is given.
  */
 export const checkExpression = (
   tree: ExpressionNode,
@@ -258,38 +275,26 @@ export const checkExpression = (
       ? `${writeName(place)}.sum(.${attribute})`
       : `SUM(${writeName(place)}, .${attribute})`;
 
-  /** The fix that counts a place written where one number is needed. */
-  const countFix = (
-    node: ExpressionNode,
-  ): ExpressionDiagnostic["fix"] | undefined =>
-    node.kind === "reference" && resolveName(model, node.name) === "place"
-      ? {
-          label: `Use ${node.name}.count`,
-          replacement: `${writeName(node.name)}.count`,
-        }
-      : undefined;
-
-  /** What to add to a message about a part that is no number. */
-  const numberHint = (found: ExpressionType): string =>
-    found.type === "tokens" ? " Its .count is how many there are." : "";
-
+  /**
+   * Reports a part that is not what its place takes. A list of tokens where
+   * a number is needed is none: it is how many tokens the list holds.
+   */
   const expectType = (
     node: ExpressionNode,
     found: ExpressionType,
     wanted: ValueType,
     owner: string,
   ): void => {
-    if (found.type === "unknown" || found.type === wanted) {
+    if (
+      found.type === "unknown" ||
+      found.type === wanted ||
+      (wanted === "number" && found.type === "tokens")
+    ) {
       return;
     }
     error(
       node,
-      `${owner} takes ${articles[wanted]}, and this is ${articles[found.type]}.${
-        wanted === "number" ? numberHint(found) : ""
-      }`,
-      wanted === "number" && found.type === "tokens"
-        ? countFix(node)
-        : undefined,
+      `${owner} takes ${articles[wanted]}, and this is ${articles[found.type]}.`,
     );
   };
 
@@ -339,6 +344,7 @@ export const checkExpression = (
       const row = rows.at(-1);
       // A bare attribute name: what it lacks is its dot.
       if (row?.attributes.has(name)) {
+        row.read = true;
         const written = `.${name}`;
         error(node, `An attribute of the token is written ${written}.`, {
           label: `Use ${written}`,
@@ -395,6 +401,7 @@ export const checkExpression = (
       );
       return unknown;
     }
+    row.read = true;
     memberScopes.push({ ...node.attributeSpan, of: "token", place: row.place });
     return attributeOf(row.place, node.attribute, node.attributeSpan);
   };
@@ -458,7 +465,8 @@ export const checkExpression = (
 
   /**
    * Checks the argument a function computes per token, with the tokens of
-   * the list in reach of it.
+   * the list in reach of it. Answers what the argument is, and whether it
+   * reads the token.
    */
   const checkPerToken = (
     node: CallNode,
@@ -466,7 +474,7 @@ export const checkExpression = (
     entry: ExpressionFunction,
     list: ExpressionType,
     typeOf: (node: ExpressionNode) => ExpressionType,
-  ): void => {
+  ): { found: ExpressionType; readsToken: boolean } => {
     const arg = node.args[index]!;
     const parameter = parameterAt(entry, index, true)!;
     const owner = shown(entry, node.method !== undefined);
@@ -475,6 +483,7 @@ export const checkExpression = (
       place,
       attributes: place === null ? new Map() : attributesOf(place),
       accumulator: parameter.accumulator === true,
+      read: false,
     };
     // Where the argument can be written, whether or not it is yet.
     const written = node.method ? index - 1 : index;
@@ -494,12 +503,7 @@ export const checkExpression = (
     const found = typeOf(arg);
     rows.pop();
     expectType(arg, found, parameter.type as ValueType, owner);
-    if (found.temporal) {
-      error(
-        arg,
-        `${owner} computes on the tokens of one instant, and this reads a whole run.`,
-      );
-    }
+    return { found, readsToken: row.read };
   };
 
   const checkCall = (
@@ -528,16 +532,38 @@ export const checkExpression = (
       return unknown;
     }
 
-    // Every function takes a plain value first, and some are read by it.
     const firstType = first ? typeOf(first) : unknown;
     const listOnly = entry.required.length === 0;
+    const [second] = others;
+    const owner = shown(entry, asMethod);
+    const isList = firstType.type === "tokens" || firstType.type === "unknown";
+    const carriesAttributes =
+      firstType.place === undefined || attributesOf(firstType.place).size > 0;
+
+    // The argument after a list is computed per token, and is checked with
+    // the token in reach before the form of the call is known.
+    const perToken =
+      entry.overTokens !== undefined &&
+      second !== undefined &&
+      parameterAt(entry, 1, true)?.perToken === true &&
+      (listOnly || asMethod || firstType.type === "tokens")
+        ? checkPerToken(node, 1, entry, isList ? firstType : unknown, typeOf)
+        : null;
+    // A function of lists only and a method are the form on a list. A
+    // function with both forms is that form where the argument after the
+    // list reads the token: MAX(Queue, .wait) is over the tokens of Queue,
+    // and MAX(Queue, Served) is the larger of two counts. An argument not
+    // written yet is waited for as the value per token.
     const listForm =
       entry.overTokens !== undefined &&
-      (listOnly || asMethod || firstType.type === "tokens");
+      (listOnly ||
+        asMethod ||
+        (perToken !== null &&
+          (perToken.readsToken ||
+            (second?.kind === "missing" && carriesAttributes))));
     if (listForm) {
       overTokens.push(node.calleeSpan.from);
     }
-    const owner = shown(entry, asMethod);
     const { required, optional, rest } = parametersOf(entry, listForm);
     const given = node.args.length;
     const most = required.length + optional.length;
@@ -560,36 +586,55 @@ export const checkExpression = (
       });
     }
 
-    let listFits = true;
     if (listForm && first) {
       if (firstType.type !== "tokens" && firstType.type !== "unknown") {
-        listFits = false;
         error(
           asMethod ? node.calleeSpan : first,
           asMethod
             ? `Only a list of tokens has methods, and this is ${articles[firstType.type]}.`
             : `${owner} takes a list of tokens first, and this is ${articles[firstType.type]}.`,
         );
-      } else if (
-        firstType.place !== undefined &&
-        attributesOf(firstType.place).size === 0
-      ) {
+      } else if (!carriesAttributes) {
         error(
           first,
-          `The tokens of "${firstType.place}" carry no attributes: there is nothing to compute from them, and .count is all the list has.`,
+          `The tokens of "${firstType.place}" carry no attributes: there is nothing to compute from them but how many there are.`,
         );
       } else if (fluent && !asMethod && firstType.type === "tokens") {
         error(
           node.calleeSpan,
           `What works on a list is a method of it here: ${signatureOf(entry, true, dialect)}.`,
         );
+      } else if (
+        !listOnly &&
+        perToken !== null &&
+        !perToken.readsToken &&
+        second?.kind !== "missing"
+      ) {
+        // A method is the form on a list whatever it is given, and the same
+        // text as a function would be a function of numbers.
+        error(
+          second!,
+          `${owner} computes on each token, and this reads none: an attribute of the token is written after a dot, as in .${
+            firstType.place === undefined
+              ? "name"
+              : [...attributesOf(firstType.place).keys()][0]
+          }.`,
+        );
       }
+    }
+    if (listForm && perToken?.found.temporal) {
+      error(
+        second!,
+        `${owner} computes on the tokens of one instant, and this reads a whole run.`,
+      );
     }
 
     let temporal = entry.temporal === true;
     const literals: number[] = [];
     node.args.forEach((arg, index) => {
-      if (index === 0 && listForm) {
+      // The list is checked, and so is the argument after it where it was
+      // read with the token in reach.
+      if ((index === 0 && listForm) || (index === 1 && perToken !== null)) {
         return;
       }
       const parameter = parameterAt(entry, index, listForm);
@@ -597,16 +642,6 @@ export const checkExpression = (
         if (index > 0) {
           typeOf(arg);
         }
-        return;
-      }
-      if (parameter.perToken) {
-        checkPerToken(
-          node,
-          index,
-          entry,
-          listFits ? firstType : unknown,
-          typeOf,
-        );
         return;
       }
       if (parameter.literal) {
@@ -746,20 +781,13 @@ export const checkExpression = (
     return found;
   };
 
-  const type = typeOf(tree);
+  const whole = typeOf(tree);
+  // A list of tokens as the whole expression is how many tokens it holds.
+  const type = whole.type === "tokens" ? number : whole;
   if (target.kind === "metric" && type.type === "boolean") {
     error(
       tree,
       `A metric is a number, and this is a condition. ${writeFunctionName("IF", dialect)}(…, 1, 0) makes a number of it.`,
-    );
-  }
-  if (type.type === "tokens") {
-    error(
-      tree,
-      target.kind === "metric"
-        ? `A metric is one number, and this is ${articles.tokens}.${numberHint(type)}`
-        : `A constraint is a condition, and this is ${articles.tokens}.`,
-      target.kind === "metric" ? countFix(tree) : undefined,
     );
   }
   if (target.kind === "constraint" && type.type === "number") {

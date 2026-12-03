@@ -491,7 +491,8 @@ export const writeValue = (
 export const bindingValues = EditorView.decorations.compute(
   [analysisField, contextField],
   (state) => {
-    const { tree, references, diagnostics } = state.field(analysisField);
+    const analysis = state.field(analysisField);
+    const { tree, diagnostics } = analysis;
     if (
       !tree ||
       diagnostics.some((diagnostic) => diagnostic.severity === "error")
@@ -502,7 +503,7 @@ export const bindingValues = EditorView.decorations.compute(
     const widgets: Range<Decoration>[] = [];
     for (const { binding, value } of evaluateBindings(
       tree,
-      references,
+      analysis,
       valuesOfModel(model),
     )) {
       const lineEnd = state.doc.lineAt(binding.value.to).to;

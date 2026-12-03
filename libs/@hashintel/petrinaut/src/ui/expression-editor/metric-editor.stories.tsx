@@ -24,25 +24,36 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-/** A place is the list of its tokens, and `.count` is how many it holds. */
+/** A place where a number is needed is how many tokens it holds. */
 export const Counting: Story = {
   args: {
     preset: {
       model: epidemicModel,
       self: "Attack rate",
       expression:
-        "(Infected.count + Recovered.count) / (Susceptible.count + Infected.count + Recovered.count)",
+        "(Infected + Recovered) / (Susceptible + Infected + Recovered)",
     },
   },
 };
 
-/** A place where a number is needed is an error, with the fix that counts it. */
-export const PlaceWhereANumberIsNeeded: Story = {
+/** `.count` after a place says the same, and is drawn as half of its pill. */
+export const CountWrittenOut: Story = {
   args: {
     preset: {
       model: epidemicModel,
       self: "Active",
       expression: "Infected + Recovered.count",
+    },
+  },
+};
+
+/** With no token read after the list, a function takes each place for its count. */
+export const LargerOfTwoCounts: Story = {
+  args: {
+    preset: {
+      model: serviceModel,
+      self: "Busiest",
+      expression: 'MAX(Queue, "Served today") - MAX(Queue, .wait)',
     },
   },
 };

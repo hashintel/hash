@@ -1,4 +1,4 @@
-import { targetOf, type CheckedTree } from "./check";
+import { isOverTokens, targetOf, type CheckedTree } from "./check";
 import { functionNamed, type PercentileMethod } from "./functions";
 
 import type { BinaryOperator, ExpressionNode, LetNode } from "./syntax";
@@ -65,9 +65,10 @@ const isCollection = (checked: CheckedTree, node: ExpressionNode): boolean =>
  * Writes a checked tree that reads one instant as a TypeScript expression of
  * the metric surface. A parameter's name reads its value, a metric's name is
  * replaced by the expression `inlineMetric` gives for it, and each function
- * on a list of tokens becomes one loop over the tokens of its place. The
- * tree must hold no `missing` node, no unknown name and no function that
- * reads a whole run, and must come to one number or one condition.
+ * on a list of tokens becomes one loop over the tokens of its place. A list
+ * of tokens where a number is needed, the whole tree included, is written
+ * as how many tokens it holds. The tree must hold no `missing` node, no
+ * unknown name and no function that reads a whole run.
  */
 export const lowerToTypeScript = (
   tree: ExpressionNode,
@@ -244,6 +245,11 @@ export const lowerToTypeScript = (
     const collection = (part: ExpressionNode) =>
       collect(part, named, rows, write);
 
+    // What is written is one number or one condition: a list is its count.
+    if (isCollection(checked, node)) {
+      return countOf(collection(node));
+    }
+
     switch (node.kind) {
       case "number":
       case "boolean":
@@ -317,7 +323,7 @@ export const lowerToTypeScript = (
         }
 
         // The form on a list of tokens: one loop over the tokens of its place.
-        if (first && second && isCollection(checked, first)) {
+        if (first && second && isOverTokens(checked, node)) {
           const tokens = collection(first);
           const value = perToken(second, named, rows, write);
           switch (callee) {

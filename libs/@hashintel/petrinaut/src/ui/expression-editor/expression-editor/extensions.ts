@@ -45,12 +45,12 @@ const placeholders: Record<
   Record<ExpressionTarget["kind"], string>
 > = {
   formula: {
-    metric: "RATIO(Infected.count, Susceptible.count + Infected.count)",
-    constraint: "ALWAYS(Infected.count < 500, 0, 100)",
+    metric: "RATIO(Infected, Susceptible + Infected)",
+    constraint: "ALWAYS(Infected < 500, 0, 100)",
   },
   fluent: {
-    metric: "Queue.filter(.wait > 10).count",
-    constraint: "always(Infected.count < 500, 0, 100)",
+    metric: "ratio(Queue.filter(.wait > 10), Queue)",
+    constraint: "always(Infected < 500, 0, 100)",
   },
 };
 
