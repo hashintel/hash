@@ -1,5 +1,6 @@
 import { type PetrinautNavigationController } from "./navigation/navigation";
 import { PetrinautNavigationProvider } from "./navigation/navigation-provider";
+import { NotificationsKeeper } from "./notifications/provider";
 import {
   PetrinautCanvasProvider,
   PetrinautDocumentProvider,
@@ -75,20 +76,23 @@ export const PetrinautProvider: React.FC<PetrinautProviderProps> = ({
       instance={instance}
       netManagement={netManagement}
     >
-      {/* Keyed by handle id so a net switch resets the location and the net-scoped workers below. */}
-      <PetrinautNavigationProvider
-        controller={navigation}
-        key={instance.handle.id}
-      >
-        <PetrinautRuntimeProvider
-          lspWorkerFactory={lspWorkerFactory}
-          eventSimulationWorkerFactory={eventSimulationWorkerFactory}
-          monteCarloWorkerFactory={monteCarloWorkerFactory}
-          simulators={simulators}
+      {/* Above the key, so a notice about the net that opens outlives the switch that remounts the notifications below. */}
+      <NotificationsKeeper>
+        {/* Keyed by handle id so a net switch resets the location and the net-scoped workers below. */}
+        <PetrinautNavigationProvider
+          controller={navigation}
+          key={instance.handle.id}
         >
-          <PetrinautCanvasProvider>{children}</PetrinautCanvasProvider>
-        </PetrinautRuntimeProvider>
-      </PetrinautNavigationProvider>
+          <PetrinautRuntimeProvider
+            lspWorkerFactory={lspWorkerFactory}
+            eventSimulationWorkerFactory={eventSimulationWorkerFactory}
+            monteCarloWorkerFactory={monteCarloWorkerFactory}
+            simulators={simulators}
+          >
+            <PetrinautCanvasProvider>{children}</PetrinautCanvasProvider>
+          </PetrinautRuntimeProvider>
+        </PetrinautNavigationProvider>
+      </NotificationsKeeper>
     </PetrinautDocumentProvider>
   );
 };
