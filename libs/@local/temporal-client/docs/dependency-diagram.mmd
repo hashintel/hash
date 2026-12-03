@@ -37,17 +37,19 @@ graph TD
     26[<a href="../hash_integrations_definition/index.html">hash-integrations-definition</a>]
     27[<a href="../hash_integrations_engine/index.html">hash-integrations-engine</a>]
     28[<a href="../hash_middleware/index.html">hash-middleware</a>]
-    29[hash-temporal-client]
-    class 29 root
-    30[<a href="../error_stack/index.html">error-stack</a>]
-    31[<a href="../hash_graph_benches/index.html">hash-graph-benches</a>]
-    32[<a href="../hash_graph_integration/index.html">hash-graph-integration</a>]
-    33[<a href="../hash_graph_test_data/index.html">hash-graph-test-data</a>]
-    34[<a href="../hash_integrations_graph_tests/index.html">hash-integrations-graph-tests</a>]
+    29[<a href="../hash_queue/index.html">hash-queue</a>]
+    30[hash-temporal-client]
+    class 30 root
+    31[<a href="../error_stack/index.html">error-stack</a>]
+    32[<a href="../hash_graph_benches/index.html">hash-graph-benches</a>]
+    33[<a href="../hash_graph_integration/index.html">hash-graph-integration</a>]
+    34[<a href="../hash_graph_test_data/index.html">hash-graph-test-data</a>]
+    35[<a href="../hash_integrations_graph_tests/index.html">hash-integrations-graph-tests</a>]
     0 --> 4
     0 --> 5
+    0 --> 29
     1 --> 13
-    1 -.-> 33
+    1 -.-> 34
     2 -.-> 3
     2 --> 19
     4 --> 14
@@ -68,16 +70,16 @@ graph TD
     11 --> 16
     12 --> 8
     12 --> 15
-    12 --> 29
+    12 --> 30
     13 --> 2
     14 --> 12
-    15 -.-> 33
-    16 -.-> 33
+    15 -.-> 34
+    16 -.-> 34
     17 -.-> 1
     17 --> 18
     19 -.-> 18
     19 --> 18
-    19 --> 30
+    19 --> 31
     20 -.-> 21
     21 --> 22
     21 --> 25
@@ -91,9 +93,10 @@ graph TD
     27 --> 26
     27 --> 28
     28 --> 1
-    29 --> 1
-    31 -.-> 4
-    32 -.-> 11
-    33 --> 12
-    34 -.-> 11
-    34 -.-> 27
+    29 -.-> 30
+    30 --> 1
+    32 -.-> 4
+    33 -.-> 11
+    34 --> 12
+    35 -.-> 11
+    35 -.-> 27
