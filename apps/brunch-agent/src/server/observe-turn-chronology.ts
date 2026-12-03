@@ -208,30 +208,33 @@ export const createTurnChronologyObserver = (
 ): {
   readonly dispose: () => void;
   readonly observe: FlueObservationSubscriber;
+  /** Submissions whose state is held until they settle. */
+  readonly heldSubmissions: () => number;
 } => {
   const submissions = new Map<string, Map<string, TurnState>>();
 
-  const turnsOf = (submissionId: string): Map<string, TurnState> => {
-    const existing = submissions.get(submissionId);
-    if (existing) return existing;
-    const created = new Map<string, TurnState>();
-    submissions.set(submissionId, created);
-    return created;
-  };
+  /** Only `turn_start` opens a submission's state; a late event finds nothing and leaves nothing. */
+  const turnOf = (
+    submissionId: string,
+    turnId: string | undefined,
+  ): TurnState | undefined =>
+    turnId === undefined
+      ? undefined
+      : submissions.get(submissionId)?.get(turnId);
 
   const markFirstEvent = (
     submissionId: string,
     turnId: string | undefined,
     at: number,
   ): TurnState | undefined => {
-    if (turnId === undefined) return undefined;
-    const turn = turnsOf(submissionId).get(turnId);
+    const turn = turnOf(submissionId, turnId);
     if (turn && turn.firstEventAt === null) turn.firstEventAt = at;
     return turn;
   };
 
   return {
     dispose: () => submissions.clear(),
+    heldSubmissions: () => submissions.size,
     observe: (event, context) => {
       const submissionId = submissionOf(event, context, agentName);
       if (submissionId === undefined) return;
@@ -239,7 +242,9 @@ export const createTurnChronologyObserver = (
 
       switch (event.type) {
         case "turn_start": {
-          const turns = turnsOf(submissionId);
+          const turns =
+            submissions.get(submissionId) ?? new Map<string, TurnState>();
+          submissions.set(submissionId, turns);
           if (!turns.has(event.turnId)) {
             const previousAgentTurn =
               event.purpose === "agent"
@@ -281,7 +286,7 @@ export const createTurnChronologyObserver = (
           return;
         }
         case "turn_request": {
-          const turn = turnsOf(submissionId).get(event.turnId);
+          const turn = turnOf(submissionId, event.turnId);
           if (!turn) return;
           turn.provider = event.request.providerId;
           turn.requestedModel = event.request.requestedModel;
@@ -356,7 +361,7 @@ export const createTurnChronologyObserver = (
           return;
         }
         case "turn": {
-          const turn = turnsOf(submissionId).get(event.turnId);
+          const turn = turnOf(submissionId, event.turnId);
           if (!turn) return;
           turn.endedAt = at;
           // A reasoning block the step ended inside counts until the step's end.
@@ -405,7 +410,7 @@ export const createTurnChronologyObserver = (
         // settles from still carries it.
         case "message_end": {
           if (event.message.role !== "assistant") return;
-          const turn = turnsOf(submissionId).get(event.turnId);
+          const turn = turnOf(submissionId, event.turnId);
           if (turn)
             turn.reasoningTokens = event.message.usage.reasoning ?? null;
           return;

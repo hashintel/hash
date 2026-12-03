@@ -5,6 +5,7 @@ import {
   type LoggedOutputLimit,
   type LoggedSubmissionChronology,
   type LoggedTurnChronology,
+  type ModelCallSpan,
   type SubmissionSpans,
   type ToolCallSpan,
 } from "./shared/records.ts";
@@ -220,37 +221,65 @@ const tokensOutCell = (turn: LoggedTurnChronology): string =>
 const costCell = (turn: LoggedTurnChronology): string =>
   turn.costEstimateUsd === null ? "–" : `$${turn.costEstimateUsd.toFixed(4)}`;
 
-/** Calls of one step that ended together: a browser batch the panel returned at once, or one call. */
+/** Calls of one step that ran together: a browser batch the panel ran at once, or one call. */
 type ToolBatch = {
   readonly turnId: string | null;
-  readonly toolNames: readonly (string | null)[];
-  readonly startedAt: string;
-  readonly durationMs: number;
+  readonly toolNames: (string | null)[];
+  readonly startedAt: number;
+  endedAt: number;
 };
 
-const toolBatchesOf = (spans: readonly ToolCallSpan[]): ToolBatch[] => {
-  const batches = new Map<string, ToolCallSpan[]>();
-  for (const span of spans) {
-    const key = `${span.turnId ?? ""} ${span.endedAt}`;
-    batches.set(key, [...(batches.get(key) ?? []), span]);
+/**
+ * A step's calls whose time ranges overlap form one batch: the panel runs a
+ * batch's calls together, though their ends can fall on different
+ * milliseconds, while a server tool that runs after another does not overlap it.
+ */
+const toolBatchesOf = (spans: readonly ToolCallSpan[]) => {
+  const batches: ToolBatch[] = [];
+  const open = new Map<string | null, ToolBatch>();
+  const byStart = spans
+    .map((span) => ({
+      span,
+      startedAt: Date.parse(span.startedAt),
+      endedAt: Date.parse(span.endedAt),
+    }))
+    .toSorted((left, right) => left.startedAt - right.startedAt);
+  for (const { span, startedAt, endedAt } of byStart) {
+    const batch = open.get(span.turnId);
+    if (batch && startedAt < batch.endedAt) {
+      batch.toolNames.push(span.toolName);
+      batch.endedAt = Math.max(batch.endedAt, endedAt);
+      continue;
+    }
+    const next = {
+      turnId: span.turnId,
+      toolNames: [span.toolName],
+      startedAt,
+      endedAt,
+    };
+    batches.push(next);
+    open.set(span.turnId, next);
   }
-  return [...batches.values()]
-    .flatMap(([first, ...rest]) => {
-      if (!first) return [];
-      const calls = [first, ...rest];
-      const startedAt = Math.min(
-        ...calls.map((call) => Date.parse(call.startedAt)),
-      );
-      return [
-        {
-          turnId: first.turnId,
-          toolNames: calls.map((call) => call.toolName),
-          startedAt: new Date(startedAt).toISOString(),
-          durationMs: Date.parse(first.endedAt) - startedAt,
-        },
-      ];
-    })
-    .toSorted((left, right) => left.startedAt.localeCompare(right.startedAt));
+  return batches.map((batch) => ({
+    turnId: batch.turnId,
+    toolNames: batch.toolNames,
+    durationMs: batch.endedAt - batch.startedAt,
+  }));
+};
+
+/** The chronology's steps that have no `chat` span, said in one line; null when none is missing. */
+const missingModelSpansText = (
+  chronology: LoggedSubmissionChronology | null,
+  modelCalls: readonly ModelCallSpan[],
+): string | null => {
+  const steps = chronology?.turns ?? [];
+  const spanned = new Set(modelCalls.map((span) => span.turnId));
+  const missing = steps.filter((step) => !spanned.has(step.turnId));
+  return missing.length === 0
+    ? null
+    : `${missing.length} of ${plural(steps.length, "step")} ${
+        missing.length === 1 ? "has" : "have"
+      } no \`chat\` span in Tempo: ${missing.map((step) => step.turnId).join(", ")}.`;
 };
 
 /** Tool names in first-seen order, repeats counted: `addPlace ×2, addArc`. */
@@ -410,6 +439,9 @@ export const renderSubmissionDetail = (detail: SubmissionDetail): string => {
               ]),
             ),
     );
+    const missingSpans = missingModelSpansText(chronology, modelCalls);
+    if (traceIds.length > 0 && missingSpans !== null)
+      lines.push("", missingSpans);
     if (toolCalls.length > 0)
       lines.push(
         "",

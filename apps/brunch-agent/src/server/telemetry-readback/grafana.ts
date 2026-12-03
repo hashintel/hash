@@ -65,10 +65,17 @@ const tempoTraceLimit = 20;
 const tempoSearchLimitMs = 168 * 3_600_000;
 /** Slack around a submission's logged times, which come from another clock than its spans'. */
 const spanSearchMarginMs = 60_000;
+/** How much further back than its steps' summed durations a line without step start times is searched. */
+const untimedStepsAllowanceMs = 3_600_000;
+
+/** The earliest start Tempo accepts for a search ending at `end`: it takes whole seconds and rounds the end up. */
+const tempoEarliestFor = (end: number): number =>
+  Math.ceil(end / 1000) * 1000 - tempoSearchLimitMs;
 
 /**
  * Where to look for a submission's spans: from its first step's start to its
- * settlement, with a margin, when its chronology line was found; otherwise the
+ * settlement, with a margin, when its chronology line was found (an hour
+ * further back for a line without step start times); otherwise the
  * searched window, clipped to the range Tempo accepts.
  */
 export const spanSearchWindow = (
@@ -83,23 +90,34 @@ export const spanSearchWindow = (
     const starts = chronology.turns.flatMap((turn) =>
       turn.startedAt === null ? [] : [Date.parse(turn.startedAt)],
     );
-    // A line from before steps carried start times: the steps ran back to back at most.
-    const firstStartedAt =
-      starts.length > 0
-        ? Math.min(...starts)
-        : settledAt -
-          chronology.turns.reduce((total, turn) => total + turn.durationMs, 0);
+    const end = settledAt + spanSearchMarginMs;
+    if (starts.length > 0)
+      return {
+        window: {
+          start: new Date(Math.min(...starts) - spanSearchMarginMs),
+          end: new Date(end),
+        },
+        clipped: false,
+      };
+    // A line from before steps carried start times. Their summed durations
+    // leave out tool runs and approval waits between steps, so the first step
+    // began earlier than that sum says, by an unknown amount; an hour more
+    // covers it, and these lines are old enough that a narrow window buys
+    // nothing.
+    const estimatedStart =
+      settledAt -
+      chronology.turns.reduce((total, turn) => total + turn.durationMs, 0) -
+      untimedStepsAllowanceMs -
+      spanSearchMarginMs;
     return {
       window: {
-        start: new Date(firstStartedAt - spanSearchMarginMs),
-        end: new Date(settledAt + spanSearchMarginMs),
+        start: new Date(Math.max(estimatedStart, tempoEarliestFor(end))),
+        end: new Date(end),
       },
       clipped: false,
     };
   }
-  // Tempo takes whole seconds and the end is rounded up, so clip from that.
-  const earliest =
-    Math.ceil(searched.end.getTime() / 1000) * 1000 - tempoSearchLimitMs;
+  const earliest = tempoEarliestFor(searched.end.getTime());
   return searched.start.getTime() < earliest
     ? {
         window: { start: new Date(earliest), end: searched.end },

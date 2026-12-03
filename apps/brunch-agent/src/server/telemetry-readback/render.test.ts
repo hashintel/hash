@@ -359,6 +359,130 @@ test("tool execution is shown under each step, with the calls a browser batch re
   );
 });
 
+const toolExecutionOf = (
+  toolCalls: readonly ReturnType<typeof toolSpan>[],
+): string =>
+  renderSubmissionDetail({
+    submissionId: "sub-1",
+    searched: "in the last 24h",
+    chronology,
+    idleTimeouts: [],
+    outputLimits: [],
+    spans: { modelCalls: [], toolCalls },
+  }).split("## Tool execution\n\n")[1] ?? "";
+
+test("a browser batch whose calls ended over adjacent milliseconds is one row, timed from its earliest start to its latest end", () => {
+  const batch = Array.from({ length: 16 }, (_, index) =>
+    toolSpan(
+      `b${index}`,
+      "turn-1",
+      index < 8 ? "addPlace" : "addArc",
+      `2026-11-03T10:00:03.${String(600 + (index % 3)).padStart(3, "0")}Z`,
+      index < 14 ? "2026-11-03T10:00:04.094Z" : "2026-11-03T10:00:04.095Z",
+    ),
+  );
+
+  expect(toolExecutionOf(batch)).toBe(
+    "| Turn | Tools | Calls | Execution |\n| --- | --- | --- | --- |\n| turn-1 | addPlace ×8, addArc ×8 | 16 | 495 ms |",
+  );
+});
+
+test("two server calls in one step that ran one after the other are two rows", () => {
+  expect(
+    toolExecutionOf([
+      toolSpan(
+        "s2",
+        "turn-2",
+        "ledger_commit",
+        "2026-11-03T10:00:10.010Z",
+        "2026-11-03T10:00:10.030Z",
+      ),
+      toolSpan(
+        "s1",
+        "turn-2",
+        "ledger_read",
+        "2026-11-03T10:00:10.000Z",
+        "2026-11-03T10:00:10.010Z",
+      ),
+    ]),
+  ).toBe(
+    "| Turn | Tools | Calls | Execution |\n| --- | --- | --- | --- |\n| turn-2 | ledger_read | 1 | 10 ms |\n| turn-2 | ledger_commit | 1 | 20 ms |",
+  );
+});
+
+const modelSpan = (turnId: string) => ({
+  traceId: "trace-1",
+  turnId,
+  provider: "anthropic",
+  requestedModel: "claude-sonnet-4-6",
+  startedAt: "2026-11-03T10:00:00.000Z",
+  durationMs: 3_000,
+  failed: false,
+  errorType: null,
+  finishReasons: ["stop"],
+  httpRequests: [],
+});
+
+test("steps the chronology lists without a chat span are counted and named under the spans", () => {
+  const markdown = renderSubmissionDetail({
+    submissionId: "sub-1",
+    searched: "in the last 24h",
+    chronology: {
+      ...chronology,
+      turns: [turn("turn-1"), turn("turn-2"), turn("turn-3")],
+    },
+    idleTimeouts: [],
+    outputLimits: [],
+    spans: { modelCalls: [modelSpan("turn-1")], toolCalls: [] },
+  });
+
+  expect(markdown).toContain(
+    "2 of 3 steps have no `chat` span in Tempo: turn-2, turn-3.",
+  );
+});
+
+test("when every step lacks a chat span, all are counted and named", () => {
+  const markdown = renderSubmissionDetail({
+    submissionId: "sub-1",
+    searched: "in the last 24h",
+    chronology,
+    idleTimeouts: [],
+    outputLimits: [],
+    spans: {
+      modelCalls: [],
+      toolCalls: [
+        toolSpan(
+          "s1",
+          "turn-2",
+          "ledger_commit",
+          "2026-11-03T10:00:10.000Z",
+          "2026-11-03T10:00:10.010Z",
+        ),
+      ],
+    },
+  });
+
+  expect(markdown).toContain(
+    "No model-call spans found.\n\n2 of 2 steps have no `chat` span in Tempo: turn-1, turn-2.",
+  );
+});
+
+test("a step list whose every step has its chat span says nothing about missing spans", () => {
+  const markdown = renderSubmissionDetail({
+    submissionId: "sub-1",
+    searched: "in the last 24h",
+    chronology,
+    idleTimeouts: [],
+    outputLimits: [],
+    spans: {
+      modelCalls: [modelSpan("turn-1"), modelSpan("turn-2")],
+      toolCalls: [],
+    },
+  });
+
+  expect(markdown).not.toContain("no `chat` span");
+});
+
 test("a submission whose spans Tempo no longer holds still shows its chronology and says the spans are out of reach", () => {
   const markdown = renderSubmissionDetail({
     submissionId: "sub-1",
