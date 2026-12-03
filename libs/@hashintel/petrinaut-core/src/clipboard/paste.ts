@@ -23,6 +23,12 @@ type PastedKind = Extract<
 >;
 
 /**
+ * A pasted entity whose id in the net is not the one it came with: numbered
+ * because the net had that id, or put in the form of its kind.
+ */
+export type RenamedPastedId = { type: PastedKind; from: ID; to: ID };
+
+/**
  * The id each pasted entity takes in the target net, in the order of
  * `entities`. An entity keeps its id where the net has no entity with it,
  * and otherwise takes it with the first number that makes it free. Entities
@@ -57,12 +63,16 @@ const pastedIdsFor = (
  * of the pasted entities follow it.
  * This mutates the net in place (designed to be called inside mutatePetriNetDefinition).
  *
- * Returns the IDs of the newly created items so they can be selected.
+ * Returns the IDs of the newly created items so they can be selected, and
+ * the ids it changed so the caller can say so.
  */
 export function pastePayloadIntoSDCPN(
   sdcpn: SDCPN | Component,
   payload: ClipboardPayload,
-): { newItemIds: Array<{ type: string; id: string }> } {
+): {
+  newItemIds: Array<{ type: string; id: string }>;
+  renamedIds: RenamedPastedId[];
+} {
   const { data } = payload;
 
   const pastedPlaceIds = new Set(data.places.map((place) => place.id));
@@ -109,6 +119,10 @@ export function pastePayloadIntoSDCPN(
   // A net is the root of its own namespace: for a component this is the ids
   // of the component's net.
   const pastedIds = pastedIdsFor(entities, takenEntityIds(sdcpn, null));
+  const renamedIds = entities.flatMap(({ kind, id }, index) => {
+    const pastedId = pastedIds[index]!;
+    return pastedId === id ? [] : [{ type: kind, from: id, to: pastedId }];
+  });
 
   // What refers to a pasted entity follows the first entity that came with
   // that id. Each entity then takes its own id by position, so two entities
@@ -174,5 +188,5 @@ export function pastePayloadIntoSDCPN(
     });
   }
 
-  return { newItemIds };
+  return { newItemIds, renamedIds };
 }

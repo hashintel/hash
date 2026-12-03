@@ -10,6 +10,7 @@ import { usePetrinautCommands } from "../../../../../react/editing/use-petrinaut
 import { usePetrinautMutations } from "../../../../../react/editing/use-petrinaut-mutations";
 import { useReadOnlyFeedback } from "../../../../../react/editing/use-read-only-feedback";
 import { useReadOnlyReason } from "../../../../../react/editing/use-read-only-reason";
+import { NotificationsContext } from "../../../../../react/notifications/context";
 import {
   useEditorActions,
   useEditorFields,
@@ -18,6 +19,7 @@ import {
   copySelectionToClipboard,
   pasteFromClipboard,
 } from "../../shared/clipboard";
+import { pastedIdsMessage } from "../../shared/id-change-messages";
 
 import type { SelectionItem } from "@hashintel/petrinaut-core";
 
@@ -50,6 +52,7 @@ export const useKeyboardShortcuts = () => {
   // binding with it.
   const undoBlocked = useReadOnlyReason()?.kind === "host-readonly";
   const notifyReadOnly = useReadOnlyFeedback();
+  const { addNotification } = use(NotificationsContext);
 
   const handleKeyDown = useEffectEvent((event: KeyboardEvent) => {
     const target = event.target as HTMLElement;
@@ -127,13 +130,24 @@ export const useKeyboardShortcuts = () => {
           notifyReadOnly();
           return;
         }
-        void pasteFromClipboard(applyClipboardPaste).then((newItemIds) => {
-          if (newItemIds && newItemIds.length > 0) {
+        void pasteFromClipboard(applyClipboardPaste).then((pasted) => {
+          if (pasted === null) {
+            return;
+          }
+          if (pasted.newItemIds.length > 0) {
             setSelection(
               new Map(
-                newItemIds.map((item) => [item.id, item as SelectionItem]),
+                pasted.newItemIds.map((item) => [
+                  item.id,
+                  item as SelectionItem,
+                ]),
               ),
             );
+          }
+          // A pasted entity whose id was taken got another without being asked.
+          const message = pastedIdsMessage(pasted.renamedIds);
+          if (message !== null) {
+            addNotification({ message, tone: "neutral", durationMs: 4500 });
           }
         });
         return;
