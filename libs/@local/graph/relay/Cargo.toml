@@ -8,13 +8,28 @@ authors.workspace = true
 
 [dependencies]
 # Public workspace dependencies
+error-stack               = { workspace = true, public = true }
+hash-graph-postgres-store = { workspace = true, public = true }
 
 # Public third-party dependencies
 
 # Private workspace dependencies
 
 # Private third-party dependencies
+derive_more    = { workspace = true, features = ["display", "error"] }
+futures        = { workspace = true }
 simple-mermaid = { workspace = true }
+tokio          = { workspace = true, features = ["macros", "time"] }
+
+[dev-dependencies]
+hash-crypto                    = { workspace = true }
+hash-graph-store               = { workspace = true }
+hash-graph-temporal-versioning = { workspace = true, features = ["postgres"] }
+pretty_assertions              = { workspace = true }
+tokio                          = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }
+tokio-postgres                 = { workspace = true }
+type-system                    = { workspace = true, features = ["postgres"] }
+uuid                           = { workspace = true, features = ["v7"] }
 
 [lints]
 workspace = true
