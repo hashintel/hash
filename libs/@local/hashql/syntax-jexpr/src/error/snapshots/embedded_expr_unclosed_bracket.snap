@@ -2,13 +2,14 @@
 source: libs/@local/hashql/syntax-jexpr/src/error/tests.rs
 expression: "\"foo[0\""
 ---
-error[jexpr::parser::string::invalid-expression]: Invalid string expression
+error[jexpr::basin::unclosed-delimiter]: Unclosed delimiter
   ╭▸ 
 1 │ "foo[0"
-  │       ━ expected `]` before end of expression
-  │
-  ╰ note: string expressions support paths (`a::b`), field accesses (`a.b`), index accesses (`a[0]`), and `_`
-help: add the missing `]`
+  │     ┬ ━ expected `]`
+  │     │
+  │     unclosed `[` opened here
+  ╰╴
+help: insert `]`
   ╭╴
 1 │ "foo[0]"
   ╰╴      +

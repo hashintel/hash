@@ -28,7 +28,6 @@
 //! ## Workspace dependencies
 #![doc = hash_doc_mermaid::mermaid!("../docs/dependency-diagram.mmd")]
 #![expect(clippy::indexing_slicing)]
-#![cfg_attr(test, feature(decl_macro))]
 #![feature(
     // Language Features
     const_trait_impl,
@@ -58,7 +57,6 @@ use hashql_diagnostics::Status;
 #[doc(hidden)]
 pub mod bench;
 pub(crate) mod cst;
-pub(crate) mod embedded;
 pub mod error;
 pub(crate) mod lexer;
 pub(crate) mod lower;
@@ -74,7 +72,7 @@ mod tests;
 
 pub use hashql_syntax_core::ParserOptions;
 
-use self::span::JExprSpanTable;
+use self::span::SpanTableMapper;
 pub use self::{
     error::{JExprDiagnostic, JExprDiagnosticCategory},
     pointer::{JsonPointer, JsonPointers},
@@ -84,7 +82,7 @@ pub use self::{
 /// Parser from J-Expr source to the HashQL AST.
 pub struct Parser<'heap, 'spans> {
     heap: &'heap Heap,
-    spans: JExprSpanTable<'spans>,
+    spans: SpanTableMapper<'spans>,
     options: ParserOptions,
 }
 
@@ -98,7 +96,7 @@ impl<'heap, 'spans> Parser<'heap, 'spans> {
     ) -> Self {
         Self {
             heap,
-            spans: JExprSpanTable::new(spans),
+            spans: SpanTableMapper::new(spans),
             options,
         }
     }

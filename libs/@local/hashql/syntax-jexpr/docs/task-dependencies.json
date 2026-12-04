@@ -5,6 +5,7 @@
     "hashql-ast",
     "hashql-core",
     "hashql-diagnostics",
+    "hashql-syntax-basin",
     "hashql-syntax-core"
   ],
   "tasks": {

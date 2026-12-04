@@ -6,7 +6,7 @@ fn {closure#4}(%0: (), %1: Boolean) -> Boolean {
     }
 }
 
-thunk identity:0() -> (Boolean) -> Boolean {
+thunk identity'0() -> (Boolean) -> Boolean {
     let %0: (Boolean) -> Boolean
     let %1: ()
 
@@ -23,7 +23,7 @@ thunk {thunk#2}() -> Boolean {
     let %1: Boolean
 
     bb0(): {
-        %0 = apply (identity:0 as FnPtr)
+        %0 = apply (identity'0 as FnPtr)
         %1 = apply %0.0 %0.1 true
 
         return %1
@@ -61,7 +61,7 @@ fn {closure#4}(%0: (), %1: Boolean) -> Boolean {
     }
 }
 
-thunk identity:0() -> (Boolean) -> Boolean {
+thunk identity'0() -> (Boolean) -> Boolean {
     let %0: (Boolean) -> Boolean
 
     bb0(): {

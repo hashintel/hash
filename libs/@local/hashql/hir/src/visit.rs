@@ -301,11 +301,7 @@ pub trait Visitor<'heap> {
 
 pub fn walk_ident<'heap, T: Visitor<'heap> + ?Sized>(
     visitor: &mut T,
-    Ident {
-        value,
-        span,
-        kind: _,
-    }: &'heap Ident<'heap>,
+    Ident { value, span }: &'heap Ident<'heap>,
 ) {
     visitor.visit_span(*span);
     visitor.visit_symbol(value);

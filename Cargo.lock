@@ -7556,6 +7556,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "hashql-syntax-basin"
+version = "0.0.0"
+dependencies = [
+ "hash-doc-mermaid",
+ "hashql-ast",
+ "hashql-core",
+ "hashql-diagnostics",
+ "hashql-syntax-core",
+ "insta",
+ "proptest",
+ "rstest",
+ "text-size",
+ "unicode-ident",
+ "unicode-normalization",
+ "unicode-properties",
+]
+
+[[package]]
 name = "hashql-syntax-core"
 version = "0.0.0"
 dependencies = [
@@ -7575,6 +7593,7 @@ dependencies = [
  "hashql-ast",
  "hashql-core",
  "hashql-diagnostics",
+ "hashql-syntax-basin",
  "hashql-syntax-core",
  "insta",
  "logos",
@@ -7585,11 +7604,6 @@ dependencies = [
  "serde",
  "serde_json",
  "text-size",
- "unicode-ident",
- "unicode-normalization",
- "unicode-properties",
- "url",
- "winnow 1.0.3",
 ]
 
 [[package]]

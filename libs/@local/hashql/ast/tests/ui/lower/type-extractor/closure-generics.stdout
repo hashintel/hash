@@ -1,17 +1,17 @@
 Expr#0@41
   ExprKind (Let)
-    LetExpr#1@41 (name: x:0)
+    LetExpr#1@41 (name: x'0)
       Expr#2@38
         ExprKind (Closure)
           ClosureExpr#3@38
             ClosureSignature#4@38
               Generics#5@16
-                GenericParam#6@15 (name: T:0)
-              ClosureParam#7@24 (name: x:1)
+                GenericParam#6@15 (name: T'0)
+              ClosureParam#7@24 (name: x'1)
                 Type#8@23
                   TypeKind (Path)
                     Path#9@23 (rooted: false)
-                      PathSegment#10@22 (name: T:0)
+                      PathSegment#10@22 (name: T'0)
               Type#11@28
                 TypeKind (Infer)
             Expr#12@37
@@ -42,5 +42,5 @@ Expr#0@41
 ------------------------
 ------------------------
 
-┌─ 4<T:0?30>
-└→ <T:0?30>(T:0?30) -> _0
+┌─ 4<T'0?30>
+└→ <T'0?30>(T'0?30) -> _0
