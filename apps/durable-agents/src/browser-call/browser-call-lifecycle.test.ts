@@ -1,9 +1,10 @@
 /**
  * The browser-call lifecycle as one table: each status, before and after its
  * deadline, against each browser event, with what the event returns and the
- * status it leaves. Then the task's own events: collecting a failed call, a
- * wait that ends before the deadline without an outcome, and an abort after
- * the browser's outcome committed.
+ * status it leaves. Then the parked tool's own events: parking, a wake by an
+ * outcome signalled before or after the park, a crash after the outcome,
+ * expiry, collecting a failed call, an abort while parked, and a call from a
+ * store created before parking.
  */
 import { setTimeout as sleep } from "node:timers/promises";
 
@@ -11,9 +12,15 @@ import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import {
   type ConversationId,
   createRegistry,
+  defineExtension,
+  defineTask,
+  defineTool,
+  type Extension,
   Harness,
+  type JsonObject,
   MemoryStorage,
   type TaskId,
+  type ToolRegistration,
 } from "@earendil-works/pi-durable";
 import { describe, expect, test, vi } from "vitest";
 
@@ -27,15 +34,16 @@ import {
   fauxToolCall,
   scriptedModel,
 } from "../../test/scripted-model";
-import { guardCrashLoops } from "../server/durable-agents-server/conversation-registry/crash-loop-guard";
 import {
   bindBrowserDocument,
   browserCallExtension,
   type BrowserCallRecord,
   BrowserCallsDoc,
   type BrowserCallStatus,
+  callTtlMs,
   claimBrowserCall,
   claimBrowserCallAs,
+  endPreParkingBrowserCalls,
   failBrowserCall,
   finishBrowserCall,
   hasCommittedFailure,
@@ -45,6 +53,8 @@ import {
   isAwaitingBrowser,
   isHeld,
   renewBrowserCall,
+  setNetTitleDefinition,
+  setNetTitleTool,
   startBrowserCall,
   withBrowserClaimDecision,
 } from "./browser-call";
@@ -66,7 +76,6 @@ const recordIn = (status: BrowserCallStatus): BrowserCallRecord => ({
   issuedAt: 0,
   expiresAt,
   task: 0,
-  doorbell: null,
   capability:
     status === "pending" || status === "expired" || status === "stopped"
       ? null
@@ -305,9 +314,16 @@ test("a discarded record with a failure is a committed failure, not a committed 
   ]);
 });
 
-/** A turn whose one `setNetTitle` call waits for the browser. */
-const openWaitingCall = async (storage = new MemoryStorage()) => {
-  const { models, model } = scriptedModel([
+/** Whether `harness`'s `setNetTitle` call is parked: its tool task sleeps, holding no invocation. */
+const parkedTool = async (harness: Harness) =>
+  (await harness.inspect(context)).tasks.find(
+    ({ record, state }) =>
+      record.kind === "pi.tool" && state.kind === "sleeping",
+  );
+
+/** A conversation whose model calls `setNetTitle` once, then answers "Done.". */
+const scriptedTurn = () =>
+  scriptedModel([
     fauxAssistantMessage(
       fauxToolCall("setNetTitle", input, { id: toolCallId }),
       {
@@ -316,11 +332,37 @@ const openWaitingCall = async (storage = new MemoryStorage()) => {
     ),
     fauxAssistantMessage("Done."),
   ]);
+
+/** `browserCallExtension` with `tool` standing in for `setNetTitle`, and `tasks`. */
+const standIn = (
+  tool: ToolRegistration,
+  tasks: Parameters<typeof defineExtension>[0]["tasks"] = [],
+) => defineExtension({ name: browserCallExtension.name, tools: [tool], tasks });
+
+/**
+ * A turn whose one `setNetTitle` call is issued, through `extension`, on a
+ * Harness reading `now`. Returns once the call's record is committed;
+ * `parked` waits for its park.
+ */
+const openWaitingCall = async ({
+  storage = new MemoryStorage(),
+  extension = browserCallExtension,
+  now,
+}: {
+  readonly storage?: MemoryStorage;
+  readonly extension?: Extension;
+  readonly now?: () => number;
+} = {}) => {
+  const { models, model } = scriptedTurn();
   const registry = createRegistry();
-  registry.install(browserCallExtension);
-  const harness = await Harness.open(storage, { models, registry }, context);
+  registry.install(extension);
+  const harness = await Harness.open(
+    storage,
+    { models, registry, ...(now === undefined ? {} : { now }) },
+    context,
+  );
   const root = await harness.root(context, {
-    agent: { model, extensions: [browserCallExtension] },
+    agent: { model, extensions: [extension] },
   });
   await harness.commit(
     (tx) =>
@@ -334,15 +376,23 @@ const openWaitingCall = async (storage = new MemoryStorage()) => {
     { type: "input", content: "Title it." },
     context,
   );
-  const record = async () =>
-    (await harness.snapshot(BrowserCallsDoc, root.id, context))?.calls[
+  const recordIn = async (reader: Harness) =>
+    (await reader.snapshot(BrowserCallsDoc, root.id, context))?.calls[
       toolCallId
     ];
+  const record = () => recordIn(harness);
   await vi.waitFor(async () => {
-    expect(typeof (await record())?.doorbell).toBe("number");
+    expect(await record()).toBeDefined();
   });
-  const resultText = async () => {
-    const { messages } = await root.context(context);
+  const parked = () =>
+    vi.waitFor(async () => {
+      const task = await parkedTool(harness);
+      expect(task).toBeDefined();
+      return task!;
+    });
+  const resultTextIn = async (reader: Harness) => {
+    const conversation = await reader.conversation(root.id, context);
+    const { messages } = await conversation!.context(context);
     const result = messages.find(
       (message) =>
         message.role === "toolResult" && message.toolCallId === toolCallId,
@@ -353,17 +403,24 @@ const openWaitingCall = async (storage = new MemoryStorage()) => {
         )
       : undefined;
   };
-  return { harness, root, submission, record, resultText, models };
+  const resultText = () => resultTextIn(harness);
+  return {
+    harness,
+    root,
+    submission,
+    record,
+    recordIn,
+    parked,
+    resultText,
+    resultTextIn,
+    models,
+  };
 };
 
-/**
- * Claim the waiting call and commit the browser's outcome without ringing
- * the doorbell, as a crash between the outcome commit and the ring leaves it.
- */
-const answerWithoutRing = async (
+/** Claim the issued call single-shot, as the browser does; the proof its outcome carries. */
+const claimIssued = async (
   harness: Harness,
   conversationId: ConversationId,
-  outcome: "finished" | "failed",
 ) => {
   const claimed = await claimBrowserCall(
     harness,
@@ -372,6 +429,27 @@ const answerWithoutRing = async (
     context,
     Date.now,
   );
+  if (claimed === undefined)
+    throw new Error(`${toolCallId} was not claimable.`);
+  return {
+    conversationId,
+    toolCallId,
+    toolName: "setNetTitle",
+    capability: claimed.capability,
+    canonicalInput: claimed.input,
+  };
+};
+
+/**
+ * Claim the parked call and commit the browser's outcome without its
+ * signal: the outcome committed and the tool not yet woken to collect it.
+ */
+const answerWithoutSignal = async (
+  harness: Harness,
+  conversationId: ConversationId,
+  outcome: "finished" | "failed",
+) => {
+  const proofOf = await claimIssued(harness, conversationId);
   await harness.commit(async (tx) => {
     const record = (await tx.doc(BrowserCallsDoc, conversationId)).calls[
       toolCallId
@@ -384,14 +462,155 @@ const answerWithoutRing = async (
       record.failure = "failed";
     }
   }, context);
-  return {
-    conversationId,
-    toolCallId,
-    toolName: "setNetTitle",
-    capability: claimed!.capability,
-    canonicalInput: claimed!.input,
-  };
+  return proofOf;
 };
+
+const settledText = JSON.stringify({ applied: true });
+
+test("a parked call holds no invocation: the Harness wakes for it only at its expiry", async () => {
+  const { harness, record, parked } = await openWaitingCall();
+  try {
+    const tool = await parked();
+    const { expiresAt: callExpiry, task } = (await record())!;
+    expect(tool.record.id).toBe(task);
+    expect(tool.state).toEqual({ kind: "sleeping", until: callExpiry });
+    expect(harness.wake()).toEqual({ active: false, at: callExpiry });
+  } finally {
+    await harness.close(context);
+  }
+});
+
+test("an outcome signalled before the park wakes it at once", async () => {
+  let runs = 0;
+  let answered: Promise<"settled" | "not-issued"> | undefined;
+  // Answers in the window between the issue commit and the park.
+  const answering: ToolRegistration = defineTool({
+    ...setNetTitleTool,
+    execute: async (args, api, toolContext) => {
+      runs += 1;
+      const result = await setNetTitleTool.execute(args, api, toolContext);
+      if (result.kind === "sleep" && answered === undefined) {
+        const harness = await harnessReady.promise;
+        answered = claimIssued(harness, api.conversationId).then((proofOf) =>
+          finishBrowserCall(
+            harness,
+            { ...proofOf, output: { applied: true } },
+            context,
+            Date.now,
+          ),
+        );
+        await answered;
+      }
+      return result;
+    },
+  });
+  const harnessReady = Promise.withResolvers<Harness>();
+  const { harness, submission, record, resultText } = await openWaitingCall({
+    extension: standIn(answering),
+  });
+  harnessReady.resolve(harness);
+  try {
+    expect((await submission.wait(context)).status).toBe("done");
+    expect(await answered).toBe("settled");
+    expect((await record())?.status).toBe("settled");
+    expect(await resultText()).toEqual([settledText]);
+    // The issue run, then one run woken by the stored signal.
+    expect(runs).toBe(2);
+  } finally {
+    await harness.close(context);
+  }
+});
+
+test("an outcome committed just before the process dies is delivered on reopen, without the browser running again", async () => {
+  // The first owner's woken run commits nothing until it is cancelled, as
+  // when the process dies after the outcome commit; its storage stays open
+  // for the next owner.
+  const storage = Object.assign(new MemoryStorage(), {
+    close: async () => {},
+  });
+  const woken = Promise.withResolvers<void>();
+  const diesWhenWoken: ToolRegistration = defineTool({
+    ...setNetTitleTool,
+    execute: async (args, api, toolContext) => {
+      if (api.wake === undefined)
+        return setNetTitleTool.execute(args, api, toolContext);
+      woken.resolve();
+      return new Promise<never>((_resolve, reject) => {
+        const signal = toolContext.abortSignal;
+        signal?.addEventListener("abort", () => reject(signal.reason), {
+          once: true,
+        });
+      });
+    },
+  });
+  const first = await openWaitingCall({
+    storage,
+    extension: standIn(diesWhenWoken),
+  });
+  await first.parked();
+  const proofOf = await claimIssued(first.harness, first.root.id);
+  expect(
+    await finishBrowserCall(
+      first.harness,
+      { ...proofOf, output: { applied: true } },
+      context,
+      Date.now,
+    ),
+  ).toBe("settled");
+  await woken.promise;
+  expect((await first.record())?.status).toBe("finished");
+
+  const registry = createRegistry();
+  registry.install(browserCallExtension);
+  const harness = await Harness.open(
+    storage,
+    { models: first.models, registry },
+    context,
+  );
+  harness.resume();
+  try {
+    const submission = await harness.submission(first.submission.id, context);
+    expect((await submission!.wait(context)).status).toBe("done");
+    expect(await first.recordIn(harness)).toMatchObject({
+      status: "settled",
+      output: { applied: true },
+      capability: proofOf.capability,
+    });
+    expect(await first.resultTextIn(harness)).toEqual([settledText]);
+  } finally {
+    await harness.close(context);
+    await first.harness.close(context);
+  }
+});
+
+test.each([
+  ["unclaimed", false, browserCallUnstartedRefusal],
+  [
+    "claimed single-shot, so maybe run",
+    true,
+    browserCallEndedWithoutResult("expired", "setNetTitle"),
+  ],
+] as const)(
+  "a call with no outcome by its expiry ends expired (%s)",
+  async (_, claim, text) => {
+    let time = 0;
+    const { harness, root, submission, record, parked, resultText } =
+      await openWaitingCall({ now: () => time });
+    try {
+      await parked();
+      if (claim)
+        await claimBrowserCall(harness, root.id, toolCallId, context, () => 0);
+      time = callTtlMs;
+      harness.resume();
+      expect((await submission.wait(context)).status).toBe("done");
+      expect((await record())?.status).toBe("expired");
+      expect((await record())?.capability).toBeNull();
+      expect(await resultText()).toEqual([text]);
+    } finally {
+      await harness.close(context);
+    }
+  },
+);
 
 /** What an aborted turn must leave of an answered call: terminal, not held, its outcome and capability kept. */
 const expectDiscarded = (
@@ -413,7 +632,7 @@ const expectDiscarded = (
 /** A browser's retry of the outcome it already reported. */
 const retryOutcome = (
   harness: Harness,
-  proofOf: Awaited<ReturnType<typeof answerWithoutRing>>,
+  proofOf: Awaited<ReturnType<typeof answerWithoutSignal>>,
   outcome: "finished" | "failed",
 ) =>
   outcome === "finished"
@@ -434,9 +653,10 @@ describe.each(["finished", "failed"] as const)(
   "a %s call whose turn is aborted before it is collected",
   (outcome) => {
     test("ends discarded on a conversation abort, and a retried report still gets its receipt", async () => {
-      const { harness, root, record } = await openWaitingCall();
+      const { harness, root, record, parked } = await openWaitingCall();
       try {
-        const proofOf = await answerWithoutRing(harness, root.id, outcome);
+        await parked();
+        const proofOf = await answerWithoutSignal(harness, root.id, outcome);
         await root.abort(context);
         await vi.waitFor(async () => {
           expect((await record())?.status).toBe("discarded");
@@ -452,15 +672,15 @@ describe.each(["finished", "failed"] as const)(
       }
     });
 
-    test("ends discarded when the crash-loop guard aborts it on reopen", async () => {
-      // A second owner opens the storage while the first still holds the
-      // tool task's invocation, as after a crash; the first is idle until
-      // its doorbell, a day away.
+    test("ends discarded when a later owner aborts its parked tool task", async () => {
+      // A second owner opens the storage, as after a crash, and aborts the
+      // tool task, as the crash-loop guard does.
       const storage = Object.assign(new MemoryStorage(), {
         close: async () => {},
       });
-      const first = await openWaitingCall(storage);
-      const proofOf = await answerWithoutRing(
+      const first = await openWaitingCall({ storage });
+      const tool = await first.parked();
+      const proofOf = await answerWithoutSignal(
         first.harness,
         first.root.id,
         outcome,
@@ -473,19 +693,17 @@ describe.each(["finished", "failed"] as const)(
         { models: first.models, registry },
         context,
       );
+      harness.resume();
       try {
-        const root = await harness.conversation(first.root.id, context);
-        const aborted = await guardCrashLoops(harness, root!, 1, context);
-        expect(aborted?.tasks).toEqual([
-          expect.objectContaining({ kind: "pi.tool" }),
-        ]);
-        const record = async () =>
-          (await harness.snapshot(BrowserCallsDoc, first.root.id, context))
-            ?.calls[toolCallId];
+        await harness.abortTask(tool.record.id, context);
         await vi.waitFor(async () => {
-          expect((await record())?.status).toBe("discarded");
+          expect((await first.recordIn(harness))?.status).toBe("discarded");
         });
-        expectDiscarded(await record(), outcome, proofOf.capability);
+        expectDiscarded(
+          await first.recordIn(harness),
+          outcome,
+          proofOf.capability,
+        );
       } finally {
         await harness.close(context);
         await first.harness.close(context);
@@ -495,22 +713,12 @@ describe.each(["finished", "failed"] as const)(
 );
 
 test("a collected failure is delivered once: a retried report is acknowledged without a second wake", async () => {
-  const { harness, root, submission, record, resultText } =
+  const { harness, root, submission, record, parked, resultText } =
     await openWaitingCall();
   try {
-    const claimed = await claimBrowserCall(
-      harness,
-      root.id,
-      toolCallId,
-      context,
-      Date.now,
-    );
+    await parked();
     const failure = {
-      conversationId: root.id,
-      toolCallId,
-      toolName: "setNetTitle",
-      capability: claimed!.capability,
-      canonicalInput: claimed!.input,
+      ...(await claimIssued(harness, root.id)),
       disposition: "unstarted" as const,
     };
     expect(await failBrowserCall(harness, failure, context, Date.now)).toBe(
@@ -529,35 +737,10 @@ test("a collected failure is delivered once: a retried report is acknowledged wi
   }
 });
 
-test.each([
-  ["unclaimed", false, browserCallUnstartedRefusal],
-  [
-    "claimed single-shot, so maybe run",
-    true,
-    browserCallEndedWithoutResult("stopped", "setNetTitle"),
-  ],
-] as const)(
-  "a wait that ends before the deadline without an outcome stops the call, not expires it (%s)",
-  async (_, claim, text) => {
-    const { harness, root, submission, record, resultText } =
-      await openWaitingCall();
-    try {
-      if (claim)
-        await claimBrowserCall(harness, root.id, toolCallId, context, Date.now);
-      await harness.abortTask((await record())!.doorbell as TaskId, context);
-      expect((await submission.wait(context)).status).toBe("done");
-      expect((await record())?.status).toBe("stopped");
-      expect((await record())?.capability).toBeNull();
-      expect(await resultText()).toEqual([text]);
-    } finally {
-      await harness.close(context);
-    }
-  },
-);
-
 test("a conversation abort stops a call still awaiting the browser", async () => {
-  const { harness, root, record } = await openWaitingCall();
+  const { harness, root, record, parked } = await openWaitingCall();
   try {
+    await parked();
     await root.abort(context);
     await vi.waitFor(async () => {
       expect((await record())?.status).toBe("stopped");
@@ -568,79 +751,61 @@ test("a conversation abort stops a call still awaiting the browser", async () =>
   }
 });
 
-test("a storage failure on the wake's abort mark fails the Session, and nothing retries the wake", async () => {
-  let doorbell: number | undefined;
+test("a storage failure on the outcome commit loses the outcome and its signal together", async () => {
+  let failOutcomes = false;
   const storage = new (class extends MemoryStorage {
     override commit(
       ...[batches, receive, callContext]: Parameters<MemoryStorage["commit"]>
     ) {
-      const marksDoorbell = batches.some((batch) =>
-        batch.some(
-          (write) =>
-            write.type === "task" &&
-            write.value.id === doorbell &&
-            write.value.abortRequested,
-        ),
+      const signalsTool = batches.some((batch) =>
+        batch.some((write) => write.type === "task"),
       );
-      return marksDoorbell
+      return failOutcomes && signalsTool
         ? Promise.reject(new Error("storage unavailable"))
         : super.commit(batches, receive, callContext);
     }
   })();
-  const { harness, root, record } = await openWaitingCall(storage);
-  doorbell = (await record())!.doorbell!;
-  const abortTask = vi.spyOn(harness, "abortTask");
-  const claimed = await claimBrowserCall(
-    harness,
-    root.id,
-    toolCallId,
-    context,
-    Date.now,
-  );
-
-  expect(
-    await finishBrowserCall(
-      harness,
-      {
-        conversationId: root.id,
-        toolCallId,
-        toolName: "setNetTitle",
-        capability: claimed!.capability,
-        canonicalInput: claimed!.input,
-        output: { applied: true },
-      },
+  // Every later owner opens the same storage.
+  storage.close = async () => {};
+  const first = await openWaitingCall({ storage });
+  await first.parked();
+  const proofOf = await claimIssued(first.harness, first.root.id);
+  failOutcomes = true;
+  await expect(
+    finishBrowserCall(
+      first.harness,
+      { ...proofOf, output: { applied: true } },
       context,
       Date.now,
     ),
-  ).toBe("settled");
-  const closed = await harness.closed;
+  ).rejects.toThrow("storage unavailable");
+  const closed = await first.harness.closed;
   expect(closed.kind).toBe("failed");
-  expect(closed.kind === "failed" && closed.error).toMatchObject({
-    message: "storage unavailable",
-  });
-  await sleep(600);
-  expect(abortTask).toHaveBeenCalledTimes(1);
+  failOutcomes = false;
+
+  const registry = createRegistry();
+  registry.install(browserCallExtension);
+  const harness = await Harness.open(
+    storage,
+    { models: first.models, registry },
+    context,
+  );
+  try {
+    // Neither half committed: the call is still claimed and its tool still parked.
+    expect((await first.recordIn(harness))?.status).toBe("claimed");
+    expect(await parkedTool(harness)).toBeDefined();
+  } finally {
+    await harness.close(context);
+  }
 });
 
 test.each(["finish", "fail"] as const)(
   "a %s waits for a claim decision in flight, so the abandonment sweep never reads between them",
   async (outcome) => {
-    const { harness, root, record } = await openWaitingCall();
+    const { harness, root, record, parked } = await openWaitingCall();
     try {
-      const claimed = await claimBrowserCall(
-        harness,
-        root.id,
-        toolCallId,
-        context,
-        Date.now,
-      );
-      const proofOf = {
-        conversationId: root.id,
-        toolCallId,
-        toolName: "setNetTitle",
-        capability: claimed!.capability,
-        canonicalInput: claimed!.input,
-      };
+      await parked();
+      const proofOf = await claimIssued(harness, root.id);
       const decision = Promise.withResolvers<void>();
       const sweep = withBrowserClaimDecision(harness, () => decision.promise);
       const answering =
@@ -665,6 +830,173 @@ test.each(["finish", "fail"] as const)(
       expect((await record())?.status).not.toBe("claimed");
     } finally {
       await harness.close(context);
+    }
+  },
+);
+
+// A store created before parking: the call's `BrowserCall` task waits on a
+// sleeping `Doorbell`, and the tool waits on the `BrowserCall`. These are the
+// shapes of the definitions that wrote such stores, kept only to seed one.
+
+const preParkingDoorbell = defineTask<
+  { until: number },
+  { phase: "sleep" } | { phase: "expire" },
+  "expired"
+>({
+  name: "brunch.browser-call.doorbell",
+  version: 1,
+  initial: () => ({ phase: "sleep" }),
+  phases: {
+    sleep: (task, runtime, taskContext) =>
+      runtime.sleepUntil(task.input.until, { phase: "expire" }, taskContext),
+    expire: (_task, runtime, taskContext) =>
+      runtime.commit(
+        () => ({
+          status: "terminal",
+          outcome: { status: "completed", result: "expired" },
+        }),
+        taskContext,
+      ),
+  },
+  abort: (_task, runtime, taskContext) =>
+    runtime.commit(
+      () => ({ status: "terminal", outcome: { status: "aborted" } }),
+      taskContext,
+    ),
+});
+
+const preParkingBrowserCall = defineTask<
+  { until: number },
+  { phase: "arm" } | { phase: "collect" },
+  null
+>({
+  name: "brunch.browser-call",
+  version: 1,
+  initial: () => ({ phase: "arm" }),
+  phases: {
+    arm: (task, runtime, taskContext) =>
+      runtime.commit(async (tx) => {
+        const doorbell = await tx.createTask(
+          preParkingDoorbell,
+          { until: task.input.until },
+          { ownership: { kind: "task", taskId: task.id } },
+        );
+        return {
+          status: "waiting",
+          on: [doorbell],
+          policy: "allSettled",
+          checkpoint: { phase: "collect" },
+        };
+      }, taskContext),
+    collect: (_task, runtime, taskContext) =>
+      runtime.commit(
+        () => ({
+          status: "terminal",
+          outcome: { status: "completed", result: null },
+        }),
+        taskContext,
+      ),
+  },
+  abort: (_task, runtime, taskContext) =>
+    runtime.commit(
+      () => ({ status: "terminal", outcome: { status: "aborted" } }),
+      taskContext,
+    ),
+});
+
+/** `setNetTitle` as it issued calls before parking: a `BrowserCall` task per call, waited on. */
+const preParkingTool: ToolRegistration = defineTool({
+  ...setNetTitleDefinition,
+  replay: "safe",
+  execute: async (args, api, toolContext) => {
+    const task = await api.commit(async (tx) => {
+      const { calls } = await tx.doc(BrowserCallsDoc, api.conversationId);
+      const existing = calls[api.callId];
+      if (existing !== undefined) return existing.task as TaskId;
+      const issuedAt = api.now();
+      const created = await tx.createTask(
+        preParkingBrowserCall,
+        { until: issuedAt + callTtlMs },
+        { ownership: { kind: "task", taskId: api.taskId } },
+      );
+      calls[api.callId] = {
+        toolCallId: api.callId,
+        toolName: "setNetTitle",
+        input: args as JsonObject,
+        status: "pending",
+        issuedAt,
+        expiresAt: issuedAt + callTtlMs,
+        task: created,
+        doorbell: null,
+        capability: null,
+        claimed: false,
+        output: null,
+        metadata: null,
+        binding: null,
+      };
+      return created;
+    }, toolContext);
+    await api.waitForTask(task, toolContext);
+    throw new Error("A pre-parking call should not be collected in this test.");
+  },
+});
+
+test.each([
+  ["unclaimed", false, browserCallUnstartedRefusal],
+  [
+    "claimed single-shot, so maybe run",
+    true,
+    browserCallEndedWithoutResult("stopped", "setNetTitle"),
+  ],
+] as const)(
+  "a call waiting in a store created before parking ends stopped when the store reopens (%s)",
+  async (_, claim, text) => {
+    const storage = Object.assign(new MemoryStorage(), {
+      close: async () => {},
+    });
+    const first = await openWaitingCall({
+      storage,
+      extension: standIn(preParkingTool, [
+        preParkingBrowserCall,
+        preParkingDoorbell,
+      ]),
+    });
+    await vi.waitFor(async () => {
+      const { tasks } = await first.harness.inspect(context);
+      expect(
+        tasks.map(({ record, state }) => [record.kind, state.kind]),
+      ).toContainEqual(["brunch.browser-call.doorbell", "sleeping"]);
+    });
+    if (claim)
+      await claimBrowserCall(
+        first.harness,
+        first.root.id,
+        toolCallId,
+        context,
+        Date.now,
+      );
+
+    const registry = createRegistry();
+    registry.install(browserCallExtension);
+    const harness = await Harness.open(
+      storage,
+      { models: first.models, registry },
+      context,
+    );
+    try {
+      await endPreParkingBrowserCalls(harness, first.root.id, context);
+      harness.resume();
+      const submission = await harness.submission(first.submission.id, context);
+      expect((await submission!.wait(context)).status).toBe("done");
+      expect(await first.recordIn(harness)).toMatchObject({
+        status: "stopped",
+        capability: null,
+      });
+      expect(await first.resultTextIn(harness)).toEqual([text]);
+      expect((await harness.inspect(context)).tasks).toEqual([]);
+    } finally {
+      await harness.close(context);
+      await first.harness.close(context);
     }
   },
 );

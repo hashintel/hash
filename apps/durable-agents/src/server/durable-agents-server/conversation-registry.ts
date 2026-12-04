@@ -38,7 +38,7 @@ import {
 import { createHostBinding, type HostBinding } from "../../agent/host-binding";
 import {
   bindBrowserDocument,
-  recoverBrowserCallWakes,
+  endPreParkingBrowserCalls,
 } from "../../browser-call/browser-call";
 import {
   type CrashLoopAbort,
@@ -299,8 +299,8 @@ export const createConversationRegistry = (
         const live = await harness.snapshot(LiveDoc, root.id, context);
         onRecoveringInput(live?.run?.inputs.at(0));
       }
-      // The storage fence applies to every recovered wake's abort mark.
-      await recoverBrowserCallWakes(harness, root.id, context);
+      // Migration for stores created before parking.
+      await endPreParkingBrowserCalls(harness, root.id, context);
       const entry: Opened = {
         harness,
         root,

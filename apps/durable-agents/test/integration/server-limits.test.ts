@@ -2,8 +2,8 @@
  * The server's limits across restarts, on the compose Postgres: model
  * request slots, whose waiting requests survive a restart and a crash, and
  * the crash-loop guard, which aborts work a crash keeps cutting off, as an
- * error the client and the transcript tell from a user's stop, but spares a
- * tool call waiting on a browser.
+ * error the client and the transcript tell from a user's stop. A tool call
+ * waiting on a browser is parked, runs no code, and so is never cut off.
  *
  * A "crash" here is a second instance taking a conversation over while the
  * first still runs it: open counts every task the first was running as cut
@@ -24,8 +24,9 @@ import {
   createRegistry,
   defineExtension,
   defineTool,
-  type Harness,
+  Harness,
   LiveDoc,
+  ROOT_CONVERSATION_ID,
   type TaskInspection,
 } from "@earendil-works/pi-durable";
 import { obj } from "@earendil-works/pi-schema";
@@ -47,7 +48,6 @@ import {
   claimBrowserCall,
   failBrowserCall,
   finishBrowserCall,
-  recoverBrowserCallWakes,
 } from "../../src/browser-call/browser-call";
 import {
   conversationSchema,
@@ -191,26 +191,23 @@ const eventually = async <T>(
   }
 };
 
+/** The browser call's tool once parked: a sleeping `pi.tool` task, which no takeover cuts off. */
+const parkedTool = (tasks: readonly TaskInspection[]) =>
+  tasks.find(
+    ({ record, state }) =>
+      record.kind === "pi.tool" && state.kind === "sleeping",
+  );
+
 /**
  * Whether a takeover now cuts off exactly `tools` running `pi.tool` tasks
- * and nothing else: the browser call waits on its doorbell, which sleeps. A
- * doorbell runs only to commit its sleep, and one taken over then is cut
- * off too, which a crash-loop limit of 1 counts.
+ * and nothing else, with the browser call's tool parked.
  */
 const onlyToolsRun = (tasks: readonly TaskInspection[], tools: number) => {
   const running = tasks.filter(({ state }) => state.kind === "running");
   return (
     running.length === tools &&
     running.every(({ record }) => record.kind === "pi.tool") &&
-    tasks.some(
-      ({ record, state }) =>
-        record.kind === "brunch.browser-call" && state.kind === "waiting",
-    ) &&
-    tasks.some(
-      ({ record, state }) =>
-        record.kind === "brunch.browser-call.doorbell" &&
-        state.kind === "sleeping",
-    )
+    parkedTool(tasks) !== undefined
   );
 };
 
@@ -383,13 +380,13 @@ test("the crash-loop guard aborts a task a crash cut off too often, visibly", as
   });
   try {
     void drain(await send(first, chatId)).catch(() => {});
-    // Both tool tasks are running, and nothing else is.
+    // The hanging tool runs, the browser tool is parked, and nothing else runs.
     await eventually(async () => {
       const { harness, root } = await openConversation(first, chatId);
       const call = (await harness.snapshot(BrowserCallsDoc, root.id, context))
         ?.calls["browser-1"];
       const { tasks } = await harness.inspect(context);
-      return call?.status === "pending" && onlyToolsRun(tasks, 2)
+      return call?.status === "pending" && onlyToolsRun(tasks, 1)
         ? true
         : undefined;
     });
@@ -526,7 +523,7 @@ test("the crash-loop guard aborts a task a crash cut off too often, visibly", as
   }
 });
 
-test("the crash-loop guard spares a tool call waiting on a browser", async () => {
+test("a takeover counts no restart against a tool call parked on a browser, and the guard records nothing", async () => {
   const chatId = `crash-loop-browser-${randomUUID()}`;
   const toolCallId = "call-1";
   const first = startInstance(
@@ -546,7 +543,7 @@ test("the crash-loop guard spares a tool call waiting on a browser", async () =>
     await eventually(async () => {
       const { harness } = await openConversation(first, chatId);
       const { tasks } = await harness.inspect(context);
-      return onlyToolsRun(tasks, 1) ? true : undefined;
+      return onlyToolsRun(tasks, 0) ? true : undefined;
     });
 
     const reattached = await second.transport.reconnectToStream({ chatId });
@@ -554,9 +551,9 @@ test("the crash-loop guard spares a tool call waiting on a browser", async () =>
     expect(second.crashLoops).toEqual([]);
     const { harness, root } = await openConversation(second, chatId);
     const { tasks } = await harness.inspect(context);
-    expect(
-      tasks.find(({ record }) => record.kind === "pi.tool")?.record.restarts,
-    ).toBe(1);
+    expect(parkedTool(tasks)?.record.restarts ?? 0).toBe(0);
+    const { items: entries } = await root.entries({}, 50, undefined, context);
+    expect(entries.filter((entry) => CrashLoopEntry.is(entry))).toEqual([]);
 
     const claim = await claimBrowserCall(
       harness,
@@ -588,7 +585,10 @@ test("the crash-loop guard spares a tool call waiting on a browser", async () =>
   }
 });
 
-type Opened = Awaited<ReturnType<typeof openConversation>>;
+type Opened = Pick<
+  Awaited<ReturnType<typeof openConversation>>,
+  "harness" | "root"
+>;
 
 /** The browser-answer tests' crash-loop limit: one restart after the answer is not a loop. */
 const answeredLimit = 3;
@@ -664,28 +664,29 @@ const takeovers = () => {
 };
 
 /**
- * Issue the browser call, take the conversation over `waitingRestarts`
- * times while it waits, then commit the browser's `outcome`. The owner dies
- * after that commit, before it rings the doorbell, so the call stays
- * answered and its tool call open.
+ * Issue the browser call, take the conversation over `takeoversWhileParked`
+ * times while it is parked, then commit the browser's `outcome` from an
+ * owner that dies right after: a Harness opened on the conversation's
+ * storage, which runs no task, closed once the outcome is committed. The
+ * call stays answered and its tool call open until the next owner opens it.
  */
 const answerAfterWaiting = async (
   start: ReturnType<typeof takeovers>["start"],
   chatId: string,
-  waitingRestarts: number,
+  takeoversWhileParked: number,
   outcome: BrowserOutcome,
+  beforeDeath: (harness: Harness) => Promise<void> = async () => {},
 ) => {
-  // Each takeover must find the tool call still waiting on an unanswered browser, and spare it.
-  const waitingOnBrowser = (instance: Instance, expectedRestarts: number) =>
+  // Each takeover finds the tool call parked on an unanswered browser, with no restart counted.
+  const parkedOnBrowser = (instance: Instance) =>
     eventually(async () => {
       const opened = await openConversation(instance, chatId);
-      const { tasks } = await opened.harness.inspect(context);
-      const tool = tasks.find(({ record }) => record.kind === "pi.tool");
-      if (tool === undefined || !onlyToolsRun(tasks, 1)) return undefined;
-      expect(tool.record.restarts ?? 0).toBe(expectedRestarts);
+      const tool = parkedTool((await opened.harness.inspect(context)).tasks);
+      if (tool === undefined) return undefined;
+      expect(tool.record.restarts ?? 0).toBe(0);
       expect((await answeredCall(opened))?.status).toBe("pending");
       expect(instance.crashLoops).toEqual([]);
-      return { opened, tool: tool.record.id };
+      return tool.record.id;
     });
   const first = start([
     fauxAssistantMessage(
@@ -694,45 +695,54 @@ const answerAfterWaiting = async (
     ),
   ]);
   void drain(await send(first, chatId)).catch(() => {});
-  let waiting = await waitingOnBrowser(first, 0);
-  for (let restart = 0; restart < waitingRestarts; restart++) {
+  let tool = await parkedOnBrowser(first);
+  for (let takeover = 0; takeover < takeoversWhileParked; takeover++) {
     // Each takeover waits for the one before.
     // eslint-disable-next-line no-await-in-loop
-    waiting = await waitingOnBrowser(start(), restart + 1);
+    tool = await parkedOnBrowser(start());
   }
-  const { opened, tool } = waiting;
 
-  const claim = await claimBrowserCall(
-    opened.harness,
-    opened.root.id,
-    answeredCallId,
+  const pool = new Pool({ ...poolConfig, max: 1 });
+  const registry = createRegistry();
+  registry.install(browserCallExtension);
+  registry.install(hangExtension);
+  const harness = await Harness.open(
+    await postgresConversationStorage(pool)(chatId),
+    { models: createModels(), registry },
     context,
-    Date.now,
   );
-  if (claim === undefined) throw new Error("The call was not claimable.");
-  const proof: ClaimProof = {
-    conversationId: opened.root.id,
-    toolCallId: answeredCallId,
-    toolName: claim.toolName,
-    capability: claim.capability,
-    canonicalInput: claim.input,
-  };
-  const ring = vi
-    .spyOn(opened.harness, "abortTask")
-    .mockRejectedValue(new Error("Interrupted before the ring."));
-  expect(await browserOutcomes[outcome].commit(opened.harness, proof)).toBe(
-    browserOutcomes[outcome].retried,
-  );
-  expect(ring).toHaveBeenCalled();
-  const call = await answeredCall(opened);
-  expect(call?.status).toBe(browserOutcomes[outcome].status);
-  // Every restart the tool call had when the outcome committed was a wait.
-  expect(call?.ownerAtOutcome).toEqual({
-    task: tool,
-    restarts: waitingRestarts,
-  });
-  expect(await answeredToolResults(opened)).toEqual([]);
-  return { opened, ring };
+  try {
+    const opened = {
+      harness,
+      root: (await harness.conversation(ROOT_CONVERSATION_ID, context))!,
+    };
+    const claim = await claimBrowserCall(
+      harness,
+      opened.root.id,
+      answeredCallId,
+      context,
+      Date.now,
+    );
+    if (claim === undefined) throw new Error("The call was not claimable.");
+    const proof: ClaimProof = {
+      conversationId: opened.root.id,
+      toolCallId: answeredCallId,
+      toolName: claim.toolName,
+      capability: claim.capability,
+      canonicalInput: claim.input,
+    };
+    expect(await browserOutcomes[outcome].commit(harness, proof)).toBe(
+      browserOutcomes[outcome].retried,
+    );
+    const call = await answeredCall(opened);
+    expect(call?.status).toBe(browserOutcomes[outcome].status);
+    expect(call?.ownerAtOutcome).toEqual({ task: tool, restarts: 0 });
+    expect(await answeredToolResults(opened)).toEqual([]);
+    await beforeDeath(harness);
+  } finally {
+    await harness.close(context);
+    await pool.end();
+  }
 };
 
 test.each([
@@ -741,17 +751,12 @@ test.each([
   ["fail", 0],
   ["fail", 3],
 ] as const)(
-  "a browser %s does not turn %i earlier waiting restarts into a crash loop",
-  async (outcome, waitingRestarts) => {
+  "a browser %s after %i takeovers while parked is delivered on reopen, not a crash loop",
+  async (outcome, takeoversWhileParked) => {
     const chatId = `crash-loop-answered-${randomUUID()}`;
     const { start, close } = takeovers();
     try {
-      const { opened, ring } = await answerAfterWaiting(
-        start,
-        chatId,
-        waitingRestarts,
-        outcome,
-      );
+      await answerAfterWaiting(start, chatId, takeoversWhileParked, outcome);
 
       // One interruption after the answer, below the limit.
       const newerStarted = Promise.withResolvers<void>();
@@ -807,17 +812,8 @@ test.each([
       const stream = await reconnect;
       expect(stream).not.toBeNull();
       expect(replacement.crashLoops).toEqual([]);
-      // No browser retry: reopening recovers the original committed answer.
+      // No browser retry and no recovery pass: reopening delivers the committed answer.
       const recovered = await openConversation(replacement, chatId);
-      ring.mockRestore();
-      await expect(
-        recoverBrowserCallWakes(opened.harness, opened.root.id, context),
-      ).rejects.toThrow(/owned by a storage opened later|session/i);
-      await recoverBrowserCallWakes(
-        recovered.harness,
-        recovered.root.id,
-        context,
-      );
       const chunks = await drain(stream!);
       expect(textOf(chunks)).toBe("Renamed.");
       expect(chunks.at(-1)).toEqual({ type: "finish", finishReason: "stop" });
@@ -829,37 +825,30 @@ test.each([
   },
 );
 
-test("a browser answer recorded without its tool call's restart count charges every restart", async () => {
+test("a browser answer recorded without its tool call's restart count is delivered: a parked tool has no restarts to charge", async () => {
   const chatId = `crash-loop-answered-unrecorded-${randomUUID()}`;
   const { start, close } = takeovers();
   try {
-    const { opened } = await answerAfterWaiting(
+    await answerAfterWaiting(
       start,
       chatId,
       answeredLimit,
       "finish",
+      // As a call answered before the count was recorded.
+      (harness) =>
+        harness.commit(async (tx) => {
+          const call = (await tx.doc(BrowserCallsDoc, ROOT_CONVERSATION_ID))
+            .calls[answeredCallId];
+          if (call !== undefined) delete call.ownerAtOutcome;
+        }, context),
     );
-    // As a call answered before the count was recorded.
-    await opened.harness.commit(async (tx) => {
-      const call = (await tx.doc(BrowserCallsDoc, opened.root.id)).calls[
-        answeredCallId
-      ];
-      if (call !== undefined) delete call.ownerAtOutcome;
-    }, context);
 
-    const replacement = start();
-    await openConversation(replacement, chatId);
-    expect(replacement.crashLoops).toEqual([
-      {
-        conversationId: chatId,
-        tasks: [
-          expect.objectContaining({
-            kind: "pi.tool",
-            restarts: answeredLimit + 1,
-          }),
-        ],
-      },
-    ]);
+    const replacement = start([fauxAssistantMessage("Renamed.")]);
+    const recovered = await openConversation(replacement, chatId);
+    expect(replacement.crashLoops).toEqual([]);
+    await eventually(async () =>
+      (await answeredToolResults(recovered)).length === 1 ? true : undefined,
+    );
   } finally {
     await close();
     await dropSchemas([chatId]);

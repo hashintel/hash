@@ -6,27 +6,25 @@
  * Here every step is a commit, so an issued call survives a process kill and
  * an absence of any length short of its expiry.
  *
- * - The tool's issue commit records the call `pending` and creates the
- *   `BrowserCall` task that owns it, once per tool call ID: a replay-safe
- *   rerun after a restart finds the record and waits on the same task.
- * - `BrowserCall` creates a `Doorbell` child that sleeps until the call
- *   expires, and waits on it, holding no invocation.
- * - The host's `finishBrowserCall` (or `failBrowserCall`) commits the outcome,
- *   then rings the doorbell. Pi Durable 1.4.0 wakes a sleeping or waiting task
- *   early only by an abort, so ringing is `abortTask(doorbell)`; the
- *   doorbell's only meaning is "wake my owner".
- * - `BrowserCall` resumes, reads the record and ends with the outcome, which
- *   the tool returns to the model.
+ * - The tool's issue commit records the call `pending`, once per tool call
+ *   ID, naming the tool's own `pi.tool` task. The tool then parks: it sleeps
+ *   until the call expires or the outcome signal (`BrowserCallOutcomeSignal`,
+ *   keyed by the tool call ID) arrives, holding no invocation.
+ * - The host's `finishBrowserCall` (or `failBrowserCall`) commits the outcome
+ *   and signals the tool task in the same commit, so the outcome and its wake
+ *   never come apart. A signal committed before the park is kept, and the
+ *   park wakes at once.
+ * - Woken, or rerun after a crash, the tool reads the record in a commit:
+ *   an outcome is delivered, an expired call ends `expired`, and a call
+ *   still awaiting its browser parks again.
+ * - Aborted while parked, the tool's `cancel` records the call `stopped`, or
+ *   `discarded` when its outcome was committed but not yet delivered.
  *
  * Claiming has two forms. `claimBrowserCall` is the original single-shot
  * claim the proofs use. `claimBrowserCallAs` is the owner's claim rule: a
  * claim names its claimant (one per tab) and the tab's editor binding, is
  * idempotent per claimant, and moves to another claimant only until the
  * holder calls `startBrowserCall`, immediately before it executes the call.
- *
- * The tool task itself holds an invocation while it waits: a built-in
- * `pi.tool` task cannot end its phase waiting. It is replay-safe so a restart
- * reruns it instead of answering `interrupted`.
  */
 import { randomBytes } from "node:crypto";
 
@@ -35,7 +33,7 @@ import {
   type ConversationId,
   defineDoc,
   defineExtension,
-  defineTask,
+  defineSignal,
   defineTool,
   type EntryId,
   type Harness,
@@ -46,7 +44,7 @@ import {
   type ToolTaskInput,
   type Tx,
 } from "@earendil-works/pi-durable";
-import { obj, str } from "@earendil-works/pi-schema";
+import { obj, oneOf, str } from "@earendil-works/pi-schema";
 
 import {
   type BrowserCallClaim,
@@ -70,7 +68,7 @@ import { checkpointEvery } from "../shared/checkpoint-when";
 import type { HostBinding } from "../agent/host-binding";
 import type { Context } from "@earendil-works/chord/context";
 
-/** Long enough that walking away is not a failure; the doorbell ends an unanswered call then. */
+/** Long enough that walking away is not a failure; an unanswered call ends then. */
 export const callTtlMs = 24 * 60 * 60_000;
 
 /**
@@ -104,17 +102,17 @@ export type BrowserCallStatus =
   | "pending"
   /** A browser holds the capability and may be running it. */
   | "claimed"
-  /** The browser's result is committed; the doorbell is rung. */
+  /** The browser's result is committed and its tool signalled. */
   | "finished"
-  /** The browser reported the call ended without a result; the doorbell is rung. */
+  /** The browser reported the call ended without a result; its tool is signalled. */
   | "failed"
-  /** The task delivered the result to the tool. */
+  /** The tool collected the result. */
   | "settled"
-  /** The task delivered the failure to the tool. */
+  /** The tool collected the failure. */
   | "failure-settled"
   /**
    * The browser's outcome was committed, but its turn was aborted before the
-   * task delivered it. Keeps the outcome: `output` and `metadata`, or `failure`.
+   * tool collected it. Keeps the outcome: `output` and `metadata`, or `failure`.
    */
   | "discarded"
   /** No result before `expiresAt`. */
@@ -130,8 +128,13 @@ export type BrowserCallRecord = {
   /** Harness clock. */
   issuedAt: number;
   expiresAt: number;
+  /**
+   * The `pi.tool` task that issued the call and parks on its outcome. On a
+   * call issued before parking, its `BrowserCall` task instead.
+   */
   task: number;
-  doorbell: number | null;
+  /** Migration for stores created before parking: the call's `Doorbell` task, once armed. */
+  doorbell?: number | null;
   capability: string | null;
   /** Whether a browser has held the capability. */
   claimed: boolean;
@@ -219,42 +222,11 @@ export const bindBrowserDocument = async (
   document.binding = canonicalContent(binding);
 };
 
-type DoorbellState = { phase: "sleep" } | { phase: "expire" };
-
-/** Sleeps until `until`; an abort is the host ringing it. */
-const Doorbell = defineTask<{ until: number }, DoorbellState, "expired">({
-  name: "brunch.browser-call.doorbell",
-  version: 1,
-  initial: () => ({ phase: "sleep" }),
-  phases: {
-    sleep: (task, runtime, context) =>
-      runtime.sleepUntil(task.input.until, { phase: "expire" }, context),
-    expire: (_task, runtime, context) =>
-      runtime.commit(
-        () => ({
-          status: "terminal",
-          outcome: { status: "completed", result: "expired" },
-        }),
-        context,
-      ),
-  },
-  abort: (_task, runtime, context) =>
-    runtime.commit(
-      () => ({
-        status: "terminal",
-        outcome: { status: "aborted", reason: "rung" },
-      }),
-      context,
-    ),
-});
-
 export type BrowserCallOutcome =
   | { status: "settled"; output: JsonValue; metadata: JsonValue }
   | { status: "expired"; claimed: boolean }
   | { status: "stopped"; claimed: boolean }
   | { status: "failed"; disposition: BrowserCallFailureDisposition };
-
-type BrowserCallState = { phase: "arm" } | { phase: "collect" };
 
 /** Whether a browser may have run the call: it started, or held a single-shot claim. */
 const mayHaveStarted = (record: BrowserCallRecord) =>
@@ -287,7 +259,7 @@ const failureError = (
 export const isAwaitingBrowser = (record: BrowserCallRecord) =>
   record.status === "pending" || record.status === "claimed";
 
-/** The browser's outcome is committed and the task has not delivered it yet. */
+/** The browser's outcome is committed and the tool has not collected it yet. */
 export const isAnsweredUncollected = (record: BrowserCallRecord) =>
   record.status === "finished" || record.status === "failed";
 
@@ -304,7 +276,7 @@ export const isHeld = (record: BrowserCallRecord, now: number) =>
   (record.status === "claimed" && now < record.expiresAt) ||
   isAnsweredUncollected(record);
 
-/** The task delivered the browser's outcome to the tool. */
+/** The tool collected the browser's outcome. */
 const isDelivered = (record: BrowserCallRecord) =>
   record.status === "settled" || record.status === "failure-settled";
 
@@ -350,98 +322,58 @@ export const hasCommittedFailure = (record: BrowserCallRecord) =>
   record.status === "failure-settled" ||
   (record.status === "discarded" && record.failure !== undefined);
 
-const BrowserCall = defineTask<
-  { conversationId: ConversationId; toolCallId: string },
-  BrowserCallState,
-  BrowserCallOutcome
->({
-  name: "brunch.browser-call",
+/**
+ * Wakes a parked browser tool: its call's outcome is committed. The outcome
+ * itself is in `BrowserCallsDoc`; the value only says which kind it is.
+ */
+export const BrowserCallOutcomeSignal = defineSignal({
+  name: "brunch.browser-call.outcome",
   version: 1,
-  initial: () => ({ phase: "arm" }),
-  phases: {
-    arm: (task, runtime, context) =>
-      runtime.commit(async (tx) => {
-        const record = (
-          await tx.doc(BrowserCallsDoc, task.input.conversationId)
-        ).calls[task.input.toolCallId];
-        if (record === undefined) throw new Error("Browser call not issued.");
-        // Answered before this phase ran: nothing to wait for.
-        if (isAnsweredUncollected(record))
-          return { status: "running", checkpoint: { phase: "collect" } };
-        const doorbell = await tx.createTask(
-          Doorbell,
-          { until: record.expiresAt },
-          { ownership: { kind: "task", taskId: task.id } },
-        );
-        record.doorbell = doorbell;
-        return {
-          status: "waiting",
-          on: [doorbell],
-          policy: "allSettled",
-          checkpoint: { phase: "collect" },
-        };
-      }, context),
-    collect: (task, runtime, context) =>
-      runtime.commit(async (tx) => {
-        const record = (
-          await tx.doc(BrowserCallsDoc, task.input.conversationId)
-        ).calls[task.input.toolCallId];
-        if (record === undefined) throw new Error("Browser call not issued.");
-        // Keep the capability on answered calls solely to authenticate result receipts.
-        if (record.status === "finished") {
-          record.status = "settled";
-          return {
-            status: "terminal",
-            outcome: {
-              status: "completed",
-              result: {
-                status: "settled",
-                output: copyJson(record.output),
-                metadata: copyJson(record.metadata),
-              },
-            },
-          };
-        }
-        if (record.status === "failed") {
-          record.status = "failure-settled";
-          return {
-            status: "terminal",
-            outcome: {
-              status: "completed",
-              result: {
-                status: "failed",
-                disposition: record.failure ?? "failed",
-              },
-            },
-          };
-        }
-        // No outcome: the doorbell expired, or ended early without a ring.
-        const cause = runtime.now() < record.expiresAt ? "stopped" : "expired";
-        record.status = cause;
-        record.capability = null;
-        return {
-          status: "terminal",
-          outcome: {
-            status: "completed",
-            result: { status: cause, claimed: record.claimed },
-          },
-        };
-      }, context),
-  },
-  abort: (task, runtime, context) =>
-    runtime.commit(async (tx) => {
-      const record = (await tx.doc(BrowserCallsDoc, task.input.conversationId))
-        .calls[task.input.toolCallId];
-      if (record !== undefined && isAwaitingBrowser(record)) {
-        record.status = "stopped";
-        record.capability = null;
-      } else if (record !== undefined && isAnsweredUncollected(record)) {
-        // The capability stays, as on a delivered outcome, for retried receipts.
-        record.status = "discarded";
-      }
-      return { status: "terminal", outcome: { status: "aborted" } };
-    }, context),
+  schema: obj({ status: oneOf(["finished", "failed"]) }),
 });
+
+/**
+ * The status the tool that waits on `record` settles it in at `now`, or
+ * `undefined` to keep waiting: a committed outcome is delivered, and a call
+ * past its expiry ends `expired`. A call the tool already settled keeps its
+ * status, for a tool rerun before Pi committed its result. `parked` is false
+ * for a call issued before parking, whose outcome cannot wake this tool, so
+ * it ends `stopped` instead of waiting.
+ */
+const settledStatus = (
+  record: BrowserCallRecord,
+  now: number,
+  parked: boolean,
+): BrowserCallStatus | undefined => {
+  if (record.status === "finished") return "settled";
+  if (record.status === "failed") return "failure-settled";
+  if (!isAwaitingBrowser(record)) return record.status;
+  if (!parked) return "stopped";
+  return now < record.expiresAt ? undefined : "expired";
+};
+
+/** What the tool returns for `record`, once settled (`settledStatus`). */
+const outcomeOf = (record: BrowserCallRecord): BrowserCallOutcome => {
+  const delivered =
+    record.status === "settled" ||
+    record.status === "failure-settled" ||
+    record.status === "discarded";
+  if (delivered && record.failure !== undefined)
+    return { status: "failed", disposition: record.failure };
+  if (record.status === "failure-settled")
+    return { status: "failed", disposition: "failed" };
+  if (delivered)
+    return {
+      status: "settled",
+      output: copyJson(record.output),
+      metadata: copyJson(record.metadata),
+    };
+  if (record.status === "expired" || record.status === "stopped")
+    return { status: record.status, claimed: record.claimed };
+  throw new Error(
+    `Browser call ${record.toolCallId} is ${record.status}, which has no outcome for its tool.`,
+  );
+};
 
 /** The model-facing face of a browser tool: Pi's tool fields without `execute`. */
 export type BrowserToolDefinition<TParameters extends object> = {
@@ -564,9 +496,8 @@ const messageOf = (error: unknown) =>
 /**
  * A tool the bound browser runs, the tool call waiting for the browser's
  * result: the call is recorded `pending` in `BrowserCallsDoc` with the
- * conversation's binding, a `BrowserCall` task waits for its outcome, and the
- * browser's output becomes the tool's result. Its tasks are registered by
- * `browserCallExtension`, which must be installed wherever it runs.
+ * conversation's binding, the tool parks until the browser's outcome signals
+ * it or the call expires, and the browser's output becomes the tool's result.
  *
  * Before the commit that would issue it, a call's input is parsed
  * (`parseInput`), then checked (`refuse`), and a document change is checked
@@ -629,27 +560,40 @@ export const defineWaitingBrowserTool = <
               options.noViewRefusal,
             )
           : undefined;
-      const issued = await api.commit(
+      const decided = await api.commit(
         async (
           tx,
         ): Promise<
-          | { readonly task: TaskId<BrowserCallOutcome> }
+          | {
+              readonly outcome: BrowserCallOutcome;
+              readonly record: BrowserCallRecord;
+            }
+          | { readonly park: number }
           | { readonly refusal: string }
         > => {
           const { calls } = await tx.doc(BrowserCallsDoc, conversationId);
           const existing = calls[callId];
-          if (existing !== undefined)
-            return { task: existing.task as TaskId<BrowserCallOutcome> };
+          if (existing !== undefined) {
+            const status = settledStatus(
+              existing,
+              api.now(),
+              existing.task === api.taskId,
+            );
+            if (status === undefined) return { park: existing.expiresAt };
+            // An answered call keeps its capability, solely to authenticate retried receipts.
+            if (status === "expired" || status === "stopped")
+              existing.capability = null;
+            existing.status = status;
+            return {
+              outcome: outcomeOf(existing),
+              record: copyJson(existing) as BrowserCallRecord,
+            };
+          }
           if (freshness !== undefined && "refusal" in freshness)
             return { refusal: freshness.refusal };
           const expectedRevision = freshness?.revision;
           const position = await issuePosition(tx, api.taskId, callId);
           const { binding } = await tx.doc(BrowserBindingDoc, conversationId);
-          const task = await tx.createTask(
-            BrowserCall,
-            { conversationId, toolCallId: callId },
-            { ownership: { kind: "task", taskId: api.taskId } },
-          );
           const issuedAt = api.now();
           calls[callId] = {
             toolCallId: callId,
@@ -659,8 +603,7 @@ export const defineWaitingBrowserTool = <
             status: "pending",
             issuedAt,
             expiresAt: issuedAt + callTtlMs,
-            task,
-            doorbell: null,
+            task: api.taskId,
             capability: null,
             claimed: false,
             output: null,
@@ -669,16 +612,18 @@ export const defineWaitingBrowserTool = <
             ...position,
             ...(expectedRevision === undefined ? {} : { expectedRevision }),
           };
-          return { task };
+          return { park: issuedAt + callTtlMs };
         },
         context,
       );
-      if ("refusal" in issued) return errorResult(issued.refusal);
-      const { state } = await api.waitForTask(issued.task, context);
-      const { outcome } = state;
-      if (outcome.status !== "completed")
-        throw new Error(`Browser call task ended ${outcome.status}.`);
-      const { result } = outcome;
+      if ("refusal" in decided) return errorResult(decided.refusal);
+      if ("park" in decided)
+        return {
+          kind: "sleep",
+          until: decided.park,
+          signals: [BrowserCallOutcomeSignal.key(callId)],
+        };
+      const { outcome: result, record } = decided;
       if (result.status === "failed") {
         const text = failureError(definition.name, result.disposition);
         return result.disposition === "failed"
@@ -686,11 +631,6 @@ export const defineWaitingBrowserTool = <
           : errorResult(text);
       }
       if (result.status === "expired" || result.status === "stopped") {
-        const record = (await api.snapshot(
-          BrowserCallsDoc,
-          conversationId,
-          context,
-        ))!.calls[callId]!;
         const text = unfinishedError(record, result.status);
         return mayHaveStarted(record)
           ? mayHaveRunError(text)
@@ -727,6 +667,20 @@ export const defineWaitingBrowserTool = <
         } satisfies BrowserToolEnvelope,
       };
     },
+    // Aborted while parked: no outcome can reach the turn any more.
+    cancel: async (_args, api, context) => {
+      await api.commit(async (tx) => {
+        const record = (await tx.doc(BrowserCallsDoc, api.conversationId))
+          .calls[api.callId];
+        if (record !== undefined && isAwaitingBrowser(record)) {
+          record.status = "stopped";
+          record.capability = null;
+        } else if (record !== undefined && isAnsweredUncollected(record)) {
+          // The capability stays, as on a delivered outcome, for retried receipts.
+          record.status = "discarded";
+        }
+      }, context);
+    },
   });
 };
 
@@ -754,11 +708,10 @@ export const setNetTitleTool = defineWaitingBrowserTool(setNetTitleDefinition, {
   checksNetView: false,
 });
 
-/** The browser-call tasks, and `setNetTitle` for the proofs and probes that call it alone. */
+/** `setNetTitle`, for the proofs and probes that call it alone. */
 export const browserCallExtension = defineExtension({
   name: "brunch-browser-call",
   tools: [setNetTitleTool],
-  tasks: [BrowserCall, Doorbell],
 });
 
 /** The issued record, copied out of a draft as the claim the browser receives. */
@@ -921,7 +874,7 @@ export const startBrowserCall = (
   }, context);
 
 /**
- * The holder is still working on the call. A call's expiry is the doorbell's
+ * The holder is still working on the call. A call's expiry is its park's
  * (`callTtlMs`), not a lease, so this only confirms the claim still holds.
  */
 export const renewBrowserCall = async (
@@ -936,6 +889,37 @@ export const renewBrowserCall = async (
     await harness.snapshot(BrowserCallsDoc, conversationId, context)
   )?.calls[toolCallId];
   return heldCall(record, proof) && isAdmittable(record, now());
+};
+
+/**
+ * Migration for stores created before parking: end the `BrowserCall` task,
+ * and with it its `Doorbell`, of every call issued before parking that is
+ * still live. Their definitions are gone, so the abort settles them
+ * `orphaned`; the tool that waited on them reruns, ends the call `stopped`
+ * unless its outcome was committed, and can then end. A record with a
+ * `doorbell` key is such a call.
+ */
+export const endPreParkingBrowserCalls = async (
+  harness: Harness,
+  conversationId: ConversationId,
+  context: Context,
+) => {
+  const calls =
+    (await harness.snapshot(BrowserCallsDoc, conversationId, context))?.calls ??
+    {};
+  const live = await Promise.all(
+    Object.values(calls)
+      .filter((record) => record.doorbell !== undefined)
+      .map(async ({ task }) => {
+        const record = await harness.getTask(task as TaskId, context);
+        return record !== undefined && record.state.status !== "terminal"
+          ? [task as TaskId]
+          : [];
+      }),
+  );
+  await Promise.all(
+    live.flat().map((task) => harness.abortTask(task, context)),
+  );
 };
 
 /** A browser's result for a call it claimed, as Brunch's panel posts it. */
@@ -967,86 +951,59 @@ const ownerAtOutcome = async (
   tx: Tx,
   record: BrowserCallRecord,
 ): Promise<BrowserCallRecord["ownerAtOutcome"]> => {
-  const owner = (await tx.task(record.task as TaskId))?.owner;
+  const owner = await tx.task(record.task as TaskId);
   if (owner === undefined) return undefined;
-  return { task: owner, restarts: (await tx.task(owner))?.restarts ?? 0 };
+  return { task: record.task as TaskId, restarts: owner.restarts ?? 0 };
 };
 
-/** Ring a call's doorbell, if `arm` has created one; before then `arm` finds the call answered. */
-const ring = async (harness: Harness, doorbell: TaskId, context: Context) => {
-  const task = await harness.getTask(doorbell, context);
-  if (
-    task !== undefined &&
-    task.state.status !== "terminal" &&
-    !task.abortRequested
-  )
-    await harness.abortTask(doorbell, context);
-};
-
-/** Commit only the wake, never run the browser effect or replace its outcome. */
-export const recoverBrowserCallWakes = async (
-  harness: Harness,
-  conversationId: ConversationId,
-  context: Context,
+/**
+ * Signal `record`'s parked tool that its outcome, `status`, is committed, in
+ * the caller's commit, so the wake cannot come apart from the outcome.
+ * Returns the tool's `ownerAtOutcome`, read in the same commit.
+ */
+const signalOutcome = async (
+  tx: Tx,
+  record: BrowserCallRecord,
+  status: "finished" | "failed",
 ) => {
-  const calls =
-    (await harness.snapshot(BrowserCallsDoc, conversationId, context))?.calls ??
-    {};
-  await Promise.all(
-    Object.values(calls).flatMap((record) =>
-      isAnsweredUncollected(record) && record.doorbell !== null
-        ? [ring(harness, record.doorbell as TaskId, context)]
-        : [],
-    ),
+  const owner = await ownerAtOutcome(tx, record);
+  // `duplicate` or `closed` changes nothing: the tool reads the record, not the signal.
+  await tx.signal(
+    record.task as TaskId,
+    BrowserCallOutcomeSignal,
+    record.toolCallId,
+    { status },
   );
+  return owner;
 };
 
 /**
- * Return the committed receipt even if the wake fails. Every failure here has
- * failed the Session (Pi exempts only reads, and `ring` reads nothing that
- * can throw a `StorageRequestError`), so the next owner's
- * `recoverBrowserCallWakes` rings again.
+ * Commit a claimed call's result and signal its tool in the same commit:
+ * Brunch's `settleBrowserCall`. A retry with the same capability finds the
+ * result committed and answers the same.
  */
-const ringAfterCommit = async (
-  harness: Harness,
-  doorbell: number | null,
-  context: Context,
-) => {
-  if (doorbell === null) return;
-  await ring(harness, doorbell as TaskId, context).catch(() => {});
-};
-
-/**
- * Commit a claimed call's result and wake its task: Brunch's
- * `settleBrowserCall`. A retry with the same capability after a crash
- * between the commit and the ring rings again.
- */
-export const finishBrowserCall = async (
+export const finishBrowserCall = (
   harness: Harness,
   result: BrowserCallResult,
   context: Context,
   now: () => number,
-): Promise<"settled" | "not-issued"> => {
-  const doorbell = await withBrowserClaimDecision(harness, () =>
+): Promise<"settled" | "not-issued"> =>
+  withBrowserClaimDecision(harness, () =>
     harness.commit(async (tx) => {
       const record = (await tx.doc(BrowserCallsDoc, result.conversationId))
         .calls[result.toolCallId];
-      if (!carriesClaim(record, result)) return undefined;
-      if (hasCommittedResult(record)) return null;
+      if (!carriesClaim(record, result)) return "not-issued";
+      if (hasCommittedResult(record)) return "settled";
       if (record.status === "claimed" && isAdmittable(record, now())) {
+        const owner = await signalOutcome(tx, record, "finished");
         record.status = "finished";
         record.output = (result.output ?? null) as JsonValue;
         record.metadata = (result.metadata ?? null) as JsonValue;
-        const owner = await ownerAtOutcome(tx, record);
         if (owner !== undefined) record.ownerAtOutcome = owner;
       }
-      return record.status === "finished" ? record.doorbell : undefined;
+      return record.status === "finished" ? "settled" : "not-issued";
     }, context),
   );
-  if (doorbell === undefined) return "not-issued";
-  await ringAfterCommit(harness, doorbell, context);
-  return "settled";
-};
 
 /** A browser's report that a claimed call ended without a result, as Brunch's panel posts it. */
 export type BrowserCallFailure = Omit<
@@ -1057,35 +1014,32 @@ export type BrowserCallFailure = Omit<
 };
 
 /**
- * Commit that a claimed call ended without a result and wake its task:
- * Brunch's `failBrowserCall`. A started call cannot be reported unstarted or
- * stale; it fails with its effect unknown. A retry rings again.
+ * Commit that a claimed call ended without a result and signal its tool in
+ * the same commit: Brunch's `failBrowserCall`. A started call cannot be
+ * reported unstarted or stale; it fails with its effect unknown. A retry
+ * finds the failure committed and answers the same.
  */
-export const failBrowserCall = async (
+export const failBrowserCall = (
   harness: Harness,
   failure: BrowserCallFailure,
   context: Context,
   now: () => number,
-): Promise<"failed" | "not-issued"> => {
-  const doorbell = await withBrowserClaimDecision(harness, () =>
+): Promise<"failed" | "not-issued"> =>
+  withBrowserClaimDecision(harness, () =>
     harness.commit(async (tx) => {
       const record = (await tx.doc(BrowserCallsDoc, failure.conversationId))
         .calls[failure.toolCallId];
-      if (!carriesClaim(record, failure)) return undefined;
-      if (hasCommittedFailure(record)) return null;
+      if (!carriesClaim(record, failure)) return "not-issued";
+      if (hasCommittedFailure(record)) return "failed";
       if (record.status === "claimed" && isAdmittable(record, now())) {
-        record.status = "failed";
         record.failure =
           record.started === true && failure.disposition !== "failed"
             ? "failed"
             : failure.disposition;
-        const owner = await ownerAtOutcome(tx, record);
+        const owner = await signalOutcome(tx, record, "failed");
+        record.status = "failed";
         if (owner !== undefined) record.ownerAtOutcome = owner;
       }
-      return record.status === "failed" ? record.doorbell : undefined;
+      return record.status === "failed" ? "failed" : "not-issued";
     }, context),
   );
-  if (doorbell === undefined) return "not-issued";
-  await ringAfterCommit(harness, doorbell, context);
-  return "failed";
-};
