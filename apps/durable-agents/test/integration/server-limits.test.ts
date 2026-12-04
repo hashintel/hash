@@ -52,6 +52,7 @@ import {
   claimBrowserCall,
   failBrowserCall,
   finishBrowserCall,
+  setNetTitleTool,
 } from "../../src/browser-call/browser-call";
 import {
   conversationSchema,
@@ -94,6 +95,28 @@ const noteTool = defineTool({
   execute: async () => ({ output: [{ type: "text", text: "Noted." }] }),
 });
 const noteExtension = defineExtension({ name: "note", tools: [noteTool] });
+
+/**
+ * The waiting browser tool, held running where it would park: its call is
+ * issued and open to the browser, and a crash cuts the tool off.
+ */
+const unparkedBrowserExtension = defineExtension({
+  name: "unparked-browser-call",
+  tools: [
+    defineTool({
+      ...setNetTitleTool,
+      execute: async (args, api, toolContext) => {
+        const result = await setNetTitleTool.execute(args, api, toolContext);
+        if (result.kind === undefined) return result;
+        return new Promise<never>((_resolve, reject) => {
+          toolContext.abortSignal?.addEventListener("abort", () =>
+            reject(new Error("aborted")),
+          );
+        });
+      },
+    }),
+  ],
+});
 
 /**
  * A generation hook that lets the run's first model request through and
@@ -149,7 +172,12 @@ const startInstance = (
   retry: { readonly maxRetries?: number } = {},
   {
     holdsLaterRequests = false,
-  }: { readonly holdsLaterRequests?: boolean } = {},
+    browserExtension = browserCallExtension,
+  }: {
+    readonly holdsLaterRequests?: boolean;
+    /** The extension that defines the browser tool. */
+    readonly browserExtension?: typeof browserCallExtension;
+  } = {},
 ) => {
   const pool = new Pool(poolConfig);
   const faux = fauxProvider();
@@ -165,7 +193,7 @@ const startInstance = (
     storageExists: postgresConversationExists(pool),
     createRegistry: () => {
       const registry = createRegistry();
-      registry.install(browserCallExtension);
+      registry.install(browserExtension);
       registry.install(hangExtension);
       registry.install(noteExtension);
       if (holdsLaterRequests) registry.install(holdLaterRequests());
@@ -667,6 +695,102 @@ test("a tool call a crash cut off at the restart limit ends with a restart_limit
     await dropSchemas([chatId]);
   }
 });
+
+test.each(["claimed", "finished"] as const)(
+  "a %s browser call whose tool the restart limit ended does not hold its unwatched turn",
+  async (status) => {
+    const chatId = `restart-limit-held-${randomUUID()}`;
+    const callId = "browser-1";
+    const first = startInstance(
+      [
+        fauxAssistantMessage(
+          fauxToolCall(browserToolName, { title: "Dryer" }, { id: callId }),
+          { stopReason: "toolUse" },
+        ),
+      ],
+      { restartLimit: 1 },
+      {},
+      { browserExtension: unparkedBrowserExtension },
+    );
+    // After the cut-off call's error result the model never answers, so the turn runs until something aborts it.
+    const second = startInstance(
+      [neverAnswers],
+      { restartLimit: 1, abandonedTurnMs: 50 },
+      {},
+      { browserExtension: unparkedBrowserExtension },
+    );
+    try {
+      void drain(await send(first, chatId)).catch(() => {});
+      const { harness, root } = await openConversation(first, chatId);
+      // The call is issued and its tool runs, not parked.
+      await eventually(async () => {
+        const call = (await harness.snapshot(BrowserCallsDoc, root.id, context))
+          ?.calls[callId];
+        const { tasks } = await harness.inspect(context);
+        return call?.status === "pending" &&
+          tasks.some(
+            ({ record, state }) =>
+              record.kind === "pi.tool" && state.kind === "running",
+          )
+          ? true
+          : undefined;
+      });
+      const claim = await claimBrowserCall(
+        harness,
+        root.id,
+        callId,
+        context,
+        Date.now,
+      );
+      expect(claim).toBeDefined();
+      if (status === "finished")
+        await finishBrowserCall(
+          harness,
+          {
+            conversationId: root.id,
+            toolCallId: callId,
+            toolName: claim!.toolName,
+            capability: claim!.capability,
+            canonicalInput: claim!.input,
+            output: { applied: true, title: "Dryer" },
+          },
+          context,
+          Date.now,
+        );
+      expect(
+        (await harness.snapshot(BrowserCallsDoc, root.id, context))?.calls[
+          callId
+        ]?.status,
+      ).toBe(status);
+
+      // The takeover ends the tool at the limit without its `cancel`, so the
+      // call keeps its status; no stream follows the turn, which waits on a
+      // model that never answers, and the sweep aborts it.
+      const opened = await openConversation(second, chatId);
+      const live = await eventually(async () => {
+        const snapshot = await opened.harness.snapshot(
+          LiveDoc,
+          opened.root.id,
+          context,
+        );
+        return snapshot?.run === undefined ? snapshot : undefined;
+      });
+      expect(live.runFailure?.reason).toBe("aborted");
+      expect(second.crashEndings).toEqual([
+        {
+          conversationId: chatId,
+          kind: "task_interrupted",
+          reason: "restart_limit",
+          taskKind: "pi.tool",
+          restarts: 1,
+        },
+      ]);
+    } finally {
+      await Promise.allSettled([first.close(), second.close()]);
+      await dropSchemas([chatId]);
+    }
+  },
+);
 
 test("a takeover counts no restart against a tool call parked on a browser, so the restart limit ends nothing", async () => {
   const chatId = `restart-limit-browser-${randomUUID()}`;

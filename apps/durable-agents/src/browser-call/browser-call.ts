@@ -48,6 +48,7 @@ import {
   type Harness,
   type JsonObject,
   type TaskId,
+  type TaskRecord,
   type ToolExecutionApi,
   type ToolRegistration,
   type ToolTaskInput,
@@ -334,6 +335,17 @@ const isDelivered = (record: BrowserCallRecord) =>
   record.status === "settled" || record.status === "failure-settled";
 
 /**
+ * Whether the tool task that waits on a call can no longer collect an
+ * outcome: it ended, is ending, or carries an abort mark.
+ */
+const toolTaskEnded = <Result>(
+  task: TaskRecord<JsonValue, JsonValue, Result>,
+) =>
+  task.abortRequested ||
+  task.state.status === "completing" ||
+  task.state.status === "terminal";
+
+/**
  * When a call of `calls` could next stop holding its turn: the earliest
  * deadline of a held call (`heldUntil`), or, for an unclaimed call, the end
  * of a lease a claim taken at `now` would hold, since a claim after this
@@ -354,15 +366,43 @@ const nextHoldChange = (
   );
 
 /**
+ * Whether `record` may still hold its turn as far as its tool task says: a
+ * call held by its record (`heldUntil`), or delivered to its tool task
+ * (`task`) whose result Pi has not yet committed, which it does in the
+ * commit that ends the task. Either holds only while the tool task is live:
+ * Pi Durable runs no `cancel` for a call it ends with `restart_limit`, so a
+ * call left `claimed`, `finished` or `failed` then would hold the turn until
+ * it expires, or forever. A call issued before parking (a `doorbell` key)
+ * has no tool task in `task` and keeps the rule it had before parking, and
+ * a held call whose task this store does not hold holds as its record says.
+ */
+const holdsWithLiveTool = async (
+  harness: Harness,
+  record: BrowserCallRecord,
+  now: number,
+  context: Context,
+) => {
+  const held = heldUntil(record, now) !== undefined;
+  if (!held && !isDelivered(record)) return false;
+  if (held && record.doorbell !== undefined) return true;
+  const task = await harness.getTask(record.task as TaskId, context);
+  if (task === undefined) return held;
+  // A pre-parking call's `task` is its own task, not the tool's: delivered,
+  // it holds while that task is live, as before parking.
+  if (record.doorbell !== undefined) return task.state.status !== "terminal";
+  return !toolTaskEnded(task);
+};
+
+/**
  * Whether aborting the turn of `calls` would discard an outcome, and until
  * when that answer can stand: `undefined` when nothing holds the turn; the
  * earliest time a call's hold could end (`nextHoldChange`); or `"settling"`
  * when a held outcome is on its way into the turn and ends its hold by
  * itself, soon, at no deadline.
  *
- * A call holds the turn by its record (`heldUntil`), or because its outcome
- * was delivered to a tool task that is still live, so Pi has not committed
- * its result, which it does in the commit that ends the task.
+ * Only a call whose tool task is live holds the turn (`holdsWithLiveTool`):
+ * by its record (`heldUntil`), or because its outcome was delivered to that
+ * task and Pi has not committed its result.
  */
 export const turnHeldUntil = async (
   harness: Harness,
@@ -370,27 +410,15 @@ export const turnHeldUntil = async (
   now: number,
   context: Context,
 ): Promise<number | "settling" | undefined> => {
-  if (calls.some((record) => heldUntil(record, now) === Infinity))
-    return "settling";
-  const until = nextHoldChange(calls, now);
-  if (until !== Infinity) return until;
-  return (await deliveredToLiveTool(harness, calls, context))
-    ? "settling"
-    : undefined;
-};
-
-/** Whether an outcome of `calls` was delivered to a tool task that is still live. */
-const deliveredToLiveTool = async (
-  harness: Harness,
-  calls: readonly BrowserCallRecord[],
-  context: Context,
-) => {
-  const owners = new Set<number>(
-    calls.flatMap((record) => (isDelivered(record) ? [record.task] : [])),
+  const holding = await Promise.all(
+    calls.map((record) => holdsWithLiveTool(harness, record, now, context)),
   );
-  if (owners.size === 0) return false;
-  const { tasks } = await harness.inspect(context);
-  return tasks.some(({ record }) => owners.has(record.id));
+  const held = calls.filter((_record, index) => holding[index]);
+  if (held.some((record) => heldUntil(record, now) === Infinity))
+    return "settling";
+  const until = nextHoldChange(held, now);
+  if (until !== Infinity) return until;
+  return held.some(isDelivered) ? "settling" : undefined;
 };
 
 /**
@@ -815,12 +843,7 @@ export const browserCallExtension = defineExtension({
 const ownerEnded = async (tx: Tx, record: BrowserCallRecord) => {
   if (record.doorbell !== undefined) return false;
   const owner = await tx.task(record.task as TaskId);
-  return (
-    owner !== undefined &&
-    (owner.abortRequested ||
-      owner.state.status === "completing" ||
-      owner.state.status === "terminal")
-  );
+  return owner !== undefined && toolTaskEnded(owner);
 };
 
 /** The issued record, copied out of a draft as the claim the browser receives. */
