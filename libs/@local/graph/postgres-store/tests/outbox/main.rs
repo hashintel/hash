@@ -114,8 +114,12 @@ async fn read<C: AsClient, S: TransactionState>(
     web_id: WebId,
 ) -> Vec<EntityOutboxEvent> {
     store
-        .entity_outbox_events_after(cursor, NonZero::<u32>::MAX)
-        .try_filter(|event| future::ready(event.entity_id.web_id == web_id))
+        .entity_outbox_matches_after(cursor, NonZero::<u32>::MAX)
+        .try_filter_map(|matched| {
+            future::ready(Ok(
+                (matched.event.entity_id.web_id == web_id).then_some(matched.event)
+            ))
+        })
         .try_collect()
         .await
         .expect("could not read the entity outbox")
@@ -279,7 +283,8 @@ async fn limit_splits_a_transaction() {
 
         let first_page: Vec<_> = reader
             .connection
-            .entity_outbox_events_after(Some(cursor), NonZero::new(2).expect("2 is not zero"))
+            .entity_outbox_matches_after(Some(cursor), NonZero::new(2).expect("2 is not zero"))
+            .map_ok(|matched| matched.event)
             .try_collect()
             .await
             .expect("could not read the first page");
@@ -287,7 +292,8 @@ async fn limit_splits_a_transaction() {
 
         let second_page: Vec<_> = reader
             .connection
-            .entity_outbox_events_after(Some(first_page[1].cursor), NonZero::<u32>::MIN)
+            .entity_outbox_matches_after(Some(first_page[1].cursor), NonZero::<u32>::MIN)
+            .map_ok(|matched| matched.event)
             .try_collect()
             .await
             .expect("could not read the second page");
