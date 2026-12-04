@@ -293,3 +293,56 @@ async fn limit_splits_a_transaction() {
     })
     .await;
 }
+
+#[tokio::test]
+async fn cursor_is_absent_until_stored_and_then_replaced() {
+    let mut database = DatabaseTestWrapper::new().await;
+    let transaction = database
+        .connection
+        .transaction()
+        .await
+        .expect("could not begin the transaction");
+    let relay = Uuid::now_v7().to_string();
+    let read = async || {
+        transaction
+            .entity_outbox_cursor(&relay)
+            .await
+            .expect("could not read the cursor")
+    };
+    let first = EntityOutboxCursor {
+        transaction_id: TransactionId::new(7),
+        ordinal: 3,
+    };
+    let second = EntityOutboxCursor {
+        transaction_id: TransactionId::new(8),
+        ordinal: 0,
+    };
+
+    assert_eq!(read().await, None);
+    for cursor in [first, second] {
+        transaction
+            .store_entity_outbox_cursor(&relay, cursor)
+            .await
+            .expect("could not store the cursor");
+        assert_eq!(read().await, Some(cursor));
+    }
+}
+
+#[tokio::test]
+async fn relay_lock_is_held_by_one_connection_per_relay() {
+    let holder = DatabaseTestWrapper::new().await;
+    let contender = DatabaseTestWrapper::new().await;
+    let relay = Uuid::now_v7().to_string();
+    let other_relay = Uuid::now_v7().to_string();
+    let try_lock = async |database: &DatabaseTestWrapper, relay: &str| {
+        database
+            .connection
+            .try_lock_entity_outbox_relay(relay)
+            .await
+            .expect("could not request the relay lock")
+    };
+
+    assert!(try_lock(&holder, &relay).await);
+    assert!(!try_lock(&contender, &relay).await);
+    assert!(try_lock(&contender, &other_relay).await);
+}
