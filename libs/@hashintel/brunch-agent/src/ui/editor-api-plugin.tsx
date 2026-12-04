@@ -32,7 +32,7 @@ export type BrunchEditorApi = AccessApi<typeof brunchAccess>;
 
 /**
  * Brunch's assistant, between the host that assembles it outside the editor
- * and the plugin that renders it inside. The host provides it above
+ * and the plugin that renders it inside. `BrunchProvider` provides it above
  * `<Petrinaut>`. The plugin's content calls `show` while the editor shows
  * Brunch's assistant on a document, and the host assembles `assistant` for
  * that document only.
