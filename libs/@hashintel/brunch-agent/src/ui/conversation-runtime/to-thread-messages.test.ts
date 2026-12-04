@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 
+import { browserResultMetadataKey } from "../../client-tools/browser-tool-result";
 import { toThreadMessages } from "./to-thread-messages";
 
 import type {
@@ -326,6 +327,36 @@ describe("tool calls", () => {
     });
     expect(content[1]).toMatchObject({ result: "boom", isError: true });
     expect(content[1]).not.toHaveProperty("approval");
+  });
+
+  test("a browser result's metadata becomes the part's artifact, beside the bare result", () => {
+    const metadata = { documentRevision: { before: "r1" }, marker: "kept" };
+    const { content } = only(
+      viewOf(
+        [
+          assistant({ type: "complete" }, [
+            {
+              type: "dynamic-tool",
+              toolName: "readNet",
+              toolCallId: "t1",
+              state: "output-available",
+              input: {},
+              // As Brunch's adapter maps a settled browser result.
+              output: { places: 3, [browserResultMetadataKey]: metadata },
+            },
+          ]),
+        ],
+        { t1: { status: "done" } },
+      ),
+    );
+    expect(content[0]).toEqual({
+      type: "tool-call",
+      toolCallId: "t1",
+      toolName: "readNet",
+      args: {},
+      result: { places: 3 },
+      artifact: metadata,
+    });
   });
 
   test("maps a data part by name", () => {

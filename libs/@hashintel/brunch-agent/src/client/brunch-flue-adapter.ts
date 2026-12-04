@@ -1,13 +1,13 @@
 import { z } from "zod";
 
 import {
-  browserToolOutput,
   brunchSignals,
   petrinautUserMessageText,
   projectBrunchMessageMetadata,
 } from "@hashintel/brunch-agent";
 import { createFlueAiSdkAdapter } from "@local/flue-aisdk-transport";
 
+import { browserToolOutputWithMetadata } from "../client-tools/browser-tool-result";
 import { canonicalPetrinautClientToolNames } from "./tools/brunch-client-tools";
 
 import type {
@@ -66,7 +66,8 @@ export const createBrunchFlueAdapter = (
   const adapter = createFlueAiSdkAdapter<PetrinautAiMessage>({
     ...tools,
     ...reporting,
-    mapToolOutput: browserToolOutput,
+    // A browser result's metadata stays beside its output, for a block to read.
+    mapToolOutput: browserToolOutputWithMetadata,
     metadataSchema: petrinautMessageMetadataSchema,
     projectMetadata: projectBrunchMessageMetadata,
     userSignalTags: new Set([brunchSignals.ledgerComments]),

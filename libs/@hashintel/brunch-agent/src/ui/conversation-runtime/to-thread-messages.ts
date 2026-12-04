@@ -1,5 +1,7 @@
 import { getToolName, isDataUIPart, isToolUIPart } from "ai";
 
+import { browserToolResultOf } from "../../client-tools/browser-tool-result";
+
 import type {
   ConversationAssistantMessage,
   ConversationCall,
@@ -43,7 +45,7 @@ export const hasPendingApproval = ({
 const settlementOf = (part: ToolPart) => {
   switch (part.state) {
     case "output-available":
-      return { result: part.output };
+      return resultOf(part.output);
     case "output-error":
       return { result: part.errorText, isError: true };
     case "output-denied":
@@ -142,6 +144,12 @@ const textStatusOf = (
         ? { type: "incomplete", reason: "cancelled" }
         : { type: "incomplete", reason: "error" };
   }
+};
+
+/** A browser result's metadata is the part's UI-only `artifact`, never its `result`. */
+const resultOf = (output: unknown) => {
+  const { output: result, metadata } = browserToolResultOf(output);
+  return metadata === undefined ? { result } : { result, artifact: metadata };
 };
 
 const filePartOf = (part: FilePart) => ({

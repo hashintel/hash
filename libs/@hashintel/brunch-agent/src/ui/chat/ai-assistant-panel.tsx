@@ -52,6 +52,7 @@ import {
   FlueChatAdmissionError,
 } from "@local/flue-aisdk-transport";
 
+import { withoutBrowserResultMetadata } from "../../client-tools/browser-tool-result";
 import { hashPetrinautPrimaryOperation } from "../../hash/petrinaut-tools";
 import { browserToolFacts } from "../../petrinaut/browser-executed-tools";
 import { withRequestInputMode } from "../../shared/request-input-mode";
@@ -2579,7 +2580,11 @@ const ConversationAiAssistantPanel = ({
       hostAttentionCount={hostAttentionCount}
       hostTabSelected={hostTabSelected}
       hiddenToolNames={hiddenAutomaticToolNames}
-      messages={aiAssistant.mapMessagesForDisplay?.(messages) ?? messages}
+      // The contents read tool outputs whole, so a browser result's metadata,
+      // kept beside its output for the conversation runtime, is left out here.
+      messages={withoutBrowserResultMetadata(
+        aiAssistant.mapMessagesForDisplay?.(messages) ?? messages,
+      )}
       noReply={noReply}
       renderSystemMessage={aiAssistant.renderSystemMessage}
       onClearMessages={() => {

@@ -38,6 +38,7 @@ import {
   NotificationsProvider,
 } from "@hashintel/petrinaut/react";
 
+import { browserResultMetadataKey } from "../../client-tools/browser-tool-result";
 import { createInBandBrowserCalls } from "../../client/tools/in-band-browser-call";
 import { hashPetrinautHostTools } from "../tools/hash-petrinaut-host-tools";
 import { createHashPetrinautSaveTool } from "../tools/hash-petrinaut-save";
@@ -375,6 +376,48 @@ describe("AiAssistantPanel composer submissions", () => {
     fireEvent.click(screen.getByRole("button", { name: "Send message" }));
     await waitFor(() => expect(secondSend).toHaveBeenCalledOnce());
     expect(firstSend).toHaveBeenCalledOnce();
+  });
+
+  test("a tool's Result shows its output without the browser result's metadata", async () => {
+    renderTestPanel({
+      aiAssistant: {
+        messages: [
+          {
+            id: "assistant-metadata",
+            role: "assistant",
+            metadata: { stopped: true },
+            parts: [
+              {
+                type: "dynamic-tool",
+                toolName: "readNet",
+                toolCallId: "read-1",
+                state: "output-available",
+                input: {},
+                output: {
+                  title: "Read the net",
+                  places: 3,
+                  [browserResultMetadataKey]: { marker: "hidden-marker" },
+                },
+              },
+            ],
+          },
+        ],
+        transport: {
+          reconnectToStream: async () => null,
+          sendMessages: async () => new ReadableStream<UIMessageChunk>(),
+        },
+      },
+    });
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Stopped after 1 tool" }),
+    );
+    const row = await screen.findByRole("button", { name: /Read the net/u });
+    fireEvent.click(row);
+    await waitFor(() => expect(row.getAttribute("aria-expanded")).toBe("true"));
+    expect(screen.getByText(/"places": 3/u)).not.toBeNull();
+    expect(
+      screen.queryByText(/hidden-marker|brunchResultMetadata/u),
+    ).toBeNull();
   });
 
   test("host display projection never changes canonical composer history", async () => {
