@@ -18,6 +18,7 @@ use hashql_diagnostics::{
     severity::SeverityKind,
     source::{Source, SourceId, Sources},
 };
+use hashql_syntax_basin::BasinDiagnosticCategory;
 use proptest::{prop_assert, prop_assert_eq, property_test};
 
 use crate::{
@@ -25,7 +26,7 @@ use crate::{
     cst::{self, Node, Token as _, TreeRoot},
     error::{
         ArrayDiagnosticCategory, GrammarKind, LexerDiagnosticCategory, ObjectDiagnosticCategory,
-        ParserDiagnosticCategory, StringDiagnosticCategory,
+        ParserDiagnosticCategory,
     },
     lower,
     parser::{
@@ -263,15 +264,9 @@ fn multi_diagnostic_recovery_across_phases() {
             JExprDiagnosticCategory::Parser(ParserDiagnosticCategory::Lexer(
                 LexerDiagnosticCategory::InvalidNumber
             )),
-            JExprDiagnosticCategory::Parser(ParserDiagnosticCategory::Object(
-                ObjectDiagnosticCategory::StructKeyExpectedIdentifier
-            )),
-            JExprDiagnosticCategory::Parser(ParserDiagnosticCategory::String(
-                StringDiagnosticCategory::InvalidType
-            )),
-            JExprDiagnosticCategory::Parser(ParserDiagnosticCategory::String(
-                StringDiagnosticCategory::InvalidExpression
-            )),
+            JExprDiagnosticCategory::Basin(BasinDiagnosticCategory::UnexpectedToken),
+            JExprDiagnosticCategory::Basin(BasinDiagnosticCategory::EmptyInput),
+            JExprDiagnosticCategory::Basin(BasinDiagnosticCategory::ExpectedEof),
         ]
     );
 }
@@ -284,15 +279,11 @@ fn multi_diagnostic_source_order_embedded_before_outer() {
     assert_eq!(
         categories,
         vec![
-            JExprDiagnosticCategory::Parser(ParserDiagnosticCategory::String(
-                StringDiagnosticCategory::InvalidExpression
-            )),
+            JExprDiagnosticCategory::Basin(BasinDiagnosticCategory::ExpectedEof),
             JExprDiagnosticCategory::Parser(ParserDiagnosticCategory::Lexer(
                 LexerDiagnosticCategory::InvalidNumber
             )),
-            JExprDiagnosticCategory::Parser(ParserDiagnosticCategory::Object(
-                ObjectDiagnosticCategory::StructKeyExpectedIdentifier
-            )),
+            JExprDiagnosticCategory::Basin(BasinDiagnosticCategory::UnexpectedToken),
         ]
     );
 }
@@ -846,30 +837,34 @@ fn unclosed_nesting_past_limit() {
     );
 }
 
+#[derive(Copy, Clone)]
+enum EmbeddedKind {
+    Type,
+    Expr,
+}
+
 /// Strings whose embedded type or expression nests in itself, as the open and close of one level
 /// and the innermost text.
-const EMBEDDED_NESTING_SHAPES: &[(&str, &str, &str, StringDiagnosticCategory)] = &[
-    ("(a: ", "Int", ")", StringDiagnosticCategory::InvalidType),
-    ("(", "Int", ",)", StringDiagnosticCategory::InvalidType),
-    ("List<", "Int", ">", StringDiagnosticCategory::InvalidType),
-    ("a[", "a", "]", StringDiagnosticCategory::InvalidExpression),
+const EMBEDDED_NESTING_SHAPES: &[(&str, &str, &str, EmbeddedKind)] = &[
+    ("(a: ", "Int", ")", EmbeddedKind::Type),
+    ("(", "Int", ",)", EmbeddedKind::Type),
+    ("List<", "Int", ">", EmbeddedKind::Type),
+    ("a[", "a", "]", EmbeddedKind::Expr),
 ];
 
-fn embedded_source(category: StringDiagnosticCategory, body: &str) -> String {
-    match category {
-        StringDiagnosticCategory::InvalidType => {
-            format!(r##"{{"#literal": 1, "#type": "{body}"}}"##)
-        }
-        StringDiagnosticCategory::InvalidExpression => format!(r#""{body}""#),
+fn embedded_source(kind: EmbeddedKind, body: &str) -> String {
+    match kind {
+        EmbeddedKind::Type => format!(r##"{{"#literal": 1, "#type": "{body}"}}"##),
+        EmbeddedKind::Expr => format!(r#""{body}""#),
     }
 }
 
 #[test]
 fn embedded_nesting_at_limit() {
-    for &(open, leaf, close, category) in EMBEDDED_NESTING_SHAPES {
+    for &(open, leaf, close, kind) in EMBEDDED_NESTING_SHAPES {
         // The innermost type or expression is a level of its own.
         let body = nest(open, leaf, close, default_nesting_limit() - 1);
-        let source = embedded_source(category, &body);
+        let source = embedded_source(kind, &body);
 
         let heap = Heap::new();
         let mut spans = SpanTable::new(SourceId::new_unchecked(0));
@@ -892,14 +887,14 @@ fn embedded_nesting_at_limit() {
 #[test]
 fn embedded_nesting_past_limit() {
     for depth in [default_nesting_limit(), 10_000] {
-        for &(open, leaf, close, category) in EMBEDDED_NESTING_SHAPES {
+        for &(open, leaf, close, kind) in EMBEDDED_NESTING_SHAPES {
             let body = nest(open, leaf, close, depth);
-            let source = embedded_source(category, &body);
+            let source = embedded_source(kind, &body);
 
             assert_eq!(
                 parse_err_categories(&source),
-                [JExprDiagnosticCategory::Parser(
-                    ParserDiagnosticCategory::String(category)
+                [JExprDiagnosticCategory::Basin(
+                    BasinDiagnosticCategory::NestingLimit
                 )],
                 "`{open}` nested {depth} deep"
             );
@@ -909,8 +904,8 @@ fn embedded_nesting_past_limit() {
         let source = format!(r#""a{}""#, ".b".repeat(depth));
         assert_eq!(
             parse_err_categories(&source),
-            [JExprDiagnosticCategory::Parser(
-                ParserDiagnosticCategory::String(StringDiagnosticCategory::InvalidExpression)
+            [JExprDiagnosticCategory::Basin(
+                BasinDiagnosticCategory::NestingLimit
             )]
         );
     }
@@ -947,22 +942,21 @@ fn nesting_custom_limit() {
     // The innermost type or expression is a level of its own.
     let embedded = EMBEDDED_NESTING_SHAPES
         .iter()
-        .map(|&(open, leaf, close, category)| {
-            let source = |depth| embedded_source(category, &nest(open, leaf, close, depth));
-            (source(limit - 1), source(limit), category)
+        .map(|&(open, leaf, close, kind)| {
+            let source = |depth| embedded_source(kind, &nest(open, leaf, close, depth));
+            (source(limit - 1), source(limit))
         })
         .chain([(
             format!(r#""a{}""#, ".b".repeat(limit - 1)),
             format!(r#""a{}""#, ".b".repeat(limit)),
-            StringDiagnosticCategory::InvalidExpression,
         )]);
 
-    for (at_limit, past_limit, category) in embedded {
+    for (at_limit, past_limit) in embedded {
         assert_eq!(parse(&at_limit), Ok(()), "`{at_limit}` is at the limit");
         assert_eq!(
             parse(&past_limit),
-            Err(JExprDiagnosticCategory::Parser(
-                ParserDiagnosticCategory::String(category)
+            Err(JExprDiagnosticCategory::Basin(
+                BasinDiagnosticCategory::NestingLimit
             )),
             "`{past_limit}` is past the limit"
         );
@@ -976,8 +970,8 @@ fn nesting_custom_limit() {
 #[test]
 fn embedded_nesting_index_subtree_depth() {
     const OPTIONS: ParserOptions = ParserOptions { nesting_limit: 3 };
-    let invalid_expr = Err(JExprDiagnosticCategory::Parser(
-        ParserDiagnosticCategory::String(StringDiagnosticCategory::InvalidExpression),
+    let invalid_expr = Err(JExprDiagnosticCategory::Basin(
+        BasinDiagnosticCategory::NestingLimit,
     ));
 
     let parse = |source: &str, options: ParserOptions| {

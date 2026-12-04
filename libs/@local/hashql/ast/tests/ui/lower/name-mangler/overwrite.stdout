@@ -1,6 +1,6 @@
 Expr#4294967040@34
   ExprKind (Let)
-    LetExpr#4294967040@34 (name: a:0)
+    LetExpr#4294967040@34 (name: a'0)
       Expr#4294967040@9
         ExprKind (Literal)
           LiteralExpr#4294967040@8
@@ -19,11 +19,11 @@ Expr#4294967040@34
               Expr#4294967040@17
                 ExprKind (Path)
                   Path#4294967040@17 (rooted: false)
-                    PathSegment#4294967040@16 (name: a:0)
+                    PathSegment#4294967040@16 (name: a'0)
             Argument#4294967040@32
               Expr#4294967040@32
                 ExprKind (Let)
-                  LetExpr#4294967040@32 (name: a:1)
+                  LetExpr#4294967040@32 (name: a'1)
                     Expr#4294967040@27
                       ExprKind (Literal)
                         LiteralExpr#4294967040@26
@@ -32,4 +32,4 @@ Expr#4294967040@34
                     Expr#4294967040@31
                       ExprKind (Path)
                         Path#4294967040@31 (rooted: false)
-                          PathSegment#4294967040@30 (name: a:1)
+                          PathSegment#4294967040@30 (name: a'1)

@@ -1,6 +1,6 @@
 Expr#0@47
   ExprKind (Let)
-    LetExpr#1@47 (name: nested:0)
+    LetExpr#1@47 (name: nested'0)
       Expr#2@44
         ExprKind (Struct)
           StructExpr#3@43

@@ -23,21 +23,21 @@ impl hashql_core::span::Span for Span {
     }
 }
 
-pub(crate) struct JExprSpanTable<'span>(&'span mut SpanTable<Span>);
+pub(crate) struct SpanTableMapper<'span>(&'span mut SpanTable<Span>);
 
-impl<'span> JExprSpanTable<'span> {
+impl<'span> SpanTableMapper<'span> {
     pub(crate) const fn new(table: &'span mut SpanTable<Span>) -> Self {
         Self(table)
     }
 }
 
-impl AsMut<SpanTable<Span>> for JExprSpanTable<'_> {
+impl AsMut<SpanTable<Span>> for SpanTableMapper<'_> {
     fn as_mut(&mut self) -> &mut SpanTable<Span> {
         self.0
     }
 }
 
-impl SpanMapper for JExprSpanTable<'_> {
+impl SpanMapper for SpanTableMapper<'_> {
     fn map_range(&mut self, range: TextRange) -> SpanId {
         self.0.insert(Span::new(range), SpanAncestors::EMPTY)
     }

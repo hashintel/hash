@@ -112,7 +112,7 @@ mod tests {
     use hashql_core::{
         heap::{Heap, Scratch, SymbolAllocator as _},
         span::SpanId,
-        symbol::{Ident, IdentKind},
+        symbol::Ident,
         value::{self, Primitive},
     };
     use hashql_hir::{
@@ -232,7 +232,6 @@ mod tests {
         let ident = |name| Ident {
             span: SpanId::SYNTHETIC,
             value: heap.alloc_symbol(name),
-            kind: IdentKind::Lexical,
         };
         let mut fields = [
             StructField {

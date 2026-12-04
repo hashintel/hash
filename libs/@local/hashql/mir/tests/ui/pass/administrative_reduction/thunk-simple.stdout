@@ -6,7 +6,7 @@ fn {closure#2}(%0: ()) -> Integer {
     }
 }
 
-thunk f:0() -> () -> Integer {
+thunk f'0() -> () -> Integer {
     let %0: () -> Integer
     let %1: ()
 
@@ -23,7 +23,7 @@ thunk f:0() -> () -> Integer {
     let %1: Integer
 
     bb0(): {
-        %0 = apply (f:0 as FnPtr)
+        %0 = apply (f'0 as FnPtr)
         %1 = apply %0.0 %0.1
 
         return %1
@@ -37,7 +37,7 @@ fn {closure#2}(%0: ()) -> Integer {
     }
 }
 
-thunk f:0() -> () -> Integer {
+thunk f'0() -> () -> Integer {
     let %0: () -> Integer
     let %1: ()
 

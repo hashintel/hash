@@ -10,7 +10,7 @@ fn {closure#8}(%0: (), %1: Integer, %2: Integer, %3: (Number, Number) -> Boolean
     }
 }
 
-thunk apply:0() -> (Integer, Integer, (Number, Number) -> Boolean) -> Boolean {
+thunk apply'0() -> (Integer, Integer, (Number, Number) -> Boolean) -> Boolean {
     let %0: (Integer, Integer, (Number, Number) -> Boolean) -> Boolean
     let %1: ()
 
@@ -63,7 +63,7 @@ fn {synthetic#::core::cmp::lte}(%0: (), %1: Number, %2: Number) -> Boolean {
         %0 = apply ({thunk#5} as FnPtr)
         %1 = apply ({thunk#6} as FnPtr)
         %2 = closure(({synthetic#::core::cmp::lte} as FnPtr), ())
-        %3 = apply (apply:0 as FnPtr)
+        %3 = apply (apply'0 as FnPtr)
         %4 = apply %3.0 %3.1 %0 %1 %2
 
         return %4
@@ -82,7 +82,7 @@ fn {closure#8}(%0: (), %1: Integer, %2: Integer, %3: (Number, Number) -> Boolean
     }
 }
 
-thunk apply:0() -> (Integer, Integer, (Number, Number) -> Boolean) -> Boolean {
+thunk apply'0() -> (Integer, Integer, (Number, Number) -> Boolean) -> Boolean {
     let %0: (Integer, Integer, (Number, Number) -> Boolean) -> Boolean
 
     bb0(): {
@@ -148,7 +148,7 @@ fn {closure#8}(%0: (), %1: Integer, %2: Integer, %3: (Number, Number) -> Boolean
     }
 }
 
-thunk apply:0() -> (Integer, Integer, (Number, Number) -> Boolean) -> Boolean {
+thunk apply'0() -> (Integer, Integer, (Number, Number) -> Boolean) -> Boolean {
     let %0: (Integer, Integer, (Number, Number) -> Boolean) -> Boolean
 
     bb0(): {
@@ -214,7 +214,7 @@ fn {closure#8}(%0: (), %1: Integer, %2: Integer, %3: (Number, Number) -> Boolean
     }
 }
 
-thunk apply:0() -> (Integer, Integer, (Number, Number) -> Boolean) -> Boolean {
+thunk apply'0() -> (Integer, Integer, (Number, Number) -> Boolean) -> Boolean {
     let %0: (Integer, Integer, (Number, Number) -> Boolean) -> Boolean
 
     bb0(): {

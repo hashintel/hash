@@ -1,0 +1,34 @@
+[package]
+name              = "hashql-syntax-basin"
+authors.workspace = true
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# Public workspace dependencies
+hashql-ast         = { workspace = true, public = true }
+hashql-core        = { workspace = true, public = true }
+hashql-diagnostics = { workspace = true, public = true }
+hashql-syntax-core = { workspace = true, public = true }
+
+# Public third-party dependencies
+text-size = { workspace = true, public = true }
+
+# Private workspace dependencies
+
+# Private third-party dependencies
+simple-mermaid        = { workspace = true }
+unicode-ident         = { workspace = true }
+unicode-normalization = { workspace = true }
+unicode-properties    = { workspace = true, features = ["general-category"] }
+
+[dev-dependencies]
+hashql-diagnostics = { workspace = true, features = ["render"] }
+insta              = { workspace = true }
+proptest           = { workspace = true, features = ["attr-macro"] }
+rstest             = { workspace = true }
+
+[lints]
+workspace = true

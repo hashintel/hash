@@ -1,4 +1,4 @@
-thunk foo:0() -> List<Integer> {
+thunk foo'0() -> List<Integer> {
     let %0: List<Integer>
 
     bb0(): {
@@ -19,7 +19,7 @@ thunk {thunk#1}() -> Integer {
     let %1: Integer
 
     bb0(): {
-        %0 = apply (foo:0 as FnPtr)
+        %0 = apply (foo'0 as FnPtr)
         %1 = apply ({thunk#1} as FnPtr)
 
         return %0[%1]

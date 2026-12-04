@@ -1,28 +1,28 @@
 ════ Initial MIR ═══════════════════════════════════════════════════════════════
 
-fn {ctor#::main::A:0}(%0: ()) -> ::main::A:0 {
-    let %1: ::main::A:0
+fn {ctor#::main::A'0}(%0: ()) -> ::main::A'0 {
+    let %1: ::main::A'0
 
     bb0(): {
-        %1 = opaque(::main::A:0, ())
+        %1 = opaque(::main::A'0, ())
 
         return %1
     }
 }
 
-thunk {thunk#2}() -> () -> ::main::A:0 {
-    let %0: () -> ::main::A:0
+thunk {thunk#2}() -> () -> ::main::A'0 {
+    let %0: () -> ::main::A'0
 
     bb0(): {
-        %0 = closure(({ctor#::main::A:0} as FnPtr), ())
+        %0 = closure(({ctor#::main::A'0} as FnPtr), ())
 
         return %0
     }
 }
 
-thunk {thunk#3}() -> ::main::A:0 {
-    let %0: () -> ::main::A:0
-    let %1: ::main::A:0
+thunk {thunk#3}() -> ::main::A'0 {
+    let %0: () -> ::main::A'0
+    let %1: ::main::A'0
 
     bb0(): {
         %0 = apply ({thunk#2} as FnPtr)
@@ -32,19 +32,19 @@ thunk {thunk#3}() -> ::main::A:0 {
     }
 }
 
-thunk {thunk#4}() -> () -> ::main::A:0 {
-    let %0: () -> ::main::A:0
+thunk {thunk#4}() -> () -> ::main::A'0 {
+    let %0: () -> ::main::A'0
 
     bb0(): {
-        %0 = closure(({ctor#::main::A:0} as FnPtr), ())
+        %0 = closure(({ctor#::main::A'0} as FnPtr), ())
 
         return %0
     }
 }
 
-thunk {thunk#5}() -> ::main::A:0 {
-    let %0: () -> ::main::A:0
-    let %1: ::main::A:0
+thunk {thunk#5}() -> ::main::A'0 {
+    let %0: () -> ::main::A'0
+    let %1: ::main::A'0
 
     bb0(): {
         %0 = apply ({thunk#4} as FnPtr)
@@ -54,10 +54,10 @@ thunk {thunk#5}() -> ::main::A:0 {
     }
 }
 
-thunk {thunk#6}() -> (x: ::main::A:0, y: ::main::A:0) {
-    let %0: ::main::A:0
-    let %1: ::main::A:0
-    let %2: (x: ::main::A:0, y: ::main::A:0)
+thunk {thunk#6}() -> (x: ::main::A'0, y: ::main::A'0) {
+    let %0: ::main::A'0
+    let %1: ::main::A'0
+    let %2: (x: ::main::A'0, y: ::main::A'0)
 
     bb0(): {
         %0 = apply ({thunk#3} as FnPtr)
@@ -68,30 +68,30 @@ thunk {thunk#6}() -> (x: ::main::A:0, y: ::main::A:0) {
     }
 }
 
-fn {ctor#::main::Outer:0}(%0: (), %1: (x: ::main::A:0, y: ::main::A:0)) -> ::main::Outer:0 {
-    let %2: ::main::Outer:0
+fn {ctor#::main::Outer'0}(%0: (), %1: (x: ::main::A'0, y: ::main::A'0)) -> ::main::Outer'0 {
+    let %2: ::main::Outer'0
 
     bb0(): {
-        %2 = opaque(::main::Outer:0, %1)
+        %2 = opaque(::main::Outer'0, %1)
 
         return %2
     }
 }
 
-thunk {thunk#7}() -> ((x: ::main::A:0, y: ::main::A:0)) -> ::main::Outer:0 {
-    let %0: ((x: ::main::A:0, y: ::main::A:0)) -> ::main::Outer:0
+thunk {thunk#7}() -> ((x: ::main::A'0, y: ::main::A'0)) -> ::main::Outer'0 {
+    let %0: ((x: ::main::A'0, y: ::main::A'0)) -> ::main::Outer'0
 
     bb0(): {
-        %0 = closure(({ctor#::main::Outer:0} as FnPtr), ())
+        %0 = closure(({ctor#::main::Outer'0} as FnPtr), ())
 
         return %0
     }
 }
 
-*thunk {thunk#8}() -> ::main::Outer:0 {
-    let %0: (x: ::main::A:0, y: ::main::A:0)
-    let %1: ((x: ::main::A:0, y: ::main::A:0)) -> ::main::Outer:0
-    let %2: ::main::Outer:0
+*thunk {thunk#8}() -> ::main::Outer'0 {
+    let %0: (x: ::main::A'0, y: ::main::A'0)
+    let %1: ((x: ::main::A'0, y: ::main::A'0)) -> ::main::Outer'0
+    let %2: ::main::Outer'0
 
     bb0(): {
         %0 = apply ({thunk#6} as FnPtr)
@@ -104,101 +104,101 @@ thunk {thunk#7}() -> ((x: ::main::A:0, y: ::main::A:0)) -> ::main::Outer:0 {
 
 ════ Pre-inlining MIR ══════════════════════════════════════════════════════════
 
-fn {ctor#::main::A:0}(%0: ()) -> ::main::A:0 {
-    let %1: ::main::A:0
+fn {ctor#::main::A'0}(%0: ()) -> ::main::A'0 {
+    let %1: ::main::A'0
 
     bb0(): {
-        %1 = opaque(::main::A:0, ())
+        %1 = opaque(::main::A'0, ())
 
         return %1
     }
 }
 
-thunk {thunk#2}() -> () -> ::main::A:0 {
-    let %0: () -> ::main::A:0
+thunk {thunk#2}() -> () -> ::main::A'0 {
+    let %0: () -> ::main::A'0
 
     bb0(): {
-        %0 = closure(({ctor#::main::A:0} as FnPtr), ())
+        %0 = closure(({ctor#::main::A'0} as FnPtr), ())
 
         return %0
     }
 }
 
-thunk {thunk#3}() -> ::main::A:0 {
-    let %0: ::main::A:0
+thunk {thunk#3}() -> ::main::A'0 {
+    let %0: ::main::A'0
 
     bb0(): {
-        %0 = opaque(::main::A:0, ())
+        %0 = opaque(::main::A'0, ())
 
         return %0
     }
 }
 
-thunk {thunk#4}() -> () -> ::main::A:0 {
-    let %0: () -> ::main::A:0
+thunk {thunk#4}() -> () -> ::main::A'0 {
+    let %0: () -> ::main::A'0
 
     bb0(): {
-        %0 = closure(({ctor#::main::A:0} as FnPtr), ())
+        %0 = closure(({ctor#::main::A'0} as FnPtr), ())
 
         return %0
     }
 }
 
-thunk {thunk#5}() -> ::main::A:0 {
-    let %0: ::main::A:0
+thunk {thunk#5}() -> ::main::A'0 {
+    let %0: ::main::A'0
 
     bb0(): {
-        %0 = opaque(::main::A:0, ())
+        %0 = opaque(::main::A'0, ())
 
         return %0
     }
 }
 
-thunk {thunk#6}() -> (x: ::main::A:0, y: ::main::A:0) {
-    let %0: (x: ::main::A:0, y: ::main::A:0)
-    let %1: ::main::A:0
-    let %2: ::main::A:0
+thunk {thunk#6}() -> (x: ::main::A'0, y: ::main::A'0) {
+    let %0: (x: ::main::A'0, y: ::main::A'0)
+    let %1: ::main::A'0
+    let %2: ::main::A'0
 
     bb0(): {
-        %1 = opaque(::main::A:0, ())
-        %2 = opaque(::main::A:0, ())
+        %1 = opaque(::main::A'0, ())
+        %2 = opaque(::main::A'0, ())
         %0 = (x: %1, y: %2)
 
         return %0
     }
 }
 
-fn {ctor#::main::Outer:0}(%0: (), %1: (x: ::main::A:0, y: ::main::A:0)) -> ::main::Outer:0 {
-    let %2: ::main::Outer:0
+fn {ctor#::main::Outer'0}(%0: (), %1: (x: ::main::A'0, y: ::main::A'0)) -> ::main::Outer'0 {
+    let %2: ::main::Outer'0
 
     bb0(): {
-        %2 = opaque(::main::Outer:0, %1)
+        %2 = opaque(::main::Outer'0, %1)
 
         return %2
     }
 }
 
-thunk {thunk#7}() -> ((x: ::main::A:0, y: ::main::A:0)) -> ::main::Outer:0 {
-    let %0: ((x: ::main::A:0, y: ::main::A:0)) -> ::main::Outer:0
+thunk {thunk#7}() -> ((x: ::main::A'0, y: ::main::A'0)) -> ::main::Outer'0 {
+    let %0: ((x: ::main::A'0, y: ::main::A'0)) -> ::main::Outer'0
 
     bb0(): {
-        %0 = closure(({ctor#::main::Outer:0} as FnPtr), ())
+        %0 = closure(({ctor#::main::Outer'0} as FnPtr), ())
 
         return %0
     }
 }
 
-*thunk {thunk#8}() -> ::main::Outer:0 {
-    let %0: (x: ::main::A:0, y: ::main::A:0)
-    let %1: ::main::A:0
-    let %2: ::main::A:0
-    let %3: ::main::Outer:0
+*thunk {thunk#8}() -> ::main::Outer'0 {
+    let %0: (x: ::main::A'0, y: ::main::A'0)
+    let %1: ::main::A'0
+    let %2: ::main::A'0
+    let %3: ::main::Outer'0
 
     bb0(): {
-        %1 = opaque(::main::A:0, ())
-        %2 = opaque(::main::A:0, ())
+        %1 = opaque(::main::A'0, ())
+        %2 = opaque(::main::A'0, ())
         %0 = (x: %1, y: %2)
-        %3 = opaque(::main::Outer:0, %0)
+        %3 = opaque(::main::Outer'0, %0)
 
         return %3
     }
@@ -206,101 +206,101 @@ thunk {thunk#7}() -> ((x: ::main::A:0, y: ::main::A:0)) -> ::main::Outer:0 {
 
 ════ Inlined MIR ═══════════════════════════════════════════════════════════════
 
-fn {ctor#::main::A:0}(%0: ()) -> ::main::A:0 {
-    let %1: ::main::A:0
+fn {ctor#::main::A'0}(%0: ()) -> ::main::A'0 {
+    let %1: ::main::A'0
 
     bb0(): {
-        %1 = opaque(::main::A:0, ())
+        %1 = opaque(::main::A'0, ())
 
         return %1
     }
 }
 
-thunk {thunk#2}() -> () -> ::main::A:0 {
-    let %0: () -> ::main::A:0
+thunk {thunk#2}() -> () -> ::main::A'0 {
+    let %0: () -> ::main::A'0
 
     bb0(): {
-        %0 = closure(({ctor#::main::A:0} as FnPtr), ())
+        %0 = closure(({ctor#::main::A'0} as FnPtr), ())
 
         return %0
     }
 }
 
-thunk {thunk#3}() -> ::main::A:0 {
-    let %0: ::main::A:0
+thunk {thunk#3}() -> ::main::A'0 {
+    let %0: ::main::A'0
 
     bb0(): {
-        %0 = opaque(::main::A:0, ())
+        %0 = opaque(::main::A'0, ())
 
         return %0
     }
 }
 
-thunk {thunk#4}() -> () -> ::main::A:0 {
-    let %0: () -> ::main::A:0
+thunk {thunk#4}() -> () -> ::main::A'0 {
+    let %0: () -> ::main::A'0
 
     bb0(): {
-        %0 = closure(({ctor#::main::A:0} as FnPtr), ())
+        %0 = closure(({ctor#::main::A'0} as FnPtr), ())
 
         return %0
     }
 }
 
-thunk {thunk#5}() -> ::main::A:0 {
-    let %0: ::main::A:0
+thunk {thunk#5}() -> ::main::A'0 {
+    let %0: ::main::A'0
 
     bb0(): {
-        %0 = opaque(::main::A:0, ())
+        %0 = opaque(::main::A'0, ())
 
         return %0
     }
 }
 
-thunk {thunk#6}() -> (x: ::main::A:0, y: ::main::A:0) {
-    let %0: (x: ::main::A:0, y: ::main::A:0)
-    let %1: ::main::A:0
-    let %2: ::main::A:0
+thunk {thunk#6}() -> (x: ::main::A'0, y: ::main::A'0) {
+    let %0: (x: ::main::A'0, y: ::main::A'0)
+    let %1: ::main::A'0
+    let %2: ::main::A'0
 
     bb0(): {
-        %1 = opaque(::main::A:0, ())
-        %2 = opaque(::main::A:0, ())
+        %1 = opaque(::main::A'0, ())
+        %2 = opaque(::main::A'0, ())
         %0 = (x: %1, y: %2)
 
         return %0
     }
 }
 
-fn {ctor#::main::Outer:0}(%0: (), %1: (x: ::main::A:0, y: ::main::A:0)) -> ::main::Outer:0 {
-    let %2: ::main::Outer:0
+fn {ctor#::main::Outer'0}(%0: (), %1: (x: ::main::A'0, y: ::main::A'0)) -> ::main::Outer'0 {
+    let %2: ::main::Outer'0
 
     bb0(): {
-        %2 = opaque(::main::Outer:0, %1)
+        %2 = opaque(::main::Outer'0, %1)
 
         return %2
     }
 }
 
-thunk {thunk#7}() -> ((x: ::main::A:0, y: ::main::A:0)) -> ::main::Outer:0 {
-    let %0: ((x: ::main::A:0, y: ::main::A:0)) -> ::main::Outer:0
+thunk {thunk#7}() -> ((x: ::main::A'0, y: ::main::A'0)) -> ::main::Outer'0 {
+    let %0: ((x: ::main::A'0, y: ::main::A'0)) -> ::main::Outer'0
 
     bb0(): {
-        %0 = closure(({ctor#::main::Outer:0} as FnPtr), ())
+        %0 = closure(({ctor#::main::Outer'0} as FnPtr), ())
 
         return %0
     }
 }
 
-*thunk {thunk#8}() -> ::main::Outer:0 {
-    let %0: (x: ::main::A:0, y: ::main::A:0)
-    let %1: ::main::A:0
-    let %2: ::main::A:0
-    let %3: ::main::Outer:0
+*thunk {thunk#8}() -> ::main::Outer'0 {
+    let %0: (x: ::main::A'0, y: ::main::A'0)
+    let %1: ::main::A'0
+    let %2: ::main::A'0
+    let %3: ::main::Outer'0
 
     bb0(): {
-        %1 = opaque(::main::A:0, ())
-        %2 = opaque(::main::A:0, ())
+        %1 = opaque(::main::A'0, ())
+        %2 = opaque(::main::A'0, ())
         %0 = (x: %1, y: %2)
-        %3 = opaque(::main::Outer:0, %0)
+        %3 = opaque(::main::Outer'0, %0)
 
         return %3
     }
@@ -308,101 +308,101 @@ thunk {thunk#7}() -> ((x: ::main::A:0, y: ::main::A:0)) -> ::main::Outer:0 {
 
 ════ Post Inline MIR ═══════════════════════════════════════════════════════════
 
-fn {ctor#::main::A:0}(%0: ()) -> ::main::A:0 {
-    let %1: ::main::A:0
+fn {ctor#::main::A'0}(%0: ()) -> ::main::A'0 {
+    let %1: ::main::A'0
 
     bb0(): {
-        %1 = opaque(::main::A:0, ())
+        %1 = opaque(::main::A'0, ())
 
         return %1
     }
 }
 
-thunk {thunk#2}() -> () -> ::main::A:0 {
-    let %0: () -> ::main::A:0
+thunk {thunk#2}() -> () -> ::main::A'0 {
+    let %0: () -> ::main::A'0
 
     bb0(): {
-        %0 = closure(({ctor#::main::A:0} as FnPtr), ())
+        %0 = closure(({ctor#::main::A'0} as FnPtr), ())
 
         return %0
     }
 }
 
-thunk {thunk#3}() -> ::main::A:0 {
-    let %0: ::main::A:0
+thunk {thunk#3}() -> ::main::A'0 {
+    let %0: ::main::A'0
 
     bb0(): {
-        %0 = opaque(::main::A:0, ())
+        %0 = opaque(::main::A'0, ())
 
         return %0
     }
 }
 
-thunk {thunk#4}() -> () -> ::main::A:0 {
-    let %0: () -> ::main::A:0
+thunk {thunk#4}() -> () -> ::main::A'0 {
+    let %0: () -> ::main::A'0
 
     bb0(): {
-        %0 = closure(({ctor#::main::A:0} as FnPtr), ())
+        %0 = closure(({ctor#::main::A'0} as FnPtr), ())
 
         return %0
     }
 }
 
-thunk {thunk#5}() -> ::main::A:0 {
-    let %0: ::main::A:0
+thunk {thunk#5}() -> ::main::A'0 {
+    let %0: ::main::A'0
 
     bb0(): {
-        %0 = opaque(::main::A:0, ())
+        %0 = opaque(::main::A'0, ())
 
         return %0
     }
 }
 
-thunk {thunk#6}() -> (x: ::main::A:0, y: ::main::A:0) {
-    let %0: (x: ::main::A:0, y: ::main::A:0)
-    let %1: ::main::A:0
-    let %2: ::main::A:0
+thunk {thunk#6}() -> (x: ::main::A'0, y: ::main::A'0) {
+    let %0: (x: ::main::A'0, y: ::main::A'0)
+    let %1: ::main::A'0
+    let %2: ::main::A'0
 
     bb0(): {
-        %1 = opaque(::main::A:0, ())
-        %2 = opaque(::main::A:0, ())
+        %1 = opaque(::main::A'0, ())
+        %2 = opaque(::main::A'0, ())
         %0 = (x: %1, y: %2)
 
         return %0
     }
 }
 
-fn {ctor#::main::Outer:0}(%0: (), %1: (x: ::main::A:0, y: ::main::A:0)) -> ::main::Outer:0 {
-    let %2: ::main::Outer:0
+fn {ctor#::main::Outer'0}(%0: (), %1: (x: ::main::A'0, y: ::main::A'0)) -> ::main::Outer'0 {
+    let %2: ::main::Outer'0
 
     bb0(): {
-        %2 = opaque(::main::Outer:0, %1)
+        %2 = opaque(::main::Outer'0, %1)
 
         return %2
     }
 }
 
-thunk {thunk#7}() -> ((x: ::main::A:0, y: ::main::A:0)) -> ::main::Outer:0 {
-    let %0: ((x: ::main::A:0, y: ::main::A:0)) -> ::main::Outer:0
+thunk {thunk#7}() -> ((x: ::main::A'0, y: ::main::A'0)) -> ::main::Outer'0 {
+    let %0: ((x: ::main::A'0, y: ::main::A'0)) -> ::main::Outer'0
 
     bb0(): {
-        %0 = closure(({ctor#::main::Outer:0} as FnPtr), ())
+        %0 = closure(({ctor#::main::Outer'0} as FnPtr), ())
 
         return %0
     }
 }
 
-*thunk {thunk#8}() -> ::main::Outer:0 {
-    let %0: (x: ::main::A:0, y: ::main::A:0)
-    let %1: ::main::A:0
-    let %2: ::main::A:0
-    let %3: ::main::Outer:0
+*thunk {thunk#8}() -> ::main::Outer'0 {
+    let %0: (x: ::main::A'0, y: ::main::A'0)
+    let %1: ::main::A'0
+    let %2: ::main::A'0
+    let %3: ::main::Outer'0
 
     bb0(): {
-        %1 = opaque(::main::A:0, ())
-        %2 = opaque(::main::A:0, ())
+        %1 = opaque(::main::A'0, ())
+        %2 = opaque(::main::A'0, ())
         %0 = (x: %1, y: %2)
-        %3 = opaque(::main::Outer:0, %0)
+        %3 = opaque(::main::Outer'0, %0)
 
         return %3
     }

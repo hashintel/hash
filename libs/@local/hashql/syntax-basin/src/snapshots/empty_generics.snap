@@ -1,0 +1,10 @@
+---
+source: libs/@local/hashql/syntax-basin/src/tests.rs
+expression: Vec<>
+---
+error[basin::empty-generics]: Empty generic argument list
+  ╭▸ 
+1 │ Vec<>
+  │    ━━ generic argument list cannot be empty
+  │
+  ╰ help: provide at least one type argument inside `<...>`, or remove `<>`

@@ -16,7 +16,6 @@ use super::{LowerItem, Lowerer};
 use crate::{
     JExprDiagnosticCategory,
     cst::{self, Node as _, Token as _},
-    embedded::{EmbeddedString, parse_ident_from_string_in},
     error::constructor,
 };
 
@@ -90,37 +89,16 @@ where
                 return None;
             };
             let key_span = lowerer.insert_range(token.text_range());
-            let string = EmbeddedString {
-                parent: key_span,
-                raw_quoted: token.text(),
-                decoded,
-            };
-
-            match parse_ident_from_string_in(
-                heap,
-                &mut *lowerer.spans,
-                lowerer.options,
-                &string,
-                &lowerer.alloc,
-            ) {
-                Ok(ident) => Some(ident),
-                Err(error) => {
-                    let error = (error.offset(), error.into_inner());
-                    let diagnostic = constructor::struct_key_expected_identifier_in(
-                        &mut *lowerer.spans,
-                        key_span,
-                        token.text(),
-                        &string.decoded,
-                        error,
-                        &lowerer.alloc,
-                    )
-                    .map_category(JExprDiagnosticCategory::object)
-                    .generalize();
-
-                    lowerer.diagnostics.push(diagnostic);
-                    None
-                }
+            if decoded.is_empty() {
+                lowerer.diagnostics.push(
+                    constructor::struct_key_empty_identifier(key_span)
+                        .map_category(JExprDiagnosticCategory::object)
+                        .generalize(),
+                );
+                return None;
             }
+
+            lowerer.parse_embedded_ident(key_span, token.text(), &decoded, 0)
         });
 
         let value = entry.value().and_then(|item| item.lower(lowerer));
