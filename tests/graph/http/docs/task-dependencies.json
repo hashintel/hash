@@ -43,6 +43,7 @@
         "hash-graph-types",
         "hash-graph-validation",
         "hash-middleware",
+        "hash-queue",
         "hash-status",
         "hash-telemetry",
         "hash-temporal-client",
