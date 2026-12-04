@@ -8,6 +8,18 @@ import { getItemFilePath } from "./language-service/file-paths";
  */
 import type { ItemType } from "./language-service/checker";
 
+/**
+ * The items whose diagnostics never stop a run: what they describe is drawn
+ * or measured, not simulated. A visualizer that does not type-check draws
+ * nothing, and a metric or a constraint that does not check measures
+ * nothing.
+ */
+export const observingItemTypes: ReadonlySet<ItemType> = new Set<ItemType>([
+  "place-visualizer",
+  "metric",
+  "constraint",
+]);
+
 // ---------------------------------------------------------------------------
 // Scenario item types
 // ---------------------------------------------------------------------------
@@ -32,6 +44,10 @@ export function getDocumentUri(itemType: ItemType, itemId: string): string {
       return `inmemory://sdcpn/differential-equations/${itemId}.ts`;
     case "place-visualizer":
       return `inmemory://sdcpn/places/${itemId}/visualizer.jsx`;
+    case "metric":
+      return `inmemory://sdcpn/metrics/${itemId}/expression`;
+    case "constraint":
+      return `inmemory://sdcpn/constraints/${itemId}/expression`;
   }
 }
 
@@ -84,6 +100,10 @@ const DE_URI_RE = /^inmemory:\/\/sdcpn\/differential-equations\/([^/]+)\.ts$/;
 const PLACE_VISUALIZER_URI_RE =
   /^inmemory:\/\/sdcpn\/places\/([^/]+)\/visualizer\.jsx$/;
 
+const METRIC_ITEM_URI_RE = /^inmemory:\/\/sdcpn\/metrics\/([^/]+)\/expression$/;
+const CONSTRAINT_ITEM_URI_RE =
+  /^inmemory:\/\/sdcpn\/constraints\/([^/]+)\/expression$/;
+
 const SCENARIO_PARAM_OVERRIDE_URI_RE =
   /^inmemory:\/\/sdcpn\/_temp\/scenarios\/([^/]+)\/param-overrides\/([^/]+)\.ts$/;
 const SCENARIO_INITIAL_STATE_URI_RE =
@@ -107,6 +127,9 @@ const TRANSITION_LAMBDA_PATH_RE = /^\/transitions\/([^/]+)\/lambda\/code\.ts$/;
 const TRANSITION_KERNEL_PATH_RE = /^\/transitions\/([^/]+)\/kernel\/code\.ts$/;
 const DE_PATH_RE = /^\/differential_equations\/([^/]+)\/code\.ts$/;
 const PLACE_VISUALIZER_PATH_RE = /^\/places\/([^/]+)\/visualizer\/code\.jsx$/;
+
+const METRIC_ITEM_PATH_RE = /^\/metrics\/([^/]+)\/expression$/;
+const CONSTRAINT_ITEM_PATH_RE = /^\/constraints\/([^/]+)\/expression$/;
 
 const SCENARIO_PARAM_OVERRIDE_PATH_RE =
   /^\/_temp\/scenarios\/([^/]+)\/param_overrides\/([^/]+)\/code\.ts$/;
@@ -148,6 +171,16 @@ export function parseDocumentUri(
   match = PLACE_VISUALIZER_URI_RE.exec(uri);
   if (match) {
     return { itemType: "place-visualizer", itemId: match[1]! };
+  }
+
+  match = METRIC_ITEM_URI_RE.exec(uri);
+  if (match) {
+    return { itemType: "metric", itemId: match[1]! };
+  }
+
+  match = CONSTRAINT_ITEM_URI_RE.exec(uri);
+  if (match) {
+    return { itemType: "constraint", itemId: match[1]! };
   }
 
   return null;
@@ -312,6 +345,16 @@ export function filePathToUri(filePath: string): string | null {
   match = PLACE_VISUALIZER_PATH_RE.exec(filePath);
   if (match) {
     return getDocumentUri("place-visualizer", match[1]!);
+  }
+
+  match = METRIC_ITEM_PATH_RE.exec(filePath);
+  if (match) {
+    return getDocumentUri("metric", match[1]!);
+  }
+
+  match = CONSTRAINT_ITEM_PATH_RE.exec(filePath);
+  if (match) {
+    return getDocumentUri("constraint", match[1]!);
   }
 
   // Scenario file paths

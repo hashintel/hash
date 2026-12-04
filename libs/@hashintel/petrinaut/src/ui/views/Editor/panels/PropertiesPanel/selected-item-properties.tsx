@@ -8,6 +8,7 @@ import { CompositionContext } from "../../../../../react/document/composition-co
 import { SDCPNContext } from "../../../../../react/document/sdcpn-context";
 import { ArcProperties } from "./arc-properties/main";
 import { ComponentInstanceProperties } from "./component-instance-properties/main";
+import { ConstraintProperties } from "./constraint-properties/main";
 import { DifferentialEquationProperties } from "./differential-equation-properties/main";
 import { FusionProperties } from "./fusion-properties/main";
 import { MetricProperties } from "./metric-properties/main";
@@ -139,10 +140,21 @@ const SelectedItemPropertiesContent: React.FC<{
 
       // A metric belongs to the document, not to the net that is open.
       case "metric": {
-        const metric = (fullSdcpn.metrics ?? []).find(
+        const metrics = fullSdcpn.metrics ?? [];
+        const metric = metrics.find((candidate) => candidate.id === item.id);
+        return metric ? (
+          <MetricProperties metric={metric} metrics={metrics} />
+        ) : null;
+      }
+
+      case "constraint": {
+        const constraints = fullSdcpn.constraints ?? [];
+        const constraint = constraints.find(
           (candidate) => candidate.id === item.id,
         );
-        return metric ? <MetricProperties metric={metric} /> : null;
+        return constraint ? (
+          <ConstraintProperties constraint={constraint} />
+        ) : null;
       }
     }
   }

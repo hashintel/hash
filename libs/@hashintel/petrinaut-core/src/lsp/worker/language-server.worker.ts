@@ -247,9 +247,11 @@ function checkNet(
   const params = result.itemDiagnostics.map((item) => {
     const uri = filePathToUri(item.filePath);
     const userContent =
+      item.content ??
       languageServerForFile(checkingServers, item.filePath).getUserContent(
         item.filePath,
-      ) ?? "";
+      ) ??
+      "";
     return {
       uri: uri ?? item.filePath,
       diagnostics: item.diagnostics.map((diagnostic) =>

@@ -4,6 +4,7 @@ import { ActiveNetContext } from "../../../../../../../react/document/active-net
 import { useSDCPNState } from "../../../../../../../react/document/sdcpn-context";
 import { usePetrinautPresentation } from "../../../../../../presentation/presentation-context";
 import {
+  AddConstraintAction,
   AddDifferentialEquationAction,
   AddMetricAction,
   AddParameterAction,
@@ -15,10 +16,11 @@ import {
   type EntityGroupId,
 } from "./entity-groups";
 
-import type { Metric } from "@hashintel/petrinaut-core";
+import type { Metric, ModelConstraint } from "@hashintel/petrinaut-core";
 import type { ComponentType } from "react";
 
 const noMetrics: readonly Metric[] = [];
+const noConstraints: readonly ModelConstraint[] = [];
 
 /** The Add button of each group that has one, by the group's id. */
 const addActions: Partial<Record<EntityGroupId, ComponentType>> = {
@@ -26,6 +28,7 @@ const addActions: Partial<Record<EntityGroupId, ComponentType>> = {
   "group-equations": AddDifferentialEquationAction,
   "group-parameters": AddParameterAction,
   "group-metrics": AddMetricAction,
+  "group-constraints": AddConstraintAction,
 };
 
 /** The groups of the active net's entities, each with its Add button. */
@@ -46,6 +49,9 @@ export const useEntityTreeItems = (): EntityGroup[] => {
   const metrics = useSDCPNState(
     (document) => document.petriNetDefinition.metrics,
   );
+  const constraints = useSDCPNState(
+    (document) => document.petriNetDefinition.constraints,
+  );
   const { showMutationActions } = usePetrinautPresentation();
 
   // Adding an entity is a mutation, so a presentation that hides authoring
@@ -53,8 +59,9 @@ export const useEntityTreeItems = (): EntityGroup[] => {
   return entityGroups(
     { places, transitions, types, differentialEquations, parameters },
     extensions,
-    // Metrics read the root net, so only the root net lists them.
+    // Metrics and constraints read the root net, so only it lists them.
     activeComponentId === null ? (metrics ?? noMetrics) : undefined,
+    activeComponentId === null ? (constraints ?? noConstraints) : undefined,
   ).map((group) => ({
     ...group,
     action: showMutationActions ? addActions[group.id] : undefined,

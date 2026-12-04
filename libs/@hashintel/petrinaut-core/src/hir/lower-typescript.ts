@@ -268,6 +268,15 @@ function childScope(scope: HirLoweringScope): HirLoweringScope {
   };
 }
 
+/** The ambient object metric, lambda and kernel code read metrics through. */
+const METRICS_OBJECT_NAME = "metrics";
+
+const METRIC_READING_SURFACES: ReadonlySet<HirSurfaceKind> = new Set([
+  "metric",
+  "lambda",
+  "kernel",
+]);
+
 class Lowering {
   private nextId = 0;
 
@@ -1020,11 +1029,16 @@ class Lowering {
       ts.isObjectBindingPattern(pattern) &&
       ts.isIdentifier(initializer) &&
       (initializer.text === scope.parametersName ||
-        initializer.text === scope.scenarioName) &&
+        initializer.text === scope.scenarioName ||
+        this.isMetricsObject(initializer, scope)) &&
       !scope.locals.has(initializer.text)
     ) {
       const kind =
-        initializer.text === scope.parametersName ? "paramRef" : "scenarioRef";
+        initializer.text === scope.parametersName
+          ? "paramRef"
+          : initializer.text === scope.scenarioName
+            ? "scenarioRef"
+            : "metricRef";
       const bindings: HirLetBinding[] = [];
       for (const element of pattern.elements) {
         const bound = this.bindingElementParts(element);
@@ -1257,6 +1271,12 @@ class Lowering {
     }
     if (ts.isElementAccessExpression(node)) {
       const argument = node.argumentExpression;
+      if (
+        ts.isStringLiteralLike(argument) &&
+        this.isMetricsObject(node.expression, scope)
+      ) {
+        return this.make(node, { kind: "metricRef", name: argument.text });
+      }
       if (ts.isStringLiteralLike(argument)) {
         return this.make(node, {
           kind: "fieldAccess",
@@ -1299,6 +1319,20 @@ class Lowering {
       node,
       "hir:unsupported-syntax",
       `Unsupported syntax (${ts.SyntaxKind[node.kind]}).`,
+    );
+  }
+
+  /**
+   * Whether `node` names the ambient `metrics` object: metric, lambda and
+   * kernel code read the model's metrics through it, unless a local of the
+   * same name hides it.
+   */
+  private isMetricsObject(node: ts.Node, scope: HirLoweringScope): boolean {
+    return (
+      ts.isIdentifier(node) &&
+      node.text === METRICS_OBJECT_NAME &&
+      METRIC_READING_SURFACES.has(this.surface) &&
+      !scope.locals.has(METRICS_OBJECT_NAME)
     );
   }
 
@@ -1347,7 +1381,18 @@ class Lowering {
     if (scope.locals.has(name)) {
       return this.make(node, { kind: "localRef", name });
     }
-    if (name === scope.parametersName || name === scope.scenarioName) {
+    if (name === METRICS_OBJECT_NAME && this.surface === "dynamics") {
+      this.fail(
+        node,
+        "hir:metrics-in-dynamics",
+        "Metrics are not available in a differential equation: they read the whole net at one instant.",
+      );
+    }
+    if (
+      name === scope.parametersName ||
+      name === scope.scenarioName ||
+      this.isMetricsObject(node, scope)
+    ) {
       this.fail(
         node,
         "hir:bare-parameters-object",
@@ -1460,6 +1505,10 @@ class Lowering {
 
       if (objectName === scope.scenarioName && !scope.locals.has(objectName)) {
         return this.make(node, { kind: "scenarioRef", name: property });
+      }
+
+      if (this.isMetricsObject(node.expression, scope)) {
+        return this.make(node, { kind: "metricRef", name: property });
       }
     }
 

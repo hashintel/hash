@@ -931,3 +931,42 @@ export type {
   PetrinautAiTools,
   PetrinautDocName,
 } from "./ai";
+
+export {
+  analyzeExpression,
+  convertExpressionText,
+  evaluateBindings,
+  evaluateExpression,
+  expressionFunctions,
+  functionNamed,
+  layoutExpression,
+  isTypeScriptMetric,
+  listFunctions,
+  metricCodesAfterEdit,
+  parameterAt,
+  parametersOf,
+  readMetricExpression,
+  signatureOf,
+  staleMetricCodes,
+  valuesOfModel,
+  walkExpression,
+  writeFunctionName,
+  writeMetricExpression,
+  writeName,
+} from "./expression/expression";
+export type {
+  CallNode,
+  ExpressionAnalysis,
+  ExpressionDiagnostic,
+  ExpressionDialect,
+  ExpressionFunction,
+  ExpressionModel,
+  ExpressionNode,
+  ExpressionTarget,
+  ExpressionTrace,
+  ExpressionValue,
+  ReferenceTarget,
+} from "./expression/expression";
+export { expressionModelOfNet } from "./expression/net-model";
+export { assistExpression, canAssist } from "./expression/assist";
+export type { AssistReply, ExpressionModelCall } from "./expression/assist";

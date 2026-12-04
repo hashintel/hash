@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { modelConstraintSchema } from "../schemas/constraint-schema";
 import {
   arcEndpointSchema,
   arcDirectionSchema,
@@ -44,6 +45,10 @@ export {
   componentSchema,
   transitionSchema,
 } from "../schemas/entity-schemas";
+export {
+  modelConstraintSchema,
+  type ModelConstraintSchema,
+} from "../schemas/constraint-schema";
 export {
   metricSchema as simulationMetricSchema,
   type MetricSchema,
@@ -120,6 +125,14 @@ export const metricUpdateSchema = simulationMetricSchema
   .meta({
     description:
       "Fields to assign to an existing metric. Omitted fields are left unchanged.",
+  });
+
+export const modelConstraintUpdateSchema = modelConstraintSchema
+  .omit({ id: true })
+  .partial()
+  .meta({
+    description:
+      "Fields to assign to an existing constraint. Omitted fields are left unchanged.",
   });
 
 // JSON has no `undefined` to clear a field with, so the two updates below
@@ -254,6 +267,7 @@ const assertArcEndpointReplacementInput = (ctx: {
 export const documentEntityKinds: ReadonlySet<EntityIdKind> = new Set([
   "component",
   "metric",
+  "constraint",
   "scenario",
   "scenarioParameter",
 ]);
@@ -319,7 +333,7 @@ const assertRenameEntityInput = (ctx: {
       code: "custom",
       path: ["targetComponentId"],
       message:
-        "A component, a metric, a scenario and a scenario parameter belong to the document. Omit `targetComponentId` for them.",
+        "A component, a metric, a constraint, a scenario and a scenario parameter belong to the document. Omit `targetComponentId` for them.",
       input: targetComponentId,
     });
   }
@@ -336,6 +350,7 @@ export const itemTypeAndIdSchema = z
     z.strictObject({ type: z.literal("differentialEquation"), id: idSchema }),
     z.strictObject({ type: z.literal("parameter"), id: idSchema }),
     z.strictObject({ type: z.literal("metric"), id: idSchema }),
+    z.strictObject({ type: z.literal("constraint"), id: idSchema }),
   ])
   .meta({
     description:
@@ -601,6 +616,19 @@ export const mutationActionInputSchemas = {
   removeMetric: z
     .strictObject({ metricId: idSchema })
     .meta({ description: "Remove a simulation metric." }),
+  addConstraint: modelConstraintSchema.meta({
+    description:
+      "Add a constraint: a condition the model is meant to keep, written in the expression language.",
+  }),
+  updateConstraint: z
+    .strictObject({
+      constraintId: idSchema,
+      update: modelConstraintUpdateSchema,
+    })
+    .meta({ description: "Update fields on an existing constraint." }),
+  removeConstraint: z
+    .strictObject({ constraintId: idSchema })
+    .meta({ description: "Remove a constraint." }),
   addComponent: componentSchema.meta({
     description:
       "Add a component: a net of its own that instances reuse. Mark its places with `isPort: true` to expose them as ports.",
@@ -771,6 +799,7 @@ export type DifferentialEquationInput = z.infer<
 export type ParameterInput = z.infer<typeof parameterSchema>;
 export type ScenarioInput = z.infer<typeof simulationScenarioSchema>;
 export type MetricInput = z.infer<typeof simulationMetricSchema>;
+export type ModelConstraintInput = z.infer<typeof modelConstraintSchema>;
 export type ComponentInstanceInput = z.infer<typeof componentInstanceSchema>;
 export type ComponentInput = z.infer<typeof componentSchema>;
 export type FusionInput = z.infer<typeof fusionSchema>;

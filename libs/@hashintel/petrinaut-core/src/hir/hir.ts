@@ -240,6 +240,18 @@ export type HirScenarioRef = HirNodeBase & {
   name: string;
 };
 
+/**
+ * A read of a model metric — lowered from `metrics.<name>` or
+ * `metrics["<name>"]` in metric, lambda and kernel code. It is the metric's
+ * value at the instant the code runs. `link-metrics.ts` replaces every one
+ * by a binding of the metric's own body before a program is emitted, so no
+ * backend sees this node.
+ */
+export type HirMetricRef = HirNodeBase & {
+  kind: "metricRef";
+  name: string;
+};
+
 /** Python-style `range(...)` helper call (scenario surfaces only) — 1 to 3
  * numeric arguments, evaluated by the interpreter with a length ceiling. */
 export type HirRangeCall = HirNodeBase & {
@@ -429,6 +441,7 @@ export type HirExpr =
   | HirLocalRef
   | HirParamRef
   | HirScenarioRef
+  | HirMetricRef
   | HirRangeCall
   | HirFieldAccess
   | HirIndexAccess
@@ -481,6 +494,12 @@ export type HirDiagnostic = {
   span: Span;
 };
 
+/**
+ * The local a metric body reads the net through: the parameter of a metric,
+ * and the name a lambda or a kernel that reads a metric has the net under.
+ */
+export const HIR_METRIC_STATE_NAME = "state";
+
 /** Returns the direct children of a node, in source order. */
 export function hirChildren(expr: HirExpr): HirExpr[] {
   switch (expr.kind) {
@@ -492,6 +511,7 @@ export function hirChildren(expr: HirExpr): HirExpr[] {
     case "localRef":
     case "paramRef":
     case "scenarioRef":
+    case "metricRef":
       return [];
     case "rangeCall":
       return expr.args;

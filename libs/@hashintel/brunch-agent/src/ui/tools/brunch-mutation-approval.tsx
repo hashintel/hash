@@ -393,6 +393,10 @@ const canonicalRemovalDescriptions = (
       return [
         `Remove metric — ${mutationActionInputSchemas.removeMetric.parse(input).metricId}`,
       ];
+    case "removeConstraint":
+      return [
+        `Remove constraint — ${mutationActionInputSchemas.removeConstraint.parse(input).constraintId}`,
+      ];
     case "removeComponent":
       return [
         `Remove component — ${mutationActionInputSchemas.removeComponent.parse(input).componentId}`,

@@ -32,6 +32,7 @@ import type {
   HirLength,
   HirLet,
   HirLocalRef,
+  HirMetricRef,
   HirMathCall,
   HirNullLit,
   HirNumberFormat,
@@ -188,6 +189,10 @@ const scenarioRefSchema = z
     name: z.string(),
   })
   .meta({ id: "HirScenarioRef" });
+
+const metricRefSchema = z
+  .strictObject({ ...nodeBase, kind: z.literal("metricRef"), name: z.string() })
+  .meta({ id: "HirMetricRef" });
 
 const rangeCallSchema = z
   .strictObject({
@@ -410,6 +415,7 @@ const hirExprOptions = [
   localRefSchema,
   paramRefSchema,
   scenarioRefSchema,
+  metricRefSchema,
   rangeCallSchema,
   fieldAccessSchema,
   indexAccessSchema,
@@ -495,6 +501,7 @@ type _Lockstep = [
   Equals<z.output<typeof localRefSchema>, HirLocalRef>,
   Equals<z.output<typeof paramRefSchema>, HirParamRef>,
   Equals<z.output<typeof scenarioRefSchema>, HirScenarioRef>,
+  Equals<z.output<typeof metricRefSchema>, HirMetricRef>,
   Equals<z.output<typeof rangeCallSchema>, HirRangeCall>,
   Equals<z.output<typeof fieldAccessSchema>, HirFieldAccess>,
   Equals<z.output<typeof indexAccessSchema>, HirIndexAccess>,

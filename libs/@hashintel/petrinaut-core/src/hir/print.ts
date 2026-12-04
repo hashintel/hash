@@ -189,6 +189,7 @@ function precedenceOf(expr: HirExpr): number {
         : PRECEDENCE_PRIMARY;
     case "paramRef":
     case "scenarioRef":
+    case "metricRef":
     case "rangeCall":
     case "fieldAccess":
     case "indexAccess":
@@ -283,6 +284,10 @@ class Printer {
           );
         }
         return `scenario.${expr.name}`;
+      case "metricRef":
+        return isIdentifierName(expr.name)
+          ? `metrics.${expr.name}`
+          : `metrics[${JSON.stringify(expr.name)}]`;
       case "rangeCall":
         return `range(${this.printArgs(expr.args, env)})`;
       case "fieldAccess": {

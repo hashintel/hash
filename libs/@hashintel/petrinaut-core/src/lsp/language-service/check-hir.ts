@@ -107,6 +107,10 @@ export const HIR_DIAGNOSTIC_CODES: Record<string, number> = {
   "hir:count-only-input": 99093,
   "hir:deprecated-length": 99094,
   "hir:dynamics-arity": 99095,
+  "hir:unknown-metric": 99096,
+  "hir:metric-read": 99097,
+  "hir:metric-in-component": 99098,
+  "hir:metrics-in-dynamics": 99099,
 };
 
 /** Codes for syntax that still works but has a standard replacement: shown
@@ -130,7 +134,7 @@ function toTsCategory(
   }
 }
 
-function toTsDiagnostic(diagnostic: HirDiagnostic): ts.Diagnostic {
+export function toTsDiagnostic(diagnostic: HirDiagnostic): ts.Diagnostic {
   return {
     file: undefined,
     start: diagnostic.span.start,

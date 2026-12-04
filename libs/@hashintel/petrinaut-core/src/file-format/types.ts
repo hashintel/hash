@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { getParameterValueError } from "../document/parameter-values";
+import { modelConstraintSchema as currentConstraintSchema } from "../schemas/constraint-schema";
 import {
   colorElementSchema as currentColorElementSchema,
   colorSchema as currentColorSchema,
@@ -189,6 +190,13 @@ const metricSchema = z.object({
   code: z.string().default(""),
 });
 
+const constraintSchema = z.object({
+  ...currentConstraintSchema.shape,
+  id: z.string(),
+  name: legacyNameSchema,
+  expression: z.string().default(""),
+});
+
 const componentInstanceSchema = z.object({
   ...currentComponentInstanceSchema.shape,
   id: z.string(),
@@ -243,6 +251,8 @@ export const sdcpnSchema = z.object({
   parameters: z.array(parameterSchema).default([]),
   scenarios: z.array(scenarioSchema).default([]),
   metrics: z.array(metricSchema).default([]),
+  // Absent in a net without constraints, as `fusions` is.
+  constraints: z.array(constraintSchema).optional(),
   // Absent in a net that imports nothing, as `fusions` is.
   imports: z.array(importSchema).optional(),
   components: z.array(componentSchema).default([]),

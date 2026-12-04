@@ -110,6 +110,43 @@ describe("checkEntityIds", () => {
     );
   });
 
+  it("counts a constraint in the namespace of the root net", () => {
+    const sdcpn = net({
+      metrics: [{ id: "backlog", code: "" }],
+      constraints: [
+        { id: "backlog", expression: "" },
+        { id: "Stays short", expression: "" },
+      ],
+    });
+    expect(
+      checkEntityIds(sdcpn).map(({ entityKind, id, reason, message }) => [
+        entityKind,
+        id,
+        reason,
+        message,
+      ]),
+    ).toEqual([
+      [
+        "metric",
+        "backlog",
+        "duplicate",
+        "Metric `backlog` shares its ID with another constraint of the net. Every ID is unique there.",
+      ],
+      [
+        "constraint",
+        "backlog",
+        "duplicate",
+        "Constraint `backlog` shares its ID with another metric of the net. Every ID is unique there.",
+      ],
+      [
+        "constraint",
+        "Stays short",
+        "invalid",
+        expect.stringContaining("snake_case"),
+      ],
+    ]);
+  });
+
   it("counts a metric and a scenario in the namespace of the root net", () => {
     const sdcpn = net({
       metrics: [{ id: "arrival_rate", code: "" }],
