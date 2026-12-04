@@ -15,10 +15,9 @@ const blockStyle = css({
 });
 
 const headingStyle = css({
-  fontSize: "xs",
+  textStyle: "xs",
   fontWeight: "medium",
-  lineHeight: "[16px]",
-  letterSpacing: "[0.48px]",
+  letterSpacing: "uppercase",
   textTransform: "uppercase",
   color: "neutral.s100",
 });

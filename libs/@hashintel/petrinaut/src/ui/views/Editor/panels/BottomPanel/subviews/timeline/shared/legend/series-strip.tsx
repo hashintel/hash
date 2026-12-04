@@ -33,7 +33,7 @@ const stripNamesStyle = css({
   paddingLeft: "[2px]",
   whiteSpace: "nowrap",
   color: "neutral.s100",
-  fontSize: "xs",
+  textStyle: "xs",
   fontWeight: "medium",
   lineHeight: "[30px]",
   // No text-overflow ellipsis: the "…" would paint over the partially

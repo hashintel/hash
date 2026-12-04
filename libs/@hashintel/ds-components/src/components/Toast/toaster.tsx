@@ -59,9 +59,9 @@ const blockEscapeDismiss = (event: React.KeyboardEvent) => {
 };
 
 /**
- * Content at most this tall (px) renders as a single line — one ~22px text
- * line, or one 28px title-and-actions row — and centers the close trigger on
- * it; two text lines measure upwards of 42px.
+ * Content at most this tall (px) renders as a single line — one 24px text
+ * row, or one 26px title-and-actions row — and centers the close trigger on
+ * it; two text lines measure 46px.
  */
 const singleLineMaxHeight = 32;
 

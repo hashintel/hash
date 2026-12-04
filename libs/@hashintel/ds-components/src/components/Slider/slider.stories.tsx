@@ -97,7 +97,7 @@ const captionClass = css({
   display: "flex",
   justifyContent: "space-between",
   columnGap: "[12px]",
-  fontSize: "[12px]",
+  textStyle: "xs",
   color: "neutral.s80",
   whiteSpace: "nowrap",
 });

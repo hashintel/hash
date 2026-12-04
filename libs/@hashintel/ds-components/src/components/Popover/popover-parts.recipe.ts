@@ -21,11 +21,11 @@ export const headerStyles = css({
 });
 
 export const headerTitleStyles = css({
-  fontSize: "xs",
+  textStyle: "xs",
   fontWeight: "medium",
   color: "neutral.s100",
   textTransform: "uppercase",
-  letterSpacing: "[0.48px]",
+  letterSpacing: "uppercase",
 });
 
 export const headerActionsStyles = css({

@@ -41,11 +41,11 @@ const cellLineStyle = css({
 });
 
 const sectionLabelStyle = css({
-  fontSize: "xs",
+  textStyle: "xs",
   fontWeight: "semibold",
   color: "neutral.fg.subtle",
   textTransform: "uppercase",
-  letterSpacing: "wide",
+  letterSpacing: "uppercase",
   marginTop: "1",
 });
 
@@ -53,13 +53,13 @@ const arcListStyle = css({
   display: "flex",
   flexDirection: "column",
   gap: "0.5",
-  fontSize: "xs",
+  textStyle: "xs",
   fontFamily: "mono",
   color: "neutral.s115",
 });
 
 const mutedStyle = css({
-  fontSize: "xs",
+  textStyle: "xs",
   color: "neutral.fg.subtle",
 });
 
@@ -182,7 +182,7 @@ const arcJumpStyle = css({
   borderWidth: "[0]",
   padding: "[0]",
   fontFamily: "mono",
-  fontSize: "xs",
+  textStyle: "xs",
   color: "neutral.s115",
   _hover: { textDecoration: "underline" },
 });

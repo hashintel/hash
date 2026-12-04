@@ -5,7 +5,6 @@ import { cx } from "@hashintel/ds-helpers/css";
 import { Button, type ButtonElementProps } from "../Button/button";
 import {
   actionClassName,
-  actionLabel,
   clearFiltersButton,
   styles,
 } from "./filter-group.recipe";
@@ -50,9 +49,7 @@ export const AddFilter = ({
     variant={variant}
     iconName={renderAs === "filterIcon" ? "filter" : "plus"}
   >
-    {renderAs === "plusLabel" ? (
-      <span className={actionLabel({ size })}>Add filter</span>
-    ) : undefined}
+    {renderAs === "plusLabel" ? "Add filter" : undefined}
   </Button>
 );
 AddFilter.displayName = "FilterGroup.AddFilter";
@@ -69,7 +66,7 @@ export const ClearFilters = ({
     size={size}
     variant={variant}
   >
-    <span className={actionLabel({ size })}>Clear</span>
+    Clear
   </Button>
 );
 ClearFilters.displayName = "FilterGroup.ClearFilters";

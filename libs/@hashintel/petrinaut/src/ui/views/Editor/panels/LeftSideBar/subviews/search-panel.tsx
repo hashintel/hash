@@ -29,7 +29,7 @@ import type { ReactNode } from "react";
 const searchInputStyle = css({
   flex: "1",
   minWidth: "0",
-  fontSize: "sm",
+  textStyle: "sm",
   fontWeight: "medium",
   color: "neutral.s120",
   outline: "none",
@@ -41,7 +41,7 @@ const searchInputStyle = css({
 const matchCountStyle = css({
   px: "3",
   py: "1.5",
-  fontSize: "xs",
+  textStyle: "xs",
   fontWeight: "medium",
   color: "neutral.s80",
   borderBottomWidth: "thin",
@@ -65,7 +65,7 @@ const resultRowStyle = cva({
     p: "1",
     borderRadius: "lg",
     cursor: "pointer",
-    fontSize: "sm",
+    textStyle: "sm",
     fontWeight: "medium",
     color: "neutral.s115",
     transition: "[background-color 100ms ease-out]",
@@ -112,7 +112,7 @@ const highlightStyle = css({
 
 const resultCategoryStyle = css({
   flexShrink: 0,
-  fontSize: "xs",
+  textStyle: "xs",
   color: "neutral.s80",
 });
 
@@ -120,7 +120,7 @@ const emptyResultsStyle = css({
   display: "flex",
   alignItems: "center",
   justifyContent: "center",
-  fontSize: "sm",
+  textStyle: "sm",
   color: "neutral.s65",
   px: "3",
   py: "6",

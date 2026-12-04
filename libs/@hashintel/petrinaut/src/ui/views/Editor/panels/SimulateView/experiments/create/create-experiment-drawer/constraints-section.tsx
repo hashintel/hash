@@ -57,7 +57,7 @@ const groupHeaderStyle = css({
 });
 
 const groupTitleStyle = css({
-  fontSize: "sm",
+  textStyle: "sm",
   fontWeight: "medium",
   color: "neutral.fg.body",
 });
@@ -87,15 +87,14 @@ const removeButtonStyle = css({
 });
 
 const diagnosticStyle = css({
-  fontSize: "xs",
-  lineHeight: "[16px]",
+  textStyle: "xs",
   color: "red.s100",
   whiteSpace: "pre-wrap",
   gridColumn: "[1 / -1]",
 });
 
 const emptyStyle = css({
-  fontSize: "sm",
+  textStyle: "sm",
   color: "neutral.s80",
 });
 
@@ -113,12 +112,12 @@ const thresholdLabelStyle = css({
   display: "flex",
   alignItems: "center",
   gap: "1",
-  fontSize: "xs",
+  textStyle: "xs",
   color: "neutral.s100",
 });
 
 const hintStyle = css({
-  fontSize: "xs",
+  textStyle: "xs",
   color: "neutral.s100",
 });
 

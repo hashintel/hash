@@ -36,7 +36,7 @@ const itemStyle = cva({
     minHeight: "8",
     p: "1",
     borderRadius: "lg",
-    fontSize: "sm",
+    textStyle: "sm",
     fontWeight: "medium",
     color: "neutral.s115",
     cursor: "pointer",
@@ -98,7 +98,7 @@ const nameStyle = css({
 const renameInputStyle = css({
   flex: "1",
   minWidth: "0",
-  fontSize: "sm",
+  textStyle: "sm",
   fontWeight: "medium",
   background: "[transparent]",
   border: "none",

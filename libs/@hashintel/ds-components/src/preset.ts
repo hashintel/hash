@@ -235,35 +235,35 @@ export function createPreset(options?: PresetOptions) {
             value: {
               fontSize: "{fontSizes.lg}",
               lineHeight: "round(24px * var(--leading-factor, 1), 2px)",
-              letterSpacing: "-0.005em",
+              letterSpacing: "0em",
             },
           },
           xl: {
             value: {
               fontSize: "{fontSizes.xl}",
               lineHeight: "round(26px * var(--leading-factor, 1), 2px)",
-              letterSpacing: "-0.01em",
+              letterSpacing: "0em",
             },
           },
           "2xl": {
             value: {
               fontSize: "{fontSizes.2xl}",
               lineHeight: "round(30px * var(--leading-factor, 1), 2px)",
-              letterSpacing: "-0.015em",
+              letterSpacing: "0em",
             },
           },
           "3xl": {
             value: {
               fontSize: "{fontSizes.3xl}",
               lineHeight: "round(36px * var(--leading-factor, 1), 2px)",
-              letterSpacing: "-0.02em",
+              letterSpacing: "0em",
             },
           },
           "4xl": {
             value: {
               fontSize: "{fontSizes.4xl}",
               lineHeight: "round(42px * var(--leading-factor, 1), 2px)",
-              letterSpacing: "-0.025em",
+              letterSpacing: "0em",
             },
           },
         },

@@ -37,7 +37,7 @@ const statusStyle = css({
   alignItems: "center",
   gap: "2",
   color: "neutral.s105",
-  fontSize: "xs",
+  textStyle: "xs",
 });
 
 const countStyle = css({
@@ -52,7 +52,7 @@ const exportChevronStyle = css({
 const emptyStyle = css({
   color: "neutral.s100",
   fontStyle: "italic",
-  fontSize: "xs",
+  textStyle: "xs",
 });
 
 const tableWrapperStyle = css({
@@ -76,9 +76,9 @@ const headerRowStyle = css({
   backgroundColor: "white.a85",
   backdropFilter: "[blur(13px)]",
   color: "neutral.s95",
-  fontSize: "[10px]",
+  textStyle: "xxs",
   fontWeight: "semibold",
-  letterSpacing: "[0]",
+  letterSpacing: "uppercase",
   lineHeight: "[1]",
   textTransform: "uppercase",
 });
@@ -132,12 +132,12 @@ const transitionCellStyle = css({
 const markingCellStyle = css({
   color: "neutral.s115",
   fontFamily: "mono",
-  fontSize: "[11px]",
+  textStyle: "xs",
 });
 
 const footerNoteStyle = css({
   color: "neutral.s90",
-  fontSize: "[11px]",
+  textStyle: "xs",
   flexShrink: 0,
 });
 

@@ -44,7 +44,7 @@ const stepsStyle = css({
 });
 
 const helperStyle = css({
-  fontSize: "xs",
+  textStyle: "xs",
   lineHeight: "[16px]",
   minHeight: "[16px]",
   color: "neutral.s80",

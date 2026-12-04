@@ -219,7 +219,8 @@ export const selectRecipe = sva({
       position: "absolute",
       top: "0",
       zIndex: "[1]",
-      width: "var(--base-input-connector-width)",
+      // 2px wider on each side than the gap it spans: the join reaches into both inputs' corners
+      width: "[calc(var(--base-input-connector-width) + 4px)]",
       height: "[100%]",
       color: "var(--base-input-border-color)",
       strokeWidth: "1px",
@@ -228,10 +229,10 @@ export const selectRecipe = sva({
       transform: "scaleX(100.01%)",
     },
     connectRight: {
-      left: "[100%]",
+      left: "[calc(100% - 2px)]",
     },
     connectLeft: {
-      right: "[100%]",
+      right: "[calc(100% - 2px)]",
       maskImage: "[linear-gradient(to right, transparent, black)]",
     },
     // At least as wide as the trigger, growing to fit item content up to
@@ -381,7 +382,7 @@ export const selectRecipe = sva({
           ...formInlineElements.variants.sizes.md,
         },
         prefix: {
-          "&[data-icon] > svg": { "--icon-size": "22px" },
+          "&[data-icon] > svg": { "--icon-size": "20px" },
         },
         readonly: { textStyle: formSizes.variants.sizes.md.textStyle },
       },
@@ -392,6 +393,9 @@ export const selectRecipe = sva({
           "--base-input-padding-x": "spacing.3.5",
           "--base-input-padding-right": "spacing.2.5",
           ...formInlineElements.variants.sizes.lg,
+        },
+        prefix: {
+          "&[data-icon] > svg": { "--icon-size": "22px" },
         },
         readonly: { textStyle: formSizes.variants.sizes.lg.textStyle },
       },

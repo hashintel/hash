@@ -297,7 +297,7 @@ export const groupedItems: ItemOrGroup<Item>[] = [
       <span
         className={css({
           textTransform: "uppercase",
-          letterSpacing: "[2px]",
+          letterSpacing: "uppercase",
           fontWeight: "semibold",
           color: "red.s80",
         })}

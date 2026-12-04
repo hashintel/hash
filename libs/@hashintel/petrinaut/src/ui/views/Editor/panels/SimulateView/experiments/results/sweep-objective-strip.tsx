@@ -104,7 +104,7 @@ const dotStyle = css({
 
 const titleStyle = css({
   flexShrink: "0",
-  fontSize: "xs",
+  textStyle: "xs",
   fontWeight: "medium",
   whiteSpace: "nowrap",
 });
@@ -114,7 +114,7 @@ const summaryStyle = css({
   overflow: "hidden",
   textOverflow: "ellipsis",
   whiteSpace: "nowrap",
-  fontSize: "xs",
+  textStyle: "xs",
   fontVariantNumeric: "tabular-nums",
   color: "purple.s100",
 });
@@ -134,7 +134,7 @@ const chartWrapStyle = css({
 });
 
 const chartTitleStyle = css({
-  fontSize: "xs",
+  textStyle: "xs",
   fontWeight: "medium",
   color: "purple.s110",
   marginBottom: "1",

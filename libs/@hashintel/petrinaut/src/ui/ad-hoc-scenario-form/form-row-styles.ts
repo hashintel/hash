@@ -80,7 +80,7 @@ export const staticNameCellStyle = css({
   alignItems: "center",
   height: "[28px]",
   paddingX: "2",
-  fontSize: "xs",
+  textStyle: "xs",
   fontWeight: "medium",
   color: "neutral.s110",
   overflow: "hidden",
@@ -98,7 +98,7 @@ export const staticTypeCellStyle = css({
   alignItems: "center",
   height: "[28px]",
   paddingX: "2",
-  fontSize: "xs",
+  textStyle: "xs",
   color: "neutral.s80",
   textTransform: "capitalize",
 });

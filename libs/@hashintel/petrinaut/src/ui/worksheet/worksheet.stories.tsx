@@ -26,8 +26,7 @@ const pageStyle = css({
 
 const introStyle = css({
   maxWidth: "[560px]",
-  fontSize: "sm",
-  lineHeight: "[20px]",
+  textStyle: "sm",
   color: "neutral.s80",
 });
 
@@ -55,7 +54,7 @@ const gridBoxStyle = css({
 });
 
 const gridTitleStyle = css({
-  fontSize: "xs",
+  textStyle: "xs",
   fontWeight: "medium",
   color: "neutral.s80",
 });
@@ -92,7 +91,7 @@ const sparseLabelStyle = css({
   display: "flex",
   alignItems: "center",
   paddingX: "[8px]",
-  fontSize: "xs",
+  textStyle: "xs",
   color: "neutral.s80",
 });
 
@@ -102,7 +101,7 @@ const sectionHeaderStyle = css({
   gap: "[6px]",
   height: "[28px]",
   paddingX: "[8px]",
-  fontSize: "xs",
+  textStyle: "xs",
   fontWeight: "medium",
   textAlign: "left",
   color: "neutral.s120",
@@ -126,7 +125,7 @@ const cellStyle = cva({
     minWidth: "[56px]",
     height: "[28px]",
     paddingX: "[8px]",
-    fontSize: "xs",
+    textStyle: "xs",
     color: "neutral.s120",
     backgroundColor: "neutral.s05",
     borderWidth: "[1px]",

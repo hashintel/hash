@@ -25,7 +25,7 @@ const echoLinesStyle = css({
   flex: "[1]",
   overflowY: "auto",
   padding: "3",
-  fontSize: "sm",
+  textStyle: "sm",
 });
 
 const echoFormStyle = css({

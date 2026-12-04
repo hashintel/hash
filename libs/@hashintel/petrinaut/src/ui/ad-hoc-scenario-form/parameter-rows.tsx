@@ -39,10 +39,10 @@ const defaultDisplayStyle = css({
 });
 
 const defaultTagStyle = css({
-  fontSize: "[9px]",
+  textStyle: "xxs",
   fontWeight: "medium",
   textTransform: "uppercase",
-  letterSpacing: "[0.5px]",
+  letterSpacing: "uppercase",
   color: "neutral.s80",
 });
 

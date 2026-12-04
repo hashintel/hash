@@ -16,7 +16,7 @@ const pillStyle = css({
   borderStyle: "solid",
   borderColor: "neutral.bd.subtle",
   backgroundColor: "neutral.s10",
-  fontSize: "[10px]",
+  textStyle: "xxs",
   fontWeight: "medium",
   color: "neutral.s90",
   cursor: "pointer",

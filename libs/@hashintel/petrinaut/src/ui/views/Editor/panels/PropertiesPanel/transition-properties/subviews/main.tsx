@@ -25,7 +25,7 @@ import { fieldsSectionStyle } from "../../styles";
 import { useTransitionPropertiesContext } from "../context";
 
 const emptyArcMessageStyle = css({
-  fontSize: "xs",
+  textStyle: "xs",
   color: "neutral.fg.muted",
 });
 

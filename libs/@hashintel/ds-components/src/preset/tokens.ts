@@ -99,10 +99,16 @@ const fonts = {
   },
 };
 
+/** `uppercase` is the tracking for text set in capitals. */
+const letterSpacings = {
+  uppercase: { value: "0.04em" },
+};
+
 export const tokens = {
   fontSizes,
   fontWeights,
   fonts,
+  letterSpacings,
   sizes: pandaPreset.theme.tokens.sizes,
   shadows: pandaPreset.theme.tokens.shadows,
   spacing: scaledSpacing,

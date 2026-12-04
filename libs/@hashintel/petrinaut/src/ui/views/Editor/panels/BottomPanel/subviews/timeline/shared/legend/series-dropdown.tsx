@@ -51,7 +51,7 @@ const actionButtonStyle = css({
   backgroundColor: "[transparent]",
   color: "neutral.s110",
   cursor: "pointer",
-  fontSize: "xs",
+  textStyle: "xs",
   fontWeight: "medium",
   whiteSpace: "nowrap",
   _hover: {
@@ -135,7 +135,7 @@ const itemLabelStyle = css({
   overflow: "hidden",
   textOverflow: "ellipsis",
   whiteSpace: "nowrap",
-  fontSize: "xs",
+  textStyle: "xs",
   fontWeight: "medium",
 });
 
@@ -147,7 +147,7 @@ const itemActionStyle = css({
   backgroundColor: "[transparent]",
   color: "neutral.s100",
   cursor: "pointer",
-  fontSize: "[11px]",
+  textStyle: "xs",
   fontWeight: "medium",
   whiteSpace: "nowrap",
   _hover: {
@@ -169,7 +169,7 @@ const onlyActionStyle = css({
 const emptyStyle = css({
   padding: "2",
   color: "neutral.s85",
-  fontSize: "xs",
+  textStyle: "xs",
 });
 
 const truncationNoteStyle = css({
@@ -177,7 +177,7 @@ const truncationNoteStyle = css({
   borderTopWidth: "thin",
   borderColor: "neutral.bd.subtle",
   color: "neutral.s90",
-  fontSize: "[11px]",
+  textStyle: "xs",
 });
 
 const preventNestedActionSelection = (

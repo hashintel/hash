@@ -74,7 +74,7 @@ const searchInputStyle = css({
 });
 
 const matchCountStyle = css({
-  fontSize: "xs",
+  textStyle: "xs",
   color: "neutral.fg.subtle",
   whiteSpace: "nowrap",
 });

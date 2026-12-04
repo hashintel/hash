@@ -19,7 +19,7 @@ const bodyStyle = css({
   display: "flex",
   flexDirection: "column",
   gap: "3",
-  fontSize: "xs",
+  textStyle: "xs",
 });
 
 const listStyle = css({

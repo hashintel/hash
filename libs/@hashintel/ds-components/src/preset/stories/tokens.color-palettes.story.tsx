@@ -147,7 +147,7 @@ const headerStyles = css({
 });
 
 const aliasStyles = css({
-  fontSize: "[10px]",
+  textStyle: "xxs",
   fontWeight: "medium",
   color: "fg.muted",
   pl: "3",
@@ -273,7 +273,7 @@ export const ColorPalettesDemo = () => (
       </h2>
       <VStack gap="4" css={{ alignItems: "flex-start" }}>
         <VStack gap="2" css={{ alignItems: "flex-start" }}>
-          <h3 className={css({ fontSize: "base", fontWeight: "medium" })}>
+          <h3 className={css({ textStyle: "base", fontWeight: "medium" })}>
             Black
           </h3>
           <Box css={{ p: "4", borderRadius: "md", bg: "white" }}>
@@ -285,7 +285,7 @@ export const ColorPalettesDemo = () => (
           </Box>
         </VStack>
         <VStack gap="2" css={{ alignItems: "flex-start" }}>
-          <h3 className={css({ fontSize: "base", fontWeight: "medium" })}>
+          <h3 className={css({ textStyle: "base", fontWeight: "medium" })}>
             White
           </h3>
           <Box css={{ p: "4", borderRadius: "md", bg: "black" }}>

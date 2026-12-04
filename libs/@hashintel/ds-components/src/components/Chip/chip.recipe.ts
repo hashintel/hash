@@ -13,6 +13,8 @@ export const styles = sva({
       fontWeight: "medium",
       whiteSpace: "nowrap",
       userSelect: "none",
+      // Zero-width strut: the chip's baseline stays on its label, not a prefix's bottom edge
+      _before: { content: "'\\200B'", width: "0" },
       // Own the stacking context so the centre's z-index:-1 hover tint paints
       // above the chip's (semi-transparent) bg but still behind the affixes.
       isolation: "isolate",
@@ -196,7 +198,7 @@ export const styles = sva({
     size: {
       xxs: {
         root: {
-          fontSize: "xxs",
+          textStyle: "xxs",
           lineHeight: "[round(1em * 1.2, 1px)]",
           "--chip-border-width": "1px",
           "--chip-padding-y": "[0px]",
@@ -206,7 +208,7 @@ export const styles = sva({
       },
       xs: {
         root: {
-          fontSize: "xxs",
+          textStyle: "xxs",
           lineHeight: "[round(1em * 1.4, 1px)]",
           "--chip-border-width": "1px",
           "--chip-padding-y": "[0px]",
@@ -216,7 +218,7 @@ export const styles = sva({
       },
       sm: {
         root: {
-          fontSize: "xxs",
+          textStyle: "xxs",
           lineHeight: "[round(1em * 1.5, 1px)]",
           "--chip-border-width": "1px",
           "--chip-padding-y": "[0.5px]",
@@ -226,7 +228,7 @@ export const styles = sva({
       },
       md: {
         root: {
-          fontSize: "xs",
+          textStyle: "xs",
           lineHeight: "[round(1em * 1.5, 1px)]",
           "--chip-border-width": "1px",
           "--chip-padding-y": "[1px]",
@@ -236,22 +238,12 @@ export const styles = sva({
       },
       lg: {
         root: {
-          fontSize: "sm",
+          textStyle: "sm",
           lineHeight: "[round(1em * 1.5, 1px)]",
           "--chip-border-width": "1px",
           "--chip-padding-y": "[1.5px]",
           "--chip-padding-x": "[5px]",
           "--chip-radius": "var(--radii-md)",
-        },
-      },
-      xl: {
-        root: {
-          fontSize: "base",
-          lineHeight: "[round(1em * 1.5, 1px)]",
-          "--chip-border-width": "1px",
-          "--chip-padding-y": "[2px]",
-          "--chip-padding-x": "[6px]",
-          "--chip-radius": "calc(({radii.md} + {radii.lg}) / 2)",
         },
       },
     },
@@ -727,7 +719,6 @@ export const dotStyles = cva({
       sm: { width: "[7px]", height: "[7px]" },
       md: { width: "[8px]", height: "[8px]" },
       lg: { width: "[9px]", height: "[9px]" },
-      xl: { width: "[10px]", height: "[10px]" },
     },
     state: {
       filled: { background: "[currentColor]" },

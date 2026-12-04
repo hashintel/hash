@@ -61,7 +61,7 @@ const tableHeaderCellStyle = css({
   height: "full",
   overflow: "hidden",
   color: "neutral.s80",
-  fontSize: "xs",
+  textStyle: "xs",
   fontWeight: "medium",
   lineHeight: "[12px]",
   minWidth: "[0]",
@@ -114,9 +114,8 @@ const tableCellTextStyle = css({
   overflow: "hidden",
   textOverflow: "ellipsis",
   whiteSpace: "nowrap",
-  fontSize: "sm",
+  textStyle: "sm",
   fontWeight: "medium",
-  lineHeight: "[18px]",
 });
 
 const tableCellTextEmphasisStyle = css({
@@ -133,7 +132,7 @@ const tableEmptyStateStyle = css({
   alignItems: "center",
   justifyContent: "center",
   color: "neutral.s80",
-  fontSize: "sm",
+  textStyle: "sm",
 });
 
 const getColumnStyle = <Row,>(column: TableColumn<Row>): CSSProperties => ({

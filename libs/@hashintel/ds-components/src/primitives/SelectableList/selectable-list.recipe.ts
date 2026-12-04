@@ -80,7 +80,8 @@ export const styles = sva({
     emptyContainer: {
       textAlign: "center",
       color: "neutral.s80",
-      padding: "1",
+      paddingX: "1",
+      paddingY: "[var(--selectable-list-item-padding-y)]",
     },
     customItem: {
       // Flex, so inline-block children (e.g. a Button) don't pick up line-box
@@ -146,27 +147,25 @@ export const styles = sva({
           "--selectable-list-container-padding-x": "var(--spacing-0\\.5)",
           "--selectable-list-container-padding-y": "var(--spacing-0\\.5)",
           "--selectable-list-item-padding-x": "var(--spacing-1\\.5)",
-          "--selectable-list-item-padding-y": "var(--spacing-0\\.5)",
-          "--selectable-list-header-footer-padding-y": "var(--spacing-1)",
+          "--selectable-list-item-padding-y": "4px",
+          "--selectable-list-header-footer-padding-y": "6px",
         },
         groupLabel: {
-          fontSize: "[9px]",
-          lineHeight: "[10px]",
+          textStyle: "xxs",
           paddingTop: "0.5",
           paddingBottom: "1.5",
         },
         emptyContainer: {
-          fontSize: "[9px]",
-          lineHeight: "[10px]",
+          textStyle: "xxs",
         },
         customItem: {
-          textStyle: "xxs",
+          textStyle: "xs",
         },
         header: {
-          textStyle: "xxs",
+          textStyle: "xs",
         },
         footer: {
-          textStyle: "xxs",
+          textStyle: "xs",
         },
       },
       xs: {
@@ -175,13 +174,13 @@ export const styles = sva({
           "--selectable-list-container-padding-x": "var(--spacing-0\\.5)",
           "--selectable-list-container-padding-y": "var(--spacing-0\\.5)",
           "--selectable-list-item-padding-x": "var(--spacing-2)",
-          "--selectable-list-item-padding-y": "3px",
-          "--selectable-list-header-footer-padding-y": "5px",
+          "--selectable-list-item-padding-y": "4px",
+          "--selectable-list-header-footer-padding-y": "8px",
         },
         groupLabel: {
           textStyle: "xxs",
-          paddingTop: "0.5",
-          paddingBottom: "2",
+          paddingTop: "1",
+          paddingBottom: "2.5",
         },
         emptyContainer: {
           textStyle: "xxs",
@@ -202,13 +201,13 @@ export const styles = sva({
           "--selectable-list-container-padding-x": "var(--spacing-1)",
           "--selectable-list-container-padding-y": "var(--spacing-1)",
           "--selectable-list-item-padding-x": "var(--spacing-2)",
-          "--selectable-list-item-padding-y": "3px",
-          "--selectable-list-header-footer-padding-y": "5px",
+          "--selectable-list-item-padding-y": "3.5px",
+          "--selectable-list-header-footer-padding-y": "7px",
         },
         groupLabel: {
           textStyle: "xs",
-          paddingTop: "1",
-          paddingBottom: "2",
+          paddingTop: "1.5",
+          paddingBottom: "2.5",
         },
         emptyContainer: {
           textStyle: "xs",
@@ -229,13 +228,13 @@ export const styles = sva({
           "--selectable-list-container-padding-x": "var(--spacing-1)",
           "--selectable-list-container-padding-y": "var(--spacing-1)",
           "--selectable-list-item-padding-x": "var(--spacing-2\\.5)",
-          "--selectable-list-item-padding-y": "4px",
-          "--selectable-list-header-footer-padding-y": "6px",
+          "--selectable-list-item-padding-y": "3px",
+          "--selectable-list-header-footer-padding-y": "7px",
         },
         groupLabel: {
           textStyle: "sm",
-          paddingTop: "1.5",
-          paddingBottom: "2.5",
+          paddingTop: "2",
+          paddingBottom: "3",
         },
         emptyContainer: {
           textStyle: "sm",
@@ -257,24 +256,24 @@ export const styles = sva({
           "--selectable-list-container-padding-y": "var(--spacing-1\\.5)",
           "--selectable-list-item-padding-x": "var(--spacing-2\\.5)",
           "--selectable-list-item-padding-y": "4px",
-          "--selectable-list-header-footer-padding-y": "6px",
+          "--selectable-list-header-footer-padding-y": "7px",
         },
         groupLabel: {
-          textStyle: "sm",
-          paddingTop: "1.5",
-          paddingBottom: "2.5",
+          textStyle: "base",
+          paddingTop: "2",
+          paddingBottom: "3",
         },
         emptyContainer: {
-          textStyle: "sm",
+          textStyle: "base",
         },
         customItem: {
-          textStyle: "base",
+          textStyle: "lg",
         },
         header: {
-          textStyle: "base",
+          textStyle: "lg",
         },
         footer: {
-          textStyle: "base",
+          textStyle: "lg",
         },
       },
     },

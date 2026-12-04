@@ -60,9 +60,8 @@ const titleRowStyle = css({
 // The title keeps its own width; whatever shares the line with it takes the
 // rest and yields inside that, so nothing there moves the title's ellipsis.
 const titleStyle = css({
-  fontSize: "sm",
+  textStyle: "sm",
   fontWeight: "semibold",
-  lineHeight: "[20px]",
   color: "neutral.s120",
   overflow: "hidden",
   textOverflow: "ellipsis",
@@ -185,8 +184,7 @@ const statStyle = css({
   flexShrink: "0",
   minWidth: "[0]",
   paddingX: "3",
-  fontSize: "xs",
-  lineHeight: "[18px]",
+  textStyle: "xs",
   color: "neutral.s120",
   // One row of the strip: the label line, its gap and the value line.
   "&[data-density=full]": { height: "[32px]" },
@@ -216,7 +214,7 @@ const statStyle = css({
 });
 
 const statLabelStyle = css({
-  fontSize: "[11px]",
+  textStyle: "xs",
   lineHeight: "[12px]",
   color: "neutral.s80",
   whiteSpace: "nowrap",
@@ -270,7 +268,7 @@ const pillStyle = css({
   paddingX: "2",
   height: "[18px]",
   borderRadius: "full",
-  fontSize: "xs",
+  textStyle: "xs",
   fontWeight: "medium",
   color: "neutral.s110",
   backgroundColor: "neutral.s10",

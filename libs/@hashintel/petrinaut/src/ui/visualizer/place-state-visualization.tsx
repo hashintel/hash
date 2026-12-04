@@ -44,9 +44,8 @@ import type { Color, Place, TokenRecord } from "@hashintel/petrinaut-core";
 
 const messageStyle = css({
   padding: "[12px]",
-  fontSize: "xs",
+  textStyle: "xs",
   color: "[#666]",
-  lineHeight: "[1.5]",
 });
 
 const visualizerErrorStyle = css({
