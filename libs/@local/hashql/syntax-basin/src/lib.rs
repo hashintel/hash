@@ -91,7 +91,10 @@ impl<'heap, 'spans> Parser<'heap, SpanTableMapper<'spans>> {
     }
 }
 
-impl<'heap, M: SpanMapper> Parser<'heap, M> {
+impl<'heap, M> Parser<'heap, M>
+where
+    M: SpanMapper,
+{
     /// Creates a parser that translates source byte offsets through `mapper`.
     #[must_use]
     pub const fn with_mapper(heap: &'heap Heap, mapper: M, options: ParserOptions) -> Self {

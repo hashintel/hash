@@ -22,6 +22,9 @@ mod type_paren;
 pub(crate) type BasinParser<'source, 'cache, A> =
     hashql_syntax_core::Parser<'source, 'cache, Basin, A>;
 
+pub(crate) type BasinPeek<'parser, 'source, 'cache, A> =
+    hashql_syntax_core::parser::PeekToken<'parser, 'source, 'cache, Basin, A>;
+
 pub(crate) type Document<R, A> = hashql_syntax_core::Document<Basin, R, A>;
 
 /// Language-specific scratch state carried on [`hashql_syntax_core::Parser`].
@@ -117,7 +120,10 @@ pub(crate) fn followed_by_rparen(source: &str, offset: TextSize) -> bool {
 }
 
 /// Records a nesting-limit violation on the first crossing.
-pub(crate) fn record_nesting_limit<A: Allocator + Clone>(parser: &mut BasinParser<'_, '_, A>) {
+pub(crate) fn record_nesting_limit<A>(parser: &mut BasinParser<'_, '_, A>)
+where
+    A: Allocator + Clone,
+{
     if parser.mark_nesting_exceeded() {
         let range = parser.source_range();
         let limit = parser.options().nesting_limit;
@@ -131,7 +137,10 @@ pub(crate) fn record_nesting_limit<A: Allocator + Clone>(parser: &mut BasinParse
 
 /// Consumes all remaining tokens through EOF without emitting further diagnostics once the parser
 /// exceeds its nesting limit.
-pub(crate) fn drain_after_nesting_limit<A: Allocator + Clone>(parser: &mut BasinParser<'_, '_, A>) {
+pub(crate) fn drain_after_nesting_limit<A>(parser: &mut BasinParser<'_, '_, A>)
+where
+    A: Allocator + Clone,
+{
     if parser.peek().is_some() {
         parser.start_node(SyntaxKind::Error);
 
@@ -147,10 +156,10 @@ pub(crate) fn drain_after_nesting_limit<A: Allocator + Clone>(parser: &mut Basin
 
 /// Consumes any unexpected trailing tokens after a root item and flushes trailing trivia through
 /// EOF so every document remains lossless.
-pub(crate) fn finish_trailing<A: Allocator + Clone>(
-    parser: &mut BasinParser<'_, '_, A>,
-    expected: ExpectedItem,
-) {
+pub(crate) fn finish_trailing<A>(parser: &mut BasinParser<'_, '_, A>, expected: ExpectedItem)
+where
+    A: Allocator + Clone,
+{
     if parser.nesting_exceeded() {
         drain_after_nesting_limit(parser);
 
@@ -207,7 +216,10 @@ pub(crate) fn finish_trailing<A: Allocator + Clone>(
 }
 
 /// Drains any remaining tokens into an `Error` node without emitting another diagnostic.
-pub(crate) fn drain_remaining_as_error<A: Allocator + Clone>(parser: &mut BasinParser<'_, '_, A>) {
+pub(crate) fn drain_remaining_as_error<A>(parser: &mut BasinParser<'_, '_, A>)
+where
+    A: Allocator + Clone,
+{
     if parser.peek().is_some() {
         parser.start_node(SyntaxKind::Error);
 
@@ -227,7 +239,10 @@ pub(crate) struct IdentGrammar;
 impl Grammar<Basin> for IdentGrammar {
     type Root = cst::IdentRoot;
 
-    fn parse<A: Allocator + Clone>(parser: &mut BasinParser<'_, '_, A>) {
+    fn parse<A>(parser: &mut BasinParser<'_, '_, A>)
+    where
+        A: Allocator + Clone,
+    {
         if parser.peek().is_none() {
             let range = parser.source_range();
 
@@ -254,7 +269,10 @@ pub(crate) struct PathGrammar;
 impl Grammar<Basin> for PathGrammar {
     type Root = cst::PathRoot;
 
-    fn parse<A: Allocator + Clone>(parser: &mut BasinParser<'_, '_, A>) {
+    fn parse<A>(parser: &mut BasinParser<'_, '_, A>)
+    where
+        A: Allocator + Clone,
+    {
         if parser.peek().is_none() {
             let range = parser.source_range();
 
@@ -281,7 +299,10 @@ pub(crate) struct TypeGrammar;
 impl Grammar<Basin> for TypeGrammar {
     type Root = cst::TypeRoot;
 
-    fn parse<A: Allocator + Clone>(parser: &mut BasinParser<'_, '_, A>) {
+    fn parse<A>(parser: &mut BasinParser<'_, '_, A>)
+    where
+        A: Allocator + Clone,
+    {
         if parser.peek().is_none() {
             let range = parser.source_range();
 
@@ -305,7 +326,10 @@ pub(crate) struct ExprGrammar;
 impl Grammar<Basin> for ExprGrammar {
     type Root = cst::ExprRoot;
 
-    fn parse<A: Allocator + Clone>(parser: &mut BasinParser<'_, '_, A>) {
+    fn parse<A>(parser: &mut BasinParser<'_, '_, A>)
+    where
+        A: Allocator + Clone,
+    {
         if parser.peek().is_none() {
             let range = parser.source_range();
             parser.push_error(SyntaxError::new(

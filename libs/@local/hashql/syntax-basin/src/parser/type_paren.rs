@@ -4,7 +4,7 @@ use hashql_syntax_core::parser::Checkpoint;
 use text_size::TextRange;
 
 use super::{
-    BasinParser, ColonRun, classify_colons_at, colon_run_after, followed_by_rparen,
+    BasinParser, BasinPeek, ColonRun, classify_colons_at, colon_run_after, followed_by_rparen,
     path::{IdentMode, ParsedIdent, parse_ident},
     r#type::parse_type,
 };
@@ -14,8 +14,10 @@ use crate::{
     syntax_kind_set::{IDENT_TOKEN, PAREN_ITEM_BOUNDARY, SyntaxKindSet, TYPE_STARTER},
 };
 
-pub(super) fn parse_type_paren<A: Allocator + Clone>(parser: &mut BasinParser<'_, '_, A>) {
-    let open = parser.peek().expect("caller checked `(`");
+pub(super) fn parse_type_paren<A>(open: BasinPeek<'_, '_, '_, A>)
+where
+    A: Allocator + Clone,
+{
     let open_range = open.range();
     let checkpoint = open.checkpoint();
     let parser = open.commit();
@@ -34,22 +36,20 @@ pub(super) fn parse_type_paren<A: Allocator + Clone>(parser: &mut BasinParser<'_
     // Empty struct `(:)` versus rooted path `(::Root)`.
     if let Some(mut colon) = parser.peek()
         && colon.kind() == SyntaxKind::Colon
+        && classify_colons_at(colon.source(), usize::from(colon.range().start()))
+            == ColonRun::Single
+        && followed_by_rparen(colon.source(), colon.range().end())
     {
-        let colon_start = colon.range().start();
-        if classify_colons_at(colon.source(), usize::from(colon_start)) == ColonRun::Single
-            && followed_by_rparen(colon.source(), colon.range().end())
-        {
-            colon.start_node_at(checkpoint, SyntaxKind::StructType);
+        colon.start_node_at(checkpoint, SyntaxKind::StructType);
 
-            let parser = colon.commit();
-            parser
-                .peek()
-                .expect("followed_by_rparen guaranteed `)`")
-                .commit();
+        let parser = colon.commit();
+        parser
+            .peek()
+            .unwrap_or_else(|| unreachable!("followed_by_rparen guaranteed `)`"))
+            .commit();
 
-            parser.finish_node();
-            return;
-        }
+        parser.finish_node();
+        return;
     }
 
     // Struct `(ident: Type, ...)` versus tuple or grouped type `(Type)` / `(Type, ...)`.
@@ -101,41 +101,41 @@ pub(super) fn parse_type_paren<A: Allocator + Clone>(parser: &mut BasinParser<'_
     parse_type_paren_after_first(parser, checkpoint, first_checkpoint, open_range);
 }
 
-fn parse_type_paren_after_first<A: Allocator + Clone>(
+fn parse_type_paren_after_first<A>(
     parser: &mut BasinParser<'_, '_, A>,
     checkpoint: Checkpoint,
     first_checkpoint: Checkpoint,
     open_range: TextRange,
-) {
-    match parser.peek_kind() {
-        Some(SyntaxKind::RParen) => {
-            parser.start_node_at(checkpoint, SyntaxKind::ParenType);
-            parser.peek().expect("buffered `)`").commit();
+) where
+    A: Allocator + Clone,
+{
+    match parser.peek() {
+        Some(mut close) if close.kind() == SyntaxKind::RParen => {
+            close.start_node_at(checkpoint, SyntaxKind::ParenType);
 
+            let parser = close.commit();
             parser.finish_node();
         }
-        Some(SyntaxKind::Comma) => {
-            parser.start_node_at(first_checkpoint, SyntaxKind::TupleField);
-            parser.finish_node();
-            parser.start_node_at(checkpoint, SyntaxKind::TupleType);
-            parser.peek().expect("buffered `,`").commit();
+        Some(mut comma) if comma.kind() == SyntaxKind::Comma => {
+            comma.start_node_at(first_checkpoint, SyntaxKind::TupleField);
+            comma.finish_node();
+            comma.start_node_at(checkpoint, SyntaxKind::TupleType);
 
+            let parser = comma.commit();
             parse_tuple_tail(parser, open_range);
 
             parser.finish_node();
         }
-        Some(_) => {
+        Some(mut bad) => {
             // Recovery: unexpected token after first type inside `(...)`, such as `(name String)`.
-            parser.start_node_at(checkpoint, SyntaxKind::ParenType);
-            if let Some(mut bad) = parser.peek() {
-                let range = bad.range();
-                bad.push_error(SyntaxError::new(
-                    range,
-                    SyntaxErrorKind::MissingComma {
-                        delimiter: Delimiter::Paren,
-                    },
-                ));
-            }
+            let range = bad.range();
+            bad.start_node_at(checkpoint, SyntaxKind::ParenType);
+            bad.push_error(SyntaxError::new(
+                range,
+                SyntaxErrorKind::MissingComma {
+                    delimiter: Delimiter::Paren,
+                },
+            ));
 
             skip_until_rparen(parser, open_range);
 
@@ -161,10 +161,10 @@ fn parse_type_paren_after_first<A: Allocator + Clone>(
     clippy::wildcard_enum_match_arm,
     reason = "only `)` and `,` are structural delimiters inside a struct type"
 )]
-fn parse_struct_fields<A: Allocator + Clone>(
-    parser: &mut BasinParser<'_, '_, A>,
-    open_range: TextRange,
-) {
+fn parse_struct_fields<A>(parser: &mut BasinParser<'_, '_, A>, open_range: TextRange)
+where
+    A: Allocator + Clone,
+{
     let mut expect_field = true;
     let mut parsed_any = false;
 
@@ -229,7 +229,10 @@ fn parse_struct_fields<A: Allocator + Clone>(
     }
 }
 
-fn parse_struct_field<A: Allocator + Clone>(parser: &mut BasinParser<'_, '_, A>) -> bool {
+fn parse_struct_field<A>(parser: &mut BasinParser<'_, '_, A>) -> bool
+where
+    A: Allocator + Clone,
+{
     if !parser
         .peek()
         .is_some_and(|first| IDENT_TOKEN.contains(first.kind()))
@@ -280,10 +283,10 @@ fn parse_struct_field<A: Allocator + Clone>(parser: &mut BasinParser<'_, '_, A>)
     clippy::wildcard_enum_match_arm,
     reason = "only `)` and `,` are structural delimiters inside a tuple type"
 )]
-fn parse_tuple_tail<A: Allocator + Clone>(
-    parser: &mut BasinParser<'_, '_, A>,
-    open_range: TextRange,
-) {
+fn parse_tuple_tail<A>(parser: &mut BasinParser<'_, '_, A>, open_range: TextRange)
+where
+    A: Allocator + Clone,
+{
     let mut expect_field = true;
 
     loop {
@@ -349,11 +352,13 @@ fn parse_tuple_tail<A: Allocator + Clone>(
     }
 }
 
-fn skip_paren_recovery_run<A: Allocator + Clone>(
+fn skip_paren_recovery_run<A>(
     parser: &mut BasinParser<'_, '_, A>,
     item_starters: SyntaxKindSet,
     expected: ExpectedItem,
-) {
+) where
+    A: Allocator + Clone,
+{
     let mut reported = false;
     parser.start_node(SyntaxKind::Error);
     while let Some(mut bad) = parser.peek() {
@@ -384,22 +389,22 @@ fn skip_paren_recovery_run<A: Allocator + Clone>(
     clippy::wildcard_enum_match_arm,
     reason = "only nested parentheses affect paren-recovery depth tracking"
 )]
-fn skip_until_rparen<A: Allocator + Clone>(
-    parser: &mut BasinParser<'_, '_, A>,
-    open_range: TextRange,
-) {
+fn skip_until_rparen<A>(parser: &mut BasinParser<'_, '_, A>, open_range: TextRange)
+where
+    A: Allocator + Clone,
+{
     let mut depth = 0_u32;
     parser.start_node(SyntaxKind::Error);
 
-    while let Some(token) = parser.peek() {
+    while let Some(mut token) = parser.peek() {
         match token.kind() {
             SyntaxKind::LParen => {
                 depth += 1;
                 token.commit();
             }
             SyntaxKind::RParen if depth == 0 => {
-                parser.finish_node();
-                parser.peek().expect("buffered `)`").commit();
+                token.finish_node();
+                token.commit();
                 return;
             }
             SyntaxKind::RParen => {

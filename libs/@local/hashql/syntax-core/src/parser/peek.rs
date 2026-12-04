@@ -67,13 +67,6 @@ where
         self.parser.source()
     }
 
-    /// Returns the byte immediately following this token in the source text, if any.
-    #[inline]
-    #[must_use]
-    pub fn byte_after(&self) -> Option<u8> {
-        self.parser.byte_at(self.range().end())
-    }
-
     /// Borrows the underlying language lexer.
     #[inline]
     #[must_use]
@@ -98,6 +91,12 @@ where
     #[inline]
     pub fn start_node_at(&mut self, checkpoint: Checkpoint, kind: L::Syntax) {
         self.parser.start_node_at(checkpoint, kind);
+    }
+
+    /// Closes the currently open green node immediately before this token.
+    #[inline]
+    pub fn finish_node(&mut self) {
+        self.parser.finish_node();
     }
 
     /// Appends a diagnostic error to the parser without consuming this token.

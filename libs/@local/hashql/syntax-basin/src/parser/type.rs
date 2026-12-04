@@ -4,7 +4,7 @@ use hashql_syntax_core::stack::ensure_sufficient_stack;
 use text_size::TextRange;
 
 use super::{
-    BasinParser, ColonRun, classify_colons_at,
+    BasinParser, BasinPeek, ColonRun, classify_colons_at,
     path::{PathMode, parse_path},
     record_nesting_limit, type_paren,
 };
@@ -14,7 +14,10 @@ use crate::{
 };
 
 /// Parses a Basin type expression (`UnionType`, `IntersectionType`, or primary type).
-pub(crate) fn parse_type<A: Allocator + Clone>(parser: &mut BasinParser<'_, '_, A>) {
+pub(crate) fn parse_type<A>(parser: &mut BasinParser<'_, '_, A>)
+where
+    A: Allocator + Clone,
+{
     if parser.nesting_exceeded() {
         return;
     }
@@ -35,7 +38,10 @@ pub(crate) fn parse_type<A: Allocator + Clone>(parser: &mut BasinParser<'_, '_, 
     });
 }
 
-fn parse_type_inner<A: Allocator + Clone>(parser: &mut BasinParser<'_, '_, A>) {
+fn parse_type_inner<A>(parser: &mut BasinParser<'_, '_, A>)
+where
+    A: Allocator + Clone,
+{
     parser.flush_trivia();
     let checkpoint = parser.checkpoint();
     parse_type_primary(parser);
@@ -44,37 +50,26 @@ fn parse_type_inner<A: Allocator + Clone>(parser: &mut BasinParser<'_, '_, A>) {
         return;
     }
 
-    let Some(first_op_kind) = peek_type_binop(parser) else {
+    let Some((mut first_op, node_kind)) = peek_type_binop(parser) else {
         return;
     };
 
-    let (node_kind, first_op_range) = match first_op_kind {
-        TypeOpKind::Union => {
-            parser.start_node_at(checkpoint, SyntaxKind::UnionType);
-            (
-                TypeOpKind::Union,
-                bump_type_binop(parser, TypeOpKind::Union),
-            )
-        }
-        TypeOpKind::Intersection => {
-            parser.start_node_at(checkpoint, SyntaxKind::IntersectionType);
-            (
-                TypeOpKind::Intersection,
-                bump_type_binop(parser, TypeOpKind::Intersection),
-            )
-        }
+    let syntax_kind = match node_kind {
+        TypeOpKind::Union => SyntaxKind::UnionType,
+        TypeOpKind::Intersection => SyntaxKind::IntersectionType,
     };
+
+    first_op.start_node_at(checkpoint, syntax_kind);
+    let first_op_range = bump_type_binop(first_op, node_kind);
 
     let mut mixed_reported = false;
 
     parse_type_rhs(parser, node_kind, first_op_range);
 
-    while !parser.nesting_exceeded() {
-        let Some(next_kind) = peek_type_binop(parser) else {
-            break;
-        };
-
-        let op_range = bump_type_binop(parser, next_kind);
+    while !parser.nesting_exceeded()
+        && let Some((op_token, next_kind)) = peek_type_binop(parser)
+    {
+        let op_range = bump_type_binop(op_token, next_kind);
         if next_kind != node_kind && !mixed_reported {
             mixed_reported = true;
             parser.push_error(SyntaxError::new(
@@ -97,29 +92,33 @@ fn parse_type_inner<A: Allocator + Clone>(parser: &mut BasinParser<'_, '_, A>) {
     clippy::wildcard_enum_match_arm,
     reason = "only `|` and `&` act as binary type operators"
 )]
-fn peek_type_binop<A: Allocator + Clone>(
-    parser: &mut BasinParser<'_, '_, A>,
-) -> Option<TypeOpKind> {
-    match parser.peek_kind()? {
-        SyntaxKind::Pipe => Some(TypeOpKind::Union),
-        SyntaxKind::Amp => Some(TypeOpKind::Intersection),
-        _ => None,
-    }
+fn peek_type_binop<'parser, 'source, 'cache, A>(
+    parser: &'parser mut BasinParser<'source, 'cache, A>,
+) -> Option<(BasinPeek<'parser, 'source, 'cache, A>, TypeOpKind)>
+where
+    A: Allocator + Clone,
+{
+    let token = parser.peek()?;
+    let op = match token.kind() {
+        SyntaxKind::Pipe => TypeOpKind::Union,
+        SyntaxKind::Amp => TypeOpKind::Intersection,
+        _ => return None,
+    };
+    Some((token, op))
 }
 
-fn bump_type_binop<A: Allocator + Clone>(
-    parser: &mut BasinParser<'_, '_, A>,
-    kind: TypeOpKind,
-) -> TextRange {
+fn bump_type_binop<A>(first: BasinPeek<'_, '_, '_, A>, kind: TypeOpKind) -> TextRange
+where
+    A: Allocator + Clone,
+{
     let token_kind = match kind {
         TypeOpKind::Union => SyntaxKind::Pipe,
         TypeOpKind::Intersection => SyntaxKind::Amp,
     };
 
-    let first = parser.peek().expect("peek_type_binop guaranteed operator");
     let start = first.range().start();
     let mut end = first.range().end();
-    first.commit();
+    let parser = first.commit();
 
     if let Some(second) = parser.peek_adjacent()
         && second.kind() == token_kind
@@ -137,11 +136,10 @@ fn bump_type_binop<A: Allocator + Clone>(
     TextRange::new(start, end)
 }
 
-fn parse_type_rhs<A: Allocator + Clone>(
-    parser: &mut BasinParser<'_, '_, A>,
-    op_kind: TypeOpKind,
-    op_range: TextRange,
-) {
+fn parse_type_rhs<A>(parser: &mut BasinParser<'_, '_, A>, op_kind: TypeOpKind, op_range: TextRange)
+where
+    A: Allocator + Clone,
+{
     let missing = match op_kind {
         TypeOpKind::Union => MissingTypeContext::Pipe,
         TypeOpKind::Intersection => MissingTypeContext::Amp,
@@ -169,7 +167,10 @@ fn parse_type_rhs<A: Allocator + Clone>(
     clippy::wildcard_enum_match_arm,
     reason = "non-type-starter tokens all funnel to the UnexpectedToken recovery arm"
 )]
-fn parse_type_primary<A: Allocator + Clone>(parser: &mut BasinParser<'_, '_, A>) {
+fn parse_type_primary<A>(parser: &mut BasinParser<'_, '_, A>)
+where
+    A: Allocator + Clone,
+{
     let Some(mut token) = parser.peek() else {
         return;
     };
@@ -194,7 +195,7 @@ fn parse_type_primary<A: Allocator + Clone>(parser: &mut BasinParser<'_, '_, A>)
             parser.finish_node();
         }
         SyntaxKind::LParen => {
-            type_paren::parse_type_paren(parser);
+            type_paren::parse_type_paren(token);
         }
         SyntaxKind::Ident | SyntaxKind::QuotedIdent => {
             parser.start_node(SyntaxKind::PathType);

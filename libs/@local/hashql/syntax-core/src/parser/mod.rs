@@ -295,13 +295,6 @@ where
         self.lexer.slice(range)
     }
 
-    /// Returns the byte at `offset` in the source text, if in bounds.
-    #[inline]
-    #[must_use]
-    pub fn byte_at(&self, offset: TextSize) -> Option<u8> {
-        self.source().as_bytes().get(usize::from(offset)).copied()
-    }
-
     /// Returns the byte offset of the end of input.
     #[inline]
     #[must_use]
