@@ -6715,6 +6715,8 @@ dependencies = [
  "regex",
  "reqwest 0.13.4",
  "rstest",
+ "serde",
+ "serde_json",
  "simple-mermaid",
  "time",
  "tokio",
@@ -6722,6 +6724,7 @@ dependencies = [
  "tokio-util",
  "tracing",
  "type-system",
+ "url",
  "uuid",
 ]
 
