@@ -1,0 +1,62 @@
+[package]
+name              = "hash-webhook-worker"
+description       = "Consumes webhook deliveries from the message queue and sends them"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+authors.workspace = true
+
+[[bin]]
+name              = "hash-webhook-worker"
+path              = "src/main.rs"
+required-features = ["cli"]
+
+[features]
+cli = ["dep:clap", "dep:tokio", "dep:tracing-subscriber", "hash-crypto/clap"]
+
+[dependencies]
+# Public workspace dependencies
+error-stack         = { workspace = true, public = true }
+hash-crypto         = { workspace = true, public = true }
+hash-queue          = { workspace = true, public = true }
+hash-webhook-sender = { workspace = true, public = true }
+
+# Public third-party dependencies
+url = { workspace = true, public = true }
+
+# Private workspace dependencies
+hash-graph-temporal-versioning = { workspace = true }
+hash-webhooks                  = { workspace = true }
+type-system                    = { workspace = true }
+
+# Private third-party dependencies
+base64             = { workspace = true }
+bytes              = { workspace = true }
+clap               = { workspace = true, optional = true, features = ["derive", "env"] }
+derive_more        = { workspace = true, features = ["debug", "display", "error"] }
+http               = { workspace = true }
+rustify            = { workspace = true }
+serde              = { workspace = true, features = ["derive"] }
+serde_json         = { workspace = true }
+simple-mermaid     = { workspace = true }
+tokio              = { workspace = true, optional = true, features = ["macros", "rt-multi-thread"] }
+tracing            = { workspace = true, features = ["attributes"] }
+tracing-subscriber = { workspace = true, optional = true, features = ["ansi", "env-filter", "fmt"] }
+vaultrs            = { workspace = true }
+
+[dev-dependencies]
+axum                   = { workspace = true }
+rcgen                  = { workspace = true, features = ["aws_lc_rs"] }
+reqwest                = { workspace = true }
+rstest                 = { workspace = true }
+similar-asserts        = { workspace = true }
+standardwebhooks       = { workspace = true }
+testcontainers         = { workspace = true }
+testcontainers-modules = { workspace = true, features = ["hashicorp_vault", "rabbitmq"] }
+tokio                  = { workspace = true, features = ["macros", "net", "rt-multi-thread", "sync", "time"] }
+tokio-rustls           = { workspace = true, features = ["aws_lc_rs", "tls12"] }
+uuid                   = { workspace = true, features = ["v4"] }
+
+[lints]
+workspace = true

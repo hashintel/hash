@@ -2,13 +2,10 @@ use alloc::string::String;
 use core::fmt::Write as _;
 
 use base64::{display::Base64Display, engine::general_purpose::STANDARD};
-use hash_crypto::{ed25519::Ed25519Signature, hmac::HmacSha256Tag};
-use http::{HeaderName, HeaderValue};
+use hash_crypto::hmac::HmacSha256Tag;
+use http::{HeaderMap, HeaderName, HeaderValue};
 
-use crate::{
-    MessageId,
-    message::{AsymmetricScheme, SymmetricScheme},
-};
+use crate::{AsymmetricSignature, MessageId, WebhookMessage, message::SymmetricScheme};
 
 /// The header that carries the ID of a message.
 pub const WEBHOOK_ID: HeaderName = HeaderName::from_static("webhook-id");
@@ -28,7 +25,7 @@ impl From<&MessageId> for HeaderValue {
 /// One signature of an attempt, of either scheme.
 pub(crate) enum Signature {
     Symmetric(HmacSha256Tag<SymmetricScheme>),
-    Asymmetric(Ed25519Signature<AsymmetricScheme>),
+    Asymmetric(AsymmetricSignature),
 }
 
 impl Signature {
@@ -48,9 +45,25 @@ impl Signature {
     }
 }
 
+/// The `webhook-id`, `webhook-timestamp` and `webhook-signature` headers of `message`, signed with
+/// `signatures`.
+pub(crate) fn signed_headers(
+    message: &WebhookMessage<'_>,
+    signatures: impl IntoIterator<Item = Signature>,
+) -> HeaderMap {
+    HeaderMap::from_iter([
+        (WEBHOOK_ID, HeaderValue::from(message.id)),
+        (
+            WEBHOOK_TIMESTAMP,
+            HeaderValue::from(message.timestamp.unix_timestamp()),
+        ),
+        (WEBHOOK_SIGNATURE, signature_value(signatures)),
+    ])
+}
+
 /// The value of `webhook-signature` for `signatures`: each as its version, a `,` and its padded
 /// standard base64, separated by spaces.
-pub(crate) fn signature_value(signatures: impl IntoIterator<Item = Signature>) -> HeaderValue {
+fn signature_value(signatures: impl IntoIterator<Item = Signature>) -> HeaderValue {
     let mut value = String::new();
     for signature in signatures {
         if !value.is_empty() {

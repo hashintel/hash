@@ -2,7 +2,8 @@
   "package": "hash-webhooks",
   "dependencies": [
     "error-stack",
-    "hash-crypto"
+    "hash-crypto",
+    "type-system"
   ],
   "tasks": {
     "doc:dependency-diagram": {
