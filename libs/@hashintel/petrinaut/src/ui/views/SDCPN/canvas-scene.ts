@@ -9,6 +9,7 @@
 import {
   componentKey,
   effectivePortDirections,
+  fusionKey,
   resolveImplementation,
   generateArcId,
   getArcEndpoint,
@@ -177,10 +178,10 @@ export type CanvasArc = CanvasLinkEnds & {
  * sides that face each other: a fusion link has no direction.
  */
 export type CanvasFusionLink = CanvasLinkEnds & {
-  /** Unique per link: the fusion id and the member the link leads to. */
+  /** Unique per link: the fusion's key and the member the link leads to. */
   id: string;
-  /** The fusion's id, shown on the link when selected or hovered. */
-  fusionId: string;
+  /** The `fusionKey` of the link's fusion: what selects and hovers it. */
+  fusionKey: string;
   selected: boolean;
   /** The worst of the fusion's problems, or `null` when it has none. */
   severity: ProblemSeverity | null;
@@ -244,12 +245,15 @@ const portIdOf = (endpoint: ArcEndpoint): string | null =>
 
 const buildFusionLinks = ({
   fusion,
+  key,
   severity,
   nodes,
   selected,
   focus,
 }: {
   fusion: ActiveNetDefinition["fusions"][number];
+  /** The fusion's `fusionKey`. */
+  key: string;
   severity: ProblemSeverity | null;
   nodes: readonly CanvasNode[];
   selected: boolean;
@@ -268,7 +272,7 @@ const buildFusionLinks = ({
       memberEnd === "source" ? [member, hub] : [hub, member];
     return {
       id,
-      fusionId: fusion.id,
+      fusionKey: key,
       sourceId: getArcEndpointNodeId(source),
       targetId: getArcEndpointNodeId(target),
       sourcePortId: portIdOf(source),
@@ -522,15 +526,17 @@ export const buildCanvasScene = ({
     }
   }
 
-  const fusions: CanvasFusionLink[] = net.fusions.flatMap((fusion) =>
-    buildFusionLinks({
+  const fusions: CanvasFusionLink[] = net.fusions.flatMap((fusion) => {
+    const key = fusionKey(fusion);
+    return buildFusionLinks({
       fusion,
-      severity: fusionSeverities.get(fusion.id) ?? null,
+      key,
+      severity: fusionSeverities.get(key) ?? null,
       nodes,
-      selected: selectedIds.has(fusion.id),
+      selected: selectedIds.has(key),
       focus,
-    }),
-  );
+    });
+  });
 
   return { nodes, arcs, fusions, focusActive: focus.active };
 };

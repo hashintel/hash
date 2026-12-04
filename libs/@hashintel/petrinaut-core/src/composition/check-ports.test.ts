@@ -112,7 +112,6 @@ describe("checkPorts", () => {
         ],
         fusions: [
           {
-            id: "F1",
             members: [{ kind: "place", placeId: "Edge" }, stagePort],
           },
         ],
@@ -148,7 +147,6 @@ describe("checkPorts", () => {
       transitions: ports.map(({ id }) => transition(`Take${id}`, [id], [])),
       fusions: [
         {
-          id: "F1",
           members: ports.map(({ id }) => ({ kind: "place", placeId: id })),
         },
       ],
@@ -269,7 +267,6 @@ describe("a port's direction, as inferred and as checked", () => {
           ],
           fusions: fusedWith && [
             {
-              id: "F1",
               members: [{ kind: "place", placeId: "Edge" }, fusedWith],
             },
           ],

@@ -63,7 +63,7 @@ type InstanceLike = {
   implementation?: ReferenceLike;
 };
 
-type FusionLike = { id: ID; members: Endpoint[] };
+type FusionLike = { members: Endpoint[] };
 
 type NetLike = {
   places: PlaceLike[];
@@ -111,7 +111,6 @@ export type NetEntityKind =
   | "place"
   | "transition"
   | "componentInstance"
-  | "fusion"
   | "type"
   | "differentialEquation"
   | "parameter";
@@ -728,7 +727,6 @@ export const applyEntityIdChanges = <Document extends IdBearingDocument>(
         ? undefined
         : mapList(net.fusions, (fusion) =>
             assign<FusionLike>(fusion, {
-              id: lookup(ids.fusion, fusion.id),
               members: mapList(fusion.members, (member) =>
                 mapEndpoint(member, countReference),
               ),
@@ -1041,9 +1039,9 @@ export const entityRenameEffects = (
 
 /**
  * Every id of the namespace an entity of the net shares: the places,
- * transitions, component instances, fusions, token types, differential
- * equations and parameters of the net, and for the root net the metrics and
- * the scenarios of the document too. Null names the root net.
+ * transitions, component instances, token types, differential equations and
+ * parameters of the net, and for the root net the metrics and the scenarios
+ * of the document too. Null names the root net.
  */
 export const takenEntityIds = (
   sdcpn: IdBearingDocument,
@@ -1060,7 +1058,6 @@ export const takenEntityIds = (
     net.places,
     net.transitions,
     net.componentInstances,
-    net.fusions,
     net.types,
     net.differentialEquations,
     net.parameters,

@@ -98,7 +98,7 @@ const toFusionEdge = (link: CanvasFusionLink): FusionEdgeType => ({
   selected: link.selected,
   reconnectable: link.movableEnds === "both" ? true : link.movableEnds,
   data: {
-    fusionId: link.fusionId,
+    fusionKey: link.fusionKey,
     focus: link.focus,
     severity: link.severity,
   },

@@ -34,17 +34,21 @@ place. Petrinaut's version keeps it small on purpose.
   stays the place metrics and scenarios refer to. The other members are
   ports. A fusion without an anchor, two ports joined directly, makes a
   place that exists only inside the composition.
-- A fusion has an id of its own, and goes by no other: the checks'
-  messages and the assistant's approval card say it, whatever its anchor is
-  called. The id names the fusion, not a place: the fused place keeps the id
-  of its anchor. `addFusion` gives a fusion that comes without an id the
-  first free one of the form `Fusion1`.
+- A fusion is its members and nothing else: it has no id and no
+  description. Nothing refers to a fusion, and a member belongs to one
+  fusion at most, so any member says which fusion is meant. The checks'
+  messages call a fusion by its hub, `fusionLabel`: the anchor's id, or
+  `Instance.Port` for the first port when it has no anchor. The editor
+  selects a fusion by `fusionKey`, made of its first member the way an arc's
+  id is made of its two ends.
 - Fusions are sets: a member belongs to one fusion, and a connection that
-  joins two fusions merges them. `addFusion`, `addFusionMember` and
-  `replaceFusionMember` absorb a fusion that already holds one of the
-  members; a member removed from a fusion of two members removes the fusion.
-  `replaceFusionMember` moves a fusion from one member to another as one
-  change, which is what dragging the end of a fusion link does. A document
+  joins two fusions merges them. `addFusion` takes members: the first fusion
+  of the net that holds one of them takes the others, and every other
+  fusion that holds one, and with none the members are a new fusion.
+  `removeFusion` takes members out, and a fusion left with fewer than two
+  is removed. `replaceFusionMember` puts one member in the place of
+  another as one change, which is what dragging the end of a fusion link
+  does, and absorbs a fusion that already holds the replacement. A document
   from elsewhere can still list a member in two fusions, which the checks
   report and flattening refuses: the two would chain into one place.
 - Removing a place, an instance, a component, or a port's `isPort` mark takes
@@ -165,8 +169,7 @@ merged places.
 
 A fusion without an anchor keeps the first port's scoped place as the
 leader. Either way the leader keeps its own id, and code reads the fused
-place by it: the id of the fusion is what messages and the canvas call the
-fusion. Where a port is fused inside its component and again in the net
+place by it. Where a port is fused inside its component and again in the net
 above, the place of the outer fusion leads.
 
 A component of an import is flattened as a component of the document is: the

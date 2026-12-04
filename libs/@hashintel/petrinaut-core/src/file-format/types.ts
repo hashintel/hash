@@ -201,12 +201,11 @@ const componentInstanceSchema = z.object({
 /**
  * Any list of members loads: the checks report a fusion of one, a member
  * listed twice and a second place of the net, where the editor's own
- * mutations refuse them.
+ * mutations refuse them. The parser has dropped a fusion without members,
+ * and the `id`, `name` and `description` a fusion carried in an older file,
+ * with `migrateLegacyFusions`.
  */
 const fusionSchema = z.object({
-  ...currentFusionSchema.shape,
-  id: z.string(),
-  name: legacyNameSchema,
   members: z.array(currentFusionSchema.shape.members.element),
 });
 

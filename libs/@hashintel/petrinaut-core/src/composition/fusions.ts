@@ -47,6 +47,41 @@ export const findFusionWithMember = (
 ): Fusion | undefined =>
   (net.fusions ?? []).find((fusion) => fusionHolds(fusion, member));
 
+/**
+ * The fusion that takes `members` when they are fused: the first of `net`
+ * that holds one of them. `addFusion` adds the others to it, and the editor
+ * reads its key before the mutation to select what the mutation leaves.
+ */
+export const findFusionWithAnyMember = (
+  net: Pick<FusionNet, "fusions">,
+  members: readonly FusionMember[],
+): Fusion | undefined =>
+  (net.fusions ?? []).find((fusion) =>
+    members.some((member) => fusionHolds(fusion, member)),
+  );
+
+/** What every fusion key starts with. No entity id holds a `$`. */
+export const FUSION_KEY_PREFIX = "$F_";
+
+/**
+ * What the editor selects a fusion by, since a fusion has no id: its first
+ * member, behind a prefix. A place or port that joins a fusion is listed
+ * after the members it has, so the key holds for as long as the first member
+ * stays. Where the checks pass, no two fusions of a net share a key: a place
+ * or port belongs to one fusion.
+ */
+export const fusionKey = (fusion: Pick<Fusion, "members">): string => {
+  const [first] = fusion.members;
+  return `${FUSION_KEY_PREFIX}${first ? getArcEndpointKey(first) : ""}`;
+};
+
+/** The first fusion of `net` with this key, if any. */
+export const findFusionByKey = (
+  net: Pick<FusionNet, "fusions">,
+  key: string,
+): Fusion | undefined =>
+  (net.fusions ?? []).find((fusion) => fusionKey(fusion) === key);
+
 /** The member that is a place of the fusion's own net, if any. */
 export const fusionAnchor = (
   fusion: Pick<Fusion, "members">,
@@ -60,6 +95,21 @@ export const fusionAnchor = (
 export const fusionHub = (
   fusion: Pick<Fusion, "members">,
 ): FusionMember | undefined => fusionAnchor(fusion) ?? fusion.members[0];
+
+/**
+ * What stands for a fusion in a message: its hub, as `Buffer` for a place of
+ * the net and `Stage1.In` for an instance port. `null` for a fusion without
+ * members.
+ */
+export const fusionLabel = (fusion: Pick<Fusion, "members">): string | null => {
+  const hub = fusionHub(fusion);
+  if (hub === undefined) {
+    return null;
+  }
+  return hub.kind === "place"
+    ? hub.placeId
+    : `${hub.componentInstanceId}.${hub.portPlaceId}`;
+};
 
 /**
  * What is wrong with a member list on its own: the positions of the members

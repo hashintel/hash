@@ -126,7 +126,6 @@ const renamedKindLabels: Record<EntityIdKind, string> = {
   place: "place",
   transition: "transition",
   componentInstance: "component instance",
-  fusion: "fusion",
   type: "type",
   differentialEquation: "equation",
   component: "component",

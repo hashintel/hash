@@ -4,6 +4,7 @@ import {
   migrateLegacyEntityIds,
   type EntityIdMigration,
 } from "./legacy/migrate-legacy-entity-ids";
+import { migrateLegacyFusions } from "./legacy/migrate-legacy-fusions";
 
 import type {
   ArcEndpoint,
@@ -59,6 +60,16 @@ export type SDCPNColorInput = Named<Omit<Color, "elements">> & {
  */
 export type SDCPNParameterInput = Parameter & { variableName?: string };
 
+/**
+ * A fusion, or one as it was when a fusion had an id: the `id`, the `name`
+ * and the `description` it carried are dropped.
+ */
+export type SDCPNFusionInput = Fusion & {
+  id?: ID;
+  name?: string;
+  description?: string;
+};
+
 /** A scenario parameter, or one as it was before ids were readable. */
 export type SDCPNScenarioParameterInput =
   | ScenarioParameter
@@ -86,7 +97,7 @@ export type SDCPNComponentInput = Named<
   differentialEquations: Named<DifferentialEquation>[];
   parameters: SDCPNParameterInput[];
   componentInstances?: Named<ComponentInstance>[];
-  fusions?: Named<Fusion>[];
+  fusions?: SDCPNFusionInput[];
 };
 
 /**
@@ -127,7 +138,7 @@ export type SDCPNInput = {
   imports?: Import[];
   components?: SDCPNComponentInput[];
   componentInstances?: Named<ComponentInstance>[];
-  fusions?: Named<Fusion>[];
+  fusions?: SDCPNFusionInput[];
   implementations?: DefaultImplementation[];
 };
 
@@ -255,11 +266,12 @@ function arcEndpointFields(arc: SDCPNArcEndpointInput): SDCPNArcEndpointInput {
  *
  * A document of an older shape is brought to the current one first. One
  * saved before its components went by that name
- * ({@link migrateLegacyComponentKeys}), one saved before equations composed
- * with an arity ({@link migrateLegacyDynamics}), and one saved before ids
- * were readable ({@link migrateLegacyEntityIds}): each entity takes the name
- * it had as its id, and `idMigration` lists the id each had and has. A host
- * that keeps ids outside the document reads the new ones there.
+ * ({@link migrateLegacyComponentKeys}), one saved when a fusion had an id
+ * ({@link migrateLegacyFusions}), one saved before equations composed with an
+ * arity ({@link migrateLegacyDynamics}), and one saved before ids were
+ * readable ({@link migrateLegacyEntityIds}): each entity takes the name it
+ * had as its id, and `idMigration` lists the id each had and has. A host that
+ * keeps ids outside the document reads the new ones there.
  */
 export function migrateSDCPN(rawInput: SDCPNInput): {
   sdcpn: SDCPN;
@@ -267,7 +279,9 @@ export function migrateSDCPN(rawInput: SDCPNInput): {
   idMigration: EntityIdMigration | null;
 } {
   const { document, migration } = migrateLegacyEntityIds(
-    migrateLegacyDynamics(migrateLegacyComponentKeys(rawInput)),
+    migrateLegacyDynamics(
+      migrateLegacyFusions(migrateLegacyComponentKeys(rawInput)),
+    ),
   );
   // No entity is written as it was before ids were readable any more, which
   // the type of the document cannot say.

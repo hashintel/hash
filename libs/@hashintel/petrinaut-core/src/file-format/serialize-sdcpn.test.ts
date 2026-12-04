@@ -70,7 +70,6 @@ const sourceDocument = {
       ],
       fusions: [
         {
-          id: "Join",
           members: [
             { kind: "place", placeId: "Buffer" },
             {
@@ -93,7 +92,6 @@ const sourceDocument = {
   ],
   fusions: [
     {
-      id: "Handover",
       members: [
         { kind: "place", placeId: "Queue" },
         {
@@ -398,7 +396,6 @@ describe("serializeSDCPN", () => {
           ],
           fusions: [
             {
-              id: "Fusion2",
               members: [
                 { kind: "place", placeId: "Inner1" },
                 {
@@ -416,7 +413,6 @@ describe("serializeSDCPN", () => {
       ],
       fusions: [
         {
-          id: "Fusion1",
           members: [
             { kind: "place", placeId: "Place1" },
             {
@@ -563,45 +559,42 @@ describe("serializeSDCPN", () => {
     expect(parsed.ok).toBe(true);
   });
 
-  it("reads a fusion without a name: its id is all that names it", () => {
+  it("reads a fusion as its members alone", () => {
     const parsed = parseSDCPNFile(sourceDocument);
 
     expect(parsed.ok).toBe(true);
     if (!parsed.ok) return;
     expect(parsed.sdcpn.fusions).toEqual(sourceDocument.fusions);
-    expect(parsed.sdcpn.fusions?.[0]).not.toHaveProperty("name");
     expect(parsed.idMigration).toBeNull();
   });
 
-  it("takes the name of a fusion saved before ids were readable as its id", () => {
+  it("drops the id, the name and the description a fusion was saved with", () => {
     const parsed = parseSDCPNFile({
       ...sourceDocument,
       fusions: sourceDocument.fusions.map((fusion) => ({
         ...fusion,
         id: "fusion1",
         name: "Hand over",
+        description: "Between the queue and the stage",
       })),
     });
 
     expect(parsed.ok).toBe(true);
     if (!parsed.ok) return;
-    expect(parsed.sdcpn.fusions).toEqual([
-      { id: "HandOver", members: sourceDocument.fusions[0]!.members },
-    ]);
-    expect(parsed.idMigration).not.toBeNull();
+    expect(parsed.sdcpn.fusions).toEqual(sourceDocument.fusions);
+    // Every entity of the document has a readable id already.
+    expect(parsed.idMigration).toBeNull();
   });
 
-  it("refuses a fusion without an id", () => {
+  it("drops a fusion that lists no member", () => {
     const parsed = parseSDCPNFile({
       ...sourceDocument,
-      fusions: sourceDocument.fusions.map(({ id: _id, ...unnamed }) => unnamed),
+      fusions: [{ members: [] }, ...sourceDocument.fusions],
     });
 
-    expect(parsed).toEqual({
-      ok: false,
-      error:
-        "Invalid SDCPN file: fusions.0.id: Invalid input: expected string, received undefined",
-    });
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.sdcpn.fusions).toEqual(sourceDocument.fusions);
   });
 
   it("reads a fusion the editor would refuse, for the checks to report", () => {
@@ -832,7 +825,6 @@ describe("serializeSDCPN", () => {
       ],
       fusions: [
         {
-          id: "Feed",
           members: [
             { kind: "place", placeId: "Queue" },
             {
@@ -892,7 +884,6 @@ describe("serializeSDCPN", () => {
     });
     expect(parsed.sdcpn.fusions).toEqual([
       {
-        id: "Feed",
         members: [
           { kind: "place", placeId: "Place1" },
           {

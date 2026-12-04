@@ -401,20 +401,18 @@ const canonicalRemovalDescriptions = (
       return [
         `Remove component instance — ${mutationActionInputSchemas.removeComponentInstance.parse(input).instanceId}`,
       ];
+    // A fusion has no ID: each member that leaves one is named.
     case "removeFusion":
-      return [
-        `Remove fusion — ${mutationActionInputSchemas.removeFusion.parse(input).fusionId}`,
-      ];
-    case "removeFusionMember": {
-      const { fusionId, member } =
-        mutationActionInputSchemas.removeFusionMember.parse(input);
-      return [`Remove fusion member — ${fusionId} / ${endpointName(member)}`];
-    }
+      return mutationActionInputSchemas.removeFusion
+        .parse(input)
+        .members.map(
+          (member) => `Remove fusion member — ${endpointName(member)}`,
+        );
     case "replaceFusionMember": {
-      const { fusionId, member, replacement } =
+      const { member, replacement } =
         mutationActionInputSchemas.replaceFusionMember.parse(input);
       return [
-        `Replace fusion member — ${fusionId} / ${endpointName(member)} with ${endpointName(replacement)}`,
+        `Replace fusion member — ${endpointName(member)} with ${endpointName(replacement)}`,
       ];
     }
     case "deleteItemsByIds": {

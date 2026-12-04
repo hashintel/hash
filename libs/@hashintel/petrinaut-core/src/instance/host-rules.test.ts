@@ -82,7 +82,6 @@ describe("an instance that only composes", () => {
     mutations.addComponentInstance(instanceOf("PackerA", packer));
     mutations.addComponentInstance(instanceOf("PackerB", packer));
     mutations.addFusion({
-      id: "Belt",
       members: [
         {
           kind: "componentPort",
@@ -101,7 +100,6 @@ describe("an instance that only composes", () => {
       id: "PackerA",
       to: "First",
     });
-    mutations.renameEntity({ kind: "fusion", id: "Belt", to: "Conveyor" });
     mutations.commitNodePositions({
       commits: [
         {
@@ -118,7 +116,6 @@ describe("an instance that only composes", () => {
     ]);
     expect(definition.get().fusions).toMatchObject([
       {
-        id: "Conveyor",
         members: [
           { componentInstanceId: "First", portPlaceId: "Parcels" },
           { componentInstanceId: "PackerB", portPlaceId: "Orders" },
@@ -128,7 +125,7 @@ describe("an instance that only composes", () => {
 
     mutations.deleteItemsByIds({
       items: [
-        { type: "fusion", id: "Conveyor" },
+        { type: "fusion", id: "$F_componentPort:First:Parcels" },
         { type: "componentInstance", id: "PackerB" },
       ],
     });
@@ -174,7 +171,7 @@ describe("an instance that only composes", () => {
     expect(definition.get()).toBe(before);
   });
 
-  it("gives another id to nothing but an instance or a fusion", () => {
+  it("gives another id to nothing but an instance", () => {
     const { mutations, mutationRefusal, definition } = compose();
     const before = definition.get();
 
@@ -190,9 +187,9 @@ describe("an instance that only composes", () => {
     ).toBe(onlyComposes);
     expect(
       mutationRefusal("renameEntity", {
-        kind: "fusion",
-        id: "Belt",
-        to: "Conveyor",
+        kind: "componentInstance",
+        id: "PackerA",
+        to: "First",
       }),
     ).toBeNull();
     expect(definition.get()).toBe(before);
@@ -275,7 +272,11 @@ describe("an instance that only composes", () => {
     expect(
       mutationRefusal("addComponentInstance", instanceOf("PackerA", own)),
     ).toBe(onlyComposes);
-    expect(mutationRefusal("removeFusion", { fusionId: "Belt" })).toBeNull();
+    expect(
+      mutationRefusal("removeFusion", {
+        members: [{ kind: "place", placeId: "Buffer" }],
+      }),
+    ).toBeNull();
     expect(mutationRefusal("removeComponent", { componentId: "Own" })).toBe(
       onlyComposes,
     );

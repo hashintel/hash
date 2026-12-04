@@ -724,7 +724,6 @@ describe("a fusion on a port of an interface", () => {
       componentInstances: [instance("S1", "Stage")],
       fusions: [
         {
-          id: "F1",
           members: [
             { kind: "place", placeId: "Buffer" },
             {
@@ -741,7 +740,7 @@ describe("a fusion on a port of an interface", () => {
       checkFusions(document).filter(({ severity }) => severity === "error");
 
     expect(errors(sdcpn)).toMatchObject([
-      { fusionId: "F1", code: "capacity-mismatch" },
+      { fusionKey: "$F_place:Buffer", code: "capacity-mismatch" },
     ]);
     // Unbound, the interface's own port is all there is to check.
     expect(errors({ ...sdcpn, implementations: undefined })).toEqual([]);
@@ -773,7 +772,6 @@ describe("a fusion on a port of an interface", () => {
       componentInstances: instances.map((id) => instance(id, "WideStage")),
       fusions: [
         {
-          id: "F1",
           members: instances.flatMap((componentInstanceId) =>
             names.map((name) => ({
               kind: "componentPort" as const,
@@ -816,7 +814,6 @@ describe("a fusion on a port of an interface", () => {
       ),
       fusions: [
         {
-          id: "F1",
           members: interfaces.map((_, index) => ({
             kind: "componentPort" as const,
             componentInstanceId: `S${index}`,

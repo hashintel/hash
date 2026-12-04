@@ -74,13 +74,10 @@ const composing: {
   updateComponentInstancePosition: true,
   removeComponentInstance: true,
   addFusion: true,
-  updateFusion: true,
   removeFusion: true,
-  addFusionMember: true,
-  removeFusionMember: true,
   replaceFusionMember: true,
-  // What composing places and wires, it also gives another id.
-  renameEntity: ({ kind }) => kind === "componentInstance" || kind === "fusion",
+  // What composing places, it also gives another id.
+  renameEntity: ({ kind }) => kind === "componentInstance",
   deleteItemsByIds: ({ items }) =>
     items.every(
       ({ type }) => type === "componentInstance" || type === "fusion",

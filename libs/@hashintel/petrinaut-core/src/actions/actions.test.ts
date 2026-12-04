@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 
+import { fusionKey } from "../composition/fusions";
 import {
   gateLibrary,
   logistics,
@@ -1239,7 +1240,6 @@ describe("Petrinaut core actions", () => {
       ["updateMetric", { metricId: "throughput" }, ["id", "name"]],
       ["updateComponent", { componentId: "Stage" }, ["id", "name"]],
       ["updateComponentInstance", { instanceId: "Stage1" }, ["id", "name"]],
-      ["updateFusion", { fusionId: "Belt" }, ["id", "name"]],
     ];
 
     for (const [action, target, refusedFields] of updates) {
@@ -1561,229 +1561,242 @@ describe("Petrinaut core fusion actions", () => {
     portPlaceId,
   });
 
-  test("adds a fusion and merges fusions that share a member", () => {
+  const buffer = { kind: "place" as const, placeId: "Buffer" };
+
+  /** The fusions of a document with a second place of the net, `Store`. */
+  const withStore = (): SDCPN => {
+    const definition = composed();
+    definition.places.push({ ...definition.places[0]!, id: "Store" });
+    return definition;
+  };
+
+  test("starts a fusion with the members in the order given", () => {
     const instance = createInstance(composed());
 
+    instance.mutations.addFusion({ members: [port("M1", "In"), buffer] });
+
+    expect(instance.definition.get().fusions).toEqual([
+      { members: [port("M1", "In"), buffer] },
+    ]);
+  });
+
+  test("adds a member to the fusion another member is in", () => {
+    const instance = createInstance(composed());
+
+    instance.mutations.addFusion({ members: [buffer, port("M1", "In")] });
     instance.mutations.addFusion({
-      id: "Joint",
-      members: [{ kind: "place", placeId: "Buffer" }, port("M1", "In")],
-    });
-    instance.mutations.addFusion({
-      id: "Link",
-      members: [port("M1", "In"), port("M2", "In")],
+      members: [port("M2", "In"), port("M1", "In")],
     });
 
     expect(instance.definition.get().fusions).toEqual([
+      { members: [buffer, port("M1", "In"), port("M2", "In")] },
+    ]);
+  });
+
+  test("makes one fusion of two that each hold a member, and the first of the net keeps its key", () => {
+    const instance = createInstance(composed());
+    instance.mutations.addFusion({ members: [buffer, port("M1", "In")] });
+    instance.mutations.addFusion({
+      members: [port("M1", "Out"), port("M2", "In")],
+    });
+    const key = fusionKey(instance.definition.get().fusions![0]!);
+
+    instance.mutations.addFusion({
+      members: [port("M2", "In"), port("M1", "In")],
+    });
+
+    const fusions = instance.definition.get().fusions!;
+    expect(fusions).toEqual([
       {
-        id: "Link",
         members: [
+          buffer,
           port("M1", "In"),
           port("M2", "In"),
-          { kind: "place", placeId: "Buffer" },
+          port("M1", "Out"),
         ],
       },
     ]);
+    expect(fusionKey(fusions[0]!)).toBe(key);
   });
 
-  test("gives a fusion added without an id `FusionN`, with the lowest number free in its net", () => {
+  test("changes nothing when the members are in one fusion already", () => {
     const instance = createInstance(composed());
-    const ids = () => instance.definition.get().fusions?.map(({ id }) => id);
+    instance.mutations.addFusion({ members: [buffer, port("M1", "In")] });
 
-    instance.mutations.addFusion({
-      members: [{ kind: "place", placeId: "Buffer" }, port("M1", "In")],
-    });
-    instance.mutations.addFusion({
-      members: [port("M1", "Out"), port("M2", "In")],
-    });
-    expect(ids()).toEqual(["Fusion1", "Fusion2"]);
+    instance.mutations.addFusion({ members: [port("M1", "In"), buffer] });
 
-    instance.mutations.removeFusion({ fusionId: "Fusion1" });
-    instance.mutations.addFusion({
-      members: [{ kind: "place", placeId: "Buffer" }, port("M2", "Out")],
-    });
-    expect(ids()).toEqual(["Fusion2", "Fusion1"]);
-  });
-
-  test("gives a fusion that absorbs another the number the other leaves free", () => {
-    const instance = createInstance(composed());
-
-    instance.mutations.addFusion({
-      members: [{ kind: "place", placeId: "Buffer" }, port("M1", "In")],
-    });
-    instance.mutations.addFusion({
-      members: [port("M1", "In"), port("M2", "In")],
-    });
-
-    expect(instance.definition.get().fusions?.map(({ id }) => id)).toEqual([
-      "Fusion1",
+    expect(instance.definition.get().fusions).toEqual([
+      { members: [buffer, port("M1", "In")] },
     ]);
   });
 
-  test("keeps the id a fusion is added with, and numbers around it and around the other ids of the net", () => {
-    const definition = composed();
-    definition.places.push({ ...definition.places[0]!, id: "Fusion2" });
-    const instance = createInstance(definition);
-
+  test("refuses to make one fusion of two that each hold a place of the net", () => {
+    const instance = createInstance(withStore());
+    instance.mutations.addFusion({ members: [buffer, port("M1", "In")] });
     instance.mutations.addFusion({
-      id: "Fusion1",
-      members: [{ kind: "place", placeId: "Buffer" }, port("M1", "In")],
-    });
-    instance.mutations.addFusion({
-      members: [port("M1", "Out"), port("M2", "In")],
+      members: [{ kind: "place", placeId: "Store" }, port("M2", "In")],
     });
 
-    expect(instance.definition.get().fusions?.map(({ id }) => id)).toEqual([
-      "Fusion1",
-      "Fusion3",
-    ]);
+    expect(() =>
+      instance.mutations.addFusion({
+        members: [port("M1", "In"), port("M2", "In")],
+      }),
+    ).toThrow(/at most one place of its own net/);
+    expect(instance.definition.get().fusions).toHaveLength(2);
   });
 
-  test("refuses a fusion under an id its net already has", () => {
+  test("refuses an id, a name and a description on a fusion", () => {
     const instance = createInstance(composed());
-    instance.mutations.addFusion({
-      id: "Joint",
-      members: [{ kind: "place", placeId: "Buffer" }, port("M1", "In")],
-    });
 
-    for (const id of ["Joint", "Buffer", "M2"]) {
+    for (const field of ["id", "name", "description"]) {
       expect(() =>
-        instance.mutations.addFusion({
-          id,
-          members: [port("M1", "Out"), port("M2", "In")],
+        callActionWithUnknownInput(instance.mutations.addFusion, {
+          [field]: "Joint",
+          members: [buffer, port("M1", "In")],
         }),
-      ).toThrow(`ID \`${id}\` already exists in the target net.`);
+      ).toThrow();
     }
-    expect(instance.definition.get().fusions).toHaveLength(1);
+    expect(instance.definition.get().fusions).toBeUndefined();
   });
 
-  test("adds and removes members, dropping a fusion left with one", () => {
+  test("takes members out of their fusion, dropping a fusion left with one", () => {
     const instance = createInstance(composed());
-
     instance.mutations.addFusion({
-      id: "Joint",
-      members: [port("M1", "Out"), port("M2", "In")],
+      members: [port("M1", "Out"), port("M2", "In"), buffer],
     });
-    instance.mutations.addFusionMember({
-      fusionId: "Joint",
-      member: { kind: "place", placeId: "Buffer" },
-    });
-    expect(instance.definition.get().fusions?.[0]?.members).toHaveLength(3);
 
-    instance.mutations.removeFusionMember({
-      fusionId: "Joint",
-      member: port("M2", "In"),
-    });
-    instance.mutations.removeFusionMember({
-      fusionId: "Joint",
-      member: { kind: "place", placeId: "Buffer" },
-    });
+    instance.mutations.removeFusion({ members: [port("M2", "In")] });
+    expect(instance.definition.get().fusions).toEqual([
+      { members: [port("M1", "Out"), buffer] },
+    ]);
+
+    instance.mutations.removeFusion({ members: [buffer] });
     expect(instance.definition.get().fusions).toBeUndefined();
+  });
+
+  test("removes a fusion whole when every member is named, and skips a member that is in none", () => {
+    const instance = createInstance(composed());
+    instance.mutations.addFusion({
+      members: [buffer, port("M1", "In"), port("M2", "In")],
+    });
+    instance.mutations.addFusion({
+      members: [port("M1", "Out"), port("M2", "Out")],
+    });
+
+    instance.mutations.removeFusion({
+      members: [buffer, port("M1", "In"), port("M2", "In")],
+    });
+    expect(instance.definition.get().fusions).toEqual([
+      { members: [port("M1", "Out"), port("M2", "Out")] },
+    ]);
+
+    instance.mutations.removeFusion({ members: [buffer] });
+    expect(instance.definition.get().fusions).toHaveLength(1);
   });
 
   test("replaces a member in one change, keeping a fusion of two", () => {
     const instance = createInstance(composed());
-    instance.mutations.addFusion({
-      id: "Joint",
-      members: [{ kind: "place", placeId: "Buffer" }, port("M1", "In")],
-    });
+    instance.mutations.addFusion({ members: [buffer, port("M1", "In")] });
 
     instance.mutations.replaceFusionMember({
-      fusionId: "Joint",
       member: port("M1", "In"),
       replacement: port("M2", "In"),
     });
 
     expect(instance.definition.get().fusions).toEqual([
-      {
-        id: "Joint",
-        members: [{ kind: "place", placeId: "Buffer" }, port("M2", "In")],
-      },
+      { members: [buffer, port("M2", "In")] },
     ]);
     instance.handle.history!.undo();
     expect(instance.definition.get().fusions?.[0]?.members).toEqual([
-      { kind: "place", placeId: "Buffer" },
+      buffer,
       port("M1", "In"),
     ]);
   });
 
-  test("replaces a member with one of another fusion, which it absorbs", () => {
+  test("puts the replacement where the member was, so only a first member replaced changes the key", () => {
     const instance = createInstance(composed());
     instance.mutations.addFusion({
-      id: "Joint",
-      members: [{ kind: "place", placeId: "Buffer" }, port("M1", "In")],
+      members: [port("M1", "In"), buffer, port("M2", "In")],
     });
+    const fusion = () => instance.definition.get().fusions![0]!;
+    const key = fusionKey(fusion());
+
+    instance.mutations.replaceFusionMember({
+      member: buffer,
+      replacement: port("M2", "Out"),
+    });
+    expect(fusion().members).toEqual([
+      port("M1", "In"),
+      port("M2", "Out"),
+      port("M2", "In"),
+    ]);
+    expect(fusionKey(fusion())).toBe(key);
+
+    instance.mutations.replaceFusionMember({
+      member: port("M1", "In"),
+      replacement: port("M1", "Out"),
+    });
+    expect(fusionKey(fusion())).toBe(
+      fusionKey({ members: [port("M1", "Out")] }),
+    );
+  });
+
+  test("replaces a member with one of another fusion, which it absorbs", () => {
+    const instance = createInstance(composed());
+    instance.mutations.addFusion({ members: [buffer, port("M1", "In")] });
     instance.mutations.addFusion({
-      id: "Link",
       members: [port("M1", "Out"), port("M2", "In")],
     });
 
     instance.mutations.replaceFusionMember({
-      fusionId: "Joint",
       member: port("M1", "In"),
       replacement: port("M2", "In"),
     });
 
     expect(instance.definition.get().fusions).toEqual([
-      {
-        id: "Joint",
-        members: [
-          { kind: "place", placeId: "Buffer" },
-          port("M1", "Out"),
-          port("M2", "In"),
-        ],
-      },
+      { members: [buffer, port("M2", "In"), port("M1", "Out")] },
     ]);
   });
 
-  test("refuses to replace a member the fusion does not hold, or with a second anchor", () => {
-    const definition = composed();
-    definition.places.push({ ...definition.places[0]!, id: "Store" });
-    const instance = createInstance(definition);
-    instance.mutations.addFusion({
-      id: "Joint",
-      members: [{ kind: "place", placeId: "Buffer" }, port("M1", "In")],
-    });
+  test("refuses to replace a member no fusion holds, or with a second anchor", () => {
+    const instance = createInstance(withStore());
+    instance.mutations.addFusion({ members: [buffer, port("M1", "In")] });
 
     expect(() =>
       instance.mutations.replaceFusionMember({
-        fusionId: "Joint",
         member: port("M2", "In"),
         replacement: port("M2", "Out"),
       }),
-    ).toThrow("does not hold the member to replace");
+    ).toThrow("No fusion of the target net holds the member to replace");
     // Replacing a member with one the fusion holds would be a removal.
     expect(() =>
       instance.mutations.replaceFusionMember({
-        fusionId: "Joint",
         member: port("M1", "In"),
-        replacement: { kind: "place", placeId: "Buffer" },
+        replacement: buffer,
       }),
     ).toThrow("already holds the replacement");
     expect(instance.definition.get().fusions?.[0]?.members).toHaveLength(2);
     expect(() =>
       instance.mutations.replaceFusionMember({
-        fusionId: "Joint",
         member: port("M1", "In"),
         replacement: { kind: "place", placeId: "Store" },
       }),
     ).toThrow();
     expect(() =>
       instance.mutations.replaceFusionMember({
-        fusionId: "Missing",
         member: port("M1", "In"),
-        replacement: port("M2", "In"),
+        replacement: port("M2", "Missing"),
       }),
-    ).toThrow("does not exist in the target net");
+    ).toThrow(/Fusion references .* which does not exist/);
 
     // The anchor itself gives way to another place.
     instance.mutations.replaceFusionMember({
-      fusionId: "Joint",
-      member: { kind: "place", placeId: "Buffer" },
+      member: buffer,
       replacement: { kind: "place", placeId: "Store" },
     });
     expect(instance.definition.get().fusions?.[0]?.members).toEqual([
-      port("M1", "In"),
       { kind: "place", placeId: "Store" },
+      port("M1", "In"),
     ]);
   });
 
@@ -1795,104 +1808,32 @@ describe("Petrinaut core fusion actions", () => {
       isPort: false,
     });
     const instance = createInstance(definition);
-    const buffer = { kind: "place" as const, placeId: "Buffer" };
 
     expect(() =>
       instance.mutations.addFusion({
-        id: "Joint",
         members: [buffer, port("M1", "Missing")],
       }),
     ).toThrow(/Fusion references .* which does not exist/);
     expect(() =>
       instance.mutations.addFusion({
-        id: "Joint",
         members: [buffer, port("M1", "Hidden")],
       }),
     ).toThrow(/isPort/);
     expect(() =>
-      instance.mutations.addFusion({ id: "Joint", members: [buffer, buffer] }),
+      instance.mutations.addFusion({ members: [buffer, buffer] }),
     ).toThrow(/names each place or port once/);
     expect(() =>
       instance.mutations.addFusion({
-        id: "Joint",
         members: [buffer, { kind: "place", placeId: "Store" }],
       }),
     ).toThrow(/at most one place of its own net/);
     expect(instance.definition.get().fusions).toBeUndefined();
   });
 
-  test("describes a fusion, clears the description, and gives it another id through renameEntity alone", () => {
-    const instance = createInstance(composed());
-    instance.mutations.addFusion({
-      id: "Joint",
-      members: [{ kind: "place", placeId: "Buffer" }, port("M1", "In")],
-    });
-    const fusion = () => instance.definition.get().fusions?.[0];
-
-    instance.mutations.updateFusion({
-      fusionId: "Joint",
-      update: { description: "Between the two machines" },
-    });
-    expect(fusion()).toMatchObject({
-      id: "Joint",
-      description: "Between the two machines",
-    });
-
-    instance.mutations.updateFusion({
-      fusionId: "Joint",
-      update: { description: undefined },
-    });
-    expect(fusion()).not.toHaveProperty("description");
-
-    expect(() =>
-      callActionWithUnknownInput(instance.mutations.updateFusion, {
-        fusionId: "Joint",
-        update: { name: "Belt" },
-      }),
-    ).toThrow();
-    expect(() =>
-      callActionWithUnknownInput(instance.mutations.updateFusion, {
-        fusionId: "Joint",
-        update: { id: "Belt" },
-      }),
-    ).toThrow();
-
-    instance.mutations.renameEntity({
-      kind: "fusion",
-      id: "Joint",
-      to: "Belt",
-    });
-    expect(fusion()).toEqual({
-      id: "Belt",
-      members: [{ kind: "place", placeId: "Buffer" }, port("M1", "In")],
-    });
-
-    for (const to of ["", "  ", "belt", "Conveyor Belt"]) {
-      expect(() =>
-        instance.mutations.renameEntity({ kind: "fusion", id: "Belt", to }),
-      ).toThrow(/The ID of a fusion/u);
-    }
-    expect(fusion()?.id).toBe("Belt");
-  });
-
-  test("gives another id to a fusion the document was loaded with one member of", () => {
-    const instance = createInstance({
-      ...composed(),
-      fusions: [{ id: "F1", members: [port("M1", "In")] }],
-    });
-
-    instance.mutations.renameEntity({ kind: "fusion", id: "F1", to: "Belt" });
-
-    expect(instance.definition.get().fusions?.[0]).toEqual({
-      id: "Belt",
-      members: [port("M1", "In")],
-    });
-  });
-
   test("updates and renames a component the document was loaded with a one-member fusion in", () => {
     const definition = composed();
     definition.components![0]!.fusions = [
-      { id: "F1", members: [{ kind: "place", placeId: "In" }] },
+      { members: [{ kind: "place", placeId: "In" }] },
     ];
     const instance = createInstance(definition);
 
@@ -1909,7 +1850,7 @@ describe("Petrinaut core fusion actions", () => {
     expect(instance.definition.get().components?.[0]).toMatchObject({
       id: "Press",
       description: "Presses what it is fed",
-      fusions: [{ id: "F1", members: [{ placeId: "In" }] }],
+      fusions: [{ members: [{ placeId: "In" }] }],
     });
     expect(
       instance.definition
@@ -1919,30 +1860,23 @@ describe("Petrinaut core fusion actions", () => {
   });
 
   describe("a one-member fusion the document was loaded with", () => {
+    const lone = fusionKey({ members: [port("M1", "In")] });
+    const belt = fusionKey({ members: [buffer] });
+
     /**
-     * `Lone` holds `M1.In` alone. `Belt` fuses the buffer with `M2.In` and
-     * `M2.Out`. Nothing names the place `Store` or the instance `M3`.
+     * One fusion holds `M1.In` alone. The other fuses the buffer with
+     * `M2.In` and `M2.Out`. Nothing names the place `Store` or the instance
+     * `M3`.
      */
     const loaded = (): SDCPN => {
-      const definition = composed();
-      definition.places.push({
-        ...definition.places[0]!,
-        id: "Store",
-      });
+      const definition = withStore();
       definition.componentInstances!.push({
         ...definition.componentInstances![0]!,
         id: "M3",
       });
       definition.fusions = [
-        { id: "Lone", members: [port("M1", "In")] },
-        {
-          id: "Belt",
-          members: [
-            { kind: "place", placeId: "Buffer" },
-            port("M2", "In"),
-            port("M2", "Out"),
-          ],
-        },
+        { members: [port("M1", "In")] },
+        { members: [buffer, port("M2", "In"), port("M2", "Out")] },
       ];
       return definition;
     };
@@ -1950,10 +1884,10 @@ describe("Petrinaut core fusion actions", () => {
     type Mutations = ReturnType<typeof createInstance>["mutations"];
     type Edit = (mutations: Mutations) => void;
 
-    const fusionIdsAfter = (edit: Edit) => {
+    const fusionKeysAfter = (edit: Edit) => {
       const instance = createInstance(loaded());
       edit(instance.mutations);
-      return instance.definition.get().fusions?.map(({ id }) => id);
+      return instance.definition.get().fusions?.map(fusionKey);
     };
 
     test.each<[string, Edit]>([
@@ -1977,66 +1911,59 @@ describe("Petrinaut core fusion actions", () => {
       ],
       [
         "another fusion loses a member",
-        (mutations) =>
-          mutations.removeFusionMember({
-            fusionId: "Belt",
-            member: port("M2", "Out"),
-          }),
+        (mutations) => mutations.removeFusion({ members: [port("M2", "Out")] }),
       ],
       [
-        "a member it does not hold is taken out of it",
-        (mutations) =>
-          mutations.removeFusionMember({
-            fusionId: "Lone",
-            member: port("M2", "In"),
-          }),
+        "a member no fusion holds is taken out",
+        (mutations) => mutations.removeFusion({ members: [port("M3", "In")] }),
       ],
     ])("stays when %s", (_case, edit) => {
-      expect(fusionIdsAfter(edit)).toEqual(["Lone", "Belt"]);
+      expect(fusionKeysAfter(edit)).toEqual([lone, belt]);
     });
 
     test.each<[string, Edit]>([
       [
         "another fusion is removed",
-        (mutations) => mutations.removeFusion({ fusionId: "Belt" }),
+        (mutations) =>
+          mutations.removeFusion({
+            members: [buffer, port("M2", "In"), port("M2", "Out")],
+          }),
       ],
       [
-        "another fusion is deleted by id",
+        "another fusion is deleted by key",
         (mutations) =>
-          mutations.deleteItemsByIds({
-            items: [{ type: "fusion", id: "Belt" }],
-          }),
+          mutations.deleteItemsByIds({ items: [{ type: "fusion", id: belt }] }),
       ],
       [
         "an edit takes another fusion below two members",
         (mutations) => mutations.removeComponentInstance({ instanceId: "M2" }),
       ],
     ])("stays alone when %s", (_case, edit) => {
-      expect(fusionIdsAfter(edit)).toEqual(["Lone"]);
+      expect(fusionKeysAfter(edit)).toEqual([lone]);
     });
 
     test.each<[string, Edit]>([
       [
         "its member is taken out of it",
+        (mutations) => mutations.removeFusion({ members: [port("M1", "In")] }),
+      ],
+      [
+        "it is deleted by key",
         (mutations) =>
-          mutations.removeFusionMember({
-            fusionId: "Lone",
-            member: port("M1", "In"),
-          }),
+          mutations.deleteItemsByIds({ items: [{ type: "fusion", id: lone }] }),
       ],
       [
         "the instance of its member is removed",
         (mutations) => mutations.removeComponentInstance({ instanceId: "M1" }),
       ],
     ])("goes when %s", (_case, edit) => {
-      expect(fusionIdsAfter(edit)).toEqual(["Belt"]);
+      expect(fusionKeysAfter(edit)).toEqual([belt]);
     });
   });
 
   test("removing a place, an instance or a port takes it out of its fusions", () => {
     const instance = createInstance(composed());
     instance.mutations.addFusion({
-      id: "Joint",
       members: [
         { kind: "place", placeId: "Buffer" },
         port("M1", "In"),
@@ -2054,7 +1981,6 @@ describe("Petrinaut core fusion actions", () => {
     expect(instance.definition.get().fusions).toBeUndefined();
 
     instance.mutations.addFusion({
-      id: "Link",
       members: [port("M1", "In"), port("M1", "Out")],
     });
     instance.mutations.updatePlace({
@@ -2084,7 +2010,6 @@ describe("Petrinaut core fusion actions", () => {
     });
     const instance = createInstance(definition);
     instance.mutations.addFusion({
-      id: "Joint",
       members: [{ kind: "place", placeId: "Buffer" }, port("M1", "Out")],
     });
 
@@ -2139,23 +2064,37 @@ describe("Petrinaut core fusion actions", () => {
   test("deleting items by id removes fusions and their dangling members", () => {
     const instance = createInstance(composed());
     instance.mutations.addFusion({
-      id: "Joint",
       members: [{ kind: "place", placeId: "Buffer" }, port("M1", "In")],
     });
     instance.mutations.addFusion({
-      id: "Link",
       members: [port("M1", "Out"), port("M2", "In")],
     });
 
     instance.mutations.deleteItemsByIds({
       items: [
-        { type: "fusion", id: "Joint" },
+        { type: "fusion", id: fusionKey({ members: [buffer] }) },
         { type: "componentInstance", id: "M2" },
       ],
     });
 
     expect(instance.definition.get().fusions).toBeUndefined();
     expect(instance.definition.get().componentInstances).toHaveLength(1);
+  });
+
+  test("deleting a fusion with its first member removes the fusion whole", () => {
+    const instance = createInstance(composed());
+    instance.mutations.addFusion({
+      members: [buffer, port("M1", "In"), port("M2", "In")],
+    });
+
+    instance.mutations.deleteItemsByIds({
+      items: [
+        { type: "place", id: "Buffer" },
+        { type: "fusion", id: fusionKey({ members: [buffer] }) },
+      ],
+    });
+
+    expect(instance.definition.get().fusions).toBeUndefined();
   });
 
   describe("updates that take arcs and fusion memberships with them", () => {
@@ -2179,7 +2118,6 @@ describe("Petrinaut core fusion actions", () => {
       });
       definition.fusions = [
         {
-          id: "F1",
           members: [{ kind: "place", placeId: "Buffer" }, port("M1", "Out")],
         },
       ];
@@ -3078,7 +3016,6 @@ describe("Petrinaut core import actions", () => {
     instance.mutations.addComponentInstance(placed);
 
     instance.mutations.addFusion({
-      id: "Feed",
       members: [
         { kind: "place", placeId: "Stock" },
         {
@@ -3095,13 +3032,15 @@ describe("Petrinaut core import actions", () => {
       portPlaceId: "In",
     });
     expect(() =>
-      instance.mutations.addFusionMember({
-        fusionId: "Feed",
-        member: {
-          kind: "componentPort",
-          componentInstanceId: "BeltA",
-          portPlaceId: "Spill",
-        },
+      instance.mutations.addFusion({
+        members: [
+          { kind: "place", placeId: "Stock" },
+          {
+            kind: "componentPort",
+            componentInstanceId: "BeltA",
+            portPlaceId: "Spill",
+          },
+        ],
       }),
     ).toThrow("does not exist in component `Belt`");
   });
@@ -3147,7 +3086,6 @@ describe("Petrinaut core import actions", () => {
       ],
       fusions: [
         {
-          id: "Feed",
           members: [
             { kind: "place", placeId: "Stock" },
             {
@@ -3760,7 +3698,6 @@ describe("Petrinaut core renameEntity", () => {
     ],
     fusions: [
       {
-        id: "Handover",
         members: [
           {
             kind: "componentPort",

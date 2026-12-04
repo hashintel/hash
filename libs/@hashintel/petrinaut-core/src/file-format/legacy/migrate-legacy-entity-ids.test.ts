@@ -364,7 +364,6 @@ describe("migrateLegacyEntityIds", () => {
       ],
       fusions: [
         {
-          id: "fusion-1",
           members: [
             { kind: "place" as const, placeId: "root-buffer" },
             {
@@ -403,9 +402,8 @@ describe("migrateLegacyEntityIds", () => {
     expect(document.transitions[0]!.lambdaCode).toBe(
       'export default Lambda((input) => input["Stage1::Done"].length > 0)',
     );
-    // A fusion that had no name starts from the word of its kind.
+    // The members of a fusion follow the ids of what they name.
     expect(document.fusions![0]).toEqual({
-      id: "Fusion1",
       members: [
         { kind: "place", placeId: "Buffer" },
         {

@@ -279,9 +279,10 @@ test("a document binding mounts the guidance, the Ledger, HASH's graph reads and
       "petrinaut_set_net_title",
       "petrinaut_layout_auto",
       "petrinaut_create_experiment",
-      // A fusion's members are added, removed and replaced one at a time.
-      "petrinaut_create_fusion_member",
-      "petrinaut_remove_fusion_member",
+      // A fusion is its members: they are fused, taken out and replaced, and
+      // there is nothing else of a fusion to update.
+      "petrinaut_create_fusion",
+      "petrinaut_remove_fusion",
       "petrinaut_replace_fusion_member",
       // An interface's default implementation is set, never created or removed.
       "petrinaut_set_implementation",
@@ -299,7 +300,6 @@ test("a document binding mounts the guidance, the Ledger, HASH's graph reads and
         "metric",
         "component",
         "component_instance",
-        "fusion",
       ].flatMap((kind) =>
         ["create", "update", "remove"].map(
           (verb) => `petrinaut_${verb}_${kind}`,

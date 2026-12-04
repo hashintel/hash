@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   compactNodeDimensions,
   DEFAULT_PETRINAUT_EXTENSIONS,
+  fusionKey,
   generateArcId,
   getArcEndpointKey,
   getComponentInstanceHeight,
@@ -205,10 +206,9 @@ describe("buildCanvasScene", () => {
       x,
       y: 0,
     });
-    const fusionWith = (instanceId: string) => ({
-      id: `Belt${instanceId}`,
+    const fusionWith = (instanceId: string, placeId: string) => ({
       members: [
-        { kind: "place" as const, placeId: "P1" },
+        { kind: "place" as const, placeId },
         {
           kind: "componentPort" as const,
           componentInstanceId: instanceId,
@@ -216,11 +216,15 @@ describe("buildCanvasScene", () => {
         },
       ],
     });
+    // Left is fused with P1, at its right, and Right with P2, at its left.
+    const beltLeft = fusionWith("Left", "P1");
+    const beltRight = fusionWith("Right", "P2");
+    const [leftKey, rightKey] = [fusionKey(beltLeft), fusionKey(beltRight)];
     const composed: SDCPN = {
       ...sdcpn,
       components: [stage],
       componentInstances: [instance("Left", -400), instance("Right", 900)],
-      fusions: [fusionWith("Left"), fusionWith("Right")],
+      fusions: [beltLeft, beltRight],
     };
 
     const composedNet = {
@@ -233,27 +237,27 @@ describe("buildCanvasScene", () => {
         ...input,
         sdcpn: composed,
         net: composedNet,
-        fusionSeverities: new Map([["BeltLeft", "warning"]]),
+        fusionSeverities: new Map([[leftKey, "warning"]]),
         ...overrides,
       });
     const { fusions } = build();
 
     expect(fusions).toHaveLength(2);
-    // A link wears its fusion's id and worst problem, and no problem
+    // A link wears its fusion's key and worst problem, and no problem
     // without a status.
     expect(
-      fusions.map(({ fusionId, severity }) => [fusionId, severity]),
+      fusions.map(({ fusionKey: key, severity }) => [key, severity]),
     ).toEqual([
-      ["BeltLeft", "warning"],
-      ["BeltRight", null],
+      [leftKey, "warning"],
+      [rightKey, null],
     ]);
     // An instance dragged across the hub swaps the ends of its link.
     expect(
       build({
         dragPreview: new Map([["Right", { x: -900, y: 0 }]]),
-      }).fusions.find((link) => link.fusionId === "BeltRight"),
-    ).toMatchObject({ sourceId: "Right", targetId: "P1" });
-    expect(fusions.find((link) => link.fusionId === "BeltLeft")).toMatchObject({
+      }).fusions.find((link) => link.fusionKey === rightKey),
+    ).toMatchObject({ sourceId: "Right", targetId: "P2" });
+    expect(fusions.find((link) => link.fusionKey === leftKey)).toMatchObject({
       sourceId: "Left",
       sourcePortId: "In",
       targetId: "P1",
@@ -263,8 +267,7 @@ describe("buildCanvasScene", () => {
     });
     // Where three meet, a link moves by its member's end and the hub stays.
     const three = {
-      id: "Three",
-      members: [...fusionWith("Left").members, fusionWith("Right").members[1]!],
+      members: [...beltLeft.members, beltRight.members[1]!],
     };
     expect(
       build({ net: { ...composedNet, fusions: [three] } }).fusions.map(
@@ -278,14 +281,12 @@ describe("buildCanvasScene", () => {
       ["Left", "P1", "source"],
       ["P1", "Right", "target"],
     ]);
-    expect(fusions.find((link) => link.fusionId === "BeltRight")).toMatchObject(
-      {
-        sourceId: "P1",
-        sourcePortId: null,
-        targetId: "Right",
-        targetPortId: "In",
-      },
-    );
+    expect(fusions.find((link) => link.fusionKey === rightKey)).toMatchObject({
+      sourceId: "P2",
+      sourcePortId: null,
+      targetId: "Right",
+      targetPortId: "In",
+    });
   });
 
   describe("components and ports", () => {

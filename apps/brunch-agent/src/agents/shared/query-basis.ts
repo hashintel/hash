@@ -10,7 +10,10 @@ import {
   netElementKinds,
   traceLedger,
 } from "@hashintel/brunch-agent";
-import { migrateLegacyComponentKeys } from "@hashintel/petrinaut-core";
+import {
+  fusionKey,
+  migrateLegacyComponentKeys,
+} from "@hashintel/petrinaut-core";
 
 import {
   callsForElement,
@@ -96,7 +99,9 @@ const netElements = (
   if (kind === "parameter") return net.parameters;
   if (kind === "differentialEquation") return net.differentialEquations;
   if (kind === "componentInstance") return net.componentInstances ?? [];
-  if (kind === "fusion") return net.fusions ?? [];
+  // A fusion has no ID of its own: it goes by the key Petrinaut generates from its first member.
+  if (kind === "fusion")
+    return (net.fusions ?? []).map((fusion) => ({ id: fusionKey(fusion) }));
   if (kind === "typeElement")
     return net.types.flatMap((color) => color.elements);
   kind satisfies "arc";

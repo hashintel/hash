@@ -9,6 +9,7 @@ import {
   componentInstanceSchema,
   componentReferenceSchema,
   differentialEquationSchema,
+  fusionKeySchema,
   fusionMemberSchema,
   fusionSchema,
   idSchema,
@@ -160,14 +161,6 @@ export const componentUpdateSchema = componentSchema
   .meta({
     description:
       "Fields to assign to an existing component. Omitted fields are left unchanged.",
-  });
-
-export const fusionUpdateSchema = fusionSchema
-  .omit({ id: true, members: true })
-  .partial()
-  .meta({
-    description:
-      "Fields to assign to an existing fusion. Members change through `addFusionMember`, `removeFusionMember` and `replaceFusionMember`, and its ID through `renameEntity`.",
   });
 
 const targetComponentIdSchema = idSchema.nullable().optional().meta({
@@ -331,7 +324,7 @@ export const itemTypeAndIdSchema = z
     z.strictObject({ type: z.literal("transition"), id: idSchema }),
     z.strictObject({ type: z.literal("arc"), id: arcIdSchema }),
     z.strictObject({ type: z.literal("componentInstance"), id: idSchema }),
-    z.strictObject({ type: z.literal("fusion"), id: idSchema }),
+    z.strictObject({ type: z.literal("fusion"), id: fusionKeySchema }),
     z.strictObject({ type: z.literal("type"), id: idSchema }),
     z.strictObject({ type: z.literal("differentialEquation"), id: idSchema }),
     z.strictObject({ type: z.literal("parameter"), id: idSchema }),
@@ -643,57 +636,28 @@ export const mutationActionInputSchemas = {
     })
     .meta({ description: "Remove a component instance." }),
   addFusion: fusionSchema
-    .extend({
-      id: fusionSchema.shape.id.optional(),
-      targetComponentId: targetComponentIdSchema,
-    })
+    .extend({ targetComponentId: targetComponentIdSchema })
     .meta({
       description:
-        "Fuse a place of the net with ports of its component instances, or ports with each other, so they are one place in simulation. Without an `id`, the fusion takes `Fusion1`, or `Fusion` with the first number that gives an ID no entity of the net has. A member already in another fusion of the same net brings that fusion's members along, and that fusion is removed.",
-    }),
-  updateFusion: z
-    .strictObject({
-      fusionId: idSchema,
-      update: fusionUpdateSchema,
-      targetComponentId: targetComponentIdSchema,
-    })
-    .meta({
-      description:
-        "Change a fusion's description. Its ID changes through `renameEntity`.",
+        "Make the members one place in simulation: a place of the net with ports of its component instances, or ports with each other. A fusion has no ID, so this one action starts a fusion and adds to one. Where no member is fused yet, the members are a new fusion. Where one is, the others join its fusion: to add a port to a fusion, name any member of that fusion and the port. Members of several fusions make those fusions one: the first of them in the net takes the members of the others, which are removed.",
     }),
   removeFusion: z
     .strictObject({
-      fusionId: idSchema,
-      targetComponentId: targetComponentIdSchema,
-    })
-    .meta({
-      description: "Remove a fusion. Its members become separate places again.",
-    }),
-  addFusionMember: z
-    .strictObject({
-      fusionId: idSchema,
-      member: fusionMemberSchema,
+      members: z.array(fusionMemberSchema).min(1).meta({
+        description:
+          "The places and instance ports to take out of the fusion each is in. Name every member of a fusion to remove it whole.",
+      }),
       targetComponentId: targetComponentIdSchema,
     })
     .meta({
       description:
-        "Add a place or an instance port to a fusion. A member already in another fusion of the same net brings that fusion's members along, and that fusion is removed.",
-    }),
-  removeFusionMember: z
-    .strictObject({
-      fusionId: idSchema,
-      member: fusionMemberSchema,
-      targetComponentId: targetComponentIdSchema,
-    })
-    .meta({
-      description:
-        "Take a place or an instance port out of a fusion. A fusion left with fewer than two members is removed.",
+        "Take places and instance ports out of their fusions, so each is a separate place again. A fusion left with fewer than two members is removed. A member that is in no fusion is skipped.",
     }),
   replaceFusionMember: z
     .strictObject({
-      fusionId: idSchema,
       member: fusionMemberSchema.meta({
-        description: "The member that leaves the fusion.",
+        description:
+          "The member that leaves its fusion. It says which fusion is meant.",
       }),
       replacement: fusionMemberSchema.meta({
         description: "The place or instance port that joins in its stead.",
@@ -702,7 +666,7 @@ export const mutationActionInputSchemas = {
     })
     .meta({
       description:
-        "Move a fusion from one place or instance port to another, in one step. A replacement already in another fusion of the same net brings that fusion's members along, and that fusion is removed. The replacement must not be a member of this fusion already: use `removeFusionMember` to take a member out.",
+        "Move a fusion from one place or instance port to another, in one step: the replacement takes the member's position in the fusion. A replacement already in another fusion of the same net brings that fusion's members along, and that fusion is removed. The replacement must not be a member of the same fusion already: use `removeFusion` to take a member out.",
     }),
   setImplementation: z
     .strictObject({
@@ -727,7 +691,7 @@ export const mutationActionInputSchemas = {
       id: idSchema.meta({ description: "The ID the entity has now." }),
       to: z.string().meta({
         description:
-          "The ID the entity takes, written in the case of its kind: PascalCase for a place, transition, component instance, fusion, token type, differential equation and component; snake_case for a parameter, metric, scenario, token attribute and scenario parameter. 32 characters at most, and an ID no other entity of the same net has.",
+          "The ID the entity takes, written in the case of its kind: PascalCase for a place, transition, component instance, token type, differential equation and component; snake_case for a parameter, metric, scenario, token attribute and scenario parameter. 32 characters at most, and an ID no other entity of the same net has.",
       }),
       ownerId: idSchema.optional().meta({
         description:

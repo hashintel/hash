@@ -14,6 +14,7 @@ import {
   migrateLegacyEntityIds,
   type EntityIdMigration,
 } from "./legacy/migrate-legacy-entity-ids";
+import { migrateLegacyFusions } from "./legacy/migrate-legacy-fusions";
 import {
   legacySdcpnFileSchema,
   SDCPN_FILE_FORMAT_VERSION,
@@ -183,7 +184,7 @@ const toImportResult = (
  */
 export const parseSDCPNFile = (rawData: unknown): ImportResult => {
   // Before the schemas, which drop the keys they do not know.
-  const data = migrateLegacyComponentKeys(rawData);
+  const data = migrateLegacyFusions(migrateLegacyComponentKeys(rawData));
 
   // Try the versioned format first
   const versioned = sdcpnFileSchema.safeParse(data);

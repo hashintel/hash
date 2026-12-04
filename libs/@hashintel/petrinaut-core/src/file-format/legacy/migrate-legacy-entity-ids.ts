@@ -46,7 +46,6 @@ type LegacyNet = {
   differentialEquations?: LegacyEntity[];
   parameters?: LegacyParameter[];
   componentInstances?: LegacyEntity[];
-  fusions?: LegacyEntity[];
 };
 
 /**
@@ -111,7 +110,6 @@ const isLegacyNet = (net: LegacyNet): boolean =>
     net.types,
     net.differentialEquations,
     net.componentInstances,
-    net.fusions,
   ].some((entities) => entities?.some(isNamed) ?? false) ||
   (net.parameters ?? []).some(
     (parameter) => parameter.variableName !== undefined,
@@ -194,9 +192,6 @@ const reshapeNet = <Net extends LegacyNet>(net: Net): Net => ({
   ...(net.componentInstances === undefined
     ? {}
     : { componentInstances: net.componentInstances.map(withoutName) }),
-  ...(net.fusions === undefined
-    ? {}
-    : { fusions: net.fusions.map(withoutName) }),
 });
 
 const reshapeDocument = <Document extends LegacyEntityIdDocument>(
@@ -350,7 +345,6 @@ const allocateNet = (
       ...sourcesOf("type", net.types),
       ...sourcesOf("differentialEquation", net.differentialEquations),
       ...sourcesOf("transition", net.transitions),
-      ...sourcesOf("fusion", net.fusions),
       ...sourcesOf("scenario", document?.scenarios),
     ],
   ]);
@@ -359,7 +353,6 @@ const netKinds = [
   "place",
   "transition",
   "componentInstance",
-  "fusion",
   "type",
   "differentialEquation",
   "parameter",
@@ -373,8 +366,6 @@ const listOf = (net: LegacyNet, kind: NetEntityKind): LegacyEntity[] => {
       return net.transitions;
     case "componentInstance":
       return net.componentInstances ?? [];
-    case "fusion":
-      return net.fusions ?? [];
     case "type":
       return net.types ?? [];
     case "differentialEquation":
@@ -394,8 +385,9 @@ const listOf = (net: LegacyNet, kind: NetEntityKind): LegacyEntity[] => {
  * numbered. Code that could not be rewritten is left as it is and listed.
  *
  * Returns a current document itself, with no migration. Expects components
- * under `components` and the equations of a place in its `dynamics`:
- * `migrateLegacyComponentKeys` and `migrateLegacyDynamics` come first.
+ * under `components`, fusions without an id and the equations of a place in
+ * its `dynamics`: `migrateLegacyComponentKeys`, `migrateLegacyFusions` and
+ * `migrateLegacyDynamics` come first.
  */
 export const migrateLegacyEntityIds = <Document extends LegacyEntityIdDocument>(
   document: Document,

@@ -76,10 +76,12 @@ export type FusionMember = ArcEndpoint;
  * the fused place its id, initial marking and visualizer; the others are
  * ports of the net's component instances. Members agree on their token type,
  * capacity and dynamics, which `checkFusions` verifies.
+ *
+ * A fusion has no id: nothing refers to one, and a place or port belongs to
+ * one fusion at most, so any member says which fusion is meant. The editor
+ * selects a fusion by `fusionKey`.
  */
 export type Fusion = {
-  id: ID;
-  description?: string;
   members: FusionMember[];
 };
 

@@ -465,7 +465,6 @@ describe("flattenComponentInstancesForSimulation with fusions", () => {
       components: [machine()],
       fusions: [
         {
-          id: "Belt",
           members: [
             { kind: "place", placeId: "Buffer" },
             {
@@ -498,7 +497,6 @@ describe("flattenComponentInstancesForSimulation with fusions", () => {
       components: [machine()],
       fusions: [
         {
-          id: "F1",
           members: [
             { kind: "place", placeId: "Buffer" },
             {
@@ -528,7 +526,6 @@ describe("flattenComponentInstancesForSimulation with fusions", () => {
       components: [machine()],
       fusions: [
         {
-          id: "Conveyor",
           members: [
             {
               kind: "componentPort",
@@ -568,7 +565,6 @@ describe("flattenComponentInstancesForSimulation with fusions", () => {
           componentInstances: [componentInstance("M1", "Machine")],
           fusions: [
             {
-              id: "F1",
               members: [
                 { kind: "place", placeId: "Feed" },
                 {
@@ -604,7 +600,6 @@ describe("flattenComponentInstancesForSimulation with fusions", () => {
       ],
       fusions: [
         {
-          id: "F1",
           members: [
             { kind: "place", placeId: "Buffer" },
             {
@@ -618,7 +613,7 @@ describe("flattenComponentInstancesForSimulation with fusions", () => {
     });
 
     expect(() => flatten({ definition })).toThrow(
-      /Fusion `F1` references component place `Hidden`, but only places marked `isPort`/,
+      /The fusion of `Buffer` references component place `Hidden`, but only places marked `isPort`/,
     );
   });
 
@@ -627,7 +622,6 @@ describe("flattenComponentInstancesForSimulation with fusions", () => {
       places: [place("First"), place("Second")],
       fusions: [
         {
-          id: "F1",
           members: [
             { kind: "place", placeId: "First" },
             { kind: "place", placeId: "Second" },
@@ -640,7 +634,7 @@ describe("flattenComponentInstancesForSimulation with fusions", () => {
     });
 
     expect(() => flatten({ definition })).toThrow(
-      /Fusion `F1` holds more than one place of its net/,
+      /The fusion of `First` holds more than one place of its net/,
     );
   });
 
@@ -649,7 +643,6 @@ describe("flattenComponentInstancesForSimulation with fusions", () => {
       places: [place("First"), place("Second")],
       fusions: [
         {
-          id: "F1",
           members: [
             { kind: "place", placeId: "First" },
             { kind: "place", placeId: "Second" },
@@ -659,7 +652,7 @@ describe("flattenComponentInstancesForSimulation with fusions", () => {
     });
 
     expect(() => flatten({ definition })).toThrow(
-      /Fusion `F1` holds more than one place of its net/,
+      /The fusion of `First` holds more than one place of its net/,
     );
   });
 
@@ -675,18 +668,16 @@ describe("flattenComponentInstancesForSimulation with fusions", () => {
       components: [machine()],
       fusions: [
         {
-          id: "F1",
           members: [{ kind: "place", placeId: "First" }, port],
         },
         {
-          id: "F2",
           members: [{ kind: "place", placeId: "Second" }, port],
         },
       ],
     });
 
     expect(() => flatten({ definition })).toThrow(
-      /Fusion `F2` shares a member with another fusion of its net/,
+      /The fusion of `Second` shares a member with another fusion of its net/,
     );
   });
 
@@ -700,7 +691,6 @@ describe("flattenComponentInstancesForSimulation with fusions", () => {
           componentInstances: [componentInstance("M1", "Machine")],
           fusions: [
             {
-              id: "Belt",
               members: [
                 { kind: "place", placeId: "Feed" },
                 {
@@ -771,7 +761,6 @@ describe("flattenComponentInstancesForSimulation with fusions", () => {
         components: [bath()],
         fusions: [
           {
-            id: "F1",
             members: [{ kind: "place", placeId: "Tank" }, poolOf("B1")],
           },
         ],
@@ -798,7 +787,7 @@ describe("flattenComponentInstancesForSimulation with fusions", () => {
           componentInstance("B2", "Bath"),
         ],
         components: [bath()],
-        fusions: [{ id: "F1", members: [poolOf("B1"), poolOf("B2")] }],
+        fusions: [{ members: [poolOf("B1"), poolOf("B2")] }],
       });
 
       const result = flatten({ definition });
@@ -827,11 +816,11 @@ describe("flattenComponentInstancesForSimulation with fusions", () => {
           componentInstance("K1", "Kiln"),
         ],
         components: [bath(), kiln],
-        fusions: [{ id: "F1", members: [poolOf("B1"), poolOf("K1")] }],
+        fusions: [{ members: [poolOf("B1"), poolOf("K1")] }],
       });
 
       expect(() => flatten({ definition })).toThrow(
-        /Fusion `F1` joins places `B1::Pool` and `K1::Pool` that run different differential equations/,
+        /The fusion of `B1\.Pool` joins places `B1::Pool` and `K1::Pool` that run different differential equations/,
       );
     });
 
@@ -857,14 +846,13 @@ describe("flattenComponentInstancesForSimulation with fusions", () => {
         components: [bath()],
         fusions: [
           {
-            id: "F1",
             members: [{ kind: "place", placeId: "Tank" }, poolOf("B1")],
           },
         ],
       });
 
       expect(() => flatten({ definition })).toThrow(
-        /Fusion `F1` joins places `Tank` and `B1::Pool` that run different differential equations/,
+        /The fusion of `Tank` joins places `Tank` and `B1::Pool` that run different differential equations/,
       );
     });
   });
@@ -972,7 +960,6 @@ describe("flattenComponentInstancesForSimulation with fusions", () => {
         ],
         fusions: [
           {
-            id: "F1",
             members: [
               { kind: "place", placeId: "Buffer" },
               {

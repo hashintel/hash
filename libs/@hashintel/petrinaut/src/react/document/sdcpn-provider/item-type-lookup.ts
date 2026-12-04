@@ -1,5 +1,6 @@
 import {
   ARC_ID_PREFIX,
+  fusionKey,
   isSelectionTypeAvailableForExtensions,
   type PetrinautExtensionSettings,
   type SDCPN,
@@ -10,7 +11,8 @@ import type { ItemTypeLookup } from "../sdcpn-context";
 
 /**
  * The lists of a net that hold selectable items, in the order an id is looked
- * for: an id two lists of a net share reads as the first of them.
+ * for: an id two lists of a net share reads as the first of them. A fusion has
+ * no id and is listed under its `fusionKey`.
  */
 const itemLists = [
   ["type", (net) => net.types],
@@ -19,7 +21,10 @@ const itemLists = [
   ["place", (net) => net.places],
   ["transition", (net) => net.transitions],
   ["componentInstance", (net) => net.componentInstances ?? []],
-  ["fusion", (net) => net.fusions ?? []],
+  [
+    "fusion",
+    (net) => (net.fusions ?? []).map((fusion) => ({ id: fusionKey(fusion) })),
+  ],
 ] satisfies [
   SelectionItemType,
   (net: SDCPN | NonNullable<SDCPN["components"]>[number]) => { id: string }[],

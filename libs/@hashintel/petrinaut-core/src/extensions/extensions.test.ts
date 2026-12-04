@@ -564,7 +564,6 @@ describe("transition logic availability", () => {
       places: createSDCPN().places,
       fusions: [
         {
-          id: "Fusion1",
           members: [
             { kind: "place", placeId: "Input" },
             {
@@ -728,7 +727,6 @@ const createComposedSDCPN = (): SDCPN => ({
   ],
   fusions: [
     {
-      id: "Fusion1",
       members: [
         { kind: "place", placeId: "Typed" },
         {

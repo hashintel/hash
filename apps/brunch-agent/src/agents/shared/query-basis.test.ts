@@ -1,5 +1,7 @@
 import { expect, test } from "vitest";
 
+import { fusionKey } from "@hashintel/petrinaut-core";
+
 import { queryBasis } from "./query-basis.ts";
 
 import type { FlueConversationSnapshot } from "@flue/sdk";
@@ -599,7 +601,16 @@ test("query_basis reads the calls and reflections recorded before a component wa
   });
 });
 
-test("query_basis finds a fusion by its ID, and never mistakes it for an arc", () => {
+test("query_basis finds a fusion by its generated key, and never mistakes it for an arc", () => {
+  const port = (componentInstanceId: string) => ({
+    kind: "componentPort" as const,
+    componentInstanceId,
+    portPlaceId: "In",
+  });
+  const belt = {
+    members: [{ kind: "place" as const, placeId: "Queue" }, port("M1")],
+  };
+  const spare = { members: [port("M2"), port("M3")] };
   const readWithFusions = {
     ...read,
     output: {
@@ -608,10 +619,7 @@ test("query_basis finds a fusion by its ID, and never mistakes it for an arc", (
         title: "Queue",
         definition: {
           ...definition,
-          fusions: [
-            { id: "Belt", members: [] },
-            { id: "Spare", members: [] },
-          ],
+          fusions: [belt, spare],
         },
       },
       metadata: { documentRevision: { before: "revision-2" } },
@@ -624,15 +632,18 @@ test("query_basis finds a fusion by its ID, and never mistakes it for an arc", (
   const find = (query: { kind: "fusion" | "arc"; id: string }) =>
     queryBasis({ snapshot: history, browser, query });
 
-  expect(find({ kind: "fusion", id: "Belt" })).toMatchObject({
-    disposition: "basis-absent",
-    target: { id: "Belt" },
-  });
-  expect(find({ kind: "fusion", id: "Spare" })).toMatchObject({
-    disposition: "basis-absent",
-    target: { id: "Spare" },
-  });
-  expect(find({ kind: "arc", id: "Belt" })).toMatchObject({
+  for (const fusion of [belt, spare]) {
+    const id = fusionKey(fusion);
+    expect(find({ kind: "fusion", id })).toMatchObject({
+      disposition: "basis-absent",
+      target: { id },
+    });
+    expect(find({ kind: "arc", id })).toMatchObject({
+      disposition: "not-found",
+    });
+  }
+  // A member's ID is not the fusion's.
+  expect(find({ kind: "fusion", id: "Queue" })).toMatchObject({
     disposition: "not-found",
   });
 });

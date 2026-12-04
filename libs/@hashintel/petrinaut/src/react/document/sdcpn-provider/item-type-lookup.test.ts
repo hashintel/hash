@@ -3,13 +3,27 @@ import { describe, expect, it } from "vitest";
 import {
   ARC_ID_PREFIX,
   DEFAULT_PETRINAUT_EXTENSIONS,
+  fusionKey,
   type SDCPN,
 } from "@hashintel/petrinaut-core";
 
 import { createItemTypeLookup } from "./item-type-lookup";
 
-// The lookup reads ids only. The root net has a place `Shared`, and the
-// component a token type of that id.
+/** A fusion has no id: the lookup knows it by its key. */
+const bufferLink = {
+  members: [
+    { kind: "place" as const, placeId: "Queue" },
+    {
+      kind: "componentPort" as const,
+      componentInstanceId: "Stage1",
+      portPlaceId: "In",
+    },
+  ],
+};
+const bufferLinkKey = fusionKey(bufferLink);
+
+// The lookup reads ids, and the members of a fusion. The root net has a
+// place `Shared`, and the component a token type of that id.
 const definition = {
   places: [{ id: "Queue" }, { id: "Shared" }],
   transitions: [{ id: "Serve" }],
@@ -17,7 +31,7 @@ const definition = {
   parameters: [{ id: "arrival_rate" }],
   differentialEquations: [{ id: "Decay" }],
   componentInstances: [{ id: "Stage1" }],
-  fusions: [{ id: "BufferLink" }],
+  fusions: [bufferLink],
   components: [
     {
       id: "PackingLine",
@@ -44,7 +58,7 @@ describe("createItemTypeLookup", () => {
         "arrival_rate",
         "Decay",
         "Stage1",
-        "BufferLink",
+        bufferLinkKey,
         "Buffer",
         `${ARC_ID_PREFIX}anything`,
         "Missing",
@@ -100,7 +114,7 @@ describe("createItemTypeLookup", () => {
         "Customer",
         "arrival_rate",
         "Decay",
-        "BufferLink",
+        bufferLinkKey,
         "Stage1",
         "Shared",
       ].map((id) => getItemType(id)),

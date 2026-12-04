@@ -9,10 +9,12 @@
 import {
   arcEndpointsEqual,
   checkFusion,
+  findFusionWithAnyMember,
   findFusionWithMember,
   fusionAnchor,
   fusionCheckPass,
   fusionHub,
+  fusionKey,
   getArcEndpointKey,
 } from "@hashintel/petrinaut-core";
 
@@ -27,7 +29,7 @@ import type {
 
 /** One link of a fusion: from its hub to another of its members. */
 type FusionLink = {
-  /** Unique per link; the fusion itself is selected by its own id. */
+  /** Unique per link; the fusion itself is selected by its `fusionKey`. */
   id: string;
   hub: FusionMember;
   member: FusionMember;
@@ -35,20 +37,22 @@ type FusionLink = {
 
 export const fusionLinks = (fusion: Fusion): FusionLink[] => {
   const hub = fusionHub(fusion);
-  return hub === undefined
-    ? []
-    : fusion.members
-        .filter((member) => member !== hub)
-        .map((member) => ({
-          id: `fusion:${fusion.id}:${getArcEndpointKey(member)}`,
-          hub,
-          member,
-        }));
+  if (hub === undefined) {
+    return [];
+  }
+  const key = fusionKey(fusion);
+  return fusion.members
+    .filter((member) => member !== hub)
+    .map((member) => ({
+      id: `fusion:${key}:${getArcEndpointKey(member)}`,
+      hub,
+      member,
+    }));
 };
 
 const severitiesWorstFirst: ProblemSeverity[] = ["error", "warning", "info"];
 
-/** The worst problem of every fusion of `net`, by fusion id; `null` for none. */
+/** The worst problem of every fusion of `net`, by `fusionKey`; `null` for none. */
 export const fusionSeverities = (
   sdcpn: SDCPN,
   net: ActiveNetDefinition,
@@ -67,7 +71,7 @@ export const fusionSeverities = (
         pass,
       );
       return [
-        fusion.id,
+        fusionKey(fusion),
         severitiesWorstFirst.find((severity) =>
           problems.some((problem) => problem.severity === severity),
         ) ?? null,
@@ -81,12 +85,11 @@ type FusionPlan =
   /** The fused place would be two places of this net, and it holds one at most. */
   | { kind: "refused" }
   /**
-   * One end belongs to a fusion: `member` joins it. When `member` is in a
-   * fusion too, the mutation merges that one in; the first end's fusion is
-   * the one kept.
+   * The two become one fusion: the one either belongs to, which takes the
+   * other's in when both have one, else a new one. `key` is the `fusionKey`
+   * of the fusion that results.
    */
-  | { kind: "join"; fusionId: string; member: FusionMember }
-  | { kind: "new"; members: [FusionMember, FusionMember] };
+  | { kind: "fuse"; members: [FusionMember, FusionMember]; key: string };
 
 /**
  * The place of the net a member is fused with or is: the member itself, else
@@ -111,13 +114,25 @@ export const planFusion = (
   ) {
     return { kind: "refused" };
   }
-  if (firstFusion) {
-    return { kind: "join", fusionId: firstFusion.id, member: second };
-  }
-  if (secondFusion) {
-    return { kind: "join", fusionId: secondFusion.id, member: first };
-  }
-  return { kind: "new", members: [first, second] };
+  const members: [FusionMember, FusionMember] = [first, second];
+  // `addFusion` keeps the first fusion of the net that holds either, and a
+  // fusion keeps its first member when others join it.
+  const kept = findFusionWithAnyMember(net, members) ?? { members };
+  return { kind: "fuse", members, key: fusionKey(kept) };
+};
+
+/**
+ * The `fusionKey` a fusion has once `member` has left it, or `null` when it
+ * then holds fewer than two members: `removeFusion` removes such a fusion.
+ */
+export const fusionKeyWithout = (
+  fusion: Pick<Fusion, "members">,
+  member: FusionMember,
+): string | null => {
+  const staying = fusion.members.filter(
+    (held) => !arcEndpointsEqual(held, member),
+  );
+  return staying.length < 2 ? null : fusionKey({ members: staying });
 };
 
 /** What picking up a member's end of a fusion and dropping it elsewhere does. */
@@ -126,14 +141,20 @@ export type RewirePlan =
   | { kind: "none" }
   /** The fused place would be two places of this net, and it holds one at most. */
   | { kind: "refused" }
-  /** Dropped on the empty canvas: the member leaves the fusion. */
-  | { kind: "detach"; fusionId: string; member: FusionMember }
-  /** The fusion moves from the member to where it was dropped. */
+  /**
+   * Dropped on the empty canvas: the member leaves the fusion. `key` is the
+   * `fusionKey` of what stays, `null` when the fusion goes with the member.
+   */
+  | { kind: "detach"; member: FusionMember; key: string | null }
+  /**
+   * The fusion moves from the member to where it was dropped. `key` is its
+   * `fusionKey` afterwards: the replacement takes the member's position.
+   */
   | {
       kind: "replace";
-      fusionId: string;
       member: FusionMember;
       replacement: FusionMember;
+      key: string;
     };
 
 export const planRewire = (
@@ -144,7 +165,7 @@ export const planRewire = (
   replacement: FusionMember | null,
 ): RewirePlan => {
   if (replacement === null) {
-    return { kind: "detach", fusionId: fusion.id, member };
+    return { kind: "detach", member, key: fusionKeyWithout(fusion, member) };
   }
   if (fusion.members.some((held) => arcEndpointsEqual(held, replacement))) {
     return { kind: "none" };
@@ -157,7 +178,16 @@ export const planRewire = (
     replacement,
     findFusionWithMember(net, replacement),
   );
-  return stayingAnchor && incomingAnchor
-    ? { kind: "refused" }
-    : { kind: "replace", fusionId: fusion.id, member, replacement };
+  if (stayingAnchor && incomingAnchor) {
+    return { kind: "refused" };
+  }
+  const moved = fusion.members.map((held) =>
+    arcEndpointsEqual(held, member) ? replacement : held,
+  );
+  return {
+    kind: "replace",
+    member,
+    replacement,
+    key: fusionKey({ members: moved }),
+  };
 };

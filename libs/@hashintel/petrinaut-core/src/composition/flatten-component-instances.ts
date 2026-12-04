@@ -3,7 +3,7 @@ import { remapPlaceDynamics } from "../document/place-dynamics";
 import { createUserKeyedRecord, getOwn } from "../validation/record-keys";
 import { applyFusions, type FusionGroup } from "./apply-fusions";
 import { checkImplementation, indexImplementation } from "./check-interfaces";
-import { equationKey, fusionMemberIssues } from "./fusions";
+import { equationKey, fusionLabel, fusionMemberIssues } from "./fusions";
 import {
   bindingKey,
   describeMissingComponent,
@@ -359,16 +359,17 @@ const collectFusionGroups = ({
   // anchors, into one place.
   const fusedEndpoints = new Set<string>();
   for (const fusion of net.fusions ?? []) {
-    const label = `\`${fusion.id}\``;
+    const name = fusionLabel(fusion) ?? "";
+    const label = `The fusion of \`${name}\``;
     if (fusionMemberIssues(fusion.members).multipleAnchors) {
       throw new Error(
-        `Fusion ${label} holds more than one place of its net: they would become one place.`,
+        `${label} holds more than one place of its net: they would become one place.`,
       );
     }
     for (const key of new Set(fusion.members.map(getArcEndpointKey))) {
       if (fusedEndpoints.has(key)) {
         throw new Error(
-          `Fusion ${label} shares a member with another fusion of its net: a place or port belongs to one fusion.`,
+          `${label} shares a member with another fusion of its net: a place or port belongs to one fusion.`,
         );
       }
       fusedEndpoints.add(key);
@@ -380,18 +381,18 @@ const collectFusionGroups = ({
           net,
           path,
           endpoint: member,
-          referrer: `Fusion ${label}`,
+          referrer: label,
         }).placeId;
       }
       const placeId = placeIdMap.get(member.placeId);
       if (placeId === undefined) {
         throw new Error(
-          `Fusion ${label} references place ID \`${member.placeId}\` which does not exist in its net.`,
+          `${label} references place ID \`${member.placeId}\` which does not exist in its net.`,
         );
       }
       return placeId;
     });
-    ctx.fusionGroups.push({ name: fusion.id, placeIds });
+    ctx.fusionGroups.push({ name, placeIds });
   }
 };
 

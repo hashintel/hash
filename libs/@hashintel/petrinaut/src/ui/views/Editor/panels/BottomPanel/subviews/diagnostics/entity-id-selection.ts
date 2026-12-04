@@ -17,7 +17,6 @@ export const selectionOfEntityIdProblem = (
     case "place":
     case "transition":
     case "componentInstance":
-    case "fusion":
     case "type":
     case "differentialEquation":
     case "parameter":

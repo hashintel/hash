@@ -29,7 +29,7 @@ Input ports pin the left edge of an instance, output ports the right, two-way po
 
 ## Fusing places
 
-Drag between a place and an instance's port, or between the ports of two instances, to **fuse** them. The fusion draws as a dashed line with a knot in the middle; click it to see its ID and the fused places. A new fusion is `Fusion1`, `Fusion2` and so on: change its **ID** in its properties, as for any other [ID](drawing-a-net.md#ids).
+Drag between a place and an instance's port, or between the ports of two instances, to **fuse** them. The fusion draws as a dashed line with a knot in the middle; click it to see the fused places. A fusion has no ID and no description of its own: its properties are titled after the place it fuses, **Fusion of Buffer**, or after its first port where it fuses ports alone.
 
 - A fusion joins any number of ports and at most one place of the net itself, which gives the fused place its initial marking and visualizer. Dragging a second place onto a fusion is refused with a notice; fuse the ports with the place you already have.
 - Dragging onto a port or place that is already fused adds to that fusion. Fusing two fused things merges their fusions.

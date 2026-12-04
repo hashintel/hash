@@ -3,7 +3,7 @@ import { cleanup, renderHook } from "@testing-library/react";
 import { use, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { resolveLibrary } from "@hashintel/petrinaut-core";
+import { fusionKey, resolveLibrary } from "@hashintel/petrinaut-core";
 
 import { ActiveNetContext } from "../../../react/document/active-net-context";
 import { CompositionContext } from "../../../react/document/composition-context";
@@ -46,21 +46,19 @@ const port = (
  * does Stage, a place with the id of the component the editor is adding.
  */
 const belt: Fusion = {
-  id: "Belt",
   members: [place("Buffer"), port("M1")],
 };
-const itemTypes: Record<
-  string,
-  "place" | "transition" | "componentInstance" | "fusion"
-> = {
-  Buffer: "place",
-  Store: "place",
-  Stage: "place",
-  T: "transition",
-  M1: "componentInstance",
-  M2: "componentInstance",
-  Belt: "fusion",
-};
+/** What selects the belt: a fusion has no id. */
+const beltKey = fusionKey(belt);
+const itemTypes: Record<string, "place" | "transition" | "componentInstance"> =
+  {
+    Buffer: "place",
+    Store: "place",
+    Stage: "place",
+    T: "transition",
+    M1: "componentInstance",
+    M2: "componentInstance",
+  };
 const [beltLink] = fusionLinks(belt);
 
 const idsOf = (type: string) =>
@@ -86,8 +84,7 @@ const mutations = {
   addTransition: vi.fn(),
   addComponentInstance: vi.fn(),
   addFusion: vi.fn(),
-  addFusionMember: vi.fn(),
-  removeFusionMember: vi.fn(),
+  removeFusion: vi.fn(),
   replaceFusionMember: vi.fn(),
 };
 /** The end of the belt at M1's port, dropped on a node or on nothing. */
@@ -95,7 +92,6 @@ const dropPortEnd = (
   nodeId?: string,
   portId: string | null = null,
 ): CanvasLinkRewire => ({
-  fusionId: belt.id,
   from: { nodeId: "M1", portId: "In" },
   onto: nodeId === undefined ? null : { nodeId, portId },
 });
@@ -117,7 +113,7 @@ const libraries = new Map([
 
 beforeEach(() => {
   vi.clearAllMocks();
-  editor.selection = new Map([[belt.id, { type: "fusion", id: belt.id }]]);
+  editor.selection = new Map([[beltKey, { type: "fusion", id: beltKey }]]);
   editor.rules = {};
   editor.refusal = null;
 });
@@ -322,31 +318,33 @@ describe("useCanvasInteractions", () => {
     expect(valid("T", null, "M2", "In")).toBe(false);
   });
 
-  it("adds a port to the fusion its other end is in, and refuses a second place", () => {
-    const { interactions } = renderInteractions();
+  it("fuses a port with the place its other end is, into the fusion the place is in, and refuses a second place", () => {
+    const { interactions, selectedIds } = renderInteractions();
 
     interactions.connect(connection("Buffer", null, "M2", "In"));
-    expect(mutations.addFusionMember).toHaveBeenCalledWith(
-      expect.objectContaining({ fusionId: "Belt", member: port("M2") }),
-    );
+    expect(mutations.addFusion).toHaveBeenCalledExactlyOnceWith({
+      members: [place("Buffer"), port("M2")],
+      targetComponentId: null,
+    });
+    // The belt takes the port in and keeps its key.
+    expect(selectedIds()).toEqual([beltKey]);
 
     interactions.connect(connection("Store", null, "M1", "In"));
     expect(addNotification).toHaveBeenCalledOnce();
-    expect(mutations.addFusionMember).toHaveBeenCalledOnce();
-    expect(mutations.addFusion).not.toHaveBeenCalled();
+    expect(mutations.addFusion).toHaveBeenCalledOnce();
   });
 
-  it("starts a fusion under the first id of its kind the net has free, and selects it", () => {
+  it("starts a fusion between two ends that are in none, and selects it by its key", () => {
     const { interactions, selectedIds } = renderInteractions();
 
     interactions.connect(connection("Store", null, "M2", "In"));
 
+    const members = [place("Store"), port("M2")];
     expect(mutations.addFusion).toHaveBeenCalledExactlyOnceWith({
-      id: "Fusion1",
-      members: [place("Store"), port("M2")],
+      members,
       targetComponentId: null,
     });
-    expect(selectedIds()).toEqual(["Fusion1"]);
+    expect(selectedIds()).toEqual([fusionKey({ members })]);
   });
 
   it("gives a place and a transition dropped on the canvas the first id of their kind", () => {
@@ -374,8 +372,12 @@ describe("useCanvasInteractions", () => {
     expect(interactions.canRewireLink(dropPortEnd("T"))).toBe(false);
     expect(interactions.canRewireLink(dropPortEnd("M2"))).toBe(false);
     expect(interactions.canRewireLink(dropPortEnd("Buffer"))).toBe(false);
+    // An end that is in no fusion has nothing to move.
     expect(
-      interactions.canRewireLink({ ...dropPortEnd("M2", "In"), fusionId: "x" }),
+      interactions.canRewireLink({
+        from: { nodeId: "M2", portId: "In" },
+        onto: { nodeId: "Store", portId: null },
+      }),
     ).toBe(false);
   });
 
@@ -385,12 +387,11 @@ describe("useCanvasInteractions", () => {
     interactions.rewireLink(dropPortEnd("M2", "In"));
     expect(mutations.replaceFusionMember).toHaveBeenCalledWith(
       expect.objectContaining({
-        fusionId: "Belt",
         member: port("M1"),
         replacement: port("M2"),
       }),
     );
-    expect(selectedIds()).toEqual(["Belt"]);
+    expect(selectedIds()).toEqual([beltKey]);
 
     // The other end is the place: it gives way to another place.
     interactions.rewireLink({
@@ -403,14 +404,18 @@ describe("useCanvasInteractions", () => {
         replacement: place("Store"),
       }),
     );
+    // The first member gave way, so the fusion is selected under its new key.
+    expect(selectedIds()).toEqual([
+      fusionKey({ members: [place("Store"), port("M1")] }),
+    ]);
   });
 
   it("takes a member out when its end is dropped on the empty canvas, and refuses a second place", () => {
     const { interactions } = renderInteractions();
 
     interactions.rewireLink(dropPortEnd());
-    expect(mutations.removeFusionMember).toHaveBeenCalledWith(
-      expect.objectContaining({ fusionId: "Belt", member: port("M1") }),
+    expect(mutations.removeFusion).toHaveBeenCalledWith(
+      expect.objectContaining({ members: [port("M1")] }),
     );
 
     interactions.rewireLink(dropPortEnd("Store"));
@@ -471,7 +476,7 @@ describe("useCanvasInteractions", () => {
       expect.objectContaining({ id: "host-rules", message: editor.refusal }),
     );
     // Nothing was added: what was selected stays, and the tool stays armed.
-    expect(selectedIds()).toEqual([belt.id]);
+    expect(selectedIds()).toEqual([beltKey]);
     expect(setEditionMode).not.toHaveBeenCalled();
   });
 });
