@@ -6,6 +6,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
 import { theme } from "@hashintel/design-system/theme";
+import { systemEntityTypes } from "@local/hash-isomorphic-utils/ontology-type-ids";
 
 import { querySidebarDashboardsQuery } from "../../../../../graphql/queries/knowledge/entity.queries";
 import { DashboardList } from "./dashboard-list";
@@ -103,6 +104,12 @@ test("requests only current-workspace, unarchived dashboards without chart trave
         filter: {
           all: expect.arrayContaining([
             { equal: [{ path: ["webId"] }, { parameter: webId }] },
+            {
+              equal: [
+                { path: ["type", "baseUrl"] },
+                { parameter: systemEntityTypes.dashboard.entityTypeBaseUrl },
+              ],
+            },
             { equal: [{ path: ["archived"] }, { parameter: false }] },
           ]),
         },

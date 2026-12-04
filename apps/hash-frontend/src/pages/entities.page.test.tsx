@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { ThemeProvider } from "@mui/material";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { theme } from "@hashintel/design-system/theme";
@@ -18,6 +18,8 @@ const state = vi.hoisted(() => ({
   hashInstanceLoaded: true,
   entityTypeIds: null as VersionedUrl[] | null,
   entityTypesFailedToLoad: false,
+  latestPageEntityTypeId: "https://hash.ai/@h/types/entity-type/page/v/1",
+  refetchEntityTypes: vi.fn(() => Promise.resolve()),
   router: {
     asPath: "/pages",
     pathname: "/entities",
@@ -48,7 +50,7 @@ vi.mock("../shared/entity-types-context/hooks", () => ({
     latestEntityTypes: [
       {
         schema: {
-          $id: systemEntityTypes.page.entityTypeId,
+          $id: state.latestPageEntityTypeId,
           title: "Page",
           titlePlural: "Pages",
         },
@@ -64,6 +66,7 @@ vi.mock(
       entityTypes:
         state.entityTypeIds?.map(($id) => ({ schema: { $id } })) ?? null,
       loading: state.entityTypeIds === null && !state.entityTypesFailedToLoad,
+      refetch: state.refetchEntityTypes,
     }),
   }),
 );
@@ -75,7 +78,7 @@ vi.mock("../shared/use-user-permissions-on-entity-type", () => ({
 }));
 vi.mock("../shared/layout", () => ({ getLayoutWithSidebar: () => null }));
 vi.mock("./entities.page/create-dashboard", () => ({
-  CreateDashboard: () => null,
+  CreateDashboard: () => "Create dashboard",
 }));
 vi.mock("./shared/entities-visualizer", () => ({
   EntitiesVisualizer: vi.fn(() => null),
@@ -106,6 +109,7 @@ beforeEach(() => {
   state.pagesAreEnabled = true;
   state.hashInstanceLoaded = true;
   state.entityTypesFailedToLoad = false;
+  state.latestPageEntityTypeId = systemEntityTypes.page.entityTypeId;
   state.entityTypeIds = [
     systemEntityTypes.page.entityTypeId,
     `${systemEntityTypes.page.entityTypeBaseUrl}v/2` as VersionedUrl,
@@ -191,13 +195,31 @@ test("waits for the instance settings before querying pages", () => {
   ).toEqual(state.entityTypeIds?.slice(0, 4));
 });
 
-test("stops waiting when the types could not be loaded", () => {
+test("offers a retry when the types could not be loaded", () => {
   state.entityTypeIds = null;
   state.entityTypesFailedToLoad = true;
   renderPage();
   expect(EntitiesVisualizer).not.toHaveBeenCalled();
   expect(screen.queryByText("Loading pages…")).toBeNull();
-  expect(screen.getByText("No pages to display.")).toBeTruthy();
+  expect(screen.queryByText("No pages to display.")).toBeNull();
+  expect(screen.getByText("Could not load pages.")).toBeTruthy();
+
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  expect(state.refetchEntityTypes).toHaveBeenCalledTimes(1);
+});
+
+test("offers dashboard creation on /pages whatever the latest Page version", () => {
+  state.latestPageEntityTypeId =
+    "https://hash.ai/@h/types/entity-type/page/v/2";
+  renderPage();
+  expect(screen.getByText("Create dashboard")).toBeTruthy();
+});
+
+test("does not offer dashboard creation on a plain Page entity list", () => {
+  state.router.asPath =
+    "/entities?entityTypeIdOrBaseUrl=https://hash.ai/@h/types/entity-type/page/v/1";
+  renderPage();
+  expect(screen.queryByText("Create dashboard")).toBeNull();
 });
 
 test("does not query all entities when no page types are available", () => {

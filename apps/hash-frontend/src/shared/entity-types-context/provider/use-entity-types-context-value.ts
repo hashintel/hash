@@ -57,8 +57,15 @@ export const useEntityTypesContextValue = (): EntityTypesContextValue => {
 
   const fetched = useRef(false);
 
-  const loadTypes = useCallback(
-    async (controller: AbortController) => {
+  const fetch = useCallback(async () => {
+    controllerRef.current?.abort();
+    const controller = new AbortController();
+    controllerRef.current = controller;
+    fetched.current = true;
+
+    setTypes((currentTypes) => ({ ...currentTypes, loading: true }));
+
+    try {
       const res = await queryEntityTypes({
         data: {
           latestOnly: false,
@@ -145,20 +152,6 @@ export const useEntityTypesContextValue = (): EntityTypesContextValue => {
           );
         });
       }
-    },
-    [checkEntityTypePermissions, queryEntityTypes],
-  );
-
-  const fetch = useCallback(async () => {
-    controllerRef.current?.abort();
-    const controller = new AbortController();
-    controllerRef.current = controller;
-    fetched.current = true;
-
-    setTypes((currentTypes) => ({ ...currentTypes, loading: true }));
-
-    try {
-      await loadTypes(controller);
     } catch (error) {
       /**
        * Consumers waiting on `loading` would otherwise wait for good. A request
@@ -169,7 +162,7 @@ export const useEntityTypesContextValue = (): EntityTypesContextValue => {
       }
       throw error;
     }
-  }, [loadTypes]);
+  }, [checkEntityTypePermissions, queryEntityTypes]);
 
   const ensureFetched = useCallback(() => {
     if (!fetched.current) {
