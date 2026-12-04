@@ -66,7 +66,7 @@ fn bare_unicode_symbol_disjoint_from_xid() {
         if is_bare_unicode_symbol(char) {
             assert!(!char.is_ascii());
             assert!(
-                !unicode_ident::is_xid_start(char),
+                !char.is_xid_start(),
                 "bare unicode symbol U+{:04X} must not be XID_Start",
                 u32::from(char)
             );
