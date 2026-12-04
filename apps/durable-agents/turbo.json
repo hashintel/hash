@@ -2,6 +2,7 @@
   "extends": ["//"],
   "tasks": {
     "start": {
+      "dependsOn": ["^build"],
       "passThroughEnv": [
         "PORT",
         "DURABLE_AGENTS_MODEL",
