@@ -47,6 +47,7 @@ fn mixed_type_operators_diagnostic(
                 ),
             ),
         );
+
     diagnostic.add_label(Label::new(
         first_span,
         format!("first `{}` operator here", first_kind.single()),
@@ -55,6 +56,7 @@ fn mixed_type_operators_diagnostic(
         "group union and intersection types with parentheses, for example `(A | B) & C` or `A | \
          (B & C)`",
     ));
+
     diagnostic
 }
 
@@ -71,6 +73,7 @@ fn double_type_operator_diagnostic(span: SpanId, kind: TypeOpKind) -> BasinDiagn
                 ),
             ),
         );
+
     let suggestion = Suggestions::patch(Patch::new(span, kind.single()));
     diagnostic.add_message(
         Message::help(format!(
@@ -80,6 +83,7 @@ fn double_type_operator_diagnostic(span: SpanId, kind: TypeOpKind) -> BasinDiagn
         ))
         .with_suggestions(suggestion),
     );
+
     diagnostic
 }
 
@@ -91,7 +95,9 @@ fn simple_error_with_help(
 ) -> BasinDiagnostic {
     let mut diagnostic =
         Diagnostic::new(category, Critical::ERROR).primary(Label::new(span, label));
+
     diagnostic.add_message(Message::help(help));
+
     diagnostic
 }
 
@@ -104,8 +110,10 @@ fn patch_error_with_help(
 ) -> BasinDiagnostic {
     let mut diagnostic =
         Diagnostic::new(category, Critical::ERROR).primary(Label::new(span, label));
+
     let suggestion = Suggestions::patch(Patch::new(span, replacement));
     diagnostic.add_message(Message::help(help).with_suggestions(suggestion));
+
     diagnostic
 }
 
@@ -225,11 +233,13 @@ impl SyntaxError {
                             span,
                             format!("expected {}, found {found}", expected.phrase()),
                         ));
+
                 if expected == ExpectedItem::Ident && found == SyntaxKind::Underscore {
                     diagnostic.add_message(Message::note(
                         "`_` is reserved as a wildcard and cannot be used as an identifier",
                     ));
                 }
+
                 diagnostic
             }
             SyntaxErrorKind::UnexpectedTrailingContent(expected) => simple_error_with_help(
@@ -270,9 +280,11 @@ impl SyntaxError {
                             span,
                             format!("nested more than {limit} levels deep"),
                         ));
+
                 diagnostic.add_message(Message::note(format!(
                     "Basin expressions and types nest at most {limit} levels deep"
                 )));
+
                 diagnostic
             }
             SyntaxErrorKind::MissingPathSegment

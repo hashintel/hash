@@ -53,8 +53,8 @@ where
 
         let mut normalized: Vec<u8, _> = Vec::with_capacity_in(text.len(), self.alloc.clone());
         let mut encoded = [0_u8; 4];
-        for ch in text.nfc() {
-            normalized.extend_from_slice(ch.encode_utf8(&mut encoded).as_bytes());
+        for char in text.nfc() {
+            normalized.extend_from_slice(char.encode_utf8(&mut encoded).as_bytes());
         }
         let text = core::str::from_utf8(&normalized)
             .unwrap_or_else(|_| unreachable!("encoded chars produce valid UTF-8"));

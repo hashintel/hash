@@ -62,21 +62,21 @@ fn render_failure(
 
 #[test]
 fn bare_unicode_symbol_disjoint_from_xid() {
-    for ch in '\0'..=char::MAX {
-        if is_bare_unicode_symbol(ch) {
-            assert!(!ch.is_ascii());
+    for char in '\0'..=char::MAX {
+        if is_bare_unicode_symbol(char) {
+            assert!(!char.is_ascii());
             assert!(
-                !unicode_ident::is_xid_start(ch),
+                !unicode_ident::is_xid_start(char),
                 "bare unicode symbol U+{:04X} must not be XID_Start",
-                u32::from(ch)
+                u32::from(char)
             );
             assert!(
                 matches!(
-                    ch.general_category(),
+                    char.general_category(),
                     GeneralCategory::MathSymbol | GeneralCategory::OtherSymbol
                 ),
                 "bare unicode symbol U+{:04X} must be Sm or So",
-                u32::from(ch)
+                u32::from(char)
             );
         }
     }

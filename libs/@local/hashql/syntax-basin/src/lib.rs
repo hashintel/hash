@@ -26,12 +26,13 @@
 //!
 //! ## Workspace dependencies
 #![doc = hash_doc_mermaid::mermaid!("../docs/dependency-diagram.mmd")]
-#![expect(clippy::indexing_slicing)]
+#![expect(clippy::indexing_slicing, clippy::string_slice)]
 #![feature(
     // Language Features
     const_trait_impl,
 
     // Library Features
+    char_is_xid,
     const_cmp,
     const_convert,
 )]
