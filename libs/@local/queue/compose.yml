@@ -14,6 +14,8 @@ services:
       - "5672:5672"
       - "15672:15672"
     healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      # Run as the broker's user: a check that runs as root before the broker has written its
+      # Erlang cookie writes one the broker cannot read, and the broker exits.
+      test: ["CMD", "gosu", "rabbitmq", "rabbitmq-diagnostics", "-q", "ping"]
       interval: 5s
       retries: 10
