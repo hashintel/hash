@@ -29,29 +29,9 @@ tokio          = { workspace = true, features = ["time"] }
 tracing        = { workspace = true }
 
 [dev-dependencies]
-# Private workspace dependencies
-hash-temporal-client = { workspace = true }
-
 # Private third-party dependencies
 tokio              = { workspace = true, features = ["macros", "rt-multi-thread"] }
 tracing-subscriber = { workspace = true, features = ["ansi", "fmt"] }
-url                = { workspace = true }
-
-[[example]]
-name = "webhook-delivery-producer"
-path = "examples/webhook-delivery/producer.rs"
-
-[[example]]
-name = "webhook-delivery-consumer"
-path = "examples/webhook-delivery/consumer.rs"
-
-[[example]]
-name = "temporal-trigger-producer"
-path = "examples/temporal-trigger/producer.rs"
-
-[[example]]
-name = "temporal-trigger-consumer"
-path = "examples/temporal-trigger/consumer.rs"
 
 [[example]]
 name = "entity-embedding-producer"

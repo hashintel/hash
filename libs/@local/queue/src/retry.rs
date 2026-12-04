@@ -17,10 +17,10 @@ pub const MAX_RETRY_DELAY: Duration = Duration::from_hours(24);
 /// attached last applies.
 ///
 /// Every retry counts towards the queue's limit, which is the number of its
-/// [`Queue::RETRY_DELAYS`]: a job that has used them all is parked, whatever its handler asks for.
+/// [`Queue::retry_delays`]: a job that has used them all is parked, whatever its handler asks for.
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub enum Retry {
-    /// After the queue's next delay in [`Queue::RETRY_DELAYS`].
+    /// After the queue's next delay in [`Queue::retry_delays`].
     Backoff,
     /// After this delay, at most [`MAX_RETRY_DELAY`], for example the `retry-after` of a `429`
     /// response.
@@ -41,9 +41,9 @@ pub(crate) enum Next {
 impl Retry {
     /// Where a job of queue `Q` goes after failing attempt `attempt`, counted from 0.
     pub(crate) fn next<Q: Queue>(self, attempt: u32) -> Next {
-        let Some(&backoff) = usize::try_from(attempt)
+        let Some(backoff) = usize::try_from(attempt)
             .ok()
-            .and_then(|index| Q::RETRY_DELAYS.get(index))
+            .and_then(|index| Q::retry_delays().get(index).copied())
         else {
             return Next::Park;
         };
@@ -74,8 +74,13 @@ pub(crate) mod tests {
     pub(crate) struct TestJob;
 
     impl Queue for TestJob {
-        const NAME: &'static str = "test.job";
-        const RETRY_DELAYS: &'static [Duration] = &[Duration::from_secs(1), Duration::from_secs(5)];
+        fn name() -> &'static str {
+            "test.job"
+        }
+
+        fn retry_delays() -> Vec<Duration> {
+            vec![Duration::from_secs(1), Duration::from_secs(5)]
+        }
     }
 
     const fn retry(attempt: u32, secs: u64) -> Next {

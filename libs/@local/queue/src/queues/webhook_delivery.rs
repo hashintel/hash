@@ -13,10 +13,15 @@ pub struct WebhookDelivery {
 }
 
 impl Queue for WebhookDelivery {
-    const NAME: &'static str = "webhook.delivery";
-    const RETRY_DELAYS: &'static [Duration] = &[
-        Duration::from_secs(1),
-        Duration::from_secs(5),
-        Duration::from_secs(15),
-    ];
+    fn name() -> &'static str {
+        "webhook.delivery"
+    }
+
+    fn retry_delays() -> Vec<Duration> {
+        vec![
+            Duration::from_secs(1),
+            Duration::from_secs(5),
+            Duration::from_secs(15),
+        ]
+    }
 }

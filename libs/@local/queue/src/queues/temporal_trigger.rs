@@ -13,6 +13,11 @@ pub struct TemporalTrigger {
 }
 
 impl Queue for TemporalTrigger {
-    const NAME: &'static str = "temporal.trigger";
-    const RETRY_DELAYS: &'static [Duration] = &[Duration::from_secs(1), Duration::from_secs(5)];
+    fn name() -> &'static str {
+        "temporal.trigger"
+    }
+
+    fn retry_delays() -> Vec<Duration> {
+        vec![Duration::from_secs(1), Duration::from_secs(5)]
+    }
 }

@@ -128,11 +128,11 @@ impl Broker {
             .with_content_type("application/json".into())
             .with_delivery_mode(2);
 
-        self.send(EXCHANGE, Q::NAME, &body, properties).await?;
+        self.send(EXCHANGE, Q::name(), &body, properties).await?;
         Ok(id)
     }
 
-    /// Runs `handler` on batches of jobs from queue `Q`, as [`Queue::BATCH`] describes.
+    /// Runs `handler` on batches of jobs from queue `Q`, as [`Queue::batch`] describes.
     ///
     /// A batch is handed to `handler` once it holds `max_size` jobs, or once `max_wait` has passed
     /// since its first job arrived. A queue that sets no `BATCH` hands over one job at a time.
@@ -154,7 +154,7 @@ impl Broker {
     where
         F: Future<Output = Result<(), Report<E>>> + Send,
     {
-        let BatchPolicy { max_size, max_wait } = Q::BATCH;
+        let BatchPolicy { max_size, max_wait } = Q::batch();
         let mut incoming = self.subscribe::<Q>(max_size.get()).await?;
 
         // A batch starts with the next job, however long that takes, and then takes jobs until
@@ -209,7 +209,7 @@ impl Broker {
         );
         channel
             .basic_consume(
-                Q::NAME.into(),
+                Q::name().into(),
                 "".into(),
                 BasicConsumeOptions::default(),
                 arguments,
@@ -258,17 +258,17 @@ impl Broker {
                 attempt: next,
                 delay,
             } => {
-                tracing::warn!(queue = Q::NAME, attempt, ?delay, error, "retrying job");
+                tracing::warn!(queue = Q::name(), attempt, ?delay, error, "retrying job");
                 headers
                     .insert(ATTEMPT_HEADER.into(), AMQPValue::LongLongInt(next.into()))
                     .insert(
                         DELIVERY_TIME_HEADER.into(),
                         AMQPValue::LongLongInt(delivery_time(delay)),
                     );
-                ("", Q::NAME.to_owned())
+                ("", Q::name().to_owned())
             }
             Next::Park => {
-                tracing::error!(queue = Q::NAME, attempt, error, "job failed");
+                tracing::error!(queue = Q::name(), attempt, error, "job failed");
                 headers.insert(ERROR_HEADER.into(), AMQPValue::LongString(error.into()));
                 (EXCHANGE, failed_key::<Q>())
             }
