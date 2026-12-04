@@ -23,7 +23,11 @@ async fn main() -> Result<(), Report<QueueError>> {
 
     let count = env::args().nth(1).map_or(
         NonZeroU32::new(1_100).expect("the default job count should not be zero"),
-        |count| count.parse().expect("the job count should be a positive number"),
+        |count| {
+            count
+                .parse()
+                .expect("the job count should be a positive number")
+        },
     );
 
     let broker = Broker::connect("amqp://localhost:5672").await?;
