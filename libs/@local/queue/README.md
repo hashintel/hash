@@ -31,7 +31,7 @@ flowchart LR
 2. The handler fails and a retry is left: the consumer publishes the job back to its work queue, with the time its delay ends in `x-opt-delivery-time`. The broker keeps it from consumers until then.
 3. The handler fails on the last attempt, or asks for no retry: the consumer publishes the job to `hash` as `failed.<queue>`, with the error in its `x-error` header. The parking queue receives it. Other queues can bind `failed.<queue>` as well, for example to send an email.
 
-With `RETRY_DELAYS` of 1s, 5s and 15s, a job that always fails runs like this:
+With `retry_delays` returning 1s, 5s and 15s, a job that always fails runs like this:
 
 ```text
 attempt 0 ─ fail ─ wait 1s ─ attempt 1 ─ fail ─ wait 5s ─ attempt 2 ─ fail ─ wait 15s ─ attempt 3 ─ fail ─ parked
@@ -47,7 +47,7 @@ A handler fails a batch with a `Report`. To choose when the batch's jobs are tri
 
 | `Retry`                  | Next attempt                                                    |
 | ------------------------ | --------------------------------------------------------------- |
-| `Backoff`, or no `Retry` | After the queue's next delay in `RETRY_DELAYS`                  |
+| `Backoff`, or no `Retry` | After the queue's next delay in `retry_delays`                  |
 | `After(delay)`           | After `delay`, at most a day, e.g. from a `429`'s `retry-after` |
 | `Never`                  | None: the jobs are parked at once                               |
 
@@ -67,7 +67,7 @@ async fn deliver(jobs: Vec<Job<WebhookDelivery>>) -> Result<(), Report<DeliveryE
 
 If a report holds several `Retry` attachments, the one attached last applies.
 
-Every retry counts towards the queue's limit, which is the number of its `RETRY_DELAYS`, whatever delay the handler chose. With `RETRY_DELAYS` of 1s, 5s and 15s, a job whose endpoint answers `429` with `retry-after: 30` every time runs like this:
+Every retry counts towards the queue's limit, which is the number of delays its `retry_delays` returns, whatever delay the handler chose. With 1s, 5s and 15s, a job whose endpoint answers `429` with `retry-after: 30` every time runs like this:
 
 ```text
 attempt 0 ─ 429 ─ wait 30s ─ attempt 1 ─ 429 ─ wait 30s ─ attempt 2 ─ 429 ─ wait 30s ─ attempt 3 ─ 429 ─ parked
@@ -84,12 +84,17 @@ pub struct WebhookDelivery {
 }
 
 impl Queue for WebhookDelivery {
-    const NAME: &'static str = "webhook.delivery";
-    const RETRY_DELAYS: &'static [Duration] = &[
-        Duration::from_secs(1),
-        Duration::from_secs(5),
-        Duration::from_secs(15),
-    ];
+    fn name() -> &'static str {
+        "webhook.delivery"
+    }
+
+    fn retry_delays() -> Vec<Duration> {
+        vec![
+            Duration::from_secs(1),
+            Duration::from_secs(5),
+            Duration::from_secs(15),
+        ]
+    }
 }
 ```
 
@@ -102,7 +107,7 @@ To add a queue:
 
 - RabbitMQ rejects a queue declared again with different arguments.
 - A queue removed from the crate stays on the broker until it is deleted by hand. This includes the `<queue>.retry.<delay>s` queues of earlier versions of this crate.
-- Changing `RETRY_DELAYS` changes no queue. Jobs already waiting keep the delay they were published with.
+- Changing `retry_delays` changes no queue. Jobs already waiting keep the delay they were published with.
 
 ## Publishing and consuming
 
@@ -121,22 +126,30 @@ broker
 The job type selects the queue: `publish` sends a `WebhookDelivery` to `webhook.delivery`, and a handler that takes `Vec<Job<WebhookDelivery>>` consumes from it.
 
 - `publish` returns after a queue has stored the job.
-- `consume` hands its handler one batch at a time, as the queue's `BATCH` describes. A queue that sets no `BATCH` hands over one job at a time. Run more consumers to process more jobs in parallel.
+- `consume` hands its handler one batch at a time, as the queue's `batch` describes. A queue that does not implement `batch` hands over one job at a time. Run more consumers to process more jobs in parallel.
 - Delivery is at least once. `job.id` stays the same across retries, so a handler can use it to skip work it has already done.
 - `consume` returns an error when the connection drops. The process should exit and be restarted by its supervisor. The broker delivers unacknowledged jobs again.
 
 ## Batches
 
-A queue sets `BATCH` in its `Queue` implementation to have its jobs handled in batches. `consume` then hands its handler a batch once it holds `max_size` jobs, or once `max_wait` has passed since its first job arrived. The consumer's prefetch is `max_size`, so the broker never holds back jobs a batch could take.
+A queue implements `batch` in its `Queue` implementation to have its jobs handled in batches. `consume` then hands its handler a batch once it holds `max_size` jobs, or once `max_wait` has passed since its first job arrived. The consumer's prefetch is `max_size`, so the broker never holds back jobs a batch could take.
 
 ```rust
 impl Queue for EntityEmbedding {
-    const NAME: &'static str = "embedding.entity";
-    const RETRY_DELAYS: &'static [Duration] = &[Duration::from_secs(5)];
-    const BATCH: BatchPolicy = BatchPolicy {
-        max_size: NonZeroU16::new(500).expect("batch size should not be zero"),
-        max_wait: Duration::from_secs(5),
-    };
+    fn name() -> &'static str {
+        "embedding.entity"
+    }
+
+    fn retry_delays() -> Vec<Duration> {
+        vec![Duration::from_secs(5)]
+    }
+
+    fn batch() -> BatchPolicy {
+        BatchPolicy {
+            max_size: NonZeroU16::new(500).expect("batch size should not be zero"),
+            max_wait: Duration::from_secs(5),
+        }
+    }
 }
 ```
 
@@ -151,12 +164,8 @@ impl Queue for EntityEmbedding {
 
 Giving each worker a different priority fills one worker's batches before the next worker receives jobs. The priority is an argument of the consumer, not of the queue, so it can change on every deploy.
 
-## Examples
+## Example
 
-Each queue has an example with a producer and a consumer, and a README on how to run them:
-
-- [`examples/webhook-delivery`](examples/webhook-delivery): a job that is delivered, and jobs that are retried after the queue's delays or the handler's, or parked at once.
-- [`examples/temporal-trigger`](examples/temporal-trigger): a job that starts a Temporal workflow.
-- [`examples/entity-embedding`](examples/entity-embedding): jobs handled in batches, by one worker or by several, with and without consumer priorities.
+[`examples/entity-embedding`](examples/entity-embedding) has a producer and a consumer for `embedding.entity`, and a README on how to run them. It shows jobs handled in batches, by one worker or by several, with and without consumer priorities.
 
 The management UI is at http://localhost:15672 (user `guest`, password `guest`).

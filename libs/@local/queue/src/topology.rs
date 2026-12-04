@@ -28,13 +28,18 @@ pub(crate) const EXCHANGE: &str = "hash";
 /// consumer of the queue receives values of it.
 pub trait Queue: Serialize + DeserializeOwned + Send + Sync {
     /// The queue's name, which is also the routing key its jobs are published under.
-    const NAME: &'static str;
+    fn name() -> &'static str;
+
     /// The wait before each retry, unless the handler asks for another with
     /// [`Retry::After`](crate::Retry::After). A job is attempted at most once more than there are
     /// delays.
-    const RETRY_DELAYS: &'static [Duration];
+    fn retry_delays() -> Vec<Duration>;
+
     /// When a consumer of this queue hands jobs to its handler.
-    const BATCH: BatchPolicy = BatchPolicy::SINGLE;
+    #[must_use]
+    fn batch() -> BatchPolicy {
+        BatchPolicy::SINGLE
+    }
 }
 
 /// When a consumer hands jobs to its handler: once a batch holds `max_size` jobs, or once
@@ -56,7 +61,7 @@ impl BatchPolicy {
 }
 
 pub(crate) fn failed_key<Q: Queue>() -> String {
-    format!("failed.{}", Q::NAME)
+    format!("failed.{}", Q::name())
 }
 
 /// Declares the `hash` exchange. Declaring is idempotent, so every service runs it when it
@@ -83,12 +88,12 @@ pub(crate) async fn declare<Q: Queue>(channel: &Channel) -> Result<(), lapin::Er
 
     // <name>: consumers take jobs here, and retried jobs wait here for their delay. Jobs that keep
     // crashing the consumer are parked.
-    declare_queue(channel, Q::NAME, dead_letter_to(EXCHANGE, &failed_key)).await?;
-    bind_queue(channel, Q::NAME, Q::NAME).await?;
+    declare_queue(channel, Q::name(), dead_letter_to(EXCHANGE, &failed_key)).await?;
+    bind_queue(channel, Q::name(), Q::name()).await?;
 
     // <name>.failed: keeps jobs that failed every attempt. Other queues can bind
     // `failed.<name>` too.
-    let parking = format!("{}.failed", Q::NAME);
+    let parking = format!("{}.failed", Q::name());
     declare_queue(channel, &parking, FieldTable::default()).await?;
     bind_queue(channel, &parking, &failed_key).await
 }

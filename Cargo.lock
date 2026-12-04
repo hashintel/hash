@@ -7420,7 +7420,6 @@ dependencies = [
  "error-stack",
  "futures-util",
  "hash-doc-mermaid",
- "hash-temporal-client",
  "lapin",
  "serde",
  "serde_core",
@@ -7429,7 +7428,6 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "type-system",
- "url",
  "uuid",
 ]
 

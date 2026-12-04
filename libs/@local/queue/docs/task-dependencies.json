@@ -3,7 +3,6 @@
   "dependencies": [
     "error-stack",
     "hash-doc-mermaid",
-    "hash-temporal-client",
     "type-system"
   ],
   "tasks": {
