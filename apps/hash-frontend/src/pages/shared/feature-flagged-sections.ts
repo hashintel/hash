@@ -54,7 +54,7 @@ export const featureFlaggedSections: Record<
   },
   dashboards: {
     requiredFlags: ["dashboards"],
-    pathnames: ["/dashboards", "/dashboard/[dashboard-id]"],
+    pathnames: ["/dashboard/[dashboard-id]"],
   },
   favorites: {
     requiredFlags: ["favorites"],

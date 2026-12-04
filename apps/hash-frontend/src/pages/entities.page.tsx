@@ -38,6 +38,7 @@ import { FilesLightIcon } from "../shared/icons/files-light-icon";
 import { FilesRegularIcon } from "../shared/icons/files-regular-icon";
 import { PlusRegularIcon } from "../shared/icons/plus-regular";
 import { getLayoutWithSidebar } from "../shared/layout";
+import { Button } from "../shared/ui/button";
 import { useUserPermissionsOnEntityType } from "../shared/use-user-permissions-on-entity-type";
 import { CreateDashboard } from "./entities.page/create-dashboard";
 import { usePageEntityTypeIds } from "./entities.page/use-page-entity-type-ids";
@@ -184,8 +185,12 @@ const EntitiesPage: NextPageWithLayout = () => {
   const { hashInstance } = useHashInstance();
 
   const isPagesRoute = getPathFromAsPath(router.asPath) === "/pages";
-  const { pageEntityTypeIds, loading: pageEntityTypesLoading } =
-    usePageEntityTypeIds();
+  const {
+    pageEntityTypeIds,
+    loading: pageEntityTypesLoading,
+    error: pageEntityTypesError,
+    refetch: refetchPageEntityTypes,
+  } = usePageEntityTypeIds();
 
   const { entityTypeId, entityTypeBaseUrl } = useMemo(() => {
     if (router.isReady) {
@@ -356,7 +361,7 @@ const EntitiesPage: NextPageWithLayout = () => {
                   <CreateButtons entityType={entityType} />
                 </Box>
               </Fade>
-              {isViewAllPagesPage &&
+              {isPagesRoute &&
                 enabledSections.dashboards &&
                 activeWorkspaceWebId && (
                   <CreateDashboard
@@ -370,9 +375,24 @@ const EntitiesPage: NextPageWithLayout = () => {
       </Box>
       <Container sx={{ ...largePageMaxWidthCss, pt: 2, pb: 5 }}>
         {isPagesRoute && !pageEntityTypeIds ? (
-          <Typography>
-            {pageEntityTypesLoading ? "Loading pages…" : "No pages to display."}
-          </Typography>
+          pageEntityTypesLoading ? (
+            <Typography>Loading pages…</Typography>
+          ) : pageEntityTypesError ? (
+            <Stack role="alert" direction="row" alignItems="center" gap={1}>
+              <Typography>Could not load pages.</Typography>
+              <Button
+                size="xs"
+                variant="tertiary_quiet"
+                onClick={() => {
+                  void refetchPageEntityTypes().catch(() => undefined);
+                }}
+              >
+                Try again
+              </Button>
+            </Stack>
+          ) : (
+            <Typography>No pages to display.</Typography>
+          )
         ) : (
           <EntitiesVisualizer
             entityTypeBaseUrl={isPagesRoute ? undefined : entityTypeBaseUrl}

@@ -14,13 +14,16 @@ import type { VersionedUrl } from "@blockprotocol/type-system";
  */
 export const usePageEntityTypeIds = (): {
   loading: boolean;
+  /** The types could not be loaded; `refetch` tries again. */
+  error: boolean;
+  refetch: () => Promise<void>;
   /**
    * Not set while the types or the instance settings are loading, when the
    * types could not be loaded, or when no kind of page is usable.
    */
   pageEntityTypeIds?: [VersionedUrl, ...VersionedUrl[]];
 } => {
-  const { entityTypes, loading } = useEntityTypesContextRequired();
+  const { entityTypes, loading, refetch } = useEntityTypesContextRequired();
   const enabledPageKinds = useEnabledPageKinds();
 
   const pageEntityTypeIds = useMemo(() => {
@@ -50,6 +53,8 @@ export const usePageEntityTypeIds = (): {
 
   return {
     loading: (entityTypes === null && loading) || enabledPageKinds.loading,
+    error: entityTypes === null && !loading,
+    refetch,
     pageEntityTypeIds,
   };
 };

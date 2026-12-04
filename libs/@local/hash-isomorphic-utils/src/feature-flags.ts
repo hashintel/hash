@@ -15,6 +15,9 @@ export const featureFlags = [
    * Whether notes can be viewed on the notes page, and created/edited via the UI
    */
   "notes",
+  /**
+   * Whether the Favorites sidebar section and the "Add to favorites" menu item are shown
+   */
   "favorites",
   /**
    * Whether workers are enabled (if 'ai' is disabled, 'goals' and AI-related flow steps will not be present)

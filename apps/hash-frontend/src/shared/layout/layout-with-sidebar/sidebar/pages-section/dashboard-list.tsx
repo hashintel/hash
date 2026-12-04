@@ -42,8 +42,8 @@ export const DashboardList = ({ webId }: { webId: WebId }) => {
             { equal: [{ path: ["webId"] }, { parameter: webId }] },
             {
               equal: [
-                { path: ["type", "versionedUrl"] },
-                { parameter: systemEntityTypes.dashboard.entityTypeId },
+                { path: ["type", "baseUrl"] },
+                { parameter: systemEntityTypes.dashboard.entityTypeBaseUrl },
               ],
             },
             { equal: [{ path: ["archived"] }, { parameter: false }] },

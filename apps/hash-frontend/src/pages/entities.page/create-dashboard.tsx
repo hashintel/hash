@@ -1,5 +1,6 @@
 import { useMutation } from "@apollo/client";
 import { Alert, Box, Stack } from "@mui/material";
+import * as Sentry from "@sentry/nextjs";
 import { useRouter } from "next/router";
 import { useState } from "react";
 
@@ -96,7 +97,8 @@ export const CreateDashboard = ({ webId }: { webId: WebId }) => {
           ),
         }),
       );
-    } catch {
+    } catch (createError) {
+      Sentry.captureException(createError);
       setError(true);
     }
   };
