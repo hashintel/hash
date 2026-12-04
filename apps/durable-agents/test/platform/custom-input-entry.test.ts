@@ -239,7 +239,7 @@ describe("P3: a prompt section reads the submission context from a document writ
     const root = await harness.root(context, { agent: { model } });
     const admit = (content: string, data: JsonObject) =>
       harness.commit(async (tx) => {
-        const id = await root.submit(tx, {
+        const id = await root.admit(tx, {
           ...brunchUser(content, data),
           whenBusy: "followUp",
         });
