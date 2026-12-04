@@ -1,11 +1,12 @@
-//! Standalone byte-range spans and caller-owned span mapping for standalone or embedded parsing.
+//! Caller-owned span mapping for standalone or embedded syntax parsing.
 
 use hashql_core::span::{SpanId, TextRange};
 
 /// Inserts parsed source ranges into a caller-owned span store.
 ///
-/// Standalone callers pass `&mut SpanTable<Span>` directly. Embedded hosts implement this trait to
-/// translate inner byte offsets into outer source ranges and attach enclosing span ancestors.
+/// Standalone frontends map source byte ranges directly into their own span table. Embedded hosts
+/// implement this trait to translate inner byte offsets into outer source ranges and attach
+/// enclosing span ancestors.
 pub trait SpanMapper {
     /// Records `range` (byte offsets into the parsed source) and returns its [`SpanId`].
     fn map_range(&mut self, range: TextRange) -> SpanId;

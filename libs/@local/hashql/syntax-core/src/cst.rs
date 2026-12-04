@@ -12,7 +12,7 @@ use crate::{Language, syntax_kind::SyntaxKind, syntax_kind_set::SyntaxKindSet};
 
 /// Metadata connecting a marker type to a single node [`SyntaxKind`].
 pub trait NodeKind<L: Language + ?Sized> {
-    /// Concrete node kind matched by [`SyntaxNode<Self>`].
+    /// Concrete node kind matched by [`SyntaxNode`].
     const KIND: L::Syntax;
 
     /// Type name emitted in [`fmt::Debug`] output for [`SyntaxNode`].
@@ -24,7 +24,7 @@ pub trait TokenKind<L: Language + ?Sized> {
     /// Type name emitted in [`fmt::Debug`] output for [`SyntaxToken`].
     const NAME: &'static str;
 
-    /// Token kinds matched by [`SyntaxToken<Self>`].
+    /// Token kinds matched by [`SyntaxToken`].
     const SYNTAX_KINDS: SyntaxKindSet<L::Syntax>;
 }
 
@@ -218,10 +218,7 @@ pub struct SyntaxNodeData<'tree, L: ?Sized> {
     _language: PhantomData<fn() -> L>,
 }
 
-impl<'tree, L> SyntaxNodeData<'tree, L>
-where
-    L: Language + ?Sized,
-{
+impl<'tree, L: ?Sized> SyntaxNodeData<'tree, L> {
     /// Pairs `data` with its starting byte `offset`.
     #[inline]
     #[must_use]

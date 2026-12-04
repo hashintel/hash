@@ -45,12 +45,12 @@ pub const trait SyntaxKind: [const] Id {
     /// # Panics
     ///
     /// Panics if [`Id::MAX`] exceeds `u16::MAX`.
-    #[inline]
-    #[must_use]
     #[expect(
         clippy::cast_possible_truncation,
-        reason = "assertion above guarantees Self::MAX <= u16::MAX"
+        reason = "assertion guarantees Self::MAX <= u16::MAX"
     )]
+    #[inline]
+    #[must_use]
     fn into_raw(self) -> RawSyntaxKind {
         assert!(
             Self::MAX.as_u32() <= u16::MAX as u32,
