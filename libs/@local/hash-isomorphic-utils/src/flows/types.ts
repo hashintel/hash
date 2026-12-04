@@ -7,6 +7,7 @@ import type {
 } from "./action-definitions.js";
 import type { Aggregation } from "./aggregation.js";
 import type { FilterCondition } from "./filter-condition.js";
+import type { EntityProperty } from "./read-entity.js";
 import type { SortKey } from "./sort-key.js";
 import type {
   ActorEntityUuid,
@@ -125,6 +126,7 @@ export type PayloadKindValues = {
   DateTime: string;
   Duration: Duration;
   EntityId: EntityId;
+  EntityProperty: EntityProperty;
   EntityQuery: EntityQuery;
   FailedEntityProposal: FailedEntityProposal;
   FilterCondition: FilterCondition;
@@ -182,6 +184,7 @@ export const payloadKindTraits = {
   DateTime: { primitive: "datetime" },
   Duration: { primitive: null },
   EntityId: { primitive: "text", entity: true },
+  EntityProperty: { primitive: null },
   EntityQuery: { primitive: null },
   FailedEntityProposal: { primitive: null },
   FilterCondition: { primitive: null },
@@ -525,8 +528,45 @@ export type InputDefinition = {
 } & ({ oneOfPayloadKinds: readonly PayloadKind[] } | KindFrom);
 
 /**
- * An action's output: a fixed kind, or the kind connected to one of its inputs (see `KindFrom`). A flow's outputs
- * are `FlowOutputDefinition`s.
+ * An action output whose kind is one of its action's type parameters (see `ActionDefinition.typeParameters`): the
+ * kind each step of the action saves for it in `typeArguments`. E.g. Read entity's `value` output has the kind `T`,
+ * which a step reading an email address sets to `Text`.
+ *
+ * The kind is saved on the step, so that it's known when the flow is defined, and the engine checks that the action
+ * returns it.
+ */
+export type TypeParameterKind = {
+  typeParameter: string;
+};
+
+/**
+ * The kind a step gives one of its action's type parameters, or `null` if it gives none, or one the parameter doesn't
+ * allow.
+ */
+export const getTypeArgument = (
+  typeParameters: ActionDefinition<FlowActionDefinitionId>["typeParameters"],
+  typeArguments: ActionStepDefinition<string>["typeArguments"],
+  typeParameter: string,
+): PayloadKind | null => {
+  if (
+    !typeParameters ||
+    !typeArguments ||
+    !Object.hasOwn(typeParameters, typeParameter) ||
+    !Object.hasOwn(typeArguments, typeParameter)
+  ) {
+    return null;
+  }
+
+  const kind = typeArguments[typeParameter];
+
+  return kind !== undefined && typeParameters[typeParameter]?.includes(kind)
+    ? kind
+    : null;
+};
+
+/**
+ * An action's output: a fixed kind, the kind connected to one of its inputs (see `KindFrom`), or the kind a step gives
+ * one of the action's type parameters (see `TypeParameterKind`). A flow's outputs are `FlowOutputDefinition`s.
  */
 export type OutputDefinition<
   IsArray extends boolean = boolean,
@@ -536,7 +576,7 @@ export type OutputDefinition<
   description?: string;
   array: IsArray;
   required: boolean;
-} & ({ payloadKind: Kind } | KindFrom);
+} & ({ payloadKind: Kind } | KindFrom | TypeParameterKind);
 
 /**
  * A check an action needs beyond the shapes of its inputs, e.g. that a constant fits the kind of another input.
@@ -585,6 +625,12 @@ export type ActionDefinition<
   name: string;
   description: string;
   activitySettings: ActionActivitySettings;
+  /**
+   * The kinds each of the action's type parameters may be, by parameter name. Each step of the action gives every
+   * parameter one of them (see `ActionStepDefinition.typeArguments`), which outputs of that kind have (see
+   * `TypeParameterKind`).
+   */
+  typeParameters?: Record<string, readonly PayloadKind[]>;
   inputs: InputDefinition[];
   outputs: OutputDefinition[];
   /** Run when a flow is validated, for each step of the action. */
@@ -698,6 +744,8 @@ export type ActionStepDefinition<
   description: string;
   /** The source of each of the action's inputs that is connected, by input name. */
   inputs: Record<string, StepInputSource>;
+  /** The kind given to each of the action's type parameters (see `ActionDefinition.typeParameters`), by name. */
+  typeArguments?: Record<string, PayloadKind>;
   retryCount?: number;
   /** Names given to the step's paths, by output name, e.g. `{ true: "Over budget" }`. Only an editor reads them. */
   pathNames?: Record<string, string>;

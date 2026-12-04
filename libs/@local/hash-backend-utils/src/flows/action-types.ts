@@ -3,7 +3,10 @@ import type {
   FlowActionInputs,
   FlowActionStepOutput,
 } from "@local/hash-isomorphic-utils/flows/action-definitions";
-import type { FlowActionDefinitionId } from "@local/hash-isomorphic-utils/flows/types";
+import type {
+  ActionStepDefinition,
+  FlowActionDefinitionId,
+} from "@local/hash-isomorphic-utils/flows/types";
 import type { Status } from "@local/status";
 
 /**
@@ -20,6 +23,8 @@ export type FlowActionActivity<
 > = <Kinds extends FlowActionInputKinds<Action>>(
   params: {
     inputs: FlowActionInputs<Kinds>;
+    /** The kind the step gives each of the action's type parameters (see `ActionDefinition.typeParameters`). */
+    typeArguments?: ActionStepDefinition["typeArguments"];
   } & AdditionalParams,
 ) => Promise<
   Status<{

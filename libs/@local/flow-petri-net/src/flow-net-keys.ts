@@ -148,8 +148,8 @@ export const generateInstanceKey = (stepId: string) => joinKey("i", stepId);
  */
 
 /**
- * The kinds one step of an action with derived kinds (`kindFrom`) has: the kind connected to each input a
- * `kindFrom` names.
+ * The kinds one step of an action with derived kinds (`kindFrom`) or type parameters has: the kind connected to each
+ * input a `kindFrom` names, and the kind the step gives each type parameter, by name.
  */
 export type ResolvedKinds = Record<string, PayloadKind>;
 

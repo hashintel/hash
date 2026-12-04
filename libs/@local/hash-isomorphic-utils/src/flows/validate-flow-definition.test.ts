@@ -1844,6 +1844,201 @@ describe("validateFlowDefinition", () => {
     });
   });
 
+  describe("readEntity steps", () => {
+    const emailUrl = "https://example.com/types/property-type/email/";
+
+    const property = (overrides: Record<string, unknown> = {}) => ({
+      kind: "constant",
+      payload: {
+        kind: "EntityProperty",
+        value: {
+          kind: "entityProperty",
+          propertyTypeBaseUrl: emailUrl,
+          ...overrides,
+        },
+      },
+    });
+
+    const readDefinition = (params: {
+      property?: unknown;
+      typeArguments?: Record<string, unknown> | null;
+      /** How the value read is connected to the question of a later step, if it is. */
+      question?: Record<string, unknown>;
+    }) => ({
+      ...baseDefinition,
+      inputs: [
+        {
+          name: "person",
+          payloadKind: "EntityId",
+          array: false,
+          required: true,
+        },
+        {
+          name: "property",
+          payloadKind: "EntityProperty",
+          array: false,
+          required: true,
+        },
+      ],
+      steps: [
+        {
+          kind: "action",
+          stepId: "read",
+          actionDefinitionId: "readEntity",
+          description: "",
+          inputs: {
+            entityId: { kind: "flow-input", inputName: "person" },
+            property: params.property ?? property(),
+          },
+          ...(params.typeArguments === null
+            ? {}
+            : { typeArguments: params.typeArguments ?? { T: "Text" } }),
+        },
+        ...(params.question
+          ? [
+              answerStep("answer", {
+                question: {
+                  kind: "step-output",
+                  stepId: "read",
+                  outputName: "value",
+                  ...params.question,
+                },
+              }),
+            ]
+          : []),
+      ],
+    });
+
+    const errorsOf = (params: Parameters<typeof readDefinition>[0]) =>
+      validateFlowDefinition(readDefinition(params)).diagnostics.filter(
+        ({ severity }) => severity === "error",
+      );
+
+    it.each([
+      { name: "a constant", property: property() },
+      {
+        name: "a flow input",
+        property: { kind: "flow-input", inputName: "property" },
+      },
+    ])(
+      "gives the value the kind T, which a later step skipped when it's missing can take, for a property from $name",
+      ({ property: source }) => {
+        expect(
+          errorsOf({ property: source, question: { whenMissing: "skip" } }),
+        ).toEqual([]);
+      },
+    );
+
+    it.each([
+      {
+        name: "a value that may be missing, unless the step is skipped",
+        params: { question: {} },
+        message: "may be missing",
+      },
+      {
+        name: "a value of a kind the later step doesn't accept",
+        params: {
+          typeArguments: { T: "Number" },
+          question: { whenMissing: "skip" },
+        },
+        message: "Number",
+      },
+    ])("rejects passing on $name", ({ params, message }) => {
+      expect(errorsOf(params)).toEqual([
+        expect.objectContaining({
+          code: "incompatibleConnection",
+          message: expect.stringContaining(message),
+          path: ["steps", 1, "inputs", "question"],
+        }),
+      ]);
+    });
+
+    it.each<{
+      name: string;
+      typeArguments: Record<string, unknown> | null;
+      parameter: string;
+      message: string;
+    }>([
+      {
+        name: "omitted typeArguments",
+        typeArguments: null,
+        parameter: "T",
+        message:
+          'Action "readEntity" needs type argument "T", one of Text, Number, Boolean, Date',
+      },
+      {
+        name: "the kind DateTime for T, which the value can't have",
+        typeArguments: { T: "DateTime" },
+        parameter: "T",
+        message:
+          'Action "readEntity" needs type argument "T", one of Text, Number, Boolean, Date, but is given DateTime',
+      },
+      {
+        name: "a kind for a type parameter the action doesn't have",
+        typeArguments: { T: "Text", U: "Text" },
+        parameter: "U",
+        message: 'Action "readEntity" has no type parameter "U"',
+      },
+      {
+        name: "a prototype property name as a type parameter",
+        typeArguments: { T: "Text", toString: "Text" },
+        parameter: "toString",
+        message: 'Action "readEntity" has no type parameter "toString"',
+      },
+    ])("rejects $name", ({ typeArguments, parameter, message }) => {
+      expect(errorsOf({ typeArguments })).toEqual([
+        {
+          severity: "error",
+          code: "invalidTypeArgument",
+          message,
+          path: ["steps", 0, "typeArguments", parameter],
+        },
+      ]);
+    });
+
+    it.each<{
+      name: string;
+      overrides: Record<string, unknown>;
+      message: string;
+      /** Part of the message for a constant that isn't an entity property's shape. */
+      constantMessage?: string;
+    }>([
+      {
+        name: "a property type versioned URL rather than a base URL",
+        overrides: {
+          propertyTypeBaseUrl:
+            "https://example.com/types/property-type/email/v/1",
+        },
+        message: "The property to read requires a property type base URL.",
+      },
+      {
+        name: "a subject other than an entity property",
+        overrides: { kind: "entityType" },
+        message: "The property to read must be an entity property subject.",
+        constantMessage: "A EntityProperty constant is invalid at kind:",
+      },
+    ])("rejects $name", ({ overrides, message, constantMessage }) => {
+      expect(errorsOf({ property: property(overrides) })).toEqual([
+        ...(constantMessage
+          ? [
+              {
+                severity: "error",
+                code: "invalidConstant",
+                message: expect.stringContaining(constantMessage),
+                path: ["steps", 0, "inputs", "property", "payload", "value"],
+              },
+            ]
+          : []),
+        {
+          severity: "error",
+          code: "invalidInput",
+          message,
+          path: ["steps", 0, "inputs", "property"],
+        },
+      ]);
+    });
+  });
+
   describe("aggregations of aggregate steps", () => {
     const aggregateDefinition = (aggregation: Record<string, unknown>) => ({
       ...baseDefinition,

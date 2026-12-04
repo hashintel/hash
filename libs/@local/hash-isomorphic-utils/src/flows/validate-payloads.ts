@@ -3,8 +3,10 @@ import {
   describePayloadValueProblem,
   validatePayloadValue,
 } from "./payload-schemas.js";
+import { getTypeArgument } from "./types.js";
 
 import type {
+  ActionStepDefinition,
   FlowActionDefinitionId,
   FlowInputDefinition,
   FlowInputValues,
@@ -115,8 +117,8 @@ export const validateFlowInputs = ({
 
 /**
  * Checks the outputs an action returned against its output definitions: each is one the action defines, has the
- * kind it declares (or, for a derived kind, the kind given to its kind source), and holds a valid value of it, and
- * every required output is returned.
+ * kind it declares (or, for a derived kind, the kind given to its kind source, and for a type parameter, the kind the
+ * step gives it), and holds a valid value of it, and every required output is returned.
  *
  * A value of a stored kind may be a stored reference, which is checked without fetching the value it refers to.
  *
@@ -125,12 +127,16 @@ export const validateFlowInputs = ({
 export const validateActionOutputs = ({
   actionDefinitionId,
   inputs,
+  typeArguments,
   outputs,
 }: {
   actionDefinitionId: FlowActionDefinitionId;
   inputs: readonly StepInput[];
+  /** The kind the step gives each of the action's type parameters. */
+  typeArguments?: ActionStepDefinition["typeArguments"];
   outputs: readonly StepOutput[];
 }): string | undefined => {
+  const { typeParameters } = actionDefinitions[actionDefinitionId];
   const outputDefinitions: readonly OutputDefinition[] =
     actionDefinitions[actionDefinitionId].outputs;
 
@@ -150,6 +156,16 @@ export const validateActionOutputs = ({
 
       if (payload.kind !== inputKind) {
         return `Action ${actionDefinitionId} returned output "${outputName}" of kind ${payload.kind}, but it must have the kind of input "${outputDefinition.kindFrom}" (${inputKind ?? "not given"})`;
+      }
+    } else if ("typeParameter" in outputDefinition) {
+      const typeArgument = getTypeArgument(
+        typeParameters,
+        typeArguments,
+        outputDefinition.typeParameter,
+      );
+
+      if (payload.kind !== typeArgument) {
+        return `Action ${actionDefinitionId} returned output "${outputName}" of kind ${payload.kind}, but it must have the kind of type parameter "${outputDefinition.typeParameter}" (${typeArgument ?? "not given"})`;
       }
     } else if (payload.kind !== outputDefinition.payloadKind) {
       return `Action ${actionDefinitionId} returned output "${outputName}" of kind ${payload.kind}, but it must be of kind ${outputDefinition.payloadKind}`;
