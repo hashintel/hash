@@ -18,15 +18,19 @@ export const styles = sva({
       // Default-variant active-pill "raise": the pill overhangs its item box on
       // every side by --sc-raise. Constant across sizes.
       "--sc-raise": "[2px]",
-      // Rounded to a whole pixel so the item box is integer-sized. zag drives the
+      // The shared form padding and border, less the track's own 2px padding, so
+      // the control is as tall as the other form controls of its size.
+      // Rounded to half a pixel so the item box is integer-sized. zag drives the
       // active pill from the item's integer offsetWidth/offsetHeight; if the item
       // box were fractional the pill's overhanging edges would land off the item
       // by the fractional remainder, and since that remainder differs per content
       // type (text vs icon vs ellipsized) the gaps would drift between examples.
       // Integer item boxes also make every stacked offsetTop exact in the
       // vertical layout, keeping the last item's bottom gap consistent.
+      "--sc-item-py":
+        "[round(var(--form-padding-y) + var(--form-border-width) - 2px, 0.5px)]",
       "--sc-item-height":
-        "[round(round(var(--form-line-height) * var(--leading-factor, 1), 2px) + var(--form-padding-y) * 2 + var(--form-border-width) * 2 - 4px, 1px)]",
+        "[calc(round(var(--form-line-height) * var(--leading-factor, 1), 2px) + var(--sc-item-py) * 2)]",
       "--sc-frost-bg": "[25.5]",
       _dark: {
         "--sc-frost-bg": "[0]",
@@ -68,11 +72,10 @@ export const styles = sva({
       justifyContent: "center",
       gap: "1",
       paddingX: "[var(--sc-item-px, 6px)]",
-      minHeight: "var(--sc-item-height)",
-      // Pin the line box to the item height: at xs the textStyle line-height
-      // exceeds the item and would grow the control past the shared form-size
-      // height.
-      lineHeight: "[var(--sc-item-height)]",
+      paddingY: "var(--sc-item-py)",
+      // Set here rather than inherited: a tooltip trigger around the item zeroes line-height
+      lineHeight:
+        "[round(var(--form-line-height) * var(--leading-factor, 1), 2px)]",
       borderRadius: "[var(--sc-item-radius)]",
       fontWeight: "medium",
       whiteSpace: "nowrap",
@@ -90,6 +93,13 @@ export const styles = sva({
         borderRadius: "[calc(var(--sc-item-radius) - 1.5px)]",
         transition: "[background-color 0.15s ease]",
         pointerEvents: "none",
+      },
+      // Zero-width strut, ordered first: the baseline stays on the label, not an icon's bottom edge
+      "&::after": {
+        content: "'\\200B'",
+        order: "-1",
+        width: "0",
+        marginRight: "-1",
       },
       "&[data-state='unchecked']:hover:not([data-disabled])": {
         color: "fg.muted.hover",
@@ -167,7 +177,6 @@ export const styles = sva({
           "--sc-radius": "radii.md",
           "--sc-item-px": "[6px]",
         },
-        itemText: { fontSize: "[11px]" },
       },
       xs: {
         root: {
@@ -175,7 +184,6 @@ export const styles = sva({
           "--sc-radius": "radii.md",
           "--sc-item-px": "[8px]",
         },
-        itemText: { fontSize: "[12px]" },
       },
       sm: {
         root: {
@@ -183,7 +191,6 @@ export const styles = sva({
           "--sc-radius": "radii.md",
           "--sc-item-px": "[8px]",
         },
-        itemText: { fontSize: "[14px]" },
       },
       md: {
         root: {
@@ -191,7 +198,6 @@ export const styles = sva({
           "--sc-radius": "radii.lg",
           "--sc-item-px": "[10px]",
         },
-        itemText: { fontSize: "[14px]" },
       },
       lg: {
         root: {
@@ -199,7 +205,6 @@ export const styles = sva({
           "--sc-radius": "radii.lg",
           "--sc-item-px": "[12px]",
         },
-        itemText: { fontSize: "[15px]" },
         // Same clamp as Button: the md icon step (24px) reads oversized.
         icon: { "&&": { "--icon-size": "20px" } },
       },

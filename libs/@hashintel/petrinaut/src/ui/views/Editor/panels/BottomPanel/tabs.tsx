@@ -40,7 +40,7 @@ const tabStyle = css({
 
 const panelStyle = cva({
   base: {
-    fontSize: "xs",
+    textStyle: "xs",
     flex: "[1]",
     overflowY: "auto",
     _focusVisible: {

@@ -5,8 +5,7 @@ import { css } from "@hashintel/ds-helpers/css";
 import { useIsReadOnly } from "../../../../../react/editing/use-is-read-only";
 
 const valueStyle = css({
-  fontSize: "sm",
-  lineHeight: "[1.45]",
+  textStyle: "sm",
   color: "neutral.fg.body",
   // Descriptions carry the line breaks their author typed.
   whiteSpace: "pre-wrap",
@@ -14,8 +13,7 @@ const valueStyle = css({
 });
 
 const emptyValueStyle = css({
-  fontSize: "sm",
-  lineHeight: "[1.45]",
+  textStyle: "sm",
   color: "neutral.s95",
 });
 

@@ -15,10 +15,9 @@ const breadcrumbStyle = css({
   flex: "1",
   minWidth: "0",
   pl: "1",
-  fontSize: "sm",
+  textStyle: "sm",
   fontWeight: "medium",
   color: "neutral.s100",
-  lineHeight: "[20px]",
 });
 
 const parentTitleStyle = css({
@@ -35,7 +34,6 @@ const parentTitleStyle = css({
   whiteSpace: "nowrap",
   textAlign: "left",
   font: "[inherit]",
-  fontSize: "[13px]",
   fontWeight: "normal",
   color: "neutral.s85",
   cursor: "pointer",
@@ -142,7 +140,7 @@ const sectionToggleStyle = css({
   display: "flex",
   alignItems: "center",
   fontWeight: "medium",
-  fontSize: "sm",
+  textStyle: "sm",
   color: "neutral.s100",
   cursor: "pointer",
   flex: "[1]",
@@ -207,8 +205,7 @@ const headerIconStyle = css({
 
 const mainTitleStyle = css({
   fontWeight: "medium",
-  fontSize: "sm",
-  lineHeight: "[20px]",
+  textStyle: "sm",
   color: "neutral.s100",
   minWidth: "0",
   overflow: "hidden",

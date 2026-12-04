@@ -8120,7 +8120,7 @@ __metadata:
 
 "@joshwooding/vite-plugin-react-docgen-typescript@patch:@joshwooding/vite-plugin-react-docgen-typescript@npm%3A0.9.1#~/.yarn/patches/@joshwooding-vite-plugin-react-docgen-typescript-npm-0.9.1-cb7cc55364.patch":
   version: 0.9.1
-  resolution: "@joshwooding/vite-plugin-react-docgen-typescript@patch:@joshwooding/vite-plugin-react-docgen-typescript@npm%3A0.9.1#~/.yarn/patches/@joshwooding-vite-plugin-react-docgen-typescript-npm-0.9.1-cb7cc55364.patch::version=0.9.1&hash=27a568"
+  resolution: "@joshwooding/vite-plugin-react-docgen-typescript@patch:@joshwooding/vite-plugin-react-docgen-typescript@npm%3A0.9.1#~/.yarn/patches/@joshwooding-vite-plugin-react-docgen-typescript-npm-0.9.1-cb7cc55364.patch::version=0.9.1&hash=605a8e"
   dependencies:
     react-docgen-typescript: "npm:^2.2.2"
     tinyglobby: "npm:^0.2.16"
@@ -8130,7 +8130,7 @@ __metadata:
   peerDependenciesMeta:
     typescript:
       optional: true
-  checksum: 10c0/4ea6571913823ef814190f92c2bcc8c9e465f3ac47c12694abfe68ca6ab863173918f17236f78c00080d05e2a236c5da3ffde75b34e89c9e053e7c6c161d43a0
+  checksum: 10c0/214d7a040aeeaa960c540a1c6b34e88d9c62337a1d760e7f3a6ce182e3eec5146684ea0bd36faf685fd3394da45844931c243ec99afa53982c2b7fab42bbcee6
   languageName: node
   linkType: hard
 

@@ -146,9 +146,7 @@ export const Sizes: Story = {
                   {size}
                 </Button>
               </div>
-              <span
-                className={css({ fontSize: "[12px]", color: "neutral.s80" })}
-              >
+              <span className={css({ textStyle: "xs", color: "neutral.s80" })}>
                 {size}
               </span>
             </div>

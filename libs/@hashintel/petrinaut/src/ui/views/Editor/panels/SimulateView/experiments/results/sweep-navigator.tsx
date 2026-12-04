@@ -62,9 +62,8 @@ const rowStyle = css({
 const labelStyle = cva({
   base: {
     minWidth: "[0]",
-    fontSize: "sm",
+    textStyle: "sm",
     fontWeight: "medium",
-    lineHeight: "[20px]",
     color: "neutral.s110",
     overflow: "hidden",
     textOverflow: "ellipsis",
@@ -100,7 +99,7 @@ const statusStyle = css({
   alignItems: "center",
   gap: "[6px]",
   minWidth: "[0]",
-  fontSize: "xs",
+  textStyle: "xs",
   color: "neutral.s90",
   fontVariantNumeric: "tabular-nums",
   height: "[16px]",

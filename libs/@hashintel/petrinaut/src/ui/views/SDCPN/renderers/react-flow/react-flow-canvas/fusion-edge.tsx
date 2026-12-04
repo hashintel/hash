@@ -21,7 +21,7 @@ const fusionColor = "#7c3aed";
 const knotRadius = 5;
 
 const labelStyle = css({
-  fontSize: "[11px]",
+  textStyle: "xxs",
   fontWeight: "medium",
   fill: "[#4c1d95]",
   pointerEvents: "none",

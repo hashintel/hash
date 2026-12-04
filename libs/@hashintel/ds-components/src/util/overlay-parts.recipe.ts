@@ -95,8 +95,6 @@ export const overlayPartsStyles = sva({
       borderRadius: "full",
       padding: "1",
       alignSelf: "flex-start",
-      top: "[1.5px]",
-      position: "relative",
     },
     title: {
       display: "inline",

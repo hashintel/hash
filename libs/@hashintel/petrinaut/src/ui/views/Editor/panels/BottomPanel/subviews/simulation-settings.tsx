@@ -46,7 +46,7 @@ import type { AdHocScenarioState } from "@hashintel/petrinaut-core";
 const rootStyle = css({
   "--form-heading-case": "uppercase",
   "--form-heading-size": "10px",
-  "--form-heading-spacing": "0.5px",
+  "--form-heading-spacing": "{letterSpacings.uppercase}",
   display: "flex",
   flexDirection: "column",
   height: "full",
@@ -81,11 +81,11 @@ const scenarioPickerGroupStyle = css({
 });
 
 const scenarioLabelStyle = css({
-  fontSize: "[10px]",
+  textStyle: "xxs",
   fontWeight: "semibold",
   textTransform: "uppercase",
   color: "neutral.a100",
-  letterSpacing: "[0.5px]",
+  letterSpacing: "uppercase",
   flexShrink: 0,
 });
 
@@ -154,7 +154,7 @@ const quietClearButtonStyle = css({
 });
 
 const emptyMessageStyle = css({
-  fontSize: "xs",
+  textStyle: "xs",
   color: "neutral.s85",
   fontStyle: "italic",
 });
@@ -162,7 +162,7 @@ const emptyMessageStyle = css({
 // The classic-scenario preview's status line: why the Initial state section
 // is not (fully) showing yet — compiling, a compilation error, or a row cap.
 const runNoticeStyle = css({
-  fontSize: "xs",
+  textStyle: "xs",
   color: "neutral.s90",
   backgroundColor: "[rgb(217 119 6 / 0.08)]",
   border: "1px solid",
@@ -188,7 +188,6 @@ const scenarioBannerStyle = css({
   overflowY: "auto",
   borderRadius: "sm",
   textStyle: "xs",
-  lineHeight: "[1.3]",
   padding: "[6px 8px]",
 });
 

@@ -35,7 +35,7 @@ const contentStyle = css({
 });
 
 const emptyStyle = css({
-  fontSize: "sm",
+  textStyle: "sm",
   color: "neutral.fg.subtle",
   padding: "4",
 });

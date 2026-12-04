@@ -59,8 +59,7 @@ const transitionLabelStyle = css({
 });
 
 const transitionTypeStyle = css({
-  fontSize: "[11px]",
-  lineHeight: "[1.2]",
+  textStyle: "xxs",
   "--node-text": "var(--colors-neutral-a90)",
   color: "[var(--node-text)]",
 });

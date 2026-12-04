@@ -22,7 +22,7 @@ import { ToolbarDivider } from "./toolbar-divider";
 
 const progressStyle = css({
   flexShrink: "0",
-  fontSize: "[11px]",
+  textStyle: "xs",
   fontVariantNumeric: "tabular-nums",
   color: "neutral.s95",
   whiteSpace: "nowrap",

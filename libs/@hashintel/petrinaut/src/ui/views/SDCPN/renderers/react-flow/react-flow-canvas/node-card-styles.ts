@@ -56,7 +56,7 @@ export const iconContainerBaseStyle = cx(
     alignItems: "center",
     justifyContent: "center",
     flexShrink: "0",
-    fontSize: "2xl",
+    textStyle: "2xl",
     color: "neutral.s80",
     position: "relative",
   }),
@@ -69,7 +69,7 @@ export const iconBadgeStyle = cx(
     position: "absolute",
     bottom: "[-2px]",
     right: "[-2px]",
-    fontSize: "xs",
+    textStyle: "xs",
     "--node-fill": "var(--colors-neutral-s00)",
     backgroundColor: "[var(--node-fill)]",
     borderRadius: "[50%]",
@@ -91,9 +91,8 @@ export const nodeTextAreaStyle = css({
 export const nodeTitleStyle = cx(
   "node-text",
   css({
-    fontSize: "sm",
+    textStyle: "sm",
     fontWeight: "medium",
-    lineHeight: "[1.2]",
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
@@ -103,10 +102,9 @@ export const nodeTitleStyle = cx(
 export const nodeSubtitleStyle = cx(
   "node-text",
   css({
-    fontSize: "xs",
+    textStyle: "xs",
     "--node-text": "var(--colors-neutral-a90)",
     color: "[var(--node-text)]",
-    lineHeight: "[1.2]",
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",

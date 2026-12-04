@@ -4,6 +4,9 @@ export const styles = sva({
   slots: [
     "root",
     "label",
+    "header",
+    "headerText",
+    "headerActions",
     "inlineControl",
     "inlineInput",
     "inlineLabelActions",
@@ -13,6 +16,25 @@ export const styles = sva({
   ],
   base: {
     root: { minWidth: "0" },
+    // label and description stack beside the actions, which align to the label
+    header: {
+      display: "flex",
+      alignItems: "baseline",
+      gap: "2",
+    },
+    headerText: {
+      display: "flex",
+      flexDirection: "column",
+      flexGrow: "1",
+      minWidth: "0",
+    },
+    headerActions: {
+      display: "inline-flex",
+      alignItems: "center",
+      gap: "1",
+      flexShrink: "0",
+      _before: { content: "'\\200B'", width: "0", marginRight: "-1" },
+    },
   },
   variants: {
     layout: {
@@ -76,68 +98,83 @@ export const styles = sva({
     // inline grid placement depends on these and lives in compoundVariants
     labelDirection: {
       left: {},
-      right: {},
+      right: { header: { flexDirection: "row-reverse" } },
     },
     hideLabel: {
       true: {},
       false: {},
     },
+    // xxs and xs allow for the space the inherited line height adds around the input
     size: {
       xxs: {
-        label: {
-          marginBottom: "0",
-          '&:has(+ [data-part="description"])': { marginBottom: "-1" },
-        },
-        description: { marginBottom: "0.5" },
-        descriptionBottom: { marginTop: "1" },
-        errors: { marginTop: "1" },
-      },
-      xs: {
-        label: {
-          marginBottom: "0",
-          '&:has(+ [data-part="description"])': { marginBottom: "-1" },
-        },
-        description: { marginBottom: "0" },
-        descriptionBottom: { marginTop: "1" },
-        errors: {
-          marginTop: "1",
-          '[data-part="descriptionBottom"] + &': { marginTop: "0.5" },
-        },
-      },
-      sm: {
+        headerActions: { textStyle: "xxs" },
         label: {
           marginBottom: "1",
-          '&:has(+ [data-part="description"])': { marginBottom: "-0.5" },
+          '&:has(+ [data-part="description"])': { marginBottom: "0.5" },
         },
         description: { marginBottom: "1" },
-        descriptionBottom: { marginTop: "1" },
-        errors: {
-          marginTop: "1.5",
-          '[data-part="descriptionBottom"] + &': { marginTop: "1" },
-        },
-      },
-      md: {
-        label: {
-          marginBottom: "1.5",
-          '&:has(+ [data-part="description"])': { marginBottom: "-0.5" },
-        },
-        description: { marginBottom: "1.5" },
         descriptionBottom: { marginTop: "1.5" },
-        errors: {
-          marginTop: "1.5",
-          '[data-part="descriptionBottom"] + &': { marginTop: "1" },
-        },
+        errors: { marginTop: "1.5" },
       },
-      lg: {
+      xs: {
+        headerActions: { textStyle: "xs" },
+        label: {
+          marginBottom: "[calc(var(--spacing-1) * 1.75)]",
+          '&:has(+ [data-part="description"])': {
+            marginBottom: "[calc(var(--spacing-1) * 0.75)]",
+          },
+        },
+        description: { marginBottom: "[calc(var(--spacing-1) * 1.75)]" },
+        descriptionBottom: { marginTop: "2" },
+        errors: { marginTop: "2" },
+      },
+      sm: {
+        headerActions: { textStyle: "sm" },
         label: {
           marginBottom: "2",
-          '&:has(+ [data-part="description"])': { marginBottom: "0" },
+          '&:has(+ [data-part="description"])': {
+            marginBottom: "[calc(var(--spacing-1) * 0.25)]",
+          },
         },
         description: { marginBottom: "2" },
         descriptionBottom: { marginTop: "2" },
         errors: {
           marginTop: "2",
-          '[data-part="descriptionBottom"] + &': { marginTop: "1.5" },
+          '[data-part="descriptionBottom"] + &': {
+            marginTop: "[calc(var(--spacing-1) * 1.75)]",
+          },
+        },
+      },
+      md: {
+        headerActions: { textStyle: "sm" },
+        label: {
+          marginBottom: "2",
+          '&:has(+ [data-part="description"])': {
+            marginBottom: "[calc(var(--spacing-1) * 0.25)]",
+          },
+        },
+        description: { marginBottom: "2" },
+        descriptionBottom: { marginTop: "2" },
+        errors: {
+          marginTop: "2",
+          '[data-part="descriptionBottom"] + &': {
+            marginTop: "[calc(var(--spacing-1) * 1.75)]",
+          },
+        },
+      },
+      lg: {
+        headerActions: { textStyle: "base" },
+        label: {
+          marginBottom: "[calc(var(--spacing-1) * 2.25)]",
+          '&:has(+ [data-part="description"])': { marginBottom: "[1px]" },
+        },
+        description: { marginBottom: "[calc(var(--spacing-1) * 2.25)]" },
+        descriptionBottom: { marginTop: "2" },
+        errors: {
+          marginTop: "2.5",
+          '[data-part="descriptionBottom"] + &': {
+            marginTop: "[calc(var(--spacing-1) * 1.75)]",
+          },
         },
       },
     },
@@ -178,43 +215,63 @@ export const styles = sva({
       layout: "inline",
       size: "xxs",
       css: {
-        descriptionBottom: { marginTop: "0.5" },
-        errors: { marginTop: "0.5" },
+        description: { marginBottom: "1.5" },
+        errors: {
+          '[data-part="descriptionBottom"] + &': {
+            marginTop: "[calc(var(--spacing-1) * 1.25)]",
+          },
+        },
       },
     },
     {
       layout: "inline",
       size: "xs",
       css: {
-        description: { marginBottom: "0.5" },
-        descriptionBottom: { marginTop: "0.5" },
-        errors: { marginTop: "0.5" },
+        description: { marginBottom: "1.5" },
+        descriptionBottom: { marginTop: "1.5" },
+        errors: { marginTop: "1.5" },
       },
     },
     {
       layout: "inline",
       size: "sm",
       css: {
-        descriptionBottom: { marginTop: "0.5" },
-        errors: { marginTop: "0.5" },
+        description: { marginBottom: "1.5" },
+        descriptionBottom: { marginTop: "1.5" },
+        errors: {
+          marginTop: "1.5",
+          '[data-part="descriptionBottom"] + &': {
+            marginTop: "[calc(var(--spacing-1) * 1.25)]",
+          },
+        },
       },
     },
     {
       layout: "inline",
       size: "md",
       css: {
-        description: { marginBottom: "0.5" },
-        descriptionBottom: { marginTop: "0.5" },
-        errors: { marginTop: "0.5" },
+        description: { marginBottom: "1.5" },
+        descriptionBottom: { marginTop: "1.5" },
+        errors: {
+          marginTop: "1.5",
+          '[data-part="descriptionBottom"] + &': {
+            marginTop: "[calc(var(--spacing-1) * 1.25)]",
+          },
+        },
       },
     },
     {
       layout: "inline",
       size: "lg",
       css: {
-        description: { marginBottom: "1.5" },
+        description: { marginBottom: "[calc(var(--spacing-1) * 1.75)]" },
         descriptionBottom: { marginTop: "1.5" },
-        errors: { marginTop: "1.5" },
+        errors: {
+          marginTop: "2",
+          '[data-part="descriptionBottom"] + &': {
+            marginTop: "[calc(var(--spacing-1) * 1.25)]",
+          },
+        },
       },
     },
   ],

@@ -298,7 +298,8 @@ export const baseInputRecipe = sva({
       position: "absolute",
       top: "0",
       zIndex: "[1]",
-      width: "var(--base-input-connector-width)",
+      // 2px wider on each side than the gap it spans: the join reaches into both inputs' corners
+      width: "[calc(var(--base-input-connector-width) + 4px)]",
       height: "[100%]",
       color: "var(--base-input-border-color)",
       strokeWidth: "1px",
@@ -308,10 +309,10 @@ export const baseInputRecipe = sva({
       transform: "scaleX(100.01%)",
     },
     connectRight: {
-      left: "[100%]",
+      left: "[calc(100% - 2px)]",
     },
     connectLeft: {
-      right: "[100%]",
+      right: "[calc(100% - 2px)]",
       maskImage: "[linear-gradient(to right, transparent, black)]",
     },
     connectAdornment: {
@@ -503,7 +504,7 @@ export const baseInputRecipe = sva({
           _before: { marginRight: "-1" },
           "--base-input-adornment-padding-x": "spacing.3",
           "--base-input-adornment-icon-padding-x": "spacing.2",
-          "&[data-icon] > svg": { "--icon-size": "22px" },
+          "&[data-icon] > svg": { "--icon-size": "20px" },
         },
         readonly: { textStyle: formSizes.variants.sizes.md.textStyle },
       },
@@ -520,6 +521,7 @@ export const baseInputRecipe = sva({
           _before: { marginRight: "-2" },
           "--base-input-adornment-padding-x": "spacing.3.5",
           "--base-input-adornment-icon-padding-x": "spacing.2.5",
+          "&[data-icon] > svg": { "--icon-size": "22px" },
         },
         readonly: { textStyle: formSizes.variants.sizes.lg.textStyle },
       },

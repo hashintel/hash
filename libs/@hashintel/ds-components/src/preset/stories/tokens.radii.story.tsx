@@ -184,7 +184,7 @@ export const RadiiDemo = ({ roundness }: { roundness: Roundness }) => (
                 textStyle: "sm",
                 fontWeight: "semibold",
                 textTransform: "uppercase",
-                letterSpacing: "[0.05em]",
+                letterSpacing: "uppercase",
                 fontFamily: "mono",
               })}
             >

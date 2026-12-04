@@ -34,14 +34,14 @@ import { fieldsSectionStyle, itemTitleStyle } from "../../styles";
 import { useComponentInstancePropertiesContext } from "../context";
 
 const paramVarNameStyle = css({
-  fontSize: "xs",
+  textStyle: "xs",
   color: "neutral.s90",
   fontFamily: "mono",
 });
 
 const paramFieldLabelStyle = css({
   "& :is(label, legend)": {
-    fontSize: "xs",
+    textStyle: "xs",
     fontWeight: "medium",
     color: "neutral.s100",
   },

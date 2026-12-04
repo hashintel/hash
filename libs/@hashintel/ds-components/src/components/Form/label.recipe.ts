@@ -23,10 +23,10 @@ export const styles = sva({
     tooltip: {},
     required: {
       position: "relative",
-      marginLeft: "[0.38em]",
+      marginLeft: "[round(0.38em, 1px)]",
       whiteSpace: "nowrap",
       flexShrink: "0",
-      width: "[0.9em]",
+      width: "[round(0.9em, 1px)]",
 
       _before: {
         content: '"*"',

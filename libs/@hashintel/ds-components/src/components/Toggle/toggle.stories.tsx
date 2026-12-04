@@ -3,6 +3,7 @@ import { Fragment, useState } from "react";
 import { css } from "@hashintel/ds-helpers/css";
 
 import { formInputSizes } from "../../util/form-shared";
+import { TextInput } from "../TextInput/text-input";
 import { Toggle } from "./toggle";
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
@@ -23,6 +24,13 @@ const ControlledToggle = ({
 }: Omit<ToggleProps, "value" | "onChange"> & { defaultValue?: boolean }) => {
   const [value, setValue] = useState(defaultValue);
   return <Toggle {...props} value={value} onChange={setValue} />;
+};
+
+const ControlledTextInput = (
+  props: Omit<React.ComponentProps<typeof TextInput>, "value" | "onChange">,
+) => {
+  const [value, setValue] = useState("Input");
+  return <TextInput {...props} value={value} onChange={setValue} />;
 };
 
 const meta = {
@@ -84,13 +92,13 @@ const examples: Example[] = [
 ];
 
 const headingClass = css({
-  fontSize: "[12px]",
+  textStyle: "xs",
   fontWeight: "medium",
   color: "neutral.s90",
 });
 
 const labelClass = css({
-  fontSize: "[12px]",
+  textStyle: "xs",
   color: "neutral.s80",
 });
 
@@ -149,7 +157,7 @@ export const Sizes: Story = {
           <span
             className={css({
               width: "[40px]",
-              fontSize: "[12px]",
+              textStyle: "xs",
               color: "neutral.s80",
             })}
           >
@@ -162,6 +170,16 @@ export const Sizes: Story = {
             labelOnText="On"
             labelOffText="Off"
           />
+          <div
+            className={css({
+              display: "flex",
+              alignItems: "center",
+              gap: "[8px]",
+            })}
+          >
+            <ControlledTextInput size={size} width="xs" aria-label="Input" />
+            <ControlledToggle {...args} size={size} />
+          </div>
         </div>
       ))}
     </div>

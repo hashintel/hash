@@ -157,7 +157,7 @@ const foldedBodyStyle = cx(
     display: "flex",
     alignItems: "center",
     padding: "[0 14px]",
-    fontSize: "xs",
+    textStyle: "xs",
     "--node-text": "var(--colors-neutral-a90)",
     color: "[var(--node-text)]",
     transitionProperty: "[opacity]",
@@ -168,7 +168,7 @@ const portLabelStyle = cx(
   "node-text",
   css({
     position: "absolute",
-    fontSize: "[11px]",
+    textStyle: "xxs",
     fontWeight: "medium",
     lineHeight: "[1]",
     "--node-text": "var(--colors-neutral-s105)",

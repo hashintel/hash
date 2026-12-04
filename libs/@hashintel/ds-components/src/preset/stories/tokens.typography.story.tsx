@@ -110,7 +110,7 @@ const FontFamilyDemo = ({
   <HStack gap="4" css={{ alignItems: "baseline" }}>
     <span className={labelStyles}>{name}</span>
     <span
-      className={css({ fontSize: "xl" })}
+      className={css({ textStyle: "xl" })}
       style={{ fontFamily: token(tokenPath) }}
     >
       The quick brown fox jumps over the lazy dog
@@ -122,7 +122,7 @@ const FontWeightDemo = ({ name, value }: { name: string; value: number }) => (
   <HStack gap="4" css={{ alignItems: "baseline" }}>
     <span className={labelStyles}>{name}</span>
     <span className={valueStyles}>{value}</span>
-    <span className={css({ fontSize: "lg" })} style={{ fontWeight: value }}>
+    <span className={css({ textStyle: "lg" })} style={{ fontWeight: value }}>
       The quick brown fox jumps over the lazy dog
     </span>
   </HStack>

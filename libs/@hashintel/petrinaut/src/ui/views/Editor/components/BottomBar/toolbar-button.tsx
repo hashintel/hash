@@ -17,7 +17,7 @@ const buttonStyle = cva({
     color: "neutral.s110",
     width: "8",
     height: "8",
-    fontSize: "xl",
+    textStyle: "xl",
     _hover: {
       transform: "[scale(1.1)]",
       color: "neutral.s120",

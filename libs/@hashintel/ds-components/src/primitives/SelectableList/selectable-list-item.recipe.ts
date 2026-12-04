@@ -1,5 +1,7 @@
 import { sva } from "@hashintel/ds-helpers/css";
 
+import { formInlineElements } from "../../util/form-size.recipe";
+
 import type { FormInputSize } from "../../util/form-shared";
 
 export const styles = sva({
@@ -64,10 +66,16 @@ export const styles = sva({
       justifyContent: "center",
       flexShrink: "0",
     },
+    // The icon and the spinner take the shared inline-element size and sit centred on the first line
     spinner: {
       color: "neutral.s90",
+      marginBlock: "[calc((1lh - var(--form-inline-size)) / 2)]",
+      "&&": { "--loading-spinner-size": "var(--form-inline-size)" },
     },
-    icon: {},
+    icon: {
+      marginBlock: "[calc((1lh - var(--form-inline-size)) / 2)]",
+      "&&": { "--icon-size": "var(--form-inline-size)" },
+    },
     suffix: {
       marginLeft: "auto",
       flexShrink: "0",
@@ -132,13 +140,18 @@ export const styles = sva({
       },
     },
     tick: {},
+    // Styled as the Checkbox component's box, at this list's own sizes. The tick
+    // leaves the same space around it as the Checkbox of that size; xs shares
+    // the xxs box, so it takes the xxs tick.
     checkbox: {
       borderWidth: "1px",
       borderStyle: "solid",
-      borderColor: "bd.solid",
+      borderColor: "neutral.a60",
       borderRadius: "sm",
       backgroundColor: "white",
-      color: "fg.onSolid",
+      color: "neutral.s00",
+      boxShadow: "[inset 0 1px 1px var(--colors-neutral-a30)]",
+      transition: "[background-color 0.07s ease, border-color 0.07s ease]",
     },
     radio: {
       borderWidth: "1px",
@@ -177,24 +190,26 @@ export const styles = sva({
     size: {
       xxs: {
         item: {
-          textStyle: "xxs",
+          ...formInlineElements.variants.sizes.xxs,
+          textStyle: "xs",
           gap: "1",
           borderRadius: "sm",
         },
         collapseHit: { paddingRight: "1", marginRight: "-1" },
         collapseChevron: { "&::before": { width: "[4px]", height: "[4px]" } },
-        radio: { "&::after": { width: "[4px]", height: "[4px]" } },
-        description: { fontSize: "[9px]", marginTop: "[-3px]" },
+        radio: { "&::after": { width: "[5px]", height: "[5px]" } },
+        checkbox: { "& > svg": { width: "[9px]", height: "[9px]" } },
+        description: { textStyle: "xxs" },
         indicator: {
-          width: "[10px]",
-          height: "[10px]",
-          marginTop: "[calc((1lh - 10px) / 2)]",
+          width: "[12px]",
+          height: "[12px]",
+          marginTop: "[calc((1lh - 12px) / 2)]",
         },
-        icon: { marginTop: "[calc((1lh - 12px) / 2)]" },
-        spinner: { marginTop: "[calc((1lh - 12px) / 2)]" },
+        tick: { "& > svg": { width: "[9px]", height: "[9px]" } },
       },
       xs: {
         item: {
+          ...formInlineElements.variants.sizes.xs,
           textStyle: "xs",
           gap: "1.5",
           borderRadius: "md",
@@ -202,17 +217,18 @@ export const styles = sva({
         collapseHit: { paddingRight: "1.5", marginRight: "-1.5" },
         collapseChevron: { "&::before": { width: "[5px]", height: "[5px]" } },
         radio: { "&::after": { width: "[5px]", height: "[5px]" } },
-        description: { textStyle: "xxs", marginTop: "-0.5" },
+        checkbox: { "& > svg": { width: "[9px]", height: "[9px]" } },
+        description: { textStyle: "xxs", marginTop: "0.5" },
         indicator: {
           width: "[12px]",
           height: "[12px]",
           marginTop: "[calc((1lh - 12px) / 2)]",
         },
-        icon: { marginTop: "[calc((1lh - 12px) / 2)]" },
-        spinner: { marginTop: "[calc((1lh - 12px) / 2)]" },
+        tick: { "& > svg": { width: "[10px]", height: "[10px]" } },
       },
       sm: {
         item: {
+          ...formInlineElements.variants.sizes.sm,
           textStyle: "sm",
           gap: "1.5",
           borderRadius: "md",
@@ -220,17 +236,18 @@ export const styles = sva({
         collapseHit: { paddingRight: "1.5", marginRight: "-1.5" },
         collapseChevron: { "&::before": { width: "[5px]", height: "[5px]" } },
         radio: { "&::after": { width: "[6px]", height: "[6px]" } },
-        description: { textStyle: "xs", marginTop: "[-2px]" },
+        checkbox: { "& > svg": { width: "[9px]", height: "[9px]" } },
+        description: { textStyle: "xs", marginTop: "0.5" },
         indicator: {
           width: "[14px]",
           height: "[14px]",
           marginTop: "[calc((1lh - 14px) / 2)]",
         },
-        icon: { marginTop: "[calc((1lh - 16px) / 2)]" },
-        spinner: { marginTop: "[calc((1lh - 16px) / 2)]" },
+        tick: { "& > svg": { width: "[11px]", height: "[11px]" } },
       },
       md: {
         item: {
+          ...formInlineElements.variants.sizes.md,
           textStyle: "base",
           gap: "2",
           borderRadius: "lg",
@@ -238,34 +255,39 @@ export const styles = sva({
         collapseHit: { paddingRight: "2", marginRight: "-2" },
         collapseChevron: { "&::before": { width: "[6px]", height: "[6px]" } },
         radio: { "&::after": { width: "[7px]", height: "[7px]" } },
-        description: { textStyle: "sm", marginTop: "[-3px]" },
+        checkbox: { "& > svg": { width: "[10px]", height: "[10px]" } },
+        description: { textStyle: "sm" },
         indicator: {
           width: "[16px]",
           height: "[16px]",
           marginTop: "[calc((1lh - 16px) / 2)]",
         },
-        icon: { marginTop: "[calc((1lh - 24px) / 2)]" },
-        spinner: { marginTop: "[calc((1lh - 24px) / 2)]" },
-        tick: { marginX: "-0.5" },
+        tick: {
+          marginX: "-0.5",
+          "& > svg": { width: "[12px]", height: "[12px]" },
+        },
       },
       lg: {
         item: {
-          textStyle: "base",
+          ...formInlineElements.variants.sizes.lg,
+          textStyle: "lg",
           gap: "2",
           borderRadius: "lg",
         },
         collapseHit: { paddingRight: "2", marginRight: "-2" },
         collapseChevron: { "&::before": { width: "[6px]", height: "[6px]" } },
-        radio: { "&::after": { width: "[7px]", height: "[7px]" } },
-        description: { textStyle: "sm", marginTop: "-0.5" },
+        radio: { "&::after": { width: "[8px]", height: "[8px]" } },
+        checkbox: { "& > svg": { width: "[12px]", height: "[12px]" } },
+        description: { textStyle: "base" },
         indicator: {
-          width: "[16px]",
-          height: "[16px]",
-          marginTop: "[calc((1lh - 16px) / 2)]",
+          width: "[18px]",
+          height: "[18px]",
+          marginTop: "[calc((1lh - 18px) / 2)]",
         },
-        icon: { marginTop: "[calc((1lh - 24px) / 2)]" },
-        spinner: { marginTop: "[calc((1lh - 24px) / 2)]" },
-        tick: { marginX: "-0.5" },
+        tick: {
+          marginX: "-0.5",
+          "& > svg": { width: "[14px]", height: "[14px]" },
+        },
       },
     },
     tone: {
@@ -311,9 +333,9 @@ export const styles = sva({
     selected: {
       true: {
         checkbox: {
-          backgroundColor: "fg.heading",
-          borderColor: "fg.heading",
-          color: "white",
+          backgroundColor: "neutral.s120",
+          borderColor: "neutral.s120",
+          boxShadow: "[none]",
         },
         radio: {
           backgroundColor: "fg.heading",
@@ -495,8 +517,8 @@ export const styles = sva({
       css: {
         tick: { color: "blue.s90" },
         checkbox: {
-          backgroundColor: "blue.s90",
-          borderColor: "blue.s90",
+          backgroundColor: "blue.s85",
+          borderColor: "blue.s85",
         },
         radio: {
           backgroundColor: "blue.s90",
@@ -546,14 +568,6 @@ export const checkIconSizeMap: Record<FormInputSize, FormInputSize> = {
   sm: "xs",
   md: "xs",
   lg: "xs",
-};
-
-export const iconSizeMap: Record<FormInputSize, FormInputSize> = {
-  xxs: "xs",
-  xs: "xs",
-  sm: "sm",
-  md: "md",
-  lg: "md",
 };
 
 export const arrowIconSizeMap: Record<FormInputSize, FormInputSize> = {

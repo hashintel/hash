@@ -18,7 +18,7 @@ const rowStyle = cva({
     minHeight: "8",
     p: "1",
     borderRadius: "lg",
-    fontSize: "sm",
+    textStyle: "sm",
     fontWeight: "medium",
     color: "neutral.s115",
     backgroundColor: "[transparent]",
@@ -79,9 +79,8 @@ const rowStyle = cva({
 const nameStyle = css({
   flex: "[1]",
   minWidth: "[0]",
-  fontSize: "sm",
+  textStyle: "sm",
   fontWeight: "medium",
-  lineHeight: "snug",
   color: "neutral.s115",
   overflow: "hidden",
   textOverflow: "ellipsis",
@@ -125,13 +124,13 @@ const chevronStyle = cva({
 const emptyGroupStyle = css({
   pt: "1",
   px: "1",
-  fontSize: "sm",
+  textStyle: "sm",
   color: "neutral.s65",
 });
 
 const parameterVarNameStyle = css({
   margin: "0",
-  fontSize: "xs",
+  textStyle: "xs",
   color: "neutral.s85",
   fontFamily: "mono",
 });

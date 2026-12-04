@@ -20,7 +20,6 @@ import { baseInputRecipe } from "../TextInput/base-input.recipe";
 import { InputConnector } from "../TextInput/input-connector";
 
 import type { FormInputSize } from "../../util/form-shared";
-import type { ChipSize } from "../Chip/chip-util";
 import type { TextInput } from "../TextInput/text-input";
 
 export type TagsInputProps = Omit<
@@ -52,14 +51,6 @@ export type TagsInputProps = Omit<
   renderSelectedAll?: (values: string[]) => React.ReactNode;
   /** Whether the input can be cleared. `true` empties the values and the typed draft (`onChange` fires with `[]`); pass `{ onClear }` to control clearing yourself; `false` reserves the clear button's space without enabling it. */
   clearable?: boolean | { onClear: () => void };
-};
-
-const chipSizeMap: Record<FormInputSize, ChipSize> = {
-  xxs: "xxs",
-  xs: "xs",
-  sm: "md",
-  md: "lg",
-  lg: "xl",
 };
 
 const loadingSizeMap: Record<FormInputSize, FormInputSize> = {
@@ -162,7 +153,7 @@ export const TagsInput = ({
             renderSelectedItem(val)
           ) : (
             <Chip
-              size={chipSizeMap[size]}
+              size={size}
               removeable={
                 chipsRemovable
                   ? {
@@ -369,6 +360,7 @@ export const TagsInput = ({
           renderAdornment("prefix", prefix, size, adornmentClasses)}
         {connectsLeft && (
           <InputConnector
+            size={size}
             className={cx(
               adornmentClasses.connector,
               adornmentClasses.connectLeft,
@@ -438,6 +430,7 @@ export const TagsInput = ({
           renderAdornment("suffix", suffix, size, adornmentClasses)}
         {connectsRight && (
           <InputConnector
+            size={size}
             className={cx(
               adornmentClasses.connector,
               adornmentClasses.connectRight,

@@ -1221,6 +1221,7 @@ export const Select = <TValue extends string>({
         {prefix != null && renderPrefix(prefix, size, classes)}
         {connectToLeftInput && variant === "default" && (
           <InputConnector
+            size={size}
             className={cx(classes.connector, classes.connectLeft)}
             data-part="connector"
           />
@@ -1283,6 +1284,7 @@ export const Select = <TValue extends string>({
 
         {connectToRightInput && variant === "default" && (
           <InputConnector
+            size={size}
             className={cx(classes.connector, classes.connectRight)}
             data-part="connector"
           />

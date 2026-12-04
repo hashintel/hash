@@ -32,14 +32,14 @@ const rowStyle = css({
 });
 
 const labelStyle = css({
-  fontSize: "xs",
+  textStyle: "xs",
   fontWeight: "medium",
   color: "neutral.s110",
   whiteSpace: "nowrap",
 });
 
 const codeStyle = css({
-  fontSize: "xs",
+  textStyle: "xs",
   fontFamily: "mono",
   color: "neutral.s100",
   minWidth: "[0]",
@@ -49,7 +49,7 @@ const codeStyle = css({
 });
 
 const thresholdStyle = css({
-  fontSize: "xs",
+  textStyle: "xs",
   color: "neutral.s80",
 });
 

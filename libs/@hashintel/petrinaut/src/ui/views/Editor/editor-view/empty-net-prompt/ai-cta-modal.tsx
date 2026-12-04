@@ -68,9 +68,8 @@ const aiCtaModalCopyStyle = css({
 const aiCtaModalTitleStyle = css({
   margin: "0",
   color: "neutral.s110",
-  fontSize: "[24px]",
+  textStyle: "2xl",
   fontWeight: "semibold",
-  lineHeight: "[30px]",
 });
 
 const aiCtaModalInputStyle = css({

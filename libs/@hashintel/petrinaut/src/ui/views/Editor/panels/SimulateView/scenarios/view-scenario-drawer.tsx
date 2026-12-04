@@ -22,7 +22,7 @@ import {
 } from "./use-ad-hoc-scenario-authoring";
 
 const migrationNoteStyle = css({
-  fontSize: "xs",
+  textStyle: "xs",
   color: "neutral.s90",
   margin: "[0]",
 });
