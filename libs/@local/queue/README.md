@@ -37,7 +37,9 @@ With `RETRY_DELAYS` of 1s, 5s and 15s, a job that always fails runs like this:
 attempt 0 ─ fail ─ wait 1s ─ attempt 1 ─ fail ─ wait 5s ─ attempt 2 ─ fail ─ wait 15s ─ attempt 3 ─ fail ─ parked
 ```
 
-A job that cannot be parsed goes through the same retries. A job that crashes the consumer process 20 times in a row is parked by the broker.
+A message that cannot be parsed as a job is parked at once, because trying it again cannot help. A job that crashes the consumer process 20 times in a row is parked by the broker.
+
+A publish only succeeds once a queue has stored the job. If no queue is bound to receive it, for example a parking queue whose binding was deleted, the publish fails, and `consume` returns that error without acknowledging the job. The broker keeps the job and delivers it again once a consumer reconnects, which declares the binding again.
 
 ### Choosing the delay
 
@@ -118,7 +120,7 @@ broker
 
 The job type selects the queue: `publish` sends a `WebhookDelivery` to `webhook.delivery`, and a handler that takes `Vec<Job<WebhookDelivery>>` consumes from it.
 
-- `publish` returns after the broker has stored the job.
+- `publish` returns after a queue has stored the job.
 - `consume` hands its handler one batch at a time, as the queue's `BATCH` describes. A queue that sets no `BATCH` hands over one job at a time. Run more consumers to process more jobs in parallel.
 - Delivery is at least once. `job.id` stays the same across retries, so a handler can use it to skip work it has already done.
 - `consume` returns an error when the connection drops. The process should exit and be restarted by its supervisor. The broker delivers unacknowledged jobs again.
@@ -139,7 +141,7 @@ impl Queue for EntityEmbedding {
 ```
 
 - A batch has one outcome. When the handler fails, every job in the batch is retried after the same delay, or parked once its retries are used. Each job keeps its own attempt count, so a retried job joins a later batch.
-- A job that cannot be parsed goes through the retries on its own and is left out of the batch.
+- A message that cannot be parsed as a job is left out of the batch and parked at once.
 - Every job is acknowledged on its own once its batch is handled.
 - Each worker builds its own batches from the jobs the broker gives it. With several workers and little traffic, batches are smaller and are handed over after `max_wait`.
 

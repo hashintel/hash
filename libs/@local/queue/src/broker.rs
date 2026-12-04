@@ -4,7 +4,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use error_stack::{Report, ResultExt as _};
 use futures_util::StreamExt as _;
 use lapin::{
-    BasicProperties, Channel, Connection, ConnectionProperties, Consumer,
+    BasicProperties, Channel, Confirmation, Connection, ConnectionProperties, Consumer,
     message::Delivery,
     options::{
         BasicAckOptions, BasicConsumeOptions, BasicPublishOptions, BasicQosOptions,
@@ -36,18 +36,23 @@ pub struct Job<Q> {
 }
 
 impl<Q: Queue> Job<Q> {
+    /// Parses a job from a delivery. A delivery that is no job carries [`Retry::Never`], because
+    /// trying it again cannot help.
     fn parse(delivery: &Delivery) -> Result<Self, Report<QueueError>> {
-        let id = delivery
-            .properties
-            .message_id()
-            .as_ref()
-            .ok_or(QueueError::InvalidJob)?;
+        let parse = || {
+            let id = delivery
+                .properties
+                .message_id()
+                .as_ref()
+                .ok_or(QueueError::InvalidJob)?;
 
-        Ok(Self {
-            id: Uuid::parse_str(id.as_str()).change_context(QueueError::InvalidJob)?,
-            payload: serde_json::from_slice(&delivery.data)
-                .change_context(QueueError::InvalidJob)?,
-        })
+            Ok(Self {
+                id: Uuid::parse_str(id.as_str()).change_context(QueueError::InvalidJob)?,
+                payload: serde_json::from_slice(&delivery.data)
+                    .change_context(QueueError::InvalidJob)?,
+            })
+        };
+        parse().map_err(|report: Report<QueueError>| report.attach_opaque(Retry::Never))
     }
 }
 
@@ -135,9 +140,8 @@ impl Broker {
     /// A batch has one outcome. When the handler fails, every job in the batch goes back to the
     /// queue after the delay the [`Retry`] attached to the report asks for, or the queue's next
     /// delay without one. Once it is not retried, it is published as `failed.<queue>` with the
-    /// error in its `x-error` header. Each job keeps its own attempt
-    /// count. A job that cannot be parsed goes through the retries on its own and is left out of
-    /// the batch.
+    /// error in its `x-error` header. Each job keeps its own attempt count. A delivery that cannot
+    /// be parsed as a job is left out of the batch and parked at once.
     ///
     /// # Errors
     ///
@@ -275,6 +279,7 @@ impl Broker {
             .await
     }
 
+    /// Publishes a message and waits until a queue has stored it.
     async fn send(
         &self,
         exchange: &str,
@@ -282,12 +287,16 @@ impl Broker {
         body: &[u8],
         properties: BasicProperties,
     ) -> Result<(), Report<QueueError>> {
+        let options = BasicPublishOptions {
+            mandatory: true,
+            ..BasicPublishOptions::default()
+        };
         let confirmation = async {
             self.publisher
                 .basic_publish(
                     exchange.into(),
                     routing_key.into(),
-                    BasicPublishOptions::default(),
+                    options,
                     body,
                     properties,
                 )
@@ -297,10 +306,13 @@ impl Broker {
         .await
         .change_context(QueueError::Publish)?;
 
-        if confirmation.is_ack() {
-            Ok(())
-        } else {
-            Err(Report::new(QueueError::Publish))
+        // The broker acknowledges a message no queue is bound to receive as well, and returns it
+        // with the acknowledgement because the publish is mandatory.
+        match confirmation {
+            Confirmation::Ack(None) => Ok(()),
+            Confirmation::Ack(Some(_)) | Confirmation::Nack(_) | Confirmation::NotRequested => {
+                Err(Report::new(QueueError::Publish))
+            }
         }
     }
 }
@@ -312,4 +324,42 @@ fn delivery_time(delay: Duration) -> i64 {
         .expect("the system clock should be after the Unix epoch")
         .as_millis();
     i64::try_from(millis).expect("the delivery time should fit into an i64 of milliseconds")
+}
+
+#[cfg(test)]
+mod tests {
+    use error_stack::Report;
+    use lapin::{BasicProperties, message::Delivery};
+    use uuid::Uuid;
+
+    use super::Job;
+    use crate::{QueueError, Retry, retry::tests::TestJob};
+
+    fn parse(properties: BasicProperties, data: &[u8]) -> Report<QueueError> {
+        let mut delivery = Delivery::mock(0, "".into(), "test.job".into(), false, data.to_vec());
+        delivery.properties = properties;
+        Job::<TestJob>::parse(&delivery).expect_err("the delivery should not parse as a job")
+    }
+
+    #[test]
+    fn parse_invalid_body() {
+        let properties =
+            BasicProperties::default().with_message_id(Uuid::now_v7().to_string().into());
+        let report = parse(properties, b"not json");
+        assert_eq!(
+            report.downcast_ref::<Retry>(),
+            Some(&Retry::Never),
+            "a body that is no job should be parked at once"
+        );
+    }
+
+    #[test]
+    fn parse_missing_id() {
+        let report = parse(BasicProperties::default(), b"null");
+        assert_eq!(
+            report.downcast_ref::<Retry>(),
+            Some(&Retry::Never),
+            "a delivery without a message ID should be parked at once"
+        );
+    }
 }
