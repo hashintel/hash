@@ -71,7 +71,10 @@ export const browserToolOutput = (output: unknown): unknown => {
   return envelope ? envelope.output : output;
 };
 
-/** The key reserved, on the client only, for a browser result's metadata beside its output's own fields. */
+/**
+ * The key reserved, on the client only, for a browser result's metadata beside its output's own fields.
+ * No tool may emit `brunchResultMetadata` in its own output.
+ */
 export const browserResultMetadataKey = "brunchResultMetadata";
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
@@ -111,18 +114,32 @@ const withoutMetadata = <Part extends object>(part: Part): Part => {
   return metadata === undefined ? part : { ...part, output };
 };
 
+// Each source message's projection, so an unchanged message keeps one reference
+// across renders and a transcript memoised by reference skips it.
+const projectedMessages = new WeakMap<object, object>();
+
+const withoutMessageMetadata = <
+  Message extends { readonly parts: readonly object[] },
+>(
+  message: Message,
+): Message => {
+  const cached = projectedMessages.get(message);
+  if (cached) return cached as Message;
+  const parts = message.parts.map(withoutMetadata);
+  const projected = parts.every((part, index) => part === message.parts[index])
+    ? message
+    : { ...message, parts };
+  projectedMessages.set(message, projected);
+  return projected;
+};
+
 /**
  * Messages whose tool outputs no longer hold a browser result's metadata, for
- * a display that reads outputs whole; a message with none is kept as it was.
+ * a display that reads outputs whole; a message with none is kept as it was,
+ * and an unchanged message maps to the same projected message every time.
  */
 export const withoutBrowserResultMetadata = <
   Message extends { readonly parts: readonly object[] },
 >(
   messages: readonly Message[],
-): Message[] =>
-  messages.map((message) => {
-    const parts = message.parts.map(withoutMetadata);
-    return parts.every((part, index) => part === message.parts[index])
-      ? message
-      : { ...message, parts };
-  });
+): Message[] => messages.map(withoutMessageMetadata);

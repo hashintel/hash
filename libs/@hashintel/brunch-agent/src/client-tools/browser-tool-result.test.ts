@@ -74,6 +74,13 @@ describe("browserToolOutputWithMetadata", () => {
     expect(
       browserToolOutputWithMetadata({ brunchBrowserResult: true, output }),
     ).toBe(output);
+    const withNullMetadata = browserToolOutputWithMetadata({
+      brunchBrowserResult: true,
+      output,
+      metadata: null,
+    });
+    expect(withNullMetadata).toBe(output);
+    expect(browserToolResultOf(withNullMetadata)).toStrictEqual({ output });
     expect(
       browserToolOutputWithMetadata({
         brunchBrowserResult: true,
@@ -159,5 +166,42 @@ describe("withoutBrowserResultMetadata", () => {
   test("keeps a message without metadata as it was", () => {
     const plain = { id: "user-1", parts: [{ type: "text", text: "Go" }] };
     expect(withoutBrowserResultMetadata([plain])[0]).toBe(plain);
+  });
+
+  test("projects an unchanged message to the same object, and a changed one to a new object", () => {
+    const [first] = withoutBrowserResultMetadata([message]);
+    const [second] = withoutBrowserResultMetadata([message]);
+    expect(first).not.toBe(message);
+    expect(second).toBe(first);
+
+    const changed = { ...message, parts: [...message.parts] };
+    const [third] = withoutBrowserResultMetadata([changed]);
+    expect(third).not.toBe(first);
+    expect(third).toEqual(first);
+  });
+});
+
+describe("an output that already holds the reserved key", () => {
+  test("is overwritten by an envelope's metadata, and read as metadata without one", () => {
+    const metadata = { documentRevision: { before: "r1" } };
+    const output = { applied: true, [browserResultMetadataKey]: "own" };
+
+    expect(
+      browserToolOutputWithMetadata({
+        brunchBrowserResult: true,
+        output,
+        metadata,
+      }),
+    ).toEqual({ applied: true, [browserResultMetadataKey]: metadata });
+
+    const unwrapped = browserToolOutputWithMetadata({
+      brunchBrowserResult: true,
+      output,
+    });
+    expect(unwrapped).toBe(output);
+    expect(browserToolResultOf(unwrapped)).toStrictEqual({
+      output: { applied: true },
+      metadata: "own",
+    });
   });
 });
