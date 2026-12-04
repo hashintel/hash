@@ -138,13 +138,14 @@ where
 /// `shutdown` is checked between pages, so a page that was started is published to its end.
 ///
 /// The lock is released before this returns, also when publishing failed. If the future is
-/// dropped instead, the connection keeps the lock until it closes.
+/// dropped instead, the connection keeps the lock until it closes or until a later `run` under the
+/// same name on it returns.
 ///
 /// # Errors
 ///
 /// - [`Lock`] if the lock could not be requested
 /// - every error of [`publish_page`]
-/// - [`Unlock`] if the lock could not be released
+/// - [`Unlock`] if the lock could not be released or the connection no longer held it
 ///
 /// [`Lock`]: RelayError::Lock
 /// [`Unlock`]: RelayError::Unlock
@@ -175,10 +176,14 @@ where
     let unlocked = store
         .unlock_entity_outbox_relay(&config.name)
         .await
-        .change_context(RelayError::Unlock);
+        .change_context(RelayError::Unlock)
+        .and_then(|held| {
+            held.then_some(())
+                .ok_or_else(|| Report::new(RelayError::Unlock))
+        });
     match (outcome, unlocked) {
-        (Ok(()), Ok(_)) => Ok(()),
-        (Ok(()), Err(error)) | (Err(error), Ok(_)) => Err(error),
+        (Ok(()), Ok(())) => Ok(()),
+        (Ok(()), Err(error)) | (Err(error), Ok(())) => Err(error),
         (Err(error), Err(unlock_error)) => Err(error.attach(format!("{unlock_error:#}"))),
     }
 }
