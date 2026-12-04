@@ -37,10 +37,10 @@ const link = {
   source: "buffer",
   target: "m1",
   targetHandle: portInHandleId("in"),
-  data: { fusionId: "belt" },
+  data: { fusionKey: "belt" },
 } as FusionEdgeType;
 /** The end of the link that is picked up: the one at M1's port. */
-const moved = { fusionId: "belt", from: { nodeId: "m1", portId: "in" } };
+const moved = { from: { nodeId: "m1", portId: "in" } };
 const pointer = new MouseEvent("mouseup");
 const dropped = (toHandle: FinalConnectionState["toHandle"]) =>
   ({ toHandle }) as FinalConnectionState;

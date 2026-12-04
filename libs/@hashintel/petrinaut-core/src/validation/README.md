@@ -14,10 +14,10 @@ a user wrote.
 structure and code both refer to it by. The document's own id is the one
 exception: it stays a UUID.
 
-| Case       | Kinds                                                                                       | Example         |
-| ---------- | ------------------------------------------------------------------------------------------- | --------------- |
-| PascalCase | place, transition, component instance, fusion, token type, differential equation, component | `ServeCustomer` |
-| snake_case | parameter, metric, scenario, token attribute, scenario parameter                            | `arrival_rate`  |
+| Case       | Kinds                                                                               | Example         |
+| ---------- | ----------------------------------------------------------------------------------- | --------------- |
+| PascalCase | place, transition, component instance, token type, differential equation, component | `ServeCustomer` |
+| snake_case | parameter, metric, scenario, token attribute, scenario parameter                    | `arrival_rate`  |
 
 An id holds at most `ENTITY_ID_MAX_LENGTH` characters, and is neither a word
 the expression language reserves nor a member of `Object.prototype`.
@@ -38,13 +38,13 @@ entities of one namespace share. The kind does not matter inside a namespace:
 a place and a transition of one net cannot both be `Queue`. Case does, so a
 place `Queue` and a parameter `queue` stand together.
 
-| Namespace                 | Holds                                                                                                                                        |
-| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| The root net              | Its places, transitions, component instances, fusions, token types, differential equations and parameters, and the metrics and scenarios too |
-| The net of each component | The same lists of that component                                                                                                             |
-| Each token type           | Its attributes                                                                                                                               |
-| Each scenario             | Its parameters, which may take an id the net has                                                                                             |
-| The document              | Its components                                                                                                                               |
+| Namespace                 | Holds                                                                                                                               |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| The root net              | Its places, transitions, component instances, token types, differential equations and parameters, and the metrics and scenarios too |
+| The net of each component | The same lists of that component                                                                                                    |
+| Each token type           | Its attributes                                                                                                                      |
+| Each scenario             | Its parameters, which may take an id the net has                                                                                    |
+| The document              | Its components                                                                                                                      |
 
 A document with a problem does not run: `checkSDCPN` reports it as not valid
 with the list in `entityIdProblems`, and `buildSimulation` throws with the

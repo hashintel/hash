@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { generateArcId, getArcEndpointKey } from "@hashintel/petrinaut-core";
+import {
+  fusionKey,
+  generateArcId,
+  getArcEndpointKey,
+} from "@hashintel/petrinaut-core";
 
 import { buildNetAdjacency, resolveCanvasFocus } from "./canvas-focus";
 
@@ -168,26 +172,26 @@ describe("resolveCanvasFocus", () => {
       x: 0,
       y: 0,
     });
+    const belt = {
+      members: [
+        { kind: "place" as const, placeId: "Lonely" },
+        portOf("M1"),
+        portOf("M2"),
+      ],
+    };
+    /** What selects and hovers the fusion: it has no id. */
+    const beltKey = fusionKey(belt);
     const fused: ActiveNetDefinition = {
       ...net,
       componentInstances: [instance("M1"), instance("M2")],
-      fusions: [
-        {
-          id: "Belt",
-          members: [
-            { kind: "place", placeId: "Lonely" },
-            portOf("M1"),
-            portOf("M2"),
-          ],
-        },
-      ],
+      fusions: [belt],
     };
     const fusedAdjacency = buildNetAdjacency(fused);
-    const linkIds = fusedAdjacency.fusionParts.get("Belt")!.linkIds;
+    const linkIds = fusedAdjacency.fusionParts.get(beltKey)!.linkIds;
 
     it("draws one link from the anchor to each other member", () => {
       expect(linkIds).toHaveLength(2);
-      expect(fusedAdjacency.fusionParts.get("Belt")!.nodeIds).toEqual([
+      expect(fusedAdjacency.fusionParts.get(beltKey)!.nodeIds).toEqual([
         "Lonely",
         "M1",
         "M2",
@@ -198,7 +202,7 @@ describe("resolveCanvasFocus", () => {
       const focus = resolveCanvasFocus({
         adjacency: fusedAdjacency,
         hoveredId: null,
-        selectedIds: new Set(["Belt"]),
+        selectedIds: new Set([beltKey]),
       });
 
       expect(focus.active).toBe(true);
@@ -215,7 +219,7 @@ describe("resolveCanvasFocus", () => {
       const focus = resolveCanvasFocus({
         adjacency: fusedAdjacency,
         hoveredId: "P1",
-        selectedIds: new Set(["Belt"]),
+        selectedIds: new Set([beltKey]),
       });
 
       expect(linkIds.map(focus.arcFocus)).toEqual(["focused", "focused"]);

@@ -71,7 +71,6 @@ const document: SDCPN = {
   ],
   fusions: [
     {
-      id: "Feed",
       members: [
         { kind: "place", placeId: "Stock" },
         {

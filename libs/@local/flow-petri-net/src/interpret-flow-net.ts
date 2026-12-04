@@ -446,7 +446,9 @@ export const startFlowNetRun = (
 
     if (anchor?.kind !== "place") {
       throw new FlowNetInterpreterError(
-        `Fusion "${fusion.id}" has no place of the root net`,
+        `The fusion of ${fusion.members
+          .map((member) => `"${flowNetPathKey(rootPath(member))}"`)
+          .join(", ")} has no place of the root net`,
       );
     }
 

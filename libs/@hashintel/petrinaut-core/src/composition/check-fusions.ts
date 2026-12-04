@@ -17,6 +17,8 @@ import {
   describeResolvedMember,
   equationKey,
   fusionHolds,
+  fusionKey,
+  fusionLabel,
   fusionMemberIssues,
   resolveFusionMember,
   type FusionNet,
@@ -84,7 +86,8 @@ export type FusionProblem = {
   kind: "fusion";
   /** The component the fusion belongs to; `null` for the root net. */
   componentId: ID | null;
-  fusionId: ID;
+  /** The `fusionKey` of the fusion: what the editor selects it by. */
+  fusionKey: string;
   code: FusionProblemCode;
   severity: ProblemSeverity;
   message: string;
@@ -304,12 +307,15 @@ export const checkFusion = (
   pass: FusionCheckPass = fusionCheckPass(sdcpn, libraries),
 ): FusionProblem[] => {
   const problems: FusionProblem[] = [];
-  const fusionName = `the fusion ${fusion.id}`;
+  const hubLabel = fusionLabel(fusion);
+  const fusionName =
+    hubLabel === null ? "this fusion" : `the fusion of ${hubLabel}`;
+  const key = fusionKey(fusion);
   const report = (code: FusionProblemCode, message: string) =>
     problems.push({
       kind: "fusion",
       componentId,
-      fusionId: fusion.id,
+      fusionKey: key,
       code,
       severity: severityOf[code],
       message,
@@ -333,7 +339,7 @@ export const checkFusion = (
       continue;
     }
     const elsewhere = (net.fusions ?? []).some(
-      (other) => other.id !== fusion.id && fusionHolds(other, member),
+      (other) => other !== fusion && fusionHolds(other, member),
     );
     if (elsewhere) {
       report(

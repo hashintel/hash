@@ -73,21 +73,20 @@ describe("calculateGraphLayout", () => {
         ],
         fusions: [
           {
-            id: "Loop",
             members: [
               { kind: "place", placeId: "Place" },
               port("In"),
               port("Out"),
             ],
           },
-          { id: "Self", members: [port("A"), port("B")] },
+          { members: [port("A"), port("B")] },
         ],
       },
       layoutNodeDimensions,
     );
 
     expect(elkCalls.edges).toEqual([
-      { id: "fusion__Loop-Place-M1", sources: ["Place"], targets: ["M1"] },
+      { id: "fusion__0-Place-M1", sources: ["Place"], targets: ["M1"] },
     ]);
   });
 
@@ -100,7 +99,6 @@ describe("calculateGraphLayout", () => {
         ...net,
         fusions: [
           {
-            id: "Dangling",
             members: [
               { kind: "place", placeId: "Place" },
               {

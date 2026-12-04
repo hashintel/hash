@@ -3,10 +3,10 @@
  * entities that share a namespace share an id.
  *
  * A net is one namespace, whatever the kind: its places, transitions,
- * component instances, fusions, token types, differential equations and
- * parameters, and for the root net the metrics and scenarios of the document
- * too. The attributes of a token type are a namespace of their own, and so
- * are the parameters of a scenario and the components of a document.
+ * component instances, token types, differential equations and parameters,
+ * and for the root net the metrics and scenarios of the document too. The
+ * attributes of a token type are a namespace of their own, and so are the
+ * parameters of a scenario and the components of a document.
  */
 
 import { validateEntityId, type EntityIdKind } from "./entity-id";
@@ -38,7 +38,6 @@ const labels: Record<EntityIdKind, string> = {
   place: "place",
   transition: "transition",
   componentInstance: "component instance",
-  fusion: "fusion",
   type: "token type",
   differentialEquation: "differential equation",
   component: "component",
@@ -66,7 +65,7 @@ type NetLists = Pick<
   SDCPN,
   "places" | "transitions" | "types" | "differentialEquations" | "parameters"
 > &
-  Partial<Pick<SDCPN, "componentInstances" | "fusions">>;
+  Partial<Pick<SDCPN, "componentInstances">>;
 
 const entriesOf = (
   entityKind: EntityIdKind,
@@ -87,7 +86,6 @@ const netScopes = (
         ...entriesOf("place", net.places),
         ...entriesOf("transition", net.transitions),
         ...entriesOf("componentInstance", net.componentInstances),
-        ...entriesOf("fusion", net.fusions),
         ...entriesOf("type", net.types),
         ...entriesOf("differentialEquation", net.differentialEquations),
         ...entriesOf("parameter", net.parameters),

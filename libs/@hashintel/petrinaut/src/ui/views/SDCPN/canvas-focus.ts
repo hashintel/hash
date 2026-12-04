@@ -10,6 +10,7 @@
  */
 
 import {
+  fusionKey,
   generateArcId,
   getArcEndpoint,
   getArcEndpointKey,
@@ -79,7 +80,7 @@ type NetAdjacency = {
   byNode: ReadonlyMap<string, NodeAdjacency>;
   /** The nodes an arc joins, for a focus that lands on the arc itself. */
   arcEnds: ReadonlyMap<string, { sourceId: string; targetId: string }>;
-  /** The links and the nodes a fusion draws, for a focus on the fusion. */
+  /** The links and the nodes a fusion draws, by `fusionKey`, for a focus on the fusion. */
   fusionParts: ReadonlyMap<string, { linkIds: string[]; nodeIds: string[] }>;
 };
 
@@ -125,7 +126,7 @@ export const buildNetAdjacency = (net: ActiveNetDefinition): NetAdjacency => {
   }
 
   // What any line does to the two nodes it joins. A fusion link does only
-  // this: it is focused through its fusion, never by its own id.
+  // this: it is focused through its fusion's key, never by its own id.
   const link = (lineId: string, sourceId: string, targetId: string) => {
     const source = entryFor(sourceId);
     const target = entryFor(targetId);
@@ -170,7 +171,8 @@ export const buildNetAdjacency = (net: ActiveNetDefinition): NetAdjacency => {
   // A fusion's members are one place, so its links join both ways: focusing
   // either end lights the link and makes the other end bidirectional.
   for (const fusion of net.fusions) {
-    canvasIds.add(fusion.id);
+    const key = fusionKey(fusion);
+    canvasIds.add(key);
     const links = fusionLinks(fusion);
     for (const { id, hub, member } of links) {
       const hubId = getArcEndpointNodeId(hub);
@@ -178,7 +180,7 @@ export const buildNetAdjacency = (net: ActiveNetDefinition): NetAdjacency => {
       link(id, hubId, memberId);
       link(id, memberId, hubId);
     }
-    fusionParts.set(fusion.id, {
+    fusionParts.set(key, {
       linkIds: links.map(({ id }) => id),
       nodeIds: fusion.members.map(getArcEndpointNodeId),
     });

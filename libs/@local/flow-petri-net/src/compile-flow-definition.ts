@@ -255,9 +255,6 @@ export const compileFlowDefinition = async (
     };
   };
 
-  /* A fusion's id is unique in the root net too. Nothing reads a fusion by its key, so `ids` records none. */
-  const fusionIds = new Set(Object.values(ids));
-
   const nodes = {
     places: net.places.map((place) => withPlaceIds(place, ids)),
     transitions: net.transitions.map((transition) =>
@@ -273,13 +270,9 @@ export const compileFlowDefinition = async (
       ...withId(instance, ids),
       component: { id: idOfKey(ids, instance.component.id) },
     })),
-    fusions: net.fusions.map(({ label, ...fusion }) => {
-      const id = uniqueEntityId("fusion", label, fusionIds);
-
-      fusionIds.add(id);
-
-      return { ...fusion, id, members: fusion.members.map(resolveEndpoint) };
-    }),
+    fusions: net.fusions.map(({ members }) => ({
+      members: members.map(resolveEndpoint),
+    })),
   };
   const laidOut = layout ? await layOut(nodes) : nodes;
 

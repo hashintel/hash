@@ -5,8 +5,6 @@ import {
   useInternalNode,
 } from "@xyflow/react";
 
-import { css } from "@hashintel/ds-helpers/css";
-
 import { problemStrokeColor } from "../../../../../shared/problem-severity";
 import { arcHaloColor } from "../../../styles/focus";
 import { ARC_STROKE_WIDTH } from "./arc-head";
@@ -20,24 +18,10 @@ const dashPattern = "7 5";
 const fusionColor = "#7c3aed";
 const knotRadius = 5;
 
-const labelStyle = css({
-  fontSize: "[11px]",
-  fontWeight: "medium",
-  fill: "[#4c1d95]",
-  pointerEvents: "none",
-});
-
-const labelBackgroundStyle = css({
-  fill: "[white]",
-  stroke: "[#ddd6fe]",
-  strokeWidth: "[1px]",
-});
-
 /**
  * A fusion link: a dashed line between two places that are one place, with a
  * knot at its middle. The line and its knot turn red or amber with the
- * fusion's problems, and the fusion's id takes the knot's place while the
- * fusion is selected or in focus.
+ * fusion's problems.
  */
 export const FusionEdge: React.FC<EdgeProps<FusionEdgeType>> = ({
   id,
@@ -54,7 +38,7 @@ export const FusionEdge: React.FC<EdgeProps<FusionEdgeType>> = ({
 }) => {
   const card = useInternalNode(source);
   // Two pins of one card: a curve between them would run under the card.
-  const [path, labelX, labelY] =
+  const [path, knotX, knotY] =
     card && source === target
       ? fusionLoopPath({
           sourceX,
@@ -72,9 +56,6 @@ export const FusionEdge: React.FC<EdgeProps<FusionEdgeType>> = ({
           targetPosition,
         });
   const strokeColor = problemStrokeColor(data?.severity) ?? fusionColor;
-  const showId =
-    data !== undefined && (selected === true || data.focus !== "none");
-  const labelWidth = (data?.fusionId.length ?? 0) * 6.5 + 12;
 
   return (
     <>
@@ -106,35 +87,15 @@ export const FusionEdge: React.FC<EdgeProps<FusionEdgeType>> = ({
       */}
       <g
         className="arc-strokes"
-        transform={`translate(${labelX}, ${labelY})`}
+        transform={`translate(${knotX}, ${knotY})`}
         style={{ pointerEvents: "none" }}
       >
-        {showId ? (
-          <>
-            <rect
-              className={labelBackgroundStyle}
-              x={-labelWidth / 2}
-              y={-10}
-              width={labelWidth}
-              height={20}
-              rx={10}
-            />
-            <text
-              className={labelStyle}
-              textAnchor="middle"
-              dominantBaseline="central"
-            >
-              {data.fusionId}
-            </text>
-          </>
-        ) : (
-          <circle
-            r={knotRadius}
-            fill="white"
-            stroke={strokeColor}
-            strokeWidth={ARC_STROKE_WIDTH}
-          />
-        )}
+        <circle
+          r={knotRadius}
+          fill="white"
+          stroke={strokeColor}
+          strokeWidth={ARC_STROKE_WIDTH}
+        />
       </g>
     </>
   );

@@ -91,7 +91,6 @@ describe("checkComposition with imports", () => {
     componentInstances: [instanceOf("Belt1", belt), instanceOf("Belt2", belt)],
     fusions: [
       {
-        id: "Feed",
         members: [
           { kind: "place", placeId: "Stock" },
           {
@@ -309,7 +308,6 @@ describe("checkComposition with imports", () => {
       ...wired,
       fusions: [
         {
-          id: "Feed",
           members: [
             { kind: "place", placeId: "Stock" },
             {

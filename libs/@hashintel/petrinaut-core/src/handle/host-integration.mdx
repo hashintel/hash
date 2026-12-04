@@ -116,8 +116,8 @@ proper.
   mint one with `generatePetrinautId`. `createJsonDocHandle` converts any other
   id it is given, so its `handle.id` may differ from `opts.id`.
 - **An entity has a readable id, kept as written.** A place, a transition, a
-  component instance, a fusion, a token type, a differential equation and a
-  component write theirs in PascalCase (`ServeCustomer`). A parameter, a
+  component instance, a token type, a differential equation and a component
+  write theirs in PascalCase (`ServeCustomer`). A parameter, a
   metric, a scenario, a token attribute and a scenario parameter write theirs
   in snake_case (`arrival_rate`). An id is 32 characters at most. It is
   unique among all the entities of its net, whatever their kinds: the root
@@ -632,9 +632,8 @@ refused. Of the others, these go through:
 | `addComponentInstance`                                                   | `component` names one of a library on offer, and so does an `implementation` it names. |
 | `updateComponentInstance`                                                | A `component` or an `implementation` it names is one of a library on offer.            |
 | `updateComponentInstancePosition`, `removeComponentInstance`             | Always.                                                                                |
-| `renameEntity`                                                           | The entity is a component instance or a fusion.                                        |
-| `addFusion`, `updateFusion`, `removeFusion`                              | Always.                                                                                |
-| `addFusionMember`, `removeFusionMember`, `replaceFusionMember`           | Always.                                                                                |
+| `renameEntity`                                                           | The entity is a component instance.                                                    |
+| `addFusion`, `removeFusion`, `replaceFusionMember`                       | Always.                                                                                |
 | `deleteItemsByIds`                                                       | Every item is a component instance or a fusion.                                        |
 | `commitNodePositions`, `updatePlacePosition`, `updateTransitionPosition` | Always.                                                                                |
 

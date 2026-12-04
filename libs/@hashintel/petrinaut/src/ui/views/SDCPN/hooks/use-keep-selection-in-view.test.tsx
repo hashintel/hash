@@ -32,7 +32,7 @@ const scene = {
     { id: "far-farther", sourceId: "far", targetId: "farther" },
   ],
   fusions: [
-    { id: "belt:far", fusionId: "belt", sourceId: "far", targetId: "farther" },
+    { id: "belt:far", fusionKey: "belt", sourceId: "far", targetId: "farther" },
   ],
 } as unknown as CanvasScene;
 

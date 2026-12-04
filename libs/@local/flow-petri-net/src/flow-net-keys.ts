@@ -147,13 +147,6 @@ export const generateCopyOutputTransitionKey = (
 ) => joinKey("t", "copyOutput", generateStepOutputKey(stepId, outputName));
 
 /*
- * Fusions of the root net, each of a place of the root net, its anchor, with ports of steps' instances.
- */
-
-export const generateFusionKey = (anchorPlaceKey: string) =>
-  joinKey("f", anchorPlaceKey);
-
-/*
  * Component instances.
  */
 

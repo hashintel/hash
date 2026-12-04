@@ -286,6 +286,12 @@ describe("compileFlowDefinition", () => {
       });
 
       expect(sdcpn.fusions?.length).toBeGreaterThan(0);
+
+      /* A fusion is its members alone: it has no id. */
+      for (const fusion of sdcpn.fusions ?? []) {
+        expect(Object.keys(fusion)).toEqual(["members"]);
+      }
+
       expect(
         checkComposition(sdcpn).filter(({ severity }) => severity !== "info"),
       ).toEqual([]);

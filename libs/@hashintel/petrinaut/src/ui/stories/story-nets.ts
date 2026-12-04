@@ -280,11 +280,9 @@ export const fusedLineNet: SDCPN = {
   ],
   fusions: [
     {
-      id: "PartsLink",
       members: [{ kind: "place", placeId: "Parts" }, port("Cutter", "In")],
     },
     {
-      id: "BufferLink",
       members: [
         { kind: "place", placeId: "Buffer" },
         port("Cutter", "Out"),
@@ -292,7 +290,6 @@ export const fusedLineNet: SDCPN = {
       ],
     },
     {
-      id: "FinishedLink",
       members: [{ kind: "place", placeId: "Finished" }, port("Drill", "Out")],
     },
   ],
@@ -400,11 +397,9 @@ export const interfacedLineNet: SDCPN = {
   ],
   fusions: [
     {
-      id: "PartsLink",
       members: [{ kind: "place", placeId: "Parts" }, port("Cutter", "In")],
     },
     {
-      id: "BufferLink",
       members: [
         { kind: "place", placeId: "Buffer" },
         port("Cutter", "Out"),
@@ -412,7 +407,6 @@ export const interfacedLineNet: SDCPN = {
       ],
     },
     {
-      id: "FinishedLink",
       members: [{ kind: "place", placeId: "Finished" }, port("Drill", "Out")],
     },
   ],

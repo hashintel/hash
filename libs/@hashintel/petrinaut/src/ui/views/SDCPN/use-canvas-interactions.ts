@@ -11,6 +11,8 @@ import {
   componentPortArcEndpoint,
   createArcEndpointReference,
   DEFAULT_TRANSITION_KERNEL_CODE,
+  findFusionWithMember,
+  fusionKey,
   generateDefaultLambdaCode,
   newEntityId,
   placeArcEndpoint,
@@ -63,8 +65,7 @@ export type CanvasLinkItem = { type: "arc" | "fusion"; id: string };
 
 /** An end of a fusion link picked up and dropped somewhere else. */
 export type CanvasLinkRewire = {
-  fusionId: string;
-  /** The end picked up. */
+  /** The end picked up: the member there says which fusion moves. */
   from: CanvasLinkEnd;
   /** Where the end was dropped, `null` for the empty canvas. */
   onto: CanvasLinkEnd | null;
@@ -198,8 +199,7 @@ export const useCanvasInteractions = (): CanvasInteractions => {
     addArc,
     addComponentInstance,
     addFusion,
-    addFusionMember,
-    removeFusionMember,
+    removeFusion,
     replaceFusionMember,
     commitNodePositions,
   } = usePetrinautMutations();
@@ -303,14 +303,8 @@ export const useCanvasInteractions = (): CanvasInteractions => {
       notifySecondAnchor();
       return;
     }
-    const id =
-      plan.kind === "join" ? plan.fusionId : newEntityId("fusion", takenIds());
-    const fused =
-      plan.kind === "join"
-        ? addFusionMember({ fusionId: id, member: plan.member })
-        : addFusion({ id, members: plan.members });
-    if (fused) {
-      selectItem({ type: "fusion", id });
+    if (addFusion({ members: plan.members })) {
+      selectItem({ type: "fusion", id: plan.key });
     }
   };
 
@@ -329,14 +323,10 @@ export const useCanvasInteractions = (): CanvasInteractions => {
     }
   };
 
-  const planLinkRewire = ({
-    fusionId,
-    from,
-    onto,
-  }: CanvasLinkRewire): RewirePlan => {
-    const fusion = activeNet.fusions.find(({ id }) => id === fusionId);
+  const planLinkRewire = ({ from, onto }: CanvasLinkRewire): RewirePlan => {
     const member = memberOf(from);
-    if (!fusion || !member) {
+    const fusion = member && findFusionWithMember(activeNet, member);
+    if (!fusion) {
       return { kind: "none" };
     }
     if (onto === null) {
@@ -354,11 +344,14 @@ export const useCanvasInteractions = (): CanvasInteractions => {
     if (plan.kind === "refused") {
       notifySecondAnchor();
     } else if (plan.kind === "detach") {
-      removeFusionMember({ fusionId: plan.fusionId, member: plan.member });
+      // What stays is selected under the key it has without the member.
+      if (removeFusion({ members: [plan.member] }) && plan.key !== null) {
+        selectItem({ type: "fusion", id: plan.key });
+      }
     } else if (plan.kind === "replace") {
-      const { fusionId, member, replacement } = plan;
-      if (replaceFusionMember({ fusionId, member, replacement })) {
-        selectItem({ type: "fusion", id: fusionId });
+      const { member, replacement, key } = plan;
+      if (replaceFusionMember({ member, replacement })) {
+        selectItem({ type: "fusion", id: key });
       }
     }
   };
@@ -437,10 +430,11 @@ export const useCanvasInteractions = (): CanvasInteractions => {
   // A functional update, so that node and arc changes a renderer reports in
   // the same tick do not clobber each other through stale closures.
   const applySelectionChanges = (changes: CanvasSelectionChange[]) => {
-    const fusionIdByLinkId = new Map(
-      activeNet.fusions.flatMap((fusion) =>
-        fusionLinks(fusion).map((link) => [link.id, fusion.id] as const),
-      ),
+    const fusionKeyByLinkId = new Map(
+      activeNet.fusions.flatMap((fusion) => {
+        const key = fusionKey(fusion);
+        return fusionLinks(fusion).map((link) => [link.id, key] as const);
+      }),
     );
     setSelection(
       (prevSelection) => {
@@ -454,7 +448,7 @@ export const useCanvasInteractions = (): CanvasInteractions => {
 
         for (const change of changes) {
           // A change to a fusion's link is a change to the fusion.
-          const id = fusionIdByLinkId.get(change.id) ?? change.id;
+          const id = fusionKeyByLinkId.get(change.id) ?? change.id;
           if (change.selected && !base.has(id)) {
             const kind = nodeKinds.get(id);
             if (kind) {

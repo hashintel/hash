@@ -20,7 +20,7 @@ import type {
 
 /** One fusion, as flat place ids. */
 export type FusionGroup = {
-  /** What messages call the fusion: its id. */
+  /** What messages call the fusion: its `fusionLabel`. */
   name: string;
   placeIds: ID[];
 };
@@ -130,7 +130,7 @@ const reconcile = (
 ): boolean => {
   const disagree = (on: string) =>
     new Error(
-      `Fusion \`${fusionName}\` joins places \`${fused.id}\` and \`${member.id}\` ${on}.`,
+      `The fusion of \`${fusionName}\` joins places \`${fused.id}\` and \`${member.id}\` ${on}.`,
     );
   const typeOf = (place: Place) =>
     place.colorId
@@ -227,7 +227,7 @@ export const applyFusions = (
       const member = placeById.get(id);
       if (!fused || !member) {
         throw new Error(
-          `Fusion \`${group.name}\` names a place that is not in the flattened net.`,
+          `The fusion of \`${group.name}\` names a place that is not in the flattened net.`,
         );
       }
       if (reconcile(net, fused, member, group.name, equationKeys)) {

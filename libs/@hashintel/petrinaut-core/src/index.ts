@@ -98,6 +98,7 @@ export type {
 export type {
   SDCPNColorElementInput,
   SDCPNColorInput,
+  SDCPNFusionInput,
   SDCPNComponentInput,
   SDCPNInput,
   SDCPNInputArcInput,
@@ -270,9 +271,13 @@ export type { PetrinautRules } from "./instance/host-rules";
 export { scopedId } from "./composition/scoped-id";
 export {
   describeFusionMember,
+  findFusionByKey,
+  findFusionWithAnyMember,
   findFusionWithMember,
   fusionAnchor,
   fusionHub,
+  fusionKey,
+  fusionLabel,
   resolveFusionMember,
 } from "./composition/fusions";
 export type { FusionNet, ResolvedFusionMember } from "./composition/fusions";

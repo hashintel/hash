@@ -1,4 +1,3 @@
-import { generateFusionKey } from "../../flow-net-keys.js";
 import {
   createPayloadColor,
   pendingColor,
@@ -31,7 +30,7 @@ export const createNetBuilder = () => {
   const places: Labelled<Place>[] = [];
   const transitions: FlowTransition[] = [];
   const componentInstances: Labelled<ComponentInstance>[] = [];
-  const fusions: Labelled<Fusion>[] = [];
+  const fusions: Fusion[] = [];
 
   /** Transition key → the keys of the input ports it feeds that nothing is connected to. */
   const absentInputPorts = new Map<string, Set<string>>();
@@ -63,15 +62,13 @@ export const createNetBuilder = () => {
     },
     /**
      * Fuses ports of steps' instances with a place of the root net, which anchors the fusion. The fused place is
-     * the anchor, which kernels address it by, and the fusion is labelled after it.
+     * the anchor, which kernels address it by.
      */
     addFusion: (
-      anchor: Labelled<Place>,
+      anchor: Place,
       ports: readonly [ComponentPortArcEndpoint, ...ComponentPortArcEndpoint[]],
     ) => {
       fusions.push({
-        id: generateFusionKey(anchor.id),
-        label: `${anchor.label} fusion`,
         /* Layout links the first member to the rest, so the ports come first to follow their tokens into the anchor. */
         members: [...ports, placeEndpoint(anchor.id)],
       });

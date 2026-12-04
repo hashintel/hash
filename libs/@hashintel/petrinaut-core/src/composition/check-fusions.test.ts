@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { checkComposition } from "./check-composition";
-import { checkFusions } from "./check-fusions";
+import { checkFusion, checkFusions } from "./check-fusions";
 
 import type { Color, Component, Fusion, Place, SDCPN } from "../types/sdcpn";
 import type { ResolvedLibraries } from "./libraries";
@@ -75,7 +75,6 @@ describe("checkFusions", () => {
       ],
       fusions: [
         {
-          id: "F1",
           members: [
             { kind: "place", placeId: "Buffer" },
             partIn("M1"),
@@ -97,7 +96,6 @@ describe("checkFusions", () => {
       componentInstances: [instance("M1", "Machine")],
       fusions: [
         {
-          id: "F1",
           members: [{ kind: "place", placeId: "Buffer" }, partIn("M1")],
         },
       ],
@@ -154,7 +152,6 @@ describe("checkFusions", () => {
       componentInstances: [instance("M1", "Machine")],
       fusions: [
         {
-          id: "SharedBuffer",
           members: [{ kind: "place", placeId: "Buffer" }, partIn("M1")],
         },
       ],
@@ -191,7 +188,7 @@ describe("checkFusions", () => {
         }),
       ],
       componentInstances: [instance("T1", "Tank"), instance("T2", "Tank")],
-      fusions: [{ id: "F1", members: [partIn("T1"), partIn("T2")] }],
+      fusions: [{ members: [partIn("T1"), partIn("T2")] }],
     });
 
     expect(
@@ -233,7 +230,7 @@ describe("checkFusions", () => {
           cooler("Kiln", "return { level: 1 };"),
         ],
         componentInstances: [instance("B1", "Bath"), instance("K1", "Kiln")],
-        fusions: [{ id: "F1", members: [partIn("B1"), partIn("K1")] }],
+        fusions: [{ members: [partIn("B1"), partIn("K1")] }],
       });
 
       expect(errorCodes(sdcpn)).toEqual(["dynamics-conflict"]);
@@ -256,7 +253,7 @@ describe("checkFusions", () => {
           instance("B1", "Bath"),
           { ...instance("L1", "Bath"), component: { from: "lib", id: "Bath" } },
         ],
-        fusions: [{ id: "F1", members: [partIn("B1"), partIn("L1")] }],
+        fusions: [{ members: [partIn("B1"), partIn("L1")] }],
       });
 
       expect(errorCodes(sdcpn, libraries)).toEqual(["dynamics-conflict"]);
@@ -271,7 +268,6 @@ describe("checkFusions", () => {
         componentInstances: [instance("B1", "Bath")],
         fusions: [
           {
-            id: "F1",
             members: [{ kind: "place", placeId: "Tank" }, partIn("B1")],
           },
         ],
@@ -293,7 +289,6 @@ describe("checkFusions", () => {
       ],
       fusions: [
         {
-          id: "F1",
           members: [
             { kind: "place", placeId: "A" },
             { kind: "place", placeId: "B" },
@@ -301,7 +296,7 @@ describe("checkFusions", () => {
             partIn("M1"),
           ],
         },
-        { id: "F2", members: [partIn("M2")] },
+        { members: [partIn("M2")] },
       ],
     });
 
@@ -321,11 +316,9 @@ describe("checkFusions", () => {
       componentInstances: [instance("M1", "Machine")],
       fusions: [
         {
-          id: "F1",
           members: [{ kind: "place", placeId: "A" }, partIn("M1")],
         },
         {
-          id: "F2",
           members: [{ kind: "place", placeId: "B" }, partIn("M1")],
         },
       ],
@@ -335,22 +328,21 @@ describe("checkFusions", () => {
       ({ code }) => code === "shared-member",
     );
     expect(
-      shared.map(({ fusionId, severity }) => [fusionId, severity]),
+      shared.map(({ fusionKey, severity }) => [fusionKey, severity]),
     ).toEqual([
-      ["F1", "error"],
-      ["F2", "error"],
+      ["$F_place:A", "error"],
+      ["$F_place:B", "error"],
     ]);
     expect(shared[0]?.message).toBe(
-      "M1.In is in the fusion F1 and in another fusion of this net: a place or port belongs to one fusion.",
+      "M1.In is in the fusion of A and in another fusion of this net: a place or port belongs to one fusion.",
     );
   });
 
-  it("names a fusion by its own id, not a member's", () => {
+  it("names a fusion by the place of the net it holds, else by its first port", () => {
     const sdcpn = net({
       places: [place("A"), place("B")],
       fusions: [
         {
-          id: "Belt",
           members: [
             { kind: "place", placeId: "A" },
             { kind: "place", placeId: "B" },
@@ -363,7 +355,15 @@ describe("checkFusions", () => {
       checkFusions(sdcpn).find(({ code }) => code === "multiple-anchors")
         ?.message,
     ).toBe(
-      "More than one place of this net is in the fusion Belt; fuse ports into one place instead.",
+      "More than one place of this net is in the fusion of A; fuse ports into one place instead.",
+    );
+    expect(
+      checkFusion(sdcpn, sdcpn, { members: [partIn("M1")] }, null)[0]?.message,
+    ).toBe(
+      "A fusion needs at least two members: the fusion of M1.In has fewer.",
+    );
+    expect(checkFusion(sdcpn, sdcpn, { members: [] }, null)[0]?.message).toBe(
+      "A fusion needs at least two members: this fusion has fewer.",
     );
   });
 
@@ -376,7 +376,6 @@ describe("checkFusions", () => {
           componentInstances: [instance("C1", "Cell")],
           fusions: [
             {
-              id: "F1",
               members: [{ kind: "place", placeId: "Feed" }, partIn("Missing")],
             },
           ],
@@ -387,7 +386,11 @@ describe("checkFusions", () => {
     expect(
       checkFusions(sdcpn).filter(({ severity }) => severity === "error"),
     ).toMatchObject([
-      { componentId: "Line", fusionId: "F1", code: "unresolved-member" },
+      {
+        componentId: "Line",
+        fusionKey: "$F_place:Feed",
+        code: "unresolved-member",
+      },
     ]);
   });
 });
@@ -425,7 +428,6 @@ describe("token flow through fused ports", () => {
       componentInstances: [instance("S1", "Stage"), instance("S2", "Stage")],
       fusions: [
         {
-          id: "F1",
           members: [portOf("S1", "Out"), portOf("S2", "In")],
         },
       ],
@@ -440,19 +442,25 @@ describe("token flow through fused ports", () => {
       componentInstances: [instance("S1", "Stage"), instance("S2", "Stage")],
       fusions: [
         {
-          id: "F1",
           members: [portOf("S1", "In"), portOf("S2", "In")],
         },
         {
-          id: "F2",
           members: [portOf("S1", "Out"), portOf("S2", "Out")],
         },
       ],
     });
 
     expect(checkFusions(sdcpn)).toMatchObject([
-      { fusionId: "F1", code: "no-producer", severity: "warning" },
-      { fusionId: "F2", code: "no-consumer", severity: "info" },
+      {
+        fusionKey: "$F_componentPort:S1:In",
+        code: "no-producer",
+        severity: "warning",
+      },
+      {
+        fusionKey: "$F_componentPort:S1:Out",
+        code: "no-consumer",
+        severity: "info",
+      },
     ]);
   });
 
@@ -471,14 +479,17 @@ describe("token flow through fused ports", () => {
       componentInstances: [instance("S1", "Stage"), instance("G1", "Gauge")],
       fusions: [
         {
-          id: "F1",
           members: [portOf("S1", "Out"), portOf("G1", "Level")],
         },
       ],
     });
 
     expect(checkFusions(sdcpn)).toMatchObject([
-      { fusionId: "F1", code: "no-consumer", severity: "info" },
+      {
+        fusionKey: "$F_componentPort:S1:Out",
+        code: "no-consumer",
+        severity: "info",
+      },
     ]);
   });
 
@@ -502,11 +513,9 @@ describe("token flow through fused ports", () => {
       componentInstances: [instance("S1", "Stage"), instance("S2", "Stage")],
       fusions: [
         {
-          id: "F1",
           members: [{ kind: "place", placeId: "Feed" }, portOf("S1", "In")],
         },
         {
-          id: "F2",
           members: [portOf("S1", "Out"), portOf("S2", "Out")],
         },
       ],
@@ -521,7 +530,6 @@ describe("token flow through fused ports", () => {
       componentInstances: [instance("S1", "Stage")],
       fusions: [
         {
-          id: "F1",
           members: [{ kind: "place", placeId: "Feed" }, portOf("S1", "In")],
         },
       ],
@@ -544,7 +552,6 @@ describe("token flow through fused ports", () => {
             componentInstances: [instance("S1", "Stage")],
             fusions: [
               {
-                id: "F1",
                 members: [
                   { kind: "place", placeId: "Feed" },
                   portOf("S1", "In"),
@@ -579,14 +586,13 @@ describe("token flow through fused ports", () => {
       componentInstances: [instance("S1", "Stage")],
       fusions: [
         {
-          id: "F1",
           members: [{ kind: "place", placeId: "Feed" }, portOf("S1", "In")],
         },
       ],
     });
 
     expect(checkFusions(sdcpn)).toMatchObject([
-      { fusionId: "F1", code: "repeated-arc", severity: "error" },
+      { fusionKey: "$F_place:Feed", code: "repeated-arc", severity: "error" },
     ]);
   });
 
@@ -601,7 +607,6 @@ describe("token flow through fused ports", () => {
       componentInstances: [instance("T1", "Typed"), instance("T2", "Typed")],
       fusions: [
         {
-          id: "F1",
           members: [
             { kind: "place", placeId: "Feed" },
             partIn("T1"),
@@ -626,7 +631,6 @@ describe("token flow through fused ports", () => {
       componentInstances: [instance("K1", "Sink"), instance("K2", "Sink")],
       fusions: [
         {
-          id: "F1",
           members: [portOf("K1", "In"), portOf("K2", "In")],
         },
       ],
@@ -678,7 +682,7 @@ describe("token flow through fused ports", () => {
         }),
       ],
       componentInstances: [instance("L1", "Loop")],
-      fusions: [{ id: "F1", members: [portOf("L1", "Pool")] }],
+      fusions: [{ members: [portOf("L1", "Pool")] }],
     });
 
     const kinds = checkComposition(sdcpn).map(({ kind }) => kind);

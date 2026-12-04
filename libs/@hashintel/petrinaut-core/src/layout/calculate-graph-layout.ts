@@ -131,7 +131,7 @@ export const calculateGraphLayout = async (
   // member whose place or instance is gone has no node: ELK refuses an edge
   // to one.
   const nodeIds = new Set(elkNodes.map(({ id }) => id));
-  for (const fusion of sdcpn.fusions ?? []) {
+  for (const [index, fusion] of (sdcpn.fusions ?? []).entries()) {
     const [first, ...rest] = new Set(
       fusion.members
         .map(getArcEndpointNodeId)
@@ -142,7 +142,8 @@ export const calculateGraphLayout = async (
     }
     for (const nodeId of rest) {
       elkEdges.push({
-        id: `fusion__${fusion.id}-${first}-${nodeId}`,
+        // Numbered: two fusions can join the same two instances.
+        id: `fusion__${index}-${first}-${nodeId}`,
         sources: [first],
         targets: [nodeId],
       });

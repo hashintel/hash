@@ -428,9 +428,7 @@ describe("normalizeSDCPN composition fields", () => {
       transitions: [],
       components: [],
       componentInstances: [],
-      fusions: [
-        { id: "Handover", members: [{ kind: "place", placeId: "Queue" }] },
-      ],
+      fusions: [{ members: [{ kind: "place", placeId: "Queue" }] }],
       implementations: [
         { interface: { id: "Stage" }, component: { id: "FastStage" } },
       ],
@@ -442,11 +440,11 @@ describe("normalizeSDCPN composition fields", () => {
 
     expect(result.places[0]?.portDirection).toBe("in");
     expect(result.fusions).toEqual([
-      { id: "Handover", members: [{ kind: "place", placeId: "Queue" }] },
+      { members: [{ kind: "place", placeId: "Queue" }] },
     ]);
   });
 
-  it("takes the name of a fusion, an instance and a component saved before ids were readable as their ids", () => {
+  it("takes the name of an instance and a component saved before ids were readable as their ids, and drops the id and the name of a fusion", () => {
     const result = normalizeSDCPN({
       places: [{ id: "p1", name: "Buffer", x: 0, y: 0 }],
       transitions: [],
@@ -485,6 +483,7 @@ describe("normalizeSDCPN composition fields", () => {
         {
           id: "f1",
           name: "Hand over",
+          description: "Between the buffer and the stage",
           members: [
             { kind: "place", placeId: "p1" },
             {
@@ -513,7 +512,6 @@ describe("normalizeSDCPN composition fields", () => {
     ]);
     expect(result.fusions).toEqual([
       {
-        id: "HandOver",
         members: [
           { kind: "place", placeId: "Buffer" },
           {

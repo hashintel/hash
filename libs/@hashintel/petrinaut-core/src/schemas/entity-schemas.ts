@@ -41,11 +41,16 @@ const pascalCaseRule =
 const snakeCaseRule =
   "snake_case: a lowercase letter, then lowercase letters and digits with single underscores between words, 32 characters at most (e.g. `arrival_rate`).";
 const uniqueInNetRule =
-  "Unique within its net: no other place, transition, component instance, fusion, token type, differential equation or parameter of the same net has it, nor a metric or a scenario where the net is the root net.";
+  "Unique within its net: no other place, transition, component instance, token type, differential equation or parameter of the same net has it, nor a metric or a scenario where the net is the root net.";
 
 export const arcIdSchema = z.string().min(1).meta({
   description:
     "An arc ID in Petrinaut's generated arc ID format, made of the IDs of the place and the transition it joins.",
+});
+
+export const fusionKeySchema = z.string().min(1).meta({
+  description:
+    "A fusion key in Petrinaut's generated format, made of the first member of the fusion. A fusion has no ID of its own.",
 });
 
 export const descriptionSchema = z.string().optional().meta({
@@ -473,10 +478,6 @@ export const fusionMemberSchema = arcEndpointSchema.meta({
 
 export const fusionSchema = z
   .strictObject({
-    id: entityIdSchema("fusion").meta({
-      description: `The fusion's ID, which is also how it is shown. ${pascalCaseRule} ${uniqueInNetRule}`,
-    }),
-    description: descriptionSchema,
     members: z
       .array(fusionMemberSchema)
       .min(2)
@@ -508,7 +509,7 @@ export const fusionSchema = z
   })
   .meta({
     description:
-      "A fusion set: a place of the net and ports of its component instances that act as one place in simulation.",
+      "A fusion set: a place of the net and ports of its component instances that act as one place in simulation. It has no ID: a place or port belongs to one fusion at most, so any member says which fusion is meant.",
   }) satisfies z.ZodType<Fusion>;
 
 /** The longest icon a component may carry, in characters of SVG markup. */

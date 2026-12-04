@@ -35,7 +35,7 @@ export const CompositionDiagnostics = ({
     setActiveComponentId(problem.componentId);
     switch (problem.kind) {
       case "fusion":
-        selectItem({ type: "fusion", id: problem.fusionId });
+        selectItem({ type: "fusion", id: problem.fusionKey });
         return;
       case "port":
         selectItem({ type: "place", id: problem.placeId });

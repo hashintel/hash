@@ -4,6 +4,7 @@ import {
   type NetElementAddress,
 } from "@hashintel/brunch-agent";
 import {
+  fusionKey,
   generateArcId,
   getArcEndpoint,
   getArcEndpointKey,
@@ -27,7 +28,11 @@ const arcIdsOf = (transition: Transition): string[] => [
   ),
 ];
 
-/** The stored IDs of the net's elements of one kind, in the root net and its components. */
+/**
+ * The IDs of the net's elements of one kind, in the root net and its
+ * components: stored ones, and the ones Petrinaut generates for an arc and a
+ * fusion, which have none.
+ */
 const elementIds = (net: SDCPN, kind: NetElementAddress["kind"]): string[] => {
   const nets = [net, ...(net.components ?? [])];
   switch (kind) {
@@ -54,7 +59,7 @@ const elementIds = (net: SDCPN, kind: NetElementAddress["kind"]): string[] => {
         (componentInstances ?? []).map(({ id }) => id),
       );
     case "fusion":
-      return nets.flatMap(({ fusions }) => (fusions ?? []).map(({ id }) => id));
+      return nets.flatMap(({ fusions }) => (fusions ?? []).map(fusionKey));
     case "scenario":
       return (net.scenarios ?? []).map(({ id }) => id);
     case "metric":

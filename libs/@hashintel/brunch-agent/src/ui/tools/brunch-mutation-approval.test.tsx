@@ -122,20 +122,18 @@ const repoint = (instanceId: string) => ({
 });
 const inPortOf = (componentInstanceId: string) =>
   ({ kind: "componentPort", componentInstanceId, portPlaceId: "In" }) as const;
-/** The fusion Line makes the root place Belt and `M1.In` one place. */
+/** A fusion makes the root place Belt and `M1.In` one place. */
 const fusedNet: SDCPNInput = {
   ...wiredNet,
   places: [{ id: "Belt", x: 0, y: 0 }],
   fusions: [
     {
-      id: "Line",
       members: [{ kind: "place", placeId: "Belt" }, inPortOf("M1")],
     },
   ],
 };
-/** Moves Line from `M1.In` to `M2.In`. */
+/** Moves the fusion from `M1.In` to `M2.In`. */
 const moveLine = {
-  fusionId: "Line",
   member: inPortOf("M1"),
   replacement: inPortOf("M2"),
 };
@@ -198,31 +196,17 @@ describe("Brunch destructive edit approval", () => {
     },
   );
 
-  test("names a removed fusion by its own ID, not a member's", () => {
+  test("names each member a fusion removal takes out", () => {
     const ApprovalWidget = createBrunchMutationApprovalWidget(
       createBrunchMutationApprovalCoordinator(),
       "removeFusion",
     );
     render(
       <ApprovalWidget
-        input={{ fusionId: "Belt" }}
-        net={netWith({
-          ...wiredNet,
-          places: [{ id: "Buffer", x: 0, y: 0 }],
-          fusions: [
-            {
-              id: "Belt",
-              members: [
-                { kind: "place", placeId: "Buffer" },
-                {
-                  kind: "componentPort",
-                  componentInstanceId: "M1",
-                  portPlaceId: "In",
-                },
-              ],
-            },
-          ],
-        })}
+        input={{
+          members: [{ kind: "place", placeId: "Belt" }, inPortOf("M1")],
+        }}
+        net={netWith(fusedNet)}
         state="awaiting"
         submit={vi.fn()}
         submitAndWait={vi.fn()}
@@ -230,7 +214,8 @@ describe("Brunch destructive edit approval", () => {
       />,
     );
 
-    expect(screen.getByText("Remove fusion — Belt")).not.toBeNull();
+    expect(screen.getByText("Remove fusion member — Belt")).not.toBeNull();
+    expect(screen.getByText("Remove fusion member — M1 / In")).not.toBeNull();
   });
 
   test("names the member a fusion replacement takes out, and the one that joins", () => {
@@ -250,7 +235,7 @@ describe("Brunch destructive edit approval", () => {
     );
 
     expect(
-      screen.getByText("Replace fusion member — Line / M1 / In with M2 / In"),
+      screen.getByText("Replace fusion member — M1 / In with M2 / In"),
     ).not.toBeNull();
   });
 

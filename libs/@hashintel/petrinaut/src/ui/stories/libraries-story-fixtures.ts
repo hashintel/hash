@@ -197,11 +197,9 @@ export const importingLineNet: SDCPN = {
   ],
   fusions: [
     {
-      id: "PartsLink",
       members: [{ kind: "place", placeId: "Parts" }, port("Belt", "In")],
     },
     {
-      id: "BufferLink",
       members: [
         { kind: "place", placeId: "Buffer" },
         port("Belt", "Out"),
@@ -209,7 +207,6 @@ export const importingLineNet: SDCPN = {
       ],
     },
     {
-      id: "FinishedLink",
       members: [{ kind: "place", placeId: "Finished" }, port("Press", "Out")],
     },
   ],

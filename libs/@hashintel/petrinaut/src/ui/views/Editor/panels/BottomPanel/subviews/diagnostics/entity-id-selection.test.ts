@@ -23,7 +23,6 @@ describe("selectionOfEntityIdProblem", () => {
       "place",
       "transition",
       "componentInstance",
-      "fusion",
       "type",
       "differentialEquation",
       "parameter",

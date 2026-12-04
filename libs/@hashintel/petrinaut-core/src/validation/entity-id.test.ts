@@ -78,7 +78,7 @@ describe("validateEntityId", () => {
     );
     // What code reads as `input.<id>` is PascalCase.
     expect(entityIdCases.place).toBe("pascal");
-    expect(entityIdCases.fusion).toBe("pascal");
+    expect(entityIdCases.componentInstance).toBe("pascal");
     expect(entityIdCases.typeElement).toBe("snake");
   });
 });

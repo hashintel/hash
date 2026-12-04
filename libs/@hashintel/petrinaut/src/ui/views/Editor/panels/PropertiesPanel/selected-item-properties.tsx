@@ -1,7 +1,7 @@
 import { use } from "react";
 
 import { css } from "@hashintel/ds-helpers/css";
-import { resolveComponent } from "@hashintel/petrinaut-core";
+import { findFusionByKey, resolveComponent } from "@hashintel/petrinaut-core";
 
 import { ActiveNetContext } from "../../../../../react/document/active-net-context";
 import { CompositionContext } from "../../../../../react/document/composition-context";
@@ -130,9 +130,7 @@ const SelectedItemPropertiesContent: React.FC<{
       }
 
       case "fusion": {
-        const fusion = petriNetDefinition.fusions.find(
-          (candidate) => candidate.id === item.id,
-        );
+        const fusion = findFusionByKey(petriNetDefinition, item.id);
         return fusion ? <FusionProperties fusion={fusion} /> : null;
       }
     }

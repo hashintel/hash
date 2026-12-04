@@ -3,7 +3,12 @@
  * @role The mutations and commands that edit a document, and the input schemas the AI tools are derived from
  */
 
-import { findFusionWithMember, fusionHolds } from "../composition/fusions";
+import {
+  findFusionWithAnyMember,
+  findFusionWithMember,
+  fusionHolds,
+  fusionKey,
+} from "../composition/fusions";
 import {
   describeMissingComponent,
   describeUnboundInstance,
@@ -42,7 +47,6 @@ import {
   type PetrinautExtensionSettings,
   type TransitionLogicAvailabilityReader,
 } from "../extensions/extensions";
-import { newEntityId } from "../validation/entity-id";
 import {
   colorSchema,
   componentInstanceSchema,
@@ -301,6 +305,23 @@ const pruneFusions = (
 type EndpointTest = (endpoint: ArcEndpoint) => boolean;
 
 /**
+ * Takes the members `matches` picks out of the fusions of `net`, each out of
+ * every fusion that holds it.
+ */
+const removeEndpointReferencesFromFusions = (
+  net: MutableNet,
+  matches: EndpointTest,
+): void => {
+  const shrunk = new Set<Fusion>();
+  for (const fusion of net.fusions ?? []) {
+    if (removeWhere(fusion.members, matches)) {
+      shrunk.add(fusion);
+    }
+  }
+  pruneFusions(net, shrunk);
+};
+
+/**
  * Drops what in `net` names a place `matches` picks: the arcs onto it and
  * its membership of a fusion.
  */
@@ -312,13 +333,7 @@ const removeEndpointReferences = (
     removeWhere(transition.inputArcs, (arc) => matches(getArcEndpoint(arc)));
     removeWhere(transition.outputArcs, (arc) => matches(getArcEndpoint(arc)));
   }
-  const shrunk = new Set<Fusion>();
-  for (const fusion of net.fusions ?? []) {
-    if (removeWhere(fusion.members, matches)) {
-      shrunk.add(fusion);
-    }
-  }
-  pruneFusions(net, shrunk);
+  removeEndpointReferencesFromFusions(net, matches);
 };
 
 const removeReferencesToPlace = (net: MutableNet, placeId: string): void =>
@@ -451,27 +466,27 @@ export const updatePrunesReferences = (
 };
 
 /**
- * Moves the members of any other fusion of `net` holding one of `members`
- * into `fusion`, and removes that other fusion: fused places are one place,
- * so two fusions sharing a member are one fusion.
+ * Adds `members` to `fusion`, a fusion of `net`, with the members of every
+ * other fusion of `net` that holds one of them, and removes those fusions:
+ * fused places are one place, so two fusions sharing a member are one
+ * fusion. A member `fusion` holds already is not listed again.
  */
-const absorbFusionsSharingMembers = (
+const joinFusion = (
   net: MutableNet,
-  fusion: { id?: ID; members: FusionMember[] },
+  fusion: Fusion,
   members: readonly FusionMember[],
 ): void => {
-  for (const member of members) {
-    const other = findFusionWithMember(net, member);
-    if (!other || other.id === fusion.id) {
-      continue;
+  const absorbed = (net.fusions ?? []).filter(
+    (other) =>
+      other !== fusion && members.some((member) => fusionHolds(other, member)),
+  );
+  const joining = [...members, ...absorbed.flatMap((other) => other.members)];
+  for (const member of joining) {
+    if (!fusionHolds(fusion, member)) {
+      fusion.members.push(member);
     }
-    for (const otherMember of other.members) {
-      if (!fusionHolds(fusion, otherMember)) {
-        fusion.members.push(otherMember);
-      }
-    }
-    removeWhere(net.fusions ?? [], (held) => held === other);
   }
+  removeWhere(net.fusions ?? [], (held) => absorbed.includes(held));
 };
 
 const normalizeArcEndpointInput = (input: {
@@ -679,35 +694,6 @@ const removeFromImplementsLists = (sdcpn: SDCPN, componentId: ID): void => {
   }
 };
 
-/** The fusion of `net` with this id. Throws when there is none. */
-const requireFusion = (net: MutableNet, fusionId: string): Fusion => {
-  const fusion = (net.fusions ?? []).find(({ id }) => id === fusionId);
-  if (!fusion) {
-    throw new Error(
-      `Fusion ID \`${fusionId}\` does not exist in the target net.`,
-    );
-  }
-  return fusion;
-};
-
-/**
- * Adds `member` to `fusion`, with the members of any other fusion of `net`
- * that holds it.
- */
-const joinFusion = (
-  sdcpn: SDCPN,
-  net: MutableNet,
-  fusion: Fusion,
-  member: FusionMember,
-  libraries: Libraries,
-): void => {
-  assertEndpointReferences(sdcpn, net, member, "Fusion", libraries);
-  absorbFusionsSharingMembers(net, fusion, [member]);
-  if (!fusionHolds(fusion, member)) {
-    fusion.members.push(member);
-  }
-};
-
 /**
  * Throws when `instance` names a component that does not resolve, or gives a
  * value for a parameter its component does not have. With `keepsComponent`,
@@ -885,7 +871,6 @@ const assertComponentIdsDiffer = (component: Component): void => {
     ...component.places,
     ...component.transitions,
     ...(component.componentInstances ?? []),
-    ...(component.fusions ?? []),
     ...component.types,
     ...component.differentialEquations,
     ...component.parameters,
@@ -918,8 +903,6 @@ const entitiesOfKind = (
       return net.transitions;
     case "componentInstance":
       return net.componentInstances ?? [];
-    case "fusion":
-      return net.fusions ?? [];
     case "type":
       return net.types;
     case "differentialEquation":
@@ -1898,68 +1881,26 @@ export function createPetrinautActions(
             readLibraries(),
           );
         }
-        if (given.id !== undefined) {
-          assertEntityIdIsFree(sdcpn, targetComponentId, given.id);
+        // The first fusion that holds one of them takes the others. The
+        // editor selects by `fusionKey`, which reads the first member, so
+        // the fusion kept is the one whose key holds.
+        const kept = findFusionWithAnyMember(net, given.members);
+        if (kept === undefined) {
+          getFusions(net).push(fusionSchema.parse(given));
+          return;
         }
-        const fusions = getFusions(net);
-        // Its own member list: absorbing appends to it.
-        const absorbing = { ...given, members: [...given.members] };
-        absorbFusionsSharingMembers(net, absorbing, given.members);
-        // Numbered once the fusions it absorbed are gone, so their ids are
-        // free. Parsed whole: absorbing can bring a second place of the net.
-        fusions.push(
-          fusionSchema.parse({
-            ...absorbing,
-            id:
-              given.id ??
-              newEntityId("fusion", takenEntityIds(sdcpn, targetComponentId)),
-          }),
-        );
-      });
-    },
-    updateFusion(input) {
-      const parsed = mutationActionInputSchemas.updateFusion.parse(input);
-      mutateWithExtensionGuards((sdcpn) => {
-        const net = resolveTargetNet(sdcpn, parsed.targetComponentId);
-        for (const fusion of net.fusions ?? []) {
-          if (fusion.id === parsed.fusionId) {
-            assignUpdate(fusion, parsed.update);
-            break;
-          }
-        }
+        joinFusion(net, kept, given.members);
+        // Parsed whole: joining can bring a second place of the net.
+        fusionSchema.parse(kept);
       });
     },
     removeFusion(input) {
       const parsed = mutationActionInputSchemas.removeFusion.parse(input);
       mutateWithExtensionGuards((sdcpn) => {
         const net = resolveTargetNet(sdcpn, parsed.targetComponentId);
-        removeWhere(net.fusions ?? [], ({ id }) => id === parsed.fusionId);
-        pruneFusions(net);
-      });
-    },
-    addFusionMember(input) {
-      const parsed = mutationActionInputSchemas.addFusionMember.parse(input);
-      mutateWithExtensionGuards((sdcpn) => {
-        const net = resolveTargetNet(sdcpn, parsed.targetComponentId);
-        const fusion = requireFusion(net, parsed.fusionId);
-        joinFusion(sdcpn, net, fusion, parsed.member, readLibraries());
-        fusionSchema.parse(fusion);
-      });
-    },
-    removeFusionMember(input) {
-      const parsed = mutationActionInputSchemas.removeFusionMember.parse(input);
-      mutateWithExtensionGuards((sdcpn) => {
-        const net = resolveTargetNet(sdcpn, parsed.targetComponentId);
-        const fusion = (net.fusions ?? []).find(
-          ({ id }) => id === parsed.fusionId,
+        removeEndpointReferencesFromFusions(net, (endpoint) =>
+          parsed.members.some((member) => arcEndpointsEqual(member, endpoint)),
         );
-        if (!fusion) {
-          return;
-        }
-        const shrunk = removeWhere(fusion.members, (member) =>
-          arcEndpointsEqual(member, parsed.member),
-        );
-        pruneFusions(net, new Set(shrunk ? [fusion] : []));
       });
     },
     replaceFusionMember(input) {
@@ -1967,23 +1908,31 @@ export function createPetrinautActions(
         mutationActionInputSchemas.replaceFusionMember.parse(input);
       mutateWithExtensionGuards((sdcpn) => {
         const net = resolveTargetNet(sdcpn, parsed.targetComponentId);
-        const fusion = requireFusion(net, parsed.fusionId);
-        const holds = (member: FusionMember) =>
-          fusion.members.some((held) => arcEndpointsEqual(held, member));
-        if (!holds(parsed.member)) {
+        const fusion = findFusionWithMember(net, parsed.member);
+        if (!fusion) {
           throw new Error(
-            `Fusion ID \`${parsed.fusionId}\` does not hold the member to replace.`,
+            "No fusion of the target net holds the member to replace.",
           );
         }
-        if (holds(parsed.replacement)) {
+        if (fusionHolds(fusion, parsed.replacement)) {
           throw new Error(
-            `Fusion ID \`${parsed.fusionId}\` already holds the replacement. Remove the member instead.`,
+            "The fusion already holds the replacement. Remove the member instead.",
           );
         }
-        joinFusion(sdcpn, net, fusion, parsed.replacement, readLibraries());
-        removeWhere(fusion.members, (member) =>
-          arcEndpointsEqual(member, parsed.member),
+        assertEndpointReferences(
+          sdcpn,
+          net,
+          parsed.replacement,
+          "Fusion",
+          readLibraries(),
         );
+        // In the member's position, so the fusion keeps its key unless its
+        // first member is the one replaced.
+        const position = fusion.members.findIndex((held) =>
+          arcEndpointsEqual(held, parsed.member),
+        );
+        fusion.members.splice(position, 1, parsed.replacement);
+        joinFusion(net, fusion, [parsed.replacement]);
         fusionSchema.parse(fusion);
       });
     },
@@ -2036,7 +1985,7 @@ export function createPetrinautActions(
         const transitionIds = new Set<string>();
         const arcIds = new Set<string>();
         const componentInstanceIds = new Set<string>();
-        const fusionIds = new Set<string>();
+        const fusionKeys = new Set<string>();
         const typeIds = new Set<string>();
         const equationIds = new Set<string>();
         const parameterIds = new Set<string>();
@@ -2057,7 +2006,7 @@ export function createPetrinautActions(
               componentInstanceIds.add(id);
               break;
             case "fusion":
-              fusionIds.add(id);
+              fusionKeys.add(id);
               break;
             case "type":
               typeIds.add(id);
@@ -2070,6 +2019,12 @@ export function createPetrinautActions(
               break;
           }
         }
+
+        // Picked before a place or an instance goes: a fusion that loses its
+        // first member to one has another key from then on.
+        const fusionsToRemove = (net.fusions ?? []).filter((fusion) =>
+          fusionKeys.has(fusionKey(fusion)),
+        );
 
         const hasCanvasDeletes =
           placeIds.size > 0 ||
@@ -2122,8 +2077,10 @@ export function createPetrinautActions(
           );
         }
 
-        if (fusionIds.size > 0) {
-          removeWhere(net.fusions ?? [], ({ id }) => fusionIds.has(id));
+        if (fusionsToRemove.length > 0) {
+          removeWhere(net.fusions ?? [], (fusion) =>
+            fusionsToRemove.includes(fusion),
+          );
           pruneFusions(net);
         }
 
