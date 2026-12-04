@@ -39,7 +39,7 @@ regex          = { workspace = true }
 reqwest        = { workspace = true, features = ["rustls"] }
 simple-mermaid = { workspace = true }
 time           = { workspace = true }
-tokio          = { workspace = true, features = ["signal", "io-std"] }
+tokio          = { workspace = true, features = ["signal"] }
 tokio-postgres = { workspace = true }
 tokio-util     = { workspace = true, features = ["codec"] }
 tracing        = { workspace = true }

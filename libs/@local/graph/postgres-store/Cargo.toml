@@ -32,7 +32,6 @@ hash-status                    = { workspace = true }
 type-system                    = { workspace = true, features = ["postgres"] }
 
 # Private third-party dependencies
-async-scoped     = { workspace = true, features = ["use-tokio"] }
 bytes            = { workspace = true }
 clap             = { workspace = true, optional = true, features = ["derive", "env"] }
 deadpool         = { workspace = true, features = ["managed"] }
@@ -45,7 +44,6 @@ rayon            = { workspace = true }
 refinery         = { workspace = true, features = ["tokio-postgres"] }
 regex            = { workspace = true }
 rustls           = { workspace = true }
-semver           = { workspace = true, features = ["serde"] }
 serde            = { workspace = true, features = ["derive"] }
 serde_json       = { workspace = true }
 simple-mermaid   = { workspace = true }

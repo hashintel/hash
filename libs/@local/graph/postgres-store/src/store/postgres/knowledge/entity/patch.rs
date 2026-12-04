@@ -492,10 +492,7 @@ impl<C: AsClient> PostgresStore<C, InTransaction> {
             unreachable!("patching should not change the property type");
         };
         let mut report = EntityValidationReport::default();
-        let mut preprocessor = EntityPreprocessor {
-            components,
-            convert_values: true,
-        };
+        let mut preprocessor = EntityPreprocessor { components };
         if let Err(property_validation) = preprocessor
             .visit_object(&entity_type, &mut object, provider)
             .await
