@@ -317,7 +317,7 @@ test("an unwatched turn after one aborted with an answered call is still aborted
 test("a sweep between a call's collection and its tool result does not abort the turn", async () => {
   const toolReturned = Promise.withResolvers<void>();
   const release = Promise.withResolvers<void>();
-  // The waiting tool, paused after its call was collected and before Pi commits its result; its park passes through.
+  // The waiting tool, paused after its call was collected and before Pi Durable commits its result; its park passes through.
   const gated = defineExtension({
     name: "test.gated-browser-tool",
     tools: [

@@ -290,7 +290,7 @@ const toolTaskEnded = <Result>(
 
 /**
  * Whether aborting the turn of `calls` would discard an outcome: one is
- * held (`isHeld`), or was delivered to its tool task (`task`) and Pi has
+ * held (`isHeld`), or was delivered to its tool task (`task`) and Pi Durable has
  * not yet committed its result, which it does in the commit that ends the
  * task. Either holds only while the tool task is live: Pi Durable runs no
  * `cancel` for a call it ends with `restart_limit`, so a call left
@@ -352,7 +352,7 @@ export const BrowserCallOutcomeSignal = defineSignal({
  * The status the tool that waits on `record` settles it in at `now`, or
  * `undefined` to keep waiting: a committed outcome is delivered, and a call
  * past its expiry ends `expired`. A call the tool already settled keeps its
- * status, for a tool rerun before Pi committed its result. `parked` is false
+ * status, for a tool rerun before Pi Durable committed its result. `parked` is false
  * for a call issued before parking, whose outcome cannot wake this tool, so
  * it ends `stopped` instead of waiting.
  */

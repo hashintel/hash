@@ -295,7 +295,7 @@ test("an abort handler a crash cuts off on every open is faulted at the registry
       // eslint-disable-next-line no-await-in-loop
       await vi.waitFor(() => expect(abortRuns.at(-1)).toBe(open));
     }
-    // At the limit, Pi faults the task instead of running the handler again.
+    // At the limit, Pi Durable faults the task instead of running the handler again.
     const atLimit = await takeOver(restartLimit);
     await vi.waitFor(async () =>
       expect((await atLimit.harness.inspect(context)).tasks).toEqual([]),
