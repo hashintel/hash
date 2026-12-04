@@ -11,7 +11,13 @@
  * Reports `listening` with its port; on SIGTERM it closes, then reports
  * `stopped` with how many model requests it made.
  */
-import { Harness, ROOT_CONVERSATION_ID } from "@earendil-works/pi-durable";
+import { writeSync } from "node:fs";
+
+import {
+  Harness,
+  ROOT_CONVERSATION_ID,
+  type TaskId,
+} from "@earendil-works/pi-durable";
 import { Pool } from "pg";
 
 import { hashProcessEditorId } from "@hashintel/brunch-agent";
@@ -68,13 +74,16 @@ export const serve = async (role: string) => {
   const script = responses[atCommit ? "issue" : role];
   if (script === undefined) throw new Error(`Unknown server role ${role}.`);
   if (atCommit) {
-    // This process is test-owned. Pause the real HTTP result/fail path after
-    // its outcome commit has returned, but before the scheduler marks the wake.
+    // This process is test-owned. Stop it dead once the real HTTP result/fail
+    // path's outcome commit returns, which also signals the parked tool, before
+    // the woken tool can run: the report is written synchronously and the
+    // thread blocks until the driver's SIGKILL.
     const open = Harness.open.bind(Harness);
     Harness.open = async (...args) => {
       const harness = await open(...args);
-      const abortTask = harness.abortTask.bind(harness);
-      harness.abortTask = async (id, context) => {
+      const commit = harness.commit.bind(harness);
+      harness.commit = (async (change, context, options) => {
+        const committed = await commit(change, context, options);
         const record = Object.values(
           (
             await harness.snapshot(
@@ -83,18 +92,28 @@ export const serve = async (role: string) => {
               context,
             )
           )?.calls ?? {},
-        ).find((call) => call.toolName === toolName && call.doorbell === id);
+        ).find(
+          (call) =>
+            call.toolName === toolName &&
+            (call.status === "finished" || call.status === "failed"),
+        );
         if (record !== undefined) {
-          const task = await harness.getTask(id, context);
-          report("before-wake", {
-            status: record.status,
-            task: task?.state.status,
-            marked: task?.abortRequested ?? false,
-          });
-          await new Promise<never>(() => {});
+          const task = await harness.getTask(record.task as TaskId, context);
+          writeSync(
+            process.stdout.fd,
+            `@@${JSON.stringify({
+              event: "before-wake",
+              data: {
+                status: record.status,
+                task: task?.state.status,
+                marked: task?.abortRequested ?? false,
+              },
+            })}\n`,
+          );
+          Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0);
         }
-        return abortTask(id, context);
-      };
+        return committed;
+      }) as typeof harness.commit;
       return harness;
     };
   }
