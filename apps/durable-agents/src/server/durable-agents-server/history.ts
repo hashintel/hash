@@ -30,7 +30,7 @@
  * A message's metadata is the Brunch library's
  * `DurableHistoryMessageMetadata`, from the input's submission: a response
  * whose input settled unanswered is `stopped` by a user's stop, or `failed`
- * by a failed run or a crash-loop abort (`CrashLoopEntry`), and a user
+ * by a failed run (a run crashes ended included), and a user
  * message whose input carried a new version load (`VersionLoadsDoc`) names
  * it in `versionLoad`. A turn that ended before any output has no response
  * to mark.
@@ -58,7 +58,6 @@ import { handEditRequestId } from "../../browser-call/hand-edit";
 import { handEditEntryKind } from "../../net-state/visible-net-view";
 import { userWords } from "../../shared/brunch-user-entry";
 import { VersionLoadsDoc } from "../../shared/version-loads-doc";
-import { stoppedByCrashLoop } from "./shared/crash-loop-entry";
 import { inputRequestId, isInputEntry } from "./shared/input-entry";
 import { type QueuedInput, QueuedInputsDoc } from "./shared/queued-inputs-doc";
 import {
@@ -115,18 +114,14 @@ const inputParts = (
         },
       ];
 
-/** How an unanswered input ended: stopped by the user, or failed, a crash-loop abort included. */
+/** How an unanswered input ended: stopped by the user, or failed, a run crashes ended included. */
 type UnansweredAs = "stopped" | "failed";
 
 const unansweredAs = (
   submission: SubmissionRecord | undefined,
-  entries: readonly EntryRecord[],
 ): UnansweredAs | undefined => {
   if (submission?.status !== "unanswered") return undefined;
-  return submission.reason === "aborted" &&
-    !stoppedByCrashLoop(entries, submission.id)
-    ? "stopped"
-    : "failed";
+  return submission.reason === "aborted" ? "stopped" : "failed";
 };
 
 /** A response's metadata, by how its input ended. */
@@ -258,9 +253,7 @@ export const historyMessages = async (
   const messages = leading.map(noteMessage);
   const pending = records.queued.flatMap(({ input, submission }) => {
     const because =
-      submission?.entry === undefined
-        ? unansweredAs(submission, entries)
-        : undefined;
+      submission?.entry === undefined ? unansweredAs(submission) : undefined;
     return because === undefined ? [] : [{ input, because }];
   });
   /** Each withdrawn input admitted before `entry`, so before the input placed as it; all of them without one. */
@@ -291,7 +284,7 @@ export const historyMessages = async (
     if (projected === undefined) return;
     const { response, notesBefore, notesAfter } = projected;
     messages.push(...notesBefore.map(noteMessage));
-    const endedAs = unansweredAs(submission, entries);
+    const endedAs = unansweredAs(submission);
     if (response !== undefined)
       messages.push({
         ...response,

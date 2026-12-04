@@ -674,7 +674,7 @@ describe.each(["finished", "failed"] as const)(
 
     test("ends discarded when a later owner aborts its parked tool task", async () => {
       // A second owner opens the storage, as after a crash, and aborts the
-      // tool task, as the crash-loop guard does.
+      // tool task, as a stop or the abandoned-turn sweep does.
       const storage = Object.assign(new MemoryStorage(), {
         close: async () => {},
       });

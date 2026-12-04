@@ -175,13 +175,6 @@ export type BrowserCallRecord = {
   callIndex?: number;
   /** Why a `failed` call ended without a result. */
   failure?: BrowserCallFailureDisposition;
-  /**
-   * The tool task that owns the call and its restart count when the
-   * browser's outcome (`finished` or `failed`) was committed: restarts while
-   * it waited, which the host's crash-loop guard does not charge. Absent
-   * before an outcome, and on calls answered before it was recorded.
-   */
-  ownerAtOutcome?: { task: TaskId; restarts: number };
 };
 
 /** Every browser call of a conversation, by tool call ID: what a panel claims from. */
@@ -285,10 +278,9 @@ const isDelivered = (record: BrowserCallRecord) =>
 
 /**
  * Whether aborting the turn of `calls` would discard an outcome: one is
- * held (`isHeld`), or was delivered to a tool task that is still live, so
- * Pi has not committed its result, which it does in the commit that ends
- * the task. A call answered before `ownerAtOutcome` was recorded counts as
- * delivered.
+ * held (`isHeld`), or was delivered to its tool task (`task`) while that
+ * task is still live, so Pi has not committed its result, which it does in
+ * the commit that ends the task.
  */
 export const holdsTurn = async (
   harness: Harness,
@@ -298,11 +290,7 @@ export const holdsTurn = async (
 ) => {
   if (calls.some((record) => isHeld(record, now))) return true;
   const owners = new Set<number>(
-    calls.flatMap((record) =>
-      isDelivered(record) && record.ownerAtOutcome !== undefined
-        ? [record.ownerAtOutcome.task]
-        : [],
-    ),
+    calls.flatMap((record) => (isDelivered(record) ? [record.task] : [])),
   );
   if (owners.size === 0) return false;
   const { tasks } = await harness.inspect(context);
@@ -983,29 +971,14 @@ export const carriesClaim = (
   JSON.stringify(record.input) === JSON.stringify(result.canonicalInput);
 
 /**
- * The tool task that owns `record`'s call and its restart count, read in the
- * commit of the call's outcome so that no restart falls between them.
- */
-const ownerAtOutcome = async (
-  tx: Tx,
-  record: BrowserCallRecord,
-): Promise<BrowserCallRecord["ownerAtOutcome"]> => {
-  const owner = await tx.task(record.task as TaskId);
-  if (owner === undefined) return undefined;
-  return { task: record.task as TaskId, restarts: owner.restarts ?? 0 };
-};
-
-/**
  * Signal `record`'s parked tool that its outcome, `status`, is committed, in
  * the caller's commit, so the wake cannot come apart from the outcome.
- * Returns the tool's `ownerAtOutcome`, read in the same commit.
  */
 const signalOutcome = async (
   tx: Tx,
   record: BrowserCallRecord,
   status: "finished" | "failed",
 ) => {
-  const owner = await ownerAtOutcome(tx, record);
   // `duplicate` or `closed` changes nothing: the tool reads the record, not the signal.
   await tx.signal(
     record.task as TaskId,
@@ -1013,7 +986,6 @@ const signalOutcome = async (
     record.toolCallId,
     { status },
   );
-  return owner;
 };
 
 /**
@@ -1034,11 +1006,10 @@ export const finishBrowserCall = (
       if (!carriesClaim(record, result)) return "not-issued";
       if (hasCommittedResult(record)) return "settled";
       if (record.status === "claimed" && isAdmittable(record, now())) {
-        const owner = await signalOutcome(tx, record, "finished");
+        await signalOutcome(tx, record, "finished");
         record.status = "finished";
         record.output = (result.output ?? null) as JsonValue;
         record.metadata = (result.metadata ?? null) as JsonValue;
-        if (owner !== undefined) record.ownerAtOutcome = owner;
       }
       return record.status === "finished" ? "settled" : "not-issued";
     }, context),
@@ -1075,9 +1046,8 @@ export const failBrowserCall = (
           record.started === true && failure.disposition !== "failed"
             ? "failed"
             : failure.disposition;
-        const owner = await signalOutcome(tx, record, "failed");
+        await signalOutcome(tx, record, "failed");
         record.status = "failed";
-        if (owner !== undefined) record.ownerAtOutcome = owner;
       }
       return record.status === "failed" ? "failed" : "not-issued";
     }, context),

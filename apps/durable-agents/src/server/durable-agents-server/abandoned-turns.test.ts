@@ -176,7 +176,7 @@ const openWaitingTurn = async ({ afterDiscardingTurn = false } = {}) => {
     },
     {
       maxTurns: 100,
-      crashLoopRestarts: 5,
+      restartLimit: 5,
       requestSlots: createRequestSlots(1),
     },
     context,
@@ -359,7 +359,7 @@ test("a sweep between a call's collection and its tool result does not abort the
     },
     {
       maxTurns: 100,
-      crashLoopRestarts: 5,
+      restartLimit: 5,
       requestSlots: createRequestSlots(1),
     },
     context,
