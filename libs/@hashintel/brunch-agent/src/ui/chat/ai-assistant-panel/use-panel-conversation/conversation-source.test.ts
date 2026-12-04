@@ -1,0 +1,374 @@
+import { describe, expect, test, vi } from "vitest";
+
+import {
+  conversationViewOf,
+  createConversationActions,
+  createConversationSourceStore,
+  panelNoticeSource,
+  type BridgeHandlers,
+  type BridgeViewInputs,
+} from "./conversation-source";
+
+import type { PetrinautAiMessage } from "../types";
+
+const noCalls: BridgeViewInputs["calls"] = {
+  isBrowserTool: () => false,
+  waiting: new Set(),
+  deliveredHere: () => true,
+  approvals: undefined,
+};
+
+const inputsOf = (overrides: Partial<BridgeViewInputs>): BridgeViewInputs => ({
+  messages: [],
+  isRunning: false,
+  stoppedMessageId: null,
+  noReplyMessageId: null,
+  lastTurnFailed: false,
+  sendingMessageId: null,
+  unconfirmedMessageId: null,
+  stopPending: false,
+  calls: noCalls,
+  outOfDate: false,
+  notice: null,
+  ...overrides,
+});
+
+const user = (id: string, text = "Hello"): PetrinautAiMessage => ({
+  id,
+  role: "user",
+  parts: [{ type: "text", text }],
+});
+
+const assistant = (
+  id: string,
+  metadata?: PetrinautAiMessage["metadata"],
+  parts: PetrinautAiMessage["parts"] = [{ type: "text", text: "Reply" }],
+): PetrinautAiMessage => ({
+  id,
+  role: "assistant",
+  parts,
+  ...(metadata === undefined ? {} : { metadata }),
+});
+
+const statusOf = (inputs: BridgeViewInputs, id: string) => {
+  const message = conversationViewOf(inputs).messages.find(
+    (candidate) => candidate.id === id,
+  );
+  return message?.role === "assistant" ? message.status : undefined;
+};
+
+const sendStateOf = (inputs: BridgeViewInputs, id: string) => {
+  const message = conversationViewOf(inputs).messages.find(
+    (candidate) => candidate.id === id,
+  );
+  return message?.role === "user" ? message.sendState : "not a user message";
+};
+
+describe("the bridge's message statuses", () => {
+  test("the last assistant message runs while a reply runs; earlier ones are complete", () => {
+    const inputs = inputsOf({
+      messages: [user("u1"), assistant("a1"), user("u2"), assistant("a2")],
+      isRunning: true,
+    });
+    expect(statusOf(inputs, "a1")).toEqual({ type: "complete" });
+    expect(statusOf(inputs, "a2")).toEqual({ type: "running" });
+  });
+
+  test("a reply is complete once nothing runs", () => {
+    const inputs = inputsOf({ messages: [user("u1"), assistant("a1")] });
+    expect(statusOf(inputs, "a1")).toEqual({ type: "complete" });
+  });
+
+  test("a stopped reply is cancelled, from the local Stop or from the record", () => {
+    expect(
+      statusOf(
+        inputsOf({
+          messages: [user("u1"), assistant("a1")],
+          stoppedMessageId: "a1",
+        }),
+        "a1",
+      ),
+    ).toEqual({ type: "incomplete", reason: "cancelled" });
+    const fromRecord = conversationViewOf(
+      inputsOf({
+        messages: [user("u1"), assistant("a1", { stopped: true })],
+      }),
+    ).messages[1];
+    expect(fromRecord).toMatchObject({
+      status: { type: "incomplete", reason: "cancelled" },
+    });
+    // The envelope carries no ending in its metadata.
+    expect(fromRecord?.metadata).toEqual({});
+  });
+
+  test("a failed reply ends in error, from the latest turn or from the record", () => {
+    expect(
+      statusOf(
+        inputsOf({
+          messages: [user("u1"), assistant("a1")],
+          lastTurnFailed: true,
+        }),
+        "a1",
+      ),
+    ).toEqual({ type: "incomplete", reason: "error" });
+    expect(
+      statusOf(
+        inputsOf({
+          messages: [user("u1"), assistant("a1", { failed: true })],
+        }),
+        "a1",
+      ),
+    ).toEqual({ type: "incomplete", reason: "error" });
+    // A failure of the latest turn is the last message's, not an earlier one's.
+    expect(
+      statusOf(
+        inputsOf({
+          messages: [user("u1"), assistant("a1"), user("u2")],
+          lastTurnFailed: true,
+        }),
+        "a1",
+      ),
+    ).toEqual({ type: "complete" });
+  });
+
+  test("a reply that ended without replying is complete with noReply", () => {
+    expect(
+      statusOf(
+        inputsOf({
+          messages: [user("u1"), assistant("a1")],
+          noReplyMessageId: "a1",
+        }),
+        "a1",
+      ),
+    ).toEqual({ type: "complete", noReply: true });
+  });
+});
+
+describe("the bridge's send states", () => {
+  test("a user message not yet admitted is sending", () => {
+    expect(
+      sendStateOf(
+        inputsOf({ messages: [user("u1")], sendingMessageId: "u1" }),
+        "u1",
+      ),
+    ).toBe("sending");
+  });
+
+  test("a user message kept after a failed send is unconfirmed", () => {
+    expect(
+      sendStateOf(
+        inputsOf({ messages: [user("u1")], unconfirmedMessageId: "u1" }),
+        "u1",
+      ),
+    ).toBe("unconfirmed");
+  });
+
+  test("an admitted user message has no send state", () => {
+    expect(sendStateOf(inputsOf({ messages: [user("u1")] }), "u1")).toBe(
+      undefined,
+    );
+  });
+});
+
+describe("the bridge's view fields", () => {
+  test("stopPending, mayStop and the notice come from the controller", () => {
+    const view = conversationViewOf(
+      inputsOf({
+        isRunning: true,
+        stopPending: true,
+        notice: new Error("The stream was lost."),
+      }),
+    );
+    expect(view.stopPending).toBe(true);
+    expect(view.mayStop).toBe(true);
+    expect(view.notice).toEqual({
+      source: panelNoticeSource,
+      message: "The stream was lost.",
+    });
+    expect(conversationViewOf(inputsOf({})).mayStop).toBe(false);
+  });
+});
+
+describe("the bridge's browser calls", () => {
+  const callMessage = (state: "input-available" | "output-available") =>
+    assistant("a1", undefined, [
+      state === "input-available"
+        ? {
+            type: "dynamic-tool",
+            toolName: "deletePlace",
+            toolCallId: "t1",
+            state,
+            input: {},
+          }
+        : {
+            type: "dynamic-tool",
+            toolName: "deletePlace",
+            toolCallId: "t1",
+            state,
+            input: {},
+            output: {},
+          },
+    ]);
+  const approvalsOf = (
+    options: readonly ("allow-once" | "allow-always" | "reject-once")[],
+  ): BridgeViewInputs["calls"] => ({
+    isBrowserTool: (toolName) => toolName === "deletePlace",
+    waiting: new Set(["t1"]),
+    deliveredHere: () => true,
+    approvals: {
+      pending: new Set(["t1"]),
+      approvalState: () => "awaiting",
+      optionsFor: () => options,
+    },
+  });
+
+  test("a pending approval awaits consent with Always allow where the policy allows it", () => {
+    const view = conversationViewOf(
+      inputsOf({
+        messages: [callMessage("input-available")],
+        calls: approvalsOf(["allow-once", "allow-always", "reject-once"]),
+      }),
+    );
+    expect(view.calls.t1).toEqual({
+      status: "awaiting-consent",
+      approval: { options: ["allow-once", "allow-always", "reject-once"] },
+    });
+  });
+
+  test("a pending approval offers no Always allow where the policy withholds it", () => {
+    const view = conversationViewOf(
+      inputsOf({
+        messages: [callMessage("input-available")],
+        calls: approvalsOf(["allow-once", "reject-once"]),
+      }),
+    );
+    expect(view.calls.t1).toEqual({
+      status: "awaiting-consent",
+      approval: { options: ["allow-once", "reject-once"] },
+    });
+  });
+
+  test("an issued call waits, then runs, then is done", () => {
+    const calls = {
+      ...noCalls,
+      isBrowserTool: (toolName: string) => toolName === "deletePlace",
+    };
+    expect(
+      conversationViewOf(
+        inputsOf({
+          messages: [callMessage("input-available")],
+          calls: { ...calls, waiting: new Set(["t1"]) },
+        }),
+      ).calls.t1,
+    ).toEqual({ status: "waiting" });
+    expect(
+      conversationViewOf(
+        inputsOf({ messages: [callMessage("input-available")], calls }),
+      ).calls.t1,
+    ).toEqual({ status: "running" });
+    expect(
+      conversationViewOf(
+        inputsOf({ messages: [callMessage("output-available")], calls }),
+      ).calls.t1,
+    ).toEqual({ status: "done" });
+    // A call another page was issued gets no entry, never held-elsewhere.
+    expect(
+      conversationViewOf(
+        inputsOf({
+          messages: [callMessage("input-available")],
+          calls: { ...calls, deliveredHere: () => false },
+        }),
+      ).calls.t1,
+    ).toBeUndefined();
+  });
+});
+
+describe("the bridge's actions", () => {
+  const handlersOf = (running: boolean) => {
+    const handlers = {
+      isRunning: () => running,
+      refuseBusySend: vi.fn(),
+      submitTypedText: vi.fn(),
+      stop: vi.fn(),
+      resolveApproval: vi.fn(),
+      retrySend: vi.fn(),
+      dismissNotice: vi.fn(),
+    } satisfies BridgeHandlers;
+    return handlers;
+  };
+
+  test("send is refused while a reply runs", () => {
+    const handlers = handlersOf(true);
+    createConversationActions(() => handlers).send({ text: "Again" });
+    expect(handlers.submitTypedText).not.toHaveBeenCalled();
+    expect(handlers.refuseBusySend).toHaveBeenCalledOnce();
+  });
+
+  test("send goes the typed composer's path while idle", () => {
+    const handlers = handlersOf(false);
+    createConversationActions(() => handlers).send({ text: "Hello" });
+    expect(handlers.submitTypedText).toHaveBeenCalledWith("Hello");
+    expect(handlers.refuseBusySend).not.toHaveBeenCalled();
+  });
+
+  test("approval answers become the coordinator's choices", () => {
+    const handlers = handlersOf(false);
+    const actions = createConversationActions(() => handlers);
+    actions.respondToApproval({ toolCallId: "t1", kind: "allow-always" });
+    actions.respondToApproval({ toolCallId: "t2", kind: "allow-once" });
+    actions.respondToApproval({ toolCallId: "t3", kind: "reject-once" });
+    expect(handlers.resolveApproval.mock.calls).toEqual([
+      ["t1", "always-allow"],
+      ["t2", "allow"],
+      ["t3", "deny"],
+    ]);
+  });
+});
+
+describe("the bridge's source", () => {
+  const handlers: BridgeHandlers = {
+    isRunning: () => false,
+    refuseBusySend: () => {},
+    submitTypedText: () => {},
+    stop: () => {},
+    resolveApproval: () => {},
+    retrySend: () => {},
+    dismissNotice: () => {},
+  };
+
+  test("getView returns the same object while nothing it shows changes", () => {
+    const messages = [user("u1"), assistant("a1")];
+    const store = createConversationSourceStore(
+      () => handlers,
+      conversationViewOf(inputsOf({ messages })),
+    );
+    const first = store.source.getView();
+    // A new render rebuilds the inputs, the message array and the error.
+    store.update(
+      conversationViewOf(inputsOf({ messages: [...messages], notice: null })),
+    );
+    expect(store.source.getView()).toBe(first);
+
+    store.update(conversationViewOf(inputsOf({ messages, stopPending: true })));
+    const second = store.source.getView();
+    expect(second).not.toBe(first);
+    expect(second.stopPending).toBe(true);
+    // An unchanged message keeps its envelope, so its conversion stays cached.
+    expect(second.messages[0]).toBe(first.messages[0]);
+  });
+
+  test("publish tells subscribers once per new view", () => {
+    const store = createConversationSourceStore(
+      () => handlers,
+      conversationViewOf(inputsOf({})),
+    );
+    const listener = vi.fn();
+    store.source.subscribe(listener);
+    store.publish();
+    expect(listener).not.toHaveBeenCalled();
+    store.update(conversationViewOf(inputsOf({ isRunning: true })));
+    store.publish();
+    store.publish();
+    expect(listener).toHaveBeenCalledOnce();
+  });
+});

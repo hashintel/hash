@@ -8,7 +8,8 @@
  * @role Brunch's chat: transcript, composer, tools and Voice, through the plugin `api`
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useAui } from "@assistant-ui/react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import {
   useAssistantPanel,
@@ -16,6 +17,7 @@ import {
 } from "@hashintel/petrinaut/ui/plugin";
 
 import { withoutBrowserResultMetadata } from "../../client-tools/browser-tool-result";
+import { ConversationRuntimeProvider } from "../conversation-runtime";
 import {
   AiAssistantContents,
   getTranscriptLabel,
@@ -58,6 +60,30 @@ interface AiAssistantPanelProps {
   onInitialMessageConsumed?: () => void;
 }
 
+/**
+ * Hands its children the conversation runtime's Send and Stop, which reach the
+ * source's `send` and `stop` in the caller's tick. Stop is only offered while
+ * the view's `mayStop` holds, since `cancelRun` throws without it.
+ */
+const WithRuntimeSendAndStop = ({
+  children,
+}: {
+  children: (runtime: {
+    send: (text: string) => void;
+    stop: () => void;
+  }) => ReactNode;
+}) => {
+  const aui = useAui();
+  return children({
+    send: (text) => {
+      aui.thread().append(text);
+    },
+    stop: () => {
+      aui.thread().cancelRun();
+    },
+  });
+};
+
 const ConversationAiAssistantPanel = ({
   aiAssistant,
   api,
@@ -72,7 +98,7 @@ const ConversationAiAssistantPanel = ({
   // The panel owns open state. Voice runs inside the open panel; the plugin
   // panel has no compact dock (FE-2046).
   const { isOpen: isAiAssistantOpen } = useAssistantPanel();
-  const { panel } = usePanelConversation({
+  const { source, panel } = usePanelConversation({
     aiAssistant,
     api,
     initialMessage,
@@ -198,11 +224,13 @@ const ConversationAiAssistantPanel = ({
       .map(({ toolName }) => toolName),
   );
 
-  const submitComposerInput = () => {
-    panel.submitUserText(panel.input);
-  };
-
-  const contents = (
+  // The typed composer's Send and Stop go through the conversation runtime;
+  // every other send (offered answers, chips, retries, Ledger comments, Voice,
+  // the initial message) stays a host path for now.
+  const renderContents = (runtime: {
+    send: (text: string) => void;
+    stop: () => void;
+  }) => (
     <AiAssistantContents
       additionalTab={aiAssistant.additionalTab}
       headerActions={aiAssistant.headerActions}
@@ -227,9 +255,7 @@ const ConversationAiAssistantPanel = ({
       hiddenToolNames={hiddenAutomaticToolNames}
       // The contents read tool outputs whole, so a browser result's metadata,
       // kept beside its output for the conversation runtime, is left out here.
-      messages={withoutBrowserResultMetadata(
-        aiAssistant.mapMessagesForDisplay?.(messages) ?? messages,
-      )}
+      messages={withoutBrowserResultMetadata(panel.displayMessages)}
       noReply={panel.noReply}
       renderSystemMessage={aiAssistant.renderSystemMessage}
       onClearMessages={panel.onClearMessages}
@@ -248,13 +274,16 @@ const ConversationAiAssistantPanel = ({
         panel.submitUserText(prompt, "message", true);
       }}
       onStop={() => {
-        // Flag the deliberate stop, then abort. The actual settling of the
-        // partial transcript and the "Response stopped" note happen in
-        // `onFinish`, once the SDK has fully unwound the stream — finalizing
-        // here would race the chunks the SDK is still flushing.
-        void panel.stopComposer();
+        // Through the runtime to `stopComposer`, which flags the deliberate
+        // stop, then aborts. The actual settling of the partial transcript and
+        // the "Response stopped" note happen in `onFinish`, once the SDK has
+        // fully unwound the stream — finalizing here would race the chunks the
+        // SDK is still flushing.
+        runtime.stop();
       }}
-      onSubmit={submitComposerInput}
+      onSubmit={() => {
+        runtime.send(panel.input);
+      }}
       promptChips={promptChips}
       primaryAttention={primaryAttention}
       primaryLabel={aiAssistant.primaryLabel}
@@ -274,7 +303,9 @@ const ConversationAiAssistantPanel = ({
         deliveries: panel.toolCallDeliveries,
       }}
     >
-      {contents}
+      <ConversationRuntimeProvider source={source}>
+        <WithRuntimeSendAndStop>{renderContents}</WithRuntimeSendAndStop>
+      </ConversationRuntimeProvider>
     </LocalToolCallAuthorityContext>
   );
 };
