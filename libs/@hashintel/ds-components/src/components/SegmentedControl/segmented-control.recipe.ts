@@ -180,7 +180,7 @@ export const styles = sva({
       sm: {
         root: {
           ...formSizes.variants.sizes.sm,
-          "--sc-radius": "radii.lg",
+          "--sc-radius": "radii.md",
           "--sc-item-px": "[8px]",
         },
         itemText: { fontSize: "[14px]" },
@@ -196,7 +196,7 @@ export const styles = sva({
       lg: {
         root: {
           ...formSizes.variants.sizes.lg,
-          "--sc-radius": "radii.2xl",
+          "--sc-radius": "radii.lg",
           "--sc-item-px": "[12px]",
         },
         itemText: { fontSize: "[15px]" },

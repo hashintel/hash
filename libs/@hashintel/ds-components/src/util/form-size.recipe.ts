@@ -13,55 +13,60 @@ import { cva } from "@hashintel/ds-helpers/css";
  * each property are emitted to the stylesheet and reused by every recipe
  * that spreads from this config.
  *
- *   size | textStyle | --form-padding-y | --form-line-height | --base-input-connector-width
- *   -----+-----------+------------------+--------------------+-----------------------------
- *   xxs  | xxs       | 1px              | 12px               | 5px
- *   xs   | xs        | spacing.0        | 14px               | 6px
- *   sm   | sm        | spacing.0.5      | 18px               | 8px
- *   md   | base      | spacing.1        | 22px               | 10px
- *   lg   | base      | spacing.2        | 22px               | 12px
+ *   size | textStyle | --form-line-height | --form-padding-y | height | --base-input-connector-width
+ *   -----+-----------+--------------------+------------------+--------+-----------------------------
+ *   xxs  | xs        | 14px               | 2px              | 20px   | 5px
+ *   xs   | xs        | 14px               | 4px              | 24px   | 6px
+ *   sm   | sm        | 18px               | 3px              | 26px   | 8px
+ *   md   | base      | 22px               | 3px              | 30px   | 10px
+ *   lg   | lg        | 24px               | 4px              | 34px   | 12px
  *
  * `--form-border-width` is `1px` for every size. The line-height matches
  * the corresponding `textStyle` definition; call sites multiply it by
  * `var(--leading-factor)` and round to 2px, as the text styles do, so the
  * global leading utility still applies.
+ *
+ * The height of a control is its line height, its padding above and below,
+ * and its two borders. Each padding is what the height leaves once the line
+ * height and the borders are taken out, and it scales with
+ * `--density-factor`, as the spacing tokens do.
  */
 export const formSizes = {
   variants: {
     sizes: {
       xxs: {
-        textStyle: "xxs",
+        textStyle: "xs",
         "--form-border-width": "1px",
-        "--form-padding-y": "1px",
-        "--form-line-height": "12px",
+        "--form-padding-y": "calc(2px * var(--density-factor, 1))",
+        "--form-line-height": "14px",
         "--base-input-connector-width": "5px",
       },
       xs: {
         textStyle: "xs",
         "--form-border-width": "1px",
-        "--form-padding-y": "spacing.0",
+        "--form-padding-y": "calc(4px * var(--density-factor, 1))",
         "--form-line-height": "14px",
         "--base-input-connector-width": "6px",
       },
       sm: {
         textStyle: "sm",
         "--form-border-width": "1px",
-        "--form-padding-y": "spacing.0.5",
+        "--form-padding-y": "calc(3px * var(--density-factor, 1))",
         "--form-line-height": "18px",
         "--base-input-connector-width": "8px",
       },
       md: {
         textStyle: "base",
         "--form-border-width": "1px",
-        "--form-padding-y": "spacing.1",
+        "--form-padding-y": "calc(3px * var(--density-factor, 1))",
         "--form-line-height": "22px",
         "--base-input-connector-width": "10px",
       },
       lg: {
-        textStyle: "base",
+        textStyle: "lg",
         "--form-border-width": "1px",
-        "--form-padding-y": "spacing.2",
-        "--form-line-height": "22px",
+        "--form-padding-y": "calc(4px * var(--density-factor, 1))",
+        "--form-line-height": "24px",
         "--base-input-connector-width": "12px",
       },
     },

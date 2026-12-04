@@ -45,3 +45,9 @@ The stylesheet uses three points on that axis, and no others. Each `@font-face` 
 Any other weight falls on one of the three: up to 410 renders at 410, from 411 to 500 at 450, and above 500 at 700.
 
 The files of both families are in `hash-sans/`, beside the EULA.
+
+## Modifications
+
+HASH has changed the font files in these ways since receiving them:
+
+- **Vertical metrics.** The typographic ascender and descender in the `OS/2` table are 950 and -250, the values the `hhea` table already had. The files arrived with 775 and -225 there, and with the flag that tells a browser to use that set. That put the baseline too high: capitals sat 7.5% of the font size above the centre of a line. [`fix-vertical-metrics.mjs`](./fix-vertical-metrics.mjs) makes the change and alters nothing else in a file. Run it on any font file added to this package.

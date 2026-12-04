@@ -1645,7 +1645,7 @@
         "resolvedType": "FLOAT"
       },
       "semibold": {
-        "value": 600,
+        "value": 700,
         "type": "fontWeight",
         "resolvedType": "FLOAT"
       }
