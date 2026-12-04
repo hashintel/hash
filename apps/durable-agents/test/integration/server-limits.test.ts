@@ -121,9 +121,13 @@ const unparkedBrowserExtension = defineExtension({
 /**
  * A generation hook that lets the run's first model request through and
  * holds every later one until its Harness closes: a generation a crash cuts
- * off on every open, between its requests.
+ * off on every open, between its requests. `onHold` runs once a request is
+ * held: its generation is then stored as running in its request phase, which
+ * a takeover counts as a restart. Before that, the generation may run in
+ * memory while storage still holds it as waiting, and a takeover counts
+ * nothing.
  */
-const holdLaterRequests = () => {
+const holdLaterRequests = (onHold: () => void) => {
   let requests = 0;
   return defineExtension({
     name: "hold-later-requests",
@@ -132,6 +136,7 @@ const holdLaterRequests = () => {
         beforeRequest: async (_request, _api, hookContext) => {
           requests += 1;
           if (requests === 1) return undefined;
+          onHold();
           return new Promise<never>((_resolve, reject) => {
             hookContext.abortSignal?.addEventListener("abort", () =>
               reject(new Error("closed")),
@@ -187,6 +192,7 @@ const startInstance = (
   const crashEndings: ({ conversationId: string } & NonNullable<
     ReturnType<typeof crashEndingOf>
   >)[] = [];
+  const heldRequest = Promise.withResolvers<void>();
   const server = createDurableAgentsServer({
     now: Date.now,
     openStorage: postgresConversationStorage(pool),
@@ -196,7 +202,8 @@ const startInstance = (
       registry.install(browserExtension);
       registry.install(hangExtension);
       registry.install(noteExtension);
-      if (holdsLaterRequests) registry.install(holdLaterRequests());
+      if (holdsLaterRequests)
+        registry.install(holdLaterRequests(() => heldRequest.resolve()));
       return registry;
     },
     models,
@@ -225,6 +232,8 @@ const startInstance = (
     server,
     transport,
     crashEndings,
+    /** With `holdsLaterRequests`: settles once a model request is held. */
+    heldRequest: heldRequest.promise,
     modelRequests: () => faux.state.callCount,
     close: async () => {
       await server.close();
@@ -463,16 +472,19 @@ test("a run a crash cut off at the restart limit ends visibly: an error, not a s
   try {
     void drain(await send(first, chatId)).catch(() => {});
     // The note's round is done and the generation holds its next request: only it runs.
-    await eventually(async () => {
+    // `inspect` calls a task running from its reservation, before storage
+    // does, so wait for the held request rather than the running state.
+    await first.heldRequest;
+    {
       const { harness } = await openConversation(first, chatId);
       const { tasks } = await harness.inspect(context);
-      const running = tasks.filter(({ state }) => state.kind === "running");
-      return running.length === 1 &&
-        running[0]?.record.kind === "pi.generation" &&
-        first.modelRequests() === 1
-        ? true
-        : undefined;
-    });
+      expect(
+        tasks
+          .filter(({ state }) => state.kind === "running")
+          .map(({ record }) => record.kind),
+      ).toEqual(["pi.generation"]);
+      expect(first.modelRequests()).toBe(1);
+    }
 
     // The second instance's open counts the cut-off; at the limit, Pi ends the run.
     const followed = await second.transport.reconnectToStream({ chatId });
