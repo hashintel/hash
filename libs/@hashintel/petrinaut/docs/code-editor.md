@@ -15,6 +15,14 @@ The item’s menu in the left sidebar opens its code directly. A Canvas visualiz
 
 Every code section, the Visualizer included, is checked as you type: type errors are underlined and listed in the Diagnostics tab, completion suggests the names in scope, and pointing at a name shows its type.
 
+## Format code
+
+Press **Shift+Alt+F** (**Shift+Option+F** on a Mac) in a code section to format its code. Leaving a code section after you change its code formats it too.
+
+Formatting breaks long lines to fit the width the editor shows, up to 80 characters, so code in a narrow panel needs no horizontal scrolling. Every object your code returns puts each field on its own line: in a transition's results, each output place and each field of each token sits on a line of its own, so you can read the value given to every field.
+
+Code that does not parse yet stays as you typed it. Undo reverses a format in one step, and a format you undo is not reapplied when you leave the section. One-line fields, such as a scenario's values or a parameter constraint, are not formatted.
+
 ## Fill the panel
 
 Use the **Fill panel** button in the section header to expand that section to the full width and height of the Properties Panel’s section area. Its controls stay beside the code. The canvas and the panel’s width stay unchanged.

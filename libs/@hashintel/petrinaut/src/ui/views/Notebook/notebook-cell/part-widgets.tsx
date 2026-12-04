@@ -4,6 +4,7 @@ import { css } from "@hashintel/ds-helpers/css";
 
 import { useIsReadOnly } from "../../../../react/editing/use-is-read-only";
 import { CodeEditor } from "../../../monaco/code-editor";
+import { isApplyingFormat } from "../../../monaco/code-formatting";
 import { useDraftField } from "../../../shared/use-draft-field";
 import { focusLands } from "../../../worksheet/focus-flow";
 import { fieldLabelStyle, fieldRowStyle, fieldValueStyle } from "./part-styles";
@@ -37,8 +38,13 @@ const CellCodeBlock: React.FC<{
       onChange={(value) => {
         // Only user edits commit: models are shared by URI and reset
         // programmatically around mount and mode switches, and writing those
-        // resets back would wipe the code they carry.
-        if (value !== undefined && editorRef.current?.hasTextFocus()) {
+        // resets back would wipe the code they carry. A format on blur lands
+        // after focus has left, and commits too.
+        if (
+          value !== undefined &&
+          (editorRef.current?.hasTextFocus() ||
+            isApplyingFormat(editorRef.current))
+        ) {
           onChange(value);
         }
       }}

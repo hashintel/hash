@@ -4,6 +4,7 @@ import { Tooltip } from "@hashintel/ds-components";
 import { css, cva } from "@hashintel/ds-helpers/css";
 
 import { CODE_FONT_FAMILY } from "../shared/ui-constants";
+import { attachCodeFormatting } from "./code-formatting";
 import { MonacoContext } from "./context";
 import { releaseReplacedModels } from "./release-replaced-models";
 
@@ -320,6 +321,13 @@ const CodeEditorInner: React.FC<
           editorInstance.setScrollTop(0);
         }
       });
+    }
+
+    if (!singleLine) {
+      // Single-line inputs hold expressions: a formatter would add a
+      // semicolon, and a line break submits them.
+      const formatting = attachCodeFormatting(editorInstance, monacoInstance);
+      editorInstance.onDidDispose(() => formatting.dispose());
     }
 
     editorInstance.onDidFocusEditorText(() => {
