@@ -1,3 +1,4 @@
+import { blockedBySchedulesExtension } from "@local/hash-isomorphic-utils/flows/schedule-types";
 import {
   addStepIdsToDiagnostics,
   formatFlowDefinitionDiagnostics,
@@ -20,6 +21,7 @@ import {
 } from "./flow-schedule";
 import {
   getFlowScheduleProblems,
+  getFlowTypeProblem,
   getScheduledFlowRun,
 } from "./shared/get-flow-schedule-problems";
 import { getFlowDefinitionEntity } from "./shared/get-runnable-flow-definition";
@@ -131,24 +133,37 @@ export const updateFlowDefinitionResolver: ResolverFn<
       activeSchedules.map(async (schedule) => {
         const { name } = simplifyProperties(schedule.properties);
 
+        const { taskQueue: scheduledFlowType } = await getScheduledFlowRun(
+          graphQLContext,
+          schedule,
+        );
+
+        /* A schedule set up for another type of flow gets its own advice, as resuming it would still be refused. */
         const problems = checked.isRunnable
           ? getFlowScheduleProblems({
               flowDefinition: checked.flowDefinition,
               schedule,
-              scheduledFlowType: (
-                await getScheduledFlowRun(graphQLContext, schedule)
-              ).taskQueue,
+              scheduledFlowType,
+              when: "saving",
             })
-          : ["the flow wouldn't be valid"];
+          : [
+              getFlowTypeProblem({
+                flowDefinition: checked.flowDefinition,
+                scheduledFlowType,
+                when: "saving",
+              }) ??
+                "it can only run the flow once its problems are fixed. Pause it to save your changes, and resume it once they're fixed.",
+            ];
 
-        return problems.map((problem) => `- schedule "${name}": ${problem}`);
+        return problems.map((problem) => `- "${name}": ${problem}`);
       }),
     )
   ).flat();
 
   if (scheduleProblems.length > 0) {
     throw GraphQLError.badRequest(
-      `This change would stop the flow's active schedules from running it. Pause them first to make it.\n${scheduleProblems.join("\n")}`,
+      `This change would stop the flow's schedules from running it:\n${scheduleProblems.join("\n")}`,
+      blockedBySchedulesExtension,
     );
   }
 

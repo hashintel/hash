@@ -246,6 +246,7 @@ export { composesOnly, sameRules } from "./instance/host-rules";
 export type { PetrinautRules } from "./instance/host-rules";
 
 // --- Composition: core.composition ---
+export { scopedId } from "./composition/scoped-id";
 export {
   describeFusionMember,
   findFusionWithMember,

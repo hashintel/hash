@@ -58,12 +58,31 @@ const drawnAs = (bounds: Bounds, fullHeight: number): Keyframe => ({
   clipPath: `inset(0px 0px ${Math.max(0, fullHeight - bounds.height)}px 0px)`,
 });
 
+/** Whether focus is in what the section shows, below its header. */
+const hasFocusInContent = (section: HTMLElement): boolean => {
+  const active = document.activeElement;
+  return (
+    active !== null &&
+    section.contains(active) &&
+    active.closest("[data-subview-header]") === null
+  );
+};
+
+/**
+ * Moves focus to a control of the section's header, for a section that
+ * changed size under a keyboard user. Focus that is already in the section's
+ * content stays there: whoever opened the section for its content, as a link
+ * to a line of its code does, has put it there.
+ */
 const focusHeader = (
   section: HTMLElement,
   selector: string,
   fallbackSelector?: string,
 ) => {
   requestAnimationFrame(() => {
+    if (hasFocusInContent(section)) {
+      return;
+    }
     const target =
       section.querySelector<HTMLElement>(selector) ??
       (fallbackSelector

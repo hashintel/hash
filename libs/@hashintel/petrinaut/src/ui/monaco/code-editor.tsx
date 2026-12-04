@@ -6,6 +6,7 @@ import { css, cva } from "@hashintel/ds-helpers/css";
 import { UserSettingsContext } from "../../react/state/user-settings-context";
 import { CODE_FONT_FAMILY } from "../shared/ui-constants";
 import { resolveCodeEditorThemeId } from "./code-editor-themes";
+import { FocusOnRequest } from "./code-editor/focus-on-request";
 import { MonacoContext } from "./context";
 import { releaseReplacedModels } from "./release-replaced-models";
 
@@ -213,6 +214,7 @@ const CodeEditorInner: React.FC<
   value,
   onChange,
   mountSelection,
+  path,
   ...props
 }) => {
   const { Editor } = environment;
@@ -224,9 +226,11 @@ const CodeEditorInner: React.FC<
   // Withholding `value` makes @monaco-editor/react skip its sync; the prop
   // resumes syncing external changes once focus leaves.
   const [editorFocused, setEditorFocused] = useState(false);
-  // Until Monaco mounts, its `loading` label sits where the placeholder
-  // would, so the placeholder waits for the mount rather than overlapping it.
-  const [editorMounted, setEditorMounted] = useState(false);
+  // The editor Monaco last mounted: a new one each time an `Activity` shows
+  // this again. Until the first, Monaco's `loading` label sits where the
+  // placeholder would, so the placeholder waits for it.
+  const [mountedEditor, setMountedEditor] =
+    useState<editor.IStandaloneCodeEditor | null>(null);
 
   useEffect(() => {
     if (!onEscape) {
@@ -268,7 +272,7 @@ const CodeEditorInner: React.FC<
     editorRef.current = editorInstance;
     releaseReplacedModels(editorInstance);
     setEditorFocused(false);
-    setEditorMounted(true);
+    setMountedEditor(editorInstance);
 
     // With a `path`, @monaco-editor/react reuses the existing model and
     // ignores `value` — a reopened editor would show the model's stale text
@@ -399,12 +403,16 @@ const CodeEditorInner: React.FC<
 
   return (
     <>
-      {placeholder && !value && editorMounted && (
+      {placeholder && !value && mountedEditor && (
         <div className={placeholderStyle}>{placeholder}</div>
+      )}
+      {path !== undefined && (
+        <FocusOnRequest path={path} editorInstance={mountedEditor} />
       )}
       <Editor
         theme={resolveCodeEditorThemeId(codeEditorTheme)}
         saveViewState={false}
+        path={path}
         height={singleLine ? SINGLE_LINE_TOTAL_HEIGHT : "100%"}
         options={editorOptions}
         onMount={(editorInstance, monacoInstance) =>

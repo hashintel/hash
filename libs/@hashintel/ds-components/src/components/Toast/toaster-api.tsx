@@ -1,6 +1,6 @@
 import { cloneElement, isValidElement } from "react";
 
-import { Toast, type ToastProps, type ToastTitleProps } from "./toast";
+import { Toast, type ToastProps } from "./toast";
 
 /** A `<Toast>` element, accepted by the `toaster` functions. */
 export type ToastElement = React.ReactElement<ToastProps>;
@@ -8,14 +8,6 @@ export type ToastElement = React.ReactElement<ToastProps>;
 export type ToastOptions = Omit<ToastProps, "withPadding" | "children"> & {
   /** The toast's heading, rendered as a `Toast.Title`. */
   title?: React.ReactNode;
-  /**
-   * The title's leading icon: `true` for the tone's default icon, `false` for
-   * none, a named design-system icon, or arbitrary custom content. Ignored
-   * without `title`.
-   */
-  icon?: ToastTitleProps["icon"];
-  /** Whether the title's icon slot shows a spinner. Ignored without `title`. */
-  loading?: boolean;
   /** The toast's main message, rendered as a `Toast.Body`. */
   body?: React.ReactNode;
   /** The action buttons, rendered as a `Toast.Actions` row. */
@@ -44,22 +36,15 @@ export const isToastElement = (
   input: ToasterToastInput,
 ): input is ToastElement => isValidElement(input);
 
-type ToastContentOptions = Pick<
-  ToastOptions,
-  "title" | "icon" | "loading" | "body" | "actions"
->;
+type ToastContentOptions = Pick<ToastOptions, "title" | "body" | "actions">;
 
 const buildToastContent = ({
   title,
-  icon,
-  loading,
   body,
   actions,
 }: ToastContentOptions): React.ReactNode => (
   <>
-    {title !== undefined && (
-      <Toast.Title title={title} icon={icon} loading={loading} />
-    )}
+    {title !== undefined && <Toast.Title title={title} />}
     {body !== undefined && <Toast.Body>{body}</Toast.Body>}
     {actions !== undefined && <Toast.Actions actions={actions} />}
   </>
@@ -72,37 +57,17 @@ export const buildToastElement = (
   if (isToastElement(input)) {
     return cloneElement(input, { id });
   }
-  const { title, icon, loading, body, actions, ...rootProps } = input;
+  const { title, body, actions, ...rootProps } = input;
   return (
     <Toast {...rootProps} id={id}>
-      {buildToastContent({ title, icon, loading, body, actions })}
+      {buildToastContent({ title, body, actions })}
     </Toast>
-  );
-};
-
-export const mergeToastPatch = (
-  input: ToasterToastInput,
-  patch: Partial<ToastOptions>,
-): ToasterToastInput => {
-  if (!isToastElement(input)) {
-    return { ...input, ...patch };
-  }
-  const { title, icon, loading, body, actions, ...rootPatch } = patch;
-  const hasContent =
-    title !== undefined || body !== undefined || actions !== undefined;
-  if (!hasContent) {
-    return cloneElement(input, rootPatch);
-  }
-  return cloneElement(
-    input,
-    rootPatch,
-    buildToastContent({ title, icon, loading, body, actions }),
   );
 };
 
 export type ToasterHandle = {
   create: (input: ToasterToastInput) => string;
-  update: (id: string | number, patch: Partial<ToastOptions>) => void;
+  update: (id: string | number, input: ToasterToastInput) => void;
   close: (id: string | number) => void;
 };
 
@@ -134,14 +99,31 @@ const requireHandle = (): ToasterHandle => {
   return handle;
 };
 
+/** The settle phase inherits the loading toast's placement, variant, and layout. */
 const settlePhaseInput = (
   input: ToasterToastInput,
-  tone: ToastProps["tone"],
+  defaults: Pick<ToastProps, "tone" | "position" | "variant" | "layout">,
   id: string,
 ): ToasterToastInput =>
   isToastElement(input)
-    ? cloneElement(input, { id, tone: input.props.tone ?? tone })
-    : { tone, ...input, id };
+    ? cloneElement(input, {
+        id,
+        tone: input.props.tone ?? defaults.tone,
+        position: input.props.position ?? defaults.position,
+        variant: input.props.variant ?? defaults.variant,
+        layout: input.props.layout ?? defaults.layout,
+      })
+    : { ...defaults, ...input, id };
+
+/** A toast lives in one Toaster; id-targeted calls go to every mounted one. */
+const forEachHandle = (callback: (handle: ToasterHandle) => void) => {
+  if (registeredHandles.length === 0) {
+    throw new Error("The toaster functions require a mounted Toaster");
+  }
+  for (const handle of [...registeredHandles]) {
+    callback(handle);
+  }
+};
 
 /**
  * Shows toasts imperatively, from anywhere below (or outside) the mounted
@@ -178,9 +160,17 @@ export const toaster = {
           ...options.loading,
         } satisfies ToastOptions);
     const id = handle.create(loadingInput);
+    const { position, variant, layout } = isToastElement(loadingInput)
+      ? loadingInput.props
+      : loadingInput;
     const settle = (input: ToasterToastInput, tone: ToastProps["tone"]) => {
-      // The Toaster may have unmounted while the promise was pending.
-      activeHandle()?.create(settlePhaseInput(input, tone, id));
+      // Settle in the creating Toaster, unless it unmounted meanwhile.
+      const target = registeredHandles.includes(handle)
+        ? handle
+        : activeHandle();
+      target?.create(
+        settlePhaseInput(input, { tone, position, variant, layout }, id),
+      );
     };
     let pending: Promise<Value>;
     try {
@@ -201,12 +191,12 @@ export const toaster = {
     );
     return pending;
   },
-  /** Merges new props into a toast, identified by its id. */
-  update: (id: string | number, patch: Partial<ToastOptions>): void => {
-    requireHandle().update(id, patch);
+  /** Replaces a showing toast with a new one; nothing carries over. */
+  update: (id: string | number, input: ToasterToastInput): void => {
+    forEachHandle((handle) => handle.update(id, input));
   },
   /** Dismisses a toast by its id. */
   close: (id: string | number): void => {
-    requireHandle().close(id);
+    forEachHandle((handle) => handle.close(id));
   },
 };

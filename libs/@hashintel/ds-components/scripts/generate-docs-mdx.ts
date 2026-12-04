@@ -1,5 +1,5 @@
 /**
- * Generates the published docs surface under `dist/docs` after `tsup` has
+ * Generates the published docs surface under `dist/docs` after `tsdown` has
  * built the component and doc-block entries:
  *
  * - `dist/docs/mdx/<slug>.mdx` — each `src/components/*\/*.docs.mdx` page as
@@ -724,7 +724,7 @@ for (const blockFile of globSync("./dist/docs/blocks/*.js")) {
 
 const rehypePluginJs = path.join("dist", "docs", "rehype-markdown-class.js");
 if (!existsSync(rehypePluginJs)) {
-  throw new Error(`${rehypePluginJs} is missing — did tsup build its entry?`);
+  throw new Error(`${rehypePluginJs} is missing — did tsdown build its entry?`);
 }
 writeFileSync(
   path.join("dist", "docs", "rehype-markdown-class.d.ts"),
