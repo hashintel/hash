@@ -1,4 +1,5 @@
-use core::time::Duration;
+use alloc::string::{String, ToString as _};
+use core::{error::Error as _, fmt::Write as _, time::Duration};
 use std::time::SystemTime;
 
 use http::{HeaderMap, StatusCode, header::RETRY_AFTER};
@@ -53,7 +54,12 @@ pub enum Outcome {
     /// The attempt failed before a response arrived: the name did not resolve, connecting or the
     /// TLS handshake failed or took longer than the connect timeout, or the connection broke. If
     /// it broke after the request was written, the endpoint may have received the message.
-    Unreachable,
+    Unreachable {
+        /// The cause as the HTTP client reports it, without the URL, such as
+        /// `error sending request: client error (Connect): dns error: failed to lookup address
+        /// information`.
+        cause: String,
+    },
 }
 
 impl Outcome {
@@ -81,12 +87,21 @@ impl Outcome {
     }
 
     /// The outcome of a request that failed with `error` before a response arrived.
-    pub(crate) fn of_error(error: &reqwest::Error) -> Self {
+    pub(crate) fn of_error(error: reqwest::Error) -> Self {
         if error.is_timeout() && !error.is_connect() {
-            Self::TimedOut
-        } else {
-            Self::Unreachable
+            return Self::TimedOut;
         }
+
+        // The error's `Display` holds the whole URL, whose path or query can hold a token. Its
+        // sources do not.
+        let error = error.without_url();
+        let mut cause = error.to_string();
+        let mut source = error.source();
+        while let Some(error) = source {
+            write!(cause, ": {error}").expect("writing to a `String` should not fail");
+            source = error.source();
+        }
+        Self::Unreachable { cause }
     }
 }
 

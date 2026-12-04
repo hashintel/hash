@@ -58,6 +58,7 @@ members         = [
     "libs/@local/temporal-client",
     "libs/@local/typst-railroad",
     "libs/@local/webhook-sender",
+    "libs/@local/webhook-worker",
     "libs/@local/webhooks",
     "libs/darwin-kperf",
     "libs/darwin-kperf/codegen",
@@ -128,6 +129,7 @@ hash-status.path                    = "libs/@local/status/rust"
 hash-telemetry.path                 = "libs/@local/telemetry"
 hash-temporal-client.path           = "libs/@local/temporal-client"
 hash-webhook-sender.path            = "libs/@local/webhook-sender"
+hash-webhook-worker.path            = "libs/@local/webhook-worker"
 hash-webhooks.path                  = "libs/@local/webhooks"
 hashql-ast.path                     = "libs/@local/hashql/ast"
 hashql-compiletest.path             = "libs/@local/hashql/compiletest"
@@ -223,11 +225,9 @@ hashbrown                          = { version = "0.17.0", default-features = fa
 heed                               = { version = "0.22.1" }
 hostname                           = { version = "0.4.2", default-features = false }
 http                               = { version = "1.3.1", default-features = false, features = ["std"] }
-http-body-util                     = { version = "0.1.3", default-features = false }
 httpdate                           = { version = "1.0.3", default-features = false }
 humansize                          = { version = "2.1.3", default-features = false }
 hyper                              = { version = "1.7.0", default-features = false }
-hyper-util                         = { version = "0.1.20", default-features = false }
 include_dir                        = { version = "0.7.4", default-features = false }
 include_dir_macros                 = { version = "0.7.4", default-features = false }
 indexmap                           = { version = "2.12.0", default-features = false }
@@ -309,6 +309,7 @@ rowan                              = { version = "0.16.1", default-features = fa
 rpds                               = { version = "1.1.2", default-features = false }
 rstest                             = { version = "0.26.1", default-features = false }
 rustc_version                      = { version = "0.4.1", default-features = false }
+rustify                            = { version = "0.7.0", default-features = false }
 rustls                             = { version = "0.23.45", default-features = false, features = ["aws_lc_rs", "std", "tls12", "prefer-post-quantum"] }
 scalar_api_reference               = { version = "0.2.12", default-features = false }
 scc                                = { version = "3.8.4", default-features = false }
@@ -382,6 +383,7 @@ unsynn                             = { version = "0.3.0", default-features = fal
 url                                = { version = "2.5.7", default-features = false }
 utoipa                             = { version = "4.2.3", default-features = false }
 uuid                               = { version = "1.18.1", default-features = false }
+vaultrs                            = { version = "0.8.0", default-features = false, features = ["rustls"] }
 walkdir                            = { version = "2.5.0", default-features = false }
 wasm-bindgen                       = { version = "0.2.100", default-features = false }
 wasm-bindgen-test                  = { version = "0.3.50", default-features = false }

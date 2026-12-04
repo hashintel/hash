@@ -9,19 +9,21 @@ authors.workspace = true
 
 [dependencies]
 # Public workspace dependencies
-error-stack = { workspace = true, public = true }
-type-system = { workspace = true, public = true }
+error-stack                    = { workspace = true, public = true }
+hash-graph-temporal-versioning = { workspace = true, public = true }
+type-system                    = { workspace = true, public = true }
 
 # Public third-party dependencies
 serde      = { workspace = true, public = true, features = ["derive"] }
 serde_core = { workspace = true, public = true }
+url        = { workspace = true, public = true, features = ["serde"] }
 uuid       = { workspace = true, public = true, features = ["serde", "std", "v7"] }
 
 # Private workspace dependencies
 hash-doc-mermaid = { workspace = true }
 
 # Private third-party dependencies
-derive_more  = { workspace = true, features = ["display", "error"] }
+derive_more  = { workspace = true, features = ["debug", "display", "error"] }
 futures-util = { workspace = true }
 lapin        = { workspace = true, features = ["default-runtime", "rustls"] }
 serde_json   = { workspace = true }

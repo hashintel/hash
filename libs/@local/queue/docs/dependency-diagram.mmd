@@ -22,12 +22,13 @@ graph TD
     11[hash-queue]
     class 11 root
     12[<a href="../hash_temporal_client/index.html">hash-temporal-client</a>]
-    13[<a href="../error_stack/index.html">error-stack</a>]
-    14[<a href="../hash_graph_test_data/index.html">hash-graph-test-data</a>]
+    13[<a href="../hash_webhook_worker/index.html">hash-webhook-worker</a>]
+    14[<a href="../error_stack/index.html">error-stack</a>]
+    15[<a href="../hash_graph_test_data/index.html">hash-graph-test-data</a>]
     0 --> 6
     0 --> 11
     1 --> 7
-    1 -.-> 14
+    1 -.-> 15
     2 -.-> 3
     2 --> 10
     3 --> 4
@@ -36,11 +37,12 @@ graph TD
     6 --> 8
     6 --> 12
     7 --> 2
-    8 -.-> 14
+    8 -.-> 15
     9 --> 4
     10 -.-> 9
     10 --> 9
-    10 --> 13
+    10 --> 14
     11 --> 1
     12 --> 1
-    14 --> 6
+    13 --> 11
+    15 --> 6

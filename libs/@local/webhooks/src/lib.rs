@@ -63,7 +63,7 @@ mod secret;
 mod symmetric;
 
 pub use self::{
-    asymmetric::{AsymmetricKey, AsymmetricSecret, PublicKey},
+    asymmetric::{AsymmetricKey, AsymmetricSecret, AsymmetricSignature, PublicKey},
     headers::{WEBHOOK_ID, WEBHOOK_SIGNATURE, WEBHOOK_TIMESTAMP},
     keys::{SigningKey, SigningKeys},
     message::{EndpointId, IdParseError, MessageId, WebhookMessage},
