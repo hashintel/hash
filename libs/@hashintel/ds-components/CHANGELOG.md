@@ -1,5 +1,43 @@
 # @hashintel/ds-components
 
+## 0.6.0
+
+### Minor Changes
+
+- Stop shipping invalid styles in `panda.buildinfo.json`: those extracted from story and test files, and from component props named like CSS properties (`position`, `overflow`, `width`, `direction`). The `@hashintel/ds-helpers/jsx` components now take styles through the `css` prop and their pattern props only (`<VStack gap="2" css={{ alignItems: "center" }}>`), not as individual style props. ([#10452](https://github.com/hashintel/hash/pull/10452))
+
+- **Breaking:** `Combobox` no longer accepts the `maxLength`, `minLength`, `pattern`, or `spellcheck` input props. ([#10455](https://github.com/hashintel/hash/pull/10455))
+
+- **Breaking:** The preset's radius tokens from `xl` up are each one step smaller (`xl` is 10px, `2xl` 12px, `3xl` 16px, `4xl` 24px), so move each use up one name to keep its radius; the old 32px `4xl` has no replacement. ([#10655](https://github.com/hashintel/hash/pull/10655))
+
+- **Breaking:** `menuClassName` on `Menu` and `SelectableList` items with `subItems` is now `subMenuClassName`. ([#10603](https://github.com/hashintel/hash/pull/10603))
+
+- **Breaking:** `Slider` has a new look, two new types (`dot` and `range`) and is now a controlled input — `value` is required, and `onChange` fires once per interaction with the settled value (use `onDrag` for every value on the way). `onChangeEnd`, `label`, `showValueText`, `variant`, `defaultValue` and `style` are removed - name the slider with a `Form.Field` label or `aria-label` instead. `SliderProps` and `SliderVariant` type exports are removed as well - use `ComponentProps<typeof Slider>` instead. ([#10691](https://github.com/hashintel/hash/pull/10691))
+
+- **Breaking:** `Toast.Title` no longer accepts `icon` and `loading` — pass them to `Toast` instead. A toast without a title now shows its icon too, in both the element and props forms; pass `icon={false}` to hide it. ([#10605](https://github.com/hashintel/hash/pull/10605))
+
+- **Breaking:** `Toast`'s `--toast-width` CSS variable is now `--toast-max-width`, as a toast shrinks to fit shorter content, and `toaster.update` replaces the toast rather than merging into it — pass the complete toast, since omitted props fall back to their defaults. Add a `layout` prop to `Toast` and the `toaster` functions: `"singleLine"` keeps the actions beside the title, widening the toast instead of wrapping them below. ([#10605](https://github.com/hashintel/hash/pull/10605))
+
+### Patch Changes
+
+- Add `Kbd`, which shows a key or key combination in a keycap labelled for the user's platform, for use in menu item suffixes, tooltips, and inline hints. ([#10612](https://github.com/hashintel/hash/pull/10612))
+
+- Fix `NumberInput` rewriting the text as it is typed, which turned a 22-digit number into `1e+21`, reset the field on the next digit, and made a value such as `1.05` impossible to type. Typing now stops at `Number.MAX_SAFE_INTEGER` in either direction. ([#10675](https://github.com/hashintel/hash/pull/10675))
+
+- `Select`, `Combobox`, `Filter`, `Menu`, `RightClickMenu`, and `BreadCrumbs` dropdowns read `--dropdown-max-height` and `--dropdown-max-width`, which override the list's default size. ([#10603](https://github.com/hashintel/hash/pull/10603))
+
+- `Tabs.TabList` accepts a `ref` for its container element, plus a `tabsRef`, ARIA attributes and `onKeyDown`, all applied to the tablist element; `onKeyDown` runs before its arrow-key navigation. `Tabs.TabContent` items accept a `ref` and `onScroll`, applied to their tabpanel element, so a panel can be its own scroll container. ([#10607](https://github.com/hashintel/hash/pull/10607))
+
+- Add `TagsInput`, a text input that turns typed entries into removable tags. ([#10455](https://github.com/hashintel/hash/pull/10455))
+
+- Add ReorderableList component ([#10391](https://github.com/hashintel/hash/pull/10391))
+
+- `SortMenu` sorters accept a `defaultDirection`, the direction applied when the sorter is picked while another is active, so a date can start newest-first instead of ascending. ([#10415](https://github.com/hashintel/hash/pull/10415))
+
+- Add `Toast` and `Toaster`, transient notifications that stack at a viewport edge or corner, shown declaratively or through the `toaster` functions. ([#10567](https://github.com/hashintel/hash/pull/10567))
+- Updated dependencies:
+  - @hashintel/ds-helpers@0.3.0
+
 ## 0.5.1
 
 ### Patch Changes
