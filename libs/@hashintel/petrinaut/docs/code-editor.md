@@ -13,7 +13,7 @@ Select a place, transition, or differential equation in the canvas or left sideb
 
 The item’s menu in the left sidebar opens its code directly. A Canvas visualizer’s **Edit visualizer code** button opens and focuses its expanded code section. For a place with dynamics, the arrow on each row of its **Dynamics** section opens that equation’s properties and code.
 
-Every code section, the Visualizer included, is checked as you type: type errors are underlined and listed in the Diagnostics tab, completion suggests the names in scope, and pointing at a name shows its type.
+Every code section, the Visualizer included, is checked as you type: type errors are underlined and listed in the Diagnostics tab, completion suggests the names in scope, and pointing at a name shows its type. Click a problem in the Diagnostics tab to open its code: the section fills the panel, the editor takes focus, and the cursor is where the problem starts, with that line in view.
 
 ## Fill the panel
 
