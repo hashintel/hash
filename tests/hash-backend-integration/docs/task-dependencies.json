@@ -205,6 +205,7 @@
         "hash-graph-authorization",
         "hash-graph-embeddings",
         "hash-graph-postgres-store",
+        "hash-graph-relay",
         "hash-graph-store",
         "hash-graph-temporal-versioning",
         "hash-graph-test-data",
