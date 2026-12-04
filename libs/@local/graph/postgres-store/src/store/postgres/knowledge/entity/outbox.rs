@@ -7,11 +7,15 @@ use error_stack::{Report, ResultExt as _};
 use futures::{Stream, StreamExt as _, TryFutureExt as _};
 use hash_graph_store::error::{QueryError, UpdateError};
 use hash_graph_temporal_versioning::{DecisionTime, Timestamp, TransactionTime};
-use postgres_types::{FromSql, IsNull, ToSql, Type, to_sql_checked};
+use postgres_types::{FromSql, IsNull, Json, ToSql, Type, to_sql_checked};
 use tokio_postgres::{GenericClient as _, Row};
 use tracing::Instrument as _;
 use type_system::{
-    knowledge::entity::{EntityId, id::EntityUuid},
+    knowledge::{
+        entity::{EntityId, id::EntityUuid},
+        property::PropertyObject,
+    },
+    ontology::BaseUrl,
     principal::actor::{ActorEntityUuid, ActorId},
 };
 
@@ -94,7 +98,7 @@ WITH page AS (
     LIMIT $3
 )
 SELECT page.*,
-       COALESCE(matches.subscriptions, '{}') AS subscriptions
+       COALESCE(matches.subscriptions, '[]') AS subscriptions
 FROM page
 LEFT JOIN LATERAL (
     SELECT entity_edition_cache.base_urls,
@@ -110,7 +114,14 @@ LEFT JOIN LATERAL (
     LIMIT 1
 ) AS types ON TRUE
 LEFT JOIN LATERAL (
-    SELECT array_agg(subscription.entity_uuid ORDER BY subscription.entity_uuid) AS subscriptions
+    SELECT jsonb_agg(
+               jsonb_build_object(
+                   'entityUuid', subscription.entity_uuid,
+                   'entityTypeBaseUrls', entity_edition_cache.base_urls,
+                   'properties', entity_editions.properties
+               )
+               ORDER BY subscription.entity_uuid
+           ) AS subscriptions
     FROM entity_temporal_metadata AS subscription
     JOIN entity_edition_cache USING (entity_edition_id)
     JOIN entity_editions USING (entity_edition_id)
@@ -268,11 +279,23 @@ pub struct EntityOutboxEvent {
 
 /// An outbox event together with the graph subscriptions it matches, read from the outbox by
 /// [`PostgresStore::entity_outbox_matches_after`].
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct EntityOutboxMatch {
     pub event: EntityOutboxEvent,
-    /// The subscriptions of the event's web that react to the event, in ascending order.
-    pub subscriptions: Vec<EntityUuid>,
+    /// The subscriptions of the event's web that react to the event, in ascending order of their
+    /// entity UUID.
+    pub subscriptions: Vec<MatchedSubscription>,
+}
+
+/// A graph subscription as it was when the change it matches was made.
+#[derive(Debug, Clone, PartialEq, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MatchedSubscription {
+    pub entity_uuid: EntityUuid,
+    /// The base URLs of the subscription's entity types and of every type they inherit from, which
+    /// tell what kind of subscription it is.
+    pub entity_type_base_urls: Vec<BaseUrl>,
+    pub properties: PropertyObject,
 }
 
 fn decode_event(row: &Row) -> Result<EntityOutboxEvent, tokio_postgres::Error> {
@@ -399,7 +422,7 @@ where
             row.and_then(|row| {
                 Ok(EntityOutboxMatch {
                     event: decode_event(&row)?,
-                    subscriptions: row.try_get(9)?,
+                    subscriptions: row.try_get::<_, Json<Vec<MatchedSubscription>>>(9)?.0,
                 })
             })
             .map_err(|error| Report::new(error).change_context(QueryError))

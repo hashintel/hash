@@ -10,8 +10,8 @@ pub use self::{
     postgres::{
         AsClient, BeginReadOnlyTransaction, EntityChangeKind, EntityDeletion, EntityEnd,
         EntityEvent, EntityEventStream, EntityOutboxCursor, EntityOutboxEvent, EntityOutboxMatch,
-        EntityUpdate, GenericClientIter, InTransaction, IsolationLevel, NoTransaction,
-        PooledConnection, PostgresStore, PostgresStorePool, PostgresStoreSettings,
+        EntityUpdate, GenericClientIter, InTransaction, IsolationLevel, MatchedSubscription,
+        NoTransaction, PooledConnection, PostgresStore, PostgresStorePool, PostgresStoreSettings,
         PostgresStoreTransactionBuilder, SemanticSearchSettings, TransactionId, TransactionOptions,
         TransactionState,
     },
