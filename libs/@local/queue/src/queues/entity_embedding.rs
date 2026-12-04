@@ -20,14 +20,22 @@ pub struct EntityEmbedding {
 }
 
 impl Queue for EntityEmbedding {
-    const BATCH: BatchPolicy = BatchPolicy {
-        max_size: NonZeroU16::new(500).expect("batch size should not be zero"),
-        max_wait: Duration::from_secs(5),
-    };
-    const NAME: &'static str = "embedding.entity";
-    const RETRY_DELAYS: &'static [Duration] = &[
-        Duration::from_secs(5),
-        Duration::from_secs(30),
-        Duration::from_secs(300),
-    ];
+    fn batch() -> BatchPolicy {
+        BatchPolicy {
+            max_size: NonZeroU16::new(500).expect("batch size should not be zero"),
+            max_wait: Duration::from_secs(5),
+        }
+    }
+
+    fn name() -> &'static str {
+        "embedding.entity"
+    }
+
+    fn retry_delays() -> Vec<Duration> {
+        vec![
+            Duration::from_secs(5),
+            Duration::from_secs(30),
+            Duration::from_secs(300),
+        ]
+    }
 }

@@ -2,7 +2,6 @@
   "package": "hash-queue",
   "dependencies": [
     "error-stack",
-    "hash-temporal-client",
     "type-system"
   ],
   "tasks": {
