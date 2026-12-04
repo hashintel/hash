@@ -41,12 +41,16 @@ describe("getEmailTransporter", () => {
   });
 
   /* Without a sender of its own, the shared transporter would look for the API's `SYSTEM_EMAIL_*` settings. */
-  it.each([undefined, ""])(
-    "has no transporter in a deployment that sends when its sender is %j",
-    async (sender) => {
+  it.each([
+    ["aws", undefined],
+    ["aws", ""],
+    ["smtp", "   "],
+  ])(
+    "has no %s transporter in a deployment when its sender is %j",
+    async (transporterName, sender) => {
       await expect(
         getEmailTransporterWith({
-          HASH_EMAIL_TRANSPORTER: "aws",
+          HASH_EMAIL_TRANSPORTER: transporterName,
           NODE_ENV: "production",
           HASH_FLOW_EMAIL_SENDER: sender,
         }),
@@ -61,7 +65,7 @@ describe("getEmailTransporter", () => {
       getEmailTransporterWith({
         HASH_EMAIL_TRANSPORTER: "aws",
         NODE_ENV: "production",
-        HASH_FLOW_EMAIL_SENDER: "flows@example.com",
+        HASH_FLOW_EMAIL_SENDER: " flows@example.com\n",
       }),
     ).resolves.toBe(transporter);
 
@@ -70,13 +74,21 @@ describe("getEmailTransporter", () => {
     );
   });
 
-  it("uses the dummy transporter in development without a sender", async () => {
-    await expect(
-      getEmailTransporterWith({
-        HASH_EMAIL_TRANSPORTER: "dummy",
-        NODE_ENV: "development",
-        HASH_FLOW_EMAIL_SENDER: undefined,
-      }),
-    ).resolves.toBe(transporter);
-  });
+  /* A blank sender would replace the dummy transporter's own, as it only falls back to that for a missing one. */
+  it.each([undefined, "", "   "])(
+    "uses the dummy transporter's own sender in development when HASH_FLOW_EMAIL_SENDER is %j",
+    async (sender) => {
+      await expect(
+        getEmailTransporterWith({
+          HASH_EMAIL_TRANSPORTER: "dummy",
+          NODE_ENV: "development",
+          HASH_FLOW_EMAIL_SENDER: sender,
+        }),
+      ).resolves.toBe(transporter);
+
+      expect(createEmailTransporter).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ from: undefined }),
+      );
+    },
+  );
 });

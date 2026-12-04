@@ -20,7 +20,9 @@ let emailTransporter: EmailTransporter | null | undefined;
  */
 export const getEmailTransporter = (): EmailTransporter | null => {
   if (emailTransporter === undefined) {
-    const sender = process.env.HASH_FLOW_EMAIL_SENDER;
+    /* A blank sender is one that isn't set, so the dummy transporter keeps its own. */
+    const trimmedSender = process.env.HASH_FLOW_EMAIL_SENDER?.trim();
+    const sender = trimmedSender === "" ? undefined : trimmedSender;
 
     const canSend =
       process.env.HASH_EMAIL_TRANSPORTER === "dummy"
