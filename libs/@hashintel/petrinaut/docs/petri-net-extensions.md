@@ -348,10 +348,15 @@ Above the problems, the tab reads [the class of the net](simulation.md#the-class
 
 Petrinaut only reports diagnostics for code surfaces that are active for the current document and graph shape. For example, a hidden firing-time editor or a transition with no coloured outputs will not produce lambda or kernel diagnostics.
 
-Diagnostics come in two flavours:
+Diagnostics come in three severities:
 
-- **Errors** (red) -- TypeScript type/syntax errors, code that falls outside Petrinaut's supported code subset (see below), and a [predicate with no input place in a timed net](simulation.md#predicates-in-a-timed-net), listed under the transition's firing rate. These must be resolved before running a simulation: pressing Play with unresolved errors opens the Diagnostics tab instead of starting the simulation. The status indicator in the bottom toolbar shows a red cross while errors remain. Errors in a [visualizer](#visualizer) are the exception: they are listed under the place, but they never stop a run.
-- **Warnings and hints** (amber indicator) -- semantic advice that does not block simulation. Examples: `Math.random()` makes runs non-reproducible (prefer `Distribution.Uniform`), a firing rate that is always 0 so the transition can never fire, a `const` binding that is never used, or one distribution feeding several output attributes (they all receive the same sampled value).
+- **Errors** (red) -- TypeScript type/syntax errors, code that falls outside Petrinaut's supported code subset (see below), and a [predicate with no input place in a timed net](simulation.md#predicates-in-a-timed-net), listed under the transition's firing rate. These must be resolved before running a simulation: pressing Play with unresolved errors opens the Diagnostics tab instead of starting the simulation. The status indicator in the bottom toolbar shows a red cross while errors remain. Errors in a [visualizer](#visualizer) are the exception: they are listed under the place, but they never stop a run, and the indicator stays amber for them.
+- **Warnings** (amber) -- code that runs, but most likely not as you meant. They do not block simulation. Examples: `Math.random()` makes runs non-reproducible (prefer `Distribution.Uniform`), or a firing rate that is always 0 so the transition can never fire.
+- **Notes** (grey) -- remarks that need no action. Examples: a `const` binding that is never used, or one distribution feeding several output attributes (they all receive the same sampled value).
+
+The status indicator in the bottom toolbar counts errors and warnings. Notes are listed in the tab and left out of that count: a net whose only diagnostics are notes shows the green check.
+
+Each entity's heading counts its errors, warnings and notes apart, as in `1 error, 2 notes`. An error is listed in red, a warning in amber and a note in grey; a hint is listed as a note.
 
 ### Supported code subset
 
