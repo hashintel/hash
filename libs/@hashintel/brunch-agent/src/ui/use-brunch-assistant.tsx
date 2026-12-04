@@ -66,6 +66,7 @@ import {
 } from "./tools/brunch-draft-experiment-interactive-tool";
 import { BrunchExperimentFollowUp } from "./tools/brunch-experiment-follow-up";
 import {
+  approvalOptionsFor,
   type BrunchHostSave,
   createBrunchMutationAdmission,
   createBrunchMutationApprovalCoordinator,
@@ -95,7 +96,10 @@ import type { VoiceWord } from "../shared/voice-words";
 import type { PetrinautAiComposerControlContext } from "./chat/ai-assistant-composer-control";
 import type { PetrinautAiMessage } from "./chat/ai-assistant-panel";
 import type { PetrinautAiAutomaticTool } from "./chat/ai-automatic-tool";
-import type { PetrinautAiAssistant } from "./chat/petrinaut";
+import type {
+  PetrinautAiAssistant,
+  PetrinautAiToolApprovals,
+} from "./chat/petrinaut";
 import type {
   InterviewBudgetLevel,
   SdcpnInitialData,
@@ -416,6 +420,17 @@ export const useBrunchAssistant = ({
     mutationApproval.coordinator,
     hostSave,
   );
+  // The same gate, read by the panel's conversation view.
+  const toolApprovals = useMemo((): PetrinautAiToolApprovals => {
+    const { coordinator } = mutationApproval;
+    return {
+      subscribe: coordinator.subscribe,
+      getPendingSnapshot: coordinator.getPendingSnapshot,
+      approvalState: (toolCallId) => coordinator.approvalState(toolCallId),
+      resolve: (toolCallId, choice) => coordinator.resolve(toolCallId, choice),
+      optionsFor: approvalOptionsFor,
+    };
+  }, [mutationApproval]);
   const hostSaveTool = useMemo(
     () =>
       hostSave === undefined
@@ -923,6 +938,12 @@ export const useBrunchAssistant = ({
         ...(inBandBrowserTools ? mutationApprovalTools : []),
         ...(draftInteractiveTool ? [draftInteractiveTool] : []),
       ],
+      ...(inBandBrowserTools ? { toolApprovals } : {}),
+      // The observation keeps its last record while it reconnects or after it
+      // fails, so the messages it shows are out of date.
+      messagesOutOfDate:
+        flueHistory.messages !== undefined &&
+        (flueHistory.phase === "connecting" || flueHistory.phase === "error"),
       transport: brunchChatTransport,
       requestStop: () =>
         requestFlueStop(flueClientPromise, conversationTracker),
@@ -980,6 +1001,7 @@ export const useBrunchAssistant = ({
     mutationApprovalTools,
     setInterviewBudgetLevel,
     starterChips,
+    toolApprovals,
     versionLoad,
     wordsActive,
   ]);

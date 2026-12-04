@@ -1,3 +1,5 @@
+import type { ApprovalOptionKind } from "../../client/conversation/conversation-view";
+import type { ToolApprovalState } from "../../client/tools/tool-approval-state";
 import type {
   PetrinautAiComposerControl,
   PetrinautAiInputMode,
@@ -22,6 +24,23 @@ export type PetrinautAiStopResult = "already-settled" | "stop-requested";
 
 /** A tool call's lifecycle, as its card shows it. */
 export type PetrinautAiToolPresentationState = "pending" | "success" | "error";
+
+/**
+ * A read view of the host's tool approval gate: the calls waiting for a
+ * decision, where a call stands, the answers its tool offers, and answering.
+ */
+export type PetrinautAiToolApprovals = {
+  subscribe: (listener: () => void) => () => void;
+  /** A new set whenever a call enters or leaves the gate. */
+  getPendingSnapshot: () => ReadonlySet<string>;
+  approvalState: (toolCallId: string) => ToolApprovalState | null;
+  resolve: (
+    toolCallId: string,
+    choice: "allow" | "always-allow" | "deny",
+  ) => boolean;
+  /** The answers a call of `toolName` offers, by the gate's own policy. */
+  optionsFor: (toolName: string) => readonly ApprovalOptionKind[];
+};
 
 /** A tool card's tone. */
 export type PetrinautAiToolPresentationTone =
@@ -131,6 +150,10 @@ export type PetrinautAiAssistant = {
   documentHandle?: PetrinautDocHandle;
   /** Host-owned dynamic tools that render inline in the AI conversation. */
   interactiveTools?: readonly PetrinautAiInteractiveTool[];
+  /** The host's approval gate for in-band browser calls, read by the conversation view. */
+  toolApprovals?: PetrinautAiToolApprovals;
+  /** The host's history observation is reconnecting and `messages` is the last record it had. */
+  messagesOutOfDate?: boolean;
   messages?: PetrinautAiMessage[];
   /**
    * Pure presentation projection, for example host-owned voice captions.
