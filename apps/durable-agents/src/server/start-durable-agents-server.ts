@@ -103,13 +103,10 @@ export type StartDurableAgentsServerOptions = {
   /** Any of the limits, over the environment's (`limitsFromEnvironment`). */
   readonly limits?: Partial<DurableAgentsServerLimits>;
   /**
-   * Told once per crash-loop abort this process performs, as soon as the
-   * guard has aborted, even when the rest of that open fails. A process that
-   * dies between the guard's commit and this report never tells it; the
-   * conversation's `CrashLoopEntry` is the durable record.
+   * Told each of Pi Durable's reports, with the conversation whose Harness
+   * made it: among them `task_interrupted`, a task crashes ended at the
+   * restart limit (`restartLimit`).
    */
-  readonly onCrashLoop?: DurableAgentsServerOptions["onCrashLoop"];
-  /** Told each of Pi Durable's reports, with the conversation whose Harness made it. */
   readonly onReport?: DurableAgentsServerOptions["onReport"];
   /** Told when a stopped conversation's work fails to unwind after its stop answered. */
   readonly onStopError?: DurableAgentsServerOptions["onStopError"];
@@ -241,7 +238,6 @@ export const startDurableAgentsServer = async (
     admitChat: (conversation, body) =>
       admitBinding(conversation, body, installBoundSave),
     limits: { ...limitsFromEnvironment(process.env), ...options.limits },
-    onCrashLoop: options.onCrashLoop,
     onReport: options.onReport,
     onRequestError: options.onServeError,
     onStopError: options.onStopError,
