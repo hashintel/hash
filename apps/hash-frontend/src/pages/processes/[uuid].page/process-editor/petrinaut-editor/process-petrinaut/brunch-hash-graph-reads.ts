@@ -1692,7 +1692,7 @@ export const useBrunchHashGraphReadTools =
             query: queryEntitySubgraphQuery,
             variables: { request },
             // Each read reports the editions the graph holds now.
-            fetchPolicy: "network-only",
+            fetchPolicy: "no-cache",
             context: { fetchOptions: { signal } },
           })
         ).data;
@@ -1707,7 +1707,7 @@ export const useBrunchHashGraphReadTools =
               >({
                 query: queryEntityTypesQuery,
                 variables: { request },
-                fetchPolicy: "network-only",
+                fetchPolicy: "no-cache",
                 context: { fetchOptions: { signal } },
               })
             ).data,
@@ -1724,7 +1724,7 @@ export const useBrunchHashGraphReadTools =
                 query: summarizeEntitiesQuery,
                 variables: { request },
                 // Each count reports what the graph holds now.
-                fetchPolicy: "network-only",
+                fetchPolicy: "no-cache",
                 context: { fetchOptions: { signal } },
               })
             ).data,

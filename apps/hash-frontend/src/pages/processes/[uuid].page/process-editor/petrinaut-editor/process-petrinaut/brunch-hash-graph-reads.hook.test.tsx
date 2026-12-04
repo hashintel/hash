@@ -149,7 +149,7 @@ test("the type read asks the page's Apollo client for the graph's types now, and
   expect(apollo.query).toHaveBeenCalledWith(
     expect.objectContaining({
       query: queryEntityTypesQuery,
-      fetchPolicy: "network-only",
+      fetchPolicy: "no-cache",
     }),
   );
 
@@ -221,7 +221,7 @@ test("the count asks the page's Apollo client for a summary now, in the webs of 
   expect(apollo.query).toHaveBeenLastCalledWith(
     expect.objectContaining({
       query: summarizeEntitiesQuery,
-      fetchPolicy: "network-only",
+      fetchPolicy: "no-cache",
       variables: {
         request: expect.objectContaining({
           filter: expect.objectContaining({
@@ -288,7 +288,7 @@ test("the entity read asks the page's Apollo client for entities in the webs of 
   expect(output).not.toHaveProperty(["entities", 0, "external"]);
   expect(apollo.query).toHaveBeenLastCalledWith(
     expect.objectContaining({
-      fetchPolicy: "network-only",
+      fetchPolicy: "no-cache",
       variables: {
         request: expect.objectContaining({
           filter: expect.objectContaining({
