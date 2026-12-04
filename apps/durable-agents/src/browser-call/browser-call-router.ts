@@ -20,8 +20,6 @@
  * The caller's ownership middleware runs before these routes; the capability
  * proves the claim, not the user.
  */
-import { setTimeout as sleep } from "node:timers/promises";
-
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import {
   type ConversationId,
@@ -114,10 +112,13 @@ const claimStatusCodes = {
  */
 export const defaultIssueWaitMs = 3_000;
 
-/** How often a waiting claim looks for the record: a committed in-memory read. */
-const issuePollMs = 20;
-
-/** Wait until `toolCallId`'s record is committed, `deadline` passes or `signal` aborts. */
+/**
+ * Wait until `toolCallId`'s record is committed, `deadline` passes or
+ * `signal` aborts, watching the calls document. Returns at once when the
+ * conversation has no calls document to watch; the claim before this wait
+ * creates it, so that means the conversation is gone. The watch ends
+ * whichever way the wait does.
+ */
 const waitForIssue = async (
   harness: Harness,
   conversationId: ConversationId,
@@ -125,16 +126,34 @@ const waitForIssue = async (
   deadline: number,
   signal: AbortSignal,
 ) => {
-  while (Date.now() < deadline && !signal.aborted) {
-    // eslint-disable-next-line no-await-in-loop -- Each look follows the last one's wait.
-    const issued = await harness.snapshot(
-      BrowserCallsDoc,
-      conversationId,
-      context,
-    );
-    if (issued?.calls[toolCallId] !== undefined) return;
-    // eslint-disable-next-line no-await-in-loop
-    await sleep(issuePollMs);
+  const watch = await harness.watchDoc(
+    BrowserCallsDoc,
+    conversationId,
+    context,
+  );
+  if (watch === undefined) return;
+  try {
+    if (watch.value.calls[toolCallId] !== undefined) return;
+    await new Promise<void>((resolve) => {
+      const stopWaiting = () => {
+        clearTimeout(timer);
+        signal.removeEventListener("abort", stopWaiting);
+        resolve();
+      };
+      const timer = setTimeout(stopWaiting, Math.max(0, deadline - Date.now()));
+      signal.addEventListener("abort", stopWaiting, { once: true });
+      if (signal.aborted) stopWaiting();
+      watch.start(async (call) => {
+        if (
+          call.kind === "failed" ||
+          call.value.calls[toolCallId] !== undefined
+        )
+          stopWaiting();
+      });
+      void watch.closed.then(() => stopWaiting());
+    });
+  } finally {
+    await watch.stop();
   }
 };
 
