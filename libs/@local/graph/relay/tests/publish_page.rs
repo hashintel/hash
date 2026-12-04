@@ -1,4 +1,4 @@
-//! Tests for publishing a page of the entity outbox.
+//! Tests for publishing the entity outbox.
 //!
 //! The relay only reads events of finished transactions, so these tests commit what they write.
 //! Other test binaries commit to the same outbox, so a test records its events under a web id of
@@ -19,11 +19,11 @@ use hash_graph_postgres_store::{
         TransactionId,
     },
 };
-use hash_graph_relay::{PublishError, Publisher, RelayError, publish_page};
+use hash_graph_relay::{PublishError, Publisher, RelayConfig, RelayError, publish_page, run};
 use hash_graph_store::pool::StorePool;
 use hash_graph_temporal_versioning::Timestamp;
 use pretty_assertions::assert_eq;
-use tokio::time::{Instant, sleep};
+use tokio::time::{Instant, sleep, timeout};
 use type_system::{
     knowledge::entity::{EntityId, id::EntityUuid},
     principal::{actor::ActorEntityUuid, actor_group::WebId},
@@ -297,6 +297,72 @@ async fn failed_publication_keeps_the_cursor_before_the_failed_event() {
             .await
             .expect("could not publish the outbox");
         assert_eq!(recorder.published(), events);
+    })
+    .await;
+}
+
+/// Whether a connection other than the one that ran the relay can take the lock of `relay`.
+async fn lock_is_free(relay: &str) -> bool {
+    let (_pool, contender) = connect().await;
+    contender
+        .try_lock_entity_outbox_relay(relay)
+        .await
+        .expect("could not request the relay lock")
+}
+
+#[tokio::test]
+async fn run_releases_the_lock_on_shutdown() {
+    with_relay(async |store, relay, web_id| {
+        let recorder = Recorder {
+            web_id,
+            fail_on: Mutex::new(None),
+            published: Mutex::new(Vec::new()),
+        };
+        let config = RelayConfig {
+            name: relay.to_owned(),
+            page_size: NonZero::<u32>::MIN,
+            poll_interval: Duration::from_millis(50),
+        };
+
+        timeout(
+            VISIBILITY_TIMEOUT,
+            run(store, &recorder, &config, future::ready(())),
+        )
+        .await
+        .expect("the relay should stop once it is shut down")
+        .expect("could not run the relay");
+
+        assert!(lock_is_free(relay).await);
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn run_releases_the_lock_after_a_failed_publication() {
+    with_relay(async |store, relay, web_id| {
+        let events = commit_events(store, web_id).await;
+        start_before(store, relay, &events[0]).await;
+        let recorder = Recorder {
+            web_id,
+            fail_on: Mutex::new(Some(events[0].entity_id)),
+            published: Mutex::new(Vec::new()),
+        };
+        let config = RelayConfig {
+            name: relay.to_owned(),
+            page_size: NonZero::<u32>::MAX,
+            poll_interval: Duration::from_millis(50),
+        };
+
+        let failure = timeout(
+            VISIBILITY_TIMEOUT,
+            run(store, &recorder, &config, future::pending()),
+        )
+        .await
+        .expect("the relay should stop at the failing event")
+        .expect_err("the relay should fail at the failing event");
+        assert_eq!(*failure.current_context(), RelayError::Publish);
+
+        assert!(lock_is_free(relay).await);
     })
     .await;
 }

@@ -331,6 +331,39 @@ where
             .and_then(|row| row.try_get(0))
             .change_context(QueryError)
     }
+
+    /// Gives up the role [`try_lock_entity_outbox_relay`] took for `relay`.
+    ///
+    /// Returns `false` if the connection of this store did not hold that role.
+    ///
+    /// # Errors
+    ///
+    /// - if the lock could not be released
+    ///
+    /// [`try_lock_entity_outbox_relay`]: Self::try_lock_entity_outbox_relay
+    #[tracing::instrument(level = "debug", skip(self))]
+    pub async fn unlock_entity_outbox_relay(
+        &self,
+        relay: &str,
+    ) -> Result<bool, Report<QueryError>> {
+        self.as_client()
+            .query_one(
+                "SELECT pg_advisory_unlock(
+                    'entity_outbox_cursor'::regclass::oid::integer,
+                    hashtext($1)
+                 )",
+                &[&relay],
+            )
+            .instrument(tracing::info_span!(
+                "UNLOCK entity outbox relay",
+                otel.kind = "client",
+                db.system = "postgresql",
+                peer.service = "Postgres",
+            ))
+            .await
+            .and_then(|row| row.try_get(0))
+            .change_context(QueryError)
+    }
 }
 
 impl<C> PostgresStore<C, InTransaction>
