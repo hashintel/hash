@@ -11,6 +11,7 @@ import { canonicalBrunchFlueAdapter } from "./brunch-flue-adapter";
 import type { PetrinautAiMessage } from "../ui/chat/ai-assistant-panel";
 import type {
   AgentSendResult,
+  ConversationStreamChunk,
   FlueClient,
   FlueConversationSettlement,
 } from "@flue/sdk";
@@ -187,4 +188,119 @@ test("a reopened typed turn whose text parses as comments is not marked as comme
     ],
   });
   expect(typed?.metadata).toBeUndefined();
+});
+
+describe("a browser result's metadata", () => {
+  const envelope = {
+    brunchBrowserResult: true,
+    output: { applied: true },
+    metadata: { documentRevision: { before: "r1" }, marker: "kept" },
+  };
+  const expected = {
+    applied: true,
+    brunchResultMetadata: envelope.metadata,
+  };
+
+  test("stays beside the output's fields on the live tool part", async () => {
+    const admission: AgentSendResult = {
+      streamUrl: "http://brunch.test/stream",
+      offset: "offset-1",
+      submissionId: "submission-1",
+      uid: "uid-1",
+    };
+    const conversationId = "conversation-1";
+    const wait = vi.fn<FlueClient["wait"]>(async (_admission, options) => {
+      const events: ConversationStreamChunk[] = [
+        {
+          type: "message-started",
+          conversationId,
+          messageId: "assistant-1",
+          submissionId: admission.submissionId,
+          turnId: "turn-1",
+          position: { batch: 1, index: 0 },
+        },
+        {
+          type: "tool-input",
+          conversationId,
+          messageId: "assistant-1",
+          toolCallId: "call-1",
+          toolName: "addPlace",
+          input: {},
+          position: { batch: 1, index: 1 },
+        },
+        {
+          type: "tool-output",
+          conversationId,
+          toolCallId: "call-1",
+          output: envelope,
+          position: { batch: 1, index: 2 },
+        },
+        {
+          type: "submission-settled",
+          conversationId,
+          submissionId: admission.submissionId,
+          outcome: "completed",
+          position: { batch: 1, index: 3 },
+        },
+      ];
+      // Delivered one at a time, in order, as the stream would.
+      await events.reduce<Promise<void>>(
+        (delivered, event) =>
+          delivered.then(async () => {
+            await options?.onEvent?.(event);
+          }),
+        Promise.resolve(),
+      );
+    });
+    const client = {
+      send: vi.fn<FlueClient["send"]>(async () => admission),
+      wait,
+    } as Pick<FlueClient, "send" | "wait"> as FlueClient;
+    const stream = await canonicalBrunchFlueAdapter
+      .chatTransport({ client })
+      .sendMessages({
+        trigger: "submit-message",
+        chatId: conversationId,
+        messageId: undefined,
+        messages: [
+          { id: "user-1", role: "user", parts: [{ type: "text", text: "Go" }] },
+        ],
+        abortSignal: undefined,
+      });
+    let message: PetrinautAiMessage | undefined;
+    for await (const snapshot of readUIMessageStream<PetrinautAiMessage>({
+      stream,
+    })) {
+      message = snapshot;
+    }
+
+    const part = message?.parts.find((candidate) => "toolCallId" in candidate);
+    expect(part).toMatchObject({ state: "output-available", output: expected });
+  });
+
+  test("stays beside the output's fields on the reopened tool part", () => {
+    const [message] = canonicalBrunchFlueAdapter.reopen({
+      messages: [
+        {
+          id: "assistant-1",
+          role: "assistant",
+          purpose: "assistant",
+          display: "visible",
+          parts: [
+            {
+              type: "dynamic-tool",
+              toolCallId: "call-1",
+              toolName: "addPlace",
+              state: "output-available",
+              input: {},
+              output: envelope,
+            },
+          ],
+        },
+      ],
+    });
+
+    const part = message?.parts.find((candidate) => "toolCallId" in candidate);
+    expect(part).toMatchObject({ state: "output-available", output: expected });
+  });
 });

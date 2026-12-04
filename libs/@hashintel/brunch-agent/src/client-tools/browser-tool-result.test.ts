@@ -1,8 +1,13 @@
 import { describe, expect, test } from "vitest";
 
+import { draftPetrinautExperimentOutputSchema } from "../petrinaut/draft-experiment";
 import {
+  browserResultMetadataKey,
   browserToolEnvelopeOf,
   browserToolOutput,
+  browserToolOutputWithMetadata,
+  browserToolResultOf,
+  withoutBrowserResultMetadata,
 } from "./browser-tool-result";
 
 describe("browserToolEnvelopeOf", () => {
@@ -48,5 +53,111 @@ describe("browserToolOutput", () => {
       browserToolOutput({ brunchBrowserResult: true, output: { ok: 1 } }),
     ).toEqual({ ok: 1 });
     expect(browserToolOutput({ ok: 1 })).toEqual({ ok: 1 });
+  });
+});
+
+describe("browserToolOutputWithMetadata", () => {
+  const metadata = { documentRevision: { before: "r1" }, series: [1, 2] };
+
+  test("keeps an object output's fields and puts the metadata beside them", () => {
+    expect(
+      browserToolOutputWithMetadata({
+        brunchBrowserResult: true,
+        output: { applied: true },
+        metadata,
+      }),
+    ).toEqual({ applied: true, brunchResultMetadata: metadata });
+  });
+
+  test("returns the bare output when there is no metadata, or it is not a plain object", () => {
+    const output = { applied: true };
+    expect(
+      browserToolOutputWithMetadata({ brunchBrowserResult: true, output }),
+    ).toBe(output);
+    expect(
+      browserToolOutputWithMetadata({
+        brunchBrowserResult: true,
+        output: "No diagnostics",
+        metadata,
+      }),
+    ).toBe("No diagnostics");
+    expect(
+      browserToolOutputWithMetadata({
+        brunchBrowserResult: true,
+        output: [1],
+        metadata,
+      }),
+    ).toEqual([1]);
+    expect(browserToolOutputWithMetadata({ ok: 1 })).toEqual({ ok: 1 });
+  });
+});
+
+describe("browserToolResultOf", () => {
+  test("splits a mapped output back into the output and its metadata", () => {
+    const metadata = { documentRevision: { before: "r1" } };
+    expect(
+      browserToolResultOf(
+        browserToolOutputWithMetadata({
+          brunchBrowserResult: true,
+          output: { applied: true },
+          metadata,
+        }),
+      ),
+    ).toEqual({ output: { applied: true }, metadata });
+  });
+
+  test("leaves any other output whole, with no metadata", () => {
+    const output = { applied: true };
+    expect(browserToolResultOf(output)).toStrictEqual({ output });
+    expect(browserToolResultOf("text")).toStrictEqual({ output: "text" });
+    expect(browserToolResultOf(null)).toStrictEqual({ output: null });
+  });
+});
+
+describe("withoutBrowserResultMetadata", () => {
+  const drafted = {
+    status: "drafted",
+    summary: "Two to eight agents",
+    diagnostics: [],
+  };
+  const message = {
+    id: "assistant-1",
+    parts: [
+      { type: "text", text: "Drafted." },
+      {
+        type: "dynamic-tool",
+        toolName: "draftPetrinautExperiment",
+        toolCallId: "draft-1",
+        state: "output-available",
+        output: browserToolOutputWithMetadata({
+          brunchBrowserResult: true,
+          output: drafted,
+          metadata: { documentRevision: { before: "r1" } },
+        }),
+      },
+    ],
+  };
+
+  test("leaves a draft's output for its card's strict schema to parse", () => {
+    const toolPart = message.parts[1];
+    if (!toolPart || !("output" in toolPart)) throw new Error("no tool part");
+    expect(() =>
+      draftPetrinautExperimentOutputSchema.parse(toolPart.output),
+    ).toThrow(browserResultMetadataKey);
+
+    const [shown] = withoutBrowserResultMetadata([message]);
+    const shownPart = shown?.parts[1];
+    expect(shownPart).toMatchObject({ output: drafted });
+    expect(
+      draftPetrinautExperimentOutputSchema.parse(
+        shownPart && "output" in shownPart ? shownPart.output : undefined,
+      ),
+    ).toEqual(drafted);
+    expect(shown?.parts[0]).toBe(message.parts[0]);
+  });
+
+  test("keeps a message without metadata as it was", () => {
+    const plain = { id: "user-1", parts: [{ type: "text", text: "Go" }] };
+    expect(withoutBrowserResultMetadata([plain])[0]).toBe(plain);
   });
 });
