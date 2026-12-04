@@ -534,6 +534,42 @@ describe("browser-call router: early claims and committed records", () => {
     await abandon(harness, submission);
   });
 
+  test("a waiting claim answers 404 and ends its watch of the calls document when its request aborts", async () => {
+    const { harness, submission, app } = await openConversation({
+      issueWaitMs: 3_000,
+    });
+    const watchDoc = vi.spyOn(harness, "watchDoc");
+    const watches = () =>
+      watchDoc.mock.results.map(
+        ({ value }) =>
+          value as Promise<{ readonly closed: Promise<unknown> } | undefined>,
+      );
+    const unknownCall = `${brunchRoutes.agents}/${brunchRoutes.petrinautAgent}/${routeConversationId}/${brunchRoutes.browserCalls}/call-unknown`;
+    const abort = new AbortController();
+    const claim = app.request(
+      new Request(`http://localhost${unknownCall}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ claimant: "tab-a", binding }),
+        signal: abort.signal,
+      }),
+    );
+    await vi.waitFor(() => {
+      expect(watches()).toHaveLength(1);
+    });
+    const started = Date.now();
+    abort.abort();
+    expect((await claim).status).toBe(404);
+    expect(Date.now() - started).toBeLessThan(1_000);
+    // A watch ends once stopped: its `closed` settles.
+    const [watch] = watches();
+    expect(await watch).toBeDefined();
+    await (
+      await watch
+    )?.closed;
+    await abandon(harness, submission);
+  });
+
   test("every call's committed output and metadata are readable by tool call ID, without capabilities", async () => {
     const { harness, submission, app } = await openConversation();
     const browser = browserOf(app);

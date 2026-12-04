@@ -135,7 +135,7 @@ const standInsExtension = defineExtension({
 const extensionsOver = (host: HostBinding): readonly Extension[] => [
   createLedgerExtension(host),
   standInsExtension,
-  readBackPruningExtension(host),
+  readBackPruningExtension,
 ];
 
 /** A conversation whose model answers with `responses`, and a helper that runs one turn of it. */

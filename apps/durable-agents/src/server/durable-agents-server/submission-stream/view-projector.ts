@@ -24,10 +24,7 @@ import {
 } from "@hashintel/brunch-agent";
 
 import { handEditEntryKind } from "../../../net-state/visible-net-view";
-import {
-  crashLoopErrorText,
-  stoppedByCrashLoop,
-} from "../shared/crash-loop-entry";
+import { crashEndingErrorText, endedByCrashes } from "../shared/crash-ending";
 import { isInputEntry } from "../shared/input-entry";
 
 import type {
@@ -476,18 +473,21 @@ export const createViewProjector = (
     );
   };
 
-  /** A user's stop ends in `abort`; the crash-loop guard's, which the transcript records, and any failure in `error`. */
+  /** A user's stop ends in `abort`; a run crashes ended (`endedByCrashes`), and any other failure, in `error`. */
   const settleUnanswered = (
     submission: Extract<SubmissionRecord, { status: "unanswered" }>,
-    entries: readonly EntryRecord[],
   ) => {
     writer.finishStep();
     finished = true;
-    if (submission.reason !== "aborted")
-      write({ type: "error", errorText: runErrorText(submission) });
-    else if (stoppedByCrashLoop(entries, submission.id))
-      write({ type: "error", errorText: crashLoopErrorText });
-    else write({ type: "abort", reason: "The chat turn aborted." });
+    if (submission.reason === "aborted")
+      write({ type: "abort", reason: "The chat turn aborted." });
+    else
+      write({
+        type: "error",
+        errorText: endedByCrashes(submission.reason)
+          ? crashEndingErrorText
+          : runErrorText(submission),
+      });
   };
 
   /**
@@ -506,7 +506,7 @@ export const createViewProjector = (
     if (input === undefined) {
       // Withdrawn while queued: it never reached the transcript.
       if (place === "settled" && submission.status === "unanswered")
-        settleUnanswered(submission, view.entries);
+        settleUnanswered(submission);
       return;
     }
     const responseId = responseMessageId(input);
@@ -548,7 +548,7 @@ export const createViewProjector = (
       finished = true;
       write({ type: "finish", finishReason: "stop" });
     } else if (submission.status === "unanswered") {
-      settleUnanswered(submission, [...skipped, ...view.entries]);
+      settleUnanswered(submission);
     }
   };
 

@@ -8,6 +8,7 @@ import {
   defineTask,
   Harness,
   MemoryStorage,
+  type Report,
 } from "@earendil-works/pi-durable";
 import { expect, test, vi } from "vitest";
 
@@ -71,7 +72,7 @@ const openRegistry = () => {
     },
     {
       maxTurns: 8,
-      crashLoopRestarts: Infinity,
+      restartLimit: Infinity,
       requestSlots: createRequestSlots(1),
     },
     context,
@@ -136,7 +137,7 @@ test("closing the registry waits for a Harness it evicted for lost ownership to 
     },
     {
       maxTurns: 8,
-      crashLoopRestarts: Infinity,
+      restartLimit: Infinity,
       requestSlots: createRequestSlots(1),
     },
     context,
@@ -196,7 +197,7 @@ test("a stored extension list without the gate keeps exactly its extensions, plu
     },
     {
       maxTurns: 8,
-      crashLoopRestarts: Infinity,
+      restartLimit: Infinity,
       requestSlots: createRequestSlots(1),
     },
     context,
@@ -214,28 +215,29 @@ test("a stored extension list without the gate keeps exactly its extensions, plu
   }
 });
 
-test("a crash-loop abort is reported even when the rest of the open fails", async () => {
+test("an abort handler a crash cuts off on every open is faulted at the registry's restart limit", async () => {
   const storage = Object.assign(new MemoryStorage(), {
     isOwner: async () => true,
     close: async () => {},
   });
+  /** Each run of the abort handler, by the open that ran it. */
+  const abortRuns: number[] = [];
+  let opens = 0;
+  /** Never returns until its own Harness closes: what a crash cuts off. */
+  const cutOff = (signal: AbortSignal) =>
+    new Promise<never>((_resolve, reject) => {
+      signal.addEventListener("abort", () => reject(new Error("closed")));
+    });
   const Waiting = defineTask<object, { phase: "run" }, null>({
     name: "test.waiting",
     version: 1,
     initial: () => ({ phase: "run" }),
-    phases: {
-      run: (_task, runtime) =>
-        new Promise<never>((_resolve, reject) => {
-          runtime.signal.addEventListener("abort", () =>
-            reject(new Error("aborted")),
-          );
-        }),
+    phases: { run: (_task, runtime) => cutOff(runtime.signal) },
+    // An abort handler that crashes its process on every open.
+    abort: (_task, runtime) => {
+      abortRuns.push(opens);
+      return cutOff(runtime.signal);
     },
-    abort: (_task, runtime, abortContext) =>
-      runtime.commit(
-        () => ({ status: "terminal", outcome: { status: "aborted" } }),
-        abortContext,
-      ),
   });
   const installAll = () => {
     const registry = createRegistry();
@@ -243,62 +245,79 @@ test("a crash-loop abort is reported even when the rest of the open fails", asyn
     return registry;
   };
   const { models, model } = scriptedModel([]);
-  // The previous owner, still running the task when it crashed.
-  const crashed = await Harness.open(
+  // The first owner aborts the task; its abort handler is running when the next owner takes over.
+  const first = await Harness.open(
     storage,
     { models, registry: installAll() },
     context,
   );
-  const root = await crashed.root(context, { agent: { model } });
-  await root.commit(
+  const root = await first.root(context, { agent: { model } });
+  const taskId = await root.commit(
     (tx) => tx.createTask(Waiting, {}, { ownership: { kind: "conversation" } }),
     context,
   );
-  crashed.resume();
+  first.resume();
   await vi.waitFor(async () => {
-    const { tasks } = await crashed.inspect(context);
+    const { tasks } = await first.inspect(context);
     expect(tasks.map(({ state }) => state.kind)).toEqual(["running"]);
   });
+  void first.abortTask(taskId, context).catch(() => {});
+  await vi.waitFor(() => expect(abortRuns).toEqual([0]));
 
-  const crashLoops: { conversationId: string; kinds: string[] }[] = [];
-  const conversations = createConversationRegistry(
-    {
-      now: Date.now,
-      openStorage: async () => storage,
-      storageExists: async () => true,
-      createRegistry: installAll,
-      models,
-      agent: { model },
-    },
-    {
-      maxTurns: 8,
-      crashLoopRestarts: 1,
-      requestSlots: createRequestSlots(1),
-      onCrashLoop: (conversationId, { tasks }) => {
-        crashLoops.push({
-          conversationId,
-          kinds: tasks.map(({ kind }) => kind),
-        });
+  const restartLimit = 2;
+  const reports: Report[] = [];
+  // Each takeover is a crash of the owner before it, which keeps running.
+  const owners = Array.from({ length: restartLimit + 1 }, () =>
+    createConversationRegistry(
+      {
+        now: Date.now,
+        openStorage: async () => storage,
+        storageExists: async () => true,
+        createRegistry: installAll,
+        models,
+        agent: { model },
+        onReport: (_conversationId, report) => reports.push(report),
       },
-    },
-    context,
+      { maxTurns: 8, restartLimit, requestSlots: createRequestSlots(1) },
+      context,
+    ),
   );
   try {
-    await expect(
-      conversations.acquire(chatId, () => {
-        throw new Error("recovery failed");
-      }),
-    ).rejects.toThrow("recovery failed");
-    expect(crashLoops).toEqual([
-      { conversationId: chatId, kinds: ["test.waiting"] },
+    const takeOver = async (open: number) => {
+      opens = open;
+      return (await owners[open - 1]!.acquire(chatId))!;
+    };
+    // Below the limit, each takeover runs the abort handler again, and it is cut off again.
+    for (let open = 1; open < restartLimit; open++) {
+      // Each takeover waits for the one before.
+      // eslint-disable-next-line no-await-in-loop
+      await takeOver(open);
+      // eslint-disable-next-line no-await-in-loop
+      await vi.waitFor(() => expect(abortRuns.at(-1)).toBe(open));
+    }
+    // At the limit, Pi Durable faults the task instead of running the handler again.
+    const atLimit = await takeOver(restartLimit);
+    await vi.waitFor(async () =>
+      expect((await atLimit.harness.inspect(context)).tasks).toEqual([]),
+    );
+    // The next owner finds nothing left to run.
+    const next = await takeOver(restartLimit + 1);
+    expect((await next.harness.inspect(context)).tasks).toEqual([]);
+    expect(abortRuns).toEqual([0, 1]);
+    expect(
+      reports.map((report) => ({
+        kind: report.kind,
+        reason: "reason" in report ? report.reason : undefined,
+        task: "task" in report ? report.task?.id : undefined,
+      })),
+    ).toEqual([
+      { kind: "task_faulted", reason: "restart_limit", task: taskId },
     ]);
-
-    // The reopen finds the abort done: nothing new to report.
-    expect(await conversations.acquire(chatId)).toBeDefined();
-    expect(crashLoops).toHaveLength(1);
   } finally {
-    await conversations.close();
-    await crashed.close(context).catch(() => {});
+    await Promise.allSettled([
+      ...owners.map((owner) => owner.close()),
+      first.close(context),
+    ]);
   }
 });
 

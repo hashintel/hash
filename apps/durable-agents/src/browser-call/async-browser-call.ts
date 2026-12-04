@@ -99,7 +99,7 @@ const BrowserCallExpiry = defineTask<
             status: "terminal",
             outcome: { status: "completed", result: "answered" },
           };
-        await conversation.submit(
+        await conversation.admit(
           tx,
           resultInput(
             record,
@@ -152,7 +152,6 @@ export const setNetTitleAsyncTool = defineTool({
         issuedAt,
         expiresAt,
         task,
-        doorbell: null,
         capability: null,
         claimed: false,
         output: null,
@@ -198,7 +197,7 @@ export const finishAsyncBrowserCall = async (
     if (record.status !== "claimed") return undefined;
     record.output = (result.output ?? null) as JsonValue;
     record.metadata = (result.metadata ?? null) as JsonValue;
-    const submissionId = await conversation.submit(
+    const submissionId = await conversation.admit(
       tx,
       resultInput(
         record,

@@ -542,8 +542,8 @@ export class PostgresStorage implements Storage {
         receive(index, seq);
       }
       return refused === undefined
-        ? { stored: seqs.length }
-        : { stored: seqs.length, refused: refused.error };
+        ? { kind: "stored", stored: seqs.length }
+        : { kind: "refused", stored: seqs.length, refused: refused.error };
     });
   }
 

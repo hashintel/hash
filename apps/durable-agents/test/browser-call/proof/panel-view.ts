@@ -61,7 +61,6 @@ export const panelView = async (
             : {
                 status: record.status,
                 task: record.task,
-                doorbell: record.doorbell,
                 expiresAt: record.expiresAt,
               },
       };

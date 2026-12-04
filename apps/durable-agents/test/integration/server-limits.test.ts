@@ -1,9 +1,10 @@
 /**
  * The server's limits across restarts, on the compose Postgres: model
  * request slots, whose waiting requests survive a restart and a crash, and
- * the crash-loop guard, which aborts work a crash keeps cutting off, as an
- * error the client and the transcript tell from a user's stop, but spares a
- * tool call waiting on a browser.
+ * Pi Durable's restart limit, which ends work a crash keeps cutting off: a
+ * run as an error the client tells from a user's stop, a tool call as an
+ * error result the model reads. A tool call waiting on a browser is parked,
+ * runs no code, and so is never cut off.
  *
  * A "crash" here is a second instance taking a conversation over while the
  * first still runs it: open counts every task the first was running as cut
@@ -24,8 +25,12 @@ import {
   createRegistry,
   defineExtension,
   defineTool,
-  type Harness,
+  GenerationTask,
+  Harness,
+  hook,
   LiveDoc,
+  type Report,
+  ROOT_CONVERSATION_ID,
   type TaskInspection,
 } from "@earendil-works/pi-durable";
 import { obj } from "@earendil-works/pi-schema";
@@ -47,7 +52,7 @@ import {
   claimBrowserCall,
   failBrowserCall,
   finishBrowserCall,
-  recoverBrowserCallWakes,
+  setNetTitleTool,
 } from "../../src/browser-call/browser-call";
 import {
   conversationSchema,
@@ -56,13 +61,9 @@ import {
 } from "../../src/server/conversation-storage";
 import {
   createDurableAgentsServer,
-  type CrashLoopingTask,
   type DurableAgentsServerLimits,
 } from "../../src/server/durable-agents-server";
-import {
-  CrashLoopEntry,
-  crashLoopErrorText,
-} from "../../src/server/durable-agents-server/shared/crash-loop-entry";
+import { crashEndingErrorText } from "../../src/server/durable-agents-server/shared/crash-ending";
 import { postgresConfigFromEnvironment } from "../../src/storage/postgres/postgres-config";
 
 const context = BACKGROUND_CONTEXT;
@@ -86,6 +87,80 @@ const hangTool = defineTool({
 });
 const hangExtension = defineExtension({ name: "hang", tools: [hangTool] });
 
+/** A tool that answers at once. */
+const noteTool = defineTool({
+  name: "note",
+  description: "Takes a note.",
+  parameters: obj({}),
+  execute: async () => ({ output: [{ type: "text", text: "Noted." }] }),
+});
+const noteExtension = defineExtension({ name: "note", tools: [noteTool] });
+
+/**
+ * The waiting browser tool, held running where it would park: its call is
+ * issued and open to the browser, and a crash cuts the tool off.
+ */
+const unparkedBrowserExtension = defineExtension({
+  name: "unparked-browser-call",
+  tools: [
+    defineTool({
+      ...setNetTitleTool,
+      execute: async (args, api, toolContext) => {
+        const result = await setNetTitleTool.execute(args, api, toolContext);
+        if (result.kind === undefined) return result;
+        return new Promise<never>((_resolve, reject) => {
+          toolContext.abortSignal?.addEventListener("abort", () =>
+            reject(new Error("aborted")),
+          );
+        });
+      },
+    }),
+  ],
+});
+
+/**
+ * A generation hook that lets the run's first model request through and
+ * holds every later one until its Harness closes: a generation a crash cuts
+ * off on every open, between its requests. `onHold` runs once a request is
+ * held: its generation is then stored as running in its request phase, which
+ * a takeover counts as a restart. Before that, the generation may run in
+ * memory while storage still holds it as waiting, and a takeover counts
+ * nothing.
+ */
+const holdLaterRequests = (onHold: () => void) => {
+  let requests = 0;
+  return defineExtension({
+    name: "hold-later-requests",
+    hooks: [
+      hook(GenerationTask, {
+        beforeRequest: async (_request, _api, hookContext) => {
+          requests += 1;
+          if (requests === 1) return undefined;
+          onHold();
+          return new Promise<never>((_resolve, reject) => {
+            hookContext.abortSignal?.addEventListener("abort", () =>
+              reject(new Error("closed")),
+            );
+          });
+        },
+      }),
+    ],
+  });
+};
+
+/** A report of a task crashes ended: Pi Durable's restart limit, or a request the host kept dying during. */
+const crashEndingOf = (report: Report) =>
+  report.kind === "task_interrupted" ||
+  (report.kind === "task_faulted" && report.reason === "restart_limit")
+    ? {
+        kind: report.kind,
+        reason: report.reason,
+        taskKind: report.task.kind,
+        restarts:
+          report.kind === "task_interrupted" ? report.restarts : undefined,
+      }
+    : undefined;
+
 /** A model response that waits until its request is aborted: one that holds its slot. */
 const neverAnswers: FauxResponseStep = (_context, options) =>
   new Promise((_resolve, reject) => {
@@ -94,28 +169,41 @@ const neverAnswers: FauxResponseStep = (_context, options) =>
     );
   });
 
-/** One server process: its own pool and model, the given limits, and what its guard reported. */
+/** One server process: its own pool and model, the given limits, and the crash endings its Harnesses reported. */
 const startInstance = (
   responses: FauxResponseStep[],
   limits: Partial<DurableAgentsServerLimits>,
   // A crash while a request waits is a failed attempt; retry it promptly.
   retry: { readonly maxRetries?: number } = {},
+  {
+    holdsLaterRequests = false,
+    browserExtension = browserCallExtension,
+  }: {
+    readonly holdsLaterRequests?: boolean;
+    /** The extension that defines the browser tool. */
+    readonly browserExtension?: typeof browserCallExtension;
+  } = {},
 ) => {
   const pool = new Pool(poolConfig);
   const faux = fauxProvider();
   faux.setResponses(responses);
   const models = createModels();
   models.setProvider(faux.provider);
-  const crashLoops: { conversationId: string; tasks: CrashLoopingTask[] }[] =
-    [];
+  const crashEndings: ({ conversationId: string } & NonNullable<
+    ReturnType<typeof crashEndingOf>
+  >)[] = [];
+  const heldRequest = Promise.withResolvers<void>();
   const server = createDurableAgentsServer({
     now: Date.now,
     openStorage: postgresConversationStorage(pool),
     storageExists: postgresConversationExists(pool),
     createRegistry: () => {
       const registry = createRegistry();
-      registry.install(browserCallExtension);
+      registry.install(browserExtension);
       registry.install(hangExtension);
+      registry.install(noteExtension);
+      if (holdsLaterRequests)
+        registry.install(holdLaterRequests(() => heldRequest.resolve()));
       return registry;
     },
     models,
@@ -125,8 +213,10 @@ const startInstance = (
     settings: { retry: { baseDelayMs: 10, ...retry } },
     clientToolNames: new Set([browserToolName]),
     limits,
-    onCrashLoop: (conversationId, tasks) => {
-      crashLoops.push({ conversationId, tasks: [...tasks] });
+    onReport: (conversationId, report) => {
+      const ending = crashEndingOf(report);
+      if (ending !== undefined)
+        crashEndings.push({ conversationId, ...ending });
     },
     context,
   });
@@ -141,7 +231,9 @@ const startInstance = (
   return {
     server,
     transport,
-    crashLoops,
+    crashEndings,
+    /** With `holdsLaterRequests`: settles once a model request is held. */
+    heldRequest: heldRequest.promise,
     modelRequests: () => faux.state.callCount,
     close: async () => {
       await server.close();
@@ -191,26 +283,23 @@ const eventually = async <T>(
   }
 };
 
+/** The browser call's tool once parked: a sleeping `pi.tool` task, which no takeover cuts off. */
+const parkedTool = (tasks: readonly TaskInspection[]) =>
+  tasks.find(
+    ({ record, state }) =>
+      record.kind === "pi.tool" && state.kind === "sleeping",
+  );
+
 /**
  * Whether a takeover now cuts off exactly `tools` running `pi.tool` tasks
- * and nothing else: the browser call waits on its doorbell, which sleeps. A
- * doorbell runs only to commit its sleep, and one taken over then is cut
- * off too, which a crash-loop limit of 1 counts.
+ * and nothing else, with the browser call's tool parked.
  */
 const onlyToolsRun = (tasks: readonly TaskInspection[], tools: number) => {
   const running = tasks.filter(({ state }) => state.kind === "running");
   return (
     running.length === tools &&
     running.every(({ record }) => record.kind === "pi.tool") &&
-    tasks.some(
-      ({ record, state }) =>
-        record.kind === "brunch.browser-call" && state.kind === "waiting",
-    ) &&
-    tasks.some(
-      ({ record, state }) =>
-        record.kind === "brunch.browser-call.doorbell" &&
-        state.kind === "sleeping",
-    )
+    parkedTool(tasks) !== undefined
   );
 };
 
@@ -295,7 +384,7 @@ const waitingRequestsSurvive = async (
     expect(second.modelRequests()).toBe(3);
     expect(peak).toBe(1);
     expect(first.modelRequests()).toBe(1);
-    expect(second.crashLoops).toEqual([]);
+    expect(second.crashEndings).toEqual([]);
   } finally {
     await Promise.allSettled([first.close(), second.close()]);
     await dropSchemas(chatIds);
@@ -359,80 +448,84 @@ test("a crash while a request waits for a slot charges its run a failed attempt"
   }
 });
 
-test("the crash-loop guard aborts a task a crash cut off too often, visibly", async () => {
-  const chatId = `crash-loop-${randomUUID()}`;
+test("a run a crash cut off at the restart limit ends visibly: an error, not a stop, replayed on reconnect", async () => {
+  const chatId = `restart-limit-run-${randomUUID()}`;
   const first = startInstance(
     [
       fauxAssistantMessage(
         [
-          fauxToolCall("hang", {}, { id: "hang-1" }),
-          fauxToolCall(
-            browserToolName,
-            { title: "Dryer" },
-            { id: "browser-1" },
-          ),
+          { type: "text", text: "Taking a note." },
+          fauxToolCall("note", {}, { id: "note-1" }),
         ],
         { stopReason: "toolUse" },
       ),
     ],
-    { crashLoopRestarts: 1 },
+    { restartLimit: 1 },
+    {},
+    // Its second request is held: the generation is running when the next owner takes over.
+    { holdsLaterRequests: true },
   );
-  const second = startInstance([], { crashLoopRestarts: 1 });
+  const second = startInstance([], { restartLimit: 1 });
   const reopened = startInstance([fauxAssistantMessage("A newer answer.")], {
-    crashLoopRestarts: 1,
+    restartLimit: 1,
   });
   try {
     void drain(await send(first, chatId)).catch(() => {});
-    // Both tool tasks are running, and nothing else is.
-    await eventually(async () => {
-      const { harness, root } = await openConversation(first, chatId);
-      const call = (await harness.snapshot(BrowserCallsDoc, root.id, context))
-        ?.calls["browser-1"];
+    // The note's round is done and the generation holds its next request: only it runs.
+    // `inspect` calls a task running from its reservation, before storage
+    // does, so wait for the held request rather than the running state.
+    await first.heldRequest;
+    {
+      const { harness } = await openConversation(first, chatId);
       const { tasks } = await harness.inspect(context);
-      return call?.status === "pending" && onlyToolsRun(tasks, 2)
-        ? true
-        : undefined;
-    });
+      expect(
+        tasks
+          .filter(({ state }) => state.kind === "running")
+          .map(({ record }) => record.kind),
+      ).toEqual(["pi.generation"]);
+      expect(first.modelRequests()).toBe(1);
+    }
 
-    // The second instance opens it and records the abort. The first response never reaches a consumer.
-    const lost = await second.transport.reconnectToStream({ chatId });
-    expect(lost).not.toBeNull();
-    await lost!.cancel();
-    // Another reconnect to the same owner still observes that outcome.
-    const reconnected = await second.transport.reconnectToStream({ chatId });
-    expect(reconnected).not.toBeNull();
-    const stopped = await drain(reconnected!);
-    expect(stopped).toContainEqual(
+    // The second instance's open counts the cut-off; at the limit, Pi Durable ends the run.
+    const followed = await second.transport.reconnectToStream({ chatId });
+    expect(followed).not.toBeNull();
+    const ended = await drain(followed!);
+    expect(textOf(ended)).toBe("Taking a note.");
+    expect(ended).toContainEqual(
       expect.objectContaining({
-        type: "tool-input-available",
-        toolCallId: "browser-1",
-        providerExecuted: true,
+        type: "tool-output-available",
+        toolCallId: "note-1",
       }),
     );
-    expect(stopped.filter(({ type }) => type === "tool-output-error")).toEqual([
-      expect.objectContaining({
-        toolCallId: "hang-1",
-        errorText: "Tool hang was aborted",
-      }),
-      expect.objectContaining({
-        toolCallId: "browser-1",
-        errorText: "Tool setNetTitle was aborted",
-      }),
-    ]);
-    expect(stopped.at(-1)).toEqual({
+    expect(ended.at(-1)).toEqual({
       type: "error",
-      errorText: crashLoopErrorText,
+      errorText: crashEndingErrorText,
     });
-    expect(second.crashLoops).toEqual([
+    expect(ended.some(({ type }) => type === "abort")).toBe(false);
+    expect(second.crashEndings).toEqual([
       {
         conversationId: chatId,
-        tasks: [expect.objectContaining({ kind: "pi.tool", restarts: 1 })],
+        kind: "task_interrupted",
+        reason: "restart_limit",
+        taskKind: "pi.generation",
+        restarts: 1,
       },
     ]);
-    const originalStart = stopped.find((chunk) => chunk.type === "start");
+    {
+      const { harness, root } = await openConversation(second, chatId);
+      const live = await harness.snapshot(LiveDoc, root.id, context);
+      expect(live?.run).toBeUndefined();
+      expect(live?.runFailure?.reason).toBe("restart_limit");
+    }
+    // Another reconnect to the same owner replays the ended response.
+    const replayed = await second.transport.reconnectToStream({ chatId });
+    expect(replayed).not.toBeNull();
+    expect(await drain(replayed!)).toEqual(ended);
+    const originalStart = ended.find((chunk) => chunk.type === "start");
     const messageId =
       originalStart?.type === "start" ? originalStart.messageId : undefined;
     expect(messageId).toBeDefined();
+
     // Reopening persisted state also replays it; drive the same reducer used by useChat.
     await second.close();
     const state: ChatState<UIMessage> = {
@@ -453,58 +546,27 @@ test("the crash-loop guard aborts a task a crash cut off too often, visibly", as
       snapshot: (value) => structuredClone(value),
     };
     const errors: string[] = [];
-    const browserCalls: string[] = [];
     const chat = new (class extends AbstractChat<UIMessage> {})({
       id: chatId,
       state,
       transport: reopened.transport,
       onError: (error) => errors.push(error.message),
-      onToolCall: ({ toolCall }) => {
-        browserCalls.push(toolCall.toolCallId);
-      },
     });
     await chat.resumeStream();
     await chat.resumeStream();
-    expect(errors).toEqual([crashLoopErrorText, crashLoopErrorText]);
+    expect(errors).toEqual([crashEndingErrorText, crashEndingErrorText]);
     expect(state.messages.map(({ id }) => id)).toEqual(["user-1", messageId]);
-    expect(browserCalls).toEqual([]);
-    expect(reopened.crashLoops).toEqual([]);
-    const { harness, root } = await openConversation(reopened, chatId);
-    const live = await harness.snapshot(LiveDoc, root.id, context);
-    expect(live?.run).toBeUndefined();
-    expect(live?.runFailure?.reason).toBe("aborted");
-    // The transcript records why, for a later reader: the input it ended and the task it aborted for.
-    const { items: entries } = await root.entries({}, 50, undefined, context);
-    const records = entries.filter((entry) => CrashLoopEntry.is(entry));
-    expect(records).toHaveLength(1);
-    expect(records[0]?.data).toEqual({
-      inputs: live?.runFailure?.inputs,
-      tasks: [expect.objectContaining({ kind: "pi.tool", restarts: 1 })],
-    });
-    expect(records[0]?.model).toBeUndefined();
-    const cleanup = entries.filter(
-      (entry) => entry.model?.[0]?.role === "toolResult",
-    );
-    expect(cleanup).toHaveLength(2);
-    expect(cleanup.every((entry) => entry.id > records[0]!.id)).toBe(true);
-    // The follower of the settled submission projects the same ordered cleanup
-    // and terminal reason. Only replay forces the browser tool input display-only.
+    expect(reopened.crashEndings).toEqual([]);
+
+    // The follower of the settled submission projects the same response and ending.
     const retried = await drain(await send(reopened, chatId));
-    const browserInput = (chunk: UIMessageChunk) =>
-      chunk.type === "tool-input-available" &&
-      chunk.toolName === browserToolName;
-    expect(retried.find(browserInput)).toMatchObject({
-      toolCallId: "browser-1",
-    });
-    expect(stopped.filter((chunk) => !browserInput(chunk))).toEqual(
-      retried.filter((chunk) => !browserInput(chunk)),
-    );
+    expect(retried).toEqual(ended);
     expect(reopened.modelRequests()).toBe(0);
     const newer = await drain(await send(reopened, chatId, "user-2"));
     expect(textOf(newer)).toBe("A newer answer.");
     expect(await reopened.transport.reconnectToStream({ chatId })).toBeNull();
     expect(reopened.modelRequests()).toBe(1);
-    // A crash-loop abort settles its input as a stop does; history reads it as failed.
+    // History reads the ended response as failed, not stopped.
     const history = await reopened.server.app.request(
       `${origin}/chat/${chatId}/messages`,
     );
@@ -526,8 +588,224 @@ test("the crash-loop guard aborts a task a crash cut off too often, visibly", as
   }
 });
 
-test("the crash-loop guard spares a tool call waiting on a browser", async () => {
-  const chatId = `crash-loop-browser-${randomUUID()}`;
+test("a tool call a crash cut off at the restart limit ends with a restart_limit error result the model reads, beside a parked browser call", async () => {
+  const chatId = `restart-limit-tool-${randomUUID()}`;
+  const first = startInstance(
+    [
+      fauxAssistantMessage(
+        [
+          fauxToolCall("hang", {}, { id: "hang-1" }),
+          fauxToolCall(
+            browserToolName,
+            { title: "Dryer" },
+            { id: "browser-1" },
+          ),
+        ],
+        { stopReason: "toolUse" },
+      ),
+    ],
+    { restartLimit: 1 },
+  );
+  /** The tool results the model read in its next request. */
+  let readResults: unknown[] = [];
+  const second = startInstance(
+    [
+      (modelContext) => {
+        readResults = modelContext.messages.filter(
+          (message) => message.role === "toolResult",
+        );
+        return fauxAssistantMessage("Carried on.");
+      },
+    ],
+    { restartLimit: 1 },
+  );
+  try {
+    void drain(await send(first, chatId)).catch(() => {});
+    // The hanging tool runs, the browser tool is parked, and nothing else runs.
+    await eventually(async () => {
+      const { harness, root } = await openConversation(first, chatId);
+      const call = (await harness.snapshot(BrowserCallsDoc, root.id, context))
+        ?.calls["browser-1"];
+      const { tasks } = await harness.inspect(context);
+      return call?.status === "pending" && onlyToolsRun(tasks, 1)
+        ? true
+        : undefined;
+    });
+
+    const followed = await second.transport.reconnectToStream({ chatId });
+    expect(followed).not.toBeNull();
+    const { harness, root } = await openConversation(second, chatId);
+    // The hanging tool's call ended at the limit; the parked browser tool was not charged and still waits.
+    await eventually(async () => {
+      const results = await root.entries({}, 50, undefined, context);
+      return results.items.some((entry) =>
+        entry.model?.some(
+          (message) =>
+            message.role === "toolResult" && message.toolCallId === "hang-1",
+        ),
+      )
+        ? true
+        : undefined;
+    });
+    expect(second.crashEndings).toEqual([
+      {
+        conversationId: chatId,
+        kind: "task_interrupted",
+        reason: "restart_limit",
+        taskKind: "pi.tool",
+        restarts: 1,
+      },
+    ]);
+    const tool = parkedTool((await harness.inspect(context)).tasks);
+    expect(tool?.record.restarts ?? 0).toBe(0);
+
+    // The browser call still delivers; the model then reads both results.
+    const claim = await claimBrowserCall(
+      harness,
+      root.id,
+      "browser-1",
+      context,
+      Date.now,
+    );
+    expect(claim).toBeDefined();
+    await finishBrowserCall(
+      harness,
+      {
+        conversationId: root.id,
+        toolCallId: "browser-1",
+        toolName: claim!.toolName,
+        capability: claim!.capability,
+        canonicalInput: claim!.input,
+        output: { ok: true, title: "Dryer" },
+      },
+      context,
+      Date.now,
+    );
+    const chunks = await drain(followed!);
+    expect(textOf(chunks)).toBe("Carried on.");
+    expect(chunks.at(-1)).toEqual({ type: "finish", finishReason: "stop" });
+    expect(chunks).toContainEqual(
+      expect.objectContaining({
+        type: "tool-output-error",
+        toolCallId: "hang-1",
+      }),
+    );
+    expect(readResults).toEqual([
+      expect.objectContaining({ toolCallId: "hang-1", isError: true }),
+      expect.objectContaining({ toolCallId: "browser-1", isError: false }),
+    ]);
+    const { items } = await root.entries({}, 50, undefined, context);
+    const hangResult = items.find((entry) =>
+      entry.model?.some(
+        (message) =>
+          message.role === "toolResult" && message.toolCallId === "hang-1",
+      ),
+    );
+    expect(JSON.stringify(hangResult)).toContain("restart_limit");
+  } finally {
+    await Promise.allSettled([first.close(), second.close()]);
+    await dropSchemas([chatId]);
+  }
+});
+
+test.each(["claimed", "finished"] as const)(
+  "a %s browser call whose tool the restart limit ended does not hold its unwatched turn",
+  async (status) => {
+    const chatId = `restart-limit-held-${randomUUID()}`;
+    const callId = "browser-1";
+    const first = startInstance(
+      [
+        fauxAssistantMessage(
+          fauxToolCall(browserToolName, { title: "Dryer" }, { id: callId }),
+          { stopReason: "toolUse" },
+        ),
+      ],
+      { restartLimit: 1 },
+      {},
+      { browserExtension: unparkedBrowserExtension },
+    );
+    // After the cut-off call's error result the model never answers, so the turn runs until something aborts it.
+    const second = startInstance(
+      [neverAnswers],
+      { restartLimit: 1, abandonedTurnMs: 50 },
+      {},
+      { browserExtension: unparkedBrowserExtension },
+    );
+    try {
+      void drain(await send(first, chatId)).catch(() => {});
+      const { harness, root } = await openConversation(first, chatId);
+      // The call is issued and its tool runs, not parked.
+      await eventually(async () => {
+        const call = (await harness.snapshot(BrowserCallsDoc, root.id, context))
+          ?.calls[callId];
+        const { tasks } = await harness.inspect(context);
+        return call?.status === "pending" &&
+          tasks.some(
+            ({ record, state }) =>
+              record.kind === "pi.tool" && state.kind === "running",
+          )
+          ? true
+          : undefined;
+      });
+      const claim = await claimBrowserCall(
+        harness,
+        root.id,
+        callId,
+        context,
+        Date.now,
+      );
+      expect(claim).toBeDefined();
+      if (status === "finished")
+        await finishBrowserCall(
+          harness,
+          {
+            conversationId: root.id,
+            toolCallId: callId,
+            toolName: claim!.toolName,
+            capability: claim!.capability,
+            canonicalInput: claim!.input,
+            output: { applied: true, title: "Dryer" },
+          },
+          context,
+          Date.now,
+        );
+      expect(
+        (await harness.snapshot(BrowserCallsDoc, root.id, context))?.calls[
+          callId
+        ]?.status,
+      ).toBe(status);
+
+      // The takeover ends the tool at the limit without its `cancel`, so the
+      // call keeps its status; no stream follows the turn, which waits on a
+      // model that never answers, and the sweep aborts it.
+      const opened = await openConversation(second, chatId);
+      const live = await eventually(async () => {
+        const snapshot = await opened.harness.snapshot(
+          LiveDoc,
+          opened.root.id,
+          context,
+        );
+        return snapshot?.run === undefined ? snapshot : undefined;
+      });
+      expect(live.runFailure?.reason).toBe("aborted");
+      expect(second.crashEndings).toEqual([
+        {
+          conversationId: chatId,
+          kind: "task_interrupted",
+          reason: "restart_limit",
+          taskKind: "pi.tool",
+          restarts: 1,
+        },
+      ]);
+    } finally {
+      await Promise.allSettled([first.close(), second.close()]);
+      await dropSchemas([chatId]);
+    }
+  },
+);
+
+test("a takeover counts no restart against a tool call parked on a browser, so the restart limit ends nothing", async () => {
+  const chatId = `restart-limit-browser-${randomUUID()}`;
   const toolCallId = "call-1";
   const first = startInstance(
     [
@@ -536,27 +814,25 @@ test("the crash-loop guard spares a tool call waiting on a browser", async () =>
         { stopReason: "toolUse" },
       ),
     ],
-    { crashLoopRestarts: 1 },
+    { restartLimit: 1 },
   );
   const second = startInstance([fauxAssistantMessage("Renamed.")], {
-    crashLoopRestarts: 1,
+    restartLimit: 1,
   });
   try {
     void drain(await send(first, chatId)).catch(() => {});
     await eventually(async () => {
       const { harness } = await openConversation(first, chatId);
       const { tasks } = await harness.inspect(context);
-      return onlyToolsRun(tasks, 1) ? true : undefined;
+      return onlyToolsRun(tasks, 0) ? true : undefined;
     });
 
     const reattached = await second.transport.reconnectToStream({ chatId });
     expect(reattached).not.toBeNull();
-    expect(second.crashLoops).toEqual([]);
+    expect(second.crashEndings).toEqual([]);
     const { harness, root } = await openConversation(second, chatId);
     const { tasks } = await harness.inspect(context);
-    expect(
-      tasks.find(({ record }) => record.kind === "pi.tool")?.record.restarts,
-    ).toBe(1);
+    expect(parkedTool(tasks)?.record.restarts ?? 0).toBe(0);
 
     const claim = await claimBrowserCall(
       harness,
@@ -588,10 +864,13 @@ test("the crash-loop guard spares a tool call waiting on a browser", async () =>
   }
 });
 
-type Opened = Awaited<ReturnType<typeof openConversation>>;
+type Opened = Pick<
+  Awaited<ReturnType<typeof openConversation>>,
+  "harness" | "root"
+>;
 
-/** The browser-answer tests' crash-loop limit: one restart after the answer is not a loop. */
-const answeredLimit = 3;
+/** The browser-answer tests' restart limit, which their takeovers outnumber. */
+const takeoverLimit = 1;
 
 /** The one browser call each browser-answer test issues. */
 const answeredCallId = "call-1";
@@ -647,13 +926,13 @@ const answeredToolResults = async ({ root }: Opened) => {
   );
 };
 
-/** Instances that take one conversation over in turn, each with the crash-loop limit at `answeredLimit`. */
+/** Instances that take one conversation over in turn, each with the restart limit at `takeoverLimit`. */
 const takeovers = () => {
   const instances: Instance[] = [];
   return {
     start: (responses: FauxResponseStep[] = []) => {
       const instance = startInstance(responses, {
-        crashLoopRestarts: answeredLimit,
+        restartLimit: takeoverLimit,
       });
       instances.push(instance);
       return instance;
@@ -664,28 +943,29 @@ const takeovers = () => {
 };
 
 /**
- * Issue the browser call, take the conversation over `waitingRestarts`
- * times while it waits, then commit the browser's `outcome`. The owner dies
- * after that commit, before it rings the doorbell, so the call stays
- * answered and its tool call open.
+ * Issue the browser call, take the conversation over `takeoversWhileParked`
+ * times while it is parked, then commit the browser's `outcome` from an
+ * owner that dies right after: a Harness opened on the conversation's
+ * storage, which runs no task, closed once the outcome is committed. The
+ * call stays answered and its tool call open until the next owner opens it.
  */
 const answerAfterWaiting = async (
   start: ReturnType<typeof takeovers>["start"],
   chatId: string,
-  waitingRestarts: number,
+  takeoversWhileParked: number,
   outcome: BrowserOutcome,
+  beforeDeath: (harness: Harness) => Promise<void> = async () => {},
 ) => {
-  // Each takeover must find the tool call still waiting on an unanswered browser, and spare it.
-  const waitingOnBrowser = (instance: Instance, expectedRestarts: number) =>
+  // Each takeover finds the tool call parked on an unanswered browser, with no restart counted.
+  const parkedOnBrowser = (instance: Instance) =>
     eventually(async () => {
       const opened = await openConversation(instance, chatId);
-      const { tasks } = await opened.harness.inspect(context);
-      const tool = tasks.find(({ record }) => record.kind === "pi.tool");
-      if (tool === undefined || !onlyToolsRun(tasks, 1)) return undefined;
-      expect(tool.record.restarts ?? 0).toBe(expectedRestarts);
+      const tool = parkedTool((await opened.harness.inspect(context)).tasks);
+      if (tool === undefined) return undefined;
+      expect(tool.record.restarts ?? 0).toBe(0);
       expect((await answeredCall(opened))?.status).toBe("pending");
-      expect(instance.crashLoops).toEqual([]);
-      return { opened, tool: tool.record.id };
+      expect(instance.crashEndings).toEqual([]);
+      return tool.record.id;
     });
   const first = start([
     fauxAssistantMessage(
@@ -694,45 +974,54 @@ const answerAfterWaiting = async (
     ),
   ]);
   void drain(await send(first, chatId)).catch(() => {});
-  let waiting = await waitingOnBrowser(first, 0);
-  for (let restart = 0; restart < waitingRestarts; restart++) {
+  let tool = await parkedOnBrowser(first);
+  for (let takeover = 0; takeover < takeoversWhileParked; takeover++) {
     // Each takeover waits for the one before.
     // eslint-disable-next-line no-await-in-loop
-    waiting = await waitingOnBrowser(start(), restart + 1);
+    tool = await parkedOnBrowser(start());
   }
-  const { opened, tool } = waiting;
 
-  const claim = await claimBrowserCall(
-    opened.harness,
-    opened.root.id,
-    answeredCallId,
+  const pool = new Pool({ ...poolConfig, max: 1 });
+  const registry = createRegistry();
+  registry.install(browserCallExtension);
+  registry.install(hangExtension);
+  const harness = await Harness.open(
+    await postgresConversationStorage(pool)(chatId),
+    { models: createModels(), registry },
     context,
-    Date.now,
   );
-  if (claim === undefined) throw new Error("The call was not claimable.");
-  const proof: ClaimProof = {
-    conversationId: opened.root.id,
-    toolCallId: answeredCallId,
-    toolName: claim.toolName,
-    capability: claim.capability,
-    canonicalInput: claim.input,
-  };
-  const ring = vi
-    .spyOn(opened.harness, "abortTask")
-    .mockRejectedValue(new Error("Interrupted before the ring."));
-  expect(await browserOutcomes[outcome].commit(opened.harness, proof)).toBe(
-    browserOutcomes[outcome].retried,
-  );
-  expect(ring).toHaveBeenCalled();
-  const call = await answeredCall(opened);
-  expect(call?.status).toBe(browserOutcomes[outcome].status);
-  // Every restart the tool call had when the outcome committed was a wait.
-  expect(call?.ownerAtOutcome).toEqual({
-    task: tool,
-    restarts: waitingRestarts,
-  });
-  expect(await answeredToolResults(opened)).toEqual([]);
-  return { opened, ring };
+  try {
+    const opened = {
+      harness,
+      root: (await harness.conversation(ROOT_CONVERSATION_ID, context))!,
+    };
+    const claim = await claimBrowserCall(
+      harness,
+      opened.root.id,
+      answeredCallId,
+      context,
+      Date.now,
+    );
+    if (claim === undefined) throw new Error("The call was not claimable.");
+    const proof: ClaimProof = {
+      conversationId: opened.root.id,
+      toolCallId: answeredCallId,
+      toolName: claim.toolName,
+      capability: claim.capability,
+      canonicalInput: claim.input,
+    };
+    expect(await browserOutcomes[outcome].commit(harness, proof)).toBe(
+      browserOutcomes[outcome].retried,
+    );
+    const call = await answeredCall(opened);
+    expect(call?.status).toBe(browserOutcomes[outcome].status);
+    expect(call?.task).toBe(tool);
+    expect(await answeredToolResults(opened)).toEqual([]);
+    await beforeDeath(harness);
+  } finally {
+    await harness.close(context);
+    await pool.end();
+  }
 };
 
 test.each([
@@ -741,19 +1030,14 @@ test.each([
   ["fail", 0],
   ["fail", 3],
 ] as const)(
-  "a browser %s does not turn %i earlier waiting restarts into a crash loop",
-  async (outcome, waitingRestarts) => {
-    const chatId = `crash-loop-answered-${randomUUID()}`;
+  "a browser %s after %i takeovers while parked is delivered on reopen, not ended by the restart limit",
+  async (outcome, takeoversWhileParked) => {
+    const chatId = `restart-limit-answered-${randomUUID()}`;
     const { start, close } = takeovers();
     try {
-      const { opened, ring } = await answerAfterWaiting(
-        start,
-        chatId,
-        waitingRestarts,
-        outcome,
-      );
+      await answerAfterWaiting(start, chatId, takeoversWhileParked, outcome);
 
-      // One interruption after the answer, below the limit.
+      // The next owner takes over after the answer: the woken tool has no restart counted.
       const newerStarted = Promise.withResolvers<void>();
       const answerNewer = Promise.withResolvers<void>();
       const replacement = start([
@@ -806,18 +1090,9 @@ test.each([
       }
       const stream = await reconnect;
       expect(stream).not.toBeNull();
-      expect(replacement.crashLoops).toEqual([]);
-      // No browser retry: reopening recovers the original committed answer.
+      expect(replacement.crashEndings).toEqual([]);
+      // No browser retry and no recovery pass: reopening delivers the committed answer.
       const recovered = await openConversation(replacement, chatId);
-      ring.mockRestore();
-      await expect(
-        recoverBrowserCallWakes(opened.harness, opened.root.id, context),
-      ).rejects.toThrow(/owned by a storage opened later|session/i);
-      await recoverBrowserCallWakes(
-        recovered.harness,
-        recovered.root.id,
-        context,
-      );
       const chunks = await drain(stream!);
       expect(textOf(chunks)).toBe("Renamed.");
       expect(chunks.at(-1)).toEqual({ type: "finish", finishReason: "stop" });
@@ -828,40 +1103,3 @@ test.each([
     }
   },
 );
-
-test("a browser answer recorded without its tool call's restart count charges every restart", async () => {
-  const chatId = `crash-loop-answered-unrecorded-${randomUUID()}`;
-  const { start, close } = takeovers();
-  try {
-    const { opened } = await answerAfterWaiting(
-      start,
-      chatId,
-      answeredLimit,
-      "finish",
-    );
-    // As a call answered before the count was recorded.
-    await opened.harness.commit(async (tx) => {
-      const call = (await tx.doc(BrowserCallsDoc, opened.root.id)).calls[
-        answeredCallId
-      ];
-      if (call !== undefined) delete call.ownerAtOutcome;
-    }, context);
-
-    const replacement = start();
-    await openConversation(replacement, chatId);
-    expect(replacement.crashLoops).toEqual([
-      {
-        conversationId: chatId,
-        tasks: [
-          expect.objectContaining({
-            kind: "pi.tool",
-            restarts: answeredLimit + 1,
-          }),
-        ],
-      },
-    ]);
-  } finally {
-    await close();
-    await dropSchemas([chatId]);
-  }
-});

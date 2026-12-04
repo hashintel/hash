@@ -100,7 +100,7 @@ const EditingTask = defineTask<{ toolCallId: string }, { phase: "edit" }, null>(
             runtime.conversationId,
             task.input.toolCallId,
           );
-          await handle.submit(tx, {
+          await handle.admit(tx, {
             type: "write",
             entry: replaceResult(target, "first output (edited)"),
           });
@@ -152,7 +152,7 @@ const editorTool = (path: EditPath) =>
           // eslint-disable-next-line no-await-in-loop -- Each attempt is its own commit, in order.
           await api.commit(async (tx) => {
             const target = await findResult(tx, conversationId, "c1");
-            await handle.submit(tx, {
+            await handle.admit(tx, {
               type: "write",
               requestId: `edit:${api.callId}`,
               entry: replaceResult(target, `first output (edited)`),

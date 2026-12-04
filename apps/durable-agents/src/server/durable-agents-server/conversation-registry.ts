@@ -14,8 +14,8 @@
  *
  * Opening a conversation, before its scheduling starts: its host binding is
  * bound to the new Harness, its agent gets the request-slot gate and the turn
- * limit, the host's `afterBind` installs what the conversation's stored state
- * decides, and the crash-loop guard inspects its tasks.
+ * limit, and the host's `afterBind` installs what the conversation's stored
+ * state decides.
  */
 import {
   type AgentChange,
@@ -38,12 +38,8 @@ import {
 import { createHostBinding, type HostBinding } from "../../agent/host-binding";
 import {
   bindBrowserDocument,
-  recoverBrowserCallWakes,
+  endPreParkingBrowserCalls,
 } from "../../browser-call/browser-call";
-import {
-  type CrashLoopAbort,
-  guardCrashLoops,
-} from "./conversation-registry/crash-loop-guard";
 
 import type {
   ConversationStorageExists,
@@ -53,9 +49,6 @@ import type {
 import type { RequestSlots } from "./request-slots";
 import type { Context } from "@earendil-works/chord/context";
 import type { BrowserContext } from "@hashintel/brunch-agent";
-
-export type { CrashLoopAbort } from "./conversation-registry/crash-loop-guard";
-export type { CrashLoopingTask } from "./shared/crash-loop-entry";
 
 export type ConversationRegistryOptions = {
   readonly openStorage: OpenConversationStorage;
@@ -96,21 +89,15 @@ export type ConversationRegistryOptions = {
 export type ConversationLimits = {
   /** Tool rounds one run takes at most: the conversation's `maxTurns`. */
   readonly maxTurns: number;
-  /** Restarts in a row after which the crash-loop guard aborts a task's work; `Infinity` never. */
-  readonly crashLoopRestarts: number;
+  /**
+   * Restarts in a row after which Pi Durable ends a task a crash keeps
+   * cutting off (`settings.restartLimit`); `Infinity` never.
+   */
+  readonly restartLimit: number;
   /** The process's model request slots. */
   readonly requestSlots: RequestSlots;
   /** Each conversation once it has opened. */
   readonly onOpen?: (conversationId: string) => void;
-  /**
-   * What an open's crash-loop guard aborted, as soon as the guard returns,
-   * so an open that fails after it still reports it: once per abort this
-   * process performs.
-   */
-  readonly onCrashLoop?: (
-    conversationId: string,
-    crashLoop: CrashLoopAbort,
-  ) => void;
 };
 
 /** What a new conversation starts with, written in the commit that creates it. */
@@ -139,15 +126,17 @@ type Opened = OpenConversation & {
 };
 
 /**
- * Waiting browser calls keep their tool call open across restarts, so no
- * restart count ends one; the crash-loop guard bounds everything else.
+ * Pi Durable's restart limit is the server's: a task a crash cut off that
+ * often ends instead of running again. A browser tool parked on its call
+ * holds no invocation, so no restart is counted against it while it waits.
  * Inputs queued behind a failed run are withdrawn: a client sees a queued
  * input only through its stream, which then ends with the error.
  */
 const enforcedSettings =
-  (settings: HarnessOptions["settings"]) => (): HarnessSettings => ({
+  (settings: HarnessOptions["settings"], restartLimit: number) =>
+  (): HarnessSettings => ({
     ...(typeof settings === "function" ? settings() : settings),
-    restartLimit: Infinity,
+    restartLimit,
     afterFailedRun: "withdraw",
   });
 
@@ -250,7 +239,7 @@ export const createConversationRegistry = (
       {
         models: options.models,
         registry,
-        settings: enforcedSettings(options.settings),
+        settings: enforcedSettings(options.settings, limits.restartLimit),
         now: options.now,
         onReport: (report) => options.onReport?.(conversationId, report),
       },
@@ -286,21 +275,13 @@ export const createConversationRegistry = (
       );
       await options.afterBind?.({ harness, root, registry, host }, context);
       await gate.attach(harness, context);
-      const crashLoop = await guardCrashLoops(
-        harness,
-        root,
-        limits.crashLoopRestarts,
-        context,
-      );
-      if (crashLoop !== undefined)
-        limits.onCrashLoop?.(conversationId, crashLoop);
       // Only the request opening this owner gets the input it is about to resume.
       if (onRecoveringInput !== undefined) {
         const live = await harness.snapshot(LiveDoc, root.id, context);
         onRecoveringInput(live?.run?.inputs.at(0));
       }
-      // The storage fence applies to every recovered wake's abort mark.
-      await recoverBrowserCallWakes(harness, root.id, context);
+      // Migration for stores created before parking.
+      await endPreParkingBrowserCalls(harness, root.id, context);
       const entry: Opened = {
         harness,
         root,

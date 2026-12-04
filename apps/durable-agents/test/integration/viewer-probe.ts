@@ -3,7 +3,7 @@
  * (`HarnessOptions.readOnly`, Pi Durable 1.5.0).
  *
  * The owner opens a fresh schema and takes one input; the model calls the
- * waiting `setNetTitle`, so the owner's `pi.tool` task is running. A second
+ * waiting `setNetTitle`, so the owner's `pi.tool` task parks. A second
  * Harness opens the same schema read-only, on its own pool, and is checked
  * against the owner. Then the browser finishes the call through the owner,
  * the run answers, and the probe records how the viewer learns of those
@@ -105,25 +105,16 @@ const main = async () => {
       { type: "input", content: "Call the net Dryer queue." },
       context,
     );
-    // Parked: the tool task runs, waiting on the call's task, whose doorbell sleeps.
-    await until(async () => {
-      const live = (await owner.inspect(context)).tasks.map(
-        ({ record }) => record,
-      );
-      return (
-        live.some(
-          ({ kind, state }) => kind === "pi.tool" && state.status === "running",
-        ) &&
-        live.some(
-          ({ kind, state }) =>
-            kind === "brunch.browser-call.doorbell" &&
-            state.status === "sleeping",
-        )
-      );
-    });
+    // Parked: the tool task sleeps until the call expires, holding no invocation.
+    await until(async () =>
+      (await owner.inspect(context)).tasks.some(
+        ({ record }) =>
+          record.kind === "pi.tool" && record.state.status === "sleeping",
+      ),
+    );
     const ownerView = await panelView(owner, root, context);
 
-    // The viewer opens while the owner's tool task is running.
+    // The viewer opens while the owner's tool task is parked.
     const viewer = await open(schema, scriptedModel([]).models, true);
     const viewed = (await viewer.conversation(
       root.id as ConversationId,

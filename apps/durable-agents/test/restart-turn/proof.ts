@@ -356,13 +356,18 @@ const drive = async (outcome?: "success" | "failure") => {
       const storedCall = before.calls.find(
         (call) => call.toolCallId === callId,
       );
+      // The outcome commit signals the parked tool, so the scheduler may
+      // already have reserved its woken run (`running`) before the process
+      // stopped; either way the run committed nothing.
       if (
         killed.signal !== "SIGKILL" ||
-        !isDeepStrictEqual(checkpoint, {
-          status: failed ? "failed" : "finished",
-          task: "sleeping",
-          marked: false,
-        }) ||
+        !["sleeping", "running"].some((task) =>
+          isDeepStrictEqual(checkpoint, {
+            status: failed ? "failed" : "finished",
+            task,
+            marked: false,
+          }),
+        ) ||
         storedCall?.status !== (failed ? "failed" : "finished") ||
         before.transcript.some((entry) => entry.toolCallId === callId)
       ) {
