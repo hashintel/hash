@@ -59,3 +59,85 @@ impl Retry {
         }
     }
 }
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use core::time::Duration;
+
+    use serde::{Deserialize, Serialize};
+
+    use super::{MAX_RETRY_DELAY, Next, Retry};
+    use crate::Queue;
+
+    /// A queue that retries a job twice, after 1 and after 5 seconds.
+    #[derive(Debug, Serialize, Deserialize)]
+    pub(crate) struct TestJob;
+
+    impl Queue for TestJob {
+        const NAME: &'static str = "test.job";
+        const RETRY_DELAYS: &'static [Duration] = &[Duration::from_secs(1), Duration::from_secs(5)];
+    }
+
+    const fn retry(attempt: u32, secs: u64) -> Next {
+        Next::Retry {
+            attempt,
+            delay: Duration::from_secs(secs),
+        }
+    }
+
+    #[test]
+    fn next_backoff() {
+        let next = |attempt| Retry::Backoff.next::<TestJob>(attempt);
+        assert_eq!(
+            next(0),
+            retry(1, 1),
+            "the first retry should wait the first delay"
+        );
+        assert_eq!(
+            next(1),
+            retry(2, 5),
+            "the second retry should wait the second delay"
+        );
+        assert_eq!(
+            next(2),
+            Next::Park,
+            "a job should be parked once every delay is used"
+        );
+    }
+
+    #[test]
+    fn next_after() {
+        let next = |attempt| Retry::After(Duration::from_secs(30)).next::<TestJob>(attempt);
+        assert_eq!(
+            next(1),
+            retry(2, 30),
+            "the handler's delay should replace the queue's"
+        );
+        assert_eq!(
+            next(2),
+            Next::Park,
+            "the handler's delay should count towards the limit"
+        );
+    }
+
+    #[test]
+    fn next_after_capped() {
+        assert_eq!(
+            Retry::After(MAX_RETRY_DELAY * 2).next::<TestJob>(0),
+            Next::Retry {
+                attempt: 1,
+                delay: MAX_RETRY_DELAY
+            },
+            "a delay longer than the maximum should be shortened to it"
+        );
+    }
+
+    #[test]
+    fn next_never() {
+        assert_eq!(
+            Retry::Never.next::<TestJob>(0),
+            Next::Park,
+            "a job should be parked at once, even with retries left"
+        );
+    }
+}
