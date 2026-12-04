@@ -49,7 +49,8 @@ export const applyOrder = (rows, orderedIds) =>
   orderedIds.flatMap((id) => rows.filter((row) => row.id === id));
 
 export const rowNameStyle = {
-  fontSize: 14,
+  fontSize: 16,
+  lineHeight: "22px",
   fontWeight: 500,
   flexGrow: 1,
 };
@@ -236,7 +237,11 @@ export const DisabledDemo = () => {
           >
             <span style={rowNameStyle}>{column.name}</span>
             {column.pinned ? (
-              <span style={{ fontSize: 14, color: "#91A5BA" }}>Pinned</span>
+              <span
+                style={{ fontSize: 16, lineHeight: "22px", color: "#91A5BA" }}
+              >
+                Pinned
+              </span>
             ) : null}
           </ReorderableList.Item>
         ))}
@@ -346,19 +351,16 @@ export const rowContentCode = `<ReorderableList
       <TextInput
         value={channel.key}
         onChange={(key) => updateChannel(channel.id, { key })}
-        size="sm"
       />
       <Select
         items={sourceItems}
         value={channel.source}
         onChange={(source) => updateChannel(channel.id, { source })}
-        size="sm"
       />
       <span style={{ flexGrow: 1 }} />
       <Button
         variant="linkSubtle"
         tone="neutral"
-        size="sm"
         iconName="close"
         aria-label={\`Remove \${channel.key}\`}
         onClick={() => removeChannel(channel.id)}
@@ -397,7 +399,6 @@ export const RowContentDemo = () => {
               <TextInput
                 value={channel.key}
                 onChange={(key) => updateChannel(channel.id, { key })}
-                size="sm"
               />
             </span>
             <span style={{ width: 180, flexShrink: 0, display: "flex" }}>
@@ -413,14 +414,12 @@ export const RowContentDemo = () => {
                     updateChannel(channel.id, { source });
                   }
                 }}
-                size="sm"
               />
             </span>
             <span style={{ flexGrow: 1 }} />
             <Button
               variant="linkSubtle"
               tone="neutral"
-              size="sm"
               iconName="close"
               aria-label={`Remove ${channel.key}`}
               onClick={noop}

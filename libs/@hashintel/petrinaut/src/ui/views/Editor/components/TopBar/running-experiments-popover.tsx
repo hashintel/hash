@@ -16,7 +16,7 @@ const contentWidthStyle = css({
 });
 
 const triggerCountStyle = css({
-  fontSize: "xs",
+  textStyle: "xs",
   fontWeight: "semibold",
   color: "neutral.s120",
 });
@@ -63,7 +63,7 @@ const rowMainStyle = css({
 });
 
 const experimentNameStyle = css({
-  fontSize: "sm",
+  textStyle: "sm",
   fontWeight: "medium",
   color: "neutral.s120",
   overflow: "hidden",
@@ -72,7 +72,7 @@ const experimentNameStyle = css({
 });
 
 const experimentMetaStyle = css({
-  fontSize: "xs",
+  textStyle: "xs",
   color: "neutral.s80",
   overflow: "hidden",
   textOverflow: "ellipsis",

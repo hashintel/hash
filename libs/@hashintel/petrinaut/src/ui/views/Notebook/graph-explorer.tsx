@@ -66,15 +66,15 @@ const listsPaneStyle = css({
 });
 
 const titleStyle = css({
-  fontSize: "xs",
+  textStyle: "xs",
   fontWeight: "semibold",
   textTransform: "uppercase",
-  letterSpacing: "wide",
+  letterSpacing: "uppercase",
   color: "neutral.fg.subtle",
 });
 
 const selectedNameStyle = css({
-  fontSize: "sm",
+  textStyle: "sm",
   fontWeight: "medium",
   color: "neutral.s115",
   overflowWrap: "anywhere",
@@ -89,7 +89,7 @@ const sectionStyle = css({
 /** Section titles are tinted to match the edge colours in the diagram. */
 const sectionTitleStyle = cva({
   base: {
-    fontSize: "xs",
+    textStyle: "xs",
     fontWeight: "semibold",
   },
   variants: {
@@ -107,7 +107,7 @@ const nodeRowStyle = css({
   minHeight: "7",
   paddingX: "1.5",
   borderRadius: "lg",
-  fontSize: "sm",
+  textStyle: "sm",
   color: "neutral.s115",
   cursor: "pointer",
   textAlign: "left",
@@ -121,7 +121,7 @@ const nodeRowStyle = css({
 
 const nodeKindStyle = css({
   flexShrink: 0,
-  fontSize: "xs",
+  textStyle: "xs",
   fontFamily: "mono",
   color: "purple.s100",
 });
@@ -143,9 +143,8 @@ const iconStyle = css({
 });
 
 const hintStyle = css({
-  fontSize: "xs",
+  textStyle: "xs",
   color: "neutral.fg.subtle",
-  lineHeight: "[1.5]",
 });
 
 const NODE_ICON_SIZE = 10;

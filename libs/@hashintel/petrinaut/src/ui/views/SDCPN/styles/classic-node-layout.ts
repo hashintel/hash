@@ -34,12 +34,11 @@ export const classicNodeRowStyle = css({
 export const classicNodeLabelStyle = cx(
   "node-text",
   css({
-    fontSize: "[13px]",
+    textStyle: "xs",
     fontWeight: "medium",
     maxWidth: "[100%]",
     overflowWrap: "break-word",
     textOverflow: "ellipsis",
     overflow: "hidden",
-    lineHeight: "[1.2]",
   }),
 );

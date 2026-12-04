@@ -112,18 +112,20 @@ export const styles = sva({
       flex: "1",
       alignSelf: "center",
       minWidth: "0",
-      "& > * + *": { marginTop: "[1px]" },
+      // The title and body pad each line to a 24px row; stacked, they overlap by 2px.
+      "& > * + *": { marginTop: "[-2px]" },
     },
     titleRow: {
       display: "flex",
       alignItems: "flex-start",
       gap: "[6px]",
+      paddingBlock: "[calc((24px - 1lh) / 2)]",
     },
     icon: {
       flexShrink: "0",
       display: "flex",
       alignItems: "center",
-      minHeight: "[1lh]",
+      minHeight: "[max(24px, 1lh)]",
       // A 6px gap to the content, within the root's 8px gap.
       marginRight: "[-2px]",
       marginTop: "[var(--toast-title-offset, 0px)]",
@@ -132,10 +134,12 @@ export const styles = sva({
     defaultIcon: {},
     title: {
       margin: "0",
+      paddingBlock: "[calc((24px - 1lh) / 2)]",
       fontWeight: "semibold",
       color: "var(--toast-text-color)",
     },
     body: {
+      paddingBlock: "[calc((24px - 1lh) / 2)]",
       color: "var(--toast-text-color)",
     },
     actions: {
@@ -157,7 +161,7 @@ export const styles = sva({
       marginLeft: "[12px]",
       "&[data-actions-in-row]": { marginLeft: "0" },
       "&[data-actions-first-line]": {
-        marginTop: "[2px]",
+        marginTop: "[1px]",
       },
       "&[data-single-line]": {
         alignSelf: "center",
@@ -188,7 +192,7 @@ export const styles = sva({
             flexWrap: "wrap",
             alignItems: "center",
             columnGap: "[24px]",
-            rowGap: "[8px]",
+            rowGap: "[6px]",
             "& > :first-child": { flexGrow: "1" },
             "& > * + *": { marginTop: "0" },
             "& > [data-toast-actions]": { paddingTop: "0" },

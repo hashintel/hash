@@ -11,6 +11,7 @@ export const styles = sva({
       fontFamily: "body",
       fontWeight: "normal",
       textStyle: "xs",
+      "& + &": { marginTop: "0.5" },
     },
     icon: {
       alignSelf: "flex-start",

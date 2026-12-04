@@ -41,7 +41,7 @@ export const styles = sva({
       flexShrink: "0",
       display: "flex",
       alignItems: "center",
-      minHeight: "[1lh]",
+      minHeight: "[max(24px, 1lh)]",
       marginRight: "[4px]",
       color: "var(--banner-text-color)",
     },
@@ -53,7 +53,7 @@ export const styles = sva({
       display: "flex",
       alignItems: "flex-start",
       flex: "1",
-      rowGap: "[8px]",
+      rowGap: "[6px]",
       columnGap: "[16px]",
       minWidth: "0",
       // Below a 500px banner width, let the actions wrap beneath the message
@@ -66,8 +66,10 @@ export const styles = sva({
       flex: "[1 1 auto]",
       alignSelf: "center",
       minWidth: "0",
+      // Centres a line of text on the 24px row of the icon and buttons.
+      paddingBlock: "[calc((24px - 1lh) / 2)]",
       // Gap between the stacked title / description / custom children.
-      "& > * + *": { marginTop: "[1px]" },
+      "& > * + *": { marginTop: "[4px]" },
     },
     title: {
       margin: "0",

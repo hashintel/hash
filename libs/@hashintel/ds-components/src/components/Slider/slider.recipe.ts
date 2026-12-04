@@ -193,7 +193,7 @@ export const styles = sva({
     thumbLabel: {
       position: "absolute",
       paddingX: "1.5",
-      paddingY: "0.5",
+      paddingY: "1",
       borderRadius: "md",
       backgroundColor: "neutral.s120",
       color: "white",
@@ -278,8 +278,8 @@ export const styles = sva({
       xxs: {
         root: {
           "--slider-track-size": "[2px]",
-          "--slider-label-gap": "[2px]",
-          "--slider-mark-gap": "[2px]",
+          "--slider-label-gap": "[4px]",
+          "--slider-mark-gap": "[4px]",
           "--slider-inline-gap": "[6px]",
           textStyle: "xxs",
         },
@@ -289,8 +289,8 @@ export const styles = sva({
       xs: {
         root: {
           "--slider-track-size": "[3px]",
-          "--slider-label-gap": "[2px]",
-          "--slider-mark-gap": "[3px]",
+          "--slider-label-gap": "[4px]",
+          "--slider-mark-gap": "[5px]",
           "--slider-inline-gap": "[8px]",
           textStyle: "xs",
         },
@@ -300,8 +300,8 @@ export const styles = sva({
       sm: {
         root: {
           "--slider-track-size": "[4px]",
-          "--slider-label-gap": "[2px]",
-          "--slider-mark-gap": "[3px]",
+          "--slider-label-gap": "[4px]",
+          "--slider-mark-gap": "[5px]",
           "--slider-inline-gap": "[8px]",
           textStyle: "sm",
         },
@@ -311,8 +311,8 @@ export const styles = sva({
       md: {
         root: {
           "--slider-track-size": "[5px]",
-          "--slider-label-gap": "[3px]",
-          "--slider-mark-gap": "[4px]",
+          "--slider-label-gap": "[5px]",
+          "--slider-mark-gap": "[6px]",
           "--slider-inline-gap": "[10px]",
           textStyle: "sm",
         },
@@ -322,8 +322,8 @@ export const styles = sva({
       lg: {
         root: {
           "--slider-track-size": "[6px]",
-          "--slider-label-gap": "[4px]",
-          "--slider-mark-gap": "[4px]",
+          "--slider-label-gap": "[5px]",
+          "--slider-mark-gap": "[6px]",
           "--slider-inline-gap": "[12px]",
           textStyle: "base",
         },

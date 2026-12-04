@@ -59,7 +59,7 @@ export default meta;
 type Story = StoryObj<Props>;
 
 const headingClass = css({
-  fontSize: "[12px]",
+  textStyle: "xs",
   fontWeight: "medium",
   color: "neutral.s90",
   marginBottom: "[8px]",
@@ -72,7 +72,7 @@ const sectionClass = css({
 });
 
 const subHeadingClass = css({
-  fontSize: "[11px]",
+  textStyle: "xs",
   color: "neutral.s70",
   marginBottom: "[6px]",
 });

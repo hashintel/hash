@@ -1,15 +1,16 @@
 import { sva } from "@hashintel/ds-helpers/css";
 
 export const styles = sva({
-  slots: ["root", "control", "indicator", "label"],
+  slots: ["root", "firstLine", "control", "indicator", "label"],
   base: {
     root: {
       display: "inline-flex",
       verticalAlign: "middle",
       width: "[fit-content]",
       gap: "[6px]",
+      // The box sits on one line of the label's text style; the root's own box hugs the box.
+      marginBlock: "[calc((var(--checkbox-size) - 1lh) / 2)]",
       cursor: "pointer",
-      lineHeight: "[round(1em * 1.2, 1px)]",
       "&[data-disabled]": {
         cursor: "unset",
         color: "neutral.s75",
@@ -23,16 +24,26 @@ export const styles = sva({
           borderColor: "neutral.a70",
         },
     },
+    firstLine: {
+      display: "flex",
+      alignItems: "center",
+      flexShrink: "0",
+    },
     control: {
       display: "inline-flex",
       alignItems: "center",
       justifyContent: "center",
       flexShrink: "0",
+      width: "var(--checkbox-size)",
+      height: "var(--checkbox-size)",
+      marginBlock: "[calc((1lh - var(--checkbox-size)) / 2)]",
       color: "neutral.s00",
       backgroundColor: "white",
       borderRadius: "sm",
       border: "[1px solid var(--colors-neutral-a60)]",
       transition: "[background-color 0.07s ease, border-color 0.07s ease]",
+      // Zero-width strut: the checkbox's baseline is its label's, not the tick's bottom edge
+      _before: { content: "'\\200B'", width: "0" },
       "&[data-state='unchecked']": {
         boxShadow: "[inset 0 1px 1px var(--colors-neutral-a30)]",
       },
@@ -49,28 +60,23 @@ export const styles = sva({
   variants: {
     size: {
       xxs: {
-        root: { gap: "[6px]", fontSize: "[11px]", marginBlock: "[-1.5px]" },
-        control: { width: "[12px]", height: "[12px]", marginBlock: "[1.5px]" },
+        root: { gap: "[6px]", textStyle: "xs", "--checkbox-size": "12px" },
         indicator: { width: "[9px]", height: "[9px]" },
       },
       xs: {
-        root: { gap: "[8px]", fontSize: "[12px]", marginBlock: "[-1.5px]" },
-        control: { width: "[14px]", height: "[14px]", marginBlock: "[1.5px]" },
+        root: { gap: "[8px]", textStyle: "xs", "--checkbox-size": "14px" },
         indicator: { width: "[10px]", height: "[10px]" },
       },
       sm: {
-        root: { gap: "[8px]", fontSize: "[14px]", marginBlock: "[-1.5px]" },
-        control: { width: "[16px]", height: "[16px]", marginBlock: "[1.5px]" },
+        root: { gap: "[8px]", textStyle: "sm", "--checkbox-size": "16px" },
         indicator: { width: "[11px]", height: "[11px]" },
       },
       md: {
-        root: { gap: "[10px]", fontSize: "[15px]", marginBlock: "[-2px]" },
-        control: { width: "[18px]", height: "[18px]", marginBlock: "[2px]" },
+        root: { gap: "[10px]", textStyle: "base", "--checkbox-size": "18px" },
         indicator: { width: "[12px]", height: "[12px]" },
       },
       lg: {
-        root: { gap: "[12px]", fontSize: "[17px]", marginBlock: "[-2px]" },
-        control: { width: "[20px]", height: "[20px]", marginBlock: "[2px]" },
+        root: { gap: "[12px]", textStyle: "lg", "--checkbox-size": "20px" },
         indicator: { width: "[14px]", height: "[14px]" },
       },
     },
@@ -167,6 +173,8 @@ export const styles = sva({
     labelAlign: {
       top: {
         root: { alignItems: "flex-start" },
+        // Beside a wrapped label the box sits 1px below the first line's centre.
+        firstLine: { alignSelf: "stretch", maxHeight: "[calc(1lh + 2px)]" },
       },
       center: {
         root: { alignItems: "center" },

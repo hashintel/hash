@@ -64,9 +64,11 @@ export const styles = sva({
       gap: "1",
       flexShrink: "0",
       paddingX: "[var(--tabs-trigger-px)]",
-      paddingY: "var(--form-padding-y)",
+      // Tabs have no border, so its width is padding: a tab is as tall as a bordered control
+      paddingTop: "[calc(var(--form-padding-y) + var(--form-border-width))]",
+      paddingBottom: "[calc(var(--form-padding-y) + var(--form-border-width))]",
       minHeight:
-        "[calc(round(var(--form-line-height) * var(--leading-factor, 1), 2px) + var(--form-padding-y) * 2)]",
+        "[calc(round(var(--form-line-height) * var(--leading-factor, 1), 2px) + var(--form-padding-y) * 2 + var(--form-border-width) * 2)]",
       fontWeight: "medium",
       whiteSpace: "nowrap",
       textDecoration: "none",
@@ -185,15 +187,17 @@ export const styles = sva({
     },
     // The size vars are declared on the ark root (anchored from the wrapper
     // via :has) so that the sibling tab panels can read them too, not just
-    // the wrapper's own subtree. --tabs-trigger-py mirrors the formSizes
-    // --form-padding-y value, which lives on the trigger and is likewise out
-    // of the panels' reach.
+    // the wrapper's own subtree. --tabs-trigger-py repeats the trigger's
+    // vertical padding (the formSizes --form-padding-y plus the 1px
+    // --form-border-width), which lives on the trigger and is likewise out
+    // of the panels' reach. It is written out because Panda only extracts
+    // values that appear here.
     size: {
       xs: {
         wrapper: {
           "[data-scope='tabs'][data-part='root']:has(> &)": {
             "--tabs-trigger-px": "spacing.2",
-            "--tabs-trigger-py": "spacing.0",
+            "--tabs-trigger-py": "calc(var(--spacing-1) + 1px)",
             "--tabs-panel-p": "spacing.2",
             "--tabs-radius": "radii.md",
           },
@@ -204,7 +208,8 @@ export const styles = sva({
         wrapper: {
           "[data-scope='tabs'][data-part='root']:has(> &)": {
             "--tabs-trigger-px": "spacing.2",
-            "--tabs-trigger-py": "spacing.0.5",
+            "--tabs-trigger-py":
+              "calc((var(--spacing-0\\.5) + var(--spacing-1)) / 2 + 1px)",
             "--tabs-panel-p": "spacing.2.5",
             "--tabs-radius": "radii.lg",
           },
@@ -215,7 +220,8 @@ export const styles = sva({
         wrapper: {
           "[data-scope='tabs'][data-part='root']:has(> &)": {
             "--tabs-trigger-px": "spacing.3",
-            "--tabs-trigger-py": "spacing.1",
+            "--tabs-trigger-py":
+              "calc((var(--spacing-0\\.5) + var(--spacing-1)) / 2 + 1px)",
             "--tabs-panel-p": "spacing.3",
             "--tabs-radius": "radii.lg",
           },
@@ -226,7 +232,7 @@ export const styles = sva({
         wrapper: {
           "[data-scope='tabs'][data-part='root']:has(> &)": {
             "--tabs-trigger-px": "spacing.4",
-            "--tabs-trigger-py": "spacing.2",
+            "--tabs-trigger-py": "calc(var(--spacing-1) + 1px)",
             "--tabs-panel-p": "spacing.4",
             "--tabs-radius": "radii.lg",
           },
@@ -250,8 +256,7 @@ export const styles = sva({
         actions: {
           marginLeft: "[auto]",
           paddingLeft: "2",
-          alignItems: "flex-end",
-          paddingBottom: "[var(--tabs-trigger-py)]",
+          alignSelf: "center",
         },
         content: {
           paddingY: "[var(--tabs-panel-p)]",
@@ -361,8 +366,26 @@ export const styles = sva({
     {
       variant: "line",
       orientation: "horizontal",
+      // The hairline hangs in the row below the wrapper, which stays as tall
+      // as a control. The list and its tabs extend over that row so the
+      // indicator can cover it, and a sibling panel starts below it.
       css: {
-        wrapper: { boxShadow: "[inset 0 -1px 0 {colors.bd.subtle}]" },
+        wrapper: {
+          position: "relative",
+          boxShadow: "[0 1px 0 {colors.bd.subtle}]",
+          "& ~ [data-scope='tabs'][data-part='content']": {
+            marginTop: "[1px]",
+          },
+        },
+        list: {
+          marginBottom: "[-1px]",
+          paddingBottom: "[1px]",
+        },
+        trigger: {
+          marginBottom: "[-1px]",
+          paddingBottom:
+            "[calc(var(--form-padding-y) + var(--form-border-width) + 1px)]",
+        },
         indicator: { bottom: "0", height: "[2px]" },
       },
     },
@@ -381,16 +404,17 @@ export const styles = sva({
         wrapper: {
           position: "relative",
           ...folderCornerVarRules,
-          // The hairline is a pseudo rather than an inset shadow so it can
-          // stop short of the panel's rounded top corners; the panel's arc
-          // pseudos bridge it into the side borders. It paints before the
-          // list, so the flap still covers it.
+          // As in line, the hairline hangs in the row below the wrapper. It
+          // is a pseudo rather than a shadow so it can stop short of the
+          // panel's rounded top corners; the panel's arc pseudos bridge it
+          // into the side borders. It paints before the list, so the flap
+          // still covers it.
           "&::before": {
             content: "''",
             position: "absolute",
             left: "[var(--tabs-corner-start)]",
             right: "[var(--tabs-corner-end)]",
-            bottom: "0",
+            bottom: "[-1px]",
             height: "[1px]",
             backgroundColor: "bd.subtle",
           },
@@ -404,6 +428,7 @@ export const styles = sva({
           "& ~ [data-scope='tabs'][data-part='content']": {
             position: "relative",
             isolation: "isolate",
+            marginTop: "[1px]",
             borderWidth: "[1px]",
             borderTopWidth: "[0px]",
             borderStyle: "solid",
@@ -446,7 +471,14 @@ export const styles = sva({
             },
           },
         },
+        list: {
+          marginBottom: "[-1px]",
+          paddingBottom: "[1px]",
+        },
         trigger: {
+          marginBottom: "[-1px]",
+          paddingBottom:
+            "[calc(var(--form-padding-y) + var(--form-border-width) + 1px)]",
           borderTopRadius: "[var(--tabs-radius)]",
           "&::before": {
             top: "0",

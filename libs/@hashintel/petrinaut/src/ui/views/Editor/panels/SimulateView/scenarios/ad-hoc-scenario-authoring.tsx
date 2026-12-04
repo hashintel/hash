@@ -43,7 +43,7 @@ const nameInputStyle = css({
 });
 
 const codeNoteStyle = css({
-  fontSize: "xs",
+  textStyle: "xs",
   color: "neutral.s90",
   margin: "[0]",
   marginBottom: "3",

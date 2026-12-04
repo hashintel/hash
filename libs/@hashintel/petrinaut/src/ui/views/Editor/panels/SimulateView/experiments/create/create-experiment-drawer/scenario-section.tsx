@@ -19,7 +19,7 @@ import type {
 } from "@hashintel/petrinaut-core";
 
 const sweepSummaryStyle = css({
-  fontSize: "xs",
+  textStyle: "xs",
   color: "neutral.s80",
   fontVariantNumeric: "tabular-nums",
   "&[data-tone='error']": { color: "red.s100" },

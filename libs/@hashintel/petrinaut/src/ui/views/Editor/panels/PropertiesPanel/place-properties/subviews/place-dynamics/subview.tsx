@@ -13,7 +13,7 @@ import { composableEquations } from "./compose-dynamics";
 import { DynamicsTable } from "./dynamics-table";
 
 const hintStyle = css({
-  fontSize: "[12px]",
+  textStyle: "xs",
   color: "neutral.s95",
   paddingY: "2",
 });

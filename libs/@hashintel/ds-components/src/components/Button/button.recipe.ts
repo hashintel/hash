@@ -1,6 +1,6 @@
 import { sva } from "@hashintel/ds-helpers/css";
 
-import { formSizes } from "../../util/form-size.recipe";
+import { formInlineElements, formSizes } from "../../util/form-size.recipe";
 
 export const styles = sva({
   slots: [
@@ -9,7 +9,6 @@ export const styles = sva({
     "loadingSpinner",
     "loadingContent",
     "iconText",
-    "icon",
   ],
   base: {
     button: {
@@ -20,6 +19,8 @@ export const styles = sva({
       borderStyle: "solid",
       borderColor: "[var(--button-border-color)]",
       background: "[var(--button-bg)]",
+      // Icons take the shared inline-element size, whichever prop they come from
+      "& > svg": { "--icon-size": "var(--form-inline-size)" },
       "--button-bg": "{colors.neutral.s00}",
       textAlign: "center",
       transition:
@@ -42,7 +43,15 @@ export const styles = sva({
       alignItems: "center",
       justifyContent: "center",
     },
-    loadingContent: { visibility: "hidden", display: "flex" },
+    // The spinner takes the shared inline-element size, as the icons do
+    loadingSpinner: {
+      "&&": { "--loading-spinner-size": "var(--form-inline-size)" },
+    },
+    loadingContent: {
+      visibility: "hidden",
+      display: "flex",
+      "& > svg": { "--icon-size": "var(--form-inline-size)" },
+    },
     iconText: {},
   },
   variants: {
@@ -50,6 +59,7 @@ export const styles = sva({
       xxs: {
         button: {
           ...formSizes.variants.sizes.xxs,
+          ...formInlineElements.variants.sizes.xxs,
           paddingX: "2",
           borderRadius: "md",
           "--button-icon-margin": "var(--spacing-1)",
@@ -58,6 +68,7 @@ export const styles = sva({
       xs: {
         button: {
           ...formSizes.variants.sizes.xs,
+          ...formInlineElements.variants.sizes.xs,
           paddingX: "2",
           borderRadius: "md",
           "--button-icon-margin": "var(--spacing-1)",
@@ -66,6 +77,7 @@ export const styles = sva({
       sm: {
         button: {
           ...formSizes.variants.sizes.sm,
+          ...formInlineElements.variants.sizes.sm,
           paddingX: "2",
           borderRadius: "lg",
           "--button-icon-margin": "var(--spacing-1\\.5)",
@@ -74,24 +86,20 @@ export const styles = sva({
       md: {
         button: {
           ...formSizes.variants.sizes.md,
+          ...formInlineElements.variants.sizes.md,
           paddingX: "3",
           borderRadius: "lg",
           "--button-icon-margin": "var(--spacing-2)",
-        },
-        loadingSpinner: {
-          padding: "[2px]",
         },
       },
       lg: {
         button: {
           ...formSizes.variants.sizes.lg,
+          ...formInlineElements.variants.sizes.lg,
           paddingX: "4",
           borderRadius: "xl",
           "--button-icon-margin": "var(--spacing-2)",
         },
-        // The md icon step (24px) reads oversized in lg buttons. && outranks
-        // the Icon recipe's own --icon-size class, which ties on specificity.
-        icon: { "&&": { "--icon-size": "20px" } },
       },
     },
     shape: {
@@ -138,7 +146,6 @@ export const styles = sva({
           background: "[none !important]",
           textAlign: "[inherit !important]",
           minWidth: "0 !important",
-          fontWeight: "semibold",
           "&:not([aria-disabled=true]):hover": {
             textDecoration: "underline",
           },
@@ -155,7 +162,6 @@ export const styles = sva({
           background: "[none !important]",
           textAlign: "[inherit !important]",
           minWidth: "0 !important",
-          fontWeight: "semibold",
           "&:focus-visible": {
             outlineOffset: "0.5",
           },
@@ -796,7 +802,7 @@ export const styles = sva({
         button: {
           fontSize: "[inherit !important]",
           lineHeight: "[inherit !important]",
-          letterSpacing: "inherit !important",
+          letterSpacing: "[inherit !important]",
         },
       },
     },
@@ -807,7 +813,7 @@ export const styles = sva({
         button: {
           fontSize: "[inherit !important]",
           lineHeight: "[inherit !important]",
-          letterSpacing: "inherit !important",
+          letterSpacing: "[inherit !important]",
         },
       },
     },

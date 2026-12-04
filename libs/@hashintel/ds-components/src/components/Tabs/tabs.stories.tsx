@@ -220,13 +220,13 @@ const examples: Example[] = [
 ];
 
 const headingClass = css({
-  fontSize: "[12px]",
+  textStyle: "xs",
   fontWeight: "medium",
   color: "neutral.s90",
 });
 
 const labelClass = css({
-  fontSize: "[12px]",
+  textStyle: "xs",
   color: "neutral.s80",
 });
 
@@ -298,7 +298,7 @@ const ContentTabs = ({
         actions={withActions ? exampleActions(actionsSize) : undefined}
       />
       <Tabs.TabContent
-        className={css({ fontSize: "[14px]" })}
+        className={css({ textStyle: "sm" })}
         items={items.map((item) => ({
           id: item.id,
           children: `Panel content for “${item.id}”.`,

@@ -7,7 +7,6 @@ export const styles = sva({
       display: "inline-flex",
       width: "[fit-content]",
       alignItems: "center",
-      gap: "[8px]",
       cursor: "pointer",
       userSelect: "none",
       "&[data-disabled]": {
@@ -20,6 +19,8 @@ export const styles = sva({
       display: "inline-flex",
       alignItems: "center",
       flexShrink: "0",
+      // Zero-width strut: the toggle's baseline is its label's, not the thumb's bottom edge
+      _before: { content: "'\\200B'", width: "0" },
       width: "var(--toggle-width)",
       height: "var(--toggle-height)",
       padding: "[calc(var(--toggle-padding) + 1px)]",
@@ -83,25 +84,25 @@ export const styles = sva({
     size: {
       xxs: {
         control: {
-          "--toggle-width": "[24px]",
-          "--toggle-height": "[14px]",
+          "--toggle-width": "[20px]",
+          "--toggle-height": "[12px]",
           "--toggle-padding": "[2px]",
-          "--toggle-thumb-size": "[9px]",
+          "--toggle-thumb-size": "[7px]",
         },
         thumb: {
           boxShadow:
             "[0 0.5px 2.5px 0 rgba(0, 0, 0, 0.1), 0 0.5px 1.5px -1px rgba(0, 0, 0, 0.1)]",
         },
-        label: { fontSize: "[12px]" },
+        root: { textStyle: "xs", gap: "[5px]" },
       },
       xs: {
         control: {
-          "--toggle-width": "[28px]",
-          "--toggle-height": "[16px]",
+          "--toggle-width": "[24px]",
+          "--toggle-height": "[14px]",
           "--toggle-padding": "[2px]",
-          "--toggle-thumb-size": "[11px]",
+          "--toggle-thumb-size": "[9px]",
         },
-        label: { fontSize: "[12px]" },
+        root: { textStyle: "xs", gap: "[7px]" },
         thumb: {
           boxShadow:
             "[0 0.5px 2.5px 0 rgba(0, 0, 0, 0.1), 0 0.5px 1.5px -1px rgba(0, 0, 0, 0.1)]",
@@ -109,30 +110,30 @@ export const styles = sva({
       },
       sm: {
         control: {
-          "--toggle-width": "[34px]",
-          "--toggle-height": "[20px]",
+          "--toggle-width": "[30px]",
+          "--toggle-height": "[18px]",
           "--toggle-padding": "[2px]",
-          "--toggle-thumb-size": "[14px]",
+          "--toggle-thumb-size": "[12px]",
         },
-        label: { fontSize: "[13px]" },
+        root: { textStyle: "sm", gap: "[8px]" },
       },
       md: {
         control: {
-          "--toggle-width": "[42px]",
-          "--toggle-height": "[24px]",
+          "--toggle-width": "[38px]",
+          "--toggle-height": "[22px]",
           "--toggle-padding": "[3px]",
-          "--toggle-thumb-size": "[18px]",
+          "--toggle-thumb-size": "[16px]",
         },
-        label: { fontSize: "[15px]" },
+        root: { textStyle: "base", gap: "[10px]" },
       },
       lg: {
         control: {
-          "--toggle-width": "[48px]",
-          "--toggle-height": "[28px]",
+          "--toggle-width": "[44px]",
+          "--toggle-height": "[26px]",
           "--toggle-padding": "[4px]",
-          "--toggle-thumb-size": "[20px]",
+          "--toggle-thumb-size": "[18px]",
         },
-        label: { fontSize: "[17px]" },
+        root: { textStyle: "lg", gap: "[11px]" },
       },
     },
     tone: {

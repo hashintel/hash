@@ -3,30 +3,41 @@ import { sva } from "@hashintel/ds-helpers/css";
 import { srOnly } from "../../util/css-mixins";
 
 export const styles = sva({
-  slots: ["container", "root", "control", "label", "input"],
+  slots: ["container", "root", "firstLine", "control", "label", "input"],
   base: {
     root: {
       position: "relative",
       display: "inline-flex",
       width: "[fit-content]",
       gap: "[6px]",
+      // The dot's box sits on one line of the label's text style; the root's own box hugs it.
+      marginBlock: "[calc((var(--radio-size) - 1lh) / 2)]",
       cursor: "pointer",
-      lineHeight: "[round(1em * 1.2, 1px)]",
       "&:has(input:disabled)": {
         cursor: "unset",
         color: "neutral.s75",
       },
+    },
+    firstLine: {
+      display: "flex",
+      alignItems: "center",
+      flexShrink: "0",
     },
     control: {
       display: "inline-flex",
       alignItems: "center",
       justifyContent: "center",
       flexShrink: "0",
+      width: "var(--radio-size)",
+      height: "var(--radio-size)",
+      marginBlock: "[calc((1lh - var(--radio-size)) / 2)]",
       color: "neutral.s00",
       backgroundColor: "white",
       borderRadius: "[50%]",
       border: "[1px solid var(--colors-neutral-a60)]",
       transition: "[background-color 0.07s ease, border-color 0.07s ease]",
+      // Zero-width strut: the radio's baseline is its label's, not the dot's bottom edge
+      _before: { content: "'\\200B'", width: "0" },
 
       "&::after": {
         content: '""',
@@ -62,47 +73,32 @@ export const styles = sva({
   variants: {
     size: {
       xxs: {
-        root: { gap: "[6px]", fontSize: "[11px]", marginBlock: "[-1.5px]" },
+        root: { gap: "[6px]", textStyle: "xs", "--radio-size": "12px" },
         control: {
-          width: "[12px]",
-          height: "[12px]",
-          marginBlock: "[1.5px]",
           "&::after": { width: "[5px]", height: "[5px]" },
         },
       },
       xs: {
-        root: { gap: "[8px]", fontSize: "[12px]", marginBlock: "[-1.5px]" },
+        root: { gap: "[8px]", textStyle: "xs", "--radio-size": "14px" },
         control: {
-          width: "[14px]",
-          height: "[14px]",
-          marginBlock: "[1.5px]",
           "&::after": { width: "[6px]", height: "[6px]" },
         },
       },
       sm: {
-        root: { gap: "[8px]", fontSize: "[14px]", marginBlock: "[-1.5px]" },
+        root: { gap: "[8px]", textStyle: "sm", "--radio-size": "16px" },
         control: {
-          width: "[16px]",
-          height: "[16px]",
-          marginBlock: "[1.5px]",
           "&::after": { width: "[7px]", height: "[7px]" },
         },
       },
       md: {
-        root: { gap: "[10px]", fontSize: "[15px]", marginBlock: "[-2px]" },
+        root: { gap: "[10px]", textStyle: "base", "--radio-size": "18px" },
         control: {
-          width: "[18px]",
-          height: "[18px]",
-          marginBlock: "[2px]",
           "&::after": { width: "[8px]", height: "[8px]" },
         },
       },
       lg: {
-        root: { gap: "[12px]", fontSize: "[17px]", marginBlock: "[-2px]" },
+        root: { gap: "[12px]", textStyle: "lg", "--radio-size": "20px" },
         control: {
-          width: "[20px]",
-          height: "[20px]",
-          marginBlock: "[2px]",
           "&::after": { width: "[9px]", height: "[9px]" },
         },
       },
@@ -171,6 +167,8 @@ export const styles = sva({
     labelAlign: {
       top: {
         root: { alignItems: "flex-start" },
+        // Beside a wrapped label the box sits 1px below the first line's centre.
+        firstLine: { alignSelf: "stretch", maxHeight: "[calc(1lh + 2px)]" },
       },
       center: {
         root: { alignItems: "center" },

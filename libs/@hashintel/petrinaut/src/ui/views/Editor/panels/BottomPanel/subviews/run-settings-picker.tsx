@@ -44,7 +44,7 @@ const triggerStyle = css({
   borderRadius: "md",
   backgroundColor: "[transparent]",
   color: "neutral.s120",
-  fontSize: "xs",
+  textStyle: "xs",
   cursor: "pointer",
   transition: "[background-color 0.12s ease, box-shadow 0.12s ease]",
   _hover: { backgroundColor: "neutral.s25" },

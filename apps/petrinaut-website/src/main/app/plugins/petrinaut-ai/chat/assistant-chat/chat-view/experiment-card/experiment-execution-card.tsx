@@ -197,7 +197,6 @@ const metricStyle = css({
     lineHeight: "[24px]",
     fontWeight: "semibold",
     fontVariantNumeric: "tabular-nums",
-    letterSpacing: "[-0.02em]",
     color: "neutral.s120",
   },
 });

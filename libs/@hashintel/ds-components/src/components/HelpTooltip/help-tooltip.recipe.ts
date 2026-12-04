@@ -24,15 +24,15 @@ export const styles = sva({
     align: {
       top: {
         button: {
-          top: "[-0.06em]",
-          marginLeft: "[0.33em]",
+          top: "[round(-0.06em, 1px)]",
+          marginLeft: "[round(0.33em, 1px)]",
           verticalAlign: "text-top",
         },
       },
       center: {
         button: {
-          top: "[-0.055em]",
-          marginLeft: "[0.34em]",
+          top: "[round(-0.055em, 1px)]",
+          marginLeft: "[round(0.34em, 1px)]",
           verticalAlign: "middle",
         },
       },

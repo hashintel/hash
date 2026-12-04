@@ -36,7 +36,7 @@ export const PanelHeader = ({ description }: { description?: ReactNode }) => {
             margin: "[0]",
             flex: "[1]",
             minWidth: "[0]",
-            fontSize: "sm",
+            textStyle: "sm",
             fontWeight: "semibold",
             color: "neutral.s120",
             overflow: "hidden",
@@ -53,7 +53,7 @@ export const PanelHeader = ({ description }: { description?: ReactNode }) => {
           className={css({
             marginTop: "2",
             marginBottom: "[0]",
-            fontSize: "sm",
+            textStyle: "sm",
             color: "neutral.s90",
           })}
         >

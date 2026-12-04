@@ -68,7 +68,7 @@ import type { AdHocScenarioState, Scenario } from "@hashintel/petrinaut-core";
 // -- Styles -------------------------------------------------------------------
 
 const errorStyle = css({
-  fontSize: "sm",
+  textStyle: "sm",
   color: "red.s100",
   marginRight: "auto",
   whiteSpace: "pre-wrap",

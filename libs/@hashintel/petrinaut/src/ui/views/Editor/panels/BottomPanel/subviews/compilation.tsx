@@ -21,7 +21,7 @@ const rootStyle = css({
   display: "flex",
   flexDirection: "column",
   gap: "3",
-  fontSize: "xs",
+  textStyle: "xs",
 });
 
 const mutedStyle = css({
@@ -67,9 +67,9 @@ const factStyle = css({
 });
 
 const groupTitleStyle = css({
-  fontSize: "[11px]",
+  textStyle: "xxs",
   fontWeight: "semibold",
-  letterSpacing: "wide",
+  letterSpacing: "uppercase",
   textTransform: "uppercase",
   color: "neutral.s105",
 });
@@ -108,7 +108,7 @@ const reasonStaticStyle = css({
 
 const codeStyle = css({
   fontFamily: "mono",
-  fontSize: "[11px]",
+  textStyle: "xs",
   color: "neutral.s100",
   flexShrink: "[0]",
 });
@@ -143,7 +143,7 @@ const detailStyle = css({
   paddingLeft: "[4px]",
   color: "neutral.s100",
   fontFamily: "mono",
-  fontSize: "[11px]",
+  textStyle: "xs",
   wordBreak: "break-word",
   userSelect: "text",
   cursor: "text",

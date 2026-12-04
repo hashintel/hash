@@ -102,7 +102,7 @@ const metricTitleInputStyle = css({
 });
 
 const metricTitleStyle = css({
-  fontSize: "sm",
+  textStyle: "sm",
   fontWeight: "semibold",
   overflow: "hidden",
   textOverflow: "ellipsis",
@@ -115,7 +115,7 @@ const metricKindTriggerLabelStyle = css({
   textOverflow: "ellipsis",
   whiteSpace: "nowrap",
   color: "neutral.s100",
-  fontSize: "xs",
+  textStyle: "xs",
   fontWeight: "medium",
 });
 
@@ -145,7 +145,7 @@ const metricSpecificFieldsStyle = css({
 });
 
 const codeDiagnosticStyle = css({
-  fontSize: "xs",
+  textStyle: "xs",
   color: "red.s100",
   whiteSpace: "pre-wrap",
 });
