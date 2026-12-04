@@ -1,5 +1,7 @@
 use core::time::Duration;
 
+use error_stack::Report;
+
 use crate::Queue;
 
 /// The longest wait a handler can ask for with [`Retry::After`]. A longer wait is shortened to it.
@@ -39,6 +41,14 @@ pub(crate) enum Next {
 }
 
 impl Retry {
+    /// The `Retry` attached last to `report`, or [`Retry::Backoff`] if it has none.
+    pub(crate) fn of<E>(report: &Report<E>) -> Self {
+        report
+            .downcast_ref::<Self>()
+            .copied()
+            .unwrap_or(Self::Backoff)
+    }
+
     /// Where a job of queue `Q` goes after failing attempt `attempt`, counted from 0.
     pub(crate) fn next<Q: Queue>(self, attempt: u32) -> Next {
         let Some(backoff) = usize::try_from(attempt)

@@ -123,6 +123,9 @@ impl Broker {
     pub async fn publish<Q: Queue>(&self, payload: &Q) -> Result<Uuid, Report<QueueError>> {
         let id = Uuid::now_v7();
         let body = serde_json::to_vec(payload).change_context(QueueError::Publish)?;
+        // Delivery mode 2 marks the job persistent. Quorum queues keep every job on disk anyway,
+        // but a classic queue bound to the same routing key, for example to `failed.<queue>`,
+        // drops transient jobs when the broker restarts.
         let properties = BasicProperties::default()
             .with_message_id(id.to_string().into())
             .with_content_type("application/json".into())
@@ -236,22 +239,24 @@ impl Broker {
 
     /// Publishes a failed job back to its queue, held until the delay of the [`Retry`] attached to
     /// `report` has passed, or as `failed.<queue>` once it is not retried.
+    //
+    // AMQP 0.9.1 cannot return a message to its queue with a delay, so a retry publishes a copy
+    // that carries its own attempt count and delivery time, and acknowledges the original. Over
+    // AMQP 1.0, RabbitMQ 4.4 does this natively: the consumer settles the job with the `modified`
+    // outcome, `delivery-failed` set and `x-opt-delivery-time` in its message annotations. The
+    // broker then counts the failure in `x-delivery-count`, holds the job until that time, and
+    // dead-letters it to `failed.<queue>` once `x-delivery-limit` is exceeded. An `x-opt-error`
+    // annotation would keep the error on the parked job. That replaces this republish once a Rust
+    // AMQP 1.0 client can declare the topology through RabbitMQ's `/management` address.
     async fn retry_or_park<Q: Queue, E>(
         &self,
         delivery: &Delivery,
         report: &Report<E>,
     ) -> Result<(), Report<QueueError>> {
-        let retry = report
-            .downcast_ref::<Retry>()
-            .copied()
-            .unwrap_or(Retry::Backoff);
+        let retry = Retry::of(report);
+        let attempt = attempt(&delivery.properties);
         let error = report.to_string();
         let mut headers = delivery.properties.headers().clone().unwrap_or_default();
-        // A header that is not a valid attempt count parks the job.
-        let attempt = match headers.inner().get(ATTEMPT_HEADER) {
-            Some(AMQPValue::LongLongInt(attempt)) => u32::try_from(*attempt).unwrap_or(u32::MAX),
-            _ => 0,
-        };
 
         let (exchange, routing_key) = match retry.next::<Q>(attempt) {
             Next::Retry {
@@ -314,6 +319,20 @@ impl Broker {
                 Err(Report::new(QueueError::Publish))
             }
         }
+    }
+}
+
+/// The attempt a delivery is, counted from 0, from its `x-attempt` header. A header that is no
+/// valid count parks the job.
+fn attempt(properties: &BasicProperties) -> u32 {
+    let header = properties
+        .headers()
+        .as_ref()
+        .and_then(|headers| headers.inner().get(ATTEMPT_HEADER));
+    match header {
+        None => 0,
+        Some(AMQPValue::LongLongInt(attempt)) => u32::try_from(*attempt).unwrap_or(u32::MAX),
+        Some(_) => u32::MAX,
     }
 }
 
