@@ -9,6 +9,7 @@
 pub use self::{
     broker::{Broker, Job},
     error::QueueError,
+    retry::{MAX_RETRY_DELAY, Retry},
     topology::{BatchPolicy, Queue},
 };
 
@@ -16,4 +17,5 @@ pub mod queues;
 
 mod broker;
 mod error;
+mod retry;
 mod topology;

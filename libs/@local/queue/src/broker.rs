@@ -1,3 +1,6 @@
+use core::time::Duration;
+use std::time::{SystemTime, UNIX_EPOCH};
+
 use error_stack::{Report, ResultExt as _};
 use futures_util::StreamExt as _;
 use lapin::{
@@ -13,12 +16,15 @@ use tokio::time::{Instant, timeout_at};
 use uuid::Uuid;
 
 use crate::{
-    BatchPolicy, Queue, QueueError, queues,
-    topology::{EXCHANGE, failed_key, retry_queue},
+    BatchPolicy, Queue, QueueError, Retry, queues,
+    retry::Next,
+    topology::{EXCHANGE, failed_key},
 };
 
 const ATTEMPT_HEADER: &str = "x-attempt";
 const ERROR_HEADER: &str = "x-error";
+/// The Unix time in milliseconds before which a quorum queue keeps a job from consumers.
+const DELIVERY_TIME_HEADER: &str = "x-opt-delivery-time";
 
 /// A job taken from queue `Q`, as a handler receives it.
 #[derive(Debug)]
@@ -126,10 +132,12 @@ impl Broker {
     /// A batch is handed to `handler` once it holds `max_size` jobs, or once `max_wait` has passed
     /// since its first job arrived. A queue that sets no `BATCH` hands over one job at a time.
     ///
-    /// A batch has one outcome. When the handler fails, every job in the batch moves to the
-    /// queue's next retry queue, or is published as `failed.<queue>` with the error in its
-    /// `x-error` header once its retries are used. Each job keeps its own attempt count. A job
-    /// that cannot be parsed goes through the retries on its own and is left out of the batch.
+    /// A batch has one outcome. When the handler fails, every job in the batch goes back to the
+    /// queue after the delay the [`Retry`] attached to the report asks for, or the queue's next
+    /// delay without one. Once it is not retried, it is published as `failed.<queue>` with the
+    /// error in its `x-error` header. Each job keeps its own attempt
+    /// count. A job that cannot be parsed goes through the retries on its own and is left out of
+    /// the batch.
     ///
     /// # Errors
     ///
@@ -161,10 +169,7 @@ impl Broker {
             for delivery in batch {
                 match Job::parse(&delivery) {
                     Ok(job) => parsed.push((delivery, job)),
-                    Err(report) => {
-                        self.settle::<Q>(&delivery, Some(report.to_string()))
-                            .await?;
-                    }
+                    Err(report) => self.settle::<Q, _>(&delivery, Some(&report)).await?,
                 }
             }
             if parsed.is_empty() {
@@ -173,9 +178,9 @@ impl Broker {
 
             // The handler takes the jobs; their deliveries stay here to be settled afterwards.
             let (deliveries, jobs): (Vec<_>, Vec<_>) = parsed.into_iter().unzip();
-            let error = handler(jobs).await.err().map(|report| report.to_string());
+            let report = handler(jobs).await.err();
             for delivery in &deliveries {
-                self.settle::<Q>(delivery, error.clone()).await?;
+                self.settle::<Q, E>(delivery, report.as_ref()).await?;
             }
         }
         Ok(())
@@ -210,13 +215,13 @@ impl Broker {
     }
 
     /// Acknowledges a delivery, after moving it on with [`Self::retry_or_park`] if it failed.
-    async fn settle<Q: Queue>(
+    async fn settle<Q: Queue, E>(
         &self,
         delivery: &Delivery,
-        error: Option<String>,
+        failure: Option<&Report<E>>,
     ) -> Result<(), Report<QueueError>> {
-        if let Some(error) = error {
-            self.retry_or_park::<Q>(delivery, error).await?;
+        if let Some(report) = failure {
+            self.retry_or_park::<Q, E>(delivery, report).await?;
         }
         delivery
             .ack(BasicAckOptions::default())
@@ -225,30 +230,44 @@ impl Broker {
         Ok(())
     }
 
-    /// Publishes a failed job to its next retry queue, or as `failed.<queue>` once every retry is
-    /// used.
-    async fn retry_or_park<Q: Queue>(
+    /// Publishes a failed job back to its queue, held until the delay of the [`Retry`] attached to
+    /// `report` has passed, or as `failed.<queue>` once it is not retried.
+    async fn retry_or_park<Q: Queue, E>(
         &self,
         delivery: &Delivery,
-        error: String,
+        report: &Report<E>,
     ) -> Result<(), Report<QueueError>> {
+        let retry = report
+            .downcast_ref::<Retry>()
+            .copied()
+            .unwrap_or(Retry::Backoff);
+        let error = report.to_string();
         let mut headers = delivery.properties.headers().clone().unwrap_or_default();
+        // A header that is not a valid attempt count parks the job.
         let attempt = match headers.inner().get(ATTEMPT_HEADER) {
-            Some(AMQPValue::LongLongInt(attempt)) => *attempt,
+            Some(AMQPValue::LongLongInt(attempt)) => u32::try_from(*attempt).unwrap_or(u32::MAX),
             _ => 0,
         };
 
-        let delay = usize::try_from(attempt)
-            .ok()
-            .and_then(|index| Q::RETRY_DELAYS.get(index));
-        let (exchange, routing_key) = if let Some(&delay) = delay {
-            tracing::warn!(queue = Q::NAME, attempt, error, "retrying job");
-            headers.insert(ATTEMPT_HEADER.into(), AMQPValue::LongLongInt(attempt + 1));
-            ("", retry_queue::<Q>(delay))
-        } else {
-            tracing::error!(queue = Q::NAME, attempt, error, "job failed");
-            headers.insert(ERROR_HEADER.into(), AMQPValue::LongString(error.into()));
-            (EXCHANGE, failed_key::<Q>())
+        let (exchange, routing_key) = match retry.next::<Q>(attempt) {
+            Next::Retry {
+                attempt: next,
+                delay,
+            } => {
+                tracing::warn!(queue = Q::NAME, attempt, ?delay, error, "retrying job");
+                headers
+                    .insert(ATTEMPT_HEADER.into(), AMQPValue::LongLongInt(next.into()))
+                    .insert(
+                        DELIVERY_TIME_HEADER.into(),
+                        AMQPValue::LongLongInt(delivery_time(delay)),
+                    );
+                ("", Q::NAME.to_owned())
+            }
+            Next::Park => {
+                tracing::error!(queue = Q::NAME, attempt, error, "job failed");
+                headers.insert(ERROR_HEADER.into(), AMQPValue::LongString(error.into()));
+                (EXCHANGE, failed_key::<Q>())
+            }
         };
 
         let properties = delivery.properties.clone().with_headers(headers);
@@ -284,4 +303,13 @@ impl Broker {
             Err(Report::new(QueueError::Publish))
         }
     }
+}
+
+/// The Unix time in milliseconds once `delay` has passed from now.
+fn delivery_time(delay: Duration) -> i64 {
+    let millis = (SystemTime::now() + delay)
+        .duration_since(UNIX_EPOCH)
+        .expect("the system clock should be after the Unix epoch")
+        .as_millis();
+    i64::try_from(millis).expect("the delivery time should fit into an i64 of milliseconds")
 }

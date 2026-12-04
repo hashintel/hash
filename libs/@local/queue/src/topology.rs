@@ -1,15 +1,14 @@
-//! Every [`Queue`] is declared as three kinds of quorum queue. For `webhook.delivery`:
+//! Every [`Queue`] is declared as two quorum queues. For `webhook.delivery`:
 //!
 //! ```text
-//! hash ──webhook.delivery─────────► webhook.delivery            consumers take jobs here
-//! ""   ──webhook.delivery.retry.5s► webhook.delivery.retry.5s   holds a job 5s, then the broker
-//!                                                               moves it back to webhook.delivery
-//! hash ──failed.webhook.delivery──► webhook.delivery.failed     jobs that failed every attempt
+//! hash ──webhook.delivery────────► webhook.delivery          consumers take jobs here
+//! hash ──failed.webhook.delivery─► webhook.delivery.failed   jobs that failed every attempt
 //! ```
 //!
-//! A consumer only publishes to a retry queue or to `failed.<name>`; the broker moves jobs back
-//! from a retry queue when its delay expires. Retries go through the default exchange `""`, which
-//! routes by queue name, so a retried job returns only to the queue that failed it.
+//! A consumer publishes a failed job with retries left back to its queue through the default
+//! exchange `""`, which routes by queue name, so the job returns only to the queue that failed it.
+//! Its `x-opt-delivery-time` header keeps it from consumers until its delay has passed. Quorum
+//! queues hold such delayed jobs from `RabbitMQ` 4.4 on; an older broker hands them out at once.
 
 use core::{num::NonZeroU16, time::Duration};
 
@@ -30,7 +29,9 @@ pub(crate) const EXCHANGE: &str = "hash";
 pub trait Queue: Serialize + DeserializeOwned + Send + Sync {
     /// The queue's name, which is also the routing key its jobs are published under.
     const NAME: &'static str;
-    /// The wait before each retry. A job is attempted once more than there are delays.
+    /// The wait before each retry, unless the handler asks for another with
+    /// [`Retry::After`](crate::Retry::After). A job is attempted at most once more than there are
+    /// delays.
     const RETRY_DELAYS: &'static [Duration];
     /// When a consumer of this queue hands jobs to its handler.
     const BATCH: BatchPolicy = BatchPolicy::SINGLE;
@@ -54,10 +55,6 @@ impl BatchPolicy {
     };
 }
 
-pub(crate) fn retry_queue<Q: Queue>(delay: Duration) -> String {
-    format!("{}.retry.{}s", Q::NAME, delay.as_secs())
-}
-
 pub(crate) fn failed_key<Q: Queue>() -> String {
     format!("failed.{}", Q::NAME)
 }
@@ -79,23 +76,15 @@ pub(crate) async fn declare_exchange(channel: &Channel) -> Result<(), lapin::Err
         .await
 }
 
-/// Declares the work, retry and parking queues of `Q`. Declaring is idempotent, so every
-/// service runs it when it connects.
+/// Declares the work and parking queues of `Q`. Declaring is idempotent, so every service runs it
+/// when it connects.
 pub(crate) async fn declare<Q: Queue>(channel: &Channel) -> Result<(), lapin::Error> {
     let failed_key = failed_key::<Q>();
 
-    // <name>: consumers take jobs here. Jobs that keep crashing the consumer are parked.
+    // <name>: consumers take jobs here, and retried jobs wait here for their delay. Jobs that keep
+    // crashing the consumer are parked.
     declare_queue(channel, Q::NAME, dead_letter_to(EXCHANGE, &failed_key)).await?;
     bind_queue(channel, Q::NAME, Q::NAME).await?;
-
-    // <name>.retry.<delay>: holds a failed job for <delay>, then hands it back to <name>.
-    for &delay in Q::RETRY_DELAYS {
-        let ttl = i64::try_from(delay.as_millis())
-            .expect("retry delay should fit into an i64 of milliseconds");
-        let mut arguments = dead_letter_to("", Q::NAME);
-        arguments.insert("x-message-ttl".into(), AMQPValue::LongLongInt(ttl));
-        declare_queue(channel, &retry_queue::<Q>(delay), arguments).await?;
-    }
 
     // <name>.failed: keeps jobs that failed every attempt. Other queues can bind
     // `failed.<name>` too.
@@ -108,7 +97,7 @@ fn string(value: &str) -> AMQPValue {
     AMQPValue::LongString(value.into())
 }
 
-/// Arguments that send a queue's expired and rejected messages to `routing_key` on `exchange`.
+/// Arguments that send a queue's rejected messages to `routing_key` on `exchange`.
 fn dead_letter_to(exchange: &str, routing_key: &str) -> FieldTable {
     let mut arguments = FieldTable::default();
     arguments

@@ -1,20 +1,19 @@
 # hash-queue
 
-RabbitMQ queues for HASH background jobs. Each queue is a module in [`src/queues`](src/queues) that defines the queue's job type. A `Broker` publishes jobs and runs handlers on them. Failed jobs are retried with increasing delays, then parked.
+RabbitMQ queues for HASH background jobs. Each queue is a module in [`src/queues`](src/queues) that defines the queue's job type. A `Broker` publishes jobs and runs handlers on them. Failed jobs are retried after a delay, then parked.
 
 Any system that publishes or consumes jobs imports the queue's module from this crate.
 
 ## Queues
 
-Every job is published to one topic exchange, `hash`, with its queue's name as the routing key. Each work queue comes with two more kinds of queue:
+Every job is published to one topic exchange, `hash`, with its queue's name as the routing key. Each work queue comes with a parking queue:
 
-| Queue                       | Holds                                                          |
-| --------------------------- | -------------------------------------------------------------- |
-| `webhook.delivery`          | Jobs waiting for a consumer                                    |
-| `webhook.delivery.retry.5s` | Failed jobs, for 5 seconds each. There is one per retry delay. |
-| `webhook.delivery.failed`   | Jobs that failed every attempt                                 |
+| Queue                     | Holds                                                                |
+| ------------------------- | -------------------------------------------------------------------- |
+| `webhook.delivery`        | Jobs waiting for a consumer, and failed jobs waiting for their retry |
+| `webhook.delivery.failed` | Jobs that failed every attempt                                       |
 
-All queues are durable quorum queues, so jobs survive a broker restart.
+All queues are durable quorum queues, so jobs survive a broker restart. Retries need RabbitMQ 4.4 or later, which holds a job in its queue until the time in its `x-opt-delivery-time` header. An older broker ignores the header and hands a retried job out at once.
 
 ## How a job moves
 
@@ -23,15 +22,14 @@ flowchart LR
     publisher([publish]) -->|webhook.delivery| hash{{hash exchange}}
     hash -->|webhook.delivery| work[webhook.delivery]
     work --> consumer([consumer])
-    consumer -->|handler fails| retry[webhook.delivery.retry.5s]
-    retry -->|after 5s| work
+    consumer -->|handler fails| work
     consumer -->|no retries left| failed{{"hash exchange<br/>failed.webhook.delivery"}}
     failed --> parking[webhook.delivery.failed]
 ```
 
 1. The handler succeeds: the job is acknowledged and removed.
-2. The handler fails and a retry is left: the consumer moves the job to the retry queue for the next delay. When the delay expires, the broker moves it back to the work queue.
-3. The handler fails on the last attempt: the consumer publishes the job to `hash` as `failed.<queue>`, with the error in its `x-error` header. The parking queue receives it. Other queues can bind `failed.<queue>` as well, for example to send an email.
+2. The handler fails and a retry is left: the consumer publishes the job back to its work queue, with the time its delay ends in `x-opt-delivery-time`. The broker keeps it from consumers until then.
+3. The handler fails on the last attempt, or asks for no retry: the consumer publishes the job to `hash` as `failed.<queue>`, with the error in its `x-error` header. The parking queue receives it. Other queues can bind `failed.<queue>` as well, for example to send an email.
 
 With `RETRY_DELAYS` of 1s, 5s and 15s, a job that always fails runs like this:
 
@@ -40,6 +38,38 @@ attempt 0 ─ fail ─ wait 1s ─ attempt 1 ─ fail ─ wait 5s ─ attempt 2 
 ```
 
 A job that cannot be parsed goes through the same retries. A job that crashes the consumer process 20 times in a row is parked by the broker.
+
+### Choosing the delay
+
+A handler fails a batch with a `Report`. To choose when the batch's jobs are tried again, it attaches a `Retry` to the report:
+
+| `Retry`                  | Next attempt                                                    |
+| ------------------------ | --------------------------------------------------------------- |
+| `Backoff`, or no `Retry` | After the queue's next delay in `RETRY_DELAYS`                  |
+| `After(delay)`           | After `delay`, at most a day, e.g. from a `429`'s `retry-after` |
+| `Never`                  | None: the jobs are parked at once                               |
+
+```rust
+async fn deliver(jobs: Vec<Job<WebhookDelivery>>) -> Result<(), Report<DeliveryError>> {
+    // ...
+    match outcome {
+        Outcome::Delivered { .. } => Ok(()),
+        Outcome::Throttled { retry_after: Some(delay), .. } => {
+            Err(Report::new(DeliveryError::Throttled).attach_opaque(Retry::After(delay)))
+        }
+        Outcome::Gone => Err(Report::new(DeliveryError::Gone).attach_opaque(Retry::Never)),
+        _ => Err(Report::new(DeliveryError::Failed)),
+    }
+}
+```
+
+If a report holds several `Retry` attachments, the one attached last applies.
+
+Every retry counts towards the queue's limit, which is the number of its `RETRY_DELAYS`, whatever delay the handler chose. With `RETRY_DELAYS` of 1s, 5s and 15s, a job whose endpoint answers `429` with `retry-after: 30` every time runs like this:
+
+```text
+attempt 0 ─ 429 ─ wait 30s ─ attempt 1 ─ 429 ─ wait 30s ─ attempt 2 ─ 429 ─ wait 30s ─ attempt 3 ─ 429 ─ parked
+```
 
 ## Defining a queue
 
@@ -68,8 +98,9 @@ To add a queue:
 
 `Broker::connect` declares every queue. Declaring is idempotent, so the first service that connects after a deploy creates the new queues, and the broker keeps running.
 
-- RabbitMQ rejects a queue declared again with different arguments. A retry delay is part of its queue's name, so changing a delay creates a new retry queue.
-- A queue removed from the crate stays on the broker until it is deleted by hand.
+- RabbitMQ rejects a queue declared again with different arguments.
+- A queue removed from the crate stays on the broker until it is deleted by hand. This includes the `<queue>.retry.<delay>s` queues of earlier versions of this crate.
+- Changing `RETRY_DELAYS` changes no queue. Jobs already waiting keep the delay they were published with.
 
 ## Publishing and consuming
 
@@ -107,7 +138,7 @@ impl Queue for EntityEmbedding {
 }
 ```
 
-- A batch has one outcome. When the handler fails, every job in the batch moves to its next retry queue, or is parked once its retries are used. Each job keeps its own attempt count, so a retried job joins a later batch.
+- A batch has one outcome. When the handler fails, every job in the batch is retried after the same delay, or parked once its retries are used. Each job keeps its own attempt count, so a retried job joins a later batch.
 - A job that cannot be parsed goes through the retries on its own and is left out of the batch.
 - Every job is acknowledged on its own once its batch is handled.
 - Each worker builds its own batches from the jobs the broker gives it. With several workers and little traffic, batches are smaller and are handed over after `max_wait`.
@@ -122,7 +153,7 @@ Giving each worker a different priority fills one worker's batches before the ne
 
 Each queue has an example with a producer and a consumer, and a README on how to run them:
 
-- [`examples/webhook-delivery`](examples/webhook-delivery): a job that is delivered, and one that is retried and parked.
+- [`examples/webhook-delivery`](examples/webhook-delivery): a job that is delivered, and jobs that are retried after the queue's delays or the handler's, or parked at once.
 - [`examples/temporal-trigger`](examples/temporal-trigger): a job that starts a Temporal workflow.
 - [`examples/entity-embedding`](examples/entity-embedding): jobs handled in batches, by one worker or by several, with and without consumer priorities.
 
