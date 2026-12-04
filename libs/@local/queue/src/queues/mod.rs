@@ -1,7 +1,7 @@
 //! The queues, one module each.
 //!
 //! To add a queue, add a module with its job type and [`Queue`](crate::Queue) implementation,
-//! and declare it in [`declare`].
+//! and declare it in `declare`.
 
 pub mod entity_embedding;
 pub mod temporal_trigger;
