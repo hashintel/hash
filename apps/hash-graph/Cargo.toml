@@ -22,6 +22,7 @@ hash-graph-postgres-store = { workspace = true, features = ["clap"] }
 hash-graph-relay          = { workspace = true }
 hash-graph-store          = { workspace = true }
 hash-graph-type-fetcher   = { workspace = true }
+hash-queue                = { workspace = true }
 hash-telemetry            = { workspace = true, features = ["clap"] }
 hash-temporal-client      = { workspace = true }
 type-system               = { workspace = true }
@@ -47,7 +48,8 @@ tracing        = { workspace = true }
 uuid           = { workspace = true }
 
 [dev-dependencies]
-rstest = { workspace = true }
+hash-graph-temporal-versioning = { workspace = true }
+rstest                         = { workspace = true }
 
 [features]
 unsafe-dev-endpoints = ["hash-graph-api/unsafe-dev-endpoints"]
