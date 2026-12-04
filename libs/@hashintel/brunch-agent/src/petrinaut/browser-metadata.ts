@@ -18,8 +18,14 @@ export const canonicalContent: {
   return JSON.stringify(normalize(value));
 };
 
+/**
+ * Fields a host tool hands its own call's result metadata, beside the
+ * revision fields; the model never reads them.
+ */
+export type HostToolResultMetadata = { readonly [field: string]: unknown };
+
 /** Host-only context; the canonical Petrinaut output is unchanged. */
-export interface ClientToolResultMetadata {
+export interface ClientToolResultMetadata extends HostToolResultMetadata {
   readonly documentRevision: {
     readonly before?: string;
     readonly after?: string;

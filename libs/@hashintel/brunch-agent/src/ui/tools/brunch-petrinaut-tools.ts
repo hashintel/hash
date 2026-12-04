@@ -26,6 +26,7 @@ import {
   documentRevisionOf,
 } from "./shared/document-revision";
 
+import type { HostToolResultMetadata } from "../../petrinaut/browser-metadata";
 import type { PetrinautAiAutomaticTool } from "../chat/ai-automatic-tool";
 import type { ReplayReadiness } from "../use-brunch-assistant/use-immutable-replay-baseline";
 import type { FlueConversationState } from "@flue/sdk";
@@ -122,6 +123,25 @@ export const netReadOutput = ({
     // Left out of a net that imports nothing and is offered nothing.
     ...(imports.size > 0 ? { imports: describeImports(imports) } : {}),
   };
+};
+
+/**
+ * Fields host tools handed their calls' result metadata, keyed by tool call
+ * id. Host tools are the page's, not one assistant's, so this lives beside
+ * every set of canonical host tools rather than in one.
+ */
+const handedMetadata = new Map<string, HostToolResultMetadata>();
+
+/**
+ * Hands `fields` to the metadata of call `toolCallId`'s result, beside its
+ * revision fields, which replace any field of theirs it names. A host tool
+ * calls it before its result settles; the metadata builder takes it once.
+ */
+export const handHostToolResultMetadata = (
+  toolCallId: string,
+  fields: HostToolResultMetadata,
+): void => {
+  handedMetadata.set(toolCallId, fields);
 };
 
 /** Petrinaut executes canonical actions; the host records the content revision before each call, and after it when the call changed the document. */
@@ -338,6 +358,13 @@ export const createCanonicalPetrinautHostTools = (
     ): ClientToolResultMetadata | undefined => {
       const existing = metadata.get(toolCallId);
       if (existing) return existing;
+      // The revision fields are the builder's alone.
+      const {
+        documentRevision: _documentRevision,
+        readBack: _readBack,
+        ...handed
+      } = handedMetadata.get(toolCallId) ?? {};
+      handedMetadata.delete(toolCallId);
       const toolName = toolNames.get(toolCallId);
       // A call whose tool was never recorded counts as a possible change.
       const recorded =
@@ -355,6 +382,7 @@ export const createCanonicalPetrinautHostTools = (
       if (changed) producedFrom.set(revisionAfter, revisionBefore);
       const definition = changed ? input.handle.doc() : undefined;
       const result: ClientToolResultMetadata = {
+        ...handed,
         documentRevision: {
           ...(revisionBefore === undefined ? {} : { before: revisionBefore }),
           ...(changed ? { after: revisionAfter } : {}),
