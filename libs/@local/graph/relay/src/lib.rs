@@ -6,12 +6,16 @@
 //! ## Workspace dependencies
 #![doc = hash_doc_mermaid::mermaid!("../docs/dependency-diagram.mmd")]
 
-use core::{num::NonZero, pin::pin, time::Duration};
+use core::{
+    num::NonZero,
+    pin::{Pin, pin},
+    time::Duration,
+};
 
 use error_stack::{Report, ResultExt as _};
 use futures::{FutureExt as _, TryStreamExt as _};
 use hash_graph_postgres_store::store::{
-    AsClient, EntityOutboxEvent, PostgresStore, TransactionState,
+    AsClient, EntityOutboxEvent, NoTransaction, PostgresStore, TransactionState,
 };
 use tokio::time::sleep;
 
@@ -28,6 +32,8 @@ pub enum RelayError {
     Publish,
     #[display("could not store the relay's cursor")]
     StoreCursor,
+    #[display("could not release the relay's lock")]
+    Unlock,
 }
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq, derive_more::Display, derive_more::Error)]
@@ -38,8 +44,9 @@ pub struct PublishError;
 pub trait Publisher {
     /// Publishes `event`.
     ///
-    /// The relay moves its cursor past the event once this returns `Ok` and never publishes it
-    /// again, so the receiver has to hold the event by then.
+    /// The relay moves its cursor past the event once this returns `Ok`, so the receiver has to
+    /// hold the event by then. The relay publishes an event again if it could not store the
+    /// cursor after publishing it, so the receiver has to expect an event more than once.
     ///
     /// # Errors
     ///
@@ -130,21 +137,25 @@ where
 ///
 /// `shutdown` is checked between pages, so a page that was started is published to its end.
 ///
+/// The lock is released before this returns, also when publishing failed. If the future is
+/// dropped instead, the connection keeps the lock until it closes.
+///
 /// # Errors
 ///
 /// - [`Lock`] if the lock could not be requested
 /// - every error of [`publish_page`]
+/// - [`Unlock`] if the lock could not be released
 ///
 /// [`Lock`]: RelayError::Lock
-pub async fn run<C, S, P>(
-    store: &PostgresStore<C, S>,
+/// [`Unlock`]: RelayError::Unlock
+pub async fn run<C, P>(
+    store: &PostgresStore<C, NoTransaction>,
     publisher: &P,
     config: &RelayConfig,
     shutdown: impl Future<Output = ()>,
 ) -> Result<(), Report<RelayError>>
 where
     C: AsClient,
-    S: TransactionState,
     P: Publisher + Sync,
 {
     let mut shutdown = pin!(shutdown);
@@ -160,6 +171,29 @@ where
         }
     }
 
+    let outcome = publish_until(store, publisher, config, shutdown).await;
+    let unlocked = store
+        .unlock_entity_outbox_relay(&config.name)
+        .await
+        .change_context(RelayError::Unlock);
+    match (outcome, unlocked) {
+        (Ok(()), Ok(_)) => Ok(()),
+        (Ok(()), Err(error)) | (Err(error), Ok(_)) => Err(error),
+        (Err(error), Err(unlock_error)) => Err(error.attach(format!("{unlock_error:#}"))),
+    }
+}
+
+/// Publishes page after page until `shutdown` completes or a page fails.
+async fn publish_until<C, P>(
+    store: &PostgresStore<C, NoTransaction>,
+    publisher: &P,
+    config: &RelayConfig,
+    mut shutdown: Pin<&mut impl Future<Output = ()>>,
+) -> Result<(), Report<RelayError>>
+where
+    C: AsClient,
+    P: Publisher + Sync,
+{
     loop {
         let count = publish_page(store, publisher, &config.name, config.page_size).await?;
         if count > 0 {
