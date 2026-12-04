@@ -486,7 +486,7 @@ test("a run a crash cut off at the restart limit ends visibly: an error, not a s
       expect(first.modelRequests()).toBe(1);
     }
 
-    // The second instance's open counts the cut-off; at the limit, Pi ends the run.
+    // The second instance's open counts the cut-off; at the limit, Pi Durable ends the run.
     const followed = await second.transport.reconnectToStream({ chatId });
     expect(followed).not.toBeNull();
     const ended = await drain(followed!);

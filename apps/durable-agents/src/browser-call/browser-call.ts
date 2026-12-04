@@ -368,8 +368,8 @@ const nextHoldChange = (
 /**
  * Whether `record` may still hold its turn as far as its tool task says: a
  * call held by its record (`heldUntil`), or delivered to its tool task
- * (`task`) whose result Pi has not yet committed, which it does in the
- * commit that ends the task. Either holds only while the tool task is live:
+ * (`task`) whose result Pi Durable has not yet committed, which it does in
+ * the commit that ends the task. Either holds only while the tool task is live:
  * Pi Durable runs no `cancel` for a call it ends with `restart_limit`, so a
  * call left `claimed`, `finished` or `failed` then would hold the turn until
  * it expires, or forever. A call issued before parking (a `doorbell` key)
@@ -402,7 +402,7 @@ const holdsWithLiveTool = async (
  *
  * Only a call whose tool task is live holds the turn (`holdsWithLiveTool`):
  * by its record (`heldUntil`), or because its outcome was delivered to that
- * task and Pi has not committed its result.
+ * task and Pi Durable has not committed its result.
  */
 export const turnHeldUntil = async (
   harness: Harness,
@@ -451,7 +451,7 @@ export const BrowserCallOutcomeSignal = defineSignal({
  * The status the tool that waits on `record` settles it in at `now`, or
  * `undefined` to keep waiting: a committed outcome is delivered, and a call
  * past its expiry ends `expired`. A call the tool already settled keeps its
- * status, for a tool rerun before Pi committed its result. `parked` is false
+ * status, for a tool rerun before Pi Durable committed its result. `parked` is false
  * for a call issued before parking, whose outcome cannot wake this tool, so
  * it ends `stopped` instead of waiting.
  */
