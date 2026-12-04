@@ -11,10 +11,12 @@ authors.workspace = true
 # Public workspace dependencies
 error-stack = { workspace = true, public = true }
 hash-crypto = { workspace = true, public = true }
+type-system = { workspace = true, public = true }
 
 # Public third-party dependencies
 http = { workspace = true, public = true }
 time = { workspace = true, public = true }
+uuid = { workspace = true, public = true }
 
 # Private workspace dependencies
 

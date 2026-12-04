@@ -29,15 +29,16 @@ graph TD
     17[<a href="../hash_integrations_engine/index.html">hash-integrations-engine</a>]
     18[<a href="../hash_middleware/index.html">hash-middleware</a>]
     19[<a href="../hash_webhook_sender/index.html">hash-webhook-sender</a>]
-    20[<a href="../hash_webhooks/index.html">hash-webhooks</a>]
-    21[<a href="../error_stack/index.html">error-stack</a>]
-    22[<a href="../hash_graph_benches/index.html">hash-graph-benches</a>]
-    23[<a href="../hash_graph_integration/index.html">hash-graph-integration</a>]
-    24[<a href="../hash_integrations_graph_tests/index.html">hash-integrations-graph-tests</a>]
+    20[<a href="../hash_webhook_worker/index.html">hash-webhook-worker</a>]
+    21[<a href="../hash_webhooks/index.html">hash-webhooks</a>]
+    22[<a href="../error_stack/index.html">error-stack</a>]
+    23[<a href="../hash_graph_benches/index.html">hash-graph-benches</a>]
+    24[<a href="../hash_graph_integration/index.html">hash-graph-integration</a>]
+    25[<a href="../hash_integrations_graph_tests/index.html">hash-integrations-graph-tests</a>]
     0 --> 3
     0 --> 4
     0 --> 10
-    1 --> 21
+    1 --> 22
     2 --> 1
     3 --> 13
     3 --> 16
@@ -62,9 +63,10 @@ graph TD
     16 --> 11
     17 --> 18
     18 --> 1
-    19 --> 20
-    20 --> 1
-    22 -.-> 3
-    23 -.-> 9
+    19 --> 21
+    20 --> 19
+    21 --> 1
+    23 -.-> 3
     24 -.-> 9
-    24 -.-> 17
+    25 -.-> 9
+    25 -.-> 17

@@ -1,11 +1,11 @@
 use alloc::vec::Vec;
-use core::{fmt, time::Duration};
+use core::{convert::Infallible, error::Error, fmt, future, time::Duration};
 use std::time::{Instant, SystemTime};
 
 use bytes::Bytes;
 use error_stack::{Report, ResultExt as _};
 use hash_webhooks::{EndpointId, MessageId, SigningKeys, WebhookMessage};
-use http::{HeaderValue, header::CONTENT_TYPE};
+use http::{HeaderMap, HeaderValue, header::CONTENT_TYPE};
 use reqwest::{Certificate, Client, redirect::Policy};
 use time::UtcDateTime;
 
@@ -52,12 +52,42 @@ impl Default for SenderConfig {
     }
 }
 
-/// The endpoint that a message is sent to: its ID, its URL, and the keys that sign its messages.
+/// Signs the messages of an endpoint.
+///
+/// [`SigningKeys`] sign with keys that this process holds. A key that it does not hold, such as
+/// one in a key management service, signs through an implementation of its own.
+pub trait Signer: Sync {
+    /// Why a message could not be signed.
+    type Error: Error + Send + Sync + 'static;
+
+    /// The `webhook-id`, `webhook-timestamp` and `webhook-signature` headers of `message`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Self::Error`] if the message cannot be signed.
+    fn sign(
+        &self,
+        message: &WebhookMessage<'_>,
+    ) -> impl Future<Output = Result<HeaderMap, Report<Self::Error>>> + Send;
+}
+
+impl Signer for SigningKeys {
+    type Error = Infallible;
+
+    fn sign(
+        &self,
+        message: &WebhookMessage<'_>,
+    ) -> impl Future<Output = Result<HeaderMap, Report<Infallible>>> + Send {
+        future::ready(Ok(Self::sign(self, message)))
+    }
+}
+
+/// The endpoint that a message is sent to: its ID, its URL, and what signs its messages.
 #[derive(Debug)]
-pub struct Endpoint {
+pub struct Endpoint<S = SigningKeys> {
     pub id: EndpointId,
     pub url: WebhookUrl,
-    pub keys: SigningKeys,
+    pub signer: S,
 }
 
 /// A message to send: its ID, the same on every attempt, and its JSON payload, exactly as it is
@@ -125,41 +155,48 @@ impl WebhookSender {
 
     /// Signs `message` for `endpoint` and sends it, once.
     ///
-    /// Every failure is an [`Outcome`].
+    /// Every failure of the attempt is an [`Outcome`]. [`Attempt::duration`] starts once the
+    /// message is signed.
+    ///
+    /// # Errors
+    ///
+    /// Returns the error of the endpoint's [`Signer`] if it cannot sign the message. Nothing is
+    /// sent then.
     #[tracing::instrument(
         level = "debug",
         skip_all,
         fields(endpoint_id = %endpoint.id, message_id = %message.id),
     )]
-    pub async fn send(&self, endpoint: &Endpoint, message: &Message) -> Attempt {
+    pub async fn send<S: Signer>(
+        &self,
+        endpoint: &Endpoint<S>,
+        message: &Message,
+    ) -> Result<Attempt, Report<S::Error>> {
         let timestamp = UtcDateTime::now();
+        let headers = endpoint
+            .signer
+            .sign(&WebhookMessage {
+                endpoint_id: &endpoint.id,
+                id: &message.id,
+                timestamp,
+                payload: &message.payload,
+            })
+            .await?;
         let started = Instant::now();
 
-        let outcome = self.post(endpoint, message, timestamp).await;
+        let outcome = self.post(&endpoint.url, message, headers).await;
 
-        Attempt {
+        Ok(Attempt {
             timestamp,
             duration: started.elapsed(),
             outcome,
-        }
+        })
     }
 
-    async fn post(
-        &self,
-        endpoint: &Endpoint,
-        message: &Message,
-        timestamp: UtcDateTime,
-    ) -> Outcome {
-        let headers = endpoint.keys.sign(&WebhookMessage {
-            endpoint_id: &endpoint.id,
-            id: &message.id,
-            timestamp,
-            payload: &message.payload,
-        });
-
+    async fn post(&self, url: &WebhookUrl, message: &Message, headers: HeaderMap) -> Outcome {
         let response = self
             .client
-            .post(endpoint.url.as_url().clone())
+            .post(url.as_url().clone())
             .headers(headers)
             .header(CONTENT_TYPE, JSON)
             .body(message.payload.clone())
@@ -170,18 +207,7 @@ impl WebhookSender {
             Ok(response) => {
                 Outcome::of_response(response.status(), response.headers(), SystemTime::now())
             }
-            Err(error) => {
-                // The error's `Display` holds the whole URL, whose path or query can hold a token,
-                // and leaves out the cause, so it is logged without the URL and with `Debug`.
-                let error = error.without_url();
-                let outcome = Outcome::of_error(&error);
-                tracing::debug!(
-                    ?error,
-                    ?outcome,
-                    "the attempt failed before a response arrived"
-                );
-                outcome
-            }
+            Err(error) => Outcome::of_error(error),
         }
     }
 }

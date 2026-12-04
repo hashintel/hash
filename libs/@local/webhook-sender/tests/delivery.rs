@@ -4,28 +4,39 @@
 extern crate alloc;
 
 use alloc::sync::Arc;
-use core::{convert::Infallible, net::SocketAddr, time::Duration};
-use std::sync::Mutex;
+use core::{future, net::SocketAddr, time::Duration};
+use std::{io, sync::Mutex};
 
+use axum::{
+    Router,
+    body::Body,
+    extract::{Request, State},
+    middleware::{self, Next},
+    response::Response,
+    routing::post,
+    serve::Listener,
+};
 use bytes::Bytes;
+use error_stack::Report;
 use hash_webhook_sender::{
-    Endpoint, Message, Outcome, SenderConfig, TrustedCertificates, WebhookSender,
+    Endpoint, Message, Outcome, SenderConfig, Signer, TrustedCertificates, WebhookSender,
+    WebhookUrl,
 };
 use hash_webhooks::{
     AsymmetricKey, AsymmetricSecret, EndpointId, SigningKey, SigningKeys, SymmetricKey,
-    SymmetricSecret,
+    SymmetricSecret, WebhookMessage,
 };
 use http::{
-    HeaderMap, HeaderValue, Request, Response, StatusCode,
+    HeaderMap, StatusCode,
     header::{CONTENT_TYPE, LOCATION, RETRY_AFTER, USER_AGENT},
 };
-use http_body_util::{BodyExt as _, Full};
-use hyper::{body::Incoming, server::conn::http1, service::service_fn};
-use hyper_util::rt::TokioIo;
 use rstest::rstest;
 use similar_asserts::assert_eq;
 use standardwebhooks::{Webhook, WebhookAsymmetric};
-use tokio::{net::TcpListener, task::JoinHandle};
+use tokio::{
+    net::{TcpListener, TcpStream},
+    task::JoinHandle,
+};
 use tokio_rustls::{
     TlsAcceptor,
     rustls::{
@@ -33,7 +44,9 @@ use tokio_rustls::{
         crypto::aws_lc_rs,
         pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer},
     },
+    server::TlsStream,
 };
+use url::Url;
 
 const PAYLOAD: &[u8] = br#"{"type":"entity.created","timestamp":"2026-12-02T12:00:00Z","data":{"id":"0198c0a4-4bd1-7d3c-9a52-6a6f3d1b2c4e~0198c0a4-4bd1-7d3c-9a52-6a6f3d1b2c4f"}}"#;
 
@@ -45,29 +58,32 @@ struct Received {
     body: Bytes,
 }
 
-/// How the receiver answers a request.
-#[derive(Debug, Clone, Copy)]
-struct Reply {
-    status: StatusCode,
-    location: Option<&'static str>,
-    retry_after: Option<&'static str>,
-    delay: Duration,
+/// Accepts TLS connections for `axum::serve`. A connection whose handshake fails is dropped.
+struct TlsListener {
+    tcp: TcpListener,
+    acceptor: TlsAcceptor,
 }
 
-impl Reply {
-    const fn status(status: StatusCode) -> Self {
-        Self {
-            status,
-            location: None,
-            retry_after: None,
-            delay: Duration::ZERO,
+impl Listener for TlsListener {
+    type Addr = SocketAddr;
+    type Io = TlsStream<TcpStream>;
+
+    async fn accept(&mut self) -> (Self::Io, Self::Addr) {
+        loop {
+            let (stream, address) = self.tcp.accept().await.expect("the listener should accept");
+            if let Ok(stream) = self.acceptor.accept(stream).await {
+                return (stream, address);
+            }
         }
+    }
+
+    fn local_addr(&self) -> io::Result<Self::Addr> {
+        self.tcp.local_addr()
     }
 }
 
-/// A receiver that serves HTTPS on `127.0.0.1` with a certificate of its own, records every
-/// request, and answers each as the function passed to `start` says for its path. It stops
-/// accepting connections when it is dropped.
+/// A receiver that serves `router` over HTTPS on `127.0.0.1` with a certificate of its own and
+/// records every request. It stops accepting connections when it is dropped.
 struct Receiver {
     address: SocketAddr,
     certificate: reqwest::Certificate,
@@ -76,7 +92,7 @@ struct Receiver {
 }
 
 impl Receiver {
-    async fn start(reply: fn(&str) -> Reply) -> Self {
+    async fn start(router: Router) -> Self {
         let certified =
             rcgen::generate_simple_self_signed(["127.0.0.1".to_owned(), "localhost".to_owned()])
                 .expect("the certificate should be generated");
@@ -89,52 +105,39 @@ impl Receiver {
                 PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(certified.key_pair.serialize_der())),
             )
             .expect("the certificate should be usable");
-        let acceptor = TlsAcceptor::from(Arc::new(config));
-        let listener = TcpListener::bind("127.0.0.1:0")
-            .await
-            .expect("a port should be free");
+        let listener = TlsListener {
+            tcp: TcpListener::bind("127.0.0.1:0")
+                .await
+                .expect("a port should be free"),
+            acceptor: TlsAcceptor::from(Arc::new(config)),
+        };
         let address = listener
             .local_addr()
             .expect("the listener should have an address");
         let received = Arc::new(Mutex::new(Vec::new()));
-
-        let server = tokio::spawn({
-            let received = Arc::clone(&received);
-            async move {
-                while let Ok((stream, _)) = listener.accept().await {
-                    let acceptor = acceptor.clone();
-                    let received = Arc::clone(&received);
-                    tokio::spawn(async move {
-                        let Ok(stream) = acceptor.accept(stream).await else {
-                            return;
-                        };
-                        let service = service_fn(move |request| {
-                            answer(request, Arc::clone(&received), reply)
-                        });
-                        let _connection = http1::Builder::new()
-                            .serve_connection(TokioIo::new(stream), service)
-                            .await;
-                    });
-                }
-            }
-        });
+        let router = router.layer(middleware::from_fn_with_state(
+            Arc::clone(&received),
+            record,
+        ));
 
         Self {
             address,
             certificate: reqwest::Certificate::from_der(certified.cert.der())
                 .expect("the certificate should be DER"),
             received,
-            server,
+            server: tokio::spawn(async move {
+                axum::serve(listener, router)
+                    .await
+                    .expect("the receiver should serve");
+            }),
         }
     }
 
     fn endpoint(&self, host: &str, keys: SigningKeys) -> Endpoint {
         Endpoint {
             id: endpoint_id(),
-            url: format!("https://{host}:{}/hook", self.address.port())
-                .parse()
-                .expect("the URL should be a webhook URL"),
-            keys,
+            url: webhook_url(&format!("https://{host}:{}/hook", self.address.port())),
+            signer: keys,
         }
     }
 
@@ -161,40 +164,30 @@ impl Drop for Receiver {
     }
 }
 
-async fn answer(
-    request: Request<Incoming>,
-    received: Arc<Mutex<Vec<Received>>>,
-    reply: fn(&str) -> Reply,
-) -> Result<Response<Full<Bytes>>, Infallible> {
+/// Records `request` and passes it on.
+async fn record(
+    State(received): State<Arc<Mutex<Vec<Received>>>>,
+    request: Request,
+    next: Next,
+) -> Response {
     let (parts, body) = request.into_parts();
-    let body = body
-        .collect()
+    let body = axum::body::to_bytes(body, usize::MAX)
         .await
-        .map_or_else(|_error| Bytes::new(), http_body_util::Collected::to_bytes);
-    let reply = reply(parts.uri.path());
+        .expect("the body should arrive");
     received
         .lock()
         .expect("the receiver should not have panicked")
         .push(Received {
             path: parts.uri.path().to_owned(),
-            headers: parts.headers,
-            body,
+            headers: parts.headers.clone(),
+            body: body.clone(),
         });
+    next.run(Request::from_parts(parts, Body::from(body))).await
+}
 
-    tokio::time::sleep(reply.delay).await;
-    let mut response = Response::new(Full::default());
-    *response.status_mut() = reply.status;
-    if let Some(location) = reply.location {
-        response
-            .headers_mut()
-            .insert(LOCATION, HeaderValue::from_static(location));
-    }
-    if let Some(retry_after) = reply.retry_after {
-        response
-            .headers_mut()
-            .insert(RETRY_AFTER, HeaderValue::from_static(retry_after));
-    }
-    Ok(response)
+fn webhook_url(text: &str) -> WebhookUrl {
+    WebhookUrl::try_from(Url::parse(text).expect("the text should be a URL"))
+        .expect("the URL should be a webhook URL")
 }
 
 fn endpoint_id() -> EndpointId {
@@ -251,21 +244,23 @@ fn asymmetric_reference(endpoint_id: &EndpointId, public_keys: &[&str]) -> Webho
         .expect("the reference should accept the public keys")
 }
 
-const fn ok(_path: &str) -> Reply {
-    Reply::status(StatusCode::OK)
+/// Answers `200` to every request.
+fn ok() -> Router {
+    Router::new().fallback(|| async { StatusCode::OK })
 }
 
 /// Spec: "Signature scheme" and "Webhook headers".
 #[tokio::test]
 async fn delivers_symmetric() {
-    let receiver = Receiver::start(ok).await;
+    let receiver = Receiver::start(ok()).await;
     let key = symmetric();
     let endpoint = receiver.endpoint("127.0.0.1", SigningKeys::new(key.key));
 
     let attempt = receiver
         .sender(Duration::from_secs(5))
         .send(&endpoint, &message(PAYLOAD))
-        .await;
+        .await
+        .expect("keys in this process should sign");
 
     assert_eq!(
         attempt.outcome,
@@ -286,14 +281,15 @@ async fn delivers_symmetric() {
 /// Spec: asymmetric signatures, in "Signature scheme".
 #[tokio::test]
 async fn delivers_asymmetric() {
-    let receiver = Receiver::start(ok).await;
+    let receiver = Receiver::start(ok()).await;
     let key = asymmetric();
     let endpoint = receiver.endpoint("127.0.0.1", SigningKeys::new(key.key));
 
     let attempt = receiver
         .sender(Duration::from_secs(5))
         .send(&endpoint, &message(PAYLOAD))
-        .await;
+        .await
+        .expect("keys in this process should sign");
 
     assert_eq!(
         attempt.outcome,
@@ -314,7 +310,7 @@ async fn delivers_asymmetric() {
 /// Spec: "Signature scheme", and the example headers in "Webhook headers", which mix schemes.
 #[tokio::test]
 async fn delivers_both_schemes() {
-    let receiver = Receiver::start(ok).await;
+    let receiver = Receiver::start(ok()).await;
     let asymmetric = asymmetric();
     let symmetric = symmetric();
     let endpoint = receiver.endpoint(
@@ -325,7 +321,8 @@ async fn delivers_both_schemes() {
     receiver
         .sender(Duration::from_secs(5))
         .send(&endpoint, &message(PAYLOAD))
-        .await;
+        .await
+        .expect("keys in this process should sign");
 
     let [request] = receiver
         .received()
@@ -344,14 +341,15 @@ async fn delivers_both_schemes() {
 #[tokio::test]
 async fn sends_payload_as_signed() {
     const BINARY: &[u8] = b"{\"data\":\"\xff\xfe\"}";
-    let receiver = Receiver::start(ok).await;
+    let receiver = Receiver::start(ok()).await;
     let key = symmetric();
     let endpoint = receiver.endpoint("127.0.0.1", SigningKeys::new(key.key));
 
     receiver
         .sender(Duration::from_secs(5))
         .send(&endpoint, &message(BINARY))
-        .await;
+        .await
+        .expect("keys in this process should sign");
 
     let [request] = receiver
         .received()
@@ -378,14 +376,20 @@ async fn sends_payload_as_signed() {
 /// Spec: the unique identifier, in "Webhook metadata".
 #[tokio::test]
 async fn attempts_keep_message_id() {
-    let receiver = Receiver::start(ok).await;
+    let receiver = Receiver::start(ok()).await;
     let key = symmetric();
     let endpoint = receiver.endpoint("127.0.0.1", SigningKeys::new(key.key));
     let sender = receiver.sender(Duration::from_secs(5));
     let message = message(PAYLOAD);
 
-    let first = sender.send(&endpoint, &message).await;
-    let second = sender.send(&endpoint, &message).await;
+    let first = sender
+        .send(&endpoint, &message)
+        .await
+        .expect("keys in this process should sign");
+    let second = sender
+        .send(&endpoint, &message)
+        .await
+        .expect("keys in this process should sign");
 
     let [first_request, second_request] = receiver
         .received()
@@ -405,18 +409,16 @@ async fn attempts_keep_message_id() {
     }
 }
 
-fn status_reply(path: &str) -> Reply {
-    match path {
-        "/limited" => Reply {
-            retry_after: Some("7"),
-            ..Reply::status(StatusCode::TOO_MANY_REQUESTS)
-        },
-        "/moved" => Reply {
-            location: Some("/elsewhere"),
-            ..Reply::status(StatusCode::FOUND)
-        },
-        _ => Reply::status(StatusCode::OK),
-    }
+fn status_router() -> Router {
+    Router::new()
+        .route(
+            "/limited",
+            post(|| async { (StatusCode::TOO_MANY_REQUESTS, [(RETRY_AFTER, "7")]) }),
+        )
+        .route(
+            "/moved",
+            post(|| async { (StatusCode::FOUND, [(LOCATION, "/elsewhere")]) }),
+        )
 }
 
 /// Spec: "Delivery success and failure".
@@ -428,16 +430,18 @@ fn status_reply(path: &str) -> Reply {
 #[case::moved("/moved", Outcome::Rejected { status: StatusCode::FOUND, retry_after: None })]
 #[tokio::test]
 async fn reports_status(#[case] path: &str, #[case] expected: Outcome) {
-    let receiver = Receiver::start(status_reply).await;
+    let receiver = Receiver::start(status_router()).await;
     let mut endpoint = receiver.endpoint("127.0.0.1", SigningKeys::new(symmetric().key));
-    endpoint.url = format!("https://127.0.0.1:{}{path}", receiver.address.port())
-        .parse()
-        .expect("the URL should be a webhook URL");
+    endpoint.url = webhook_url(&format!(
+        "https://127.0.0.1:{}{path}",
+        receiver.address.port()
+    ));
 
     let attempt = receiver
         .sender(Duration::from_secs(5))
         .send(&endpoint, &message(PAYLOAD))
-        .await;
+        .await
+        .expect("keys in this process should sign");
 
     assert_eq!(
         attempt.outcome, expected,
@@ -458,17 +462,18 @@ async fn reports_status(#[case] path: &str, #[case] expected: Outcome) {
 /// Spec: "Request timeouts".
 #[tokio::test]
 async fn reports_timeout() {
-    let receiver = Receiver::start(|_path| Reply {
-        delay: Duration::from_secs(5),
-        ..Reply::status(StatusCode::OK)
-    })
+    let receiver = Receiver::start(Router::new().fallback(|| async {
+        tokio::time::sleep(Duration::from_secs(5)).await;
+        StatusCode::OK
+    }))
     .await;
     let endpoint = receiver.endpoint("127.0.0.1", SigningKeys::new(symmetric().key));
 
     let attempt = receiver
         .sender(Duration::from_millis(300))
         .send(&endpoint, &message(PAYLOAD))
-        .await;
+        .await
+        .expect("keys in this process should sign");
 
     assert_eq!(
         attempt.outcome,
@@ -477,10 +482,52 @@ async fn reports_timeout() {
     );
 }
 
+#[derive(Debug, derive_more::Display, derive_more::Error)]
+#[display("the signer never signs")]
+struct Unsigned;
+
+/// A signer that never signs.
+struct FailingSigner;
+
+impl Signer for FailingSigner {
+    type Error = Unsigned;
+
+    fn sign(
+        &self,
+        _message: &WebhookMessage<'_>,
+    ) -> impl Future<Output = Result<HeaderMap, Report<Unsigned>>> + Send {
+        future::ready(Err(Report::new(Unsigned)))
+    }
+}
+
+#[tokio::test]
+async fn does_not_send_when_signer_fails() {
+    let receiver = Receiver::start(ok()).await;
+    let endpoint = Endpoint {
+        id: endpoint_id(),
+        url: webhook_url(&format!(
+            "https://127.0.0.1:{}/hook",
+            receiver.address.port()
+        )),
+        signer: FailingSigner,
+    };
+
+    let _report = receiver
+        .sender(Duration::from_secs(5))
+        .send(&endpoint, &message(PAYLOAD))
+        .await
+        .expect_err("a message that cannot be signed should not be sent");
+
+    assert!(
+        receiver.received().is_empty(),
+        "nothing should be sent without signatures"
+    );
+}
+
 /// Spec: "Delivery success and failure".
 #[tokio::test]
 async fn reports_unreachable_endpoint() {
-    let receiver = Receiver::start(ok).await;
+    let receiver = Receiver::start(ok()).await;
     let port = {
         let listener = TcpListener::bind("127.0.0.1:0")
             .await
@@ -491,35 +538,51 @@ async fn reports_unreachable_endpoint() {
             .port()
     };
     let mut endpoint = receiver.endpoint("127.0.0.1", SigningKeys::new(symmetric().key));
-    endpoint.url = format!("https://127.0.0.1:{port}/hook")
-        .parse()
-        .expect("the URL should be a webhook URL");
+    endpoint.url = webhook_url(&format!("https://127.0.0.1:{port}/hook"));
 
     let attempt = receiver
         .sender(Duration::from_secs(5))
         .send(&endpoint, &message(PAYLOAD))
-        .await;
+        .await
+        .expect("keys in this process should sign");
 
-    assert_eq!(
-        attempt.outcome,
-        Outcome::Unreachable,
-        "an endpoint that refuses the connection should be unreachable"
+    let Outcome::Unreachable { cause } = attempt.outcome else {
+        panic!(
+            "an endpoint that refuses the connection should be unreachable, not {:?}",
+            attempt.outcome
+        );
+    };
+    assert!(
+        cause.contains("tcp connect error"),
+        "the cause should say that connecting failed: {cause}"
     );
 }
 
 /// Spec: "Enforcing HTTPS".
 #[tokio::test]
 async fn rejects_untrusted_certificate() {
-    let receiver = Receiver::start(ok).await;
+    let receiver = Receiver::start(ok()).await;
     let endpoint = receiver.endpoint("127.0.0.1", SigningKeys::new(symmetric().key));
     let sender = WebhookSender::new(SenderConfig::default()).expect("the sender should be set up");
 
-    let attempt = sender.send(&endpoint, &message(PAYLOAD)).await;
+    let attempt = sender
+        .send(&endpoint, &message(PAYLOAD))
+        .await
+        .expect("keys in this process should sign");
 
-    assert_eq!(
-        attempt.outcome,
-        Outcome::Unreachable,
-        "an endpoint with an untrusted certificate should be unreachable"
+    let Outcome::Unreachable { cause } = attempt.outcome else {
+        panic!(
+            "an endpoint with an untrusted certificate should be unreachable, not {:?}",
+            attempt.outcome
+        );
+    };
+    assert!(
+        cause.contains("invalid peer certificate"),
+        "the cause should say that the certificate is not trusted: {cause}"
+    );
+    assert!(
+        !cause.contains("/hook"),
+        "the cause should leave out the URL: {cause}"
     );
     assert!(
         receiver.received().is_empty(),

@@ -1,8 +1,16 @@
-use alloc::{boxed::Box, string::String, vec::Vec};
+use alloc::{boxed::Box, format, string::String, vec::Vec};
 use core::{fmt::Write as _, str::FromStr};
 
 use hash_crypto::{digest::Sha256Digest, ed25519::Ed25519Purpose, hmac::HmacPurpose};
+use http::HeaderMap;
 use time::UtcDateTime;
+use type_system::{knowledge::entity::id::EntityUuid, principal::actor_group::WebId};
+use uuid::Uuid;
+
+use crate::{
+    AsymmetricSignature,
+    headers::{Signature, signed_headers},
+};
 
 /// The longest decimal form of an `i64`, sign included.
 const MAX_TIMESTAMP_LENGTH: usize = 20;
@@ -62,6 +70,12 @@ fn parse_id(id: &str) -> Result<Box<str>, IdParseError> {
 pub struct MessageId(Box<str>);
 
 impl MessageId {
+    /// The ID `msg_<uuid>`.
+    #[must_use]
+    pub fn from_uuid(uuid: Uuid) -> Self {
+        Self(format!("msg_{uuid}").into_boxed_str())
+    }
+
     /// The ID as text.
     #[must_use]
     pub const fn as_str(&self) -> &str {
@@ -86,6 +100,12 @@ impl FromStr for MessageId {
 pub struct EndpointId(Box<str>);
 
 impl EndpointId {
+    /// The ID of an endpoint that is an entity: its web ID and entity UUID joined by `~`.
+    #[must_use]
+    pub fn from_entity(web_id: WebId, entity_uuid: EntityUuid) -> Self {
+        Self(format!("{}~{}", Uuid::from(web_id), Uuid::from(entity_uuid)).into_boxed_str())
+    }
+
     /// The ID as text.
     #[must_use]
     pub const fn as_str(&self) -> &str {
@@ -119,6 +139,25 @@ pub struct WebhookMessage<'message> {
 }
 
 impl WebhookMessage<'_> {
+    /// The SHA-256 of `{endpoint_id}.{id}.{timestamp}.{payload}`, which a `v2a` signature signs.
+    ///
+    /// A key that this process does not hold, such as one in a key management service, signs it
+    /// with Ed25519, and [`headers`](Self::headers) takes the signature.
+    #[must_use]
+    pub fn asymmetric_digest(&self) -> [u8; 32] {
+        self.signed_content().asymmetric_digest()
+    }
+
+    /// The `webhook-id`, `webhook-timestamp` and `webhook-signature` headers of this attempt, with
+    /// `signature` made over [`asymmetric_digest`](Self::asymmetric_digest).
+    ///
+    /// [`SigningKeys::sign`](crate::SigningKeys::sign) gives the same headers for keys that this
+    /// process holds.
+    #[must_use]
+    pub fn headers(&self, signature: AsymmetricSignature) -> HeaderMap {
+        signed_headers(self, [Signature::Asymmetric(signature)])
+    }
+
     /// The bytes that the signatures of this attempt cover.
     pub(crate) fn signed_content(&self) -> SignedContent {
         let endpoint_id = self.endpoint_id.as_str();
@@ -149,6 +188,12 @@ pub(crate) struct SignedContent {
     message_start: usize,
 }
 
+impl SignedContent {
+    fn asymmetric_digest(&self) -> [u8; 32] {
+        Sha256Digest::of(&self.bytes).to_bytes()
+    }
+}
+
 /// The purpose of the key that makes `v1` signatures.
 pub(crate) struct SymmetricScheme;
 
@@ -168,7 +213,7 @@ impl Ed25519Purpose for AsymmetricScheme {
     type Message = SignedContent;
 
     fn message(message: &SignedContent) -> impl AsRef<[u8]> {
-        Sha256Digest::of(&message.bytes).to_bytes()
+        message.asymmetric_digest()
     }
 }
 
