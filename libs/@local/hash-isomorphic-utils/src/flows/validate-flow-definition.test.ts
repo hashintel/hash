@@ -1586,6 +1586,14 @@ describe("validateFlowDefinition", () => {
         input: "text",
         message: "Give text or entities to classify.",
       },
+      {
+        name: "whitespace-only constant text",
+        subject: {
+          text: { kind: "constant", payload: { kind: "Text", value: " \n" } },
+        },
+        input: "text",
+        message: "The text to classify is empty.",
+      },
     ])("rejects $name", ({ subject, input, message }) => {
       expect(errorsOf({ ...subject, categories: twoCategories })).toEqual([
         {

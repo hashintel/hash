@@ -1,5 +1,8 @@
 import { logger } from "./activity-logger.js";
-import { getOpenAiDecision } from "./get-decision/openai-decision.js";
+import {
+  getOpenAiDecision,
+  openAiDecisionModel,
+} from "./get-decision/openai-decision.js";
 
 import type { ChoiceAnswer, ChoiceQuestion } from "./get-decision/types.js";
 
@@ -33,6 +36,7 @@ export const getDecision = async ({
   const decision = await getOpenAiDecision({ input, question }).catch(
     (error: unknown) => {
       logger.warn("Decision model call failed", {
+        model: openAiDecisionModel,
         latencyMs: Date.now() - startedAt,
         error: error instanceof Error ? error.message : String(error),
       });
@@ -67,20 +71,30 @@ export const getDecision = async ({
     };
   }
 
+  const probabilitiesByValue = new Map(
+    decision.probabilities.map(({ value, probability }) => [
+      value,
+      probability,
+    ]),
+  );
+  const chosenProbability = probabilitiesByValue.get(choice);
+
+  if (chosenProbability === undefined) {
+    return {
+      status: "error",
+      message: "The model gave no probability for its choice.",
+    };
+  }
+
   const probabilities = question.options.map(({ value }) => ({
     value,
-    probability:
-      decision.probabilities.find((entry) => entry.value === value)
-        ?.probability ?? 0,
+    probability: probabilitiesByValue.get(value) ?? 0,
   }));
 
   return {
     status: "ok",
     choice,
     probabilities,
-    confidence: confidenceOf(
-      probabilities.find(({ value }) => value === choice)!.probability,
-      question.options.length,
-    ),
+    confidence: confidenceOf(chosenProbability, question.options.length),
   };
 };

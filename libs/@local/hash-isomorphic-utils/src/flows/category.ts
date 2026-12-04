@@ -53,7 +53,9 @@ export const validateCategories = (
 export const classifyBothSubjectsMessage =
   "Give either text or entities to classify, not both.";
 
-export const classifyNoSubjectMessage = "Give text or entities to classify.";
+const classifyNoSubjectMessage = "Give text or entities to classify.";
+
+export const classifyEmptyTextMessage = "The text to classify is empty.";
 
 /** Checks a Classify step's inputs when the flow is defined. */
 export const checkClassifyStep: ActionStepCheck = ({ step, report }) => {
@@ -63,6 +65,13 @@ export const checkClassifyStep: ActionStepCheck = ({ step, report }) => {
     report("entities", classifyBothSubjectsMessage);
   } else if (!text && !entities) {
     report("text", classifyNoSubjectMessage);
+  } else if (
+    text?.kind === "constant" &&
+    text.payload.kind === "Text" &&
+    typeof text.payload.value === "string" &&
+    !text.payload.value.trim()
+  ) {
+    report("text", classifyEmptyTextMessage);
   }
 
   /* Categories of another shape are reported as an incompatible connection. */

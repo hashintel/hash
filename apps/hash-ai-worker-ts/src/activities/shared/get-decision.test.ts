@@ -197,6 +197,23 @@ describe("getDecision", () => {
     });
   });
 
+  it("rejects a response whose probabilities omit the chosen option", async () => {
+    respondWith(
+      200,
+      decision(
+        choiceAnswer("Organisation", [
+          ["Person", 0.2],
+          ["Other", 0.1],
+        ]),
+      ),
+    );
+
+    expect(await getDecision({ input, question })).toEqual({
+      status: "error",
+      message: "The model gave no probability for its choice.",
+    });
+  });
+
   it("returns an error for a request OpenAI rejects, which repeating it won't fix, with its code and request ID but not its message", async () => {
     respondWith(
       400,
@@ -238,6 +255,10 @@ describe("getDecision", () => {
       );
 
       expect(logger.warn).toHaveBeenCalledTimes(1);
+      expect(logger.warn).toHaveBeenCalledWith(
+        "Decision model call failed",
+        expect.objectContaining({ model: "gpt-6-luna" }),
+      );
       expect(JSON.stringify(vi.mocked(logger.warn).mock.calls)).not.toContain(
         input,
       );
@@ -250,6 +271,37 @@ describe("getDecision", () => {
     expect(await getDecision({ input, question })).toMatchObject({
       status: "error",
     });
+  });
+
+  it("returns an error for a non-JSON 200 response without retrying or logging its body", async () => {
+    respondWith(200, `<html>${input}</html>`);
+
+    expect(await getDecision({ input, question })).toEqual({
+      status: "error",
+      message: "OpenAI's Decisions API returned no choice answer.",
+    });
+    expect(logger.warn).not.toHaveBeenCalled();
+    expect(JSON.stringify(vi.mocked(logger.info).mock.calls)).not.toContain(
+      input,
+    );
+  });
+
+  it("throws when a 200 response's body can't be read, so that the step is retried", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>().mockResolvedValue(
+        new Response(
+          new ReadableStream({
+            start: (controller) =>
+              controller.error(new TypeError("terminated")),
+          }),
+        ),
+      ),
+    );
+
+    await expect(getDecision({ input, question })).rejects.toThrow(
+      "terminated",
+    );
   });
 
   it("logs the model, latency and tokens of a call, but not its input", async () => {
@@ -278,5 +330,29 @@ describe("getDecision", () => {
     expect(JSON.stringify(vi.mocked(logger.info).mock.calls)).not.toContain(
       input,
     );
+  });
+
+  it("leaves token counts undefined in logs when the response omits usage", async () => {
+    respondWith(200, {
+      model: "gpt-6-luna",
+      answers: [
+        choiceAnswer("Person", [
+          ["Person", 0.8],
+          ["Organisation", 0.1],
+          ["Other", 0.1],
+        ]),
+      ],
+    });
+
+    await getDecision({ input, question });
+
+    const [, meta] = vi.mocked(logger.info).mock.calls[0]!;
+    expect(meta).toEqual({
+      model: "gpt-6-luna",
+      status: "ok",
+      latencyMs: expect.any(Number) as number,
+      inputTokens: undefined,
+      outputTokens: undefined,
+    });
   });
 });

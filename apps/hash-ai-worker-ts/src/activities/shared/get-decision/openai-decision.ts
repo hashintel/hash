@@ -1,7 +1,7 @@
 import type { ChoiceQuestion, VendorDecision } from "./types.js";
 
 /** The only model the Decisions API supports. */
-const model = "gpt-6-luna";
+export const openAiDecisionModel = "gpt-6-luna";
 
 const url = "https://api.openai.com/v1/decisions";
 
@@ -64,7 +64,7 @@ export const getOpenAiDecision = async ({
       Authorization: `Bearer ${apiKey}`,
     },
     body: JSON.stringify({
-      model,
+      model: openAiDecisionModel,
       input,
       questions: [
         {
@@ -88,10 +88,17 @@ export const getOpenAiDecision = async ({
       throw new Error(message);
     }
 
-    return { status: "error", message, model };
+    return { status: "error", message, model: openAiDecisionModel };
   }
 
-  const body = (await response.json()) as unknown;
+  /* A body that isn't JSON is no answer, and its parse error quotes it. One that can't be read is thrown, to retry. */
+  const body: unknown = await response.json().catch((error: unknown) => {
+    if (error instanceof SyntaxError) {
+      return undefined;
+    }
+
+    throw error;
+  });
 
   const {
     model: modelUsed,
@@ -100,13 +107,15 @@ export const getOpenAiDecision = async ({
   } = (isRecord(body) ? body : {}) as OpenAiDecisionResponse;
 
   const decision = {
-    model: typeof modelUsed === "string" ? modelUsed : model,
-    usage: {
-      inputTokens:
-        typeof usage?.input_tokens === "number" ? usage.input_tokens : 0,
-      outputTokens:
-        typeof usage?.output_tokens === "number" ? usage.output_tokens : 0,
-    },
+    model: typeof modelUsed === "string" ? modelUsed : openAiDecisionModel,
+    usage:
+      typeof usage?.input_tokens === "number" &&
+      typeof usage.output_tokens === "number"
+        ? {
+            inputTokens: usage.input_tokens,
+            outputTokens: usage.output_tokens,
+          }
+        : undefined,
   };
 
   const answer: unknown = Array.isArray(answers)

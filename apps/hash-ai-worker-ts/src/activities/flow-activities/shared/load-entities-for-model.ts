@@ -8,7 +8,7 @@ import {
 } from "@local/hash-isomorphic-utils/graph-queries";
 import { StatusCode } from "@local/status";
 
-import { graphApiClient } from "./graph-api-client.js";
+import { graphApiClient } from "../../shared/graph-api-client.js";
 
 import type { EntityId, UserId, WebId } from "@blockprotocol/type-system";
 import type { BaseSimpleEntityFields } from "@local/hash-backend-utils/simplified-graph";
@@ -27,16 +27,14 @@ const failure = (code: StatusCode, message: string) => ({
  *
  * Every entity must be in the web the flow runs in, readable by the user, and not a link (the simple graph only
  * describes a link as part of the entity it starts from, which isn't loaded): one that isn't fails the step, rather
- * than being left out. `use` ends the sentence saying a link can't be used, e.g. "draft a message".
+ * than being left out.
  */
 export const loadEntitiesForModel = async ({
   entityIds,
-  use,
   webId,
   userAuthentication,
 }: {
   entityIds: EntityId[];
-  use: string;
   webId: WebId;
   userAuthentication: { actorId: UserId };
 }): Promise<{ entities: ModelEntity[] } | { failure: Status<never> }> => {
@@ -93,7 +91,7 @@ export const loadEntitiesForModel = async ({
     if (!entity) {
       return failure(
         StatusCode.InvalidArgument,
-        `Entity ${entityId} is a link, which can't be used to ${use}.`,
+        `Entity ${entityId} is a link, which can't be passed to the model.`,
       );
     }
 

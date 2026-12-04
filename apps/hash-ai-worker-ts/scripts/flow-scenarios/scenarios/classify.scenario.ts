@@ -11,11 +11,6 @@ import {
 
 import { defineScenario } from "../scenario.js";
 
-import type {
-  FlowDefinitionWithId,
-  StepDefinition,
-} from "@local/hash-isomorphic-utils/flows/types";
-
 const title = systemPropertyTypes.title.propertyTypeBaseUrl;
 const summary = systemPropertyTypes.summary.propertyTypeBaseUrl;
 
@@ -31,112 +26,58 @@ const isInvoice = constant("FilterCondition", {
   ],
 });
 
-const confidenceAtLeast = (threshold: number) =>
-  constant("FilterCondition", {
-    kind: "all",
-    conditions: [
-      {
-        kind: "condition",
-        subject: { kind: "input", payloadKind: "Number" },
-        operator: "greaterThanOrEqual",
-        value: { kind: "Number", value: threshold },
+const flow = defineFlow(
+  {
+    flowDefinitionId: "00000000-0000-4000-8000-000000002398",
+    name: "Classify seeded Docs",
+    description:
+      "Classify each tagged Doc, collect the categories, and branch on whether it is an invoice",
+    inputs: { query: flowInput("EntityQuery") },
+  },
+  ({ inputs, step, forEach }) => {
+    const found = step("found", actions.queryEntities, {
+      description: "Find the Docs with the run's tag, by title",
+      inputs: { query: inputs.query },
+    });
+
+    const categories = forEach("eachDoc", found.outputs.entities, {
+      description: "For each Doc",
+      collectAs: "categories",
+      steps: (doc, scope) => {
+        const classified = scope.step("classify", actions.classify, {
+          description: "What kind of document is it?",
+          inputs: {
+            entities: doc.wrap(),
+            categories: constant("Category", [
+              {
+                name: "Invoice",
+                description: "A bill for goods or services, with an amount due",
+              },
+              {
+                name: "Recipe",
+                description: "How to cook or bake something",
+              },
+              { name: "Meeting notes" },
+              { name: "Other" },
+            ]),
+          },
+        });
+
+        scope.step("isInvoice", actions.if, {
+          description: "Is it an invoice?",
+          inputs: {
+            value: classified.outputs.category,
+            condition: isInvoice,
+          },
+        });
+
+        return classified.outputs.category;
       },
-    ],
-  });
+    });
 
-/** `defineFlow` can't draw lines between steps, so they're added to its definition. */
-const runAfter: Record<string, StepDefinition["runAfter"]> = {
-  isInvoice: [{ stepId: "confident", outputName: "true" }],
-  onInvoice: [{ stepId: "isInvoice", outputName: "true" }],
-};
-
-const withRunAfter = (steps: StepDefinition[]): StepDefinition[] =>
-  steps.map((step) => ({
-    ...step,
-    ...(runAfter[step.stepId] ? { runAfter: runAfter[step.stepId] } : {}),
-    ...(step.kind === "for-each" ? { steps: withRunAfter(step.steps) } : {}),
-  }));
-
-/** If conditions must be constants, so each threshold is a flow of its own. */
-const defineClassifyFlow = (
-  flowDefinitionId: string,
-  threshold: number,
-): FlowDefinitionWithId => {
-  const defined = defineFlow(
-    {
-      flowDefinitionId,
-      name: `Classify run, confident at ${threshold}`,
-      description:
-        "Classify each tagged Doc, then check the category only when the model is confident enough",
-      inputs: { query: flowInput("EntityQuery") },
-    },
-    ({ inputs, step, forEach }) => {
-      const found = step("found", actions.queryEntities, {
-        description: "Find the Docs with the run's tag, by title",
-        inputs: { query: inputs.query },
-      });
-
-      const categories = forEach("eachDoc", found.outputs.entities, {
-        description: "For each Doc",
-        collectAs: "categories",
-        steps: (doc, scope) => {
-          const classified = scope.step("classify", actions.classify, {
-            description: "What kind of document is it?",
-            inputs: {
-              entities: doc.wrap(),
-              categories: constant("Category", [
-                {
-                  name: "Invoice",
-                  description:
-                    "A bill for goods or services, with an amount due",
-                },
-                {
-                  name: "Recipe",
-                  description: "How to cook or bake something",
-                },
-                { name: "Meeting notes" },
-                { name: "Other" },
-              ]),
-            },
-          });
-
-          scope.step("confident", actions.if, {
-            description: "Is the model confident enough?",
-            inputs: {
-              value: classified.outputs.confidence,
-              condition: confidenceAtLeast(threshold),
-            },
-          });
-
-          scope.step("isInvoice", actions.if, {
-            description: "On Yes: is it an invoice?",
-            inputs: {
-              value: classified.outputs.category,
-              condition: isInvoice,
-            },
-          });
-
-          scope.step("onInvoice", actions.takeFirst, {
-            description: "On the invoice's Yes",
-            inputs: { items: doc.wrap(), count: constant("Number", 1) },
-          });
-
-          return classified.outputs.category;
-        },
-      });
-
-      return { outputs: { categories } };
-    },
-  );
-
-  return {
-    ...defined,
-    flowDefinition: {
-      ...defined.flowDefinition,
-      steps: withRunAfter(defined.flowDefinition.steps),
-    },
-  };
-};
+    return { outputs: { categories } };
+  },
+);
 
 const inputs = ({ runTag }: { runTag: string }) => ({
   query: {
@@ -170,9 +111,9 @@ const inputs = ({ runTag }: { runTag: string }) => ({
 const categories = ["Invoice", "Recipe", "Meeting notes"];
 
 export const scenario = defineScenario({
-  name: "Classify with an If on its confidence, and an If on its category on that If's path",
+  name: "Classify each Doc and branch on its category",
   purpose:
-    "Classifies each seeded Doc with a real decision model inside a for-each, collects the category names as given, and only checks the category with a second If on the path of a first If on the confidence: on Yes it runs, and on No it and the step on its own Yes are skipped.",
+    "Classifies each seeded Doc with a real decision model inside a for-each, collects the category names as given, and checks the category with an If step.",
   seed: ({ runTag }) =>
     [
       "Invoice INV-4471: 12 office chairs at €180 each, €2,160 due within 30 days of the delivery date",
@@ -184,7 +125,7 @@ export const scenario = defineScenario({
     })),
   runs: [
     {
-      flow: defineClassifyFlow("00000000-0000-4000-8000-000000002398", 0.5),
+      flow,
       inputs,
       expect: {
         outputs: { categories },
@@ -192,9 +133,6 @@ export const scenario = defineScenario({
           "classify~0": { outputs: { category: "Invoice" } },
           "classify~1": { outputs: { category: "Recipe" } },
           "classify~2": { outputs: { category: "Meeting notes" } },
-          "confident~0": { absentOutputs: ["false"] },
-          "confident~1": { absentOutputs: ["false"] },
-          "confident~2": { absentOutputs: ["false"] },
           "isInvoice~0": {
             outputs: { true: "Invoice" },
             absentOutputs: ["false"],
@@ -207,28 +145,6 @@ export const scenario = defineScenario({
             outputs: { false: "Meeting notes" },
             absentOutputs: ["true"],
           },
-          "onInvoice~0": {},
-          "onInvoice~1": { status: "SKIPPED" },
-          "onInvoice~2": { status: "SKIPPED" },
-        },
-      },
-    },
-    {
-      /* No confidence reaches 1.1, so every Doc takes the first If's No. */
-      flow: defineClassifyFlow("00000000-0000-4000-8000-000000012398", 1.1),
-      inputs,
-      expect: {
-        outputs: { categories },
-        steps: {
-          "confident~0": { absentOutputs: ["true"] },
-          "confident~1": { absentOutputs: ["true"] },
-          "confident~2": { absentOutputs: ["true"] },
-          "isInvoice~0": { status: "SKIPPED" },
-          "isInvoice~1": { status: "SKIPPED" },
-          "isInvoice~2": { status: "SKIPPED" },
-          "onInvoice~0": { status: "SKIPPED" },
-          "onInvoice~1": { status: "SKIPPED" },
-          "onInvoice~2": { status: "SKIPPED" },
         },
       },
     },

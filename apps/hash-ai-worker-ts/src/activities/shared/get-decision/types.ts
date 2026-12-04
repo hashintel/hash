@@ -29,7 +29,7 @@ export type ChoiceAnswer =
 /** What a vendor's adapter returns, before it's checked against the question. */
 export type VendorDecision = {
   model: string;
-  /** Missing when the vendor rejected the request. */
+  /** Missing when the vendor rejected the request or didn't report token counts. */
   usage?: { inputTokens: number; outputTokens: number };
 } & (
   | { status: "ok"; choice: string; probabilities: OptionProbability[] }

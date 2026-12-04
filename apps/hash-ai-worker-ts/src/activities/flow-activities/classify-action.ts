@@ -5,6 +5,7 @@ import {
 import { getSimplifiedFlowActionInputs } from "@local/hash-isomorphic-utils/flows/action-definitions";
 import {
   classifyBothSubjectsMessage,
+  classifyEmptyTextMessage,
   validateCategories,
 } from "@local/hash-isomorphic-utils/flows/category";
 import { maxClassifyEntities } from "@local/hash-isomorphic-utils/flows/limits";
@@ -13,18 +14,19 @@ import { StatusCode } from "@local/status";
 
 import { getDecision } from "../shared/get-decision.js";
 import { getFlowContext } from "../shared/get-flow-context.js";
-import { loadEntitiesForModel } from "../shared/load-entities-for-model.js";
+import { loadEntitiesForModel } from "./shared/load-entities-for-model.js";
 
 import type { FlowActionActivity } from "@local/hash-backend-utils/flows";
 import type { FlowActionStepOutput } from "@local/hash-isomorphic-utils/flows/action-definitions";
 import type { Status } from "@local/status";
 
 /**
- * The most characters of input, instructions and categories sent to the model. OpenAI's Decisions API takes far more,
- * but other decision models don't: Clef-flash reads 24,576 tokens, about 80,000 characters at 3 to 4 characters a
- * token, and silently cuts off the rest. A step that fails here keeps working when the vendor changes.
+ * The most characters of input, instructions and categories sent to the model. Kept intentionally portable across
+ * decision vendors: OpenAI's Decisions API accepts far more, but Clef-flash reads 24,576 tokens (~73,700 characters at
+ * a conservative 3 characters per token for JSON entities) and silently truncates the rest. Capping at 70,000 leaves
+ * headroom for prompt framing so steps keep working when the vendor changes.
  */
-export const maxClassifyCharacters = 80_000;
+export const maxClassifyCharacters = 70_000;
 
 const failure = (code: StatusCode, message: string): Status<never> => ({
   code,
@@ -66,10 +68,7 @@ export const classifyAction: FlowActionActivity<"classify"> = async ({
   }
 
   if (text !== undefined && !text.trim()) {
-    return failure(
-      StatusCode.InvalidArgument,
-      "The text to classify is empty.",
-    );
+    return failure(StatusCode.InvalidArgument, classifyEmptyTextMessage);
   }
 
   /* Counted before resolving, so a stored list that is too long isn't downloaded. */
@@ -128,7 +127,6 @@ export const classifyAction: FlowActionActivity<"classify"> = async ({
 
     const loaded = await loadEntitiesForModel({
       entityIds,
-      use: "classify",
       webId,
       userAuthentication,
     });

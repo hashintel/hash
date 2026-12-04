@@ -13,7 +13,7 @@ import { getFlowContext } from "../shared/get-flow-context.js";
 import { getLlmResponse } from "../shared/get-llm-response.js";
 import { getToolCallsFromLlmAssistantMessage } from "../shared/get-llm-response/llm-message.js";
 import { graphApiClient } from "../shared/graph-api-client.js";
-import { loadEntitiesForModel } from "../shared/load-entities-for-model.js";
+import { loadEntitiesForModel } from "./shared/load-entities-for-model.js";
 
 import type { PermittedAnthropicModel } from "../shared/get-llm-response/anthropic-client.js";
 import type { LlmMessage } from "../shared/get-llm-response/llm-message.js";
@@ -135,7 +135,6 @@ export const draftMessageAction: FlowActionActivity<"draftMessage"> = async ({
   if (entityIds.length > 0) {
     const loaded = await loadEntitiesForModel({
       entityIds,
-      use: "draft a message",
       webId,
       userAuthentication,
     });

@@ -353,7 +353,7 @@ describe("classifyAction", () => {
       }),
     ).toMatchObject({
       code: StatusCode.InvalidArgument,
-      message: expect.stringContaining("at most 80,000 fit") as string,
+      message: expect.stringContaining("at most 70,000 fit") as string,
     });
     expect(getDecision).not.toHaveBeenCalled();
   });
