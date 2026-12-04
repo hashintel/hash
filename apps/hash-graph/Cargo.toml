@@ -47,7 +47,8 @@ tracing        = { workspace = true }
 uuid           = { workspace = true }
 
 [dev-dependencies]
-rstest = { workspace = true }
+hash-graph-temporal-versioning = { workspace = true }
+rstest                         = { workspace = true }
 
 [features]
 unsafe-dev-endpoints = ["hash-graph-api/unsafe-dev-endpoints"]

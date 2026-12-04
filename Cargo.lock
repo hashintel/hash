@@ -6747,6 +6747,7 @@ dependencies = [
  "hash-graph-postgres-store",
  "hash-graph-relay",
  "hash-graph-store",
+ "hash-graph-temporal-versioning",
  "hash-graph-type-fetcher",
  "hash-telemetry",
  "hash-temporal-client",
