@@ -43,7 +43,7 @@ pub struct RelayArgs {
     /// The URL of the `RabbitMQ` broker the relay publishes jobs to.
     ///
     /// Without it the relay logs every event and publishes nothing.
-    #[clap(long, env = "HASH_RABBITMQ_URL")]
+    #[clap(long, env = "HASH_RABBITMQ_URL", hide_env_values = true)]
     pub rabbitmq_url: Option<String>,
 }
 
