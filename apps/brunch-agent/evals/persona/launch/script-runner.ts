@@ -1,7 +1,9 @@
 /**
  * Non-interactive child driver for `--script <file>`. Executes each step in
  * order over the browser bridge socket without reading or adapting to Brunch's
- * replies, and emits structured JSONL progress/failure events on stdout.
+ * reply prose, and emits structured JSONL progress/failure events on stdout.
+ * Only the structure of the questions a reply docks is kept, so a `say` can
+ * answer them all at once.
  */
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -19,7 +21,11 @@ import {
   type PersonaScriptStep,
 } from "./script.ts";
 
-import type { PersonaCommand, PersonaRecord } from "../rpc-protocol.ts";
+import type {
+  PersonaCommand,
+  PersonaQuestion,
+  PersonaRecord,
+} from "../rpc-protocol.ts";
 
 export const personaScriptEventSchema = v.variant("type", [
   v.object({
@@ -61,7 +67,11 @@ const stepFailureFromRecords = (
   const response = records.find((record) => record.type === "response");
   if (!response) return "The persona bridge sent no response";
   if (!response.success) return response.error;
-  if (command.type === "open" || command.type === "prompt") {
+  if (
+    command.type === "open" ||
+    command.type === "prompt" ||
+    command.type === "answer"
+  ) {
     const settled = records.find((record) => record.type === "turn_settled");
     if (settled?.outcome !== "replied")
       return `Brunch turn ${settled?.outcome ?? "did not settle"}${settled?.error ? `: ${settled.error}` : ""}`;
@@ -75,6 +85,8 @@ export const runPersonaScript = async (input: {
   readonly signal?: AbortSignal;
   readonly onEvent?: (event: PersonaScriptEvent) => void;
 }): Promise<PersonaScriptRunResult> => {
+  // What the previous reply docked; a continuation script starts knowing none.
+  let docked: readonly PersonaQuestion[] = [];
   for (
     let stepIndex = 0;
     stepIndex < input.script.steps.length;
@@ -83,8 +95,8 @@ export const runPersonaScript = async (input: {
     const step = input.script.steps[stepIndex];
     if (step === undefined) break;
     input.onEvent?.({ type: "step_start", stepIndex, step });
-    const command = scriptStepToPersonaCommand(step);
     try {
+      const command = scriptStepToPersonaCommand(step, docked);
       // eslint-disable-next-line no-await-in-loop -- Script steps execute sequentially against one conversation.
       const records = await sendPersonaCommand(input.socketPath, command, {
         signal: input.signal,
@@ -99,6 +111,9 @@ export const runPersonaScript = async (input: {
         });
         return { ok: false, stepIndex, step, error: failure };
       }
+      docked =
+        records.findLast((record) => record.type === "assistant_message")
+          ?.questions ?? [];
       input.onEvent?.({ type: "step_ok", stepIndex, step });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);

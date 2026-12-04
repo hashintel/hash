@@ -5,11 +5,20 @@ import { join, resolve } from "node:path";
 
 import * as v from "valibot";
 
-import { nonblankTextSchema, type PersonaCommand } from "../rpc-protocol.ts";
+import {
+  nonblankTextSchema,
+  type PersonaCommand,
+  type PersonaQuestion,
+} from "../rpc-protocol.ts";
 
 export const personaScriptStepSchema = v.variant("type", [
   v.object({ type: v.literal("open") }),
-  v.object({ type: v.literal("say"), message: nonblankTextSchema }),
+  v.object({
+    type: v.literal("say"),
+    message: nonblankTextSchema,
+    /** Option labels to click when several questions are docked. */
+    pick: v.optional(v.pipe(v.array(nonblankTextSchema), v.minLength(1))),
+  }),
   v.object({ type: v.literal("end"), reason: v.optional(v.string()) }),
 ]);
 export type PersonaScriptStep = v.InferOutput<typeof personaScriptStepSchema>;
@@ -120,14 +129,51 @@ export const writePersonaScriptSnapshot = async (
 export const personaScriptHasOpenStep = (script: PersonaScript): boolean =>
   script.steps.some((step) => step.type === "open");
 
+/**
+ * One answer per docked question, as a person would give them: the option a
+ * `pick` label names (in `pick` order, ignoring case), the message typed into
+ * the first question no pick matched, and the rest skipped.
+ */
+const answersFor = (
+  step: Extract<PersonaScriptStep, { type: "say" }>,
+  docked: readonly PersonaQuestion[],
+): string[] => {
+  const picks = (step.pick ?? []).map((label) => label.trim().toLowerCase());
+  const picked = docked.map((question) =>
+    picks
+      .map((label) =>
+        question.options?.find(
+          (option) => option.label.trim().toLowerCase() === label,
+        ),
+      )
+      .find((option) => option !== undefined),
+  );
+  const typedAt = picked.indexOf(undefined);
+  if (typedAt === -1)
+    throw new Error(
+      `Every docked question took a pick, so there is no docked question left for the message (${docked.map(({ label }) => label).join(", ")})`,
+    );
+  return picked.map((option, index) =>
+    index === typedAt ? step.message : (option?.label ?? ""),
+  );
+};
+
+/**
+ * The bridge command for a step. `docked` is the question structure the
+ * previous reply docked: a `say` meeting several questions answers them all
+ * at once, since the panel sends nothing else while they show.
+ */
 export const scriptStepToPersonaCommand = (
   step: PersonaScriptStep,
+  docked: readonly PersonaQuestion[] = [],
 ): PersonaCommand => {
   switch (step.type) {
     case "open":
       return { type: "open" };
     case "say":
-      return { type: "prompt", message: step.message };
+      return docked.length > 1
+        ? { type: "answer", answers: answersFor(step, docked) }
+        : { type: "prompt", message: step.message };
     case "end":
       return {
         type: "end",
