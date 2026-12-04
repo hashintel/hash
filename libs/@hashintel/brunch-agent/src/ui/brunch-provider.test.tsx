@@ -169,15 +169,18 @@ test("a new fetch on every render keeps the session's client and tracker, and re
   }
 });
 
-test("a request from the earlier session throws once the host stops passing a fetch", async () => {
+test("a request from the earlier session rejects once the host stops passing a fetch", async () => {
   const handle = handleFor("net-1");
   const hostFetch = vi.fn<typeof fetch>(async () => new Response());
   const view = render(element(sessionFor("net-1", handle, hostFetch), handle));
   await waitFor(() => expect(flueClients).toHaveLength(1));
   const earlierFetch = flueClients[0]?.fetch;
+  if (earlierFetch === undefined) {
+    throw new Error("The session's Flue client should have a fetch.");
+  }
 
   view.rerender(element(sessionFor("net-1", handle), handle));
-  expect(() => earlierFetch?.("https://brunch.test/request")).toThrow(
+  await expect(earlierFetch("https://brunch.test/request")).rejects.toThrow(
     "Brunch's host no longer passes a `fetch`",
   );
   expect(hostFetch).not.toHaveBeenCalled();
