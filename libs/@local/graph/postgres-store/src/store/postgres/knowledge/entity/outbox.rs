@@ -11,7 +11,7 @@ use postgres_types::{FromSql, IsNull, ToSql, Type, to_sql_checked};
 use tokio_postgres::{GenericClient as _, Row};
 use tracing::Instrument as _;
 use type_system::{
-    knowledge::entity::EntityId,
+    knowledge::entity::{EntityId, id::EntityUuid},
     principal::actor::{ActorEntityUuid, ActorId},
 };
 
@@ -41,6 +41,132 @@ WHERE (transaction_id, ordinal) > ($1, $2)
   AND transaction_id < pg_snapshot_xmin(pg_current_snapshot())
 ORDER BY transaction_id, ordinal
 LIMIT $3";
+
+/// The base URL of the entity type every graph subscription is an instance of.
+const GRAPH_SUBSCRIPTION_ENTITY_TYPE: &str =
+    "https://hash.ai/@h/types/entity-type/graph-subscription/";
+/// The base URLs of the properties a graph subscription keeps its status and its filter under,
+/// and of the fields of that filter.
+const SUBSCRIPTION_STATUS_PROPERTY: &str =
+    "https://hash.ai/@h/types/property-type/subscription-status/";
+const SUBSCRIPTION_FILTER_PROPERTY: &str =
+    "https://hash.ai/@h/types/property-type/subscription-filter/";
+const FILTER_OPERATION_PROPERTY: &str = "https://hash.ai/@h/types/property-type/operation/";
+const FILTER_ACTOR_ID_PROPERTY: &str = "https://hash.ai/@h/types/property-type/actor-id/";
+const FILTER_ENTITY_TYPE_BASE_URL_PROPERTY: &str =
+    "https://hash.ai/@h/types/property-type/entity-type-base-url/";
+const FILTER_ENTITY_TYPE_URL_PROPERTY: &str =
+    "https://hash.ai/@h/types/property-type/entity-type-url/";
+
+/// Reads one page of the outbox after a cursor, each event with the graph subscriptions it
+/// matches.
+///
+/// The page is cut before the joins, so `LIMIT` counts events and an event without a match is
+/// still returned.
+///
+/// `types` is the edition of the changed entity that the change left in effect. An archived
+/// entity has no edition at the decision time of its event anymore, which is why the latest
+/// edition up to that time is taken. A purged or erased entity has no edition left at all, and
+/// then `types` is `NULL` and a filter that lists entity types does not match.
+///
+/// A subscription is read as it was at the transaction time of the event, on both time axes: a
+/// change that is backdated in decision time still matches the subscriptions that existed when it
+/// was made.
+///
+/// A filter field that is absent is `NULL` and does not limit the changes. A filter that is not an
+/// object, or a field that is not an array, matches nothing instead of failing the page or
+/// passing for an absent one.
+const ENTITY_OUTBOX_MATCH_PAGE: &str = "
+WITH page AS (
+    SELECT transaction_id,
+           ordinal,
+           change_kind,
+           actor_id,
+           web_id,
+           entity_uuid,
+           draft_id,
+           transaction_time,
+           decision_time
+    FROM entity_outbox
+    WHERE (transaction_id, ordinal) > ($1, $2)
+      AND transaction_id < pg_snapshot_xmin(pg_current_snapshot())
+    ORDER BY transaction_id, ordinal
+    LIMIT $3
+)
+SELECT page.*,
+       COALESCE(matches.subscriptions, '{}') AS subscriptions
+FROM page
+LEFT JOIN LATERAL (
+    SELECT entity_edition_cache.base_urls,
+           entity_edition_cache.versioned_urls
+    FROM entity_temporal_metadata
+    JOIN entity_edition_cache USING (entity_edition_id)
+    WHERE entity_temporal_metadata.web_id = page.web_id
+      AND entity_temporal_metadata.entity_uuid = page.entity_uuid
+      AND entity_temporal_metadata.draft_id IS NOT DISTINCT FROM page.draft_id
+      AND entity_temporal_metadata.transaction_time @> page.transaction_time
+      AND lower(entity_temporal_metadata.decision_time) <= page.decision_time
+    ORDER BY lower(entity_temporal_metadata.decision_time) DESC
+    LIMIT 1
+) AS types ON TRUE
+LEFT JOIN LATERAL (
+    SELECT array_agg(subscription.entity_uuid ORDER BY subscription.entity_uuid) AS subscriptions
+    FROM entity_temporal_metadata AS subscription
+    JOIN entity_edition_cache USING (entity_edition_id)
+    JOIN entity_editions USING (entity_edition_id)
+    CROSS JOIN LATERAL (
+        SELECT entity_editions.properties -> $6::text AS filter
+    ) AS properties
+    CROSS JOIN LATERAL (
+        SELECT properties.filter -> $7::text AS operations,
+               properties.filter -> $8::text AS actor_ids,
+               properties.filter -> $9::text AS base_urls,
+               properties.filter -> $10::text AS versioned_urls
+    ) AS fields
+    WHERE subscription.web_id = page.web_id
+      AND subscription.draft_id IS NULL
+      AND subscription.transaction_time @> page.transaction_time
+      AND subscription.decision_time @> page.transaction_time
+      AND entity_edition_cache.base_urls @> ARRAY[$4::text]
+      AND entity_editions.properties ->> $5::text = 'enabled'
+      AND (properties.filter IS NULL OR jsonb_typeof(properties.filter) = 'object')
+      AND (
+          fields.operations IS NULL
+          OR (
+              jsonb_typeof(fields.operations) = 'array'
+              AND fields.operations ? CASE page.change_kind
+                  WHEN 'created' THEN 'create'
+                  WHEN 'updated' THEN 'update'
+                  WHEN 'archived' THEN 'archive'
+                  WHEN 'unarchived' THEN 'unarchive'
+                  WHEN 'purged' THEN 'purge'
+                  WHEN 'erased' THEN 'erase'
+              END
+          )
+      )
+      AND (
+          fields.actor_ids IS NULL
+          OR (
+              jsonb_typeof(fields.actor_ids) = 'array'
+              AND fields.actor_ids ? page.actor_id::text
+          )
+      )
+      AND (
+          fields.base_urls IS NULL
+          OR (
+              jsonb_typeof(fields.base_urls) = 'array'
+              AND fields.base_urls ?| types.base_urls
+          )
+      )
+      AND (
+          fields.versioned_urls IS NULL
+          OR (
+              jsonb_typeof(fields.versioned_urls) = 'array'
+              AND fields.versioned_urls ?| types.versioned_urls
+          )
+      )
+) AS matches ON TRUE
+ORDER BY page.transaction_id, page.ordinal";
 
 /// The id Postgres assigned to a transaction, as `pg_current_xact_id()` returns it.
 ///
@@ -140,6 +266,15 @@ pub struct EntityOutboxEvent {
     pub decision_time: Timestamp<DecisionTime>,
 }
 
+/// An outbox event together with the graph subscriptions it matches, read from the outbox by
+/// [`PostgresStore::entity_outbox_matches_after`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EntityOutboxMatch {
+    pub event: EntityOutboxEvent,
+    /// The subscriptions of the event's web that react to the event, in ascending order.
+    pub subscriptions: Vec<EntityUuid>,
+}
+
 fn decode_event(row: &Row) -> Result<EntityOutboxEvent, tokio_postgres::Error> {
     Ok(EntityOutboxEvent {
         cursor: EntityOutboxCursor {
@@ -205,6 +340,69 @@ where
         .map(|row| {
             row.and_then(|row| decode_event(&row))
                 .map_err(|error| Report::new(error).change_context(QueryError))
+        })
+    }
+
+    /// Reads up to `limit` outbox events after `cursor`, or from the start of the outbox, each
+    /// with the graph subscriptions it matches.
+    ///
+    /// The events are those [`entity_outbox_events_after`] yields, in the same order. A
+    /// subscription matches an event if it belonged to the event's web, was live and enabled when
+    /// the change was made, and its filter lets the change through: every field the filter has
+    /// lists the value of the change, and a listed entity type also matches the types that inherit
+    /// from it. A filter that lists entity types does not match a change to an entity whose
+    /// editions were deleted since.
+    ///
+    /// # Errors
+    ///
+    /// The stream yields [`QueryError`] when the statement fails or a row fails to decode.
+    ///
+    /// [`entity_outbox_events_after`]: Self::entity_outbox_events_after
+    pub fn entity_outbox_matches_after(
+        &self,
+        cursor: Option<EntityOutboxCursor>,
+        limit: NonZero<u32>,
+    ) -> impl Stream<Item = Result<EntityOutboxMatch, Report<QueryError>>> + Send + '_ {
+        // No transaction has id 0, so every event lies after this pair.
+        let (transaction_id, ordinal) = cursor.map_or((TransactionId(0), 0), |cursor| {
+            (cursor.transaction_id, cursor.ordinal)
+        });
+        let limit = NonZero::<i64>::from(limit).get();
+
+        async move {
+            self.as_client()
+                .query_raw(
+                    ENTITY_OUTBOX_MATCH_PAGE,
+                    [
+                        &transaction_id as &(dyn ToSql + Sync),
+                        &ordinal,
+                        &limit,
+                        &GRAPH_SUBSCRIPTION_ENTITY_TYPE,
+                        &SUBSCRIPTION_STATUS_PROPERTY,
+                        &SUBSCRIPTION_FILTER_PROPERTY,
+                        &FILTER_OPERATION_PROPERTY,
+                        &FILTER_ACTOR_ID_PROPERTY,
+                        &FILTER_ENTITY_TYPE_BASE_URL_PROPERTY,
+                        &FILTER_ENTITY_TYPE_URL_PROPERTY,
+                    ],
+                )
+                .await
+        }
+        .instrument(tracing::info_span!(
+            "SELECT entity outbox matches",
+            otel.kind = "client",
+            db.system = "postgresql",
+            peer.service = "Postgres",
+        ))
+        .try_flatten_stream()
+        .map(|row| {
+            row.and_then(|row| {
+                Ok(EntityOutboxMatch {
+                    event: decode_event(&row)?,
+                    subscriptions: row.try_get(9)?,
+                })
+            })
+            .map_err(|error| Report::new(error).change_context(QueryError))
         })
     }
 
