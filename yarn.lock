@@ -743,6 +743,7 @@ __metadata:
     prosemirror-tables: "npm:1.8.5"
     prosemirror-transform: "npm:1.12.2"
     prosemirror-view: "npm:1.42.6"
+    pyodide: "npm:314.0.6"
     react: "npm:19.2.6"
     react-beautiful-dnd: "npm:13.1.1"
     react-dom: "npm:19.2.6"

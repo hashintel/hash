@@ -13,8 +13,14 @@
         "@hashintel/petrinaut#build"
       ]
     },
+    // Copies Pyodide into `public/pyodide/`, which `build` doesn't list as an
+    // output, so a cached `build` would restore `.next` without it. Never cached,
+    // so every build and dev server runs it; wheels already staged are kept.
+    "stage:pyodide": {
+      "cache": false
+    },
     "build": {
-      "dependsOn": ["^build", "codegen"],
+      "dependsOn": ["^build", "codegen", "stage:pyodide"],
       // `vercel.json` sets `outputDirectory` to `./.next`, and nothing in
       // `next.config.js` moves it. `.next/cache` is the bundler's own cache rather
       // than part of the deployable output, and is what makes the directory too
@@ -53,7 +59,7 @@
       ]
     },
     "dev": {
-      "dependsOn": ["codegen", "^build"],
+      "dependsOn": ["codegen", "^build", "stage:pyodide"],
       // `next.config.js` reads `HASH_BRUNCH_AGENT_ORIGIN` to offer Brunch's
       // assistant on the process page.
       "passThroughEnv": ["HASH_BRUNCH_AGENT_ORIGIN", "PORT"]

@@ -40,7 +40,8 @@
         "@local/hash-graph-sdk#build",
         "@local/hash-graph-store#build",
         "@local/hash-isomorphic-utils#build",
-        "codegen"
+        "codegen",
+        "stage:pyodide"
       ],
       "env": [
         "!NEXT_PUBLIC_VERCEL_BRANCH_URL",
@@ -174,7 +175,8 @@
         "@local/hash-graph-sdk#build",
         "@local/hash-graph-store#build",
         "@local/hash-isomorphic-utils#build",
-        "codegen"
+        "codegen",
+        "stage:pyodide"
       ],
       "cache": false,
       "persistent": true,
@@ -305,6 +307,10 @@
         "petrinaut-optimizer-core",
         "type-system"
       ]
+    },
+    "stage:pyodide": {
+      "dependsOn": [],
+      "cache": false
     },
     "start": {
       "dependsOn": [
