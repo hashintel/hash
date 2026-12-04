@@ -19,7 +19,9 @@ type BrunchAssistantInput = Parameters<typeof BrunchUi.useBrunchAssistant>[0];
  * through `context`, runs the hook only while there is a session, and passes
  * it `selected` while content is mounted on the session's open document,
  * recorded when the content mounts, so a load that swaps the handle on the
- * same document keeps it. It hands the editor no assistant.
+ * same document keeps it. It hands the editor no assistant. That `selected`
+ * rule is the real provider's, which
+ * `libs/@hashintel/brunch-agent/src/ui/brunch-provider.test.tsx` pins.
  */
 export const brunchProviderStandIn = ({
   context: BrunchAssistantContext,

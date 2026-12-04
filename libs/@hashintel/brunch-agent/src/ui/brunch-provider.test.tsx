@@ -169,6 +169,20 @@ test("a new fetch on every render keeps the session's client and tracker, and re
   }
 });
 
+test("a request from the earlier session throws once the host stops passing a fetch", async () => {
+  const handle = handleFor("net-1");
+  const hostFetch = vi.fn<typeof fetch>(async () => new Response());
+  const view = render(element(sessionFor("net-1", handle, hostFetch), handle));
+  await waitFor(() => expect(flueClients).toHaveLength(1));
+  const earlierFetch = flueClients[0]?.fetch;
+
+  view.rerender(element(sessionFor("net-1", handle), handle));
+  expect(() => earlierFetch?.("https://brunch.test/request")).toThrow(
+    "Brunch's host no longer passes a `fetch`",
+  );
+  expect(hostFetch).not.toHaveBeenCalled();
+});
+
 test("Brunch is not shown while no content is mounted", () => {
   const handle = handleFor("net-1");
   render(element(sessionFor("net-1", handle), null));
@@ -204,6 +218,28 @@ test("a version load swaps the handle on the same document, keeping Brunch shown
     false,
   );
   expect(flueClients).toHaveLength(1);
+});
+
+test("the context carries the session's assistant once content is shown, and none after the session ends", async () => {
+  const handle = handleFor("net-1");
+  const assistants: unknown[] = [];
+  const AssistantProbe = () => {
+    assistants.push(use(BrunchAssistantContext)?.assistant);
+    return null;
+  };
+  const withProbe = (session: BrunchProviderSession | null) => (
+    <ErrorTracker>
+      <BrunchProvider session={session}>
+        <BrunchContent handle={handle} />
+        <AssistantProbe />
+      </BrunchProvider>
+    </ErrorTracker>
+  );
+  const view = render(withProbe(sessionFor("net-1", handle)));
+  await waitFor(() => expect(assistants.at(-1)).toBeTruthy());
+
+  view.rerender(withProbe(null));
+  expect(assistants.at(-1)).toBeNull();
 });
 
 test("no session leaves the children mounted with no assistant and no Voice", () => {

@@ -429,10 +429,14 @@ export const useBrunchAssistant = ({
   // request to its client's default.
   const latestHostFetch = useLatest(hostFetch);
   const hostFetchDelegate = useCallback<BrunchFetch>(
-    (...args) =>
-      latestHostFetch.current === undefined
-        ? globalThis.fetch(...args)
-        : latestHostFetch.current(...args),
+    (...args) => {
+      if (latestHostFetch.current === undefined) {
+        throw new Error(
+          "Brunch's host no longer passes a `fetch`, so a request from the session built with its earlier `fetch` has none to use",
+        );
+      }
+      return latestHostFetch.current(...args);
+    },
     [latestHostFetch],
   );
   const connectionFetch =
