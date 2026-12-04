@@ -7560,11 +7560,12 @@ dependencies = [
  "hashql-diagnostics",
  "hashql-syntax-core",
  "insta",
+ "logos",
+ "memchr",
  "proptest",
  "rstest",
  "simple-mermaid",
  "text-size",
- "unicode-ident",
  "unicode-normalization",
  "unicode-properties",
 ]
