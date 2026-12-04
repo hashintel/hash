@@ -1,6 +1,10 @@
 # Webhook delivery example
 
-The producer publishes two `WebhookDelivery` jobs to `webhook.delivery`. The consumer delivers the one for `entity-1`. The one for `fail-entity` fails every attempt: it is retried after 1, 5 and 15 seconds and then parked in `webhook.delivery.failed`.
+The producer publishes four `WebhookDelivery` jobs to `webhook.delivery`. The consumer delivers the one for `entity-1`. The other three fail every attempt and end in `webhook.delivery.failed`:
+
+- `fail-entity` is retried after the queue's delays of 1, 5 and 15 seconds, then parked.
+- `throttled-entity` stands for an endpoint that answers `429` with `retry-after: 2`. It is retried after 2 seconds each time, and parked after the same number of attempts.
+- `gone-entity` stands for an endpoint that answers `410`. It is parked after its first attempt.
 
 Start the broker from the repository root:
 
