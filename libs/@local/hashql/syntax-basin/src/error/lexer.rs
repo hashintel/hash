@@ -91,12 +91,14 @@ fn quoted_apostrophe_diagnostic(span: SpanId) -> BasinDiagnostic {
         span,
         "apostrophe `'` is reserved and cannot appear in identifiers",
     ));
+
     diagnostic.add_message(Message::help(
         "remove `'` from the identifier, or percent-encode it as `%27` in URLs",
     ));
     diagnostic.add_message(Message::note(
         "`'` is reserved exclusively for compiler-internal identifiers and name mangling",
     ));
+
     diagnostic
 }
 
@@ -107,6 +109,7 @@ fn quoted_forbidden_char_diagnostic(span: SpanId, class: ForbiddenCharClass) -> 
         ForbiddenCharClass::PrivateUse => "private-use character",
         ForbiddenCharClass::Unassigned => "unassigned Unicode scalar value",
     };
+
     let mut diagnostic = Diagnostic::new(
         BasinDiagnosticCategory::Lexer(LexerDiagnosticCategory::QuotedIdentForbiddenChar),
         Critical::ERROR,
@@ -115,9 +118,11 @@ fn quoted_forbidden_char_diagnostic(span: SpanId, class: ForbiddenCharClass) -> 
         span,
         format!("{description} is not allowed inside a backtick-quoted identifier"),
     ));
+
     diagnostic.add_message(Message::help(
         "remove the forbidden character from the identifier",
     ));
+
     diagnostic
 }
 
@@ -137,9 +142,11 @@ pub(crate) fn lex_error_to_diagnostic(
                 span,
                 "backtick-quoted identifier cannot be empty",
             ));
+
             diagnostic.add_message(Message::help(
                 "add at least one valid character between the backticks",
             ));
+
             diagnostic
         }
         LexError::UnterminatedQuotedIdent => {
@@ -149,9 +156,11 @@ pub(crate) fn lex_error_to_diagnostic(
                 Critical::ERROR,
             )
             .primary(Label::new(span, "unterminated backtick-quoted identifier"));
+
             diagnostic.add_message(Message::help(
                 "close the identifier with a matching `` ` ``",
             ));
+
             diagnostic
         }
         LexError::QuotedIdentApostrophe { offending } => {
@@ -167,9 +176,11 @@ pub(crate) fn lex_error_to_diagnostic(
                 span,
                 "whitespace is not allowed inside a backtick-quoted identifier",
             ));
+
             diagnostic.add_message(Message::help(
                 "remove the whitespace from inside the backticks",
             ));
+
             diagnostic
         }
         LexError::QuotedIdentForbiddenChar { offending, class } => {
@@ -185,7 +196,9 @@ pub(crate) fn lex_error_to_diagnostic(
                 span,
                 "apostrophe `'` is reserved for compiler-internal identifiers",
             ));
+
             diagnostic.add_message(Message::help("remove the `'` character"));
+
             diagnostic
         }
         LexError::UnrecognizedCharacter => {
@@ -195,9 +208,11 @@ pub(crate) fn lex_error_to_diagnostic(
                 Critical::ERROR,
             )
             .primary(Label::new(span, "unrecognized character"));
+
             diagnostic.add_message(Message::help(
                 "remove this character, or wrap a custom identifier in backticks",
             ));
+
             diagnostic
         }
     }
@@ -207,8 +222,10 @@ pub(crate) fn field_index_overflow(span: SpanId) -> BasinDiagnostic {
     let mut diagnostic =
         Diagnostic::new(BasinDiagnosticCategory::FieldIndexOverflow, Critical::ERROR)
             .primary(Label::new(span, "tuple field index is too large"));
+
     diagnostic.add_message(Message::help(
         "use a non-negative integer index that fits in `usize`",
     ));
+
     diagnostic
 }

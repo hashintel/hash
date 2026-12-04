@@ -61,14 +61,14 @@ impl hashql_syntax_core::lexer::Token<Basin> for Token {
     }
 }
 
-/// Reports whether `ch` belongs to the non-ASCII bare symbol class (`\p{Sm} | \p{So}` minus
+/// Reports whether `char` belongs to the non-ASCII bare symbol class (`\p{Sm} | \p{So}` minus
 /// `XID_Start`).
 #[inline]
-pub(crate) fn is_bare_unicode_symbol(ch: char) -> bool {
-    !ch.is_ascii()
-        && !unicode_ident::is_xid_start(ch)
+pub(crate) fn is_bare_unicode_symbol(char: char) -> bool {
+    !char.is_ascii()
+        && !char.is_xid_start()
         && matches!(
-            ch.general_category(),
+            char.general_category(),
             GeneralCategory::MathSymbol | GeneralCategory::OtherSymbol
         )
 }
@@ -96,8 +96,8 @@ const fn is_ascii_ident_continue(byte: u8) -> bool {
     reason = "backtick-quoted identifiers reject only the four forbidden Unicode general \
               categories"
 )]
-fn classify_quoted_forbidden(ch: char) -> Option<ForbiddenCharClass> {
-    match ch.general_category() {
+fn classify_quoted_forbidden(char: char) -> Option<ForbiddenCharClass> {
+    match char.general_category() {
         GeneralCategory::Control => Some(ForbiddenCharClass::Control),
         GeneralCategory::Format => Some(ForbiddenCharClass::Format),
         GeneralCategory::PrivateUse => Some(ForbiddenCharClass::PrivateUse),
@@ -128,10 +128,6 @@ impl<'source> Lexer<'source> {
         }
     }
 
-    #[expect(
-        clippy::string_slice,
-        reason = "lexer offset always sits on a UTF-8 boundary of `source`"
-    )]
     #[inline]
     fn remaining(&self) -> &'source str {
         &self.source[self.offset..]
@@ -154,9 +150,11 @@ impl<'source> Lexer<'source> {
     const fn scan_whitespace(&mut self) -> Token {
         let start = self.offset;
         let bytes = self.source.as_bytes();
+
         while self.offset < bytes.len() && is_ascii_whitespace(bytes[self.offset]) {
             self.offset += 1;
         }
+
         Token {
             kind: SyntaxKind::Whitespace,
             range: Self::text_range(start, self.offset),
@@ -168,9 +166,11 @@ impl<'source> Lexer<'source> {
         let start = self.offset;
         let bytes = self.source.as_bytes();
         self.offset += 2;
+
         while self.offset < bytes.len() && !matches!(bytes[self.offset], b'\n' | b'\r') {
             self.offset += 1;
         }
+
         Token {
             kind: SyntaxKind::LineComment,
             range: Self::text_range(start, self.offset),
@@ -181,9 +181,11 @@ impl<'source> Lexer<'source> {
     const fn scan_integer(&mut self) -> Token {
         let start = self.offset;
         let bytes = self.source.as_bytes();
+
         while self.offset < bytes.len() && bytes[self.offset].is_ascii_digit() {
             self.offset += 1;
         }
+
         Token {
             kind: SyntaxKind::Integer,
             range: Self::text_range(start, self.offset),
@@ -197,16 +199,19 @@ impl<'source> Lexer<'source> {
             while self.offset < bytes.len() && is_ascii_ident_continue(bytes[self.offset]) {
                 self.offset += 1;
             }
+
             match self.remaining_bytes() {
                 [] => break,
                 [next, ..] if next.is_ascii() => break,
                 _ => {}
             }
-            let Some(ch) = self.remaining().chars().next() else {
+
+            let Some(char) = self.remaining().chars().next() else {
                 break;
             };
-            if unicode_ident::is_xid_continue(ch) {
-                self.offset += ch.len_utf8();
+
+            if char.is_xid_continue() {
+                self.offset += char.len_utf8();
             } else {
                 break;
             }
@@ -222,22 +227,26 @@ impl<'source> Lexer<'source> {
                 if !is_non_structural_ascii_symbol(byte) {
                     break;
                 }
+
                 // Stop before `//` so line comments start cleanly after an operator such as `+//`.
                 if self.remaining_bytes().starts_with(b"//") {
                     break;
                 }
+
                 self.offset += 1;
             } else {
-                let Some(ch) = self.remaining().chars().next() else {
+                let Some(char) = self.remaining().chars().next() else {
                     break;
                 };
-                if is_bare_unicode_symbol(ch) {
-                    self.offset += ch.len_utf8();
+
+                if is_bare_unicode_symbol(char) {
+                    self.offset += char.len_utf8();
                 } else {
                     break;
                 }
             }
         }
+
         Token {
             kind: SyntaxKind::Symbol,
             range: Self::text_range(start, self.offset),
@@ -252,12 +261,12 @@ impl<'source> Lexer<'source> {
 
         let mut first_error: Option<LexError> = None;
 
-        while let Some(ch) = self.remaining().chars().next() {
+        while let Some(char) = self.remaining().chars().next() {
             let char_start = self.offset;
-            let char_len = ch.len_utf8();
+            let char_len = char.len_utf8();
             self.offset += char_len;
 
-            if ch == '`' {
+            if char == '`' {
                 let range = Self::text_range(start, self.offset);
                 if char_start == start + 1 {
                     return Token {
@@ -282,14 +291,14 @@ impl<'source> Lexer<'source> {
 
             if first_error.is_none() {
                 let offending = Self::text_range(char_start, self.offset);
-                first_error = if ch == '\'' {
+                first_error = if char == '\'' {
                     Some(LexError::QuotedIdentApostrophe { offending })
-                } else if ch.is_whitespace()
-                    || ch.general_category_group() == GeneralCategoryGroup::Separator
+                } else if char.is_whitespace()
+                    || char.general_category_group() == GeneralCategoryGroup::Separator
                 {
                     Some(LexError::QuotedIdentWhitespace { offending })
                 } else {
-                    classify_quoted_forbidden(ch)
+                    classify_quoted_forbidden(char)
                         .map(|class| LexError::QuotedIdentForbiddenChar { offending, class })
                 };
             }
@@ -421,9 +430,9 @@ impl<'source> hashql_syntax_core::lexer::Lexer<'source, Basin> for Lexer<'source
         }
 
         let start = self.offset;
-        let ch = self.remaining().chars().next()?;
-        if unicode_ident::is_xid_start(ch) {
-            self.offset += ch.len_utf8();
+        let char = self.remaining().chars().next()?;
+        if unicode_ident::is_xid_start(char) {
+            self.offset += char.len_utf8();
             self.scan_ident_continue();
             return Some(Token {
                 kind: SyntaxKind::Ident,
@@ -432,11 +441,11 @@ impl<'source> hashql_syntax_core::lexer::Lexer<'source, Basin> for Lexer<'source
             });
         }
 
-        if is_bare_unicode_symbol(ch) {
+        if is_bare_unicode_symbol(char) {
             return Some(self.scan_symbol());
         }
 
-        self.offset += ch.len_utf8();
+        self.offset += char.len_utf8();
         Some(Token {
             kind: SyntaxKind::InvalidToken,
             range: Self::text_range(start, self.offset),
