@@ -417,7 +417,7 @@ export const and: {
 /**
  * Compiles a type into J-Expr type syntax.
  *
- * Parentheses preserve operator precedence and nested union/intersection membership. The printer omits redundant groups. HashQL gives union higher precedence than intersection. A single-member union or intersection compiles as its member. Empty structs use `(:)`, empty tuples use `()`, and single-member tuples retain a trailing comma.
+ * A union or intersection that is a member of another compiles in parentheses, as in `(A | B) & C`, because HashQL does not mix `|` and `&` at one level and an ungrouped member of the same operator would read back flattened. The printer adds no other groups. A single-member union or intersection compiles as its member. Empty structs use `(:)`, empty tuples use `()`, and single-member tuples retain a trailing comma.
  *
  * @example <caption>Compile a nested type.</caption>
  * ```ts

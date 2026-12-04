@@ -49,6 +49,9 @@ use hashql_core::{
 };
 use hashql_diagnostics::Status;
 
+#[cfg(feature = "bench")]
+#[doc(hidden)]
+pub mod bench;
 pub(crate) mod cst;
 pub mod error;
 pub(crate) mod lexer;
