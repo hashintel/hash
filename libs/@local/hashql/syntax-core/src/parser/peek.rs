@@ -5,8 +5,8 @@ use core::alloc::Allocator;
 use rowan::Checkpoint;
 use text_size::TextRange;
 
-use super::{Language, Parser};
-use crate::lexer::{Lexer, Token as _};
+use super::{Language, LexerToken, Parser};
+use crate::lexer::Token as _;
 
 /// Proven lookahead token borrowing its [`Parser`].
 ///
@@ -33,7 +33,7 @@ where
     /// Returns the buffered token value.
     #[inline]
     #[must_use]
-    pub fn token(&self) -> <L::Lexer<'source> as Lexer<'source, L>>::Token {
+    pub fn token(&self) -> LexerToken<'source, L> {
         self.parser.peeked_token()
     }
 

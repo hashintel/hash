@@ -10,6 +10,11 @@ const SEGMENT_SIZE: usize = 1024 * 1024;
 ///
 /// Recursion still requires a depth bound of its own, because each segment allocates on the heap
 /// and unbounded recursion would exhaust memory in place of the stack.
+#[expect(
+    clippy::inline_always,
+    reason = "forwards directly to stacker::maybe_grow so the stack check runs in the caller's \
+              frame"
+)]
 #[inline(always)]
 pub fn ensure_sufficient_stack<T>(callback: impl FnOnce() -> T) -> T {
     stacker::maybe_grow(RED_ZONE, SEGMENT_SIZE, callback)

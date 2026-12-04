@@ -137,15 +137,6 @@ pub enum Conjunction {
 #[derive(Copy, Clone, PartialEq, Eq)]
 pub struct SyntaxKindSet<K: SyntaxKind>(<K::SetStorage as SyntaxKindSetStorage>::Set<K>);
 
-impl<K: SyntaxKind> fmt::Debug for SyntaxKindSet<K>
-where
-    <K::SetStorage as SyntaxKindSetStorage>::Set<K>: fmt::Debug,
-{
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_tuple("SyntaxKindSet").field(&self.0).finish()
-    }
-}
-
 impl<K: SyntaxKind> SyntaxKindSet<K> {
     /// Returns an empty set.
     #[inline]
@@ -280,6 +271,15 @@ impl<K: SyntaxKind> SyntaxKindSet<K> {
 
             Ok(())
         })
+    }
+}
+
+impl<K: SyntaxKind> fmt::Debug for SyntaxKindSet<K>
+where
+    <K::SetStorage as SyntaxKindSetStorage>::Set<K>: fmt::Debug,
+{
+    fn fmt(&self, fmt: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt.debug_tuple("SyntaxKindSet").field(&self.0).finish()
     }
 }
 

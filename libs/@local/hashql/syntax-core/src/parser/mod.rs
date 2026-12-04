@@ -57,8 +57,11 @@ impl ParseCache {
     }
 }
 
-pub type LexerError<'source, L> = <<<L as Language>::Lexer<'source> as Lexer<'source, L>>::Token as crate::lexer::Token<L>>::Error;
+/// Token type yielded by `L`'s streaming lexer.
 pub type LexerToken<'source, L> = <<L as Language>::Lexer<'source> as Lexer<'source, L>>::Token;
+
+/// Lexical error payload attached to tokens yielded by `L`'s streaming lexer.
+pub type LexerError<'source, L> = <LexerToken<'source, L> as crate::lexer::Token<L>>::Error;
 
 /// Frontend language hooks binding a lexer, syntax kinds, errors, and scratch state to [`Parser`].
 pub trait Language {
@@ -78,7 +81,10 @@ pub trait Language {
     #[must_use]
     fn lexer(source: &str) -> Self::Lexer<'_>;
 
-    /// Translates a token-level lexical error into one or more entries in `errors`.
+    /// Translates a token-level lexical error into diagnostics on `parser`.
+    ///
+    /// Implementations record diagnostics or update [`Language::State`] without advancing
+    /// lookahead or mutating the green tree.
     fn record_lex_error<'source, A>(
         parser: &mut Parser<'source, '_, Self, A>,
         token: LexerToken<'source, Self>,
@@ -111,7 +117,7 @@ where
     L: Language + ?Sized,
 {
     lexer: L::Lexer<'source>,
-    lookahead: Lookahead<<L::Lexer<'source> as Lexer<'source, L>>::Token>,
+    lookahead: Lookahead<LexerToken<'source, L>>,
     builder: GreenNodeBuilder<'cache>,
     errors: Vec<L::Error<A>, A>,
     last_token_end: TextSize,
@@ -327,7 +333,7 @@ where
         self.errors.as_slice()
     }
 
-    /// Mutably borrows the collected error vector (for example to coalesce or annotate an earlier
+    /// Mutably borrows the collected errors (for example to coalesce or annotate an earlier
     /// diagnostic).
     #[inline]
     pub const fn errors_mut(&mut self) -> &mut [L::Error<A>] {
@@ -446,7 +452,7 @@ where
     }
 
     #[inline]
-    pub(super) fn peeked_token(&self) -> <L::Lexer<'source> as Lexer<'source, L>>::Token {
+    pub(super) fn peeked_token(&self) -> LexerToken<'source, L> {
         match self.lookahead {
             Lookahead::Token(token) => token,
             Lookahead::Empty | Lookahead::Eof => {
@@ -478,13 +484,13 @@ where
             unreachable!("PeekToken guarantees a buffered token")
         };
 
-        if let Some(error) = token.error() {
-            L::record_lex_error(self, token, error);
-        }
-
         self.builder
             .token(token.kind().into_raw(), self.lexer.slice(token.range()));
         self.last_token_end = token.range().end();
+
+        if let Some(error) = token.error() {
+            L::record_lex_error(self, token, error);
+        }
     }
 
     #[inline(never)]
@@ -507,12 +513,11 @@ where
                 }
                 Lookahead::Token(trivia) => {
                     self.lookahead = Lookahead::Empty;
+                    self.builder
+                        .token(trivia.kind().into_raw(), self.lexer.slice(trivia.range()));
                     if let Some(error) = trivia.error() {
                         L::record_lex_error(self, trivia, error);
                     }
-
-                    self.builder
-                        .token(trivia.kind().into_raw(), self.lexer.slice(trivia.range()));
                 }
                 Lookahead::Eof => return None,
                 Lookahead::Empty => {
