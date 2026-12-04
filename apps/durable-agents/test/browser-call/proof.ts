@@ -86,21 +86,11 @@ const tasks = async (harness: Harness) =>
     on: state.kind === "waiting" ? state.on : undefined,
   }));
 
-/** The call is issued, its task waits on its doorbell, and the doorbell sleeps. */
-const callIsParked = async (harness: Harness) => {
-  const live = await tasks(harness);
-  return (
-    live.some(
-      ({ kind, status }) =>
-        kind === "brunch.browser-call" && status === "waiting",
-    ) &&
-    live.some(
-      ({ kind, status }) =>
-        kind === "brunch.browser-call.doorbell" && status === "sleeping",
-    ) &&
-    live.some(({ kind, status }) => kind === "pi.tool" && status === "running")
+/** The call is issued and parked: its tool task sleeps until the call expires, holding no invocation. */
+const callIsParked = async (harness: Harness) =>
+  (await tasks(harness)).some(
+    ({ kind, status }) => kind === "pi.tool" && status === "sleeping",
   );
-};
 
 const issue = async (file: string) => {
   const clock = fakeClock(0);
@@ -303,7 +293,9 @@ const drive = async () => {
     const resumedView = resumed!.view as PanelView;
     const issuedCall = issuedView.tools.at(0);
     const resumedCall = resumedView.tools.at(0);
-    const issuedRecord = (issued.records as { issuedAt: number }[]).at(0);
+    const issuedRecord = (
+      issued.records as { issuedAt: number; expiresAt: number }[]
+    ).at(0);
     const transcript = done!.transcript as {
       kind: string;
       toolCallId?: string;
@@ -328,6 +320,13 @@ const drive = async () => {
         issuedView.tools.length === 1,
     );
     check(
+      "(a) the parked call holds no wake but its expiry",
+      isDeepStrictEqual(issued.wake, {
+        active: false,
+        at: issuedRecord?.expiresAt,
+      }),
+    );
+    check(
       "(c) server 2's Harness clock is at least 10 minutes past the issue",
       Number(resumed!.clock) - (issuedRecord?.issuedAt ?? Infinity) >=
         10 * 60_000,
@@ -337,11 +336,11 @@ const drive = async () => {
       resumed!.parked === true &&
         resumedCall?.callId === issuedCall?.callId &&
         resumedCall?.browserCall?.status === "pending" &&
-        resumedCall.slot === "running" &&
+        resumedCall.slot === "sleeping" &&
         !resumedView.transcript.some(({ kind }) => kind === "pi.tool-result"),
     );
     check(
-      "(d) no duplicate issue: one call record, the same browser-call task",
+      "(d) no duplicate issue: one call record, the same tool task",
       isDeepStrictEqual(
         browserTasks(resumed!.records),
         browserTasks(issued.records),
