@@ -41,7 +41,7 @@ const PUBLIC_KEY_PREFIX: &str = "whpk_";
 /// let secret = "whsk_4uKPjji/dhB8w6GW3YYDnIMYvXcdHrvH6lidTr4Z+EY="
 ///     .parse::<AsymmetricSecret>()
 ///     .expect("the secret should parse");
-/// let key = AsymmetricKey::from(&secret);
+/// let key = AsymmetricKey::from(secret);
 ///
 /// assert_eq!(
 ///     key.public_key().to_string(),
@@ -98,8 +98,8 @@ impl AsymmetricKey {
     }
 }
 
-impl From<&AsymmetricSecret> for AsymmetricKey {
-    fn from(secret: &AsymmetricSecret) -> Self {
+impl From<AsymmetricSecret> for AsymmetricKey {
+    fn from(secret: AsymmetricSecret) -> Self {
         let mut seed = pin!(Secret::<[u8; 32]>::zeroed());
         seed.as_mut()
             .expose_mut()
@@ -110,16 +110,10 @@ impl From<&AsymmetricSecret> for AsymmetricKey {
     }
 }
 
-impl From<AsymmetricSecret> for AsymmetricKey {
-    fn from(secret: AsymmetricSecret) -> Self {
-        Self::from(&secret)
-    }
-}
-
 /// The public key of an environment, which consumers verify `v2a` signatures with.
 ///
 /// `Display` gives it as consumers are told it, `whpk_` included.
-#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub struct PublicKey(Ed25519PublicKey);
 
 impl PublicKey {

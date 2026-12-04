@@ -58,7 +58,7 @@ fn parse_id(id: &str) -> Result<Box<str>, IdParseError> {
 /// );
 /// # Ok::<(), IdParseError>(())
 /// ```
-#[derive(Debug, Clone, PartialEq, Eq, Hash, derive_more::Display)]
+#[derive(Debug, Clone, PartialEq, Eq, derive_more::Display)]
 pub struct MessageId(Box<str>);
 
 impl MessageId {
@@ -77,18 +77,12 @@ impl FromStr for MessageId {
     }
 }
 
-impl AsRef<str> for MessageId {
-    fn as_ref(&self) -> &str {
-        self.as_str()
-    }
-}
-
 /// The ID of the endpoint a message is delivered to: visible ASCII without a `.`.
 ///
 /// An asymmetric signature covers it, so a message signed for one endpoint does not verify at
 /// another that trusts the same public key. It is not sent with the message: the consumer gets it
 /// together with the public key, and it never changes.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, derive_more::Display)]
+#[derive(Debug, Clone, PartialEq, Eq, derive_more::Display)]
 pub struct EndpointId(Box<str>);
 
 impl EndpointId {
@@ -104,12 +98,6 @@ impl FromStr for EndpointId {
 
     fn from_str(id: &str) -> Result<Self, Self::Err> {
         parse_id(id).map(Self)
-    }
-}
-
-impl AsRef<str> for EndpointId {
-    fn as_ref(&self) -> &str {
-        self.as_str()
     }
 }
 

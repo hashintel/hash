@@ -19,9 +19,10 @@ zeroize      = { workspace = true, public = true, features = ["alloc"] }
 hash-doc-mermaid = { workspace = true }
 
 # Private third-party dependencies
-aws-lc-rs   = { workspace = true }
-base16ct    = { workspace = true }
-derive_more = { workspace = true, features = ["display"] }
+aws-lc-rs    = { workspace = true }
+base16ct     = { workspace = true }
+derive-where = { workspace = true }
+derive_more  = { workspace = true, features = ["display"] }
 
 [dev-dependencies]
 clap    = { workspace = true, features = ["derive", "env"] }

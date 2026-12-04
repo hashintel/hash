@@ -6485,6 +6485,7 @@ dependencies = [
  "base16ct",
  "clap",
  "clap_builder",
+ "derive-where",
  "derive_more",
  "error-stack",
  "hash-doc-mermaid",

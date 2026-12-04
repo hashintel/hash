@@ -1,8 +1,9 @@
 //! Signatures with Ed25519.
 
-use core::{fmt, marker::PhantomData};
+use core::marker::PhantomData;
 
 use aws_lc_rs::signature::{Ed25519KeyPair, KeyPair as _};
+use derive_where::derive_where;
 
 use crate::Secret;
 
@@ -70,6 +71,8 @@ pub trait Ed25519Purpose {
 /// assert!(key.sign(b"v1.0.0") != key.sign(b"v1.0.1"));
 /// # Ok::<(), error_stack::Report<hash_crypto::HexError>>(())
 /// ```
+#[derive_where(Debug)]
+#[derive_where(skip_inner(Debug))]
 pub struct Ed25519SigningKey<P> {
     key: Ed25519KeyPair,
     purpose: PhantomData<fn() -> P>,
@@ -114,15 +117,8 @@ impl<P: Ed25519Purpose> Ed25519SigningKey<P> {
     }
 }
 
-impl<P> fmt::Debug for Ed25519SigningKey<P> {
-    fn fmt(&self, fmt: &mut fmt::Formatter<'_>) -> fmt::Result {
-        fmt.debug_struct("Ed25519SigningKey")
-            .finish_non_exhaustive()
-    }
-}
-
 /// An Ed25519 public key, which anyone may hold to verify signatures.
-#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub struct Ed25519PublicKey([u8; PUBLIC_KEY_LEN]);
 
 impl Ed25519PublicKey {
@@ -134,6 +130,8 @@ impl Ed25519PublicKey {
 }
 
 /// The Ed25519 signature of a message of the purpose `P`.
+#[derive_where(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive_where(skip_inner(Debug))]
 pub struct Ed25519Signature<P> {
     signature: [u8; SIGNATURE_LEN],
     purpose: PhantomData<fn() -> P>,
@@ -144,28 +142,6 @@ impl<P> Ed25519Signature<P> {
     #[must_use]
     pub const fn as_bytes(&self) -> &[u8; SIGNATURE_LEN] {
         &self.signature
-    }
-}
-
-impl<P> Clone for Ed25519Signature<P> {
-    fn clone(&self) -> Self {
-        *self
-    }
-}
-
-impl<P> Copy for Ed25519Signature<P> {}
-
-impl<P> PartialEq for Ed25519Signature<P> {
-    fn eq(&self, other: &Self) -> bool {
-        self.signature == other.signature
-    }
-}
-
-impl<P> Eq for Ed25519Signature<P> {}
-
-impl<P> fmt::Debug for Ed25519Signature<P> {
-    fn fmt(&self, fmt: &mut fmt::Formatter<'_>) -> fmt::Result {
-        fmt.debug_struct("Ed25519Signature").finish_non_exhaustive()
     }
 }
 
