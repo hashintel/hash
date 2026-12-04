@@ -1,5 +1,5 @@
 /**
- * The read-back pruning hook over HASH's real browser tools, with the
+ * The read-back pruning task over HASH's real browser tools, with the
  * browser scripted through the real `BrowserCall` path: after every tool
  * round, every read-back but the latest visible view's is pruned by one
  * stored `brunch.prune` write, decided from the round's actual outcomes.
@@ -17,10 +17,12 @@ import {
   type ConversationId,
   createRegistry,
   defineExtension,
+  defineTask,
   type EntryId,
   GenerationTask,
   Harness,
   hook,
+  hookTask,
   MemoryStorage,
   type Report,
   type Storage,
@@ -55,10 +57,11 @@ import {
   renderNetChange,
   renderPlainResult,
 } from "../../net-state/visible-net-view";
-import { createHostBinding, type HostBinding } from "../host-binding";
+import { createHostBinding } from "../host-binding";
 import {
   pruneEntryKind,
   pruneRequestId,
+  PruneReadBacks,
   readBackPruningExtension,
 } from "./read-back-pruning";
 
@@ -116,10 +119,14 @@ const pruned = renderPlainResult(applied);
 
 // ─── Harness ─────────────────────────────────────────────────────────────────
 
-/** An `afterTools` step around the pruning hook: recorded, and stalled on its `nth` invocation. */
+/** An `afterTools` step around the pruning task: recorded, and stalled on its `nth` invocation. */
 type Stall = { readonly nth: number; readonly reached: () => void };
 
-/** A hook beside the pruning one, `before` or after it, that records and can stall. */
+/** Never settles; ends with `context`, as when the Harness closes. */
+const forever = (stallContext: Parameters<typeof awaitWithContext>[1]) =>
+  awaitWithContext(new Promise<never>(() => undefined), stallContext);
+
+/** A hook before the pruning one that records and can stall, before any `afterTools` task exists. */
 const stallExtension = (
   name: string,
   invocations: EntryId[],
@@ -133,14 +140,96 @@ const stallExtension = (
           invocations.push(assistant);
           if (invocations.length !== stall?.nth) return;
           stall.reached();
-          await awaitWithContext(
-            new Promise<never>(() => undefined),
-            hookContext,
-          );
+          await forever(hookContext);
         },
       }),
     ],
   });
+
+/**
+ * A hook after the pruning one that asks for a task beside the pruning task,
+ * which records and can stall: the round waits on both.
+ */
+const siblingTaskExtension = (
+  name: string,
+  invocations: EntryId[],
+  stall: Stall | undefined,
+) => {
+  const Sibling = defineTask<{ nth: number }, { phase: "run" }, null>({
+    name: `${name}.task`,
+    version: 1,
+    initial: () => ({ phase: "run" }),
+    phases: {
+      run: async (task, runtime, taskContext) => {
+        if (task.input.nth === stall?.nth) {
+          stall.reached();
+          await forever(taskContext);
+        }
+        await runtime.commit(
+          () => ({
+            status: "terminal",
+            outcome: { status: "completed", result: null },
+          }),
+          taskContext,
+        );
+      },
+    },
+    abort: (_task, runtime, taskContext) =>
+      runtime.commit(
+        () => ({ status: "terminal", outcome: { status: "aborted" } }),
+        taskContext,
+      ),
+  });
+  return defineExtension({
+    name,
+    tasks: [Sibling],
+    hooks: [
+      hook(GenerationTask, {
+        afterTools: (assistant) => {
+          invocations.push(assistant);
+          return {
+            tasks: [hookTask(Sibling, { nth: invocations.length })],
+          };
+        },
+      }),
+    ],
+  });
+};
+
+/** How the pruning task's phase behaves instead of the real one, for one Harness. */
+type PruneOverride =
+  | { readonly kind: "throw" }
+  | { readonly kind: "stall"; readonly stall: Stall };
+
+/**
+ * The pruning extension with its task's phase overridden, under the same task
+ * name and version, so a later Harness with the real one resumes its tasks:
+ * it throws every time, or stalls on its `nth` run and runs the real phase
+ * otherwise.
+ */
+const overriddenPruning = (override: PruneOverride) => {
+  const { definition } = PruneReadBacks;
+  let runs = 0;
+  return defineExtension({
+    ...readBackPruningExtension,
+    tasks: [
+      defineTask({
+        ...definition,
+        phases: {
+          prune: async (task, runtime, taskContext) => {
+            if (override.kind === "throw")
+              throw new Error("The pruning task failed.");
+            runs += 1;
+            if (runs !== override.stall.nth)
+              return definition.phases.prune(task, runtime, taskContext);
+            override.stall.reached();
+            await forever(taskContext);
+          },
+        },
+      }),
+    ],
+  });
+};
 
 const stallPoint = (nth: number) => {
   let reached: () => void = () => undefined;
@@ -151,14 +240,14 @@ const stallPoint = (nth: number) => {
 };
 
 type OpenOptions = {
-  /** The binding the pruning hook reads through; the tools always get the bound one. */
-  readonly hookHost?: HostBinding;
+  /** Replaces the pruning task's phase for this Harness. */
+  readonly prune?: PruneOverride;
   readonly stallBefore?: Stall;
   readonly stallAfter?: Stall;
 };
 
 /**
- * A Harness with HASH's browser tools, the pruning hook and its two
+ * A Harness with HASH's browser tools, the pruning extension and its two
  * recording neighbours, over its own host binding, bound right after open.
  */
 const openPruningHarness = async (
@@ -173,8 +262,10 @@ const openPruningHarness = async (
   const extensions = [
     createHashBrowserToolsExtension(host),
     stallExtension("test.before-prune", hookRuns, options.stallBefore),
-    readBackPruningExtension(options.hookHost ?? host),
-    stallExtension("test.after-prune", afterPrune, options.stallAfter),
+    options.prune === undefined
+      ? readBackPruningExtension
+      : overriddenPruning(options.prune),
+    siblingTaskExtension("test.after-prune", afterPrune, options.stallAfter),
   ];
   const registry = createRegistry();
   registry.install(browserCallExtension);
@@ -502,52 +593,37 @@ describe("call order", () => {
 // ─── Fail-safe ───────────────────────────────────────────────────────────────
 
 describe("fail-safe: an extra read-back, never none", () => {
-  const extensionErrors = (reports: readonly Report[]) =>
-    reports
-      .filter(({ kind }) => kind === "extension_error")
-      .map(({ error }) => (error instanceof Error ? error.message : error));
-
-  test("a throwing hook is reported, the run goes on, and the model sees every read-back", async () => {
-    const throwing: HostBinding = {
-      bind: () => undefined,
-      conversation: async () => {
-        throw new Error("The host failed.");
-      },
-    };
+  test("a throwing pruning task is reported once per round and not retried, the run goes on, and the model sees every read-back", async () => {
     const { harness, root, requests, reports } = await scenario(
       calls(addPlace("c1")),
       [["c1", changed("R1", "R2")]],
-      { hookHost: throwing },
+      { prune: { kind: "throw" } },
     );
     try {
-      // One report per round.
-      expect(extensionErrors(reports)).toEqual([
-        "The host failed.",
-        "The host failed.",
-        "The host failed.",
+      // One fault per round, each ended at its first throw.
+      const faults = reports.filter(({ kind }) => kind === "task_faulted");
+      expect(faults).toHaveLength(3);
+      for (const fault of faults)
+        expect(fault).toMatchObject({
+          reason: "threw",
+          task: { kind: PruneReadBacks.definition.name },
+        });
+      expect(
+        faults.map(({ error }) =>
+          error instanceof Error ? error.message : error,
+        ),
+      ).toEqual([
+        "The pruning task failed.",
+        "The pruning task failed.",
+        "The pruning task failed.",
       ]);
+      // Every round ended and the next request went out: three rounds, then the answer.
+      expect(requests).toHaveLength(4);
       expect(await pruneEntries(root)).toEqual([]);
       expect(shownReadBacks(requests.at(-1)!)).toEqual(["c0", "c1"]);
       expect(expectedNetRevision(await root.context(context))).toEqual({
         revision: "R2",
       });
-    } finally {
-      await harness.close(context);
-    }
-  });
-
-  test("an unbound hook is reported as such, and nothing is pruned", async () => {
-    const { harness, root, requests, reports } = await scenario(
-      calls(addPlace("c1")),
-      [["c1", changed("R1", "R2")]],
-      { hookHost: createHostBinding() },
-    );
-    try {
-      expect(new Set(extensionErrors(reports))).toEqual(
-        new Set(["Host is not bound."]),
-      );
-      expect(await pruneEntries(root)).toEqual([]);
-      expect(shownReadBacks(requests.at(-1)!)).toEqual(["c0", "c1"]);
     } finally {
       await harness.close(context);
     }
@@ -632,8 +708,13 @@ describe("replay and restart over SQLite, with a fresh binding", () => {
     await rm(directory, { recursive: true, force: true });
   });
 
-  /** Run to a stall in the case round's hooks, close, and reopen over the same file. */
-  const restartAt = async (where: "before" | "after") => {
+  /**
+   * Run to a stall in the case round's `afterTools` work, close, and reopen
+   * over the same file: in the hook before the pruning one, before any task
+   * exists; inside the pruning task; or in a sibling task, once the pruning
+   * task has admitted its write.
+   */
+  const restartAt = async (where: "before" | "inside" | "after") => {
     const { models, model, requests } = recordingModel([
       ...earlierRounds,
       calls(addPlace("c1")),
@@ -644,7 +725,11 @@ describe("replay and restart over SQLite, with a fresh binding", () => {
     const first = await openPruningHarness(
       await openNodeSqliteStorage(file),
       models,
-      where === "before" ? { stallBefore: stall } : { stallAfter: stall },
+      where === "before"
+        ? { stallBefore: stall }
+        : where === "after"
+          ? { stallAfter: stall }
+          : { prune: { kind: "stall", stall } },
     );
     const root = await createRoot(first, model);
     const input = await root.submit({ type: "input", content: "go" }, context);
@@ -654,10 +739,15 @@ describe("replay and restart over SQLite, with a fresh binding", () => {
     ]);
     await reached;
     const assistant = first.hookRuns[2]!;
-    const admitted = await first.harness.commit(
-      (tx) => tx.submissionByRequest(root.id, pruneRequestId(assistant)),
-      context,
-    );
+    const admittedNow = () =>
+      first.harness.commit(
+        (tx) => tx.submissionByRequest(root.id, pruneRequestId(assistant)),
+        context,
+      );
+    // The sibling may stall before the pruning task commits.
+    if (where === "after")
+      await vi.waitFor(async () => expect(await admittedNow()).toBeDefined());
+    const admitted = await admittedNow();
     const expectedRevision = (
       await first.harness.snapshot(BrowserCallsDoc, root.id, context)
     )?.calls.c1?.expectedRevision;
@@ -681,7 +771,13 @@ describe("replay and restart over SQLite, with a fresh binding", () => {
     };
   };
 
-  test("stopped after the round is terminal, before the hook's write: the hook reruns for the same round, the write lands once, and the run answers", async () => {
+  /** Reports that would mean the pruning work failed rather than resumed. */
+  const failures = (reports: readonly Report[]) =>
+    reports.filter(
+      ({ kind }) => kind === "extension_error" || kind === "task_faulted",
+    );
+
+  test("stopped after the round is terminal, before the pruning task exists: the hooks rerun for the same round, the write lands once, and the run answers", async () => {
     const { second, resumed, requests, assistant, admitted, expectedRevision } =
       await restartAt("before");
     try {
@@ -700,20 +796,36 @@ describe("replay and restart over SQLite, with a fresh binding", () => {
         (await second.harness.snapshot(BrowserCallsDoc, resumed.id, context))
           ?.calls.c1?.expectedRevision,
       ).toBe(expectedRevision);
-      expect(
-        second.reports.filter(({ kind }) => kind === "extension_error"),
-      ).toEqual([]);
+      expect(failures(second.reports)).toEqual([]);
     } finally {
       await second.harness.close(context);
     }
   });
 
-  test("stopped after the write was admitted, before the boundary placed it: the rerun hook gets the same submission, one entry", async () => {
+  test("stopped inside the pruning task, before its commit: the task's phase reruns from the committed context, and the write lands once", async () => {
+    const { second, resumed, requests, assistant, admitted } =
+      await restartAt("inside");
+    try {
+      expect(admitted).toBeUndefined();
+      // The task existed, so the hooks were not asked again.
+      expect(second.hookRuns).toEqual([]);
+      const prunes = await pruneEntries(resumed);
+      expect(prunes).toHaveLength(1);
+      expect(prunes[0]?.data).toEqual({ assistant });
+      expect(requests).toHaveLength(4);
+      expect(shownReadBacks(requests[3]!)).toEqual(["c1"]);
+      expect(failures(second.reports)).toEqual([]);
+    } finally {
+      await second.harness.close(context);
+    }
+  });
+
+  test("stopped after the write was admitted, before the boundary placed it: the completed task does not rerun, and the boundary places the same submission once", async () => {
     const { second, resumed, requests, assistant, admitted } =
       await restartAt("after");
     try {
       expect(admitted?.requestId).toBe(pruneRequestId(assistant));
-      expect(second.hookRuns).toEqual([assistant]);
+      expect(second.hookRuns).toEqual([]);
       const prunes = await pruneEntries(resumed);
       expect(prunes).toHaveLength(1);
       expect(
