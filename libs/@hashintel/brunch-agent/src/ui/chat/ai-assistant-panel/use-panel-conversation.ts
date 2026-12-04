@@ -771,6 +771,12 @@ export const usePanelConversation = ({
   // the user sees nothing in the meantime. Capture them into local state so
   // the surface can show the failure in a toast.
   const [streamError, setStreamError] = useState<Error | null>(null);
+  // The error whose notice the view's `dismissNotice` hid. Kept by identity
+  // rather than clearing either error: `useChat` keeps its own `error` (and
+  // `"error"` status, which marks the failed reply) until the next submit, so
+  // clearing `streamError` alone would show that same error again. A send or a
+  // change of conversation replaces it.
+  const [dismissedNotice, setDismissedNotice] = useState<Error | null>(null);
 
   // Surfaces a subtle "Response stopped" note after the user aborts a
   // response: anchored to the response it stopped. Cleared whenever a new turn
@@ -1742,6 +1748,7 @@ export const usePanelConversation = ({
     setStopRequested(false);
     setContinuationPending(false);
     setStreamError(null);
+    setDismissedNotice(null);
     setStoppedAnchor(null);
     setNoReplyAnchor(null);
     setUnconfirmedUserMessageId(null);
@@ -2083,6 +2090,7 @@ export const usePanelConversation = ({
           setInput("");
         }
         setStreamError(null);
+        setDismissedNotice(null);
         setStoppedAnchor(null);
         setNoReplyAnchor(null);
         continuedToolStepRef.current = null;
@@ -2138,6 +2146,7 @@ export const usePanelConversation = ({
         setInput("");
       }
       setStreamError(null);
+      setDismissedNotice(null);
       setStoppedAnchor(null);
       setNoReplyAnchor(null);
       continuedToolStepRef.current = null;
@@ -2503,6 +2512,8 @@ export const usePanelConversation = ({
     }
     setInput("");
     setStreamError(null);
+    // The dismissal stays: `useChat` keeps its `error` until the next submit,
+    // so resetting it here would show the dismissed notice again.
     setStoppedAnchor(null);
     setNoReplyAnchor(null);
     setUnconfirmedUserMessageId(null);
@@ -2624,6 +2635,7 @@ export const usePanelConversation = ({
   const lastTurnFailed =
     // eslint-disable-next-line react/refs -- the termination is read while rendering the view, as above; this hook opts out of the compiler.
     chatStatus === "error" || (status === "error" && automaticToolTurnFailed());
+  const shownError = streamError ?? error;
   // eslint-disable-next-line react/refs -- `deliveredHere` reads the delivery refs while rendering the view, as the panel's contents do when they call it.
   const candidateView = conversationViewOf({
     messages: displayMessages,
@@ -2649,7 +2661,7 @@ export const usePanelConversation = ({
             },
     },
     outOfDate: aiAssistant.messagesOutOfDate === true,
-    notice: streamError ?? error,
+    notice: shownError === dismissedNotice ? null : shownError,
   });
   const bridgeHandlersRef = useLatest<BridgeHandlers>({
     isRunning: () => {
@@ -2685,7 +2697,7 @@ export const usePanelConversation = ({
         );
       });
     },
-    dismissNotice: () => setStreamError(null),
+    dismissNotice: () => setDismissedNotice(shownError ?? null),
   });
   // eslint-disable-next-line react/refs -- the handlers are read when an action runs, not while rendering.
   const [sourceStore] = useState(() =>

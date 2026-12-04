@@ -3,6 +3,8 @@
  * `usePanelConversation` and the conversation runtime. The hook gathers what
  * the view shows on each render; this module shapes it, keeps every message,
  * call entry and view whose content did not change, and builds the actions.
+ * `getView` is stable only while the host's display projection
+ * (`mapMessagesForDisplay`) keeps the references of messages it leaves alone.
  */
 
 import { isToolUIPart } from "ai";
