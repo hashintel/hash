@@ -24,8 +24,7 @@
         "darwin-kperf-codegen",
         "error-stack-macros",
         "hash-graph",
-        "hash-graph-atlas",
-        "hash-queue"
+        "hash-graph-atlas"
       ]
     },
     "bench:integration:manual": {
@@ -56,8 +55,7 @@
         "darwin-kperf-codegen",
         "error-stack-macros",
         "hash-graph",
-        "hash-graph-atlas",
-        "hash-queue"
+        "hash-graph-atlas"
       ]
     },
     "test:integration:manual": {
