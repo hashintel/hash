@@ -57,7 +57,6 @@ const validValues: { [Kind in PayloadKind]: PayloadKindValues[Kind] } = {
   EntityProperty: {
     kind: "entityProperty",
     propertyTypeBaseUrl: nameProperty as BaseUrl,
-    payloadKind: "Text",
   },
   FailedEntityProposal: {
     proposedEntity,

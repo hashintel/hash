@@ -19,6 +19,7 @@ import type { EntityUuid } from "@blockprotocol/type-system";
  */
 type ActionDefinitionShape = {
   readonly actionDefinitionId: string;
+  readonly typeParameters?: { readonly [name: string]: readonly PayloadKind[] };
   readonly inputs: readonly ({
     readonly name: string;
     readonly array: boolean;
@@ -37,11 +38,8 @@ type ActionDefinitionShape = {
     | { readonly payloadKind: PayloadKind }
     /** A derived kind (see `KindFrom`). */
     | { readonly kindFrom: string }
-    /** A declared kind (see `KindDeclaredBy`). */
-    | {
-        readonly kindDeclaredBy: string;
-        readonly oneOfPayloadKinds: readonly PayloadKind[];
-      }
+    /** A type parameter's kind (see `TypeParameterKind`). */
+    | { readonly typeParameter: string }
   ))[];
 };
 
@@ -64,22 +62,17 @@ declare const refShape: unique symbol;
  * for the rule they mirror).
  *
  * `IsRequired` means the value is always present once its producer has run.
- *
- * `DeclaredKind` is the kind a constant declares for an output (see `KindDeclaredBy`): any kind, unless it's a constant
- * whose value has a `payloadKind`.
  */
 export type Ref<
   Kind extends PayloadKind,
   IsArray extends boolean,
   IsRequired extends boolean,
-  DeclaredKind extends PayloadKind = PayloadKind,
 > = {
   /** Type-level only: carries the value's shape for assignability checks. */
   readonly [refShape]?: {
     payloadKind: Kind;
     array: IsArray;
     required: IsRequired;
-    declaredKind: DeclaredKind;
   };
   readonly source: ValueSource;
   /*
@@ -87,16 +80,16 @@ export type Ref<
    * parameters. `wrap`'s `this` parameter still stops it being called on an array ref.
    */
   /** Leave the value available to other consumers. */
-  read(): Ref<Kind, IsArray, IsRequired, DeclaredKind>;
+  read(): Ref<Kind, IsArray, IsRequired>;
   /** Take the value, so no other consumer can. */
-  consume(): Ref<Kind, IsArray, IsRequired, DeclaredKind>;
+  consume(): Ref<Kind, IsArray, IsRequired>;
   /** Wrap a singular value into a one-item array, to feed an array input. */
   wrap(this: Ref<Kind, false, IsRequired>): Ref<Kind, true, IsRequired>;
   /**
    * Allow a value that may be missing to feed a required input, by skipping the consuming step (and
    * everything that depends on it) when the value is missing.
    */
-  orSkip(): Ref<Kind, IsArray, true, DeclaredKind>;
+  orSkip(): Ref<Kind, IsArray, true>;
 };
 
 type AnyRef = Ref<PayloadKind, boolean, boolean>;
@@ -174,12 +167,6 @@ export type StepInputs<Action extends ActionDefinitionShape> = {
 type RefKind<MaybeRef> =
   MaybeRef extends Ref<infer Kind, boolean, boolean> ? Kind : never;
 
-/** The kind a ref declares (see `Ref`), or `never` if there's no ref. */
-type RefDeclaredKind<MaybeRef> =
-  MaybeRef extends Ref<PayloadKind, boolean, boolean, infer DeclaredKind>
-    ? DeclaredKind
-    : never;
-
 /**
  * Narrows each input with a derived kind to accept only the kind of the ref given to its kind source.
  */
@@ -211,14 +198,34 @@ type NoUnknownInputs<Action extends ActionDefinitionShape, InputRefs> = {
 };
 
 /**
+ * The kind a step must give each of an action's type parameters: one of the kinds the parameter allows. Required
+ * exactly when the action has type parameters.
+ */
+type StepTypeArguments<
+  Action extends ActionDefinitionShape,
+  TypeArguments,
+> = Action["typeParameters"] extends infer TypeParameters extends {
+  readonly [name: string]: readonly PayloadKind[];
+}
+  ? {
+      typeArguments: TypeArguments & {
+        [Name in keyof TypeParameters]: TypeParameters[Name][number];
+      } & {
+        [Name in Exclude<keyof TypeArguments, keyof TypeParameters>]: never;
+      };
+    }
+  : { typeArguments?: never };
+
+/**
  * The refs `step()` returns for a step's outputs.
  *
- * An output with a derived kind gets the kind of the ref given to its kind source, and one with a declared kind the
- * kind the constant given to its declaring input declares, out of the output's kinds.
+ * An output with a derived kind gets the kind of the ref given to its kind source, and one whose kind is a type
+ * parameter the kind given to it in `TypeArguments`.
  */
 export type StepOutputs<
   Action extends ActionDefinitionShape,
   InputRefs = unknown,
+  TypeArguments = unknown,
 > = {
   [Output in Action["outputs"][number] as Output["name"]]: Output extends {
     readonly payloadKind: infer Kind extends PayloadKind;
@@ -232,14 +239,10 @@ export type StepOutputs<
           Output["array"],
           Output["required"]
         >
-      : Output extends {
-            readonly kindDeclaredBy: infer DeclaringInputName;
-            readonly oneOfPayloadKinds: readonly (infer Kind extends
-              PayloadKind)[];
-          }
+      : Output extends { readonly typeParameter: infer Parameter }
         ? Ref<
-            DeclaringInputName extends keyof InputRefs
-              ? RefDeclaredKind<InputRefs[DeclaringInputName]> & Kind
+            Parameter extends keyof TypeArguments
+              ? TypeArguments[Parameter] & PayloadKind
               : never,
             Output["array"],
             Output["required"]
@@ -251,9 +254,13 @@ export type StepOutputs<
  * The type of `step()`: adds an action step, and returns refs to its outputs.
  *
  * `InputRefs` is inferred from the refs given as inputs, so that a derived kind can be typed by the ref given to its
- * kind source.
+ * kind source, and `TypeArguments` from the kinds given to the action's type parameters.
  */
-export type AddStep = <Action extends ActionDefinitionShape, InputRefs>(
+export type AddStep = <
+  Action extends ActionDefinitionShape,
+  InputRefs,
+  TypeArguments extends Record<string, PayloadKind> = Record<never, never>,
+>(
   id: string,
   action: Action,
   options: {
@@ -262,9 +269,10 @@ export type AddStep = <Action extends ActionDefinitionShape, InputRefs>(
       StepInputs<Action> &
       DerivedKindInputs<Action, InputRefs> &
       NoUnknownInputs<Action, InputRefs>;
+    typeArguments?: TypeArguments;
     retryCount?: number;
-  },
-) => { outputs: StepOutputs<Action, InputRefs> };
+  } & StepTypeArguments<Action, TypeArguments>,
+) => { outputs: StepOutputs<Action, InputRefs, TypeArguments> };
 
 type AddForEach = <Kind extends PayloadKind, CollectedKind extends PayloadKind>(
   id: string,
@@ -407,11 +415,6 @@ type Constant = {
     payloadKind: Kind,
     value: readonly PayloadKindValues[Kind][],
   ): Ref<Kind, true, true>;
-  /** A value that declares a kind for an output (see `KindDeclaredBy`). */
-  <Kind extends PayloadKind, DeclaredKind extends PayloadKind>(
-    payloadKind: Kind,
-    value: PayloadKindValues[Kind] & { payloadKind: DeclaredKind },
-  ): Ref<Kind, false, true, DeclaredKind>;
   <Kind extends PayloadKind>(
     payloadKind: Kind,
     value: PayloadKindValues[Kind],
@@ -419,8 +422,7 @@ type Constant = {
 };
 
 /**
- * A fixed value for an input, the same in every run. A singular value that declares a kind for an output (see
- * `KindDeclaredBy`) keeps that kind in its type.
+ * A fixed value for an input, the same in every run.
  */
 export const constant = ((payloadKind: PayloadKind, value: unknown) =>
   createRef({
@@ -473,7 +475,7 @@ export const defineFlow = <
     const step: AddStep = (
       stepId,
       action,
-      { description, inputs, retryCount },
+      { description, inputs, typeArguments, retryCount },
     ) => {
       steps.push({
         kind: "action",
@@ -493,6 +495,7 @@ export const defineFlow = <
             },
           ),
         ),
+        ...(typeArguments === undefined ? {} : { typeArguments }),
         ...(retryCount === undefined ? {} : { retryCount }),
       });
 
@@ -502,7 +505,7 @@ export const defineFlow = <
             name,
             createRef({ kind: "step-output", stepId, outputName: name }),
           ]),
-        ) as StepOutputs<typeof action>,
+        ) as StepOutputs<typeof action, unknown, never>,
       };
     };
 

@@ -15,7 +15,6 @@ import {
   type ActionDefinitions,
   createStepShapeResolver,
 } from "./step-shapes.js";
-import { getDeclaredKind } from "./types.js";
 
 import type {
   ActionDefinition,
@@ -62,11 +61,13 @@ export type FlowDefinitionDiagnosticCode =
   | "invalidCollect"
   | "cycle"
   | "unusedFlowInput"
-  /**
-   * An input or output with a derived kind (see `KindFrom`), whose kind source isn't connected, or an output whose kind
-   * an input declares (see `KindDeclaredBy`), given something other than a constant.
-   */
+  /** An input or output with a derived kind (see `KindFrom`), whose kind source isn't connected. */
   | "unresolvedKind"
+  /**
+   * A step that doesn't give one of its action's type parameters a kind it allows, or that gives a kind to a type
+   * parameter its action doesn't have (see `ActionDefinition.typeParameters`).
+   */
+  | "invalidTypeArgument"
   /** An input with a derived kind, given a value of a different kind from its kind source's. */
   | "kindMismatch"
   /** An input its action's own check rejects (see `ActionStepCheck`). */
@@ -711,22 +712,35 @@ export const validateFlowDefinition = (
       }
     }
 
-    /*
-     * Outputs whose kind an input declares, which must be a constant for the kind to be known. What the constant
-     * declares is checked after the action's own check, below.
-     */
-    for (const output of actionDefinition.outputs) {
-      if (!("kindDeclaredBy" in output)) {
-        continue;
-      }
+    /* Each type parameter needs a kind it allows, and each type argument a parameter. */
+    for (const [typeParameter, allowedKinds] of Object.entries(
+      actionDefinition.typeParameters ?? {},
+    )) {
+      const kind =
+        step.typeArguments && Object.hasOwn(step.typeArguments, typeParameter)
+          ? step.typeArguments[typeParameter]
+          : undefined;
 
-      const source = step.inputs[output.kindDeclaredBy];
-
-      if (source && source.kind !== "constant") {
+      if (kind === undefined || !allowedKinds.includes(kind)) {
         report(
-          "unresolvedKind",
-          `The output "${output.name}" of action "${step.actionDefinitionId}" has the kind input "${output.kindDeclaredBy}" declares, so that input must be a constant`,
-          [...entry.path, "inputs", output.kindDeclaredBy],
+          "invalidTypeArgument",
+          `Action "${step.actionDefinitionId}" needs type argument "${typeParameter}", one of ${allowedKinds.join(", ")}${
+            kind === undefined ? "" : `, but is given ${kind}`
+          }`,
+          [...entry.path, "typeArguments", typeParameter],
+        );
+      }
+    }
+
+    for (const typeParameter of Object.keys(step.typeArguments ?? {})) {
+      if (
+        !actionDefinition.typeParameters ||
+        !Object.hasOwn(actionDefinition.typeParameters, typeParameter)
+      ) {
+        report(
+          "invalidTypeArgument",
+          `Action "${step.actionDefinitionId}" has no type parameter "${typeParameter}"`,
+          [...entry.path, "typeArguments", typeParameter],
         );
       }
     }
@@ -741,52 +755,17 @@ export const validateFlowDefinition = (
       }
     }
 
-    const checkedInputs = new Set<string>();
-
     actionDefinition.check?.({
       step,
       getInputKind: (inputName) => shapes.getInputKind(step.stepId, inputName),
-      report: (inputName, message, pathInSource = []) => {
-        checkedInputs.add(inputName);
+      report: (inputName, message, pathInSource = []) =>
         report("invalidInput", message, [
           ...entry.path,
           "inputs",
           inputName,
           ...pathInSource,
-        ]);
-      },
+        ]),
     });
-
-    /*
-     * A constant given to an output's declaring input must declare one of the output's kinds. Not reported for an input
-     * the action's check already found invalid, nor for a constant of a kind the input doesn't accept, which is an
-     * incompatible connection.
-     */
-    for (const output of actionDefinition.outputs) {
-      if (!("kindDeclaredBy" in output)) {
-        continue;
-      }
-
-      const source = step.inputs[output.kindDeclaredBy];
-      const declaringInput = actionDefinition.inputs.find(
-        ({ name }) => name === output.kindDeclaredBy,
-      );
-
-      if (
-        source?.kind === "constant" &&
-        !checkedInputs.has(output.kindDeclaredBy) &&
-        declaringInput &&
-        "oneOfPayloadKinds" in declaringInput &&
-        declaringInput.oneOfPayloadKinds.includes(source.payload.kind) &&
-        !getDeclaredKind(output, source.payload.value)
-      ) {
-        report(
-          "unresolvedKind",
-          `The output "${output.name}" of action "${step.actionDefinitionId}" has the kind input "${output.kindDeclaredBy}" declares, which must be one of ${output.oneOfPayloadKinds.join(", ")}`,
-          [...entry.path, "inputs", output.kindDeclaredBy],
-        );
-      }
-    }
   };
 
   /*

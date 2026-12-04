@@ -1,9 +1,9 @@
-import { validateSubject } from "./filter-condition.js";
+import { validateBaseUrl } from "@blockprotocol/type-system";
 
 import type { ConditionSubject } from "./filter-condition.js";
 import type { ActionStepCheck, PayloadKind } from "./types.js";
 
-/** The kinds Read entity can read a property as. */
+/** The kinds Read entity can read a property as: the kinds its type parameter `T` allows. */
 export const readEntityKinds = [
   "Text",
   "Number",
@@ -14,51 +14,34 @@ export const readEntityKinds = [
 export type ReadEntityKind = (typeof readEntityKinds)[number];
 
 /**
- * A property of an entity to read, and the kind its value has: a Filter condition's entity property subject, of one of
- * the {@link readEntityKinds}.
+ * A property of an entity to read: a Filter condition's entity property subject, without the kind to read it as.
  *
- * The kind is declared rather than looked up, because flows are validated without access to the ontology. Read entity
- * checks the value has it when it runs.
+ * That kind is the step's type argument `T`, not part of the property, so that the flow's validator knows it without
+ * access to the ontology. Read entity checks the value has it when it runs.
  */
-export type EntityProperty = Extract<
-  ConditionSubject,
-  { kind: "entityProperty" }
-> & { payloadKind: ReadEntityKind };
+export type EntityProperty = Omit<
+  Extract<ConditionSubject, { kind: "entityProperty" }>,
+  "payloadKind"
+>;
 
-/** Checks that the property a Read entity step reads is an entity property subject, returning why it isn't. */
-const validatePropertySubject = (
-  property: EntityProperty,
-): string | undefined => {
-  /*
-   * Checked first, so that another subject isn't reported for what it lacks as that subject. Persisted definitions
-   * may be malformed.
-   */
-  if ((property as ConditionSubject | null)?.kind !== "entityProperty") {
-    return "The property to read must be an entity property subject.";
-  }
-  return validateSubject(property, "EntityId");
-};
-
-/** Checks the property a Read entity step reads, and the kind it's read as, returning why it's invalid. */
+/** Checks the property a Read entity step reads, returning why it's invalid. */
 export const validateEntityProperty = (
   property: EntityProperty,
 ): string | undefined => {
-  const subjectError = validatePropertySubject(property);
-  if (subjectError) {
-    return subjectError;
+  /* Persisted definitions may be malformed. */
+  if ((property as EntityProperty | null)?.kind !== "entityProperty") {
+    return "The property to read must be an entity property subject.";
   }
   if (
-    !(readEntityKinds as readonly PayloadKind[]).includes(property.payloadKind)
+    typeof property.propertyTypeBaseUrl !== "string" ||
+    validateBaseUrl(property.propertyTypeBaseUrl).type !== "Ok"
   ) {
-    return `A property can only be read as ${readEntityKinds.join(", ")}.`;
+    return "The property to read requires a property type base URL.";
   }
   return undefined;
 };
 
-/**
- * Checks a Read entity step's constant `property` input when the flow is defined. That it is a constant declaring one
- * of the {@link readEntityKinds} is checked with every output whose kind an input declares (see `KindDeclaredBy`).
- */
+/** Checks a Read entity step's `property` input when the flow is defined, if it's a constant. */
 export const checkReadEntityInputs: ActionStepCheck = ({ step, report }) => {
   const { property } = step.inputs;
 
@@ -70,7 +53,7 @@ export const checkReadEntityInputs: ActionStepCheck = ({ step, report }) => {
     return;
   }
 
-  const error = validatePropertySubject(
+  const error = validateEntityProperty(
     property.payload.value as EntityProperty,
   );
 

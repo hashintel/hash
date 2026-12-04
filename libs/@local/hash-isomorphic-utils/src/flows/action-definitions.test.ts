@@ -123,6 +123,23 @@ describe("action input defaults", () => {
   });
 });
 
+describe("action type parameters", () => {
+  it("declares every type parameter used by an action's outputs, with at least one kind", () => {
+    for (const definition of Object.values(actionDefinitions)) {
+      for (const output of definition.outputs) {
+        if (!("typeParameter" in output)) {
+          continue;
+        }
+
+        const subject = `The output "${output.name}" of action "${definition.actionDefinitionId}"`;
+        const allowedKinds = definition.typeParameters?.[output.typeParameter];
+
+        expect(allowedKinds?.length, subject).toBeGreaterThan(0);
+      }
+    }
+  });
+});
+
 describe("getPayloadInputNames", () => {
   it("reads inputs that a kind is taken from, and inputs that take their kind from another, as payloads", () => {
     expect(getPayloadInputNames(findAction)).toEqual(

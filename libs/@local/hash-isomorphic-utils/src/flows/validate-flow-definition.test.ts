@@ -1854,14 +1854,14 @@ describe("validateFlowDefinition", () => {
         value: {
           kind: "entityProperty",
           propertyTypeBaseUrl: emailUrl,
-          payloadKind: "Text",
           ...overrides,
         },
       },
     });
 
     const readDefinition = (params: {
-      property: unknown;
+      property?: unknown;
+      typeArguments?: Record<string, unknown> | null;
       /** How the value read is connected to the question of a later step, if it is. */
       question?: Record<string, unknown>;
     }) => ({
@@ -1888,8 +1888,11 @@ describe("validateFlowDefinition", () => {
           description: "",
           inputs: {
             entityId: { kind: "flow-input", inputName: "person" },
-            property: params.property,
+            property: params.property ?? property(),
           },
+          ...(params.typeArguments === null
+            ? {}
+            : { typeArguments: params.typeArguments ?? { T: "Text" } }),
         },
         ...(params.question
           ? [
@@ -1911,22 +1914,31 @@ describe("validateFlowDefinition", () => {
         ({ severity }) => severity === "error",
       );
 
-    it("gives the value the kind the property declares, which a later step skipped when it's missing can take", () => {
-      expect(
-        errorsOf({ property: property(), question: { whenMissing: "skip" } }),
-      ).toEqual([]);
-    });
+    it.each([
+      { name: "a constant", property: property() },
+      {
+        name: "a flow input",
+        property: { kind: "flow-input", inputName: "property" },
+      },
+    ])(
+      "gives the value the kind T, which a later step skipped when it's missing can take, for a property from $name",
+      ({ property: source }) => {
+        expect(
+          errorsOf({ property: source, question: { whenMissing: "skip" } }),
+        ).toEqual([]);
+      },
+    );
 
     it.each([
       {
         name: "a value that may be missing, unless the step is skipped",
-        params: { property: property(), question: {} },
+        params: { question: {} },
         message: "may be missing",
       },
       {
         name: "a value of a kind the later step doesn't accept",
         params: {
-          property: property({ payloadKind: "Number" }),
+          typeArguments: { T: "Number" },
           question: { whenMissing: "skip" },
         },
         message: "Number",
@@ -1943,10 +1955,52 @@ describe("validateFlowDefinition", () => {
 
     it.each<{
       name: string;
-      overrides: Record<string, unknown>;
-      code: string;
+      typeArguments: Record<string, unknown> | null;
+      parameter: string;
       message: string;
-      /** Part of the message for a constant that isn't an entity property subject's shape. */
+    }>([
+      {
+        name: "omitted typeArguments",
+        typeArguments: null,
+        parameter: "T",
+        message:
+          'Action "readEntity" needs type argument "T", one of Text, Number, Boolean, Date',
+      },
+      {
+        name: "the kind DateTime for T, which the value can't have",
+        typeArguments: { T: "DateTime" },
+        parameter: "T",
+        message:
+          'Action "readEntity" needs type argument "T", one of Text, Number, Boolean, Date, but is given DateTime',
+      },
+      {
+        name: "a kind for a type parameter the action doesn't have",
+        typeArguments: { T: "Text", U: "Text" },
+        parameter: "U",
+        message: 'Action "readEntity" has no type parameter "U"',
+      },
+      {
+        name: "a prototype property name as a type parameter",
+        typeArguments: { T: "Text", toString: "Text" },
+        parameter: "toString",
+        message: 'Action "readEntity" has no type parameter "toString"',
+      },
+    ])("rejects $name", ({ typeArguments, parameter, message }) => {
+      expect(errorsOf({ typeArguments })).toEqual([
+        {
+          severity: "error",
+          code: "invalidTypeArgument",
+          message,
+          path: ["steps", 0, "typeArguments", parameter],
+        },
+      ]);
+    });
+
+    it.each<{
+      name: string;
+      overrides: Record<string, unknown>;
+      message: string;
+      /** Part of the message for a constant that isn't an entity property's shape. */
       constantMessage?: string;
     }>([
       {
@@ -1955,34 +2009,15 @@ describe("validateFlowDefinition", () => {
           propertyTypeBaseUrl:
             "https://example.com/types/property-type/email/v/1",
         },
-        code: "invalidInput",
-        message:
-          "An entity property subject requires a property type base URL.",
+        message: "The property to read requires a property type base URL.",
       },
-      ...[{ kind: "entityType" }, { kind: "field", path: ["email"] }].map(
-        (subject) => ({
-          name: `a subject other than an entity property: ${subject.kind}`,
-          overrides: subject,
-          code: "invalidInput",
-          message: "The property to read must be an entity property subject.",
-          constantMessage: "A EntityProperty constant is invalid at kind:",
-        }),
-      ),
       {
-        name: "a missing kind",
-        overrides: { payloadKind: undefined },
-        code: "invalidInput",
-        message: "An entity property subject requires a known payload kind.",
-        constantMessage: "A EntityProperty constant is invalid at payloadKind:",
+        name: "a subject other than an entity property",
+        overrides: { kind: "entityType" },
+        message: "The property to read must be an entity property subject.",
+        constantMessage: "A EntityProperty constant is invalid at kind:",
       },
-      ...["EntityId", "DateTime", "Duration"].map((payloadKind) => ({
-        name: `the kind ${payloadKind}, which the value can't have`,
-        overrides: { payloadKind },
-        code: "unresolvedKind",
-        message:
-          'The output "value" of action "readEntity" has the kind input "property" declares, which must be one of Text, Number, Boolean, Date',
-      })),
-    ])("rejects $name", ({ overrides, code, message, constantMessage }) => {
+    ])("rejects $name", ({ overrides, message, constantMessage }) => {
       expect(errorsOf({ property: property(overrides) })).toEqual([
         ...(constantMessage
           ? [
@@ -1996,21 +2031,10 @@ describe("validateFlowDefinition", () => {
           : []),
         {
           severity: "error",
-          code,
+          code: "invalidInput",
           message,
           path: ["steps", 0, "inputs", "property"],
         },
-      ]);
-    });
-
-    it("rejects a property that isn't a constant, whose kind isn't known until the flow runs", () => {
-      expect(
-        errorsOf({ property: { kind: "flow-input", inputName: "property" } }),
-      ).toEqual([
-        expect.objectContaining({
-          code: "unresolvedKind",
-          path: ["steps", 0, "inputs", "property"],
-        }),
       ]);
     });
   });

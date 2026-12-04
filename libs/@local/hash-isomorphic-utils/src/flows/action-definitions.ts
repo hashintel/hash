@@ -1289,6 +1289,7 @@ const aiFlowActionDefinitionsAsConst = {
     description:
       "Read one property of an entity as a plain value, e.g. a person's email address to send an email to.",
     kind: "action",
+    typeParameters: { T: readEntityKinds },
     inputs: [
       {
         oneOfPayloadKinds: ["EntityId"],
@@ -1301,18 +1302,16 @@ const aiFlowActionDefinitionsAsConst = {
       {
         oneOfPayloadKinds: ["EntityProperty"],
         name: "property",
-        description: `The property to read, and its kind: ${readEntityKinds.join(", ")}.`,
+        description: "The property to read.",
         required: true,
         array: false,
       },
     ],
     outputs: [
       {
-        kindDeclaredBy: "property",
-        oneOfPayloadKinds: readEntityKinds,
+        typeParameter: "T",
         name: "value",
-        description:
-          "The property's value, of the kind its input declares. Missing if the entity doesn't have the property.",
+        description: `The property's value, of the kind the step gives T: ${readEntityKinds.join(", ")}. Missing if the entity doesn't have the property.`,
         array: false,
         required: false,
       },
@@ -1536,7 +1535,10 @@ export type TypedActionDefinitions = typeof typedActionDefinitions;
  * defined in a test.
  */
 export type ActionDefinitionTypes = DeepReadOnly<
-  Pick<ActionDefinition<FlowActionDefinitionId>, "inputs" | "outputs">
+  Pick<
+    ActionDefinition<FlowActionDefinitionId>,
+    "typeParameters" | "inputs" | "outputs"
+  >
 >;
 
 type InputDefinitionOf<Definition extends ActionDefinitionTypes> =
@@ -1814,10 +1816,11 @@ export const getSimplifiedFlowActionInputs = <
  *
  * An output with a derived kind is typed as a payload of the kind its kind source was given, out of `Kinds` (see
  * `InputKindsOf`). Where `Kinds` holds every kind each kind source accepts, as it does outside the action, the engine
- * checks the kind when the action returns. An output whose kind an input declares (see `KindDeclaredBy`) is typed as a
- * payload of any of its kinds, and the engine checks it has the kind declared.
+ * checks the kind when the action returns. An output whose kind is a type parameter (see `TypeParameterKind`) is typed
+ * as a payload of any kind the parameter allows, out of `TypeParameters`, and the engine checks it has the kind the step
+ * gives the parameter.
  */
-type ActionStepOutput<Output, Kinds> = Output extends {
+type ActionStepOutput<Output, Kinds, TypeParameters> = Output extends {
   name: infer OutputName extends string;
   array: infer IsArray extends boolean;
 }
@@ -1831,13 +1834,18 @@ type ActionStepOutput<Output, Kinds> = Output extends {
           outputName: OutputName;
           payload: PayloadWithKind<GivenKind<Kinds, KindSourceName>, IsArray>;
         }
-      : Output extends {
-            kindDeclaredBy: string;
-            oneOfPayloadKinds: readonly (infer Kind extends PayloadKind)[];
-          }
+      : Output extends { typeParameter: infer Parameter extends string }
         ? {
             outputName: OutputName;
-            payload: PayloadOfEachKind<Kind, IsArray>;
+            payload: PayloadOfEachKind<
+              TypeParameters extends {
+                readonly [Name in Parameter]: readonly (infer Kind extends
+                  PayloadKind)[];
+              }
+                ? Kind
+                : never,
+              IsArray
+            >;
           }
         : never
   : never;
@@ -1848,7 +1856,11 @@ type ActionStepOutput<Output, Kinds> = Output extends {
 export type StepOutputOf<
   Definition extends ActionDefinitionTypes,
   Kinds = InputKindsOf<Definition>,
-> = ActionStepOutput<OutputDefinitionOf<Definition>, Kinds>;
+> = ActionStepOutput<
+  OutputDefinitionOf<Definition>,
+  Kinds,
+  Definition["typeParameters"]
+>;
 
 /**
  * Get the union of all typed StepOutput types for a given flow action.

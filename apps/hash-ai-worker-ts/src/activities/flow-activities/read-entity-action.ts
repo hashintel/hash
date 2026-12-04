@@ -5,7 +5,10 @@ import {
 } from "@local/hash-backend-utils/flows/payload-storage";
 import { getSimplifiedFlowActionInputs } from "@local/hash-isomorphic-utils/flows/action-definitions";
 import { isIsoDate } from "@local/hash-isomorphic-utils/flows/datetime";
-import { validateEntityProperty } from "@local/hash-isomorphic-utils/flows/read-entity";
+import {
+  readEntityKinds,
+  validateEntityProperty,
+} from "@local/hash-isomorphic-utils/flows/read-entity";
 import { StatusCode } from "@local/status";
 
 import { getFlowContext } from "../shared/get-flow-context.js";
@@ -49,26 +52,38 @@ const invalidArgument = (message: string) => ({
 });
 
 /**
- * Reads one property of an entity, as the user running the flow, and outputs its value as the kind the step declares.
+ * Reads one property of an entity, as the user running the flow, and outputs its value as the kind the step gives its
+ * type parameter `T`.
  * It loads the edition the entity ID names, as Filter does: the draft for an entity ID with a draft ID.
  *
  * Without a value, the step has no output, so steps that read it with `whenMissing: "skip"` are skipped. An entity
- * that is missing or that the user can't read, a property with a list of values, and a value that isn't of the
- * declared kind are errors.
+ * that is missing or that the user can't read, a property with a list of values, and a value that isn't of kind `T` are
+ * errors.
  */
 export const readEntityAction: FlowActionActivity<"readEntity"> = async ({
   inputs,
+  typeArguments,
 }) => {
   const { entityId, property } = getSimplifiedFlowActionInputs({
     inputs,
     actionType: "readEntity",
   });
 
+  const payloadKind = readEntityKinds.find((kind) => kind === typeArguments?.T);
+
+  if (!payloadKind) {
+    return invalidArgument(
+      `The kind to read the property as, T, must be one of ${readEntityKinds.join(", ")}.`,
+    );
+  }
+
   const propertyError = validateEntityProperty(property);
 
   if (propertyError) {
     return invalidArgument(propertyError);
   }
+
+  const subject = { ...property, payloadKind };
 
   const { userAuthentication, workflowId } = await getFlowContext();
 
@@ -87,11 +102,11 @@ export const readEntityAction: FlowActionActivity<"readEntity"> = async ({
   }
 
   const resolved = resolveSubject(
-    property,
+    subject,
     { kind: "EntityId", value: resolvedEntityId },
     await getConditionContext({
       authentication: userAuthentication,
-      subjects: [property],
+      subjects: [subject],
       kind: "EntityId",
       values: [resolvedEntityId],
     }),
@@ -109,7 +124,7 @@ export const readEntityAction: FlowActionActivity<"readEntity"> = async ({
   }
 
   const { value } = resolved;
-  const { propertyTypeBaseUrl, payloadKind } = property;
+  const { propertyTypeBaseUrl } = property;
 
   if (Array.isArray(value)) {
     return invalidArgument(
@@ -140,7 +155,7 @@ export const readEntityAction: FlowActionActivity<"readEntity"> = async ({
         outputs: [
           {
             outputName: "value",
-            /* `isOfKind` checked that the value has the declared kind. */
+            /* `isOfKind` checked that the value has kind `T`. */
             payload: {
               kind: payloadKind,
               value,

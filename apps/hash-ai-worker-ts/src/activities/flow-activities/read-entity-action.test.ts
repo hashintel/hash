@@ -11,6 +11,7 @@ import type { FileStorageProvider } from "@local/hash-backend-utils/file-storage
 import type { QueryEntitiesResponse } from "@local/hash-graph-sdk/entity";
 import type { EntityProperty } from "@local/hash-isomorphic-utils/flows/read-entity";
 import type {
+  PayloadKind,
   PayloadValue,
   StepInput,
 } from "@local/hash-isomorphic-utils/flows/types";
@@ -63,7 +64,7 @@ const mockEntities = (entities: { entityId: EntityId; value?: unknown }[]) =>
 
 const run = (params: {
   entityId: PayloadValue<"EntityId", false>;
-  payloadKind: string;
+  payloadKind?: string;
 }) =>
   readEntityAction({
     inputs: [
@@ -78,11 +79,13 @@ const run = (params: {
           value: {
             kind: "entityProperty",
             propertyTypeBaseUrl: fieldUrl,
-            payloadKind: params.payloadKind,
-          } as EntityProperty,
+          } satisfies EntityProperty,
         },
       },
     ] satisfies StepInput[],
+    ...(params.payloadKind === undefined
+      ? {}
+      : { typeArguments: { T: params.payloadKind as PayloadKind } }),
   });
 
 /** Reads the property of the entity `value` is the value of. */
@@ -154,7 +157,7 @@ describe("readEntityAction", () => {
     { kind: "Date", value: "2026-02-28T12:00:00Z" },
     { kind: "Text", value: { nested: "object" } },
   ])(
-    "fails for a value that isn't the declared kind: $kind, $value",
+    "fails for a value that isn't of kind T: $kind, $value",
     async ({ kind, value }) => {
       const { code, message, contents } = await read(kind, value);
       expect(code).toBe(StatusCode.InvalidArgument);
@@ -163,15 +166,19 @@ describe("readEntityAction", () => {
     },
   );
 
-  it("fails for a kind it can't read, without reading the entity", async () => {
-    expect(
-      await run({ entityId: entityIdOf(1), payloadKind: "Duration" }),
-    ).toMatchObject({
-      code: StatusCode.InvalidArgument,
-      message: "A property can only be read as Text, Number, Boolean, Date.",
-    });
-    expect(queryEntities).not.toHaveBeenCalled();
-  });
+  it.each([undefined, "Duration"])(
+    "fails when T is %s, without reading the entity",
+    async (payloadKind) => {
+      expect(await run({ entityId: entityIdOf(1), payloadKind })).toMatchObject(
+        {
+          code: StatusCode.InvalidArgument,
+          message:
+            "The kind to read the property as, T, must be one of Text, Number, Boolean, Date.",
+        },
+      );
+      expect(queryEntities).not.toHaveBeenCalled();
+    },
+  );
 
   it("fails for an entity ID that is empty, rather than treating it as having no properties", async () => {
     expect(
