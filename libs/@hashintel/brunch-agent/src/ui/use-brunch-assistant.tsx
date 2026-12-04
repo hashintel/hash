@@ -428,8 +428,10 @@ export const useBrunchAssistant = ({
   // reads the latest `fetch` it passed. A host that passes none leaves each
   // request to its client's default.
   const latestHostFetch = useLatest(hostFetch);
+  // Async, so a missing `fetch` reaches callers as a rejection, as `fetch`'s
+  // own failures do; the browser-call lease attaches only `.catch`.
   const hostFetchDelegate = useCallback<BrunchFetch>(
-    (...args) => {
+    async (...args) => {
       if (latestHostFetch.current === undefined) {
         throw new Error(
           "Brunch's host no longer passes a `fetch`, so a request from the session built with its earlier `fetch` has none to use",
