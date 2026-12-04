@@ -65,20 +65,28 @@ const formatType = (type: DocgenType): string => {
   return glueUnionPipes(formatted);
 };
 
+const urlWithLabel = /^([^\s|]+)(?:\s*\|\s*|\s+)(.+)$/s;
+const symbolWithLabel = /^([^|]+?)\s*\|\s*(.+)$/s;
+
 /**
  * TSDoc's `{@link target}` / `{@link target | label}` inline tags are not
  * markdown — docgen passes them through literally. Rewrite URL targets into
  * markdown links and symbol targets into code spans before rendering.
+ *
+ * Docgen replaces the `|` after a URL with a space, so a URL's label is
+ * whatever follows its first whitespace. A labelled symbol link arrives with
+ * the symbol and label run together (`{@link Symbollabel}`), which nothing
+ * here can split, so symbol links should be written without a label.
  */
-const unwrapLinkTags = (text: string): string =>
+// eslint-disable-next-line react-refresh/only-export-components -- exported for tests
+export const unwrapLinkTags = (text: string): string =>
   text.replace(
-    /\{@link(?:code|plain)?\s+([^}|]+?)(?:\s*\|\s*([^}]+))?\s*\}/g,
-    (_match, target: string, label?: string) => {
-      const trimmedTarget = target.trim();
-      const name = label?.trim() ?? trimmedTarget;
-      return /^https?:\/\//.test(trimmedTarget)
-        ? `[${name}](${trimmedTarget})`
-        : `\`${name}\``;
+    /\{@link(?:code|plain)?\s+([^}]+?)\s*\}/g,
+    (_match, body: string) => {
+      const isUrl = /^https?:\/\//.test(body);
+      const [, target = body, label = target] =
+        (isUrl ? urlWithLabel : symbolWithLabel).exec(body) ?? [];
+      return isUrl ? `[${label}](${target})` : `\`${label}\``;
     },
   );
 
