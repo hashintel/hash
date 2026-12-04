@@ -19,7 +19,7 @@ const leadingValues: readonly Leading[] = ["tight", "normal", "loose"];
 const fontWeightEntries: readonly { name: FontWeightToken; value: number }[] = [
   { name: "normal", value: 400 },
   { name: "medium", value: 500 },
-  { name: "semibold", value: 600 },
+  { name: "semibold", value: 700 },
 ];
 
 const labelStyles = css({

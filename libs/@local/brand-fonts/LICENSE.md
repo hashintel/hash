@@ -20,7 +20,7 @@ The notices embedded in the HASH Mono files read:
 >
 > KH Teka is a trademark of Kurppa Hosk AB, Sweden.
 
-HASH uses the fonts under a license from KH Type, on the terms of the [KH Type EULA]. A copy of that agreement is kept beside the font files, because it must accompany the fonts whenever they are passed to someone working on HASH's behalf. The agreement is KH Type's document and is reproduced unchanged, so it does not mention HASH Sans or HASH Mono by name. It governs them as derivatives of KH Teka and KH Teka Mono.
+HASH uses the fonts under a license from KH Type, on the terms of the [KH Type EULA]. HASH also has a custom license with Eidra, which allows HASH to make its own modifications to the fonts. A copy of that agreement is kept beside the font files, because it must accompany the fonts whenever they are passed to someone working on HASH's behalf. The agreement is KH Type's document and is reproduced unchanged, so it does not mention HASH Sans or HASH Mono by name. It governs them as derivatives of KH Teka and KH Teka Mono.
 
 The license is non-exclusive, non-transferable and non-assignable, so HASH cannot extend it to anyone else. **Nothing in this repository grants you a right to use, copy, modify or distribute the font files.**
 
