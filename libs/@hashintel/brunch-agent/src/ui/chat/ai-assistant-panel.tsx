@@ -64,6 +64,11 @@ const ConversationAiAssistantPanel = ({
   initialMessage,
   onInitialMessageConsumed,
 }: AiAssistantPanelProps) => {
+  // Kept out of the React Compiler, as before its controller moved into
+  // `usePanelConversation`: compiling the panel is FE-2029's change, not this
+  // extraction's.
+  "use no memo";
+
   // The panel owns open state. Voice runs inside the open panel; the plugin
   // panel has no compact dock (FE-2046).
   const { isOpen: isAiAssistantOpen } = useAssistantPanel();
