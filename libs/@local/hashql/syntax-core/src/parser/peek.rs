@@ -10,10 +10,12 @@ use crate::lexer::Token as _;
 
 /// Proven lookahead token borrowing its [`Parser`].
 ///
-/// Holding a `PeekToken` guarantees a buffered token in the parser's lookahead slot (and that
-/// [`Parser::peek`] already emitted leading trivia). Dropping it keeps the token buffered for a
-/// later peek. Calling [`PeekToken::commit`] emits the token into the green tree and reports any
-/// attached lexical error while clearing the lookahead slot.
+/// Holding a `PeekToken` guarantees a buffered token in the parser's lookahead slot. Handles
+/// returned by [`Parser::peek`] hold a syntactic token after flushing leading trivia, whereas
+/// [`Parser::raw_peek`] may borrow a trivia token without flushing. Dropping a handle leaves the
+/// token buffered for a later peek. Calling [`PeekToken::commit`] clears the lookahead slot and
+/// emits the token into the green tree, reporting any attached lexical error. Non-trivia commits
+/// advance [`Parser::last_token_end`].
 pub struct PeekToken<'parser, 'source, 'cache, L, A: Allocator>
 where
     L: Language + ?Sized,

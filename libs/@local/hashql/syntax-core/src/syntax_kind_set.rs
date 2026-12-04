@@ -60,7 +60,7 @@ macro_rules! impl_syntax_kind_set_storage {
                 fn empty<K: const Id>() -> Self::Set<K> {
                     const {
                         assert!(
-                            K::MAX.as_u32() < <$int>::BITS,
+                            K::MAX.as_u64() < u64::from(<$int>::BITS),
                             "SyntaxKind variants must fit in SyntaxKind::SetStorage"
                         );
                     }
@@ -70,6 +70,13 @@ macro_rules! impl_syntax_kind_set_storage {
 
                 #[inline]
                 fn from_slice<K: const Id>(slice: &[K]) -> Self::Set<K> {
+                    const {
+                        assert!(
+                            K::MAX.as_u64() < u64::from(<$int>::BITS),
+                            "SyntaxKind variants must fit in SyntaxKind::SetStorage"
+                        );
+                    }
+
                     FiniteBitSet::from_slice(slice)
                 }
 
@@ -139,6 +146,31 @@ pub struct SyntaxKindSet<K: SyntaxKind>(<K::SetStorage as SyntaxKindSetStorage>:
 
 impl<K: SyntaxKind> SyntaxKindSet<K> {
     /// Returns an empty set.
+    ///
+    /// Fails to compile if [`Id::MAX`] does not fit within the bit width of
+    /// [`SyntaxKind::SetStorage`], including wide `u64` identifiers whose low 32 bits fit:
+    ///
+    /// ```compile_fail,E0080
+    /// # #![feature(const_cmp, const_convert, const_trait_impl, derive_const)]
+    /// # use hashql_core::id::newtype;
+    /// # use hashql_syntax_core::{SyntaxKind, SyntaxKindSet};
+    /// #
+    /// # newtype!(
+    /// #     #[id(const)]
+    /// #     struct WideKind(u64 is 0..=0x0001_0000_0007)
+    /// # );
+    /// #
+    /// # const impl SyntaxKind for WideKind {
+    /// #     type SetStorage = u8;
+    /// #     const ROOT: Self = Self::new(0);
+    /// #     const ERROR: Self = Self::new(1);
+    /// #     const INVALID_TOKEN: Self = Self::new(2);
+    /// #     fn is_trivia(self) -> bool {
+    /// #         false
+    /// #     }
+    /// # }
+    /// let _ = SyntaxKindSet::<WideKind>::empty();
+    /// ```
     #[inline]
     #[must_use]
     pub const fn empty() -> Self
@@ -161,6 +193,31 @@ impl<K: SyntaxKind> SyntaxKindSet<K> {
     }
 
     /// Returns a set containing every kind in `slice`.
+    ///
+    /// Fails to compile if [`Id::MAX`] does not fit within the bit width of
+    /// [`SyntaxKind::SetStorage`], including wide `u64` identifiers whose low 32 bits fit:
+    ///
+    /// ```compile_fail,E0080
+    /// # #![feature(const_cmp, const_convert, const_trait_impl, derive_const)]
+    /// # use hashql_core::id::newtype;
+    /// # use hashql_syntax_core::{SyntaxKind, SyntaxKindSet};
+    /// #
+    /// # newtype!(
+    /// #     #[id(const)]
+    /// #     struct WideKind(u64 is 0..=0x0001_0000_0007)
+    /// # );
+    /// #
+    /// # const impl SyntaxKind for WideKind {
+    /// #     type SetStorage = u8;
+    /// #     const ROOT: Self = Self::new(0);
+    /// #     const ERROR: Self = Self::new(1);
+    /// #     const INVALID_TOKEN: Self = Self::new(2);
+    /// #     fn is_trivia(self) -> bool {
+    /// #         false
+    /// #     }
+    /// # }
+    /// let _ = SyntaxKindSet::from_slice(&[WideKind::new(7), WideKind::new(0x0001_0000_0007)]);
+    /// ```
     #[inline]
     #[must_use]
     pub const fn from_slice(slice: &[K]) -> Self
@@ -379,5 +436,33 @@ mod tests {
             triple.display(Some(Conjunction::Or)).to_string(),
             "identifier, number, or `,`"
         );
+    }
+
+    #[test]
+    fn u8_storage_u64_id() {
+        hashql_core::id::newtype!(
+            #[id(const)]
+            struct EightKind(u64 is 0..=7)
+        );
+
+        const impl SyntaxKind for EightKind {
+            type SetStorage = u8;
+
+            const ERROR: Self = Self::new(2);
+            const INVALID_TOKEN: Self = Self::new(1);
+            const ROOT: Self = Self::new(0);
+
+            fn is_trivia(self) -> bool {
+                false
+            }
+        }
+
+        let empty = SyntaxKindSet::<EightKind>::empty();
+        assert!(empty.is_empty());
+
+        let set = SyntaxKindSet::from_slice(&[EightKind::new(0), EightKind::new(7)]);
+        assert_eq!(set.len(), 2);
+        assert!(set.contains(EightKind::new(0)));
+        assert!(set.contains(EightKind::new(7)));
     }
 }

@@ -53,10 +53,66 @@ pub const trait SyntaxKind: [const] Id {
     #[must_use]
     fn into_raw(self) -> RawSyntaxKind {
         assert!(
-            Self::MAX.as_u32() <= u16::MAX as u32,
+            Self::MAX.as_u64() <= u64::from(u16::MAX),
             "SyntaxKind variants must fit in rowan::SyntaxKind (u16)"
         );
 
-        RawSyntaxKind(self.as_u32() as u16)
+        RawSyntaxKind(self.as_u64() as u16)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use hashql_core::id::{Id as _, newtype};
+
+    use super::{RawSyntaxKind, SyntaxKind};
+
+    newtype!(
+        #[id(const)]
+        struct NarrowKind(u64 is 0..=7)
+    );
+
+    const impl SyntaxKind for NarrowKind {
+        type SetStorage = u8;
+
+        const ERROR: Self = Self::new(2);
+        const INVALID_TOKEN: Self = Self::new(1);
+        const ROOT: Self = Self::new(0);
+
+        fn is_trivia(self) -> bool {
+            false
+        }
+    }
+
+    // Upper bound `2^32 + 7` narrows to `7` under `as u32`, distinguishing a wide-domain check
+    // from a truncated `u32` check.
+    newtype!(
+        #[id(const)]
+        struct WideKind(u64 is 0..=0x0001_0000_0007)
+    );
+
+    const impl SyntaxKind for WideKind {
+        type SetStorage = u8;
+
+        const ERROR: Self = Self::new(2);
+        const INVALID_TOKEN: Self = Self::new(1);
+        const ROOT: Self = Self::new(0);
+
+        fn is_trivia(self) -> bool {
+            false
+        }
+    }
+
+    #[test]
+    fn narrow_u64_kind_round_trip() {
+        assert_eq!(NarrowKind::MAX.into_raw(), RawSyntaxKind(7));
+        assert_eq!(NarrowKind::from_raw(RawSyntaxKind(7)), NarrowKind::MAX);
+    }
+
+    #[test]
+    #[should_panic(expected = "SyntaxKind variants must fit in rowan::SyntaxKind (u16)")]
+    fn wide_u64_kind_into_raw() {
+        assert_eq!(WideKind::MAX.as_u32(), 7);
+        let _: RawSyntaxKind = WideKind::ROOT.into_raw();
     }
 }
