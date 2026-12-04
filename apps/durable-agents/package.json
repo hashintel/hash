@@ -8,7 +8,7 @@
   "scripts": {
     "fix:eslint": "oxlint --fix --type-aware --type-check --report-unused-disable-directives-severity=error .",
     "lint:eslint": "oxlint --type-aware --type-check --report-unused-disable-directives-severity=error .",
-    "lint:tsc": "tsgo --noEmit",
+    "lint:tsc": "tsgo --noEmit && tsgo --noEmit --project test/panel",
     "start": "tsx src/main.ts",
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "test:manual:async-browser-call": "tsx test/browser-call/async-probe.ts",
