@@ -252,3 +252,17 @@ impl<T> NodeKind for DictArrayEntry<T> {
     const KIND: SyntaxKind = SyntaxKind::DictArrayEntry;
     const NAME: &'static str = "DictArrayEntry";
 }
+
+pub(crate) struct Inputs<T>(!, PhantomData<fn() -> T>);
+
+impl<T> NodeKind for Inputs<T> {
+    const KIND: SyntaxKind = SyntaxKind::Inputs;
+    const NAME: &'static str = "Inputs";
+}
+
+pub(crate) struct InputEntry<T>(!, PhantomData<fn() -> T>);
+
+impl<T> NodeKind for InputEntry<T> {
+    const KIND: SyntaxKind = SyntaxKind::InputEntry;
+    const NAME: &'static str = "InputEntry";
+}

@@ -14,6 +14,7 @@ use crate::{syntax_kind::SyntaxKind, syntax_kind_set::SyntaxKindSet};
 mod constructor;
 mod dict;
 mod expr;
+mod inputs;
 pub(crate) mod kind;
 mod token;
 mod value;
@@ -22,6 +23,7 @@ pub(crate) use self::{
     constructor::{List, ListBody, Literal, LiteralValue, Struct, StructBody, Tuple, TupleBody},
     dict::{Dict, DictArrayBody, DictBody, DictObjectBody},
     expr::{CallArg, CallExpr, Expr, LabeledArgEntry, PathExpr, ShorthandLabeledArg},
+    inputs::Inputs,
     kind::{NodeKind, TokenKind},
     token::{LiteralToken, StringToken},
     value::Value,
@@ -310,6 +312,12 @@ pub(crate) struct ValueRoot(!);
 
 impl TreeRoot for ValueRoot {
     type Item<'tree> = Value<'tree>;
+}
+
+pub(crate) struct InputsRoot(!);
+
+impl TreeRoot for InputsRoot {
+    type Item<'tree> = Inputs<'tree, Value<'tree>>;
 }
 
 pub(crate) type Root<'tree, T> = SyntaxNode<'tree, kind::Root<T>>;

@@ -193,7 +193,7 @@ pub(crate) fn empty(
 ) -> ObjectDiagnostic {
     let label = match grammar {
         GrammarKind::Expr => "empty objects are not allowed as expressions",
-        GrammarKind::Value => "empty objects are not allowed as values",
+        GrammarKind::Value | GrammarKind::Inputs => "empty objects are not allowed as values",
     };
 
     let mut diagnostic = Diagnostic::new(ObjectDiagnosticCategory::Empty, Critical::ERROR)
@@ -350,7 +350,9 @@ pub(crate) fn unknown_key(
 
     if type_annotations_disallowed {
         let label = match grammar {
-            GrammarKind::Value => "`#type` annotations are not allowed in values",
+            GrammarKind::Value | GrammarKind::Inputs => {
+                "`#type` annotations are not allowed in values"
+            }
             GrammarKind::Expr => "`#type` annotations are not allowed in this grammar",
         };
 
@@ -358,7 +360,7 @@ pub(crate) fn unknown_key(
             .primary(Label::new(span, label));
         if let Some((ctor, primary_span)) = primary_context {
             let noun = match grammar {
-                GrammarKind::Value => "value",
+                GrammarKind::Value | GrammarKind::Inputs => "value",
                 GrammarKind::Expr => "object",
             };
             diagnostic.add_label(Label::new(
@@ -367,7 +369,7 @@ pub(crate) fn unknown_key(
             ));
         }
         diagnostic.add_message(Message::help("remove the `#type` field"));
-        if grammar == GrammarKind::Value {
+        if matches!(grammar, GrammarKind::Value | GrammarKind::Inputs) {
             diagnostic.add_message(Message::note(
                 "values use constructor objects (`#literal`, `#struct`, `#tuple`, `#list`, or \
                  `#dict`) without `#type` annotations",
@@ -500,14 +502,17 @@ pub(crate) fn duplicate_key(
     duplicate_span: SpanId,
     key: &str,
 ) -> ObjectDiagnostic {
-    let mut diagnostic = Diagnostic::new(ObjectDiagnosticCategory::DuplicateKey, Critical::ERROR)
-        .primary(Label::new(duplicate_span, format!("duplicate key `{key}`")));
+    let escaped_key = key.escape_debug().to_string();
+    let mut diagnostic =
+        Diagnostic::new(ObjectDiagnosticCategory::DuplicateKey, Critical::ERROR).primary(
+            Label::new(duplicate_span, format!("duplicate key `{escaped_key}`")),
+        );
     diagnostic.add_label(Label::new(
         first_span,
-        format!("first occurrence of `{key}` here"),
+        format!("first occurrence of `{escaped_key}` here"),
     ));
     diagnostic.add_message(Message::help(format!(
-        "remove one of the duplicate `{key}` entries"
+        "remove one of the duplicate `{escaped_key}` entries"
     )));
     diagnostic.add_message(Message::note(
         "object keys must be unique within the same object",
