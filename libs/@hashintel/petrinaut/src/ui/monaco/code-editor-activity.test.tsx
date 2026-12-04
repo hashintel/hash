@@ -24,6 +24,7 @@ class TextModel {
   isAttachedToEditor = () =>
     instances.some((instance) => !instance.disposed && instance.model === this);
   getValue = () => this.text;
+  getAlternativeVersionId = () => 0;
   getLineCount = () => 1;
   getLineMaxColumn = () => this.text.length + 1;
   getFullModelRange = () => ({});
@@ -45,6 +46,8 @@ class EditorInstance {
   getModel = () => this.model;
   getValue = () => this.model.getValue();
   getOption = () => false;
+  hasTextFocus = () => false;
+  addAction = () => ({ dispose: vi.fn() });
   setPosition = vi.fn();
   setSelection = vi.fn();
   restoreViewState = vi.fn();
@@ -80,6 +83,8 @@ class EditorInstance {
 
 const monaco = {
   Uri: { parse: (path: string) => ({ path }) },
+  KeyMod: { Shift: 0, Alt: 0 },
+  KeyCode: { KeyF: 0 },
   editor: {
     EditorOption: { readOnly: 0 },
     getModel: (uri: { path: string }) => models.get(uri.path) ?? null,

@@ -4,7 +4,7 @@ description: The Monaco layer wires the Monaco editor to the language server for
 sidebar_order: 10
 ---
 
-The Monaco layer wires the Monaco editor to the language server for authoring user code. It owns the one load of Monaco, the `CodeEditor` component, the life of text models, and the adapters that carry diagnostics, completion, hover and signature help between a model and the [language client](layer:react.lsp).
+The Monaco layer wires the Monaco editor to the language server for authoring user code. It owns the one load of Monaco, the `CodeEditor` component, the life of text models, the formatter, and the adapters that carry diagnostics, completion, hover and signature help between a model and the [language client](layer:react.lsp).
 
 ![One provider loads Monaco, each CodeEditor attaches to the model of its document URI, and the document receives every keystroke](./monaco-lifecycle.d2)
 
@@ -21,6 +21,7 @@ The Monaco layer wires the Monaco editor to the language server for authoring us
 | `CodeEditor`                         | Edit one document. `path` names its URI, `value` and `onChange` carry the text.                                                                                                                                                                                          |
 | `singleLine`, `onSubmit`, `onEscape` | Use the editor as a one-line expression input.                                                                                                                                                                                                                           |
 | `mountSelection`                     | Say where the caret lands when the editor mounts.                                                                                                                                                                                                                        |
+| `isApplyingFormat`                   | Tell a content change from the formatter apart from a user edit, for a caller that commits only focused edits.                                                                                                                                                           |
 | `getDocumentUri`                     | Build the URI of a piece of user code, the same one the language server uses.                                                                                                                                                                                            |
 | `useCodeNavigation`                  | Open the section that holds a piece of code and focus its editor, with the caret on a `position` when one is given. `EditorView` mounts its provider, which is a file of the editor shell. Outside it, as in the preview, the hook returns a default that opens nothing. |
 
@@ -42,6 +43,8 @@ A user types one character in a place's visualizer code:
 **The editor of a `path` answers the focus request for that path.** `open` from `useCodeNavigation` leaves a request, and the `CodeEditor` whose `path` it names takes focus, puts the caret on the request's position and brings that line into view. No section that holds code handles the request itself. Before it reveals the line the editor measures its container, because Monaco learns its size from a resize observer a frame after it mounts, and would centre the line in the height it started with. `focus-on-request.test.tsx` holds this.
 
 **An editor inside a hidden `Activity` is disposed.** React removes the effects of a hidden `Activity`, and the editor instance lives in one. A collapsed section keeps its editor through `retainOnCollapse`, which [Sub-views](doc:ui.sub-view/sub-views) describes.
+
+**A multi-line editor formats its document, and a single-line one never does.** `attachCodeFormatting` gives each multi-line `CodeEditor` a Format Document action on Shift+Alt+F and formats on blur after an edit. `formatCode` runs Prettier's standalone build with its `babel-ts` parser, which loads in its own chunk on the first format, and breaks a line to fit the editor's visible columns up to 80. Before Prettier runs, it puts a line break after the opening brace of every object the code's own `return` returns, so each field of a token value map lands on its own line. Code that does not parse, a read-only editor, and a document that changed while Prettier ran keep their text. A format is one undo step, and a blur after the user undid a format does not reapply it. A single-line input holds an expression, so a formatter would add a semicolon and a line break would submit it. `format-code.test.ts` and `code-formatting.test.ts` hold this.
 
 **The warm-up creates one editor and never competes with a real one.** `warmEditor` waits for the code font and an idle callback, creates a hidden editor, and disposes it on the next frame. It does nothing when an editor is already open, or in a browser without `document.fonts` or `requestIdleCallback`. `warm-editor.test.ts` holds this.
 

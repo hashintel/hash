@@ -52,8 +52,13 @@ const FakeEditor: React.FC<EditorProps> = ({ loading, onMount }) => {
       onDidScrollChange: vi.fn(),
       onDidFocusEditorText: vi.fn(),
       onDidBlurEditorText: vi.fn(),
+      hasTextFocus: () => false,
+      addAction: () => ({ dispose: vi.fn() }),
     } as unknown as editor.IStandaloneCodeEditor;
-    onMount?.(instance, {} as never);
+    onMount?.(instance, {
+      KeyMod: { Shift: 0, Alt: 0 },
+      KeyCode: { KeyF: 0 },
+    } as never);
   }, [mounted, onMount]);
   return mounted ? (
     <div data-testid="editor">
