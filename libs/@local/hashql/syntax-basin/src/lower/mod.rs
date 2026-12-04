@@ -27,7 +27,7 @@ pub(crate) struct Lowerer<'heap, 'mapper, M, A: Allocator> {
 impl<'heap, 'mapper, M, A> Lowerer<'heap, 'mapper, M, A>
 where
     M: SpanMapper,
-    A: Allocator + Clone,
+    A: Allocator,
 {
     const fn new_in(heap: &'heap Heap, mapper: &'mapper mut M, alloc: A) -> Self {
         Self {
@@ -51,18 +51,22 @@ where
             return self.heap.alloc_symbol(text);
         }
 
-        let mut normalized: Vec<u8, _> = Vec::with_capacity_in(text.len(), self.alloc.clone());
+        let mut normalized: Vec<u8, _> = Vec::with_capacity_in(text.len(), &self.alloc);
         let mut encoded = [0_u8; 4];
+
         for char in text.nfc() {
             normalized.extend_from_slice(char.encode_utf8(&mut encoded).as_bytes());
         }
+
         let text = core::str::from_utf8(&normalized)
             .unwrap_or_else(|_| unreachable!("encoded chars produce valid UTF-8"));
+
         self.heap.alloc_symbol(text)
     }
 
     fn collect_parse_errors<R>(&mut self, document: &Document<R, A>) {
         let source_range = TextRange::up_to(document.green().text_len());
+
         for error in document.errors() {
             let diagnostic = error.to_diagnostic(self.mapper, source_range).generalize();
             self.diagnostics.push(diagnostic);

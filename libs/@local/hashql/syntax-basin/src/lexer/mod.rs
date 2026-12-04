@@ -382,6 +382,7 @@ fn lex_quoted_ident(lexer: &mut logos::Lexer<'_, LexToken>) -> bool {
         && offset > 0
     {
         lexer.bump(offset + 1);
+
         return true;
     }
 
@@ -422,11 +423,13 @@ fn lex_quoted_ident(lexer: &mut logos::Lexer<'_, LexToken>) -> bool {
 
     lexer.bump(offset);
     lexer.extras = Some(LexError::UnterminatedQuotedIdent);
+
     false
 }
 
 const fn lex_reserved_apostrophe(lexer: &mut logos::Lexer<'_, LexToken>) -> bool {
     lexer.extras = Some(LexError::ReservedApostrophe);
+
     false
 }
 
@@ -469,7 +472,7 @@ impl<'source> hashql_syntax_core::lexer::Lexer<'source, Basin> for Lexer<'source
         let span = self.inner.span();
         let range = text_range(span.start, span.end);
 
-        Some(match result {
+        let token = match result {
             Ok(token) => Token {
                 kind: token.into_syntax_kind(),
                 range,
@@ -485,7 +488,9 @@ impl<'source> hashql_syntax_core::lexer::Lexer<'source, Basin> for Lexer<'source
                         .unwrap_or(LexError::UnrecognizedCharacter),
                 ),
             },
-        })
+        };
+
+        Some(token)
     }
 }
 

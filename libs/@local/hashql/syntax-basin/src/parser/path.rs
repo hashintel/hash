@@ -69,6 +69,7 @@ pub(crate) fn parse_ident<A: Allocator + Clone>(
     if IDENT_TOKEN.contains(kind) {
         token.start_node(SyntaxKind::IdentNode);
         let parser = token.commit();
+
         parser.finish_node();
         return Some(ParsedIdent::Canonical);
     }
@@ -76,11 +77,13 @@ pub(crate) fn parse_ident<A: Allocator + Clone>(
     if mode != IdentMode::Canonical && BARE_SYMBOL_PART.contains(kind) {
         token.start_node(SyntaxKind::IdentNode);
         let parser = token.commit();
+
         while let Some(next) = parser.peek_adjacent()
             && BARE_SYMBOL_PART.contains(next.kind())
         {
             next.commit();
         }
+
         parser.finish_node();
         return Some(ParsedIdent::BareSymbol);
     }
@@ -90,6 +93,7 @@ pub(crate) fn parse_ident<A: Allocator + Clone>(
         if kind == SyntaxKind::Dot && followed_by_eof_or_path_sep(token.source(), range.end()) {
             token.start_node(SyntaxKind::IdentNode);
             let parser = token.commit();
+
             parser.finish_node();
             return Some(ParsedIdent::BareSymbol);
         }
@@ -100,6 +104,7 @@ pub(crate) fn parse_ident<A: Allocator + Clone>(
         {
             token.start_node(SyntaxKind::IdentNode);
             let parser = token.commit();
+
             parser.peek_adjacent().expect("adjacent `]`").commit();
             parser.finish_node();
             return Some(ParsedIdent::BareSymbol);
@@ -116,6 +121,7 @@ pub(crate) fn parse_ident<A: Allocator + Clone>(
             },
         ));
     }
+
     token.commit_node(SyntaxKind::Error);
     None
 }
@@ -138,10 +144,12 @@ fn try_bump_path_sep<A: Allocator + Clone>(
     }
 
     let parser = first.commit();
+
     let second = parser
         .peek_adjacent()
         .expect("ColonRun::Double or TripleOrMore guarantees adjacent `:`");
     let end = second.range().end();
+
     second.commit();
     Some(TextRange::new(start, end))
 }
@@ -161,6 +169,7 @@ pub(crate) fn parse_path<A: Allocator + Clone>(
             sep_range,
             SyntaxErrorKind::MissingPathSegment,
         ));
+
         parser.finish_node();
         return false;
     }
@@ -177,6 +186,7 @@ pub(crate) fn parse_path<A: Allocator + Clone>(
                 sep_range,
                 SyntaxErrorKind::MissingPathSegment,
             ));
+
             ok = false;
             break;
         }
@@ -186,6 +196,7 @@ pub(crate) fn parse_path<A: Allocator + Clone>(
         {
             let range = next.range();
             next.push_error(SyntaxError::new(range, SyntaxErrorKind::MissingPathSegment));
+
             ok = false;
             continue;
         }
@@ -227,6 +238,7 @@ fn skip_generic_recovery_run<A: Allocator + Clone>(parser: &mut BasinParser<'_, 
         if GENERIC_ITEM_BOUNDARY.contains(kind) || GENERIC_ARG_STARTER.contains(kind) {
             break;
         }
+
         if kind != SyntaxKind::InvalidToken && !consumed {
             let range = bad.range();
             bad.push_error(SyntaxError::new(
@@ -237,9 +249,11 @@ fn skip_generic_recovery_run<A: Allocator + Clone>(parser: &mut BasinParser<'_, 
                 },
             ));
         }
+
         bad.commit();
         consumed = true;
     }
+
     parser.finish_node();
     consumed
 }
@@ -253,6 +267,7 @@ pub(crate) fn parse_generic_arg_list<A: Allocator + Clone>(parser: &mut BasinPar
     let Some(mut open) = parser.peek() else {
         return;
     };
+
     debug_assert_eq!(open.kind(), SyntaxKind::LAngle);
     let open_range = open.range();
 
@@ -381,6 +396,7 @@ fn parse_generic_item<A: Allocator + Clone>(parser: &mut BasinParser<'_, '_, A>)
 
     parser.start_node(SyntaxKind::GenericArg);
     parse_type(parser);
+
     parser.finish_node();
     true
 }

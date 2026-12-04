@@ -17,7 +17,7 @@ pub(crate) fn lower_ident<'heap, M, A>(
 ) -> Option<Ident<'heap>>
 where
     M: SpanMapper,
-    A: Allocator + Clone,
+    A: Allocator,
 {
     let mut tokens = node
         .data()
@@ -27,14 +27,17 @@ where
 
     let value = if let Some(second) = tokens.next() {
         let mut combined: Vec<u8, _> =
-            Vec::with_capacity_in(usize::from(node.text_range().len()), lowerer.alloc.clone());
+            Vec::with_capacity_in(usize::from(node.text_range().len()), &lowerer.alloc);
+
         combined.extend_from_slice(first.text().as_bytes());
         combined.extend_from_slice(second.text().as_bytes());
         for rest in tokens {
             combined.extend_from_slice(rest.text().as_bytes());
         }
+
         let text = core::str::from_utf8(&combined)
             .unwrap_or_else(|_| unreachable!("concatenated UTF-8 tokens stay valid UTF-8"));
+
         lowerer.intern_nfc(text)
     } else if let Some(quoted) = cst::QuotedIdentToken::cast(first) {
         lowerer.intern_nfc(quoted.interior())
@@ -52,7 +55,7 @@ pub(crate) fn lower_path<'heap, M, A>(
 ) -> Option<Path<'heap>>
 where
     M: SpanMapper,
-    A: Allocator + Clone,
+    A: Allocator,
 {
     let heap = lowerer.heap();
     let rooted = node.is_rooted();
@@ -81,7 +84,7 @@ fn lower_path_segment<'heap, M, A>(
 ) -> Option<PathSegment<'heap>>
 where
     M: SpanMapper,
-    A: Allocator + Clone,
+    A: Allocator,
 {
     let name = lower_ident(lowerer, node.name()?)?;
     let mut arguments = Vec::new_in(lowerer.heap());
@@ -92,6 +95,7 @@ where
                 cst::GenericItem::Argument(arg) => {
                     let r#type = lower_type(lowerer, arg.r#type()?)?;
                     let span = lowerer.map_range(arg.text_range());
+
                     PathSegmentArgument::Argument(GenericArgument {
                         id: NodeId::PLACEHOLDER,
                         span,
@@ -102,6 +106,7 @@ where
                     let param_name = lower_ident(lowerer, constraint.name()?)?;
                     let bound = lower_type(lowerer, constraint.bound()?)?;
                     let span = lowerer.map_range(constraint.text_range());
+
                     PathSegmentArgument::Constraint(GenericConstraint {
                         id: NodeId::PLACEHOLDER,
                         span,

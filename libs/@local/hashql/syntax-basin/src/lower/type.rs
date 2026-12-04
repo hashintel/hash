@@ -24,10 +24,11 @@ fn lower_special_type_path<'heap, M, A>(
 ) -> Type<'heap>
 where
     M: SpanMapper,
-    A: Allocator + Clone,
+    A: Allocator,
 {
     let heap = lowerer.heap();
     let span = lowerer.map_range(range);
+
     let mut segments = Vec::with_capacity_in(1, heap);
     segments.push(PathSegment {
         id: NodeId::PLACEHOLDER,
@@ -57,7 +58,7 @@ fn lower_tuple_type<'heap, M, A>(
 ) -> Option<Type<'heap>>
 where
     M: SpanMapper,
-    A: Allocator + Clone,
+    A: Allocator,
 {
     let mut fields = Vec::new_in(lowerer.heap());
     for field in tuple.fields() {
@@ -69,6 +70,7 @@ where
             r#type,
         });
     }
+
     let span = lowerer.map_range(tuple.text_range());
     Some(Type {
         id: NodeId::PLACEHOLDER,
@@ -87,13 +89,14 @@ fn lower_struct_type<'heap, M, A>(
 ) -> Option<Type<'heap>>
 where
     M: SpanMapper,
-    A: Allocator + Clone,
+    A: Allocator,
 {
     let mut fields = Vec::new_in(lowerer.heap());
     for field in r#struct.fields() {
         let name = lower_ident(lowerer, field.name()?)?;
         let r#type = lower_type(lowerer, field.r#type()?)?;
         let span = lowerer.map_range(field.text_range());
+
         fields.push(StructField {
             id: NodeId::PLACEHOLDER,
             span,
@@ -101,6 +104,7 @@ where
             r#type,
         });
     }
+
     let span = lowerer.map_range(r#struct.text_range());
     Some(Type {
         id: NodeId::PLACEHOLDER,
@@ -119,7 +123,7 @@ pub(crate) fn lower_type<'heap, M, A>(
 ) -> Option<Type<'heap>>
 where
     M: SpanMapper,
-    A: Allocator + Clone,
+    A: Allocator,
 {
     ensure_sufficient_stack(|| match node {
         cst::Type::Infer(infer) => {
