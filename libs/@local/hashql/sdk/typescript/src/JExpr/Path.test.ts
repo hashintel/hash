@@ -13,6 +13,7 @@ import { describe } from "vitest";
 
 import {
   DuplicateStructField,
+  MixedTypeOperators,
   NestingTooDeep,
 } from "../internal/type-parser.js";
 import * as Path from "./Path.js";
@@ -113,22 +114,36 @@ describe("path_grammar", () => {
     expect(parse(Path.compile(value))).toStrictEqual(value);
   });
 
-  test("union_precedence", () => {
+  test.each([
+    ["Box<A | B & C>", "&"],
+    ["Box<A & B | C>", "|"],
+    ["Box<A | B | C & D>", "&"],
+    ["Box<T: A & (B | C) | D>", "| D"],
+  ])("mixed_operators_%#", (source, operator) => {
     expect.hasAssertions();
-    expect(parse("Box<A & B | C>").segments[0].arguments[0]).toMatchObject({
-      bound: {
-        _tag: "Intersection",
-        members: [{ _tag: "Reference" }, { _tag: "Union" }],
-      },
-    });
-    expect(Path.compile(parse("Box<A & B | C>"))).toBe("Box<A & B | C>");
-    expect(Path.compile(parse("Box<A | B & C>"))).toBe("Box<A | B & C>");
+    const failure = Option.getOrThrow(Result.getFailure(Path.parse(source)));
+    expect(failure.offset).toBe(source.indexOf(operator));
+    expect([...failure.expected]).toStrictEqual([MixedTypeOperators()]);
+  });
+
+  test("grouped_operators", () => {
+    expect.hasAssertions();
+    for (const source of [
+      "Box<(A | B) & C>",
+      "Box<(A & B) | C>",
+      "Box<(A | B) | C>",
+    ]) {
+      expect(Path.compile(parse(source))).toBe(source);
+    }
 
     const left = Option.getOrThrow(Type.reference("A"));
     const middle = Option.getOrThrow(Type.reference("B"));
     const right = Option.getOrThrow(Type.reference("C"));
     expect(Type.compile(Type.or(Type.and(left, middle), right))).toBe(
       "(A & B) | C",
+    );
+    expect(Type.compile(Type.and(Type.or(left, middle), right))).toBe(
+      "(A | B) & C",
     );
   });
 

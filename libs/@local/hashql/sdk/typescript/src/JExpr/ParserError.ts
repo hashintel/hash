@@ -17,6 +17,7 @@ export type {
 export type { IdentReason, InvalidBaseUrl } from "../internal/ident-parser.js";
 export type {
   DuplicateStructField,
+  MixedTypeOperators,
   NestingTooDeep,
   TypeReason,
 } from "../internal/type-parser.js";

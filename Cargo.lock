@@ -7555,6 +7555,7 @@ dependencies = [
 name = "hashql-syntax-basin"
 version = "0.0.0"
 dependencies = [
+ "codspeed-criterion-compat",
  "hashql-ast",
  "hashql-core",
  "hashql-diagnostics",

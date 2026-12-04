@@ -17,47 +17,74 @@ use crate::syntax_kind::SyntaxKind;
 /// Implemented for `u8`, `u16`, `u32`, `u64`, and `u128`.
 pub impl(self) const trait SyntaxKindSetStorage: Copy + Eq {
     /// Concrete bitset storing members of `K`.
-    type Set<K: Id>: Copy + Eq;
+    type Set<K>: Copy + Eq
+    where
+        K: Id;
 
     /// Returns an empty bitset covering `K::MIN..=K::MAX`.
-    fn empty<K: const Id>() -> Self::Set<K>;
+    fn empty<K>() -> Self::Set<K>
+    where
+        K: const Id;
 
     /// Returns a bitset populated with every kind in `slice`.
-    fn from_slice<K: const Id>(slice: &[K]) -> Self::Set<K>;
+    fn from_slice<K>(slice: &[K]) -> Self::Set<K>
+    where
+        K: const Id;
 
     /// Inserts `kind` into `set`.
-    fn insert<K: [const] Id>(set: &mut Self::Set<K>, kind: K);
+    fn insert<K>(set: &mut Self::Set<K>, kind: K)
+    where
+        K: [const] Id;
 
     /// Unions `other` into `set`.
-    fn union<K: Id>(set: &mut Self::Set<K>, other: &Self::Set<K>);
+    fn union<K>(set: &mut Self::Set<K>, other: &Self::Set<K>)
+    where
+        K: Id;
 
     /// Reports whether `set` has no bits set.
-    fn is_empty<K: Id>(set: &Self::Set<K>) -> bool;
+    fn is_empty<K>(set: &Self::Set<K>) -> bool
+    where
+        K: Id;
 
     /// Returns the number of bits set in `set`.
-    fn len<K: Id>(set: &Self::Set<K>) -> usize;
+    fn len<K>(set: &Self::Set<K>) -> usize
+    where
+        K: Id;
 
     /// Removes and returns the smallest kind set in `set`, or `None` when empty.
-    fn pop_first<K: [const] Id>(set: &mut Self::Set<K>) -> Option<K>;
+    fn pop_first<K>(set: &mut Self::Set<K>) -> Option<K>
+    where
+        K: [const] Id;
 
     /// Reports whether `lhs` and `rhs` have the same bits set.
-    fn equals<K: Id>(lhs: &Self::Set<K>, rhs: &Self::Set<K>) -> bool;
+    fn equals<K>(lhs: &Self::Set<K>, rhs: &Self::Set<K>) -> bool
+    where
+        K: Id;
 
     /// Reports whether `set` contains `kind`.
-    fn contains<K: [const] Id>(set: &Self::Set<K>, kind: K) -> bool;
+    fn contains<K>(set: &Self::Set<K>, kind: K) -> bool
+    where
+        K: [const] Id;
 
     /// Reports whether `lhs` and `rhs` share at least one set bit.
-    fn contains_any<K: Id>(lhs: &Self::Set<K>, rhs: &Self::Set<K>) -> bool;
+    fn contains_any<K>(lhs: &Self::Set<K>, rhs: &Self::Set<K>) -> bool
+    where
+        K: Id;
 }
 
 macro_rules! impl_syntax_kind_set_storage {
     ($($int:ty),* $(,)?) => {
         $(
             const impl SyntaxKindSetStorage for $int {
-                type Set<K: Id> = FiniteBitSet<K, $int>;
+                type Set<K> = FiniteBitSet<K, $int>
+                where
+                    K: Id;
 
                 #[inline]
-                fn empty<K: const Id>() -> Self::Set<K> {
+                fn empty<K>() -> Self::Set<K>
+                where
+                    K: const Id,
+                {
                     const {
                         assert!(
                             K::MAX.as_u64() < u64::from(<$int>::BITS),
@@ -69,7 +96,10 @@ macro_rules! impl_syntax_kind_set_storage {
                 }
 
                 #[inline]
-                fn from_slice<K: const Id>(slice: &[K]) -> Self::Set<K> {
+                fn from_slice<K>(slice: &[K]) -> Self::Set<K>
+                where
+                    K: const Id,
+                {
                     const {
                         assert!(
                             K::MAX.as_u64() < u64::from(<$int>::BITS),
@@ -81,27 +111,42 @@ macro_rules! impl_syntax_kind_set_storage {
                 }
 
                 #[inline]
-                fn insert<K: [const] Id>(set: &mut Self::Set<K>, kind: K) {
+                fn insert<K>(set: &mut Self::Set<K>, kind: K)
+                where
+                    K: [const] Id,
+                {
                     set.insert(kind);
                 }
 
                 #[inline]
-                fn union<K: Id>(set: &mut Self::Set<K>, other: &Self::Set<K>) {
+                fn union<K>(set: &mut Self::Set<K>, other: &Self::Set<K>)
+                where
+                    K: Id,
+                {
                     set.union(other);
                 }
 
                 #[inline]
-                fn is_empty<K: Id>(set: &Self::Set<K>) -> bool {
+                fn is_empty<K>(set: &Self::Set<K>) -> bool
+                where
+                    K: Id,
+                {
                     set.is_empty()
                 }
 
                 #[inline]
-                fn len<K: Id>(set: &Self::Set<K>) -> usize {
+                fn len<K>(set: &Self::Set<K>) -> usize
+                where
+                    K: Id,
+                {
                     set.into_inner().count_ones() as usize
                 }
 
                 #[inline]
-                fn pop_first<K: [const] Id>(set: &mut Self::Set<K>) -> Option<K> {
+                fn pop_first<K>(set: &mut Self::Set<K>) -> Option<K>
+                where
+                    K: [const] Id,
+                {
                     let bits = set.into_inner();
                     if bits == 0 {
                         return None;
@@ -113,17 +158,26 @@ macro_rules! impl_syntax_kind_set_storage {
                 }
 
                 #[inline]
-                fn equals<K: Id>(lhs: &Self::Set<K>, rhs: &Self::Set<K>) -> bool {
+                fn equals<K>(lhs: &Self::Set<K>, rhs: &Self::Set<K>) -> bool
+                where
+                    K: Id,
+                {
                     lhs.into_inner() == rhs.into_inner()
                 }
 
                 #[inline]
-                fn contains<K: [const] Id>(set: &Self::Set<K>, kind: K) -> bool {
+                fn contains<K>(set: &Self::Set<K>, kind: K) -> bool
+                where
+                    K: [const] Id,
+                {
                     set.contains(kind)
                 }
 
                 #[inline]
-                fn contains_any<K: Id>(lhs: &Self::Set<K>, rhs: &Self::Set<K>) -> bool {
+                fn contains_any<K>(lhs: &Self::Set<K>, rhs: &Self::Set<K>) -> bool
+                where
+                    K: Id,
+                {
                     (lhs.into_inner() & rhs.into_inner()) != 0
                 }
             }
@@ -142,9 +196,14 @@ pub enum Conjunction {
 
 /// Bitset of [`SyntaxKind`] values stored in [`SyntaxKind::SetStorage`].
 #[derive(Copy, Clone, PartialEq, Eq)]
-pub struct SyntaxKindSet<K: SyntaxKind>(<K::SetStorage as SyntaxKindSetStorage>::Set<K>);
+pub struct SyntaxKindSet<K>(<K::SetStorage as SyntaxKindSetStorage>::Set<K>)
+where
+    K: SyntaxKind;
 
-impl<K: SyntaxKind> SyntaxKindSet<K> {
+impl<K> SyntaxKindSet<K>
+where
+    K: SyntaxKind,
+{
     /// Returns an empty set.
     ///
     /// Fails to compile if [`Id::MAX`] does not fit within the bit width of
@@ -331,8 +390,9 @@ impl<K: SyntaxKind> SyntaxKindSet<K> {
     }
 }
 
-impl<K: SyntaxKind> fmt::Debug for SyntaxKindSet<K>
+impl<K> fmt::Debug for SyntaxKindSet<K>
 where
+    K: SyntaxKind,
     <K::SetStorage as SyntaxKindSetStorage>::Set<K>: fmt::Debug,
 {
     fn fmt(&self, fmt: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -340,7 +400,10 @@ where
     }
 }
 
-impl<K: SyntaxKind> BitOr for SyntaxKindSet<K> {
+impl<K> BitOr for SyntaxKindSet<K>
+where
+    K: SyntaxKind,
+{
     type Output = Self;
 
     #[inline]

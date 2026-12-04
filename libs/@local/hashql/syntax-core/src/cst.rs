@@ -11,7 +11,10 @@ use text_size::{TextRange, TextSize};
 use crate::{Language, syntax_kind::SyntaxKind, syntax_kind_set::SyntaxKindSet};
 
 /// Metadata connecting a marker type to a single node [`SyntaxKind`].
-pub trait NodeKind<L: Language + ?Sized> {
+pub trait NodeKind<L>
+where
+    L: Language + ?Sized,
+{
     /// Concrete node kind matched by [`SyntaxNode`].
     const KIND: L::Syntax;
 
@@ -20,7 +23,10 @@ pub trait NodeKind<L: Language + ?Sized> {
 }
 
 /// Metadata connecting a marker type to one or more token [`SyntaxKind`] variants.
-pub trait TokenKind<L: Language + ?Sized> {
+pub trait TokenKind<L>
+where
+    L: Language + ?Sized,
+{
     /// Type name emitted in [`fmt::Debug`] output for [`SyntaxToken`].
     const NAME: &'static str;
 
@@ -29,13 +35,19 @@ pub trait TokenKind<L: Language + ?Sized> {
 }
 
 /// Borrowed Rowan green token paired with its byte offset from the document start.
-pub struct SyntaxTokenData<'tree, L: ?Sized> {
+pub struct SyntaxTokenData<'tree, L>
+where
+    L: ?Sized,
+{
     data: &'tree GreenTokenData,
     offset: TextSize,
     _language: PhantomData<fn() -> L>,
 }
 
-impl<'tree, L: ?Sized> SyntaxTokenData<'tree, L> {
+impl<'tree, L> SyntaxTokenData<'tree, L>
+where
+    L: ?Sized,
+{
     /// Pairs `data` with its starting byte `offset`.
     #[inline]
     #[must_use]
@@ -88,7 +100,10 @@ where
     }
 }
 
-impl<L: ?Sized> fmt::Debug for SyntaxTokenData<'_, L> {
+impl<L> fmt::Debug for SyntaxTokenData<'_, L>
+where
+    L: ?Sized,
+{
     fn fmt(&self, fmt: &mut fmt::Formatter<'_>) -> fmt::Result {
         fmt.debug_struct("SyntaxTokenData")
             .field("data", &self.data)
@@ -97,24 +112,33 @@ impl<L: ?Sized> fmt::Debug for SyntaxTokenData<'_, L> {
     }
 }
 
-impl<L: ?Sized> Copy for SyntaxTokenData<'_, L> {}
+impl<L> Copy for SyntaxTokenData<'_, L> where L: ?Sized {}
 
-impl<L: ?Sized> Clone for SyntaxTokenData<'_, L> {
+impl<L> Clone for SyntaxTokenData<'_, L>
+where
+    L: ?Sized,
+{
     fn clone(&self) -> Self {
         *self
     }
 }
 
-impl<L: ?Sized> PartialEq for SyntaxTokenData<'_, L> {
+impl<L> PartialEq for SyntaxTokenData<'_, L>
+where
+    L: ?Sized,
+{
     fn eq(&self, other: &Self) -> bool {
         self.data == other.data && self.offset == other.offset
     }
 }
 
-impl<L: ?Sized> Eq for SyntaxTokenData<'_, L> {}
+impl<L> Eq for SyntaxTokenData<'_, L> where L: ?Sized {}
 
 /// Typed borrowed CST token view.
-pub trait Token<'tree, L: Language + ?Sized>: Copy {
+pub trait Token<'tree, L>: Copy
+where
+    L: Language + ?Sized,
+{
     /// Syntax kinds accepted by [`Token::cast`].
     const SYNTAX_KINDS: SyntaxKindSet<L::Syntax>;
 
@@ -142,7 +166,10 @@ pub trait Token<'tree, L: Language + ?Sized>: Copy {
 }
 
 /// Borrowed CST token constrained to the kinds named by [`TokenKind`] marker `K`.
-pub struct SyntaxToken<'tree, L: ?Sized, K> {
+pub struct SyntaxToken<'tree, L, K>
+where
+    L: ?Sized,
+{
     data: &'tree GreenTokenData,
     offset: TextSize,
     _kind: PhantomData<fn() -> (K, L)>,
@@ -195,30 +222,42 @@ where
     }
 }
 
-impl<L: ?Sized, K> Copy for SyntaxToken<'_, L, K> {}
+impl<L, K> Copy for SyntaxToken<'_, L, K> where L: ?Sized {}
 
-impl<L: ?Sized, K> Clone for SyntaxToken<'_, L, K> {
+impl<L, K> Clone for SyntaxToken<'_, L, K>
+where
+    L: ?Sized,
+{
     fn clone(&self) -> Self {
         *self
     }
 }
 
-impl<L: ?Sized, K> PartialEq for SyntaxToken<'_, L, K> {
+impl<L, K> PartialEq for SyntaxToken<'_, L, K>
+where
+    L: ?Sized,
+{
     fn eq(&self, other: &Self) -> bool {
         self.data == other.data && self.offset == other.offset
     }
 }
 
-impl<L: ?Sized, K> Eq for SyntaxToken<'_, L, K> {}
+impl<L, K> Eq for SyntaxToken<'_, L, K> where L: ?Sized {}
 
 /// Borrowed Rowan green node paired with its byte offset from the document start.
-pub struct SyntaxNodeData<'tree, L: ?Sized> {
+pub struct SyntaxNodeData<'tree, L>
+where
+    L: ?Sized,
+{
     data: &'tree GreenNodeData,
     offset: TextSize,
     _language: PhantomData<fn() -> L>,
 }
 
-impl<'tree, L: ?Sized> SyntaxNodeData<'tree, L> {
+impl<'tree, L> SyntaxNodeData<'tree, L>
+where
+    L: ?Sized,
+{
     /// Pairs `data` with its starting byte `offset`.
     #[inline]
     #[must_use]
@@ -319,7 +358,10 @@ where
     }
 }
 
-impl<L: ?Sized> fmt::Debug for SyntaxNodeData<'_, L> {
+impl<L> fmt::Debug for SyntaxNodeData<'_, L>
+where
+    L: ?Sized,
+{
     fn fmt(&self, fmt: &mut fmt::Formatter<'_>) -> fmt::Result {
         fmt.debug_struct("SyntaxNodeData")
             .field("data", &self.data)
@@ -328,24 +370,33 @@ impl<L: ?Sized> fmt::Debug for SyntaxNodeData<'_, L> {
     }
 }
 
-impl<L: ?Sized> Copy for SyntaxNodeData<'_, L> {}
+impl<L> Copy for SyntaxNodeData<'_, L> where L: ?Sized {}
 
-impl<L: ?Sized> Clone for SyntaxNodeData<'_, L> {
+impl<L> Clone for SyntaxNodeData<'_, L>
+where
+    L: ?Sized,
+{
     fn clone(&self) -> Self {
         *self
     }
 }
 
-impl<L: ?Sized> PartialEq for SyntaxNodeData<'_, L> {
+impl<L> PartialEq for SyntaxNodeData<'_, L>
+where
+    L: ?Sized,
+{
     fn eq(&self, other: &Self) -> bool {
         self.data == other.data && self.offset == other.offset
     }
 }
 
-impl<L: ?Sized> Eq for SyntaxNodeData<'_, L> {}
+impl<L> Eq for SyntaxNodeData<'_, L> where L: ?Sized {}
 
 /// Typed borrowed CST node view.
-pub trait Node<'tree, L: Language + ?Sized>: Copy {
+pub trait Node<'tree, L>: Copy
+where
+    L: Language + ?Sized,
+{
     /// Syntax kinds accepted by [`Node::cast`].
     const SYNTAX_KINDS: SyntaxKindSet<L::Syntax>;
 
@@ -380,7 +431,10 @@ pub trait Node<'tree, L: Language + ?Sized>: Copy {
 }
 
 /// Borrowed CST node constrained to the single kind named by [`NodeKind`] marker `K`.
-pub struct SyntaxNode<'tree, L: ?Sized, K> {
+pub struct SyntaxNode<'tree, L, K>
+where
+    L: ?Sized,
+{
     data: &'tree GreenNodeData,
     offset: TextSize,
     _kind: PhantomData<fn() -> (K, L)>,
@@ -434,25 +488,34 @@ where
     }
 }
 
-impl<L: ?Sized, K> Copy for SyntaxNode<'_, L, K> {}
+impl<L, K> Copy for SyntaxNode<'_, L, K> where L: ?Sized {}
 
-impl<L: ?Sized, K> Clone for SyntaxNode<'_, L, K> {
+impl<L, K> Clone for SyntaxNode<'_, L, K>
+where
+    L: ?Sized,
+{
     fn clone(&self) -> Self {
         *self
     }
 }
 
-impl<L: ?Sized, K> PartialEq for SyntaxNode<'_, L, K> {
+impl<L, K> PartialEq for SyntaxNode<'_, L, K>
+where
+    L: ?Sized,
+{
     fn eq(&self, other: &Self) -> bool {
         self.data == other.data && self.offset == other.offset
     }
 }
 
-impl<L: ?Sized, K> Eq for SyntaxNode<'_, L, K> {}
+impl<L, K> Eq for SyntaxNode<'_, L, K> where L: ?Sized {}
 
 /// Associates an owned [`Document`](crate::parser::Document) root marker with its borrowed CST
 /// item type and extraction rule.
-pub trait TreeRoot<L: Language + ?Sized> {
+pub trait TreeRoot<L>
+where
+    L: Language + ?Sized,
+{
     /// Top-level CST item extracted from the document root.
     type Item<'tree>;
 
@@ -464,8 +527,9 @@ pub trait TreeRoot<L: Language + ?Sized> {
 /// [`NodeKind`] marker for the document root node of [`TreeRoot`] `R`.
 pub struct RootKind<R>(!, PhantomData<fn() -> R>);
 
-impl<L: Language + ?Sized, R> NodeKind<L> for RootKind<R>
+impl<L, R> NodeKind<L> for RootKind<R>
 where
+    L: Language + ?Sized,
     R: TreeRoot<L>,
 {
     const KIND: L::Syntax = L::Syntax::ROOT;
@@ -475,8 +539,9 @@ where
 /// Borrowed document root CST node for [`TreeRoot`] `R`.
 pub type Root<'tree, L, R> = SyntaxNode<'tree, L, RootKind<R>>;
 
-impl<'tree, L: Language + ?Sized, R> Root<'tree, L, R>
+impl<'tree, L, R> Root<'tree, L, R>
 where
+    L: Language + ?Sized,
     R: TreeRoot<L>,
 {
     /// Wraps a Rowan root green node at byte offset `0`.

@@ -16,7 +16,10 @@ pub fn assert_source_len(source: &str) -> TextSize {
 }
 
 /// Single lexed token carrying its syntax kind, source range, and optional lexical error.
-pub trait Token<L: Language + ?Sized>: Copy {
+pub trait Token<L>: Copy
+where
+    L: Language + ?Sized,
+{
     /// Lexical error payload attached to malformed tokens.
     type Error;
 
@@ -34,7 +37,10 @@ pub trait Token<L: Language + ?Sized>: Copy {
 }
 
 /// Streaming tokenizer over a borrowed source string.
-pub trait Lexer<'source, L: Language + ?Sized> {
+pub trait Lexer<'source, L>
+where
+    L: Language + ?Sized,
+{
     /// Concrete token produced by this lexer.
     type Token: Token<L>;
 

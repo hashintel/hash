@@ -94,7 +94,10 @@ pub trait Language {
 }
 
 /// Entry-point grammar parsed inside a root node by [`Parser::parse_in`].
-pub trait Grammar<L: Language + ?Sized> {
+pub trait Grammar<L>
+where
+    L: Language + ?Sized,
+{
     /// Root CST marker selecting the item returned by [`Document::tree`].
     type Root: cst::TreeRoot<L>;
 
@@ -822,7 +825,10 @@ mod tests {
 
     struct MiniGrammar;
 
-    fn parse_group<A: Allocator + Clone>(parser: &mut Parser<'_, '_, MiniLang, A>) {
+    fn parse_group<A>(parser: &mut Parser<'_, '_, MiniLang, A>)
+    where
+        A: Allocator + Clone,
+    {
         parser.with_depth(|parser| {
             ensure_sufficient_stack(|| {
                 let Some(mut open) = parser.peek() else {
@@ -859,7 +865,10 @@ mod tests {
     impl Grammar<MiniLang> for MiniGrammar {
         type Root = MiniRoot;
 
-        fn parse<A: Allocator + Clone>(parser: &mut Parser<'_, '_, MiniLang, A>) {
+        fn parse<A>(parser: &mut Parser<'_, '_, MiniLang, A>)
+        where
+            A: Allocator + Clone,
+        {
             parse_group(parser);
 
             while let Some(token) = parser.peek() {

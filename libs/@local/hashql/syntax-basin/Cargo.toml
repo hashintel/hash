@@ -26,10 +26,19 @@ unicode-normalization = { workspace = true }
 unicode-properties    = { workspace = true, features = ["general-category"] }
 
 [dev-dependencies]
-hashql-diagnostics = { workspace = true, features = ["render"] }
-insta              = { workspace = true }
-proptest           = { workspace = true, features = ["attr-macro"] }
-rstest             = { workspace = true }
+codspeed-criterion-compat = { workspace = true }
+hashql-diagnostics        = { workspace = true, features = ["render"] }
+insta                     = { workspace = true }
+proptest                  = { workspace = true, features = ["attr-macro"] }
+rstest                    = { workspace = true }
+
+[features]
+bench = []
 
 [lints]
 workspace = true
+
+[[bench]]
+name              = "basin"
+harness           = false
+required-features = ["bench"]
