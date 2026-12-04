@@ -88,7 +88,7 @@ pub use self::{
         feed::{EntityDeletion, EntityEnd, EntityEvent, EntityEventStream, EntityUpdate},
         outbox::{
             EntityChangeKind, EntityOutboxCursor, EntityOutboxEvent, EntityOutboxMatch,
-            TransactionId,
+            MatchedSubscription, TransactionId,
         },
     },
     pool::{
