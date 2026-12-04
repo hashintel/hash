@@ -201,6 +201,13 @@ describe("summariseRun", () => {
       "settled",
       (time) => 30 * (1 - Math.exp(-time / 10)) + jitter(),
     ],
+    // Already at its level at t = 0: the jitter is the whole range.
+    ["a level that is noisy from the start", "settled", () => 10 + jitter()],
+    [
+      "a level that is noisy from the start, at another scale",
+      "settled",
+      () => 0.002 + 0.0001 * jitter(),
+    ],
   ])("%s ends %s", (_name, ending, meanAt) => {
     const summary = summariseRun(
       runOf([

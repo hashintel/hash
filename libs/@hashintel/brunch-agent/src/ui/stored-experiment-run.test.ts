@@ -341,28 +341,62 @@ describe("packRunWithin", () => {
     expect(jsonBytes(packed)).toBeLessThanOrEqual(8_000);
   });
 
-  // Every count from 100 down is packed before one fits: about five seconds.
-  test(
-    "80 metrics fit, at the first and last time points of each",
-    { timeout: 30_000 },
-    () => {
-      const run = runOf(
-        Array.from({ length: 80 }, (_, metric) =>
-          distributionFrames(`metric-${metric}`, timesOf(401), (_time, index) =>
-            Array.from(
-              { length: 60 },
-              (_unused, run) => [index / 140 + run / 59 + metric, 1] as const,
-            ),
+  test("80 metrics fit, at the first and last time points of each", () => {
+    const run = runOf(
+      Array.from({ length: 80 }, (_, metric) =>
+        distributionFrames(`metric-${metric}`, timesOf(401), (_time, index) =>
+          Array.from(
+            { length: 60 },
+            (_unused, run) => [index / 140 + run / 59 + metric, 1] as const,
           ),
-        ).flat(),
-      );
-      const { packed, fits } = packRunWithin(run);
-      expect(fits).toBe(true);
-      expect(packed.reduction.maxPoints).toBe(2);
-      expect(packed.metrics).toHaveLength(80);
-      expect(jsonBytes(packed)).toBeLessThanOrEqual(65_536);
-    },
+        ),
+      ).flat(),
+    );
+    const { packed, fits } = packRunWithin(run);
+    expect(fits).toBe(true);
+    expect(packed.reduction.maxPoints).toBe(2);
+    expect(packed.metrics).toHaveLength(80);
+    expect(jsonBytes(packed)).toBeLessThanOrEqual(65_536);
+  });
+
+  /**
+   * 20 metrics shaped like an SIR run's: 2,001 frames of 30 runs, each run's
+   * curve rising and falling at its own pace, so every frame's 30 values are
+   * distinct reals.
+   */
+  const sirLikeRun = runOf(
+    Array.from({ length: 20 }, (_, metric) =>
+      distributionFrames(`metric-${metric}`, timesOf(2_001, 0.01), (time) =>
+        Array.from({ length: 30 }, (_unused, run) => {
+          const pace = 1 + run / 29 + metric / 19;
+          return [
+            (1 + metric) * pace * time * Math.exp(-pace * time) + run / 1_000,
+            1,
+          ] as const;
+        }),
+      ),
+    ).flat(),
   );
+
+  // The fastest of five, so other test files running alongside don't
+  // decide it; the earlier scan from 100 down took about 0.5 s.
+  test("20 SIR-like metrics of 2,001 frames pack well within a frame budget of the main thread", () => {
+    const timings = Array.from({ length: 5 }, () => {
+      const started = performance.now();
+      expect(packRunWithin(sirLikeRun).fits).toBe(true);
+      return performance.now() - started;
+    });
+    expect(Math.min(...timings)).toBeLessThan(100);
+  });
+
+  test("20 SIR-like metrics keep the most time points that fit", () => {
+    const { packed } = packRunWithin(sirLikeRun);
+    const { maxPoints } = packed.reduction;
+    expect(maxPoints).toBeLessThan(100);
+    expect(packedBytesAt(sirLikeRun, maxPoints)).toBeLessThanOrEqual(65_536);
+    for (let larger = maxPoints + 1; larger <= 100; larger++)
+      expect(packedBytesAt(sirLikeRun, larger)).toBeGreaterThan(65_536);
+  });
 
   test("an optimisation whose visited points alone exceed the limit doesn't fit, and says so", () => {
     const run: RunSource = {
@@ -395,17 +429,46 @@ describe("packRunWithin", () => {
     expect(packed.sweep?.visited).toHaveLength(3_000);
   });
 
-  test("finds the most time points that fit where a smaller count doesn't, which bisection would miss", () => {
-    // Each frame's whole-numbered values spread differently, so rebinning
-    // over more frames can make the copy smaller.
-    const run = runOf(
-      distributionFrames("metric", timesOf(401, 1), (_, index) =>
-        Array.from(
-          { length: 30 + (index % 50) },
-          (_unused, value) => [value * (1 + (index % 7)), 1] as const,
-        ),
+  // Each frame's whole-numbered values spread differently, so rebinning
+  // over more frames can make the copy smaller.
+  const unevenRun = runOf(
+    distributionFrames("metric", timesOf(401, 1), (_, index) =>
+      Array.from(
+        { length: 30 + (index % 50) },
+        (_unused, value) => [value * (1 + (index % 7)), 1] as const,
       ),
-    );
+    ),
+  );
+
+  /** The most time points whose copy fits, tried at every count. */
+  const mostThatFit = (run: RunSource, byteLimit: number) => {
+    for (let count = 100; count >= 2; count--)
+      if (packedBytesAt(run, count) <= byteLimit) return count;
+    return null;
+  };
+
+  test.each<[string, RunSource, number]>([
+    ["the mixed run", mixedRun, 3_000],
+    ["the mixed run", mixedRun, 5_000],
+    ["the mixed run", mixedRun, 8_000],
+    ["the mixed run", mixedRun, 12_000],
+    ["the mixed run", mixedRun, 20_000],
+    ["the uneven run", unevenRun, 4_000],
+    ["the uneven run", unevenRun, 6_000],
+    ["the uneven run", unevenRun, 8_000],
+    ["the uneven run", unevenRun, 11_000],
+  ])(
+    "%s within %d bytes keeps the most time points any count fits at",
+    (_name, run, byteLimit) => {
+      const { packed, fits } = packRunWithin(run, { byteLimit });
+      const most = mostThatFit(run, byteLimit);
+      expect(fits).toBe(most !== null);
+      expect(packed.reduction.maxPoints).toBe(most ?? 2);
+    },
+  );
+
+  test("finds the most time points that fit where a smaller count doesn't, which bisection would miss", () => {
+    const run = unevenRun;
     const byteLimit = 8_000;
     const { packed, fits } = packRunWithin(run, { byteLimit });
     expect(fits).toBe(true);
