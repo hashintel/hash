@@ -2,7 +2,7 @@ import { chipClasses } from "@mui/material";
 
 import type { SxProps, Theme } from "@mui/material";
 
-const dsFilterChipHeight = "24px";
+const dsFilterChipHeight = "26px";
 
 const basePillSx = {
   height: dsFilterChipHeight,
