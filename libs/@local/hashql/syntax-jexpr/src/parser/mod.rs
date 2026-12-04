@@ -1,7 +1,12 @@
 use alloc::borrow::Cow;
 use core::{alloc::Allocator, marker::PhantomData, ops::ControlFlow};
 
-use hashql_syntax_core::{Language, lexer::Lexer as _, stack::ensure_sufficient_stack};
+use hashql_syntax_core::{
+    Language,
+    lexer::{Lexer as _, Token as _},
+    parser::{LexerError, LexerToken},
+    stack::ensure_sufficient_stack,
+};
 use text_size::{TextRange, TextSize};
 
 use crate::{
@@ -40,16 +45,116 @@ impl Language for JExpr {
 
     #[cold]
     #[inline(never)]
-    fn record_lex_error<A>(
-        lexer: &Lexer<'_>,
-        errors: &mut Vec<SyntaxError<A>, A>,
-        _state: &mut (),
-        range: TextRange,
-        error: LexError,
+    fn record_lex_error<'source, A>(
+        parser: &mut hashql_syntax_core::Parser<'source, '_, Self, A>,
+        token: LexerToken<'source, Self>,
+        error: LexerError<'source, Self>,
     ) where
         A: Allocator + Clone,
     {
-        record_lex_error(lexer, errors, range, error);
+        let token_range = token.range();
+        match error {
+            LexError::String { error, range } => {
+                let error = StringError::from(error);
+                let context = string_error_context(
+                    parser.lexer(),
+                    parser.allocator().clone(),
+                    token_range,
+                    range,
+                    error,
+                );
+
+                parser.push_error(SyntaxError::new(
+                    range,
+                    SyntaxErrorKind::Lexer(LexerErrorKind::InvalidString { error, context }),
+                ));
+            }
+            LexError::SingleQuotedString => {
+                let replacement = single_quoted_to_double_quoted(parser.lexer().slice(token_range));
+                parser.push_error(SyntaxError::new(
+                    token_range,
+                    SyntaxErrorKind::Lexer(LexerErrorKind::SingleQuotedString { replacement }),
+                ));
+            }
+            LexError::Number(error) => {
+                let raw = parser.lexer().slice(token_range).to_owned();
+                parser.push_error(SyntaxError::new(
+                    error.range,
+                    SyntaxErrorKind::Lexer(LexerErrorKind::InvalidNumber {
+                        error: error.kind,
+                        token_range,
+                        raw,
+                    }),
+                ));
+            }
+            LexError::InvalidWord => {
+                let word = parser.lexer().slice(token_range);
+
+                // `-Infinity` lexes as a bare `-` and a word, and is one mistake.
+                if matches!(word, "Infinity" | "NaN")
+                    && let Some(last) = parser.errors_mut().last_mut()
+                    && last.range().end() == token_range.start()
+                    && let SyntaxErrorKind::Lexer(LexerErrorKind::InvalidNumber {
+                        token_range: sign,
+                        raw,
+                        ..
+                    }) = last.kind_mut()
+                    && raw == "-"
+                {
+                    let range = sign.cover(token_range);
+                    *last = SyntaxError::new(
+                        range,
+                        SyntaxErrorKind::Lexer(LexerErrorKind::InvalidToken {
+                            text: format!("-{word}"),
+                        }),
+                    );
+
+                    return;
+                }
+
+                parser.push_error(SyntaxError::new(
+                    token_range,
+                    SyntaxErrorKind::Lexer(LexerErrorKind::InvalidToken {
+                        text: word.to_owned(),
+                    }),
+                ));
+            }
+            LexError::UnterminatedBlockComment => {
+                let opener =
+                    TextRange::at(token_range.start(), TextSize::new(2).min(token_range.len()));
+                let eof = parser.lexer().eof_offset();
+                let unclosed = Vec::new_in(parser.allocator().clone());
+                parser.push_error(SyntaxError::new(
+                    opener,
+                    SyntaxErrorKind::Lexer(LexerErrorKind::UnterminatedBlockComment {
+                        eof,
+                        unclosed,
+                    }),
+                ));
+            }
+            LexError::UnrecognizedCharacter => {
+                let text = parser.lexer().slice(token_range);
+
+                // A run of unrecognized characters, such as `*/`, is one mistake.
+                if let Some(last) = parser.errors_mut().last_mut()
+                    && last.range().end() == token_range.start()
+                    && let SyntaxErrorKind::Lexer(LexerErrorKind::InvalidCharacter { text: run }) =
+                        last.kind_mut()
+                {
+                    run.push_str(text);
+                    last.extend_to(token_range.end());
+
+                    return;
+                }
+
+                parser.push_error(SyntaxError::new(
+                    token_range,
+                    SyntaxErrorKind::Lexer(LexerErrorKind::InvalidCharacter {
+                        text: text.to_owned(),
+                    }),
+                ));
+            }
+        }
     }
 }
 
@@ -133,7 +238,7 @@ where
                     .errors()
                     .last()
                     .is_some_and(|err| err.range() == trailing_range);
-                let error_before = parser.error_count();
+                let error_before = parser.errors().len();
 
                 parser.start_node(SyntaxKind::Error);
                 while let Some(token) = parser.peek() {
@@ -141,7 +246,7 @@ where
                 }
                 parser.finish_node();
 
-                if !already_reported && !is_invalid && parser.error_count() == error_before {
+                if !already_reported && !is_invalid && parser.errors().len() == error_before {
                     let trailing_range = TextRange::new(trailing_start, parser.last_token_end());
                     error(parser, trailing_range, SyntaxErrorKind::ExpectedEof);
                 }
@@ -413,109 +518,6 @@ fn string_error_context<A: Allocator>(
         high_surrogate,
         invalid_unit,
         unclosed: Vec::new_in(alloc),
-    }
-}
-
-fn record_lex_error<A>(
-    lexer: &Lexer<'_>,
-    errors: &mut Vec<SyntaxError<A>, A>,
-    token_range: TextRange,
-    lex_error: LexError,
-) where
-    A: Allocator + Clone,
-{
-    match lex_error {
-        LexError::String { error, range } => {
-            let error = StringError::from(error);
-            let context =
-                string_error_context(lexer, errors.allocator().clone(), token_range, range, error);
-            errors.push(SyntaxError::new(
-                range,
-                SyntaxErrorKind::Lexer(LexerErrorKind::InvalidString { error, context }),
-            ));
-        }
-        LexError::SingleQuotedString => {
-            let replacement = single_quoted_to_double_quoted(lexer.slice(token_range));
-            errors.push(SyntaxError::new(
-                token_range,
-                SyntaxErrorKind::Lexer(LexerErrorKind::SingleQuotedString { replacement }),
-            ));
-        }
-        LexError::Number(error) => {
-            let raw = lexer.slice(token_range).to_owned();
-            errors.push(SyntaxError::new(
-                error.range,
-                SyntaxErrorKind::Lexer(LexerErrorKind::InvalidNumber {
-                    error: error.kind,
-                    token_range,
-                    raw,
-                }),
-            ));
-        }
-        LexError::InvalidWord => {
-            let word = lexer.slice(token_range);
-
-            // `-Infinity` lexes as a bare `-` and a word, and is one mistake.
-            if matches!(word, "Infinity" | "NaN")
-                && let Some(last) = errors.last_mut()
-                && last.range().end() == token_range.start()
-                && let SyntaxErrorKind::Lexer(LexerErrorKind::InvalidNumber {
-                    token_range: sign,
-                    raw,
-                    ..
-                }) = last.kind_mut()
-                && raw == "-"
-            {
-                let range = sign.cover(token_range);
-                *last = SyntaxError::new(
-                    range,
-                    SyntaxErrorKind::Lexer(LexerErrorKind::InvalidToken {
-                        text: format!("-{word}"),
-                    }),
-                );
-
-                return;
-            }
-
-            errors.push(SyntaxError::new(
-                token_range,
-                SyntaxErrorKind::Lexer(LexerErrorKind::InvalidToken {
-                    text: word.to_owned(),
-                }),
-            ));
-        }
-        LexError::UnterminatedBlockComment => {
-            let opener =
-                TextRange::at(token_range.start(), TextSize::new(2).min(token_range.len()));
-            let eof = lexer.eof_offset();
-            let unclosed = Vec::new_in(errors.allocator().clone());
-            errors.push(SyntaxError::new(
-                opener,
-                SyntaxErrorKind::Lexer(LexerErrorKind::UnterminatedBlockComment { eof, unclosed }),
-            ));
-        }
-        LexError::UnrecognizedCharacter => {
-            let text = lexer.slice(token_range);
-
-            // A run of unrecognized characters, such as `*/`, is one mistake.
-            if let Some(last) = errors.last_mut()
-                && last.range().end() == token_range.start()
-                && let SyntaxErrorKind::Lexer(LexerErrorKind::InvalidCharacter { text: run }) =
-                    last.kind_mut()
-            {
-                run.push_str(text);
-                last.extend_to(token_range.end());
-
-                return;
-            }
-
-            errors.push(SyntaxError::new(
-                token_range,
-                SyntaxErrorKind::Lexer(LexerErrorKind::InvalidCharacter {
-                    text: text.to_owned(),
-                }),
-            ));
-        }
     }
 }
 

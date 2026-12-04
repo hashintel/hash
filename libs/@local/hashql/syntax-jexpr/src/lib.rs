@@ -66,22 +66,25 @@ pub(crate) mod parser;
 pub(crate) mod pointer;
 #[cfg(feature = "schemars")]
 pub mod schema;
+mod span;
 pub(crate) mod syntax_kind;
 pub(crate) mod syntax_kind_set;
 #[cfg(test)]
 mod tests;
 
-pub use hashql_syntax_core::{ParserOptions, Span};
+pub use hashql_syntax_core::ParserOptions;
 
+use self::span::JExprSpanTable;
 pub use self::{
     error::{JExprDiagnostic, JExprDiagnosticCategory},
     pointer::{JsonPointer, JsonPointers},
+    span::Span,
 };
 
 /// Parser from J-Expr source to the HashQL AST.
 pub struct Parser<'heap, 'spans> {
     heap: &'heap Heap,
-    spans: &'spans mut SpanTable<Span>,
+    spans: JExprSpanTable<'spans>,
     options: ParserOptions,
 }
 
@@ -95,7 +98,7 @@ impl<'heap, 'spans> Parser<'heap, 'spans> {
     ) -> Self {
         Self {
             heap,
-            spans,
+            spans: JExprSpanTable::new(spans),
             options,
         }
     }
@@ -121,7 +124,8 @@ impl<'heap, 'spans> Parser<'heap, 'spans> {
         let parse =
             parser::parse_cst_in::<parser::expr::ExprGrammar, _>(source, self.options, &alloc);
 
-        let status = lower::lower_expr_in(self.heap, self.spans, self.options, &parse, &alloc);
+        let status =
+            lower::lower_expr_in(self.heap, self.spans.as_mut(), self.options, &parse, &alloc);
         (status, JsonPointers::from_tree(parse.into_tree()))
     }
 
@@ -168,7 +172,8 @@ impl<'heap, 'spans> Parser<'heap, 'spans> {
         let parse =
             parser::parse_cst_in::<parser::value::ValueGrammar, _>(source, self.options, &alloc);
 
-        let status = lower::lower_value_in(self.heap, self.spans, self.options, &parse, &alloc);
+        let status =
+            lower::lower_value_in(self.heap, self.spans.as_mut(), self.options, &parse, &alloc);
         (status, JsonPointers::from_tree(parse.into_tree()))
     }
 
@@ -220,7 +225,8 @@ impl<'heap, 'spans> Parser<'heap, 'spans> {
         let parse =
             parser::parse_cst_in::<parser::inputs::InputsGrammar, _>(source, self.options, &alloc);
 
-        let status = lower::lower_inputs_in(self.heap, self.spans, self.options, &parse, &alloc);
+        let status =
+            lower::lower_inputs_in(self.heap, self.spans.as_mut(), self.options, &parse, &alloc);
         (status, JsonPointers::from_tree(parse.into_tree()))
     }
 

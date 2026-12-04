@@ -57,7 +57,8 @@ impl ParseCache {
     }
 }
 
-type LexerError<'source, L> = <<<L as Language>::Lexer<'source> as Lexer<'source, L>>::Token as crate::lexer::Token<L>>::Error;
+pub type LexerError<'source, L> = <<<L as Language>::Lexer<'source> as Lexer<'source, L>>::Token as crate::lexer::Token<L>>::Error;
+pub type LexerToken<'source, L> = <<L as Language>::Lexer<'source> as Lexer<'source, L>>::Token;
 
 /// Frontend language hooks binding a lexer, syntax kinds, errors, and scratch state to [`Parser`].
 pub trait Language {
@@ -79,10 +80,8 @@ pub trait Language {
 
     /// Translates a token-level lexical error into one or more entries in `errors`.
     fn record_lex_error<'source, A>(
-        lexer: &Self::Lexer<'source>,
-        errors: &mut Vec<Self::Error<A>, A>,
-        state: &mut Self::State,
-        range: TextRange,
+        parser: &mut Parser<'source, '_, Self, A>,
+        token: LexerToken<'source, Self>,
         error: LexerError<'source, Self>,
     ) where
         A: Allocator + Clone;
@@ -331,15 +330,8 @@ where
     /// Mutably borrows the collected error vector (for example to coalesce or annotate an earlier
     /// diagnostic).
     #[inline]
-    pub const fn errors_mut(&mut self) -> &mut Vec<L::Error<A>, A> {
+    pub const fn errors_mut(&mut self) -> &mut [L::Error<A>] {
         &mut self.errors
-    }
-
-    /// Returns the number of errors recorded so far.
-    #[inline]
-    #[must_use]
-    pub const fn error_count(&self) -> usize {
-        self.errors.len()
     }
 
     /// Appends a diagnostic error to the parser.
@@ -404,6 +396,7 @@ where
         if self.depth > self.max_depth {
             self.max_depth = self.depth;
         }
+
         let result = parse(self);
         self.depth -= 1;
         result
@@ -486,13 +479,7 @@ where
         };
 
         if let Some(error) = token.error() {
-            L::record_lex_error(
-                &self.lexer,
-                &mut self.errors,
-                &mut self.state,
-                token.range(),
-                error,
-            );
+            L::record_lex_error(self, token, error);
         }
 
         self.builder
@@ -521,14 +508,9 @@ where
                 Lookahead::Token(trivia) => {
                     self.lookahead = Lookahead::Empty;
                     if let Some(error) = trivia.error() {
-                        L::record_lex_error(
-                            &self.lexer,
-                            &mut self.errors,
-                            &mut self.state,
-                            trivia.range(),
-                            error,
-                        );
+                        L::record_lex_error(self, trivia, error);
                     }
+
                     self.builder
                         .token(trivia.kind().into_raw(), self.lexer.slice(trivia.range()));
                 }
@@ -570,6 +552,7 @@ where
     pub fn peek_adjacent(&mut self) -> Option<PeekToken<'_, 'source, 'cache, L, A>> {
         let last_end = self.last_token_end;
         let token = self.raw_peek()?;
+
         (!token.kind().is_trivia() && token.range().start() == last_end).then_some(token)
     }
 
@@ -629,6 +612,7 @@ where
             token.commit_node(L::Syntax::ERROR);
             skipped = true;
         }
+
         skipped
     }
 }
@@ -644,7 +628,7 @@ mod tests {
 
     use text_size::{TextRange, TextSize};
 
-    use super::{Grammar, Language, ParseCache, Parser, ParserOptions};
+    use super::{Grammar, Language, LexerError, LexerToken, ParseCache, Parser, ParserOptions};
     use crate::{
         cst::{self, Node as _},
         lexer::{Lexer, Token, assert_source_len},
@@ -772,16 +756,14 @@ mod tests {
             }
         }
 
-        fn record_lex_error<A>(
-            _lexer: &MiniLexer<'_>,
-            errors: &mut Vec<(TextRange, &'static str), A>,
-            _state: &mut (),
-            range: TextRange,
-            error: &'static str,
+        fn record_lex_error<'source, A>(
+            parser: &mut Parser<'source, '_, Self, A>,
+            token: LexerToken<'source, Self>,
+            error: LexerError<'source, Self>,
         ) where
             A: Allocator + Clone,
         {
-            errors.push((range, error));
+            parser.push_error((token.range(), error));
         }
     }
 

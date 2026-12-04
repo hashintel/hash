@@ -15,9 +15,9 @@ use crate::syntax_kind::SyntaxKind;
 /// Sealed fixed-width unsigned integer storage backing a [`SyntaxKindSet`].
 ///
 /// Implemented for `u8`, `u16`, `u32`, `u64`, and `u128`.
-pub impl(self) const trait SyntaxKindSetStorage: Copy + Eq + fmt::Debug {
+pub impl(self) const trait SyntaxKindSetStorage: Copy + Eq {
     /// Concrete bitset storing members of `K`.
-    type Set<K: Id>: Copy + Eq + fmt::Debug;
+    type Set<K: Id>: Copy + Eq;
 
     /// Returns an empty bitset covering `K::MIN..=K::MAX`.
     fn empty<K: const Id>() -> Self::Set<K>;
@@ -134,11 +134,21 @@ pub enum Conjunction {
 }
 
 /// Bitset of [`SyntaxKind`] values stored in [`SyntaxKind::SetStorage`].
-#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+#[derive(Copy, Clone, PartialEq, Eq)]
 pub struct SyntaxKindSet<K: SyntaxKind>(<K::SetStorage as SyntaxKindSetStorage>::Set<K>);
+
+impl<K: SyntaxKind> fmt::Debug for SyntaxKindSet<K>
+where
+    <K::SetStorage as SyntaxKindSetStorage>::Set<K>: fmt::Debug,
+{
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_tuple("SyntaxKindSet").field(&self.0).finish()
+    }
+}
 
 impl<K: SyntaxKind> SyntaxKindSet<K> {
     /// Returns an empty set.
+    #[inline]
     #[must_use]
     pub const fn empty() -> Self
     where
@@ -148,6 +158,7 @@ impl<K: SyntaxKind> SyntaxKindSet<K> {
     }
 
     /// Returns a singleton set containing only `kind`.
+    #[inline]
     #[must_use]
     pub const fn from_kind(kind: K) -> Self
     where
@@ -159,6 +170,7 @@ impl<K: SyntaxKind> SyntaxKindSet<K> {
     }
 
     /// Returns a set containing every kind in `slice`.
+    #[inline]
     #[must_use]
     pub const fn from_slice(slice: &[K]) -> Self
     where
@@ -185,6 +197,7 @@ impl<K: SyntaxKind> SyntaxKindSet<K> {
     }
 
     /// Reports whether the set contains no kinds.
+    #[inline]
     #[must_use]
     pub const fn is_empty(self) -> bool
     where
@@ -194,6 +207,7 @@ impl<K: SyntaxKind> SyntaxKindSet<K> {
     }
 
     /// Returns the number of kinds in this set.
+    #[inline]
     #[must_use]
     pub const fn len(self) -> usize
     where
@@ -203,6 +217,7 @@ impl<K: SyntaxKind> SyntaxKindSet<K> {
     }
 
     /// Reports whether `self` and `other` contain the exact same kinds.
+    #[inline]
     #[must_use]
     pub const fn equals(self, other: Self) -> bool
     where
@@ -212,6 +227,7 @@ impl<K: SyntaxKind> SyntaxKindSet<K> {
     }
 
     /// Reports whether `kind` is a member of this set.
+    #[inline]
     #[must_use]
     pub const fn contains(self, kind: K) -> bool
     where
@@ -221,6 +237,7 @@ impl<K: SyntaxKind> SyntaxKindSet<K> {
     }
 
     /// Reports whether `self` and `other` share at least one member.
+    #[inline]
     #[must_use]
     pub const fn contains_any(self, other: Self) -> bool
     where
@@ -269,6 +286,7 @@ impl<K: SyntaxKind> SyntaxKindSet<K> {
 impl<K: SyntaxKind> BitOr for SyntaxKindSet<K> {
     type Output = Self;
 
+    #[inline]
     fn bitor(mut self, rhs: Self) -> Self {
         K::SetStorage::union(&mut self.0, &rhs.0);
         self

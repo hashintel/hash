@@ -78,7 +78,7 @@ where
     token.start_node(SyntaxKind::DictArrayEntry);
     let open = token.range();
     let parser = token.commit();
-    let error_start = parser.error_count();
+    let error_start = parser.errors().len();
 
     let mut count = 0_usize;
     let mut excess = Vec::new_in(parser.allocator().clone());
@@ -106,7 +106,7 @@ where
                 rest: excess,
             }),
         );
-    } else if count < 2 && parser.error_count() == error_start {
+    } else if count < 2 && parser.errors().len() == error_start {
         let range = TextRange::new(open.start(), parser.last_token_end());
         error(
             parser,
