@@ -4,7 +4,7 @@ use hashql_syntax_core::parser::Checkpoint;
 use text_size::TextRange;
 
 use super::{
-    BasinParser, BasinPeek, ColonRun, classify_colons_at, colon_run_after, followed_by_rparen,
+    BasinParser, BasinPeek,
     path::{IdentMode, ParsedIdent, parse_ident},
     r#type::parse_type,
 };
@@ -33,21 +33,15 @@ where
         return;
     }
 
-    // Empty struct `(:)` versus rooted path `(::Root)`.
-    if let Some(mut colon) = parser.peek()
+    // Empty struct `(:)`.
+    if let Some(colon) = parser.peek()
         && colon.kind() == SyntaxKind::Colon
-        && classify_colons_at(colon.source(), usize::from(colon.range().start()))
-            == ColonRun::Single
-        && followed_by_rparen(colon.source(), colon.range().end())
+        && let Ok(mut pair) = colon.peek_next()
+        && let [_, SyntaxKind::RParen] = pair.kinds()
     {
-        colon.start_node_at(checkpoint, SyntaxKind::StructType);
+        pair.start_node_at(checkpoint, SyntaxKind::StructType);
 
-        let parser = colon.commit();
-        parser
-            .peek()
-            .unwrap_or_else(|| unreachable!("followed_by_rparen guaranteed `)`"))
-            .commit();
-
+        let parser = pair.advance().commit();
         parser.finish_node();
         return;
     }
@@ -55,10 +49,9 @@ where
     // Struct `(ident: Type, ...)` versus tuple or grouped type `(Type)` / `(Type, ...)`.
     let is_struct = parser.peek().is_some_and(|first| {
         IDENT_TOKEN.contains(first.kind())
-            && matches!(
-                colon_run_after(first.source(), first.range().end()),
-                ColonRun::Single | ColonRun::TripleOrMore
-            )
+            && first
+                .peek_next()
+                .is_ok_and(|pair| matches!(pair.kinds(), [_, SyntaxKind::Colon]))
     });
     if is_struct {
         parser.start_node_at(checkpoint, SyntaxKind::StructType);

@@ -17,6 +17,7 @@
     impl_restriction,
 
     // Library Features
+    allocator_ext,
     const_convert,
     const_manually_drop_take,
 )]

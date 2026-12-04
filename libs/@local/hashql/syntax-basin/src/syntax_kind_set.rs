@@ -28,6 +28,7 @@ pub(crate) const TYPE_STARTER: SyntaxKindSet = SyntaxKindSet::from_slice(&[
     SyntaxKind::Question,
     SyntaxKind::LParen,
     SyntaxKind::Colon,
+    SyntaxKind::ColonColon,
 ]);
 
 /// Tokens that can start a generic argument or constraint inside `<...>`.

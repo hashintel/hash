@@ -1,4 +1,4 @@
-//! Proven single-token lookahead handle borrowing its [`Parser`].
+//! Proven lookahead handle borrowing its [`Parser`].
 
 use core::alloc::Allocator;
 
@@ -8,22 +8,28 @@ use text_size::TextRange;
 use super::{Language, LexerToken, Parser};
 use crate::lexer::Token as _;
 
-/// Proven lookahead token borrowing its [`Parser`].
+/// Proven lookahead over the next `N` tokens, borrowing its [`Parser`].
 ///
-/// Holding a `PeekToken` guarantees a buffered token in the parser's lookahead slot. Handles
-/// returned by [`Parser::peek`] hold a syntactic token after flushing leading trivia, whereas
-/// [`Parser::raw_peek`] may borrow a trivia token without flushing. Dropping a handle leaves the
-/// token buffered for a later peek. Calling [`PeekToken::commit`] clears the lookahead slot and
-/// emits the token into the green tree, reporting any attached lexical error. Non-trivia commits
-/// advance [`Parser::last_token_end`].
-pub struct PeekToken<'parser, 'source, 'cache, L, A: Allocator>
+/// Holding a `PeekToken` guarantees `N` buffered tokens. Handles returned by [`Parser::peek`] hold
+/// a syntactic token after flushing leading trivia, whereas [`Parser::raw_peek`] may borrow a
+/// trivia token without flushing. [`PeekToken::peek_next`] extends a one-token handle to the
+/// syntactic token after it, and the trivia between the two stays buffered until the first
+/// token is committed.
+///
+/// Dropping a handle leaves its tokens buffered for a later peek. Calling [`PeekToken::commit`]
+/// clears the lookahead slot and emits the token into the green tree, reporting any attached
+/// lexical error. Non-trivia commits advance [`Parser::last_token_end`].
+///
+/// Every accessor shared by all `N` describes the first token.
+pub struct PeekToken<'parser, 'source, 'cache, L, A: Allocator, const N: usize>
 where
     L: Language + ?Sized,
 {
     parser: &'parser mut Parser<'source, 'cache, L, A>,
 }
 
-impl<'parser, 'source, 'cache, L, A: Allocator> PeekToken<'parser, 'source, 'cache, L, A>
+impl<'parser, 'source, 'cache, L, A: Allocator, const N: usize>
+    PeekToken<'parser, 'source, 'cache, L, A, N>
 where
     L: Language + ?Sized,
 {
@@ -51,20 +57,6 @@ where
     #[must_use]
     pub fn range(&self) -> TextRange {
         self.token().range()
-    }
-
-    /// Returns the exact source slice spanned by this token.
-    #[inline]
-    #[must_use]
-    pub fn text(&self) -> &'source str {
-        self.parser.slice(self.range())
-    }
-
-    /// Returns the full source text.
-    #[inline]
-    #[must_use]
-    pub fn source(&self) -> &'source str {
-        self.parser.source()
     }
 
     /// Borrows the underlying language lexer.
@@ -106,7 +98,26 @@ where
     }
 }
 
-impl<'parser, 'source, 'cache, L, A> PeekToken<'parser, 'source, 'cache, L, A>
+impl<'parser, 'source, 'cache, L, A: Allocator> PeekToken<'parser, 'source, 'cache, L, A, 1>
+where
+    L: Language + ?Sized,
+{
+    /// Extends this handle to the syntactic token after this one.
+    ///
+    /// # Errors
+    ///
+    /// Returns this handle unchanged when the input ends before another syntactic token.
+    #[inline]
+    pub fn peek_next(self) -> Result<PeekToken<'parser, 'source, 'cache, L, A, 2>, Self> {
+        if self.parser.fill_queue() {
+            Ok(PeekToken::new(self.parser))
+        } else {
+            Err(self)
+        }
+    }
+}
+
+impl<'parser, 'source, 'cache, L, A> PeekToken<'parser, 'source, 'cache, L, A, 1>
 where
     L: Language + ?Sized,
     A: Allocator + Clone,
@@ -143,5 +154,57 @@ where
         let parser = self.commit();
         parser.finish_node();
         parser
+    }
+}
+
+impl<'parser, 'source, 'cache, L, A: Allocator> PeekToken<'parser, 'source, 'cache, L, A, 2>
+where
+    L: Language + ?Sized,
+{
+    /// Returns the kinds of both buffered tokens in source order.
+    #[inline]
+    #[must_use]
+    pub fn kinds(&self) -> [L::Syntax; 2] {
+        [self.kind(), self.parser.queued_kind()]
+    }
+
+    /// Narrows this handle to its first token, leaving the second buffered.
+    #[inline]
+    #[must_use]
+    pub const fn into_first(self) -> PeekToken<'parser, 'source, 'cache, L, A, 1> {
+        PeekToken::new(self.parser)
+    }
+}
+
+impl<'parser, 'source, 'cache, L, A> PeekToken<'parser, 'source, 'cache, L, A, 2>
+where
+    L: Language + ?Sized,
+    A: Allocator + Clone,
+{
+    /// Commits the first token and returns the handle of the second.
+    ///
+    /// The trivia between the two tokens is emitted into the open green node.
+    #[inline]
+    #[must_use]
+    pub fn advance(self) -> PeekToken<'parser, 'source, 'cache, L, A, 1> {
+        self.parser.commit_lookahead();
+        self.parser.load_queued();
+
+        PeekToken::new(self.parser)
+    }
+
+    /// Wraps the first token inside a new green node of `kind` and returns the handle of the
+    /// second.
+    ///
+    /// The trivia between the two tokens is emitted after the new node closes.
+    #[inline]
+    #[must_use]
+    pub fn advance_node(mut self, kind: L::Syntax) -> PeekToken<'parser, 'source, 'cache, L, A, 1> {
+        self.start_node(kind);
+        self.parser.commit_lookahead();
+        self.parser.finish_node();
+        self.parser.load_queued();
+
+        PeekToken::new(self.parser)
     }
 }
