@@ -1,31 +1,57 @@
 import { useApolloClient } from "@apollo/client";
 import { useEffect, useMemo, useRef } from "react";
 
+import { type QueryTemporalAxes } from "@blockprotocol/graph";
 import { getEntities, getRoots } from "@blockprotocol/graph/stdlib";
 import {
   type ClosedMultiEntityType,
   type EntityId,
   type VersionedUrl,
+  type WebId,
   extractBaseUrl,
   extractDraftIdFromEntityId,
   extractWebIdFromEntityId,
+  isOwnedOntologyElementMetadata,
+  validateVersionedUrl,
 } from "@blockprotocol/type-system";
 import {
   brunchTools,
+  type HashEntityCountInput,
+  type HashEntityCountJoinResult,
+  type HashEntityCountResult,
   type HashEntityReadInput,
+  type HashEntityReadOversized,
   type HashEntityReadResult,
   type HashEntityTypeReadInput,
+  type HashEntityTypeReadOversized,
   type HashEntityTypeReadResult,
+  type HashJoinEndpointAnchor,
+  type HashJoinEntity,
+  type HashJoinGraph,
+  type HashJoinTypeSelector,
   type HashReadFailure,
   type HashWebReadResult,
+  type HashWebScope,
+  hashBaseEntityId,
+  hashEntityReadDefaultLimit,
   hashEntityReadDefaultTraversalDepth,
+  hashEntityReadMaxPayloadBytes,
+  hashEntityTypeReadDefaultLimit,
+  hashEntityTypeSelectorKind,
+  hashIsPublishedVersionedUrl,
+  hashPropertyBaseUrl,
+  hashPropertySlug,
+  hashReadLabelPreviewLength,
+  parseHashEntityCountInput,
   parseHashEntityReadInput,
   parseHashEntityTypeReadInput,
   parseHashWebReadInput,
+  runHashEntityJoinCount,
 } from "@hashintel/brunch-agent";
 import {
   deserializeQueryEntitySubgraphResponse,
   getClosedMultiEntityTypeFromMap,
+  type HashEntity,
   type QueryEntitySubgraphRequest,
 } from "@local/hash-graph-sdk/entity";
 import { generateEntityLabel } from "@local/hash-isomorphic-utils/generate-entity-label";
@@ -38,6 +64,7 @@ import {
 import { queryEntitySubgraphQuery } from "@local/hash-isomorphic-utils/graphql/queries/entity.queries";
 import { systemPropertyTypes } from "@local/hash-isomorphic-utils/ontology-type-ids";
 
+import { summarizeEntitiesQuery } from "../../../../../../graphql/queries/knowledge/entity.queries";
 import { queryEntityTypesQuery } from "../../../../../../graphql/queries/ontology/entity-type.queries";
 import { useAuthInfo } from "../../../../../shared/auth-info-context";
 
@@ -46,21 +73,150 @@ import type {
   QueryEntitySubgraphQueryVariables,
   QueryEntityTypesQuery,
   QueryEntityTypesQueryVariables,
+  SummarizeEntitiesQuery,
+  SummarizeEntitiesQueryVariables,
 } from "../../../../../../graphql/api-types.gen";
 import type { User } from "../../../../../../lib/user-and-org";
 import type { PetrinautAiAutomaticTool } from "@hashintel/brunch-agent/ui";
 import type {
+  EntityQueryCursor,
   EntityTraversalEdge,
   EntityTraversalPath,
   Filter,
 } from "@local/hash-graph-client";
 import type { ClosedMultiEntityTypesRootMap } from "@local/hash-graph-sdk/ontology";
 
-const isTypeUrl = (type: string) =>
-  type.startsWith("http://") || type.startsWith("https://");
-
 const anyOf = (filters: Filter[]): Filter[] =>
   filters.length === 0 ? [] : [{ any: filters }];
+
+/**
+ * Entities of any of these types: a title matches every type with that title
+ * at any version; a type base URL matches all versions of that type; a
+ * published versioned type URL matches that version only.
+ */
+const entityTypesFilter = (entityTypes: readonly string[] = []): Filter[] =>
+  anyOf(
+    entityTypes.map((type) => ({
+      equal: [
+        { path: ["type", hashEntityTypeSelectorKind(type)] },
+        { parameter: type },
+      ],
+    })),
+  );
+
+/**
+ * Entities whose properties hold every one of these values exactly, each
+ * property named by its base URL, or by a versioned id reduced to one: an
+ * entity's properties are keyed by base URL.
+ */
+const propertyEqualsFilter = (
+  propertyEquals: HashEntityReadInput["propertyEquals"] = [],
+): Filter[] =>
+  propertyEquals.map(({ property, value }) => ({
+    equal: [
+      { path: ["properties", hashPropertyBaseUrl(property)] },
+      { parameter: value },
+    ],
+  }));
+
+/** Entities in any of these webs. */
+const webIdsFilter = (webIds: readonly string[] = []): Filter[] =>
+  anyOf(
+    webIds.map((webId) => ({
+      equal: [{ path: ["webId"] }, { parameter: webId }],
+    })),
+  );
+
+/**
+ * Entities archived neither by their metadata flag nor, as pages and
+ * notifications are, by their `archived` property.
+ */
+const notArchivedFilters: Filter[] = [
+  { equal: [{ path: ["archived"] }, { parameter: false }] },
+  pageOrNotificationNotArchivedFilter,
+];
+
+/** What the reads need of the signed-in user. */
+export type HashWebReadUser = Pick<
+  User,
+  "accountId" | "shortname" | "displayName"
+> & {
+  memberOf: readonly {
+    org: Pick<User["memberOf"][number]["org"], "webId" | "shortname" | "name">;
+  }[];
+};
+
+const noUserSignedIn: HashReadFailure = {
+  error: "No user is signed in to HASH.",
+};
+
+/** The signed-in user's own web, then each org web they belong to. */
+const websOf = (user: HashWebReadUser): HashWebReadResult["webs"] => [
+  {
+    // A user's web id is their account id.
+    webId: user.accountId,
+    kind: "user" as const,
+    ...(user.shortname === undefined ? {} : { shortname: user.shortname }),
+    ...(user.displayName === undefined ? {} : { name: user.displayName }),
+  },
+  ...user.memberOf.map(({ org }) => ({
+    webId: org.webId,
+    kind: "organization" as const,
+    shortname: org.shortname,
+    name: org.name,
+  })),
+];
+
+/**
+ * The webs a read covers: those its input names (`named`), else the
+ * signed-in user's own web and each org web they belong to (`default`), so a
+ * read that names no web never reaches into HASH's shared webs or other
+ * users'. With no web named and no user signed in, there is nothing to cover.
+ */
+type HashReadWebScope = {
+  readonly scope: HashWebScope;
+  readonly webIds: readonly string[];
+};
+
+export const hashReadWebScope = (
+  webIds: readonly string[] | undefined,
+  user: HashWebReadUser | undefined,
+): HashReadWebScope | HashReadFailure => {
+  if (webIds !== undefined) {
+    return { scope: "named", webIds: [...new Set(webIds)] };
+  }
+  return user === undefined
+    ? noUserSignedIn
+    : { scope: "default", webIds: websOf(user).map(({ webId }) => webId) };
+};
+
+/**
+ * The webs an entity read is limited to. A read by `entityIds` alone is
+ * limited to none: an entity id names its web, so a named entity is read
+ * wherever it is. Otherwise the read's web scope (`hashReadWebScope`): the
+ * webs named, else the user's own and org webs.
+ */
+export const hashEntityReadWebIds = (
+  input: HashEntityReadInput,
+  user: HashWebReadUser | undefined,
+): { readonly webIds?: readonly string[] } | HashReadFailure => {
+  if (input.entityIds !== undefined && input.webIds === undefined) {
+    return {};
+  }
+  const webScope = hashReadWebScope(input.webIds, user);
+  return "error" in webScope ? webScope : { webIds: webScope.webIds };
+};
+
+/**
+ * The webs whose entities a read returns unmarked: the user's own and their
+ * orgs'. Every other entity is external, and with no user signed in, all are.
+ */
+const ownWebIdsOf = (user: HashWebReadUser | undefined): ReadonlySet<WebId> =>
+  new Set<WebId>(
+    user === undefined
+      ? []
+      : [user.accountId, ...user.memberOf.map(({ org }) => org.webId)],
+  );
 
 /** One link from an entity, followed to the entity on its other end. */
 const linkHops: readonly (readonly EntityTraversalEdge[])[] = [
@@ -98,7 +254,9 @@ const traversalPathsTo = (depth: number): EntityTraversalPath[] => {
   ];
 };
 
-const namedDraftIds = (input: HashEntityReadInput): Set<EntityId> =>
+const namedDraftIds = (
+  input: Pick<HashEntityReadInput, "entityIds">,
+): Set<EntityId> =>
   new Set(
     (input.entityIds ?? [])
       .map((entityId) => entityId as EntityId)
@@ -116,16 +274,119 @@ const hashEntityReadOnlyDrafts = (
   return input.includeDrafts === true || named.size === 0 ? undefined : named;
 };
 
+/** Pagination state carried across entity-read pages, held in the page. */
+export type HashEntityReadCursor = {
+  readonly cursor: EntityQueryCursor;
+  readonly temporalAxes?: QueryTemporalAxes;
+};
+
 /**
- * The `queryEntitySubgraph` request for one read: every given filter must
- * match. An entity id that names a draft reads that draft, whether or not
- * drafts were asked for; unless they were, an id without a draft part reads
- * only the live entity, and of the drafts the graph returns the read keeps
- * only those named (`hashEntityReadOnlyDrafts`).
+ * What decides which entities a read matches, written canonically so that the
+ * same read restated (arrays reordered or repeated, defaults given or omitted,
+ * a property by base URL or versioned id, the default webs or the same webs
+ * named) gives the same key. Built from the parsed input and the webs the read
+ * resolved to, so it also changes when the signed-in user's webs do. Leaves
+ * out what only shapes the page: `limit`, `properties`, `fullValuesFor`,
+ * `maxTokens`, and `traversalDepth`, which adds linked entities to a page but
+ * never changes the matched roots the graph's cursor pages through.
+ */
+const hashEntityReadKey = (
+  input: HashEntityReadInput,
+  webIds: readonly string[] | undefined,
+): string => {
+  const sortedSet = (values: readonly string[] = []) =>
+    [...new Set(values)].sort();
+  return JSON.stringify({
+    entityTypes: sortedSet(input.entityTypes),
+    propertyEquals: sortedSet(
+      (input.propertyEquals ?? []).map(({ property, value }) =>
+        JSON.stringify([hashPropertyBaseUrl(property), value]),
+      ),
+    ),
+    webIds: webIds === undefined ? null : sortedSet(webIds),
+    entityIds: sortedSet(input.entityIds),
+    includeDrafts: input.includeDrafts === true,
+    includeArchived: input.includeArchived === true,
+  });
+};
+
+/** An issued entity-read cursor and the key of the read that issued it. */
+type HashEntityReadCursorEntry = {
+  readonly pageCursor: HashEntityReadCursor;
+  readonly readKey: string;
+};
+
+/** How many issued entity-read cursors one read tool remembers. */
+export const hashEntityReadMaxCursors = 64;
+
+/**
+ * The page's memory of the cursors an entity read gave: each issued token is
+ * an unguessable id standing for the graph's cursor, the snapshot time page 1
+ * resolved, and the key of the read that issued it (`hashEntityReadKey`), so
+ * the model can neither edit a timestamp to read older state, forge a cursor,
+ * nor carry one over to a different read. Past `maxEntries`, the oldest token
+ * is forgotten.
+ */
+const createHashEntityReadCursorStore = ({
+  maxEntries = hashEntityReadMaxCursors,
+}: { readonly maxEntries?: number } = {}) => {
+  const entries = new Map<string, HashEntityReadCursorEntry>();
+  return {
+    issue: (entry: HashEntityReadCursorEntry): string => {
+      while (entries.size >= maxEntries) {
+        const oldest = entries.keys().next().value;
+        if (oldest === undefined) {
+          break;
+        }
+        entries.delete(oldest);
+      }
+      const token = `c_${crypto.randomUUID()}`;
+      entries.set(token, entry);
+      return token;
+    },
+    resolve: (token: string): HashEntityReadCursorEntry | undefined =>
+      entries.get(token),
+    revoke: (token: string): void => {
+      entries.delete(token);
+    },
+  };
+};
+
+const malformedCursor: HashReadFailure = {
+  error:
+    "The cursor is expired or wasn't issued by this read. Repeat the read without a cursor to start from the first page.",
+};
+
+const cursorFromAnotherRead: HashReadFailure = {
+  error:
+    "The cursor belongs to a different read: its filters changed, or, for a read without webIds, the user's webs it covers did. Only limit, properties, fullValuesFor, traversalDepth and maxTokens may change between pages. Repeat the read without a cursor to start from the first page.",
+};
+
+const malformedTypeCursor: HashReadFailure = {
+  error:
+    "The cursor isn't one this type read gave. Repeat the read without a cursor to start from the first page.",
+};
+
+/**
+ * The `queryEntitySubgraph` request for one page of a read, limited to
+ * `webIds` (from `hashEntityReadWebIds`, never the input's own): every given
+ * filter must match. An entity id that names a draft reads that draft,
+ * whether or not drafts were asked for; unless they were, an id without a
+ * draft part reads only the live entity, and of the drafts the graph returns
+ * the read keeps only those named (`hashEntityReadOnlyDrafts`). The page
+ * holds up to the input's `limit` of matches (default `hashEntityReadDefaultLimit`,
+ * 100), starting at `pageCursor` (from the read's cursor store) at its
+ * pinned `temporalAxes` when continuing a read, or else at the first match.
  */
 export const hashEntityReadRequest = (
-  input: HashEntityReadInput,
+  input: Omit<HashEntityReadInput, "webIds" | "cursor">,
+  webIds: readonly string[] | undefined,
+  pageCursor?: HashEntityReadCursor,
 ): QueryEntitySubgraphRequest => {
+  if (webIds?.length === 0) {
+    // No web filter at all would read every web the user can see.
+    throw new Error("An entity read's web scope can't be empty.");
+  }
   const entityIds = (input.entityIds ?? []).map(
     (entityId) => entityId as EntityId,
   );
@@ -137,25 +398,14 @@ export const hashEntityReadRequest = (
   return {
     filter: {
       all: [
-        ...anyOf(
-          (input.entityTypes ?? []).map((type) => ({
-            equal: [
-              { path: ["type", isTypeUrl(type) ? "versionedUrl" : "title"] },
-              { parameter: type },
-            ],
-          })),
-        ),
+        ...entityTypesFilter(input.entityTypes),
+        ...propertyEqualsFilter(input.propertyEquals),
         ...anyOf(entityIds.map(entityIdFilter)),
-        ...anyOf(
-          (input.webIds ?? []).map((webId) => ({
-            equal: [{ path: ["webId"] }, { parameter: webId }],
-          })),
-        ),
-        { equal: [{ path: ["archived"] }, { parameter: false }] },
-        pageOrNotificationNotArchivedFilter,
+        ...webIdsFilter(webIds),
+        ...(input.includeArchived === true ? [] : notArchivedFilters),
       ],
     },
-    temporalAxes: currentTimeInstantTemporalAxes,
+    temporalAxes: pageCursor?.temporalAxes ?? currentTimeInstantTemporalAxes,
     traversalPaths: traversalPathsTo(
       input.traversalDepth ?? hashEntityReadDefaultTraversalDepth,
     ),
@@ -164,17 +414,12 @@ export const hashEntityReadRequest = (
     // The entities' types, closed and resolved, for the titles and
     // descriptions of their types and properties.
     includeEntityTypes: "resolved",
+    limit: input.limit ?? hashEntityReadDefaultLimit,
+    ...(pageCursor === undefined ? {} : { cursor: pageCursor.cursor }),
   };
 };
 
 const archivedBaseUrl = systemPropertyTypes.archived.propertyTypeBaseUrl;
-
-/**
- * A response carries a cursor when the graph stopped at its limit of matches,
- * so more may match than it returned. The read doesn't follow it.
- */
-const truncatedWhen = (cursor: unknown) =>
-  cursor === undefined || cursor === null ? {} : { truncated: true as const };
 
 /** The closed type of an entity with these types, if the response has it. */
 const closedTypeIn = (
@@ -205,28 +450,215 @@ const collectPropertyKeys = (value: unknown, found: Set<string>) => {
   }
 };
 
+const compareText = (left: string, right: string) =>
+  left < right ? -1 : left > right ? 1 : 0;
+
+/** `[key, value]` pairs ordered by key, by code unit. */
+const byKey = <Value>(entries: [string, Value][]): [string, Value][] =>
+  entries.sort(([left], [right]) => compareText(left, right));
+
+/**
+ * `value` with every object's keys in one order, at every depth, and arrays in
+ * their own order: the same keys always come out in the same order, whatever
+ * order they arrive in. The graph holds an entity's properties, each
+ * nested property object, and each object a data-type value holds (such as a
+ * Petri net's definition) in Rust hash maps (`PropertyObject`,
+ * `PropertyValue::Object`), so it serialises their keys in a different order
+ * on every call: their order carries nothing, and sorting them makes identical
+ * reads identical. Built via `Object.fromEntries` (`CreateDataPropertyOrThrow`)
+ * so a `"__proto__"` key never mutates a prototype.
+ */
+const withSortedKeys = (value: unknown): unknown =>
+  Array.isArray(value)
+    ? value.map(withSortedKeys)
+    : typeof value === "object" && value !== null
+      ? Object.fromEntries(
+          byKey(Object.entries(value)).map(([key, item]) => [
+            key,
+            withSortedKeys(item),
+          ]),
+        )
+      : value;
+
+/**
+ * `entity`'s label, from its properties in `withSortedKeys` order. Labelled
+ * raw, it would depend on the order the graph delivered them: without a label
+ * property, `generateEntityLabel` keeps the last of the properties that share a
+ * slug, and it stringifies an object-valued label property in its key order.
+ */
+const labelOf = (
+  closedType: ClosedMultiEntityType,
+  entity: Pick<HashEntity, "metadata" | "properties">,
+) =>
+  generateEntityLabel(closedType, {
+    metadata: entity.metadata,
+    properties: withSortedKeys(entity.properties) as HashEntity["properties"],
+  });
+
+/** Whether `fullValuesFor` names this edition: by its own id, or by the id of its entity without a draft part. */
+const namesEdition = (named: string, entityId: string) =>
+  named === entityId || named === hashBaseEntityId(entityId);
+
+/**
+ * When `properties` is set, keeps only chosen property base URLs plus any
+ * property targeted by `fullValuesFor` (a whole-entity id keeps every property
+ * on that entity, or, without a draft part, on every edition of it;
+ * `{ entityId, path }` keeps the top-level property matching
+ * `path[0]` by exact key, base URL, or shared slug).
+ */
+const projectEntityProperties = (
+  entityId: string,
+  properties: Record<string, unknown>,
+  selectedBaseUrls: ReadonlySet<string> | undefined,
+  fullValuesFor: HashEntityReadInput["fullValuesFor"] = [],
+): Record<string, unknown> => {
+  if (selectedBaseUrls === undefined) {
+    return properties;
+  }
+  if (
+    fullValuesFor.some(
+      (entry) => typeof entry === "string" && namesEdition(entry, entityId),
+    )
+  ) {
+    return properties;
+  }
+  const pathFirstSteps = fullValuesFor.flatMap((entry) =>
+    typeof entry === "object" &&
+    namesEdition(entry.entityId, entityId) &&
+    entry.path[0] !== undefined
+      ? [entry.path[0]]
+      : [],
+  );
+  // Build via `Object.fromEntries` (`CreateDataPropertyOrThrow`) so an own
+  // `"__proto__"` property key never mutates the projected object's prototype.
+  return Object.fromEntries(
+    Object.entries(properties).filter(
+      ([key]) =>
+        selectedBaseUrls.has(key) ||
+        pathFirstSteps.some(
+          (step) =>
+            key === step ||
+            key === hashPropertyBaseUrl(step) ||
+            hashPropertySlug(key) === step,
+        ),
+    ),
+  );
+};
+
+type EditionRecord = {
+  readonly metadata: {
+    readonly recordId: {
+      readonly entityId: string;
+      readonly editionId: string;
+    };
+  };
+};
+
+/**
+ * Each matched edition's position in the graph's page order: `getRoots`
+ * follows `subgraph.roots`, the list the cursor continues.
+ */
+const rootOrderOf = (
+  subgraph: ReturnType<
+    typeof deserializeQueryEntitySubgraphResponse
+  >["subgraph"],
+): ReadonlyMap<string, number> =>
+  new Map(
+    getRoots(subgraph).map(({ metadata }, index) => [
+      metadata.recordId.editionId,
+      index,
+    ]),
+  );
+
+/**
+ * `editions` in an order that depends only on which editions they are, not on
+ * the order the graph serialised its vertices (a hash map, so a different
+ * order on every call): matched editions first, in `rootOrder`, then every
+ * other edition by entity id and edition id. Fixing the order here keeps the
+ * payload guard, the refusal's counts and Brunch's text in step: a read past
+ * Brunch's render stop estimates its tokens from the entities rendered first,
+ * so the order alone could move a read between refused and shown.
+ */
+const inPageOrder = <Edition extends EditionRecord>(
+  editions: readonly Edition[],
+  rootOrder: ReadonlyMap<string, number>,
+): Edition[] =>
+  [...editions].sort((left, right) => {
+    const leftRoot = rootOrder.get(left.metadata.recordId.editionId);
+    const rightRoot = rootOrder.get(right.metadata.recordId.editionId);
+    if (leftRoot !== undefined && rightRoot !== undefined) {
+      return leftRoot - rightRoot;
+    }
+    if (leftRoot !== undefined || rightRoot !== undefined) {
+      return leftRoot === undefined ? 1 : -1;
+    }
+    return (
+      compareText(
+        left.metadata.recordId.entityId,
+        right.metadata.recordId.entityId,
+      ) ||
+      compareText(
+        left.metadata.recordId.editionId,
+        right.metadata.recordId.editionId,
+      )
+    );
+  });
+
 /**
  * Every entity edition in the response, each described only from itself, so
  * its edition id is the edition whose properties it carries, and labelled
  * where its closed type was resolved; and the title and description of each
- * candidate property definition matched by a returned key, and the title of each type. An entity archived through
- * its `archived` property, as pages are, is left out: the request's filter
- * applies only to the matches, not to the entities reached by following links.
- * Given `onlyDrafts`, retain named drafts and draft links whose endpoint is
- * a named draft, without expanding that set. Other drafts are left out;
- * links to excluded entities keep their endpoint ids.
+ * candidate property definition matched by a returned key, and the title of
+ * each type. Unless `includeArchived` is true, entities archived by either
+ * `metadata.archived` or their `archived` property are left out (the request's
+ * filter applies only to matched roots, not traversed entities). Given
+ * `onlyDrafts`, retain named drafts and draft links touching them without
+ * expanding that set. Entities outside `ownWebIds` are marked `external`, and
+ * so is a link's endpoint that wasn't returned when its id names such a web.
+ * Matched entities come first, in the graph's page order, then those reached
+ * by links (`inPageOrder`), and each entity's types and the keys of its
+ * properties at every depth are sorted (`withSortedKeys`), so identical reads
+ * give identical results.
+ * When more follow, the result's `cursor` is the token `issueCursor` gives
+ * for the graph's cursor and the snapshot time this page resolved.
  */
-export const hashEntityReadResult = (
+const hashEntityReadResult = (
   response: QueryEntitySubgraphQuery,
-  onlyDrafts?: ReadonlySet<EntityId>,
+  ownWebIds: ReadonlySet<WebId>,
+  {
+    issueCursor,
+    onlyDrafts,
+    includeArchived = false,
+    properties: chosenProperties,
+    fullValuesFor,
+  }: {
+    issueCursor: (pageCursor: HashEntityReadCursor) => string;
+    onlyDrafts?: ReadonlySet<EntityId>;
+    includeArchived?: boolean;
+    properties?: HashEntityReadInput["properties"];
+    fullValuesFor?: HashEntityReadInput["fullValuesFor"];
+  },
 ): HashEntityReadResult => {
   const { subgraph, closedMultiEntityTypes, definitions, cursor } =
     deserializeQueryEntitySubgraphResponse(response.queryEntitySubgraph);
-  const matched = new Set(
-    getRoots(subgraph).map(({ metadata }) => metadata.recordId.editionId),
-  );
-  const entities = getEntities(subgraph, false)
-    .filter((entity) => entity.properties[archivedBaseUrl] !== true)
+  const matched = rootOrderOf(subgraph);
+  const selectedBaseUrls =
+    chosenProperties === undefined
+      ? undefined
+      : new Set(chosenProperties.map(hashPropertyBaseUrl));
+
+  const onlyDraftBaseIds =
+    onlyDrafts === undefined
+      ? undefined
+      : new Set([...onlyDrafts].map(hashBaseEntityId));
+
+  const entities = inPageOrder(getEntities(subgraph, false), matched)
+    .filter(
+      (entity) =>
+        includeArchived ||
+        (entity.metadata.archived !== true &&
+          entity.properties[archivedBaseUrl] !== true),
+    )
     .filter(({ metadata: { recordId }, linkData }) => {
       const { entityId } = recordId;
       return (
@@ -234,26 +666,37 @@ export const hashEntityReadResult = (
         extractDraftIdFromEntityId(entityId) === undefined ||
         onlyDrafts.has(entityId) ||
         (linkData !== undefined &&
-          (onlyDrafts.has(linkData.leftEntityId) ||
-            onlyDrafts.has(linkData.rightEntityId)))
+          onlyDraftBaseIds !== undefined &&
+          (onlyDraftBaseIds.has(hashBaseEntityId(linkData.leftEntityId)) ||
+            onlyDraftBaseIds.has(hashBaseEntityId(linkData.rightEntityId))))
       );
     })
-    .map((entity) => ({
-      entity,
-      closedType: closedTypeIn(
+    .map((entity) => {
+      const closedType = closedTypeIn(
         closedMultiEntityTypes,
         entity.metadata.entityTypeIds,
-      ),
-    }));
+      );
+      // Label derives from the full entity before browser-side property projection.
+      const label =
+        closedType === undefined ? undefined : labelOf(closedType, entity);
+      const projectedProperties = projectEntityProperties(
+        entity.metadata.recordId.entityId,
+        entity.properties,
+        selectedBaseUrls,
+        fullValuesFor,
+      );
+      return { entity, closedType, label, properties: projectedProperties };
+    });
 
   // Key matches select candidate definitions, not ownership or applicability.
   // Preserve every returned version rather than choosing one global definition.
+  // The graph keys definitions by a hash map, so sort them by id.
   const usedBaseUrls = new Set<string>();
-  for (const { entity } of entities) {
-    collectPropertyKeys(entity.properties, usedBaseUrls);
+  for (const { properties } of entities) {
+    collectPropertyKeys(properties, usedBaseUrls);
   }
-  const propertyTypes = Object.values(definitions?.propertyTypes ?? {}).flatMap(
-    ({ $id, title, description }) => {
+  const propertyTypes = Object.values(definitions?.propertyTypes ?? {})
+    .flatMap(({ $id, title, description }) => {
       const baseUrl = extractBaseUrl($id);
       return usedBaseUrls.has(baseUrl)
         ? [
@@ -265,16 +708,34 @@ export const hashEntityReadResult = (
             },
           ]
         : [];
-    },
-  );
+    })
+    .sort(
+      (left, right) =>
+        compareText(left.baseUrl, right.baseUrl) ||
+        compareText(left.propertyTypeId, right.propertyTypeId),
+    );
   const typeTitles = new Map(
     entities.flatMap(({ closedType }) =>
       (closedType?.allOf ?? []).map(({ $id, title }) => [$id, title] as const),
     ),
   );
+  // An entity's types are a hash set in the graph, so sort them by id.
+  const typeIdsOf = ({ metadata }: (typeof entities)[number]["entity"]) =>
+    [...metadata.entityTypeIds].sort(compareText);
   const usedTypeIds = new Set(
-    entities.flatMap(({ entity }) => entity.metadata.entityTypeIds),
+    entities.flatMap(({ entity }) => typeIdsOf(entity)),
   );
+  const returnedBaseIds = new Set(
+    entities.map(({ entity }) =>
+      hashBaseEntityId(entity.metadata.recordId.entityId),
+    ),
+  );
+  // A link endpoint that wasn't returned is marked external by the web its id
+  // names, as a returned entity is.
+  const isUnreadExternal = (entityId: EntityId) =>
+    !returnedBaseIds.has(hashBaseEntityId(entityId)) &&
+    !ownWebIds.has(extractWebIdFromEntityId(entityId));
+  const resolvedTemporalAxes = subgraph.temporalAxes.resolved;
 
   return {
     propertyTypes,
@@ -282,18 +743,23 @@ export const hashEntityReadResult = (
       const title = typeTitles.get(entityTypeId);
       return title === undefined ? [] : [{ entityTypeId, title }];
     }),
-    entities: entities.map(({ entity, closedType }) => {
+    entities: entities.map(({ entity, label, properties }) => {
       const { entityId, editionId } = entity.metadata.recordId;
       const { linkData } = entity;
+      const webId = extractWebIdFromEntityId(entityId);
       return {
         entityId,
         editionId,
-        webId: extractWebIdFromEntityId(entityId),
-        entityTypeIds: entity.metadata.entityTypeIds,
-        ...(closedType === undefined
-          ? {}
-          : { label: generateEntityLabel(closedType, entity) }),
-        properties: entity.properties,
+        webId,
+        ...(ownWebIds.has(webId) ? {} : { external: true as const }),
+        entityTypeIds: typeIdsOf(entity),
+        ...(label === undefined ? {} : { label }),
+        properties: Object.fromEntries(
+          byKey(Object.entries(properties)).map(([key, value]) => [
+            key,
+            withSortedKeys(value),
+          ]),
+        ),
         draft: extractDraftIdFromEntityId(entityId) !== undefined,
         matched: matched.has(editionId),
         ...(linkData === undefined
@@ -302,11 +768,21 @@ export const hashEntityReadResult = (
               linkData: {
                 leftEntityId: linkData.leftEntityId,
                 rightEntityId: linkData.rightEntityId,
+                ...(isUnreadExternal(linkData.leftEntityId)
+                  ? { leftEntityExternal: true as const }
+                  : {}),
+                ...(isUnreadExternal(linkData.rightEntityId)
+                  ? { rightEntityExternal: true as const }
+                  : {}),
               },
             }),
       };
     }),
-    ...truncatedWhen(cursor),
+    ...(cursor === undefined || cursor === null
+      ? {}
+      : {
+          cursor: issueCursor({ cursor, temporalAxes: resolvedTemporalAxes }),
+        }),
   };
 };
 
@@ -315,6 +791,62 @@ export type QueryEntitySubgraph = (
   request: QueryEntitySubgraphRequest,
   signal: AbortSignal,
 ) => Promise<QueryEntitySubgraphQuery>;
+
+const utf8ByteLength = (text: string) => new TextEncoder().encode(text).length;
+
+/**
+ * Lower-bound UTF-8 byte count of `value`'s JSON, stopping as soon as it
+ * passes `limit` so large or repeated strings (such as shared property
+ * descriptions across 1,000 entity types) don't allocate a huge JSON string
+ * before being refused.
+ */
+const jsonBytesAtMost = (value: unknown, limit: number): number => {
+  let bytes = 0;
+  const pending: unknown[] = [value];
+  while (pending.length > 0 && bytes <= limit) {
+    const here = pending.pop();
+    if (typeof here === "string") {
+      // Every UTF-16 code unit encodes to at least 1 UTF-8 byte, so check
+      // string length in O(1) before encoding.
+      if (bytes + here.length + 2 > limit) {
+        return bytes + here.length + 2;
+      }
+      bytes += utf8ByteLength(here) + 2;
+    } else if (Array.isArray(here)) {
+      bytes += here.length + 1;
+      if (bytes > limit) {
+        break;
+      }
+      for (const item of here) {
+        pending.push(item);
+      }
+    } else if (typeof here === "object" && here !== null) {
+      const entries = Object.entries(here as Record<string, unknown>);
+      bytes += 1 + entries.length * 4;
+      for (const [key, item] of entries) {
+        if (bytes + key.length > limit) {
+          return bytes + key.length;
+        }
+        bytes += utf8ByteLength(key);
+        pending.push(item);
+      }
+    } else {
+      bytes += 5;
+    }
+  }
+  return bytes;
+};
+
+const serializedPayloadBytes = (
+  value: unknown,
+  limit = hashEntityReadMaxPayloadBytes,
+) => {
+  const lowerBound = jsonBytesAtMost(value, limit);
+  if (lowerBound > limit) {
+    return lowerBound;
+  }
+  return utf8ByteLength(JSON.stringify(value));
+};
 
 /**
  * A read whose query failed settles with the failure's message, so the agent
@@ -337,105 +869,349 @@ const settlingQueryFailure = async <Result>(
 };
 
 /**
- * Brunch's HASH entity read, run in the page. An input the agent's contract
- * doesn't allow rejects; a failed query settles `{ error }`.
+ * Brunch's HASH entity read, run in the page, over the webs in scope for the
+ * user signed in when it runs, marking entities outside their webs external.
+ * One call reads one page, from the input's cursor if it has one: a token
+ * this tool issued and still remembers (the last `hashEntityReadMaxCursors`),
+ * standing for the graph's cursor and page 1's snapshot time, both of which
+ * stay in the page. An input the agent's contract doesn't allow rejects; a
+ * failed query, a cursor this tool didn't give (or has forgotten), a cursor
+ * given by a read that matched differently (`hashEntityReadKey`), or a read
+ * that names neither webs nor entities with no user to scope to, settles
+ * `{ error }`. A serialized result exceeding the 12 MiB browser transport
+ * guard settles `{ refused: true, ... }`.
  */
 export const createHashEntityReadTool = (
   queryEntitySubgraph: QueryEntitySubgraph,
-): PetrinautAiAutomaticTool => ({
-  toolName: brunchTools.hashQueryEntities,
-  inputParser: { parse: parseHashEntityReadInput },
-  outputParser: { parse: (value) => value },
-  execute: async ({ input, signal }) => {
-    const readInput = parseHashEntityReadInput(input);
-    const request = hashEntityReadRequest(readInput);
-    return settlingQueryFailure(signal, async () =>
-      hashEntityReadResult(
-        await queryEntitySubgraph(request, signal),
-        hashEntityReadOnlyDrafts(readInput),
-      ),
-    );
-  },
-});
+  currentUser: () => HashWebReadUser | undefined,
+): PetrinautAiAutomaticTool => {
+  const cursors = createHashEntityReadCursorStore();
+  return {
+    toolName: brunchTools.hashQueryEntities,
+    inputParser: { parse: parseHashEntityReadInput },
+    outputParser: { parse: (value) => value },
+    execute: async ({ input, signal }) => {
+      const readInput = parseHashEntityReadInput(input);
+      const cursorEntry =
+        readInput.cursor === undefined
+          ? undefined
+          : cursors.resolve(readInput.cursor);
+      if (readInput.cursor !== undefined && cursorEntry === undefined) {
+        return malformedCursor;
+      }
+      const user = currentUser();
+      const webScope = hashEntityReadWebIds(readInput, user);
+      if ("error" in webScope) {
+        return webScope;
+      }
+      const readKey = hashEntityReadKey(readInput, webScope.webIds);
+      if (cursorEntry !== undefined && cursorEntry.readKey !== readKey) {
+        return cursorFromAnotherRead;
+      }
+      const pageCursor = cursorEntry?.pageCursor;
+      const request = hashEntityReadRequest(
+        readInput,
+        webScope.webIds,
+        pageCursor,
+      );
+      return settlingQueryFailure(
+        signal,
+        async (): Promise<HashEntityReadResult | HashEntityReadOversized> => {
+          const result = hashEntityReadResult(
+            await queryEntitySubgraph(request, signal),
+            ownWebIdsOf(user),
+            {
+              issueCursor: (issued) =>
+                cursors.issue({ pageCursor: issued, readKey }),
+              onlyDrafts: hashEntityReadOnlyDrafts(readInput),
+              includeArchived: readInput.includeArchived === true,
+              properties: readInput.properties,
+              fullValuesFor: readInput.fullValuesFor,
+            },
+          );
+          const payloadBytes = serializedPayloadBytes(result);
+          if (payloadBytes > hashEntityReadMaxPayloadBytes) {
+            if (result.cursor !== undefined) {
+              cursors.revoke(result.cursor);
+            }
+            const matched = result.entities.filter(
+              (entity) => entity.matched,
+            ).length;
+            return {
+              refused: true as const,
+              payloadBytes,
+              matched,
+              linked: result.entities.length - matched,
+            };
+          }
+          return result;
+        },
+      );
+    },
+  };
+};
 
-export type QueryEntityTypesRequest = QueryEntityTypesQueryVariables["request"];
+type QueryEntityTypesRequest = QueryEntityTypesQueryVariables["request"];
+
+const latestTypeVersionFilter: Filter = {
+  equal: [{ path: ["version"] }, { parameter: "latest" }],
+};
+
+const decodeHashEntityTypeReadCursor = (
+  text: string,
+): VersionedUrl | HashReadFailure => {
+  if (!hashIsPublishedVersionedUrl(text)) {
+    return malformedTypeCursor;
+  }
+  const validated = validateVersionedUrl(text);
+  return validated.type === "Ok" ? validated.inner : malformedTypeCursor;
+};
+
+/** Whether this type-read input emits a `version == "latest"` filter (incompatible with cursors, H-1442). */
+const typeReadUsesLatestFilter = (
+  input: Pick<HashEntityTypeReadInput, "entityTypeIds" | "allVersions">,
+) =>
+  input.allVersions !== true &&
+  (input.entityTypeIds === undefined ||
+    input.entityTypeIds.some(
+      (id) => hashEntityTypeSelectorKind(id) === "baseUrl",
+    ));
 
 /**
- * The `queryEntityTypes` request for one read: every given filter must match.
- * Given type ids are read at exactly those versions, the ones the entities
- * carrying them were saved against; otherwise each type's latest version.
- * Types are closed over what they inherit and resolved, so the response
- * carries the titles of their properties and links.
+ * The `queryEntityTypes` request for one page: every given filter must match.
+ * When `allVersions` is false (default), base URLs, `titles`, `webIds`, and
+ * unfiltered queries apply a single `version == "latest"` filter (grouped so
+ * Postgres emits the `ontology_ids` CTE at most once). When `allVersions` is
+ * true or every `entityTypeId` is an exact published version, no latest filter
+ * is added and cursor pagination (`after`) works natively.
  */
 export const hashEntityTypeReadRequest = (
-  input: HashEntityTypeReadInput,
-): QueryEntityTypesRequest => ({
-  filter: {
-    all: [
-      ...(input.entityTypeIds === undefined
-        ? [{ equal: [{ path: ["version"] }, { parameter: "latest" }] }]
-        : anyOf(
-            input.entityTypeIds.map((entityTypeId) => ({
-              equal: [{ path: ["versionedUrl"] }, { parameter: entityTypeId }],
-            })),
-          )),
-      ...anyOf(
-        (input.webIds ?? []).map((webId) => ({
-          equal: [{ path: ["webId"] }, { parameter: webId }],
+  input: Omit<HashEntityTypeReadInput, "cursor">,
+  after?: VersionedUrl,
+): QueryEntityTypesRequest => {
+  const entityTypeIds = input.entityTypeIds;
+  const allVersions = input.allVersions === true;
+  let idFilters: Filter[];
+
+  if (entityTypeIds === undefined) {
+    idFilters = allVersions ? [] : [latestTypeVersionFilter];
+  } else if (allVersions) {
+    idFilters = anyOf(
+      entityTypeIds.map((id) => ({
+        equal: [{ path: [hashEntityTypeSelectorKind(id)] }, { parameter: id }],
+      })),
+    );
+  } else {
+    const baseUrls = entityTypeIds.filter(
+      (id) => hashEntityTypeSelectorKind(id) === "baseUrl",
+    );
+    const versionedUrls = entityTypeIds.filter(
+      (id) => hashEntityTypeSelectorKind(id) === "versionedUrl",
+    );
+    if (versionedUrls.length === 0) {
+      idFilters = [
+        latestTypeVersionFilter,
+        ...anyOf(
+          baseUrls.map((id) => ({
+            equal: [{ path: ["baseUrl"] }, { parameter: id }],
+          })),
+        ),
+      ];
+    } else if (baseUrls.length === 0) {
+      idFilters = anyOf(
+        versionedUrls.map((id) => ({
+          equal: [{ path: ["versionedUrl"] }, { parameter: id }],
         })),
-      ),
-    ],
-  },
-  temporalAxes: currentTimeInstantTemporalAxes,
-  includeEntityTypes: "resolved",
-});
+      );
+    } else {
+      // Group all base URLs under a single `version == "latest"` branch so
+      // Postgres emits the `ontology_ids` CTE once, never duplicated.
+      idFilters = anyOf([
+        {
+          all: [
+            latestTypeVersionFilter,
+            ...anyOf(
+              baseUrls.map((id) => ({
+                equal: [{ path: ["baseUrl"] }, { parameter: id }],
+              })),
+            ),
+          ],
+        },
+        ...versionedUrls.map((id) => ({
+          equal: [{ path: ["versionedUrl"] }, { parameter: id }],
+        })),
+      ]);
+    }
+  }
+
+  return {
+    filter: {
+      all: [
+        ...idFilters,
+        ...anyOf(
+          (input.titles ?? []).map((title) => ({
+            equal: [{ path: ["title"] }, { parameter: title }],
+          })),
+        ),
+        ...anyOf(
+          (input.webIds ?? []).map((webId) => ({
+            equal: [{ path: ["webId"] }, { parameter: webId }],
+          })),
+        ),
+      ],
+    },
+    // `QueryEntityTypesResponse` exposes no server-resolved `temporalAxes`, so
+    // paginated type reads (`allVersions: true` or exact versioned URLs) resolve
+    // live `now` per page rather than pinning a potentially skewed browser clock.
+    temporalAxes: currentTimeInstantTemporalAxes,
+    includeEntityTypes: "resolved",
+    limit: input.limit ?? hashEntityTypeReadDefaultLimit,
+    ...(after === undefined ? {} : { after }),
+  };
+};
 
 /**
- * Each returned type with its properties, keyed by the base URL an entity's
- * properties use, and its links, each titled where the response resolved it.
+ * Each returned type with its properties (keyed by base URL and listed by it, carrying title
+ * and description/units where resolved), its links, and either `cursor` (when
+ * cursor continuation is supported) or `hasMore: true` (when `version == "latest"`
+ * hit `limit` and cursors are unavailable under H-1442). A type is marked
+ * `external` unless its metadata places it in one of `ownWebIds`: a type in
+ * any other web (HASH's shared webs included) or fetched from outside HASH is.
  */
-export const hashEntityTypeReadResult = (
+const hashEntityTypeReadResult = (
   response: QueryEntityTypesQuery,
-): HashEntityTypeReadResult => {
+  ownWebIds: ReadonlySet<WebId>,
+  {
+    usesLatestFilter,
+    maxPayloadBytes = hashEntityReadMaxPayloadBytes,
+  }: {
+    readonly usesLatestFilter: boolean;
+    readonly maxPayloadBytes?: number;
+  },
+): HashEntityTypeReadResult | HashEntityTypeReadOversized => {
   const { entityTypes, closedEntityTypes, definitions, cursor } =
     response.queryEntityTypes;
   const closedById = new Map(
     (closedEntityTypes ?? []).map((closed) => [closed.$id, closed]),
   );
-  return {
-    entityTypes: entityTypes.map(({ schema }) => {
-      const closed = closedById.get(schema.$id);
-      const properties = closed?.properties ?? schema.properties;
-      const links = closed?.links ?? schema.links ?? {};
+  // Track expanded UTF-8 bytes incrementally so shared descriptions repeated
+  // across up to 1,000 types stop immediately at `maxPayloadBytes` instead of
+  // materializing and serializing hundreds of megabytes first.
+  const propDefBytesCache = new Map<string, number>();
+  const propertyDefBytes = (
+    ref: string,
+    title: string | undefined,
+    description: string | undefined,
+  ) => {
+    const cached = propDefBytesCache.get(ref);
+    if (cached !== undefined) {
+      return cached;
+    }
+    let bytes = 0;
+    if (title !== undefined) {
+      bytes += title.length + 12;
+    }
+    if (description !== undefined) {
+      bytes += description.length + 18;
+    }
+    propDefBytesCache.set(ref, bytes);
+    return bytes;
+  };
+  let estimatedBytes = 32;
+  const projected: HashEntityTypeReadResult["entityTypes"] = [];
+  for (const { schema, metadata } of entityTypes) {
+    const closed = closedById.get(schema.$id);
+    const properties = closed?.properties ?? schema.properties;
+    const links = closed?.links ?? schema.links ?? {};
+    estimatedBytes +=
+      schema.$id.length +
+      schema.title.length +
+      (typeof schema.description === "string" ? schema.description.length : 0) +
+      96;
+    if (estimatedBytes > maxPayloadBytes) {
       return {
-        entityTypeId: schema.$id,
-        title: schema.title,
-        description: schema.description,
-        properties: Object.entries(properties).map(([baseUrl, value]) => {
-          const title =
-            definitions?.propertyTypes[
-              "items" in value ? value.items.$ref : value.$ref
-            ]?.title;
-          return { baseUrl, ...(title === undefined ? {} : { title }) };
-        }),
-        links: Object.entries(links).map(([linkEntityTypeId, value]) => {
-          const title =
-            definitions?.entityTypes[linkEntityTypeId as VersionedUrl]?.title;
-          return {
-            linkEntityTypeId,
-            ...(title === undefined ? {} : { title }),
-            ...("oneOf" in value.items
-              ? {
-                  destinationEntityTypeIds: value.items.oneOf.map(
-                    ({ $ref }) => $ref,
-                  ),
-                }
-              : {}),
-          };
-        }),
+        refused: true as const,
+        payloadBytes: estimatedBytes,
+        types: entityTypes.length,
       };
-    }),
-    ...truncatedWhen(cursor),
+    }
+    const projectedProperties: HashEntityTypeReadResult["entityTypes"][number]["properties"] =
+      [];
+    // A type's properties and links are hash maps in the graph, so they are
+    // listed by key; each link's destinations keep their schema's order.
+    for (const [baseUrl, value] of byKey(Object.entries(properties))) {
+      const ref = "items" in value ? value.items.$ref : value.$ref;
+      const propertyDef = definitions?.propertyTypes[ref];
+      estimatedBytes +=
+        baseUrl.length +
+        24 +
+        propertyDefBytes(ref, propertyDef?.title, propertyDef?.description);
+      if (estimatedBytes > maxPayloadBytes) {
+        return {
+          refused: true as const,
+          payloadBytes: estimatedBytes,
+          types: entityTypes.length,
+        };
+      }
+      projectedProperties.push({
+        baseUrl,
+        ...(propertyDef?.title === undefined
+          ? {}
+          : { title: propertyDef.title }),
+        ...(propertyDef?.description === undefined
+          ? {}
+          : { description: propertyDef.description }),
+      });
+    }
+    const projectedLinks: HashEntityTypeReadResult["entityTypes"][number]["links"] =
+      [];
+    for (const [linkEntityTypeId, value] of byKey(Object.entries(links))) {
+      const title =
+        definitions?.entityTypes[linkEntityTypeId as VersionedUrl]?.title;
+      const destinations =
+        "oneOf" in value.items
+          ? value.items.oneOf.map(({ $ref }) => $ref)
+          : undefined;
+      const destinationsBytes =
+        destinations === undefined
+          ? 0
+          : destinations.reduce((sum, id) => sum + id.length + 3, 0);
+      estimatedBytes +=
+        linkEntityTypeId.length + (title?.length ?? 0) + destinationsBytes + 48;
+      if (estimatedBytes > maxPayloadBytes) {
+        return {
+          refused: true as const,
+          payloadBytes: estimatedBytes,
+          types: entityTypes.length,
+        };
+      }
+      projectedLinks.push({
+        linkEntityTypeId,
+        ...(title === undefined ? {} : { title }),
+        ...(destinations === undefined
+          ? {}
+          : { destinationEntityTypeIds: destinations }),
+      });
+    }
+    const own =
+      isOwnedOntologyElementMetadata(metadata) &&
+      ownWebIds.has(metadata.webId as WebId);
+    projected.push({
+      entityTypeId: schema.$id,
+      title: schema.title,
+      description: schema.description,
+      ...(own ? {} : { external: true as const }),
+      properties: projectedProperties,
+      links: projectedLinks,
+    });
+  }
+  return {
+    entityTypes: projected,
+    ...(cursor === undefined
+      ? {}
+      : usesLatestFilter
+        ? { hasMore: true as const }
+        : { cursor }),
   };
 };
 
@@ -446,62 +1222,437 @@ export type QueryEntityTypes = (
 ) => Promise<QueryEntityTypesQuery>;
 
 /**
- * Brunch's HASH entity type read, run in the page. An input the agent's
- * contract doesn't allow rejects; a failed query settles `{ error }`.
+ * Brunch's HASH entity type read, run in the page, unscoped (most types live
+ * in HASH's shared webs) but marking types outside the webs of the user
+ * signed in when it runs external. An input the agent's contract doesn't
+ * allow rejects; a failed query or invalid cursor settles `{ error }`.
  */
 export const createHashEntityTypeReadTool = (
   queryEntityTypes: QueryEntityTypes,
+  currentUser: () => HashWebReadUser | undefined,
 ): PetrinautAiAutomaticTool => ({
   toolName: brunchTools.hashQueryEntityTypes,
   inputParser: { parse: parseHashEntityTypeReadInput },
   outputParser: { parse: (value) => value },
   execute: async ({ input, signal }) => {
-    const request = hashEntityTypeReadRequest(
-      parseHashEntityTypeReadInput(input),
-    );
-    return settlingQueryFailure(signal, async () =>
-      hashEntityTypeReadResult(await queryEntityTypes(request, signal)),
+    const typeInput = parseHashEntityTypeReadInput(input);
+    const after =
+      typeInput.cursor === undefined
+        ? undefined
+        : decodeHashEntityTypeReadCursor(typeInput.cursor);
+    if (after !== undefined && typeof after === "object" && "error" in after) {
+      return after;
+    }
+    const usesLatestFilter = typeReadUsesLatestFilter(typeInput);
+    const request = hashEntityTypeReadRequest(typeInput, after);
+    return settlingQueryFailure(
+      signal,
+      async (): Promise<
+        HashEntityTypeReadResult | HashEntityTypeReadOversized
+      > => {
+        const result = hashEntityTypeReadResult(
+          await queryEntityTypes(request, signal),
+          ownWebIdsOf(currentUser()),
+          { usesLatestFilter },
+        );
+        if ("refused" in result) {
+          return result;
+        }
+        const payloadBytes = serializedPayloadBytes(result);
+        if (payloadBytes > hashEntityReadMaxPayloadBytes) {
+          return {
+            refused: true as const,
+            payloadBytes,
+            types: result.entityTypes.length,
+          };
+        }
+        return result;
+      },
     );
   },
 });
 
-/** What the web read needs of the signed-in user. */
-export type HashWebReadUser = Pick<
-  User,
-  "accountId" | "shortname" | "displayName"
-> & {
-  memberOf: readonly {
-    org: Pick<User["memberOf"][number]["org"], "webId" | "shortname" | "name">;
-  }[];
-};
-
 /** The signed-in user's own web, then each org web they belong to. */
-export const hashWebReadResult = (
+const hashWebReadResult = (
   user: HashWebReadUser | undefined,
 ): HashWebReadResult | HashReadFailure =>
-  user === undefined
-    ? { error: "No user is signed in to HASH." }
-    : {
-        webs: [
-          {
-            // A user's web id is their account id.
-            webId: user.accountId,
-            kind: "user" as const,
-            ...(user.shortname === undefined
-              ? {}
-              : { shortname: user.shortname }),
-            ...(user.displayName === undefined
-              ? {}
-              : { name: user.displayName }),
-          },
-          ...user.memberOf.map(({ org }) => ({
-            webId: org.webId,
-            kind: "organization" as const,
-            shortname: org.shortname,
-            name: org.name,
-          })),
-        ],
+  user === undefined ? noUserSignedIn : { webs: websOf(user) };
+
+type SummarizeEntitiesRequest = SummarizeEntitiesQueryVariables["request"];
+
+const endpointAnchorFilter = (
+  anchor: HashJoinEndpointAnchor | undefined,
+): Filter[] =>
+  anchor === undefined
+    ? []
+    : anyOf(
+        anchor.entityTypes.map((type) => ({
+          equal: [
+            {
+              path: [anchor.endpoint, "type", hashEntityTypeSelectorKind(type)],
+            },
+            { parameter: type },
+          ],
+        })),
+      );
+
+const entityCountFilter = (
+  selector: HashJoinTypeSelector,
+  webIds: readonly string[],
+  includeArchived: boolean,
+): Filter => ({
+  all: [
+    ...entityTypesFilter(selector.entityTypes),
+    ...propertyEqualsFilter(selector.propertyEquals),
+    ...endpointAnchorFilter(selector.endpointAnchor),
+    ...webIdsFilter(webIds),
+    ...(includeArchived ? [] : notArchivedFilters),
+  ],
+});
+
+/**
+ * The `summarizeEntities` request for one count: the entity read's filters
+ * for types, property values and (unless `includeArchived`) not being
+ * archived, limited to the webs in scope, with the total, the count per direct
+ * type and its title, and the count per web.
+ */
+export const hashEntityCountRequest = (
+  input: Omit<HashEntityCountInput, "webIds">,
+  webIds: readonly string[],
+): SummarizeEntitiesRequest => {
+  if (webIds.length === 0) {
+    throw new Error("An entity count's web scope can't be empty.");
+  }
+  return {
+    filter: entityCountFilter(
+      {
+        entityTypes: input.entityTypes,
+        propertyEquals: input.propertyEquals,
+      },
+      webIds,
+      input.includeArchived === true,
+    ),
+    temporalAxes: currentTimeInstantTemporalAxes,
+    includeDrafts: input.includeDrafts === true,
+    includeCount: true,
+    includeTypeIds: true,
+    includeTypeTitles: true,
+    includeWebIds: true,
+  };
+};
+
+/**
+ * The count, each direct type counted, most first, with its title, and every
+ * web in scope with its count, named where it is the user's own or one of
+ * their orgs'. A response without a count fails the count.
+ */
+const hashEntityCountResult = (
+  response: SummarizeEntitiesQuery,
+  { scope, webIds }: HashReadWebScope,
+  user: HashWebReadUser | undefined,
+): HashEntityCountResult => {
+  const {
+    count,
+    typeIds = {},
+    typeTitles = {},
+    webIds: webCounts = {},
+  } = response.summarizeEntities;
+  if (count === undefined) {
+    throw new Error("HASH's graph returned a summary without a count.");
+  }
+  const known = new Map(
+    (user === undefined ? [] : websOf(user)).map((web) => [web.webId, web]),
+  );
+  return {
+    count,
+    webScope: scope,
+    entityTypes: Object.entries(typeIds)
+      .map(([entityTypeId, typeCount]) => {
+        const title = typeTitles[entityTypeId as VersionedUrl];
+        return {
+          entityTypeId,
+          ...(title === undefined ? {} : { title }),
+          count: typeCount,
+        };
+      })
+      .sort(
+        (left, right) =>
+          right.count - left.count ||
+          left.entityTypeId.localeCompare(right.entityTypeId),
+      ),
+    webs: webIds.map((webId) => ({
+      ...known.get(webId),
+      webId,
+      count: Object.hasOwn(webCounts, webId)
+        ? (webCounts[webId as keyof typeof webCounts] ?? 0)
+        : 0,
+    })),
+  };
+};
+
+/** Runs one `summarizeEntities` request as the signed-in user. */
+export type SummarizeEntities = (
+  request: SummarizeEntitiesRequest,
+  signal: AbortSignal,
+) => Promise<SummarizeEntitiesQuery>;
+
+/**
+ * The graph as a count by links reaches it (`runHashEntityJoinCount`):
+ * resolves one server-clock `QueryTemporalAxes` snapshot via a `limit: 0`
+ * subgraph probe and reuses that exact pinned snapshot across every
+ * `summarizeEntities` (`size`) and `queryEntitySubgraph` (`page`) call of the
+ * join, so concurrent edits between requests cannot fabricate phantom paths
+ * or drift `size` against `page`. Non-id reads stay in `webScope` and omit
+ * entity-type resolution and labelling; post-join id reads span any web,
+ * resolve types to compute clipped labels for displayed entities only, and
+ * mark entities outside the user's webs `external`.
+ */
+const hashJoinGraph = (
+  summarizeEntities: SummarizeEntities,
+  queryEntitySubgraph: QueryEntitySubgraph,
+  webScope: HashReadWebScope,
+  user: HashWebReadUser | undefined,
+  {
+    includeDrafts,
+    includeArchived,
+  }: { readonly includeDrafts: boolean; readonly includeArchived: boolean },
+): HashJoinGraph<EntityQueryCursor> => {
+  const ownWebIds = ownWebIdsOf(user);
+  let snapshotPromise: Promise<QueryTemporalAxes> | undefined;
+  const resolveSnapshot = (signal: AbortSignal): Promise<QueryTemporalAxes> => {
+    snapshotPromise ??= queryEntitySubgraph(
+      {
+        filter: { all: [] },
+        temporalAxes: currentTimeInstantTemporalAxes,
+        traversalPaths: [],
+        includeDrafts: false,
+        includePermissions: false,
+        limit: 0,
+      },
+      signal,
+    ).then(
+      (response) =>
+        deserializeQueryEntitySubgraphResponse(response.queryEntitySubgraph)
+          .subgraph.temporalAxes.resolved,
+    );
+    return snapshotPromise;
+  };
+  return {
+    size: async (selector, signal) => {
+      if (webScope.webIds.length === 0) {
+        throw new Error("An entity count's web scope can't be empty.");
+      }
+      const temporalAxes = await resolveSnapshot(signal);
+      const response = await summarizeEntities(
+        {
+          filter: entityCountFilter(selector, webScope.webIds, includeArchived),
+          temporalAxes,
+          includeDrafts,
+          includeCount: true,
+        },
+        signal,
+      );
+      const { count } = response.summarizeEntities;
+      if (count === undefined) {
+        throw new Error("HASH's graph returned a summary without a count.");
+      }
+      return count;
+    },
+    page: async (selector, limit, cursor, signal) => {
+      const temporalAxes = await resolveSnapshot(signal);
+      const isLabelLookup = "entityIds" in selector;
+      // Label lookups use base entity IDs. When `includeDrafts` is true,
+      // match any edition of each base ID (`generateEntityIdFilter`, matching
+      // `hashEntityReadRequest`) so draft-only and draft-edited displayed
+      // entities return their draft edition for labelling; otherwise match the
+      // live edition only.
+      const entityIdFilter = (id: string): Filter =>
+        includeDrafts
+          ? generateEntityIdFilter({
+              entityId: id as EntityId,
+              includeArchived: true,
+            })
+          : generateEntityEditionFilter(id as EntityId);
+      const filter: Filter = isLabelLookup
+        ? {
+            all: [
+              ...anyOf(selector.entityIds.map(entityIdFilter)),
+              ...(includeArchived ? [] : notArchivedFilters),
+            ],
+          }
+        : entityCountFilter(selector, webScope.webIds, includeArchived);
+      // Bulk counted/link pages only need entity IDs and link endpoints:
+      // omit `includeEntityTypes` and skip label generation until the final
+      // by-ID lookup for displayed groups and examples (`<= maxGroups + maxExamples`).
+      const request: QueryEntitySubgraphRequest = {
+        filter,
+        temporalAxes,
+        traversalPaths: [],
+        includeDrafts,
+        includePermissions: false,
+        ...(isLabelLookup ? { includeEntityTypes: "resolved" as const } : {}),
+        limit,
+        ...(cursor === undefined ? {} : { cursor }),
       };
+
+      const {
+        subgraph,
+        closedMultiEntityTypes,
+        cursor: nextCursor,
+      } = deserializeQueryEntitySubgraphResponse(
+        (await queryEntitySubgraph(request, signal)).queryEntitySubgraph,
+      );
+      const entities: HashJoinEntity[] = inPageOrder(
+        getEntities(subgraph, false),
+        rootOrderOf(subgraph),
+      )
+        .filter(
+          (entity) =>
+            includeArchived ||
+            (entity.metadata.archived !== true &&
+              entity.properties[archivedBaseUrl] !== true),
+        )
+        .map((entity) => {
+          const { entityId } = entity.metadata.recordId;
+          const webId = extractWebIdFromEntityId(entityId);
+          let label: string | undefined;
+          if (isLabelLookup) {
+            const closedType = closedTypeIn(
+              closedMultiEntityTypes,
+              entity.metadata.entityTypeIds,
+            );
+            const rawLabel =
+              closedType === undefined
+                ? undefined
+                : labelOf(closedType, entity);
+            // Join counts always clip display labels at `hashReadLabelPreviewLength`
+            // server-side; keeping one extra character preserves `isLongLabel`
+            // detection while keeping displayed labels well under 12 MiB.
+            label =
+              rawLabel === undefined
+                ? undefined
+                : rawLabel.length > hashReadLabelPreviewLength + 1
+                  ? rawLabel.slice(0, hashReadLabelPreviewLength + 1)
+                  : rawLabel;
+          }
+          const { linkData } = entity;
+          return {
+            entityId,
+            ...(label === undefined ? {} : { label }),
+            ...(ownWebIds.has(webId) ? {} : { external: true as const }),
+            ...(linkData === undefined
+              ? {}
+              : {
+                  linkData: {
+                    leftEntityId: linkData.leftEntityId,
+                    rightEntityId: linkData.rightEntityId,
+                  },
+                }),
+          };
+        });
+      return {
+        entities,
+        ...(nextCursor === undefined || nextCursor === null
+          ? {}
+          : { cursor: nextCursor }),
+      };
+    },
+  };
+};
+
+/**
+ * A count by links' result with each group whose entity couldn't be read
+ * marked `external` when the web its id names is outside `ownWebIds`, as a
+ * read entity would be: an entity id's first part is its web.
+ */
+export const markUnreadGroupsExternal = (
+  result: HashEntityCountJoinResult,
+  ownWebIds: ReadonlySet<WebId>,
+): HashEntityCountJoinResult =>
+  result.outcome !== "counted" || result.groups === undefined
+    ? result
+    : {
+        ...result,
+        groups: result.groups.map((group) =>
+          group.unread === true &&
+          group.entity !== undefined &&
+          !ownWebIds.has(
+            extractWebIdFromEntityId(group.entity.entityId as EntityId),
+          )
+            ? { ...group, entity: { ...group.entity, external: true as const } }
+            : group,
+        ),
+      };
+
+const guardCountPayload = <Result>(
+  result: Result,
+): Result | HashReadFailure => {
+  const payloadBytes = serializedPayloadBytes(result);
+  return payloadBytes > hashEntityReadMaxPayloadBytes
+    ? {
+        error: `This count's raw payload (${(payloadBytes / 1_000_000).toFixed(1)} MB) exceeded the ${(hashEntityReadMaxPayloadBytes / 1_000_000).toFixed(1)} MB browser-to-agent transport limit; narrow by entityTypes, webIds, or propertyEquals.`,
+      }
+    : result;
+};
+
+/**
+ * Brunch's HASH entity count, run in the page: one `summarizeEntities`
+ * request over the webs in scope, or with `where` or `groupBy` a count by
+ * links (`runHashEntityJoinCount`), read page by page in the same webs and
+ * joined here. An input the agent's contract doesn't allow rejects; a failed
+ * query, an oversized wire payload, or no user to scope to, settles `{ error }`.
+ */
+export const createHashEntityCountTool = (
+  summarizeEntities: SummarizeEntities,
+  currentUser: () => HashWebReadUser | undefined,
+  queryEntitySubgraph: QueryEntitySubgraph,
+): PetrinautAiAutomaticTool => ({
+  toolName: brunchTools.hashCountEntities,
+  inputParser: { parse: parseHashEntityCountInput },
+  outputParser: { parse: (value) => value },
+  execute: async ({ input, signal }) => {
+    const countInput = parseHashEntityCountInput(input);
+    const user = currentUser();
+    const webScope = hashReadWebScope(countInput.webIds, user);
+    if ("error" in webScope) {
+      return webScope;
+    }
+    if (countInput.where !== undefined || countInput.groupBy !== undefined) {
+      return settlingQueryFailure(signal, async () =>
+        guardCountPayload(
+          markUnreadGroupsExternal(
+            await runHashEntityJoinCount(
+              countInput,
+              webScope.scope,
+              hashJoinGraph(
+                summarizeEntities,
+                queryEntitySubgraph,
+                webScope,
+                user,
+                {
+                  includeDrafts: countInput.includeDrafts === true,
+                  includeArchived: countInput.includeArchived === true,
+                },
+              ),
+              signal,
+            ),
+            ownWebIdsOf(user),
+          ),
+        ),
+      );
+    }
+    const request = hashEntityCountRequest(countInput, webScope.webIds);
+    return settlingQueryFailure(signal, async () =>
+      guardCountPayload(
+        hashEntityCountResult(
+          await summarizeEntities(request, signal),
+          webScope,
+          user,
+        ),
+      ),
+    );
+  },
+});
 
 /**
  * Brunch's HASH web read, run in the page from the signed-in user it already
@@ -528,23 +1679,25 @@ export const useBrunchHashGraphReadTools =
     useEffect(() => {
       userRef.current = authenticatedUser;
     }, [authenticatedUser]);
-    return useMemo(
-      () => [
-        createHashEntityReadTool(
-          async (request, signal) =>
-            (
-              await apolloClient.query<
-                QueryEntitySubgraphQuery,
-                QueryEntitySubgraphQueryVariables
-              >({
-                query: queryEntitySubgraphQuery,
-                variables: { request },
-                // Each read reports the editions the graph holds now.
-                fetchPolicy: "network-only",
-                context: { fetchOptions: { signal } },
-              })
-            ).data,
-        ),
+    return useMemo(() => {
+      const queryEntitySubgraph: QueryEntitySubgraph = async (
+        request,
+        signal,
+      ) =>
+        (
+          await apolloClient.query<
+            QueryEntitySubgraphQuery,
+            QueryEntitySubgraphQueryVariables
+          >({
+            query: queryEntitySubgraphQuery,
+            variables: { request },
+            // Each read reports the editions the graph holds now.
+            fetchPolicy: "no-cache",
+            context: { fetchOptions: { signal } },
+          })
+        ).data;
+      return [
+        createHashEntityReadTool(queryEntitySubgraph, () => userRef.current),
         createHashEntityTypeReadTool(
           async (request, signal) =>
             (
@@ -554,13 +1707,30 @@ export const useBrunchHashGraphReadTools =
               >({
                 query: queryEntityTypesQuery,
                 variables: { request },
-                fetchPolicy: "network-only",
+                fetchPolicy: "no-cache",
                 context: { fetchOptions: { signal } },
               })
             ).data,
+          () => userRef.current,
         ),
         createHashWebReadTool(() => userRef.current),
-      ],
-      [apolloClient],
-    );
+        createHashEntityCountTool(
+          async (request, signal) =>
+            (
+              await apolloClient.query<
+                SummarizeEntitiesQuery,
+                SummarizeEntitiesQueryVariables
+              >({
+                query: summarizeEntitiesQuery,
+                variables: { request },
+                // Each count reports what the graph holds now.
+                fetchPolicy: "no-cache",
+                context: { fetchOptions: { signal } },
+              })
+            ).data,
+          () => userRef.current,
+          queryEntitySubgraph,
+        ),
+      ];
+    }, [apolloClient]);
   };
