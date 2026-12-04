@@ -16,6 +16,7 @@ import {
   brunchLiveToolStream,
   createBrunchFlueClient,
   type BrunchConnection,
+  type BrunchFetch,
 } from "../client/brunch-flue-client";
 import {
   BrunchPanelConversationTracker,
@@ -31,6 +32,7 @@ import {
   canonicalPetrinautClientToolNames,
 } from "../client/tools/brunch-client-tools";
 import { createInBandBrowserCalls } from "../client/tools/in-band-browser-call";
+import { useLatest } from "./chat/ai-assistant-panel/use-latest";
 import { browserConversationPointer } from "./conversation/browser-conversation-pointer";
 import { useFlueChatHistory } from "./conversation/use-flue-chat-history";
 import {
@@ -143,6 +145,8 @@ const useProcessAgentSession = (
     input.actorKey,
     input.legacyActorHeader,
     input.chatEndpoint,
+    // A delegate whose identity never changes: it reads the latest `fetch`
+    // the host passed, so a new one rebuilds nothing.
     input.fetch,
   ]);
 };
@@ -223,8 +227,9 @@ export interface BrunchAssistant {
 /**
  * Brunch as the editor's assistant: binds the open document to its Flue
  * conversation and assembles the chat, the Ledger tab, Brunch's browser tools
- * and Voice. Pass a stable connection `fetch` (module-level or memoized): a
- * new identity recreates the conversation's client and tracker.
+ * and Voice. The connection `fetch` may change identity on any render: Brunch
+ * makes each request with the latest one, and keeps the conversation's client,
+ * tracker and turn in progress.
  */
 export const useBrunchAssistant = ({
   actorKey,
@@ -418,13 +423,27 @@ export const useBrunchAssistant = ({
         : createHashPetrinautSaveTool(hostSave),
     [hostSave],
   );
+  // The session is keyed on its owner, endpoint, binding and editor, not on the
+  // identity of `fetch`: a host's requests go through this delegate, which
+  // reads the latest `fetch` it passed. A host that passes none leaves each
+  // request to its client's default.
+  const latestHostFetch = useLatest(hostFetch);
+  const hostFetchDelegate = useCallback<BrunchFetch>(
+    (...args) =>
+      latestHostFetch.current === undefined
+        ? globalThis.fetch(...args)
+        : latestHostFetch.current(...args),
+    [latestHostFetch],
+  );
+  const connectionFetch =
+    hostFetch === undefined ? undefined : hostFetchDelegate;
   const processAgentSession = useProcessAgentSession({
     binding: processAgentBinding,
     brunchSelected: selected,
     actorKey,
     legacyActorHeader,
     chatEndpoint,
-    fetch: hostFetch,
+    fetch: connectionFetch,
   });
   const { conversationTracker, flueClientPromise } = processAgentSession;
   // Failures the host contains — a stopped batch operation, an unrecordable
@@ -637,7 +656,7 @@ export const useBrunchAssistant = ({
               ? {}
               : {
                   liveToolStream: brunchLiveToolStream(
-                    { actorKey, legacyActorHeader, fetch: hostFetch },
+                    { actorKey, legacyActorHeader, fetch: connectionFetch },
                     conversationId,
                   ),
                 }),
@@ -703,7 +722,7 @@ export const useBrunchAssistant = ({
       latestTurnId,
       actorKey,
       legacyActorHeader,
-      hostFetch,
+      connectionFetch,
       readWords,
       reportBrunchFailure,
       versionLoad,
@@ -717,7 +736,7 @@ export const useBrunchAssistant = ({
             client: flueClientPromise,
             actorKey,
             legacyActorHeader,
-            fetch: hostFetch,
+            fetch: connectionFetch,
             binding: constructionBrowser.binding,
             metadataFor: (toolCallId, output) =>
               canonicalHostTools?.clientToolResultMetadataFor(
@@ -743,7 +762,7 @@ export const useBrunchAssistant = ({
       mutationApproval,
       actorKey,
       legacyActorHeader,
-      hostFetch,
+      connectionFetch,
       hostSave,
       editor,
     ],
