@@ -310,7 +310,9 @@
     },
     "stage:pyodide": {
       "dependsOn": [],
-      "cache": false
+      "affectedBy": [
+        "petrinaut-optimizer-core"
+      ]
     },
     "start": {
       "dependsOn": [
