@@ -94,10 +94,20 @@ impl<'row> FromSql<'row> for TransactionId {
 pub enum EntityChangeKind {
     Created,
     Updated,
+    /// The entity has no current edition anymore and keeps its history. A draft is archived when
+    /// it is published.
     Archived,
     Unarchived,
     Purged,
     Erased,
+}
+
+/// A change to an entity that a write records in the outbox.
+#[derive(Debug, Copy, Clone)]
+pub(crate) struct EntityChange {
+    pub kind: EntityChangeKind,
+    pub entity_id: EntityId,
+    pub decision_time: Timestamp<DecisionTime>,
 }
 
 /// The position of an [`EntityOutboxEvent`] in the outbox.
@@ -201,43 +211,44 @@ impl<C> PostgresStore<C, InTransaction>
 where
     C: AsClient,
 {
-    /// Records one outbox event per entity `actor_id` changed, ordered as `entities` is.
+    /// Records one outbox event per change `actor_id` made, ordered as `changes` is.
     ///
     /// # Errors
     ///
-    /// - if the transaction has fewer outbox ordinals left than `entities` has elements
+    /// - if the transaction has fewer outbox ordinals left than `changes` has elements
     /// - if the events could not be inserted
-    #[tracing::instrument(level = "debug", skip(self, entities))]
+    #[tracing::instrument(level = "debug", skip(self, changes))]
     pub(crate) async fn insert_entity_outbox_events(
         &self,
         actor_id: ActorId,
-        change: EntityChangeKind,
         transaction_time: Timestamp<TransactionTime>,
-        entities: &[(EntityId, Timestamp<DecisionTime>)],
+        changes: &[EntityChange],
     ) -> Result<(), Report<StoreError>> {
-        if entities.is_empty() {
+        if changes.is_empty() {
             return Ok(());
         }
 
         let first_ordinal = self
             .transaction_state
-            .reserve_outbox_ordinals(entities.len())
+            .reserve_outbox_ordinals(changes.len())
             .ok_or_else(|| {
                 Report::new(StoreError).attach(format!(
                     "the transaction has fewer than {} outbox ordinals left",
-                    entities.len()
+                    changes.len()
                 ))
             })?;
 
-        let mut web_ids = Vec::with_capacity(entities.len());
-        let mut entity_uuids = Vec::with_capacity(entities.len());
-        let mut draft_ids = Vec::with_capacity(entities.len());
-        let mut decision_times = Vec::with_capacity(entities.len());
-        for &(entity_id, decision_time) in entities {
-            web_ids.push(entity_id.web_id);
-            entity_uuids.push(entity_id.entity_uuid);
-            draft_ids.push(entity_id.draft_id);
-            decision_times.push(decision_time);
+        let mut kinds = Vec::with_capacity(changes.len());
+        let mut web_ids = Vec::with_capacity(changes.len());
+        let mut entity_uuids = Vec::with_capacity(changes.len());
+        let mut draft_ids = Vec::with_capacity(changes.len());
+        let mut decision_times = Vec::with_capacity(changes.len());
+        for change in changes {
+            kinds.push(change.kind);
+            web_ids.push(change.entity_id.web_id);
+            entity_uuids.push(change.entity_id.entity_uuid);
+            draft_ids.push(change.entity_id.draft_id);
+            decision_times.push(change.decision_time);
         }
 
         let inserted_rows = self
@@ -255,21 +266,27 @@ where
                     decision_time
                 ) SELECT
                     $1::integer + (input.ordinality - 1)::integer,
+                    input.change_kind,
                     $2,
-                    $3,
                     input.web_id,
                     input.entity_uuid,
                     input.draft_id,
-                    $4,
+                    $3,
                     input.decision_time
-                FROM unnest($5::uuid[], $6::uuid[], $7::uuid[], $8::timestamptz[])
-                    WITH ORDINALITY
-                    AS input (web_id, entity_uuid, draft_id, decision_time, ordinality);",
+                FROM unnest(
+                    $4::entity_change_kind[],
+                    $5::uuid[],
+                    $6::uuid[],
+                    $7::uuid[],
+                    $8::timestamptz[]
+                ) WITH ORDINALITY AS input (
+                    change_kind, web_id, entity_uuid, draft_id, decision_time, ordinality
+                );",
                 &[
                     &first_ordinal,
-                    &change,
                     &actor_id,
                     &transaction_time,
+                    &kinds,
                     &web_ids,
                     &entity_uuids,
                     &draft_ids,
@@ -284,12 +301,60 @@ where
             ))
             .await
             .change_context(StoreError)?;
-        if inserted_rows != entities.len() as u64 {
+        if inserted_rows != changes.len() as u64 {
             return Err(Report::new(StoreError).attach(format!(
                 "insert into `entity_outbox` affected {inserted_rows} rows but {} were provided",
-                entities.len(),
+                changes.len(),
             )));
         }
+
+        Ok(())
+    }
+
+    /// Deletes every outbox event of `entities`.
+    ///
+    /// An id without a draft id stands for the entity together with all of its drafts.
+    ///
+    /// # Errors
+    ///
+    /// - if the events could not be deleted
+    #[tracing::instrument(level = "debug", skip(self, entities))]
+    pub(crate) async fn delete_entity_outbox_events(
+        &self,
+        entities: &[EntityId],
+    ) -> Result<(), Report<StoreError>> {
+        if entities.is_empty() {
+            return Ok(());
+        }
+
+        let mut web_ids = Vec::with_capacity(entities.len());
+        let mut entity_uuids = Vec::with_capacity(entities.len());
+        let mut draft_ids = Vec::with_capacity(entities.len());
+        for entity_id in entities {
+            web_ids.push(entity_id.web_id);
+            entity_uuids.push(entity_id.entity_uuid);
+            draft_ids.push(entity_id.draft_id);
+        }
+
+        self.as_client()
+            .execute(
+                "
+                DELETE FROM entity_outbox
+                USING unnest($1::uuid[], $2::uuid[], $3::uuid[])
+                    AS erased (web_id, entity_uuid, draft_id)
+                WHERE entity_outbox.web_id = erased.web_id
+                  AND entity_outbox.entity_uuid = erased.entity_uuid
+                  AND (erased.draft_id IS NULL OR entity_outbox.draft_id = erased.draft_id);",
+                &[&web_ids, &entity_uuids, &draft_ids],
+            )
+            .instrument(tracing::info_span!(
+                "DELETE entity_outbox",
+                otel.kind = "client",
+                db.system = "postgresql",
+                peer.service = "Postgres",
+            ))
+            .await
+            .change_context(StoreError)?;
 
         Ok(())
     }

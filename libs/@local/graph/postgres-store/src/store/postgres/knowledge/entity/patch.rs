@@ -52,7 +52,9 @@ use type_system::{
 use uuid::Uuid;
 
 use super::{
-    EntityEditionInsert, LockedEntityEdition, provenance::SqlEntityEditionProvenance,
+    EntityEditionInsert, LockedEntityEdition,
+    outbox::{EntityChange, EntityChangeKind},
+    provenance::SqlEntityEditionProvenance,
     provenance_violations,
 };
 use crate::store::{
@@ -515,6 +517,9 @@ impl<C: AsClient> PostgresStore<C, InTransaction> {
     }
 
     /// Writes a prepared edition and applies its draft or live history transition.
+    ///
+    /// Appends the changes the patch makes to `outbox_events`. Publishing a draft changes two
+    /// entities: the live one gains an edition, and the draft loses its current one.
     #[tracing::instrument(level = "info", skip_all)]
     pub(super) async fn persist_entity_patch(
         &self,
@@ -523,6 +528,7 @@ impl<C: AsClient> PostgresStore<C, InTransaction> {
         locked_row: LockedEntityEdition,
         transaction_time: Timestamp<TransactionTime>,
         decision_time: Timestamp<DecisionTime>,
+        outbox_events: &mut Vec<EntityChange>,
     ) -> Result<Entity, Report<UpdateError>> {
         let ValidEntityPatchChanges {
             mut entity,
@@ -544,36 +550,73 @@ impl<C: AsClient> PostgresStore<C, InTransaction> {
         .await
         .change_context(UpdateError)?;
         let (entity_id, temporal_versioning) = match draft_transition {
-            DraftTransition::Update => (
-                entity_id,
-                self.update_temporal_metadata(
-                    locked_row,
-                    transaction_time,
-                    decision_time,
-                    edition_id,
-                    false,
-                )
-                .await?,
-            ),
-            DraftTransition::Create => {
-                self.create_entity_patch_draft(
+            DraftTransition::Update => {
+                let temporal_versioning = self
+                    .update_temporal_metadata(
+                        locked_row,
+                        transaction_time,
+                        decision_time,
+                        edition_id,
+                        false,
+                    )
+                    .await?;
+                outbox_events.push(EntityChange {
+                    kind: EntityChangeKind::Updated,
                     entity_id,
-                    edition_id,
-                    transaction_time,
                     decision_time,
-                )
-                .await?
+                });
+                (entity_id, temporal_versioning)
+            }
+            DraftTransition::Create => {
+                let (draft_entity_id, temporal_versioning) = self
+                    .create_entity_patch_draft(
+                        entity_id,
+                        edition_id,
+                        transaction_time,
+                        decision_time,
+                    )
+                    .await?;
+                outbox_events.push(EntityChange {
+                    kind: EntityChangeKind::Created,
+                    entity_id: draft_entity_id,
+                    decision_time,
+                });
+                (draft_entity_id, temporal_versioning)
             }
             DraftTransition::Publish => {
-                self.publish_entity_patch(
-                    actor_id,
-                    locked_row,
-                    edition_id,
-                    transaction_time,
-                    decision_time,
-                    &mut entity.metadata.provenance,
-                )
-                .await?
+                let draft_entity_id = locked_row.entity_id;
+                let first_publication = entity
+                    .metadata
+                    .provenance
+                    .first_non_draft_created_at_decision_time
+                    .is_none();
+                let (live_entity_id, temporal_versioning) = self
+                    .publish_entity_patch(
+                        actor_id,
+                        locked_row,
+                        edition_id,
+                        transaction_time,
+                        decision_time,
+                        &mut entity.metadata.provenance,
+                    )
+                    .await?;
+                outbox_events.extend([
+                    EntityChange {
+                        kind: if first_publication {
+                            EntityChangeKind::Created
+                        } else {
+                            EntityChangeKind::Updated
+                        },
+                        entity_id: live_entity_id,
+                        decision_time,
+                    },
+                    EntityChange {
+                        kind: EntityChangeKind::Archived,
+                        entity_id: draft_entity_id,
+                        decision_time,
+                    },
+                ]);
+                (live_entity_id, temporal_versioning)
             }
         };
         entity.metadata.record_id = EntityRecordId {

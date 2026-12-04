@@ -966,7 +966,7 @@ pub trait EntityStore {
     ///
     /// **Purge** keeps `entity_ids` as a tombstone with deletion provenance; all edition data,
     /// temporal metadata, type associations, embeddings, drafts, and outgoing edges are removed.
-    /// **Erase** additionally removes the `entity_ids` row, leaving no trace.
+    /// **Erase** additionally removes the `entity_ids` row.
     ///
     /// # Behavioral notes
     ///
