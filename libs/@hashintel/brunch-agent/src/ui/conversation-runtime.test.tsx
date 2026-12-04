@@ -2,7 +2,9 @@
 import {
   MessagePrimitive,
   ThreadPrimitive,
+  useAui,
   useAuiState,
+  type ThreadMessage,
   type ToolCallMessagePartComponent,
 } from "@assistant-ui/react";
 import { act, cleanup, render, screen } from "@testing-library/react";
@@ -50,15 +52,40 @@ const view: ConversationView = {
   notice: undefined,
 };
 
-const fixedSource = (): ConversationSource => {
-  const actions: ConversationActions = {
-    send: vi.fn(),
-    stop: vi.fn(),
-    respondToApproval: vi.fn(),
-    retrySend: vi.fn(),
-    dismissNotice: vi.fn(),
+const actionsSpy = (): ConversationActions => ({
+  send: vi.fn(),
+  stop: vi.fn(),
+  respondToApproval: vi.fn(),
+  retrySend: vi.fn(),
+  dismissNotice: vi.fn(),
+});
+
+const fixedSource = (
+  fixedView: ConversationView = view,
+): ConversationSource => ({
+  subscribe: () => () => {},
+  getView: () => fixedView,
+  actions: actionsSpy(),
+});
+
+const settableSource = (initial: ConversationView) => {
+  let current = initial;
+  const listeners = new Set<() => void>();
+  const source: ConversationSource = {
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    getView: () => current,
+    actions: actionsSpy(),
   };
-  return { subscribe: () => () => {}, getView: () => view, actions };
+  const setView = (next: ConversationView) => {
+    current = next;
+    for (const listener of listeners) {
+      listener();
+    }
+  };
+  return { source, setView };
 };
 
 const ApprovalCard: ToolCallMessagePartComponent = ({ respondToApproval }) => (
@@ -113,4 +140,161 @@ test("wires the source's view and actions into the runtime", async () => {
     toolCallId: "t1",
     kind: "allow-always",
   });
+});
+
+const BareApprovalCard: ToolCallMessagePartComponent = ({
+  respondToApproval,
+}) => (
+  <>
+    <button
+      type="button"
+      onClick={() => {
+        void respondToApproval({ approved: true });
+      }}
+    >
+      Approve
+    </button>
+    <button
+      type="button"
+      onClick={() => {
+        void respondToApproval({ approved: false });
+      }}
+    >
+      Deny
+    </button>
+  </>
+);
+
+test("an approval without an option id falls back to allow-once or reject-once", async () => {
+  const source = fixedSource();
+  render(
+    <ConversationRuntimeProvider
+      source={source}
+      blocks={[
+        { kind: "tool", toolName: "setNetTitle", render: BareApprovalCard },
+      ]}
+    >
+      <ThreadPrimitive.Messages
+        components={{ AssistantMessage: Message, UserMessage: Message }}
+      />
+    </ConversationRuntimeProvider>,
+  );
+
+  await act(async () => {
+    screen.getByRole("button", { name: "Approve" }).click();
+  });
+  expect(source.actions.respondToApproval).toHaveBeenLastCalledWith({
+    toolCallId: "t1",
+    kind: "allow-once",
+  });
+
+  await act(async () => {
+    screen.getByRole("button", { name: "Deny" }).click();
+  });
+  expect(source.actions.respondToApproval).toHaveBeenLastCalledWith({
+    toolCallId: "t1",
+    kind: "reject-once",
+  });
+});
+
+test("a view that may stop lets the thread cancel through actions.stop", async () => {
+  const source = fixedSource({ ...view, mayStop: true });
+  const onCanCancel = vi.fn<(canCancel: boolean) => void>();
+  const Canceller = ({ read }: { read: (canCancel: boolean) => void }) => {
+    const aui = useAui();
+    read(useAuiState((state) => state.thread.capabilities.cancel));
+    return (
+      <button type="button" onClick={() => aui.thread().cancelRun()}>
+        Stop
+      </button>
+    );
+  };
+
+  render(
+    <ConversationRuntimeProvider source={source}>
+      <Canceller read={onCanCancel} />
+    </ConversationRuntimeProvider>,
+  );
+
+  expect(onCanCancel).toHaveBeenLastCalledWith(true);
+  await act(async () => {
+    screen.getByRole("button", { name: "Stop" }).click();
+  });
+  expect(source.actions.stop).toHaveBeenCalledTimes(1);
+});
+
+test("sending from the composer reaches actions.send with its text", async () => {
+  const source = fixedSource({
+    ...view,
+    messages: [],
+    calls: {},
+    isRunning: false,
+  });
+  const Sender = () => {
+    const aui = useAui();
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          aui.composer().setText("Hello");
+          aui.composer().send();
+        }}
+      >
+        Send
+      </button>
+    );
+  };
+
+  render(
+    <ConversationRuntimeProvider source={source}>
+      <Sender />
+    </ConversationRuntimeProvider>,
+  );
+
+  await act(async () => {
+    screen.getByRole("button", { name: "Send" }).click();
+  });
+  expect(source.actions.send).toHaveBeenCalledWith({ text: "Hello" });
+});
+
+test("a view change that leaves a message alone keeps its thread message", () => {
+  const { source, setView } = settableSource(view);
+  const seen: (ThreadMessage | undefined)[] = [];
+  const Reader = ({
+    read,
+  }: {
+    read: (message: ThreadMessage | undefined) => void;
+  }) => {
+    read(useAuiState((state) => state.thread.messages[0]));
+    return null;
+  };
+
+  render(
+    <ConversationRuntimeProvider source={source}>
+      <Reader read={(message) => seen.push(message)} />
+    </ConversationRuntimeProvider>,
+  );
+  const before = seen.at(-1);
+  expect(before).toBeDefined();
+
+  act(() => {
+    setView({
+      ...view,
+      notice: { source: "observe", message: "Reconnecting" },
+    });
+  });
+  expect(seen.at(-1)).toBe(before);
+
+  const [message] = view.messages;
+  if (message?.role !== "assistant") {
+    throw new Error("expected the fixture's assistant message");
+  }
+  act(() => {
+    setView({
+      ...view,
+      messages: [{ ...message, parts: [...message.parts] }],
+    });
+  });
+  expect(seen.at(-1)).toBeDefined();
+  expect(seen.at(-1)).not.toBe(before);
 });

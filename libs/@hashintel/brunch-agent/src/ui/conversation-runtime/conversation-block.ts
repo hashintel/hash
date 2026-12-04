@@ -6,7 +6,9 @@ import type {
 /**
  * A component a host registers with the conversation runtime, keyed by a tool
  * name or a data-part name. The provider mounts it as an assistant-ui tool UI
- * or data UI, so a host adds one without editing the chat.
+ * or data UI, so a host adds one without editing the chat. `render` must be a
+ * stable component, defined once rather than inline, since assistant-ui
+ * registers the UI again whenever `render` changes identity.
  */
 export type ConversationBlock =
   | {

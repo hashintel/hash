@@ -6,6 +6,7 @@ import {
   useExternalStoreRuntime,
   type AppendMessage,
   type RespondToToolApprovalOptions,
+  type ThreadMessageLike,
 } from "@assistant-ui/react";
 import { useMemo, useSyncExternalStore, type ReactNode } from "react";
 
@@ -74,6 +75,12 @@ const DataBlock = ({
 const noBlocks: readonly ConversationBlock[] = [];
 
 /**
+ * Stable across renders: assistant-ui drops its conversion cache whenever
+ * `convertMessage` changes identity.
+ */
+const keepMessage = (message: ThreadMessageLike) => message;
+
+/**
  * Builds assistant-ui's runtime over a `ConversationSource`, as decision record
  * 5.2 says, and mounts the host's blocks as tool and data UIs. The runtime
  * never runs a tool, edits, reloads or resumes. Its extras are the view plus
@@ -94,9 +101,10 @@ export const ConversationRuntimeProvider = ({
     (): ConversationExtras => ({ ...view, actions }),
     [view, actions],
   );
+  const messages = useMemo(() => toThreadMessages(view), [view]);
   const runtime = useExternalStoreRuntime({
-    messages: toThreadMessages(view),
-    convertMessage: (message) => message,
+    messages,
+    convertMessage: keepMessage,
     isRunning: view.isRunning,
     onNew: async (message) => actions.send({ text: textOf(message) }),
     onCancel: view.mayStop ? async () => actions.stop() : undefined,

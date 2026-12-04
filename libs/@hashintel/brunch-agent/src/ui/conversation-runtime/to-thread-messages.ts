@@ -122,35 +122,29 @@ const toThreadPart = (
     type: "tool-call",
     toolCallId: part.toolCallId,
     toolName: toolNameOf(part),
+    // The AI SDK parts carry no raw input text while input streams, so `argsText`
+    // is left to assistant-ui; how a block shows unfinished input is C2's call.
     args,
-    ...(part.state === "input-streaming"
-      ? { argsText: JSON.stringify(args) }
-      : {}),
     ...(part.state === "output-available" ? { result: part.output } : {}),
     ...(part.state === "output-error"
       ? { result: part.errorText, isError: true }
       : {}),
+    // Nothing in Brunch produces AI SDK approval states; a denied part still
+    // reads as a settled error rather than a call without a result.
     ...(part.state === "output-denied"
+      ? { result: "Tool call denied", isError: true }
+      : {}),
+    ...(part.state !== "output-denied" && call?.status === "awaiting-consent"
       ? {
           approval: {
-            id: part.approval.id,
-            approved: false,
-            ...(part.approval.reason === undefined
-              ? {}
-              : { reason: part.approval.reason }),
+            id: part.toolCallId,
+            options: call.approval.options.map((kind) => ({
+              id: kind,
+              kind,
+            })),
           },
         }
-      : call?.status === "awaiting-consent"
-        ? {
-            approval: {
-              id: part.toolCallId,
-              options: call.approval.options.map((kind) => ({
-                id: kind,
-                kind,
-              })),
-            },
-          }
-        : {}),
+      : {}),
   };
 };
 
