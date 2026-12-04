@@ -39,8 +39,9 @@ import type { EntityId, UserId } from "@blockprotocol/type-system";
 
 /**
  * Petrinaut's in-browser optimizer, which runs an experiment's Optuna study
- * in a Pyodide worker. Module-level so the page keeps one worker: a new value
- * starts a new worker and loads Pyodide again.
+ * in a Pyodide worker. Module-level so the page keeps one worker while the
+ * editor stays mounted: a new value starts a new worker and loads Pyodide
+ * again.
  *
  * Pyodide, its packages, Optuna and colorlog load from this origin, where
  * `scripts/stage-pyodide.ts` puts them; the build fails when the npm package
