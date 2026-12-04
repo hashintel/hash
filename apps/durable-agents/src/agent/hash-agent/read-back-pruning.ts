@@ -3,31 +3,37 @@
  * read-back but the latest visible view's loses its read-back, as one stored
  * edit, so the model sees the net's structure after its changes once.
  *
- * An `afterTools` hook runs once per round, after every result is durable and
- * before the commit that places the round's `postTools` boundary. It reads
- * the committed effective context through the host's Harness (current, since
- * queued writes wait for the boundary), decides `pruneEdits` over it, and
- * admits one `brunch.prune` write under the round's request ID, which the
- * boundary places before the next request. So the decision follows outcomes:
- * a failed or no-op sibling keeps the earlier read-back.
+ * An `afterTools` hook asks, once per round and after every result is
+ * durable, for one `PruneReadBacks` task. The generation creates it as its
+ * child and waits for it before the commit that places the round's
+ * `postTools` boundary. The task reads its conversation's committed effective
+ * context (current, since queued writes wait for the boundary), decides
+ * `pruneEdits` over it, and admits one `brunch.prune` write under the round's
+ * request ID in the commit that completes it, which the boundary places
+ * before the next request. So the decision follows outcomes: a failed or
+ * no-op sibling keeps the earlier read-back.
  *
- * - Replay: recovery reruns the round's tools phase and this hook; the
- *   request ID makes the write land once.
- * - Fail-safe: a throwing or unbound hook is reported and not retried, and
- *   the model sees an extra read-back, never none.
- * - Abort: the hook doesn't run; the next round with tools prunes.
+ * - Replay: a crash before the task exists asks the hook again; a crash
+ *   inside the task reruns its phase, whose write and completion are one
+ *   commit, and the request ID makes the write land once in any case.
+ * - Fail-safe: a throwing task ends `faulted` and is reported, not retried,
+ *   and the round ends without the write; a task the process keeps dying in
+ *   ends at Pi Durable's `restartLimit`. Either way the model sees an extra
+ *   read-back, never none.
+ * - Abort: an abort before the round ends aborts the task with the run, and
+ *   nothing is written; the next round with tools prunes.
  */
 import {
   type ContextEdit,
   defineExtension,
+  defineTask,
   type EntryId,
   GenerationTask,
   hook,
+  hookTask,
 } from "@earendil-works/pi-durable";
 
 import { pruneEdits } from "../../net-state/visible-net-view";
-
-import type { HostBinding } from "../host-binding";
 
 /** The kind of the entry a pruning write appends. */
 export const pruneEntryKind = "brunch.prune";
@@ -41,34 +47,59 @@ export type PruneEntryData = { readonly assistant: EntryId };
 
 export const readBackPruningExtensionName = "brunch.read-back-pruning";
 
-export const readBackPruningExtension = (host: HostBinding) =>
-  defineExtension({
-    name: readBackPruningExtensionName,
-    hooks: [
-      hook(GenerationTask, {
-        afterTools: async (assistant, _results, api, context) => {
-          // Outside any commit: a Harness read inside one waits on the line it holds.
-          const conversation = await host.conversation(
-            api.conversationId,
-            context,
-          );
-          const edits: ContextEdit[] = pruneEdits(
-            await conversation.context(context),
-          );
-          if (edits.length === 0) return;
-          await conversation.submit(
-            {
-              type: "write",
-              requestId: pruneRequestId(assistant),
-              entry: {
-                kind: pruneEntryKind,
-                data: { assistant } satisfies PruneEntryData,
-                edits,
-              },
+/** Prunes the read-backs after the round `assistant` issued, as the generation's `afterTools` child. */
+export const PruneReadBacks = defineTask<
+  { assistant: EntryId },
+  { phase: "prune" },
+  null
+>({
+  name: "brunch.read-back-pruning.prune",
+  version: 1,
+  initial: () => ({ phase: "prune" }),
+  phases: {
+    prune: async (task, runtime, context) => {
+      const { assistant } = task.input;
+      // Outside the commit: a read inside one waits on the line it holds.
+      const [view, conversation] = await Promise.all([
+        runtime.context(runtime.conversationId, context),
+        runtime.conversation(runtime.conversationId, context),
+      ]);
+      if (conversation === undefined)
+        throw new Error("The pruning task's conversation is gone.");
+      const edits: ContextEdit[] = pruneEdits(view);
+      await runtime.commit(async (tx) => {
+        if (edits.length > 0)
+          await conversation.admit(tx, {
+            type: "write",
+            requestId: pruneRequestId(assistant),
+            entry: {
+              kind: pruneEntryKind,
+              data: { assistant } satisfies PruneEntryData,
+              edits,
             },
-            context,
-          );
-        },
+          });
+        return {
+          status: "terminal",
+          outcome: { status: "completed", result: null },
+        };
+      }, context);
+    },
+  },
+  abort: (_task, runtime, context) =>
+    runtime.commit(
+      () => ({ status: "terminal", outcome: { status: "aborted" } }),
+      context,
+    ),
+});
+
+export const readBackPruningExtension = defineExtension({
+  name: readBackPruningExtensionName,
+  tasks: [PruneReadBacks],
+  hooks: [
+    hook(GenerationTask, {
+      afterTools: (assistant) => ({
+        tasks: [hookTask(PruneReadBacks, { assistant })],
       }),
-    ],
-  });
+    }),
+  ],
+});

@@ -87,18 +87,15 @@ test("a terminating round's prune write and a hand-edit note queued during it la
   ]);
   const commit = heldCommitTool();
   const net = netToolsExtension(commit);
-  const extensions = (host: Parameters<typeof readBackPruningExtension>[0]) => [
-    net,
-    readBackPruningExtension(host),
-  ];
-  const { harness, host } = await openHarness(
+  const extensions = [net, readBackPruningExtension];
+  const { harness } = await openHarness(
     new MemoryStorage(),
     models,
-    extensions,
+    () => extensions,
   );
   try {
     const root = await harness.root(context, {
-      agent: { model, extensions: extensions(host) },
+      agent: { model, extensions },
     });
     await harness.commit(
       (tx) => bindBrowserDocument(tx, root.id, binding),
