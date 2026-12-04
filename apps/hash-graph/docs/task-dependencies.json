@@ -16,6 +16,7 @@
     "hash-graph-store",
     "hash-graph-temporal-versioning",
     "hash-graph-type-fetcher",
+    "hash-queue",
     "hash-telemetry",
     "hash-temporal-client",
     "type-system"
