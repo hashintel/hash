@@ -366,3 +366,37 @@ async fn run_releases_the_lock_after_a_failed_publication() {
     })
     .await;
 }
+
+#[tokio::test]
+async fn run_releases_a_lock_its_connection_already_holds() {
+    with_relay(async |store, relay, web_id| {
+        // A `run` that is dropped leaves its connection holding the lock.
+        assert!(
+            store
+                .try_lock_entity_outbox_relay(relay)
+                .await
+                .expect("could not request the relay lock")
+        );
+        let recorder = Recorder {
+            web_id,
+            fail_on: Mutex::new(None),
+            published: Mutex::new(Vec::new()),
+        };
+        let config = RelayConfig {
+            name: relay.to_owned(),
+            page_size: NonZero::<u32>::MIN,
+            poll_interval: Duration::from_millis(50),
+        };
+
+        timeout(
+            VISIBILITY_TIMEOUT,
+            run(store, &recorder, &config, future::ready(())),
+        )
+        .await
+        .expect("the relay should stop once it is shut down")
+        .expect("could not run the relay");
+
+        assert!(lock_is_free(relay).await);
+    })
+    .await;
+}
