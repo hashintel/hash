@@ -177,16 +177,19 @@ fn parse_type_primary<A: Allocator + Clone>(parser: &mut BasinParser<'_, '_, A>)
     match token.kind() {
         SyntaxKind::Underscore => {
             token.start_node(SyntaxKind::InferType);
+
             let parser = token.commit();
             parser.finish_node();
         }
         SyntaxKind::Bang => {
             token.start_node(SyntaxKind::NeverType);
+
             let parser = token.commit();
             parser.finish_node();
         }
         SyntaxKind::Question => {
             token.start_node(SyntaxKind::UnknownType);
+
             let parser = token.commit();
             parser.finish_node();
         }
@@ -195,6 +198,7 @@ fn parse_type_primary<A: Allocator + Clone>(parser: &mut BasinParser<'_, '_, A>)
         }
         SyntaxKind::Ident | SyntaxKind::QuotedIdent => {
             parser.start_node(SyntaxKind::PathType);
+
             let _: bool = parse_path(parser, PathMode::Type);
             parser.finish_node();
         }
@@ -206,6 +210,7 @@ fn parse_type_primary<A: Allocator + Clone>(parser: &mut BasinParser<'_, '_, A>)
             ) {
                 parser.start_node(SyntaxKind::PathType);
                 let _: bool = parse_path(parser, PathMode::Type);
+
                 parser.finish_node();
             } else {
                 let range = token.range();
@@ -216,6 +221,7 @@ fn parse_type_primary<A: Allocator + Clone>(parser: &mut BasinParser<'_, '_, A>)
                         found: SyntaxKind::Colon,
                     },
                 ));
+
                 token.commit_node(SyntaxKind::Error);
             }
         }

@@ -25,6 +25,7 @@ pub(super) fn parse_type_paren<A: Allocator + Clone>(parser: &mut BasinParser<'_
         && close.kind() == SyntaxKind::RParen
     {
         close.start_node_at(checkpoint, SyntaxKind::TupleType);
+
         let parser = close.commit();
         parser.finish_node();
         return;
@@ -39,11 +40,13 @@ pub(super) fn parse_type_paren<A: Allocator + Clone>(parser: &mut BasinParser<'_
             && followed_by_rparen(colon.source(), colon.range().end())
         {
             colon.start_node_at(checkpoint, SyntaxKind::StructType);
+
             let parser = colon.commit();
             parser
                 .peek()
                 .expect("followed_by_rparen guaranteed `)`")
                 .commit();
+
             parser.finish_node();
             return;
         }
@@ -59,7 +62,9 @@ pub(super) fn parse_type_paren<A: Allocator + Clone>(parser: &mut BasinParser<'_
     });
     if is_struct {
         parser.start_node_at(checkpoint, SyntaxKind::StructType);
+
         parse_struct_fields(parser, open_range);
+
         parser.finish_node();
         return;
     }
@@ -71,8 +76,11 @@ pub(super) fn parse_type_paren<A: Allocator + Clone>(parser: &mut BasinParser<'_
         let range = comma.range();
         comma.start_node_at(checkpoint, SyntaxKind::TupleType);
         comma.push_error(SyntaxError::new(range, SyntaxErrorKind::LeadingComma));
+
         let parser = comma.commit_node(SyntaxKind::Error);
+
         parse_tuple_tail(parser, open_range);
+
         parser.finish_node();
         return;
     }
@@ -86,6 +94,7 @@ pub(super) fn parse_type_paren<A: Allocator + Clone>(parser: &mut BasinParser<'_
     if parser.nesting_exceeded() {
         parser.start_node_at(checkpoint, SyntaxKind::ParenType);
         parser.finish_node();
+
         return;
     }
 
@@ -102,6 +111,7 @@ fn parse_type_paren_after_first<A: Allocator + Clone>(
         Some(SyntaxKind::RParen) => {
             parser.start_node_at(checkpoint, SyntaxKind::ParenType);
             parser.peek().expect("buffered `)`").commit();
+
             parser.finish_node();
         }
         Some(SyntaxKind::Comma) => {
@@ -109,7 +119,9 @@ fn parse_type_paren_after_first<A: Allocator + Clone>(
             parser.finish_node();
             parser.start_node_at(checkpoint, SyntaxKind::TupleType);
             parser.peek().expect("buffered `,`").commit();
+
             parse_tuple_tail(parser, open_range);
+
             parser.finish_node();
         }
         Some(_) => {
@@ -124,7 +136,9 @@ fn parse_type_paren_after_first<A: Allocator + Clone>(
                     },
                 ));
             }
+
             skip_until_rparen(parser, open_range);
+
             parser.finish_node();
         }
         None => {
@@ -137,6 +151,7 @@ fn parse_type_paren_after_first<A: Allocator + Clone>(
                     delimiter: Delimiter::Paren,
                 },
             ));
+
             parser.finish_node();
         }
     }
@@ -167,6 +182,7 @@ fn parse_struct_fields<A: Allocator + Clone>(
                     delimiter: Delimiter::Paren,
                 },
             ));
+
             return;
         };
 
@@ -183,6 +199,7 @@ fn parse_struct_fields<A: Allocator + Clone>(
                     } else {
                         SyntaxErrorKind::LeadingComma
                     };
+
                     token.push_error(SyntaxError::new(comma_range, kind));
                     token.commit_node(SyntaxKind::Error);
                 } else {
@@ -227,12 +244,14 @@ fn parse_struct_field<A: Allocator + Clone>(parser: &mut BasinParser<'_, '_, A>)
     if colon_range.is_none() {
         if let Some(mut next) = parser.peek() {
             let range = next.range();
+
             next.push_error(SyntaxError::new(
                 range,
                 SyntaxErrorKind::MissingColonInStructField,
             ));
         } else {
             let at = TextRange::empty(parser.last_token_end());
+
             parser.push_error(SyntaxError::new(
                 at,
                 SyntaxErrorKind::MissingColonInStructField,
@@ -281,6 +300,7 @@ fn parse_tuple_tail<A: Allocator + Clone>(
                     delimiter: Delimiter::Paren,
                 },
             ));
+
             return;
         };
 
@@ -296,6 +316,7 @@ fn parse_tuple_tail<A: Allocator + Clone>(
                         comma_range,
                         SyntaxErrorKind::ConsecutiveComma,
                     ));
+
                     token.commit_node(SyntaxKind::Error);
                 } else {
                     token.commit();
@@ -315,7 +336,9 @@ fn parse_tuple_tail<A: Allocator + Clone>(
 
                 if TYPE_STARTER.contains(kind) {
                     parser.start_node(SyntaxKind::TupleField);
+
                     parse_type(parser);
+
                     parser.finish_node();
                     expect_field = false;
                 } else {
@@ -338,6 +361,7 @@ fn skip_paren_recovery_run<A: Allocator + Clone>(
         if PAREN_ITEM_BOUNDARY.contains(kind) || item_starters.contains(kind) {
             break;
         }
+
         if kind != SyntaxKind::InvalidToken && !reported {
             let range = bad.range();
             bad.push_error(SyntaxError::new(
@@ -347,8 +371,10 @@ fn skip_paren_recovery_run<A: Allocator + Clone>(
                     found: kind,
                 },
             ));
+
             reported = true;
         }
+
         bad.commit();
     }
     parser.finish_node();
@@ -364,6 +390,7 @@ fn skip_until_rparen<A: Allocator + Clone>(
 ) {
     let mut depth = 0_u32;
     parser.start_node(SyntaxKind::Error);
+
     while let Some(token) = parser.peek() {
         match token.kind() {
             SyntaxKind::LParen => {
@@ -384,6 +411,7 @@ fn skip_until_rparen<A: Allocator + Clone>(
             }
         }
     }
+
     parser.finish_node();
 
     let at = TextRange::empty(parser.last_token_end());
