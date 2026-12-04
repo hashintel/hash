@@ -1,5 +1,6 @@
 mod delete;
 pub(crate) mod feed;
+pub(crate) mod outbox;
 mod patch;
 pub(crate) mod provenance;
 mod query;
@@ -108,6 +109,7 @@ use crate::store::{
         BeginReadOnlyTransaction, InTransaction, TransactionState, TraversalContext,
         crud::{QueryIndices, TypedRow},
         knowledge::entity::{
+            outbox::EntityChangeKind,
             patch::{EntityPatchPreparation, PreparedEntityPatch},
             provenance::{SqlEntityEditionProvenance, SqlEntityProvenance},
             read::EntityEdgeTraversalData,
@@ -1198,6 +1200,7 @@ where
         let mut entity_draft_rows = Vec::new();
         let mut entity_edition_rows = Vec::with_capacity(params.len());
         let mut entity_temporal_metadata_rows = Vec::with_capacity(params.len());
+        let mut entity_outbox_events = Vec::with_capacity(params.len());
         let mut entity_is_of_type_rows = Vec::with_capacity(params.len());
         let mut entity_edge_rows = Vec::new();
 
@@ -1541,6 +1544,7 @@ where
                     OpenTemporalBound::Unbounded,
                 ),
             };
+            entity_outbox_events.push((entity_id, decision_time));
             entity_temporal_metadata_rows.push(EntityTemporalMetadataRow {
                 web_id: entity_id.web_id,
                 entity_uuid: entity_id.entity_uuid,
@@ -1739,6 +1743,16 @@ where
                 )));
             }
         }
+
+        transaction
+            .insert_entity_outbox_events(
+                actor_id,
+                EntityChangeKind::Created,
+                transaction_time,
+                &entity_outbox_events,
+            )
+            .await
+            .change_context(EntityCreationError::Store)?;
 
         transaction
             .as_client()

@@ -11,9 +11,7 @@ mod seed_policies;
 mod traversal_context;
 
 use alloc::{borrow::Cow, sync::Arc};
-use core::{
-    borrow::Borrow, fmt::Debug, hash::Hash, marker::PhantomData, num::NonZero, ops::RangeInclusive,
-};
+use core::{borrow::Borrow, fmt::Debug, hash::Hash, num::NonZero, ops::RangeInclusive};
 use std::collections::{HashMap, HashSet};
 
 use error_stack::{Report, ResultExt as _, TryReportStreamExt as _};
@@ -86,8 +84,9 @@ use type_system::{
 use uuid::Uuid;
 
 pub use self::{
-    knowledge::entity::feed::{
-        EntityDeletion, EntityEnd, EntityEvent, EntityEventStream, EntityUpdate,
+    knowledge::entity::{
+        feed::{EntityDeletion, EntityEnd, EntityEvent, EntityEventStream, EntityUpdate},
+        outbox::EntityChangeKind,
     },
     pool::{
         AsClient, GenericClientIter, InTransaction, IsolationLevel, NoTransaction,
@@ -180,7 +179,7 @@ pub struct PostgresStore<C, S: TransactionState = NoTransaction> {
     client: C,
     pub temporal_client: Option<Arc<TemporalClient>>,
     pub settings: Arc<PostgresStoreSettings>,
-    _transaction_state: PhantomData<S>,
+    transaction_state: S,
 }
 
 impl<C, S> AsRef<Client> for PostgresStore<C, S>
@@ -2577,21 +2576,6 @@ where
     C: AsClient,
     S: TransactionState,
 {
-    /// Creates a new `PostgresDatabase` object.
-    #[must_use]
-    pub const fn new(
-        client: C,
-        temporal_client: Option<Arc<TemporalClient>>,
-        settings: Arc<PostgresStoreSettings>,
-    ) -> Self {
-        Self {
-            client,
-            temporal_client,
-            settings,
-            _transaction_state: PhantomData,
-        }
-    }
-
     /// Begins an unconfigured database transaction.
     ///
     /// On a client this issues `START TRANSACTION` with the database's default characteristics. On
@@ -2609,15 +2593,17 @@ where
         &mut self,
     ) -> Result<PostgresStore<tokio_postgres::Transaction<'_>, InTransaction>, Report<StoreError>>
     {
-        Ok(PostgresStore::new(
-            self.client
+        Ok(PostgresStore {
+            client: self
+                .client
                 .as_mut_client()
                 .transaction()
                 .await
                 .change_context(StoreError)?,
-            self.temporal_client.clone(),
-            Arc::clone(&self.settings),
-        ))
+            temporal_client: self.temporal_client.clone(),
+            settings: Arc::clone(&self.settings),
+            transaction_state: self.transaction_state.begin(),
+        })
     }
 
     async fn create_base_url(
@@ -3344,11 +3330,12 @@ where
                 builder = builder.deferrable(true);
             }
 
-            Ok(PostgresStore::new(
-                builder.start().await.change_context(StoreError)?,
-                self.store.temporal_client.clone(),
-                Arc::clone(&self.store.settings),
-            ))
+            Ok(PostgresStore {
+                client: builder.start().await.change_context(StoreError)?,
+                temporal_client: self.store.temporal_client.clone(),
+                settings: Arc::clone(&self.store.settings),
+                transaction_state: self.store.transaction_state.begin(),
+            })
         }
     }
 }
@@ -3384,6 +3371,21 @@ impl<C> PostgresStore<C, NoTransaction>
 where
     C: AsClient<Client = Client>,
 {
+    /// Creates a new `PostgresDatabase` object.
+    #[must_use]
+    pub const fn new(
+        client: C,
+        temporal_client: Option<Arc<TemporalClient>>,
+        settings: Arc<PostgresStoreSettings>,
+    ) -> Self {
+        Self {
+            client,
+            temporal_client,
+            settings,
+            transaction_state: NoTransaction,
+        }
+    }
+
     /// Returns a [`PostgresStoreTransactionBuilder`] which begins the transaction when awaited.
     ///
     /// Without options the transaction is begun with the database's default characteristics.

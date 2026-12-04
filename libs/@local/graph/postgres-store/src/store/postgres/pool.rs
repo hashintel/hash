@@ -2,6 +2,7 @@ use alloc::sync::Arc;
 use core::{
     future::Future,
     ops::{Deref, DerefMut},
+    sync::atomic::{AtomicI32, Ordering},
 };
 
 use deadpool::managed::{Object, Pool};
@@ -143,33 +144,59 @@ pub struct TransactionOptions {
     pub deferrable: bool,
 }
 
-mod sealed {
-    pub trait Sealed {}
-}
-
-/// A type-level marker describing whether a [`PostgresStore`] is currently inside a database
-/// transaction.
+/// The state describing whether a [`PostgresStore`] is currently inside a database transaction.
 ///
 /// The trait is sealed: the set of states is closed over [`NoTransaction`] and [`InTransaction`].
 /// The state determines which transaction APIs exist on the store: a *configurable* top-level
 /// transaction ([`PostgresStore::transaction`]) can only be begun in the [`NoTransaction`] state,
 /// while a store in the [`InTransaction`] state can only nest by creating savepoints, which have
 /// no configurable characteristics of their own.
-pub trait TransactionState: sealed::Sealed + Send + Sync + 'static {}
+pub impl(self) trait TransactionState: Send + Sync + 'static {
+    /// Returns the state of a transaction begun on a store in this state.
+    fn begin(&self) -> InTransaction;
+}
 
 /// Marker for a [`PostgresStore`] which is not inside a database transaction.
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub struct NoTransaction;
 
-impl sealed::Sealed for NoTransaction {}
-impl TransactionState for NoTransaction {}
+impl TransactionState for NoTransaction {
+    fn begin(&self) -> InTransaction {
+        InTransaction {
+            outbox_ordinal: Arc::new(AtomicI32::new(0)),
+        }
+    }
+}
 
-/// Marker for a [`PostgresStore`] which is inside a database transaction.
-#[derive(Debug, Copy, Clone, PartialEq, Eq)]
-pub struct InTransaction;
+/// State of a [`PostgresStore`] which is inside a database transaction.
+#[derive(Debug, Clone)]
+pub struct InTransaction {
+    /// The next free `entity_outbox.ordinal`.
+    ///
+    /// A savepoint shares the `transaction_id` of its top-level transaction, so it shares this
+    /// counter as well.
+    outbox_ordinal: Arc<AtomicI32>,
+}
 
-impl sealed::Sealed for InTransaction {}
-impl TransactionState for InTransaction {}
+impl InTransaction {
+    /// Reserves `count` consecutive outbox ordinals and returns the first.
+    ///
+    /// Returns [`None`] if the transaction has no `count` ordinals left.
+    pub(crate) fn reserve_outbox_ordinals(&self, count: usize) -> Option<i32> {
+        let count = i32::try_from(count).ok()?;
+        self.outbox_ordinal
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |next| {
+                next.checked_add(count)
+            })
+            .ok()
+    }
+}
+
+impl TransactionState for InTransaction {
+    fn begin(&self) -> InTransaction {
+        self.clone()
+    }
+}
 
 pub trait AsClient: Send + Sync {
     type Client: GenericClient + Send + Sync;
