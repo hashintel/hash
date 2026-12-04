@@ -97,7 +97,9 @@ where
     };
 
     lowerer.diagnostics.into_status_with(|| {
-        ident.expect("valid CST with no critical diagnostics must lower to an identifier")
+        ident.unwrap_or_else(|| {
+            unreachable!("valid CST with no critical diagnostics must lower to an identifier")
+        })
     })
 }
 
@@ -124,7 +126,9 @@ where
     };
 
     lowerer.diagnostics.into_status_with(|| {
-        path.expect("valid CST with no critical diagnostics must lower to a path")
+        path.unwrap_or_else(|| {
+            unreachable!("valid CST with no critical diagnostics must lower to a path")
+        })
     })
 }
 
@@ -151,7 +155,9 @@ where
     };
 
     lowerer.diagnostics.into_status_with(|| {
-        r#type.expect("valid CST with no critical diagnostics must lower to a type")
+        r#type.unwrap_or_else(|| {
+            unreachable!("valid CST with no critical diagnostics must lower to a type")
+        })
     })
 }
 
@@ -180,6 +186,8 @@ where
     };
 
     lowerer.diagnostics.into_status_with(|| {
-        expr.expect("valid CST with no critical diagnostics must lower to an expression")
+        expr.unwrap_or_else(|| {
+            unreachable!("valid CST with no critical diagnostics must lower to an expression")
+        })
     })
 }

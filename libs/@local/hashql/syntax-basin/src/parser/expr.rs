@@ -1,10 +1,10 @@
 use core::alloc::Allocator;
 
-use hashql_syntax_core::stack::ensure_sufficient_stack;
+use hashql_syntax_core::{parser::Checkpoint, stack::ensure_sufficient_stack};
 use text_size::TextRange;
 
 use super::{
-    BasinParser,
+    BasinParser, BasinPeek,
     path::{IdentMode, PathMode, parse_ident, parse_path},
     record_nesting_limit,
 };
@@ -15,7 +15,10 @@ use crate::{
 };
 
 /// Parses a top-level Phase 1 / J-Expr embedded expression (`_` or path with postfix accesses).
-pub(crate) fn parse_expr<A: Allocator + Clone>(parser: &mut BasinParser<'_, '_, A>) -> bool {
+pub(crate) fn parse_expr<A>(parser: &mut BasinParser<'_, '_, A>) -> bool
+where
+    A: Allocator + Clone,
+{
     if let Some(mut first) = parser.peek()
         && first.kind() == SyntaxKind::Underscore
     {
@@ -32,10 +35,10 @@ pub(crate) fn parse_expr<A: Allocator + Clone>(parser: &mut BasinParser<'_, '_, 
 
 /// Parses a path followed by zero or more postfix `.field`, `.0`, `[0]`, or `[expr_path]`
 /// accesses, tracking exact subtree height against `ParserOptions::nesting_limit`.
-pub(crate) fn parse_expr_path<A: Allocator + Clone>(
-    parser: &mut BasinParser<'_, '_, A>,
-    mode: PathMode,
-) -> bool {
+pub(crate) fn parse_expr_path<A>(parser: &mut BasinParser<'_, '_, A>, mode: PathMode) -> bool
+where
+    A: Allocator + Clone,
+{
     if parser.nesting_exceeded() {
         return false;
     }
@@ -52,12 +55,11 @@ pub(crate) fn parse_expr_path<A: Allocator + Clone>(
     })
 }
 
-fn parse_field_access<A: Allocator + Clone>(
-    parser: &mut BasinParser<'_, '_, A>,
-    checkpoint: hashql_syntax_core::parser::Checkpoint,
-) {
-    parser.start_node_at(checkpoint, SyntaxKind::FieldExpr);
-    let dot = parser.peek().expect("buffered `.`");
+fn parse_field_access<A>(mut dot: BasinPeek<'_, '_, '_, A>, checkpoint: Checkpoint)
+where
+    A: Allocator + Clone,
+{
+    dot.start_node_at(checkpoint, SyntaxKind::FieldExpr);
     let dot_range = dot.range();
     let parser = dot.commit();
 
@@ -92,13 +94,12 @@ fn parse_field_access<A: Allocator + Clone>(
     parser.finish_node();
 }
 
-fn parse_index_access<A: Allocator + Clone>(
-    parser: &mut BasinParser<'_, '_, A>,
-    checkpoint: hashql_syntax_core::parser::Checkpoint,
-) {
-    parser.start_node_at(checkpoint, SyntaxKind::IndexExpr);
+fn parse_index_access<A>(mut open: BasinPeek<'_, '_, '_, A>, checkpoint: Checkpoint)
+where
+    A: Allocator + Clone,
+{
+    open.start_node_at(checkpoint, SyntaxKind::IndexExpr);
 
-    let open = parser.peek().expect("buffered `[`");
     let open_range = open.range();
     let parser = open.commit();
 
@@ -130,11 +131,14 @@ fn parse_index_access<A: Allocator + Clone>(
     parser.finish_node();
 }
 
-fn parse_expr_path_inner<A: Allocator + Clone>(
+fn parse_expr_path_inner<A>(
     parser: &mut BasinParser<'_, '_, A>,
     mode: PathMode,
     base_depth: u32,
-) -> bool {
+) -> bool
+where
+    A: Allocator + Clone,
+{
     let parent_max = parser.state().subtree_max_depth;
     parser.state_mut().subtree_max_depth = base_depth;
 
@@ -185,20 +189,29 @@ fn parse_expr_path_inner<A: Allocator + Clone>(
         return false;
     }
 
-    while let Some(next_kind) = parser.peek_kind()
-        && POSTFIX_STARTER.contains(next_kind)
-    {
-        if subtree_max >= parser.nesting_limit() {
-            record_nesting_limit(parser);
+    let nesting_limit = parser.nesting_limit();
+
+    loop {
+        if subtree_max >= nesting_limit {
+            if parser.at_set(POSTFIX_STARTER) {
+                record_nesting_limit(parser);
+            }
+
             break;
         }
 
         parser.state_mut().subtree_max_depth = base_depth;
 
-        if next_kind == SyntaxKind::Dot {
-            parse_field_access(parser, checkpoint);
+        let Some(token) = parser.peek() else {
+            break;
+        };
+
+        if token.kind() == SyntaxKind::Dot {
+            parse_field_access(token, checkpoint);
+        } else if token.kind() == SyntaxKind::LBracket {
+            parse_index_access(token, checkpoint);
         } else {
-            parse_index_access(parser, checkpoint);
+            break;
         }
 
         if parser.nesting_exceeded() {
@@ -222,10 +235,10 @@ fn parse_expr_path_inner<A: Allocator + Clone>(
     true
 }
 
-fn expect_rbracket<A: Allocator + Clone>(
-    parser: &mut BasinParser<'_, '_, A>,
-    open_range: TextRange,
-) {
+fn expect_rbracket<A>(parser: &mut BasinParser<'_, '_, A>, open_range: TextRange)
+where
+    A: Allocator + Clone,
+{
     if let Some(close) = parser.peek()
         && close.kind() == SyntaxKind::RBracket
     {
