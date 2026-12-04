@@ -95,7 +95,7 @@ fn parse_labeled_arg_after_open<A>(
         let split_comma = (count == 2
             && all_prefixed
             && commas.len() == 1
-            && parser.error_count() == error_start)
+            && parser.errors().len() == error_start)
             .then(|| {
                 let comma = commas[0];
                 let between = TextRange::new(comma.end(), primary_range.start());
@@ -171,7 +171,7 @@ where
     open.start_node(SyntaxKind::CallExpr);
     let open_range = open.range();
     let parser = open.commit();
-    let error_start = parser.error_count();
+    let error_start = parser.errors().len();
 
     let mut count = 0_usize;
     while recovery::next_array_element(parser, open_range, count, ExprGrammar::ITEM_FIRST)
@@ -186,7 +186,7 @@ where
         count += 1;
     }
 
-    if count == 0 && parser.error_count() == error_start {
+    if count == 0 && parser.errors().len() == error_start {
         let range = TextRange::new(open_range.start(), parser.last_token_end());
         error(parser, range, SyntaxErrorKind::Array(ArrayErrorKind::Empty));
     }
