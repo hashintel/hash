@@ -129,7 +129,6 @@ describe("the positional rule", () => {
     expect(content[1]).toMatchObject({
       type: "tool-call",
       args: { title: "N" },
-      argsText: '{"title":"N"}',
     });
   });
 
@@ -141,6 +140,43 @@ describe("the positional rule", () => {
           { type: "text", text: "Writ", state: "streaming" },
         ]),
       ]),
+    );
+    expect(content[1]).toMatchObject({ status: { type: "running" } });
+  });
+
+  test("the last text part of an incomplete message takes its reason", () => {
+    const lastOf = (reason: "cancelled" | "error") =>
+      only(
+        viewOf([
+          assistant({ type: "incomplete", reason }, [
+            { type: "text", text: "Hal", state: "streaming" },
+          ]),
+        ]),
+      ).content[0];
+    expect(lastOf("cancelled")).toMatchObject({
+      status: { type: "incomplete", reason: "cancelled" },
+    });
+    expect(lastOf("error")).toMatchObject({
+      status: { type: "incomplete", reason: "error" },
+    });
+  });
+
+  test("the last text part of a message that requires action is running", () => {
+    const { content } = only(
+      viewOf(
+        [
+          assistant({ type: "running" }, [
+            toolPart,
+            { type: "text", text: "Approve?", state: "streaming" },
+          ]),
+        ],
+        {
+          t1: {
+            status: "awaiting-consent",
+            approval: { options: ["allow-once", "reject-once"] },
+          },
+        },
+      ),
     );
     expect(content[1]).toMatchObject({ status: { type: "running" } });
   });
@@ -225,6 +261,36 @@ describe("tool calls", () => {
     });
     expect(content[1]).toMatchObject({ result: "boom", isError: true });
     expect(content[1]).not.toHaveProperty("approval");
+  });
+
+  test("a denied call reads as an error result with no approval", () => {
+    const { content } = only(
+      viewOf(
+        [
+          assistant({ type: "complete" }, [
+            {
+              ...toolPart,
+              state: "output-denied",
+              approval: { id: "ap1", approved: false, reason: "no" },
+            },
+          ]),
+        ],
+        {
+          t1: {
+            status: "awaiting-consent",
+            approval: { options: ["allow-once", "reject-once"] },
+          },
+        },
+      ),
+    );
+    expect(content[0]).toEqual({
+      type: "tool-call",
+      toolCallId: "t1",
+      toolName: "setNetTitle",
+      args: { title: "Net" },
+      result: "Tool call denied",
+      isError: true,
+    });
   });
 
   test("maps a data part by name", () => {
