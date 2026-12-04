@@ -751,6 +751,130 @@ test("a conversation abort stops a call still awaiting the browser", async () =>
   }
 });
 
+/**
+ * `setNetTitle` cut off between its issue commit and its park: the run
+ * never returns its sleep, and rejects once aborted. Pi Durable runs no
+ * `cancel` for such a run, so the call is left `pending`.
+ */
+const cutOffBeforePark: ToolRegistration = defineTool({
+  ...setNetTitleTool,
+  execute: async (args, api, toolContext) => {
+    const result = await setNetTitleTool.execute(args, api, toolContext);
+    if (result.kind !== "sleep") return result;
+    return new Promise<never>((_resolve, reject) => {
+      const signal = toolContext.abortSignal;
+      signal?.addEventListener("abort", () => reject(signal.reason), {
+        once: true,
+      });
+    });
+  },
+});
+
+/** A call issued through `cutOffBeforePark`; `abort` ends its turn before it parks. */
+const openCutOffCall = async () => {
+  const call = await openWaitingCall({ extension: standIn(cutOffBeforePark) });
+  const abort = async () => {
+    await call.root.abort(context);
+    const { task } = (await call.record())!;
+    await vi.waitFor(async () => {
+      expect(
+        (await call.harness.getTask(task as TaskId, context))?.state.status,
+      ).toBe("terminal");
+    });
+    // The gap: no `cancel` ran, so the call still looks claimable.
+    expect((await call.record())?.status).not.toBe("stopped");
+  };
+  const issued = (await call.record())!;
+  return { ...call, abort, binding: issued.binding ?? "" };
+};
+
+describe("a call whose turn is aborted after its issue commit, before its park", () => {
+  test.each([
+    [
+      "an owner's claim",
+      (harness: Harness, id: ConversationId, issuedTo: string) =>
+        claimBrowserCallAs(
+          harness,
+          id,
+          toolCallId,
+          { claimant: "tab-1", binding: issuedTo },
+          context,
+          Date.now,
+        ).then(({ status }) => status),
+      "ended",
+    ],
+    [
+      "a single-shot claim",
+      (harness: Harness, id: ConversationId) =>
+        claimBrowserCall(harness, id, toolCallId, context, Date.now),
+      undefined,
+    ],
+  ] as const)(
+    "refuses %s, and ends the call stopped in the same commit",
+    async (_, claimCall, refused) => {
+      const {
+        harness,
+        root,
+        record,
+        abort,
+        binding: issuedTo,
+      } = await openCutOffCall();
+      try {
+        expect((await record())?.status).toBe("pending");
+        await abort();
+        expect(await claimCall(harness, root.id, issuedTo)).toBe(refused);
+        expect(await record()).toMatchObject({
+          status: "stopped",
+          capability: null,
+          claimed: false,
+        });
+      } finally {
+        await harness.close(context);
+      }
+    },
+  );
+
+  test("refuses a start for a claim made before the abort, and ends the call stopped", async () => {
+    const {
+      harness,
+      root,
+      record,
+      abort,
+      binding: issuedTo,
+    } = await openCutOffCall();
+    try {
+      const claimed = await claimBrowserCallAs(
+        harness,
+        root.id,
+        toolCallId,
+        { claimant: "tab-1", binding: issuedTo },
+        context,
+        Date.now,
+      );
+      if (claimed.status !== "claimed")
+        throw new Error(`${toolCallId} was not claimable.`);
+      await abort();
+      expect(
+        await startBrowserCall(
+          harness,
+          root.id,
+          toolCallId,
+          { capability: claimed.claim.capability, binding: issuedTo },
+          context,
+          Date.now,
+        ),
+      ).toBe("refused");
+      expect(await record()).toMatchObject({
+        status: "stopped",
+        capability: null,
+        started: false,
+      });
+    } finally {
+      await harness.close(context);
+    }
+  });
+});
+
 test("a storage failure on the outcome commit loses the outcome and its signal together", async () => {
   let failOutcomes = false;
   const storage = new (class extends MemoryStorage {

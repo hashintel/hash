@@ -19,6 +19,9 @@
  *   still awaiting its browser parks again.
  * - Aborted while parked, the tool's `cancel` records the call `stopped`, or
  *   `discarded` when its outcome was committed but not yet delivered.
+ * - Aborted after the issue commit but before the park, the tool runs no
+ *   `cancel`: a claim or start that finds its task ended or abort-marked
+ *   records the call `stopped` in its own commit and is refused.
  *
  * Claiming has two forms. `claimBrowserCall` is the original single-shot
  * claim the proofs use. `claimBrowserCallAs` is the owner's claim rule: a
@@ -714,6 +717,27 @@ export const browserCallExtension = defineExtension({
   tools: [setNetTitleTool],
 });
 
+/**
+ * Whether the tool that waits on an admittable `record` can no longer collect
+ * an outcome: its task ended, or carries an abort mark. Pi Durable does not
+ * run `cancel` for a first run cut off before it parked, so an abort between
+ * the issue commit and the park leaves the call `pending`; this read, in the
+ * claim's or start's commit, stands in for that `cancel`. A call issued before
+ * parking (a `doorbell` key) is `endPreParkingBrowserCalls`'s, and a task this
+ * store does not hold decides nothing. Its caller records the call
+ * `stopped`, as `cancel` would have.
+ */
+const ownerEnded = async (tx: Tx, record: BrowserCallRecord) => {
+  if (record.doorbell !== undefined) return false;
+  const owner = await tx.task(record.task as TaskId);
+  return (
+    owner !== undefined &&
+    (owner.abortRequested ||
+      owner.state.status === "completing" ||
+      owner.state.status === "terminal")
+  );
+};
+
 /** The issued record, copied out of a draft as the claim the browser receives. */
 const claimOf = (record: BrowserCallRecord, capability: string) => ({
   capability,
@@ -763,6 +787,11 @@ export const claimBrowserCall = (
       ];
       if (record?.status !== "pending" || !isAdmittable(record, now()))
         return undefined;
+      if (await ownerEnded(tx, record)) {
+        record.status = "stopped";
+        record.capability = null;
+        return undefined;
+      }
       record.status = "claimed";
       record.claimed = true;
       record.capability = randomBytes(32).toString("base64url");
@@ -818,6 +847,11 @@ export const claimBrowserCallAs = (
         return { status: "wrong-binding" };
       if (record.binding !== binding) return { status: "wrong-binding" };
       if (!isAdmittable(record, now())) return { status: "ended" };
+      if (await ownerEnded(tx, record)) {
+        record.status = "stopped";
+        record.capability = null;
+        return { status: "ended" };
+      }
       if (record.status === "claimed") {
         // A single-shot claim (`started` absent) has no start step: it counts as started.
         if (record.started !== false) return { status: "started" };
@@ -869,6 +903,11 @@ export const startBrowserCall = (
     ];
     if (!heldCall(record, proof) || !isAdmittable(record, now()))
       return "refused";
+    if (await ownerEnded(tx, record)) {
+      record.status = "stopped";
+      record.capability = null;
+      return "refused";
+    }
     record.started = true;
     return "started";
   }, context);
