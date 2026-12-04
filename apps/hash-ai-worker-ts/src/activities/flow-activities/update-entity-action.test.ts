@@ -82,13 +82,53 @@ const entityIdOf = (index: number, draft = false) =>
 
 const patch = vi.fn();
 
-/** Answers the graph query with an entity with the given ID, if one is given, and whether the user can edit it. */
+const labelUrl = "https://example.com/types/property-type/label/" as BaseUrl;
+const nameTypeId = `${nameUrl}v/1` as VersionedUrl;
+const labelTypeId = `${labelUrl}v/1` as VersionedUrl;
+const textV2 = "https://example.com/types/data-type/text/v/2" as VersionedUrl;
+const numberV1 =
+  "https://example.com/types/data-type/number/v/1" as VersionedUrl;
+
+/**
+ * The entity's own types, as the graph resolves them: Person v1, whose name is text v1, whose email is a list, and whose
+ * label is text v1 or a number.
+ */
+const resolvedTypes = {
+  closedMultiEntityTypes: {
+    [personType]: {
+      schema: {
+        properties: {
+          [nameUrl]: { $ref: nameTypeId },
+          [labelUrl]: { $ref: labelTypeId },
+          [emailUrl]: {
+            type: "array",
+            items: { $ref: `${emailUrl}v/1` },
+          },
+        },
+      },
+    },
+  },
+  definitions: {
+    propertyTypes: {
+      [nameTypeId]: { oneOf: [{ $ref: text.dataTypeId }] },
+      [labelTypeId]: { oneOf: [{ $ref: text.dataTypeId }, { $ref: numberV1 }] },
+    },
+  },
+};
+
+/**
+ * Answers the graph query with an entity of type Person v1 with the given ID, if one is given, and whether the user can
+ * edit it.
+ */
 const mockEntity = (entityId: EntityId | null, { canEdit = true } = {}) =>
   vi.mocked(queryEntities).mockResolvedValueOnce({
     permissions:
       entityId && canEdit ? { [entityId]: { update: ["edition"] } } : {},
-    entities: entityId ? [{ entityId, patch }] : [],
+    entities: entityId
+      ? [{ entityId, patch, metadata: { entityTypeIds: [personType] } }]
+      : [],
     cursor: null,
+    ...resolvedTypes,
   } as unknown as QueryEntitiesResponse);
 
 const run = (params: {
@@ -174,6 +214,70 @@ describe("updateEntityAction", () => {
           origin: { type: "flow", id: "flow", stepIds: ["update"] },
         },
       },
+    );
+  });
+
+  it("saves each value as the one data type the entity's own types allow its property, when it keeps them", async () => {
+    mockEntity(entityIdOf(1));
+
+    /* The step was configured with the latest data types, which the entity's types don't allow. */
+    const label = {
+      op: "add",
+      path: [labelUrl],
+      property: { value: "VIP", metadata: { dataTypeId: textV2 } },
+    } satisfies PropertyPatchOperation;
+    const emails = {
+      op: "replace",
+      path: [emailUrl],
+      property: {
+        value: [{ value: "ada@example.com", metadata: { dataTypeId: textV2 } }],
+      },
+    } satisfies PropertyPatchOperation;
+
+    await run({
+      entityId: entityIdOf(1),
+      propertyPatches: [
+        {
+          ...setName,
+          property: { value: "Ada", metadata: { dataTypeId: textV2 } },
+        },
+        label,
+        emails,
+      ],
+    });
+
+    expect(vi.mocked(queryEntities).mock.calls[0]?.[2].includeEntityTypes).toBe(
+      "resolved",
+    );
+    /* A property that allows several data types, or a list, is left for the graph to check. */
+    expect(patch).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      expect.objectContaining({ propertyPatches: [setName, label, emails] }),
+    );
+  });
+
+  it("saves values as given when it gives the entity new types, without resolving the entity's own", async () => {
+    mockEntity(entityIdOf(1));
+
+    const setNameV2 = {
+      ...setName,
+      property: { value: "Ada", metadata: { dataTypeId: textV2 } },
+    } satisfies PropertyPatchOperation;
+
+    await run({
+      entityId: entityIdOf(1),
+      propertyPatches: [setNameV2],
+      entityTypeIds: [employeeType],
+    });
+
+    expect(
+      vi.mocked(queryEntities).mock.calls[0]?.[2].includeEntityTypes,
+    ).toBeUndefined();
+    expect(patch).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      expect.objectContaining({ propertyPatches: [setNameV2] }),
     );
   });
 

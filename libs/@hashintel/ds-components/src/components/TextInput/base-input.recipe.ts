@@ -1,6 +1,6 @@
 import { sva } from "@hashintel/ds-helpers/css";
 
-import { formSizes } from "../../util/form-size.recipe";
+import { formInlineElements, formSizes } from "../../util/form-size.recipe";
 import { formWidths } from "../../util/form-width.recipe";
 
 // Shared by the preset width variants (duplicated in select.recipe.ts —
@@ -13,6 +13,13 @@ const presetWidthWrapper = {
 const presetWidthRoot = {
   maxWidth: "[100%]",
   minWidth: "var(--form-min-width)",
+} as const;
+
+const collapsedStepper = {
+  "&[type=number]:not(:focus)::-webkit-outer-spin-button, &[type=number]:not(:focus)::-webkit-inner-spin-button":
+    { marginLeft: "[-11px]" },
+  "&[type=number]:not(:focus)::-webkit-textfield-decoration-container, &[type=number]:not(:focus)::-webkit-input-placeholder":
+    { left: "0" },
 } as const;
 
 export const baseInputRecipe = sva({
@@ -45,6 +52,7 @@ export const baseInputRecipe = sva({
       ...formWidths.base,
       display: "inline-flex",
       position: "relative",
+      "--clear-size": "round(0.625em, 2px)",
     },
     root: {
       display: "inline-flex",
@@ -61,21 +69,18 @@ export const baseInputRecipe = sva({
       "--base-input-focus-color": "var(--colors-neutral-s40)",
       "--base-input-border-color": "var(--colors-neutral-s40)",
       "--base-input-border-hover-color": "var(--colors-neutral-s80)",
-      "--clear-offset": "[var(--clear-gap, var(--spacing-2))]",
+      "--clear-offset": "[var(--clear-gap, var(--form-inline-edge))]",
       "&:not(.layer-style_disabled):hover [data-part='clear']": {
         opacity: "1",
         visibility: "visible",
       },
-      // While focused, the clear button joins the layout so the text cannot
-      // slide beneath it.
       "&:focus-within [data-part='clear']": {
         opacity: "1",
         visibility: "visible",
-        position: "relative",
         flexShrink: "0",
       },
       "&:focus-within:has([data-part='clear']) input": {
-        paddingRight: "[max(var(--clear-offset), 0px)]",
+        maxWidth: "[calc(100% - var(--form-inline-size))]",
       },
       "&:focus-within [data-part='edit']": {
         display: "none",
@@ -112,12 +117,18 @@ export const baseInputRecipe = sva({
       _disabled: { cursor: "auto" },
 
       // Hide the number step controls in safari + chrome when not focused.
-      // Use opacity (not appearance) so the controls still reserve layout
-      // space — otherwise the input would grow when focus reveals them.
+      // Opacity (not appearance) keeps them in the layout, so the input is
+      // as wide hidden as shown; collapsedStepper decides who gets their room.
       "&[type=number]:not(:focus)::-webkit-outer-spin-button, &[type=number]:not(:focus)::-webkit-inner-spin-button":
         {
           opacity: 0,
           pointerEvents: "none",
+        },
+      // The stepper's native width varies by platform; a fixed basis makes its space known
+      "&[type=number]::-webkit-outer-spin-button, &[type=number]::-webkit-inner-spin-button":
+        {
+          marginLeft: "1.5",
+          flexBasis: "[11px]",
         },
       // Firefox exposes no public selector for the spin buttons, so we can't
       // reserve their space. Hide them permanently to keep the width stable.
@@ -148,6 +159,8 @@ export const baseInputRecipe = sva({
       justifyContent: "center",
       flexShrink: 0,
       whiteSpace: "nowrap",
+      // Zero-width strut: the field's baseline stays on its text, not an icon's bottom edge
+      _before: { content: "'\\200B'", width: "0" },
       "&[data-variant='subtle']": {
         background: "[transparent]",
         borderRightColor: "[transparent]",
@@ -193,23 +206,31 @@ export const baseInputRecipe = sva({
     },
     loading: {
       alignSelf: "center",
-      paddingRight: "2",
+      paddingRight: "var(--form-inline-edge)",
       position: "relative",
+      right: "[var(--loading-shift, auto)]",
+      "& > svg": { "--loading-spinner-size": "var(--form-inline-size)" },
     },
     editIcon: {
       position: "absolute",
       zIndex: "[1]",
-      right: "2",
-      paddingX: "0.5",
+      "--clear-inset": "var(--clear-offset)",
+      right: "var(--clear-inset)",
+      width: "var(--form-inline-size)",
+      height: "var(--form-inline-size)",
+      flex: "none",
       display: "flex",
       alignItems: "center",
+      justifyContent: "center",
       color: "fg.muted",
       cursor: "pointer",
+      "& > svg": { "--icon-size": "var(--form-inline-size)" },
       _before: {
         content: "'\\200B'",
         position: "absolute",
         paddingY: "[var(--form-padding-y)]",
-        insetX: "0",
+        left: "[calc(-1 * var(--form-inline-gap))]",
+        right: "[min(0px, -1 * var(--clear-offset))]",
         background: "[var(--base-input-background-color)]",
         zIndex: "[-2]",
         borderRightRadius: "var(--base-input-border-radius)",
@@ -218,9 +239,16 @@ export const baseInputRecipe = sva({
     clear: {
       position: "absolute",
       zIndex: "[1]",
-      right: "[var(--clear-offset, var(--spacing-2))]",
+      "--clear-inset": "var(--clear-offset)",
+      right: "var(--clear-inset)",
+      width: "var(--form-inline-size)",
+      height: "var(--form-inline-size)",
+      boxSizing: "border-box",
+      padding: "0",
+      flex: "none",
       display: "flex",
       alignItems: "center",
+      justifyContent: "center",
       opacity: "0",
       // We set visibility and opacity because visibility prevents the clear button from being the first focus target
       // when focusing backwards but opacity allows us to add a transition animation
@@ -234,7 +262,8 @@ export const baseInputRecipe = sva({
         content: "'\\200B'",
         position: "absolute",
         paddingY: "[var(--form-padding-y)]",
-        insetX: "0",
+        left: "[calc(-1 * var(--form-inline-gap))]",
+        right: "[min(0px, -1 * var(--clear-offset))]",
         background: "[var(--base-input-background-color)]",
         zIndex: "[-2]",
         borderRightRadius: "var(--base-input-border-radius)",
@@ -243,12 +272,15 @@ export const baseInputRecipe = sva({
         content: "''",
         position: "absolute",
         borderRadius: "full",
-        inset: "0",
+        inset: "[-2px]",
         zIndex: "[-1]",
       },
     },
     clearIcon: {
-      padding: "0.5",
+      width: "var(--clear-size)",
+      height: "var(--clear-size)",
+      overflow: "visible",
+      strokeWidth: "1px",
     },
     hideClear: {
       visibility: "hidden !important",
@@ -292,6 +324,8 @@ export const baseInputRecipe = sva({
         root: {
           borderColor: "var(--base-input-border-color)",
           color: "fg.body",
+          "--input-pad-start": "var(--base-input-padding-x)",
+          "--input-pad-end": "var(--base-input-padding-right)",
           "&:not(.layer-style_disabled):hover": {
             borderColor: "var(--base-input-border-hover-color)",
             "--base-input-background-color": "var(--colors-neutral-s10)",
@@ -305,44 +339,57 @@ export const baseInputRecipe = sva({
         },
         adornment: {
           background: "neutral.s20",
-          "&:not([data-variant='subtle'])": {
-            paddingX: "2",
+          "&:not([data-variant='subtle']):not([data-icon])": {
+            paddingX: "var(--base-input-adornment-padding-x)",
           },
-          "&[data-variant='subtle']": {
-            paddingX: "1 !important",
+          "&:not([data-variant='subtle'])[data-icon]": {
+            paddingX: "var(--base-input-adornment-icon-padding-x)",
           },
         },
         prefix: {
           borderRightColor: "var(--colors-neutral-s40)",
-          "&[data-variant='subtle'][data-part='adornment-text']": {
-            position: "relative",
-            left: "1",
+          "&[data-variant='subtle']": {
+            paddingLeft: "2",
+            paddingRight: "0.5",
+            marginRight: "-0.5",
           },
         },
         suffix: {
           borderLeftColor: "var(--colors-neutral-s40)",
-          "&[data-variant='subtle'][data-part='adornment-text']": {
-            position: "relative",
-            right: "1",
+          "&[data-variant='subtle']": {
+            paddingLeft: "0.5",
+            paddingRight: "2",
+            marginLeft: "-0.5",
           },
         },
         input: {
-          paddingX: "var(--base-input-padding-x)",
+          paddingLeft: "var(--base-input-padding-x)",
+          paddingRight: "var(--base-input-padding-right)",
         },
         styledValueOverlay: {
-          paddingX: "var(--base-input-padding-x)",
+          paddingLeft: "var(--base-input-padding-x)",
+          paddingRight: "var(--base-input-padding-right)",
         },
       },
       subtle: {
         root: {
           "--base-input-border-hover-color": "var(--colors-neutral-a40)",
           "--base-input-background-color": "transparent",
+          "--adornment-frame-inset": "calc(var(--base-input-padding-x) * 0.2)",
+          "--form-inline-edge": "var(--base-input-padding-x)",
           "--clear-offset":
-            "[calc(var(--base-input-padding-x) * -1 + 1px + var(--clear-gap, var(--spacing-2)))]",
+            "[calc(var(--base-input-padding-x) * -1 + 1px + var(--clear-gap, var(--form-inline-edge)))]",
+          "--inline-mask-span":
+            "calc(var(--clear-offset) + var(--form-inline-size) + var(--form-inline-gap))",
           "&:hover:not(:focus-within):has([data-part='clear']:not([data-hidden])) :is(input, [data-part='styled-value'])":
             {
               maskImage:
-                "[linear-gradient(to right, black, black calc(100% - var(--clear-offset) - var(--clear-icon-size, 24px) - 12px), transparent calc(100% - var(--clear-offset) - var(--clear-icon-size, 24px)))]",
+                "[linear-gradient(to right, black, black calc(100% - var(--inline-mask-span) - 12px), transparent calc(100% - var(--inline-mask-span)))]",
+            },
+          "&:not(.layer-style_disabled):not(:hover):not(:focus-within):has([data-part='edit']) :is(input, [data-part='styled-value'])":
+            {
+              maskImage:
+                "[linear-gradient(to right, black, black calc(100% - var(--inline-mask-span) - 12px), transparent calc(100% - var(--inline-mask-span)))]",
             },
           _before: {
             content: '""',
@@ -371,31 +418,26 @@ export const baseInputRecipe = sva({
           },
         },
         prefix: {
-          paddingLeft: "1",
+          paddingLeft:
+            "[calc(var(--spacing-1) + var(--adornment-frame-inset, 0px))]",
+          paddingRight: "0.5",
+          marginRight:
+            "[calc(var(--spacing-0\\.5) * -1 - var(--adornment-frame-inset, 0px))]",
           left: "[calc(var(--base-input-padding-x) * -1 + 1px)]",
-          "&[data-part='adornment-text']": {
-            left: "[calc(var(--base-input-padding-x) * -0.8 + 1px)]",
-          },
         },
         suffix: {
-          paddingRight: "1",
+          paddingLeft: "0.5",
+          paddingRight:
+            "[calc(var(--spacing-1) + var(--adornment-frame-inset, 0px))]",
+          marginLeft:
+            "[calc(var(--spacing-0\\.5) * -1 - var(--adornment-frame-inset, 0px))]",
           right: "[calc(var(--base-input-padding-x) * -1 + 1px)]",
-          "&[data-part='adornment-text']": {
-            right: "[calc(var(--base-input-padding-x) * -0.8 + 1px)]",
-          },
         },
         loading: {
-          right: "[calc(var(--base-input-padding-x) * -1 + 1px)]",
-        },
-        editIcon: {
-          right:
-            "[calc(var(--base-input-padding-x) * -1 + 1px + var(--spacing-2))]",
+          "--loading-shift": "calc(var(--base-input-padding-x) * -1 + 1px)",
         },
         adornment: {
           position: "relative",
-        },
-        adornmentButton: {
-          paddingX: "1",
         },
       },
     },
@@ -403,45 +445,81 @@ export const baseInputRecipe = sva({
       xxs: {
         wrapper: {
           ...formSizes.variants.sizes.xxs,
-          "--clear-icon-size": "[12px]",
           "--base-input-border-radius": "radii.md",
           "--base-input-padding-x": "spacing.2",
+          "--base-input-padding-right": "spacing.1.5",
+          ...formInlineElements.variants.sizes.xxs,
+        },
+        adornment: {
+          gap: "1",
+          _before: { marginRight: "-1" },
+          "--base-input-adornment-padding-x": "spacing.2",
+          "--base-input-adornment-icon-padding-x": "spacing.1.5",
         },
         readonly: { textStyle: formSizes.variants.sizes.xxs.textStyle },
       },
       xs: {
         wrapper: {
           ...formSizes.variants.sizes.xs,
-          "--clear-icon-size": "[12px]",
           "--base-input-border-radius": "radii.md",
           "--base-input-padding-x": "spacing.2",
+          "--base-input-padding-right": "spacing.1.5",
+          ...formInlineElements.variants.sizes.xs,
+        },
+        adornment: {
+          gap: "1",
+          _before: { marginRight: "-1" },
+          "--base-input-adornment-padding-x": "spacing.2",
+          "--base-input-adornment-icon-padding-x": "spacing.1.5",
         },
         readonly: { textStyle: formSizes.variants.sizes.xs.textStyle },
       },
       sm: {
         wrapper: {
           ...formSizes.variants.sizes.sm,
-          "--clear-icon-size": "[16px]",
           "--base-input-border-radius": "radii.lg",
           "--base-input-padding-x": "spacing.2.5",
+          "--base-input-padding-right": "spacing.2",
+          ...formInlineElements.variants.sizes.sm,
+        },
+        adornment: {
+          gap: "1",
+          _before: { marginRight: "-1" },
+          "--base-input-adornment-padding-x": "spacing.2.5",
+          "--base-input-adornment-icon-padding-x": "spacing.2",
         },
         readonly: { textStyle: formSizes.variants.sizes.sm.textStyle },
       },
       md: {
         wrapper: {
           ...formSizes.variants.sizes.md,
-          "--clear-icon-size": "[24px]",
           "--base-input-border-radius": "radii.lg",
           "--base-input-padding-x": "spacing.3",
+          "--base-input-padding-right": "spacing.2",
+          ...formInlineElements.variants.sizes.md,
+        },
+        adornment: {
+          gap: "1",
+          _before: { marginRight: "-1" },
+          "--base-input-adornment-padding-x": "spacing.3",
+          "--base-input-adornment-icon-padding-x": "spacing.2",
+          "&[data-icon] > svg": { "--icon-size": "22px" },
         },
         readonly: { textStyle: formSizes.variants.sizes.md.textStyle },
       },
       lg: {
         wrapper: {
           ...formSizes.variants.sizes.lg,
-          "--clear-icon-size": "[24px]",
           "--base-input-border-radius": "radii.xl",
-          "--base-input-padding-x": "spacing.4",
+          "--base-input-padding-x": "spacing.3.5",
+          "--base-input-padding-right": "spacing.2.5",
+          ...formInlineElements.variants.sizes.lg,
+        },
+        adornment: {
+          gap: "2",
+          _before: { marginRight: "-2" },
+          "--base-input-adornment-padding-x": "spacing.3.5",
+          "--base-input-adornment-icon-padding-x": "spacing.2.5",
         },
         readonly: { textStyle: formSizes.variants.sizes.lg.textStyle },
       },
@@ -461,24 +539,31 @@ export const baseInputRecipe = sva({
           ...({ layerStyle: "disabled" } as Record<string, string>),
           cursor: "auto",
         },
+        editIcon: {
+          visibility: "hidden",
+        },
       },
     },
     width: {
       xs: {
         wrapper: { ...presetWidthWrapper, ...formWidths.variants.widths.xs },
         root: presetWidthRoot,
+        input: collapsedStepper,
       },
       sm: {
         wrapper: { ...presetWidthWrapper, ...formWidths.variants.widths.sm },
         root: presetWidthRoot,
+        input: collapsedStepper,
       },
       md: {
         wrapper: { ...presetWidthWrapper, ...formWidths.variants.widths.md },
         root: presetWidthRoot,
+        input: collapsedStepper,
       },
       lg: {
         wrapper: { ...presetWidthWrapper, ...formWidths.variants.widths.lg },
         root: presetWidthRoot,
+        input: collapsedStepper,
       },
       fullWidth: {
         wrapper: {
@@ -488,13 +573,16 @@ export const baseInputRecipe = sva({
         root: {
           width: "[100%]",
         },
+        input: collapsedStepper,
       },
       fitContent: {
         wrapper: { ...formWidths.variants.widths.fitContent },
         root: {
           width: "[fit-content]",
           minWidth: "[unset]",
-          "--clear-offset": "[var(--base-input-padding-x)]",
+          "&:focus-within:has([data-part='clear']) input": {
+            maxWidth: "[none !important]",
+          },
         },
         readonly: { width: "[fit-content]" },
         inputWrapper: {
@@ -504,64 +592,124 @@ export const baseInputRecipe = sva({
         input: {
           gridArea: "[1 / 1]",
           fieldSizing: "content",
-          "&[type=number]::-webkit-outer-spin-button, &[type=number]::-webkit-inner-spin-button":
-            {
-              marginLeft: "1.5",
-            },
+          maskImage: "[none !important]",
+          "&[type=number]::-webkit-input-placeholder": {
+            paddingRight: "[calc(var(--spacing-1\\.5) + 11px)]",
+          },
+        },
+        styledValueOverlay: {
+          maskImage: "[none !important]",
         },
         clear: {
           position: "relative",
-          right: "[auto]",
+          "--clear-inset": "0px",
           gridArea: "[1 / 2]",
+          marginLeft:
+            "[calc(var(--form-inline-gap) - var(--input-pad-end, 0px))]",
+          marginRight: "var(--clear-offset)",
         },
         editIcon: {
           position: "relative",
-          right: "[auto]",
+          "--clear-inset": "0px",
           gridArea: "[1 / 2]",
+          marginLeft:
+            "[calc(var(--form-inline-gap) - var(--input-pad-end, 0px))]",
+          marginRight: "var(--clear-offset)",
         },
       },
     },
     align: {
-      left: { input: { textAlign: "start" } },
-      center: { input: { textAlign: "center" } },
-      right: { input: { textAlign: "end" } },
+      left: {
+        input: { textAlign: "start" },
+        root: {
+          "&:focus-within:has([data-part='clear']) input": {
+            maxWidth:
+              "[calc(100% - var(--form-inline-size) - max(var(--clear-offset), 0px) - var(--form-inline-gap) + var(--input-pad-end, 0px))]",
+          },
+        },
+      },
+      center: {
+        input: { textAlign: "center" },
+        readonly: { textAlign: "center" },
+        root: {
+          "&:focus-within:has([data-part='clear']) input": {
+            "--center-clear-room":
+              "calc(var(--form-inline-size) + max(var(--clear-offset), 0px) + var(--form-inline-gap) - var(--input-pad-end, 0px))",
+            maxWidth:
+              "[calc(100% - 2 * var(--center-clear-room) - var(--center-stepper-room, 0px))]",
+          },
+        },
+      },
+      right: {
+        input: {
+          textAlign: "end",
+          "&[type=number]::-webkit-textfield-decoration-container, &[type=number]::-webkit-input-placeholder":
+            {
+              position: "relative",
+              left: "[calc(11px + var(--spacing-1\\.5))]",
+            },
+          "&[type=number]::-webkit-outer-spin-button, &[type=number]::-webkit-inner-spin-button":
+            {
+              position: "relative",
+              left: "[calc(-100% - var(--spacing-1\\.5))]",
+            },
+        },
+        readonly: { textAlign: "end" },
+        root: {
+          "&:focus-within:has([data-part='clear']) input": {
+            maxWidth:
+              "[calc(100% - var(--form-inline-size) - max(var(--clear-offset), 0px) - var(--form-inline-gap) + var(--input-pad-start, 0px))]",
+          },
+        },
+        inputWrapper: { flexDirection: "row-reverse" },
+        loading: {
+          paddingRight: "0",
+          paddingLeft: "var(--form-inline-edge)",
+          right: "[auto]",
+          left: "[var(--loading-shift, auto)]",
+        },
+        editIcon: {
+          right: "[auto]",
+          left: "var(--clear-inset)",
+          _before: {
+            left: "[min(0px, -1 * var(--clear-offset))]",
+            right: "[calc(-1 * var(--form-inline-gap))]",
+            borderRightRadius: "[0px]",
+            borderLeftRadius: "var(--base-input-border-radius)",
+          },
+        },
+        clear: {
+          right: "[auto]",
+          left: "var(--clear-inset)",
+          _before: {
+            left: "[min(0px, -1 * var(--clear-offset))]",
+            right: "[calc(-1 * var(--form-inline-gap))]",
+            borderRightRadius: "[0px]",
+            borderLeftRadius: "var(--base-input-border-radius)",
+          },
+        },
+      },
     },
     loading: {
       true: {
         root: {
-          "--clear-gap": "spacing.1.5",
-        },
-        editIcon: {
-          right: "1.5",
+          "--clear-gap": "var(--form-inline-gap)",
         },
       },
     },
     willClear: { true: {} },
     editAndClear: {
       true: {
-        editIcon: {
-          _before: {
-            left: "[calc(var(--spacing-1\\.5) * -1 - 1px)]",
-          },
-        },
-      },
-    },
-    hasIcons: { true: {} },
-    hasBrowserControls: {
-      true: {
         root: {
-          "--clear-offset": "spacing.1",
-        },
-        clear: {
-          position: "relative",
-          right: "1",
-          gridArea: "[1 / 2]",
-        },
-        editIcon: {
-          paddingX: "0.5",
+          // The clear button takes the pencil's place on hover
+          "&:hover:has([data-part='clear']:not([data-hidden])) [data-part='edit']":
+            {
+              visibility: "hidden",
+            },
         },
       },
     },
+    hasBrowserControls: { true: {} },
     connectsRight: {
       true: {
         wrapper: {
@@ -583,25 +731,14 @@ export const baseInputRecipe = sva({
       variant: "default",
       subtlePrefix: true,
       css: {
+        root: {
+          "--input-pad-start": "calc(var(--base-input-padding-x) / 2)",
+        },
         input: {
           paddingLeft: "[calc(var(--base-input-padding-x) / 2)]",
         },
         styledValueOverlay: {
           paddingLeft: "[calc(var(--base-input-padding-x) / 2)]",
-        },
-      },
-    },
-    {
-      variant: "subtle",
-      loading: true,
-      css: {
-        clear: {
-          right:
-            "[calc(var(--base-input-padding-x) * -1 + 1px + var(--spacing-1\\.5))]",
-        },
-        editIcon: {
-          right:
-            "[calc(var(--base-input-padding-x) * -1 + 1px + var(--spacing-1\\.5))]",
         },
       },
     },
@@ -647,15 +784,6 @@ export const baseInputRecipe = sva({
             {
               borderColor: "var(--base-input-border-color)",
             },
-        },
-      },
-    },
-    {
-      variant: "default",
-      size: "lg",
-      css: {
-        adornment: {
-          paddingX: "2.5",
         },
       },
     },
@@ -744,22 +872,113 @@ export const baseInputRecipe = sva({
       },
     },
     {
-      hasBrowserControls: true,
-      hasIcons: true,
+      variant: "default",
+      loading: true,
+      align: ["left", "center"],
       css: {
+        root: {
+          "--input-pad-end": "var(--form-inline-gap)",
+        },
         input: {
-          paddingRight: "1",
+          paddingRight: "var(--form-inline-gap)",
+        },
+        styledValueOverlay: {
+          paddingRight: "var(--form-inline-gap)",
         },
       },
     },
     {
-      hasBrowserControls: true,
-      editAndClear: true,
+      variant: "default",
+      loading: true,
+      align: "right",
       css: {
-        editIcon: {
-          _before: {
-            left: "0",
+        root: {
+          "--input-pad-start": "var(--form-inline-gap)",
+        },
+        input: {
+          paddingLeft: "var(--form-inline-gap)",
+        },
+        styledValueOverlay: {
+          paddingLeft: "var(--form-inline-gap)",
+        },
+      },
+    },
+    {
+      align: "center",
+      width: ["xs", "sm", "md", "lg", "fullWidth"],
+      css: {
+        input: {
+          maxWidth: "[calc(100% - var(--center-stepper-room, 0px))]",
+          marginLeft: "auto",
+          position: "relative",
+          right: "[var(--center-clear-room, 0px)]",
+          "&[type=number]:focus": {
+            "--center-stepper-room": "calc(11px + var(--spacing-1\\.5))",
           },
+        },
+      },
+    },
+    {
+      width: "fitContent",
+      align: "right",
+      css: {
+        input: { gridArea: "[1 / 2]" },
+        clear: {
+          gridArea: "[1 / 1]",
+          marginLeft: "var(--clear-offset)",
+          marginRight:
+            "[calc(var(--form-inline-gap) - var(--input-pad-start, 0px))]",
+        },
+        editIcon: {
+          gridArea: "[1 / 1]",
+          marginLeft: "var(--clear-offset)",
+          marginRight:
+            "[calc(var(--form-inline-gap) - var(--input-pad-start, 0px))]",
+        },
+      },
+    },
+    {
+      variant: "subtle",
+      width: "fitContent",
+      css: {
+        root: {
+          "&:hover:not(:focus-within):has([data-part='clear']:not([data-hidden])) [data-part='styled-value']":
+            {
+              maskImage:
+                "[linear-gradient(to right, black calc(100% - var(--inline-mask-span)), transparent 0) !important]",
+            },
+        },
+      },
+    },
+    {
+      variant: "subtle",
+      width: "fitContent",
+      align: "right",
+      css: {
+        root: {
+          "&:hover:not(:focus-within):has([data-part='clear']:not([data-hidden])) [data-part='styled-value']":
+            {
+              maskImage:
+                "[linear-gradient(to left, black calc(100% - var(--inline-mask-span)), transparent 0) !important]",
+            },
+        },
+      },
+    },
+    {
+      variant: "subtle",
+      align: "right",
+      css: {
+        root: {
+          "&:hover:not(:focus-within):has([data-part='clear']:not([data-hidden])) :is(input, [data-part='styled-value'])":
+            {
+              maskImage:
+                "[linear-gradient(to left, black, black calc(100% - var(--inline-mask-span) - 12px), transparent calc(100% - var(--inline-mask-span)))]",
+            },
+          "&:not(.layer-style_disabled):not(:hover):not(:focus-within):has([data-part='edit']) :is(input, [data-part='styled-value'])":
+            {
+              maskImage:
+                "[linear-gradient(to left, black, black calc(100% - var(--inline-mask-span) - 12px), transparent calc(100% - var(--inline-mask-span)))]",
+            },
         },
       },
     },

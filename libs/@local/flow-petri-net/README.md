@@ -49,9 +49,9 @@ flowchart LR
   - an internal transition fires as soon as it's enabled: `startAttempt`, `copyOutput`, `startItem`, `startCollecting`, `collectItem`, `finishCollecting` and `recordStepFailure`;
   - a held transition (`heldRoles`) can be enabled and still wait, because what happens outside the net decides whether it fires, and the driver fires it: an attempt's `succeedAttempt`, `failAttempt`, `retryAttempt` and `giveUp` always; `startForEach` unless its array is a constant, as it needs the array's length; and `startStep` only with `waitForStepStarts`. A failure that's retried is two firings, `failAttempt` then `retryAttempt`.
 
-  `held()` lists the held transitions that are enabled, each for a step run, and `fire(heldFiring)` fires one, with an item count or the outputs an attempt produced, then every internal transition that enables, and returns those firings. `isHeld(role, stepRun)` and `attemptInProgress(stepRun)` answer for one step run without listing every other one, so a replay of a large `forEach` doesn't redo the whole list on each event. `attemptInputs(firing)` gives the inputs a `startAttempt` firing started its action with, for an executor to call the action with. A place inside a step's instance is identified with the instance, since every instance of a subnet shares its places' ids. Read arcs from one place can read the same token, as when two inputs of a step read the same value.
+  `held()` lists the held transitions that are enabled, each for a step run, and `fire(heldFiring)` fires one, with an item count or the outputs an attempt produced, then every internal transition that enables, and returns those firings. `isHeld(role, stepRun)` and `attemptInProgress(stepRun)` answer for one step run without listing every other one, so a replay of a large `forEach` doesn't redo the whole list on each event. `attemptInputs(firing)` gives the inputs a `startAttempt` firing started its action with, for an executor to call the action with. A token's place and a firing's transition are given by a `FlowNetPath`, their ids from the root net down: `[placeId]` in the root net, and `[componentInstanceId, placeId]` inside a step's instance, since every instance of a subnet shares its places' and transitions' ids. `flowNetPathKey(path)` joins a path's ids with `::`, which is the id Petrinaut's flattener gives the same item. Read arcs from one place can read the same token, as when two inputs of a step read the same value.
 
-- `@local/flow-petri-net/replay-flow-run-events` exports `replayFlowRunEvents(net, events)`, which fires the held transitions a run's `FlowRunEvent`s record. It returns the run's initial marking, each firing with the event that caused it, the marking and the held transitions enabled after the last event, and the events the net couldn't follow. It holds each action step's `startStep` until its `stepStarted` event: the executor only starts the steps that are ready once every step of the batch before has finished, so a step can have its inputs well before it starts.
+- `@local/flow-petri-net/replay-flow-run-events` exports `replayFlowRunEvents(net, events)`, which fires the held transitions a run's `FlowRunEvent`s record. It returns the run's initial marking, each firing with the event that caused it, the marking and the held transitions enabled after the last event, and the events the net couldn't follow. It holds each action step's `startStep` until its `stepStarted` event: the executor only starts the steps that are ready once every step of the batch before has finished, so a step can have its inputs well before it starts. `toRootNetActualModeExecution(replay)` turns a replay into an execution for Petrinaut's Actual Mode, of the root net alone: the tokens and firings whose paths have a single id.
 
 Its implementation is in `src/compile-flow-definition/`:
 
@@ -78,6 +78,7 @@ flowchart LR
     startAttempt --> inProgress(("InProgress"))
     inProgress --> succeedAttempt["succeedAttempt"]
     succeedAttempt --> outPorts(("out.‹output›<br/>ports"))
+    succeedAttempt --> done(("Done<br/>port"))
     inProgress --> failAttempt["failAttempt"]
     failAttempt --> failed(("Failed"))
     failed --> retryAttempt["retryAttempt"]
@@ -92,6 +93,7 @@ flowchart LR
   outPorts -- "otherwise" --> copy["t.copyOutput.‹step›~‹output›"]
   copy --> shared(("output.‹step›~‹output›<br/>shared by readers"))
   copy --> copies(("copy.output…~‹consumer›<br/>a copy per consumer"))
+  done -. read .-> follower["t.startStep of a step<br/>that runs after it"]
   gaveUp --> recordStepFailure["t.recordStepFailure.‹step›"]
   recordStepFailure --> failedStepRuns(("FailedStepRuns"))
 ```
@@ -126,19 +128,20 @@ flowchart LR
 - **Steps.** Each action step is a component instance of its action's subnet, keyed `i.<step>`. Its `t.startStep.<step>` fires once per run (or per item), because it consumes the step's `Pending` token. It reads or consumes each connected value according to the connection's `access`, which defaults to read, matching today's semantics. It feeds every input port of the action:
   - a connected value;
   - a constant, recorded in the instance's `metadata.constants`;
+  - a value built from several, as an entity's properties are when each has a source of its own (`BuiltSource`): the step reads or consumes each connected value it's built from, and it's built when the step starts;
   - or, for an optional input with nothing connected and no default, a token marked absent (`present: false`).
 - **`runAfter`.** Each step a step runs after adds a read arc to its `t.startStep` or `t.startForEach`, unless the step already reads it. `position` doesn't change the net.
-  - A plain entry reads that step's first output (its collected output for a for-each step, its `Done` port for an action with no outputs). A token marked absent there still means it finished.
+  - A plain entry reads an action's `Done` port, or a for-each step's collected output.
   - An entry with `outputName` (a path) reads that output. `metadata.paths` lists them for a step only on paths: when every one is marked absent, no path to it was taken, so it doesn't start and the executor skips it.
-  - `metadata.runAfter` lists the endpoints of these arcs.
-  - The net can't skip a step, so a step where paths rejoin never starts in the net, though the executor runs it (FE-2143).
-- **Ports.** Actions have a port per input and per output. Keys inside a subnet are prefixed with the action id (`p.<action>.in.<input>`, `t.<action>.startAttempt`), because Petrinaut keys compiled kernels by unscoped id.
+  - A collected output or path output a step reads this way always gets a place no consumer takes it from. A path's output can be marked absent while the step still starts, so a for-each step only counts its own array (`metadata.array`) as missing.
+  - The net can't skip a step, so a step where paths rejoin never starts in the net, though the executor runs it.
+- **Ports.** Actions have a port per input (or a `Start` port, with no inputs), a port per output, a `Done` port that `succeedAttempt` signals alongside the outputs, and a `GaveUp` port. Kernels address places by name, so `Done` gets a `_` for each output already called that. Keys inside a subnet are prefixed with the action id (`p.<action>.in.<input>`, `t.<action>.startAttempt`), because Petrinaut keys compiled kernels by unscoped id.
 - **Outputs.** A transition is only added where one token has to become several. A step's output stays in its instance's output port:
   - steps that only read it read the port, with read arcs;
   - a single step that consumes it, with no readers, takes it from the port;
   - otherwise a `t.copyOutput.<step>~<output>` transition puts it in a place shared by the readers (and by a flow output), and in a copy for each step that consumes it, so consumers never race for a token.
 
-  So a step's output has no fixed place: it's the port of the step's instance or a copy place, and anything that needs to find a value looks it up. An action with no outputs leaves its `done` token in its port.
+  So a step's output has no fixed place: it's the port of the step's instance or a copy place, and anything that needs to find a value looks it up. Every action leaves its `Done` token in its port.
 
 - **Flow inputs and collected outputs.** The executor, when a run starts, and a for-each step's `t.finishCollecting` put a value straight into a place shared by its readers and a copy for each step that consumes it.
 - **For-each steps.** A for-each step iterates over its array:
@@ -153,7 +156,7 @@ flowchart LR
   - An input or output whose kind another input decides (`kindFrom`) is typed by the kind a step connects, so an action gets a subnet per combination of kinds its steps use.
   - Any other input accepting several kinds has a `oneOf` colour, such as `Text | WebPage`, with a `kind` element saying which kind the token carries.
   - A `for-each` step's iterator is typed by the kind of array it walks (`Iterator<Text>`).
-- **Metadata.** The root carries `metadata.flowInputs`: for each flow input, the places a run puts it in; `metadata.pendingAtStart`: the `Pending` places of the top-level steps; and `metadata.flowOutputs`: for each flow output, the arc endpoint it's found at, a place of the root net or an instance's output port. Every transition added for a step names it in `metadata.stepId`, so a run's view can map steps to the net and back; a for-each step's `t.collectItem` also carries its `collect`. A step's `t.startStep` carries `inputSources`: for each of the action's inputs, the arc endpoint its value comes from with the connection's `access`, `wrap` and `whenMissing`, or that it's a constant, takes its default, or is absent. The arcs alone don't say which value feeds which input. Each transition carries `metadata.role` (see `TransitionRole` in `src/flow-net-metadata.ts`), which tells the executor how to treat it:
+- **Metadata.** The root carries `metadata.flowInputs`: for each flow input, the places a run puts it in; `metadata.pendingAtStart`: the `Pending` places of the top-level steps; and `metadata.flowOutputs`: for each flow output, the arc endpoint it's found at, a place of the root net or an instance's output port. Every transition added for a step names it in `metadata.stepId`, so a run's view can map steps to the net and back; a for-each step's `t.collectItem` also carries its `collect`. A step's `t.startStep` carries `inputSources`: for each of the action's inputs, the arc endpoint its value comes from with the connection's `access`, `wrap` and `whenMissing`, or that it's a constant, built from several values (with the arc endpoint each of those comes from), takes its default, or is absent. The arcs alone don't say which value feeds which input. A for-each step's `t.startForEach` carries its array's endpoint in `array`, or the array itself in `constant`. Each transition carries `metadata.role` (see `TransitionRole` in `src/flow-net-metadata.ts`), which tells the executor how to treat it:
   - `succeedAttempt` and `failAttempt` fire when an action's activity completes, and `retryAttempt` or `giveUp` as the retry policy decides; `startForEach` fires once its array's length is known, unless it's a constant (see `interpret-flow-net` above);
   - every other transition fires as soon as it's enabled, including `recordStepFailure`, which moves a step that gave up into `FailedStepRuns` and so fails the run.
 

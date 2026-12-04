@@ -27,6 +27,9 @@ const demoActions = (
   </>
 );
 
+const maxWidthDemoBody =
+  "Version 3 of the Person type is now live. Entities created from earlier versions keep their properties until you upgrade them.";
+
 const manyActions = (
   <>
     <Toast.Action>Retry</Toast.Action>
@@ -102,9 +105,9 @@ const InlineToast = ({ children }: { children: React.ReactNode }) => {
   return (
     <div ref={attachContainer} className={inlineToastRegion}>
       {container ? (
-        <PortalContainerContext.Provider value={containerRef}>
+        <PortalContainerContext value={containerRef}>
           <Toaster>{children}</Toaster>
-        </PortalContainerContext.Provider>
+        </PortalContainerContext>
       ) : null}
     </div>
   );
@@ -162,7 +165,7 @@ const Example = ({
 // Edge-to-edge custom content for the `withPadding={false}` example.
 const customStripe = css({
   height: "[56px]",
-  borderTopRadius: "[calc(token(radii.xl) - 1px)]",
+  borderTopRadius: "[calc(token(radii.2xl) - 1px)]",
   background:
     "[linear-gradient(135deg, var(--colors-blue-s90), var(--colors-purple-s90))]",
 });
@@ -183,12 +186,8 @@ const customDescription = css({
   color: "fg.muted",
 });
 
-const titlePart = (
-  <Toast.Title
-    title="Entity type published"
-    icon={{ iconName: "circleCheck" }}
-  />
-);
+const titlePart = <Toast.Title title="Entity type published" />;
+const titleIcon = { iconName: "circleCheck" } as const;
 const bodyPart = (
   <Toast.Body>Version 3 of the Person type is now live.</Toast.Body>
 );
@@ -207,29 +206,31 @@ export const Default: Story = {
         <div className={sectionHeading}>Content combinations</div>
         <div className={cellRow}>
           <Example name="Title (no icon)">
-            <Toast duration={Infinity}>
-              <Toast.Title title="Entity type published" icon={false} />
+            <Toast icon={false} duration={Infinity}>
+              <Toast.Title title="Entity type published" />
             </Toast>
           </Example>
           <Example name="Title + icon">
-            <Toast duration={Infinity}>{titlePart}</Toast>
+            <Toast icon={titleIcon} duration={Infinity}>
+              {titlePart}
+            </Toast>
           </Example>
           <Example name="Title + loading">
-            <Toast duration={Infinity}>
-              <Toast.Title title="Uploading entity types…" loading />
+            <Toast loading duration={Infinity}>
+              <Toast.Title title="Uploading entity types…" />
             </Toast>
           </Example>
           <Example name="Body">
             <Toast duration={Infinity}>{bodyPart}</Toast>
           </Example>
           <Example name="Title + body">
-            <Toast duration={Infinity}>
+            <Toast icon={titleIcon} duration={Infinity}>
               {titlePart}
               {bodyPart}
             </Toast>
           </Example>
           <Example name="Title + actions">
-            <Toast duration={Infinity}>
+            <Toast icon={titleIcon} duration={Infinity}>
               {titlePart}
               {actionsPart}
             </Toast>
@@ -241,7 +242,7 @@ export const Default: Story = {
             </Toast>
           </Example>
           <Example name="Title + body + actions">
-            <Toast duration={Infinity}>
+            <Toast icon={titleIcon} duration={Infinity}>
               {titlePart}
               {bodyPart}
               {actionsPart}
@@ -274,7 +275,12 @@ export const Default: Story = {
         <div className={sectionHeading}>Without padding</div>
         <div className={cellRow}>
           <Example name="Custom children">
-            <Toast withPadding={false} shouldCloseOn="none" duration={Infinity}>
+            <Toast
+              withPadding={false}
+              icon={false}
+              shouldCloseOn="none"
+              duration={Infinity}
+            >
               {({ close }) => (
                 <div>
                   <div className={customStripe} />
@@ -295,19 +301,59 @@ export const Default: Story = {
       </section>
 
       <section>
-        <div className={sectionHeading}>Custom width</div>
+        <div className={sectionHeading}>Custom max width</div>
         <div className={cellRow}>
-          <Example name="Wide (480px)">
+          <Example name="Wide (up to 480px)">
             <KitchenSinkToast
-              className={css({ "--toast-width": "[480px]" })}
+              body={maxWidthDemoBody}
+              className={css({ "--toast-max-width": "[480px]" })}
               duration={Infinity}
             />
           </Example>
-          <Example name="Narrow (240px)">
+          <Example name="Narrow (up to 240px)">
             <KitchenSinkToast
-              className={css({ "--toast-width": "[240px]" })}
+              body={maxWidthDemoBody}
+              className={css({ "--toast-max-width": "[240px]" })}
               duration={Infinity}
             />
+          </Example>
+        </div>
+      </section>
+
+      <section>
+        <div className={sectionHeading}>Layout</div>
+        <div className={cellRow}>
+          <Example name="Auto">
+            <Toast duration={Infinity}>
+              <Toast.Title title="This document is read-only." />
+              <Toast.Actions
+                actions={<Toast.Action>Make a local copy</Toast.Action>}
+              />
+            </Toast>
+          </Example>
+          <Example name="Single line">
+            <Toast layout="singleLine" duration={Infinity}>
+              <Toast.Title title="This document is read-only." />
+              <Toast.Actions
+                actions={<Toast.Action>Make a local copy</Toast.Action>}
+              />
+            </Toast>
+          </Example>
+          <Example name="Single line, title + body + actions">
+            <KitchenSinkToast layout="singleLine" duration={Infinity} />
+          </Example>
+          <Example name="Single line, long title">
+            <Toast layout="singleLine" duration={Infinity}>
+              <Toast.Title title="Deployment preview_build_artifact_bundle_7f3c9d2e unavailable" />
+              <Toast.Actions
+                actions={
+                  <>
+                    <Toast.Action>Retry</Toast.Action>
+                    <Toast.Action>View log</Toast.Action>
+                  </>
+                }
+              />
+            </Toast>
           </Example>
         </div>
       </section>
@@ -377,8 +423,32 @@ type QueuedToast = {
   title: string;
   body: string;
   actions?: React.ReactNode;
+  /** Renders a placeholder of this size in place of the title and body. */
+  size?: { width: number; height: number };
   options: Partial<Pick<ToastProps, "position" | "shouldCloseOn" | "duration">>;
 };
+
+// Raises the width cap so the wider random sizes fit.
+const widerToastCap = css({
+  "--toast-max-width": "[600px]",
+});
+
+const sizePlaceholder = css({
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  maxWidth: "full",
+  borderWidth: "1px",
+  borderStyle: "dashed",
+  borderColor: "colorPalette.bd.solid",
+  borderRadius: "md",
+  textStyle: "sm",
+  color: "var(--toast-text-color)",
+  fontVariantNumeric: "tabular-nums",
+});
+
+const randomBetween = (min: number, max: number) =>
+  min + Math.round((Math.random() * (max - min)) / 4) * 4;
 
 const InteractiveDemo = () => {
   const [queued, setQueued] = useState<QueuedToast[]>([]);
@@ -501,6 +571,25 @@ const InteractiveDemo = () => {
         </Button>
       </div>
       <div className={buttonRow}>
+        <span className={rowLabel}>Size</span>
+        <Button
+          size="xs"
+          onClick={() =>
+            fire({
+              title: "",
+              body: "",
+              size: {
+                width: randomBetween(40, 520),
+                height: randomBetween(24, 200),
+              },
+              options: { duration: 10000 },
+            })
+          }
+        >
+          Random size
+        </Button>
+      </div>
+      <div className={buttonRow}>
         <span className={rowLabel}>Duration</span>
         <Button
           size="xs"
@@ -528,21 +617,44 @@ const InteractiveDemo = () => {
         </Button>
       </div>
       {queued.map(
-        ({ key, title: toastTitle, body: toastBody, actions, options }) => (
-          <KitchenSinkToast
-            key={key}
-            tone="brand"
-            title={toastTitle}
-            body={toastBody}
-            actions={actions}
-            {...options}
-            onStatusChange={({ status }) => {
-              if (status === "exit") {
-                removeToast(key);
-              }
-            }}
-          />
-        ),
+        ({
+          key,
+          title: toastTitle,
+          body: toastBody,
+          actions,
+          size,
+          options,
+        }) => {
+          const onStatusChange: ToastProps["onStatusChange"] = ({ status }) => {
+            if (status === "exit") {
+              removeToast(key);
+            }
+          };
+          return size ? (
+            <Toast
+              key={key}
+              tone="brand"
+              icon={false}
+              className={widerToastCap}
+              {...options}
+              onStatusChange={onStatusChange}
+            >
+              <div className={sizePlaceholder} style={size}>
+                {size.width} × {size.height}
+              </div>
+            </Toast>
+          ) : (
+            <KitchenSinkToast
+              key={key}
+              tone="brand"
+              title={toastTitle}
+              body={toastBody}
+              actions={actions}
+              {...options}
+              onStatusChange={onStatusChange}
+            />
+          );
+        },
       )}
     </div>
   );
@@ -550,7 +662,8 @@ const InteractiveDemo = () => {
 
 /**
  * The lifecycle options, each fired from a button into the real
- * viewport-anchored regions: placement, dismissal affordances, and duration.
+ * viewport-anchored regions: placement, dismissal affordances, duration, and
+ * stacking toasts of random sizes.
  */
 export const Interactive: Story = {
   render: () => (

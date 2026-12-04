@@ -9,7 +9,7 @@ import type {
   PayloadKind,
   PayloadKindValues,
   StepDefinition,
-  StepInputSource,
+  ValueSource,
 } from "./types.js";
 import type { EntityUuid } from "@blockprotocol/type-system";
 
@@ -81,7 +81,7 @@ export type Ref<
     required: IsRequired;
     declaredKind: DeclaredKind;
   };
-  readonly source: StepInputSource;
+  readonly source: ValueSource;
   /*
    * Method syntax, so that parameters are compared bivariantly and `Ref` stays covariant in its type
    * parameters. `wrap`'s `this` parameter still stops it being called on an array ref.
@@ -364,7 +364,7 @@ const createRef = <
   IsArray extends boolean,
   IsRequired extends boolean,
 >(
-  source: StepInputSource,
+  source: ValueSource,
   itemOf?: string,
 ): Ref<Kind, IsArray, IsRequired> => {
   const withOptions = (options: {
@@ -460,7 +460,7 @@ export const defineFlow = <
   ): StepScope => {
     const checkItemScope = (
       stepId: string,
-      source: StepInputSource,
+      source: ValueSource,
       ref: object,
     ) => {
       if (source.kind === "item" && itemScopes.get(ref) !== forEachStepId) {

@@ -199,7 +199,7 @@ export const SourceMenu = ({
           {
             id: "type-a-value",
             text: typeLabel,
-            icon: "pencil",
+            icon: "text",
             onClick: onType,
           } satisfies MenuItem,
         ]

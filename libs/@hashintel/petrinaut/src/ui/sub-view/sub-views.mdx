@@ -13,10 +13,10 @@ The panel decides which descriptors show. A container, or the panel itself, rend
 
 `SubView` in `ui/sub-view/types.ts` is the interface. A panel keeps its descriptors in a `sub-views.ts` file beside its entry file, as one exported constant per sub-view or as one exported array.
 
-Two sets of components draw them:
+Two components draw them:
 
 - `VerticalSubViewsContainer` takes the descriptors as `subViews`, stacks them as sections and renders their components. The left sidebar and every properties panel use it.
-- `HorizontalTabsHeader`, in `BottomPanel/tabs.tsx`, draws a tab bar from the `id`, `title` and `tooltip` of each descriptor, and `HorizontalTabPanel` wraps the content of one tab. `BottomPanel` uses them and renders the `component` and `headerAction` of the active descriptor itself.
+- `BottomPanelTabs`, in `BottomPanel/tabs.tsx`, draws a tab bar from the `id`, `title` and `tooltip` of each descriptor, and wraps the content of the active tab in its panel. `BottomPanel` uses it and renders the `component` and `headerAction` of the active descriptor itself.
 
 ## Interface
 

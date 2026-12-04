@@ -288,7 +288,7 @@ const AvatarGroupRoot = ({
   };
 
   return (
-    <AvatarGroupContext.Provider value={contextValue}>
+    <AvatarGroupContext value={contextValue}>
       <div
         className={cx(avatarSize({ size }), classes.root, className)}
         onMouseEnter={handlePointer}
@@ -341,7 +341,7 @@ const AvatarGroupRoot = ({
           </span>
         ) : null}
       </div>
-    </AvatarGroupContext.Provider>
+    </AvatarGroupContext>
   );
 };
 

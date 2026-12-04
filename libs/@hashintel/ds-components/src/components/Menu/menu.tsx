@@ -92,7 +92,7 @@ export const Menu = ({
       <ArkMenu.Context>
         {(menu) => (
           <>
-            <TriggerPressedContext.Provider value={menu.open}>
+            <TriggerPressedContext value={menu.open}>
               <ArkMenu.Trigger asChild>
                 {cloneElement(
                   trigger as React.ReactElement<{
@@ -101,7 +101,7 @@ export const Menu = ({
                   { "aria-expanded": menu.open },
                 )}
               </ArkMenu.Trigger>
-            </TriggerPressedContext.Provider>
+            </TriggerPressedContext>
             <Portal container={portalContainerRef}>
               <ArkMenu.Positioner
                 className={parkedPopperPositioner}

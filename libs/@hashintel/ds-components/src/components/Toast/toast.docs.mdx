@@ -1,11 +1,12 @@
 import { Meta } from "@storybook/addon-docs/blocks";
-import { useRef, useState } from "react";
+import { useState } from "react";
 
 import { DoList, DontList } from "../../../docs/blocks/do-dont-list";
 import { PropsTable } from "../../../docs/blocks/props-table";
 import { ReferenceLinks } from "../../../docs/blocks/reference-links";
 import { Stage } from "../../../docs/blocks/stage";
 import { Button } from "../Button/button";
+import { Kbd } from "../Kbd/kbd";
 import {
   Toast,
   ToastAction,
@@ -14,7 +15,6 @@ import {
   ToastTitle,
 } from "./toast";
 import { Toaster, ToastOptionsDoc } from "./toaster";
-import { toaster } from "./toaster-api";
 
 <Meta title="Docs/Toast" />
 
@@ -200,7 +200,7 @@ export const PublishButton = () => {
   items={[
     "Don't put information the user must act on in a toast — it disappears. Use Dialog to force a decision.",
     "Don't toast validation errors next to a form — show them at the field.",
-    "Avoid firing a toast for success states — the default expecation should usually be that an action will succeed.",
+    "Avoid firing a toast for success states — the default expectation should usually be that an action will succeed.",
   ]}
 />
 
@@ -226,7 +226,13 @@ toaster.create(
   </Toast>,
 );
 
-toaster.update(id, { body: "The file exceeds the 20 MB limit." });
+toaster.update(id, {
+  tone: "error",
+  variant: "soft",
+  position: "bottom-end",
+  title: "Import failed",
+  body: "The file exceeds the 20 MB limit.",
+});
 
 toaster.close(id);
 ```
@@ -240,7 +246,7 @@ use the JSX API for custom content.
 
 `tone` and `variant` reuse Banner's visual system: `solid` fills with the
 saturated tone color, `soft` tints the surface, and `outline` draws a border
-on a page-colored card. Each tone also sets `Toast.Title`'s default icon.
+on a page-colored card. Each tone also sets the default icon.
 
 export const tonesCode = `<Toast tone="success" variant="soft">
   <Toast.Title title="A success soft toast" />
@@ -283,24 +289,24 @@ export const TonesDemo = () => {
   <TonesDemo />
 </Stage>
 
-### Title row
+### Icon
 
-`Toast.Title` shows the tone's icon beside the heading; `icon` changes or
-hides it, and `loading` swaps it for a spinner.
+A toast shows its tone's icon beside the content, with or without a title;
+`icon` changes or hides it, and `loading` swaps it for a spinner.
 
-export const titleCode = `<Toast tone="brand" duration={Infinity}>
-  <Toast.Title title="Uploading entity types…" loading />
+export const iconCode = `<Toast tone="brand" duration={Infinity} loading>
+  <Toast.Title title="Uploading entity types…" />
   <Toast.Body>3 of 24 files processed.</Toast.Body>
 </Toast>`;
 
-export const TitleDemo = () => {
+export const IconDemo = () => {
   const [visible, setVisible] = useState(false);
   return (
     <Toaster>
       <Button onClick={() => setVisible(true)}>Start upload</Button>
       {visible ? (
-        <Toast tone="brand" duration={Infinity}>
-          <Toast.Title title="Uploading entity types…" loading />
+        <Toast tone="brand" duration={Infinity} loading>
+          <Toast.Title title="Uploading entity types…" />
           <Toast.Body>3 of 24 files processed.</Toast.Body>
         </Toast>
       ) : null}
@@ -308,8 +314,8 @@ export const TitleDemo = () => {
   );
 };
 
-<Stage code={titleCode}>
-  <TitleDemo />
+<Stage code={iconCode}>
+  <IconDemo />
 </Stage>
 
 ### Actions
@@ -381,11 +387,11 @@ export const ActionsDemo = () => {
 ### Custom content
 
 Any node passed as `children` replaces the standard sections — pair it with
-`withPadding={false}` for an edge-to-edge layout. The function form receives
-`close`, which dismisses the toast with its exit animation, so fully custom
-content can close itself.
+`withPadding={false}` and `icon={false}` for an edge-to-edge layout. The
+function form receives `close`, which dismisses the toast with its exit
+animation, so fully custom content can close itself.
 
-export const customContentCode = `<Toast withPadding={false} shouldCloseOn="none" duration={Infinity}>
+export const customContentCode = `<Toast withPadding={false} icon={false} shouldCloseOn="none" duration={Infinity}>
   {({ close }) => (
     <div style={{ padding: 12 }}>
       <strong>Fully custom children</strong>
@@ -405,6 +411,7 @@ export const CustomContentDemo = () => {
       {visible ? (
         <Toast
           withPadding={false}
+          icon={false}
           shouldCloseOn="none"
           duration={Infinity}
           onStatusChange={({ status }) => {
@@ -562,8 +569,8 @@ Toasts follow the
   the screen reader is currently saying.
 - Each toast is a `role="status"` element labelled by its title and described
   by its body.
-- The hotkey <kbd>Alt</kbd>+<kbd>T</kbd> moves focus into a region; toasts
-  are focusable, and <kbd>Escape</kbd> dismisses the focused one (unless
+- The hotkey <Kbd keys="alt+t" /> moves focus into a region; toasts
+  are focusable, and <Kbd keys="escape" /> dismisses the focused one (unless
   `shouldCloseOn="none"`).
 - Timers pause while the pointer or focus is inside a region and while the
   page is idle — the tab hidden or the window unfocused — so a toast can't
@@ -587,6 +594,8 @@ Toasts follow the
   defaults={{
     tone: '"neutral"',
     variant: '"soft"',
+    icon: "true",
+    layout: '"auto"',
     position: '"bottom-end"',
     withPadding: "true",
     shouldCloseOn: '"closeButton"',
@@ -595,7 +604,7 @@ Toasts follow the
 
 ### Toast.Title
 
-<PropsTable of={ToastTitle} defaults={{ icon: "true" }} />
+<PropsTable of={ToastTitle} />
 
 ### Toast.Body
 
@@ -638,9 +647,11 @@ mounted `Toaster` and its toasts clean up after themselves.
   persistent `loading` toast, then replaces it with `success` or `error` —
   toned accordingly by default — when the promise settles. Returns the input
   promise. The props form's `loading` defaults to `true` there, showing a
-  spinner in the title's icon slot; a `Toast` element passed as `loading` must
-  add its own with `<Toast.Title loading />`.
-- `toaster.update(id, props)` — merges new props into a showing toast.
+  spinner in the icon slot; a `Toast` element passed as `loading` must
+  add its own with `<Toast loading>`.
+- `toaster.update(id, toast)` — replaces a showing toast with a new one, in
+  either form. Nothing is merged: props the new toast omits fall back to their
+  defaults.
 - `toaster.close(id)` — dismisses a showing toast, including declaratively
   rendered ones, by id.
 
@@ -652,6 +663,7 @@ The props form accepts:
     icon: "true",
     tone: '"neutral"',
     variant: '"soft"',
+    layout: '"auto"',
     position: '"bottom-end"',
     shouldCloseOn: '"closeButton"',
   }}

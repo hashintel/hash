@@ -66,6 +66,13 @@ export {
   IconProvider,
 } from "./components/Icon/icon";
 export { iconNames } from "./components/Icon/icon-util";
+export { Kbd, type KbdKeyName, type KbdProps } from "./components/Kbd/kbd";
+export {
+  detectPlatform,
+  type KbdKey,
+  type KbdPlatform,
+  resolveKbdKeys,
+} from "./components/Kbd/kbd-util";
 export {
   LoadingSpinner,
   type LoadingSpinnerVariant,

@@ -9,7 +9,6 @@ import { getOutputsAvailableToFlow } from "@local/hash-isomorphic-utils/flows/va
 import { findStep } from "./shared/find-step";
 import { useItemNames } from "./shared/item-name";
 import { getOutputLabel } from "./shared/name-label";
-import { getRunBlocker } from "./shared/run-form";
 import { PanelSection, PanelTitle, SidePanel } from "./shared/side-panel";
 import {
   getActionDefinition,
@@ -18,9 +17,11 @@ import {
 } from "./shared/step-display";
 import { StepIconTile } from "./shared/step-icon-tile";
 import { getStepPaths } from "./shared/step-paths";
+import { useRunBlocker } from "./shared/use-run-blocker";
 import { indexValueUses } from "./shared/value-uses";
 import { AggregationField } from "./step-panel/aggregation-field";
 import { ConditionField } from "./step-panel/condition-field";
+import { EntityTypeField } from "./step-panel/entity-type-field";
 import {
   getFieldProblems,
   getForEachFieldProblems,
@@ -31,6 +32,7 @@ import { InputField } from "./step-panel/input-field";
 import { getNewFlowInput } from "./step-panel/input-sources";
 import { OutputField } from "./step-panel/output-field";
 import { PathsField } from "./step-panel/paths-field";
+import { PropertyRowsField } from "./step-panel/property-rows-field";
 import { QueryField } from "./step-panel/query-field";
 import { SortKeyField } from "./step-panel/sort-key-field";
 import { TriggersPanelBody } from "./step-panel/triggers-panel";
@@ -58,7 +60,16 @@ type UsesOf = (value: FlowValue) => ValueUse[];
 const takesKind = (input: InputDefinition, kind: PayloadKind) =>
   "oneOfPayloadKinds" in input && input.oneOfPayloadKinds.includes(kind);
 
-/** The field for an input: a builder for a query, a condition, a sort or an aggregation, otherwise a menu of values. */
+/* Not an input of any kind, such as Find's items. */
+const takesOnly = (input: InputDefinition, kind: PayloadKind) =>
+  "oneOfPayloadKinds" in input &&
+  input.oneOfPayloadKinds.length === 1 &&
+  input.oneOfPayloadKinds[0] === kind;
+
+/**
+ * The field for an input: a builder for a query, a condition, a sort, an aggregation, or an entity's properties or
+ * changes to them, a picker for entity types, otherwise a menu of values.
+ */
 const getFieldFor = (input: InputDefinition) =>
   takesKind(input, "EntityQuery")
     ? QueryField
@@ -68,7 +79,12 @@ const getFieldFor = (input: InputDefinition) =>
         ? SortKeyField
         : takesKind(input, "Aggregation")
           ? AggregationField
-          : InputField;
+          : takesOnly(input, "PropertyObjectWithMetadata") ||
+              takesOnly(input, "PropertyPatch")
+            ? PropertyRowsField
+            : takesOnly(input, "VersionedUrl") && input.array
+              ? EntityTypeField
+              : InputField;
 
 /** What the panel shows: the flow's triggers, the start step, or one step at any depth. */
 export type StepPanelSubject =
@@ -136,15 +152,16 @@ const newInputTarget: ConnectionTarget = {
 };
 
 const TriggersPanel = ({
+  editorState,
   flowDefinitionEntityId,
   schedules,
-  addBlocker,
 }: {
+  editorState: FlowEditorState;
   flowDefinitionEntityId: EntityId;
   schedules: FlowSchedules;
-  /** Why a trigger can't be added, as a flow that can't run can't be scheduled, or `null` if it can. */
-  addBlocker: string | null;
 }) => {
+  /* A trigger can't be added to a flow that can't run, as it can't be scheduled. */
+  const addBlocker = useRunBlocker(editorState);
   /* The panel is inert under the sheet "Show all" opens, so Tab and Esc stay in the sheet. */
   const [sheetOpen, setSheetOpen] = useState(false);
 
@@ -482,9 +499,9 @@ export const StepPanel = ({
   if ("triggers" in subject) {
     return (
       <TriggersPanel
+        editorState={editorState}
         flowDefinitionEntityId={flowDefinitionEntityId}
         schedules={schedules}
-        addBlocker={getRunBlocker(editorState)}
       />
     );
   }

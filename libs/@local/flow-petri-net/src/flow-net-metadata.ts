@@ -32,28 +32,35 @@ export type ActionLifecycleRole =
   | "retryAttempt"
   | "giveUp";
 
+/** A value a step takes or reads from where it's held. */
+export type ConnectedValue = {
+  kind: "value";
+  /** The place or port the value is taken or read from. */
+  from: ArcEndpoint;
+  access: ValueAccess;
+  wrap?: true;
+  whenMissing?: "skip";
+};
+
 /** Where one of an action's inputs gets its value, as the arcs of its step's `startStep` alone don't say. */
 export type InputSource =
-  | {
-      kind: "value";
-      /** The place or port the value is taken or read from. */
-      from: ArcEndpoint;
-      access: ValueAccess;
-      wrap?: true;
-      whenMissing?: "skip";
-    }
+  | ConnectedValue
   /** A constant, which the step's instance records in its `constants`. */
   | { kind: "constant" }
+  /**
+   * Built from several values when the step starts, as `source` says: the definition's `BuiltSource`, as JSON (see
+   * `buildSourcePayload`). `parts` gives where each value it takes from a flow input, a step or an item is held, by
+   * part key (see `getSourceParts`). A part that isn't in `parts` is a constant, which `source` gives.
+   */
+  | {
+      kind: "built";
+      source: JsonValue;
+      parts: Record<string, ConnectedValue>;
+    }
   /** Nothing is connected, and the input takes its default. */
   | { kind: "default" }
   /** Nothing is connected and there's no default: the input's port gets a token marked absent. */
   | { kind: "absent" };
-
-/**
- * Where a step reads that the steps it runs after have finished. A token marked absent there still means finished,
- * unless it's one of the step's `paths`. Never an endpoint the step also takes a value from.
- */
-export type RunAfterEndpoints = ArcEndpoint[];
 
 /**
  * Where a step only on paths reads each path's output, which may also be where it takes a value from. When every one
@@ -69,17 +76,13 @@ export type TransitionMetadata =
       stepId: string;
       /** Action input name → where it gets its value. */
       inputSources: Record<string, InputSource>;
-      runAfter?: RunAfterEndpoints;
       paths?: PathEndpoints;
     }
-  | {
-      role: "startForEach";
-      stepId: string;
-      /** The array, when it's a constant rather than a connected value. */
-      constant?: JsonValue;
-      runAfter?: RunAfterEndpoints;
-      paths?: PathEndpoints;
-    }
+  | ({ role: "startForEach"; stepId: string; paths?: PathEndpoints } & (
+      | { constant: JsonValue }
+      /** Where it takes or reads its array from. */
+      | { array: ArcEndpoint }
+    ))
   | { role: "copyOutput"; stepId: string; outputName: string }
   | {
       role: "collectItem";
