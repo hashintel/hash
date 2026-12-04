@@ -1,5 +1,6 @@
 //! Generic recursive-descent Rowan parser core shared across HashQL syntax frontends.
 
+use alloc::collections::VecDeque;
 use core::{alloc::Allocator, mem};
 
 pub use rowan::Checkpoint;
@@ -117,13 +118,15 @@ enum Lookahead<T> {
     Eof,
 }
 
-/// Streaming single-token-lookahead recursive-descent parser building a lossless Rowan green tree.
+/// Streaming recursive-descent LL(2) parser building a lossless Rowan green tree.
 pub struct Parser<'source, 'cache, L, A: Allocator>
 where
     L: Language + ?Sized,
 {
     lexer: L::Lexer<'source>,
     lookahead: Lookahead<LexerToken<'source, L>>,
+    queue: VecDeque<LexerToken<'source, L>, A>,
+    exhausted: bool,
     builder: GreenNodeBuilder<'cache>,
     errors: Vec<L::Error<A>, A>,
     last_token_end: TextSize,
@@ -142,7 +145,10 @@ where
 {
     /// Creates a parser with a fresh green-node builder.
     #[must_use]
-    pub fn new_in(source: &'source str, options: ParserOptions, alloc: A) -> Self {
+    pub fn new_in(source: &'source str, options: ParserOptions, alloc: A) -> Self
+    where
+        A: Clone,
+    {
         Self::with_builder_in(source, GreenNodeBuilder::new(), options, alloc)
     }
 
@@ -172,7 +178,10 @@ where
         cache: &'cache mut ParseCache,
         options: ParserOptions,
         alloc: A,
-    ) -> Self {
+    ) -> Self
+    where
+        A: Clone,
+    {
         Self::with_builder_in(
             source,
             GreenNodeBuilder::with_cache(&mut cache.cache),
@@ -207,10 +216,15 @@ where
         builder: GreenNodeBuilder<'cache>,
         options: ParserOptions,
         alloc: A,
-    ) -> Self {
+    ) -> Self
+    where
+        A: Clone,
+    {
         Self {
             lexer: L::lexer(source),
             lookahead: Lookahead::Empty,
+            queue: VecDeque::new_in(alloc.clone()),
+            exhausted: false,
             builder,
             errors: Vec::new_in(alloc),
             last_token_end: TextSize::new(0),
@@ -276,19 +290,6 @@ where
     #[must_use]
     pub const fn lexer(&self) -> &L::Lexer<'source> {
         &self.lexer
-    }
-
-    /// Mutably borrows the underlying streaming lexer.
-    #[inline]
-    pub const fn lexer_mut(&mut self) -> &mut L::Lexer<'source> {
-        &mut self.lexer
-    }
-
-    /// Returns the full source text.
-    #[inline]
-    #[must_use]
-    pub fn source(&self) -> &'source str {
-        self.lexer.source()
     }
 
     /// Returns the source slice covered by `range`.
@@ -421,13 +422,6 @@ where
         result
     }
 
-    /// Reports whether a token or EOF is currently buffered in the lookahead slot.
-    #[inline]
-    #[must_use]
-    pub const fn has_buffered_lookahead(&self) -> bool {
-        !matches!(self.lookahead, Lookahead::Empty)
-    }
-
     /// Captures a Rowan checkpoint at the current builder position.
     #[inline]
     #[must_use]
@@ -467,18 +461,6 @@ where
         self.open_depth -= 1;
     }
 
-    /// Emits a token directly from the lexer, bypassing the lookahead buffer.
-    ///
-    /// Advances [`Parser::last_token_end`] only when [`SyntaxKind::is_trivia`] is `false`.
-    #[inline]
-    pub fn emit_raw_token(&mut self, kind: L::Syntax, range: TextRange) {
-        self.builder.token(kind.into_raw(), self.lexer.slice(range));
-
-        if !kind.is_trivia() {
-            self.last_token_end = range.end();
-        }
-    }
-
     #[inline]
     pub(super) fn peeked_token(&self) -> LexerToken<'source, L> {
         match self.lookahead {
@@ -487,6 +469,41 @@ where
                 unreachable!("PeekToken guarantees a buffered token")
             }
         }
+    }
+
+    /// Returns the kind of the syntactic token buffered behind the lookahead slot.
+    #[inline]
+    pub(super) fn queued_kind(&self) -> L::Syntax {
+        let Some(token) = self.queue.back() else {
+            unreachable!("a two-token PeekToken guarantees a queued token")
+        };
+
+        token.kind()
+    }
+
+    /// Lexes past the lookahead slot up to the next syntactic token and reports whether the
+    /// input holds one.
+    #[inline(never)]
+    pub(super) fn fill_queue(&mut self) -> bool {
+        if let Some(last) = self.queue.back()
+            && !last.kind().is_trivia()
+        {
+            return true;
+        }
+
+        while !self.exhausted {
+            let Some(token) = self.lexer.next_token() else {
+                self.exhausted = true;
+                break;
+            };
+
+            self.queue.push_back(token);
+            if !token.kind().is_trivia() {
+                return true;
+            }
+        }
+
+        false
     }
 
     #[inline]
@@ -527,19 +544,37 @@ where
         }
     }
 
+    /// Emits the queued trivia into the open node and moves the queued syntactic token into the
+    /// empty lookahead slot.
+    #[inline]
+    pub(super) fn load_queued(&mut self) {
+        let loaded = self.refill_lookahead();
+        debug_assert!(
+            loaded.is_some(),
+            "a two-token PeekToken guarantees a queued token"
+        );
+    }
+
     #[inline(never)]
     fn refill_raw_lookahead(&mut self) -> bool {
-        if let Some(token) = self.lexer.next_token() {
+        let next = match self.queue.pop_front() {
+            Some(token) => Some(token),
+            None if self.exhausted => None,
+            None => self.lexer.next_token(),
+        };
+
+        if let Some(token) = next {
             self.lookahead = Lookahead::Token(token);
             true
         } else {
+            self.exhausted = true;
             self.lookahead = Lookahead::Eof;
             false
         }
     }
 
     #[inline(never)]
-    fn refill_lookahead(&mut self) -> Option<PeekToken<'_, 'source, 'cache, L, A>> {
+    fn refill_lookahead(&mut self) -> Option<PeekToken<'_, 'source, 'cache, L, A, 1>> {
         loop {
             match self.lookahead {
                 Lookahead::Token(token) if !token.kind().is_trivia() => {
@@ -565,7 +600,7 @@ where
 
     /// Peeks the next token, including trivia.
     #[inline]
-    pub fn raw_peek(&mut self) -> Option<PeekToken<'_, 'source, 'cache, L, A>> {
+    pub fn raw_peek(&mut self) -> Option<PeekToken<'_, 'source, 'cache, L, A, 1>> {
         match self.lookahead {
             Lookahead::Token(_) => Some(PeekToken::new(self)),
             Lookahead::Eof => None,
@@ -575,7 +610,7 @@ where
 
     /// Emits any leading trivia into the open node and borrows the next non-trivia token.
     #[inline]
-    pub fn peek(&mut self) -> Option<PeekToken<'_, 'source, 'cache, L, A>> {
+    pub fn peek(&mut self) -> Option<PeekToken<'_, 'source, 'cache, L, A, 1>> {
         if let Lookahead::Token(token) = self.lookahead
             && !token.kind().is_trivia()
         {
@@ -588,7 +623,7 @@ where
     /// Peeks the next token only when it is non-trivia and directly adjacent to
     /// [`Parser::last_token_end`].
     #[inline]
-    pub fn peek_adjacent(&mut self) -> Option<PeekToken<'_, 'source, 'cache, L, A>> {
+    pub fn peek_adjacent(&mut self) -> Option<PeekToken<'_, 'source, 'cache, L, A, 1>> {
         let last_end = self.last_token_end;
         let token = self.raw_peek()?;
 
@@ -604,7 +639,7 @@ where
     /// Emits any leading trivia into the currently open node.
     #[inline]
     pub fn flush_trivia(&mut self) {
-        let _: Option<PeekToken<'_, 'source, 'cache, L, A>> = self.peek();
+        let _: Option<PeekToken<'_, 'source, 'cache, L, A, 1>> = self.peek();
     }
 
     /// Flushes leading trivia into the enclosing node before opening a child node of `kind`.
@@ -894,15 +929,15 @@ mod tests {
         let mut parser = Parser::<MiniLang, _>::new_in("ab c", ParserOptions::default(), Global);
         parser.start_node_raw(MiniKind::Root);
         let first = parser.peek().expect("first atom");
-        assert_eq!(first.text(), "a");
+        assert_eq!(first.range(), TextRange::new(0.into(), 1.into()));
         first.commit();
         let second = parser.peek_adjacent().expect("adjacent atom");
-        assert_eq!(second.text(), "b");
+        assert_eq!(second.range(), TextRange::new(1.into(), 2.into()));
         second.commit();
         assert!(parser.peek_adjacent().is_none());
         parser.flush_trivia();
         let third = parser.peek().expect("third atom");
-        assert_eq!(third.text(), "c");
+        assert_eq!(third.range(), TextRange::new(3.into(), 4.into()));
         third.commit();
         parser.finish_node();
         let doc = parser.finish::<MiniRoot>();
@@ -1067,7 +1102,7 @@ mod tests {
         assert_eq!(parser.last_token_end(), TextSize::new(1));
         assert!(parser.peek_adjacent().is_none());
         let second = parser.peek().expect("second atom");
-        assert_eq!(second.text(), "b");
+        assert_eq!(second.range(), TextRange::new(2.into(), 3.into()));
         second.commit();
         assert_eq!(parser.last_token_end(), TextSize::new(3));
         parser.finish_node();
@@ -1086,22 +1121,82 @@ mod tests {
         assert_eq!(parser.last_token_end(), TextSize::new(3));
         parser.finish_node();
         assert_eq!(parser.finish::<MiniRoot>().green().to_string(), "a b");
+    }
 
-        // `emit_raw_token()` on trivia must not advance `last_token_end`.
-        let mut parser = Parser::<MiniLang, _>::new_in("a b", ParserOptions::default(), Global);
+    #[test]
+    fn peek_next_trivia() {
+        let mut parser = Parser::<MiniLang, _>::new_in("a  ( b", ParserOptions::default(), Global);
         parser.start_node_raw(MiniKind::Root);
-        let first = parser.lexer_mut().next_token().expect("first atom");
-        parser.emit_raw_token(first.kind(), first.range());
-        assert_eq!(parser.last_token_end(), TextSize::new(1));
-        let space = parser.lexer_mut().next_token().expect("whitespace");
-        assert_eq!(space.kind(), MiniKind::Whitespace);
-        parser.emit_raw_token(space.kind(), space.range());
-        assert_eq!(parser.last_token_end(), TextSize::new(1));
-        assert!(parser.peek_adjacent().is_none());
-        parser.peek().expect("second atom").commit();
-        assert_eq!(parser.last_token_end(), TextSize::new(3));
+
+        let first = parser.peek().expect("first atom");
+        let Ok(pair) = first.peek_next() else {
+            panic!("`(` follows the first atom");
+        };
+        assert_eq!(pair.kinds(), [MiniKind::Atom, MiniKind::LParen]);
+
+        // Extending the same token again reads the buffered pair.
+        let Ok(pair) = pair.into_first().peek_next() else {
+            panic!("`(` stays buffered");
+        };
+        assert_eq!(pair.kinds(), [MiniKind::Atom, MiniKind::LParen]);
+
+        let open = pair.advance();
+        assert_eq!(open.range(), TextRange::new(3.into(), 4.into()));
+
+        let Ok(pair) = open.peek_next() else {
+            panic!("the second atom follows `(`");
+        };
+        assert_eq!(pair.kinds(), [MiniKind::LParen, MiniKind::Atom]);
+
+        let second = pair.advance_node(MiniKind::Group);
+        assert_eq!(second.range(), TextRange::new(5.into(), 6.into()));
+        second.commit();
+
         parser.finish_node();
-        assert_eq!(parser.finish::<MiniRoot>().green().to_string(), "a b");
+        let doc = parser.finish::<MiniRoot>();
+        assert_eq!(doc.green().to_string(), "a  ( b");
+
+        // The whitespace behind `(` lands after the node that wraps it.
+        let group = doc.tree().item().expect("root should contain a group");
+        assert_eq!(group.text_range(), TextRange::new(3.into(), 4.into()));
+    }
+
+    #[test]
+    fn peek_next_end_of_input() {
+        let mut parser = Parser::<MiniLang, _>::new_in("a  ", ParserOptions::default(), Global);
+        parser.start_node_raw(MiniKind::Root);
+
+        let first = parser.peek().expect("first atom");
+        let Err(first) = first.peek_next() else {
+            panic!("only trivia follows the atom");
+        };
+        first.commit();
+
+        assert!(parser.peek().is_none());
+        parser.finish_node();
+        assert_eq!(parser.finish::<MiniRoot>().green().to_string(), "a  ");
+    }
+
+    #[test]
+    fn peek_next_lex_error() {
+        let mut parser = Parser::<MiniLang, _>::new_in("a ?", ParserOptions::default(), Global);
+        parser.start_node_raw(MiniKind::Root);
+
+        let first = parser.peek().expect("first atom");
+        let Ok(pair) = first.peek_next() else {
+            panic!("an invalid token follows the atom");
+        };
+        assert_eq!(pair.kinds(), [MiniKind::Atom, MiniKind::Invalid]);
+
+        // The error of the second token is reported when that token is committed.
+        drop(pair.advance());
+        assert_eq!(parser.errors(), []);
+
+        parser.peek().expect("invalid token").commit();
+        assert_eq!(
+            parser.errors(),
+            [(TextRange::new(2.into(), 3.into()), "bad byte")]
+        );
     }
 
     #[test]

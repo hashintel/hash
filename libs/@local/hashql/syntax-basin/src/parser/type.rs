@@ -4,7 +4,7 @@ use hashql_syntax_core::stack::ensure_sufficient_stack;
 use text_size::TextRange;
 
 use super::{
-    BasinParser, BasinPeek, ColonRun, classify_colons_at,
+    BasinParser, BasinPeek,
     path::{PathMode, parse_path},
     record_nesting_limit, type_paren,
 };
@@ -197,34 +197,11 @@ where
         SyntaxKind::LParen => {
             type_paren::parse_type_paren(token);
         }
-        SyntaxKind::Ident | SyntaxKind::QuotedIdent => {
+        SyntaxKind::Ident | SyntaxKind::QuotedIdent | SyntaxKind::ColonColon => {
             parser.start_node(SyntaxKind::PathType);
 
             let _: bool = parse_path(parser, PathMode::Type);
             parser.finish_node();
-        }
-        SyntaxKind::Colon => {
-            let start = token.range().start();
-            if matches!(
-                classify_colons_at(token.source(), usize::from(start)),
-                ColonRun::Double | ColonRun::TripleOrMore
-            ) {
-                parser.start_node(SyntaxKind::PathType);
-                let _: bool = parse_path(parser, PathMode::Type);
-
-                parser.finish_node();
-            } else {
-                let range = token.range();
-                token.push_error(SyntaxError::new(
-                    range,
-                    SyntaxErrorKind::UnexpectedToken {
-                        expected: ExpectedItem::Type,
-                        found: SyntaxKind::Colon,
-                    },
-                ));
-
-                token.commit_node(SyntaxKind::Error);
-            }
         }
         SyntaxKind::InvalidToken => {
             token.commit_node(SyntaxKind::Error);

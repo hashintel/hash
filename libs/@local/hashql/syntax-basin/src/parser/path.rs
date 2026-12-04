@@ -2,10 +2,7 @@ use core::alloc::Allocator;
 
 use text_size::TextRange;
 
-use super::{
-    BasinParser, ColonRun, classify_colons_at, colon_run_after, followed_by_eof_or_path_sep,
-    r#type::parse_type,
-};
+use super::{BasinParser, BasinPeek, r#type::parse_type};
 use crate::{
     error::{Delimiter, ExpectedItem, MissingTypeContext, SyntaxError, SyntaxErrorKind},
     syntax_kind::SyntaxKind,
@@ -58,6 +55,32 @@ pub(crate) enum ParsedIdent {
     BareSymbol,
 }
 
+/// Commits `token` when it fills a whole path segment, followed by `::` or the end of input.
+///
+/// Returns the token unchanged otherwise.
+fn try_commit_segment<'parser, 'source, 'cache, A>(
+    token: BasinPeek<'parser, 'source, 'cache, A>,
+) -> Result<&'parser mut BasinParser<'source, 'cache, A>, BasinPeek<'parser, 'source, 'cache, A>>
+where
+    A: Allocator + Clone,
+{
+    let token = match token.peek_next() {
+        Ok(pair) => {
+            let [_, next] = pair.kinds();
+            let token = pair.into_first();
+
+            if next != SyntaxKind::ColonColon {
+                return Err(token);
+            }
+
+            token
+        }
+        Err(token) => token,
+    };
+
+    Ok(token.commit())
+}
+
 /// Parses one `IdentNode` according to `mode`.
 pub(crate) fn parse_ident<A>(
     parser: &mut BasinParser<'_, '_, A>,
@@ -90,9 +113,17 @@ where
 
     let range = token.range();
     if mode == IdentMode::EmbeddedBareSymbol {
-        if kind == SyntaxKind::Dot && followed_by_eof_or_path_sep(token.source(), range.end()) {
-            token.commit_node(SyntaxKind::IdentNode);
-            return Some(ParsedIdent::BareSymbol);
+        if kind == SyntaxKind::Dot {
+            let checkpoint = token.checkpoint();
+
+            match try_commit_segment(token) {
+                Ok(parser) => {
+                    parser.start_node_at(checkpoint, SyntaxKind::IdentNode);
+                    parser.finish_node();
+                    return Some(ParsedIdent::BareSymbol);
+                }
+                Err(dot) => token = dot,
+            }
         }
 
         if kind == SyntaxKind::LBracket {
@@ -101,10 +132,8 @@ where
 
             if let Some(close) = parser.peek_adjacent()
                 && close.kind() == SyntaxKind::RBracket
-                && followed_by_eof_or_path_sep(close.source(), close.range().end())
+                && let Ok(parser) = try_commit_segment(close)
             {
-                close.commit();
-
                 parser.start_node_at(checkpoint, SyntaxKind::IdentNode);
                 parser.finish_node();
                 return Some(ParsedIdent::BareSymbol);
@@ -138,35 +167,6 @@ where
     None
 }
 
-/// Parses a `::` separator if the next two non-trivia bytes are adjacent colons.
-fn try_bump_path_sep<A>(parser: &mut BasinParser<'_, '_, A>) -> Option<TextRange>
-where
-    A: Allocator + Clone,
-{
-    let first = parser.peek()?;
-    if first.kind() != SyntaxKind::Colon {
-        return None;
-    }
-
-    let start = first.range().start();
-    if matches!(
-        classify_colons_at(first.source(), usize::from(start)),
-        ColonRun::None | ColonRun::Single
-    ) {
-        return None;
-    }
-
-    let parser = first.commit();
-
-    let second = parser.peek_adjacent().unwrap_or_else(|| {
-        unreachable!("ColonRun::Double or TripleOrMore guarantees adjacent `:`")
-    });
-    let end = second.range().end();
-
-    second.commit();
-    Some(TextRange::new(start, end))
-}
-
 /// Parses a qualified path (`[::] segment ("::" segment)*`).
 pub(crate) fn parse_path<A>(parser: &mut BasinParser<'_, '_, A>, mode: PathMode) -> bool
 where
@@ -174,7 +174,7 @@ where
 {
     parser.start_node(SyntaxKind::Path);
 
-    let rooted = try_bump_path_sep(parser);
+    let rooted = parser.try_bump(SyntaxKind::ColonColon);
     if let Some(sep_range) = rooted
         && parser.peek().is_none()
     {
@@ -190,7 +190,7 @@ where
     let mut ok = parse_path_segment(parser, mode);
 
     while !parser.nesting_exceeded() {
-        let Some(sep_range) = try_bump_path_sep(parser) else {
+        let Some(sep_range) = parser.try_bump(SyntaxKind::ColonColon) else {
             break;
         };
 
@@ -205,7 +205,7 @@ where
         }
 
         if let Some(mut next) = parser.peek()
-            && next.kind() == SyntaxKind::Colon
+            && matches!(next.kind(), SyntaxKind::Colon | SyntaxKind::ColonColon)
         {
             let range = next.range();
             next.push_error(SyntaxError::new(range, SyntaxErrorKind::MissingPathSegment));
@@ -377,24 +377,21 @@ fn parse_generic_item<A>(parser: &mut BasinParser<'_, '_, A>) -> bool
 where
     A: Allocator + Clone,
 {
-    let Some(mut first) = parser.peek() else {
+    let Some(first) = parser.peek() else {
         return false;
     };
     let kind = first.kind();
 
-    // `Ident` / `QuotedIdent` followed by single `:` or `:::` (leaving `::` for a rooted bound)
-    // is a generic constraint `T: Bound`.
+    // An identifier followed by `:` opens a generic constraint `T: Bound`.
     if IDENT_TOKEN.contains(kind)
-        && matches!(
-            colon_run_after(first.source(), first.range().end()),
-            ColonRun::Single | ColonRun::TripleOrMore
-        )
+        && let Ok(mut pair) = first.peek_next()
+        && let [_, SyntaxKind::Colon] = pair.kinds()
     {
-        first.start_node(SyntaxKind::GenericConstraint);
-        let parser = first.commit_node(SyntaxKind::IdentNode);
-        let colon_range = parser
-            .try_bump(SyntaxKind::Colon)
-            .unwrap_or_else(|| unreachable!("colon_run_after guaranteed a leading `:`"));
+        pair.start_node(SyntaxKind::GenericConstraint);
+
+        let colon = pair.advance_node(SyntaxKind::IdentNode);
+        let colon_range = colon.range();
+        let parser = colon.commit();
 
         match parser.peek_kind() {
             None | Some(SyntaxKind::Comma | SyntaxKind::RAngle) => {

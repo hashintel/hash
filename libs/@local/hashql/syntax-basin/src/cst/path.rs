@@ -47,7 +47,7 @@ impl<'tree> Path<'tree> {
         for child in self.data().children_with_tokens() {
             match child {
                 NodeOrToken::Token(token) if token.kind().is_trivia() => {}
-                NodeOrToken::Token(token) => return token.kind() == SyntaxKind::Colon,
+                NodeOrToken::Token(token) => return token.kind() == SyntaxKind::ColonColon,
                 NodeOrToken::Node(_) => return false,
             }
         }

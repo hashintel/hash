@@ -145,8 +145,6 @@ enum LexToken {
     RBrace,
     #[token(",")]
     Comma,
-    #[token(":")]
-    Colon,
     #[token(";")]
     Semicolon,
     #[token(".")]
@@ -173,6 +171,7 @@ enum LexToken {
     #[regex(r"_[A-Za-z0-9_]+", finish_ascii_ident)]
     Ident,
     #[token("_", lex_underscore)]
+    #[token(":", lex_colon)]
     #[regex(r"[^\x00-\x7F]", lex_non_ascii)]
     Dynamic(SyntaxKind),
     #[regex(r"[#$%*+@\\^~]+", finish_non_slash_symbol)]
@@ -196,7 +195,6 @@ impl LexToken {
             Self::LBrace => SyntaxKind::LBrace,
             Self::RBrace => SyntaxKind::RBrace,
             Self::Comma => SyntaxKind::Comma,
-            Self::Colon => SyntaxKind::Colon,
             Self::Semicolon => SyntaxKind::Semicolon,
             Self::Dot => SyntaxKind::Dot,
             Self::LAngle => SyntaxKind::LAngle,
@@ -284,6 +282,24 @@ fn lex_underscore(lexer: &mut logos::Lexer<'_, LexToken>) -> SyntaxKind {
     }
 
     SyntaxKind::Underscore
+}
+
+/// Lexes `:` or `::` from a run of colons.
+///
+/// A run pairs up from the left into `::` tokens, except that exactly three remaining colons
+/// read as `:` followed by `::`. A field or constraint separator can then sit directly before a
+/// rooted path, as in `(field:::Root)`.
+#[inline]
+fn lex_colon(lexer: &mut logos::Lexer<'_, LexToken>) -> SyntaxKind {
+    match lexer.remainder().as_bytes() {
+        [b':', b':', b':', ..] => {}
+        [b':', b':', ..] => return SyntaxKind::Colon,
+        [b':', ..] => {}
+        _ => return SyntaxKind::Colon,
+    }
+
+    lexer.bump(1);
+    SyntaxKind::ColonColon
 }
 
 #[cold]
@@ -603,6 +619,47 @@ mod tests {
                     "'",
                     Some(LexError::ReservedApostrophe),
                 ),
+            ]
+        );
+    }
+
+    #[test]
+    fn colon_runs() {
+        let colons = |source| {
+            lex_kinds(source)
+                .into_iter()
+                .map(|(kind, text, _)| (kind, text))
+                .collect::<Vec<_>>()
+        };
+
+        assert_eq!(colons(":"), vec![(SyntaxKind::Colon, ":")]);
+        assert_eq!(colons("::"), vec![(SyntaxKind::ColonColon, "::")]);
+        assert_eq!(
+            colons(":::"),
+            vec![(SyntaxKind::Colon, ":"), (SyntaxKind::ColonColon, "::")]
+        );
+        assert_eq!(
+            colons("::::"),
+            vec![
+                (SyntaxKind::ColonColon, "::"),
+                (SyntaxKind::ColonColon, "::")
+            ]
+        );
+        assert_eq!(
+            colons(":::::"),
+            vec![
+                (SyntaxKind::ColonColon, "::"),
+                (SyntaxKind::Colon, ":"),
+                (SyntaxKind::ColonColon, "::"),
+            ]
+        );
+        assert_eq!(
+            colons(": ::a"),
+            vec![
+                (SyntaxKind::Colon, ":"),
+                (SyntaxKind::Whitespace, " "),
+                (SyntaxKind::ColonColon, "::"),
+                (SyntaxKind::Ident, "a"),
             ]
         );
     }

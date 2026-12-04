@@ -5,7 +5,7 @@ use hashql_syntax_core::{
     lexer::Token as _,
     parser::{LexerError, LexerToken},
 };
-use text_size::{TextRange, TextSize};
+use text_size::TextRange;
 
 use crate::{
     cst,
@@ -23,7 +23,7 @@ pub(crate) type BasinParser<'source, 'cache, A> =
     hashql_syntax_core::Parser<'source, 'cache, Basin, A>;
 
 pub(crate) type BasinPeek<'parser, 'source, 'cache, A> =
-    hashql_syntax_core::parser::PeekToken<'parser, 'source, 'cache, Basin, A>;
+    hashql_syntax_core::parser::PeekToken<'parser, 'source, 'cache, Basin, A, 1>;
 
 pub(crate) type Document<R, A> = hashql_syntax_core::Document<Basin, R, A>;
 
@@ -56,67 +56,6 @@ impl Language for Basin {
     {
         parser.push_error(SyntaxError::new(token.range(), SyntaxErrorKind::Lex(error)));
     }
-}
-
-/// Classification of a contiguous run of `:` bytes, capped at three bytes (`O(1)`).
-#[derive(Debug, Copy, Clone, PartialEq, Eq)]
-pub(crate) enum ColonRun {
-    None,
-    Single,
-    Double,
-    TripleOrMore,
-}
-
-/// Skips Basin trivia (ASCII whitespace and `//` line comments) starting at `offset`.
-#[must_use]
-pub(crate) fn skip_trivia_offset(source: &str, offset: usize) -> usize {
-    let mut bytes = &source.as_bytes()[offset..];
-    loop {
-        match bytes {
-            [b' ' | b'\t' | b'\r' | b'\n', rest @ ..] => bytes = rest,
-            [b'/', b'/', rest @ ..] => {
-                let end = rest
-                    .iter()
-                    .position(|&byte| matches!(byte, b'\n' | b'\r'))
-                    .unwrap_or(rest.len());
-                bytes = &rest[end..];
-            }
-            _ => return source.len() - bytes.len(),
-        }
-    }
-}
-
-/// Classifies the contiguous `:` run starting at `offset` (inspecting at most 3 bytes).
-#[must_use]
-pub(crate) fn classify_colons_at(source: &str, offset: usize) -> ColonRun {
-    match &source.as_bytes()[offset..] {
-        [b':', b':', b':', ..] => ColonRun::TripleOrMore,
-        [b':', b':', ..] => ColonRun::Double,
-        [b':', ..] => ColonRun::Single,
-        _ => ColonRun::None,
-    }
-}
-
-/// Classifies the contiguous `:` run immediately after any trivia following `offset`.
-#[must_use]
-pub(crate) fn colon_run_after(source: &str, offset: TextSize) -> ColonRun {
-    let next = skip_trivia_offset(source, usize::from(offset));
-    classify_colons_at(source, next)
-}
-
-/// Reports whether trivia after `offset` ends at EOF or immediately precedes a `::` path
-/// separator.
-#[must_use]
-pub(crate) fn followed_by_eof_or_path_sep(source: &str, offset: TextSize) -> bool {
-    let next = skip_trivia_offset(source, usize::from(offset));
-    next == source.len() || matches!(classify_colons_at(source, next), ColonRun::Double)
-}
-
-/// Reports whether the next non-trivia token after `offset` starts with `)`.
-#[must_use]
-pub(crate) fn followed_by_rparen(source: &str, offset: TextSize) -> bool {
-    let next = skip_trivia_offset(source, usize::from(offset));
-    matches!(&source.as_bytes()[next..], [b')', ..])
 }
 
 /// Records a nesting-limit violation on the first crossing.
@@ -180,8 +119,7 @@ where
     let trailing = parser.peek().map(|mut first| {
         let start = first.range().start();
         let single_colon = matches!(expected, ExpectedItem::Path | ExpectedItem::Expr)
-            && first.kind() == SyntaxKind::Colon
-            && classify_colons_at(first.source(), usize::from(start)) == ColonRun::Single;
+            && first.kind() == SyntaxKind::Colon;
 
         if single_colon {
             let colon_range = first.range();
