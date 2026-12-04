@@ -23,7 +23,7 @@ use std::{collections::HashMap, panic::resume_unwind};
 use futures::{FutureExt as _, TryStreamExt as _};
 use hash_graph_postgres_store::store::{
     AsClient, EntityChangeKind, EntityOutboxCursor, EntityOutboxEvent, EntityOutboxMatch,
-    PostgresStore, TransactionId, TransactionState,
+    MatchedSubscription, PostgresStore, TransactionId, TransactionState,
 };
 use hash_graph_temporal_versioning::{Timestamp, TransactionTime};
 use pretty_assertions::assert_eq;
@@ -35,6 +35,7 @@ use type_system::{
         EntityId,
         id::{DraftId, EntityUuid},
     },
+    ontology::BaseUrl,
     principal::{actor::ActorEntityUuid, actor_group::WebId},
 };
 use uuid::Uuid;
@@ -600,7 +601,12 @@ fn labels<'label>(
     let mut matched: Vec<_> = matched
         .subscriptions
         .iter()
-        .map(|subscription| labels.get(subscription).copied().unwrap_or("unknown"))
+        .map(|subscription| {
+            labels
+                .get(&subscription.entity_uuid)
+                .copied()
+                .unwrap_or("unknown")
+        })
         .collect();
     matched.sort_unstable();
     matched
@@ -997,9 +1003,19 @@ async fn match_limit_counts_events() {
             .await
             .expect("could not read the entity outbox");
 
+        let expected = subscriptions.map(|entity_uuid| MatchedSubscription {
+            entity_uuid,
+            entity_type_base_urls: [WEBHOOK_SUBSCRIPTION, GRAPH_SUBSCRIPTION]
+                .map(|base_url| {
+                    BaseUrl::new(base_url.to_owned()).expect("the base URL should be valid")
+                })
+                .to_vec(),
+            properties: serde_json::from_value(enabled(None))
+                .expect("the properties should be a property object"),
+        });
         assert_eq!(page.len(), 1);
         assert_eq!(page[0].event.entity_id, first);
-        assert_eq!(page[0].subscriptions, subscriptions);
+        assert_eq!(page[0].subscriptions, expected);
     })
     .await;
 }
