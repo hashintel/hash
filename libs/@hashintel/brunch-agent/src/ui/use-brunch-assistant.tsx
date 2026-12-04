@@ -116,6 +116,16 @@ export type {
 const subscribeToNothing = () => () => {};
 const readNothing = () => undefined;
 
+/**
+ * Whether the history the panel shows is out of date: the observation keeps
+ * its last record while it reconnects or after it fails.
+ */
+export const messagesOutOfDateOf = (
+  history: Pick<ReturnType<typeof useFlueChatHistory>, "messages" | "phase">,
+): boolean =>
+  history.messages !== undefined &&
+  (history.phase === "connecting" || history.phase === "error");
+
 const createConversationTrackerFor = (
   _conversationId: string | null,
 ): BrunchPanelConversationTracker => new BrunchPanelConversationTracker();
@@ -939,11 +949,10 @@ export const useBrunchAssistant = ({
         ...(draftInteractiveTool ? [draftInteractiveTool] : []),
       ],
       ...(inBandBrowserTools ? { toolApprovals } : {}),
-      // The observation keeps its last record while it reconnects or after it
-      // fails, so the messages it shows are out of date.
-      messagesOutOfDate:
-        flueHistory.messages !== undefined &&
-        (flueHistory.phase === "connecting" || flueHistory.phase === "error"),
+      messagesOutOfDate: messagesOutOfDateOf({
+        messages: flueHistory.messages,
+        phase: flueHistory.phase,
+      }),
       transport: brunchChatTransport,
       requestStop: () =>
         requestFlueStop(flueClientPromise, conversationTracker),

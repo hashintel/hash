@@ -131,6 +131,23 @@ describe("the bridge's message statuses", () => {
     ).toEqual({ type: "complete" });
   });
 
+  test("metadata that isn't an ending stays in the envelope", () => {
+    const view = conversationViewOf(
+      inputsOf({
+        messages: [
+          { ...user("u1"), metadata: { ledgerComments: true } },
+          assistant("a1", { source: "voice", stopped: true }),
+          assistant("a2", { voiceToolCallIds: ["t1"], failed: true }),
+        ],
+      }),
+    );
+    expect(view.messages.map((message) => message.metadata)).toEqual([
+      { ledgerComments: true },
+      { source: "voice" },
+      { voiceToolCallIds: ["t1"] },
+    ]);
+  });
+
   test("a reply that ended without replying is complete with noReply", () => {
     expect(
       statusOf(
@@ -186,6 +203,15 @@ describe("the bridge's view fields", () => {
       message: "The stream was lost.",
     });
     expect(conversationViewOf(inputsOf({})).mayStop).toBe(false);
+  });
+
+  test("outOfDate follows the host's staleness", () => {
+    expect(conversationViewOf(inputsOf({ outOfDate: true })).outOfDate).toBe(
+      true,
+    );
+    expect(conversationViewOf(inputsOf({ outOfDate: false })).outOfDate).toBe(
+      false,
+    );
   });
 });
 
@@ -246,6 +272,25 @@ describe("the bridge's browser calls", () => {
       status: "awaiting-consent",
       approval: { options: ["allow-once", "reject-once"] },
     });
+  });
+
+  test("a refused approval's call is ended, though its refusal is stored as output", () => {
+    const view = conversationViewOf(
+      inputsOf({
+        messages: [callMessage("output-available")],
+        calls: {
+          ...noCalls,
+          isBrowserTool: (toolName) => toolName === "deletePlace",
+          approvals: {
+            pending: new Set(),
+            approvalState: (toolCallId) =>
+              toolCallId === "t1" ? "refused" : null,
+            optionsFor: () => ["allow-once", "reject-once"],
+          },
+        },
+      }),
+    );
+    expect(view.calls.t1).toEqual({ status: "ended" });
   });
 
   test("an issued call waits, then runs, then is done", () => {
