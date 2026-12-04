@@ -34,6 +34,7 @@ import {
   type BrunchEditorApi,
 } from "../editor-api-plugin";
 
+import type { ApprovalOptionKind } from "../../client/conversation/conversation-view";
 import type { InBandBrowserCallAdmission } from "../../client/tools/in-band-browser-call";
 import type { ToolApprovalState } from "../../client/tools/tool-approval-state";
 
@@ -137,6 +138,14 @@ const policyFor = (toolName: string): ApprovalPolicy =>
   toolName === saveToolName ? savePolicy : destructiveEditPolicy;
 
 const canAlwaysAllow = (toolName: string) => policyFor(toolName).canAlwaysAllow;
+
+/** The answers a call of `toolName` awaiting approval offers, by the same policy the coordinator applies. */
+export const approvalOptionsFor = (
+  toolName: string,
+): readonly ApprovalOptionKind[] =>
+  canAlwaysAllow(toolName)
+    ? ["allow-once", "allow-always", "reject-once"]
+    : ["allow-once", "reject-once"];
 
 /** One ephemeral approval authority. Create once per mounted conversation. */
 export const createBrunchMutationApprovalCoordinator =

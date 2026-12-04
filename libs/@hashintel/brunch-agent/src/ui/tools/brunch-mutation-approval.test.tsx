@@ -21,6 +21,7 @@ import { pruningUpdateActions } from "@hashintel/petrinaut-core/ai";
 
 import { createInBandBrowserCalls } from "../../client/tools/in-band-browser-call";
 import {
+  approvalOptionsFor,
   createBrunchMutationAdmission,
   createBrunchMutationApprovalComponents,
   createBrunchMutationApprovalCoordinator,
@@ -147,6 +148,23 @@ const moveLine = {
   member: inPortOf("m1"),
   replacement: inPortOf("m2"),
 };
+
+describe("approval options", () => {
+  test("a destructive edit offers Allow once, Always allow and Reject", () => {
+    expect(approvalOptionsFor("deleteItemsByIds")).toEqual([
+      "allow-once",
+      "allow-always",
+      "reject-once",
+    ]);
+  });
+
+  test("a save never offers Always allow", () => {
+    expect(approvalOptionsFor(brunchTools.appSaveNet)).toEqual([
+      "allow-once",
+      "reject-once",
+    ]);
+  });
+});
 
 describe("Brunch destructive edit approval", () => {
   test("covers every destructive canonical tool, the updates that can prune, and no other", () => {
