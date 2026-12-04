@@ -65,7 +65,7 @@ const nodeGroupStyle = css({
 
 const labelStyle = cva({
   base: {
-    fontSize: "[9px]",
+    textStyle: "xxs",
     textAnchor: "middle",
     dominantBaseline: "central",
     pointerEvents: "none",
@@ -111,7 +111,7 @@ const arrowFillStyle = cva({
 });
 
 const emptyHintStyle = css({
-  fontSize: "xs",
+  textStyle: "xs",
   color: "neutral.fg.subtle",
   padding: "3",
 });

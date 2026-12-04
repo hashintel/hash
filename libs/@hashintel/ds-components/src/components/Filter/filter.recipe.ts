@@ -1,28 +1,6 @@
-import { cva, sva } from "@hashintel/ds-helpers/css";
+import { sva } from "@hashintel/ds-helpers/css";
 
 import { formSizes } from "../../util/form-size.recipe";
-
-/**
- * Per-size `--filter-font-size` declarations shared by the Filter chip and
- * the FilterGroup action buttons. Recipes spread
- * `filterFontSizes.variants.sizes.<size>` into their own size variants —
- * the same pattern as `formSizes` in `../../util/form-size.recipe.ts`.
- */
-export const filterFontSizes = {
-  variants: {
-    sizes: {
-      xxs: { "--filter-font-size": "var(--font-sizes-xxs)" },
-      xs: { "--filter-font-size": "[11px]" },
-      sm: { "--filter-font-size": "[12px]" },
-      md: { "--filter-font-size": "[14px]" },
-      lg: { "--filter-font-size": "var(--font-sizes-base)" },
-    },
-  },
-} as const;
-
-// Do not use this export! We only need to export this as a recipe for panda
-// to be able to properly analyze and share styles
-export const filterFontSizesRecipe = cva(filterFontSizes);
 
 /**
  * Chip-like segmented shell: [property | operator ▾ | input…]. Each segment
@@ -97,7 +75,6 @@ export const filterRecipe = sva({
       textOverflow: "ellipsis",
       flexShrink: "2",
       minWidth: "[4ch]",
-      fontSize: "[var(--filter-font-size)]",
       paddingInline: "var(--filter-property-padding-x)",
       paddingBlock: "var(--form-padding-y)",
       color: "neutral.s115",
@@ -167,7 +144,6 @@ export const filterRecipe = sva({
       background: "[transparent]",
       font: "inherit",
       color: "neutral.s110",
-      fontSize: "[var(--filter-font-size)]",
       fontWeight: "normal",
       display: "inline-flex",
       alignItems: "center",
@@ -257,7 +233,6 @@ export const filterRecipe = sva({
       borderBlock: "var(--form-border-width) solid var(--filter-outer-border)",
       borderInlineStart: "var(--form-border-width) solid var(--filter-divider)",
       transition: "[border-color 0.15s ease, background 0.15s ease]",
-      fontSize: "[var(--filter-font-size)]",
       maxWidth: "[min(calc(32ch + 2 * var(--filter-input-padding-x)), 100%)]",
       "&:hover:not([data-disabled])": {
         "--filter-divider": "var(--filter-hover-border)",
@@ -287,7 +262,6 @@ export const filterRecipe = sva({
       paddingInline: "var(--filter-input-padding-x)",
       paddingBlock: "var(--form-padding-y)",
       font: "inherit",
-      fontSize: "[var(--filter-font-size)]",
       color: "neutral.s115",
       fieldSizing: "content",
       minWidth: "[calc(2 * var(--filter-input-padding-x) + 1ch)]",
@@ -351,7 +325,6 @@ export const filterRecipe = sva({
       display: "inline-flex",
       alignItems: "center",
       flexShrink: "0",
-      fontSize: "[var(--filter-font-size)]",
       fontWeight: "normal",
       paddingInline: "var(--filter-padding-x)",
       paddingBlock: "var(--form-padding-y)",
@@ -461,7 +434,6 @@ export const filterRecipe = sva({
       xxs: {
         root: {
           ...formSizes.variants.sizes.xxs,
-          ...filterFontSizes.variants.sizes.xxs,
           "--filter-padding-x": "[5px]",
           "--filter-property-padding-x": "[5px]",
           "--filter-radius": "var(--radii-sm)",
@@ -472,7 +444,6 @@ export const filterRecipe = sva({
       xs: {
         root: {
           ...formSizes.variants.sizes.xs,
-          ...filterFontSizes.variants.sizes.xs,
           "--filter-padding-x": "[5px]",
           "--filter-property-padding-x": "var(--spacing-1\\.5)",
           "--filter-input-padding-x": "[7px]",
@@ -484,7 +455,6 @@ export const filterRecipe = sva({
       sm: {
         root: {
           ...formSizes.variants.sizes.sm,
-          ...filterFontSizes.variants.sizes.sm,
           "--filter-padding-x": "[7px]",
           "--filter-property-padding-x": "[7px]",
           "--filter-radius": "[calc(({radii.sm} + {radii.md}) / 2)]",
@@ -493,7 +463,6 @@ export const filterRecipe = sva({
       md: {
         root: {
           ...formSizes.variants.sizes.md,
-          ...filterFontSizes.variants.sizes.md,
           "--filter-padding-x": "[11px]",
           "--filter-property-padding-x": "[9px]",
           "--filter-radius": "var(--radii-md)",
@@ -502,7 +471,6 @@ export const filterRecipe = sva({
       lg: {
         root: {
           ...formSizes.variants.sizes.lg,
-          ...filterFontSizes.variants.sizes.lg,
           "--filter-padding-x": "[11px]",
           "--filter-property-padding-x": "[11px]",
           "--filter-radius": "var(--radii-md)",

@@ -21,7 +21,7 @@ const panelStyle = css({
   padding: "3",
   borderRadius: "md",
   backgroundColor: "purple.s10",
-  fontSize: "xs",
+  textStyle: "xs",
   color: "purple.s110",
 });
 

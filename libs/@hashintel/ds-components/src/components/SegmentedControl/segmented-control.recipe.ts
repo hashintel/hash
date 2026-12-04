@@ -91,6 +91,13 @@ export const styles = sva({
         transition: "[background-color 0.15s ease]",
         pointerEvents: "none",
       },
+      // Zero-width strut, ordered first: the baseline stays on the label, not an icon's bottom edge
+      "&::after": {
+        content: "'\\200B'",
+        order: "-1",
+        width: "0",
+        marginRight: "-1",
+      },
       "&[data-state='unchecked']:hover:not([data-disabled])": {
         color: "fg.muted.hover",
         "&::before": {
@@ -167,7 +174,6 @@ export const styles = sva({
           "--sc-radius": "radii.md",
           "--sc-item-px": "[6px]",
         },
-        itemText: { fontSize: "[11px]" },
       },
       xs: {
         root: {
@@ -175,7 +181,6 @@ export const styles = sva({
           "--sc-radius": "radii.md",
           "--sc-item-px": "[8px]",
         },
-        itemText: { fontSize: "[12px]" },
       },
       sm: {
         root: {
@@ -183,7 +188,6 @@ export const styles = sva({
           "--sc-radius": "radii.md",
           "--sc-item-px": "[8px]",
         },
-        itemText: { fontSize: "[14px]" },
       },
       md: {
         root: {
@@ -191,7 +195,7 @@ export const styles = sva({
           "--sc-radius": "radii.lg",
           "--sc-item-px": "[10px]",
         },
-        itemText: { fontSize: "[14px]" },
+        item: { textStyle: "sm" },
       },
       lg: {
         root: {
@@ -199,7 +203,7 @@ export const styles = sva({
           "--sc-radius": "radii.lg",
           "--sc-item-px": "[12px]",
         },
-        itemText: { fontSize: "[15px]" },
+        item: { textStyle: "base" },
         // Same clamp as Button: the md icon step (24px) reads oversized.
         icon: { "&&": { "--icon-size": "20px" } },
       },

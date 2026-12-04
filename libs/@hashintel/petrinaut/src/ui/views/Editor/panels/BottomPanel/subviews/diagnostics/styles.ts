@@ -13,10 +13,9 @@ export const diagnosticItemStyle = css({
 export const diagnosticButtonStyle = css({
   marginLeft: "[8px]",
   padding: "[2px 4px]",
-  fontSize: "[11px]",
+  textStyle: "xs",
   fontFamily: "mono",
   color: "[#dc2626]",
-  lineHeight: "[1.5]",
   cursor: "pointer",
   borderRadius: "sm",
   transition: "[background-color 0.15s]",

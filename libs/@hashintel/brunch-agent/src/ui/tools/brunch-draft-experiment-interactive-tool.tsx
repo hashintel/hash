@@ -75,7 +75,7 @@ const statusStyle = css({
   color: "neutral.s90",
   fontSize: "xs",
   fontWeight: "medium",
-  letterSpacing: "wide",
+  letterSpacing: "uppercase",
   textTransform: "uppercase",
 });
 

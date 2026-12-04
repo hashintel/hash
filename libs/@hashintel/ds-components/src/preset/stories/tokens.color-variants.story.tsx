@@ -261,7 +261,7 @@ const BorderSwatch = ({
     />
     <span
       className={css({
-        fontSize: "[10px]",
+        textStyle: "xxs",
         fontWeight: "medium",
         color: "colorPalette.fg.muted",
       })}

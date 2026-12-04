@@ -1,5 +1,7 @@
 import { sva } from "@hashintel/ds-helpers/css";
 
+import { formSizes } from "../../util/form-size.recipe";
+
 export const styles = sva({
   slots: [
     "root",
@@ -21,6 +23,13 @@ export const styles = sva({
       alignItems: "center",
       position: "relative",
       "--breadcrumbs-gutter": "10px",
+      // A crumb's hover pill is as tall as a button or input of the same
+      // size: the form size's line height, with its padding and border width
+      // above and below.
+      "--breadcrumbs-pill-inset":
+        "calc(var(--form-padding-y) + var(--form-border-width))",
+      "--breadcrumbs-pill-height":
+        "calc(round(var(--form-line-height) * var(--leading-factor, 1), 2px) + 2 * var(--breadcrumbs-pill-inset))",
       width: "[calc(100% + 2 * var(--breadcrumbs-gutter))]",
       minWidth: "0",
       maxWidth: "[calc(100% + 2 * var(--breadcrumbs-gutter))]",
@@ -42,6 +51,8 @@ export const styles = sva({
       flexShrink: "0",
       color: "neutral.s105",
       fontWeight: "[450]",
+      // Zero-width strut: the trail's baseline stays on its text, not an icon's bottom edge
+      _before: { content: "'\\200B'", width: "0" },
       "&[data-current]": {
         // Only the current page truncates; ancestors stay whole.
         minWidth: "0",
@@ -53,13 +64,17 @@ export const styles = sva({
       alignItems: "center",
       minWidth: "0",
       font: "[inherit]",
-      // Pin a real line-height: `font: inherit` would otherwise pull it from an
-      // ancestor, and the Tooltip trigger wrapper sets `line-height: 0`, which
-      // would collapse the label (overflow: hidden) to zero height.
-      lineHeight: "[round(1em * 1.2, 1px)]",
-      // The hover-fill pill is the element's own padded box (padding is set
-      // per size variant, cancelled in layout by equal negative margins), so
-      // popovers anchored to the crumb align with the pill automatically.
+      // Pin the form size's line-height: `font: inherit` would otherwise pull
+      // it from an ancestor, and the Tooltip trigger wrapper sets
+      // `line-height: 0`, which would collapse the label (overflow: hidden) to
+      // zero height.
+      lineHeight:
+        "[round(var(--form-line-height) * var(--leading-factor, 1), 2px)]",
+      // The hover-fill pill is the element's own padded box (the padding is
+      // cancelled in layout by equal negative margins), so popovers anchored
+      // to the crumb align with the pill automatically.
+      paddingBlock: "var(--breadcrumbs-pill-inset)",
+      marginBlock: "[calc(-1 * var(--breadcrumbs-pill-inset))]",
       boxSizing: "border-box",
       borderRadius: "md",
       transition: "colors",
@@ -116,11 +131,16 @@ export const styles = sva({
       background: "[none]",
       border: "0",
       // The icon-sized trigger is far below the 24px minimum target size
-      // (WCAG 2.5.8); the per-size padding extends the hit area, forms the
-      // button-shaped hover fill / focus-ring shape matching the item pills,
+      // (WCAG 2.5.8); the padding extends the hit area to a square as tall as
+      // the item pills, forms the button-shaped hover fill / focus-ring shape,
       // and anchors the ellipsis menu. Equal negative margins cancel it in
       // layout, so the trail (and the width measurement) stays icon-sized —
       // `measure()` compensates where it measures this box directly.
+      "--breadcrumbs-ellipsis-inset":
+        "calc((var(--breadcrumbs-pill-height) - var(--breadcrumbs-ellipsis-size)) / 2)",
+      padding: "var(--breadcrumbs-ellipsis-inset)",
+      margin: "[calc(-1 * var(--breadcrumbs-ellipsis-inset))]",
+      "& svg": { "--icon-size": "var(--breadcrumbs-ellipsis-size)" },
       boxSizing: "border-box",
       borderRadius: "md",
       transition: "colors",
@@ -164,35 +184,16 @@ export const styles = sva({
     },
   },
   variants: {
+    // Each size carries the form size of the same name, so a crumb's text and
+    // its pill match a button or input beside it. The pill's side padding is
+    // narrower than a button's, because the pill reaches into the separator's
+    // padding: it stops 1.5px short of the separator at every size.
     size: {
       xxs: {
-        list: { textStyle: "xxs" },
+        root: { ...formSizes.variants.sizes.xxs },
         link: {
           gap: "[3px]",
-          paddingBlock: "[2.5px]",
-          paddingInline: "[3.5px]",
-          marginBlock: "[-2.5px]",
-          marginInline: "[-3.5px]",
-        },
-        icon: { "&&": { "--icon-size": "8px" } },
-        dropdownIcon: {
-          marginInlineStart: "[1px]",
-          "&&": { "--icon-size": "8px" },
-        },
-        separator: { paddingInline: "[5px]", "&&": { "--icon-size": "8px" } },
-        ellipsisTrigger: {
-          "& svg": { "--icon-size": "10px" },
-          padding: "[4.5px]",
-          margin: "[-4.5px]",
-        },
-      },
-      xs: {
-        list: { textStyle: "xs" },
-        link: {
-          gap: "[4px]",
-          paddingBlock: "[2.5px]",
           paddingInline: "[4.5px]",
-          marginBlock: "[-2.5px]",
           marginInline: "[-4.5px]",
         },
         icon: { "&&": { "--icon-size": "9px" } },
@@ -201,20 +202,29 @@ export const styles = sva({
           "&&": { "--icon-size": "9px" },
         },
         separator: { paddingInline: "[6px]", "&&": { "--icon-size": "9px" } },
-        ellipsisTrigger: {
-          "& svg": { "--icon-size": "12px" },
-          padding: "[5.5px]",
-          margin: "[-5.5px]",
-        },
+        ellipsisTrigger: { "--breadcrumbs-ellipsis-size": "12px" },
       },
-      sm: {
-        list: { textStyle: "sm" },
+      xs: {
+        root: { ...formSizes.variants.sizes.xs },
         link: {
           gap: "[4px]",
-          paddingBlock: "[3.5px]",
-          paddingInline: "[5px]",
-          marginBlock: "[-3.5px]",
-          marginInline: "[-5px]",
+          paddingInline: "[6px]",
+          marginInline: "[-6px]",
+        },
+        icon: { "&&": { "--icon-size": "9px" } },
+        dropdownIcon: {
+          marginInlineStart: "[1px]",
+          "&&": { "--icon-size": "9px" },
+        },
+        separator: { paddingInline: "[7.5px]", "&&": { "--icon-size": "9px" } },
+        ellipsisTrigger: { "--breadcrumbs-ellipsis-size": "12px" },
+      },
+      sm: {
+        root: { ...formSizes.variants.sizes.sm },
+        link: {
+          gap: "[4px]",
+          paddingInline: "[6.5px]",
+          marginInline: "[-6.5px]",
         },
         icon: { "&&": { "--icon-size": "12px" } },
         dropdownIcon: {
@@ -222,20 +232,14 @@ export const styles = sva({
           "&&": { "--icon-size": "11px" },
         },
         separator: { paddingInline: "2", "&&": { "--icon-size": "12px" } },
-        ellipsisTrigger: {
-          "& svg": { "--icon-size": "14px" },
-          padding: "[6px]",
-          margin: "[-6px]",
-        },
+        ellipsisTrigger: { "--breadcrumbs-ellipsis-size": "14px" },
       },
       md: {
-        list: { textStyle: "base" },
+        root: { ...formSizes.variants.sizes.md },
         link: {
           gap: "[5px]",
-          paddingBlock: "[3.5px]",
-          paddingInline: "[6px]",
-          marginBlock: "[-3.5px]",
-          marginInline: "[-6px]",
+          paddingInline: "[7.5px]",
+          marginInline: "[-7.5px]",
         },
         icon: { "&&": { "--icon-size": "14px" } },
         dropdownIcon: {
@@ -243,29 +247,19 @@ export const styles = sva({
           "&&": { "--icon-size": "12px" },
         },
         separator: { paddingInline: "[9px]", "&&": { "--icon-size": "14px" } },
-        ellipsisTrigger: {
-          "& svg": { "--icon-size": "16px" },
-          padding: "[7px]",
-          margin: "[-7px]",
-        },
+        ellipsisTrigger: { "--breadcrumbs-ellipsis-size": "16px" },
       },
       lg: {
-        list: { textStyle: "lg" },
+        root: { ...formSizes.variants.sizes.lg },
         link: {
           gap: "[6px]",
-          paddingBlock: "[4px]",
-          paddingInline: "[6px]",
-          marginBlock: "[-4px]",
-          marginInline: "[-6px]",
+          paddingInline: "[8.5px]",
+          marginInline: "[-8.5px]",
         },
         icon: { "&&": { "--icon-size": "16px" } },
         dropdownIcon: { "&&": { "--icon-size": "17px" } },
-        separator: { paddingInline: "[9px]", "&&": { "--icon-size": "20px" } },
-        ellipsisTrigger: {
-          "& svg": { "--icon-size": "20px" },
-          padding: "[6.5px]",
-          margin: "[-6.5px]",
-        },
+        separator: { paddingInline: "[10px]", "&&": { "--icon-size": "20px" } },
+        ellipsisTrigger: { "--breadcrumbs-ellipsis-size": "20px" },
       },
     },
   },

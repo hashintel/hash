@@ -33,7 +33,7 @@ const sectionStyle = css({
 });
 
 const sectionLabelStyle = css({
-  fontSize: "xs",
+  textStyle: "xs",
   fontWeight: "medium",
   color: "neutral.s100",
   paddingX: "2",
@@ -89,14 +89,13 @@ const simulatorTextStyle = css({
 });
 
 const simulatorLabelStyle = css({
-  fontSize: "sm",
+  textStyle: "sm",
   fontWeight: "medium",
   "[aria-disabled=true] &": { opacity: "[0.45]" },
 });
 
 const simulatorDescriptionStyle = css({
-  fontSize: "xs",
-  lineHeight: "[1.35]",
+  textStyle: "xs",
   color: "neutral.fg.subtle",
 });
 
@@ -120,7 +119,7 @@ const fieldLabelStyle = css({
   alignItems: "center",
   gap: "1",
   minWidth: "0",
-  fontSize: "sm",
+  textStyle: "sm",
   fontWeight: "medium",
   color: "neutral.s120",
 });
@@ -134,8 +133,7 @@ const steppedNoteStyle = css({
   paddingX: "3",
   paddingTop: "2",
   paddingBottom: "1",
-  fontSize: "xs",
-  lineHeight: "[1.4]",
+  textStyle: "xs",
   color: "neutral.fg.subtle",
 });
 
@@ -145,7 +143,7 @@ const lockedNoteStyle = css({
   gap: "1.5",
   paddingX: "3",
   paddingY: "2",
-  fontSize: "xs",
+  textStyle: "xs",
   color: "neutral.fg.subtle",
 });
 

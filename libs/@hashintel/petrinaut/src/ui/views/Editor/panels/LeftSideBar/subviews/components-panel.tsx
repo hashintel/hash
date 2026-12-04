@@ -27,7 +27,7 @@ const panelStyle = css({
 });
 
 const libraryNameStyle = css({
-  fontSize: "xs",
+  textStyle: "xs",
   fontWeight: "medium",
   color: "neutral.s85",
   overflow: "hidden",
@@ -85,7 +85,7 @@ const textStyle = css({
 });
 
 const nameStyle = css({
-  fontSize: "sm",
+  textStyle: "sm",
   fontWeight: "medium",
   overflow: "hidden",
   textOverflow: "ellipsis",
@@ -93,7 +93,7 @@ const nameStyle = css({
 });
 
 const descriptionStyle = css({
-  fontSize: "xs",
+  textStyle: "xs",
   color: "neutral.s85",
   overflow: "hidden",
   textOverflow: "ellipsis",
@@ -101,7 +101,7 @@ const descriptionStyle = css({
 });
 
 const noteStyle = css({
-  fontSize: "xs",
+  textStyle: "xs",
   color: "neutral.s85",
 });
 

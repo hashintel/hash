@@ -184,7 +184,7 @@ export const styles = sva({
         collapseHit: { paddingRight: "1", marginRight: "-1" },
         collapseChevron: { "&::before": { width: "[4px]", height: "[4px]" } },
         radio: { "&::after": { width: "[4px]", height: "[4px]" } },
-        description: { fontSize: "[9px]", marginTop: "[-3px]" },
+        description: { textStyle: "xxs", marginTop: "[-3px]" },
         indicator: {
           width: "[10px]",
           height: "[10px]",

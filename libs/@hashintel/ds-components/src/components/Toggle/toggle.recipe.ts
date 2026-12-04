@@ -20,6 +20,8 @@ export const styles = sva({
       display: "inline-flex",
       alignItems: "center",
       flexShrink: "0",
+      // Zero-width strut: the toggle's baseline is its label's, not the thumb's bottom edge
+      _before: { content: "'\\200B'", width: "0" },
       width: "var(--toggle-width)",
       height: "var(--toggle-height)",
       padding: "[calc(var(--toggle-padding) + 1px)]",
@@ -92,7 +94,7 @@ export const styles = sva({
           boxShadow:
             "[0 0.5px 2.5px 0 rgba(0, 0, 0, 0.1), 0 0.5px 1.5px -1px rgba(0, 0, 0, 0.1)]",
         },
-        label: { fontSize: "[12px]" },
+        root: { textStyle: "xs" },
       },
       xs: {
         control: {
@@ -101,7 +103,7 @@ export const styles = sva({
           "--toggle-padding": "[2px]",
           "--toggle-thumb-size": "[11px]",
         },
-        label: { fontSize: "[12px]" },
+        root: { textStyle: "xs" },
         thumb: {
           boxShadow:
             "[0 0.5px 2.5px 0 rgba(0, 0, 0, 0.1), 0 0.5px 1.5px -1px rgba(0, 0, 0, 0.1)]",
@@ -114,7 +116,7 @@ export const styles = sva({
           "--toggle-padding": "[2px]",
           "--toggle-thumb-size": "[14px]",
         },
-        label: { fontSize: "[13px]" },
+        root: { textStyle: "sm" },
       },
       md: {
         control: {
@@ -123,7 +125,7 @@ export const styles = sva({
           "--toggle-padding": "[3px]",
           "--toggle-thumb-size": "[18px]",
         },
-        label: { fontSize: "[15px]" },
+        root: { textStyle: "base" },
       },
       lg: {
         control: {
@@ -132,7 +134,7 @@ export const styles = sva({
           "--toggle-padding": "[4px]",
           "--toggle-thumb-size": "[20px]",
         },
-        label: { fontSize: "[17px]" },
+        root: { textStyle: "lg" },
       },
     },
     tone: {

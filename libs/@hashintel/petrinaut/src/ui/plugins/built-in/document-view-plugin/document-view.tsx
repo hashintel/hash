@@ -48,7 +48,7 @@ const paneHeaderStyle = css({
 });
 
 const paneTitleStyle = css({
-  fontSize: "[11px]",
+  textStyle: "xxs",
   fontWeight: "medium",
   textTransform: "uppercase",
   color: "neutral.s100",

@@ -141,13 +141,13 @@ export const styles = sva({
           "--selectable-list-header-footer-padding-y": "var(--spacing-1)",
         },
         groupLabel: {
-          fontSize: "[9px]",
+          textStyle: "xxs",
           lineHeight: "[10px]",
           paddingTop: "0.5",
           paddingBottom: "1.5",
         },
         emptyContainer: {
-          fontSize: "[9px]",
+          textStyle: "xxs",
           lineHeight: "[10px]",
         },
         customItem: {

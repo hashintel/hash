@@ -71,7 +71,7 @@ const headerButtonStyle = css({
   background: "[transparent]",
   paddingX: "2",
   fontFamily: "mono",
-  fontSize: "xs",
+  textStyle: "xs",
   fontWeight: "medium",
   color: "neutral.s100",
   cursor: "pointer",
@@ -108,7 +108,7 @@ const stripInnerStyle = css({
   gap: "1",
   minWidth: "[0]",
   fontFamily: "mono",
-  fontSize: "[10px]",
+  textStyle: "xxs",
 });
 
 const stripMarkStyle = css({
@@ -119,7 +119,7 @@ const stripEditorStyle = css({
   minHeight: "[16px!]",
   height: "[16px!]",
   paddingY: "[0]",
-  fontSize: "[10px]",
+  textStyle: "xxs",
   color: "blue.s110",
   width: "auto",
 });

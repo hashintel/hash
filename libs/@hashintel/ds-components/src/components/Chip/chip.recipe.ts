@@ -13,6 +13,8 @@ export const styles = sva({
       fontWeight: "medium",
       whiteSpace: "nowrap",
       userSelect: "none",
+      // Zero-width strut: the chip's baseline stays on its label, not a prefix's bottom edge
+      _before: { content: "'\\200B'", width: "0" },
       // Own the stacking context so the centre's z-index:-1 hover tint paints
       // above the chip's (semi-transparent) bg but still behind the affixes.
       isolation: "isolate",
@@ -196,7 +198,7 @@ export const styles = sva({
     size: {
       xxs: {
         root: {
-          fontSize: "xxs",
+          textStyle: "xxs",
           lineHeight: "[round(1em * 1.2, 1px)]",
           "--chip-border-width": "1px",
           "--chip-padding-y": "[0px]",
@@ -206,7 +208,7 @@ export const styles = sva({
       },
       xs: {
         root: {
-          fontSize: "xxs",
+          textStyle: "xxs",
           lineHeight: "[round(1em * 1.4, 1px)]",
           "--chip-border-width": "1px",
           "--chip-padding-y": "[0px]",
@@ -216,7 +218,7 @@ export const styles = sva({
       },
       sm: {
         root: {
-          fontSize: "xxs",
+          textStyle: "xxs",
           lineHeight: "[round(1em * 1.5, 1px)]",
           "--chip-border-width": "1px",
           "--chip-padding-y": "[0.5px]",
@@ -226,7 +228,7 @@ export const styles = sva({
       },
       md: {
         root: {
-          fontSize: "xs",
+          textStyle: "xs",
           lineHeight: "[round(1em * 1.5, 1px)]",
           "--chip-border-width": "1px",
           "--chip-padding-y": "[1px]",
@@ -236,7 +238,7 @@ export const styles = sva({
       },
       lg: {
         root: {
-          fontSize: "sm",
+          textStyle: "sm",
           lineHeight: "[round(1em * 1.5, 1px)]",
           "--chip-border-width": "1px",
           "--chip-padding-y": "[1.5px]",
@@ -246,7 +248,7 @@ export const styles = sva({
       },
       xl: {
         root: {
-          fontSize: "base",
+          textStyle: "base",
           lineHeight: "[round(1em * 1.5, 1px)]",
           "--chip-border-width": "1px",
           "--chip-padding-y": "[2px]",

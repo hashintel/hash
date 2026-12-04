@@ -11,7 +11,6 @@ export const styles = sva({
       width: "[fit-content]",
       gap: "[6px]",
       cursor: "pointer",
-      lineHeight: "[round(1em * 1.2, 1px)]",
       "&:has(input:disabled)": {
         cursor: "unset",
         color: "neutral.s75",
@@ -27,6 +26,8 @@ export const styles = sva({
       borderRadius: "[50%]",
       border: "[1px solid var(--colors-neutral-a60)]",
       transition: "[background-color 0.07s ease, border-color 0.07s ease]",
+      // Zero-width strut: the radio's baseline is its label's, not the dot's bottom edge
+      _before: { content: "'\\200B'", width: "0" },
 
       "&::after": {
         content: '""',
@@ -62,7 +63,7 @@ export const styles = sva({
   variants: {
     size: {
       xxs: {
-        root: { gap: "[6px]", fontSize: "[11px]", marginBlock: "[-1.5px]" },
+        root: { gap: "[6px]", textStyle: "xs", marginBlock: "[-1.5px]" },
         control: {
           width: "[12px]",
           height: "[12px]",
@@ -71,7 +72,7 @@ export const styles = sva({
         },
       },
       xs: {
-        root: { gap: "[8px]", fontSize: "[12px]", marginBlock: "[-1.5px]" },
+        root: { gap: "[8px]", textStyle: "xs", marginBlock: "[-1.5px]" },
         control: {
           width: "[14px]",
           height: "[14px]",
@@ -80,7 +81,7 @@ export const styles = sva({
         },
       },
       sm: {
-        root: { gap: "[8px]", fontSize: "[14px]", marginBlock: "[-1.5px]" },
+        root: { gap: "[8px]", textStyle: "sm", marginBlock: "[-1.5px]" },
         control: {
           width: "[16px]",
           height: "[16px]",
@@ -89,7 +90,7 @@ export const styles = sva({
         },
       },
       md: {
-        root: { gap: "[10px]", fontSize: "[15px]", marginBlock: "[-2px]" },
+        root: { gap: "[10px]", textStyle: "base", marginBlock: "[-2px]" },
         control: {
           width: "[18px]",
           height: "[18px]",
@@ -98,7 +99,7 @@ export const styles = sva({
         },
       },
       lg: {
-        root: { gap: "[12px]", fontSize: "[17px]", marginBlock: "[-2px]" },
+        root: { gap: "[12px]", textStyle: "lg", marginBlock: "[-2px]" },
         control: {
           width: "[20px]",
           height: "[20px]",

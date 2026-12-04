@@ -25,7 +25,7 @@ const containerStyle = css({
 });
 
 const labelStyle = css({
-  fontSize: "xs",
+  textStyle: "xs",
   fontWeight: "medium",
   color: "neutral.s80",
 });

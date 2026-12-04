@@ -37,8 +37,7 @@ const iconContainerStyle = cva({
 const animatedContainerStyle = css({
   display: "flex",
   alignItems: "center",
-  fontSize: "sm",
-  lineHeight: "[20px]",
+  textStyle: "sm",
   fontVariantNumeric: "tabular-nums",
   "& > svg": { flexShrink: "0", position: "relative", zIndex: "[1]" },
 });

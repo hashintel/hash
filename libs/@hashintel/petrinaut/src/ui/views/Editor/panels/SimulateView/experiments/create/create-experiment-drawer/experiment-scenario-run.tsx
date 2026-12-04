@@ -38,7 +38,7 @@ import type {
 } from "@hashintel/petrinaut-core";
 
 const emptyMessageStyle = css({
-  fontSize: "sm",
+  textStyle: "sm",
   color: "neutral.s80",
 });
 
@@ -56,7 +56,7 @@ const computedStatePreviewStyle = css({
 });
 
 const noticeStyle = css({
-  fontSize: "xs",
+  textStyle: "xs",
   color: "neutral.s90",
   backgroundColor: "[rgb(217 119 6 / 0.08)]",
   border: "1px solid",

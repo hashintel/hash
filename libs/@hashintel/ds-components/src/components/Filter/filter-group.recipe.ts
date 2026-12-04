@@ -1,32 +1,6 @@
 import { css, cva } from "@hashintel/ds-helpers/css";
 
-import { filterFontSizes } from "./filter.recipe";
-
 export const actionClassName = "filter-group-action";
-
-// Text label for the action buttons, matching the Filter chip's per-size
-// font sizes. Declared on an inner span so the button's own font-size (which
-// its line-height and height resolve against) is untouched; lineHeight 1
-// keeps the span's inline box nested inside the button's strut so the line
-// box cannot grow.
-export const actionLabel = cva({
-  base: {
-    fontSize: "[var(--filter-font-size)]",
-    lineHeight: "[1]",
-  },
-  variants: {
-    size: {
-      xxs: { ...filterFontSizes.variants.sizes.xxs },
-      xs: { ...filterFontSizes.variants.sizes.xs },
-      sm: { ...filterFontSizes.variants.sizes.sm },
-      md: { ...filterFontSizes.variants.sizes.md },
-      lg: { ...filterFontSizes.variants.sizes.lg },
-    },
-  },
-  defaultVariants: {
-    size: "sm",
-  },
-});
 
 // 0.75× the Button's per-size horizontal padding. Scoped under the marker
 // class so the two-class selector reliably out-specifies the button's own

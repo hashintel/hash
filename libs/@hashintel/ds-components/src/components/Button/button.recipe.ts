@@ -138,7 +138,6 @@ export const styles = sva({
           background: "[none !important]",
           textAlign: "[inherit !important]",
           minWidth: "0 !important",
-          fontWeight: "semibold",
           "&:not([aria-disabled=true]):hover": {
             textDecoration: "underline",
           },
@@ -155,7 +154,6 @@ export const styles = sva({
           background: "[none !important]",
           textAlign: "[inherit !important]",
           minWidth: "0 !important",
-          fontWeight: "semibold",
           "&:focus-visible": {
             outlineOffset: "0.5",
           },
@@ -796,7 +794,7 @@ export const styles = sva({
         button: {
           fontSize: "[inherit !important]",
           lineHeight: "[inherit !important]",
-          letterSpacing: "inherit !important",
+          letterSpacing: "[inherit !important]",
         },
       },
     },
@@ -807,7 +805,7 @@ export const styles = sva({
         button: {
           fontSize: "[inherit !important]",
           lineHeight: "[inherit !important]",
-          letterSpacing: "inherit !important",
+          letterSpacing: "[inherit !important]",
         },
       },
     },

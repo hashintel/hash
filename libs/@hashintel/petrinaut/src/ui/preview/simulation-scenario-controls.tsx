@@ -41,11 +41,11 @@ const scenarioRowStyle = css({
 });
 
 const scenarioLabelStyle = css({
-  fontSize: "[10px]",
+  textStyle: "xxs",
   fontWeight: "semibold",
   textTransform: "uppercase",
   color: "neutral.a100",
-  letterSpacing: "[0.5px]",
+  letterSpacing: "uppercase",
   flexShrink: "0",
 });
 
@@ -64,11 +64,11 @@ const sectionStyle = css({
 });
 
 const sectionTitleStyle = css({
-  fontSize: "[10px]",
+  textStyle: "xxs",
   fontWeight: "semibold",
   textTransform: "uppercase",
   color: "neutral.a100",
-  letterSpacing: "[0.5px]",
+  letterSpacing: "uppercase",
 });
 
 const scrollWrapperStyle = css({
@@ -102,18 +102,18 @@ const parameterRowStyle = css({
 });
 
 const parameterNameStyle = css({
-  fontSize: "[13px]",
+  textStyle: "sm",
   color: "neutral.fg.heading",
 });
 
 const parameterVariableStyle = css({
-  fontSize: "[11px]",
+  textStyle: "xs",
   color: "neutral.s100",
   fontFamily: "mono",
 });
 
 const parameterVariableOnlyStyle = css({
-  fontSize: "[12px]",
+  textStyle: "xs",
   color: "neutral.fg.heading",
   fontFamily: "mono",
 });
@@ -129,7 +129,7 @@ const ratioRowStyle = css({
 const ratioSliderStyle = css({ width: "[120px]", opacity: "1" });
 
 const emptyMessageStyle = css({
-  fontSize: "xs",
+  textStyle: "xs",
   color: "neutral.s85",
   fontStyle: "italic",
 });
@@ -137,7 +137,6 @@ const emptyMessageStyle = css({
 const scenarioBannerStyle = css({
   flexShrink: "0",
   textStyle: "xs",
-  lineHeight: "[1.3]",
   padding: "[6px 8px]",
 });
 

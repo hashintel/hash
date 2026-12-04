@@ -43,7 +43,7 @@ const memberRowStyle = css({
   minHeight: "8",
   paddingX: "1",
   borderRadius: "md",
-  fontSize: "sm",
+  textStyle: "sm",
   _hover: { backgroundColor: "neutral.bg.surface.hover" },
 });
 
@@ -60,14 +60,13 @@ const memberButtonStyle = css({
   width: "full",
   // The tooltip's wrapper sets no line height, and the name's
   // `overflow: hidden` would clip descenders at the inherited one.
-  lineHeight: "[1.5]",
   padding: "0",
   border: "none",
   background: "[transparent]",
   cursor: "pointer",
   textAlign: "left",
   color: "neutral.s115",
-  fontSize: "sm",
+  textStyle: "sm",
   fontWeight: "medium",
 });
 
@@ -82,8 +81,7 @@ const memberKindStyle = css({
 });
 
 const problemStyle = css({
-  fontSize: "xs",
-  lineHeight: "[1.4]",
+  textStyle: "xs",
   paddingY: "1",
 });
 

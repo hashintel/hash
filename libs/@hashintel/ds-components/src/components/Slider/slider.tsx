@@ -126,7 +126,7 @@ export const Slider: React.FC<SliderProps> = ({
       {label && (
         <BaseSlider.Label
           className={css({
-            fontSize: "sm",
+            textStyle: "sm",
             fontWeight: "medium",
             color: "neutral.s90",
           })}
@@ -138,7 +138,7 @@ export const Slider: React.FC<SliderProps> = ({
       {showValueText && (
         <BaseSlider.ValueText
           className={css({
-            fontSize: "xs",
+            textStyle: "xs",
             color: "neutral.s60",
           })}
         />

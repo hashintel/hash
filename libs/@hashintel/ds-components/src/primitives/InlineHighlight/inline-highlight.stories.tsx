@@ -13,15 +13,14 @@ const sections = css({
 });
 
 const caption = css({
-  fontSize: "[12px]",
+  textStyle: "xs",
   color: "[#71717a]",
   marginBottom: "[4px]",
 });
 
 // Body-like text so the wrapping demos break lines like running prose.
 const text = css({
-  fontSize: "[14px]",
-  lineHeight: "[1.5]",
+  textStyle: "sm",
 });
 
 const colors: InlineHighlightColor[] = [

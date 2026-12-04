@@ -27,7 +27,7 @@ const arcTypeLabels: Record<InputArc["type"], string> = {
 };
 
 const readOnlyFieldStyle = css({
-  fontSize: "sm",
+  textStyle: "sm",
   color: "neutral.s110",
 });
 

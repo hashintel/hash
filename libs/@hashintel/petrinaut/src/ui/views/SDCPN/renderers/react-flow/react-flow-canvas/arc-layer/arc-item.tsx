@@ -7,14 +7,14 @@ import { focusRoleClass } from "../../../../styles/focus";
 import type { ArcShape } from "./arc-shapes";
 
 const symbolTextStyle = css({
-  fontSize: "[13px]",
+  textStyle: "xs",
   fontWeight: "normal",
   fill: "[#999]",
   pointerEvents: "none",
 });
 
 const weightTextStyle = css({
-  fontSize: "sm",
+  textStyle: "sm",
   fontWeight: "semibold",
   fill: "[#333]",
   pointerEvents: "none",

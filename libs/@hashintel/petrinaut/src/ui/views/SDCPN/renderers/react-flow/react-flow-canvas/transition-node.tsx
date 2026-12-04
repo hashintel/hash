@@ -38,7 +38,7 @@ const firingIndicatorStyle = css({
   position: "absolute",
   top: "[-8px]",
   right: "[-8px]",
-  fontSize: "base",
+  textStyle: "base",
   color: "yellow.s60",
   opacity: "[0]",
   transform: "scale(0.5)",

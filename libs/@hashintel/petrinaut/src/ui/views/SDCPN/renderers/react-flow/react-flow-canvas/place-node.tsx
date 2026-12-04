@@ -44,7 +44,7 @@ const tokenCountBadgeStyle = css({
   position: "absolute",
   top: "[-8px]",
   right: "[-8px]",
-  fontSize: "xs",
+  textStyle: "xs",
   display: "flex",
   alignItems: "center",
   justifyContent: "center",
