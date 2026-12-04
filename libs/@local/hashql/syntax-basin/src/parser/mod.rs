@@ -66,41 +66,32 @@ pub(crate) enum ColonRun {
 
 /// Skips Basin trivia (ASCII whitespace and `//` line comments) starting at `offset`.
 #[must_use]
-pub(crate) fn skip_trivia_offset(source: &str, mut offset: usize) -> usize {
-    let bytes = source.as_bytes();
-    while offset < bytes.len() {
-        match bytes[offset] {
-            b' ' | b'\t' | b'\r' | b'\n' => offset += 1,
-            b'/' if bytes.get(offset + 1) == Some(&b'/') => {
-                offset += 2;
-                while offset < bytes.len() && !matches!(bytes[offset], b'\n' | b'\r') {
-                    offset += 1;
-                }
+pub(crate) fn skip_trivia_offset(source: &str, offset: usize) -> usize {
+    let mut bytes = &source.as_bytes()[offset..];
+    loop {
+        match bytes {
+            [b' ' | b'\t' | b'\r' | b'\n', rest @ ..] => bytes = rest,
+            [b'/', b'/', rest @ ..] => {
+                let end = rest
+                    .iter()
+                    .position(|&byte| matches!(byte, b'\n' | b'\r'))
+                    .unwrap_or(rest.len());
+                bytes = &rest[end..];
             }
-            _ => break,
+            _ => return source.len() - bytes.len(),
         }
     }
-
-    offset
 }
 
 /// Classifies the contiguous `:` run starting at `offset` (inspecting at most 3 bytes).
 #[must_use]
 pub(crate) fn classify_colons_at(source: &str, offset: usize) -> ColonRun {
-    let bytes = source.as_bytes();
-    if bytes.get(offset) != Some(&b':') {
-        return ColonRun::None;
+    match &source.as_bytes()[offset..] {
+        [b':', b':', b':', ..] => ColonRun::TripleOrMore,
+        [b':', b':', ..] => ColonRun::Double,
+        [b':', ..] => ColonRun::Single,
+        _ => ColonRun::None,
     }
-
-    if bytes.get(offset + 1) != Some(&b':') {
-        return ColonRun::Single;
-    }
-
-    if bytes.get(offset + 2) != Some(&b':') {
-        return ColonRun::Double;
-    }
-
-    ColonRun::TripleOrMore
 }
 
 /// Classifies the contiguous `:` run immediately after any trivia following `offset`.
@@ -122,7 +113,7 @@ pub(crate) fn followed_by_eof_or_path_sep(source: &str, offset: TextSize) -> boo
 #[must_use]
 pub(crate) fn followed_by_rparen(source: &str, offset: TextSize) -> bool {
     let next = skip_trivia_offset(source, usize::from(offset));
-    source.as_bytes().get(next) == Some(&b')')
+    matches!(&source.as_bytes()[next..], [b')', ..])
 }
 
 /// Records a nesting-limit violation on the first crossing.

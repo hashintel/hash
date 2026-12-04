@@ -94,18 +94,15 @@ pub(crate) fn parse_ident<A: Allocator + Clone>(
             return Some(ParsedIdent::BareSymbol);
         }
 
-        if kind == SyntaxKind::LBracket {
-            let source = token.source();
-            let after_open = usize::from(range.end());
-            if source.as_bytes().get(after_open) == Some(&b']')
-                && followed_by_eof_or_path_sep(source, range.end() + TextSize::new(1))
-            {
-                token.start_node(SyntaxKind::IdentNode);
-                let parser = token.commit();
-                parser.peek_adjacent().expect("adjacent `]`").commit();
-                parser.finish_node();
-                return Some(ParsedIdent::BareSymbol);
-            }
+        if kind == SyntaxKind::LBracket
+            && token.byte_after() == Some(b']')
+            && followed_by_eof_or_path_sep(token.source(), range.end() + TextSize::new(1))
+        {
+            token.start_node(SyntaxKind::IdentNode);
+            let parser = token.commit();
+            parser.peek_adjacent().expect("adjacent `]`").commit();
+            parser.finish_node();
+            return Some(ParsedIdent::BareSymbol);
         }
     }
 

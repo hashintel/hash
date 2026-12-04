@@ -1,8 +1,9 @@
-pub(crate) use hashql_syntax_core::cst::{Node, NodeKind, Token, TokenKind, TreeRoot};
+pub(crate) use hashql_syntax_core::cst::{Node, Token, TreeRoot};
 
-use crate::{parser::Basin, syntax_kind::SyntaxKind};
+use crate::parser::Basin;
 
 pub(crate) mod expr;
+pub(crate) mod kind;
 pub(crate) mod path;
 pub(crate) mod token;
 pub(crate) mod r#type;
@@ -17,47 +18,6 @@ pub(crate) use self::{
 pub(crate) type SyntaxNodeData<'tree> = hashql_syntax_core::cst::SyntaxNodeData<'tree, Basin>;
 
 hashql_syntax_core::define_cst_wrappers!(pub(crate), Basin);
-
-pub(crate) mod kind {
-    use super::{Basin, NodeKind, SyntaxKind};
-
-    macro_rules! node_kind {
-        ($($name:ident => $kind:ident),* $(,)?) => {
-            $(
-                pub(crate) struct $name(!);
-
-                impl NodeKind<Basin> for $name {
-                    const KIND: SyntaxKind = SyntaxKind::$kind;
-                    const NAME: &'static str = stringify!($name);
-                }
-            )*
-        };
-    }
-
-    node_kind! {
-        IdentNode => IdentNode,
-        Path => Path,
-        PathSegment => PathSegment,
-        GenericArgList => GenericArgList,
-        GenericArg => GenericArg,
-        GenericConstraint => GenericConstraint,
-        InferType => InferType,
-        NeverType => NeverType,
-        UnknownType => UnknownType,
-        PathType => PathType,
-        ParenType => ParenType,
-        TupleType => TupleType,
-        TupleField => TupleField,
-        StructType => StructType,
-        StructField => StructField,
-        UnionType => UnionType,
-        IntersectionType => IntersectionType,
-        UnderscoreExpr => UnderscoreExpr,
-        PathExpr => PathExpr,
-        FieldExpr => FieldExpr,
-        IndexExpr => IndexExpr,
-    }
-}
 
 pub(crate) struct IdentRoot(!);
 

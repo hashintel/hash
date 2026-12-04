@@ -197,11 +197,10 @@ impl<'source> Lexer<'source> {
             while self.offset < bytes.len() && is_ascii_ident_continue(bytes[self.offset]) {
                 self.offset += 1;
             }
-            let Some(&next) = bytes.get(self.offset) else {
-                break;
-            };
-            if next.is_ascii() {
-                break;
+            match self.remaining_bytes() {
+                [] => break,
+                [next, ..] if next.is_ascii() => break,
+                _ => {}
             }
             let Some(ch) = self.remaining().chars().next() else {
                 break;
@@ -224,7 +223,7 @@ impl<'source> Lexer<'source> {
                     break;
                 }
                 // Stop before `//` so line comments start cleanly after an operator such as `+//`.
-                if byte == b'/' && bytes.get(self.offset + 1) == Some(&b'/') {
+                if self.remaining_bytes().starts_with(b"//") {
                     break;
                 }
                 self.offset += 1;
@@ -356,7 +355,7 @@ impl<'source> Lexer<'source> {
     fn scan_ascii(&mut self, byte: u8) -> Token {
         match byte {
             b' ' | b'\t' | b'\r' | b'\n' => self.scan_whitespace(),
-            b'/' if self.remaining_bytes().get(1) == Some(&b'/') => self.scan_line_comment(),
+            b'/' if self.remaining_bytes().starts_with(b"//") => self.scan_line_comment(),
             b'`' => self.scan_quoted_ident(),
             b'(' => self.single_byte(SyntaxKind::LParen),
             b')' => self.single_byte(SyntaxKind::RParen),

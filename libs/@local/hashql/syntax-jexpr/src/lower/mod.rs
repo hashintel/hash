@@ -147,6 +147,7 @@ impl<'heap, 'spans, A: Allocator> Lowerer<'heap, 'spans, A> {
         parent: SpanId,
         raw_quoted: &str,
         decoded: &str,
+        slice: &str,
         start_offset: usize,
     ) -> Option<Ident<'heap>> {
         let status = {
@@ -157,7 +158,6 @@ impl<'heap, 'spans, A: Allocator> Lowerer<'heap, 'spans, A> {
                 offsets,
                 start_offset,
             };
-            let slice = decoded.get(start_offset..)?;
             let mut parser =
                 hashql_syntax_basin::Parser::with_mapper(self.heap, mapper, self.options);
             if slice.len() <= BASIN_CACHE_MAX_BYTES {
@@ -306,7 +306,8 @@ impl<'heap, 'spans, A: Allocator> Lowerer<'heap, 'spans, A> {
         };
 
         let token_span = self.insert_range(token.text_range());
-        if decoded == ":" {
+        let name = decoded.strip_prefix(':')?;
+        if name.is_empty() {
             self.diagnostics.push(
                 array::labeled_argument_empty_identifier(token_span)
                     .map_category(JExprDiagnosticCategory::array)
@@ -315,7 +316,7 @@ impl<'heap, 'spans, A: Allocator> Lowerer<'heap, 'spans, A> {
             return None;
         }
 
-        let key = self.parse_embedded_ident(token_span, token.text(), &decoded, 1)?;
+        let key = self.parse_embedded_ident(token_span, token.text(), &decoded, name, 1)?;
 
         let mut segments = Vec::with_capacity_in(1, self.heap);
         segments.push(PathSegment {
@@ -354,13 +355,13 @@ impl<'heap, 'spans, A: Allocator> Lowerer<'heap, 'spans, A> {
             let Ok(decoded) = token.decode() else {
                 return None;
             };
-            if !decoded.starts_with(':') {
+            let Some(name) = decoded.strip_prefix(':') else {
                 // Parser already reported `LabeledArgumentMissingPrefix`.
                 return None;
-            }
+            };
 
             let key_span = self.insert_range(token.text_range());
-            if decoded == ":" {
+            if name.is_empty() {
                 self.diagnostics.push(
                     array::labeled_argument_empty_identifier(key_span)
                         .map_category(JExprDiagnosticCategory::array)
@@ -369,7 +370,7 @@ impl<'heap, 'spans, A: Allocator> Lowerer<'heap, 'spans, A> {
                 return None;
             }
 
-            self.parse_embedded_ident(key_span, token.text(), &decoded, 1)
+            self.parse_embedded_ident(key_span, token.text(), &decoded, name, 1)
         });
 
         let value = entry.value().and_then(|expr| self.lower_expr(expr));

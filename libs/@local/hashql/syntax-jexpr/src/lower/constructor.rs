@@ -98,7 +98,7 @@ where
                 return None;
             }
 
-            lowerer.parse_embedded_ident(key_span, token.text(), &decoded, 0)
+            lowerer.parse_embedded_ident(key_span, token.text(), &decoded, &decoded, 0)
         });
 
         let value = entry.value().and_then(|item| item.lower(lowerer));
