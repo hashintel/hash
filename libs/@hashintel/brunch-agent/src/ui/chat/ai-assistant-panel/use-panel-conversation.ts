@@ -20,6 +20,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 
 import { selectionContextKey } from "@hashintel/brunch-agent";
@@ -70,6 +71,11 @@ import {
   toPetrinautAiToolOutput,
 } from "./tool-summaries";
 import { useLatest } from "./use-latest";
+import {
+  type BridgeHandlers,
+  conversationViewOf,
+  createConversationSourceStore,
+} from "./use-panel-conversation/conversation-source";
 
 import type {
   PetrinautAiComposerControlContext,
@@ -201,8 +207,17 @@ const lastMessageAnchorOf = (
 const endsInAnchoredTurn = (
   messages: PetrinautAiMessage[],
   anchor: EndingAnchor | null,
-): boolean => {
-  if (anchor === null) return false;
+): boolean => anchoredMessageIdOf(messages, anchor) !== null;
+
+/**
+ * The message that holds the anchor, while the transcript still ends in its
+ * turn; otherwise null.
+ */
+const anchoredMessageIdOf = (
+  messages: PetrinautAiMessage[],
+  anchor: EndingAnchor | null,
+): string | null => {
+  if (anchor === null) return null;
   const index = messages.findLastIndex((message) =>
     "toolCallId" in anchor
       ? message.parts.some(
@@ -210,10 +225,10 @@ const endsInAnchoredTurn = (
         )
       : message.id === anchor.messageId,
   );
-  return (
-    index !== -1 &&
-    !messages.slice(index + 1).some((message) => message.role === "user")
-  );
+  return index === -1 ||
+    messages.slice(index + 1).some((message) => message.role === "user")
+    ? null
+    : (messages[index]?.id ?? null);
 };
 
 /** A static browser tool call the panel still owes an execution for. */
@@ -258,6 +273,13 @@ const hasRunnableAutomaticToolCalls = (
     )
   );
 };
+
+const subscribeToNothing = () => () => {};
+const noPendingApprovals: ReadonlySet<string> = new Set();
+const readNoPendingApprovals = () => noPendingApprovals;
+
+const busySubmissionRefusal = () =>
+  new Error("Wait for the current AI response before submitting more text.");
 
 const voiceInputWithdrawn = (signal: AbortSignal | undefined): unknown =>
   signal?.reason ??
@@ -684,6 +706,19 @@ export const usePanelConversation = ({
   // refusal of a retry under the same id proves only that the retry was not
   // admitted, so these are never removed on a refusal.
   const uncertainUserMessageIdsRef = useRef(new Set<string>());
+  // The same message, as state, so the conversation view shows it sending.
+  const [sendingUserMessageId, setSendingUserMessageId] = useState<
+    string | null
+  >(null);
+  const setUnadmittedUserMessageId = useCallback((messageId: string | null) => {
+    unadmittedUserMessageIdRef.current = messageId;
+    setSendingUserMessageId(messageId);
+  }, []);
+  // A user message kept after its send failed without proof it never
+  // arrived: the conversation view offers it for sending again.
+  const [unconfirmedUserMessageId, setUnconfirmedUserMessageId] = useState<
+    string | null
+  >(null);
   const liveHostTransport = useMemo<PetrinautAiTransport>(
     () => ({
       sendMessages: async (options) => {
@@ -710,13 +745,13 @@ export const usePanelConversation = ({
             unadmittedUserMessageIdRef.current,
           );
         }
-        unadmittedUserMessageIdRef.current = null;
+        setUnadmittedUserMessageId(null);
         return stream;
       },
       reconnectToStream: (options) =>
         hostTransportRef.current.reconnectToStream(options),
     }),
-    [editorRef, hostTransportRef],
+    [editorRef, hostTransportRef, setUnadmittedUserMessageId],
   );
   const diagnosticsTransport = useMemo(
     () =>
@@ -868,6 +903,12 @@ export const usePanelConversation = ({
   );
 
   const stopRequestedRef = useRef(false);
+  // The same request, as state, so the conversation view shows a Stop pending.
+  const [stopPending, setStopPending] = useState(false);
+  const setStopRequested = useCallback((requested: boolean) => {
+    stopRequestedRef.current = requested;
+    setStopPending(requested);
+  }, []);
   // Advances on composer submissions and conversation changes so late work
   // cannot settle, stop, or continue a replacement turn.
   const submissionGenerationRef = useRef(0);
@@ -929,7 +970,7 @@ export const usePanelConversation = ({
     stoppedMessages?: PetrinautAiMessage[],
   ) => {
     explicitContinuationToolCallIdsRef.current.clear();
-    stopRequestedRef.current = false;
+    setStopRequested(false);
     setContinuationPending(false);
     setStreamError(null);
     setStoppedAnchor(
@@ -1095,7 +1136,7 @@ export const usePanelConversation = ({
         executionConversationId === toolHostIdentityRef.current &&
         experimentControllersRef.current.get(toolCall.toolCallId) ===
           controller;
-      // eslint-disable-next-line react/todo -- the build skips this panel, which opts out with "use no memo"; oxlint reports bailouts in opted-out functions anyway.
+      // eslint-disable-next-line react/todo -- the build skips this hook, which opts out with "use no memo"; oxlint reports bailouts in opted-out functions anyway.
       try {
         const result = await runCheckedExperiment(
           { document, experiments },
@@ -1263,6 +1304,13 @@ export const usePanelConversation = ({
   const inBandDocumentLaneRef = useRef<Promise<void>>(Promise.resolve());
   /** In-band calls whose execution has not begun, by tool call id. */
   const unstartedBrowserCallsRef = useRef(new Map<string, AbortController>());
+  // Their ids, as state, so the conversation view shows them waiting.
+  const [waitingBrowserCallIds, setWaitingBrowserCallIds] = useState<
+    ReadonlySet<string>
+  >(() => new Set());
+  const publishWaitingBrowserCalls = () => {
+    setWaitingBrowserCallIds(new Set(unstartedBrowserCallsRef.current.keys()));
+  };
   const executeIssuedBrowserCall = (
     toolCall: Parameters<
       ChatOnToolCallCallback<PetrinautAiMessage>
@@ -1280,10 +1328,13 @@ export const usePanelConversation = ({
     const forgetUnstarted = () => {
       if (
         unstartedBrowserCallsRef.current.get(toolCall.toolCallId) === controller
-      )
+      ) {
         unstartedBrowserCallsRef.current.delete(toolCall.toolCallId);
+        publishWaitingBrowserCalls();
+      }
     };
     unstartedBrowserCallsRef.current.set(toolCall.toolCallId, controller);
+    publishWaitingBrowserCalls();
     const execute = async (issuedInput: unknown) => {
       forgetUnstarted();
       const outputs: unknown[] = [];
@@ -1394,7 +1445,7 @@ export const usePanelConversation = ({
       reportOperationalFailure(submissionError, "stream");
       setStreamError(submissionError);
       const unadmittedUserMessageId = unadmittedUserMessageIdRef.current;
-      unadmittedUserMessageIdRef.current = null;
+      setUnadmittedUserMessageId(null);
       // Only a failure that proves the message never arrived removes it. Any
       // other failure keeps it, since a retry reuses its delivery identity.
       // A refusal proves that only for a message no earlier send may have
@@ -1406,11 +1457,12 @@ export const usePanelConversation = ({
       if (unadmittedUserMessageId !== null && outcome === "maybe-admitted") {
         uncertainUserMessageIdsRef.current.add(unadmittedUserMessageId);
       }
-      if (
-        unadmittedUserMessageId !== null &&
+      const notAdmitted =
         outcome === "not-admitted" &&
-        !uncertainUserMessageIdsRef.current.has(unadmittedUserMessageId)
-      ) {
+        (unadmittedUserMessageId === null ||
+          !uncertainUserMessageIdsRef.current.has(unadmittedUserMessageId));
+      setUnconfirmedUserMessageId(notAdmitted ? null : unadmittedUserMessageId);
+      if (unadmittedUserMessageId !== null && notAdmitted) {
         setMessages((currentMessages) =>
           currentMessages.filter(
             (message) =>
@@ -1427,7 +1479,7 @@ export const usePanelConversation = ({
     },
     onFinish: ({ messages: finishedMessages, isAbort, isError }) => {
       pendingSubmissionRecoveryRef.current = null;
-      unadmittedUserMessageIdRef.current = null;
+      setUnadmittedUserMessageId(null);
       const termination = automaticToolTerminationRef.current;
       const failed =
         termination?.generation === submissionGenerationRef.current &&
@@ -1492,7 +1544,7 @@ export const usePanelConversation = ({
         if (!stopRequestedRef.current) {
           return;
         }
-        stopRequestedRef.current = false;
+        setStopRequested(false);
 
         // `stop()` only aborts the request — it leaves the active
         // reasoning/text parts in their `"streaming"` state, so the
@@ -1519,7 +1571,7 @@ export const usePanelConversation = ({
       // A response that runs to completion clears any pending Stop intent so a
       // later incidental abort can't replay the deliberate-stop path, and
       // drops a stale "Response stopped" note left over from an earlier turn.
-      stopRequestedRef.current = false;
+      setStopRequested(false);
       setStreamError(null);
       setStoppedAnchor(null);
       // Both endings without a reply end in the tool result that went
@@ -1579,6 +1631,7 @@ export const usePanelConversation = ({
   useEffect(() => {
     const unstarted = unstartedBrowserCallsRef.current;
     if (unstarted.size === 0) return;
+    const waitingBefore = unstarted.size;
     for (const message of messages) {
       for (const part of message.parts) {
         if (
@@ -1594,6 +1647,8 @@ export const usePanelConversation = ({
         controller.abort();
       }
     }
+    if (unstarted.size !== waitingBefore)
+      setWaitingBrowserCallIds(new Set(unstarted.keys()));
   }, [messages]);
   useEffect(() => {
     if (
@@ -1684,13 +1739,14 @@ export const usePanelConversation = ({
     abortAndClear(automaticToolAbortsRef.current);
     explicitContinuationToolCallIdsRef.current.clear();
     submissionGenerationRef.current += 1;
-    stopRequestedRef.current = false;
+    setStopRequested(false);
     setContinuationPending(false);
     setStreamError(null);
     setStoppedAnchor(null);
     setNoReplyAnchor(null);
+    setUnconfirmedUserMessageId(null);
     continuedToolStepRef.current = null;
-  }, [conversationId]);
+  }, [conversationId, setStopRequested]);
   const status: PetrinautAiComposerStatus =
     chatStatus === "ready" && streamError !== null
       ? "error"
@@ -1945,9 +2001,7 @@ export const usePanelConversation = ({
         status: currentStatus,
       } = composerSubmissionStateRef.current;
       if (currentStatus === "submitted" || currentStatus === "streaming") {
-        const submissionError = new Error(
-          "Wait for the current AI response before submitting more text.",
-        );
+        const submissionError = busySubmissionRefusal();
         setStreamError(submissionError);
         throw submissionError;
       }
@@ -2032,7 +2086,7 @@ export const usePanelConversation = ({
         setStoppedAnchor(null);
         setNoReplyAnchor(null);
         continuedToolStepRef.current = null;
-        stopRequestedRef.current = false;
+        setStopRequested(false);
         submissionGenerationRef.current += 1;
         composerToolSubmissionsRef.current.add(mappedToolCall.toolCallId);
         try {
@@ -2087,11 +2141,12 @@ export const usePanelConversation = ({
       setStoppedAnchor(null);
       setNoReplyAnchor(null);
       continuedToolStepRef.current = null;
-      stopRequestedRef.current = false;
+      setStopRequested(false);
       abortAndClear(automaticToolAbortsRef.current);
       explicitContinuationToolCallIdsRef.current.clear();
       submissionGenerationRef.current += 1;
-      unadmittedUserMessageIdRef.current = messageId;
+      setUnadmittedUserMessageId(messageId);
+      setUnconfirmedUserMessageId(null);
       await submitMessage(
         {
           id: messageId,
@@ -2112,7 +2167,12 @@ export const usePanelConversation = ({
       );
       return { kind: "message", messageId };
     },
-    [composerSubmissionStateRef, reportOperationalFailure],
+    [
+      composerSubmissionStateRef,
+      reportOperationalFailure,
+      setStopRequested,
+      setUnadmittedUserMessageId,
+    ],
   );
 
   const stopStateRef = useLatest({
@@ -2228,7 +2288,7 @@ export const usePanelConversation = ({
     abortAndClear(automaticToolAbortsRef.current);
     for (const controller of experimentControllersRef.current.values())
       controller.abort();
-    stopRequestedRef.current = true;
+    setStopRequested(true);
     if (requestStop !== undefined) {
       try {
         const result = await requestStop();
@@ -2245,7 +2305,7 @@ export const usePanelConversation = ({
           return;
         }
         automaticToolTerminationRef.current = { generation, kind: "failed" };
-        stopRequestedRef.current = false;
+        setStopRequested(false);
         setContinuationPending(false);
         setStoppedAnchor(null);
         reportOperationalFailure(caught, "stop");
@@ -2256,7 +2316,7 @@ export const usePanelConversation = ({
       return;
     }
     await stopCurrentResponse();
-  }, [reportOperationalFailure, stopStateRef]);
+  }, [reportOperationalFailure, setStopRequested, stopStateRef]);
 
   const submitUserText = useCallback(
     (
@@ -2369,7 +2429,7 @@ export const usePanelConversation = ({
     setInput("");
     setStreamError(null);
     setStoppedAnchor(null);
-    stopRequestedRef.current = false;
+    setStopRequested(false);
 
     // The prompt is typed, so the panel returns to text. An active Voice
     // session still ends before the message goes.
@@ -2380,6 +2440,7 @@ export const usePanelConversation = ({
     isAiAssistantOpen,
     onInitialMessageConsumed,
     selectInteractionMode,
+    setStopRequested,
     submitUserText,
   ]);
 
@@ -2436,7 +2497,7 @@ export const usePanelConversation = ({
     // with `isAbort`. Drop the stop flag first so that handler treats this
     // as an incidental abort and doesn't repopulate or persist the
     // transcript we're about to wipe.
-    stopRequestedRef.current = false;
+    setStopRequested(false);
     if (status === "submitted" || status === "streaming") {
       void stop();
     }
@@ -2444,6 +2505,7 @@ export const usePanelConversation = ({
     setStreamError(null);
     setStoppedAnchor(null);
     setNoReplyAnchor(null);
+    setUnconfirmedUserMessageId(null);
     continuedToolStepRef.current = null;
     setContinuationPending(false);
     setMessages([]);
@@ -2542,12 +2604,109 @@ export const usePanelConversation = ({
     });
   };
 
+  // The conversation view over this controller, for the conversation runtime.
+  const displayMessages =
+    aiAssistant.mapMessagesForDisplay?.(messages) ?? messages;
+  const toolApprovals = aiAssistant.toolApprovals;
+  const pendingApprovals = useSyncExternalStore(
+    toolApprovals?.subscribe ?? subscribeToNothing,
+    toolApprovals?.getPendingSnapshot ?? readNoPendingApprovals,
+  );
+  // Read while rendering the view: a failed automatic tool or durable Stop
+  // records its termination before the error that renders it.
+  const automaticToolTurnFailed = () => {
+    const termination = automaticToolTerminationRef.current;
+    return (
+      termination?.kind === "failed" &&
+      termination.generation === submissionGenerationRef.current
+    );
+  };
+  const lastTurnFailed =
+    // eslint-disable-next-line react/refs -- the termination is read while rendering the view, as above; this hook opts out of the compiler.
+    chatStatus === "error" || (status === "error" && automaticToolTurnFailed());
+  // eslint-disable-next-line react/refs -- `deliveredHere` reads the delivery refs while rendering the view, as the panel's contents do when they call it.
+  const candidateView = conversationViewOf({
+    messages: displayMessages,
+    isRunning: status === "submitted" || status === "streaming",
+    stoppedMessageId: anchoredMessageIdOf(messages, stoppedAnchor),
+    noReplyMessageId: anchoredMessageIdOf(messages, noReplyAnchor),
+    lastTurnFailed,
+    sendingMessageId: sendingUserMessageId,
+    unconfirmedMessageId: unconfirmedUserMessageId,
+    stopPending,
+    calls: {
+      isBrowserTool: (toolName) =>
+        aiAssistant.inBandBrowserTools?.has(toolName) === true,
+      waiting: waitingBrowserCallIds,
+      deliveredHere,
+      approvals:
+        toolApprovals === undefined
+          ? undefined
+          : {
+              pending: pendingApprovals,
+              approvalState: toolApprovals.approvalState,
+              optionsFor: toolApprovals.optionsFor,
+            },
+    },
+    outOfDate: aiAssistant.messagesOutOfDate === true,
+    notice: streamError ?? error,
+  });
+  const bridgeHandlersRef = useLatest<BridgeHandlers>({
+    isRunning: () => {
+      const currentStatus = composerSubmissionStateRef.current.status;
+      return currentStatus === "submitted" || currentStatus === "streaming";
+    },
+    refuseBusySend: () => setStreamError(busySubmissionRefusal()),
+    submitTypedText: (text) => submitUserText(text),
+    stop: () => {
+      void stopComposer();
+    },
+    resolveApproval: (toolCallId, choice) => {
+      toolApprovals?.resolve(toolCallId, choice);
+    },
+    // Sends a kept user message again under its own id, so Flue can
+    // deduplicate it and the panel replaces its local copy.
+    retrySend: (messageId) => {
+      const message = composerSubmissionStateRef.current.messages.find(
+        (candidate) => candidate.id === messageId && candidate.role === "user",
+      );
+      const text = message?.parts
+        .flatMap((part) => (part.type === "text" ? [part.text] : []))
+        .join("\n\n");
+      if (!text) return;
+      void submitText({
+        id: messageId,
+        target: "message",
+        preserveDraft: true,
+        text,
+      }).catch((caught: unknown) => {
+        setStreamError(
+          caught instanceof Error ? caught : new Error(String(caught)),
+        );
+      });
+    },
+    dismissNotice: () => setStreamError(null),
+  });
+  // eslint-disable-next-line react/refs -- the handlers are read when an action runs, not while rendering.
+  const [sourceStore] = useState(() =>
+    createConversationSourceStore(
+      () => bridgeHandlersRef.current,
+      candidateView,
+    ),
+  );
+  const view = sourceStore.update(candidateView);
+  useLayoutEffect(() => {
+    sourceStore.publish();
+  }, [sourceStore, view]);
+
   return {
+    source: sourceStore.source,
     panel: {
       composerControl,
       composerFocusRequest,
       composerStatus,
       deliveredHere,
+      displayMessages,
       error: streamError ?? error,
       experimentStates,
       hostExperimentRunning: hostExperimentReport?.running ?? false,
