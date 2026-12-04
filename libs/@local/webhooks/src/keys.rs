@@ -90,9 +90,3 @@ impl SigningKeys {
         ])
     }
 }
-
-impl From<SigningKey> for SigningKeys {
-    fn from(current: SigningKey) -> Self {
-        Self::new(current)
-    }
-}

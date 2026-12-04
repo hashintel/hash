@@ -33,7 +33,7 @@ const FORMAT: SecretFormat = SecretFormat::new("whsec_", 24, 64);
 ///     .expose()
 ///     .parse::<SymmetricSecret>()
 ///     .expect("the secret should parse");
-/// let key = SymmetricKey::from(&parsed);
+/// let key = SymmetricKey::from(parsed);
 /// # Ok::<(), error_stack::Report<hash_webhooks::SecretGenerationError>>(())
 /// ```
 #[derive(Debug)]
@@ -80,17 +80,11 @@ impl SymmetricKey {
     }
 }
 
-impl From<&SymmetricSecret> for SymmetricKey {
-    fn from(secret: &SymmetricSecret) -> Self {
+impl From<SymmetricSecret> for SymmetricKey {
+    fn from(secret: SymmetricSecret) -> Self {
         Self {
             key: HmacSha256Key::from_secret(&secret.secret),
         }
-    }
-}
-
-impl From<SymmetricSecret> for SymmetricKey {
-    fn from(secret: SymmetricSecret) -> Self {
-        Self::from(&secret)
     }
 }
 
