@@ -11,7 +11,7 @@
 //! ## Workspace dependencies
 #![doc = simple_mermaid::mermaid!("../docs/dependency-diagram.mmd")]
 #![expect(clippy::indexing_slicing)]
-#![cfg_attr(test, feature(const_cmp))]
+#![cfg_attr(test, feature(const_cmp, derive_const))]
 #![feature(
     // Language Features
     const_trait_impl,

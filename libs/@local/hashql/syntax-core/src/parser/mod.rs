@@ -99,6 +99,9 @@ pub trait Grammar<L: Language + ?Sized> {
     type Root: cst::TreeRoot<L>;
 
     /// Parses the document body inside the already-opened [`SyntaxKind::ROOT`] node.
+    ///
+    /// Implementations must consume every token through EOF, including trailing trivia. The
+    /// finished [`Document`] then covers the entire source text losslessly.
     fn parse<A>(parser: &mut Parser<'_, '_, L, A>)
     where
         A: Allocator + Clone;
@@ -232,13 +235,24 @@ where
     }
 
     /// Finishes the green tree and packages it into a [`Document`] with root marker `R`.
+    ///
+    /// Callers must close the opened [`SyntaxKind::ROOT`] node and consume every token through EOF
+    /// before calling this method.
     #[must_use]
     pub fn finish<R>(self) -> Document<L, R, A>
     where
         R: cst::TreeRoot<L>,
     {
+        let eof = self.eof_offset();
+        let tree = self.builder.finish();
+        debug_assert_eq!(
+            tree.text_len(),
+            eof,
+            "finished document must cover the full source text"
+        );
+
         Document::new(
-            self.builder.finish(),
+            tree,
             self.errors,
             self.max_depth > document::ITERATIVE_DROP_THRESHOLD,
         )
@@ -443,12 +457,16 @@ where
         self.builder.finish_node();
     }
 
-    /// Emits a token directly from the lexer (bypassing the lookahead buffer) and updates
-    /// [`Parser::last_token_end`].
+    /// Emits a token directly from the lexer, bypassing the lookahead buffer.
+    ///
+    /// Advances [`Parser::last_token_end`] only when [`SyntaxKind::is_trivia`] is `false`.
     #[inline]
     pub fn emit_raw_token(&mut self, kind: L::Syntax, range: TextRange) {
         self.builder.token(kind.into_raw(), self.lexer.slice(range));
-        self.last_token_end = range.end();
+
+        if !kind.is_trivia() {
+            self.last_token_end = range.end();
+        }
     }
 
     #[inline]
@@ -469,7 +487,10 @@ where
 
         self.builder
             .token(token.kind().into_raw(), self.lexer.slice(token.range()));
-        self.last_token_end = token.range().end();
+
+        if !token.kind().is_trivia() {
+            self.last_token_end = token.range().end();
+        }
     }
 }
 
@@ -486,7 +507,10 @@ where
 
         self.builder
             .token(token.kind().into_raw(), self.lexer.slice(token.range()));
-        self.last_token_end = token.range().end();
+
+        if !token.kind().is_trivia() {
+            self.last_token_end = token.range().end();
+        }
 
         if let Some(error) = token.error() {
             L::record_lex_error(self, token, error);
@@ -830,7 +854,10 @@ mod tests {
 
         fn parse<A: Allocator + Clone>(parser: &mut Parser<'_, '_, MiniLang, A>) {
             parse_group(parser);
-            parser.flush_trivia();
+
+            while let Some(token) = parser.peek() {
+                token.commit_node(MiniKind::Error);
+            }
         }
     }
 
@@ -900,5 +927,73 @@ mod tests {
             })
             .expect("thread spawn should succeed");
         handle.join().expect("deep drop should not overflow stack");
+    }
+
+    #[test]
+    fn raw_trivia_adjacency() {
+        // `raw_peek().commit()` on trivia must not advance `last_token_end`.
+        let mut parser = Parser::<MiniLang, _>::new_in("a b", ParserOptions::default(), Global);
+        parser.start_node_raw(MiniKind::Root);
+        parser.peek().expect("first atom").commit();
+        assert_eq!(parser.last_token_end(), TextSize::new(1));
+        let space = parser.raw_peek().expect("whitespace");
+        assert_eq!(space.kind(), MiniKind::Whitespace);
+        space.commit();
+        assert_eq!(parser.last_token_end(), TextSize::new(1));
+        assert!(parser.peek_adjacent().is_none());
+        let second = parser.peek().expect("second atom");
+        assert_eq!(second.text(), "b");
+        second.commit();
+        assert_eq!(parser.last_token_end(), TextSize::new(3));
+        parser.finish_node();
+        assert_eq!(parser.finish::<MiniRoot>().green().to_string(), "a b");
+
+        // `raw_peek().commit_skipped()` on trivia must not advance `last_token_end`.
+        let mut parser = Parser::<MiniLang, _>::new_in("a b", ParserOptions::default(), Global);
+        parser.start_node_raw(MiniKind::Root);
+        parser.peek().expect("first atom").commit();
+        let space = parser.raw_peek().expect("whitespace");
+        assert_eq!(space.kind(), MiniKind::Whitespace);
+        space.commit_skipped();
+        assert_eq!(parser.last_token_end(), TextSize::new(1));
+        assert!(parser.peek_adjacent().is_none());
+        parser.peek().expect("second atom").commit();
+        assert_eq!(parser.last_token_end(), TextSize::new(3));
+        parser.finish_node();
+        assert_eq!(parser.finish::<MiniRoot>().green().to_string(), "a b");
+
+        // `emit_raw_token()` on trivia must not advance `last_token_end`.
+        let mut parser = Parser::<MiniLang, _>::new_in("a b", ParserOptions::default(), Global);
+        parser.start_node_raw(MiniKind::Root);
+        let first = parser.lexer_mut().next_token().expect("first atom");
+        parser.emit_raw_token(first.kind(), first.range());
+        assert_eq!(parser.last_token_end(), TextSize::new(1));
+        let space = parser.lexer_mut().next_token().expect("whitespace");
+        assert_eq!(space.kind(), MiniKind::Whitespace);
+        parser.emit_raw_token(space.kind(), space.range());
+        assert_eq!(parser.last_token_end(), TextSize::new(1));
+        assert!(parser.peek_adjacent().is_none());
+        parser.peek().expect("second atom").commit();
+        assert_eq!(parser.last_token_end(), TextSize::new(3));
+        parser.finish_node();
+        assert_eq!(parser.finish::<MiniRoot>().green().to_string(), "a b");
+    }
+
+    #[test]
+    fn trailing_tokens_lossless() {
+        let doc =
+            Parser::<MiniLang, _>::parse_in::<MiniGrammar>("()a", ParserOptions::default(), Global);
+        assert_eq!(doc.green().to_string(), "()a");
+    }
+
+    #[cfg(debug_assertions)]
+    #[test]
+    #[should_panic(expected = "finished document must cover the full source text")]
+    fn finish_incomplete_source() {
+        let mut parser = Parser::<MiniLang, _>::new_in("ab", ParserOptions::default(), Global);
+        parser.start_node_raw(MiniKind::Root);
+        parser.peek().expect("first atom").commit();
+        parser.finish_node();
+        drop(parser.finish::<MiniRoot>());
     }
 }
