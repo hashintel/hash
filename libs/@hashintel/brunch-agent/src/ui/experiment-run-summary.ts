@@ -25,11 +25,22 @@ const tabledMetrics = 3;
 /** Best and worst points an optimisation lists. */
 const listedPoints = 5;
 /**
- * A metric has settled when its mean, over the last quarter of the span,
- * moves at less than this share of the rate that would cross its whole range
- * in the whole span.
+ * How the mean ends, read over the last quarter of the span against a
+ * least-squares line through it. Its trend is how far the line moves there;
+ * its noise is the standard deviation of the means about the line.
+ *
+ * - "still rising" or "still falling": the trend exceeds `trendOverNoise`
+ *   times the noise and `trendFloor` of the mean's whole range, and the mean
+ *   itself moves that way across the quarter by more than `trendOverNoise`
+ *   times the noise. The last test keeps a full wave, which a straight line
+ *   fits with a steep slope, from reading as a trend.
+ * - "settled": otherwise, when the mean stays within `settledShare` of its
+ *   whole range over the quarter; Monte Carlo jitter about a level reads so.
+ * - "fluctuates": otherwise. It swings by more than that without a trend.
  */
-const settledRateShare = 0.1;
+const trendOverNoise = 2;
+const trendFloor = 0.01;
+const settledShare = 0.1;
 
 const format = (value: number | null): string =>
   value === null ? "–" : String(roundTo(value, significantDigits));
@@ -83,8 +94,10 @@ const frameNear = (
     undefined,
   );
 
-/** The least-squares slope of the means over time. */
-const slopeOf = (points: readonly MeanAt[]): number | null => {
+/** The least-squares line of the means over time. */
+const lineOf = (
+  points: readonly MeanAt[],
+): { slope: number; intercept: number } | null => {
   if (points.length < 2) return null;
   const meanTime =
     points.reduce((sum, { time }) => sum + time, 0) / points.length;
@@ -96,13 +109,12 @@ const slopeOf = (points: readonly MeanAt[]): number | null => {
     covariance += (time - meanTime) * (mean - meanMean);
     variance += (time - meanTime) ** 2;
   }
-  return variance === 0 ? null : covariance / variance;
+  if (variance === 0) return null;
+  const slope = covariance / variance;
+  return { slope, intercept: meanMean - slope * meanTime };
 };
 
-/**
- * Whether the mean is still moving at the end: its slope over the last
- * quarter against the slope that crosses its whole range in the whole span.
- */
+/** How the mean ends, as the constants above define each word. */
 const endingOf = (
   means: readonly MeanAt[],
   range: number,
@@ -113,10 +125,31 @@ const endingOf = (
   if (span <= 0) return null;
   if (range === 0) return "settled";
   const lastQuarter = means.filter(({ time }) => time >= start + 0.75 * span);
-  const slope = slopeOf(lastQuarter);
-  if (slope === null) return null;
-  if (Math.abs(slope) < (settledRateShare * range) / span) return "settled";
-  return slope > 0 ? "still rising" : "still falling";
+  const first = lastQuarter[0];
+  const last = lastQuarter.at(-1);
+  const line = lineOf(lastQuarter);
+  if (!first || !last || line === null) return null;
+  const trend = line.slope * (last.time - first.time);
+  const noise = Math.sqrt(
+    lastQuarter.reduce(
+      (sum, { time, mean }) =>
+        sum + (mean - (line.intercept + line.slope * time)) ** 2,
+      0,
+    ) / lastQuarter.length,
+  );
+  const net = last.mean - first.mean;
+  if (
+    Math.abs(trend) > trendOverNoise * noise &&
+    Math.abs(trend) > trendFloor * range &&
+    Math.sign(net) === Math.sign(trend) &&
+    Math.abs(net) > trendOverNoise * noise
+  )
+    return trend > 0 ? "still rising" : "still falling";
+  const quarterMeans = lastQuarter.map(({ mean }) => mean);
+  return Math.max(...quarterMeans) - Math.min(...quarterMeans) <
+    settledShare * range
+    ? "settled"
+    : "fluctuates";
 };
 
 const metricLine = (
@@ -206,30 +239,57 @@ type Optimisation = Extract<
   { mode: "optimize" }
 >;
 
-const optimisationLines = (
+/** The distinct points an optimisation visited, best first; ties in visit order. */
+const rankedPoints = (
   source: RunSource,
   { objectiveMetricId, direction }: Optimisation,
-): string[] => {
-  const objective =
-    source.metricSpecs.find(({ id }) => id === objectiveMetricId)?.label ??
-    objectiveMetricId;
-  const axisName = (axis: ParameterAxis) => axis.label ?? axis.identifier;
-  const points = (source.sweep?.visited ?? []).flatMap((cell) => {
+) => {
+  const points = (source.sweep?.visited ?? []).flatMap((cell, visit) => {
     const value = cell.means[objectiveMetricId];
     if (value === undefined) return [];
     const parameters = source.parameterAxes.map((axis) => {
       const position = cell.position[axis.identifier];
       return position === undefined ? null : axisValueAt(axis, position);
     });
-    return [{ parameters, value, runs: cell.runsCompleted }];
+    return [
+      {
+        position: cell.position,
+        parameters,
+        value,
+        runs: cell.runsCompleted,
+        visit,
+      },
+    ];
   });
   const sign = direction === "minimize" ? 1 : -1;
-  const ranked = points
-    .map((point, visit) => ({ ...point, visit }))
-    .sort(
-      (left, right) =>
-        sign * (left.value - right.value) || left.visit - right.visit,
+  return points.sort(
+    (left, right) =>
+      sign * (left.value - right.value) || left.visit - right.visit,
+  );
+};
+
+type RankedPoint = ReturnType<typeof rankedPoints>[number];
+
+/** Whether the record's selection, whose frames it holds, is exactly `point`. */
+const isSelected = (source: RunSource, point: RankedPoint): boolean =>
+  source.sweep !== null &&
+  source.parameterAxes.every(({ identifier }) => {
+    const range = source.sweep?.selection[identifier];
+    const position = point.position[identifier];
+    return (
+      range !== undefined && range.from === position && range.to === position
     );
+  });
+
+const optimisationLines = (
+  source: RunSource,
+  { objectiveMetricId, direction }: Optimisation,
+  ranked: readonly RankedPoint[],
+): string[] => {
+  const objective =
+    source.metricSpecs.find(({ id }) => id === objectiveMetricId)?.label ??
+    objectiveMetricId;
+  const axisName = (axis: ParameterAxis) => axis.label ?? axis.identifier;
   const ranges = source.parameterAxes
     .map(
       (axis) =>
@@ -237,11 +297,11 @@ const optimisationLines = (
     )
     .join(", ");
   const lines = [
-    `**Optimisation**: ${direction === "minimize" ? "minimise" : "maximise"} ${objective} over ${ranges}; ${points.length} points tried.`,
+    `**Optimisation**: ${direction === "minimize" ? "minimise" : "maximise"} ${objective} over ${ranges}; ${ranked.length} distinct points tried.`,
   ];
   const [best] = ranked;
   if (!best) return lines;
-  const named = (point: (typeof ranked)[number]) =>
+  const named = (point: RankedPoint) =>
     source.parameterAxes
       .map(
         (axis, index) =>
@@ -252,7 +312,7 @@ const optimisationLines = (
     "",
     `Best: ${named(best)}, ${objective} ${format(best.value)} over ${best.runs} runs.`,
   );
-  const row = (point: (typeof ranked)[number], rank: number) =>
+  const row = (point: RankedPoint, rank: number) =>
     `| ${[
       String(rank),
       ...point.parameters.map(format),
@@ -297,10 +357,12 @@ export const summariseRun = (
 ): string => {
   const unit = source.clock === "time" ? "t" : "step";
   const optimisation = execution.mode === "optimize" ? execution : null;
+  const ranked = optimisation ? rankedPoints(source, optimisation) : [];
+  const [best] = ranked;
   const byMetric = framesByMetric(source.metricFrames);
   const lines = [
     optimisation
-      ? `**${source.name}**, ${source.runCount} runs per point; the series below are the best point's.`
+      ? `**${source.name}**, ${source.runCount} runs per point; the series below are the ${best && isSelected(source, best) ? "best" : "selected"} point's.`
       : `**${source.name}**, ${source.runCount} runs.`,
   ];
   source.metricSpecs.forEach(({ id, label }, index) => {
@@ -310,6 +372,7 @@ export const summariseRun = (
       lines.push("", ...metricTable(frames, unit));
     }
   });
-  if (optimisation) lines.push("", ...optimisationLines(source, optimisation));
+  if (optimisation)
+    lines.push("", ...optimisationLines(source, optimisation, ranked));
   return lines.join("\n");
 };

@@ -28,8 +28,9 @@ const binsAround = (mean: number): DistributionBin[] => [
 const distributionMetric = (
   metricId: string,
   meanAt: (time: number) => number,
+  at: readonly number[] = times,
 ): MetricFrame[] =>
-  times.map((time, index) => ({
+  at.map((time, index) => ({
     metricId,
     label: metricId,
     outputType: "distribution",
@@ -166,6 +167,54 @@ describe("summariseRun", () => {
     expect(summary.split("\n")[2]).toMatch(new RegExp(`; ${ending}\\.$`, "u"));
   });
 
+  /** Times 0 to 200 in steps of 1. */
+  const longTimes = Array.from({ length: 201 }, (_, index) => index);
+  /** A seeded jitter in [−0.5, 0.5), like Monte Carlo means about a level. */
+  const jitter = (() => {
+    let seed = 1;
+    return () => {
+      seed = (seed * 16_807) % 2_147_483_647;
+      return seed / 2_147_483_647 - 0.5;
+    };
+  })();
+
+  test.each<[string, string, (time: number) => number]>([
+    // A large early transient must not hide a later drift.
+    [
+      "a fall from 100 to 0 by t = 10 and a slow rise after it",
+      "still rising",
+      (time) => (time < 10 ? 100 * (1 - time / 10) : 0) + 0.04 * time,
+    ],
+    // A wave is not a trend.
+    [
+      "a sine of period 50",
+      "fluctuates",
+      (time) => 10 + 5 * Math.sin((2 * Math.PI * time) / 50),
+    ],
+    [
+      "a peak that has died away and stays flat",
+      "settled",
+      (time) => 40 * Math.exp(-(((time - 40) / 10) ** 2)),
+    ],
+    [
+      "a noisy plateau",
+      "settled",
+      (time) => 30 * (1 - Math.exp(-time / 10)) + jitter(),
+    ],
+  ])("%s ends %s", (_name, ending, meanAt) => {
+    const summary = summariseRun(
+      runOf([
+        {
+          id: "metric",
+          label: "Metric",
+          frames: distributionMetric("metric", meanAt, longTimes),
+        },
+      ]),
+      simulate,
+    );
+    expect(summary.split("\n")[2]).toMatch(new RegExp(`; ${ending}\\.$`, "u"));
+  });
+
   describe("an optimisation", () => {
     // The parsed request names the objective by the record's metric id.
     const infected = toPetrinautId("infected");
@@ -198,11 +247,12 @@ describe("summariseRun", () => {
       runCount: 50,
       parameterAxes: axes,
       sweep: {
+        // The best point of `objectives` below, the fourth visited.
         selection: {
           population: { from: 3, to: 3 },
-          ratio: { from: 2, to: 2 },
+          ratio: { from: 6, to: 6 },
         },
-        selectionKey: "population=3,ratio=2",
+        selectionKey: "population=3|ratio=6",
         runsCompleted: 50,
         runsSampled: 50,
         runTarget: null,
@@ -236,7 +286,7 @@ describe("summariseRun", () => {
       const study = summary.slice(summary.indexOf("**Optimisation**"));
       expect(study).toBe(
         [
-          "**Optimisation**: minimise Infected over population 200–5000 (whole numbers), Infected ratio 0.005–0.05; 12 points tried.",
+          "**Optimisation**: minimise Infected over population 200–5000 (whole numbers), Infected ratio 0.005–0.05; 12 distinct points tried.",
           "",
           "Best: population 800, Infected ratio 0.0104, Infected 0.1 over 50 runs.",
           "",
@@ -257,12 +307,25 @@ describe("summariseRun", () => {
       );
     });
 
+    test("names the selected point's series when the selection isn't the best point", () => {
+      // Maximising, the best point is the twelfth visited, not the selection.
+      const summary = summariseRun(studyOf(objectives), {
+        ...minimise,
+        direction: "maximize",
+      });
+      expect(
+        summary.startsWith(
+          "**Study**, 50 runs per point; the series below are the selected point's.",
+        ),
+      ).toBe(true);
+    });
+
     test("ten points or fewer are listed once each, best first; maximising ranks the highest first", () => {
       const summary = summariseRun(studyOf(objectives.slice(0, 4)), {
         ...minimise,
         direction: "maximize",
       });
-      expect(summary).toContain("4 points tried.");
+      expect(summary).toContain("4 distinct points tried.");
       expect(summary).toContain(
         "Best: population 200, Infected ratio 0.005, Infected 0.9 over 50 runs.",
       );
