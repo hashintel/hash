@@ -7,6 +7,7 @@
  * `panda.buildinfo.json` for hosts' Panda extraction.
  */
 
+export * from "./ui/brunch-provider";
 export * from "./ui/chat/ai-assistant-panel";
 export * from "./ui/chat/ai-automatic-tool";
 export * from "./ui/chat/petrinaut";

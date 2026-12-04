@@ -1,0 +1,214 @@
+/** @vitest-environment jsdom */
+import { act, cleanup, render, waitFor } from "@testing-library/react";
+import { use, useLayoutEffect, type ReactNode } from "react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+
+import {
+  createJsonDocHandle,
+  type PetrinautDocHandle,
+} from "@hashintel/petrinaut-core";
+import { ErrorTrackerContext } from "@hashintel/petrinaut/react";
+
+import {
+  BrunchProvider,
+  type BrunchProviderSession,
+  type BrunchProviderState,
+} from "./brunch-provider";
+import { BrunchAssistantContext } from "./editor-api-plugin";
+
+import type { BrunchPanelConversationTracker } from "../client/brunch-panel-transport";
+
+const flueClients = vi.hoisted(
+  () => [] as { readonly fetch: typeof fetch | undefined }[],
+);
+const panelSessions = vi.hoisted(
+  () =>
+    [] as {
+      readonly client: unknown;
+      readonly tracker: BrunchPanelConversationTracker;
+    }[],
+);
+
+vi.mock("@flue/sdk", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@flue/sdk")>()),
+  createFlueClient: (options: { fetch?: typeof fetch }) => {
+    flueClients.push({ fetch: options.fetch });
+    return {
+      observe: () => ({
+        close: () => {},
+        getSnapshot: () => ({ phase: "absent" }),
+        refresh: () => {},
+        subscribe: () => () => {},
+      }),
+    };
+  },
+}));
+vi.mock("../client/brunch-panel-transport", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("../client/brunch-panel-transport")>();
+  return {
+    ...actual,
+    createBrunchPanelTransport: (
+      ...args: Parameters<typeof actual.createBrunchPanelTransport>
+    ) => {
+      panelSessions.push({ client: args[0], tracker: args[1] });
+      return actual.createBrunchPanelTransport(...args);
+    },
+  };
+});
+
+const emptyDefinition = {
+  places: [],
+  transitions: [],
+  types: [],
+  parameters: [],
+  differentialEquations: [],
+};
+const handleFor = (id?: string) =>
+  createJsonDocHandle({
+    ...(id === undefined ? {} : { id }),
+    initial: structuredClone(emptyDefinition),
+  });
+
+/** Brunch's panel content as the editor mounts it: it marks Brunch shown on its handle. */
+const BrunchContent = ({ handle }: { handle: PetrinautDocHandle }) => {
+  const show = use(BrunchAssistantContext)?.show;
+  useLayoutEffect(() => show?.(handle.id), [show, handle.id]);
+  return null;
+};
+
+const sessionFor = (
+  documentId: string,
+  handle: PetrinautDocHandle,
+  fetch?: typeof globalThis.fetch,
+): BrunchProviderSession => ({
+  actorKey: "test-owner",
+  chatEndpoint: "/agents/petrinaut",
+  ...(fetch === undefined ? {} : { fetch }),
+  openDocument: { documentId, editor: { handle, readTitle: () => "Net" } },
+  conversationPointer: {
+    conversationId: null,
+    start: () => {},
+    replace: () => {},
+  },
+  voice: { enabled: false, realtime: false },
+  interviewBudget: { enabled: false, level: "off", setLevel: () => {} },
+  words: { enabled: false },
+});
+
+const states: BrunchProviderState[] = [];
+const ErrorTracker = ({ children }: { children: ReactNode }) => (
+  <ErrorTrackerContext value={{ captureException: () => {} }}>
+    {children}
+  </ErrorTrackerContext>
+);
+const element = (
+  session: BrunchProviderSession | null,
+  contentHandle: PetrinautDocHandle | null,
+) => (
+  <ErrorTracker>
+    <BrunchProvider session={session}>
+      {(state) => {
+        states.push(state);
+        return contentHandle === null ? null : (
+          <BrunchContent handle={contentHandle} />
+        );
+      }}
+    </BrunchProvider>
+  </ErrorTracker>
+);
+const lastState = () => states.at(-1);
+
+beforeEach(() => {
+  flueClients.length = 0;
+  panelSessions.length = 0;
+  states.length = 0;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>(async () => Response.json({ available: false })),
+  );
+});
+afterEach(async () => {
+  cleanup();
+  // Each Flue client is created once its conversation's instance id resolves,
+  // after the render that asked for it; settle them before the next test counts.
+  await Promise.allSettled(panelSessions.map(({ client }) => client));
+  vi.unstubAllGlobals();
+});
+
+test("a new fetch on every render keeps the session's client and tracker, and requests go through the latest", async () => {
+  const handle = handleFor("net-1");
+  const firstFetch = vi.fn<typeof fetch>(async () => new Response());
+  const view = render(element(sessionFor("net-1", handle, firstFetch), handle));
+  await waitFor(() => expect(flueClients).toHaveLength(1));
+  const [built] = panelSessions;
+
+  const fetches = [firstFetch];
+  for (let i = 0; i < 3; i++) {
+    const nextFetch = vi.fn<typeof fetch>(async () => new Response());
+    fetches.push(nextFetch);
+    view.rerender(element(sessionFor("net-1", handle, nextFetch), handle));
+  }
+  await act(async () => {
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
+  });
+
+  expect(flueClients).toHaveLength(1);
+  for (const session of panelSessions) {
+    expect(session.tracker).toBe(built?.tracker);
+    expect(session.client).toBe(built?.client);
+  }
+
+  await flueClients[0]?.fetch?.("https://brunch.test/request");
+  const latestFetch = fetches.at(-1);
+  expect(latestFetch).toHaveBeenCalledWith("https://brunch.test/request");
+  for (const earlier of fetches.slice(0, -1)) {
+    expect(earlier).not.toHaveBeenCalled();
+  }
+});
+
+test("Brunch is not shown while no content is mounted", () => {
+  const handle = handleFor("net-1");
+  render(element(sessionFor("net-1", handle), null));
+  expect(lastState()?.shown).toBe(false);
+});
+
+test("content on the session's document shows Brunch, and another document does not", () => {
+  const handle = handleFor("net-1");
+  const view = render(element(sessionFor("net-1", handle), handle));
+  expect(lastState()?.shown).toBe(true);
+
+  view.rerender(element(sessionFor("net-2", handleFor("net-2")), handle));
+  expect(lastState()?.shown).toBe(false);
+});
+
+test("a version load swaps the handle on the same document, keeping Brunch shown and its client", async () => {
+  const first = handleFor();
+  const view = render(element(sessionFor("web~net", first), first));
+  await waitFor(() => expect(flueClients).toHaveLength(1));
+  const shownFrom = states.length - 1;
+  expect(lastState()?.shown).toBe(true);
+
+  const second = handleFor();
+  expect(second.id).not.toBe(first.id);
+  view.rerender(element(sessionFor("web~net", second), second));
+  await act(async () => {
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
+  });
+
+  expect(states.slice(shownFrom).map(({ shown }) => shown)).not.toContain(
+    false,
+  );
+  expect(flueClients).toHaveLength(1);
+});
+
+test("no session leaves the children mounted with no assistant and no Voice", () => {
+  const handle = handleFor("net-1");
+  const view = render(element(sessionFor("net-1", handle), handle));
+  view.rerender(element(null, handle));
+  expect(lastState()).toEqual({ shown: false, openAIVoiceConfig: null });
+});
