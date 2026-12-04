@@ -1,27 +1,6 @@
 //! Standalone byte-range spans and caller-owned span mapping for standalone or embedded parsing.
 
-use hashql_core::span::{SpanAncestors, SpanId, SpanTable, TextRange};
-
-/// Source byte range for standalone syntax parsing.
-#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
-pub struct Span {
-    /// Byte offset interval into the parsed source string.
-    pub range: TextRange,
-}
-
-impl Span {
-    /// Creates a span covering `range`.
-    #[must_use]
-    pub const fn new(range: TextRange) -> Self {
-        Self { range }
-    }
-}
-
-impl hashql_core::span::Span for Span {
-    fn range(&self) -> TextRange {
-        self.range
-    }
-}
+use hashql_core::span::{SpanId, TextRange};
 
 /// Inserts parsed source ranges into a caller-owned span store.
 ///
@@ -50,11 +29,5 @@ where
 
     fn map_source(&mut self, source_range: TextRange) -> SpanId {
         T::map_source(self, source_range)
-    }
-}
-
-impl SpanMapper for SpanTable<Span> {
-    fn map_range(&mut self, range: TextRange) -> SpanId {
-        self.insert(Span::new(range), SpanAncestors::EMPTY)
     }
 }

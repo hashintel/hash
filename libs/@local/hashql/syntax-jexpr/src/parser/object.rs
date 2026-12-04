@@ -351,14 +351,14 @@ impl ObjectFields {
         }
 
         if let Some(type_field) = self.type_field {
-            if !self.has_unknown_or_error && parser.error_count() == error_start {
+            if !self.has_unknown_or_error && parser.errors().len() == error_start {
                 error(
                     parser,
                     type_field.range,
                     SyntaxErrorKind::Object(ObjectErrorKind::OrphanedType),
                 );
             }
-        } else if count == 0 && !self.has_unknown_or_error && parser.error_count() == error_start {
+        } else if count == 0 && !self.has_unknown_or_error && parser.errors().len() == error_start {
             let range = TextRange::new(open.start(), parser.last_token_end());
             error(
                 parser,
@@ -394,7 +394,7 @@ impl OpenObject {
         let checkpoint = open.checkpoint();
         let open_range = open.range();
         let parser = open.commit();
-        let error_start = parser.error_count();
+        let error_start = parser.errors().len();
 
         (
             Self {

@@ -35,7 +35,7 @@ pub use self::{
     parser::{
         Document, Grammar, GreenTree, Language, ParseCache, Parser, ParserOptions, PeekToken,
     },
-    span::{Span, SpanMapper},
+    span::SpanMapper,
     syntax_kind::{RawSyntaxKind, SyntaxKind},
     syntax_kind_set::{Conjunction, SyntaxKindSet, SyntaxKindSetStorage},
 };

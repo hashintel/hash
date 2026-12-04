@@ -47,16 +47,16 @@ pub const trait SyntaxKind: [const] Id {
     /// Panics if [`Id::MAX`] exceeds `u16::MAX`.
     #[inline]
     #[must_use]
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "assertion above guarantees Self::MAX <= u16::MAX"
+    )]
     fn into_raw(self) -> RawSyntaxKind {
         assert!(
             Self::MAX.as_u32() <= u16::MAX as u32,
             "SyntaxKind variants must fit in rowan::SyntaxKind (u16)"
         );
 
-        #[expect(
-            clippy::cast_possible_truncation,
-            reason = "assertion above guarantees Self::MAX <= u16::MAX"
-        )]
         RawSyntaxKind(self.as_u32() as u16)
     }
 }
