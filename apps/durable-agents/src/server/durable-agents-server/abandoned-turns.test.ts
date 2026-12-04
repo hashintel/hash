@@ -7,7 +7,6 @@ import {
   type Harness,
   LiveDoc,
   MemoryStorage,
-  type TaskId,
 } from "@earendil-works/pi-durable";
 import { obj } from "@earendil-works/pi-schema";
 import { expect, test, vi } from "vitest";
@@ -181,7 +180,7 @@ const openWaitingTurn = async ({ afterDiscardingTurn = false } = {}) => {
     },
     {
       maxTurns: 100,
-      crashLoopRestarts: 5,
+      restartLimit: 5,
       requestSlots: createRequestSlots(1),
     },
     context,
@@ -234,7 +233,9 @@ const openWaitingTurn = async ({ afterDiscardingTurn = false } = {}) => {
             status,
             issuedAt: Date.now(),
             expiresAt: Date.now() + expiresInMs,
-            task: 0,
+            // A delivered call names its tool task: here one that has ended.
+            task:
+              status === "settled" || status === "failure-settled" ? -1 : 0,
             doorbell: null,
             capability: status === "claimed" ? "capability" : null,
             claimed: status !== "pending",
@@ -242,10 +243,6 @@ const openWaitingTurn = async ({ afterDiscardingTurn = false } = {}) => {
             output: null,
             metadata: null,
             binding: seededBinding,
-            // A delivered call names its tool task: here one that has ended.
-            ...(status === "settled" || status === "failure-settled"
-              ? { ownerAtOutcome: { task: -1 as TaskId, restarts: 0 } }
-              : {}),
             ...(started === undefined ? {} : { started, claimant: "tab-1" }),
           };
         }, context),
@@ -500,7 +497,7 @@ test("a sweep between a call's collection and its tool result does not abort the
     },
     {
       maxTurns: 100,
-      crashLoopRestarts: 5,
+      restartLimit: 5,
       requestSlots: createRequestSlots(1),
     },
     context,

@@ -29,8 +29,9 @@
  *     flight at once.
  *   - `DURABLE_AGENTS_ABANDONED_TURN_MS` (600000): how long a running turn
  *     goes unwatched before it is aborted.
- *   - `DURABLE_AGENTS_CRASH_LOOP_RESTARTS` (5, or `Infinity` for never):
- *     restarts in a row after which a task's work is aborted.
+ *   - `DURABLE_AGENTS_RESTART_LIMIT` (5, Pi Durable's default, or
+ *     `Infinity` for never): restarts in a row after which Pi Durable ends a
+ *     task a crash keeps cutting off (`settings.restartLimit`).
  * - The Postgres pool (`poolLimitsFromEnvironment`), integers of 1 or more:
  *   - `DURABLE_AGENTS_PG_POOL_MAX` (32): connections at most, `pg`'s `max`.
  *   - `DURABLE_AGENTS_PG_POOL_WAIT_MS` (10000): how long a query waits for
@@ -46,9 +47,10 @@
  *
  * Each of these is logged as one JSON line on stderr:
  *
- * - a crash-loop abort (`"event": "durable-agents.crash-loop"`);
- * - each of Pi Durable's reports, with its conversation
- *   (`"event": "durable-agents.report"`);
+ * - each of Pi Durable's reports, with its conversation: a task crashes
+ *   ended (`task_interrupted`, or `task_faulted` for `restart_limit`) as
+ *   `"event": "durable-agents.crash-ending"` at `warn`, any other as
+ *   `"event": "durable-agents.report"`;
  * - a stopped conversation's work failing to unwind after its stop answered
  *   (`"event": "durable-agents.stop-error"`);
  * - an idle pool client's error (`"event": "durable-agents.pool-error"`);
@@ -141,17 +143,21 @@ const server = await startDurableAgentsServer({
       });
     },
   },
-  onCrashLoop: (conversationId, tasks) => {
-    logLine({
-      level: "warn",
-      event: "durable-agents.crash-loop",
-      message:
-        "Aborted a conversation's work: a task was cut off by a restart too often.",
-      conversationId,
-      tasks,
-    });
-  },
   onReport: (conversationId, { error, ...report }) => {
+    if (
+      report.kind === "task_interrupted" ||
+      (report.kind === "task_faulted" && report.reason === "restart_limit")
+    ) {
+      logLine({
+        level: "warn",
+        event: "durable-agents.crash-ending",
+        message: `Pi Durable ended a task crashes kept cutting off (${report.reason}).`,
+        conversationId,
+        report,
+        error: errorText(error),
+      });
+      return;
+    }
     logLine({
       level: "error",
       event: "durable-agents.report",
