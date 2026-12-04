@@ -25,7 +25,8 @@
         "error-stack-macros",
         "hash-graph",
         "hash-graph-atlas",
-        "hash-graph-relay"
+        "hash-graph-relay",
+        "hash-queue"
       ]
     },
     "bench:integration:manual": {
@@ -57,7 +58,8 @@
         "error-stack-macros",
         "hash-graph",
         "hash-graph-atlas",
-        "hash-graph-relay"
+        "hash-graph-relay",
+        "hash-queue"
       ]
     },
     "test:integration:manual": {
