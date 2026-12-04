@@ -277,9 +277,9 @@ where
 
     /// Tries to become the only connection that publishes the outbox as `relay`.
     ///
-    /// Returns `false` if another connection holds that role. The role is a session-level advisory
-    /// lock: the database releases it when the connection of this store closes, also when the
-    /// process holding it dies.
+    /// Returns `false` if another connection holds that role, and `true` if the connection of this
+    /// store holds it already. The role is a session-level advisory lock: the database releases it
+    /// when the connection of this store closes, also when the process holding it dies.
     ///
     /// # Errors
     ///
@@ -291,14 +291,59 @@ where
     ) -> Result<bool, Report<QueryError>> {
         self.as_client()
             .query_one(
-                "SELECT pg_try_advisory_lock(
+                // A session can take an advisory lock more than once and has to release it as
+                // often. Taking it only once lets a single unlock release it.
+                "SELECT CASE
+                    WHEN EXISTS (
+                        SELECT FROM pg_locks
+                        WHERE locktype = 'advisory'
+                          AND pid = pg_backend_pid()
+                          AND classid = 'entity_outbox_cursor'::regclass::oid
+                          AND objid = hashtext($1)::oid
+                          AND objsubid = 2
+                    ) THEN TRUE
+                    ELSE pg_try_advisory_lock(
+                        'entity_outbox_cursor'::regclass::oid::integer,
+                        hashtext($1)
+                    )
+                 END",
+                &[&relay],
+            )
+            .instrument(tracing::info_span!(
+                "LOCK entity outbox relay",
+                otel.kind = "client",
+                db.system = "postgresql",
+                peer.service = "Postgres",
+            ))
+            .await
+            .and_then(|row| row.try_get(0))
+            .change_context(QueryError)
+    }
+
+    /// Gives up the role [`try_lock_entity_outbox_relay`] took for `relay`.
+    ///
+    /// Returns `false` if the connection of this store did not hold that role.
+    ///
+    /// # Errors
+    ///
+    /// - if the lock could not be released
+    ///
+    /// [`try_lock_entity_outbox_relay`]: Self::try_lock_entity_outbox_relay
+    #[tracing::instrument(level = "debug", skip(self))]
+    pub async fn unlock_entity_outbox_relay(
+        &self,
+        relay: &str,
+    ) -> Result<bool, Report<QueryError>> {
+        self.as_client()
+            .query_one(
+                "SELECT pg_advisory_unlock(
                     'entity_outbox_cursor'::regclass::oid::integer,
                     hashtext($1)
                  )",
                 &[&relay],
             )
             .instrument(tracing::info_span!(
-                "LOCK entity outbox relay",
+                "UNLOCK entity outbox relay",
                 otel.kind = "client",
                 db.system = "postgresql",
                 peer.service = "Postgres",
