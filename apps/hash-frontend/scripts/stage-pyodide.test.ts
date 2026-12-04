@@ -1,6 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { createHash } from "node:crypto";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 
-import { planPyodideStaging } from "./stage-pyodide";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { planPyodideStaging, stageWheel } from "./stage-pyodide";
 
 const npmLock = {
   info: { python: "3.14.2" },
@@ -167,5 +172,58 @@ describe("planPyodideStaging", () => {
         pinnedWheels,
       }),
     ).toThrow(/scipy/);
+  });
+});
+
+describe("stageWheel", () => {
+  const body = new TextEncoder().encode("wheel bytes");
+  const wheel = {
+    fileName: "optuna-5.0.0-py3-none-any.whl",
+    url: "https://files.pythonhosted.org/packages/90/e5/optuna-5.0.0-py3-none-any.whl",
+    sha256: createHash("sha256").update(body).digest("hex"),
+  };
+
+  let directory: string;
+  const fetchMock = vi.fn<typeof fetch>();
+
+  beforeEach(async () => {
+    directory = await mkdtemp(path.join(tmpdir(), "stage-pyodide-"));
+    fetchMock.mockReset();
+    vi.stubGlobal("fetch", fetchMock);
+  });
+
+  afterEach(async () => {
+    vi.unstubAllGlobals();
+    await rm(directory, { recursive: true, force: true });
+  });
+
+  it("writes a fetched wheel whose sha256 matches the pin", async () => {
+    fetchMock.mockResolvedValue(new Response(body));
+
+    await stageWheel(wheel, directory);
+
+    expect(fetchMock).toHaveBeenCalledWith(wheel.url, {
+      signal: expect.any(AbortSignal),
+    });
+    expect(
+      new Uint8Array(await readFile(path.join(directory, wheel.fileName))),
+    ).toEqual(body);
+  });
+
+  it("fails and writes nothing when a fetched wheel's sha256 does not match the pin", async () => {
+    fetchMock.mockResolvedValue(new Response("tampered bytes"));
+
+    await expect(stageWheel(wheel, directory)).rejects.toThrow(
+      new RegExp(`sha256 \\w+, but ${wheel.sha256} is pinned`),
+    );
+    expect(await readdir(directory)).toEqual([]);
+  });
+
+  it("does not fetch a wheel already staged with the pinned sha256", async () => {
+    await writeFile(path.join(directory, wheel.fileName), body);
+
+    await stageWheel(wheel, directory);
+
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

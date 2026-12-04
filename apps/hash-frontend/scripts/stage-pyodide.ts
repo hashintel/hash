@@ -173,19 +173,38 @@ const sha256Of = (bytes: Uint8Array) =>
 const readJson = async (file: string): Promise<unknown> =>
   JSON.parse(await readFile(file, "utf8"));
 
-const stageWheel = async (wheel: StagedWheel, directory: string) => {
+/** How long one wheel's download may take before staging fails. */
+const fetchTimeoutMs = 60_000;
+
+/**
+ * Fetches a wheel into `directory` unless it is already there with the pinned
+ * `sha256`. Throws, writing nothing, when the fetched body's `sha256` differs
+ * from the pin or the download takes longer than `fetchTimeoutMs`.
+ */
+export const stageWheel = async (wheel: StagedWheel, directory: string) => {
   const target = path.join(directory, wheel.fileName);
   const existing = await readFile(target).catch(() => null);
   if (existing && sha256Of(existing) === wheel.sha256) {
     return;
   }
-  const response = await fetch(wheel.url);
-  if (!response.ok) {
-    throw new Error(
-      `Fetching ${wheel.url} failed with status ${response.status}`,
-    );
-  }
-  const bytes = new Uint8Array(await response.arrayBuffer());
+  const signal = AbortSignal.timeout(fetchTimeoutMs);
+  const bytes = await (async () => {
+    const response = await fetch(wheel.url, { signal });
+    if (!response.ok) {
+      throw new Error(
+        `Fetching ${wheel.url} failed with status ${response.status}`,
+      );
+    }
+    return new Uint8Array(await response.arrayBuffer());
+  })().catch((error: unknown) => {
+    if (signal.aborted) {
+      throw new Error(
+        `Fetching ${wheel.url} took longer than ${fetchTimeoutMs / 1000} s`,
+        { cause: error },
+      );
+    }
+    throw error;
+  });
   const actual = sha256Of(bytes);
   if (actual !== wheel.sha256) {
     throw new Error(
