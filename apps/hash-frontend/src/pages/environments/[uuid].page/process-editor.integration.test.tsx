@@ -432,16 +432,8 @@ vi.mock(
   },
 );
 
-vi.mock("@hashintel/brunch-agent/ui", async (importOriginal) => ({
-  createHashPetrinautSaveTool: (await importOriginal<typeof BrunchUi>())
-    .createHashPetrinautSaveTool,
-  BrunchAssistantContext: brunchHostContext,
-  brunchPlugin: brunchPluginMarker,
-  // Stand-ins named for HASH's real Petrinaut tools; Brunch runs them.
-  hashPetrinautHostTools: Object.keys(
-    (await import("@hashintel/brunch-agent")).hashPetrinautTools,
-  ).map((toolName) => ({ toolName })),
-  useBrunchAssistant: (input: BrunchInput) => {
+vi.mock("@hashintel/brunch-agent/ui", async (importOriginal) => {
+  const useBrunchAssistant = (input: BrunchInput) => {
     useLayoutEffect(() => {
       observed.brunch = input;
     });
@@ -452,8 +444,25 @@ vi.mock("@hashintel/brunch-agent/ui", async (importOriginal) => ({
       };
     }, []);
     return { assistant: null, openAIVoiceConfig: null };
-  },
-}));
+  };
+  const { brunchProviderStandIn } =
+    await import("./process-editor/petrinaut-editor/process-petrinaut/brunch-provider-stand-in");
+  return {
+    createHashPetrinautSaveTool: (await importOriginal<typeof BrunchUi>())
+      .createHashPetrinautSaveTool,
+    BrunchAssistantContext: brunchHostContext,
+    BrunchProvider: brunchProviderStandIn({
+      context: brunchHostContext,
+      useBrunchAssistant,
+    }),
+    brunchPlugin: brunchPluginMarker,
+    // Stand-ins named for HASH's real Petrinaut tools; Brunch runs them.
+    hashPetrinautHostTools: Object.keys(
+      (await import("@hashintel/brunch-agent")).hashPetrinautTools,
+    ).map((toolName) => ({ toolName })),
+    useBrunchAssistant,
+  };
+});
 
 /** Apollo's hooks over the fake graph; documents and SDK stay real. */
 vi.mock("@apollo/client", async (importOriginal) => {

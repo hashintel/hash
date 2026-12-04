@@ -1,24 +1,14 @@
-import {
-  memo,
-  use,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useState,
-} from "react";
+import { use, useEffect, useMemo, useState } from "react";
 
 import { brunchRoutes } from "@hashintel/brunch-agent";
 import {
-  BrunchAssistantContext,
   type BrunchConversationPointer,
   type BrunchHostSave,
   type BrunchOpenDocument,
   brunchPlugin,
+  BrunchProvider,
+  type BrunchProviderSession,
   hashPetrinautHostTools,
-  type PetrinautAiAssistant,
-  type PetrinautAiAutomaticTool,
-  useBrunchAssistant,
   type VersionLoad,
 } from "@hashintel/brunch-agent/ui";
 import {
@@ -47,8 +37,7 @@ const brunchIdentityEndpoint = (origin: string) =>
 
 /**
  * Carries Brunch's requests with the user's HASH session cookie, from which
- * Brunch learns who they are from hash-api. Module-level, so its identity
- * never changes: a new one would recreate the conversation's client.
+ * Brunch learns who they are from hash-api.
  */
 const brunchFetch: typeof fetch = (input, init) =>
   fetch(input, { ...init, credentials: "include" });
@@ -136,74 +125,6 @@ const useBrunchConnection = (): {
 };
 
 /**
- * Brunch's assistant for one saved net, mounted only while it is offered, so
- * the hook never runs without an actor key. Renders nothing: it hands the
- * assistant to its parent, which keeps `<Petrinaut>` mounted whether or not
- * Brunch is offered. Unmounting withdraws it.
- *
- * Memoised, and its props must stay stable: the hook returns a new assistant
- * on every render, so if the parent's update re-rendered this component, each
- * hand-over would schedule the next and never settle.
- */
-const BrunchSession = memo(
-  ({
-    actorKey,
-    chatEndpoint,
-    openDocument,
-    conversationPointer,
-    shown,
-    hostTools,
-    hostSave,
-    versionLoad,
-    onChange,
-  }: {
-    actorKey: string;
-    /** Brunch's HASH agent. */
-    chatEndpoint: string;
-    openDocument: BrunchOpenDocument;
-    /** The open net's conversation with Brunch. */
-    conversationPointer: BrunchConversationPointer;
-    /** The editor shows Brunch's assistant. */
-    shown: boolean;
-    /**
-     * Reads of the HASH graph, run here as the signed-in user, and the
-     * agent's Petrinaut tools, run on the editor.
-     */
-    hostTools: readonly PetrinautAiAutomaticTool[];
-    /** The editor's Save, which the agent runs once the user approves it. */
-    hostSave: BrunchHostSave;
-    /**
-     * Brunch tells its agent about a load once, on the next turn, and the
-     * Ledger marks reflections on elements the loaded version lacks.
-     */
-    versionLoad: VersionLoad | undefined;
-    onChange: (assistant: PetrinautAiAssistant | null) => void;
-  }) => {
-    const { assistant } = useBrunchAssistant({
-      actorKey,
-      chatEndpoint,
-      fetch: brunchFetch,
-      selected: shown,
-      openDocument,
-      conversationPointer,
-      voice: brunchVoice,
-      interviewBudget: brunchInterviewBudget,
-      words: brunchWords,
-      hostTools,
-      hostSave,
-      ...(versionLoad === undefined ? {} : { versionLoad }),
-    });
-
-    useLayoutEffect(() => {
-      onChange(assistant);
-      return () => onChange(null);
-    }, [assistant, onChange]);
-
-    return null;
-  },
-);
-
-/**
  * The Petrinaut editor for the open net, with Brunch as its assistant while
  * the user may edit it, saved or a draft, and the account's actor key is
  * known. Rendered inside the editor's `ErrorTrackerContext`, so Brunch's
@@ -245,21 +166,6 @@ export const ProcessPetrinaut = ({
     () => [...graphReads, ...hashPetrinautHostTools],
     [graphReads],
   );
-  const [brunchAssistant, setBrunchAssistant] =
-    useState<PetrinautAiAssistant | null>(null);
-  // Brunch's panel content marks Brunch as shown while the editor mounts it.
-  // A load replaces the handle, and the old content's unmark runs before the
-  // new content's mark in the same commit, so Brunch stays shown across it.
-  const [brunchShown, setBrunchShown] = useState(false);
-  const showBrunch = useCallback(() => {
-    setBrunchShown(true);
-    return () => setBrunchShown(false);
-  }, []);
-  const brunchHost = useMemo(
-    () => ({ assistant: brunchAssistant, show: showBrunch }),
-    [brunchAssistant, showBrunch],
-  );
-
   const editor = useMemo(() => ({ handle, readTitle }), [handle, readTitle]);
   // Brunch edits and saves the net, so it is offered only on nets the user
   // may edit.
@@ -268,40 +174,43 @@ export const ProcessPetrinaut = ({
     [entityId, readonly, editor],
   );
 
-  const brunchAvailable =
-    brunch !== null && openDocument !== null && conversationPointer !== null;
+  // Each field keeps its identity while the open net and the account do. A
+  // load replaces the handle but keeps the net's document, so Brunch stays
+  // shown, and connected, across it.
+  const brunchSession: BrunchProviderSession | null =
+    brunch === null || openDocument === null || conversationPointer === null
+      ? null
+      : {
+          actorKey: brunch.actorKey,
+          chatEndpoint: brunchChatEndpoint(brunch.origin),
+          fetch: brunchFetch,
+          openDocument,
+          conversationPointer,
+          voice: brunchVoice,
+          interviewBudget: brunchInterviewBudget,
+          words: brunchWords,
+          hostTools,
+          hostSave,
+          ...(versionLoad === undefined ? {} : { versionLoad }),
+        };
 
   return (
-    <>
-      {brunchAvailable && (
-        <BrunchSession
-          actorKey={brunch.actorKey}
-          chatEndpoint={brunchChatEndpoint(brunch.origin)}
-          openDocument={openDocument}
-          conversationPointer={conversationPointer}
-          shown={brunchShown}
-          hostTools={hostTools}
-          hostSave={hostSave}
-          versionLoad={versionLoad}
-          onChange={setBrunchAssistant}
-        />
-      )}
-      {/* Brunch's plugin renders its chat from this, inside the editor. */}
-      <BrunchAssistantContext value={brunchHost}>
-        {/* The title is the breadcrumbs' final crumb, so the editor's own
-            title field stays hidden. */}
-        <Petrinaut
-          handle={handle}
-          createNewNet={noNetSwitchingError}
-          existingNets={[]}
-          hideNetManagementControls="all"
-          loadPetriNet={noNetSwitchingError}
-          plugins={brunchAvailable ? editorPluginsWithBrunch : editorPlugins}
-          readonly={readonly}
-          setTitle={setTitle}
-          title={title}
-        />
-      </BrunchAssistantContext>
-    </>
+    <BrunchProvider session={brunchSession}>
+      {/* The title is the breadcrumbs' final crumb, so the editor's own
+          title field stays hidden. */}
+      <Petrinaut
+        handle={handle}
+        createNewNet={noNetSwitchingError}
+        existingNets={[]}
+        hideNetManagementControls="all"
+        loadPetriNet={noNetSwitchingError}
+        plugins={
+          brunchSession === null ? editorPlugins : editorPluginsWithBrunch
+        }
+        readonly={readonly}
+        setTitle={setTitle}
+        title={title}
+      />
+    </BrunchProvider>
   );
 };

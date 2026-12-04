@@ -112,31 +112,38 @@ vi.mock("@hashintel/petrinaut", async () => {
 
 vi.mock("@hashintel/brunch-agent/ui", async (importOriginal) => {
   const { ErrorTrackerContext } = await import("@hashintel/petrinaut");
+  const { brunchProviderStandIn } =
+    await import("./petrinaut-editor/process-petrinaut/brunch-provider-stand-in");
+  // Mirrors the hook's contract: its runner's `documentHandle` is the open
+  // document's editor handle, and its failures go to the tracker the hook
+  // reads where it is called.
+  const useBrunchAssistant = (
+    input: Parameters<typeof BrunchUi.useBrunchAssistant>[0],
+  ) => {
+    observed.brunchInputs.push(input);
+    const { captureException } = use(ErrorTrackerContext);
+    const failure = observed.brunchFailure;
+    useEffect(() => {
+      if (failure) {
+        captureException(failure.error, {
+          source: failure.source,
+          tags: { phase: "absent" },
+        });
+      }
+    }, [captureException, failure]);
+    return { assistant: null, openAIVoiceConfig: null };
+  };
   return {
     createHashPetrinautSaveTool: (await importOriginal<typeof BrunchUi>())
       .createHashPetrinautSaveTool,
     BrunchAssistantContext: brunchHostContext,
+    BrunchProvider: brunchProviderStandIn({
+      context: brunchHostContext,
+      useBrunchAssistant,
+    }),
     brunchPlugin: brunchPluginMarker,
     hashPetrinautHostTools: [{ toolName: "petrinaut_create_place" }],
-    // Mirrors the hook's contract: its runner's `documentHandle` is the
-    // open document's editor handle, and its failures go to the tracker the
-    // hook reads where it is called.
-    useBrunchAssistant: (
-      input: Parameters<typeof BrunchUi.useBrunchAssistant>[0],
-    ) => {
-      observed.brunchInputs.push(input);
-      const { captureException } = use(ErrorTrackerContext);
-      const failure = observed.brunchFailure;
-      useEffect(() => {
-        if (failure) {
-          captureException(failure.error, {
-            source: failure.source,
-            tags: { phase: "absent" },
-          });
-        }
-      }, [captureException, failure]);
-      return { assistant: null, openAIVoiceConfig: null };
-    },
+    useBrunchAssistant,
   };
 });
 

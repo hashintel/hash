@@ -6,9 +6,10 @@
 import { useMemo, useState } from "react";
 
 import {
-  BrunchAssistantContext,
+  BrunchProvider,
   brunchPlugin,
-  useBrunchAssistant,
+  type BrunchProviderSession,
+  type BrunchProviderState,
 } from "@hashintel/brunch-agent/ui";
 import { CommandRegistryProvider } from "@hashintel/petrinaut/react";
 import { Petrinaut } from "@hashintel/petrinaut/ui";
@@ -123,14 +124,6 @@ export const LocalStorageDemoApp = ({
   } = useWordsPreference();
   const [brunchFirst] = useState(() => readAssistantSelection() === "brunch");
   const plugins = editorPlugins(brunchFirst);
-  // Brunch's panel content marks the document it shows Brunch on while the
-  // editor mounts it.
-  const [brunchShownOn, setBrunchShownOn] = useState<string | null>(null);
-  const showBrunch = (documentId: string) => {
-    setBrunchShownOn(documentId);
-    return () =>
-      setBrunchShownOn((shownOn) => (shownOn === documentId ? null : shownOn));
-  };
   /**
    * History is left to the library's default on purpose. That default already
    * replaces rather than pushes while an intent continues, so a drag-select
@@ -153,10 +146,6 @@ export const LocalStorageDemoApp = ({
   const currentNetId = currentDocument?.documentId ?? null;
 
   const { activeHandle, unsavedChangeMessage } = useActiveHandle(repository);
-  // Brunch connects only while the editor shows it on the open net's handle.
-  // Brunch reports `api.document.id`, which the editor takes from that
-  // handle's `id`; were the two to differ, Brunch would never connect.
-  const brunchShown = activeHandle?.handle.id === brunchShownOn;
 
   const existingNets: MinimalNetMetadata[] = repository.records
     .map((document) => ({
@@ -224,14 +213,13 @@ export const LocalStorageDemoApp = ({
         : { documentId: currentNetId, editor: brunchEditor },
     [currentNetId, brunchEditor],
   );
-  const brunch = useBrunchAssistant({
+  const brunchSession: BrunchProviderSession = {
     actorKey: brunchActorKey,
     // The website calls Brunch from the browser, which may reach a Brunch
     // that predates the actor header. Temporary: drop once the website sends
     // the actor from its own server-side hop.
     legacyActorHeader: true,
     chatEndpoint: brunchPreviewConfig.chatEndpoint,
-    selected: brunchShown,
     starterChips: brunchStarterChips,
     openDocument: brunchOpenDocument,
     voice: {
@@ -244,40 +232,37 @@ export const LocalStorageDemoApp = ({
       setLevel: setInterviewBudgetLevel,
     },
     words: { enabled: wordsPreferenceReady && wordsEnabled },
-  });
+  };
 
-  if (repository.status.state === "ready" && currentDocument === null) {
+  const renderPage = (brunch: BrunchProviderState) => {
+    if (repository.status.state === "ready" && currentDocument === null) {
+      return (
+        <StatusPage
+          title="Local document not found"
+          body="Documents are saved in the browser that created them. Open this link in that browser, or go back to your documents."
+        />
+      );
+    }
+
+    if (
+      repository.status.state === "loading" ||
+      currentDocument === null ||
+      !activeHandle ||
+      activeHandle.document.documentId !== currentDocument.documentId
+    ) {
+      return <p>Loading document…</p>;
+    }
+
     return (
-      <StatusPage
-        title="Local document not found"
-        body="Documents are saved in the browser that created them. Open this link in that browser, or go back to your documents."
-      />
-    );
-  }
-
-  if (
-    repository.status.state === "loading" ||
-    currentDocument === null ||
-    !activeHandle ||
-    activeHandle.document.documentId !== currentDocument.documentId
-  ) {
-    return <p>Loading document…</p>;
-  }
-
-  return (
-    <div
-      style={{
-        height: "100vh",
-        position: "relative",
-        width: "100vw",
-      }}
-    >
-      {notice !== null ? <UnsavedChangeNotice message={notice} /> : null}
-      <CommandRegistryProvider>
-        {/* Brunch's plugin renders its chat from this, inside the editor. */}
-        <BrunchAssistantContext
-          value={{ assistant: brunch.assistant, show: showBrunch }}
-        >
+      <div
+        style={{
+          height: "100vh",
+          position: "relative",
+          width: "100vw",
+        }}
+      >
+        {notice !== null ? <UnsavedChangeNotice message={notice} /> : null}
+        <CommandRegistryProvider>
           <Petrinaut
             handle={activeHandle.handle}
             existingNets={existingNets}
@@ -290,7 +275,7 @@ export const LocalStorageDemoApp = ({
             slots={{
               settingsLabs: brunchPreviewConfig.isBrunchConfigured ? (
                 <AssistantLabsSettings
-                  brunchActive={brunchShown}
+                  brunchActive={brunch.shown}
                   interviewBudgetEnabled={interviewBudgetEnabled}
                   interviewBudgetPreferenceReady={
                     interviewBudgetPreferenceReady
@@ -301,7 +286,7 @@ export const LocalStorageDemoApp = ({
                   setInterviewBudgetEnabled={setInterviewBudgetEnabled}
                   setRealtimeEnabled={setRealtimeEnabled}
                   setVoiceEnabled={setVoiceEnabled}
-                  voiceEnabled={brunchShown && voiceEnabled}
+                  voiceEnabled={brunch.shown && voiceEnabled}
                   voicePreferenceReady={voicePreferenceReady}
                   wordsEnabled={wordsEnabled}
                   wordsPreferenceReady={wordsPreferenceReady}
@@ -311,8 +296,12 @@ export const LocalStorageDemoApp = ({
             }}
             title={currentDocument.title}
           />
-        </BrunchAssistantContext>
-      </CommandRegistryProvider>
-    </div>
-  );
+        </CommandRegistryProvider>
+      </div>
+    );
+  };
+
+  // Around every state of the page, so Brunch's session survives the
+  // "Loading document…" between nets.
+  return <BrunchProvider session={brunchSession}>{renderPage}</BrunchProvider>;
 };

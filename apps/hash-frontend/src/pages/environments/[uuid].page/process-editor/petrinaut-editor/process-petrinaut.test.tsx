@@ -67,19 +67,28 @@ vi.mock("@hashintel/petrinaut", () => ({
   },
 }));
 
-vi.mock("@hashintel/brunch-agent/ui", async (importOriginal) => ({
-  createHashPetrinautSaveTool: (await importOriginal<typeof BrunchUi>())
-    .createHashPetrinautSaveTool,
-  BrunchAssistantContext: brunchHostContext,
-  brunchPlugin: brunchPluginMarker,
-  hashPetrinautHostTools: [],
-  useBrunchAssistant: (
+vi.mock("@hashintel/brunch-agent/ui", async (importOriginal) => {
+  const useBrunchAssistant = (
     input: Parameters<typeof BrunchUi.useBrunchAssistant>[0],
   ) => {
     observed.brunchInputs.push(input);
     return { assistant: {}, openAIVoiceConfig: null };
-  },
-}));
+  };
+  const { brunchProviderStandIn } =
+    await import("./process-petrinaut/brunch-provider-stand-in");
+  return {
+    createHashPetrinautSaveTool: (await importOriginal<typeof BrunchUi>())
+      .createHashPetrinautSaveTool,
+    BrunchAssistantContext: brunchHostContext,
+    BrunchProvider: brunchProviderStandIn({
+      context: brunchHostContext,
+      useBrunchAssistant,
+    }),
+    brunchPlugin: brunchPluginMarker,
+    hashPetrinautHostTools: [],
+    useBrunchAssistant,
+  };
+});
 
 const hashGraphReadTools = vi.hoisted((): unknown[] => []);
 
