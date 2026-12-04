@@ -282,7 +282,13 @@ const heading = () =>
     .getAllByRole("region", { name: "Drafted experiment" })
     .map((section) => section.getAttribute("data-draft-status"));
 
-describe("BrunchDraftExperimentWidget", () => {
+/**
+ * A run calls the host only once it has imported the code check, which brings
+ * the TypeScript compiler; the first import takes seconds in CI.
+ */
+const checkedRunStartTimeout = 15_000;
+
+describe("BrunchDraftExperimentWidget", { timeout: 20_000 }, () => {
   beforeEach(() => {
     resetBrunchEditorDrafts();
   });
@@ -508,7 +514,9 @@ describe("BrunchDraftExperimentWidget", () => {
     await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
     expect(submit.mock.calls[0]?.[0]).toMatchObject({ status: "drafted" });
     fireEvent.click(screen.getByRole("button", { name: "Run" }));
-    await waitFor(() => expect(runExperiment).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(runExperiment).toHaveBeenCalledTimes(1), {
+      timeout: checkedRunStartTimeout,
+    });
     expect(
       screen.queryByText(/model changed since this was drafted/u),
     ).toBeNull();
@@ -902,7 +910,9 @@ describe("BrunchDraftExperimentWidget", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Run" }));
 
-    await waitFor(() => expect(runExperiment).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(runExperiment).toHaveBeenCalledTimes(1), {
+      timeout: checkedRunStartTimeout,
+    });
     // A request that compiles reaches the host as the card prepared it.
     expect(runExperiment).toHaveBeenCalledWith(
       prepareExperiment(makeRequest(), makeDefinition(), "Support desk")
@@ -973,8 +983,9 @@ describe("BrunchDraftExperimentWidget", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Run" }));
 
-    await waitFor(() =>
-      expect(screen.getByRole("status").textContent).toBe("Failed"),
+    await waitFor(
+      () => expect(screen.getByRole("status").textContent).toBe("Failed"),
+      { timeout: checkedRunStartTimeout },
     );
     expect(runExperiment).not.toHaveBeenCalled();
     expect(
@@ -1000,8 +1011,9 @@ describe("BrunchDraftExperimentWidget", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Run" }));
 
-    await waitFor(() =>
-      expect(screen.getByRole("status").textContent).toBe("Failed"),
+    await waitFor(
+      () => expect(screen.getByRole("status").textContent).toBe("Failed"),
+      { timeout: checkedRunStartTimeout },
     );
     expect(screen.getByRole("status").textContent).toBe("Failed");
     expect(screen.getByText("Compilation failed")).toBeTruthy();
@@ -1010,7 +1022,9 @@ describe("BrunchDraftExperimentWidget", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Retry run" }));
 
-    await waitFor(() => expect(runExperiment).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(runExperiment).toHaveBeenCalledTimes(2), {
+      timeout: checkedRunStartTimeout,
+    });
     await waitFor(() =>
       expect(screen.getByRole("status").textContent).toBe("Finished"),
     );
@@ -1038,8 +1052,9 @@ describe("BrunchDraftExperimentWidget", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Run" }));
 
-    await waitFor(() =>
-      expect(screen.getByRole("status").textContent).toBe("Failed"),
+    await waitFor(
+      () => expect(screen.getByRole("status").textContent).toBe("Failed"),
+      { timeout: checkedRunStartTimeout },
     );
     expect(screen.getByText("Compilation failed")).toBeTruthy();
     expect(screen.getByText("3 runs")).toBeTruthy();
@@ -1050,7 +1065,9 @@ describe("BrunchDraftExperimentWidget", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Retry run" }));
 
-    await waitFor(() => expect(runExperiment).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(runExperiment).toHaveBeenCalledTimes(2), {
+      timeout: checkedRunStartTimeout,
+    });
     await waitFor(() =>
       expect(screen.getByRole("status").textContent).toBe("Finished"),
     );
@@ -1096,8 +1113,9 @@ describe("BrunchDraftExperimentWidget", () => {
     );
     expect(reportExperimentRunning).toHaveBeenLastCalledWith(false);
     fireEvent.click(screen.getByRole("button", { name: "Run" }));
-    await waitFor(() =>
-      expect(reportExperimentRunning).toHaveBeenLastCalledWith(true),
+    await waitFor(
+      () => expect(reportExperimentRunning).toHaveBeenLastCalledWith(true),
+      { timeout: checkedRunStartTimeout },
     );
     followUp.rerender(
       <BrunchExperimentFollowUp
@@ -1125,7 +1143,11 @@ describe("BrunchDraftExperimentWidget", () => {
     });
     await waitFor(() => expect(submit).toHaveBeenCalledOnce());
     fireEvent.click(screen.getByRole("button", { name: "Run" }));
-    await screen.findByText("Finished");
+    await screen.findByText(
+      "Finished",
+      {},
+      { timeout: checkedRunStartTimeout },
+    );
     const send = vi
       .fn<FlueClient["send"]>()
       .mockRejectedValueOnce(
@@ -1270,7 +1292,11 @@ describe("BrunchDraftExperimentWidget", () => {
     });
     await waitFor(() => expect(submit).toHaveBeenCalledOnce());
     fireEvent.click(screen.getByRole("button", { name: "Run" }));
-    await screen.findByRole("button", { name: "Retry run" });
+    await screen.findByRole(
+      "button",
+      { name: "Retry run" },
+      { timeout: checkedRunStartTimeout },
+    );
     definition.set({
       ...definition.get(),
       places: [
@@ -1286,7 +1312,11 @@ describe("BrunchDraftExperimentWidget", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Retry run" }));
     expect(
-      await screen.findByRole("button", { name: "Accept current model" }),
+      await screen.findByRole(
+        "button",
+        { name: "Accept current model" },
+        { timeout: checkedRunStartTimeout },
+      ),
     ).toBeTruthy();
     expect(runExperiment).toHaveBeenCalledOnce();
     fireEvent.click(
@@ -1295,7 +1325,9 @@ describe("BrunchDraftExperimentWidget", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Retry against current model" }),
     );
-    await waitFor(() => expect(runExperiment).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(runExperiment).toHaveBeenCalledTimes(2), {
+      timeout: checkedRunStartTimeout,
+    });
   });
 
   it("shows the run error when a run against an accepted model fails", async () => {
@@ -1313,7 +1345,11 @@ describe("BrunchDraftExperimentWidget", () => {
     });
     await waitFor(() => expect(submit).toHaveBeenCalledOnce());
     fireEvent.click(screen.getByRole("button", { name: "Run" }));
-    await screen.findByRole("button", { name: "Retry run" });
+    await screen.findByRole(
+      "button",
+      { name: "Retry run" },
+      { timeout: checkedRunStartTimeout },
+    );
     definition.set({
       ...definition.get(),
       places: [
@@ -1329,13 +1365,23 @@ describe("BrunchDraftExperimentWidget", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Retry run" }));
     fireEvent.click(
-      await screen.findByRole("button", { name: "Accept current model" }),
+      await screen.findByRole(
+        "button",
+        { name: "Accept current model" },
+        { timeout: checkedRunStartTimeout },
+      ),
     );
     fireEvent.click(
       screen.getByRole("button", { name: "Retry against current model" }),
     );
 
-    expect(await screen.findByText("Still unavailable")).toBeTruthy();
+    expect(
+      await screen.findByText(
+        "Still unavailable",
+        {},
+        { timeout: checkedRunStartTimeout },
+      ),
+    ).toBeTruthy();
     expect(
       screen.queryByText(/model changed since this was drafted/u),
     ).toBeNull();
@@ -1481,8 +1527,9 @@ describe("BrunchDraftExperimentWidget", () => {
 
       fireEvent.click(screen.getByRole("button", { name: "Run" }));
 
-      await waitFor(() =>
-        expect(screen.getByRole("status").textContent).toBe("Failed"),
+      await waitFor(
+        () => expect(screen.getByRole("status").textContent).toBe("Failed"),
+        { timeout: checkedRunStartTimeout },
       );
       expect(screen.getByRole("status").textContent).toBe("Failed");
       expect(screen.getByText("Compilation failed")).toBeTruthy();
@@ -1536,7 +1583,9 @@ describe("BrunchDraftExperimentWidget", () => {
         runButton.click();
       });
       // The run starts once the check has loaded, still only once.
-      await waitFor(() => expect(runExperiment).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(runExperiment).toHaveBeenCalledTimes(1), {
+        timeout: checkedRunStartTimeout,
+      });
       expect(screen.getByRole("status").textContent).toBe("Validating");
       act(() =>
         reportProgress?.({
@@ -1642,7 +1691,9 @@ describe("BrunchDraftExperimentWidget", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Run against current model" }),
     );
-    await waitFor(() => expect(runExperiment).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(runExperiment).toHaveBeenCalledTimes(1), {
+      timeout: checkedRunStartTimeout,
+    });
   });
 
   it("requires a separate acknowledgement before running a changed model", async () => {
@@ -1675,7 +1726,9 @@ describe("BrunchDraftExperimentWidget", () => {
     });
 
     fireEvent.click(runReviewed);
-    await waitFor(() => expect(runExperiment).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(runExperiment).toHaveBeenCalledTimes(1), {
+      timeout: checkedRunStartTimeout,
+    });
   });
 
   it("refuses to run when the current model no longer prepares", async () => {
