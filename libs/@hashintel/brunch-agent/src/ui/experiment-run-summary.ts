@@ -35,12 +35,18 @@ const listedPoints = 5;
  *   times the noise. The last test keeps a full wave, which a straight line
  *   fits with a steep slope, from reading as a trend.
  * - "settled": otherwise, when the mean stays within `settledShare` of its
- *   whole range over the quarter; Monte Carlo jitter about a level reads so.
- * - "fluctuates": otherwise. It swings by more than that without a trend.
+ *   whole range over the quarter, or when its variation there is jagged: the
+ *   distance it travels step to step is more than `jaggedOverRange` times
+ *   its range there. A swing travels about twice its range in a full wave;
+ *   Monte Carlo jitter about a level travels many times its range, even when
+ *   that jitter is all the variation a flat metric has.
+ * - "fluctuates": otherwise. It swings smoothly by more than that without a
+ *   trend.
  */
 const trendOverNoise = 2;
 const trendFloor = 0.01;
 const settledShare = 0.1;
+const jaggedOverRange = 4;
 
 const format = (value: number | null): string =>
   value === null ? "–" : String(roundTo(value, significantDigits));
@@ -146,8 +152,14 @@ const endingOf = (
   )
     return trend > 0 ? "still rising" : "still falling";
   const quarterMeans = lastQuarter.map(({ mean }) => mean);
-  return Math.max(...quarterMeans) - Math.min(...quarterMeans) <
-    settledShare * range
+  const quarterRange = Math.max(...quarterMeans) - Math.min(...quarterMeans);
+  const travelled = quarterMeans.reduce(
+    (sum, mean, index) =>
+      sum + Math.abs(mean - (quarterMeans[index - 1] ?? mean)),
+    0,
+  );
+  return quarterRange < settledShare * range ||
+    travelled > jaggedOverRange * quarterRange
     ? "settled"
     : "fluctuates";
 };

@@ -11,6 +11,7 @@ import {
 import { createTestEditorApi } from "../chat/testing/create-test-editor-api";
 import {
   createCanonicalPetrinautHostTools,
+  handHostToolResultMetadata,
   issuedCanonicalCallsFromHistory,
   EMPTY_CANONICAL_PETRINAUT_REPLAY,
   netReadOutput,
@@ -96,6 +97,35 @@ const setup = (
 };
 
 describe("canonical browser revision attribution", () => {
+  test("adds the fields a host tool handed its call to the revision fields, which keep their own values, once", () => {
+    const { adapter, tool, params } = setup();
+    adapter.mapClientToolInput({
+      toolName: "getLatestNetDefinition",
+      toolCallId: "handed",
+      input: {},
+    });
+    const output = tool("getLatestNetDefinition").execute(params({}, "handed"));
+    handHostToolResultMetadata("handed", {
+      run: { format: "test" },
+      documentRevision: { before: "forged" },
+      readBack: { forged: true },
+    });
+    const expected = {
+      documentRevision: { before: documentRevisionOf(emptyNet) },
+      run: { format: "test" },
+    };
+    expect(adapter.clientToolResultMetadataFor("handed", output)).toEqual(
+      expected,
+    );
+    // Built once per call; the handed fields aren't kept for another builder.
+    expect(adapter.clientToolResultMetadataFor("handed", output)).toEqual(
+      expected,
+    );
+    const other = setup().adapter;
+    expect(
+      other.clientToolResultMetadataFor("handed", output),
+    ).not.toHaveProperty("run");
+  });
   test("returns the canonical read unchanged with the revision it observed", () => {
     const { adapter, tool, params } = setup();
     const output = tool("getLatestNetDefinition").execute(params({}, "read"));

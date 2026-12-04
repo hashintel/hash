@@ -479,16 +479,21 @@ export const expandRun = (packed: PackedRun): StoredRun => {
 const jsonBytes = (value: unknown): number =>
   new TextEncoder().encode(JSON.stringify(value)).length;
 
-/** The packed copy with its own size recorded, that field's digits included. */
+/**
+ * The packed copy with its own size recorded, that field's digits included.
+ * It is serialised once, with a one-digit size: the size it records differs
+ * from that one only by its extra digits.
+ */
 const withPackedBytes = (packed: PackedRun): PackedRun => {
-  let packedBytes = 0;
+  const withSize = (packedBytes: number): PackedRun => ({
+    ...packed,
+    reduction: { ...packed.reduction, packedBytes },
+  });
+  const oneDigitBytes = jsonBytes(withSize(0));
+  let packedBytes = oneDigitBytes;
   for (;;) {
-    const sized = {
-      ...packed,
-      reduction: { ...packed.reduction, packedBytes },
-    };
-    const bytes = jsonBytes(sized);
-    if (bytes === packedBytes) return sized;
+    const bytes = oneDigitBytes - 1 + String(packedBytes).length;
+    if (bytes === packedBytes) return withSize(packedBytes);
     packedBytes = bytes;
   }
 };
@@ -500,12 +505,22 @@ export type PackedRunWithin = {
 };
 
 /**
+ * How far above the estimated count the scan starts: a copy's size is near
+ * linear in its time points, but rebinning can make a copy at more points
+ * smaller than the line expects.
+ */
+const estimateSlack = { share: 1.1, points: 5 };
+
+/**
  * The packed copy of a settled run within `byteLimit` bytes of JSON, at the
- * most time points, the same for every metric, that fit. Size doesn't always
- * grow with the points (rebinning can shrink a copy), so every count from
- * the default down is tried. A run that fits at no count, such as an
- * optimisation whose visited points alone exceed the limit, is packed at two
- * points a metric, and `fits` is false.
+ * most time points, the same for every metric, that fit. The copies at 100
+ * and at two points give a line through size and count; the scan goes down
+ * one count at a time from a slack above where that line meets the limit.
+ * Size doesn't always grow with the points (rebinning can shrink a copy), so
+ * every count below the start is tried; above it no copy is expected to fit.
+ * A run that fits at no count, such as an optimisation whose visited points
+ * alone exceed the limit, is packed at two points a metric, and `fits` is
+ * false.
  */
 export const packRunWithin = (
   source: RunSource,
@@ -513,16 +528,28 @@ export const packRunWithin = (
 ): PackedRunWithin => {
   const packAt = (maxPoints: number) =>
     withPackedBytes(packRun(reduceRun(source, { maxPoints })));
-  const fitsLimit = (packed: PackedRun) =>
-    (packed.reduction.packedBytes ?? Number.POSITIVE_INFINITY) <= byteLimit;
+  const bytesOf = (packed: PackedRun) =>
+    packed.reduction.packedBytes ?? Number.POSITIVE_INFINITY;
+  const most = packAt(defaultMaxPoints);
+  if (bytesOf(most) <= byteLimit) return { packed: most, fits: true };
   const fewest = packAt(minPoints);
   // Every count's copy holds at least what one without metrics does.
   if (jsonBytes({ ...fewest, metrics: [] }) > byteLimit) {
     return { packed: fewest, fits: false };
   }
-  for (let maxPoints = defaultMaxPoints; maxPoints > minPoints; maxPoints--) {
+  const bytesPerPoint =
+    (bytesOf(most) - bytesOf(fewest)) / (defaultMaxPoints - minPoints);
+  const estimate =
+    bytesPerPoint > 0
+      ? minPoints + (byteLimit - bytesOf(fewest)) / bytesPerPoint
+      : defaultMaxPoints;
+  const start = Math.min(
+    defaultMaxPoints - 1,
+    Math.ceil(estimate * estimateSlack.share) + estimateSlack.points,
+  );
+  for (let maxPoints = start; maxPoints > minPoints; maxPoints--) {
     const packed = packAt(maxPoints);
-    if (fitsLimit(packed)) return { packed, fits: true };
+    if (bytesOf(packed) <= byteLimit) return { packed, fits: true };
   }
-  return { packed: fewest, fits: fitsLimit(fewest) };
+  return { packed: fewest, fits: bytesOf(fewest) <= byteLimit };
 };
