@@ -20,71 +20,73 @@ graph TD
     9[<a href="../hash_graph_authorization/index.html">hash-graph-authorization</a>]
     10[<a href="../hash_graph_migrations/index.html">hash-graph-migrations</a>]
     11[<a href="../hash_graph_postgres_store/index.html">hash-graph-postgres-store</a>]
-    12[<a href="../hash_graph_store/index.html">hash-graph-store</a>]
-    13[<a href="../hash_graph_temporal_versioning/index.html">hash-graph-temporal-versioning</a>]
-    14[<a href="../hash_graph_types/index.html">hash-graph-types</a>]
-    15[<a href="../harpc_types/index.html">harpc-types</a>]
-    16[<a href="../harpc_wire_protocol/index.html">harpc-wire-protocol</a>]
-    17[<a href="../hashql_ast/index.html">hashql-ast</a>]
-    18[<a href="../hashql_compiletest/index.html">hashql-compiletest</a>]
-    19[<a href="../hashql_eval/index.html">hashql-eval</a>]
-    20[<a href="../hashql_hir/index.html">hashql-hir</a>]
-    21[<a href="../hashql_mir/index.html">hashql-mir</a>]
-    22[<a href="../hashql_syntax_jexpr/index.html">hashql-syntax-jexpr</a>]
-    23[<a href="../hash_integrations_engine/index.html">hash-integrations-engine</a>]
-    24[hash-middleware]
-    class 24 root
-    25[<a href="../hash_temporal_client/index.html">hash-temporal-client</a>]
-    26[<a href="../error_stack/index.html">error-stack</a>]
-    27[<a href="../problematic/index.html">problematic</a>]
-    28[<a href="../hash_graph_benches/index.html">hash-graph-benches</a>]
-    29[<a href="../hash_graph_integration/index.html">hash-graph-integration</a>]
-    30[<a href="../hash_graph_test_data/index.html">hash-graph-test-data</a>]
-    31[<a href="../hash_integrations_graph_tests/index.html">hash-integrations-graph-tests</a>]
+    12[<a href="../hash_graph_relay/index.html">hash-graph-relay</a>]
+    13[<a href="../hash_graph_store/index.html">hash-graph-store</a>]
+    14[<a href="../hash_graph_temporal_versioning/index.html">hash-graph-temporal-versioning</a>]
+    15[<a href="../hash_graph_types/index.html">hash-graph-types</a>]
+    16[<a href="../harpc_types/index.html">harpc-types</a>]
+    17[<a href="../harpc_wire_protocol/index.html">harpc-wire-protocol</a>]
+    18[<a href="../hashql_ast/index.html">hashql-ast</a>]
+    19[<a href="../hashql_compiletest/index.html">hashql-compiletest</a>]
+    20[<a href="../hashql_eval/index.html">hashql-eval</a>]
+    21[<a href="../hashql_hir/index.html">hashql-hir</a>]
+    22[<a href="../hashql_mir/index.html">hashql-mir</a>]
+    23[<a href="../hashql_syntax_jexpr/index.html">hashql-syntax-jexpr</a>]
+    24[<a href="../hash_integrations_engine/index.html">hash-integrations-engine</a>]
+    25[hash-middleware]
+    class 25 root
+    26[<a href="../hash_temporal_client/index.html">hash-temporal-client</a>]
+    27[<a href="../error_stack/index.html">error-stack</a>]
+    28[<a href="../problematic/index.html">problematic</a>]
+    29[<a href="../hash_graph_benches/index.html">hash-graph-benches</a>]
+    30[<a href="../hash_graph_integration/index.html">hash-graph-integration</a>]
+    31[<a href="../hash_graph_test_data/index.html">hash-graph-test-data</a>]
+    32[<a href="../hash_integrations_graph_tests/index.html">hash-integrations-graph-tests</a>]
     0 --> 6
     0 --> 7
-    1 --> 13
-    1 -.-> 30
+    1 --> 14
+    1 -.-> 31
     2 -.-> 3
-    2 --> 16
+    2 --> 17
     3 --> 5
     4 --> 5
-    4 --> 26
-    6 --> 19
-    6 --> 22
+    4 --> 27
+    6 --> 20
+    6 --> 23
     7 --> 11
-    8 --> 12
-    8 -.-> 24
-    8 --> 24
+    8 --> 13
+    8 -.-> 25
+    8 --> 25
     9 --> 1
     10 --> 11
     11 -.-> 8
     11 -.-> 11
-    12 --> 9
-    12 --> 14
-    12 --> 25
-    13 --> 2
-    14 -.-> 30
-    15 --> 5
-    16 -.-> 15
-    16 --> 15
-    16 --> 26
-    17 -.-> 18
-    18 --> 19
-    18 --> 22
-    19 --> 11
-    19 --> 21
-    20 -.-> 18
-    21 --> 20
-    22 --> 17
-    23 --> 12
-    23 --> 24
-    24 --> 1
-    24 --> 4
-    24 --> 27
+    12 --> 11
+    13 --> 9
+    13 --> 15
+    13 --> 26
+    14 --> 2
+    15 -.-> 31
+    16 --> 5
+    17 -.-> 16
+    17 --> 16
+    17 --> 27
+    18 -.-> 19
+    19 --> 20
+    19 --> 23
+    20 --> 11
+    20 --> 22
+    21 -.-> 19
+    22 --> 21
+    23 --> 18
+    24 --> 13
+    24 --> 25
     25 --> 1
-    28 -.-> 6
-    29 -.-> 11
-    30 --> 12
-    31 -.-> 11
-    31 -.-> 23
+    25 --> 4
+    25 --> 28
+    26 --> 1
+    29 -.-> 6
+    30 -.-> 11
+    31 --> 13
+    32 -.-> 11
+    32 -.-> 24
