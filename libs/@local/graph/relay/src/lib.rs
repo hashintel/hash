@@ -15,7 +15,7 @@ use core::{
 use error_stack::{Report, ResultExt as _};
 use futures::{FutureExt as _, TryStreamExt as _};
 use hash_graph_postgres_store::store::{
-    AsClient, EntityOutboxEvent, NoTransaction, PostgresStore, TransactionState,
+    AsClient, EntityOutboxMatch, NoTransaction, PostgresStore, TransactionState,
 };
 use tokio::time::sleep;
 
@@ -42,7 +42,7 @@ pub struct PublishError;
 
 /// Where the relay publishes the events it reads from the outbox.
 pub trait Publisher {
-    /// Publishes `event`.
+    /// Publishes the event of `matched`, also for the subscriptions it matches.
     ///
     /// The relay moves its cursor past the event once this returns `Ok`, so the receiver has to
     /// hold the event by then. The relay publishes an event again if it could not store the
@@ -53,7 +53,7 @@ pub trait Publisher {
     /// - if the receiver did not take the event
     fn publish(
         &self,
-        event: &EntityOutboxEvent,
+        matched: &EntityOutboxMatch,
     ) -> impl Future<Output = Result<(), Report<PublishError>>> + Send;
 }
 
@@ -102,7 +102,7 @@ where
         .await
         .change_context(RelayError::ReadCursor)?;
     let events: Vec<_> = store
-        .entity_outbox_events_after(cursor, page_size)
+        .entity_outbox_matches_after(cursor, page_size)
         .try_collect()
         .await
         .change_context(RelayError::ReadOutbox)?;
@@ -110,13 +110,13 @@ where
     let mut count = 0;
     let mut last_published = None;
     let mut failure = None;
-    for event in &events {
-        if let Err(error) = publisher.publish(event).await {
+    for matched in &events {
+        if let Err(error) = publisher.publish(matched).await {
             failure = Some(error.change_context(RelayError::Publish));
             break;
         }
         count += 1;
-        last_published = Some(event.cursor);
+        last_published = Some(matched.event.cursor);
     }
 
     if let Some(cursor) = last_published {

@@ -15,8 +15,8 @@ use hash_graph_postgres_store::{
     Environment, load_env,
     store::{
         AsClient as _, DatabaseConnectionInfo, DatabasePoolConfig, DatabaseType, EntityChangeKind,
-        EntityOutboxCursor, EntityOutboxEvent, PostgresStorePool, PostgresStoreSettings,
-        TransactionId,
+        EntityOutboxCursor, EntityOutboxEvent, EntityOutboxMatch, PostgresStorePool,
+        PostgresStoreSettings, TransactionId,
     },
 };
 use hash_graph_relay::{PublishError, Publisher, RelayConfig, RelayError, publish_page, run};
@@ -107,9 +107,9 @@ impl Recorder {
 impl Publisher for Recorder {
     fn publish(
         &self,
-        event: &EntityOutboxEvent,
+        matched: &EntityOutboxMatch,
     ) -> impl Future<Output = Result<(), Report<PublishError>>> + Send {
-        future::ready(self.record(event))
+        future::ready(self.record(&matched.event))
     }
 }
 
