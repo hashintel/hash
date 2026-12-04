@@ -42,6 +42,7 @@ import {
   type Harness,
   type JsonObject,
   type TaskId,
+  type TaskRecord,
   type ToolExecutionApi,
   type ToolRegistration,
   type ToolTaskInput,
@@ -277,10 +278,26 @@ const isDelivered = (record: BrowserCallRecord) =>
   record.status === "settled" || record.status === "failure-settled";
 
 /**
+ * Whether the tool task that waits on a call can no longer collect an
+ * outcome: it ended, is ending, or carries an abort mark.
+ */
+const toolTaskEnded = <Result>(
+  task: TaskRecord<JsonValue, JsonValue, Result>,
+) =>
+  task.abortRequested ||
+  task.state.status === "completing" ||
+  task.state.status === "terminal";
+
+/**
  * Whether aborting the turn of `calls` would discard an outcome: one is
- * held (`isHeld`), or was delivered to its tool task (`task`) while that
- * task is still live, so Pi has not committed its result, which it does in
- * the commit that ends the task.
+ * held (`isHeld`), or was delivered to its tool task (`task`) and Pi has
+ * not yet committed its result, which it does in the commit that ends the
+ * task. Either holds only while the tool task is live: Pi Durable runs no
+ * `cancel` for a call it ends with `restart_limit`, so a call left
+ * `claimed`, `finished` or `failed` then would hold the turn until it
+ * expires, or forever. A call issued before parking (a `doorbell` key) has
+ * no tool task in `task` and keeps the rule it had before parking, and a
+ * held call whose task this store does not hold holds as `isHeld` says.
  */
 export const holdsTurn = async (
   harness: Harness,
@@ -288,13 +305,21 @@ export const holdsTurn = async (
   now: number,
   context: Context,
 ) => {
-  if (calls.some((record) => isHeld(record, now))) return true;
-  const owners = new Set<number>(
-    calls.flatMap((record) => (isDelivered(record) ? [record.task] : [])),
+  const holds = await Promise.all(
+    calls.map(async (record) => {
+      const held = isHeld(record, now);
+      if (!held && !isDelivered(record)) return false;
+      if (held && record.doorbell !== undefined) return true;
+      const task = await harness.getTask(record.task as TaskId, context);
+      if (task === undefined) return held;
+      // A pre-parking call's `task` is its own task, not the tool's: delivered,
+      // it holds while that task is live, as before parking.
+      if (record.doorbell !== undefined)
+        return task.state.status !== "terminal";
+      return !toolTaskEnded(task);
+    }),
   );
-  if (owners.size === 0) return false;
-  const { tasks } = await harness.inspect(context);
-  return tasks.some(({ record }) => owners.has(record.id));
+  return holds.some(Boolean);
 };
 
 /**
@@ -718,12 +743,7 @@ export const browserCallExtension = defineExtension({
 const ownerEnded = async (tx: Tx, record: BrowserCallRecord) => {
   if (record.doorbell !== undefined) return false;
   const owner = await tx.task(record.task as TaskId);
-  return (
-    owner !== undefined &&
-    (owner.abortRequested ||
-      owner.state.status === "completing" ||
-      owner.state.status === "terminal")
-  );
+  return owner !== undefined && toolTaskEnded(owner);
 };
 
 /** The issued record, copied out of a draft as the claim the browser receives. */
