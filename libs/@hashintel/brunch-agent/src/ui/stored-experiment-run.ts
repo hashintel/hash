@@ -6,7 +6,8 @@
  * each distribution onto one lattice, so the copy's frames are still the
  * chart's frames. `packRun` stores the same copy column by column, and
  * `expandRun` gives back the frames to draw. `packRunWithin` lowers the time
- * points of every metric alike until the packed copy fits a byte limit.
+ * points of every metric alike until the packed copy fits a byte limit, and
+ * says whether it could.
  */
 import {
   type DistributionBin,
@@ -34,8 +35,8 @@ export type StoredRun = Omit<RunSource, "metricFrames" | "sweep"> & {
     readonly maxPoints: number;
     readonly bins: number;
     readonly significantDigits: number;
-    /** The packed copy's limit in bytes of JSON, when one applied. */
-    readonly byteLimit?: number;
+    /** The packed copy's size in bytes of JSON, this field included, when `packRunWithin` packed it. */
+    readonly packedBytes?: number;
     /** Frames each metric had before striding. */
     readonly sourceFrames: Readonly<Record<string, number>>;
     readonly binning: Readonly<Record<string, MetricBinning>>;
@@ -43,6 +44,8 @@ export type StoredRun = Omit<RunSource, "metricFrames" | "sweep"> & {
 };
 
 const defaultMaxPoints = 100;
+/** The fewest time points a metric keeps: its first and last. */
+const minPoints = 2;
 const defaultBins = 40;
 const defaultSignificantDigits = 4;
 /** A packed copy's default limit: 64 KB of JSON. */
@@ -55,7 +58,7 @@ export type ReduceRunOptions = {
   maxPoints?: number;
   /** Bins per rebinned distribution; a metric with no more distinct values keeps its own. */
   bins?: number;
-  /** Significant digits of every stored real number but times and kept bin values. */
+  /** Significant digits of every stored real number but times and bin values. */
   significantDigits?: number;
 };
 
@@ -76,9 +79,9 @@ type BinPlan =
       kind: "rebinned";
       origin: number;
       width: number;
-      count: number;
-      /** Bin `k` is labelled `origin + k * width + labelOffset`. */
-      labelOffset: number;
+      /** Bin `k` spans `[label − half, label + half)`, its label `origin + k * width + half`. */
+      labels: number[];
+      half: number;
     };
 
 /**
@@ -86,7 +89,10 @@ type BinPlan =
  * no more distinct values than `bins` keeps its bins. Otherwise at most
  * `bins` equal-width bins over the kept frames' range, each labelled by its
  * centre. A metric whose values are all whole numbers gets an odd
- * whole-number width, so each centre is a whole number too.
+ * whole-number width, so each centre is a whole number too. Otherwise the
+ * origin and width are decimals three digits finer than the width, so the
+ * labels are exact to that precision, stay distinct however far from zero
+ * the values sit, and neighbouring bins meet.
  */
 const planBins = (
   frames: readonly DistributionFrame[],
@@ -113,17 +119,32 @@ const planBins = (
       kind: "rebinned",
       origin: min,
       width,
-      count: Math.ceil(values / width),
-      labelOffset: (width - 1) / 2,
+      labels: Array.from(
+        { length: Math.ceil(values / width) },
+        (_, index) => min + index * width + (width - 1) / 2,
+      ),
+      half: width / 2,
     };
   }
-  const width = (max - min) / bins;
+  const exponent = Math.floor(Math.log10((max - min) / bins)) - 2;
+  const step = 10 ** exponent;
+  /** `value` to `decimals` places, beyond which a lattice number is float noise. */
+  const toPlaces = (value: number, decimals: number) =>
+    Number(value.toFixed(Math.min(100, Math.max(0, decimals))));
+  const origin = toPlaces(Math.floor(min / step) * step, -exponent);
+  const width = toPlaces(
+    Math.ceil((max - origin) / bins / step) * step,
+    -exponent,
+  );
+  // A centre is a multiple of half a step: one place more.
   return {
     kind: "rebinned",
-    origin: min,
+    origin,
     width,
-    count: bins,
-    labelOffset: width / 2,
+    labels: Array.from({ length: bins }, (_, index) =>
+      toPlaces(origin + (index + 0.5) * width, 1 - exponent),
+    ),
+    half: toPlaces(width / 2, 1 - exponent),
   };
 };
 
@@ -144,7 +165,6 @@ const mergeBins = (
 const reduceDistributionFrame = (
   frame: DistributionFrame,
   plan: BinPlan,
-  digits: number,
 ): DistributionFrame => {
   const base = {
     metricId: frame.metricId,
@@ -166,24 +186,20 @@ const reduceDistributionFrame = (
       ? { ...base, bins, binExtent: { ...frame.binExtent } }
       : { ...base, bins };
   }
-  const counts = new Array<number>(plan.count).fill(0);
+  const counts = new Array<number>(plan.labels.length).fill(0);
   for (const [value, frequency] of frame.bins) {
     const index = Math.min(
-      plan.count - 1,
+      plan.labels.length - 1,
       Math.max(0, Math.floor((value - plan.origin) / plan.width)),
     );
     counts[index] = (counts[index] ?? 0) + frequency;
   }
-  const half = roundTo(plan.width / 2, digits);
   return {
     ...base,
     bins: mergeBins(
-      counts.map((frequency, index) => [
-        roundTo(plan.origin + index * plan.width + plan.labelOffset, digits),
-        frequency,
-      ]),
+      counts.map((frequency, index) => [plan.labels[index] ?? 0, frequency]),
     ),
-    binExtent: { below: half, above: half },
+    binExtent: { below: plan.half, above: plan.half },
   };
 };
 
@@ -243,7 +259,7 @@ export const reduceRun = (
       metricFrames.push(
         frame.outputType === "scalar"
           ? reduceScalarFrame(frame, digits)
-          : reduceDistributionFrame(frame, plan, digits),
+          : reduceDistributionFrame(frame, plan),
       );
     }
   }
@@ -463,38 +479,50 @@ export const expandRun = (packed: PackedRun): StoredRun => {
 const jsonBytes = (value: unknown): number =>
   new TextEncoder().encode(JSON.stringify(value)).length;
 
+/** The packed copy with its own size recorded, that field's digits included. */
+const withPackedBytes = (packed: PackedRun): PackedRun => {
+  let packedBytes = 0;
+  for (;;) {
+    const sized = {
+      ...packed,
+      reduction: { ...packed.reduction, packedBytes },
+    };
+    const bytes = jsonBytes(sized);
+    if (bytes === packedBytes) return sized;
+    packedBytes = bytes;
+  }
+};
+
+export type PackedRunWithin = {
+  readonly packed: PackedRun;
+  /** Whether `packed` is within the byte limit. */
+  readonly fits: boolean;
+};
+
 /**
- * The packed copy of a settled run within `byteLimit` bytes of JSON: at the
- * default time points if they fit, otherwise at the most time points, the
- * same for every metric, that fit. A run that doesn't fit even at two points
- * a metric is packed at two.
+ * The packed copy of a settled run within `byteLimit` bytes of JSON, at the
+ * most time points, the same for every metric, that fit. Size doesn't always
+ * grow with the points (rebinning can shrink a copy), so every count from
+ * the default down is tried. A run that fits at no count, such as an
+ * optimisation whose visited points alone exceed the limit, is packed at two
+ * points a metric, and `fits` is false.
  */
 export const packRunWithin = (
   source: RunSource,
   { byteLimit = defaultByteLimit }: { byteLimit?: number } = {},
-): PackedRun => {
-  const packAt = (maxPoints: number): PackedRun => {
-    const stored = reduceRun(source, { maxPoints });
-    return packRun({
-      ...stored,
-      reduction: { ...stored.reduction, byteLimit },
-    });
-  };
-  const atDefault = packAt(defaultMaxPoints);
-  if (jsonBytes(atDefault) <= byteLimit) return atDefault;
-  // The largest point count that fits, by bisection: size grows with points.
-  let fits = packAt(2);
-  let low = 2;
-  let high = defaultMaxPoints - 1;
-  while (low < high) {
-    const middle = Math.ceil((low + high) / 2);
-    const packed = packAt(middle);
-    if (jsonBytes(packed) <= byteLimit) {
-      fits = packed;
-      low = middle;
-    } else {
-      high = middle - 1;
-    }
+): PackedRunWithin => {
+  const packAt = (maxPoints: number) =>
+    withPackedBytes(packRun(reduceRun(source, { maxPoints })));
+  const fitsLimit = (packed: PackedRun) =>
+    (packed.reduction.packedBytes ?? Number.POSITIVE_INFINITY) <= byteLimit;
+  const fewest = packAt(minPoints);
+  // Every count's copy holds at least what one without metrics does.
+  if (jsonBytes({ ...fewest, metrics: [] }) > byteLimit) {
+    return { packed: fewest, fits: false };
   }
-  return fits;
+  for (let maxPoints = defaultMaxPoints; maxPoints > minPoints; maxPoints--) {
+    const packed = packAt(maxPoints);
+    if (fitsLimit(packed)) return { packed, fits: true };
+  }
+  return { packed: fewest, fits: fitsLimit(fewest) };
 };

@@ -206,6 +206,46 @@ describe("reduceRun", () => {
     expect(Math.max(...values)).toBe(73);
   });
 
+  test.each<[string, number[]]>([
+    [
+      "whole numbers from 10,000 to 10,199",
+      Array.from({ length: 200 }, (_, index) => 10_000 + index),
+    ],
+    [
+      "reals from 1,000 to 1,010",
+      Array.from({ length: 100 }, (_, index) => 1_000 + index / 10),
+    ],
+  ])(
+    "%s keep 40 distinct labels whose bins meet, cover every value and keep every sample",
+    (_name, values) => {
+      const stored = reduceRun(
+        runOf(
+          distributionFrames("metric", timesOf(50), () =>
+            values.map((value) => [value, 1] as const),
+          ),
+        ),
+      );
+      for (const frame of framesOf(stored, "metric")) {
+        if (frame.outputType !== "distribution" || !frame.binExtent)
+          throw new Error("Not a rebinned distribution.");
+        const { below, above } = frame.binExtent;
+        const labels = frame.bins.map(([value]) => value);
+        expect(new Set(labels).size).toBe(40);
+        labels.slice(1).forEach((label, index) => {
+          // Each bin's upper edge is its neighbour's lower edge.
+          expect(label - below).toBeCloseTo((labels[index] ?? 0) + above, 9);
+        });
+        expect((labels[0] ?? 0) - below).toBeLessThanOrEqual(values[0] ?? 0);
+        expect((labels.at(-1) ?? 0) + above).toBeGreaterThanOrEqual(
+          values.at(-1) ?? 0,
+        );
+        expect(
+          frame.bins.reduce((sum, [, frequency]) => sum + frequency, 0),
+        ).toBe(values.length);
+      }
+    },
+  );
+
   test("a stored copy's frames are the chart's frames, and a record is a run source", () => {
     expectTypeOf<StoredRun["metricFrames"]>().toExtend<
       ExperimentRecord["metricFrames"]
@@ -245,16 +285,33 @@ describe("packRun and expandRun", () => {
   });
 });
 
-describe("packRunWithin", () => {
-  test("a run that fits keeps 100 time points and records the limit", () => {
-    const packed = packRunWithin(mixedRun);
-    expect(packed.reduction).toMatchObject({
-      maxPoints: 100,
-      byteLimit: 65_536,
+const jsonBytes = (value: unknown) =>
+  new TextEncoder().encode(JSON.stringify(value)).length;
+
+/** The packed copy at `maxPoints`, its size recorded as `packRunWithin` records it. */
+const packedBytesAt = (run: RunSource, maxPoints: number) => {
+  const packed = packRun(reduceRun(run, { maxPoints }));
+  let packedBytes = 0;
+  for (;;) {
+    const bytes = jsonBytes({
+      ...packed,
+      reduction: { ...packed.reduction, packedBytes },
     });
+    if (bytes === packedBytes) return bytes;
+    packedBytes = bytes;
+  }
+};
+
+describe("packRunWithin", () => {
+  test("a run that fits keeps 100 time points and records its packed size", () => {
+    const { packed, fits } = packRunWithin(mixedRun);
+    expect(fits).toBe(true);
+    expect(packed.reduction.maxPoints).toBe(100);
+    expect(packed.reduction.packedBytes).toBe(jsonBytes(packed));
+    expect(packed.reduction).not.toHaveProperty("byteLimit");
   });
 
-  test("a run with many metrics lowers the time points of every metric alike until the packed copy fits", () => {
+  test("a run with many metrics lowers the time points of every metric alike to the most that fit", () => {
     const run = runOf(
       Array.from({ length: 12 }, (_, metric) =>
         distributionFrames(`metric-${metric}`, times, (time) =>
@@ -262,36 +319,104 @@ describe("packRunWithin", () => {
         ),
       ).flat(),
     );
-    expect(
-      new TextEncoder().encode(JSON.stringify(packRun(reduceRun(run)))).length,
-    ).toBeGreaterThan(65_536);
+    expect(jsonBytes(packRun(reduceRun(run)))).toBeGreaterThan(65_536);
 
-    const packed = packRunWithin(run);
-    const bytes = new TextEncoder().encode(JSON.stringify(packed)).length;
-    expect(bytes).toBeLessThanOrEqual(65_536);
+    const { packed, fits } = packRunWithin(run);
+    expect(fits).toBe(true);
+    expect(jsonBytes(packed)).toBeLessThanOrEqual(65_536);
+    expect(packed.reduction.packedBytes).toBe(jsonBytes(packed));
     const { maxPoints } = packed.reduction;
     expect(maxPoints).toBeLessThan(100);
-    expect(packed.reduction.byteLimit).toBe(65_536);
     expect(packed.metrics).toHaveLength(12);
     for (const metric of packed.metrics)
       expect(metric.time).toHaveLength(maxPoints);
-    // One point more would not have fitted.
-    const larger = packRun(reduceRun(run, { maxPoints: maxPoints + 1 }));
-    expect(
-      new TextEncoder().encode(
-        JSON.stringify({
-          ...larger,
-          reduction: { ...larger.reduction, byteLimit: 65_536 },
-        }),
-      ).length,
-    ).toBeGreaterThan(65_536);
+    // No larger count fits.
+    for (let larger = maxPoints + 1; larger <= 100; larger++)
+      expect(packedBytesAt(run, larger)).toBeGreaterThan(65_536);
   });
 
   test("a smaller limit holds as well", () => {
-    const packed = packRunWithin(mixedRun, { byteLimit: 8_000 });
-    expect(
-      new TextEncoder().encode(JSON.stringify(packed)).length,
-    ).toBeLessThanOrEqual(8_000);
-    expect(packed.reduction.byteLimit).toBe(8_000);
+    const { packed, fits } = packRunWithin(mixedRun, { byteLimit: 8_000 });
+    expect(fits).toBe(true);
+    expect(jsonBytes(packed)).toBeLessThanOrEqual(8_000);
+  });
+
+  // Every count from 100 down is packed before one fits: about five seconds.
+  test(
+    "80 metrics fit, at the first and last time points of each",
+    { timeout: 30_000 },
+    () => {
+      const run = runOf(
+        Array.from({ length: 80 }, (_, metric) =>
+          distributionFrames(`metric-${metric}`, timesOf(401), (_time, index) =>
+            Array.from(
+              { length: 60 },
+              (_unused, run) => [index / 140 + run / 59 + metric, 1] as const,
+            ),
+          ),
+        ).flat(),
+      );
+      const { packed, fits } = packRunWithin(run);
+      expect(fits).toBe(true);
+      expect(packed.reduction.maxPoints).toBe(2);
+      expect(packed.metrics).toHaveLength(80);
+      expect(jsonBytes(packed)).toBeLessThanOrEqual(65_536);
+    },
+  );
+
+  test("an optimisation whose visited points alone exceed the limit doesn't fit, and says so", () => {
+    const run: RunSource = {
+      ...runOf(
+        distributionFrames("metric", timesOf(401), (_, index) => [
+          [index % 5, 3],
+        ]),
+      ),
+      sweep: {
+        selection: {},
+        selectionKey: "",
+        runsCompleted: 0,
+        runsSampled: 0,
+        runTarget: null,
+        computing: false,
+        visited: Array.from({ length: 3_000 }, (_, visit) => ({
+          position: { a: visit % 51, b: (visit * 7) % 51 },
+          runsCompleted: 50,
+          means: { metric: visit / 3_001 },
+          sampleCounts: { metric: 50 },
+        })),
+      },
+    };
+    const { packed, fits } = packRunWithin(run);
+    expect(fits).toBe(false);
+    expect(packed.reduction.maxPoints).toBe(2);
+    expect(packed.reduction.packedBytes).toBe(jsonBytes(packed));
+    expect(packed.reduction.packedBytes).toBeGreaterThan(65_536);
+    // Every visited point is kept.
+    expect(packed.sweep?.visited).toHaveLength(3_000);
+  });
+
+  test("finds the most time points that fit where a smaller count doesn't, which bisection would miss", () => {
+    // Each frame's whole-numbered values spread differently, so rebinning
+    // over more frames can make the copy smaller.
+    const run = runOf(
+      distributionFrames("metric", timesOf(401, 1), (_, index) =>
+        Array.from(
+          { length: 30 + (index % 50) },
+          (_unused, value) => [value * (1 + (index % 7)), 1] as const,
+        ),
+      ),
+    );
+    const byteLimit = 8_000;
+    const { packed, fits } = packRunWithin(run, { byteLimit });
+    expect(fits).toBe(true);
+    const { maxPoints } = packed.reduction;
+    expect(packedBytesAt(run, maxPoints)).toBeLessThanOrEqual(byteLimit);
+    for (let larger = maxPoints + 1; larger <= 100; larger++)
+      expect(packedBytesAt(run, larger)).toBeGreaterThan(byteLimit);
+    const smallerMisses = Array.from(
+      { length: maxPoints - 2 },
+      (_, index) => index + 2,
+    ).filter((count) => packedBytesAt(run, count) > byteLimit);
+    expect(smallerMisses.length).toBeGreaterThan(0);
   });
 });
