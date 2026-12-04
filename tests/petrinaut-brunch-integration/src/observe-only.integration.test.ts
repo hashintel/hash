@@ -365,6 +365,14 @@ test("a first send into a new conversation settles for an observation opened bef
     controlSettlement,
     "Without one refresh() after a send into an absent conversation, the observation never sees the conversation; the rule that the client refreshes once after such a send rests on this.",
   ).toBe("not seen within 5 s");
+  // The server ran the control's turn; only the observation missed it.
+  control.observation.refresh();
+  const controlAfterRefresh = await settled(
+    control,
+    controlAdmission.submissionId,
+  );
+  expect(controlAfterRefresh.outcome).toBe("completed");
+  expect(finalText(control)).toBe("Hello again.");
 }, 30_000);
 
 test("a browser call run from the observed record settles the turn", async () => {
@@ -434,6 +442,9 @@ test("two calls in one step run one after the other", async () => {
   const second = runOf(driver, "o3-second");
   expect(first.outcome).toBe("resolved");
   expect(second.outcome).toBe("resolved");
+  // This pins the driver's serial lane, as the panel runs it; what the server
+  // must allow is that the second call is still claimable after waiting
+  // behind the first, which the parts and the settlement below show.
   expect(first.settledAt).toBeDefined();
   expect(second.runStartedAt).toBeGreaterThanOrEqual(first.settledAt ?? 0);
   expect(partOf(conversation, "o3-first")?.state).toBe("output-available");
