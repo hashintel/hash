@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { createGrafanaReader } from "./grafana.ts";
+import { createGrafanaReader, spanSearchWindow } from "./grafana.ts";
 
 const window = {
   start: new Date("2026-11-03T10:00:00.000Z"),
@@ -22,21 +22,51 @@ const turn = {
   terminal: "turn",
   isError: false,
   inputTokens: 9_416,
+  cacheReadTokens: 0,
+  cacheWriteTokens: 0,
   outputTokens: 49,
+  reasoningTokens: 0,
+  costEstimateUsd: 0.004,
+  reasoningBlocks: 0,
+  reasoningMs: 0,
+  firstTextDeltaMs: null,
+  lastTextDeltaMs: null,
   toolCalls: [],
 };
 
 /** The same turn as the server logs it, with fields readback does not read. */
-const loggedTurn = {
-  ...turn,
-  cacheReadTokens: 0,
-  requestShape: null,
-  responseShape: null,
-};
+const loggedTurn = { ...turn, requestShape: null, responseShape: null };
 
 const string = (value: string) => ({ stringValue: value });
 
-/** Tempo's v2 trace shape: a chat span with one HTTP request under it, and an unrelated tool span. */
+/** One `execute_tool` span; times in milliseconds since the epoch. */
+const toolSpan = (
+  spanId: string,
+  turnId: string,
+  toolName: string,
+  startMs: number,
+  endMs: number,
+) => ({
+  spanId,
+  parentSpanId: "agent-span",
+  name: `execute_tool ${toolName}`,
+  startTimeUnixNano: `${startMs}000000`,
+  endTimeUnixNano: `${endMs}000000`,
+  status: {},
+  attributes: [
+    { key: "gen_ai.operation.name", value: string("execute_tool") },
+    { key: "flue.submission.id", value: string("sub-1") },
+    { key: "flue.turn.id", value: string(turnId) },
+    { key: "gen_ai.tool.name", value: string(toolName) },
+    { key: "gen_ai.tool.call.id", value: string(`call-${spanId}`) },
+  ],
+});
+
+/**
+ * Tempo's v2 trace shape: a chat span with one HTTP request under it, a
+ * batch of three browser-run calls that the panel returned together, and
+ * one server-run call.
+ */
 const trace = {
   trace: {
     resourceSpans: [
@@ -83,20 +113,28 @@ const trace = {
                   },
                 ],
               },
-              {
-                spanId: "tool-span",
-                parentSpanId: "agent-span",
-                name: "execute_tool addPlace",
-                startTimeUnixNano: "1793701803000000000",
-                endTimeUnixNano: "1793701803010000000",
-                attributes: [
-                  {
-                    key: "gen_ai.operation.name",
-                    value: string("execute_tool"),
-                  },
-                  { key: "flue.submission.id", value: string("sub-1") },
-                ],
-              },
+              toolSpan("b3", "turn-1", "addArc", 1793701802601, 1793701803046),
+              toolSpan(
+                "b1",
+                "turn-1",
+                "addPlace",
+                1793701802600,
+                1793701803046,
+              ),
+              toolSpan(
+                "b2",
+                "turn-1",
+                "addPlace",
+                1793701802600,
+                1793701803046,
+              ),
+              toolSpan(
+                "s1",
+                "turn-2",
+                "ledger_commit",
+                1793701810000,
+                1793701810010,
+              ),
             ],
           },
         ],
@@ -282,13 +320,13 @@ test("output-limit stops read their string-typed token count back as a number, b
 test("model-call spans are the submission's chat spans, with the HTTP requests beneath them", async () => {
   const { requests, fetchImpl } = fakeGrafana();
 
-  const spans = await createGrafanaReader(config, fetchImpl).modelCallSpans(
+  const spans = await createGrafanaReader(config, fetchImpl).spans(
     window,
     "sub-1",
   );
 
-  expect(spans).toEqual({
-    records: [
+  expect(spans).toMatchObject({
+    modelCalls: [
       {
         traceId: "trace-1",
         turnId: "turn-1",
@@ -314,6 +352,144 @@ test("model-call spans are the submission's chat spans, with the HTTP requests b
   expect(search?.searchParams.get("q")).toBe(
     '{resource.service.name="Brunch Agent" && span.flue.submission.id="sub-1"}',
   );
+  expect(search?.searchParams.get("start")).toBe(
+    String(window.start.getTime() / 1000),
+  );
+  expect(search?.searchParams.get("end")).toBe(
+    String(window.end.getTime() / 1000),
+  );
+});
+
+test("tool spans are the submission's execute_tool spans, each with its step, name and times", async () => {
+  const { fetchImpl } = fakeGrafana();
+
+  const { toolCalls } = await createGrafanaReader(config, fetchImpl).spans(
+    window,
+    "sub-1",
+  );
+
+  expect(toolCalls).toEqual([
+    {
+      traceId: "trace-1",
+      turnId: "turn-1",
+      toolName: "addPlace",
+      startedAt: "2026-11-03T10:30:02.600Z",
+      endedAt: "2026-11-03T10:30:03.046Z",
+      durationMs: 446,
+    },
+    {
+      traceId: "trace-1",
+      turnId: "turn-1",
+      toolName: "addPlace",
+      startedAt: "2026-11-03T10:30:02.600Z",
+      endedAt: "2026-11-03T10:30:03.046Z",
+      durationMs: 446,
+    },
+    {
+      traceId: "trace-1",
+      turnId: "turn-1",
+      toolName: "addArc",
+      startedAt: "2026-11-03T10:30:02.601Z",
+      endedAt: "2026-11-03T10:30:03.046Z",
+      durationMs: 445,
+    },
+    {
+      traceId: "trace-1",
+      turnId: "turn-2",
+      toolName: "ledger_commit",
+      startedAt: "2026-11-03T10:30:10.000Z",
+      endedAt: "2026-11-03T10:30:10.010Z",
+      durationMs: 10,
+    },
+  ]);
+});
+
+const hours = (count: number) => count * 3_600_000;
+
+test("spans are searched around the submission's own steps: its first step's start to its settlement", () => {
+  const settledAt = "2026-11-20T10:05:00.000Z";
+  const searched = spanSearchWindow(
+    {
+      submissionId: "sub-1",
+      outcome: "completed",
+      timestamp: settledAt,
+      turns: [
+        { ...turn, startedAt: "2026-11-20T10:01:00.000Z" },
+        { ...turn, startedAt: "2026-11-20T10:00:00.000Z" },
+      ],
+    },
+    {
+      start: new Date("2026-11-19T00:00:00.000Z"),
+      end: new Date("2026-12-03T00:00:00.000Z"),
+    },
+  );
+
+  expect(searched).toEqual({
+    start: new Date("2026-11-20T10:00:00.000Z"),
+    end: new Date("2026-11-20T10:05:00.000Z"),
+  });
+});
+
+test("a line with a step lacking its start time places nothing: the searched window is used, or nothing beyond Tempo's 168 hours", () => {
+  const end = new Date("2026-12-03T00:00:00.000Z");
+  const day = { start: new Date(end.getTime() - hours(24)), end };
+  const fortnight = { start: new Date(end.getTime() - hours(24 * 14)), end };
+  const untimed = {
+    submissionId: "sub-1",
+    outcome: "completed",
+    timestamp: "2026-12-02T10:05:00.000Z",
+    turns: [turn, { ...turn, startedAt: null }],
+  };
+
+  expect(spanSearchWindow(untimed, day)).toEqual(day);
+  expect(spanSearchWindow(untimed, fortnight)).toBeUndefined();
+});
+
+test("without a chronology line, the searched window is used up to Tempo's 168 hours, and beyond it there is nothing to search", () => {
+  const end = new Date("2026-12-03T00:00:00.000Z");
+  const week = { start: new Date(end.getTime() - hours(168)), end };
+  const fortnight = { start: new Date(end.getTime() - hours(24 * 14)), end };
+
+  expect(spanSearchWindow(null, week)).toEqual(week);
+  expect(spanSearchWindow(null, fortnight)).toBeUndefined();
+});
+
+test("a 168-hour window reaches Tempo as at most 168 hours in whole seconds, however its end falls within a second", async () => {
+  const { requests, fetchImpl } = fakeGrafana();
+  const end = new Date("2026-12-03T00:00:00.250Z");
+
+  await createGrafanaReader(config, fetchImpl).spans(
+    { start: new Date(end.getTime() - hours(168)), end },
+    "sub-1",
+  );
+
+  const search = requests
+    .map((request) => new URL(request.url))
+    .find((url) => url.pathname.endsWith("/api/search"));
+  expect(
+    Number(search?.searchParams.get("end")) -
+      Number(search?.searchParams.get("start")),
+  ).toBe(168 * 3_600);
+});
+
+test("a submission Tempo no longer holds reads as no spans, not as a failure", async () => {
+  const { fetchImpl } = fakeGrafana();
+  const emptyTempo = (async (
+    input: string | URL | Request,
+    init?: RequestInit,
+  ) =>
+    new URL(new Request(input, init).url).pathname.endsWith("/api/search")
+      ? new Response(JSON.stringify({ traces: [] }))
+      : fetchImpl(input, init)) as typeof fetch;
+
+  await expect(
+    createGrafanaReader(config, emptyTempo).spans(window, "sub-1"),
+  ).resolves.toEqual({
+    modelCalls: [],
+    toolCalls: [],
+    skipped: 0,
+    truncated: false,
+  });
 });
 
 test("a token is sent over HTTPS or to a local Grafana, never over plain HTTP elsewhere", async () => {

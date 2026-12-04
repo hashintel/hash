@@ -24,6 +24,7 @@ type ToolCallChronology = TurnChronology["toolCalls"][number];
 /** A logged tool call, reduced to the fields readback reads. */
 export type LoggedToolCall = {
   readonly toolCallId: string;
+  readonly toolName: string;
   readonly firstDeltaMs: number;
   readonly lastDeltaMs: number;
   readonly argumentChars: number;
@@ -51,7 +52,15 @@ export type LoggedTurnChronology = {
     readonly code: string | null;
   } | null;
   readonly inputTokens: number | null;
+  readonly cacheReadTokens: number | null;
+  readonly cacheWriteTokens: number | null;
   readonly outputTokens: number | null;
+  readonly reasoningTokens: number | null;
+  readonly costEstimateUsd: number | null;
+  readonly reasoningBlocks: number | null;
+  readonly reasoningMs: number | null;
+  readonly firstTextDeltaMs: number | null;
+  readonly lastTextDeltaMs: number | null;
   readonly toolCalls: readonly LoggedToolCall[];
 };
 
@@ -126,6 +135,16 @@ export type ModelCallSpan = {
   }[];
 };
 
+/** One tool call's execute_tool span, reduced to metadata. */
+export type ToolCallSpan = {
+  readonly traceId: string;
+  readonly turnId: string | null;
+  readonly toolName: string | null;
+  readonly startedAt: string;
+  readonly endedAt: string;
+  readonly durationMs: number;
+};
+
 /** Records read from one source, with what the read could not cover. */
 export type ReadResult<Item> = {
   readonly records: readonly Item[];
@@ -133,6 +152,12 @@ export type ReadResult<Item> = {
   readonly skipped: number;
   /** The source returned its limit, so older records in the window are missing. */
   readonly truncated: boolean;
+};
+
+/** A submission's spans, read from the traces found for it, with what the read could not cover. */
+export type SubmissionSpans = Omit<ReadResult<never>, "records"> & {
+  readonly modelCalls: readonly ModelCallSpan[];
+  readonly toolCalls: readonly ToolCallSpan[];
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -177,7 +202,11 @@ const allOf = <Item>(
 };
 
 const toToolCall = (value: unknown): LoggedToolCall | undefined => {
-  if (!isRecord(value) || typeof value.toolCallId !== "string")
+  if (
+    !isRecord(value) ||
+    typeof value.toolCallId !== "string" ||
+    typeof value.toolName !== "string"
+  )
     return undefined;
   const firstDeltaMs = numberOrNull(value.firstDeltaMs);
   const lastDeltaMs = numberOrNull(value.lastDeltaMs);
@@ -186,6 +215,7 @@ const toToolCall = (value: unknown): LoggedToolCall | undefined => {
     return undefined;
   return {
     toolCallId: value.toolCallId,
+    toolName: value.toolName,
     firstDeltaMs,
     lastDeltaMs,
     argumentChars,
@@ -230,7 +260,15 @@ const toTurn = (value: unknown): LoggedTurnChronology | undefined => {
     isError: booleanOrNull(value.isError),
     error: toTurnError(value.error),
     inputTokens: numberOrNull(value.inputTokens),
+    cacheReadTokens: numberOrNull(value.cacheReadTokens),
+    cacheWriteTokens: numberOrNull(value.cacheWriteTokens),
     outputTokens: numberOrNull(value.outputTokens),
+    reasoningTokens: numberOrNull(value.reasoningTokens),
+    costEstimateUsd: numberOrNull(value.costEstimateUsd),
+    reasoningBlocks: numberOrNull(value.reasoningBlocks),
+    reasoningMs: numberOrNull(value.reasoningMs),
+    firstTextDeltaMs: numberOrNull(value.firstTextDeltaMs),
+    lastTextDeltaMs: numberOrNull(value.lastTextDeltaMs),
     toolCalls,
   } satisfies Partial<Record<keyof TurnChronology, unknown>>;
 };

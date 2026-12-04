@@ -150,7 +150,52 @@ export const personaEnvironment = (
   // An explicit empty value also overrides Vite env files on backend startup.
   // Historical campaign ledgers must not gate persona requests or resumed runs.
   loaded[brunchEnv.stepAAccounting] = "";
+  // The dev server sends waiting spans when its store closes on stop. A server
+  // that does not close in time is killed, and then only spans already sent
+  // arrive: the SDK's default 5 s span delay is longer than the seconds
+  // between a run's last turn settling and the stop; 200 ms sends them inside
+  // that gap.
+  loaded.OTEL_BSP_SCHEDULE_DELAY = "200";
   return loaded;
+};
+
+/** Whether the signal reached the process or group; false once it has gone. */
+const signalProcess = (pid: number, signal: NodeJS.Signals | 0) => {
+  try {
+    process.kill(pid, signal);
+    return true;
+  } catch (error) {
+    if (
+      !(error instanceof Error) ||
+      !("code" in error) ||
+      error.code !== "ESRCH"
+    ) {
+      throw error;
+    }
+    return false;
+  }
+};
+
+/**
+ * Stops each service started as its own process group, led by `yarn`, and
+ * settles once every group has exited.
+ *
+ * Only the leader is signalled: each yarn layer forwards SIGTERM to its child,
+ * so the dev server receives it once. Vite handles only the first SIGTERM;
+ * a second, which signalling the whole group adds, kills it before its close,
+ * Flue's stop with it, has finished. A group still alive after the wait is
+ * killed so the launcher can finish.
+ */
+export const stopServiceGroups = async (leaders: readonly number[]) => {
+  const groups = leaders.filter((pid) => signalProcess(pid, "SIGTERM"));
+  const deadline = Date.now() + 10_000;
+  while (groups.some((pid) => signalProcess(-pid, 0))) {
+    if (Date.now() > deadline) {
+      for (const pid of groups) signalProcess(-pid, "SIGKILL");
+      return;
+    }
+    await delay(100);
+  }
 };
 
 export const recordingReadySummary = ({
@@ -389,45 +434,18 @@ const launchPersona = async ({
   if (!resume) await save(join(run, "run.json"), record);
   report(`Run: ${run}`);
   const started: ChildProcess[] = [];
-  /** Whether the signal reached the process group; false once it has gone. */
-  const signalGroup = (pid: number, signal: NodeJS.Signals | 0) => {
-    try {
-      process.kill(-pid, signal);
-      return true;
-    } catch (error) {
-      if (
-        !(error instanceof Error) ||
-        !("code" in error) ||
-        error.code !== "ESRCH"
-      ) {
-        throw error;
-      }
-      return false;
-    }
-  };
   let servicesStopped: Promise<void> | undefined;
   /** Ends the owned process groups and settles once every one has exited. */
   const stopStartedServices = () => {
-    servicesStopped ??= (async () => {
-      const groups = started.flatMap((child) =>
+    servicesStopped ??= stopServiceGroups(
+      started.flatMap((child) =>
         child.pid !== undefined &&
         child.exitCode === null &&
-        child.signalCode === null &&
-        signalGroup(child.pid, "SIGTERM")
+        child.signalCode === null
           ? [child.pid]
           : [],
-      );
-      // Services flush their logs and the conversation store on SIGTERM;
-      // one that has not exited by then is killed so the launcher can finish.
-      const deadline = Date.now() + 10_000;
-      while (groups.some((pid) => signalGroup(pid, 0))) {
-        if (Date.now() > deadline) {
-          for (const pid of groups) signalGroup(pid, "SIGKILL");
-          return;
-        }
-        await delay(100);
-      }
-    })();
+      ),
+    );
     return servicesStopped;
   };
   let browser:

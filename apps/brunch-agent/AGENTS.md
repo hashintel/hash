@@ -4,7 +4,7 @@ HASH root guidance applies. Agents, their layout and how to add a candidate are 
 
 This application composes the Flue runtime, HTTP routes, and Brunch agents. It must remain independent of Petrinaut UI (`@hashintel/petrinaut`); it may import published catalogs from `@hashintel/petrinaut-core`. `apps/petrinaut-website` meets the editor through the AI SDK/HTTP transport.
 
-When diagnosing a slow, failed or stalled chat, start with `yarn workspace @apps/brunch-agent diagnose`, not raw logs or hand-written LogQL. For each model request it reports the provider and model, the time until the response started, retries, failures and idle timeouts, along with the request's span. The [`README.md`](README.md) gives its sources and flags.
+When diagnosing a slow, failed or stalled chat, start with `yarn workspace @apps/brunch-agent diagnose`, not raw logs or hand-written LogQL. For each model request it reports the provider and model, when the provider's HTTP response arrived, retries, failures and idle timeouts, along with the request's span. For each step it shows where the time went (reasoning blocks, reply text, tool arguments), its tokens and estimated cost, and how long its tools took to run. The [`README.md`](README.md) gives its sources and flags.
 
 Before changing Flue or Pi versions or patches, read [`docs/dependency-patches.md`](docs/dependency-patches.md) for the retained contracts, removed interventions and removal proofs. Upgrade the pair together and verify the built application; package-definition tests alone do not prove native validation, projection or crash recovery.
 

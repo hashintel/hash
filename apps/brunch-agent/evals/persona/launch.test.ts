@@ -1,4 +1,5 @@
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
+import { once } from "node:events";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
@@ -21,6 +22,7 @@ import {
   recordingReadySummary,
   responds,
   settlePersonaLauncherStop,
+  stopServiceGroups,
 } from "./launch.ts";
 import { appendAdmittedUtterance } from "./launch/bridge-log.ts";
 import { resolvePersonaDriver } from "./launch/driver.ts";
@@ -84,6 +86,60 @@ test("launcher Stop bounds an unobserved settlement", async () => {
   });
 });
 
+// A server that closes on its first SIGTERM, as Vite does, behind a parent that
+// forwards every SIGTERM it receives to it, as each yarn layer does.
+const closingServer = `
+process.once("SIGTERM", () => {
+  // The close takes a moment, as Vite's does while Flue stops.
+  setTimeout(() => {
+    process.stdout.write("closed\\n");
+    process.exit(143);
+  }, 200);
+});
+process.stdout.write("ready\\n");
+setInterval(() => {}, 1000);
+`;
+const forwardingParent = `
+const { spawn } = require("node:child_process");
+const server = spawn(process.execPath, ["-e", ${JSON.stringify(closingServer)}], {
+  stdio: ["ignore", "inherit", "inherit"],
+});
+process.on("SIGTERM", () => server.kill());
+server.on("exit", (code) => process.exit(code ?? 129));
+`;
+
+test("stopping a service lets its server finish closing", async () => {
+  const leader = spawn(process.execPath, ["-e", forwardingParent], {
+    detached: true,
+    stdio: ["ignore", "pipe", "inherit"],
+  });
+  let output = "";
+  leader.stdout.setEncoding("utf8");
+  const ready = new Promise<void>((resolve) => {
+    leader.stdout.on("data", (chunk: string) => {
+      output += chunk;
+      if (output.includes("ready")) resolve();
+    });
+  });
+  const exited = once(leader, "exit");
+  const { pid } = leader;
+  if (pid === undefined) throw new Error("The test service did not start");
+  try {
+    await ready;
+
+    await stopServiceGroups([pid]);
+
+    expect(await exited).toEqual([143, null]);
+    expect(output).toContain("closed");
+  } finally {
+    try {
+      process.kill(-pid, "SIGKILL");
+    } catch {
+      // The group has already exited.
+    }
+  }
+});
+
 const loadingRuntimeUnavailable = {
   error: { type: "runtime_unavailable", meta: { state: "loading" } },
 };
@@ -103,6 +159,12 @@ test("both launcher children override inherited campaign accounting", () => {
   expect(
     createStepARequestAccounting(environment.BRUNCH_STEP_A_ACCOUNTING),
   ).toBeUndefined();
+});
+
+test("services export finished spans well inside the launcher's stop gap", () => {
+  vi.stubEnv("DEBUG", "");
+  vi.stubEnv("OTEL_BSP_SCHEDULE_DELAY", "5000");
+  expect(personaEnvironment().OTEL_BSP_SCHEDULE_DELAY).toBe("200");
 });
 
 test.each([false, true])(

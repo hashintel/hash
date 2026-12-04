@@ -10,6 +10,8 @@ import {
   type LoggedSubmissionChronology,
   type ModelCallSpan,
   type ReadResult,
+  type SubmissionSpans,
+  type ToolCallSpan,
 } from "./shared/records.ts";
 
 type GrafanaConfig = {
@@ -59,6 +61,39 @@ type OtlpTrace = {
 
 const lokiLineLimit = 1000;
 const tempoTraceLimit = 20;
+/** Tempo refuses a search over a longer range. */
+const tempoSearchLimitMs = 168 * 3_600_000;
+
+/**
+ * Where to look for a submission's spans: from its first step's start to its
+ * settlement, when its chronology line gives both; otherwise the searched
+ * window. Undefined when that window is longer than Tempo searches.
+ */
+export const spanSearchWindow = (
+  chronology: LoggedSubmissionChronology | null,
+  searched: TimeWindow,
+): TimeWindow | undefined => {
+  const settledAt =
+    chronology?.timestamp === undefined
+      ? Number.NaN
+      : Date.parse(chronology.timestamp);
+  const starts =
+    chronology?.turns.map((turn) =>
+      turn.startedAt === null ? Number.NaN : Date.parse(turn.startedAt),
+    ) ?? [];
+  if (
+    !Number.isNaN(settledAt) &&
+    starts.length > 0 &&
+    starts.every((start) => !Number.isNaN(start))
+  )
+    return {
+      start: new Date(Math.min(...starts)),
+      end: new Date(settledAt),
+    };
+  return searched.end.getTime() - searched.start.getTime() <= tempoSearchLimitMs
+    ? searched
+    : undefined;
+};
 
 const loopbackHosts = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
@@ -104,22 +139,56 @@ const numberAttribute = (
   return typeof value === "number" ? value : null;
 };
 
+const spansOf = (trace: OtlpTrace): OtlpSpan[] =>
+  (trace.trace?.resourceSpans ?? []).flatMap((resource) =>
+    (resource.scopeSpans ?? []).flatMap((scope) => scope.spans ?? []),
+  );
+
+/** One submission's spans of one operation, with their attributes. */
+const operationSpansOf = (
+  spans: readonly OtlpSpan[],
+  operation: "chat" | "execute_tool",
+  submissionId: string,
+) =>
+  spans
+    .map((span) => ({ span, attributes: attributesOf(span) }))
+    .filter(
+      ({ attributes }) =>
+        attributes.get("gen_ai.operation.name") === operation &&
+        attributes.get("flue.submission.id") === submissionId,
+    );
+
+/**
+ * The execute_tool spans of one submission. A browser-run call's span covers
+ * the round trip of the whole batch the panel ran, not its own work.
+ */
+const toolCallSpansOf = (
+  traceId: string,
+  trace: OtlpTrace,
+  submissionId: string,
+): ToolCallSpan[] =>
+  operationSpansOf(spansOf(trace), "execute_tool", submissionId).map(
+    ({ span, attributes }) => ({
+      traceId,
+      turnId: stringAttribute(attributes, "flue.turn.id"),
+      toolName: stringAttribute(attributes, "gen_ai.tool.name"),
+      startedAt: isoFromNanoseconds(span.startTimeUnixNano),
+      endedAt: isoFromNanoseconds(span.endTimeUnixNano),
+      durationMs: millisecondsBetween(
+        span.startTimeUnixNano,
+        span.endTimeUnixNano,
+      ),
+    }),
+  );
+
 /** The chat spans of one submission, each with the HTTP requests beneath it. */
 const modelCallSpansOf = (
   traceId: string,
   trace: OtlpTrace,
   submissionId: string,
 ): ModelCallSpan[] => {
-  const spans = (trace.trace?.resourceSpans ?? []).flatMap((resource) =>
-    (resource.scopeSpans ?? []).flatMap((scope) => scope.spans ?? []),
-  );
-  return spans
-    .map((span) => ({ span, attributes: attributesOf(span) }))
-    .filter(
-      ({ attributes }) =>
-        attributes.get("gen_ai.operation.name") === "chat" &&
-        attributes.get("flue.submission.id") === submissionId,
-    )
+  const spans = spansOf(trace);
+  return operationSpansOf(spans, "chat", submissionId)
     .map(({ span, attributes }) => {
       const finishReasons = attributes.get("gen_ai.response.finish_reasons");
       return {
@@ -284,16 +353,18 @@ export const createGrafanaReader = (
     ): Promise<ReadResult<LoggedOutputLimit>> =>
       notes(outputLimitMarker, window, toOutputLimit),
 
-    modelCallSpans: async (
+    /** A submission's model-call and tool spans, from the traces Tempo finds for it in the window. */
+    spans: async (
       window: TimeWindow,
       submissionId: string,
-    ): Promise<ReadResult<ModelCallSpan>> => {
+    ): Promise<SubmissionSpans> => {
       const uid = await datasource("tempo");
       const search = (await get(
         `/api/datasources/proxy/uid/${uid}/api/search`,
         {
           q: `{resource.service.name=${quoted(config.service)} && span.flue.submission.id=${quoted(submissionId)}}`,
-          start: String(Math.floor(window.start.getTime() / 1000)),
+          // Tempo takes whole seconds; rounding the start up keeps a 168-hour window within its limit.
+          start: String(Math.ceil(window.start.getTime() / 1000)),
           end: String(Math.ceil(window.end.getTime() / 1000)),
           limit: String(tempoTraceLimit),
         },
@@ -307,14 +378,21 @@ export const createGrafanaReader = (
           )) as OtlpTrace,
         })),
       );
+      const byStart = (
+        left: { readonly startedAt: string },
+        right: { readonly startedAt: string },
+      ) => left.startedAt.localeCompare(right.startedAt);
       return {
-        records: traces
+        modelCalls: traces
           .flatMap(({ traceID, trace }) =>
             modelCallSpansOf(traceID, trace, submissionId),
           )
-          .toSorted((left, right) =>
-            left.startedAt.localeCompare(right.startedAt),
-          ),
+          .toSorted(byStart),
+        toolCalls: traces
+          .flatMap(({ traceID, trace }) =>
+            toolCallSpansOf(traceID, trace, submissionId),
+          )
+          .toSorted(byStart),
         skipped: 0,
         truncated: found.length >= tempoTraceLimit,
       };
