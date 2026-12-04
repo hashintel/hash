@@ -222,6 +222,90 @@ describe("summariseRun", () => {
     expect(summary.split("\n")[2]).toMatch(new RegExp(`; ${ending}\\.$`, "u"));
   });
 
+  /** Seeded uniform noise in [−half, half), its own sequence per series. */
+  const noise = (half: number, seed: number) => {
+    let state = seed;
+    return () => {
+      state = (state * 16_807) % 2_147_483_647;
+      return 2 * half * (state / 2_147_483_647 - 0.5);
+    };
+  };
+
+  // Noise must not hide a trend, a swing or a late step.
+  test.each<[string, string, () => (time: number) => number]>([
+    [
+      "a slow rise under ±2.5 noise",
+      "still rising",
+      () => {
+        const next = noise(2.5, 7);
+        return (time) => 10 + 0.05 * time + next();
+      },
+    ],
+    [
+      "a slow rise under ±5 noise",
+      "still rising",
+      () => {
+        const next = noise(5, 11);
+        return (time) => 10 + 0.05 * time + next();
+      },
+    ],
+    [
+      "a sine of period 50 under ±2 noise",
+      "fluctuates",
+      () => {
+        const next = noise(2, 13);
+        return (time) => 10 + 5 * Math.sin((2 * Math.PI * time) / 50) + next();
+      },
+    ],
+    [
+      "a level under ±3 noise from the start",
+      "settled",
+      () => {
+        const next = noise(3, 17);
+        return () => 10 + next();
+      },
+    ],
+    [
+      "a level under ±0.0003 noise from the start",
+      "settled",
+      () => {
+        const next = noise(0.0003, 19);
+        return () => 0.002 + next();
+      },
+    ],
+  ])("%s ends %s", (_name, ending, seriesOf) => {
+    const summary = summariseRun(
+      runOf([
+        {
+          id: "metric",
+          label: "Metric",
+          frames: distributionMetric("metric", seriesOf(), longTimes),
+        },
+      ]),
+      simulate,
+    );
+    expect(summary.split("\n")[2]).toMatch(new RegExp(`; ${ending}\\.$`, "u"));
+  });
+
+  test("a step up at t = 175 under noise doesn't end settled", () => {
+    const next = noise(1, 23);
+    const summary = summariseRun(
+      runOf([
+        {
+          id: "metric",
+          label: "Metric",
+          frames: distributionMetric(
+            "metric",
+            (time) => (time < 175 ? 10 : 15) + next(),
+            longTimes,
+          ),
+        },
+      ]),
+      simulate,
+    );
+    expect(summary.split("\n")[2]).toMatch(/; (?!settled)[a-z ]+\.$/u);
+  });
+
   describe("an optimisation", () => {
     // The parsed request names the objective by the record's metric id.
     const infected = toPetrinautId("infected");

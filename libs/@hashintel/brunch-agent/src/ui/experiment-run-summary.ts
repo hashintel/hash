@@ -27,26 +27,32 @@ const listedPoints = 5;
 /**
  * How the mean ends, read over the last quarter of the span against a
  * least-squares line through it. Its trend is how far the line moves there;
- * its noise is the standard deviation of the means about the line.
+ * its noise is the standard deviation of the means about the line. Its shift
+ * is how far the last quarter's average lies from the quarter before's; the
+ * shift's standard error comes from the noise about each quarter's own line.
  *
  * - "still rising" or "still falling": the trend exceeds `trendOverNoise`
  *   times the noise and `trendFloor` of the mean's whole range, and the mean
  *   itself moves that way across the quarter by more than `trendOverNoise`
  *   times the noise. The last test keeps a full wave, which a straight line
- *   fits with a steep slope, from reading as a trend.
+ *   fits with a steep slope, from reading as a trend. Or else the shift
+ *   exceeds `shiftOverError` times its standard error and `trendFloor` of the
+ *   whole range: the level is still moving, though noise hides it within one
+ *   quarter.
  * - "settled": otherwise, when the mean stays within `settledShare` of its
- *   whole range over the quarter, or when its variation there is jagged: the
- *   distance it travels step to step is more than `jaggedOverRange` times
- *   its range there. A swing travels about twice its range in a full wave;
- *   Monte Carlo jitter about a level travels many times its range, even when
- *   that jitter is all the variation a flat metric has.
- * - "fluctuates": otherwise. It swings smoothly by more than that without a
- *   trend.
+ *   whole range over the quarter, or when its variation there is jagged: its
+ *   variance about the quarter's average is under `swingOverNoise` times what
+ *   noise alone gives, read from the steps between neighbouring means (half
+ *   their mean square). Noise about a level has a variance near that; a
+ *   swing, sampled finely, varies far more than its steps are rough.
+ * - "fluctuates": otherwise. It swings by more than noise does, without a
+ *   trend or a shift.
  */
 const trendOverNoise = 2;
 const trendFloor = 0.01;
+const shiftOverError = 3;
 const settledShare = 0.1;
-const jaggedOverRange = 4;
+const swingOverNoise = 4;
 
 const format = (value: number | null): string =>
   value === null ? "–" : String(roundTo(value, significantDigits));
@@ -120,6 +126,43 @@ const lineOf = (
   return { slope, intercept: meanMean - slope * meanTime };
 };
 
+/** The sum of squared distances of the means from `line`. */
+const squaresAbout = (
+  points: readonly MeanAt[],
+  { slope, intercept }: { slope: number; intercept: number },
+): number =>
+  points.reduce(
+    (sum, { time, mean }) => sum + (mean - (intercept + slope * time)) ** 2,
+    0,
+  );
+
+const averageOf = (values: readonly number[]): number =>
+  values.reduce((sum, value) => sum + value, 0) / values.length;
+
+/**
+ * How far the last quarter's average lies from the quarter before's, and the
+ * standard error of that difference from the noise about each quarter's own
+ * line, or null when either quarter is too short to fit a line with noise left.
+ */
+const shiftOf = (
+  previous: readonly MeanAt[],
+  last: readonly MeanAt[],
+): { shift: number; error: number } | null => {
+  const previousLine = lineOf(previous);
+  const lastLine = lineOf(last);
+  const freedom = previous.length + last.length - 4;
+  if (previousLine === null || lastLine === null || freedom <= 0) return null;
+  const variance =
+    (squaresAbout(previous, previousLine) + squaresAbout(last, lastLine)) /
+    freedom;
+  return {
+    shift:
+      averageOf(last.map(({ mean }) => mean)) -
+      averageOf(previous.map(({ mean }) => mean)),
+    error: Math.sqrt(variance * (1 / previous.length + 1 / last.length)),
+  };
+};
+
 /** How the mean ends, as the constants above define each word. */
 const endingOf = (
   means: readonly MeanAt[],
@@ -136,13 +179,7 @@ const endingOf = (
   const line = lineOf(lastQuarter);
   if (!first || !last || line === null) return null;
   const trend = line.slope * (last.time - first.time);
-  const noise = Math.sqrt(
-    lastQuarter.reduce(
-      (sum, { time, mean }) =>
-        sum + (mean - (line.intercept + line.slope * time)) ** 2,
-      0,
-    ) / lastQuarter.length,
-  );
+  const noise = Math.sqrt(squaresAbout(lastQuarter, line) / lastQuarter.length);
   const net = last.mean - first.mean;
   if (
     Math.abs(trend) > trendOverNoise * noise &&
@@ -151,17 +188,30 @@ const endingOf = (
     Math.abs(net) > trendOverNoise * noise
   )
     return trend > 0 ? "still rising" : "still falling";
+  const shifted = shiftOf(
+    means.filter(
+      ({ time }) => time >= start + 0.5 * span && time < start + 0.75 * span,
+    ),
+    lastQuarter,
+  );
+  if (
+    shifted !== null &&
+    Math.abs(shifted.shift) > shiftOverError * shifted.error &&
+    Math.abs(shifted.shift) > trendFloor * range
+  )
+    return shifted.shift > 0 ? "still rising" : "still falling";
   const quarterMeans = lastQuarter.map(({ mean }) => mean);
   const quarterRange = Math.max(...quarterMeans) - Math.min(...quarterMeans);
-  const travelled = quarterMeans.reduce(
-    (sum, mean, index) =>
-      sum + Math.abs(mean - (quarterMeans[index - 1] ?? mean)),
-    0,
+  if (quarterRange < settledShare * range) return "settled";
+  const quarterAverage = averageOf(quarterMeans);
+  const variance = averageOf(
+    quarterMeans.map((mean) => (mean - quarterAverage) ** 2),
   );
-  return quarterRange < settledShare * range ||
-    travelled > jaggedOverRange * quarterRange
-    ? "settled"
-    : "fluctuates";
+  const steps = quarterMeans
+    .slice(1)
+    .map((mean, index) => (mean - (quarterMeans[index] ?? mean)) ** 2);
+  const noiseVariance = steps.length === 0 ? 0 : averageOf(steps) / 2;
+  return variance < swingOverNoise * noiseVariance ? "settled" : "fluctuates";
 };
 
 const metricLine = (

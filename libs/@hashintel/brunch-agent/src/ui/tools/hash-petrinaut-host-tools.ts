@@ -110,8 +110,10 @@ const sourceArcExists = (
  * Runs `request` with its progress kept under the call's id while it runs.
  * A settled run's output is Petrinaut's result with a summary of how each
  * metric moved, which the model reads; its reduced copy goes to the result's
- * metadata, which the model doesn't. A cancelled or failed run's output is
- * Petrinaut's result alone.
+ * metadata, which the model doesn't. When a complete run's copy is left out,
+ * the metadata's `runOmitted` says why: `"too-large"` for a copy over its
+ * budget, `"no-record"` when no record is found (the output then has no
+ * summary). A cancelled or failed run's output is Petrinaut's result alone.
  */
 const createExperiment = async (
   request: PetrinautExperimentRequest,
@@ -138,14 +140,21 @@ const createExperiment = async (
     const record = experiments.records
       .get()
       .find(({ id }) => id === result.experimentId);
-    if (!record) return result;
+    if (!record) {
+      handHostToolResultMetadata(toolCallId, { runOmitted: "no-record" });
+      return result;
+    }
+    // Summarised before the copy is handed, so a throw here hands nothing.
+    const summary = summariseRun(record, request.execution);
     const { packed, fits } = packRunWithin(record);
     // A copy over its budget is left out, and the card shows the run as no
-    // longer available.
-    if (fits)
-      // The copy carries its own `format: "brunch.petrinaut-run/1"`.
-      handHostToolResultMetadata(toolCallId, { run: packed });
-    return { ...result, summary: summariseRun(record, request.execution) };
+    // longer available. The copy carries its own
+    // `format: "brunch.petrinaut-run/1"`.
+    handHostToolResultMetadata(
+      toolCallId,
+      fits ? { run: packed } : { runOmitted: "too-large" },
+    );
+    return { ...result, summary };
   } finally {
     clearExperimentProgress(toolCallId);
   }
