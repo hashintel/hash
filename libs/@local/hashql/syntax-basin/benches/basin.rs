@@ -6,7 +6,7 @@
 extern crate alloc;
 
 use alloc::alloc::Global;
-use core::hint::black_box;
+use core::{fmt::Write as _, hint::black_box};
 
 use codspeed_criterion_compat::{Criterion, Throughput, criterion_group, criterion_main};
 use hashql_core::{heap::Heap, span::SpanTable};
@@ -19,30 +19,33 @@ use hashql_syntax_basin::{
 const PATH: &str = "::graph::types::knowledge::entity::Entity<List<Map<String, \
                     ::core::option::Option<Integer>>>, (name: String, count: Integer)>";
 
+const FIELD_SUFFIXES: [&str; 4] = [
+    ": String,",
+    ": Integer | Null, // optional",
+    ": List<Map<String, ::graph::EntityId>>,",
+    ": (url: `https://blockprotocol.org/@blockprotocol/types/property-type/name/`, value: Number \
+     & Positive),",
+];
+
 /// Builds a struct type whose fields cycle through scalar, union, generic, and nested struct
 /// shapes.
 fn struct_type(fields: usize) -> String {
-    let body: String = (0..fields)
-        .map(|index| match index % 4 {
-            0 => format!("    name_{index}: String,\n"),
-            1 => format!("    count_{index}: Integer | Null, // optional\n"),
-            2 => format!("    items_{index}: List<Map<String, ::graph::EntityId>>,\n"),
-            _ => format!(
-                "    link_{index}: (url: \
-                 `https://blockprotocol.org/@blockprotocol/types/property-type/name/`, value: \
-                 Number & Positive),\n"
-            ),
-        })
-        .collect();
-    format!("(\n{body})")
+    let mut source = String::from("(\n");
+    for (index, suffix) in FIELD_SUFFIXES.iter().cycle().take(fields).enumerate() {
+        writeln!(source, "    field_{index}{suffix}").expect("writing into a String cannot fail");
+    }
+    source.push(')');
+    source
 }
 
 /// Builds a postfix access chain mixing field access, integer indexing, and quoted fields.
 fn access_chain(links: usize) -> String {
-    let chain: String = (0..links)
-        .map(|index| format!(".field_{index}[{index}].`label-{index}`"))
-        .collect();
-    format!("entity{chain}")
+    let mut source = String::from("entity");
+    for index in 0..links {
+        write!(source, ".field_{index}[{index}].`label-{index}`")
+            .expect("writing into a String cannot fail");
+    }
+    source
 }
 
 fn lex(criterion: &mut Criterion) {
@@ -59,7 +62,7 @@ fn lex(criterion: &mut Criterion) {
         "`https://blockprotocol.org/@blockprotocol/types/entity/` `>=` `let` ".repeat(60);
     let integers_and_symbols = "1234567890 + 9876543210 * 42 ** 8 / 3 ++ 999999 ".repeat(80);
     let whitespace = "        \t\t    \n    identifier    \t\t   ".repeat(120);
-    let unicode = "αβγ +⊕+ δ_1 ".repeat(120);
+    let unicode = "\u{3b1}\u{3b2}\u{3b3} +\u{2295}+ \u{3b4}_1 ".repeat(120);
 
     for (name, source) in [
         ("short_ident", "Int"),
