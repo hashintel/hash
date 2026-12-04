@@ -161,7 +161,8 @@ test("a plain SIR run settles with Petrinaut's result alone, and its record hold
   });
 
   // The record as it stands is what the reduction and the summary read.
-  const packed = packRunWithin(record);
+  const { packed, fits } = packRunWithin(record);
+  expect(fits).toBe(true);
   expect(packed.reduction).toMatchObject({
     maxPoints: 100,
     sourceFrames: { [record.metricSpecs[0]?.id ?? ""]: 401 },
