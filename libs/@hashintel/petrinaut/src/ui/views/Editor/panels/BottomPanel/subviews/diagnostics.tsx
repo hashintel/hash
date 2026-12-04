@@ -7,7 +7,10 @@ import { useSDCPNState } from "../../../../../../react/document/sdcpn-context";
 import { LanguageClientContext } from "../../../../../../react/lsp/context";
 import { SimulationContext } from "../../../../../../react/simulation/context";
 import { useEditorActions } from "../../../../../../react/state/editor-context";
-import { useCodeNavigation } from "../../../../../monaco/code-navigation-context";
+import {
+  useCodeNavigation,
+  type CodePosition,
+} from "../../../../../monaco/code-navigation-context";
 import { problemTextStyle } from "../../../../../shared/problem-severity";
 import { useKeptState } from "../../../../../shared/use-kept-state";
 import { severityOfDiagnostic } from "../../../shared/diagnostic-severity";
@@ -91,12 +94,16 @@ const DiagnosticsContent: React.FC = () => {
   );
   const hasSimulationError = simulationState === "Error" && !!simulationError;
 
-  // Clicking a diagnostic selects its entity. A visualizer's section is
-  // collapsed by default, so its diagnostics also open that section.
-  const revealDiagnostic = (entity: EntityDiagnostics, uri: string) => {
-    selectItem({ type: entity.entityType, id: entity.entityId });
-    if (entity.entityType === "place") {
-      codeNavigation.open(uri);
+  // Clicking a diagnostic opens its code over the properties panel, with the
+  // caret where the diagnostic starts. Where the code cannot be opened, as in
+  // a profile that hides source code, it selects the entity.
+  const revealDiagnostic = (
+    entity: EntityDiagnostics,
+    uri: string,
+    position: CodePosition,
+  ) => {
+    if (!codeNavigation.open(uri, { maximize: true, position })) {
+      selectItem({ type: entity.entityType, id: entity.entityId });
     }
   };
 
@@ -188,7 +195,11 @@ const DiagnosticsContent: React.FC = () => {
                       <button
                         type="button"
                         onClick={() =>
-                          revealDiagnostic(entity, codeDocument.uri)
+                          revealDiagnostic(
+                            entity,
+                            codeDocument.uri,
+                            diagnostic.range.start,
+                          )
                         }
                         className={cx(diagnosticButtonStyle, problemTextStyle)}
                         data-severity={severityOfDiagnostic(diagnostic)}

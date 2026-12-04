@@ -76,6 +76,38 @@ export const forEachFlowDefinition = defineFlow(
   },
 ).flowDefinition;
 
+/**
+ * A `research` step whose `proposedEntities` `persist` consumes and `review` reads, so they get a copy and a shared
+ * place. The flow outputs what `review` persisted.
+ */
+export const sharedOutputFlowDefinition = defineFlow(
+  {
+    flowDefinitionId: "research-and-persist",
+    name: "Research and persist",
+    description: "Persist and review research",
+    inputs: { prompt: flowInput("Text") },
+  },
+  ({ inputs, step }) => {
+    const research = step("research", actions.researchEntities, {
+      description: "Research the prompt",
+      inputs: { prompt: inputs.prompt },
+    });
+    step("persist", actions.persistEntities, {
+      description: "Persist what the research found",
+      inputs: { proposedEntities: research.outputs.proposedEntities.consume() },
+    });
+
+    const review = step("review", actions.persistEntities, {
+      description: "Persist the same as drafts",
+      inputs: { proposedEntities: research.outputs.proposedEntities.read() },
+    });
+
+    return {
+      outputs: { persistedEntities: review.outputs.persistedEntities },
+    };
+  },
+).flowDefinition;
+
 const getFileStep = (
   stepId: string,
   runAfter: StepDefinition["runAfter"],
