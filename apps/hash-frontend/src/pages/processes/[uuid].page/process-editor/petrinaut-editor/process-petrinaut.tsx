@@ -1,3 +1,4 @@
+import pyodidePackage from "pyodide/package.json";
 import {
   memo,
   use,
@@ -26,6 +27,8 @@ import {
   Petrinaut,
   type PetrinautDocHandle,
 } from "@hashintel/petrinaut";
+import { createBrowserOptimization } from "@hashintel/petrinaut-core/browser-optimization";
+import { PetrinautOptimizationContext } from "@hashintel/petrinaut/react";
 
 import { brunchAgentOrigin } from "../../../../../lib/public-env";
 import { useAuthInfo } from "../../../../shared/auth-info-context";
@@ -33,6 +36,25 @@ import { useBrunchHashGraphReadTools } from "./process-petrinaut/brunch-hash-gra
 import { topBarPlugin } from "./process-petrinaut/top-bar-plugin";
 
 import type { EntityId, UserId } from "@blockprotocol/type-system";
+
+/**
+ * Petrinaut's in-browser optimizer, which runs an experiment's Optuna study
+ * in a Pyodide worker. Module-level so the page keeps one worker while the
+ * editor stays mounted: a new value starts a new worker and loads Pyodide
+ * again.
+ *
+ * Pyodide, its packages, Optuna and colorlog load from this origin, where
+ * `scripts/stage-pyodide.ts` puts them; the build fails when the npm package
+ * isn't the version the optimizer locks. The URL is absolute because the
+ * worker would resolve a relative one against its own script under
+ * `/_next/static/`. The editor never renders on the server, so `window` is
+ * there.
+ */
+const browserOptimization = createBrowserOptimization({
+  pyodide: {
+    indexURL: `${window.location.origin}/pyodide/v${pyodidePackage.version}/`,
+  },
+});
 
 const editorPlugins = [topBarPlugin];
 const editorPluginsWithBrunch = [topBarPlugin, brunchPlugin];
@@ -288,19 +310,21 @@ export const ProcessPetrinaut = ({
       )}
       {/* Brunch's plugin renders its chat from this, inside the editor. */}
       <BrunchAssistantContext value={brunchHost}>
-        {/* The title is the breadcrumbs' final crumb, so the editor's own
-            title field stays hidden. */}
-        <Petrinaut
-          handle={handle}
-          createNewNet={noNetSwitchingError}
-          existingNets={[]}
-          hideNetManagementControls="all"
-          loadPetriNet={noNetSwitchingError}
-          plugins={brunchAvailable ? editorPluginsWithBrunch : editorPlugins}
-          readonly={readonly}
-          setTitle={setTitle}
-          title={title}
-        />
+        <PetrinautOptimizationContext value={browserOptimization}>
+          {/* The title is the breadcrumbs' final crumb, so the editor's own
+              title field stays hidden. */}
+          <Petrinaut
+            handle={handle}
+            createNewNet={noNetSwitchingError}
+            existingNets={[]}
+            hideNetManagementControls="all"
+            loadPetriNet={noNetSwitchingError}
+            plugins={brunchAvailable ? editorPluginsWithBrunch : editorPlugins}
+            readonly={readonly}
+            setTitle={setTitle}
+            title={title}
+          />
+        </PetrinautOptimizationContext>
       </BrunchAssistantContext>
     </>
   );

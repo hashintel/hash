@@ -13,8 +13,25 @@
         "@hashintel/petrinaut#build"
       ]
     },
+    // Stages Pyodide into `public/pyodide/`. The staged bytes are decided by the
+    // script, its pinned PyPI wheels, the npm `pyodide` version (the package's
+    // `package.json` and lockfile entry, which Turbo always hashes) and the
+    // optimizer's runtime lock, so those are its inputs (Turbo also hashes the
+    // repository's global dependencies). The staged files are the outputs, so a
+    // cache hit restores them without fetching from jsDelivr or PyPI, and a
+    // cached `build`, whose outputs don't include them, still finds them in
+    // place.
+    "stage:pyodide": {
+      "inputs": [
+        "scripts/stage-pyodide.ts",
+        "scripts/pyodide-wheels.json",
+        "package.json",
+        "$TURBO_ROOT$/libs/@local/petrinaut-optimizer-core/python/runtime-lock.json"
+      ],
+      "outputs": ["public/pyodide/**"]
+    },
     "build": {
-      "dependsOn": ["^build", "codegen"],
+      "dependsOn": ["^build", "codegen", "stage:pyodide"],
       // `vercel.json` sets `outputDirectory` to `./.next`, and nothing in
       // `next.config.js` moves it. `.next/cache` is the bundler's own cache rather
       // than part of the deployable output, and is what makes the directory too
@@ -53,7 +70,7 @@
       ]
     },
     "dev": {
-      "dependsOn": ["codegen", "^build"],
+      "dependsOn": ["codegen", "^build", "stage:pyodide"],
       // `next.config.js` reads `HASH_BRUNCH_AGENT_ORIGIN` to offer Brunch's
       // assistant on the process page.
       "passThroughEnv": ["HASH_BRUNCH_AGENT_ORIGIN", "PORT"]
