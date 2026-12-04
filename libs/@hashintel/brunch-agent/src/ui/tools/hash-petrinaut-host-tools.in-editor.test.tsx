@@ -1,10 +1,12 @@
 /** @vitest-environment jsdom */
 /**
  * HASH's `petrinaut_create_experiment` against a real mounted editor: a real
- * experiment runs through the host tool, and its run's record is read at the
- * moment the tool's result resolves.
+ * experiment runs through the host tool, its output carries the run's
+ * summary, and the call's result metadata, built as the page builds it for
+ * every browser tool, carries the run's reduced copy.
  */
 import { cleanup, render, waitFor } from "@testing-library/react";
+import * as v from "valibot";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 
 import { hashProcessEditorId } from "@hashintel/brunch-agent";
@@ -22,14 +24,20 @@ import {
   type PluginApi,
 } from "@hashintel/petrinaut/ui/plugin";
 
+import { browserToolResultSchema } from "../../client-tools/browser-tool-result";
 import { roundTo } from "../experiment-run-source";
 import { summariseRun } from "../experiment-run-summary";
-import { expandRun, packRunWithin } from "../stored-experiment-run";
+import { expandRun, type PackedRun } from "../stored-experiment-run";
 import {
   InProcessLspWorker,
   NoopResizeObserver,
   preloadLanguageServer,
 } from "../testing/petrinaut-jsdom";
+import {
+  createCanonicalPetrinautHostTools,
+  EMPTY_CANONICAL_PETRINAUT_REPLAY,
+} from "./brunch-petrinaut-tools";
+import { experimentProgress } from "./experiment-progress";
 import { hashPetrinautHostTools } from "./hash-petrinaut-host-tools";
 
 await vi.hoisted(async () => {
@@ -83,39 +91,58 @@ const mountEditor = async (
   });
 };
 
-const createExperimentTool = hashPetrinautHostTools.find(
-  ({ toolName }) => toolName === "petrinaut_create_experiment",
-);
-
 /**
- * Runs `input` through the host tool on the mounted editor, and reads the
- * editor's experiment records in the same turn the tool's result resolves.
+ * Runs `toolName` with `input` on the mounted editor as the page runs a
+ * browser call: its input prepared, the host tool executed, then its result's
+ * metadata built. Reads the editor's experiment records in the same turn the
+ * tool's result resolves, and the call's progress as the run reports it.
  */
-const runCreateExperiment = async (
+const runHostTool = async (
   { api, handle }: { api: EditorApi; handle: PetrinautDocHandle },
+  toolName: string,
   input: Record<string, unknown>,
+  toolCallId: string,
 ) => {
-  if (!createExperimentTool)
-    throw new Error("The page has no petrinaut_create_experiment.");
-  const tool = createExperimentTool;
-  return Promise.resolve(
+  const tool = hashPetrinautHostTools.find(
+    (candidate) => candidate.toolName === toolName,
+  );
+  if (!tool) throw new Error(`The page has no ${toolName}.`);
+  const canonical = createCanonicalPetrinautHostTools({
+    handle,
+    readTitle: () => api.document.title.get(),
+    replayReadiness: {
+      status: "ready",
+      replay: EMPTY_CANONICAL_PETRINAUT_REPLAY,
+    },
+  });
+  const issued = canonical.mapClientToolInput({
+    input: { editor_id: hashProcessEditorId, ...input },
+    toolCallId,
+    toolName,
+  });
+  const progress: unknown[] = [];
+  const unsubscribe = experimentProgress.subscribe(() => {
+    progress.push(experimentProgress.get(toolCallId));
+  });
+  const output = await Promise.resolve(
     tool.execute({
-      input: tool.inputParser.parse({
-        editor_id: hashProcessEditorId,
-        ...input,
-      }),
+      input: tool.inputParser.parse(issued),
       edit: api.document.edit,
       document: api.document,
       experiments: api.experiments,
       handle,
       readDiagnosticsContext: async () => "No diagnostics",
-      toolCallId: "call",
+      toolCallId,
       signal: new AbortController().signal,
     }),
-  ).then((output) => ({
-    output: output as PetrinautExperimentResult,
-    records: api.experiments.records.get(),
-  }));
+  ).finally(unsubscribe);
+  const records = api.experiments.records.get();
+  return {
+    output,
+    metadata: canonical.clientToolResultMetadataFor(toolCallId, output),
+    records,
+    progress,
+  };
 };
 
 const sirRun = {
@@ -130,14 +157,22 @@ const sirRun = {
   execution: { mode: "simulate" },
 };
 
-test("a plain SIR run settles with Petrinaut's result alone, and its record holds every frame when the result resolves", async () => {
+test("a settled SIR run's output carries its summary, and its call's metadata carries the run's reduced copy", async () => {
   const editor = await mountEditor(sirModel.petriNetDefinition);
   // The editor mounts no optimizer here, so only a plain run can be shown.
   expect(editor.api.experiments.optimizationUnavailableReason).not.toBeNull();
 
-  const { output, records } = await runCreateExperiment(editor, sirRun);
+  const { output, metadata, records, progress } = await runHostTool(
+    editor,
+    "petrinaut_create_experiment",
+    sirRun,
+    "run-call",
+  );
 
-  expect(output).toEqual({
+  const { summary, ...result } = output as PetrinautExperimentResult & {
+    summary: string;
+  };
+  expect(result).toEqual({
     status: "complete",
     experimentId: expect.any(String) as unknown,
     name: "Outbreak",
@@ -150,32 +185,61 @@ test("a plain SIR run settles with Petrinaut's result alone, and its record hold
       },
     ],
   });
-  const record = records.find(({ id }) => id === output.experimentId);
+  const record = records.find(({ id }) => id === result.experimentId);
   if (!record) throw new Error("The run's record is gone when run resolves.");
   expect(record).toMatchObject({ status: "complete", sweep: null });
   expect(record.metricFrames).toHaveLength(401);
-  expect(record.metricFrames.at(-1)).toMatchObject({
-    outputType: "distribution",
-    time: 20,
-    runSampleCount: 30,
-  });
 
-  // The record as it stands is what the reduction and the summary read.
-  const { packed, fits } = packRunWithin(record);
-  expect(fits).toBe(true);
-  expect(packed.reduction).toMatchObject({
-    maxPoints: 100,
-    sourceFrames: { [record.metricSpecs[0]?.id ?? ""]: 401 },
-  });
-  const packedBytes = new TextEncoder().encode(JSON.stringify(packed)).length;
-  expect(packedBytes).toBeLessThanOrEqual(64 * 1024);
-  expect(expandRun(packed).metricFrames).toHaveLength(100);
-  const summary = summariseRun(record, { mode: "simulate" });
+  // The summary is computed from the full record, as the model reads it.
+  expect(summary).toBe(summariseRun(record, { mode: "simulate" }));
   expect(summary).toMatch(
     /^\*\*Outbreak\*\*, 30 runs\.\n\n\*\*Infected Fraction\*\* \(distribution, 30 runs, t 0–20\): mean /u,
   );
   // The model's last mean is the one Petrinaut reports.
   expect(summary).toContain(
-    `→ ${roundTo(output.metrics[0]?.value ?? Number.NaN, 4)},`,
+    `→ ${roundTo(result.metrics[0]?.value ?? Number.NaN, 4)},`,
   );
+
+  // The metadata keeps the revision fields and adds the run's copy.
+  expect(metadata?.documentRevision).toEqual({
+    before: expect.any(String) as unknown,
+  });
+  const packed = metadata?.run as PackedRun;
+  expect(packed.format).toBe("brunch.petrinaut-run/1");
+  expect(packed.reduction.maxPoints).toBe(100);
+  expect(packed.reduction.packedBytes).toBeLessThanOrEqual(64 * 1024);
+  const stored = expandRun(packed);
+  for (const { id } of record.metricSpecs)
+    expect(
+      stored.metricFrames.filter(({ metricId }) => metricId === id),
+    ).toHaveLength(100);
+
+  // The result crosses the wire as it is, its added fields included.
+  expect(v.parse(browserToolResultSchema, { output, metadata })).toEqual({
+    output,
+    metadata,
+  });
+
+  // Progress was kept under the call's id while it ran, and cleared after.
+  expect(progress).toContainEqual(
+    expect.objectContaining({
+      experimentId: result.experimentId,
+      phase: "running",
+    }),
+  );
+  expect(progress.at(-1)).toBeUndefined();
+  expect(experimentProgress.get("run-call")).toBeUndefined();
+}, 60_000);
+
+test("another tool's call gets the metadata it got before", async () => {
+  const editor = await mountEditor(sirModel.petriNetDefinition);
+  const { metadata } = await runHostTool(
+    editor,
+    "petrinaut_get_net",
+    { detail: "structure" },
+    "read-call",
+  );
+  expect(metadata).toEqual({
+    documentRevision: { before: expect.any(String) as unknown },
+  });
 }, 60_000);

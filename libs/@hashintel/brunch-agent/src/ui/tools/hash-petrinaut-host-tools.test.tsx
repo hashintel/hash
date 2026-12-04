@@ -12,6 +12,7 @@ import { canonicalContent, hashProcessEditorId } from "@hashintel/brunch-agent";
 import {
   createJsonDocHandle,
   createPetrinaut,
+  type PetrinautExperimentProgress,
   type PetrinautExperimentResult,
   petrinautExperimentRequestSchema,
   type SDCPN,
@@ -34,6 +35,7 @@ import {
   EMPTY_CANONICAL_PETRINAUT_REPLAY,
   issuedCanonicalCallsFromHistory,
 } from "./brunch-petrinaut-tools";
+import { experimentProgress } from "./experiment-progress";
 import { hashPetrinautHostTools } from "./hash-petrinaut-host-tools";
 import { documentRevisionOf } from "./shared/document-revision";
 
@@ -541,6 +543,51 @@ test("petrinaut_create_experiment runs the experiment through the editor and set
   );
   expect(result?.output).toEqual(experimentResult);
   expect(revision).toBe(before);
+});
+
+test("a cancelled run's output is Petrinaut's result alone, its metadata holds no copy, and its progress is cleared", async () => {
+  const cancelled: PetrinautExperimentResult = {
+    status: "cancelled",
+    experimentId: "experiment-1",
+    name: "Queue study",
+    runsCompleted: 1,
+    metrics: [],
+  };
+  const seen: unknown[] = [];
+  const runExperiment = vi.fn(
+    async (
+      _request: unknown,
+      options?: {
+        onProgress?: (progress: PetrinautExperimentProgress) => void;
+      },
+    ) => {
+      options?.onProgress?.({
+        experimentId: "experiment-1",
+        name: "Queue study",
+        phase: "running",
+        runsCompleted: 1,
+        runsTarget: 2,
+      });
+      seen.push(experimentProgress.get("call"));
+      return cancelled;
+    },
+  );
+  const { result, failure } = await (
+    await runIssuedCall(
+      "petrinaut_create_experiment",
+      { editor_id: hashProcessEditorId, ...experimentRequest },
+      {
+        initial: measuredNet("return state.places.Queue.count;"),
+        editor: { runExperiment },
+      },
+    )
+  ).outcome();
+  expect(failure).toBeUndefined();
+  expect(result?.output).toEqual(cancelled);
+  expect(result?.metadata).not.toHaveProperty("run");
+  expect(result?.metadata).toHaveProperty("documentRevision");
+  expect(seen).toEqual([expect.objectContaining({ runsCompleted: 1 })]);
+  expect(experimentProgress.get("call")).toBeUndefined();
 });
 
 test("petrinaut_create_experiment starts nothing when a metric doesn't compile and settles with the errors", async () => {
