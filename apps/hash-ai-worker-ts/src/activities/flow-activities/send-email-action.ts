@@ -70,13 +70,17 @@ const plainTextToHtml = (text: string) =>
  * Sends one plain-text email to one address and returns the ID the provider gave it. Replies go to the address given,
  * or to the person who started the run.
  *
- * SES can't tell an email it is sent again from a new one, so the step never sends an email that may already have been
- * sent:
+ * SES can't tell an email it is sent again from a new one, so the step never retries an email that may already have
+ * been sent:
  * - Only the step's first attempt sends. Temporal starts another when one times out or its worker stops, which can be
  *   after SES took the email, so a later attempt fails the step saying the email may have been sent.
  * - A send that failed before SES took the email (it was unreachable or throttling) is tried again within the attempt.
  * - An email the provider refused fails the step.
  * - A send that ended without an answer fails the step saying the email may have been sent.
+ *
+ * Resetting the run to a checkpoint before the step does send it again: a reset discards everything the run did after
+ * that point and runs it again, as a new first attempt, from inputs that may now differ. Someone who resets a run asks
+ * for that, so the step doesn't keep a record of its send that would outlive the reset.
  */
 export const sendEmailAction: FlowActionActivity<"sendEmail"> = async ({
   inputs,
