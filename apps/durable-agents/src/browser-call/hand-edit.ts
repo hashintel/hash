@@ -95,7 +95,7 @@ export const reportHandEdit = async (
     async (tx): Promise<SubmissionId | undefined> => {
       const { binding } = await tx.doc(BrowserBindingDoc, conversationId);
       if (binding === null || binding !== report.binding) return undefined;
-      return conversation.submit(tx, handEditWrite(report, Date.now()));
+      return conversation.admit(tx, handEditWrite(report, Date.now()));
     },
     context,
   );

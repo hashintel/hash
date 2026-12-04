@@ -423,10 +423,10 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@apps/durable-agents@workspace:apps/durable-agents"
   dependencies:
-    "@earendil-works/chord": "npm:1.5.2"
-    "@earendil-works/pi-ai": "npm:1.5.2"
-    "@earendil-works/pi-durable": "npm:1.5.2"
-    "@earendil-works/pi-schema": "npm:1.5.2"
+    "@earendil-works/chord": "npm:1.6.1"
+    "@earendil-works/pi-ai": "npm:1.6.1"
+    "@earendil-works/pi-durable": "npm:1.6.1"
+    "@earendil-works/pi-schema": "npm:1.6.1"
     "@hashintel/brunch-agent": "workspace:*"
     "@hashintel/petrinaut-core": "workspace:*"
     "@local/tsconfig": "workspace:*"
@@ -1454,6 +1454,25 @@ __metadata:
     "@smithy/types": "npm:^4.19.0"
     tslib: "npm:^2.6.2"
   checksum: 10c0/6e32609725ca824fb0902e807cba2adbf599727cd35581e80a935ce2521a40c3e9db1fdb7388b32909eb64c1aa1f87d17598c0ffa99ab4d88173f967dc61e1e7
+  languageName: node
+  linkType: hard
+
+"@aws-sdk/credential-provider-node@npm:3.972.82":
+  version: 3.972.82
+  resolution: "@aws-sdk/credential-provider-node@npm:3.972.82"
+  dependencies:
+    "@aws-sdk/credential-provider-env": "npm:^3.972.70"
+    "@aws-sdk/credential-provider-http": "npm:^3.972.72"
+    "@aws-sdk/credential-provider-ini": "npm:^3.973.15"
+    "@aws-sdk/credential-provider-process": "npm:^3.972.70"
+    "@aws-sdk/credential-provider-sso": "npm:^3.973.14"
+    "@aws-sdk/credential-provider-web-identity": "npm:^3.972.76"
+    "@aws-sdk/types": "npm:^3.974.5"
+    "@smithy/core": "npm:^3.33.3"
+    "@smithy/credential-provider-imds": "npm:^4.4.16"
+    "@smithy/types": "npm:^4.17.2"
+    tslib: "npm:^2.6.2"
+  checksum: 10c0/c79c2381c1e76fecadb5adf9a8623946d819b20bfc0eaa236a384115027cdea3fe1f0a294c75edbb6aee1a0ccbbc4ec606c2eee8e1c4d720ed2ef281aa1175c8
   languageName: node
   linkType: hard
 
@@ -4573,16 +4592,16 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@earendil-works/chord@npm:1.5.2":
-  version: 1.5.2
-  resolution: "@earendil-works/chord@npm:1.5.2"
+"@earendil-works/chord@npm:1.6.1":
+  version: 1.6.1
+  resolution: "@earendil-works/chord@npm:1.6.1"
   dependencies:
-    "@earendil-works/pi-schema": "npm:1.5.2"
-    "@earendil-works/pi-telemetry": "npm:1.5.2"
+    "@earendil-works/pi-schema": "npm:1.6.1"
+    "@earendil-works/pi-telemetry": "npm:1.6.1"
   peerDependencies:
-    esbuild: 0.28.2
-    react: 19.3.0
-    ws: 8.21.0
+    esbuild: ^0.28.2
+    react: ^19.3.0
+    ws: ^8.21.0
   peerDependenciesMeta:
     esbuild:
       optional: true
@@ -4590,7 +4609,7 @@ __metadata:
       optional: true
     ws:
       optional: true
-  checksum: 10c0/35cd15fffe6f5c76ea8e657d061ab62eb5ce0ca917245c33dc039430195b808432f30deeddedbe8b4b817d7cd0b896b7b091937521be6367bf6a286595510c45
+  checksum: 10c0/08b8ecaebc39cc47462c1d0ba9ad0763fcdd2889c331fe676522eaec84bfd39cf2592ade1469a49231fd135c4b3cb2dff6fd086a72755129a78b7077f9213224
   languageName: node
   linkType: hard
 
@@ -4634,23 +4653,24 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@earendil-works/pi-ai@npm:1.5.2":
-  version: 1.5.2
-  resolution: "@earendil-works/pi-ai@npm:1.5.2"
+"@earendil-works/pi-ai@npm:1.6.1":
+  version: 1.6.1
+  resolution: "@earendil-works/pi-ai@npm:1.6.1"
   dependencies:
     "@anthropic-ai/sdk": "npm:0.129.0"
     "@aws-sdk/client-bedrock-runtime": "npm:3.1127.0"
-    "@earendil-works/pi-schema": "npm:1.5.2"
-    "@earendil-works/pi-telemetry": "npm:1.5.2"
-    "@google/genai": "npm:2.21.0"
+    "@aws-sdk/credential-provider-node": "npm:3.972.82"
+    "@earendil-works/pi-schema": "npm:1.6.1"
+    "@earendil-works/pi-telemetry": "npm:1.6.1"
+    "@google/genai": "npm:3.6.1"
     "@smithy/node-http-handler": "npm:4.12.1"
     http-proxy-agent: "npm:9.1.0"
     https-proxy-agent: "npm:9.1.0"
-    openai: "npm:7.19.0"
+    openai: "npm:7.59.0"
     partial-json: "npm:0.1.7"
   bin:
     pi-ai: dist/cli.js
-  checksum: 10c0/0338b312282194516a8fbcccedb38f3ac9e046b586721cc05ba7af636675d96028628567c0f4aed7889b6f110e82d9bd3bbba4a5e90bf3fa0352757b08a98ee5
+  checksum: 10c0/ba121a6bab793c72062bda3eb2f6714e62e15ac312851bb508306de88ee8f8aa26659e08413b134763b6eb53459a9a34896fa448dffb33db315efc2bddcce5d7
   languageName: node
   linkType: hard
 
@@ -4674,41 +4694,41 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@earendil-works/pi-codemode@npm:1.5.2":
-  version: 1.5.2
-  resolution: "@earendil-works/pi-codemode@npm:1.5.2"
+"@earendil-works/pi-codemode@npm:1.6.1":
+  version: 1.6.1
+  resolution: "@earendil-works/pi-codemode@npm:1.6.1"
   dependencies:
     quickjs-wasi: "npm:3.6.2"
-  checksum: 10c0/777e43e13c4dce6325a8a21456572fe598503d323168c6afccb0a2bd87eb2d92e5889eae69fe3ef8bc87a97c0be00f7aa7efeeb5bee327017080adcc3f24a2e8
+  checksum: 10c0/15dec99f58d2468d1988c5437c2515c26a87e4d7be34f3aeb82ebec99bcdd3898d35029e36ed3f19dfe9bef5abfc6f090d369216cc3c2fe80524635fd5c4e214
   languageName: node
   linkType: hard
 
-"@earendil-works/pi-durable@npm:1.5.2":
-  version: 1.5.2
-  resolution: "@earendil-works/pi-durable@npm:1.5.2"
+"@earendil-works/pi-durable@npm:1.6.1":
+  version: 1.6.1
+  resolution: "@earendil-works/pi-durable@npm:1.6.1"
   dependencies:
-    "@earendil-works/chord": "npm:1.5.2"
-    "@earendil-works/pi-ai": "npm:1.5.2"
-    "@earendil-works/pi-codemode": "npm:1.5.2"
-    "@earendil-works/pi-schema": "npm:1.5.2"
-    "@earendil-works/pi-telemetry": "npm:1.5.2"
+    "@earendil-works/chord": "npm:1.6.1"
+    "@earendil-works/pi-ai": "npm:1.6.1"
+    "@earendil-works/pi-codemode": "npm:1.6.1"
+    "@earendil-works/pi-schema": "npm:1.6.1"
+    "@earendil-works/pi-telemetry": "npm:1.6.1"
     "@silvia-odwyer/photon": "npm:0.3.3"
     diff: "npm:8.0.4"
-  checksum: 10c0/e90ab0efa3ccdf9d178b910152298353233d5a6b76f756e5d99b7ad093ee40ceab484960b5f6275a24024991138f1032b14f9c9c97668f26a253805a3d6be63e
+  checksum: 10c0/b2fbd5f5df9a13921d6a8660a98db1eb87e7f62b93165caa365dff4dc8a187df6a1bd79a47183cdaf325f5de0ea61f19af9aaa8edfb8ded6ea849d59b29be79f
   languageName: node
   linkType: hard
 
-"@earendil-works/pi-schema@npm:1.5.2":
-  version: 1.5.2
-  resolution: "@earendil-works/pi-schema@npm:1.5.2"
-  checksum: 10c0/76740bb1caa109a3c251b5b6a304e691a4e4f45ef9c023df7b7468dfb7363aee04bd8ef555e31ffeb903d60d5c7cf5fec10747d188973ad6dc1741a8680f8b0d
+"@earendil-works/pi-schema@npm:1.6.1":
+  version: 1.6.1
+  resolution: "@earendil-works/pi-schema@npm:1.6.1"
+  checksum: 10c0/12168845b792052ade7ae841bb39fd228514c56ad36fa5cc56b0727f81f3896db941c691d7beb6a43ac24096c78f501494167158540f9c9899250a668a320987
   languageName: node
   linkType: hard
 
-"@earendil-works/pi-telemetry@npm:1.5.2, @earendil-works/pi-telemetry@npm:^1.2.0":
-  version: 1.5.2
-  resolution: "@earendil-works/pi-telemetry@npm:1.5.2"
-  checksum: 10c0/edec01f33c33801254b4ebd14945352471d56edcbba1d4556bce1746f2d7079e0b4b845de8de119b1b1e6eff262be3c016486138a2001f769e1a50862b584721
+"@earendil-works/pi-telemetry@npm:1.6.1, @earendil-works/pi-telemetry@npm:^1.2.0":
+  version: 1.6.1
+  resolution: "@earendil-works/pi-telemetry@npm:1.6.1"
+  checksum: 10c0/fa4db100deca4405665ddd52e2795b6f8d57933c32a19c5dc83e6fb1fce98bde8bd70011e87f6dfd4c22c07907aef35a98332c81cd652b189926e7c48f5252e2
   languageName: node
   linkType: hard
 
@@ -6216,6 +6236,23 @@ __metadata:
     "@modelcontextprotocol/sdk":
       optional: true
   checksum: 10c0/08b1a4e8f6ff2e0865a128cb3bdfb9fabd66cfd2e99f6e7a7b827d2a7772ef1783d5856affa4007454941eb421d233bd4a5636b8f31e030feb119d636ce64ba5
+  languageName: node
+  linkType: hard
+
+"@google/genai@npm:3.6.1":
+  version: 3.6.1
+  resolution: "@google/genai@npm:3.6.1"
+  dependencies:
+    google-auth-library: "npm:^10.3.0"
+    p-retry: "npm:^4.6.2"
+    protobufjs: "npm:^7.6.5"
+    ws: "npm:^8.21.0"
+  peerDependencies:
+    "@modelcontextprotocol/sdk": ^1.25.2
+  peerDependenciesMeta:
+    "@modelcontextprotocol/sdk":
+      optional: true
+  checksum: 10c0/abb90952d03be0999c2bcf843e817ca05913be1e0acc65b5019963104687cf2775daa39aae390bdfa31dd9321c092c052bf5c30df4af702689a95abb7b79d57b
   languageName: node
   linkType: hard
 
@@ -33683,6 +33720,36 @@ __metadata:
   languageName: node
   linkType: hard
 
+"openai@npm:7.59.0":
+  version: 7.59.0
+  resolution: "openai@npm:7.59.0"
+  peerDependencies:
+    "@aws-sdk/credential-provider-node": ">=3.972.0 <4"
+    "@smithy/hash-node": ">=4.3.0 <5"
+    "@smithy/signature-v4": ">=5.4.0 <6"
+    google-auth-library: ">=9.15.1 <12"
+    undici: ">=5 <9"
+    ws: ^8.21.0
+    zod: ^3.25 || ^4.0
+  peerDependenciesMeta:
+    "@aws-sdk/credential-provider-node":
+      optional: true
+    "@smithy/hash-node":
+      optional: true
+    "@smithy/signature-v4":
+      optional: true
+    google-auth-library:
+      optional: true
+    undici:
+      optional: true
+    ws:
+      optional: true
+    zod:
+      optional: true
+  checksum: 10c0/8201615d9f7be6ebf829a2e998ed92c77b42260623332ab1802aae403b968b22b944793bf8690502492ba85cd418f9ecc9a1a2776c374fd69855c2655e926259
+  languageName: node
+  linkType: hard
+
 "openapi-fetch@npm:^0.17.0":
   version: 0.17.0
   resolution: "openapi-fetch@npm:0.17.0"
@@ -35591,9 +35658,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"protobufjs@npm:^7.2.5, protobufjs@npm:^7.4.0, protobufjs@npm:^7.5.4, protobufjs@npm:^7.5.5, protobufjs@npm:^7.5.8, protobufjs@npm:^7.6.4":
-  version: 7.6.5
-  resolution: "protobufjs@npm:7.6.5"
+"protobufjs@npm:^7.2.5, protobufjs@npm:^7.4.0, protobufjs@npm:^7.5.4, protobufjs@npm:^7.5.5, protobufjs@npm:^7.5.8, protobufjs@npm:^7.6.4, protobufjs@npm:^7.6.5":
+  version: 7.6.6
+  resolution: "protobufjs@npm:7.6.6"
   dependencies:
     "@protobufjs/aspromise": "npm:^1.1.2"
     "@protobufjs/base64": "npm:^1.1.2"
@@ -35606,7 +35673,7 @@ __metadata:
     "@protobufjs/utf8": "npm:^1.1.1"
     "@types/node": "npm:>=13.7.0"
     long: "npm:^5.3.2"
-  checksum: 10c0/863eaca9c6f45bfcfb8787c545f53e9c6696507e328e3981b4643c12d35df7f2826021c10e3fd30bef342c13a8e9d306547bac9c0849ee3bf50f770a12f01dc5
+  checksum: 10c0/6c0dc6d4a2801825e39417bc116297d5261c0cf28892a5e28adafc13432331c0cb75603bbe50ad6f2715f3b0a9ce2896591ad6b51fdc8eae2d05b9ac2e4a8ec1
   languageName: node
   linkType: hard
 

@@ -397,7 +397,7 @@ export const createDurableAgentsServer = (
           return existing.type === "input" ? existing.id : undefined;
         const recordQueued = await queuedInputRecorder(tx, root.id);
         const request: InputRequest = { requestId: input.requestId };
-        const submitted = await root.submit(tx, {
+        const submitted = await root.admit(tx, {
           type: "input",
           content: input.content,
           // The entry keeps its request ID, which history names its message by.

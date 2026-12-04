@@ -127,7 +127,7 @@ const open = async () => {
     load?: VersionLoad,
   ) => {
     const id = await conversation.commit(async (tx) => {
-      const submitted = await conversation.submit(tx, {
+      const submitted = await conversation.admit(tx, {
         type: "input",
         content: words,
         entry: {
