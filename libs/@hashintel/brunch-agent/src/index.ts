@@ -15,7 +15,11 @@ export {
   previewConversationIdPrefix,
 } from "./constants";
 export * from "./conversation-identity";
-export { offerIn, zOfferAnswersInput } from "./conversation/offer-answers";
+export {
+  offerAnswersToolDescription,
+  offerIn,
+  zOfferAnswersInput,
+} from "./conversation/offer-answers";
 export {
   optionsFor,
   questionKinds,
@@ -45,18 +49,36 @@ export {
   type HashWebReadResult,
 } from "./hash/graph-reads";
 export {
+  hashSaveDescription,
+  hashSaveForModel,
+  hashSaveUnconfirmedNote,
   hashSaveInputSchema,
   parseHashSaveInput,
   parseHashSaveOutcome,
+  versionLoadNote,
+  type HashSaveForModel,
   type HashSaveOutcome,
 } from "./hash/save";
 export {
+  hashNoNetViewRefusal,
   hashPetrinautPrimaryOperation,
   hashPetrinautTools,
   hashProcessEditorId,
   isHashPetrinautToolName,
+  unknownEditorRefusal,
   type HashPetrinautToolName,
 } from "./hash/petrinaut-tools";
+export {
+  hashEntityReadDescription,
+  hashEntityReadEmptyNote,
+  hashEntityReadForModel,
+  hashEntityTypeReadDescription,
+  hashEntityTypeReadForModel,
+  hashReadFailureForModel,
+  hashWebReadDescription,
+  hashWebReadForModel,
+} from "./hash/graph-reads-for-model";
+export { hashEvidencedDescription } from "./hash/evidenced-description";
 export * from "./ledger";
 export {
   canonicalContent,
@@ -98,6 +120,10 @@ export {
   type VersionLoad,
 } from "./petrinaut/submission-context";
 export {
+  noNetViewRefusalNaming,
+  petrinautNoNetViewRefusal,
+} from "./petrinaut/no-net-view-refusal";
+export {
   netReaderDescriptions,
   netReaderInputSchema,
   netReaderToolNames,
@@ -125,8 +151,10 @@ export {
   type SdcpnInitialData,
 } from "./petrinaut/initial-data";
 export {
+  draftPetrinautExperimentDescription,
   draftPetrinautExperimentInputSchema,
   draftPetrinautExperimentOutputSchema,
+  draftPetrinautExperimentRequiresNetReadRefusal,
   type DraftPetrinautExperimentInput,
   type DraftPetrinautExperimentOutput,
 } from "./petrinaut/draft-experiment";
