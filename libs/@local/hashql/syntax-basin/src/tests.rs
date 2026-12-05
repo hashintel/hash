@@ -743,6 +743,61 @@ fn unclosed_bracket_insert_patch() {
     }
 }
 
+#[test]
+fn leading_zero_indices_normalize() {
+    use hashql_ast::node::expr::ExprKind;
+    use hashql_core::value::Primitive;
+
+    for (input, expected_raw, expected_i32, expected_f64) in [
+        ("a[0]", "0", Some(0), 0.0),
+        ("a[00]", "0", Some(0), 0.0),
+        ("a[01]", "1", Some(1), 1.0),
+        ("a[002]", "2", Some(2), 2.0),
+        ("a[42]", "42", Some(42), 42.0),
+        (
+            "a[00999999999999999999999999]",
+            "999999999999999999999999",
+            None,
+            1e24,
+        ),
+    ] {
+        let heap = Heap::new();
+        let mut spans = SpanTable::new(SourceId::new_unchecked(0));
+        let expr = Parser::new(&heap, &mut spans, ParserOptions::default())
+            .parse_expr_in(input, Global)
+            .expect("valid index should parse")
+            .value;
+
+        let ExprKind::Index(index_expr) = expr.kind else {
+            panic!("expected index expression for `{input}`");
+        };
+        let ExprKind::Literal(literal) = index_expr.index.kind else {
+            panic!("expected literal index for `{input}`");
+        };
+        let Primitive::Integer(integer) = literal.kind else {
+            panic!("expected integer literal for `{input}`");
+        };
+        assert_eq!(integer.as_symbol().as_str(), expected_raw);
+        assert_eq!(integer.as_i32(), expected_i32);
+        assert!((integer.as_f64() - expected_f64).abs() <= expected_f64.abs() * 1e-12);
+        assert_eq!(integer.as_real().to_string(), expected_raw);
+    }
+
+    for (input, expected_field) in [("a.0", "0"), ("a.00", "00"), ("a.002", "002")] {
+        let heap = Heap::new();
+        let mut spans = SpanTable::new(SourceId::new_unchecked(0));
+        let expr = Parser::new(&heap, &mut spans, ParserOptions::default())
+            .parse_expr_in(input, Global)
+            .expect("valid field index should parse")
+            .value;
+
+        let ExprKind::Field(field_expr) = expr.kind else {
+            panic!("expected field expression for `{input}`");
+        };
+        assert_eq!(field_expr.field.value.as_str(), expected_field);
+    }
+}
+
 #[property_test]
 fn lossless_roundtrip_all_grammars(source: String) {
     let options = ParserOptions::default();

@@ -20,6 +20,11 @@ use crate::{
     error::lexer::field_index_overflow,
 };
 
+fn canonical_unsigned_digits(digits: &str) -> &str {
+    let trimmed = digits.trim_start_matches('0');
+    if trimmed.is_empty() { "0" } else { trimmed }
+}
+
 pub(crate) fn lower_expr<'heap, M, A>(
     lowerer: &mut Lowerer<'heap, '_, M, A>,
     node: cst::Expr<'_>,
@@ -82,7 +87,8 @@ where
             let index = match index_node.key()? {
                 cst::IndexKey::Literal(integer) => {
                     let span = lowerer.map_range(integer.text_range());
-                    let symbol = lowerer.heap().alloc_symbol(integer.text());
+                    let digits = canonical_unsigned_digits(integer.text());
+                    let symbol = lowerer.heap().alloc_symbol(digits);
                     Expr {
                         id: NodeId::PLACEHOLDER,
                         span,
