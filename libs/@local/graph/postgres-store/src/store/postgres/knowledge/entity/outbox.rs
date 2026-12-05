@@ -1,12 +1,24 @@
 //! The entity outbox, recording which entities a transaction changed.
 
+use alloc::borrow::Cow;
 use core::{error::Error, fmt, num::NonZero};
+use std::collections::{HashMap, HashSet};
 
 use bytes::{BufMut as _, BytesMut};
 use error_stack::{Report, ResultExt as _};
 use futures::{Stream, StreamExt as _, TryFutureExt as _};
-use hash_graph_store::error::{QueryError, UpdateError};
-use hash_graph_temporal_versioning::{DecisionTime, Timestamp, TransactionTime};
+use hash_graph_authorization::policies::{
+    action::ActionName,
+    store::{PrincipalStore as _, error::DetermineActorError},
+};
+use hash_graph_store::{
+    entity::HasPermissionForEntitiesParams,
+    error::{CheckPermissionError, QueryError, UpdateError},
+    subgraph::temporal_axes::{
+        PinnedTemporalAxisUnresolved, QueryTemporalAxesUnresolved, VariableTemporalAxisUnresolved,
+    },
+};
+use hash_graph_temporal_versioning::{DecisionTime, TemporalBound, Timestamp, TransactionTime};
 use postgres_types::{FromSql, IsNull, Json, ToSql, Type, to_sql_checked};
 use tokio_postgres::{GenericClient as _, Row};
 use tracing::Instrument as _;
@@ -129,6 +141,12 @@ subscriptions AS MATERIALIZED (
            subscription.entity_uuid,
            subscription.transaction_time,
            subscription.decision_time,
+           (
+               SELECT entity_ids.created_by_id
+               FROM entity_ids
+               WHERE entity_ids.web_id = subscription.web_id
+                 AND entity_ids.entity_uuid = subscription.entity_uuid
+           ) AS created_by_id,
            subscription.base_urls,
            subscription.properties
     FROM subscription_editions AS subscription
@@ -164,6 +182,7 @@ LEFT JOIN LATERAL (
     SELECT jsonb_agg(
                jsonb_build_object(
                    'entityUuid', subscription.entity_uuid,
+                   'createdById', subscription.created_by_id,
                    'entityTypeBaseUrls', subscription.base_urls,
                    'properties', subscription.properties
                )
@@ -341,6 +360,8 @@ pub struct EntityOutboxMatch {
 #[serde(rename_all = "camelCase")]
 pub struct MatchedSubscription {
     pub entity_uuid: EntityUuid,
+    /// The actor that created the subscription, on whose behalf changes are delivered to it.
+    pub created_by_id: ActorEntityUuid,
     /// The base URLs of the subscription's entity types and of every type they inherit from, which
     /// tell what kind of subscription it is.
     pub entity_type_base_urls: Vec<BaseUrl>,
@@ -351,11 +372,13 @@ impl fmt::Debug for MatchedSubscription {
     fn fmt(&self, fmt: &mut fmt::Formatter<'_>) -> fmt::Result {
         let Self {
             entity_uuid,
+            created_by_id,
             entity_type_base_urls,
             properties: _,
         } = self;
         fmt.debug_struct("MatchedSubscription")
             .field("entity_uuid", entity_uuid)
+            .field("created_by_id", created_by_id)
             .field("entity_type_base_urls", entity_type_base_urls)
             .finish_non_exhaustive()
     }
@@ -448,6 +471,77 @@ where
             })
             .map_err(|error| Report::new(error).change_context(QueryError))
         })
+    }
+
+    /// Removes every subscription from `matches` whose creator may not view the entity of its
+    /// event.
+    ///
+    /// The creator may view the entity if they may view any of its editions as the store holds
+    /// them now. An entity that was purged or erased has none left, so no subscription stays for
+    /// its events, and neither does one whose creator is not an actor anymore.
+    ///
+    /// # Errors
+    ///
+    /// - if an actor or what they may view cannot be read
+    #[tracing::instrument(level = "debug", skip_all)]
+    pub async fn retain_viewable_subscriptions(
+        &self,
+        matches: &mut [EntityOutboxMatch],
+    ) -> Result<(), Report<CheckPermissionError>> {
+        let mut entities_by_creator = HashMap::<_, HashSet<_>>::new();
+        for matched in &*matches {
+            for subscription in &matched.subscriptions {
+                entities_by_creator
+                    .entry(subscription.created_by_id)
+                    .or_default()
+                    .insert(matched.event.entity_id);
+            }
+        }
+
+        let mut viewable = HashSet::new();
+        for (creator, entity_ids) in entities_by_creator {
+            let actor = match self.determine_actor(creator).await {
+                Ok(actor) => actor,
+                Err(report)
+                    if matches!(
+                        report.current_context(),
+                        DetermineActorError::ActorNotFound { .. }
+                    ) =>
+                {
+                    continue;
+                }
+                Err(report) => {
+                    return Err(report.change_context(CheckPermissionError::BuildPolicyContext));
+                }
+            };
+            let entity_ids: Vec<_> = entity_ids.into_iter().collect();
+            let permitted = self
+                .has_permission_for_entities_impl(
+                    Some(actor),
+                    HasPermissionForEntitiesParams {
+                        action: ActionName::ViewEntity,
+                        entity_ids: Cow::Borrowed(&entity_ids),
+                        temporal_axes: QueryTemporalAxesUnresolved::DecisionTime {
+                            pinned: PinnedTemporalAxisUnresolved::new(None),
+                            variable: VariableTemporalAxisUnresolved::new(
+                                Some(TemporalBound::Unbounded),
+                                None,
+                            ),
+                        },
+                        include_drafts: true,
+                    },
+                )
+                .await?;
+            viewable.extend(permitted.into_keys().map(|entity_id| (creator, entity_id)));
+        }
+
+        for matched in matches {
+            let entity_id = matched.event.entity_id;
+            matched
+                .subscriptions
+                .retain(|subscription| viewable.contains(&(subscription.created_by_id, entity_id)));
+        }
+        Ok(())
     }
 
     /// Returns the cursor of the last event `relay` has published, or [`None`] if it has stored

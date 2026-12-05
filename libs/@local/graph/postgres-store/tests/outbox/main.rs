@@ -1177,8 +1177,10 @@ async fn match_limit_counts_events() {
             .await
             .expect("could not read the entity outbox");
 
+        // The seeded entities name themselves as their creator.
         let expected = subscriptions.map(|entity_uuid| MatchedSubscription {
             entity_uuid,
+            created_by_id: ActorEntityUuid::new(Uuid::from(entity_uuid)),
             entity_type_base_urls: [WEBHOOK_SUBSCRIPTION, GRAPH_SUBSCRIPTION]
                 .map(|base_url| {
                     BaseUrl::new(base_url.to_owned()).expect("the base URL should be valid")
