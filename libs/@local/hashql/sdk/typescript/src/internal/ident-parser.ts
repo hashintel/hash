@@ -1,17 +1,13 @@
 /** Identifier productions shared by standalone names and recursive type paths. @internal */
-import { Data, Result, Schema, flow, pipe } from "effect";
+import { Data, HashSet, Result, Schema, flow, pipe } from "effect";
 
 import { characterClass, xidContinue, xidStart } from "./character-class.js";
 import { preceded, skip } from "./parser-combinator.js";
+import { ExpectedCharacterClass, ParserError } from "./parser-error.js";
 import * as Parser from "./parser.js";
 
 import type { CharacterClass } from "./character-class.js";
-import type {
-  ExpectedCharacterClass,
-  ExpectedEndOfInput,
-  ExpectedLiteral,
-  ParserError,
-} from "./parser-error.js";
+import type { ExpectedEndOfInput, ExpectedLiteral } from "./parser-error.js";
 
 /**
  * A URL-shaped identifier that is not an HTTP(S) URL ending in a slash.
@@ -115,6 +111,40 @@ export const lexicalValue: Parser.Parser<
 export const symbolValue: Parser.Parser<string, ExpectedCharacterClass> =
   word(symbolCharacter);
 
+/** Unquoted operator run, stopping before `//` because `//` starts a line comment in Basin. */
+const bareSymbolValue: Parser.Parser<string, ExpectedCharacterClass> =
+  Parser.from({
+    parse: (input) =>
+      symbolValue.parse(input).pipe(
+        Result.flatMap((state) => {
+          const commentStart = state.output.indexOf("//");
+          if (commentStart === -1) {
+            return Result.succeed(state);
+          }
+
+          if (commentStart === 0) {
+            return Result.fail(
+              new ParserError({
+                offset: 0,
+                expected: HashSet.make(
+                  ExpectedCharacterClass({
+                    name: symbolCharacter.name,
+                    pattern: symbolCharacter.pattern,
+                  }),
+                ),
+              }),
+            );
+          }
+
+          return Result.succeed({
+            output: state.output.slice(0, commentStart),
+            input: input.slice(commentStart),
+          });
+        }),
+      ),
+    schema: symbolValue.schema,
+  });
+
 const validatedBaseUrl = pipe(
   word(urlCharacter),
   Parser.tryMap((value) =>
@@ -154,6 +184,10 @@ const symbol = pipe(
   symbolValue,
   Parser.map((value): Ident.Symbol => ({ _tag: "Symbol", value })),
 );
+const bareSymbol = pipe(
+  bareSymbolValue,
+  Parser.map((value): Ident.Symbol => ({ _tag: "Symbol", value })),
+);
 const baseUrl = pipe(
   baseUrlValue,
   Parser.map((value): Ident.BaseUrl => ({ _tag: "BaseUrl", value })),
@@ -173,7 +207,7 @@ export const canonicalIdentifier: Parser.Parser<Ident, IdentReason> =
 export const identifier: Parser.Parser<Ident, IdentReason> = Parser.choice(
   quoted,
   lexical,
-  symbol,
+  bareSymbol,
 );
 /** Full-consumption identifier parser, retaining offsets and semantic reasons. */
 export const completeIdentifier: Parser.Parser<
