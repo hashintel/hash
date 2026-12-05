@@ -34,21 +34,23 @@ describe("the routed arcs of a figure", () => {
   });
 
   it("are a pair when one runs each way between two nodes", () => {
-    const routed = routeNet(
-      nodes,
-      [
-        { id: "there", from: "place", to: "transition" },
-        { id: "back", from: "transition", to: "place" },
-        { id: "aside", from: "place", to: "point" },
-      ],
-      defaultArcRoutingSettings,
-    );
+    const placedWith = (stagger: number) =>
+      routeNet(
+        nodes,
+        [
+          { id: "there", from: "place", to: "transition" },
+          { id: "back", from: "transition", to: "place" },
+          { id: "aside", from: "place", to: "point" },
+        ],
+        { ...defaultArcRoutingSettings, stagger },
+      ).map(({ placed }) => placed);
+    const [there, back, aside] = placedWith(1.5);
+    const [levelThere, levelBack, levelAside] = placedWith(0);
 
-    expect(routed.map(({ placed }) => placed.paired)).toEqual([
-      true,
-      true,
-      false,
-    ]);
+    // `stagger` turns the ends of a pair apart, and no other end.
+    expect(there).not.toEqual(levelThere);
+    expect(back).not.toEqual(levelBack);
+    expect(aside).toEqual(levelAside);
   });
 
   it("end on a point, and leave out an arc whose node is missing", () => {

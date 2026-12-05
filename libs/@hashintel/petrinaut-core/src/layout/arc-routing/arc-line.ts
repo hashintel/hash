@@ -43,12 +43,6 @@ const longestHandle = 80;
 /** How long a handle of the curve is, as a share of the length of the arc. */
 const handleShare = 0.35;
 
-/**
- * How far to its own left each arc of a two-way pair moves the handles of
- * its curve, for each unit of `stagger`.
- */
-const pairBow = 6;
-
 const between = (least: number, value: number, most: number): number =>
   Math.max(least, Math.min(most, value));
 
@@ -94,11 +88,12 @@ const turnsSooner = (
  * at it, and its tip is on it.
  *
  * `stagger` keeps arcs that head the same way apart: an arc on the inside of
- * a bend turns sooner than its neighbour, and the two arcs of a two-way pair
- * each bow to their own left.
+ * a bend turns sooner than its neighbour. It changes how long the handles of
+ * the curve are and never their directions, so the curve meets its last
+ * stretch with no corner.
  */
 export const getArcLine = (
-  { source, target, paired }: PlacedArc,
+  { source, target }: PlacedArc,
   { stagger }: Pick<ArcRoutingSettings, "stagger">,
 ): ArcLine => {
   const start = source.point;
@@ -129,15 +124,11 @@ export const getArcLine = (
       handle - turnsSooner(end, other, stagger),
       2.2 * handle,
     );
-  // One arc of a two-way pair bows to its own left: both handles move to the
-  // left of the way from its start to its tip.
-  const bow = paired && reach > 0 ? (stagger * pairBow) / reach : 0;
-  const left = { x: (tip.y - start.y) * bow, y: (start.x - tip.x) * bow };
 
   const leaving = handleAt(source, tip);
   const firstControl = {
-    x: start.x + source.direction.x * leaving + left.x,
-    y: start.y + source.direction.y * leaving + left.y,
+    x: start.x + source.direction.x * leaving,
+    y: start.y + source.direction.y * leaving,
   };
   // The way back along the last stretch, from the tip towards the curve.
   const back = hasDirection
@@ -153,10 +144,7 @@ export const getArcLine = (
       firstControl,
       // Towards the pointer the curve already ends along the last stretch.
       lastControl: hasDirection
-        ? {
-            x: end.x + back.x * arriving + left.x,
-            y: end.y + back.y * arriving + left.y,
-          }
+        ? { x: end.x + back.x * arriving, y: end.y + back.y * arriving }
         : end,
       end,
     },

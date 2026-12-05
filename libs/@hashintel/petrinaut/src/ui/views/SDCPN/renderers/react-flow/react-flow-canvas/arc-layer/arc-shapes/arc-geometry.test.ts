@@ -17,10 +17,7 @@ import type { CanvasPoint } from "../../../../../canvas-scene";
 
 /** The geometry of an arc that meets both its ends square on. */
 const between = (from: FixedEndpoint, to: FixedEndpoint) =>
-  arcGeometry(
-    { source: arcEndAt(from), target: arcEndAt(to), paired: false },
-    { stagger: 0 },
-  );
+  arcGeometry({ source: arcEndAt(from), target: arcEndAt(to) }, { stagger: 0 });
 
 // Two ends that face each other, 200 apart.
 const source = fixedEndpoint(50, 0, Position.Right);
