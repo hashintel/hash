@@ -1946,6 +1946,62 @@ describe("validateFlowDefinition", () => {
     });
   });
 
+  describe("addresses of sendEmail steps", () => {
+    const sendEmailDefinition = (inputs: { to: string; replyTo?: string }) => ({
+      ...baseDefinition,
+      inputs: [],
+      steps: [
+        {
+          kind: "action",
+          stepId: "send",
+          actionDefinitionId: "sendEmail",
+          description: "",
+          inputs: Object.fromEntries(
+            Object.entries({
+              subject: "Hello",
+              body: "Hi Ada",
+              ...inputs,
+            }).map(([inputName, value]) => [
+              inputName,
+              { kind: "constant", payload: { kind: "Text", value } },
+            ]),
+          ),
+        },
+      ],
+    });
+
+    it.each([
+      { to: " ada@hash.ai " },
+      { to: "ada@hash.ai", replyTo: "grace@example.com" },
+      /* A Reply-to left blank is one that isn't given. */
+      { to: "ada@hash.ai", replyTo: "  " },
+    ])("accepts $to with a Reply-to of $replyTo", (inputs) => {
+      expect(diagnosticsOf(sendEmailDefinition(inputs))).toEqual([]);
+    });
+
+    it("rejects a typed recipient or Reply-to that isn't one address, on its input", () => {
+      expect(
+        diagnosticsOf(
+          sendEmailDefinition({
+            to: "ada@hash.ai, grace@example.com",
+            replyTo: "ada",
+          }),
+        ),
+      ).toEqual([
+        {
+          severity: "error",
+          code: "invalidInput",
+          path: ["steps", 0, "inputs", "to"],
+        },
+        {
+          severity: "error",
+          code: "invalidInput",
+          path: ["steps", 0, "inputs", "replyTo"],
+        },
+      ]);
+    });
+  });
+
   describe("counts of takeFirst steps", () => {
     const takeFirstDefinition = (count: number) => ({
       ...baseDefinition,

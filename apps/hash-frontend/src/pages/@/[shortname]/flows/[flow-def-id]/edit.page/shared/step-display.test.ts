@@ -34,7 +34,7 @@ describe("getListedActionGroups", () => {
           .flatMap(({ actions }) => actions)
           .filter(isUpcomingAction),
       ),
-    ).toEqual(["Ask a person", "Send email"]);
+    ).toEqual(["Ask a person"]);
   });
 
   it("leaves For each out inside a for-each step, also from a search", () => {

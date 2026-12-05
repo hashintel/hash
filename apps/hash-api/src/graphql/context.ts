@@ -1,4 +1,4 @@
-import type { EmailTransporter } from "../email/transporters";
+import type { EmailTransporter } from "../email/create-email-transporter";
 import type { GraphApi } from "../graph/context-types";
 import type { User } from "../graph/knowledge/system-types/user";
 import type { ProvidedEntityEditionProvenance } from "@blockprotocol/type-system";
