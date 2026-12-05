@@ -1,0 +1,91 @@
+import type { ActionStepCheck } from "./types.js";
+
+/**
+ * One of the categories Classify sorts into. Its name, without surrounding spaces, is the step's output when it's
+ * picked, so that a later step can compare it with the same text.
+ */
+export type Category = {
+  name: string;
+  /** What belongs in the category, for the model. */
+  description?: string;
+};
+
+export const minCategories = 2;
+
+export const maxCategories = 20;
+
+/**
+ * Checks the categories of a Classify step: from `minCategories` to `maxCategories`, each with a name, and no two
+ * names the same ignoring case and surrounding spaces, which would be hard to tell apart. Run when the flow is defined
+ * for constant categories, and by the step for categories from an earlier step.
+ */
+export const validateCategories = (
+  categories: Category[],
+): string | undefined => {
+  if (categories.length < minCategories || categories.length > maxCategories) {
+    return `Give from ${minCategories} to ${maxCategories} categories, not ${categories.length}.`;
+  }
+
+  const seen = new Map<string, string>();
+
+  for (const category of categories) {
+    /* A persisted definition may be malformed. Its constant's schema says how: this only has to not throw. */
+    const given: unknown = (category as Category | null)?.name;
+    const name = typeof given === "string" ? given : "";
+    const key = name.trim().toLowerCase();
+
+    if (!key) {
+      return "Give every category a name.";
+    }
+
+    const earlier = seen.get(key);
+
+    if (earlier !== undefined) {
+      return `Give each category a different name: "${earlier}" and "${name}" are the same.`;
+    }
+
+    seen.set(key, name);
+  }
+
+  return undefined;
+};
+
+export const classifyBothSubjectsMessage =
+  "Give either text or entities to classify, not both.";
+
+const classifyNoSubjectMessage = "Give text or entities to classify.";
+
+export const classifyEmptyTextMessage = "The text to classify is empty.";
+
+/** Checks a Classify step's inputs when the flow is defined. */
+export const checkClassifyStep: ActionStepCheck = ({ step, report }) => {
+  const { text, entities, categories } = step.inputs;
+
+  if (text && entities) {
+    report("entities", classifyBothSubjectsMessage);
+  } else if (!text && !entities) {
+    report("text", classifyNoSubjectMessage);
+  } else if (
+    text?.kind === "constant" &&
+    text.payload.kind === "Text" &&
+    typeof text.payload.value === "string" &&
+    !text.payload.value.trim()
+  ) {
+    report("text", classifyEmptyTextMessage);
+  }
+
+  /* Categories of another shape are reported as an incompatible connection. */
+  if (
+    categories?.kind !== "constant" ||
+    categories.payload.kind !== "Category" ||
+    !Array.isArray(categories.payload.value)
+  ) {
+    return;
+  }
+
+  const error = validateCategories(categories.payload.value as Category[]);
+
+  if (error) {
+    report("categories", error);
+  }
+};

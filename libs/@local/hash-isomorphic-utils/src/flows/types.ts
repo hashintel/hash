@@ -6,6 +6,7 @@ import type {
   IntegrationFlowActionDefinitionId,
 } from "./action-definitions.js";
 import type { Aggregation } from "./aggregation.js";
+import type { Category } from "./category.js";
 import type { FilterCondition } from "./filter-condition.js";
 import type { SortKey } from "./sort-key.js";
 import type {
@@ -120,6 +121,7 @@ export type PayloadKindValues = {
   ActorType: ActorTypeDataType;
   Aggregation: Aggregation;
   Boolean: boolean;
+  Category: Category;
   Date: string; // e.g. "2025-01-01"
   /** An ISO 8601 instant with `Z` or an offset, e.g. "2026-10-16T14:00:00Z" */
   DateTime: string;
@@ -178,6 +180,7 @@ export const payloadKindTraits = {
   ActorType: { primitive: "text" },
   Aggregation: { primitive: null },
   Boolean: { primitive: "boolean" },
+  Category: { primitive: null },
   Date: { primitive: "date" },
   DateTime: { primitive: "datetime" },
   Duration: { primitive: null },

@@ -1,11 +1,16 @@
 import { checkAggregationInput } from "./aggregation.js";
+import { checkClassifyStep, maxCategories, minCategories } from "./category.js";
 import { checkQueryInput } from "./entity-query.js";
 import {
   checkCreateEntityStep,
   checkUpdateEntityStep,
 } from "./entity-steps.js";
 import { checkConditionInput, filterableKinds } from "./filter-condition.js";
-import { maxDraftMessageEntities, maxEntitiesPerStep } from "./limits.js";
+import {
+  maxClassifyEntities,
+  maxDraftMessageEntities,
+  maxEntitiesPerStep,
+} from "./limits.js";
 import { checkSortKeyInput } from "./sort-key.js";
 import { checkTakeCountInput } from "./take-count.js";
 import { allPayloadKinds } from "./types.js";
@@ -31,6 +36,7 @@ export type AiFlowActionDefinitionId =
   | "aggregate"
   | "analyzeEntityData"
   | "answerQuestion"
+  | "classify"
   | "createEntity"
   | "draftMessage"
   | "filterList"
@@ -1279,6 +1285,65 @@ const aiFlowActionDefinitionsAsConst = {
         required: true,
       },
     ],
+  },
+  classify: {
+    actionDefinitionId: "classify",
+    activitySettings: defaultActivitySettings,
+    name: "Classify",
+    description:
+      "Sort text or entities into one of the categories given, with AI. It always picks one: add a category such as 'Other' to catch the rest.",
+    kind: "action",
+    inputs: [
+      {
+        oneOfPayloadKinds: ["Text"],
+        name: "text",
+        description: "The text to classify. Give this or entities.",
+        required: false,
+        array: false,
+      },
+      {
+        oneOfPayloadKinds: ["EntityId"],
+        name: "entities",
+        description: `The entities to classify together, by their properties: the draft for an entity ID with a draft ID, otherwise the live entity. At most ${maxClassifyEntities}, each in the web the flow runs in. Any that is missing or can't be read fails the step. Give this or text.`,
+        required: false,
+        array: true,
+      },
+      {
+        oneOfPayloadKinds: ["Category"],
+        name: "categories",
+        description: `The categories to pick from: ${minCategories} to ${maxCategories}, each with a name and optionally a description of what belongs in it. No two names can be the same, ignoring case and surrounding spaces.`,
+        required: true,
+        array: true,
+      },
+      {
+        oneOfPayloadKinds: ["Text"],
+        name: "instructions",
+        description:
+          "How to decide, e.g. 'Treat .edu addresses as organisations'.",
+        required: false,
+        array: false,
+        size: "medium",
+      },
+    ],
+    outputs: [
+      {
+        payloadKind: "Text",
+        name: "category",
+        description:
+          "The name of the category picked, as given but without surrounding spaces, to compare in a later step.",
+        array: false,
+        required: true,
+      },
+      {
+        payloadKind: "Number",
+        name: "confidence",
+        description:
+          "How sure the model is of the category, from 0 (no more likely than any other) to 1 (certain).",
+        array: false,
+        required: true,
+      },
+    ],
+    check: checkClassifyStep,
   },
   takeFirst: {
     actionDefinitionId: "takeFirst",
