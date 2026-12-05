@@ -77,7 +77,6 @@ export const getArcPreviewLine = (source: ArcEnd, target: ArcEnd): ArcLine => {
       target: arcEndAt(
         attach(target, { x: 0 - direction.x, y: 0 - direction.y }),
       ),
-      paired: false,
     },
     { stagger: 0 },
   );

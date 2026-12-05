@@ -49,15 +49,15 @@ The ends on one side are put in the order of the nodes their arcs go to, clockwi
 
 ### 3. The end turns
 
-An end leaves along the normal of the outline, turned by two amounts. `lean` turns it towards where its arc meets the other node, by a share of the angle to there. `fan` turns it outwards from the middle of its side, up to an eighth of a turn for an end at the corner of its side. The sum is at most `maxTurn`.
+An end leaves along the normal of the outline, turned by up to three amounts. `lean` turns it towards where its arc meets the other node, by a share of the angle to there. `fan` turns it outwards from the middle of its side, up to an eighth of a turn for an end at the corner of its side. An end of a two-way pair also turns away from the other arc of the pair, by 5 degrees for each unit of `stagger`, so each arc of the pair bows to its own left. The sum is at most `maxTurn`.
 
-Two neighbours never turn towards each other, because their arcs would cross just outside the node. Where the two amounts would do that, `neverFalling` gives both ends the direction between the two.
+Two neighbours never turn towards each other, because their arcs would cross just outside the node. Where the amounts would do that, `neverFalling` gives both ends the direction between the two.
 
 ### 4. The line runs between two ends
 
 `getArcLine` draws a curve that leaves the source in its direction and arrives against the direction of the target. The curve ends `arcLastStretch` before the tip, and the arc is straight from there, so its head lies in line with it. The tip stops `arcTipGap` short of the outline, measured square to it.
 
-`stagger` keeps arcs that head the same way apart between their nodes. The arc on the inside of a bend turns sooner than its neighbour on the outside, and the two arcs of a two-way pair each bow to their own left.
+`stagger` keeps arcs that head the same way apart between their nodes. The arc on the inside of a bend turns sooner than its neighbour on the outside: its handles are shorter. The handles of a curve always lie along the directions of its two ends, so the curve leaves its source and meets its last stretch with no corner.
 
 <ArcRoutingPlayground />
 
@@ -72,6 +72,8 @@ Two neighbours never turn towards each other, because their arcs would cross jus
 **No end takes the side that faces away from its other node.** The arc would go round its own node. "is never the side that faces away from the other node" holds this for every preference.
 
 **Two neighbours of a side never turn towards each other.** "never has two neighbours of a side turned towards each other" holds this on whole nets.
+
+**A line keeps the directions of its two ends.** Everything that turns an arc turns an end in `placeArcEnds`, the bow of a two-way pair included, and `getArcLine` changes only how long the handles of the curve are. "meet their last stretch with no corner" in `arc-line.test.ts` and "bow apart on lines that keep the directions of their ends" in `arc-routing.test.ts` hold this.
 
 **Routing reads its settings on every call.** A value can change while a net is on screen, and another settings object places every end again: "places every end again for other settings".
 

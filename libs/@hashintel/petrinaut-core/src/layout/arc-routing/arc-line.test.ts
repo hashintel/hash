@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import { arcLastStretch, arcTipGap, getArcLine } from "./arc-line";
 import { arcEndAt, type PlacedArcEnd } from "./placed-arc";
 
+import type { Point } from "../geometry";
+
 const noStagger = { stagger: 0 };
 
 /** An end on the right side of a node, leaving to the right. */
@@ -30,20 +32,14 @@ describe("the line of an arc between two placed ends", () => {
   const target = reachedFromLeft(250, 0);
 
   it("runs from its source to a tip short of its target", () => {
-    const { curve, tip, arrival } = getArcLine(
-      { source, target, paired: false },
-      noStagger,
-    );
+    const { curve, tip, arrival } = getArcLine({ source, target }, noStagger);
     expect(curve.start).toEqual({ x: 50, y: 0 });
     expect(tip).toEqual({ x: 250 - arcTipGap, y: 0 });
     expect(arrival).toEqual({ x: 1, y: 0 });
   });
 
   it("ends its curve a last stretch before the tip, arriving along it", () => {
-    const { curve, tip } = getArcLine(
-      { source, target, paired: false },
-      noStagger,
-    );
+    const { curve, tip } = getArcLine({ source, target }, noStagger);
     expect(curve.end).toEqual({ x: tip.x - arcLastStretch, y: 0 });
     expect(curve.lastControl.x).toBeLessThan(curve.end.x);
     expect(curve.lastControl.y).toBe(0);
@@ -51,11 +47,7 @@ describe("the line of an arc between two placed ends", () => {
 
   it("leaves and arrives in the directions of its ends", () => {
     const { curve, tip, arrival } = getArcLine(
-      {
-        source: turnedBy(source, 30),
-        target: turnedBy(target, -30),
-        paired: false,
-      },
+      { source: turnedBy(source, 30), target: turnedBy(target, -30) },
       noStagger,
     );
     const leaves = {
@@ -71,7 +63,7 @@ describe("the line of an arc between two placed ends", () => {
 
   it("keeps the tip of an arc that arrives at an angle the gap clear of the outline", () => {
     const { tip } = getArcLine(
-      { source, target: turnedBy(target, 40), paired: false },
+      { source, target: turnedBy(target, 40) },
       noStagger,
     );
     // Measured square to the outline, which here is upright at x = 250.
@@ -84,7 +76,7 @@ describe("the line of an arc between two placed ends", () => {
       normal: { x: 0, y: 0 },
     });
     const { curve, tip, arrival } = getArcLine(
-      { source, target: pointer, paired: false },
+      { source, target: pointer },
       noStagger,
     );
     expect(tip).toEqual({ x: 75, y: 200 });
@@ -95,7 +87,7 @@ describe("the line of an arc between two placed ends", () => {
 
   it("keeps the tip of an arc between two ends that nearly touch on its own side of the middle", () => {
     const { curve, tip } = getArcLine(
-      { source, target: reachedFromLeft(54, 0), paired: false },
+      { source, target: reachedFromLeft(54, 0) },
       noStagger,
     );
     // The ends are 4 apart: the tip takes half.
@@ -107,7 +99,7 @@ describe("the line of an arc between two placed ends", () => {
     "stays finite with its ends %s units apart",
     (distance) => {
       const { curve, tip, arrival } = getArcLine(
-        { source, target: reachedFromLeft(50 + distance, 0), paired: true },
+        { source, target: reachedFromLeft(50 + distance, 0) },
         { stagger: 1.5 },
       );
       const values = [
@@ -127,7 +119,7 @@ describe("the line of an arc between two placed ends", () => {
 describe("arcs that head the same way", () => {
   const handleLength = (end: PlacedArcEnd, stagger: number): number => {
     const { curve } = getArcLine(
-      { source: end, target: reachedFromLeft(400, 300), paired: false },
+      { source: end, target: reachedFromLeft(400, 300) },
       { stagger },
     );
     return Math.hypot(
@@ -145,28 +137,38 @@ describe("arcs that head the same way", () => {
     expect(handleLength(inside, 0)).toBeCloseTo(handleLength(outside, 0), 0);
   });
 
-  it("bow to their own left when they are a two-way pair", () => {
-    const middleOf = (source: PlacedArcEnd, target: PlacedArcEnd) => {
-      const { curve } = getArcLine(
-        { source, target, paired: true },
-        { stagger: 1.5 },
-      );
-      return (curve.firstControl.y + curve.lastControl.y) / 2;
-    };
-    const there = middleOf(leavingRight(50, 0), reachedFromLeft(250, 0));
-    const back = middleOf(reachedFromLeft(250, 0), leavingRight(50, 0));
-    // Up is to the left of an arc that runs to the right.
-    expect(there).toBeLessThan(0);
-    expect(back).toBeGreaterThan(0);
-  });
+  it.each([
+    [200, 0],
+    [200, 150],
+    [40, 0],
+    [40, 30],
+  ])(
+    "meet their last stretch with no corner, with ends %s across and %s down",
+    (across, down) => {
+      // Both ends are off the middle of their sides and turned, so the
+      // stagger changes both handles.
+      const source = { ...turnedBy(leavingRight(50, 0), -20), fromMiddle: -8 };
+      const target = {
+        ...turnedBy(reachedFromLeft(50 + across, down), 25),
+        fromMiddle: 12,
+      };
+      const { curve, arrival } = getArcLine({ source, target }, { stagger: 2 });
 
-  it("keep their lines as they are without stagger", () => {
-    const pair = {
-      source: leavingRight(50, 0),
-      target: reachedFromLeft(250, 0),
-    };
-    expect(getArcLine({ ...pair, paired: true }, noStagger)).toEqual(
-      getArcLine({ ...pair, paired: false }, noStagger),
-    );
-  });
+      const angleFrom = (from: Point, to: Point): number =>
+        Math.atan2(
+          from.x * to.y - from.y * to.x,
+          from.x * to.x + from.y * to.y,
+        );
+      const leaves = {
+        x: curve.firstControl.x - curve.start.x,
+        y: curve.firstControl.y - curve.start.y,
+      };
+      const arrives = {
+        x: curve.end.x - curve.lastControl.x,
+        y: curve.end.y - curve.lastControl.y,
+      };
+      expect(angleFrom(source.direction, leaves)).toBeCloseTo(0);
+      expect(angleFrom(arrival, arrives)).toBeCloseTo(0);
+    },
+  );
 });
