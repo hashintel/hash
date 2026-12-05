@@ -9,6 +9,7 @@ import {
   READ_ARC_DASH,
 } from "../../arc-head";
 import { LineUnderlay } from "../../shared/line-underlay";
+import { tickDistances } from "./arc-own-strokes/tick-distances";
 
 import type { ArcShape } from "../arc-shapes";
 
@@ -21,16 +22,16 @@ const READ_DOT_RADIUS = 4;
 const INHIBITOR_CIRCLE_SETBACK = INHIBITOR_CIRCLE_RADIUS + ARC_STROKE_WIDTH / 2;
 const READ_DOT_SETBACK = READ_DOT_RADIUS;
 
-const tickSpacing = 13;
 const tickHalfLength = 5;
 
 type TickMark = { x1: number; y1: number; x2: number; y2: number };
 
 /**
  * The crossed line of an inhibitor arc: marks across its path at an even
- * spacing, clear of the source node and of the circle at the target. They
- * follow the curve as the browser draws it, read from a path element that is
- * never attached to the document, so this is safe during render.
+ * spacing, clear of the source node and of the circle at the target, and no
+ * more of them than `tickDistances` allows one arc. They follow the curve as
+ * the browser draws it, read from a path element that is never attached to
+ * the document, so this is safe during render.
  */
 const computeArcTickMarks = (path: string): TickMark[] => {
   if (typeof document === "undefined") {
@@ -51,24 +52,12 @@ const computeArcTickMarks = (path: string): TickMark[] => {
     return [];
   }
 
-  if (!Number.isFinite(totalLength) || totalLength <= 0) {
-    return [];
-  }
-
-  const startMargin = tickSpacing;
-  const endMargin = INHIBITOR_CIRCLE_RADIUS + ARC_STROKE_WIDTH + tickSpacing;
-  const usableLength = totalLength - startMargin - endMargin;
-
-  if (usableLength <= 0) {
-    return [];
-  }
-
-  const tickCount = Math.floor(usableLength / tickSpacing);
   const ticks: TickMark[] = [];
 
-  for (let index = 0; index <= tickCount; index++) {
-    const distance = startMargin + index * tickSpacing;
-
+  for (const distance of tickDistances(
+    totalLength,
+    INHIBITOR_CIRCLE_RADIUS + ARC_STROKE_WIDTH,
+  )) {
     let point: DOMPoint;
     let ahead: DOMPoint;
     try {
