@@ -20,21 +20,23 @@ graph TD
     8[<a href="../hashql_eval/index.html">hashql-eval</a>]
     9[<a href="../hashql_hir/index.html">hashql-hir</a>]
     10[<a href="../hashql_mir/index.html">hashql-mir</a>]
-    11[<a href="../hashql_syntax_jexpr/index.html">hashql-syntax-jexpr</a>]
-    12[<a href="../hash_graph_benches/index.html">hash-graph-benches</a>]
+    11[<a href="../hashql_syntax_core/index.html">hashql-syntax-core</a>]
+    12[<a href="../hashql_syntax_jexpr/index.html">hashql-syntax-jexpr</a>]
+    13[<a href="../hash_graph_benches/index.html">hash-graph-benches</a>]
     0 --> 2
     0 --> 3
     2 --> 8
-    2 --> 11
+    2 --> 12
     3 --> 6
     4 -.-> 5
     5 --> 8
-    5 --> 11
+    5 --> 12
     6 --> 7
     7 --> 1
     8 --> 10
     9 -.-> 5
     10 --> 9
-    11 --> 4
     11 --> 6
-    12 -.-> 2
+    12 --> 4
+    12 --> 11
+    13 -.-> 2
