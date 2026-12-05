@@ -1,4 +1,4 @@
-use core::{future, num::NonZero, time::Duration};
+use core::{fmt, future, num::NonZero, time::Duration};
 
 use clap::Parser;
 use error_stack::{Report, ResultExt as _};
@@ -18,6 +18,7 @@ use hash_queue::{
     },
 };
 use serde::Deserialize;
+use serde_json::Value as JsonValue;
 use tokio::{
     signal::unix::{SignalKind, signal},
     time::timeout,
@@ -134,15 +135,11 @@ const fn entity_embedding_job(event: &EntityOutboxEvent) -> Option<EntityEmbeddi
 
 const WEBHOOK_SUBSCRIPTION_ENTITY_TYPE: &str =
     "https://hash.ai/@h/types/entity-type/webhook-subscription/";
-
-/// The properties of a webhook subscription that a delivery is built from.
-#[derive(Deserialize)]
-struct WebhookSubscriptionProperties {
-    #[serde(rename = "https://hash.ai/@h/types/property-type/webhook-url/")]
-    url: String,
-    #[serde(rename = "https://hash.ai/@h/types/property-type/webhook-signature-scheme/")]
-    signature_scheme: SignatureSchemeProperty,
-}
+const FLOW_SUBSCRIPTION_ENTITY_TYPE: &str =
+    "https://hash.ai/@h/types/entity-type/flow-subscription/";
+const WEBHOOK_URL_PROPERTY: &str = "https://hash.ai/@h/types/property-type/webhook-url/";
+const WEBHOOK_SIGNATURE_SCHEME_PROPERTY: &str =
+    "https://hash.ai/@h/types/property-type/webhook-signature-scheme/";
 
 /// A `Webhook Signature Scheme`, which is an object whose one key names the scheme.
 #[derive(Deserialize)]
@@ -161,6 +158,29 @@ enum SignatureSchemeProperty {
     V2a {},
 }
 
+/// Why no delivery can be built for a webhook subscription.
+///
+/// A webhook URL can hold a token of the subscriber and a Vault path names a secret, so the
+/// reasons name the property and never its value.
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+enum MalformedWebhookSubscription {
+    Properties,
+    Url,
+    SignatureScheme,
+    VaultPath,
+}
+
+impl fmt::Display for MalformedWebhookSubscription {
+    fn fmt(&self, fmt: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt.write_str(match self {
+            Self::Properties => "its properties cannot be read",
+            Self::Url => "its webhook URL is missing or not a URL",
+            Self::SignatureScheme => "its signature scheme is missing or not one the relay knows",
+            Self::VaultPath => "its `v1` signature scheme lists no Vault path",
+        })
+    }
+}
+
 const fn entity_event_type(change_kind: EntityChangeKind) -> EntityEventType {
     match change_kind {
         EntityChangeKind::Created => EntityEventType::Created,
@@ -172,81 +192,105 @@ const fn entity_event_type(change_kind: EntityChangeKind) -> EntityEventType {
     }
 }
 
-/// The webhook delivery that tells `subscription` about `event`.
+/// The webhook delivery that tells the webhook subscription `subscription` about `event`.
 ///
-/// Returns `None` if `subscription` is not a webhook subscription, and for a change to a draft,
-/// because webhooks report changes to live entities only.
+/// A change to a draft is delivered like any other, and the entity ID of the delivery names the
+/// draft.
 ///
 /// # Errors
 ///
-/// - if the subscription has no URL or signature scheme that a delivery can be built from. The
-///   error does not contain the URL, which can hold a token of the subscriber.
+/// - if the subscription has no URL or signature scheme that a delivery can be built from
 fn webhook_delivery(
     event: &EntityOutboxEvent,
     subscription: &MatchedSubscription,
-) -> Result<Option<WebhookDelivery>, serde_json::Error> {
-    use serde::de::Error as _;
+) -> Result<WebhookDelivery, MalformedWebhookSubscription> {
+    let properties = serde_json::to_value(&subscription.properties)
+        .map_err(|_error| MalformedWebhookSubscription::Properties)?;
 
-    if event.entity_id.draft_id.is_some()
-        || !subscription
-            .entity_type_base_urls
-            .iter()
-            .any(|base_url| base_url.as_str() == WEBHOOK_SUBSCRIPTION_ENTITY_TYPE)
-    {
-        return Ok(None);
-    }
+    let url = properties
+        .get(WEBHOOK_URL_PROPERTY)
+        .and_then(JsonValue::as_str)
+        .and_then(|url| Url::parse(url).ok())
+        .ok_or(MalformedWebhookSubscription::Url)?;
 
-    let WebhookSubscriptionProperties {
-        url,
-        signature_scheme,
-    } = serde_json::from_value(serde_json::to_value(&subscription.properties)?)?;
+    let signature_scheme = properties
+        .get(WEBHOOK_SIGNATURE_SCHEME_PROPERTY)
+        .and_then(|scheme| SignatureSchemeProperty::deserialize(scheme).ok())
+        .ok_or(MalformedWebhookSubscription::SignatureScheme)?;
     let signature_scheme = match signature_scheme {
         SignatureSchemeProperty::V1 { vault_paths } => {
             let mut vault_paths = vault_paths.into_iter();
             WebhookSignatureScheme::V1 {
-                secret_path: vault_paths.next().ok_or_else(|| {
-                    serde_json::Error::custom("the `v1` signature scheme lists no Vault path")
-                })?,
+                secret_path: vault_paths
+                    .next()
+                    .ok_or(MalformedWebhookSubscription::VaultPath)?,
                 previous_secret_paths: vault_paths.collect(),
             }
         }
         SignatureSchemeProperty::V2a {} => WebhookSignatureScheme::V2a,
     };
 
-    Ok(Some(WebhookDelivery {
+    Ok(WebhookDelivery {
         subscription_id: EntityId {
             web_id: event.entity_id.web_id,
             entity_uuid: subscription.entity_uuid,
             draft_id: None,
         },
-        url: Url::parse(&url).map_err(serde_json::Error::custom)?,
+        url,
         signature_scheme,
         event: WebhookEvent {
             event_type: entity_event_type(event.change_kind),
             entity_id: event.entity_id,
             decision_time: event.decision_time,
         },
-    }))
+    })
 }
 
 /// The webhook deliveries that `matched` asks for.
 ///
-/// A subscription that no delivery can be built for is logged and left out, so that it does not
-/// hold back the changes of every web.
+/// A webhook subscription that no delivery can be built for is logged and left out, so that it
+/// does not hold back the changes of every web. A subscription that is neither a webhook nor a
+/// flow subscription is logged as well, because the relay publishes nothing for it.
 fn webhook_deliveries(matched: &EntityOutboxMatch) -> Vec<WebhookDelivery> {
+    let event = &matched.event;
     matched
         .subscriptions
         .iter()
         .filter_map(|subscription| {
-            webhook_delivery(&matched.event, subscription).unwrap_or_else(|error| {
-                tracing::error!(
-                    %error,
-                    web_id = %matched.event.entity_id.web_id,
-                    subscription = %subscription.entity_uuid,
-                    "skipped a webhook subscription that no delivery can be built for"
-                );
+            let has_type = |entity_type: &str| {
+                subscription
+                    .entity_type_base_urls
+                    .iter()
+                    .any(|base_url| base_url.as_str() == entity_type)
+            };
+
+            if has_type(WEBHOOK_SUBSCRIPTION_ENTITY_TYPE) {
+                webhook_delivery(event, subscription)
+                    .inspect_err(|reason| {
+                        tracing::error!(
+                            %reason,
+                            transaction_id = event.cursor.transaction_id.get(),
+                            ordinal = event.cursor.ordinal,
+                            web_id = %event.entity_id.web_id,
+                            entity_uuid = %event.entity_id.entity_uuid,
+                            subscription = %subscription.entity_uuid,
+                            "skipped a webhook subscription that no delivery can be built for"
+                        );
+                    })
+                    .ok()
+            } else {
+                if !has_type(FLOW_SUBSCRIPTION_ENTITY_TYPE) {
+                    tracing::error!(
+                        transaction_id = event.cursor.transaction_id.get(),
+                        ordinal = event.cursor.ordinal,
+                        web_id = %event.entity_id.web_id,
+                        entity_uuid = %event.entity_id.entity_uuid,
+                        subscription = %subscription.entity_uuid,
+                        "skipped a subscription of a kind the relay publishes nothing for"
+                    );
+                }
                 None
-            })
+            }
         })
         .collect()
 }
@@ -375,7 +419,10 @@ mod tests {
     use url::Url;
     use uuid::Uuid;
 
-    use super::{RelayArgs, entity_embedding_job, webhook_deliveries, webhook_delivery};
+    use super::{
+        MalformedWebhookSubscription, RelayArgs, entity_embedding_job, webhook_deliveries,
+        webhook_delivery,
+    };
 
     const WEBHOOK_SUBSCRIPTION: &str = "https://hash.ai/@h/types/entity-type/webhook-subscription/";
     const FLOW_SUBSCRIPTION: &str = "https://hash.ai/@h/types/entity-type/flow-subscription/";
@@ -501,8 +548,8 @@ mod tests {
         );
 
         assert_eq!(
-            webhook_delivery(&event, &subscription).expect("the subscription should be valid"),
-            Some(WebhookDelivery {
+            webhook_delivery(&event, &subscription),
+            Ok(WebhookDelivery {
                 subscription_id: EntityId {
                     web_id: event.entity_id.web_id,
                     entity_uuid: subscription.entity_uuid,
@@ -521,54 +568,70 @@ mod tests {
     }
 
     #[test]
-    fn no_webhook_delivery_for_another_subscription() {
-        let subscription = subscription(FLOW_SUBSCRIPTION, json!({}));
-
-        assert_eq!(
-            webhook_delivery(&event(EntityChangeKind::Updated, false), &subscription)
-                .expect("the subscription should not be read"),
-            None
-        );
-    }
-
-    #[test]
-    fn no_webhook_delivery_for_a_draft() {
+    fn webhook_delivery_for_a_change_to_a_draft_names_the_draft() {
+        let event = event(EntityChangeKind::Updated, true);
         let subscription = subscription(
             WEBHOOK_SUBSCRIPTION,
             json!({ URL: "https://example.com/hook", SCHEME: { SCHEME_V2A: {} } }),
         );
 
+        let delivery =
+            webhook_delivery(&event, &subscription).expect("the subscription should be valid");
+        assert_eq!(delivery.event.entity_id, event.entity_id);
+        assert_eq!(delivery.subscription_id.draft_id, None);
+    }
+
+    #[rstest]
+    #[case::no_url(json!({ SCHEME: { SCHEME_V2A: {} } }), MalformedWebhookSubscription::Url)]
+    #[case::url_of_another_type(
+        json!({ URL: 5, SCHEME: { SCHEME_V2A: {} } }),
+        MalformedWebhookSubscription::Url
+    )]
+    #[case::invalid_url(
+        json!({ URL: "example.com/hook?token=secret", SCHEME: { SCHEME_V2A: {} } }),
+        MalformedWebhookSubscription::Url
+    )]
+    #[case::no_scheme(
+        json!({ URL: "https://example.com/hook" }),
+        MalformedWebhookSubscription::SignatureScheme
+    )]
+    #[case::unknown_scheme(
+        json!({ URL: "https://example.com/hook", SCHEME: { VAULT_PATH: {} } }),
+        MalformedWebhookSubscription::SignatureScheme
+    )]
+    #[case::v1_with_one_path_instead_of_a_list(
+        json!({ URL: "https://example.com/hook", SCHEME: { SCHEME_V1: { VAULT_PATH: "secret" } } }),
+        MalformedWebhookSubscription::SignatureScheme
+    )]
+    #[case::v1_without_path(
+        json!({ URL: "https://example.com/hook", SCHEME: { SCHEME_V1: { VAULT_PATH: [] } } }),
+        MalformedWebhookSubscription::VaultPath
+    )]
+    fn malformed_webhook_subscription_is_an_error(
+        #[case] properties: JsonValue,
+        #[case] reason: MalformedWebhookSubscription,
+    ) {
+        let subscription = subscription(WEBHOOK_SUBSCRIPTION, properties);
+
         assert_eq!(
-            webhook_delivery(&event(EntityChangeKind::Updated, true), &subscription)
-                .expect("the subscription should be valid"),
-            None
+            webhook_delivery(&event(EntityChangeKind::Updated, false), &subscription),
+            Err(reason)
         );
     }
 
     #[rstest]
-    #[case::no_url(json!({ SCHEME: { SCHEME_V2A: {} } }))]
-    #[case::no_scheme(json!({ URL: "https://example.com/hook" }))]
-    #[case::unknown_scheme(json!({ URL: "https://example.com/hook", SCHEME: { VAULT_PATH: {} } }))]
-    #[case::v1_without_path(
-        json!({ URL: "https://example.com/hook", SCHEME: { SCHEME_V1: { VAULT_PATH: [] } } })
-    )]
-    fn malformed_webhook_subscription_is_an_error(#[case] properties: JsonValue) {
-        let subscription = subscription(WEBHOOK_SUBSCRIPTION, properties);
+    #[case::flow(FLOW_SUBSCRIPTION)]
+    #[case::neither_webhook_nor_flow(GRAPH_SUBSCRIPTION)]
+    fn no_webhook_delivery_for_another_subscription(#[case] entity_type: &str) {
+        let matched = EntityOutboxMatch {
+            event: event(EntityChangeKind::Updated, false),
+            subscriptions: vec![subscription(
+                entity_type,
+                json!({ URL: "https://example.com/hook", SCHEME: { SCHEME_V2A: {} } }),
+            )],
+        };
 
-        webhook_delivery(&event(EntityChangeKind::Updated, false), &subscription)
-            .expect_err("the subscription should be malformed");
-    }
-
-    #[test]
-    fn error_of_an_invalid_url_does_not_contain_it() {
-        let subscription = subscription(
-            WEBHOOK_SUBSCRIPTION,
-            json!({ URL: "example.com/hook?token=secret", SCHEME: { SCHEME_V2A: {} } }),
-        );
-
-        let error = webhook_delivery(&event(EntityChangeKind::Updated, false), &subscription)
-            .expect_err("the URL should be invalid");
-        assert!(!error.to_string().contains("secret"), "{error}");
+        assert_eq!(webhook_deliveries(&matched), []);
     }
 
     #[test]
