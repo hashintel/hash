@@ -4,7 +4,8 @@ use std::collections::HashSet;
 
 use futures::TryStreamExt as _;
 use hash_graph_postgres_store::store::{
-    AsClient as _, EntityChangeKind, EntityOutboxCursor, EntityOutboxEvent, TransactionId,
+    AsClient as _, EntityChangeKind, EntityOutboxCursor, EntityOutboxEvent, EntityOutboxMatch,
+    MatchedSubscription, TransactionId,
 };
 use hash_graph_store::{
     entity::{
@@ -16,15 +17,21 @@ use hash_graph_store::{
 };
 use hash_graph_temporal_versioning::{ClosedTemporalBound, Timestamp};
 use tokio_postgres::types::ToSql;
-use type_system::knowledge::{
-    Entity,
-    entity::EntityId,
-    property::{Property, PropertyPatchOperation, PropertyPath, PropertyWithMetadata},
+use type_system::{
+    knowledge::{
+        Entity,
+        entity::{EntityId, id::EntityUuid},
+        property::{
+            Property, PropertyObject, PropertyPatchOperation, PropertyPath, PropertyWithMetadata,
+        },
+    },
+    principal::actor::ActorEntityUuid,
 };
+use uuid::Uuid;
 
 use crate::{
-    DatabaseApi, DatabaseTestWrapper, alice, bob, create_link, create_person, person_params,
-    provenance, seed,
+    DatabaseApi, DatabaseTestWrapper, alice, bob, create_link, create_person, create_second_user,
+    person_params, provenance, seed,
 };
 
 /// The event the creation of `entity` records at `ordinal` in the transaction.
@@ -549,5 +556,85 @@ async fn erase_of_an_entity_and_a_draft_of_another_keeps_the_other_entity() {
             (EntityChangeKind::Erased, erased_id),
             (EntityChangeKind::Erased, draft_id),
         ]
+    );
+}
+
+/// A subscription that `created_by_id` created and that matches every change.
+fn subscription(created_by_id: ActorEntityUuid) -> MatchedSubscription {
+    MatchedSubscription {
+        entity_uuid: EntityUuid::new(Uuid::now_v7()),
+        created_by_id,
+        entity_type_base_urls: Vec::new(),
+        properties: PropertyObject::empty(),
+    }
+}
+
+/// Returns the subscriptions among `subscriptions` that stay for a change to `entity`.
+async fn viewable_subscriptions(
+    api: &DatabaseApi<'_>,
+    entity: &Entity,
+    subscriptions: Vec<MatchedSubscription>,
+) -> Vec<MatchedSubscription> {
+    let mut page = [EntityOutboxMatch {
+        event: created(TransactionId::new(1), 0, entity),
+        subscriptions,
+    }];
+    api.store
+        .retain_viewable_subscriptions(&mut page)
+        .await
+        .expect("could not check the permissions");
+    let [matched] = page;
+    matched.subscriptions
+}
+
+#[tokio::test]
+async fn subscription_stays_only_if_its_creator_may_view_the_entity() {
+    let mut database = DatabaseTestWrapper::new().await;
+    let mut api = seed(&mut database).await;
+    let entity = create_person(&mut api, alice(), false).await;
+    let stranger = create_second_user(&mut api).await;
+
+    let of_owner = subscription(api.account_id.into());
+    let of_stranger = subscription(stranger.into());
+    let of_unknown_actor = subscription(ActorEntityUuid::new(Uuid::now_v7()));
+
+    assert_eq!(
+        viewable_subscriptions(
+            &api,
+            &entity,
+            vec![of_owner.clone(), of_stranger, of_unknown_actor],
+        )
+        .await,
+        [of_owner]
+    );
+}
+
+#[tokio::test]
+async fn subscription_stays_for_an_archived_entity_and_not_for_a_purged_one() {
+    let mut database = DatabaseTestWrapper::new().await;
+    let mut api = seed(&mut database).await;
+    let archived = create_person(&mut api, alice(), false).await;
+    let purged = create_person(&mut api, bob(), false).await;
+    patch(
+        &mut api,
+        PatchEntityParams {
+            archived: Some(true),
+            ..patch_params(archived.metadata.record_id.entity_id)
+        },
+    )
+    .await;
+    delete(&mut api, purged.metadata.record_id.entity_id, false, PURGE).await;
+
+    let of_owner = subscription(api.account_id.into());
+
+    assert_eq!(
+        viewable_subscriptions(&api, &archived, vec![of_owner.clone()])
+            .await
+            .as_slice(),
+        core::slice::from_ref(&of_owner)
+    );
+    assert_eq!(
+        viewable_subscriptions(&api, &purged, vec![of_owner]).await,
+        []
     );
 }
