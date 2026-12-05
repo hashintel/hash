@@ -19,22 +19,24 @@ graph TD
     7[<a href="../hashql_eval/index.html">hashql-eval</a>]
     8[<a href="../hashql_hir/index.html">hashql-hir</a>]
     9[<a href="../hashql_mir/index.html">hashql-mir</a>]
-    10[<a href="../hashql_syntax_core/index.html">hashql-syntax-core</a>]
-    11[<a href="../hashql_syntax_jexpr/index.html">hashql-syntax-jexpr</a>]
-    12[<a href="../hash_graph_benches/index.html">hash-graph-benches</a>]
+    10[<a href="../hashql_syntax_basin/index.html">hashql-syntax-basin</a>]
+    11[<a href="../hashql_syntax_core/index.html">hashql-syntax-core</a>]
+    12[<a href="../hashql_syntax_jexpr/index.html">hashql-syntax-jexpr</a>]
+    13[<a href="../hash_graph_benches/index.html">hash-graph-benches</a>]
     0 --> 1
     0 --> 2
     1 --> 7
-    1 --> 11
+    1 --> 12
     2 --> 5
     3 -.-> 4
     4 --> 7
-    4 --> 11
+    4 --> 12
     5 --> 6
     7 --> 9
     8 -.-> 4
     9 --> 8
-    10 --> 5
-    11 --> 3
-    11 --> 10
-    12 -.-> 1
+    10 --> 3
+    10 --> 11
+    11 --> 5
+    12 --> 10
+    13 -.-> 1
