@@ -24,8 +24,6 @@ export type PlacedArcEnd = {
 export type PlacedArc = {
   source: PlacedArcEnd;
   target: PlacedArcEnd;
-  /** Whether an arc runs the other way between the same two nodes. */
-  paired: boolean;
 };
 
 /** An end at a point, which the arc leaves along the normal there. */

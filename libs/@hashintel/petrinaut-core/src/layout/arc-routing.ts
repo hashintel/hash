@@ -132,8 +132,8 @@ const samePoints = (left: readonly Point[], right: readonly Point[]): boolean =>
  *
  * 1. Each end takes a side of its node and a point on that side:
  *    `placeNodeEnds`.
- * 2. The ends of each side turn towards where their arcs go, and fan out:
- *    `turnSideEnds`.
+ * 2. The ends of each side turn towards where their arcs go, fan out, and
+ *    turn away from the other arc of a two-way pair: `turnSideEnds`.
  *
  * `previous` is the result for the net as it was. A node is placed again
  * only if it or a node across one of its arcs moved, and a side is turned
@@ -229,15 +229,13 @@ export const placeArcEnds = (
     }
     return placedEnd;
   };
-  const placed = arcs.map(({ source, target, paired }, arc): PlacedArc => {
+  const placed = arcs.map(({ source, target }, arc): PlacedArc => {
     const was = before?.placed[arc];
     const placedArc = {
       source: placedEndOf(source, arc, true),
       target: placedEndOf(target, arc, false),
-      paired,
     };
     return was &&
-      was.paired === paired &&
       samePlacedEnd(was.source, placedArc.source) &&
       samePlacedEnd(was.target, placedArc.target)
       ? was

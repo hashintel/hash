@@ -111,9 +111,6 @@ describe("the shapes of a scene's arcs", () => {
     // The place is a circle of radius 50 about the origin.
     const start = shapes.input?.geometry.curve.start;
     expect(Math.hypot(start?.x ?? 0, start?.y ?? 0)).toBeCloseTo(50);
-    // One arc each way between the place and the transition: a pair.
-    expect(shapes.input?.placed.paired).toBe(true);
-    expect(shapes.output?.placed.paired).toBe(true);
 
     expect(shapes["port-input"]?.geometry.curve.start).toEqual({
       x: 650,
@@ -124,10 +121,25 @@ describe("the shapes of a scene's arcs", () => {
       x: 550 - arcTipGap,
       y: 20,
     });
+  });
 
-    // Into and out of the same component: a pair at the transition.
-    expect(shapes["port-input"]?.placed.paired).toBe(true);
-    expect(shapes["port-output"]?.placed.paired).toBe(true);
+  it("routes two arcs that run opposite ways between two nodes as a pair", () => {
+    const shapes = byId(arcShapes(scene, portEnds, none, routing));
+    const level = byId(
+      arcShapes(scene, portEnds, none, { ...routing, stagger: 0 }),
+    );
+
+    // `stagger` turns the ends of a pair apart, and no other end. One arc
+    // runs each way between the place and the transition, and one each way
+    // between the transition and the component.
+    for (const id of ["input", "output", "port-input", "port-output"]) {
+      expect(shapes[id]?.placed).not.toEqual(level[id]?.placed);
+    }
+    const oneWay = { ...scene, arcs: scene.arcs.slice(0, 1) };
+    expect(arcShapes(oneWay, portEnds, none, routing).list[0]?.placed).toEqual(
+      arcShapes(oneWay, portEnds, none, { ...routing, stagger: 0 }).list[0]
+        ?.placed,
+    );
   });
 
   it("gives the arcs on one side of a node a point each", () => {
@@ -328,7 +340,8 @@ describe("the shapes of the scene after", () => {
       scene,
       portEnds,
       none,
-      { ...routing, lean: 0, fan: 0 },
+      // Nothing turns an end: it leaves along the normal of its outline.
+      { ...routing, lean: 0, fan: 0, stagger: 0 },
       before,
     );
 
@@ -370,8 +383,10 @@ describe("the shapes of the scene after", () => {
       before,
     );
 
-    expect(before.list[0]?.placed.paired).toBe(false);
-    expect(after.list[0]?.placed.paired).toBe(true);
+    // Alone, the arc leaves the middle of its side of the place. With an
+    // arc the other way it shares that side, and leaves before the middle.
+    expect(before.list[0]?.placed.source.fromMiddle).toBeCloseTo(0);
+    expect(after.list[0]?.placed.source.fromMiddle).toBeLessThan(0);
     expect(after.list[0]?.paths.line).not.toBe(before.list[0]?.paths.line);
   });
 });

@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 import {
   type ArcRoutingSettings,
   defaultArcRoutingSettings,
+  getArcLine,
   placeArcEnds,
+  type PlacedArc,
   type PlacedArcEnd,
   type RoutedArc,
 } from "./arc-routing";
@@ -247,6 +249,89 @@ describe("the direction an end leaves in", () => {
     expect(upper!.source.point.y).toBeLessThan(lower!.source.point.y);
     expect(headingOf(upper!.source)).toBeCloseTo(headingOf(lower!.source));
   });
+});
+
+describe("the two arcs of a two-way pair", () => {
+  const box = transition(0, 0);
+  const other = transition(400, 0);
+  const pairWith = (routing: ArcRoutingSettings) => {
+    const [there, back] = placeArcEnds(
+      [arc(box, other, true), arc(other, box, true)],
+      routing,
+    ).placed;
+    return { there: there!, back: back! };
+  };
+
+  it("turn apart at both nodes, each arc to its own left", () => {
+    const { there, back } = pairWith({ ...square, stagger: 2 });
+
+    // Up is to the left of the arc that runs to the right: it leaves
+    // turned up and arrives from above. The other arc mirrors it.
+    expect(headingOf(there.source)).toBeCloseTo(-10);
+    expect(headingOf(there.target)).toBeCloseTo(-170);
+    expect(headingOf(back.source)).toBeCloseTo(170);
+    expect(headingOf(back.target)).toBeCloseTo(10);
+  });
+
+  it("turn by no more than the most turn", () => {
+    const { there, back } = pairWith({ ...square, stagger: 2, maxTurn: 5 });
+
+    expect(headingOf(there.source)).toBeCloseTo(-5);
+    expect(headingOf(back.target)).toBeCloseTo(5);
+  });
+
+  it("leave square on without stagger", () => {
+    const { there, back } = pairWith({ ...square, stagger: 0 });
+
+    expectPoint(there.source.direction, 1, 0);
+    expectPoint(there.target.direction, -1, 0);
+    expectPoint(back.source.direction, -1, 0);
+    expectPoint(back.target.direction, 1, 0);
+  });
+
+  it.each([400, 250])(
+    "bow apart on lines that keep the directions of their ends, with nodes %s apart",
+    (distance) => {
+      const routing = { ...square, stagger: 1.5 };
+      const [there, back] = placeArcEnds(
+        [
+          arc(box, transition(distance, 0), true),
+          arc(transition(distance, 0), box, true),
+        ],
+        routing,
+      ).placed;
+      const lineOf = (placedArc: PlacedArc) => {
+        const { curve, arrival } = getArcLine(placedArc, routing);
+        const { start, firstControl, lastControl, end } = curve;
+        return {
+          leaves: Math.atan2(
+            firstControl.y - start.y,
+            firstControl.x - start.x,
+          ),
+          arrives: Math.atan2(end.y - lastControl.y, end.x - lastControl.x),
+          lastStretch: Math.atan2(arrival.y, arrival.x),
+          // How far the middle of the curve is from the line between its
+          // two ends, which here runs level.
+          bow:
+            (3 * (firstControl.y + lastControl.y) + start.y + end.y) / 8 -
+            (start.y + end.y) / 2,
+        };
+      };
+      const thereLine = lineOf(there!);
+      const backLine = lineOf(back!);
+
+      for (const [placedArc, line] of [
+        [there!, thereLine],
+        [back!, backLine],
+      ] as const) {
+        const { direction } = placedArc.source;
+        expect(line.leaves).toBeCloseTo(Math.atan2(direction.y, direction.x));
+        expect(line.arrives).toBeCloseTo(line.lastStretch);
+      }
+      expect(thereLine.bow).toBeLessThan(-0.5);
+      expect(backLine.bow).toBeGreaterThan(0.5);
+    },
+  );
 });
 
 /** A net of `count` nodes on a loose grid, each joined to a few others. */
