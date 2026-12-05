@@ -93,10 +93,12 @@ impl<'row> FromSql<'row> for TransactionId {
 #[postgres(name = "entity_change_kind", rename_all = "snake_case")]
 pub enum EntityChangeKind {
     Created,
+    /// A patch changed the entity and left it archived or unarchived as it was.
     Updated,
-    /// The entity has no current edition anymore and keeps its history. A draft is archived when
-    /// it is published.
+    /// A patch archived the entity, a publication ended the draft it published, or a deletion
+    /// archived a link to the entity it deleted.
     Archived,
+    /// A patch unarchived the entity.
     Unarchived,
     Purged,
     Erased,
