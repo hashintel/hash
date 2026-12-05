@@ -1,40 +1,74 @@
 use core::fmt::{self, Display};
 
-#[derive(Debug, Copy, Clone, hashql_core::id::Id)]
+use crate::lexer::{
+    finish_ascii_ident, finish_non_slash_symbol, finish_slash_symbol, lex_colon, lex_line_comment,
+    lex_non_ascii, lex_quoted_ident, lex_underscore,
+};
+
+#[derive(Debug, Copy, Clone, hashql_core::id::Id, logos::Logos)]
 #[id(const, display = !)]
 #[repr(u8)]
 pub(crate) enum SyntaxKind {
     // Tokens
+    #[regex(r"[A-Za-z][A-Za-z0-9_]*", finish_ascii_ident)]
+    #[regex(r"_[A-Za-z0-9_]+", finish_ascii_ident)]
+    #[regex(r"[^\x00-\x7F]", lex_non_ascii)]
     Ident,
+    #[token("`", lex_quoted_ident)]
     QuotedIdent,
+    #[token("_", lex_underscore)]
     Underscore,
+    #[regex(r"[0-9]+")]
     Integer,
+    #[regex(r"[#$%*+@\\^~]+", finish_non_slash_symbol)]
+    #[token("/", finish_slash_symbol)]
     Symbol,
+    #[token("(")]
     LParen,
+    #[token(")")]
     RParen,
+    #[token("[")]
     LBracket,
+    #[token("]")]
     RBracket,
+    #[token("{")]
     LBrace,
+    #[token("}")]
     RBrace,
+    #[token(",")]
     Comma,
+    #[token(":", lex_colon)]
     Colon,
     ColonColon,
+    #[token(";")]
     Semicolon,
+    #[token(".")]
     Dot,
+    #[token("<")]
     LAngle,
+    #[token(">")]
     RAngle,
+    #[token("|")]
     Pipe,
+    #[token("&")]
     Amp,
+    #[token("!")]
     Bang,
+    #[token("?")]
     Question,
+    #[token("-")]
     Minus,
+    #[token("=")]
     Eq,
 
     // Trivia tokens
+    #[regex(r"[ \t\r\n]+")]
     Whitespace,
+    #[token("//", lex_line_comment)]
     LineComment,
 
     // Malformed or unrecognized token preserved for lossless recovery
+    #[token("'")]
     InvalidToken,
 
     // Document root
