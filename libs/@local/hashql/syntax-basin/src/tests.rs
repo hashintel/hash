@@ -81,10 +81,11 @@ fn bare_unicode_symbol_disjoint_from_xid() {
         }
     }
 
-    // U+2118 `℘` (Sm ∩ XID_Start) and U+212E `℮` (So ∩ XID_Start) are lexical, not bare symbols.
+    // U+2118 `℘` (`Sm` ∩ `XID_Start`) and U+212E `℮` (`So` ∩ `XID_Start`) are lexical, not bare
+    // symbols.
     assert!(!is_bare_unicode_symbol('\u{2118}'));
     assert!(!is_bare_unicode_symbol('\u{212E}'));
-    // Non-ASCII punctuation (`\p{P}`) is excluded from bare symbols (valid in backticks only).
+    // Non-ASCII punctuation (`\p{P}`) stays outside bare symbols and requires backticks.
     assert!(!is_bare_unicode_symbol('\u{2026}'));
     assert!(!is_bare_unicode_symbol('\u{00A7}'));
     // Math and other symbols outside XID_Start are bare symbols.
@@ -689,6 +690,56 @@ fn diagnostic_snapshots() {
         }, {
             insta::assert_snapshot!(name, rendered, input);
         });
+    }
+}
+
+#[test]
+fn unclosed_bracket_insert_patch() {
+    for (input, expected_label, expected_insert, expected_fixed) in
+        [("a[0.f", 3..4, 3..3, "a[0].f"), ("a[0", 3..3, 3..3, "a[0]")]
+    {
+        let heap = Heap::new();
+        let mut spans = SpanTable::new(SourceId::new_unchecked(0));
+        let failure = Parser::new(&heap, &mut spans, ParserOptions::default())
+            .parse_expr_in(input, Global)
+            .expect_err("expected unclosed bracket error");
+
+        let issues = failure.into_issues();
+        let mut sources = Sources::new();
+        sources.push(Source::new(input));
+        let mut options = RenderOptions::new(Format::Ansi, &sources);
+        options.color_depth = ColorDepth::Monochrome;
+        let rendered = issues.render(options, &mut &spans);
+        assert!(
+            rendered.contains(expected_fixed),
+            "rendered suggestion for `{input}` should contain `{expected_fixed}`:\n{rendered}"
+        );
+        if input == "a[0.f" {
+            assert!(
+                !rendered.contains("a[0]f"),
+                "rendered suggestion for `{input}` must not delete `.`:\n{rendered}"
+            );
+        }
+
+        let mut visited_ranges = Vec::new();
+        let [diagnostic] = issues.into_vec().try_into().expect("one diagnostic");
+        let _: hashql_diagnostics::Diagnostic<BasinDiagnosticCategory, hashql_core::span::SpanId> =
+            diagnostic.map_spans(|span_id| {
+                let range = spans.get(span_id).expect("span recorded").range;
+                visited_ranges.push(usize::from(range.start())..usize::from(range.end()));
+                span_id
+            });
+        assert_eq!(
+            visited_ranges.as_slice(),
+            &[expected_label, 1..2, expected_insert]
+        );
+
+        let patched = Parser::new(&heap, &mut spans, ParserOptions::default())
+            .parse_expr_in(expected_fixed, Global);
+        assert!(
+            patched.is_ok(),
+            "patched `{expected_fixed}` should parse cleanly: {patched:?}"
+        );
     }
 }
 

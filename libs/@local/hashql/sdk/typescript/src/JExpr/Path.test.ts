@@ -119,6 +119,8 @@ describe("path_grammar", () => {
     ["Box<A & B | C>", "|"],
     ["Box<A | B | C & D>", "&"],
     ["Box<T: A & (B | C) | D>", "| D"],
+    ["Box<`+` | `?` & `!`>", "&"],
+    ["Box<A | `+` & B>", "&"],
   ])("mixed_operators_%#", (source, operator) => {
     expect.hasAssertions();
     const failure = Option.getOrThrow(Result.getFailure(Path.parse(source)));
@@ -166,8 +168,12 @@ describe("path_grammar", () => {
     "Box<_>",
     "Box<_name: T>",
     "Box<`+`>",
+    "Box<`!&?`>",
+    "Box<`+`: T>",
+    "Box<(`+`: T)>",
     "Box<Container<T>>::Item<Map<K,V>>",
     "`https://example.com/a::b/`::Name",
+    "`https://example.com/o%27connor/`::Name",
   ])("accepted_%j", (source) => {
     expect.hasAssertions();
     const value = parse(source);
@@ -187,6 +193,12 @@ describe("path_grammar", () => {
     "Box<T:>",
     "Box<(T>",
     "Box<(x: T, y)>",
+    "Box<!&?>",
+    "Box<A|!&?>",
+    "Box<+>",
+    "Box<+: T>",
+    "Box<(+: T)>",
+    "`https://example.com/o'connor/`::Name",
     "foo.bar",
     "`name`",
   ])("rejected_%j", (source) => {
@@ -205,7 +217,7 @@ describe("path_grammar", () => {
 
   test("duplicate_struct_field", () => {
     expect.hasAssertions();
-    const source = "Box<(`+`: A, +: B)>";
+    const source = "Box<(`+`: A, `+`: B)>";
     const failure = Option.getOrThrow(Result.getFailure(Path.parse(source)));
     expect(failure.offset).toBe(source.indexOf(")") + 1);
     expect([...failure.expected]).toStrictEqual([
