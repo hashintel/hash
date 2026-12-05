@@ -3,7 +3,7 @@ import { Data, MutableHashSet, Option, Result, Schema, pipe } from "effect";
 
 import * as Ident from "../JExpr/Ident.js";
 import { characterClass } from "./character-class.js";
-import { identifier } from "./ident-parser.js";
+import { canonicalIdentifier, identifier } from "./ident-parser.js";
 import { isStackOverflow } from "./overflow.js";
 import {
   cut,
@@ -179,13 +179,13 @@ const typeAtom = (
   );
 
   const structField = pipe(
-    identifier, //
+    canonicalIdentifier, //
     skip(cut(colon)),
     Parser.and(typeSyntax),
   );
 
   const struct = pipe(
-    identifier,
+    canonicalIdentifier,
     skip(colon),
     Parser.and(typeSyntax),
     Parser.and(repeat(preceded(comma)(structField))),
@@ -244,54 +244,8 @@ const typeAtom = (
   return Parser.choice(reference, infer, paren);
 };
 
-/** Builds the recursive grammar without importing its runtime value implementations. */
-export const makeGrammar = (construct: PathConstructors): Grammar => {
-  /** Recursive type grammar shared by path arguments and parenthesized types. */
-  const typeSyntax: TypeParser = suspend(
-    // oxlint-disable-next-line no-use-before-define -- Resolved after module initialization.
-    () => ws(typeOperation),
-  );
-
-  const argument = pipe(
-    typeSyntax,
-    Parser.map((bound): SegmentArgument => construct.argument(bound)),
-  );
-  const constraint = pipe(
-    identifier,
-    skip(colon),
-    Parser.and(typeSyntax),
-    Parser.map(([name, bound]): SegmentArgument =>
-      construct.constraint(name, bound),
-    ),
-  );
-  const argumentsList = pipe(
-    Parser.choice(constraint, argument),
-    separated(comma),
-    preceded(ws(token("<"))),
-    skip(ws(cut(token(">")))),
-    Parser.optional,
-    Parser.map(Option.getOrElse((): readonly SegmentArgument[] => [])),
-  );
-  const segment = pipe(
-    identifier,
-    Parser.and(argumentsList),
-    Parser.map(([name, args]) => construct.segment(name, args)),
-  );
-  const root = pipe(
-    ws(token("::")),
-    Parser.optional,
-    Parser.map(Option.isSome),
-  );
-
-  /** Prefix parser for paths with arguments on any segment. */
-  const path: Parser.Parser<Path, TypeReason> = pipe(
-    root,
-    Parser.and(separated(ws(token("::")))(segment)),
-    Parser.map(([rooted, segments]) => construct.path(rooted, segments)),
-  );
-
-  const atom = typeAtom(typeSyntax, path);
-
+/** An atom, or a union or intersection of atoms. The first operator after the first atom fixes the level's operator. */
+const makeTypeOperation = (atom: TypeParser): TypeParser => {
   /** Reads one or more `operator` members, then refuses the other operator at the same level. */
   const operatorRun = (
     operator: "|" | "&",
@@ -310,8 +264,7 @@ export const makeGrammar = (construct: PathConstructors): Grammar => {
     );
   };
 
-  /** An atom, or a union or intersection of atoms. The first operator after the first atom fixes the level's operator. */
-  const typeOperation = pipe(
+  return pipe(
     atom,
     Parser.and(
       Parser.optional(
@@ -334,6 +287,73 @@ export const makeGrammar = (construct: PathConstructors): Grammar => {
       }),
     ),
   );
+};
+
+/** Builds the recursive grammar without importing its runtime value implementations. */
+export const makeGrammar = (construct: PathConstructors): Grammar => {
+  /** Recursive type grammar shared by path arguments and parenthesized types. */
+  const typeSyntax: TypeParser = suspend(
+    // oxlint-disable-next-line no-use-before-define -- Resolved after module initialization.
+    () => ws(typeOperation),
+  );
+
+  const argument = pipe(
+    typeSyntax,
+    Parser.map((bound): SegmentArgument => construct.argument(bound)),
+  );
+
+  const constraint = pipe(
+    canonicalIdentifier,
+    skip(colon),
+    Parser.and(typeSyntax),
+    Parser.map(([name, bound]): SegmentArgument =>
+      construct.constraint(name, bound),
+    ),
+  );
+
+  const argumentsList = pipe(
+    Parser.choice(constraint, argument),
+    separated(comma),
+    preceded(ws(token("<"))),
+    skip(ws(cut(token(">")))),
+    Parser.optional,
+    Parser.map(Option.getOrElse((): readonly SegmentArgument[] => [])),
+  );
+
+  const segment = pipe(
+    identifier,
+    Parser.and(argumentsList),
+    Parser.map(([name, args]) => construct.segment(name, args)),
+  );
+
+  const typeSegment = pipe(
+    canonicalIdentifier,
+    Parser.and(argumentsList),
+    Parser.map(([name, args]) => construct.segment(name, args)),
+  );
+
+  const root = pipe(
+    ws(token("::")),
+    Parser.optional,
+    Parser.map(Option.isSome),
+  );
+
+  /** Prefix parser for paths with arguments on any segment. */
+  const path: Parser.Parser<Path, TypeReason> = pipe(
+    root,
+    Parser.and(separated(ws(token("::")))(segment)),
+    Parser.map(([rooted, segments]) => construct.path(rooted, segments)),
+  );
+
+  /** Prefix parser for paths inside type syntax, where bare symbols cannot appear unquoted. */
+  const typePath: Parser.Parser<Path, TypeReason> = pipe(
+    root,
+    Parser.and(separated(ws(token("::")))(typeSegment)),
+    Parser.map(([rooted, segments]) => construct.path(rooted, segments)),
+  );
+
+  const atom = typeAtom(typeSyntax, typePath);
+  const typeOperation = makeTypeOperation(atom);
 
   /** Requires complete path consumption, including any trailing whitespace the grammar permits. */
   const completePath: Parser.Parser<Path, TypeReason> = Parser.eof(path);

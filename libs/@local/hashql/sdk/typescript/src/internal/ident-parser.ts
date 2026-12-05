@@ -67,7 +67,7 @@ export const symbolCharacter: CharacterClass = characterClass({
 });
 export const urlCharacter: CharacterClass = characterClass({
   name: "URL character",
-  pattern: String.raw`[A-Za-z0-9!#$%&'()*+,\-./:;=?@\[\]_~]`,
+  pattern: String.raw`[A-Za-z0-9!#$%&()*+,\-./:;=?@\[\]_~]`,
 });
 
 /** One or more characters from a class, retaining the complete spelling. */
@@ -164,6 +164,10 @@ const quoted = Parser.choice(
   pipe(symbol, skip(backtick), preceded(backtick)),
   pipe(baseUrl, skip(backtick), preceded(backtick)),
 );
+
+/** Identifier parser for type-position names, where bare operator characters belong to the type grammar. */
+export const canonicalIdentifier: Parser.Parser<Ident, IdentReason> =
+  Parser.choice(quoted, lexical);
 
 /** Prefix parser with lexical priority where Unicode classes overlap. */
 export const identifier: Parser.Parser<Ident, IdentReason> = Parser.choice(

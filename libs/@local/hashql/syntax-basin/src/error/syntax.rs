@@ -15,6 +15,7 @@ use crate::syntax_kind::SyntaxKind;
 
 fn unclosed_delimiter_diagnostic(
     span: SpanId,
+    insert_span: SpanId,
     open_span: SpanId,
     delimiter: Delimiter,
 ) -> BasinDiagnostic {
@@ -23,7 +24,7 @@ fn unclosed_delimiter_diagnostic(
         Diagnostic::new(BasinDiagnosticCategory::UnclosedDelimiter, Critical::ERROR)
             .primary(Label::new(span, format!("expected `{close}`")));
     diagnostic.add_label(Label::new(open_span, delimiter.open_label()));
-    let suggestion = Suggestions::patch(Patch::new(span, close));
+    let suggestion = Suggestions::patch(Patch::new(insert_span, close));
     diagnostic.add_message(Message::help(format!("insert `{close}`")).with_suggestions(suggestion));
     diagnostic
 }
@@ -144,8 +145,14 @@ fn syntax_structure_diagnostic(
         ),
         SyntaxErrorKind::UnclosedDelimiter { open, delimiter } => {
             let span = mapper.map_range(range);
+            let insert_span = if range.is_empty() {
+                span
+            } else {
+                mapper.map_range(TextRange::empty(range.start()))
+            };
+
             let open_span = mapper.map_range(open);
-            unclosed_delimiter_diagnostic(span, open_span, delimiter)
+            unclosed_delimiter_diagnostic(span, insert_span, open_span, delimiter)
         }
         SyntaxErrorKind::MissingComma { delimiter } => {
             let close = delimiter.close_str();
