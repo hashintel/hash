@@ -8,24 +8,24 @@ use text_size::TextRange;
 use super::{Language, LexerToken, Parser};
 use crate::lexer::Token as _;
 
-/// Proven lookahead over the next `N` tokens, borrowing its [`Parser`].
+/// Proven lookahead handle carrying `N` buffered tokens while borrowing its [`Parser`].
 ///
-/// Holding a `PeekToken` guarantees `N` buffered tokens. Handles returned by [`Parser::peek`] hold
-/// a syntactic token after flushing leading trivia, whereas [`Parser::raw_peek`] may borrow a
-/// trivia token without flushing. [`PeekToken::peek_next`] extends a one-token handle to the
-/// syntactic token after it, and the trivia between the two stays buffered until the first
-/// token is committed.
+/// Handles returned by [`Parser::peek`] begin with a syntactic token after emitting leading
+/// trivia, whereas [`Parser::raw_peek`] may begin with a trivia token without emitting preceding
+/// trivia. [`PeekToken::peek_next`] extends a one-token handle to the next syntactic token while
+/// holding intervening trivia unemitted until the first token is committed.
 ///
 /// Dropping a handle leaves its tokens buffered for a later peek. Calling [`PeekToken::commit`]
-/// clears the lookahead slot and emits the token into the green tree, reporting any attached
-/// lexical error. Non-trivia commits advance [`Parser::last_token_end`].
+/// emits the first token into the open green node and reports any attached lexical error.
+/// Non-trivia commits update [`Parser::last_token_end`].
 ///
-/// Every accessor shared by all `N` describes the first token.
+/// Accessors defined for all `N` inspect the first token.
 pub struct PeekToken<'parser, 'source, 'cache, L, A: Allocator, const N: usize>
 where
     L: Language + ?Sized,
 {
     parser: &'parser mut Parser<'source, 'cache, L, A>,
+    tokens: [LexerToken<'source, L>; N],
 }
 
 impl<'parser, 'source, 'cache, L, A: Allocator, const N: usize>
@@ -34,29 +34,43 @@ where
     L: Language + ?Sized,
 {
     #[inline]
-    pub(super) const fn new(parser: &'parser mut Parser<'source, 'cache, L, A>) -> Self {
-        Self { parser }
+    pub(super) const fn new(
+        parser: &'parser mut Parser<'source, 'cache, L, A>,
+        tokens: [LexerToken<'source, L>; N],
+    ) -> Self {
+        const { assert!(N >= 1, "PeekToken requires at least one token") };
+
+        Self { parser, tokens }
     }
 
-    /// Returns the buffered token value.
+    /// Returns the first buffered token.
     #[inline]
     #[must_use]
-    pub fn token(&self) -> LexerToken<'source, L> {
-        self.parser.peeked_token()
+    pub const fn token(&self) -> LexerToken<'source, L> {
+        const { assert!(N >= 1, "PeekToken requires at least one token") };
+
+        self.tokens[0]
     }
 
-    /// Returns the buffered token's [`SyntaxKind`](crate::SyntaxKind).
+    /// Returns the first buffered token's [`SyntaxKind`](crate::SyntaxKind).
     #[inline]
     #[must_use]
     pub fn kind(&self) -> L::Syntax {
         self.token().kind()
     }
 
-    /// Returns the buffered token's byte range in the source text.
+    /// Returns the first buffered token's byte range in the source text.
     #[inline]
     #[must_use]
     pub fn range(&self) -> TextRange {
         self.token().range()
+    }
+
+    /// Returns the kinds of all `N` buffered tokens in source order.
+    #[inline]
+    #[must_use]
+    pub fn kinds(&self) -> [L::Syntax; N] {
+        self.tokens.map(crate::lexer::Token::kind)
     }
 
     /// Borrows the underlying language lexer.
@@ -66,32 +80,32 @@ where
         self.parser.lexer()
     }
 
-    /// Captures a Rowan checkpoint immediately before this token.
+    /// Captures a Rowan checkpoint immediately before the first token.
     #[inline]
     #[must_use]
     pub fn checkpoint(&self) -> Checkpoint {
         self.parser.checkpoint()
     }
 
-    /// Opens a new green node immediately before this token without flushing trivia.
+    /// Opens a new green node immediately before the first token without emitting trivia.
     #[inline]
     pub fn start_node(&mut self, kind: L::Syntax) {
         self.parser.start_node_raw(kind);
     }
 
-    /// Retroactively opens a green node of `kind` at a previously captured `checkpoint`.
+    /// Retroactively opens a green node of `kind` at `checkpoint`.
     #[inline]
     pub fn start_node_at(&mut self, checkpoint: Checkpoint, kind: L::Syntax) {
         self.parser.start_node_at(checkpoint, kind);
     }
 
-    /// Closes the currently open green node immediately before this token.
+    /// Closes the open green node immediately before the first token.
     #[inline]
     pub fn finish_node(&mut self) {
         self.parser.finish_node();
     }
 
-    /// Appends a diagnostic error to the parser without consuming this token.
+    /// Appends a diagnostic error to the parser without consuming any token.
     #[inline]
     pub fn push_error(&mut self, error: L::Error<A>) {
         self.parser.push_error(error);
@@ -102,18 +116,29 @@ impl<'parser, 'source, 'cache, L, A: Allocator> PeekToken<'parser, 'source, 'cac
 where
     L: Language + ?Sized,
 {
-    /// Extends this handle to the syntactic token after this one.
+    /// Extends this handle to include the next syntactic token.
     ///
     /// # Errors
     ///
     /// Returns this handle unchanged when the input ends before another syntactic token.
     #[inline]
     pub fn peek_next(self) -> Result<PeekToken<'parser, 'source, 'cache, L, A, 2>, Self> {
-        if self.parser.fill_queue() {
-            Ok(PeekToken::new(self.parser))
-        } else {
-            Err(self)
+        let [first] = self.tokens;
+
+        match self.parser.fill_second_token() {
+            Some(second) => Ok(PeekToken::new(self.parser, [first, second])),
+            None => Err(PeekToken::new(self.parser, [first])),
         }
+    }
+
+    /// Emits this token into the open green node without reporting lexical errors and returns the
+    /// borrowed [`Parser`].
+    #[inline]
+    pub fn commit_skipped(self) -> &'parser mut Parser<'source, 'cache, L, A> {
+        let [token] = self.tokens;
+        self.parser.clear_lookahead();
+        self.parser.emit_token_skipped(token);
+        self.parser
     }
 }
 
@@ -122,27 +147,14 @@ where
     L: Language + ?Sized,
     A: Allocator + Clone,
 {
-    /// Emits this token into the open green node (reporting any lexical error) and returns the
-    /// borrowed [`Parser`].
-    #[expect(
-        clippy::must_use_candidate,
-        reason = "callers often commit the final token without chaining the returned parser"
-    )]
+    /// Emits this token into the open green node and returns the borrowed [`Parser`].
+    ///
+    /// Reports any lexical error attached to the token.
     #[inline]
     pub fn commit(self) -> &'parser mut Parser<'source, 'cache, L, A> {
-        self.parser.commit_lookahead();
-        self.parser
-    }
-
-    /// Emits this token into the open green node without reporting lexical errors (for example
-    /// while skipping tokens inside an over-nested construct).
-    #[expect(
-        clippy::must_use_candidate,
-        reason = "callers often skip tokens without chaining the returned parser"
-    )]
-    #[inline]
-    pub fn commit_skipped(self) -> &'parser mut Parser<'source, 'cache, L, A> {
-        self.parser.commit_lookahead_skipped();
+        let [token] = self.tokens;
+        self.parser.clear_lookahead();
+        self.parser.emit_token(token);
         self.parser
     }
 
@@ -161,18 +173,13 @@ impl<'parser, 'source, 'cache, L, A: Allocator> PeekToken<'parser, 'source, 'cac
 where
     L: Language + ?Sized,
 {
-    /// Returns the kinds of both buffered tokens in source order.
-    #[inline]
-    #[must_use]
-    pub fn kinds(&self) -> [L::Syntax; 2] {
-        [self.kind(), self.parser.queued_kind()]
-    }
-
-    /// Narrows this handle to its first token, leaving the second buffered.
+    /// Narrows this handle to its first token while keeping the second token buffered.
     #[inline]
     #[must_use]
     pub const fn into_first(self) -> PeekToken<'parser, 'source, 'cache, L, A, 1> {
-        PeekToken::new(self.parser)
+        let [first, _] = self.tokens;
+
+        PeekToken::new(self.parser, [first])
     }
 }
 
@@ -181,30 +188,35 @@ where
     L: Language + ?Sized,
     A: Allocator + Clone,
 {
-    /// Commits the first token and returns the handle of the second.
+    /// Commits the first token and returns a handle to the second.
     ///
-    /// The trivia between the two tokens is emitted into the open green node.
+    /// Emits any intervening trivia into the open green node.
     #[inline]
     #[must_use]
     pub fn advance(self) -> PeekToken<'parser, 'source, 'cache, L, A, 1> {
-        self.parser.commit_lookahead();
-        self.parser.load_queued();
+        let [first, second] = self.tokens;
+        self.parser.clear_lookahead();
+        self.parser.emit_token(first);
+        self.parser.flush_tail_trivia();
+        self.parser.set_lookahead(second);
 
-        PeekToken::new(self.parser)
+        PeekToken::new(self.parser, [second])
     }
 
-    /// Wraps the first token inside a new green node of `kind` and returns the handle of the
-    /// second.
+    /// Wraps the first token in a green node of `kind` and returns a handle to the second.
     ///
-    /// The trivia between the two tokens is emitted after the new node closes.
+    /// Emits any intervening trivia after closing that node.
     #[inline]
     #[must_use]
-    pub fn advance_node(mut self, kind: L::Syntax) -> PeekToken<'parser, 'source, 'cache, L, A, 1> {
-        self.start_node(kind);
-        self.parser.commit_lookahead();
+    pub fn advance_node(self, kind: L::Syntax) -> PeekToken<'parser, 'source, 'cache, L, A, 1> {
+        let [first, second] = self.tokens;
+        self.parser.start_node_raw(kind);
+        self.parser.clear_lookahead();
+        self.parser.emit_token(first);
         self.parser.finish_node();
-        self.parser.load_queued();
+        self.parser.flush_tail_trivia();
+        self.parser.set_lookahead(second);
 
-        PeekToken::new(self.parser)
+        PeekToken::new(self.parser, [second])
     }
 }

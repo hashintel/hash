@@ -13,7 +13,7 @@ pub(crate) enum ForbiddenCharClass {
     Unassigned,
 }
 
-/// Token-level lexical failure carried on an [`SyntaxKind::InvalidToken`].
+/// Token-level lexical failure classified from an [`SyntaxKind::InvalidToken`].
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub(crate) enum LexError {
     /// Empty backtick-quoted identifier (```` `` ````).
@@ -36,14 +36,16 @@ pub(crate) enum LexError {
 }
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub(crate) struct TokenError;
+
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub(crate) struct Token {
     pub kind: SyntaxKind,
     pub range: TextRange,
-    pub error: Option<LexError>,
 }
 
 impl hashql_syntax_core::lexer::Token<Basin> for Token {
-    type Error = LexError;
+    type Error = TokenError;
 
     #[inline]
     fn kind(self) -> SyntaxKind {
@@ -56,8 +58,8 @@ impl hashql_syntax_core::lexer::Token<Basin> for Token {
     }
 
     #[inline]
-    fn error(self) -> Option<LexError> {
-        self.error
+    fn error(self) -> Option<TokenError> {
+        (self.kind == SyntaxKind::InvalidToken).then_some(TokenError)
     }
 }
 
@@ -120,105 +122,53 @@ fn classify_quoted_forbidden(char: char) -> Option<ForbiddenCharClass> {
     }
 }
 
-// Store rare `LexError` payloads in `extras` so the happy-path token result stays 2 bytes and
-// returns in registers rather than writing a 16-byte stack slot on every token.
-#[derive(Debug, Copy, Clone, PartialEq, Eq, logos::Logos)]
-#[logos(extras = Option<LexError>)]
-enum LexToken {
-    #[regex(r"[ \t\r\n]+")]
-    Whitespace,
-    #[token("//", lex_line_comment)]
-    LineComment,
-    #[token("`", lex_quoted_ident)]
-    QuotedIdent,
-    #[token("(")]
-    LParen,
-    #[token(")")]
-    RParen,
-    #[token("[")]
-    LBracket,
-    #[token("]")]
-    RBracket,
-    #[token("{")]
-    LBrace,
-    #[token("}")]
-    RBrace,
-    #[token(",")]
-    Comma,
-    #[token(";")]
-    Semicolon,
-    #[token(".")]
-    Dot,
-    #[token("<")]
-    LAngle,
-    #[token(">")]
-    RAngle,
-    #[token("|")]
-    Pipe,
-    #[token("&")]
-    Amp,
-    #[token("!")]
-    Bang,
-    #[token("?")]
-    Question,
-    #[token("-")]
-    Minus,
-    #[token("=")]
-    Eq,
-    #[regex(r"[0-9]+")]
-    Integer,
-    #[regex(r"[A-Za-z][A-Za-z0-9_]*", finish_ascii_ident)]
-    #[regex(r"_[A-Za-z0-9_]+", finish_ascii_ident)]
-    Ident,
-    #[token("_", lex_underscore)]
-    #[token(":", lex_colon)]
-    #[regex(r"[^\x00-\x7F]", lex_non_ascii)]
-    Dynamic(SyntaxKind),
-    #[regex(r"[#$%*+@\\^~]+", finish_non_slash_symbol)]
-    #[token("/", finish_slash_symbol)]
-    Symbol,
-    #[token("'", lex_reserved_apostrophe)]
-    InvalidToken,
-}
-
-impl LexToken {
-    #[inline]
-    const fn into_syntax_kind(self) -> SyntaxKind {
-        match self {
-            Self::Whitespace => SyntaxKind::Whitespace,
-            Self::LineComment => SyntaxKind::LineComment,
-            Self::QuotedIdent => SyntaxKind::QuotedIdent,
-            Self::LParen => SyntaxKind::LParen,
-            Self::RParen => SyntaxKind::RParen,
-            Self::LBracket => SyntaxKind::LBracket,
-            Self::RBracket => SyntaxKind::RBracket,
-            Self::LBrace => SyntaxKind::LBrace,
-            Self::RBrace => SyntaxKind::RBrace,
-            Self::Comma => SyntaxKind::Comma,
-            Self::Semicolon => SyntaxKind::Semicolon,
-            Self::Dot => SyntaxKind::Dot,
-            Self::LAngle => SyntaxKind::LAngle,
-            Self::RAngle => SyntaxKind::RAngle,
-            Self::Pipe => SyntaxKind::Pipe,
-            Self::Amp => SyntaxKind::Amp,
-            Self::Bang => SyntaxKind::Bang,
-            Self::Question => SyntaxKind::Question,
-            Self::Minus => SyntaxKind::Minus,
-            Self::Eq => SyntaxKind::Eq,
-            Self::Integer => SyntaxKind::Integer,
-            Self::Ident => SyntaxKind::Ident,
-            Self::Dynamic(kind) => kind,
-            Self::Symbol => SyntaxKind::Symbol,
-            Self::InvalidToken => SyntaxKind::InvalidToken,
-        }
+fn classify_quoted_char_error(char: char, offending: TextRange) -> Option<LexError> {
+    if char == '\'' {
+        Some(LexError::QuotedIdentApostrophe { offending })
+    } else if char.is_whitespace()
+        || char.general_category_group() == GeneralCategoryGroup::Separator
+    {
+        Some(LexError::QuotedIdentWhitespace { offending })
+    } else {
+        classify_quoted_forbidden(char)
+            .map(|class| LexError::QuotedIdentForbiddenChar { offending, class })
     }
 }
 
-// Keep callback bodies out-of-line so logos's generated `_get_action` dispatcher stays small
+/// Classifies the lexical failure for an [`SyntaxKind::InvalidToken`] from its source slice.
+#[cold]
+#[inline(never)]
+pub(crate) fn classify_lex_error(range: TextRange, slice: &str) -> LexError {
+    if slice == "'" {
+        return LexError::ReservedApostrophe;
+    }
+
+    if let Some(rest) = slice.strip_prefix('`') {
+        let Some(inner) = rest.strip_suffix('`') else {
+            return LexError::UnterminatedQuotedIdent;
+        };
+
+        if inner.is_empty() {
+            return LexError::EmptyQuotedIdent;
+        }
+
+        let start = usize::from(range.start()) + 1;
+        for (offset, char) in inner.char_indices() {
+            let offending = text_range(start + offset, start + offset + char.len_utf8());
+            if let Some(error) = classify_quoted_char_error(char, offending) {
+                return error;
+            }
+        }
+    }
+
+    LexError::UnrecognizedCharacter
+}
+
+// Keep callback bodies out-of-line so logos's generated `_get_action` dispatcher remains small
 // enough to inline into each DFA state and constant-fold its leaf match.
 #[cold]
 #[inline(never)]
-fn scan_ident_tail(lexer: &mut logos::Lexer<'_, LexToken>) {
+fn scan_ident_tail(lexer: &mut logos::Lexer<'_, SyntaxKind>) {
     let remainder = lexer.remainder();
     let bytes = remainder.as_bytes();
     let mut offset = 0;
@@ -249,7 +199,7 @@ fn scan_ident_tail(lexer: &mut logos::Lexer<'_, LexToken>) {
 }
 
 #[inline]
-fn finish_ascii_ident(lexer: &mut logos::Lexer<'_, LexToken>) {
+pub(crate) fn finish_ascii_ident(lexer: &mut logos::Lexer<'_, SyntaxKind>) {
     if let [next, ..] = lexer.remainder().as_bytes()
         && !next.is_ascii()
     {
@@ -259,7 +209,7 @@ fn finish_ascii_ident(lexer: &mut logos::Lexer<'_, LexToken>) {
 
 #[cold]
 #[inline(never)]
-fn lex_underscore_unicode(lexer: &mut logos::Lexer<'_, LexToken>) -> SyntaxKind {
+fn lex_underscore_unicode(lexer: &mut logos::Lexer<'_, SyntaxKind>) -> SyntaxKind {
     let Some(char) = lexer.remainder().chars().next() else {
         return SyntaxKind::Underscore;
     };
@@ -274,7 +224,7 @@ fn lex_underscore_unicode(lexer: &mut logos::Lexer<'_, LexToken>) -> SyntaxKind 
 }
 
 #[inline]
-fn lex_underscore(lexer: &mut logos::Lexer<'_, LexToken>) -> SyntaxKind {
+pub(crate) fn lex_underscore(lexer: &mut logos::Lexer<'_, SyntaxKind>) -> SyntaxKind {
     if let [next, ..] = lexer.remainder().as_bytes()
         && !next.is_ascii()
     {
@@ -284,13 +234,10 @@ fn lex_underscore(lexer: &mut logos::Lexer<'_, LexToken>) -> SyntaxKind {
     SyntaxKind::Underscore
 }
 
-/// Lexes `:` or `::` from a run of colons.
-///
-/// A run pairs up from the left into `::` tokens, except that exactly three remaining colons
-/// read as `:` followed by `::`. A field or constraint separator can then sit directly before a
-/// rooted path, as in `(field:::Root)`.
+// Pair colons from the left into `::`, except that exactly three remaining colons split as `:`
+// then `::` so a field or constraint separator can precede a rooted path, as in `(field:::Root)`.
 #[inline]
-fn lex_colon(lexer: &mut logos::Lexer<'_, LexToken>) -> SyntaxKind {
+pub(crate) fn lex_colon(lexer: &mut logos::Lexer<'_, SyntaxKind>) -> SyntaxKind {
     match lexer.remainder().as_bytes() {
         [b':', b':', b':', ..] => {}
         [b':', b':', ..] => return SyntaxKind::Colon,
@@ -304,7 +251,7 @@ fn lex_colon(lexer: &mut logos::Lexer<'_, LexToken>) -> SyntaxKind {
 
 #[cold]
 #[inline(never)]
-fn scan_symbol_tail(lexer: &mut logos::Lexer<'_, LexToken>) {
+fn scan_symbol_tail(lexer: &mut logos::Lexer<'_, SyntaxKind>) {
     let remainder = lexer.remainder();
     let bytes = remainder.as_bytes();
     let mut offset = 0;
@@ -339,7 +286,7 @@ fn scan_symbol_tail(lexer: &mut logos::Lexer<'_, LexToken>) {
 }
 
 #[inline]
-fn finish_non_slash_symbol(lexer: &mut logos::Lexer<'_, LexToken>) {
+pub(crate) fn finish_non_slash_symbol(lexer: &mut logos::Lexer<'_, SyntaxKind>) {
     if let [next, ..] = lexer.remainder().as_bytes()
         && (*next == b'/' || !next.is_ascii())
     {
@@ -348,7 +295,7 @@ fn finish_non_slash_symbol(lexer: &mut logos::Lexer<'_, LexToken>) {
 }
 
 #[inline]
-fn finish_slash_symbol(lexer: &mut logos::Lexer<'_, LexToken>) {
+pub(crate) fn finish_slash_symbol(lexer: &mut logos::Lexer<'_, SyntaxKind>) {
     if let [next, ..] = lexer.remainder().as_bytes()
         && (is_non_slash_ascii_symbol(*next) || !next.is_ascii())
     {
@@ -358,34 +305,33 @@ fn finish_slash_symbol(lexer: &mut logos::Lexer<'_, LexToken>) {
 
 #[cold]
 #[inline(never)]
-fn lex_non_ascii(lexer: &mut logos::Lexer<'_, LexToken>) -> Result<SyntaxKind, ()> {
+pub(crate) fn lex_non_ascii(lexer: &mut logos::Lexer<'_, SyntaxKind>) -> SyntaxKind {
     let Some(char) = lexer.slice().chars().next() else {
-        return Err(());
+        return SyntaxKind::InvalidToken;
     };
 
     if char.is_xid_start() {
         scan_ident_tail(lexer);
-        return Ok(SyntaxKind::Ident);
+        return SyntaxKind::Ident;
     }
 
     if is_bare_unicode_symbol(char) {
         scan_symbol_tail(lexer);
-        return Ok(SyntaxKind::Symbol);
+        return SyntaxKind::Symbol;
     }
 
-    Err(())
+    SyntaxKind::InvalidToken
 }
 
 #[inline(never)]
-fn lex_line_comment(lexer: &mut logos::Lexer<'_, LexToken>) {
+pub(crate) fn lex_line_comment(lexer: &mut logos::Lexer<'_, SyntaxKind>) {
     let remainder = lexer.remainder().as_bytes();
     let len = memchr::memchr2(b'\n', b'\r', remainder).unwrap_or(remainder.len());
     lexer.bump(len);
 }
 
 #[inline(never)]
-fn lex_quoted_ident(lexer: &mut logos::Lexer<'_, LexToken>) -> bool {
-    let start = lexer.span().start;
+pub(crate) fn lex_quoted_ident(lexer: &mut logos::Lexer<'_, SyntaxKind>) -> SyntaxKind {
     let remainder = lexer.remainder();
     let bytes = remainder.as_bytes();
     let mut offset = 0;
@@ -398,69 +344,39 @@ fn lex_quoted_ident(lexer: &mut logos::Lexer<'_, LexToken>) -> bool {
         && offset > 0
     {
         lexer.bump(offset + 1);
-
-        return true;
+        return SyntaxKind::QuotedIdent;
     }
 
-    let mut first_error: Option<LexError> = None;
+    let mut valid = true;
 
     while let Some(char) = remainder[offset..].chars().next() {
         let char_start = offset;
-        let char_len = char.len_utf8();
-        offset += char_len;
+        offset += char.len_utf8();
 
         if char == '`' {
             lexer.bump(offset);
-            if char_start == 0 {
-                lexer.extras = Some(LexError::EmptyQuotedIdent);
-                return false;
-            }
-            if let Some(error) = first_error {
-                lexer.extras = Some(error);
-                return false;
-            }
-            return true;
+            return if valid && char_start > 0 {
+                SyntaxKind::QuotedIdent
+            } else {
+                SyntaxKind::InvalidToken
+            };
         }
 
-        if first_error.is_none() {
-            let offending = text_range(start + 1 + char_start, start + 1 + offset);
-            first_error = if char == '\'' {
-                Some(LexError::QuotedIdentApostrophe { offending })
-            } else if char.is_whitespace()
-                || char.general_category_group() == GeneralCategoryGroup::Separator
-            {
-                Some(LexError::QuotedIdentWhitespace { offending })
-            } else {
-                classify_quoted_forbidden(char)
-                    .map(|class| LexError::QuotedIdentForbiddenChar { offending, class })
-            };
+        if valid && classify_quoted_char_error(char, TextRange::empty(TextSize::new(0))).is_some() {
+            valid = false;
         }
     }
 
     lexer.bump(offset);
-    lexer.extras = Some(LexError::UnterminatedQuotedIdent);
-
-    false
+    SyntaxKind::InvalidToken
 }
 
-const fn lex_reserved_apostrophe(lexer: &mut logos::Lexer<'_, LexToken>) -> bool {
-    lexer.extras = Some(LexError::ReservedApostrophe);
-
-    false
-}
-
-/// Streaming lexer for Basin source text.
 pub(crate) struct Lexer<'source> {
     eof: TextSize,
-    inner: logos::Lexer<'source, LexToken>,
+    inner: logos::Lexer<'source, SyntaxKind>,
 }
 
 impl<'source> Lexer<'source> {
-    /// Creates a streaming lexer over `source`.
-    ///
-    /// # Panics
-    ///
-    /// Panics if `source.len()` exceeds `u32::MAX` bytes.
     #[must_use]
     pub(crate) fn new(source: &'source str) -> Self {
         Self {
@@ -483,41 +399,42 @@ impl<'source> hashql_syntax_core::lexer::Lexer<'source, Basin> for Lexer<'source
         self.eof
     }
 
+    #[inline]
+    fn fork_at(&self, offset: TextSize) -> Self {
+        let mut inner = logos::Lexer::new(self.inner.source());
+        inner.bump(usize::from(offset));
+
+        Self {
+            eof: self.eof,
+            inner,
+        }
+    }
+
+    #[inline]
     fn next_token(&mut self) -> Option<Token> {
-        let result = self.inner.next()?;
+        let kind = self.inner.next()?.unwrap_or(SyntaxKind::InvalidToken);
         let span = self.inner.span();
-        let range = text_range(span.start, span.end);
 
-        let token = match result {
-            Ok(token) => Token {
-                kind: token.into_syntax_kind(),
-                range,
-                error: None,
-            },
-            Err(()) => Token {
-                kind: SyntaxKind::InvalidToken,
-                range,
-                error: Some(
-                    self.inner
-                        .extras
-                        .take()
-                        .unwrap_or(LexError::UnrecognizedCharacter),
-                ),
-            },
-        };
-
-        Some(token)
+        Some(Token {
+            kind,
+            range: text_range(span.start, span.end),
+        })
     }
 }
 
 #[cfg(test)]
 mod tests {
     use alloc::{vec, vec::Vec};
+    use core::mem::size_of;
 
-    use hashql_syntax_core::lexer::Lexer as _;
+    use hashql_syntax_core::lexer::{Lexer as _, Token as _};
+    use text_size::{TextRange, TextSize};
     use unicode_properties::{GeneralCategoryGroup, UnicodeGeneralCategory as _};
 
-    use super::{LexError, LexToken, Lexer, classify_quoted_forbidden, is_valid_quoted_ascii};
+    use super::{
+        ForbiddenCharClass, LexError, Lexer, Token, TokenError, classify_lex_error,
+        classify_quoted_forbidden, is_valid_quoted_ascii,
+    };
     use crate::syntax_kind::SyntaxKind;
 
     fn lex_kinds(source: &str) -> Vec<(SyntaxKind, &str, Option<LexError>)> {
@@ -526,7 +443,11 @@ mod tests {
         while let Some(token) = lexer.next_token() {
             let start = usize::from(token.range.start());
             let end = usize::from(token.range.end());
-            tokens.push((token.kind, &source[start..end], token.error));
+            let slice = &source[start..end];
+            let error = token
+                .error()
+                .map(|TokenError| classify_lex_error(token.range, slice));
+            tokens.push((token.kind, slice, error));
         }
         tokens
     }
@@ -665,7 +586,111 @@ mod tests {
     }
 
     #[test]
-    fn lex_token_result_layout() {
-        assert!(core::mem::size_of::<Result<LexToken, ()>>() <= 2);
+    fn invalid_token_classification() {
+        assert_eq!(
+            lex_kinds("`` `a'b` `a b` `a\u{0000}b` `a\u{200B}b` `a\u{E000}b` `a\u{0378}b` `a b"),
+            vec![
+                (
+                    SyntaxKind::InvalidToken,
+                    "``",
+                    Some(LexError::EmptyQuotedIdent),
+                ),
+                (SyntaxKind::Whitespace, " ", None),
+                (
+                    SyntaxKind::InvalidToken,
+                    "`a'b`",
+                    Some(LexError::QuotedIdentApostrophe {
+                        offending: TextRange::new(5.into(), 6.into()),
+                    }),
+                ),
+                (SyntaxKind::Whitespace, " ", None),
+                (
+                    SyntaxKind::InvalidToken,
+                    "`a b`",
+                    Some(LexError::QuotedIdentWhitespace {
+                        offending: TextRange::new(11.into(), 12.into()),
+                    }),
+                ),
+                (SyntaxKind::Whitespace, " ", None),
+                (
+                    SyntaxKind::InvalidToken,
+                    "`a\u{0000}b`",
+                    Some(LexError::QuotedIdentForbiddenChar {
+                        offending: TextRange::new(17.into(), 18.into()),
+                        class: ForbiddenCharClass::Control,
+                    }),
+                ),
+                (SyntaxKind::Whitespace, " ", None),
+                (
+                    SyntaxKind::InvalidToken,
+                    "`a\u{200B}b`",
+                    Some(LexError::QuotedIdentForbiddenChar {
+                        offending: TextRange::new(23.into(), 26.into()),
+                        class: ForbiddenCharClass::Format,
+                    }),
+                ),
+                (SyntaxKind::Whitespace, " ", None),
+                (
+                    SyntaxKind::InvalidToken,
+                    "`a\u{E000}b`",
+                    Some(LexError::QuotedIdentForbiddenChar {
+                        offending: TextRange::new(31.into(), 34.into()),
+                        class: ForbiddenCharClass::PrivateUse,
+                    }),
+                ),
+                (SyntaxKind::Whitespace, " ", None),
+                (
+                    SyntaxKind::InvalidToken,
+                    "`a\u{0378}b`",
+                    Some(LexError::QuotedIdentForbiddenChar {
+                        offending: TextRange::new(39.into(), 41.into()),
+                        class: ForbiddenCharClass::Unassigned,
+                    }),
+                ),
+                (SyntaxKind::Whitespace, " ", None),
+                (
+                    SyntaxKind::InvalidToken,
+                    "`a b",
+                    Some(LexError::UnterminatedQuotedIdent),
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn fork_at_preserves_full_source_ranges() {
+        let source = "foo // cmt\n  bar";
+        let lexer = Lexer::new(source);
+        let mut forked = lexer.fork_at(TextSize::new(4));
+
+        assert_eq!(
+            forked.next_token(),
+            Some(Token {
+                kind: SyntaxKind::LineComment,
+                range: TextRange::new(4.into(), 10.into()),
+            })
+        );
+        assert_eq!(
+            forked.next_token(),
+            Some(Token {
+                kind: SyntaxKind::Whitespace,
+                range: TextRange::new(10.into(), 13.into()),
+            })
+        );
+        assert_eq!(
+            forked.next_token(),
+            Some(Token {
+                kind: SyntaxKind::Ident,
+                range: TextRange::new(13.into(), 16.into()),
+            })
+        );
+        assert_eq!(forked.next_token(), None);
+    }
+
+    #[test]
+    fn token_layout_sizes() {
+        assert_eq!(size_of::<Result<SyntaxKind, ()>>(), 1);
+        assert_eq!(size_of::<Token>(), 12);
+        assert_eq!(size_of::<Option<Token>>(), 12);
     }
 }

@@ -10,7 +10,7 @@ use text_size::TextRange;
 use crate::{
     cst,
     error::{ExpectedItem, SyntaxError, SyntaxErrorKind},
-    lexer::Lexer,
+    lexer::{Lexer, TokenError, classify_lex_error},
     syntax_kind::SyntaxKind,
 };
 
@@ -47,14 +47,18 @@ impl Language for Basin {
         Lexer::new(source)
     }
 
+    #[cold]
+    #[inline(never)]
     fn record_lex_error<'source, A>(
         parser: &mut hashql_syntax_core::Parser<'source, '_, Self, A>,
         token: LexerToken<'source, Self>,
-        error: LexerError<'source, Self>,
+        TokenError: LexerError<'source, Self>,
     ) where
         A: Allocator + Clone,
     {
-        parser.push_error(SyntaxError::new(token.range(), SyntaxErrorKind::Lex(error)));
+        let range = token.range();
+        let error = classify_lex_error(range, parser.slice(range));
+        parser.push_error(SyntaxError::new(range, SyntaxErrorKind::Lex(error)));
     }
 }
 

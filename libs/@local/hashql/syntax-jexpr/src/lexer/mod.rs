@@ -345,6 +345,17 @@ impl<'source> hashql_syntax_core::lexer::Lexer<'source, JExpr> for Lexer<'source
         self.eof
     }
 
+    #[inline]
+    fn fork_at(&self, offset: TextSize) -> Self {
+        let mut inner = logos::Lexer::new(self.inner.source());
+        inner.bump(usize::from(offset));
+
+        Self {
+            inner,
+            eof: self.eof,
+        }
+    }
+
     #[expect(
         clippy::cast_possible_truncation,
         reason = "constructor asserts source length fits in u32"

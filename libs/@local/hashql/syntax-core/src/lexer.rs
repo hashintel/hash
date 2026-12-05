@@ -66,6 +66,26 @@ where
         &self.source()[usize::from(range.start())..usize::from(range.end())]
     }
 
+    /// Returns a lexer over the same source positioned at byte `offset`.
+    ///
+    /// # Implementation Note
+    ///
+    /// Token ranges yielded by the forked lexer must use full-source byte offsets and match the
+    /// tokens yielded by advancing from the start of `source` to `offset` when `offset` lies on a
+    /// token boundary.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `offset` exceeds [`Self::eof_offset`] or does not lie on a UTF-8 character
+    /// boundary of [`Self::source`].
+    #[must_use]
+    fn fork_at(&self, offset: TextSize) -> Self;
+
     /// Advances the stream and returns the next token, or `None` at end of input.
+    ///
+    /// # Implementation Note
+    ///
+    /// Every yielded token must cover a non-empty byte range advancing monotonically through
+    /// `source`. Once this method returns `None`, subsequent calls must continue returning `None`.
     fn next_token(&mut self) -> Option<Self::Token>;
 }
