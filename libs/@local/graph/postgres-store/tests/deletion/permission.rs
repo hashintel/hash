@@ -1,8 +1,8 @@
-//! Tests for which of the subscriptions an outbox event matches stay: those whose creator may
+//! Tests for which of the subscriptions an outbox event matches stay: those whose authors may all
 //! view the changed entity.
 //!
 //! The matched subscriptions are built by hand, because the check reads nothing of a subscription
-//! but its creator.
+//! but its authors.
 
 use core::str::FromStr as _;
 use std::collections::HashSet;
@@ -39,11 +39,11 @@ use crate::{
 const AGENT_CONVERSATION: &str = "https://hash.ai/@h/types/entity-type/agent-conversation/v/1";
 const ORGANIZATION: &str = "https://blockprotocol.org/@alice/types/entity-type/organization/v/1";
 
-/// A subscription that `created_by_id` created and that matches every change.
-fn subscription(created_by_id: impl Into<ActorEntityUuid>) -> MatchedSubscription {
+/// A subscription that `author_ids` wrote and that matches every change.
+fn subscription<const N: usize>(author_ids: [ActorEntityUuid; N]) -> MatchedSubscription {
     MatchedSubscription {
         entity_uuid: EntityUuid::new(Uuid::now_v7()),
-        created_by_id: created_by_id.into(),
+        author_ids: author_ids.to_vec(),
         entity_type_base_urls: Vec::new(),
         properties: PropertyObject::empty(),
     }
@@ -72,21 +72,22 @@ const fn creation(entity: &Entity) -> EntityOutboxEvent {
 }
 
 #[tokio::test]
-async fn subscription_stays_only_if_its_creator_may_view_the_entity() {
+async fn subscription_stays_only_if_its_author_may_view_the_entity() {
     let mut database = DatabaseTestWrapper::new().await;
     let mut api = seed(&mut database).await;
     let entity = create_person(&mut api, alice(), false).await;
     let stranger = create_second_user(&mut api).await;
 
-    let of_owner = subscription(api.account_id);
-    let of_stranger = subscription(stranger);
-    let of_unknown_actor = subscription(ActorEntityUuid::new(Uuid::now_v7()));
+    let of_owner = subscription([api.account_id.into()]);
+    let of_stranger = subscription([stranger.into()]);
+    let of_unknown_actor = subscription([ActorEntityUuid::new(Uuid::now_v7())]);
+    let of_nobody = subscription([]);
 
     assert_eq!(
         viewable(
             &api,
             [creation(&entity)],
-            &[of_owner.clone(), of_stranger, of_unknown_actor],
+            &[of_owner.clone(), of_stranger, of_unknown_actor, of_nobody],
         )
         .await,
         [vec![of_owner]]
@@ -109,7 +110,7 @@ async fn subscription_stays_for_an_archived_entity_and_not_for_a_purged_one() {
     .await;
     delete(&mut api, purged.metadata.record_id.entity_id, false, PURGE).await;
 
-    let of_owner = subscription(api.account_id);
+    let of_owner = subscription([api.account_id.into()]);
 
     assert_eq!(
         viewable(
@@ -129,8 +130,8 @@ async fn subscription_stays_for_a_draft_and_for_the_entity_it_was_published_as()
     let draft = create_person(&mut api, alice(), true).await;
     let stranger = create_second_user(&mut api).await;
 
-    let of_owner = subscription(api.account_id);
-    let subscriptions = [of_owner.clone(), subscription(stranger)];
+    let of_owner = subscription([api.account_id.into()]);
+    let subscriptions = [of_owner.clone(), subscription([stranger.into()])];
 
     assert_eq!(
         viewable(&api, [creation(&draft)], &subscriptions).await,
@@ -182,7 +183,7 @@ async fn subscription_stays_for_an_entity_newer_than_the_clock_of_this_process()
         ..creation(&entity)
     };
 
-    let of_owner = subscription(api.account_id);
+    let of_owner = subscription([api.account_id.into()]);
 
     assert_eq!(
         viewable(&api, [event], core::slice::from_ref(&of_owner)).await,
@@ -308,14 +309,20 @@ async fn organization_web(database: &mut DatabaseTestWrapper) -> OrganizationWeb
 }
 
 #[tokio::test]
-async fn subscription_of_another_user_of_the_web_does_not_stay_for_a_private_entity() {
+async fn subscription_stays_for_a_private_entity_only_if_its_creator_alone_wrote_it() {
     let mut database = DatabaseTestWrapper::new().await;
     let web = organization_web(&mut database).await;
+    let [creator, member, administrator] =
+        [web.creator, web.member, web.administrator].map(ActorEntityUuid::from);
 
-    let of_creator = subscription(web.creator);
-    let of_member = subscription(web.member);
-    let of_administrator = subscription(web.administrator);
-    let subscriptions = [of_creator.clone(), of_member, of_administrator];
+    let of_creator = subscription([creator]);
+    let subscriptions = [
+        of_creator.clone(),
+        subscription([member]),
+        subscription([administrator]),
+        subscription([creator, member]),
+        subscription([administrator, creator]),
+    ];
 
     assert_eq!(
         viewable(

@@ -618,12 +618,12 @@ impl Publisher for SubscriptionRecorder {
     }
 }
 
-/// Inserts an enabled webhook subscription without a filter that `created_by_id` created, live on
-/// both time axes since the Unix epoch.
+/// Inserts an enabled webhook subscription without a filter that `author_id` wrote, live on both
+/// time axes since the Unix epoch.
 async fn insert_subscription(
     store: &impl AsClient,
     web_id: WebId,
-    created_by_id: ActorEntityUuid,
+    author_id: ActorEntityUuid,
 ) -> EntityUuid {
     let entity_uuid = EntityUuid::new(Uuid::now_v7());
     let base_urls = [
@@ -664,7 +664,7 @@ async fn insert_subscription(
             &[
                 &web_id,
                 &entity_uuid,
-                &created_by_id,
+                &author_id,
                 &base_urls.as_slice(),
                 &versioned_urls.as_slice(),
                 &"https://hash.ai/@h/types/property-type/subscription-status/",
@@ -679,7 +679,7 @@ async fn insert_subscription(
 /// the event is recorded under one of the first transaction ids of the database cluster, which
 /// every snapshot has passed, and the transaction is rolled back when the test ends.
 #[tokio::test]
-async fn subscription_is_published_only_if_its_creator_may_view_the_entity() {
+async fn subscription_is_published_only_if_its_author_may_view_the_entity() {
     let (_pool, mut store) = connect().await;
     let mut transaction = store
         .transaction()

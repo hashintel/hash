@@ -558,6 +558,36 @@ impl<C: AsClient, S: TransactionState> Seed<'_, C, S> {
         .await;
     }
 
+    /// Names `author` as the actor that wrote the edition of `entity_id` whose transaction time
+    /// starts `from` seconds after the start of the test.
+    async fn author(&self, entity_id: EntityId, from: f64, author: ActorEntityUuid) {
+        let editions = self
+            .store
+            .as_client()
+            .execute(
+                "UPDATE entity_editions
+                 SET created_by_id = $1
+                 WHERE entity_edition_id IN (
+                     SELECT entity_edition_id
+                     FROM entity_temporal_metadata
+                     WHERE entity_uuid = $2
+                       AND draft_id IS NOT DISTINCT FROM $3
+                       AND lower(transaction_time)
+                           = $4::timestamptz + make_interval(secs => $5::float8)
+                 )",
+                &[
+                    &author,
+                    &entity_id.entity_uuid,
+                    &entity_id.draft_id,
+                    &self.start,
+                    &from,
+                ],
+            )
+            .await
+            .expect("could not set the author of the edition");
+        assert_eq!(editions, 1, "one edition should start at {from}");
+    }
+
     /// Records a change that `actor_id` made to `entity_id` at the start of the test.
     async fn change(
         &self,
@@ -1147,6 +1177,67 @@ async fn type_filter_reads_the_edition_the_change_left() {
 }
 
 #[tokio::test]
+async fn subscription_names_everyone_who_wrote_it_up_to_the_matched_edition() {
+    with_web(async |web_id| {
+        let database = DatabaseTestWrapper::new().await;
+        let seed = Seed {
+            store: &database.connection,
+            web_id,
+            start: Timestamp::now().remove_nanosecond(),
+        };
+        let [creator, editor, drafter, later_drafter, later_editor] =
+            [(); 5].map(|()| ActorEntityUuid::new(Uuid::now_v7()));
+
+        // The change is made while the second of three live editions is in effect.
+        let subscription = seed.entity(false).await;
+        for (time, author) in [
+            (between(-10.0, -5.0), creator),
+            (between(-5.0, 10.0), editor),
+            (since(10.0), later_editor),
+        ] {
+            seed.subscription_edition(subscription, &enabled(None), time)
+                .await;
+            seed.author(subscription, time.from, author).await;
+        }
+
+        // A draft counts if it was written before the edition in effect.
+        for (from, author) in [(-7.0, drafter), (-3.0, later_drafter)] {
+            let draft = EntityId {
+                draft_id: Some(DraftId::new(Uuid::now_v7())),
+                ..subscription
+            };
+            seed.store
+                .as_client()
+                .execute(
+                    "INSERT INTO entity_drafts (web_id, entity_uuid, draft_id)
+                     VALUES ($1, $2, $3)",
+                    &[&draft.web_id, &draft.entity_uuid, &draft.draft_id],
+                )
+                .await
+                .expect("could not insert the draft");
+            seed.subscription_edition(draft, &enabled(None), since(from))
+                .await;
+            seed.author(draft, from, author).await;
+        }
+
+        let entity = seed.entity(false).await;
+        seed.change(EntityChangeKind::Created, entity, creator)
+            .await;
+        let matches = seed.matches(1).await;
+
+        let mut expected = vec![creator, editor, drafter];
+        expected.sort_unstable_by_key(|&author| Uuid::from(author));
+        let authors: Vec<_> = matches
+            .iter()
+            .flat_map(|matched| &matched.subscriptions)
+            .map(|subscription| subscription.author_ids.clone())
+            .collect();
+        assert_eq!(authors, [expected]);
+    })
+    .await;
+}
+
+#[tokio::test]
 async fn match_limit_counts_events() {
     with_web(async |web_id| {
         let database = DatabaseTestWrapper::new().await;
@@ -1180,10 +1271,10 @@ async fn match_limit_counts_events() {
             .await
             .expect("could not read the entity outbox");
 
-        // The seeded entities name themselves as their creator.
+        // The seeded editions name their entity as their author.
         let expected = subscriptions.map(|entity_uuid| MatchedSubscription {
             entity_uuid,
-            created_by_id: ActorEntityUuid::new(Uuid::from(entity_uuid)),
+            author_ids: vec![ActorEntityUuid::new(Uuid::from(entity_uuid))],
             entity_type_base_urls: [WEBHOOK_SUBSCRIPTION, GRAPH_SUBSCRIPTION]
                 .map(|base_url| {
                     BaseUrl::new(base_url.to_owned()).expect("the base URL should be valid")
