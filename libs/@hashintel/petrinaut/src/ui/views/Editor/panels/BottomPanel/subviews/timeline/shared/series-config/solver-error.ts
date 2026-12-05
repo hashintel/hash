@@ -32,7 +32,7 @@ export function buildSolverErrorSeriesConfig(args: {
       return [
         {
           seriesId: `solver-error__${place.id}`,
-          seriesName: place.name,
+          seriesName: place.id,
           color:
             tokenType?.displayColor ??
             DEFAULT_COLORS[index % DEFAULT_COLORS.length]!,

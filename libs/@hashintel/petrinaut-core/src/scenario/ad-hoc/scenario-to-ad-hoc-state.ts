@@ -168,8 +168,8 @@ const perPlaceStates = (
  * An `adhoc` scenario keeps its stored definition, minus the overrides,
  * places and place blocks the net no longer matches
  * ({@link storedAdHocState}). In the other formats, scenario parameters
- * become exposed top-level Variables named by their identifier verbatim
- * (schema identifiers are snake_case, so `adHocExposedParameterIdentifier`
+ * become exposed top-level Variables named by their id verbatim (the id of
+ * a scenario parameter is snake_case, so `adHocExposedParameterIdentifier`
  * is the identity) with the default as a literal (`true`/`false` for
  * booleans); parameter overrides become one net-parameter entry per key the
  * net knows, expression verbatim ({@link netParameterEntries}); per-place

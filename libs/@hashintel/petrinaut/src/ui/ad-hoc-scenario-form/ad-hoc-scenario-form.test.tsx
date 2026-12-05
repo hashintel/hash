@@ -70,26 +70,23 @@ afterEach(cleanup);
 const context: AdHocSynthesisContext = {
   netParameters: [
     {
-      id: "param-rate",
+      id: "rate",
       name: "Rate",
-      variableName: "rate",
       type: "real",
       defaultValue: "1.5",
     },
   ],
   places: [
     {
-      id: "place-pumps",
-      name: "Pumps",
-      colorId: "colour-pump",
+      id: "Pumps",
+      colorId: "Pump",
       dynamicsEnabled: false,
       showAsInitialState: true,
       x: 0,
       y: 0,
     },
     {
-      id: "place-queue",
-      name: "Queue",
+      id: "Queue",
       colorId: null,
       dynamicsEnabled: false,
       showAsInitialState: true,
@@ -99,13 +96,12 @@ const context: AdHocSynthesisContext = {
   ],
   types: [
     {
-      id: "colour-pump",
-      name: "Pump",
+      id: "Pump",
       iconSlug: "circle",
       displayColor: "#000000",
       elements: [
-        { elementId: "e1", name: "pressure", type: "real" },
-        { elementId: "e2", name: "worn", type: "boolean" },
+        { id: "pressure", type: "real" },
+        { id: "worn", type: "boolean" },
       ],
     },
   ],
@@ -171,7 +167,7 @@ const contextProbe = <ContextProbe />;
 const probeLayout = () => contextProbe;
 
 const colouredPlace = (state: AdHocScenarioState | undefined) => {
-  const place = state?.places["place-pumps"];
+  const place = state?.places["Pumps"];
   if (place?.kind !== "coloured") {
     throw new Error("expected a coloured place state");
   }
@@ -189,7 +185,7 @@ describe("AdHocScenarioForm", () => {
           ...context,
           places: context.places.map((place) => ({
             ...place,
-            showAsInitialState: place.id === "place-queue",
+            showAsInitialState: place.id === "Queue",
           })),
         }}
         selection="none"
@@ -414,7 +410,7 @@ describe("AdHocScenarioForm", () => {
     const input = await screen.findByRole("textbox", { name: "Expression" });
     fireEvent.change(input, { target: { value: "parameters.rate * 4" } });
 
-    const place = latest?.places["place-queue"];
+    const place = latest?.places["Queue"];
     if (place?.kind !== "uncoloured") {
       throw new Error("expected an uncoloured place state");
     }
@@ -426,7 +422,7 @@ describe("AdHocScenarioForm", () => {
       variables: [],
       netParameters: [],
       places: {
-        "place-pumps": {
+        Pumps: {
           kind: "coloured",
           variables: [],
           rows: [
@@ -542,7 +538,7 @@ describe("AdHocScenarioForm", () => {
       variables: [],
       netParameters: [],
       places: {
-        "place-pumps": {
+        Pumps: {
           kind: "coloured",
           variables: [],
           rows: [
@@ -672,7 +668,7 @@ describe("AdHocScenarioForm", () => {
     fireEvent.keyDown(input, { key: "Escape" });
 
     const queueCount = () => {
-      const place = latest?.places["place-queue"];
+      const place = latest?.places["Queue"];
       return place?.kind === "uncoloured" ? place.count.expression : undefined;
     };
     expect(queueCount()).toBe("421");
@@ -681,7 +677,7 @@ describe("AdHocScenarioForm", () => {
     // step keyed by the slot, not by a timer.
     const trigger = screen.getByRole("button", { name: "Queue › count" });
     fireEvent.keyDown(trigger, { key: "z", metaKey: true });
-    expect(latest?.places["place-queue"]).toBeUndefined();
+    expect(latest?.places["Queue"]).toBeUndefined();
     fireEvent.keyDown(trigger, { key: "z", metaKey: true, shiftKey: true });
     expect(queueCount()).toBe("421");
   });
@@ -850,7 +846,7 @@ describe("AdHocScenarioForm", () => {
       ],
       netParameters: [],
       places: {
-        "place-pumps": {
+        Pumps: {
           kind: "coloured",
           variables: [],
           rows: [{ kind: "fixed", cells: [] }],
@@ -921,7 +917,7 @@ describe("AdHocScenarioForm", () => {
       ],
       netParameters: [],
       places: {
-        "place-pumps": {
+        Pumps: {
           kind: "coloured",
           variables: [],
           rows: [
@@ -1092,7 +1088,7 @@ describe("AdHocScenarioForm", () => {
       ],
       netParameters: [],
       places: {
-        "place-pumps": {
+        Pumps: {
           kind: "coloured",
           variables: [],
           rows: [
@@ -1155,7 +1151,7 @@ describe("AdHocScenarioForm", () => {
       variables: [],
       netParameters: [],
       places: {
-        "place-pumps": {
+        Pumps: {
           kind: "coloured",
           variables: [],
           rows: [
@@ -1214,7 +1210,7 @@ describe("AdHocScenarioForm", () => {
     ],
     netParameters: [],
     places: {
-      "place-pumps": {
+      Pumps: {
         kind: "coloured",
         variables: [
           { name: "boost", type: "real", expression: "1", optimize: null },
@@ -1557,7 +1553,7 @@ describe.each([
         initial={{
           ...INTERVAL_STATE,
           netParameters: [
-            { parameterId: "param-rate", expression: "2", optimize: null },
+            { parameterId: "rate", expression: "2", optimize: null },
           ],
         }}
         renderLayout={({ variables, parameters }) => (
@@ -1738,7 +1734,7 @@ describe("what renders in AdHocScenarioForm", () => {
       state={{
         ...EMPTY_AD_HOC_STATE,
         places: {
-          "place-pumps": {
+          Pumps: {
             kind: "coloured",
             variables: [],
             rows: [

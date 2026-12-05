@@ -14,12 +14,11 @@ import { serializeDiagnostic } from "./ts-to-lsp";
 
 const model = (legacy: boolean) =>
   createSDCPN({
-    types: [{ id: "color", elements: [{ name: "x", type: "real" }] }],
+    types: [{ id: "Color", elements: [{ id: "x", type: "real" }] }],
     places: [
       {
-        id: "place",
-        name: "Place",
-        colorId: "color",
+        id: "Place",
+        colorId: "Color",
         visualizerCode: legacy
           ? 'export default Visualization(({ tokens }) => <svg viewBox="0 0 20 20" style={{ backgroundColor: "white", width: "100%", borderRadius: "6px" }}><circle r={tokens.length} /></svg>);'
           : 'return <Visualizer.Svg backgroundColor="white"><circle r={tokens.length} /></Visualizer.Svg>;',
@@ -27,8 +26,8 @@ const model = (legacy: boolean) =>
     ],
     differentialEquations: [
       {
-        id: "dynamics",
-        colorId: "color",
+        id: "Drift",
+        colorId: "Color",
         code: legacy
           ? "export default Dynamics((token) => ({ x: 0 }));"
           : "return { x: 0 };",
@@ -36,9 +35,9 @@ const model = (legacy: boolean) =>
     ],
     transitions: [
       {
-        id: "transition",
-        inputArcs: [{ placeId: "place", weight: 1, type: "standard" }],
-        outputArcs: [{ placeId: "place", weight: 1 }],
+        id: "Transition",
+        inputArcs: [{ placeId: "Place", weight: 1, type: "standard" }],
+        outputArcs: [{ placeId: "Place", weight: 1 }],
         lambdaCode: legacy
           ? "export default Lambda((input) => input.Place[0].x > 0);"
           : "return input.Place[0].x > 0;",
@@ -96,7 +95,7 @@ describe("legacy user code", () => {
     try {
       syncLanguageServers(servers, model(true));
       const file = getItemFilePath("place-visualizer-code", {
-        placeId: "place",
+        placeId: "Place",
       });
       const code = servers.visualizer.getUserContent(file)!;
       for (const [name, instruction] of [

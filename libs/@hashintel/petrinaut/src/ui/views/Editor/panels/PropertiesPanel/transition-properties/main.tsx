@@ -41,7 +41,7 @@ export const TransitionProperties: React.FC<TransitionPropertiesProps> = ({
   const subViews: SubView[] = [
     {
       ...transitionMainSubView,
-      title: `${transitionMainSubView.title} ${transition.name}`,
+      title: `${transitionMainSubView.title} ${transition.id}`,
     },
     ...(presentation.showSourceCode && logicAvailability.lambda
       ? [transitionFiringTimeSubView]

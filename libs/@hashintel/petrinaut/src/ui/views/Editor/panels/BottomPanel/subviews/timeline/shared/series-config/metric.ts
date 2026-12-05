@@ -31,7 +31,7 @@ export function buildMetricSeriesConfig(args: {
     series: [
       {
         seriesId: metric.id,
-        seriesName: metric.name,
+        seriesName: metric.id,
         color: DEFAULT_COLORS[0]!,
       },
     ],

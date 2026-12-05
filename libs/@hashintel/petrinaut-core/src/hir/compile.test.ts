@@ -163,27 +163,23 @@ describe("compileHirArtifacts with arity dynamics", () => {
   const net = (code: string, arity: number): SDCPN => ({
     types: [
       {
-        id: "body",
-        name: "Body",
+        id: "Body",
         iconSlug: "circle",
         displayColor: "#000000",
         elements: [
-          { elementId: "x", name: "x", type: "real" },
-          { elementId: "v", name: "v", type: "real" },
+          { id: "x", type: "real" },
+          { id: "v", type: "real" },
         ],
       },
     ],
-    differentialEquations: [
-      { id: "pull", name: "Pull", colorId: "body", code, arity },
-    ],
+    differentialEquations: [{ id: "Pull", colorId: "Body", code, arity }],
     parameters: [],
     places: [
       {
-        id: "space",
-        name: "Space",
-        colorId: "body",
+        id: "Space",
+        colorId: "Body",
         dynamicsEnabled: true,
-        dynamics: [{ differentialEquationId: "pull" }],
+        dynamics: [{ differentialEquationId: "Pull" }],
         x: 0,
         y: 0,
       },
@@ -200,8 +196,8 @@ return [{ v: b.x - a.x }, { v: a.x - b.x }];`,
       ),
     );
     expect(failures).toEqual([]);
-    expect(artifacts.dynamics.pull).toMatchObject({ arity: 2 });
-    expect(artifacts.dynamics.pull?.source).toContain("for (");
+    expect(artifacts.dynamics.Pull).toMatchObject({ arity: 2 });
+    expect(artifacts.dynamics.Pull?.source).toContain("for (");
   });
 
   it("rejects a result with the wrong number of records", () => {
@@ -213,7 +209,7 @@ return [{ v: b.x - a.x }];`,
       ),
     );
     expect(failures).toMatchObject([
-      { itemId: "pull", diagnostics: [{ code: "hir:dynamics-return" }] },
+      { itemId: "Pull", diagnostics: [{ code: "hir:dynamics-return" }] },
     ]);
     expect(failures[0]?.diagnostics[0]?.message).toContain(
       "2 derivative records",

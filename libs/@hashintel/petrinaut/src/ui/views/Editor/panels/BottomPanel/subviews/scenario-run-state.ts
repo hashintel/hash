@@ -64,7 +64,7 @@ export function scenarioRunParameterValues(
     return [];
   }
   return synthesized.scenario.scenarioParameters.map((parameter) => ({
-    identifier: parameter.identifier,
+    identifier: parameter.id,
     value: String(parameter.default),
   }));
 }

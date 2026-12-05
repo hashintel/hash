@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { toPetrinautId } from "../../document/petrinaut-id";
 import { createJsonDocHandle } from "../../handle/json-doc-handle/create-json-doc-handle";
 import { parseSDCPNDocument } from "../parse-sdcpn-file";
-import { normalizeSDCPN } from "../sdcpn-input";
+import { migrateSDCPN, normalizeSDCPN } from "../sdcpn-input";
 import { serializeSDCPN } from "../serialize-sdcpn";
 import { migrateLegacyComponentKeys } from "./migrate-legacy-component-keys";
 
@@ -36,7 +36,11 @@ const instance = (id: string, naming: object) => ({
   ...naming,
 });
 
-/** A document as the editor stored one before the rename: a line of two stages. */
+/**
+ * A document as the editor stored one before the rename: a line of two
+ * stages. It was also stored before ids were readable, so every entity has a
+ * name beside its id.
+ */
 const storedBefore = {
   ...emptyNet,
   subnets: [
@@ -124,23 +128,32 @@ describe("migrateLegacyComponentKeys", () => {
     if (!parsed.ok) {
       return;
     }
+    // Such a file was saved before ids were readable: each entity takes the
+    // name it had as its id, and what names a component follows.
     const [stage, line] = parsed.sdcpn.components ?? [];
-    expect([stage?.id, line?.id]).toEqual([
-      toPetrinautId("stage"),
-      toPetrinautId("line"),
-    ]);
-    expect(line?.componentInstances?.[0]?.component).toEqual({
-      id: toPetrinautId("stage"),
-    });
-    expect(parsed.sdcpn.componentInstances?.[0]?.component).toEqual({
-      id: toPetrinautId("line"),
-    });
+    expect([stage?.id, line?.id]).toEqual(["Stage", "Line"]);
+    expect(stage?.places.map(({ id }) => id)).toEqual(["In"]);
+    expect(
+      line?.componentInstances?.map(({ id, component }) => [id, component]),
+    ).toEqual([["First", { id: "Stage" }]]);
+    expect(
+      parsed.sdcpn.componentInstances?.map(({ id, component }) => [
+        id,
+        component,
+      ]),
+    ).toEqual([["Main", { id: "Line" }]]);
+    expect(parsed.idMigration).not.toBeNull();
 
     const { title, ...petriNetDefinition } = parsed.sdcpn;
     const written = serializeSDCPN({ petriNetDefinition, title });
     expect(written).toContain("\ncomponents:\n");
     expect(written).not.toMatch(/subnet/i);
-    expect(parseSDCPNDocument(written)).toMatchObject({ sdcpn: parsed.sdcpn });
+    // What it writes is a current file: it reads back equal, with nothing
+    // left to do to its ids.
+    expect(parseSDCPNDocument(written)).toMatchObject({
+      sdcpn: parsed.sdcpn,
+      idMigration: null,
+    });
   });
 
   it("reads a document held in memory, through `normalizeSDCPN` and through a handle", () => {
@@ -148,24 +161,61 @@ describe("migrateLegacyComponentKeys", () => {
 
     expect(normalized).not.toHaveProperty("subnets");
     expect(normalized.components?.map(({ id }) => id)).toEqual([
-      toPetrinautId("stage"),
-      toPetrinautId("line"),
+      "Stage",
+      "Line",
     ]);
+    expect(normalized.components?.[0]?.places.map(({ id }) => id)).toEqual([
+      "In",
+    ]);
+    // A component of an import is named as written: the import is not at hand.
     expect(
-      normalized.componentInstances?.map(({ component }) => component),
+      normalized.componentInstances?.map(({ id, component }) => [
+        id,
+        component,
+      ]),
     ).toEqual([
-      { id: toPetrinautId("line") },
-      { from: "@hashintel/logistics", id: "belt" },
+      ["Main", { id: "Line" }],
+      ["Belt", { from: "@hashintel/logistics", id: "belt" }],
     ]);
     expect(
       normalized.components?.[1]?.componentInstances?.map(
-        ({ component }) => component,
+        ({ id, component }) => [id, component],
       ),
-    ).toEqual([{ id: toPetrinautId("stage") }, { id: toPetrinautId("stage") }]);
+    ).toEqual([
+      ["First", { id: "Stage" }],
+      ["Second", { id: "Stage" }],
+    ]);
 
     const handle = createJsonDocHandle({
       initial: storedBefore as unknown as SDCPNInput,
     });
     expect(handle.doc()).toEqual(normalized);
+  });
+
+  it("lists a component under the id it takes, whichever key the document listed it under", () => {
+    const { idMigration } = migrateSDCPN(storedBefore as unknown as SDCPNInput);
+
+    expect(idMigration?.ids).toContainEqual({
+      kind: "component",
+      componentId: null,
+      from: toPetrinautId("stage"),
+      to: "Stage",
+      formerName: "Stage",
+    });
+    // An entity of a component is listed under the id the component has now.
+    expect(idMigration?.ids).toContainEqual({
+      kind: "place",
+      componentId: "Stage",
+      from: toPetrinautId("in"),
+      to: "In",
+      formerName: "In",
+    });
+    expect(idMigration?.ids).toContainEqual({
+      kind: "componentInstance",
+      componentId: "Line",
+      from: toPetrinautId("First"),
+      to: "First",
+      formerName: "First",
+    });
   });
 });

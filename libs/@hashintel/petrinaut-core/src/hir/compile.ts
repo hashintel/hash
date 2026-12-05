@@ -15,6 +15,7 @@
  * Note: this module (transitively) imports `typescript` — keep it out of the
  * simulation worker bundles; those only need `instantiate.ts`.
  */
+import { compiledItemKey } from "../composition/scoped-id";
 import {
   DEFAULT_PETRINAUT_EXTENSIONS,
   getTransitionLogicAvailability,
@@ -47,6 +48,11 @@ import type { HirFunctionContext, HirNetScope } from "./surface-context";
 
 export type HirCompileFailure = {
   itemId: string;
+  /**
+   * The component that defines the item, or null for an item of the root
+   * net and for a metric. Two nets can each hold an item of one id.
+   */
+  componentId: string | null;
   itemType:
     | "differential-equation"
     | "transition-lambda"
@@ -141,13 +147,6 @@ export function compileHirArtifacts(
   };
   const failures: HirCompileFailure[] = [];
 
-  const colorById = new Map(
-    [
-      ...sanitized.types,
-      ...(sanitized.components ?? []).flatMap((component) => component.types),
-    ].map((color) => [color.id, color]),
-  );
-
   const nets: { net: HirNetScope; component: Component | null }[] = [
     { net: sanitized, component: null },
     ...(sanitized.components ?? []).map((component) => ({
@@ -157,12 +156,18 @@ export function compileHirArtifacts(
   ];
 
   for (const { net, component } of nets) {
+    const componentId = component?.id ?? null;
     const differentialEquations = component
       ? component.differentialEquations
       : sanitized.differentialEquations;
     const transitions = component
       ? component.transitions
       : sanitized.transitions;
+    // An equation names a token type of its own net: an id is unique within
+    // a net only, so the types of two nets are never looked up together.
+    const colorById = new Map(
+      (component ?? sanitized).types.map((color) => [color.id, color]),
+    );
 
     for (const de of differentialEquations) {
       const color = de.colorId ? colorById.get(de.colorId) : undefined;
@@ -177,21 +182,30 @@ export function compileHirArtifacts(
       if (!item.ok) {
         failures.push({
           itemId: de.id,
+          componentId,
           itemType: "differential-equation",
           diagnostics: item.diagnostics,
         });
         continue;
       }
-      const source = emitBufferDynamicsJs(item.fn, color.elements, de.arity);
+      const source = emitBufferDynamicsJs(
+        item.fn,
+        color.elements.map((element) => ({
+          name: element.id,
+          type: element.type,
+        })),
+        de.arity,
+      );
       if (source === null) {
         failures.push({
           itemId: de.id,
+          componentId,
           itemType: "differential-equation",
           diagnostics: [notCompilableDiagnostic(item.fn)],
         });
         continue;
       }
-      artifacts.dynamics[de.id] = {
+      artifacts.dynamics[compiledItemKey(componentId, de.id)] = {
         source,
         arity: de.arity,
         ...(options.includeHir ? { hir: item.fn } : {}),
@@ -217,6 +231,7 @@ export function compileHirArtifacts(
         if (!item.ok) {
           failures.push({
             itemId: transition.id,
+            componentId,
             itemType: "transition-lambda",
             diagnostics: item.diagnostics,
           });
@@ -225,6 +240,7 @@ export function compileHirArtifacts(
           if (program === null) {
             failures.push({
               itemId: transition.id,
+              componentId,
               itemType: "transition-lambda",
               diagnostics: [notCompilableDiagnostic(item.fn)],
             });
@@ -234,7 +250,7 @@ export function compileHirArtifacts(
               dependencies.tokenReads.length === 0 &&
               !dependencies.readsTokenCounts &&
               dependencies.isDeterministic;
-            artifacts.lambdas[transition.id] = {
+            artifacts.lambdas[compiledItemKey(componentId, transition.id)] = {
               ...(options.includeHir ? { hir: item.fn } : {}),
               source: program.source,
               inputSlotCount: program.inputSlotCount,
@@ -259,6 +275,7 @@ export function compileHirArtifacts(
         if (!item.ok) {
           failures.push({
             itemId: transition.id,
+            componentId,
             itemType: "transition-kernel",
             diagnostics: item.diagnostics,
           });
@@ -267,11 +284,12 @@ export function compileHirArtifacts(
           if (program === null) {
             failures.push({
               itemId: transition.id,
+              componentId,
               itemType: "transition-kernel",
               diagnostics: [notCompilableDiagnostic(item.fn)],
             });
           } else {
-            artifacts.kernels[transition.id] = {
+            artifacts.kernels[compiledItemKey(componentId, transition.id)] = {
               source: program.source,
               inputSlotCount: program.inputSlotCount,
               outputByteCount: program.outputByteCount,
@@ -295,6 +313,7 @@ export function compileHirArtifacts(
     if (!item.ok) {
       failures.push({
         itemId: metric.id,
+        componentId: null,
         itemType: "metric",
         diagnostics: item.diagnostics,
       });
@@ -304,6 +323,7 @@ export function compileHirArtifacts(
     if (program === null) {
       failures.push({
         itemId: metric.id,
+        componentId: null,
         itemType: "metric",
         diagnostics: [notCompilableDiagnostic(item.fn)],
       });

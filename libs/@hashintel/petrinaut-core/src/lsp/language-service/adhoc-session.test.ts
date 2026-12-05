@@ -18,15 +18,15 @@ import type { AdHocSessionData } from "./generate-virtual-files";
 const SDCPN = createSDCPN({
   types: [
     {
-      id: "c1",
+      id: "Satellite",
       elements: [
-        { name: "x", type: "real" },
-        { name: "worn", type: "boolean" },
+        { id: "x", type: "real" },
+        { id: "worn", type: "boolean" },
       ],
     },
   ],
-  places: [{ id: "pl1", name: "Space", colorId: "c1" }],
-  parameters: [{ id: "p1", variableName: "planet_radius", type: "real" }],
+  places: [{ id: "Space", colorId: "Satellite" }],
+  parameters: [{ id: "planet_radius", type: "real" }],
 });
 
 const SESSION_ID = "adhoc1";
@@ -45,7 +45,7 @@ function makeState(
     ],
     netParameters: [],
     places: {
-      pl1: {
+      Space: {
         kind: "coloured",
         variables: [
           { name: "angle", type: "real", expression: "i * 2", optimize: null },
@@ -104,13 +104,13 @@ describe("ad-hoc session diagnostics", () => {
     ).toEqual([]);
     expect(
       slotDiagnostics(server, {
-        target: { kind: "cell", placeId: "pl1", row: 0, column: 0 },
+        target: { kind: "cell", placeId: "Space", row: 0, column: 0 },
         part: "expression",
       }),
     ).toEqual([]);
     expect(
       slotDiagnostics(server, {
-        target: { kind: "cell", placeId: "pl1", row: 0, column: 1 },
+        target: { kind: "cell", placeId: "Space", row: 0, column: 1 },
         part: "expression",
       }),
     ).toEqual([]);
@@ -118,7 +118,7 @@ describe("ad-hoc session diagnostics", () => {
 
   it("a dynamic row's count sees the place's Variables but not i or count", () => {
     const state = makeState();
-    const place = state.places["pl1"];
+    const place = state.places["Space"];
     if (place?.kind !== "coloured") {
       throw new Error("fixture should be coloured");
     }
@@ -130,14 +130,14 @@ describe("ad-hoc session diagnostics", () => {
 
     expect(
       slotDiagnostics(makeServer(state), {
-        target: { kind: "count", placeId: "pl1", row: 0 },
+        target: { kind: "count", placeId: "Space", row: 0 },
         part: "expression",
       }),
     ).toEqual([]);
 
     row.count = { expression: "i + 1", optimize: null };
     const diagnostics = slotDiagnostics(makeServer(state), {
-      target: { kind: "count", placeId: "pl1", row: 0 },
+      target: { kind: "count", placeId: "Space", row: 0 },
       part: "expression",
     });
     expect(diagnostics.join("\n")).toContain("Cannot find name 'i'");
@@ -145,14 +145,14 @@ describe("ad-hoc session diagnostics", () => {
 
   it("rejects a numeric expression in a boolean cell", () => {
     const state = makeState();
-    const place = state.places["pl1"];
+    const place = state.places["Space"];
     if (place?.kind !== "coloured") {
       throw new Error("fixture should be coloured");
     }
     place.rows[0]!.cells[1] = { expression: "1 + 2", optimize: null };
 
     const diagnostics = slotDiagnostics(makeServer(state), {
-      target: { kind: "cell", placeId: "pl1", row: 0, column: 1 },
+      target: { kind: "cell", placeId: "Space", row: 0, column: 1 },
       part: "expression",
     });
     expect(diagnostics.join("\n")).toContain("boolean");
@@ -160,14 +160,14 @@ describe("ad-hoc session diagnostics", () => {
 
   it("rejects an unknown identifier", () => {
     const state = makeState();
-    const place = state.places["pl1"];
+    const place = state.places["Space"];
     if (place?.kind !== "coloured") {
       throw new Error("fixture should be coloured");
     }
     place.rows[0]!.cells[0] = { expression: "wibble + 1", optimize: null };
 
     const diagnostics = slotDiagnostics(makeServer(state), {
-      target: { kind: "cell", placeId: "pl1", row: 0, column: 0 },
+      target: { kind: "cell", placeId: "Space", row: 0, column: 0 },
       part: "expression",
     });
     expect(diagnostics.join("\n")).toContain("wibble");
@@ -175,7 +175,7 @@ describe("ad-hoc session diagnostics", () => {
 
   it("keeps `i` out of scope in optimize bounds", () => {
     const state = makeState();
-    const place = state.places["pl1"];
+    const place = state.places["Space"];
     if (place?.kind !== "coloured") {
       throw new Error("fixture should be coloured");
     }
@@ -186,13 +186,13 @@ describe("ad-hoc session diagnostics", () => {
 
     const server = makeServer(state);
     const diagnostics = slotDiagnostics(server, {
-      target: { kind: "cell", placeId: "pl1", row: 0, column: 0 },
+      target: { kind: "cell", placeId: "Space", row: 0, column: 0 },
       part: "min",
     });
     expect(diagnostics.join("\n")).toContain("i");
     expect(
       slotDiagnostics(server, {
-        target: { kind: "cell", placeId: "pl1", row: 0, column: 0 },
+        target: { kind: "cell", placeId: "Space", row: 0, column: 0 },
         part: "max",
       }),
     ).toEqual([]);
@@ -200,7 +200,7 @@ describe("ad-hoc session diagnostics", () => {
 
   it("keeps a place variable's own and later siblings out of its scope", () => {
     const state = makeState();
-    const place = state.places["pl1"];
+    const place = state.places["Space"];
     if (place?.kind !== "coloured") {
       throw new Error("fixture should be coloured");
     }
@@ -213,14 +213,14 @@ describe("ad-hoc session diagnostics", () => {
     // Self-reference fails, mirroring the generated const-declaration order.
     expect(
       slotDiagnostics(server, {
-        target: { kind: "variable", placeId: "pl1", index: 0 },
+        target: { kind: "variable", placeId: "Space", index: 0 },
         part: "expression",
       }).join("\n"),
     ).toContain("angle");
     // An earlier sibling stays visible.
     expect(
       slotDiagnostics(server, {
-        target: { kind: "variable", placeId: "pl1", index: 1 },
+        target: { kind: "variable", placeId: "Space", index: 1 },
         part: "expression",
       }),
     ).toEqual([]);
@@ -228,7 +228,7 @@ describe("ad-hoc session diagnostics", () => {
 
   it("ignores a reserved word used as a place variable name", () => {
     const state = makeState();
-    const place = state.places["pl1"];
+    const place = state.places["Space"];
     if (place?.kind !== "coloured") {
       throw new Error("fixture should be coloured");
     }
@@ -245,7 +245,7 @@ describe("ad-hoc session diagnostics", () => {
     const server = makeServer(state);
     expect(
       slotDiagnostics(server, {
-        target: { kind: "cell", placeId: "pl1", row: 0, column: 0 },
+        target: { kind: "cell", placeId: "Space", row: 0, column: 0 },
         part: "expression",
       }),
     ).toEqual([]);
@@ -253,7 +253,7 @@ describe("ad-hoc session diagnostics", () => {
 
   it("generates no file for an empty expression and removes files on kill", () => {
     const state = makeState();
-    const place = state.places["pl1"];
+    const place = state.places["Space"];
     if (place?.kind !== "coloured") {
       throw new Error("fixture should be coloured");
     }
@@ -263,7 +263,7 @@ describe("ad-hoc session diagnostics", () => {
     const emptyCellPath = getItemFilePath("adhoc-value-code", {
       sessionId: SESSION_ID,
       slotKey: adHocSlotKey({
-        target: { kind: "cell", placeId: "pl1", row: 0, column: 0 },
+        target: { kind: "cell", placeId: "Space", row: 0, column: 0 },
         part: "expression",
       }),
     });

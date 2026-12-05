@@ -1,7 +1,7 @@
 import {
-  canonicalizePetrinautIds,
   generatePetrinautId,
-  migrateLegacyComponentKeys,
+  isSDCPNEqual,
+  normalizeSDCPN,
   toPetrinautId,
 } from "@hashintel/petrinaut-core";
 
@@ -106,7 +106,7 @@ const readRawStore = (storage: Storage): Record<string, unknown> => {
 
 type RecognizedDocument = {
   document: SDCPNInLocalStorage;
-  /** The entry differs from what this version writes: its key, ids or revision id. */
+  /** The entry differs from what this version writes: its key, its net or its revision id. */
   rewritten: boolean;
 };
 
@@ -128,9 +128,8 @@ const recognizeStoredDocument = (
   }
   try {
     const id = toPetrinautId(documentId);
-    const sdcpn = canonicalizePetrinautIds(
-      migrateLegacyComponentKeys(value.sdcpn),
-    );
+    // A net of an older shape comes back in the current one.
+    const sdcpn = normalizeSDCPN(value.sdcpn);
     const revisionId =
       typeof value.revisionId === "string" ? value.revisionId : undefined;
     return {
@@ -142,7 +141,9 @@ const recognizeStoredDocument = (
         revisionId: revisionId ?? crypto.randomUUID(),
       },
       rewritten:
-        id !== documentId || sdcpn !== value.sdcpn || revisionId === undefined,
+        id !== documentId ||
+        !isSDCPNEqual(sdcpn, value.sdcpn) ||
+        revisionId === undefined,
     };
   } catch (error) {
     if (!reportedUnreadable.has(documentId)) {
@@ -205,8 +206,8 @@ const supersedes = (
 
 /**
  * Reads every recognized document, keyed by its net id. An entry stored under
- * a legacy id, with legacy entity ids, or without a revision id is
- * rewritten once, so the key, the record id and the entity ids move together.
+ * a legacy id, with a net of an older shape, or without a revision id is
+ * rewritten once, so the key, the record id and the net move together.
  */
 const readStore = (storage: Storage): LocalStorageSDCPNsStore => {
   const raw = readRawStore(storage);

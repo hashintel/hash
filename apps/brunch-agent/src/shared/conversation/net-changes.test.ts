@@ -1,7 +1,6 @@
 import { expect, test } from "vitest";
 
 import { generatedArcId } from "@hashintel/brunch-agent";
-import { toPetrinautId } from "@hashintel/petrinaut-core";
 
 import { queryBasis } from "../../agents/shared/query-basis.ts";
 import {
@@ -36,8 +35,7 @@ const commit = (toolCallId: string, output: unknown) => ({
 const definition = {
   places: [
     {
-      id: "queue",
-      name: "Queue",
+      id: "Queue",
       colorId: null,
       dynamicsEnabled: false,
       x: 0,
@@ -93,7 +91,7 @@ const snapshot = {
           toolName: "addPlace",
           toolCallId: "add-queue",
           state: "output-available",
-          input: { id: "queue", name: "Queue" },
+          input: { id: "Queue" },
           output: {
             brunchBrowserResult: true,
             output: { title: "Added place Queue", applied: true },
@@ -107,7 +105,7 @@ const snapshot = {
           toolName: "addPlace",
           toolCallId: "noop",
           state: "output-available",
-          input: { id: "queue", name: "Queue" },
+          input: { id: "Queue" },
           output: {
             brunchBrowserResult: true,
             output: { applied: false, reason: "Unchanged" },
@@ -159,11 +157,11 @@ test("query_basis locates the latest read element and relates the applied call t
     queryBasis({
       snapshot,
       browser,
-      query: { kind: "place", name: "Queue" },
+      query: { kind: "place", id: "Queue" },
     }),
   ).toMatchObject({
     disposition: "basis-absent",
-    target: { id: "queue" },
+    target: { id: "Queue" },
     readToolCallId: "read-queue",
     changes: [
       {
@@ -177,7 +175,7 @@ test("query_basis locates the latest read element and relates the applied call t
     queryBasis({
       snapshot,
       browser,
-      query: { kind: "place", name: "Missing" },
+      query: { kind: "place", id: "Missing" },
     }).disposition,
   ).toBe("not-found");
 });
@@ -191,10 +189,10 @@ test("query_basis refuses to answer from a read that a later applied change made
     parts: [
       {
         type: "dynamic-tool",
-        toolName: "updatePlace",
+        toolName: "renameEntity",
         toolCallId: "rename-queue",
         state: "output-available",
-        input: { id: "queue", name: "Backlog" },
+        input: { kind: "place", id: "Queue", to: "Backlog" },
         output: {
           brunchBrowserResult: true,
           output: { applied: true },
@@ -212,7 +210,7 @@ test("query_basis refuses to answer from a read that a later applied change made
         messages: [...snapshot.messages, later],
       } as FlueConversationSnapshot,
       browser,
-      query: { kind: "place", name: "Queue" },
+      query: { kind: "place", id: "Queue" },
     }),
   ).toMatchObject({
     disposition: "stale-read",
@@ -249,7 +247,7 @@ test("a refused Ledger commit adds nothing to the revision or records a call is 
     queryBasis({
       snapshot: withRefusal,
       browser,
-      query: { kind: "place", id: "queue" },
+      query: { kind: "place", id: "Queue" },
     }).changes[0],
   ).toMatchObject({
     ledgerRevision: 1,
@@ -261,11 +259,8 @@ test("query_basis matches a root arc to canonical addArc by transition, directio
     ...definition,
     transitions: [
       {
-        id: toPetrinautId("serve"),
-        name: "Serve",
-        inputArcs: [
-          { placeId: toPetrinautId("queue"), weight: 1, type: "standard" },
-        ],
+        id: "Serve",
+        inputArcs: [{ placeId: "Queue", weight: 1, type: "standard" }],
         outputArcs: [],
         lambdaType: "predicate",
         lambdaCode: "",
@@ -281,9 +276,9 @@ test("query_basis matches a root arc to canonical addArc by transition, directio
     toolCallId: "add-arc",
     state: "output-available",
     input: {
-      transitionId: "serve",
+      transitionId: "Serve",
       arcDirection: "input",
-      placeId: "queue",
+      placeId: "Queue",
       weight: 1,
       type: "standard",
       targetComponentId: null,
@@ -319,8 +314,8 @@ test("query_basis matches a root arc to canonical addArc by transition, directio
         ...priorMessage,
         parts: [
           ...priorMessage.parts.slice(0, 2),
-          deletion("delete-other-arc", "$A_place:other___serve", "revision-2a"),
-          deletion("delete-arc", "$A_place:queue___serve", "revision-2b"),
+          deletion("delete-other-arc", "$A_place:Other___Serve", "revision-2a"),
+          deletion("delete-arc", "$A_place:Queue___Serve", "revision-2b"),
           arcCall,
           {
             ...priorMessage.parts[2],
@@ -341,17 +336,17 @@ test("query_basis matches a root arc to canonical addArc by transition, directio
       browser,
       query: {
         kind: "arc",
-        transitionId: "serve",
+        transitionId: "Serve",
         arcDirection: "input",
-        placeId: "queue",
+        placeId: "Queue",
       },
     }),
   ).toMatchObject({
     target: {
       id: generatedArcId({
-        transitionId: toPetrinautId("serve"),
+        transitionId: "Serve",
         arcDirection: "input",
-        placeId: toPetrinautId("queue"),
+        placeId: "Queue",
       }),
     },
     changes: [

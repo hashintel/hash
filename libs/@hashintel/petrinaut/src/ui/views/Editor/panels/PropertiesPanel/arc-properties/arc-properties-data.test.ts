@@ -6,9 +6,8 @@ import { arcPropertiesData } from "./arc-properties-data";
 
 import type { ArcEndpoint, Place, SDCPN } from "@hashintel/petrinaut-core";
 
-const place = (id: string, name: string): Place => ({
+const place = (id: string): Place => ({
   id,
-  name,
   colorId: null,
   dynamicsEnabled: false,
   x: 0,
@@ -25,13 +24,12 @@ const port = (
 });
 
 const sdcpn: SDCPN = {
-  places: [place("buffer", "Buffer")],
+  places: [place("Buffer")],
   transitions: [
     {
-      id: "assemble",
-      name: "Assemble",
-      inputArcs: [{ placeId: "buffer", weight: 2, type: "read" }],
-      outputArcs: [{ endpoint: port("m1", "in"), weight: 3 }],
+      id: "Assemble",
+      inputArcs: [{ placeId: "Buffer", weight: 2, type: "read" }],
+      outputArcs: [{ endpoint: port("Machine", "In"), weight: 3 }],
       lambdaType: "predicate",
       lambdaCode: "",
       transitionKernelCode: "",
@@ -44,9 +42,8 @@ const sdcpn: SDCPN = {
   parameters: [],
   components: [
     {
-      id: "bench",
-      name: "Bench",
-      places: [{ ...place("in", "In"), isPort: true }],
+      id: "Bench",
+      places: [{ ...place("In"), isPort: true }],
       transitions: [],
       types: [],
       differentialEquations: [],
@@ -55,9 +52,8 @@ const sdcpn: SDCPN = {
   ],
   componentInstances: [
     {
-      id: "m1",
-      name: "Machine",
-      component: { id: "bench" },
+      id: "Machine",
+      component: { id: "Bench" },
       parameterValues: {},
       x: 0,
       y: 0,
@@ -75,7 +71,7 @@ const arcBetween = (inputId: string, outputId: string) =>
 
 describe("what an arc's panel shows", () => {
   it("names the place and the transition of an input arc, with its weight and type", () => {
-    expect(arcBetween("buffer", "assemble")).toMatchObject({
+    expect(arcBetween("Buffer", "Assemble")).toMatchObject({
       arcDirection: "input",
       sourceName: "Buffer",
       targetName: "Assemble",
@@ -86,7 +82,7 @@ describe("what an arc's panel shows", () => {
 
   it("names the instance and the port of an arc to a port", () => {
     expect(
-      arcBetween("assemble", getArcEndpointKey(port("m1", "in"))),
+      arcBetween("Assemble", getArcEndpointKey(port("Machine", "In"))),
     ).toMatchObject({
       arcDirection: "output",
       sourceName: "Assemble",
@@ -97,16 +93,16 @@ describe("what an arc's panel shows", () => {
   });
 
   it.each([
-    [port("m1", "gone"), "Machine.Unknown port"],
-    [port("gone", "in"), "Unknown component.Unknown port"],
+    [port("Machine", "Gone"), "Machine.Unknown port"],
+    [port("Gone", "In"), "Unknown component.Unknown port"],
   ])("says which part of a port it cannot find", (endpoint, targetName) => {
     expect(
-      arcBetween("assemble", getArcEndpointKey(endpoint))?.targetName,
+      arcBetween("Assemble", getArcEndpointKey(endpoint))?.targetName,
     ).toBe(targetName);
   });
 
   it("has nothing to show for an id that is not an arc's, or an end the net lacks", () => {
-    expect(arcPropertiesData("buffer", sdcpn, sdcpn, new Map())).toBeNull();
-    expect(arcBetween("gone", "assemble")).toBeNull();
+    expect(arcPropertiesData("Buffer", sdcpn, sdcpn, new Map())).toBeNull();
+    expect(arcBetween("Gone", "Assemble")).toBeNull();
   });
 });

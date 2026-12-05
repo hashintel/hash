@@ -21,7 +21,7 @@ export const DifferentialEquationProperties: React.FC<
   const subViews: SubView[] = [
     {
       ...diffEqMainSubView,
-      title: `${diffEqMainSubView.title} ${differentialEquation.name}`,
+      title: `${diffEqMainSubView.title} ${differentialEquation.id}`,
     },
   ];
 

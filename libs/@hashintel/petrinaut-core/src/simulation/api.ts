@@ -44,7 +44,7 @@ export type InitialTokenAttributeValue = number | boolean | bigint | string;
  * converting it into its internal packed frame representation.
  *
  * - Uncolored places use a token count.
- * - Colored places use one record per token, keyed by color element name.
+ * - Colored places use one record per token, keyed by token attribute id.
  */
 export type InitialPlaceMarking =
   | number
@@ -89,7 +89,7 @@ export type SimulationFrameRawView = {
   stringPool?: { get(id: number): string };
   /**
    * Resolved net parameter values for the run this frame belongs to, bound to
-   * ambient `parameters.<name>` reads in expression metrics. Monte-Carlo runs
+   * ambient `parameters.<id>` reads in expression metrics. Monte-Carlo runs
    * can override parameters per run, so this is frame-source-specific; readers
    * that omit it fall back to the evaluator's construction-time values.
    */

@@ -6,7 +6,6 @@ import type { Color, Place, Transition } from "../types/sdcpn";
 
 const place = (id: string, overrides: Partial<Place> = {}): Place => ({
   id,
-  name: id,
   colorId: null,
   dynamicsEnabled: false,
   x: 0,
@@ -19,7 +18,6 @@ const transition = (
   overrides: Partial<Transition> = {},
 ): Transition => ({
   id,
-  name: id,
   inputArcs: [],
   outputArcs: [],
   lambdaType: "predicate",
@@ -32,177 +30,162 @@ const transition = (
 
 const color = (id: string, elements: Color["elements"]): Color => ({
   id,
-  name: id,
   iconSlug: "circle",
   displayColor: "#000",
   elements,
 });
 
 describe("applyFusions", () => {
-  it("keeps the root place's id, names it after the fusion and moves the port's arcs onto it", () => {
+  it("keeps the root place's id and moves the port's arcs onto it", () => {
     const net = {
-      places: [place("buffer"), place("m1::in")],
+      places: [place("Buffer"), place("M1::In")],
       transitions: [
-        transition("m1::work", {
-          inputArcs: [{ placeId: "m1::in", weight: 2, type: "standard" }],
+        transition("M1::Work", {
+          inputArcs: [{ placeId: "M1::In", weight: 2, type: "standard" }],
         }),
-        transition("feed", {
-          outputArcs: [{ placeId: "buffer", weight: 1 }],
+        transition("Feed", {
+          outputArcs: [{ placeId: "Buffer", weight: 1 }],
         }),
       ],
       types: [],
     };
 
     const { aliases } = applyFusions(net, [
-      { name: "Belt", placeIds: ["buffer", "m1::in"] },
+      { name: "Belt", placeIds: ["Buffer", "M1::In"] },
     ]);
 
-    expect([...aliases]).toEqual([["m1::in", "buffer"]]);
-    expect(net.places).toMatchObject([{ id: "buffer", name: "Belt" }]);
+    expect([...aliases]).toEqual([["M1::In", "Buffer"]]);
+    expect(net.places.map(({ id }) => id)).toEqual(["Buffer"]);
     expect(net.transitions[0]!.inputArcs).toEqual([
-      { placeId: "buffer", weight: 2, type: "standard" },
+      { placeId: "Buffer", weight: 2, type: "standard" },
     ]);
   });
 
-  it("fuses two ports into the first one and names it after the fusion", () => {
+  it("fuses two ports into the first one, which keeps its id", () => {
     const net = {
-      places: [place("m1::out"), place("m2::in")],
+      places: [place("M1::Out"), place("M2::In")],
       transitions: [
-        transition("m1::work", {
-          outputArcs: [{ placeId: "m1::out", weight: 1 }],
+        transition("M1::Work", {
+          outputArcs: [{ placeId: "M1::Out", weight: 1 }],
         }),
-        transition("m2::work", {
-          inputArcs: [{ placeId: "m2::in", weight: 1, type: "standard" }],
+        transition("M2::Work", {
+          inputArcs: [{ placeId: "M2::In", weight: 1, type: "standard" }],
         }),
       ],
       types: [],
     };
 
     const { aliases } = applyFusions(net, [
-      { name: "Conveyor", placeIds: ["m1::out", "m2::in"] },
+      { name: "Conveyor", placeIds: ["M1::Out", "M2::In"] },
     ]);
 
-    expect([...aliases]).toEqual([["m2::in", "m1::out"]]);
-    expect(net.places).toMatchObject([{ id: "m1::out", name: "Conveyor" }]);
-    expect(net.transitions[1]!.inputArcs[0]!.placeId).toBe("m1::out");
+    expect([...aliases]).toEqual([["M2::In", "M1::Out"]]);
+    expect(net.places.map(({ id }) => id)).toEqual(["M1::Out"]);
+    expect(net.transitions[1]!.inputArcs[0]!.placeId).toBe("M1::Out");
   });
 
   it("chains fusions that share a place into one set led by the outermost place", () => {
     const net = {
-      places: [place("a::b::deep"), place("a::mid"), place("top")],
+      places: [place("A::B::Deep"), place("A::Mid"), place("Top")],
       transitions: [],
       types: [],
     };
 
     const { aliases } = applyFusions(net, [
-      { name: "f1", placeIds: ["a::b::deep", "a::mid"] },
-      { name: "f2", placeIds: ["a::mid", "top"] },
+      { name: "F1", placeIds: ["A::B::Deep", "A::Mid"] },
+      { name: "F2", placeIds: ["A::Mid", "Top"] },
     ]);
 
     expect(Object.fromEntries(aliases)).toEqual({
-      "a::b::deep": "top",
-      "a::mid": "top",
+      "A::B::Deep": "Top",
+      "A::Mid": "Top",
     });
-    expect(net.places.map(({ id }) => id)).toEqual(["top"]);
+    expect(net.places.map(({ id }) => id)).toEqual(["Top"]);
   });
 
-  it("names a chain of fusions after the one that holds the outermost place", () => {
+  it("keeps the id of a port fused inside its component and in the net above", () => {
     const net = {
-      places: [place("a::b::deep"), place("a::mid"), place("top")],
+      places: [place("A::Out"), place("A::B::Deep"), place("C::In")],
       transitions: [],
       types: [],
     };
 
     applyFusions(net, [
-      { name: "Inner", placeIds: ["a::b::deep", "a::mid"] },
-      { name: "Outer", placeIds: ["a::mid", "top"] },
+      { name: "Inner", placeIds: ["A::Out", "A::B::Deep"] },
+      { name: "Outer", placeIds: ["A::Out", "C::In"] },
     ]);
 
-    expect(net.places).toMatchObject([{ id: "top", name: "Outer" }]);
+    expect(net.places.map(({ id }) => id)).toEqual(["A::Out"]);
   });
 
-  it("names a port fused inside its component and in the net above after the outer fusion", () => {
-    const net = {
-      places: [place("a::out"), place("a::b::deep"), place("c::in")],
-      transitions: [],
-      types: [],
-    };
-
-    applyFusions(net, [
-      { name: "Inner", placeIds: ["a::out", "a::b::deep"] },
-      { name: "Outer", placeIds: ["a::out", "c::in"] },
-    ]);
-
-    expect(net.places).toMatchObject([{ id: "a::out", name: "Outer" }]);
-  });
-
-  it("names the place of a one-member fusion, whether or not another fusion merges anything", () => {
-    const lone = { name: "Conveyor", placeIds: ["m1::out"] };
+  it("leaves the place of a one-member fusion as it is, whether or not another fusion merges anything", () => {
+    const lone = { name: "Conveyor", placeIds: ["M1::Out"] };
     const ports = () => ({
-      places: [place("m1::out"), place("m2::in"), place("m3::in")],
+      places: [place("M1::Out"), place("M2::In"), place("M3::In")],
       transitions: [],
       types: [],
     });
     const alone = ports();
     const beside = ports();
 
-    applyFusions(alone, [lone]);
+    const { aliases } = applyFusions(alone, [lone]);
     applyFusions(beside, [
       lone,
-      { name: "f2", placeIds: ["m2::in", "m3::in"] },
+      { name: "F2", placeIds: ["M2::In", "M3::In"] },
     ]);
 
-    expect(alone.places[0]).toMatchObject({ id: "m1::out", name: "Conveyor" });
-    expect(beside.places[0]).toMatchObject({ id: "m1::out", name: "Conveyor" });
+    expect(aliases.size).toBe(0);
+    expect(alone.places).toEqual(ports().places);
+    expect(beside.places).toEqual([place("M1::Out"), place("M2::In")]);
   });
 
   it("keeps arcs of different kinds onto one fused place apart, in their order", () => {
     const net = {
-      places: [place("buffer"), place("m1::in")],
+      places: [place("Buffer"), place("M1::In")],
       transitions: [
-        transition("take", {
+        transition("Take", {
           inputArcs: [
-            { placeId: "buffer", weight: 1, type: "standard" },
-            { placeId: "m1::in", weight: 1, type: "read" },
+            { placeId: "Buffer", weight: 1, type: "standard" },
+            { placeId: "M1::In", weight: 1, type: "read" },
           ],
         }),
       ],
       types: [],
     };
 
-    applyFusions(net, [{ name: "f1", placeIds: ["buffer", "m1::in"] }]);
+    applyFusions(net, [{ name: "F1", placeIds: ["Buffer", "M1::In"] }]);
 
     expect(net.transitions[0]!.inputArcs).toEqual([
-      { placeId: "buffer", weight: 1, type: "standard" },
-      { placeId: "buffer", weight: 1, type: "read" },
+      { placeId: "Buffer", weight: 1, type: "standard" },
+      { placeId: "Buffer", weight: 1, type: "read" },
     ]);
   });
 
   it("throws when a transition reaches one fused place through two arcs of a kind", () => {
     const fusedTwice = (arcs: Partial<Transition>) => ({
-      places: [place("buffer"), place("m1::in")],
-      transitions: [transition("take", arcs)],
+      places: [place("Buffer"), place("M1::In")],
+      transitions: [transition("Take", arcs)],
       types: [],
     });
-    const groups = [{ name: "f1", placeIds: ["buffer", "m1::in"] }];
+    const groups = [{ name: "F1", placeIds: ["Buffer", "M1::In"] }];
 
     expect(() =>
       applyFusions(
         fusedTwice({
           inputArcs: [
-            { placeId: "buffer", weight: 1, type: "standard" },
-            { placeId: "m1::in", weight: 2, type: "standard" },
+            { placeId: "Buffer", weight: 1, type: "standard" },
+            { placeId: "M1::In", weight: 2, type: "standard" },
           ],
         }),
         groups,
       ),
-    ).toThrow(/`take` reaches one fused place through two arcs/);
+    ).toThrow(/`Take` reaches one fused place through two arcs/);
     expect(() =>
       applyFusions(
         fusedTwice({
           outputArcs: [
-            { placeId: "m1::in", weight: 1 },
-            { placeId: "buffer", weight: 1 },
+            { placeId: "M1::In", weight: 1 },
+            { placeId: "Buffer", weight: 1 },
           ],
         }),
         groups,
@@ -213,61 +196,61 @@ describe("applyFusions", () => {
   it("gives the fused place the capacity and dynamics a member declares", () => {
     const net = {
       places: [
-        place("buffer", { colorId: "root_part" }),
-        place("m1::in", {
-          colorId: "m1::part",
+        place("Buffer", { colorId: "RootPart" }),
+        place("M1::In", {
+          colorId: "M1::Part",
           capacity: 4,
           dynamicsEnabled: true,
-          dynamics: [{ differentialEquationId: "m1::cool" }],
+          dynamics: [{ differentialEquationId: "M1::Cool" }],
         }),
       ],
       transitions: [],
       types: [
-        color("root_part", [{ elementId: "w", name: "weight", type: "real" }]),
-        color("m1::part", [{ elementId: "w", name: "weight", type: "real" }]),
+        color("RootPart", [{ id: "weight", type: "real" }]),
+        color("M1::Part", [{ id: "weight", type: "real" }]),
       ],
     };
 
     const { dynamicsDonors } = applyFusions(net, [
-      { name: "f1", placeIds: ["buffer", "m1::in"] },
+      { name: "F1", placeIds: ["Buffer", "M1::In"] },
     ]);
 
     expect(net.places).toMatchObject([
       {
-        id: "buffer",
-        colorId: "root_part",
+        id: "Buffer",
+        colorId: "RootPart",
         capacity: 4,
         dynamicsEnabled: true,
-        dynamics: [{ differentialEquationId: "m1::cool" }],
+        dynamics: [{ differentialEquationId: "M1::Cool" }],
       },
     ]);
-    // The equations came with `m1::in`, so its parameter values go with them.
-    expect([...dynamicsDonors]).toEqual([["buffer", "m1::in"]]);
+    // The equations came with `M1::In`, so its parameter values go with them.
+    expect([...dynamicsDonors]).toEqual([["Buffer", "M1::In"]]);
   });
 
   it("lets two instances of one component share the dynamics of a fused port", () => {
     const cooled = (id: string, instance: string) =>
       place(id, {
         dynamicsEnabled: true,
-        dynamics: [{ differentialEquationId: `${instance}::cool` }],
+        dynamics: [{ differentialEquationId: `${instance}::Cool` }],
       });
     const net = {
-      places: [cooled("a::bath", "a"), cooled("b::bath", "b")],
+      places: [cooled("A::Bath", "A"), cooled("B::Bath", "B")],
       transitions: [],
       types: [],
     };
 
     const { dynamicsDonors } = applyFusions(
       net,
-      [{ name: "f1", placeIds: ["a::bath", "b::bath"] }],
+      [{ name: "F1", placeIds: ["A::Bath", "B::Bath"] }],
       new Map([
-        ["a::cool", "bath/cool"],
-        ["b::cool", "bath/cool"],
+        ["A::Cool", "Bath/Cool"],
+        ["B::Cool", "Bath/Cool"],
       ]),
     );
 
     expect(net.places).toMatchObject([
-      { id: "a::bath", dynamics: [{ differentialEquationId: "a::cool" }] },
+      { id: "A::Bath", dynamics: [{ differentialEquationId: "A::Cool" }] },
     ]);
     expect(dynamicsDonors.size).toBe(0);
   });
@@ -276,27 +259,27 @@ describe("applyFusions", () => {
     const cooled = (id: string, instance: string) =>
       place(id, {
         dynamicsEnabled: true,
-        dynamics: [{ differentialEquationId: `${instance}::cool` }],
+        dynamics: [{ differentialEquationId: `${instance}::Cool` }],
       });
 
     expect(() =>
       applyFusions(
         {
-          places: [cooled("a::bath", "a"), cooled("b::bath", "b")],
+          places: [cooled("A::Bath", "A"), cooled("B::Bath", "B")],
           transitions: [],
           types: [],
         },
-        [{ name: "f1", placeIds: ["a::bath", "b::bath"] }],
+        [{ name: "F1", placeIds: ["A::Bath", "B::Bath"] }],
         new Map([
-          ["a::cool", "bath/cool"],
-          ["b::cool", "kiln/cool"],
+          ["A::Cool", "Bath/Cool"],
+          ["B::Cool", "Kiln/Cool"],
         ]),
       ),
     ).toThrow(/different differential equations/);
   });
 
   it("throws on members that run different equations, or hold different capacities", () => {
-    const groups = [{ name: "f1", placeIds: ["a::bath", "b::bath"] }];
+    const groups = [{ name: "F1", placeIds: ["A::Bath", "B::Bath"] }];
     const running = (id: string, equationId: string) =>
       place(id, {
         dynamicsEnabled: true,
@@ -307,8 +290,8 @@ describe("applyFusions", () => {
       applyFusions(
         {
           places: [
-            running("a::bath", "a::cool"),
-            running("b::bath", "b::heat"),
+            running("A::Bath", "A::Cool"),
+            running("B::Bath", "B::Heat"),
           ],
           transitions: [],
           types: [],
@@ -320,8 +303,8 @@ describe("applyFusions", () => {
       applyFusions(
         {
           places: [
-            place("a::bath", { capacity: 3 }),
-            place("b::bath", { capacity: 5 }),
+            place("A::Bath", { capacity: 3 }),
+            place("B::Bath", { capacity: 5 }),
           ],
           transitions: [],
           types: [],
@@ -334,18 +317,18 @@ describe("applyFusions", () => {
   it("throws on members of different token types", () => {
     const net = {
       places: [
-        place("buffer", { colorId: "root_part" }),
-        place("m1::in", { colorId: "m1::part" }),
+        place("Buffer", { colorId: "RootPart" }),
+        place("M1::In", { colorId: "M1::Part" }),
       ],
       transitions: [],
       types: [
-        color("root_part", [{ elementId: "w", name: "weight", type: "real" }]),
-        color("m1::part", [{ elementId: "n", name: "count", type: "integer" }]),
+        color("RootPart", [{ id: "weight", type: "real" }]),
+        color("M1::Part", [{ id: "count", type: "integer" }]),
       ],
     };
 
     expect(() =>
-      applyFusions(net, [{ name: "Shared", placeIds: ["buffer", "m1::in"] }]),
+      applyFusions(net, [{ name: "Shared", placeIds: ["Buffer", "M1::In"] }]),
     ).toThrow(/different token types/);
   });
 });

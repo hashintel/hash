@@ -54,8 +54,7 @@ const panel = (
   onActivate = () => {},
 ) => (
   <VisualizerWindow
-    nodeId="place"
-    name="Space"
+    nodeId="Space"
     editing={false}
     muted={false}
     animated
@@ -226,7 +225,7 @@ it("keeps keyboard manipulation open and closes with Escape, returning focus to 
   const keepOpen = vi.fn();
   const source = document.createElement("div");
   source.className = "react-flow__node";
-  source.dataset.id = "place";
+  source.dataset.id = "Space";
   source.tabIndex = 0;
   canvas.domNode!.querySelector(".react-flow__renderer")!.appendChild(source);
   render(panel(close, keepOpen));
@@ -463,8 +462,7 @@ it("keeps its dragged layout when leaving the editor and while content loads", a
   const PendingPicture = () => use(pending);
   const content = (keptOpen: boolean, loading: boolean) => (
     <VisualizerWindow
-      nodeId="place"
-      name="Space"
+      nodeId="Space"
       editing={!keptOpen}
       muted={false}
       animated

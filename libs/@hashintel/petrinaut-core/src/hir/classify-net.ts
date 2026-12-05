@@ -50,13 +50,13 @@ const chanceOf = (
   }
   const sanitized = sanitizeSDCPNForExtensions(sdcpn, extensions);
   const nets = [sanitized, ...(sanitized.components ?? [])];
-  const types = nets.flatMap((net) => net.types);
 
   const drawn = nets.flatMap((net) => [
     ...net.differentialEquations
-      // An equation moves the `real` attributes of its type, or nothing.
+      // An equation moves the `real` attributes of its type, a type of its
+      // own net, or nothing.
       .filter((equation) =>
-        types
+        net.types
           .find(({ id }) => id === equation.colorId)
           ?.elements.some((element) => element.type === "real"),
       )

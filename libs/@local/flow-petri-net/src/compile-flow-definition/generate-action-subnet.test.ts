@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { canonicalizePetrinautIds } from "@hashintel/petrinaut-core";
+import { checkEntityIds } from "@hashintel/petrinaut-core";
 import { compilePetrinautModel } from "@hashintel/petrinaut-core/compiled-model";
 import { actionDefinitions } from "@local/hash-isomorphic-utils/flows/action-definitions";
 
@@ -9,46 +9,49 @@ import {
   generateDonePortKey,
   generateGaveUpPortKey,
   generateInputPortKey,
-  generateInstanceKey,
   generateOneOfPayloadColorKey,
   generateOutputPortKey,
   generatePayloadColorKey,
   generateStartPortKey,
   generateSubnetElementKey,
-  generateSubnetKey,
+  getFlowNetElementId,
 } from "../flow-net-keys.js";
 import { generateActionSubnet } from "./generate-action-subnet.js";
 
-import type { Component, Place } from "@hashintel/petrinaut-core";
+import type { FlowNetIds, SubnetMetadata } from "../flow-net-metadata.js";
+import type { Component, Place, SDCPN } from "@hashintel/petrinaut-core";
 import type {
   ActionDefinition,
   FlowActionDefinitionId,
 } from "@local/hash-isomorphic-utils/flows/types";
 
-/** Checks Petrinaut builds a net with one instance of `subnet`, kernels included. */
-const expectBuildsInPetrinaut = (subnet: Component) =>
-  expect(() =>
-    compilePetrinautModel({
-      sdcpn: canonicalizePetrinautIds({
-        places: [],
-        transitions: [],
-        types: [],
-        differentialEquations: [],
-        parameters: [],
-        components: [subnet],
-        componentInstances: [
-          {
-            id: generateInstanceKey("step"),
-            name: "step",
-            component: { id: subnet.id },
-            parameterValues: {},
-            x: 0,
-            y: 0,
-          },
-        ],
-      }),
-    }),
-  ).not.toThrow();
+/** The id of the element of a subnet built under `key`, if the subnet has one. */
+const idOf = (subnet: Component, key: string): string | undefined =>
+  (subnet.metadata?.ids as FlowNetIds | undefined)?.[key];
+
+/** Checks Petrinaut builds a net with one instance of `subnet`, kernels included, and accepts every id in it. */
+const expectBuildsInPetrinaut = (subnet: Component) => {
+  const sdcpn: SDCPN = {
+    places: [],
+    transitions: [],
+    types: [],
+    differentialEquations: [],
+    parameters: [],
+    components: [subnet],
+    componentInstances: [
+      {
+        id: "Step",
+        component: { id: subnet.id },
+        parameterValues: {},
+        x: 0,
+        y: 0,
+      },
+    ],
+  };
+
+  expect(checkEntityIds(sdcpn)).toEqual([]);
+  expect(() => compilePetrinautModel({ sdcpn })).not.toThrow();
+};
 
 describe("generateActionSubnet", () => {
   /*
@@ -107,16 +110,23 @@ describe("generateActionSubnet", () => {
                   generateInputPortKey(subnetName, name),
                 )
               : [generateStartPortKey(subnetName)]
-            ).map((id) => ({ id, portDirection: "in" as const })),
+            ).map((key) => ({
+              id: getFlowNetElementId(subnet, key),
+              portDirection: "in" as const,
+            })),
             ...[
               ...actionDefinition.outputs.map(({ name }) =>
                 generateOutputPortKey(subnetName, name),
               ),
               generateDonePortKey(subnetName),
               generateGaveUpPortKey(subnetName),
-            ].map((id) => ({ id, portDirection: "out" as const })),
+            ].map((key) => ({
+              id: getFlowNetElementId(subnet, key),
+              portDirection: "out" as const,
+            })),
           ]),
         );
+        expect((subnet.metadata as SubnetMetadata).subnetName).toBe(subnetName);
       });
 
       it("builds in Petrinaut", async () => {
@@ -140,9 +150,9 @@ describe("generateActionSubnet", () => {
       actionDefinitions.persistEntities,
     );
 
-    const arcsOf = (transitionId: string) => {
+    const arcsOf = (transitionKey: string) => {
       const transition = subnet.transitions.find(
-        ({ id }) => id === transitionId,
+        ({ id }) => id === idOf(subnet, transitionKey),
       );
 
       return {
@@ -158,39 +168,57 @@ describe("generateActionSubnet", () => {
     expect(
       arcsOf(generateSubnetElementKey("t", "persistEntities", "startAttempt")),
     ).toEqual({
-      from: [
-        generateInputPortKey("persistEntities", "proposedEntities"),
-        generateInputPortKey("persistEntities", "draft"),
-      ],
-      to: [generateSubnetElementKey("p", "persistEntities", "inProgress")],
+      from: ["ProposedEntities", "Draft"],
+      to: ["InProgress"],
     });
     expect(
       arcsOf(
         generateSubnetElementKey("t", "persistEntities", "succeedAttempt"),
       ),
     ).toEqual({
-      from: [generateSubnetElementKey("p", "persistEntities", "inProgress")],
-      to: [
-        generateOutputPortKey("persistEntities", "persistedEntities"),
-        generateOutputPortKey("persistEntities", "failedEntityProposals"),
-        generateDonePortKey("persistEntities"),
-      ],
+      from: ["InProgress"],
+      to: ["PersistedEntities", "FailedEntityProposals", "Done"],
     });
     expect(
       arcsOf(generateSubnetElementKey("t", "persistEntities", "retryAttempt")),
     ).toEqual({
-      from: [generateSubnetElementKey("p", "persistEntities", "failed")],
-      to: [generateSubnetElementKey("p", "persistEntities", "inProgress")],
+      from: ["Failed"],
+      to: ["InProgress"],
     });
     expect(
       arcsOf(generateSubnetElementKey("t", "persistEntities", "giveUp")),
     ).toEqual({
-      from: [generateSubnetElementKey("p", "persistEntities", "failed")],
-      to: [generateGaveUpPortKey("persistEntities")],
+      from: ["Failed"],
+      to: ["GaveUp"],
+    });
+
+    /* Each place is under the key the root net looks it up by, and each transition's id is its role. */
+    expect(subnet.metadata?.ids).toMatchObject({
+      [generateInputPortKey("persistEntities", "proposedEntities")]:
+        "ProposedEntities",
+      [generateInputPortKey("persistEntities", "draft")]: "Draft",
+      [generateSubnetElementKey("p", "persistEntities", "inProgress")]:
+        "InProgress",
+      [generateSubnetElementKey("p", "persistEntities", "failed")]: "Failed",
+      [generateOutputPortKey("persistEntities", "persistedEntities")]:
+        "PersistedEntities",
+      [generateOutputPortKey("persistEntities", "failedEntityProposals")]:
+        "FailedEntityProposals",
+      [generateDonePortKey("persistEntities")]: "Done",
+      [generateGaveUpPortKey("persistEntities")]: "GaveUp",
+      [generateSubnetElementKey("t", "persistEntities", "startAttempt")]:
+        "StartAttempt",
+      [generateSubnetElementKey("t", "persistEntities", "succeedAttempt")]:
+        "SucceedAttempt",
+      [generateSubnetElementKey("t", "persistEntities", "failAttempt")]:
+        "FailAttempt",
+      [generateSubnetElementKey("t", "persistEntities", "retryAttempt")]:
+        "RetryAttempt",
+      [generateSubnetElementKey("t", "persistEntities", "giveUp")]: "GiveUp",
     });
   });
 
-  it("names the Done port apart from an output called Done, as kernels address places by name", async () => {
+  it("gives the Done port an id apart from an output called Done, as kernels address places by id", async () => {
     const subnet = await generateActionSubnet({
       kind: "action",
       actionDefinitionId: "finish" as FlowActionDefinitionId,
@@ -206,17 +234,21 @@ describe("generateActionSubnet", () => {
       ],
     } satisfies ActionDefinition<FlowActionDefinitionId>);
 
-    const nameOf = (placeId: string) =>
-      subnet.places.find(({ id }) => id === placeId)?.name;
-
-    expect(nameOf(generateOutputPortKey("finish", "Done"))).toBe("Done");
-    expect(nameOf(generateDonePortKey("finish"))).toBe("Done_");
+    expect(idOf(subnet, generateOutputPortKey("finish", "Done"))).toBe("Done");
+    expect(idOf(subnet, generateDonePortKey("finish"))).toBe("Done2");
+    expect(subnet.places.map(({ id }) => id)).toEqual(
+      expect.arrayContaining(["Done", "Done2"]),
+    );
     expect(
       subnet.transitions.find(
         ({ id }) =>
-          id === generateSubnetElementKey("t", "finish", "succeedAttempt"),
+          id ===
+          idOf(
+            subnet,
+            generateSubnetElementKey("t", "finish", "succeedAttempt"),
+          ),
       )?.transitionKernelCode,
-    ).toContain('"Done_": [');
+    ).toContain('"Done2": [');
     expectBuildsInPetrinaut(subnet);
   });
 
@@ -245,19 +277,27 @@ describe("generateActionSubnet", () => {
 
     const subnet = await generateActionSubnet(findAction, resolvedKinds);
 
-    const portColor = (portId: string) =>
-      subnet.places.find(({ id }) => id === portId)?.colorId;
+    const portColor = (portKey: string) =>
+      subnet.places.find(({ id }) => id === idOf(subnet, portKey))?.colorId;
+    const colorId = (array: boolean) =>
+      idOf(subnet, generatePayloadColorKey("PersistedEntityMetadata", array));
 
     expect(subnetName).not.toBe(generateActionSubnetName("find"));
-    expect(subnet.id).toBe(generateSubnetKey(subnetName));
+    /* The subnet's id is made from its name, and its metadata keeps the name its keys are prefixed with. */
+    expect(subnet.id).toBe("FindPersistedEntityMetadata");
+    expect((subnet.metadata as SubnetMetadata).subnetName).toBe(subnetName);
+    expect([colorId(true), colorId(false)]).toEqual([
+      "PersistedEntityMetadataArray",
+      "PersistedEntityMetadata",
+    ]);
     expect(portColor(generateInputPortKey(subnetName, "items"))).toBe(
-      generatePayloadColorKey("PersistedEntityMetadata", true),
+      colorId(true),
     );
     expect(portColor(generateInputPortKey(subnetName, "fallback"))).toBe(
-      generatePayloadColorKey("PersistedEntityMetadata", false),
+      colorId(false),
     );
     expect(portColor(generateOutputPortKey(subnetName, "match"))).toBe(
-      generatePayloadColorKey("PersistedEntityMetadata", false),
+      colorId(false),
     );
 
     await expect(generateActionSubnet(findAction)).rejects.toThrow(
@@ -272,16 +312,18 @@ describe("generateActionSubnet", () => {
     );
 
     const contentColorId = subnet.places.find(
-      ({ id }) => id === generateInputPortKey(subnetName, "content"),
+      ({ id }) =>
+        id === idOf(subnet, generateInputPortKey(subnetName, "content")),
     )?.colorId;
 
+    expect(contentColorId).toBe("TextOrWebPage");
     expect(contentColorId).toBe(
-      generateOneOfPayloadColorKey(["Text", "WebPage"], false),
+      idOf(subnet, generateOneOfPayloadColorKey(["Text", "WebPage"], false)),
     );
     expect(
       subnet.types
         .find(({ id }) => id === contentColorId)
-        ?.elements.map(({ name }) => name),
+        ?.elements.map(({ id }) => id),
     ).toContain("kind");
   });
 });

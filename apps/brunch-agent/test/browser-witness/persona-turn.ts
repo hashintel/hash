@@ -33,9 +33,8 @@ const fixture = await openBrowserFixture(app);
 
 const documentId = toPetrinautId("persona-approval-net");
 const net: SDCPN = {
-  places: ["Victim", "Keeper"].map((name, index) => ({
-    id: name.toLowerCase(),
-    name,
+  places: ["Victim", "Keeper"].map((id, index) => ({
+    id,
     colorId: null,
     dynamicsEnabled: false,
     x: index * 200,
@@ -88,7 +87,7 @@ const currentApproval = async () => {
     toolCall("getLatestNetDefinition", {}, "current-read"),
     toolCall(
       "removePlace",
-      { placeId: "victim", targetComponentId: null },
+      { placeId: "Victim", targetComponentId: null },
       "current-remove",
     ),
     fauxAssistantMessage([fauxText("Current edit completed.")]),
@@ -122,7 +121,7 @@ const currentApproval = async () => {
     documentId,
   );
   assert.deepEqual(
-    stored?.sdcpn.places.map(({ name }) => name),
+    stored?.sdcpn.places.map(({ id }) => id),
     ["Keeper"],
   );
   await page.context().close();
@@ -143,7 +142,7 @@ const staleApprovalAfterDisconnect = async () => {
     toolCall("getLatestNetDefinition", {}, "stale-read"),
     toolCall(
       "removePlace",
-      { placeId: "victim", targetComponentId: null },
+      { placeId: "Victim", targetComponentId: null },
       "stale-remove",
     ),
   ]);
@@ -190,7 +189,7 @@ const staleApprovalAfterDisconnect = async () => {
     documentId,
   );
   assert.deepEqual(
-    stored?.sdcpn.places.map(({ name }) => name),
+    stored?.sdcpn.places.map(({ id }) => id),
     ["Victim", "Keeper"],
   );
   assert(

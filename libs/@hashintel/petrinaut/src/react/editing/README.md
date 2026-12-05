@@ -15,6 +15,7 @@ and [the run](layer:react.simulation), and none of them reads it.
 | ------------------------------- | ----------------------------------------------------------------------------------------------- |
 | `use-petrinaut-mutations.ts`    | `usePetrinautMutations`, each mutation of Core, which answers whether it went through.          |
 | `use-petrinaut-commands.ts`     | `usePetrinautCommands`, the paste and the automatic layout.                                     |
+| `use-rename-entity.ts`          | `useRenameEntity`, which checks a typed id and renames an entity, and `validateEntityIdDraft`.  |
 | `use-is-read-only.ts`           | `useIsReadOnly`, for a component that disables an input.                                        |
 | `use-read-only-reason.ts`       | `useReadOnlyReason`, `ReadOnlyReason` and `mutationBlockedBy`, for a caller that needs the why. |
 | `use-mutation-refusal.ts`       | `useMutationRefusal`, why the host's rules would refuse a mutation, before it is tried.         |
@@ -51,8 +52,20 @@ refusal shows one notice and the mutation answers `false`.
   that can edit. Held by `editor-provider.test.tsx`.
 - **Scenarios, metrics and a place's visualizer code stay editable in
   Simulate mode and during a run.** They do not change the run. Only a
-  document the host made read-only refuses them. Held by
-  `use-petrinaut-mutations.test.tsx`.
+  document the host made read-only refuses them. A rename of a metric, a
+  scenario or a scenario parameter is one of these edits, and a rename of
+  anything else is not. Held by `use-petrinaut-mutations.test.tsx`.
+- **A rename goes through `useRenameEntity`.** It is the one caller of the
+  `renameEntity` mutation, which throws on an id that is not valid or is
+  taken: `validate` answers first, against the ids of the entity's scope.
+  The rename keeps the selection on the entity and the renamed component
+  open, which hold the entity by its id. Held by
+  `use-rename-entity.test.tsx`.
+- **A mutation acts on the net that is open, except one on what the document
+  holds.** A component, a metric, a scenario and a scenario parameter belong
+  to the document, so their rename is sent as given whichever net is open.
+  Held by "renames an entity of a net in the net that is open" and the test
+  after it in `use-petrinaut-mutations.test.tsx`.
 
 ## Pitfalls
 

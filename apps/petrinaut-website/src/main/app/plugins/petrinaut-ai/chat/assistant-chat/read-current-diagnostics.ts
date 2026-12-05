@@ -10,5 +10,5 @@ export const readCurrentDiagnostics = async (
   if (document.net.get() !== net) {
     return "The model changed while diagnostics were running; check again before relying on compilation results.";
   }
-  return formatDiagnosticsForAi({ definition: net, diagnosticsByUri: byUri });
+  return formatDiagnosticsForAi({ diagnosticsByUri: byUri });
 };

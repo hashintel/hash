@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { petrinautIdSchema } from "../document/petrinaut-id";
+import { entityReferenceSchema } from "../validation/entity-id";
 
 import type { AbortSignalLike } from "../environment/environment";
 
@@ -17,22 +17,22 @@ const parameterInputSchema = z.discriminatedUnion("mode", [
 export const petrinautExperimentRequestSchema = z
   .strictObject({
     name: z.string().min(1).max(120),
-    scenarioId: petrinautIdSchema,
+    scenarioId: entityReferenceSchema,
     scenarioParameterValues: z
       .record(z.string().min(1), parameterInputSchema)
       .describe(
-        "Scenario parameter identifiers mapped to typed fixed values or optimization ranges. Omitted parameters use their saved defaults.",
+        "Scenario parameter ids mapped to typed fixed values or optimization ranges. Omitted parameters use their saved defaults.",
       ),
     runCount: z.number().int().min(1).max(100_000),
     seed: z.number().int().min(0).max(4294967295),
     dt: z.number().positive().max(1_000_000),
     maxTime: z.number().positive().max(1_000_000),
-    metricIds: z.array(petrinautIdSchema).min(1).max(20),
+    metricIds: z.array(entityReferenceSchema).min(1).max(20),
     execution: z.discriminatedUnion("mode", [
       z.strictObject({ mode: z.literal("simulate") }),
       z.strictObject({
         mode: z.literal("optimize"),
-        objectiveMetricId: petrinautIdSchema,
+        objectiveMetricId: entityReferenceSchema,
         direction: z.enum(["minimize", "maximize"]),
         steps: z.number().int().min(1).max(100),
         runsPerStep: z.number().int().min(1).max(1000),
@@ -112,7 +112,7 @@ export const petrinautExperimentRequestSchema = z
     }
   })
   .describe(
-    "Run an experiment in the connected Petrinaut host using a saved scenario and saved metrics. Returns the final result after bounded simulation or optimization finishes. Read the net first to obtain scenario and metric IDs and scenario parameter identifiers. The host validates and compiles a frozen model before running and reports progress through onProgress.",
+    "Run an experiment in the connected Petrinaut host using a saved scenario and saved metrics. Returns the final result after bounded simulation or optimization finishes. Read the net first to obtain the ids of its scenarios, metrics and scenario parameters. The host validates and compiles a frozen model before running and reports progress through onProgress.",
   );
 
 export type PetrinautExperimentRequest = z.infer<

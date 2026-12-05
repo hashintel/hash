@@ -119,12 +119,14 @@ const initialDefinition: SDCPN = {
 };
 const scenario = {
   id: "baseline",
-  name: "Baseline",
   scenarioParameters: [],
   parameterOverrides: {},
   initialState: { type: "per_place" as const, content: {} },
 };
-const metric = { id: "throughput", name: "Throughput", code: "return 1;" };
+const metric = { id: "throughput", code: "return 1;" };
+// What each update sets changes what the net simulates, so it makes a revision.
+const demandParameter = { id: "demand", type: "real" as const, default: 2 };
+const updatedMetricCode = "return 2;";
 
 test("real panel scenario and metric add/update/remove calls produce persisted revisions and a Brunch continuation", async () => {
   process.env.BRUNCH_CHAT_MODEL = "openai/faux-model";
@@ -153,7 +155,10 @@ test("real panel scenario and metric add/update/remove calls produce persisted r
       [
         fauxToolCall(
           "updateScenario",
-          { scenarioId: scenario.id, update: { name: "Updated baseline" } },
+          {
+            scenarioId: scenario.id,
+            update: { scenarioParameters: [demandParameter] },
+          },
           { id: "update-scenario-call" },
         ),
       ],
@@ -163,7 +168,7 @@ test("real panel scenario and metric add/update/remove calls produce persisted r
       [
         fauxToolCall(
           "updateMetric",
-          { metricId: metric.id, update: { name: "Updated throughput" } },
+          { metricId: metric.id, update: { code: updatedMetricCode } },
           { id: "update-metric-call" },
         ),
       ],
@@ -238,16 +243,19 @@ test("real panel scenario and metric add/update/remove calls produce persisted r
     const initialRevision = documentRevisionOf(openedDefinition);
     const changes: {
       revision: string;
-      scenarios: { id: string; name: string }[];
-      metrics: { id: string; name: string }[];
+      scenarios: { id: string; parameterIds: string[] }[];
+      metrics: { id: string; code: string }[];
     }[] = [];
     const unsubscribe = handle.subscribe((event) =>
       changes.push({
         revision: documentRevisionOf(event.next),
         scenarios:
-          event.next.scenarios?.map(({ id, name }) => ({ id, name })) ?? [],
+          event.next.scenarios?.map(({ id, scenarioParameters }) => ({
+            id,
+            parameterIds: scenarioParameters.map((parameter) => parameter.id),
+          })) ?? [],
         metrics:
-          event.next.metrics?.map(({ id, name }) => ({ id, name })) ?? [],
+          event.next.metrics?.map(({ id, code }) => ({ id, code })) ?? [],
       }),
     );
     fireEvent.click(showPanel);
@@ -319,14 +327,14 @@ test("real panel scenario and metric add/update/remove calls produce persisted r
       documentRevision: { before: initialRevision },
     });
     expect(JSON.stringify(outline?.output)).not.toMatch(/"x":|"y":/u);
-    // The model invents legacy ids; the stored document holds them converted.
-    const originalScenario = {
-      id: toPetrinautId(scenario.id),
-      name: scenario.name,
+    // The document holds each ID as the model gave it.
+    const originalScenario = { id: scenario.id, parameterIds: [] };
+    const originalMetric = { id: metric.id, code: metric.code };
+    const updatedScenario = {
+      ...originalScenario,
+      parameterIds: [demandParameter.id],
     };
-    const originalMetric = { id: toPetrinautId(metric.id), name: metric.name };
-    const updatedScenario = { ...originalScenario, name: "Updated baseline" };
-    const updatedMetric = { ...originalMetric, name: "Updated throughput" };
+    const updatedMetric = { ...originalMetric, code: updatedMetricCode };
     expect(
       changes.map(({ scenarios, metrics }) => ({ scenarios, metrics })),
     ).toEqual([

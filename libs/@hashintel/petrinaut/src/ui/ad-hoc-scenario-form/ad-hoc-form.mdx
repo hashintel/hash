@@ -34,7 +34,7 @@ definition; a `code` or `per_place` scenario has none, so its compiled
 initial marking is materialized into literal fixed rows
 (`classicScenarioRunState` in petrinaut-core), recomputed per parameter
 edit and capped per place, with the scenario parameters named by their
-identifiers verbatim so value pushes bypass the ad-hoc snake_case mapping.
+ids verbatim so value pushes bypass the ad-hoc snake_case mapping.
 
 The edit drawer opens every stored kind in the same expose-mode form,
 seeded by `adHocStateFromScenario` (petrinaut-core): an `adhoc` scenario
@@ -133,7 +133,7 @@ pins that the converted state compiles to the same initial state and
 parameter values as the original) and is stored as `adhoc` on the next
 save; a `code` scenario yields Variables and Parameters only, and the
 authoring hook keeps the body verbatim, adding one footer error per stored
-parameter no longer exposed under the same identifier and type so the
+parameter no longer exposed under the same id and type so the
 code's `scenario.<id>` references stay valid.
 
 Code exists only at compile time: `lowerScenarioToHir` synthesizes the
@@ -159,11 +159,12 @@ within a place:
 Column headers toggle **shared columns**: one value supersedes every cell of
 that column, the cells render as dimmed derived copies whose clicks edit the
 shared value, and un-sharing restores the cells exactly. An uncoloured place
-is a single line: its name and a count slot. Variables render in the same
+is a single line: its id and a count slot. Variables render in the same
 spreadsheet grammar at two scopes — top-level (referenced as
 `scenario.<name>`) and per-place (bare identifier) — as gutter + name +
 type + value + toggle rows. Parameters are read-only name/type plus an
-override slot that shows `default (…)` while empty.
+override slot that shows `default (…)` while empty. A parameter's row shows
+its `name`; code reads it by its id.
 
 Every table ends in a **phantom line**, slightly shorter than content rows:
 clicking its `+` gutter or its message line materializes the entry (a fixed
@@ -297,7 +298,7 @@ shared value's problems surface on every cell it derives.
 />
 
 The worker generates one wrapped document per non-empty slot, with the scope
-the generated code will actually have: `parameters.<name>` ambiently,
+the generated code will actually have: `parameters.<id>` ambiently,
 top-level Variables as `scenario.<name>`, and — inside a place's rows — the
 per-place Variables declared **in order** plus `i` and `count`, so a Variable
 referencing itself or a later sibling fails in the editor exactly as it would
@@ -308,12 +309,12 @@ its tooltip.
 
 ## The expression vocabulary
 
-| Written as          | Resolves to                                                                    |
-| ------------------- | ------------------------------------------------------------------------------ |
-| `parameters.<name>` | a net parameter (override-aware)                                               |
-| `scenario.<name>`   | a top-level Variable (they stand in for scenario parameters)                   |
-| bare identifier     | a per-place Variable, in its place's rows                                      |
-| `i`, `count`        | per row: position and row count (fixed rows: `i` = list position, `count` = 1) |
+| Written as        | Resolves to                                                                    |
+| ----------------- | ------------------------------------------------------------------------------ |
+| `parameters.<id>` | a net parameter (override-aware)                                               |
+| `scenario.<name>` | a top-level Variable (they stand in for scenario parameters)                   |
+| bare identifier   | a per-place Variable, in its place's rows                                      |
+| `i`, `count`      | per row: position and row count (fixed rows: `i` = list position, `count` = 1) |
 
 A dynamic row's count also reads the place's Variables by bare name: it
 evaluates once, before any row exists, so synthesis inlines the Variables it
@@ -416,10 +417,11 @@ its Simulation Settings error banner stays live.
 - **Every edit is one dispatched action**, applied by the pure reducer in
   core; undo replays snapshots and never dispatches.
 - **Generated names are deterministic** (`adhoc_<place>_r<row>_<field>`,
-  `adhoc_count_<place>`, `adhoc_var_<scope>_<name>`, `adhoc_param_<name>`), so
-  optimization results attribute across runs; place-name duplicates among
-  participating places are a synthesis error because the generated initial
-  state is keyed by place name.
+  `adhoc_count_<place>`, `adhoc_var_<scope>_<name>`, `adhoc_param_<id>`), so
+  optimization results attribute across runs. `<place>` is the id of the
+  place, `<field>` the id of the token attribute and `<id>` the id of the
+  net parameter; the state of the form and the generated initial state are
+  keyed by place id.
 - **The generated scenario is never persisted** — no consumer writes it into
   the net file, and the experiments table shows it as "Ad-hoc scenario". The
   form's state persists only through the scenario drawers, as

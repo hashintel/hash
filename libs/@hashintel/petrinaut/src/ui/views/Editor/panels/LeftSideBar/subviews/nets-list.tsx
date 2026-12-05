@@ -2,12 +2,19 @@ import { use, useEffect, useRef, useState } from "react";
 
 import { Button, Icon } from "@hashintel/ds-components";
 import { css, cva } from "@hashintel/ds-helpers/css";
-import { generatePetrinautId, isInterface } from "@hashintel/petrinaut-core";
+import {
+  entityIdsInScope,
+  formatEntityId,
+  isInterface,
+  newEntityId,
+} from "@hashintel/petrinaut-core";
 
 import { ActiveNetContext } from "../../../../../../react/document/active-net-context";
 import { usePetrinautDefinitionSelector } from "../../../../../../react/document/use-document";
+import { usePetrinautInstance } from "../../../../../../react/document/use-petrinaut-instance";
 import { useIsReadOnly } from "../../../../../../react/editing/use-is-read-only";
 import { usePetrinautMutations } from "../../../../../../react/editing/use-petrinaut-mutations";
+import { useRenameEntity } from "../../../../../../react/editing/use-rename-entity";
 import { usePetrinautPresentation } from "../../../../../presentation/presentation-context";
 import { ComponentGlyph } from "../../../../../shared/component-glyph";
 import { focusLands } from "../../../../../worksheet/focus-flow";
@@ -106,12 +113,23 @@ const renameInputStyle = css({
   color: "[inherit]",
   padding: "0",
   width: "full",
+  "&[aria-invalid=true]": {
+    color: "red.s90",
+  },
 });
 
+/**
+ * The id a typed text stands for: the nearest id of a component, so
+ * `packing line` is `PackingLine`. Empty text stays empty, for the check of
+ * an id to refuse.
+ */
+const componentIdOf = (text: string): string =>
+  text.trim() === "" ? "" : formatEntityId("component", text);
+
 export const NetsHeaderAction: React.FC = () => {
-  const componentCount = usePetrinautDefinitionSelector(
-    (definition) => definition.components?.length ?? 0,
-  );
+  // The document is read when a component is added, so the button renders
+  // for no edit.
+  const instance = usePetrinautInstance();
   const { addComponent } = usePetrinautMutations();
   const isReadOnly = useIsReadOnly();
 
@@ -125,8 +143,13 @@ export const NetsHeaderAction: React.FC = () => {
       tooltip={isReadOnly ? UI_MESSAGES.READ_ONLY_MODE : "Add component"}
       onClick={() => {
         addComponent({
-          id: generatePetrinautId(),
-          name: `Component ${componentCount + 1}`,
+          id: newEntityId(
+            "component",
+            entityIdsInScope(instance.definition.get(), {
+              kind: "component",
+              componentId: null,
+            }),
+          ),
           places: [],
           transitions: [],
           types: [],
@@ -153,14 +176,18 @@ export const NetNavigationList: React.FC<{
     (definition) => definition.components,
   );
   const { activeComponentId, setActiveComponentId } = use(ActiveNetContext);
-  const { updateComponent, removeComponent } = usePetrinautMutations();
+  const { removeComponent } = usePetrinautMutations();
+  const { rename, validate } = useRenameEntity();
   const isReadOnly = useIsReadOnly();
   const mutationActionsVisible = presentation.showMutationActions;
 
+  // The component whose id is being typed, and the text typed so far.
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [editingName, setEditingName] = useState("");
+  const [draft, setDraft] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
-  const cancellingRef = useRef(false);
+  // Enter and Escape take the input away, and a browser blurs it as it
+  // goes: that blur commits nothing.
+  const closedByKeyRef = useRef(false);
   const targets = useRef<Map<string, HTMLElement>>(new Map());
   const [optionsAnchor, setOptionsAnchor] = useState<{
     componentId: string;
@@ -212,27 +239,25 @@ export const NetNavigationList: React.FC<{
     onSelect?.();
   };
 
-  const startEditing = (componentId: string, currentName: string) => {
+  const startEditing = (componentId: string) => {
     if (isReadOnly) return;
+    closedByKeyRef.current = false;
     setEditingId(componentId);
-    setEditingName(currentName);
+    setDraft(componentId);
   };
 
+  /** Whether the id the draft stands for can be the component's. */
+  const draftCheck =
+    editingId === null
+      ? null
+      : validate({ kind: "component", id: editingId }, componentIdOf(draft));
+
+  /** Renames the component to the id the draft stands for; a refused id reverts. */
   const commitRename = () => {
-    if (cancellingRef.current) {
-      cancellingRef.current = false;
-      return;
-    }
     if (editingId === null) return;
-    const trimmed = editingName.trim();
-    if (trimmed) {
-      updateComponent({ componentId: editingId, update: { name: trimmed } });
+    if (draftCheck?.valid) {
+      rename({ kind: "component", id: editingId, to: draftCheck.id });
     }
-    setEditingId(null);
-  };
-
-  const cancelRename = () => {
-    cancellingRef.current = true;
     setEditingId(null);
   };
 
@@ -332,7 +357,7 @@ export const NetNavigationList: React.FC<{
             }}
             onDoubleClick={() => {
               if (mutationActionsVisible) {
-                startEditing(component.id, component.name);
+                startEditing(component.id);
               }
             }}
             onKeyDown={onRowKeyDown(component.id, () =>
@@ -358,18 +383,35 @@ export const NetNavigationList: React.FC<{
               <input
                 ref={inputRef}
                 className={renameInputStyle}
-                value={editingName}
-                onChange={(e) => setEditingName(e.target.value)}
-                onBlur={commitRename}
+                aria-label="Component ID"
+                aria-invalid={draftCheck?.valid === false}
+                title={
+                  draftCheck?.valid === false ? draftCheck.error : undefined
+                }
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                onBlur={() => {
+                  if (closedByKeyRef.current) {
+                    closedByKeyRef.current = false;
+                    return;
+                  }
+                  commitRename();
+                }}
                 onKeyDown={(e) => {
                   e.stopPropagation();
-                  if (e.key === "Enter") commitRename();
-                  if (e.key === "Escape") cancelRename();
+                  if (e.key === "Enter") {
+                    closedByKeyRef.current = true;
+                    commitRename();
+                  }
+                  if (e.key === "Escape") {
+                    closedByKeyRef.current = true;
+                    setEditingId(null);
+                  }
                 }}
                 onClick={(e) => e.stopPropagation()}
               />
             ) : (
-              <span className={nameStyle}>{component.name}</span>
+              <span className={nameStyle}>{component.id}</span>
             )}
             {mutationActionsVisible && editingId !== component.id && (
               <>

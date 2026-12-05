@@ -113,7 +113,7 @@ const lambdaSlotName = (
   const slot = lambdaContext.inputSlots[0];
   if (slot === undefined) {
     throw new WgslBailError(
-      `transition \`${transition.name}\` has no lambda input slot for its typed arc`,
+      `transition \`${transition.id}\` has no lambda input slot for its typed arc`,
     );
   }
   return slot.name;
@@ -163,13 +163,13 @@ export const planTransitionFiring = (options: {
   );
   if (typedInputs.length > 1) {
     throw new WgslBailError(
-      `transition \`${transition.name}\` consumes typed tokens from ${typedInputs.length} places; only one is supported`,
+      `transition \`${transition.id}\` consumes typed tokens from ${typedInputs.length} places; only one is supported`,
     );
   }
   const typedInput = typedInputs[0];
   if (typedInput !== undefined && typedInput.arc.weight > 2) {
     throw new WgslBailError(
-      `transition \`${transition.name}\` consumes ${typedInput.arc.weight} tokens from \`${typedInput.placeId}\`; at most two per place are supported`,
+      `transition \`${transition.id}\` consumes ${typedInput.arc.weight} tokens from \`${typedInput.placeId}\`; at most two per place are supported`,
     );
   }
   const typedWeight = typedInput?.arc.weight ?? 0;

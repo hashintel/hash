@@ -4,28 +4,22 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { toPetrinautId, type SDCPN } from "@hashintel/petrinaut-core";
-
 import { ActualModeContext } from "../../../../../../react/host/actual-mode-context";
 import { ActualEventsContent as Events } from "./actual-events";
 
-const queueId = toPetrinautId("place__queue");
-const servedId = toPetrinautId("place__served");
-const serveId = toPetrinautId("transition__serve");
+import type { SDCPN } from "@hashintel/petrinaut-core";
 
 const definition: SDCPN = {
   places: [
     {
-      id: queueId,
-      name: "Queue",
+      id: "Queue",
       colorId: null,
       dynamicsEnabled: false,
       x: 0,
       y: 0,
     },
     {
-      id: servedId,
-      name: "",
+      id: "Served",
       colorId: null,
       dynamicsEnabled: false,
       x: 0,
@@ -34,8 +28,7 @@ const definition: SDCPN = {
   ],
   transitions: [
     {
-      id: serveId,
-      name: "Serve",
+      id: "Serve",
       inputArcs: [],
       outputArcs: [],
       lambdaType: "predicate",
@@ -53,7 +46,7 @@ const definition: SDCPN = {
 afterEach(cleanup);
 
 describe("Actual mode events", () => {
-  it("names the transition and places of each event, and falls back to the id", () => {
+  it("lists the transition and places of each event by their ids", () => {
     render(
       <ActualModeContext
         value={{
@@ -65,9 +58,9 @@ describe("Actual mode events", () => {
           initialState: {},
           transitionFirings: [
             {
-              transitionId: serveId,
-              input: { [queueId]: 1 },
-              output: { [servedId]: 1 },
+              transitionId: "Serve",
+              input: { Queue: 1 },
+              output: { Served: 1 },
               ts: "2026-10-07T00:00:00.000Z",
             },
           ],
@@ -82,6 +75,6 @@ describe("Actual mode events", () => {
 
     expect(screen.getByText("Serve")).not.toBeNull();
     expect(screen.getByText("Queue: 1")).not.toBeNull();
-    expect(screen.getByText(`${servedId}: 1`)).not.toBeNull();
+    expect(screen.getByText("Served: 1")).not.toBeNull();
   });
 });

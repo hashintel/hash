@@ -4,12 +4,8 @@ import { edgePath, layoutNetGraph, NET_NODE_HEIGHT } from "./net-graph-layout";
 
 import type { NetGraph, NetGraphNode } from "./notebook-model";
 
-const place = (id: string): NetGraphNode => ({ id, name: id, kind: "place" });
-const transition = (id: string): NetGraphNode => ({
-  id,
-  name: id,
-  kind: "transition",
-});
+const place = (id: string): NetGraphNode => ({ id, kind: "place" });
+const transition = (id: string): NetGraphNode => ({ id, kind: "transition" });
 
 const layerOf = (graph: NetGraph, id: string): number => {
   const node = layoutNetGraph(graph).nodes.find((entry) => entry.id === id);

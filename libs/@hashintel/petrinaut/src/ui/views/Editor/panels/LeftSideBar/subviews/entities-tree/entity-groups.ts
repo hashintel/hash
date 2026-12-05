@@ -17,9 +17,12 @@ import type { ComponentType } from "react";
 export interface EntityItem {
   id: string;
   type: "place" | "transition" | "type" | "differentialEquation" | "parameter";
-  name: string;
+  /**
+   * What the sidebar lists the entity by: its id, or for a parameter its
+   * name, with its id beside it.
+   */
+  label: string;
   iconColor?: string;
-  variableName?: string;
 }
 
 export type EntityGroupId =
@@ -100,12 +103,12 @@ export const entityGroups = (
       ...places.map((place) => ({
         id: place.id,
         type: "place" as const,
-        name: place.name || `Place ${place.id}`,
+        label: place.id,
       })),
       ...transitions.map((transition) => ({
         id: transition.id,
         type: "transition" as const,
-        name: transition.name || `Transition ${transition.id}`,
+        label: transition.id,
       })),
     ],
   },
@@ -118,7 +121,7 @@ export const entityGroups = (
           children: types.map((type) => ({
             id: type.id,
             type: "type" as const,
-            name: type.name,
+            label: type.id,
             iconColor: type.displayColor,
           })),
         },
@@ -133,7 +136,7 @@ export const entityGroups = (
           children: differentialEquations.map((equation) => ({
             id: equation.id,
             type: "differentialEquation" as const,
-            name: equation.name,
+            label: equation.id,
           })),
         },
       ]
@@ -147,8 +150,7 @@ export const entityGroups = (
           children: parameters.map((parameter) => ({
             id: parameter.id,
             type: "parameter" as const,
-            name: parameter.name,
-            variableName: parameter.variableName,
+            label: parameter.name,
           })),
         },
       ]

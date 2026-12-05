@@ -416,8 +416,8 @@ export const CreateExperimentDrawer = ({
                       drafts={constraintDrafts}
                       onChange={setConstraintDrafts}
                       scenarioParameters={selectedScenario.scenarioParameters}
-                      placeNames={petriNetDefinition.places.map(
-                        (place) => place.name,
+                      placeIds={petriNetDefinition.places.map(
+                        (place) => place.id,
                       )}
                       disabled={isSubmitting}
                     />

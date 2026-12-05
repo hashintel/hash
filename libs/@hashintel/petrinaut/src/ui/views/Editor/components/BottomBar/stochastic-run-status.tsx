@@ -43,23 +43,25 @@ export const StochasticRunStatus: React.FC<{ run: StochasticRun }> = ({
   const { registrations } = use(SimulatorsContext);
 
   const completedRuns = progress?.completedRuns ?? 0;
-  const scenarioName =
+  // The scenario of the run, or none once the net no longer holds it.
+  const scenarioId =
     petriNetDefinition.scenarios?.find(
       (scenario) => scenario.id === selectedScenarioId,
-    )?.name ?? null;
+    )?.id ?? null;
 
   const keep = () => {
     const handle = keepStochasticRun();
     if (!handle) {
       return;
     }
-    const name = `${scenarioName ?? "No scenario"}, ${run.runCount} runs`;
+    const name = `${scenarioId ?? "No scenario"}, ${run.runCount} runs`;
     adoptExperiment({
       name,
       handle,
       definition: petriNetDefinition,
-      scenarioId: scenarioName === null ? null : selectedScenarioId,
-      scenarioName,
+      scenarioId,
+      // A scenario has no name but its id.
+      scenarioName: scenarioId,
       runCount: run.runCount,
       seed: run.seed,
       clock: run.clock,

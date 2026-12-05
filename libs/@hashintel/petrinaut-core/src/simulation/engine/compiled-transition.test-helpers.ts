@@ -53,7 +53,7 @@ export function makeCompiledTransition({
     const elements = getElements(placeId);
     return {
       placeId,
-      placeName: placesMap.get(placeId)?.name ?? placeId,
+      placeName: placeId,
       weight: arc.weight,
       arcType: arc.type,
       elements,
@@ -65,7 +65,7 @@ export function makeCompiledTransition({
     const elements = getElements(placeId);
     return {
       placeId,
-      placeName: placesMap.get(placeId)?.name ?? placeId,
+      placeName: placeId,
       weight: arc.weight,
       elements,
       tokenLayout: elements ? computeTokenSlotLayout(elements) : null,
@@ -95,7 +95,7 @@ export function makeCompiledTransition({
 
   return {
     id: transition.id,
-    name: transition.name,
+    name: transition.id,
     // Capacity is exercised through `buildSimulation`; these hand-built
     // transitions are unconstrained.
     capacityConstraints: [],

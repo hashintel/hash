@@ -21,8 +21,7 @@ const foreignStateConstraint = (): Constraint => {
     ...sdcpn,
     places: [
       {
-        id: "place-queue",
-        name: "Queue",
+        id: "Queue",
         colorId: null,
         dynamicsEnabled: false,
         x: 0,

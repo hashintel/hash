@@ -6,16 +6,16 @@ describe("encodeToken", () => {
   it("reads back what the codec coerced the values to", () => {
     const { layout, bytes, decoded } = encodeToken(
       [
-        { name: "active", type: "boolean" },
-        { name: "amount", type: "real" },
-        { name: "count", type: "integer" },
+        { id: "active", type: "boolean" },
+        { id: "amount", type: "real" },
+        { id: "count", type: "integer" },
       ],
       { active: true, amount: 1.25, count: 2.7 },
     );
 
     expect(decoded).toEqual({ active: true, amount: 1.25, count: 3 });
     // Two f64 fields first, then the boolean, padded to a multiple of eight.
-    expect(layout.fields.map((field) => field.element.name)).toEqual([
+    expect(layout.fields.map((field) => field.element.id)).toEqual([
       "amount",
       "count",
       "active",
@@ -24,12 +24,9 @@ describe("encodeToken", () => {
   });
 
   it("stores a string as an id into its pool", () => {
-    const { bytes, decoded } = encodeToken(
-      [{ name: "label", type: "string" }],
-      {
-        label: "alpha",
-      },
-    );
+    const { bytes, decoded } = encodeToken([{ id: "label", type: "string" }], {
+      label: "alpha",
+    });
 
     expect(decoded).toEqual({ label: "alpha" });
     // Id 0 is the empty string every pool starts with.
@@ -37,27 +34,27 @@ describe("encodeToken", () => {
   });
 
   it("gives a dimension the token leaves out the default of its type", () => {
-    const { decoded } = encodeToken([{ name: "count", type: "integer" }], {});
+    const { decoded } = encodeToken([{ id: "count", type: "integer" }], {});
 
     expect(decoded).toEqual({ count: 0 });
   });
 
-  it("refuses two dimensions of one name", () => {
+  it("refuses two dimensions of one id", () => {
     expect(() =>
       encodeToken(
         [
-          { name: "a", type: "real" },
-          { name: "b", type: "boolean" },
-          { name: "a", type: "integer" },
+          { id: "a", type: "real" },
+          { id: "b", type: "boolean" },
+          { id: "a", type: "integer" },
         ],
         { a: 2.7 },
       ),
-    ).toThrow('Two dimensions are named "a". Give each a name of its own.');
+    ).toThrow('Two dimensions have the ID "a". Give each an ID of its own.');
   });
 });
 
 describe("encodeTokenSource", () => {
-  const dimensions = [{ name: "count", type: "integer" }] as const;
+  const dimensions = [{ id: "count", type: "integer" }] as const;
 
   it("encodes the object the source evaluates to", () => {
     const encoding = encodeTokenSource(dimensions, "{ count: 2 + 2 } // four");

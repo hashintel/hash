@@ -42,7 +42,7 @@ export const arcPropertiesData = (
 
   const endpointName = (endpoint: ArcEndpoint): string =>
     endpoint.kind === "place"
-      ? (net.places.find((place) => place.id === endpoint.placeId)?.name ??
+      ? (net.places.find((place) => place.id === endpoint.placeId)?.id ??
         "Unknown place")
       : portLabel(resolvePort(endpoint, net, sdcpn, libraries));
 
@@ -60,7 +60,7 @@ export const arcPropertiesData = (
       endpoint: sourceEndpoint,
       arcDirection: "input",
       sourceName: endpointName(sourceEndpoint),
-      targetName: targetTransition.name,
+      targetName: targetTransition.id,
       weight: arc?.weight ?? 1,
       type: arc?.type ?? "standard",
     };
@@ -74,7 +74,7 @@ export const arcPropertiesData = (
       transitionId: sourceTransition.id,
       endpoint: targetEndpoint,
       arcDirection: "output",
-      sourceName: sourceTransition.name,
+      sourceName: sourceTransition.id,
       targetName: endpointName(targetEndpoint),
       weight: arc?.weight ?? 1,
       type: "standard",

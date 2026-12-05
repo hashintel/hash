@@ -47,18 +47,40 @@ export const findFusionWithMember = (
 ): Fusion | undefined =>
   (net.fusions ?? []).find((fusion) => fusionHolds(fusion, member));
 
-/** `Fusion N`, with the lowest number no fusion in `fusions` goes by. */
-export const nextFusionName = (
-  fusions: readonly Pick<Fusion, "name">[],
-): string => {
-  const taken = new Set(fusions.map(({ name }) => name));
-  for (let index = 1; ; index++) {
-    const name = `Fusion ${index}`;
-    if (!taken.has(name)) {
-      return name;
-    }
-  }
+/**
+ * The fusion that takes `members` when they are fused: the first of `net`
+ * that holds one of them. `addFusion` adds the others to it, and the editor
+ * reads its key before the mutation to select what the mutation leaves.
+ */
+export const findFusionWithAnyMember = (
+  net: Pick<FusionNet, "fusions">,
+  members: readonly FusionMember[],
+): Fusion | undefined =>
+  (net.fusions ?? []).find((fusion) =>
+    members.some((member) => fusionHolds(fusion, member)),
+  );
+
+/** What every fusion key starts with. No entity id holds a `$`. */
+export const FUSION_KEY_PREFIX = "$F_";
+
+/**
+ * What the editor selects a fusion by, since a fusion has no id: its first
+ * member, behind a prefix. A place or port that joins a fusion is listed
+ * after the members it has, so the key holds for as long as the first member
+ * stays. Where the checks pass, no two fusions of a net share a key: a place
+ * or port belongs to one fusion.
+ */
+export const fusionKey = (fusion: Pick<Fusion, "members">): string => {
+  const [first] = fusion.members;
+  return `${FUSION_KEY_PREFIX}${first ? getArcEndpointKey(first) : ""}`;
 };
+
+/** The first fusion of `net` with this key, if any. */
+export const findFusionByKey = (
+  net: Pick<FusionNet, "fusions">,
+  key: string,
+): Fusion | undefined =>
+  (net.fusions ?? []).find((fusion) => fusionKey(fusion) === key);
 
 /** The member that is a place of the fusion's own net, if any. */
 export const fusionAnchor = (
@@ -73,6 +95,21 @@ export const fusionAnchor = (
 export const fusionHub = (
   fusion: Pick<Fusion, "members">,
 ): FusionMember | undefined => fusionAnchor(fusion) ?? fusion.members[0];
+
+/**
+ * What stands for a fusion in a message: its hub, as `Buffer` for a place of
+ * the net and `Stage1.In` for an instance port. `null` for a fusion without
+ * members.
+ */
+export const fusionLabel = (fusion: Pick<Fusion, "members">): string | null => {
+  const hub = fusionHub(fusion);
+  if (hub === undefined) {
+    return null;
+  }
+  return hub.kind === "place"
+    ? hub.placeId
+    : `${hub.componentInstanceId}.${hub.portPlaceId}`;
+};
 
 /**
  * What is wrong with a member list on its own: the positions of the members
@@ -99,13 +136,13 @@ export const fusionMemberIssues = (
 
 /** The part of a token type that says what its tokens are. */
 type TokenShape = {
-  elements: readonly { name: string; type: ColorElementType }[];
+  elements: readonly { id: string; type: ColorElementType }[];
 };
 
 /**
  * Whether two token types describe the same tokens: the same elements, in
- * the same order, under the same names and value types. The types' own names
- * and colours do not matter.
+ * the same order, under the same ids and value types. The types' own ids and
+ * colours do not matter.
  */
 export const colorsStructurallyEqual = (
   left: TokenShape | undefined,
@@ -118,7 +155,7 @@ export const colorsStructurallyEqual = (
     left.elements.length === right.elements.length &&
     left.elements.every((element, index) => {
       const other = right.elements[index];
-      return other?.name === element.name && other.type === element.type;
+      return other?.id === element.id && other.type === element.type;
     })
   );
 };
@@ -187,8 +224,8 @@ export const describeResolvedMember = (
       : `${member.componentInstanceId}.${member.portPlaceId}`;
   }
   return resolved.kind === "place"
-    ? resolved.place.name
-    : `${resolved.instance.name}.${resolved.place.name}`;
+    ? resolved.place.id
+    : `${resolved.instance.id}.${resolved.place.id}`;
 };
 
 /** `Place` for a place of the net, `Instance.Port` for an instance port. */

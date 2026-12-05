@@ -11,26 +11,26 @@ import {
 
 describe("getDocumentUri", () => {
   it("builds a transition-lambda URI", () => {
-    expect(getDocumentUri("transition-lambda", "t1")).toBe(
-      "inmemory://sdcpn/transitions/t1/lambda.ts",
+    expect(getDocumentUri("transition-lambda", "Serve")).toBe(
+      "inmemory://sdcpn/transitions/Serve/lambda.ts",
     );
   });
 
   it("builds a transition-kernel URI", () => {
-    expect(getDocumentUri("transition-kernel", "t1")).toBe(
-      "inmemory://sdcpn/transitions/t1/kernel.ts",
+    expect(getDocumentUri("transition-kernel", "Serve")).toBe(
+      "inmemory://sdcpn/transitions/Serve/kernel.ts",
     );
   });
 
   it("builds a differential-equation URI", () => {
-    expect(getDocumentUri("differential-equation", "de1")).toBe(
-      "inmemory://sdcpn/differential-equations/de1.ts",
+    expect(getDocumentUri("differential-equation", "Drift")).toBe(
+      "inmemory://sdcpn/differential-equations/Drift.ts",
     );
   });
 
   it("builds a place-visualizer URI", () => {
-    expect(getDocumentUri("place-visualizer", "p1")).toBe(
-      "inmemory://sdcpn/places/p1/visualizer.jsx",
+    expect(getDocumentUri("place-visualizer", "Queue")).toBe(
+      "inmemory://sdcpn/places/Queue/visualizer.jsx",
     );
   });
 });
@@ -38,26 +38,26 @@ describe("getDocumentUri", () => {
 describe("parseDocumentUri", () => {
   it("parses a transition-lambda URI", () => {
     expect(
-      parseDocumentUri("inmemory://sdcpn/transitions/t1/lambda.ts"),
-    ).toEqual({ itemType: "transition-lambda", itemId: "t1" });
+      parseDocumentUri("inmemory://sdcpn/transitions/Serve/lambda.ts"),
+    ).toEqual({ itemType: "transition-lambda", itemId: "Serve" });
   });
 
   it("parses a transition-kernel URI", () => {
     expect(
-      parseDocumentUri("inmemory://sdcpn/transitions/t1/kernel.ts"),
-    ).toEqual({ itemType: "transition-kernel", itemId: "t1" });
+      parseDocumentUri("inmemory://sdcpn/transitions/Serve/kernel.ts"),
+    ).toEqual({ itemType: "transition-kernel", itemId: "Serve" });
   });
 
   it("parses a differential-equation URI", () => {
     expect(
-      parseDocumentUri("inmemory://sdcpn/differential-equations/de1.ts"),
-    ).toEqual({ itemType: "differential-equation", itemId: "de1" });
+      parseDocumentUri("inmemory://sdcpn/differential-equations/Drift.ts"),
+    ).toEqual({ itemType: "differential-equation", itemId: "Drift" });
   });
 
   it("parses a place-visualizer URI", () => {
     expect(
-      parseDocumentUri("inmemory://sdcpn/places/p1/visualizer.jsx"),
-    ).toEqual({ itemType: "place-visualizer", itemId: "p1" });
+      parseDocumentUri("inmemory://sdcpn/places/Queue/visualizer.jsx"),
+    ).toEqual({ itemType: "place-visualizer", itemId: "Queue" });
   });
 
   it("returns null for an unknown URI", () => {
@@ -71,26 +71,26 @@ describe("parseDocumentUri", () => {
 
 describe("uriToFilePath", () => {
   it("converts a transition-lambda URI to a file path", () => {
-    expect(uriToFilePath("inmemory://sdcpn/transitions/t1/lambda.ts")).toBe(
-      "/transitions/t1/lambda/code.ts",
+    expect(uriToFilePath("inmemory://sdcpn/transitions/Serve/lambda.ts")).toBe(
+      "/transitions/Serve/lambda/code.ts",
     );
   });
 
   it("converts a transition-kernel URI to a file path", () => {
-    expect(uriToFilePath("inmemory://sdcpn/transitions/t1/kernel.ts")).toBe(
-      "/transitions/t1/kernel/code.ts",
+    expect(uriToFilePath("inmemory://sdcpn/transitions/Serve/kernel.ts")).toBe(
+      "/transitions/Serve/kernel/code.ts",
     );
   });
 
   it("converts a differential-equation URI to a file path", () => {
     expect(
-      uriToFilePath("inmemory://sdcpn/differential-equations/de1.ts"),
-    ).toBe("/differential_equations/de1/code.ts");
+      uriToFilePath("inmemory://sdcpn/differential-equations/Drift.ts"),
+    ).toBe("/differential_equations/Drift/code.ts");
   });
 
   it("converts a place-visualizer URI to a file path", () => {
-    expect(uriToFilePath("inmemory://sdcpn/places/p1/visualizer.jsx")).toBe(
-      "/places/p1/visualizer/code.jsx",
+    expect(uriToFilePath("inmemory://sdcpn/places/Queue/visualizer.jsx")).toBe(
+      "/places/Queue/visualizer/code.jsx",
     );
   });
 
@@ -101,26 +101,26 @@ describe("uriToFilePath", () => {
 
 describe("filePathToUri", () => {
   it("converts a transition-lambda file path to a URI", () => {
-    expect(filePathToUri("/transitions/t1/lambda/code.ts")).toBe(
-      "inmemory://sdcpn/transitions/t1/lambda.ts",
+    expect(filePathToUri("/transitions/Serve/lambda/code.ts")).toBe(
+      "inmemory://sdcpn/transitions/Serve/lambda.ts",
     );
   });
 
   it("converts a transition-kernel file path to a URI", () => {
-    expect(filePathToUri("/transitions/t1/kernel/code.ts")).toBe(
-      "inmemory://sdcpn/transitions/t1/kernel.ts",
+    expect(filePathToUri("/transitions/Serve/kernel/code.ts")).toBe(
+      "inmemory://sdcpn/transitions/Serve/kernel.ts",
     );
   });
 
   it("converts a differential-equation file path to a URI", () => {
-    expect(filePathToUri("/differential_equations/de1/code.ts")).toBe(
-      "inmemory://sdcpn/differential-equations/de1.ts",
+    expect(filePathToUri("/differential_equations/Drift/code.ts")).toBe(
+      "inmemory://sdcpn/differential-equations/Drift.ts",
     );
   });
 
   it("converts a place-visualizer file path to a URI", () => {
-    expect(filePathToUri("/places/p1/visualizer/code.jsx")).toBe(
-      "inmemory://sdcpn/places/p1/visualizer.jsx",
+    expect(filePathToUri("/places/Queue/visualizer/code.jsx")).toBe(
+      "inmemory://sdcpn/places/Queue/visualizer.jsx",
     );
   });
 
@@ -131,10 +131,10 @@ describe("filePathToUri", () => {
 
 describe("roundtrip", () => {
   const cases = [
-    { itemType: "transition-lambda" as const, itemId: "t1" },
-    { itemType: "transition-kernel" as const, itemId: "t2" },
-    { itemType: "differential-equation" as const, itemId: "de1" },
-    { itemType: "place-visualizer" as const, itemId: "p1" },
+    { itemType: "transition-lambda" as const, itemId: "Serve" },
+    { itemType: "transition-kernel" as const, itemId: "Leave" },
+    { itemType: "differential-equation" as const, itemId: "Drift" },
+    { itemType: "place-visualizer" as const, itemId: "Queue" },
   ];
 
   it.for(cases)(

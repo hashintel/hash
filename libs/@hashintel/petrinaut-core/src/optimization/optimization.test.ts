@@ -1,19 +1,17 @@
 import { describe, expect, it } from "vitest";
 
-import { toPetrinautId } from "../document/petrinaut-id";
 import {
   petrinautOptimizationEventSchema,
   petrinautOptimizationManifestSchema,
 } from "./index";
 
 const scenario = {
-  id: toPetrinautId("baseline"),
-  name: "Baseline",
+  id: "baseline",
   scenarioParameters: [
-    { identifier: "rate", type: "real" as const, default: 0.5 },
-    { identifier: "count", type: "integer" as const, default: 10 },
-    { identifier: "enabled", type: "boolean" as const, default: 1 },
-    { identifier: "share", type: "ratio" as const, default: 0.25 },
+    { id: "rate", type: "real" as const, default: 0.5 },
+    { id: "count", type: "integer" as const, default: 10 },
+    { id: "enabled", type: "boolean" as const, default: 1 },
+    { id: "share", type: "ratio" as const, default: 0.25 },
   ],
   parameterOverrides: {},
   initialState: { type: "per_place" as const, content: {} },
@@ -28,7 +26,7 @@ const definition = {
   components: [],
   componentInstances: [],
   scenarios: [scenario],
-  metrics: [{ id: toPetrinautId("profit"), name: "Profit", code: "return 1;" }],
+  metrics: [{ id: "profit", code: "return 1;" }],
 };
 
 const validManifest = {
@@ -37,7 +35,7 @@ const validManifest = {
   name: "Find the best rate",
   model: { title: "Example", definition },
   scenario: {
-    id: toPetrinautId("baseline"),
+    id: "baseline",
     parameterBindings: {
       rate: {
         kind: "optimize" as const,
@@ -57,7 +55,7 @@ const validManifest = {
     },
   },
   objective: {
-    metricId: toPetrinautId("profit"),
+    metricId: "profit",
     direction: "maximize" as const,
   },
   execution: { seed: 42, dt: 0.1, maxTime: 100 },
@@ -65,26 +63,6 @@ const validManifest = {
 };
 
 describe("petrinautOptimizationManifestSchema", () => {
-  it("accepts a manifest written with legacy ids and converts them", () => {
-    const legacyManifest = {
-      ...validManifest,
-      model: {
-        title: "Example",
-        definition: {
-          ...definition,
-          scenarios: [{ ...scenario, id: "baseline" }],
-          metrics: [{ id: "profit", name: "Profit", code: "return 1;" }],
-        },
-      },
-      scenario: { ...validManifest.scenario, id: "baseline" },
-      objective: { ...validManifest.objective, metricId: "profit" },
-    };
-
-    expect(petrinautOptimizationManifestSchema.parse(legacyManifest)).toEqual(
-      validManifest,
-    );
-  });
-
   it("accepts an exhaustive flat scenario-parameter manifest", () => {
     expect(petrinautOptimizationManifestSchema.parse(validManifest)).toEqual(
       validManifest,
@@ -121,7 +99,7 @@ describe("petrinautOptimizationManifestSchema", () => {
         ...validManifest.model,
         definition: {
           ...definition,
-          metrics: [{ id: "profit", name: "Profit", code: "   " }],
+          metrics: [{ id: "profit", code: "   " }],
         },
       },
     });
@@ -131,7 +109,7 @@ describe("petrinautOptimizationManifestSchema", () => {
         ...validManifest.model,
         definition: {
           ...definition,
-          metrics: [{ id: "profit", name: "Profit" }],
+          metrics: [{ id: "profit" }],
         },
       },
     });
@@ -174,7 +152,7 @@ describe("petrinautOptimizationManifestSchema", () => {
   });
 
   // A binding named "constructor" previously exercised the binding check's
-  // own-property semantics; the model boundary now rejects the identifier
+  // own-property semantics; the model boundary now rejects the id
   // before the binding check runs.
   it("rejects reserved-name scenario parameters at the model boundary", () => {
     const parsed = petrinautOptimizationManifestSchema.safeParse({
@@ -187,7 +165,7 @@ describe("petrinautOptimizationManifestSchema", () => {
             {
               ...scenario,
               scenarioParameters: [
-                { identifier: "constructor", type: "real", default: 1 },
+                { id: "constructor", type: "real", default: 1 },
               ],
             },
           ],
@@ -205,7 +183,7 @@ describe("petrinautOptimizationManifestSchema", () => {
         expect.objectContaining({
           path: ["model"],
           message: expect.stringContaining(
-            'scenario parameter identifier "constructor"',
+            'scenario parameter id "constructor"',
           ) as string,
         }),
       );

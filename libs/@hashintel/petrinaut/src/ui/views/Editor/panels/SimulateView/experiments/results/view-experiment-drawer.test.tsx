@@ -241,13 +241,13 @@ describe("ViewExperimentDrawer in the frame", () => {
     const view = renderDrawer(sweep);
     expect(screen.getByText("SIR transmission sweep")).toBeTruthy();
     expect(screen.getByText("Running")).toBeTruthy();
-    expect(screen.queryByText("Seasonal Flu")).toBeNull();
+    expect(screen.queryByText("seasonal_flu")).toBeNull();
     expect(screen.queryByText("Sampling limit")).toBeNull();
     expect(screen.queryByText("CPU")).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Experiment details" }));
 
-    expect(screen.getByText("Seasonal Flu")).toBeTruthy();
+    expect(screen.getByText("seasonal_flu")).toBeTruthy();
     expect(screen.getByText("Sampling limit")).toBeTruthy();
     expect(screen.getByText("Simulation time")).toBeTruthy();
     expect(screen.getByText("CPU")).toBeTruthy();

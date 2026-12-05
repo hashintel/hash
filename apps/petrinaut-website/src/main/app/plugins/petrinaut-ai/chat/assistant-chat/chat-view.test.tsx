@@ -696,8 +696,7 @@ describe("ChatView", () => {
             state: "output-available",
             toolCallId: "tool-1",
             input: {
-              id: "place__buffer",
-              name: "Buffer",
+              id: "Buffer",
               colorId: null,
               dynamicsEnabled: false,
               x: 0,
@@ -760,8 +759,7 @@ describe("ChatView", () => {
             state: "output-available",
             toolCallId: "tool-1",
             input: {
-              id: "place__buffer",
-              name: "Buffer",
+              id: "Buffer",
               colorId: null,
               dynamicsEnabled: false,
               x: 0,
@@ -881,8 +879,7 @@ describe("ChatView", () => {
             state: "output-available",
             toolCallId: "tool-1",
             input: {
-              id: "place__buffer",
-              name: "Buffer",
+              id: "Buffer",
               colorId: null,
               dynamicsEnabled: false,
               x: 0,
@@ -1114,8 +1111,7 @@ describe("ChatView", () => {
             state: "output-available",
             toolCallId: "tool-1",
             input: {
-              id: "place__buffer",
-              name: "Buffer",
+              id: "Buffer",
               colorId: null,
               dynamicsEnabled: false,
               x: 0,
@@ -1127,7 +1123,7 @@ describe("ChatView", () => {
               detail: "Previous name: Queue",
               target: {
                 kind: "selection",
-                item: { type: "place", id: "place__buffer" },
+                item: { type: "place", id: "Buffer" },
               },
             },
           },
@@ -1158,7 +1154,7 @@ describe("ChatView", () => {
     );
     expect(reveal).toHaveBeenCalledWith({
       kind: "selection",
-      item: { type: "place", id: "place__buffer" },
+      item: { type: "place", id: "Buffer" },
     });
   });
 
@@ -1267,8 +1263,8 @@ describe("ChatView tool rows", () => {
                   toolCallId: "unapplied",
                   state: "output-available",
                   input: {
-                    transitionId: "transition",
-                    placeId: "place",
+                    transitionId: "Transition",
+                    placeId: "Place",
                     arcDirection: "input",
                     weight: 4,
                   },
@@ -1308,8 +1304,7 @@ describe("ChatView tool rows", () => {
               state,
               toolCallId: "tool-1",
               input: {
-                id: "place__buffer",
-                name: "Buffer",
+                id: "Buffer",
                 colorId: null,
                 dynamicsEnabled: false,
                 x: 0,

@@ -3,7 +3,7 @@ import { cleanup, renderHook } from "@testing-library/react";
 import { use, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { resolveLibrary } from "@hashintel/petrinaut-core";
+import { fusionKey, resolveLibrary } from "@hashintel/petrinaut-core";
 
 import { ActiveNetContext } from "../../../react/document/active-net-context";
 import { CompositionContext } from "../../../react/document/composition-context";
@@ -34,30 +34,31 @@ afterEach(cleanup);
 const place = (placeId: string): FusionMember => ({ kind: "place", placeId });
 const port = (
   componentInstanceId: string,
-  portPlaceId = "in",
+  portPlaceId = "In",
 ): FusionMember => ({
   kind: "componentPort",
   componentInstanceId,
   portPlaceId,
 });
 
-/** Buffer is fused with the port of M1; Store, T and M2 stand alone. */
+/**
+ * Buffer is fused with the port of M1; Store, T and M2 stand alone, and so
+ * does Stage, a place with the id of the component the editor is adding.
+ */
 const belt: Fusion = {
-  id: "belt",
-  name: "Belt",
-  members: [place("buffer"), port("m1")],
+  members: [place("Buffer"), port("M1")],
 };
-const itemTypes: Record<
-  string,
-  "place" | "transition" | "componentInstance" | "fusion"
-> = {
-  buffer: "place",
-  store: "place",
-  t: "transition",
-  m1: "componentInstance",
-  m2: "componentInstance",
-  belt: "fusion",
-};
+/** What selects the belt: a fusion has no id. */
+const beltKey = fusionKey(belt);
+const itemTypes: Record<string, "place" | "transition" | "componentInstance"> =
+  {
+    Buffer: "place",
+    Store: "place",
+    Stage: "place",
+    T: "transition",
+    M1: "componentInstance",
+    M2: "componentInstance",
+  };
 const [beltLink] = fusionLinks(belt);
 
 const idsOf = (type: string) =>
@@ -80,10 +81,10 @@ const connection = (
 
 const mutations = {
   addPlace: vi.fn(),
+  addTransition: vi.fn(),
   addComponentInstance: vi.fn(),
   addFusion: vi.fn(),
-  addFusionMember: vi.fn(),
-  removeFusionMember: vi.fn(),
+  removeFusion: vi.fn(),
   replaceFusionMember: vi.fn(),
 };
 /** The end of the belt at M1's port, dropped on a node or on nothing. */
@@ -91,8 +92,7 @@ const dropPortEnd = (
   nodeId?: string,
   portId: string | null = null,
 ): CanvasLinkRewire => ({
-  fusionId: belt.id,
-  from: { nodeId: "m1", portId: "in" },
+  from: { nodeId: "M1", portId: "In" },
   onto: nodeId === undefined ? null : { nodeId, portId },
 });
 const addNotification = vi.fn();
@@ -113,7 +113,7 @@ const libraries = new Map([
 
 beforeEach(() => {
   vi.clearAllMocks();
-  editor.selection = new Map([[belt.id, { type: "fusion", id: belt.id }]]);
+  editor.selection = new Map([[beltKey, { type: "fusion", id: beltKey }]]);
   editor.rules = {};
   editor.refusal = null;
 });
@@ -130,6 +130,10 @@ const Wrapper = ({ children }: { children: ReactNode }) => (
     <SDCPNContext
       value={{
         ...use(SDCPNContext),
+        petriNetDefinition: {
+          ...use(SDCPNContext).petriNetDefinition,
+          ...net,
+        },
         readonly: false,
       }}
     >
@@ -153,7 +157,7 @@ const Wrapper = ({ children }: { children: ReactNode }) => (
               value={{
                 ...use(EditorContext),
                 editionMode: "add-component",
-                componentToAdd: { id: "stage" },
+                componentToAdd: { id: "Stage" },
                 setEditionMode,
                 setSelection: (next) => {
                   editor.selection =
@@ -197,8 +201,8 @@ describe("the hover of what the pointer comes onto", () => {
   it("is the item, with no button down", () => {
     const { interactions, hoveredId } = renderInteractions();
 
-    interactions.enter("store", free);
-    expect(hoveredId()).toBe("store");
+    interactions.enter("Store", free);
+    expect(hoveredId()).toBe("Store");
 
     interactions.clearHover();
     expect(hoveredId()).toBeNull();
@@ -208,19 +212,19 @@ describe("the hover of what the pointer comes onto", () => {
     const { interactions, hoveredId } = renderInteractions();
 
     // What a pan reports as it carries a node, then an arc, under the pointer.
-    interactions.enter("store", pressed);
+    interactions.enter("Store", pressed);
     interactions.clearHover();
-    interactions.enter("t", pressed);
+    interactions.enter("T", pressed);
     expect(hoveredId()).toBeNull();
 
     interactions.releasePointer();
-    expect(hoveredId()).toBe("t");
+    expect(hoveredId()).toBe("T");
   });
 
   it("is nothing after a release on the empty canvas", () => {
     const { interactions, hoveredId } = renderInteractions();
 
-    interactions.enter("store", pressed);
+    interactions.enter("Store", pressed);
     interactions.clearHover();
     interactions.releasePointer();
 
@@ -230,39 +234,39 @@ describe("the hover of what the pointer comes onto", () => {
   it("leaves an item hovered before the press as it is at the release", () => {
     const { interactions, hoveredId } = renderInteractions();
 
-    interactions.enter("store", free);
+    interactions.enter("Store", free);
     interactions.releasePointer();
 
-    expect(hoveredId()).toBe("store");
+    expect(hoveredId()).toBe("Store");
   });
 
   it("forgets the item that waited once another one is hovered", () => {
     const { interactions, hoveredId } = renderInteractions();
 
     // A release the canvas did not hear, then the pointer back on another item.
-    interactions.enter("store", pressed);
-    interactions.enter("t", free);
+    interactions.enter("Store", pressed);
+    interactions.enter("T", free);
     interactions.releasePointer();
 
-    expect(hoveredId()).toBe("t");
+    expect(hoveredId()).toBe("T");
   });
 
   it("is the node a connection is drawn onto, at once", () => {
     const { interactions, hoveredId } = renderInteractions();
 
-    interactions.enter("t", connecting);
+    interactions.enter("T", connecting);
 
-    expect(hoveredId()).toBe("t");
+    expect(hoveredId()).toBe("T");
   });
 
   it("stays the dragged node, whatever the drag carries it over", () => {
     const { interactions, hoveredId } = renderInteractions();
 
     // A drag starts with the button down and hovers its node at once.
-    interactions.hover("store");
-    interactions.enter("t", pressed);
+    interactions.hover("Store");
+    interactions.enter("T", pressed);
 
-    expect(hoveredId()).toBe("store");
+    expect(hoveredId()).toBe("Store");
   });
 });
 
@@ -271,10 +275,10 @@ describe("useCanvasInteractions", () => {
     const { interactions, selectedIds } = renderInteractions();
 
     // What a click on M2 reports while the fusion is selected.
-    interactions.applySelectionChanges([{ id: "m2", selected: true }]);
+    interactions.applySelectionChanges([{ id: "M2", selected: true }]);
     interactions.applySelectionChanges([{ id: beltLink!.id, selected: false }]);
 
-    expect(selectedIds()).toEqual(["m2"]);
+    expect(selectedIds()).toEqual(["M2"]);
   });
 
   it("never selects a fusion from a selection box", () => {
@@ -291,14 +295,14 @@ describe("useCanvasInteractions", () => {
     const valid = (...ends: Parameters<typeof connection>) =>
       interactions.isValidConnection(connection(...ends));
 
-    expect(valid("store", null, "m2", "in")).toBe(true);
-    expect(valid("m2", "in", "store", null)).toBe(true);
-    expect(valid("m1", "out", "m2", "in")).toBe(true);
-    expect(valid("m2", "in", "m2", "out")).toBe(true);
-    expect(valid("m2", "in", "m2", "in")).toBe(false);
-    expect(valid("buffer", null, "store", null)).toBe(false);
+    expect(valid("Store", null, "M2", "In")).toBe(true);
+    expect(valid("M2", "In", "Store", null)).toBe(true);
+    expect(valid("M1", "Out", "M2", "In")).toBe(true);
+    expect(valid("M2", "In", "M2", "Out")).toBe(true);
+    expect(valid("M2", "In", "M2", "In")).toBe(false);
+    expect(valid("Buffer", null, "Store", null)).toBe(false);
     // A place to a transition is an arc.
-    expect(valid("buffer", null, "t", null)).toBe(true);
+    expect(valid("Buffer", null, "T", null)).toBe(true);
   });
 
   it("connects by fusion alone in an editor that only composes", () => {
@@ -307,112 +311,139 @@ describe("useCanvasInteractions", () => {
     const valid = (...ends: Parameters<typeof connection>) =>
       interactions.isValidConnection(connection(...ends));
 
-    expect(valid("m1", "out", "m2", "in")).toBe(true);
-    expect(valid("store", null, "m2", "in")).toBe(true);
+    expect(valid("M1", "Out", "M2", "In")).toBe(true);
+    expect(valid("Store", null, "M2", "In")).toBe(true);
     // No arc is drawn, to a place or to a port.
-    expect(valid("buffer", null, "t", null)).toBe(false);
-    expect(valid("t", null, "m2", "in")).toBe(false);
+    expect(valid("Buffer", null, "T", null)).toBe(false);
+    expect(valid("T", null, "M2", "In")).toBe(false);
   });
 
-  it("adds a port to the fusion its other end is in, and refuses a second place", () => {
-    const { interactions } = renderInteractions();
+  it("fuses a port with the place its other end is, into the fusion the place is in, and refuses a second place", () => {
+    const { interactions, selectedIds } = renderInteractions();
 
-    interactions.connect(connection("buffer", null, "m2", "in"));
-    expect(mutations.addFusionMember).toHaveBeenCalledWith(
-      expect.objectContaining({ fusionId: "belt", member: port("m2") }),
-    );
-
-    interactions.connect(connection("store", null, "m1", "in"));
-    expect(addNotification).toHaveBeenCalledOnce();
-    expect(mutations.addFusionMember).toHaveBeenCalledOnce();
-    expect(mutations.addFusion).not.toHaveBeenCalled();
-  });
-
-  it("starts a fusion without a name, which core then gives it", () => {
-    const { interactions } = renderInteractions();
-
-    interactions.connect(connection("store", null, "m2", "in"));
-
+    interactions.connect(connection("Buffer", null, "M2", "In"));
     expect(mutations.addFusion).toHaveBeenCalledExactlyOnceWith({
-      id: expect.any(String) as string,
-      members: [place("store"), port("m2")],
+      members: [place("Buffer"), port("M2")],
       targetComponentId: null,
     });
+    // The belt takes the port in and keeps its key.
+    expect(selectedIds()).toEqual([beltKey]);
+
+    interactions.connect(connection("Store", null, "M1", "In"));
+    expect(addNotification).toHaveBeenCalledOnce();
+    expect(mutations.addFusion).toHaveBeenCalledOnce();
+  });
+
+  it("starts a fusion between two ends that are in none, and selects it by its key", () => {
+    const { interactions, selectedIds } = renderInteractions();
+
+    interactions.connect(connection("Store", null, "M2", "In"));
+
+    const members = [place("Store"), port("M2")];
+    expect(mutations.addFusion).toHaveBeenCalledExactlyOnceWith({
+      members,
+      targetComponentId: null,
+    });
+    expect(selectedIds()).toEqual([fusionKey({ members })]);
+  });
+
+  it("gives a place and a transition dropped on the canvas the first id of their kind", () => {
+    const { interactions, selectedIds } = renderInteractions();
+
+    interactions.dropNode("place", { x: 0, y: 0 });
+    expect(mutations.addPlace).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ id: "Place1" }),
+    );
+    expect(selectedIds()).toEqual(["Place1"]);
+
+    interactions.dropNode("transition", { x: 0, y: 0 });
+    expect(mutations.addTransition).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ id: "Transition1" }),
+    );
+    expect(selectedIds()).toEqual(["Transition1"]);
   });
 
   it("offers a link's end to a port or place outside its fusion, and to nothing else", () => {
     const { interactions } = renderInteractions();
 
-    expect(interactions.canRewireLink(dropPortEnd("m2", "in"))).toBe(true);
+    expect(interactions.canRewireLink(dropPortEnd("M2", "In"))).toBe(true);
     expect(interactions.canRewireLink(dropPortEnd())).toBe(true);
     // A transition, the bare card and the fusion's own members take no end.
-    expect(interactions.canRewireLink(dropPortEnd("t"))).toBe(false);
-    expect(interactions.canRewireLink(dropPortEnd("m2"))).toBe(false);
-    expect(interactions.canRewireLink(dropPortEnd("buffer"))).toBe(false);
+    expect(interactions.canRewireLink(dropPortEnd("T"))).toBe(false);
+    expect(interactions.canRewireLink(dropPortEnd("M2"))).toBe(false);
+    expect(interactions.canRewireLink(dropPortEnd("Buffer"))).toBe(false);
+    // An end that is in no fusion has nothing to move.
     expect(
-      interactions.canRewireLink({ ...dropPortEnd("m2", "in"), fusionId: "x" }),
+      interactions.canRewireLink({
+        from: { nodeId: "M2", portId: "In" },
+        onto: { nodeId: "Store", portId: null },
+      }),
     ).toBe(false);
   });
 
   it("moves the fusion to where an end of its link is dropped", () => {
     const { interactions, selectedIds } = renderInteractions();
 
-    interactions.rewireLink(dropPortEnd("m2", "in"));
+    interactions.rewireLink(dropPortEnd("M2", "In"));
     expect(mutations.replaceFusionMember).toHaveBeenCalledWith(
       expect.objectContaining({
-        fusionId: "belt",
-        member: port("m1"),
-        replacement: port("m2"),
+        member: port("M1"),
+        replacement: port("M2"),
       }),
     );
-    expect(selectedIds()).toEqual(["belt"]);
+    expect(selectedIds()).toEqual([beltKey]);
 
     // The other end is the place: it gives way to another place.
     interactions.rewireLink({
-      ...dropPortEnd("store"),
-      from: { nodeId: "buffer", portId: null },
+      ...dropPortEnd("Store"),
+      from: { nodeId: "Buffer", portId: null },
     });
     expect(mutations.replaceFusionMember).toHaveBeenLastCalledWith(
       expect.objectContaining({
-        member: place("buffer"),
-        replacement: place("store"),
+        member: place("Buffer"),
+        replacement: place("Store"),
       }),
     );
+    // The first member gave way, so the fusion is selected under its new key.
+    expect(selectedIds()).toEqual([
+      fusionKey({ members: [place("Store"), port("M1")] }),
+    ]);
   });
 
   it("takes a member out when its end is dropped on the empty canvas, and refuses a second place", () => {
     const { interactions } = renderInteractions();
 
     interactions.rewireLink(dropPortEnd());
-    expect(mutations.removeFusionMember).toHaveBeenCalledWith(
-      expect.objectContaining({ fusionId: "belt", member: port("m1") }),
+    expect(mutations.removeFusion).toHaveBeenCalledWith(
+      expect.objectContaining({ members: [port("M1")] }),
     );
 
-    interactions.rewireLink(dropPortEnd("store"));
+    interactions.rewireLink(dropPortEnd("Store"));
     expect(addNotification).toHaveBeenCalledOnce();
     expect(mutations.replaceFusionMember).not.toHaveBeenCalled();
   });
 
-  it("places an instance of the component dropped on the canvas, named after it", () => {
+  it("places an instance of the component dropped on the canvas, with its id after the component's", () => {
     const { interactions } = renderInteractions();
 
     interactions.dropComponent(
-      { from: logisticsLibrary.id, id: "conveyor" },
+      { from: logisticsLibrary.id, id: "Conveyor" },
       { x: 40, y: 60 },
     );
-    interactions.dropComponent({ id: "stage" }, { x: 0, y: 0 });
+    interactions.dropComponent({ id: "Stage" }, { x: 0, y: 0 });
 
     expect(mutations.addComponentInstance).toHaveBeenNthCalledWith(
       1,
       expect.objectContaining({
-        name: "Conveyor",
-        component: { from: logisticsLibrary.id, id: "conveyor" },
+        id: "Conveyor",
+        component: { from: logisticsLibrary.id, id: "Conveyor" },
         parameterValues: {},
       }),
     );
+    // A place of the net is `Stage` already: the instance takes a number.
     expect(mutations.addComponentInstance).toHaveBeenNthCalledWith(
       2,
-      expect.objectContaining({ component: { id: "stage" } }),
+      expect.objectContaining({ id: "Stage2", component: { id: "Stage" } }),
     );
   });
 
@@ -436,7 +467,7 @@ describe("useCanvasInteractions", () => {
 
     interactions.clickPane({ x: 40, y: 60 });
     interactions.dropNode("place", { x: 0, y: 0 });
-    interactions.connect(connection("store", null, "m2", "in"));
+    interactions.connect(connection("Store", null, "M2", "In"));
 
     expect(mutations.addComponentInstance).not.toHaveBeenCalled();
     expect(mutations.addPlace).not.toHaveBeenCalled();
@@ -445,7 +476,7 @@ describe("useCanvasInteractions", () => {
       expect.objectContaining({ id: "host-rules", message: editor.refusal }),
     );
     // Nothing was added: what was selected stays, and the tool stays armed.
-    expect(selectedIds()).toEqual([belt.id]);
+    expect(selectedIds()).toEqual([beltKey]);
     expect(setEditionMode).not.toHaveBeenCalled();
   });
 });

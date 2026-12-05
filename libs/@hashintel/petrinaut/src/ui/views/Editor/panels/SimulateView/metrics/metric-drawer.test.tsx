@@ -10,10 +10,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import {
-  DEFAULT_PETRINAUT_EXTENSIONS,
-  generatePetrinautId,
-} from "@hashintel/petrinaut-core";
+import { DEFAULT_PETRINAUT_EXTENSIONS } from "@hashintel/petrinaut-core";
 
 import { SDCPNContext } from "../../../../../../react/document/sdcpn-context";
 import {
@@ -31,6 +28,7 @@ const mutations = vi.hoisted(() => ({
   addMetric: vi.fn(),
   updateMetric: vi.fn(),
   removeMetric: vi.fn(),
+  renameEntity: vi.fn(),
 }));
 vi.mock("../../../../../../react/editing/use-petrinaut-mutations", () => ({
   usePetrinautMutations: () => mutations,
@@ -74,23 +72,29 @@ beforeEach(() => {
   mutations.addMetric.mockReset();
   mutations.updateMetric.mockReset();
   mutations.removeMetric.mockReset();
+  // A rename answers whether it went to Core.
+  mutations.renameEntity.mockReset().mockReturnValue(true);
 });
 
 const queueLength: Metric = {
-  id: generatePetrinautId(),
-  name: "Queue length",
+  id: "queue_length",
   code: "return state.places.Queue.count;",
 };
 
 const sdcpnContextValue: SDCPNContextValue = {
   petriNetId: "test-net",
   petriNetDefinition: {
-    places: [],
+    places: [
+      { id: "Queue", colorId: null, dynamicsEnabled: false, x: 0, y: 0 },
+    ],
     transitions: [],
     types: [],
     parameters: [],
     differentialEquations: [],
-    metrics: [queueLength],
+    metrics: [
+      queueLength,
+      { id: "wait_time", code: "return state.places.Queue.count * 2;" },
+    ],
   },
   readonly: false,
   extensions: DEFAULT_PETRINAUT_EXTENSIONS,
@@ -136,7 +140,7 @@ const type = (label: string, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
 describe("MetricDrawer", () => {
-  it("creates a metric from a name and code, in a language session of its own", async () => {
+  it("creates a metric from an id and code, in a language session of its own", async () => {
     const { client, onClose, view } = renderDrawer();
 
     expect(client.initializeMetricSession).toHaveBeenCalledOnce();
@@ -147,14 +151,14 @@ describe("MetricDrawer", () => {
     expect(button(/Cancel$/)).toBeDefined();
     expect(button(/Create$/).disabled).toBe(true);
 
-    type("Metric name", "Throughput");
+    type("ID", "throughput");
     type("Metric code", "return 1;");
     expect(button(/Create$/).disabled).toBe(false);
 
     fireEvent.click(button(/Create$/));
     await waitFor(() => expect(mutations.addMetric).toHaveBeenCalledOnce());
-    expect(mutations.addMetric.mock.lastCall?.[0]).toMatchObject({
-      name: "Throughput",
+    expect(mutations.addMetric.mock.lastCall?.[0]).toEqual({
+      id: "throughput",
       code: "return 1;",
     });
     expect(onClose).toHaveBeenCalledOnce();
@@ -163,9 +167,31 @@ describe("MetricDrawer", () => {
     expect(client.killMetricSession).toHaveBeenCalledExactlyOnceWith(sessionId);
   });
 
-  it("saves a change to a metric under its own name, and deletes it", async () => {
+  it("refuses an id that is not one a metric can take, or that the net has", () => {
+    renderDrawer();
+    type("Metric code", "return 1;");
+
+    type("ID", "Throughput");
+    expect(button(/Create$/).disabled).toBe(true);
+    expect(
+      screen.getByText(/^The ID of a metric is written in snake_case/),
+    ).toBeDefined();
+
+    // A place of the net has the id `Queue`, and a metric has `queue_length`.
+    type("ID", "queue_length");
+    expect(button(/Create$/).disabled).toBe(true);
+    expect(
+      screen.getByText("The ID `queue_length` is taken. Every ID is unique."),
+    ).toBeDefined();
+
+    type("ID", "queue_length_2");
+    expect(button(/Create$/).disabled).toBe(false);
+  });
+
+  it("saves a change to a metric under its own id, and deletes it", async () => {
     const { onClose } = renderDrawer(queueLength);
 
+    expect(screen.getByRole("heading", { name: "queue_length" })).toBeDefined();
     expect(button(/Close$/)).toBeDefined();
     expect(button(/Save$/).disabled).toBe(true);
 
@@ -174,9 +200,10 @@ describe("MetricDrawer", () => {
     await waitFor(() =>
       expect(mutations.updateMetric).toHaveBeenCalledExactlyOnceWith({
         metricId: queueLength.id,
-        update: { name: "Queue length", code: "return 2;" },
+        update: { code: "return 2;" },
       }),
     );
+    expect(mutations.renameEntity).not.toHaveBeenCalled();
     expect(onClose).toHaveBeenCalledOnce();
 
     fireEvent.click(button(/Delete$/));
@@ -184,5 +211,45 @@ describe("MetricDrawer", () => {
       metricId: queueLength.id,
     });
     expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it("renames a metric whose id changed, then saves the rest under the new id", async () => {
+    const { onClose } = renderDrawer(queueLength);
+
+    // The id of another metric is not free, and the metric's own is.
+    type("ID", "wait_time");
+    expect(button(/Save$/).disabled).toBe(true);
+    type("ID", "queue_length");
+    expect(button(/Save$/).disabled).toBe(true);
+
+    type("ID", "backlog");
+    type("Metric code", "return 3;");
+    fireEvent.click(button(/Save$/));
+    await waitFor(() =>
+      expect(mutations.updateMetric).toHaveBeenCalledExactlyOnceWith({
+        metricId: "backlog",
+        update: { code: "return 3;" },
+      }),
+    );
+    expect(mutations.renameEntity).toHaveBeenCalledExactlyOnceWith({
+      kind: "metric",
+      id: "queue_length",
+      to: "backlog",
+    });
+    expect(mutations.renameEntity.mock.invocationCallOrder[0]).toBeLessThan(
+      mutations.updateMetric.mock.invocationCallOrder[0]!,
+    );
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("saves nothing when the rename is refused", async () => {
+    mutations.renameEntity.mockReturnValue(false);
+    const { onClose } = renderDrawer(queueLength);
+
+    type("ID", "backlog");
+    fireEvent.click(button(/Save$/));
+    await waitFor(() => expect(mutations.renameEntity).toHaveBeenCalledOnce());
+    expect(mutations.updateMetric).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
   });
 });

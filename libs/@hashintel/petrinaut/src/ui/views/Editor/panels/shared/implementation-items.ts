@@ -23,7 +23,7 @@ type ImplementationItem = {
  * document's own, and with `libraries` those of its imports, each under the
  * name of its library, without the ones `accepts` turns down. A loaded
  * document may bind a component that cannot stand behind the interface, or
- * one `accepts` turns down: the chosen one stays listed under its name until
+ * one `accepts` turns down: the chosen one stays listed under its id until
  * the choice changes.
  */
 export const implementationItems = (
@@ -35,17 +35,17 @@ export const implementationItems = (
 ): ImplementationItem[] => {
   const libraryName = ({ from }: ComponentReference) =>
     from === undefined ? undefined : (libraries?.get(from)?.name ?? from);
-  const item = (reference: ComponentReference, name: string) => {
+  const item = (reference: ComponentReference, label: string) => {
     const library = libraryName(reference);
     return {
       value: componentKey(reference),
-      text: library === undefined ? name : `${name}, from ${library}`,
+      text: library === undefined ? label : `${label}, from ${library}`,
       reference,
     };
   };
   const items = implementationsOf(sdcpn, iface, libraries)
     .filter(({ reference }) => accepts(reference))
-    .map(({ reference, component }) => item(reference, component.name));
+    .map(({ reference, component }) => item(reference, component.id));
   if (
     chosen === undefined ||
     items.some(({ reference }) => sameComponent(reference, chosen))
@@ -56,7 +56,7 @@ export const implementationItems = (
     ...items,
     item(
       chosen,
-      resolveComponent(sdcpn, chosen, libraries)?.name ?? "Unknown component",
+      resolveComponent(sdcpn, chosen, libraries)?.id ?? "Unknown component",
     ),
   ];
 };

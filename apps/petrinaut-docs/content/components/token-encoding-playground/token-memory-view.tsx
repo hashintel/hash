@@ -87,10 +87,10 @@ const FieldNote = ({
   token: EncodedToken;
   field: TokenLayoutField;
 }) => {
-  const { name, type } = field.element;
+  const { id, type } = field.element;
   // Read the way the codec reads it: an own property, or nothing.
-  const written = formatValue(getOwn(token.input, name));
-  const readBack = formatValue(token.decoded[name]);
+  const written = formatValue(getOwn(token.input, id));
+  const readBack = formatValue(token.decoded[id]);
   // A string leaves its text in the pool and only an id in the token.
   const stored =
     field.kind === "u64"
@@ -100,7 +100,7 @@ const FieldNote = ({
   return (
     <div className="pnd-memory-note">
       <div>
-        <strong>{name}</strong>{" "}
+        <strong>{id}</strong>{" "}
         {`${type} → ${field.kind}, offset ${field.byteOffset}, ${field.byteSize} B`}
       </div>
       <div>

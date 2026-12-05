@@ -128,9 +128,9 @@ const key = (pressed: string, init?: { shiftKey?: boolean }) => {
 
 const ONE_GROUP = [
   groupOf([
-    { id: "a", type: "place", name: "Alpha" },
-    { id: "b", type: "place", name: "Beta" },
-    { id: "c", type: "place", name: "Gamma" },
+    { id: "Alpha", type: "place", label: "Alpha" },
+    { id: "Beta", type: "place", label: "Beta" },
+    { id: "Gamma", type: "place", label: "Gamma" },
   ]),
 ];
 
@@ -196,15 +196,15 @@ describe("entity list keyboard flow", () => {
 
     focusRow("Alpha");
     key("Enter");
-    expect(selectedIds()).toEqual(["a"]);
+    expect(selectedIds()).toEqual(["Alpha"]);
 
     key("ArrowDown");
     expect(document.activeElement?.textContent).toContain("Beta");
-    expect(selectedIds()).toEqual(["b"]);
+    expect(selectedIds()).toEqual(["Beta"]);
 
     key("ArrowDown", { shiftKey: true });
     expect(document.activeElement?.textContent).toContain("Gamma");
-    expect(selectedIds()).toEqual(["b", "c"]);
+    expect(selectedIds()).toEqual(["Beta", "Gamma"]);
   });
 
   it("reaches the row menu with ArrowRight and returns with ArrowLeft", () => {
@@ -221,7 +221,7 @@ describe("entity list keyboard flow", () => {
 
   it("collapses a group with ArrowLeft and skips its hidden children", () => {
     renderList([
-      groupOf([{ id: "child", type: "place", name: "Child" }]),
+      groupOf([{ id: "Child", type: "place", label: "Child" }]),
       { ...groupOf([]), id: "group-types", name: "After" },
     ]);
 
@@ -241,7 +241,7 @@ describe("entity list keyboard flow", () => {
 
     fireEvent.click(rowOf("Group"));
     fireEvent.click(rowOf("Beta"));
-    expect(selectedIds()).toEqual(["b"]);
+    expect(selectedIds()).toEqual(["Beta"]);
   });
 });
 
@@ -249,9 +249,9 @@ describe("entity list mounting", () => {
   const nodes: EntityGroup = {
     ...groupOf(
       Array.from({ length: 100 }, (_, index) => ({
-        id: `p${index}`,
+        id: `Place${index}`,
         type: "place" as const,
-        name: `Place ${index}`,
+        label: `Place${index}`,
       })),
     ),
     name: "Nodes",
@@ -260,7 +260,7 @@ describe("entity list mounting", () => {
     id: "group-types",
     name: "Token Types",
     emptyGroupMessage: "No token types",
-    children: [{ id: "c1", type: "type", name: "Pallet" }],
+    children: [{ id: "Pallet", type: "type", label: "Pallet" }],
   };
 
   /** Calls `onMount` in the commit that mounts its children, before any render they deferred. */
@@ -302,8 +302,8 @@ describe("entity list mounting", () => {
 
     // Both headers and the first 80 entities.
     expect(rows.first).toHaveLength(82);
-    expect(rows.first.slice(0, 2)).toEqual(["Nodes", "Place 0"]);
-    expect(rows.first).toContain("Place 79");
+    expect(rows.first.slice(0, 2)).toEqual(["Nodes", "Place0"]);
+    expect(rows.first).toContain("Place79");
     expect(rows.first).toContain("Token Types");
     expect(rows.first).not.toContain("Pallet");
 
@@ -326,9 +326,9 @@ describe("entity list mounting", () => {
 
 describe("entity list renders", () => {
   const places = Array.from({ length: 50 }, (_, index) => ({
-    id: `p${index}`,
+    id: `Place${index}`,
     type: "place" as const,
-    name: `Place ${index}`,
+    label: `Place${index}`,
   }));
   const groups = [groupOf(places)];
 
@@ -353,29 +353,29 @@ describe("entity list renders", () => {
 
   it("renders at most the two rows whose selected state changes when the selection moves", () => {
     const list = <EntityList groups={groups} />;
-    const view = render(<Editor selectedId="p1">{list}</Editor>);
-    expect(rowOf("Place 1").getAttribute("aria-selected")).toBe("true");
+    const view = render(<Editor selectedId="Place1">{list}</Editor>);
+    expect(rowOf("Place1").getAttribute("aria-selected")).toBe("true");
 
     rowRenders.count = 0;
-    view.rerender(<Editor selectedId="p2">{list}</Editor>);
+    view.rerender(<Editor selectedId="Place2">{list}</Editor>);
 
-    expect(rowOf("Place 1").getAttribute("aria-selected")).toBe("false");
-    expect(rowOf("Place 2").getAttribute("aria-selected")).toBe("true");
+    expect(rowOf("Place1").getAttribute("aria-selected")).toBe("false");
+    expect(rowOf("Place2").getAttribute("aria-selected")).toBe("true");
     expect(rowRenders.count).toBeLessThanOrEqual(2);
   });
 
   it("renders at most the two rows whose menu comes and goes when the pointer moves", () => {
     render(
-      <Editor selectedId="p1">
+      <Editor selectedId="Place1">
         <EntityList groups={groups} />
       </Editor>,
     );
-    fireEvent.pointerEnter(rowOf("Place 7"));
+    fireEvent.pointerEnter(rowOf("Place7"));
 
     rowRenders.count = 0;
-    fireEvent.pointerEnter(rowOf("Place 9"));
+    fireEvent.pointerEnter(rowOf("Place9"));
 
-    expect(menuButtonOf("Place 9")).not.toBeNull();
+    expect(menuButtonOf("Place9")).not.toBeNull();
     expect(rowRenders.count).toBeLessThanOrEqual(2);
   });
 });

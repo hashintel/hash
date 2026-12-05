@@ -25,7 +25,7 @@ import type { SDCPN } from "../types/sdcpn";
  * a backend feeding the engine turns those back into `"true"`/`"false"`.
  */
 export type ExperimentRunPlan = {
-  /** Overridden net parameter variable names, sorted. */
+  /** Ids of the overridden net parameters, sorted. */
   readonly ids: readonly string[];
   readonly values: Float64Array;
 };

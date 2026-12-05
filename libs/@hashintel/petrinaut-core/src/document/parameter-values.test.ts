@@ -6,12 +6,11 @@ import {
 } from "./parameter-values";
 
 describe("deriveDefaultParameterValues", () => {
-  it("stores names colliding with Object.prototype members as own properties", () => {
+  it("stores ids colliding with Object.prototype members as own properties", () => {
     const values = deriveDefaultParameterValues([
       {
-        id: "param1",
+        id: "constructor",
         name: "Constructor",
-        variableName: "constructor",
         type: "real",
         defaultValue: "3",
       },
@@ -48,9 +47,8 @@ describe("mergeParameterValues", () => {
   it("merges store keys colliding with Object.prototype members as own properties", () => {
     const merged = mergeParameterValues({ constructor: "5" }, {}, [
       {
-        id: "param1",
+        id: "constructor",
         name: "Constructor",
-        variableName: "constructor",
         type: "real",
         defaultValue: "1",
       },

@@ -1,10 +1,8 @@
 import ts from "@typescript/typescript6";
 
-import { resolveComponent } from "../../composition/interfaces";
 import { getArcEndpoint } from "../../document/arc-endpoints";
 import { isSupportedArity } from "../../document/equation-arity";
 import {
-  createArcPlaceResolver,
   createTransitionLogicAvailabilityReader,
   DEFAULT_PETRINAUT_EXTENSIONS,
   getEffectiveTransitionLambdaType,
@@ -17,6 +15,7 @@ import {
   getStateConstraintExpression,
   type DualFormSurfaceKind,
 } from "../../hir";
+import { createArcTokenTypeResolver } from "../../hir/arc-token-type";
 import {
   adHocSlotKey,
   isValidAdHocVariableName,
@@ -33,6 +32,7 @@ import type { ConstraintSpace } from "../../constraints/constraint";
 import type {
   Color,
   ColorElementType,
+  ComponentReference,
   InputArc,
   OutputArc,
   SDCPN,
@@ -47,6 +47,29 @@ import type { VirtualFile } from "./create-language-service-host";
  */
 function sanitizeColorId(colorId: string): string {
   return colorId.replace(/[^a-zA-Z0-9_]/g, "");
+}
+
+/** What a token type's record type is generated from. */
+type TokenTypeShape = {
+  id: string;
+  elements: readonly { id: string; type: ColorElementType }[];
+};
+
+/**
+ * What tells a token type's generated types from every other's: its
+ * sanitized id for a type of the root net, as in `Color_<id>`. An id is
+ * unique within its net only, so a type of a component carries the component
+ * too, `<component id>__<id>`, behind its import for a component of a
+ * library.
+ */
+function colorTypeSuffix(
+  colorId: string,
+  component?: ComponentReference,
+): string {
+  const owner = component
+    ? [...(component.from === undefined ? [] : [component.from]), component.id]
+    : [];
+  return [...owner, colorId].map(sanitizeColorId).join("__");
 }
 
 /**
@@ -69,8 +92,8 @@ function toDynamicsDerivativeType(color: Color): string {
   const properties = color.elements
     .map((element) =>
       element.type === "real"
-        ? `  ${element.name}?: number;`
-        : `  ${element.name}?: never;`,
+        ? `  ${element.id}?: number;`
+        : `  ${element.id}?: never;`,
     )
     .join("\n");
 
@@ -93,16 +116,16 @@ function toDynamicsDerivativeType(color: Color): string {
  *   values (`string` never takes a Distribution or a sentinel).
  */
 function toKernelOutputTokenType(
-  color: Color,
+  color: TokenTypeShape,
   stochasticityEnabled: boolean,
 ): string {
   const properties = color.elements
     .map((element) => {
       if (element.type === "real" && stochasticityEnabled) {
-        return `  ${element.name}: number | Distribution;`;
+        return `  ${element.id}: number | Distribution;`;
       }
       const policy = TYPE_POLICIES[element.type];
-      return `  ${element.name}${policy.kernelOutputOptional ? "?" : ""}: ${
+      return `  ${element.id}${policy.kernelOutputOptional ? "?" : ""}: ${
         policy.tsKernelOutputType
       };`;
     })
@@ -181,57 +204,33 @@ const INPUT_COUNT_TYPE_DECLARATION = [
 ].join("\n");
 
 /**
- * Gets the display name for a place referenced by an arc, using scoped names for component ports.
- * For component port arcs: returns "InstanceName::PlaceName"
- * For regular place arcs: returns the place name as-is
+ * The name code reads the place an arc points at by.
+ * For component port arcs: returns "InstanceId::PortPlaceId"
+ * For regular place arcs: returns the place id as-is
  */
-function getPlaceDisplayNameForArc(
-  arc: InputArc | OutputArc,
-  sdcpn: SDCPN,
-): string {
+function getPlaceNameForArc(arc: InputArc | OutputArc): string {
   const endpoint = getArcEndpoint(arc);
 
   if (endpoint.kind === "place") {
-    // Regular place arc - use the place name directly
-    const place = sdcpn.places.find((p) => p.id === endpoint.placeId);
-    return place?.name ?? endpoint.placeId;
+    return endpoint.placeId;
   }
 
-  // Component port arc - use scoped name format
-  const instance = sdcpn.componentInstances?.find(
-    (i) => i.id === endpoint.componentInstanceId,
-  );
-  const component = instance
-    ? resolveComponent(sdcpn, instance.component)
-    : undefined;
-  const portPlace = component?.places.find(
-    (p) => p.id === endpoint.portPlaceId && p.isPort,
-  );
-
-  if (instance && portPlace) {
-    return `${instance.name}${SCOPE_SEPARATOR}${portPlace.name}`;
-  }
-
-  // Fallback to place ID if we can't resolve the place
   return endpoint.componentInstanceId + SCOPE_SEPARATOR + endpoint.portPlaceId;
 }
 
 /**
- * Every colour a place can carry: the root net's and all components', so port
- * places whose colour is component-local still resolve. Deduplicated by id (the
- * last definition wins). Empty when the colours extension is off.
+ * The token types of the root net by id (the last definition wins for a
+ * duplicate): what a place or an equation of the root net names. Empty when
+ * the colours extension is off. A component's types are its own, and are
+ * reached through the ports of its instances.
  */
-function collectColors(
+function collectRootColors(
   sdcpn: SDCPN,
   extensions: PetrinautExtensionSettings,
 ): Map<string, Color> {
-  const allColors = extensions.colors
-    ? [
-        ...sdcpn.types,
-        ...(sdcpn.components ?? []).flatMap((component) => component.types),
-      ]
-    : [];
-  return new Map(allColors.map((color) => [color.id, color]));
+  return new Map(
+    (extensions.colors ? sdcpn.types : []).map((color) => [color.id, color]),
+  );
 }
 
 /** The net's parameters as the `Parameters` record type. */
@@ -240,18 +239,24 @@ function parametersDefsFile(
   extensions: PetrinautExtensionSettings,
 ): VirtualFile {
   const parametersProperties = (extensions.parameters ? sdcpn.parameters : [])
-    .map((param) => `  "${param.variableName}": ${toTsType(param.type)};`)
+    .map((param) => `  "${param.id}": ${toTsType(param.type)};`)
     .join("\n");
   return { content: `export type Parameters = {\n${parametersProperties}\n};` };
 }
 
-/** A colour's token record as the `Color_<id>` type. */
-function colorDefsFile(color: Color): VirtualFile {
+/**
+ * A token type's record as its `Color_…` type: `Color_<id>` for a type of
+ * the root net, and for a type of `component` see `colorTypeSuffix`.
+ */
+function colorDefsFile(
+  color: TokenTypeShape,
+  component?: ComponentReference,
+): VirtualFile {
   const properties = color.elements
-    .map((el) => `  ${el.name}: ${toTsType(el.type)};`)
+    .map((el) => `  ${el.id}: ${toTsType(el.type)};`)
     .join("\n");
   return {
-    content: `export type Color_${sanitizeColorId(color.id)} = {\n${properties}\n}`,
+    content: `export type Color_${colorTypeSuffix(color.id, component)} = {\n${properties}\n}`,
   };
 }
 
@@ -287,8 +292,8 @@ export function generateVirtualFiles(
     ].join("\n"),
   });
 
-  const colorById = collectColors(sdcpn, extensions);
-  const resolveArcPlace = createArcPlaceResolver(sdcpn, sdcpn, {
+  const colorById = collectRootColors(sdcpn, extensions);
+  const resolveArcPlace = createArcTokenTypeResolver(sdcpn, sdcpn, {
     componentPortsEnabled: extensions.components,
   });
 
@@ -303,6 +308,31 @@ export function generateVirtualFiles(
       colorDefsFile(color),
     );
   }
+
+  /**
+   * What names the generated types of the token type an arc's place carries
+   * (`Color_<suffix>`, `Output_<suffix>`), with the line that imports its
+   * `Color_…` type. The file of a root type is written above. A component's
+   * type is reached through a port of an instance, and its file is written
+   * when the type is first asked for.
+   */
+  const tokenTypeReference = (
+    color: TokenTypeShape,
+    component: ComponentReference | undefined,
+  ): { suffix: string; importStatement: string } => {
+    const suffix = colorTypeSuffix(color.id, component);
+    const colorDefsPath = getItemFilePath("color-defs", {
+      colorId: color.id,
+      component,
+    });
+    if (component && !files.has(colorDefsPath)) {
+      files.set(colorDefsPath, colorDefsFile(color, component));
+    }
+    return {
+      suffix,
+      importStatement: `import type { Color_${suffix} } from "${colorDefsPath}";`,
+    };
+  };
 
   // Generate files for each differential equation
   for (const de of extensions.colors && extensions.dynamics
@@ -422,17 +452,22 @@ export function generateVirtualFiles(
         inputTypeProperties.push(`  "${name}": InputCount<"${name}">;`);
         continue;
       }
-      const sanitizedColorId = sanitizeColorId(binding.colorId);
-      const colorDefsPath = getItemFilePath("color-defs", {
-        colorId: binding.colorId,
-      });
+      const { suffix, importStatement } = tokenTypeReference(
+        {
+          id: binding.colorId,
+          elements: binding.elements.map((element) => ({
+            id: element.name,
+            type: element.type,
+          })),
+        },
+        binding.colorComponent,
+      );
       // Only add import if not already present (multiple arcs may share the same color)
-      const importStatement = `import type { Color_${sanitizedColorId} } from "${colorDefsPath}";`;
       if (!inputTypeImports.includes(importStatement)) {
         inputTypeImports.push(importStatement);
       }
       const tokenTuple = Array.from({ length: binding.tokenCount })
-        .fill(`Color_${sanitizedColorId}`)
+        .fill(`Color_${suffix}`)
         .join(", ");
       inputTypeProperties.push(
         `  "${name}": [${tokenTuple}] & InputCount<"${name}">;`,
@@ -447,21 +482,18 @@ export function generateVirtualFiles(
     const outputTokenTypeAliases = new Map<string, string>();
 
     for (const arc of transition.outputArcs) {
-      const place = resolveArcPlace(arc);
-      if (!extensions.colors || !place?.colorId) {
-        continue;
-      }
-      const color = colorById.get(place.colorId);
-      if (!color) {
+      const resolved = resolveArcPlace(arc);
+      // The type of the place, read in the net that holds the place.
+      const color = extensions.colors ? resolved?.tokenType : undefined;
+      if (!resolved || !color) {
         continue;
       }
 
-      const sanitizedColorId = sanitizeColorId(color.id);
-      const colorDefsPath = getItemFilePath("color-defs", {
-        colorId: color.id,
-      });
+      const { suffix, importStatement } = tokenTypeReference(
+        color,
+        resolved.component,
+      );
       // Only add import if not already present from input arcs or previous output arcs
-      const importStatement = `import type { Color_${sanitizedColorId} } from "${colorDefsPath}";`;
       if (
         !inputTypeImports.includes(importStatement) &&
         !outputTypeImports.includes(importStatement)
@@ -469,19 +501,19 @@ export function generateVirtualFiles(
         outputTypeImports.push(importStatement);
       }
       const tokenTuple = Array.from({ length: arc.weight })
-        .fill(`Output_${sanitizedColorId}`)
+        .fill(`Output_${suffix}`)
         .join(", ");
-      if (!outputTokenTypeAliases.has(sanitizedColorId)) {
+      if (!outputTokenTypeAliases.has(suffix)) {
         outputTokenTypeAliases.set(
-          sanitizedColorId,
-          `type Output_${sanitizedColorId} = ${toKernelOutputTokenType(
+          suffix,
+          `type Output_${suffix} = ${toKernelOutputTokenType(
             color,
             extensions.stochasticity,
           )};`,
         );
       }
-      const placeDisplayName = getPlaceDisplayNameForArc(arc, sdcpn);
-      outputTypeProperties.push(`  "${placeDisplayName}": [${tokenTuple}];`);
+      const placeName = getPlaceNameForArc(arc);
+      outputTypeProperties.push(`  "${placeName}": [${tokenTuple}];`);
     }
 
     const allImports = [...inputTypeImports, ...outputTypeImports];
@@ -594,7 +626,7 @@ export function generateVisualizerVirtualFiles(
     return files;
   }
 
-  const colorById = collectColors(sdcpn, extensions);
+  const colorById = collectRootColors(sdcpn, extensions);
   const parametersDefsPath = getItemFilePath("parameters-defs");
   files.set(parametersDefsPath, parametersDefsFile(sdcpn, extensions));
   for (const color of colorById.values()) {
@@ -683,12 +715,12 @@ export function generateVisualizerVirtualFiles(
  */
 function buildScenarioScopePrefix(
   scenarioEntries: ReadonlyArray<{
-    identifier: string;
+    id: string;
     type: ColorElementType | "ratio";
   }>,
 ): string {
   const scenarioProps = scenarioEntries
-    .map((entry) => `  "${entry.identifier}": ${toTsType(entry.type)};`)
+    .map((entry) => `  "${entry.id}": ${toTsType(entry.type)};`)
     .join("\n");
   const scenarioTypeDecl =
     scenarioProps.length > 0
@@ -732,7 +764,7 @@ export function generateScenarioSessionFiles(
   const { sessionId } = session;
 
   const commonPrefix = buildScenarioScopePrefix(
-    session.scenarioParameters.filter((p) => p.identifier.trim() !== ""),
+    session.scenarioParameters.filter((p) => p.id.trim() !== ""),
   );
 
   // Generate defs file (shared declarations for this session)
@@ -800,7 +832,7 @@ export function generateScenarioSessionFiles(
       } else {
         elementType = "number";
       }
-      initialStateTypeProperties.push(`  "${place.name}"?: ${elementType};`);
+      initialStateTypeProperties.push(`  "${place.id}"?: ${elementType};`);
     }
 
     const initialStateReturnType =
@@ -897,7 +929,7 @@ function buildMetricStateDefs(sdcpn: SDCPN): string {
       tokensType = "never[]";
     }
     placeStateProperties.push(
-      `  "${place.name}": { count: number; tokens: ${tokensType} };`,
+      `  "${place.id}": { count: number; tokens: ${tokensType} };`,
     );
   }
 
@@ -1011,7 +1043,7 @@ export function generateConstraintSessionFiles(
   if (session.space === "parameters") {
     const commonPrefix = buildScenarioScopePrefix(
       session.scenarioParameters.filter(
-        (parameter) => parameter.identifier.trim() !== "",
+        (parameter) => parameter.id.trim() !== "",
       ),
     );
     files.set(defsPath, { content: commonPrefix });
@@ -1076,7 +1108,7 @@ export function generateAdHocSessionFiles(
     state.variables
       .filter((variable) => isValidAdHocVariableName(variable.name))
       .map((variable) => ({
-        identifier: variable.name,
+        id: variable.name,
         type: variable.type,
       })),
   );
@@ -1216,7 +1248,7 @@ export function generateAdHocSessionFiles(
     }
 
     for (const [field, shared] of Object.entries(placeState.sharedColumns)) {
-      const column = elements.findIndex((element) => element.name === field);
+      const column = elements.findIndex((element) => element.id === field);
       if (column < 0) {
         continue;
       }
@@ -1239,7 +1271,7 @@ export function generateAdHocSessionFiles(
       }
       for (const [column, cell] of row.cells.entries()) {
         const element = elements[column];
-        if (!element || placeState.sharedColumns[element.name]) {
+        if (!element || placeState.sharedColumns[element.id]) {
           continue;
         }
         addValue(

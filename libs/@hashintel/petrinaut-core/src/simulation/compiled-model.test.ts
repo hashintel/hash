@@ -77,12 +77,12 @@ describe("compilePetrinautModel", () => {
   it("keeps repeated seeded runs isolated and deterministic", () => {
     const config = {
       initialMarking: {
-        place__susceptible: 20,
-        place__infected: 2,
-        place__recovered: 0,
+        Susceptible: 20,
+        Infected: 2,
+        Recovered: 0,
       },
       parameterValues: { infection_rate: "1.5", recovery_rate: "0.8" },
-      metrics: ["Infected Fraction"],
+      metrics: ["infected_fraction"],
       maxSteps: 10,
       dt: 0.1,
       seed: 4242,
@@ -99,9 +99,9 @@ describe("compilePetrinautModel", () => {
     ({ dt, maxTime, expectedFrames }) => {
       const result = model.run({
         initialMarking: {
-          place__susceptible: 20,
-          place__infected: 2,
-          place__recovered: 0,
+          Susceptible: 20,
+          Infected: 2,
+          Recovered: 0,
         },
         maxTime,
         dt,
@@ -118,10 +118,10 @@ describe("compilePetrinautModel", () => {
     expect(() =>
       model.run({
         initialMarking: { missing_place: 1 },
-        metrics: ["Missing metric"],
+        metrics: ["missing_metric"],
         maxSteps: 0,
       }),
-    ).toThrow('Metric "Missing metric" does not exist in the model');
+    ).toThrow('Metric "missing_metric" does not exist in the model');
   });
 
   it("uses the extension-sanitized model for metadata", () => {
@@ -129,9 +129,8 @@ describe("compilePetrinautModel", () => {
       sdcpn: {
         places: [
           {
-            id: "place",
-            name: "Place",
-            colorId: "color",
+            id: "Place",
+            colorId: "Color",
             dynamicsEnabled: false,
             x: 0,
             y: 0,
@@ -140,11 +139,10 @@ describe("compilePetrinautModel", () => {
         transitions: [],
         types: [
           {
-            id: "color",
-            name: "Color",
+            id: "Color",
             iconSlug: "circle",
             displayColor: "#000000",
-            elements: [{ elementId: "value", name: "value", type: "real" }],
+            elements: [{ id: "value", type: "real" }],
           },
         ],
         differentialEquations: [],
@@ -152,7 +150,6 @@ describe("compilePetrinautModel", () => {
           {
             id: "parameter",
             name: "Parameter",
-            variableName: "parameter",
             type: "real",
             defaultValue: "1",
           },
@@ -175,7 +172,7 @@ describe("compilePetrinautModel", () => {
     ).toBe(true);
   });
 
-  it("rejects duplicate metric names before runs can overwrite results", () => {
+  it("rejects duplicate metric ids before runs or HIR artifacts can be overwritten", () => {
     const metric = sirModel.petriNetDefinition.metrics?.[0];
     expect(metric).toBeDefined();
 
@@ -183,26 +180,12 @@ describe("compilePetrinautModel", () => {
       compilePetrinautModel({
         sdcpn: {
           ...sirModel.petriNetDefinition,
-          metrics: [metric!, { ...metric!, id: "duplicate-metric" }],
+          metrics: [metric!, { ...metric!, description: "Duplicate id" }],
         },
       }),
     ).toThrow(
-      'Model metric names must be unique because run results are keyed by name: "Infected Fraction"',
+      'Model metric ids must be unique because run results are keyed by id: "infected_fraction"',
     );
-  });
-
-  it("rejects duplicate metric ids before HIR artifacts can be overwritten", () => {
-    const metric = sirModel.petriNetDefinition.metrics?.[0];
-    expect(metric).toBeDefined();
-
-    expect(() =>
-      compilePetrinautModel({
-        sdcpn: {
-          ...sirModel.petriNetDefinition,
-          metrics: [metric!, { ...metric!, name: "Duplicate id" }],
-        },
-      }),
-    ).toThrow(`Model metric ids must be unique: "${metric!.id}"`);
   });
 
   it("rejects metrics that have no compiled artifact", () => {
@@ -210,35 +193,30 @@ describe("compilePetrinautModel", () => {
       compilePetrinautModel({
         sdcpn: {
           ...sirModel.petriNetDefinition,
-          metrics: [{ id: "empty", name: "Empty", code: "" }],
+          metrics: [{ id: "empty", code: "" }],
         },
       }),
     ).toThrow(
-      'Metric "Empty" has not been compiled. Check the model\'s metric diagnostics.',
+      'Metric "empty" has not been compiled. Check the model\'s metric diagnostics.',
     );
   });
 
-  it("returns metric names such as __proto__ as own result properties", () => {
-    const protoMetricModel = compilePetrinautModel({
-      sdcpn: {
-        ...sirModel.petriNetDefinition,
-        metrics: [
-          {
-            id: "proto-metric",
-            name: "__proto__",
-            code: "return 7;",
-          },
-        ],
-      },
-    });
-
-    const result = protoMetricModel.run({
-      metrics: ["__proto__"],
-      maxSteps: 0,
-      seed: 1,
-    });
-    expect(Object.hasOwn(result.metrics, "__proto__")).toBe(true);
-    expect(result.metrics.__proto__).toBe(7);
+  it("refuses a metric id such as __proto__, which run results would be keyed by", () => {
+    expect(() =>
+      compilePetrinautModel({
+        sdcpn: {
+          ...sirModel.petriNetDefinition,
+          metrics: [
+            {
+              id: "__proto__",
+              code: "return 7;",
+            },
+          ],
+        },
+      }),
+    ).toThrow(
+      'reserved JavaScript property names as identifiers: metric id "__proto__"',
+    );
   });
 
   it("validates model references before returning a ready runner", () => {
@@ -247,9 +225,8 @@ describe("compilePetrinautModel", () => {
         sdcpn: {
           places: [
             {
-              id: "place",
-              name: "Place",
-              colorId: "missing-color",
+              id: "Place",
+              colorId: "MissingColor",
               dynamicsEnabled: false,
               x: 0,
               y: 0,
@@ -262,7 +239,7 @@ describe("compilePetrinautModel", () => {
         },
       }),
     ).toThrow(
-      "Type with ID missing-color referenced by place place does not exist in SDCPN",
+      "Type with ID MissingColor referenced by place Place does not exist in SDCPN",
     );
   });
 
@@ -277,7 +254,6 @@ describe("compilePetrinautModel", () => {
           {
             id: "count",
             name: "Count",
-            variableName: "count",
             type: "integer",
             defaultValue: "1",
           },
@@ -298,11 +274,11 @@ describe("compilePetrinautModel", () => {
     (count) => {
       expect(() =>
         model.run({
-          initialMarking: { place__susceptible: count },
+          initialMarking: { Susceptible: count },
           maxSteps: 0,
         }),
       ).toThrow(
-        "Initial marking for uncolored place place__susceptible must be an integer between 0 and 4294967295",
+        "Initial marking for uncolored place Susceptible must be an integer between 0 and 4294967295",
       );
     },
   );
@@ -310,7 +286,6 @@ describe("compilePetrinautModel", () => {
   it("returns token counts only for root places advertised by metadata", () => {
     const place = (id: string) => ({
       id,
-      name: id,
       colorId: null,
       dynamicsEnabled: false,
       x: 0,
@@ -318,16 +293,15 @@ describe("compilePetrinautModel", () => {
     });
     const componentModel = compilePetrinautModel({
       sdcpn: {
-        places: [place("root")],
+        places: [place("Root")],
         transitions: [],
         types: [],
         differentialEquations: [],
         parameters: [],
         componentInstances: [
           {
-            id: "worker",
-            name: "Worker",
-            component: { id: "worker-component" },
+            id: "Worker",
+            component: { id: "WorkerComponent" },
             parameterValues: {},
             x: 0,
             y: 0,
@@ -335,9 +309,8 @@ describe("compilePetrinautModel", () => {
         ],
         components: [
           {
-            id: "worker-component",
-            name: "Worker component",
-            places: [place("internal")],
+            id: "WorkerComponent",
+            places: [place("Internal")],
             transitions: [],
             types: [],
             differentialEquations: [],
@@ -349,15 +322,15 @@ describe("compilePetrinautModel", () => {
     });
 
     expect(componentModel.metadata.places.map(({ id }) => id)).toEqual([
-      "root",
+      "Root",
     ]);
     expect(
       componentModel.run({
-        initialMarking: { root: 2 },
+        initialMarking: { Root: 2 },
         maxSteps: 0,
         seed: 1,
       }).finalPlaceTokenCounts,
-    ).toEqual({ root: 2 });
+    ).toEqual({ Root: 2 });
   });
 
   it("accepts record arrays for colors with no elements", () => {
@@ -365,9 +338,8 @@ describe("compilePetrinautModel", () => {
       sdcpn: {
         places: [
           {
-            id: "empty-colored-place",
-            name: "EmptyColoredPlace",
-            colorId: "empty-color",
+            id: "EmptyColoredPlace",
+            colorId: "EmptyColor",
             dynamicsEnabled: false,
             x: 0,
             y: 0,
@@ -376,8 +348,7 @@ describe("compilePetrinautModel", () => {
         transitions: [],
         types: [
           {
-            id: "empty-color",
-            name: "EmptyColor",
+            id: "EmptyColor",
             iconSlug: "circle",
             displayColor: "#000000",
             elements: [],
@@ -390,10 +361,10 @@ describe("compilePetrinautModel", () => {
 
     expect(
       emptyColorModel.run({
-        initialMarking: { "empty-colored-place": [{}, {}] },
+        initialMarking: { EmptyColoredPlace: [{}, {}] },
         maxSteps: 0,
         seed: 1,
       }).finalPlaceTokenCounts,
-    ).toEqual({ "empty-colored-place": 2 });
+    ).toEqual({ EmptyColoredPlace: 2 });
   });
 });

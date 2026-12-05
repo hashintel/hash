@@ -1,4 +1,3 @@
-import { resolveComponent } from "../composition/interfaces";
 /**
  * Surface contexts describe the model-derived environment a piece of user
  * code executes in: which parameters exist, which places deliver tokens (and
@@ -18,10 +17,9 @@ import { resolveComponent } from "../composition/interfaces";
  * lists colored output arcs in arc order (including zero-element colors,
  * which occupy no floats but must still be produced by kernels).
  *
- * When several arcs reference places with the same display name, the runtime
- * `input` object keeps the LAST arc's tokens (object key overwrite) —
- * both the merged `inputPlaces` bindings and name-based slot resolution
- * follow that rule.
+ * When several arcs reference the same place, the runtime `input` object
+ * keeps the LAST arc's tokens (object key overwrite) — both the merged
+ * `inputPlaces` bindings and name-based slot resolution follow that rule.
  *
  * `inputCounts` is wider than the slots: every input arc, of any type and
  * any colour, makes its place's live token count readable as
@@ -30,17 +28,21 @@ import { resolveComponent } from "../composition/interfaces";
  */
 import { getArcEndpoint } from "../document/arc-endpoints";
 import {
-  createArcPlaceResolver,
   DEFAULT_PETRINAUT_EXTENSIONS,
   getEffectiveTransitionLambdaType,
   getTransitionLogicAvailability,
   type PetrinautExtensionSettings,
 } from "../extensions/extensions";
+import {
+  createArcTokenTypeResolver,
+  type ArcTokenTypeResolver,
+} from "./arc-token-type";
 
 import type {
   Color,
   ColorElementType,
   ComponentInstance,
+  ComponentReference,
   DifferentialEquation,
   InputArc,
   OutputArc,
@@ -55,26 +57,39 @@ import type {
 export type HirNetScope = {
   places: Place[];
   parameters: Parameter[];
+  /**
+   * The net's token types: a place and a differential equation of the net
+   * name one of these by id. Absent, the root net's.
+   */
+  types?: Color[];
   componentInstances?: ComponentInstance[];
 };
 
 export type HirParameterInfo = {
-  /** The identifier used in user code (`parameters.<name>`). */
+  /** The identifier used in user code (`parameters.<name>`): the
+   * parameter's id. */
   name: string;
   type: ColorElementType;
 };
 
 export type HirTokenElementInfo = {
+  /** What code reads the attribute by (`token.<name>`): the attribute's id. */
   name: string;
   type: ColorElementType;
 };
 
 /** A place, as seen from a transition through its arcs (merged by name). */
 export type HirPlaceBinding = {
-  /** Display name used as the object key in user code (scoped
+  /** The object key in user code: the place's id (scoped
    * `Instance::Port` for component ports). */
   name: string;
+  /** The id of the place's token type, in the net that holds the place. */
   colorId: string;
+  /**
+   * For a port of a component instance: the component whose token type
+   * `colorId` names. Absent, the type is one of the net the code belongs to.
+   */
+  colorComponent?: ComponentReference;
   elements: HirTokenElementInfo[];
   /** Number of tokens delivered/produced (arc weight; last arc wins for
    * duplicate names, matching runtime object-key overwrite). */
@@ -86,7 +101,7 @@ export type HirPlaceBinding = {
  * `input.<name>.count` (see module doc).
  */
 export type HirInputPlaceCount = {
-  /** Display name, the key in `input` (last arc wins for duplicates). */
+  /** The place's id, the key in `input` (last arc wins for duplicates). */
   name: string;
   /** Index of that arc in `transition.inputArcs`: the engine passes the
    * place's count at this position of the `inputCounts` argument. */
@@ -99,7 +114,10 @@ export type HirInputPlaceCount = {
  */
 export type HirArcSlot = {
   name: string;
+  /** The id of the place's token type, in the net that holds the place. */
   colorId: string;
+  /** See `HirPlaceBinding.colorComponent`. */
+  colorComponent?: ComponentReference;
   elements: HirTokenElementInfo[];
   tokenCount: number;
   slotStart: number;
@@ -159,7 +177,7 @@ export type HirMetricContext = {
    * `parameters.<name>`. Empty when the parameters extension is disabled.
    * Scenario parameters are deliberately not exposed to metrics. */
   parameters: HirParameterInfo[];
-  /** ALL places of the root net, keyed by display name (last name wins for
+  /** ALL places of the root net, keyed by id (last one wins for
    * duplicates, matching the runtime object-key overwrite). */
   places: HirMetricPlaceInfo[];
   /**
@@ -169,7 +187,7 @@ export type HirMetricContext = {
   expected?: "real" | "boolean";
 };
 
-/** One scenario parameter, read in scenario code as `scenario.<identifier>`. */
+/** One scenario parameter, read in scenario code as `scenario.<name>`: its id. */
 export type HirScenarioParameterInfo = {
   name: string;
   type: ScenarioParameter["type"];
@@ -197,15 +215,14 @@ export type HirScenarioPlaceInfo = {
 
 /**
  * Context for a scenario's code-mode initial state: a bare body returning a
- * record keyed by place display name. `parameters` and `scenario` are
- * ambient.
+ * record keyed by place id. `parameters` and `scenario` are ambient.
  */
 export type HirScenarioCodeContext = {
   surface: "scenario-code";
   parameters: HirParameterInfo[];
   scenarioParameters: HirScenarioParameterInfo[];
-  /** ALL places keyed by display name (last name wins for duplicates,
-   * matching the runtime's name lookup). */
+  /** ALL places keyed by id (last one wins for duplicates, matching the
+   * runtime's lookup). */
   places: HirScenarioPlaceInfo[];
 };
 
@@ -240,47 +257,29 @@ const SCOPE_SEPARATOR = "::";
 
 function toParameterInfos(parameters: Parameter[]): HirParameterInfo[] {
   return parameters.map((parameter) => ({
-    name: parameter.variableName,
+    name: parameter.id,
     type: parameter.type,
   }));
 }
 
 /**
- * Display name for the place an arc points at — must match the property keys
- * generated for the LSP `Input`/`Output` types and the runtime
- * `input` objects (`Instance::Port` scoping for component ports).
+ * The name code reads the place an arc points at by — must match the
+ * property keys generated for the LSP `Input`/`Output` types and the runtime
+ * `input` objects: the place's id, or `<instance id>::<port id>` for a
+ * component port.
  */
-function getArcPlaceDisplayName(
-  arc: InputArc | OutputArc,
-  sdcpn: SDCPN,
-  net: HirNetScope,
-): string {
+function getArcPlaceName(arc: InputArc | OutputArc): string {
   const endpoint = getArcEndpoint(arc);
 
   if (endpoint.kind === "place") {
-    const place = net.places.find((pl) => pl.id === endpoint.placeId);
-    return place?.name ?? endpoint.placeId;
-  }
-
-  const instance = net.componentInstances?.find(
-    (inst) => inst.id === endpoint.componentInstanceId,
-  );
-  const component = instance
-    ? resolveComponent(sdcpn, instance.component)
-    : undefined;
-  const portPlace = component?.places.find(
-    (pl) => pl.id === endpoint.portPlaceId && pl.isPort,
-  );
-
-  if (instance && portPlace) {
-    return `${instance.name}${SCOPE_SEPARATOR}${portPlace.name}`;
+    return endpoint.placeId;
   }
 
   return endpoint.componentInstanceId + SCOPE_SEPARATOR + endpoint.portPlaceId;
 }
 
 type ArcCollection = {
-  /** Merged by display name; last arc wins (runtime key-overwrite parity). */
+  /** Merged by place name; last arc wins (runtime key-overwrite parity). */
   bindings: HirPlaceBinding[];
   /** Per-arc slots in arc order (engine filter applied). */
   slots: HirArcSlot[];
@@ -288,15 +287,10 @@ type ArcCollection = {
 
 function collectArcs(
   arcs: (InputArc | OutputArc)[],
-  sdcpn: SDCPN,
-  net: HirNetScope,
+  resolveArcPlace: ArcTokenTypeResolver,
   extensions: PetrinautExtensionSettings,
-  colorById: Map<string, Color>,
   options: { includeZeroElementColors: boolean },
 ): ArcCollection {
-  const resolveArcPlace = createArcPlaceResolver(sdcpn, net, {
-    componentPortsEnabled: extensions.components,
-  });
   const bindings = new Map<string, HirPlaceBinding>();
   const slots: HirArcSlot[] = [];
   let slotStart = 0;
@@ -305,37 +299,37 @@ function collectArcs(
     if ("type" in arc && arc.type === "inhibitor") {
       continue;
     }
-    const place = resolveArcPlace(arc);
-    if (!extensions.colors || !place?.colorId) {
-      continue;
-    }
-    const color = colorById.get(place.colorId);
-    if (!color) {
+    const resolved = resolveArcPlace(arc);
+    // The type of the place, read in the net that holds the place.
+    const color = extensions.colors ? resolved?.tokenType : undefined;
+    if (!resolved || !color) {
       continue;
     }
     if (color.elements.length === 0 && !options.includeZeroElementColors) {
       continue;
     }
 
-    const name = getArcPlaceDisplayName(arc, sdcpn, net);
-    const elements = color.elements.map((element) => ({
-      name: element.name,
-      type: element.type,
-    }));
+    const name = getArcPlaceName(arc);
+    const tokenType = {
+      colorId: color.id,
+      ...(resolved.component ? { colorComponent: resolved.component } : {}),
+      elements: color.elements.map((element) => ({
+        name: element.id,
+        type: element.type,
+      })),
+    };
 
     // Last arc with a given name wins, matching the runtime's object-key
     // overwrite when building `input`.
     bindings.set(name, {
       name,
-      colorId: color.id,
-      elements,
+      ...tokenType,
       tokenCount: arc.weight,
     });
 
     slots.push({
       name,
-      colorId: color.id,
-      elements,
+      ...tokenType,
       tokenCount: arc.weight,
       slotStart,
     });
@@ -346,49 +340,57 @@ function collectArcs(
 }
 
 /**
- * Every place an input arc connects to the transition, by display name (last
- * arc wins), with the index of that arc. Inhibitor arcs and uncoloured places
+ * Every place an input arc connects to the transition, by the name code
+ * reads it by (last arc wins), with the index of that arc. Inhibitor arcs and uncoloured places
  * count too: their tokens are not delivered, but their count is readable.
  */
 function collectInputCounts(
   arcs: InputArc[],
-  sdcpn: SDCPN,
-  net: HirNetScope,
-  extensions: PetrinautExtensionSettings,
+  resolveArcPlace: ArcTokenTypeResolver,
 ): HirInputPlaceCount[] {
-  const resolveArcPlace = createArcPlaceResolver(sdcpn, net, {
-    componentPortsEnabled: extensions.components,
-  });
   const byName = new Map<string, HirInputPlaceCount>();
   for (const [arcIndex, arc] of arcs.entries()) {
     if (!resolveArcPlace(arc)) {
       continue;
     }
-    const name = getArcPlaceDisplayName(arc, sdcpn, net);
+    const name = getArcPlaceName(arc);
     byName.delete(name);
     byName.set(name, { name, arcIndex });
   }
   return [...byName.values()];
 }
 
-function collectColors(
-  sdcpn: SDCPN,
+/**
+ * The token types of one net by id, the last one winning for a duplicate:
+ * none while the colours extension is off. An id is unique within its net
+ * only, so the types of two nets are never indexed together. A place or an
+ * equation names a type of the net that holds it.
+ */
+function indexTokenTypes(
+  types: readonly Color[],
   extensions: PetrinautExtensionSettings,
 ): Map<string, Color> {
-  const allColors = extensions.colors
-    ? [
-        ...sdcpn.types,
-        ...(sdcpn.components ?? []).flatMap((component) => component.types),
-      ]
-    : [];
-  return new Map(allColors.map((color) => [color.id, color]));
+  return new Map(
+    (extensions.colors ? types : []).map((color) => [color.id, color]),
+  );
+}
+
+/** The resolver for the arcs of a transition of `net`. */
+function createArcResolver(
+  sdcpn: SDCPN,
+  net: HirNetScope,
+  extensions: PetrinautExtensionSettings,
+): ArcTokenTypeResolver {
+  return createArcTokenTypeResolver(sdcpn, net, {
+    componentPortsEnabled: extensions.components,
+  });
 }
 
 /**
  * Builds the context for a differential equation: its colour's attributes
- * and its arity. `null` when the equation has no colour or the colour does
- * not exist. Pass `net` when the equation belongs to a component (its
- * parameters apply).
+ * and its arity. `null` when the equation has no colour or its net has no
+ * colour of that id. Pass `net` when the equation belongs to a component
+ * (its token types and its parameters apply).
  */
 export function buildDynamicsContext(
   sdcpn: SDCPN,
@@ -397,7 +399,9 @@ export function buildDynamicsContext(
   net: HirNetScope = sdcpn,
 ): HirDynamicsContext | null {
   const color = equation.colorId
-    ? collectColors(sdcpn, extensions).get(equation.colorId)
+    ? indexTokenTypes(net.types ?? sdcpn.types, extensions).get(
+        equation.colorId,
+      )
     : undefined;
   if (!color) {
     return null;
@@ -406,7 +410,7 @@ export function buildDynamicsContext(
     surface: "dynamics",
     parameters: toParameterInfos(extensions.parameters ? net.parameters : []),
     elements: color.elements.map((element) => ({
-      name: element.name,
+      name: element.id,
       type: element.type,
     })),
     arity: equation.arity,
@@ -415,7 +419,9 @@ export function buildDynamicsContext(
 
 /**
  * Builds the context for a place's visualizer: the place's colour attributes
- * (or none for an uncoloured place) and the net's parameters.
+ * (or none for an uncoloured place) and the net's parameters. Pass `net`
+ * when the place belongs to a component (its token types and its parameters
+ * apply).
  */
 export function buildVisualizerContext(
   sdcpn: SDCPN,
@@ -424,14 +430,14 @@ export function buildVisualizerContext(
   net: HirNetScope = sdcpn,
 ): HirVisualizerContext {
   const color = place.colorId
-    ? collectColors(sdcpn, extensions).get(place.colorId)
+    ? indexTokenTypes(net.types ?? sdcpn.types, extensions).get(place.colorId)
     : undefined;
   return {
     surface: "visualizer",
     parameters: toParameterInfos(extensions.parameters ? net.parameters : []),
     elements: color
       ? color.elements.map((element) => ({
-          name: element.name,
+          name: element.id,
           type: element.type,
         }))
       : null,
@@ -454,12 +460,11 @@ export function buildLambdaContext(
     extensions,
     net,
   );
+  const resolveArcPlace = createArcResolver(sdcpn, net, extensions);
   const { bindings, slots } = collectArcs(
     transition.inputArcs,
-    sdcpn,
-    net,
+    resolveArcPlace,
     extensions,
-    collectColors(sdcpn, extensions),
     { includeZeroElementColors: false },
   );
   return {
@@ -467,19 +472,14 @@ export function buildLambdaContext(
     parameters: toParameterInfos(extensions.parameters ? net.parameters : []),
     inputPlaces: bindings,
     inputSlots: slots,
-    inputCounts: collectInputCounts(
-      transition.inputArcs,
-      sdcpn,
-      net,
-      extensions,
-    ),
+    inputCounts: collectInputCounts(transition.inputArcs, resolveArcPlace),
     lambdaType: getEffectiveTransitionLambdaType(transition, availability),
   };
 }
 
 /**
- * Builds the context for a metric: every place of the root net by display
- * name. Uncolored places (and places whose color has no elements) expose
+ * Builds the context for a metric: every place of the root net by its id.
+ * Uncolored places (and places whose color has no elements) expose
  * `count` plus an empty-record `tokens` array. Root-net parameters are
  * exposed as ambient `parameters.<name>` reads (gated by the parameters
  * extension); scenario parameters are not available to metrics.
@@ -489,14 +489,14 @@ export function buildMetricContext(
   extensions: PetrinautExtensionSettings = DEFAULT_PETRINAUT_EXTENSIONS,
   expected: "real" | "boolean" = "real",
 ): HirMetricContext {
-  const colorById = collectColors(sdcpn, extensions);
+  const colorById = indexTokenTypes(sdcpn.types, extensions);
   const placesByName = new Map<string, HirMetricPlaceInfo>();
   for (const place of sdcpn.places) {
     const color = place.colorId ? colorById.get(place.colorId) : undefined;
-    placesByName.set(place.name, {
-      name: place.name,
+    placesByName.set(place.id, {
+      name: place.id,
       elements: (color?.elements ?? []).map((element) => ({
-        name: element.name,
+        name: element.id,
         type: element.type,
       })),
     });
@@ -513,9 +513,9 @@ function toScenarioParameterInfos(
   scenarioParameters: readonly ScenarioParameter[],
 ): HirScenarioParameterInfo[] {
   return scenarioParameters
-    .filter((parameter) => parameter.identifier.trim() !== "")
+    .filter((parameter) => parameter.id.trim() !== "")
     .map((parameter) => ({
-      name: parameter.identifier,
+      name: parameter.id,
       type: parameter.type,
     }));
 }
@@ -540,8 +540,8 @@ export function buildScenarioExpressionContext(
 
 /**
  * Builds the context for a scenario's code-mode initial state. Places are
- * keyed by display name; a later place with the same name wins, matching the
- * runtime's name lookup.
+ * keyed by id; a later place with the same id wins, matching the runtime's
+ * lookup.
  */
 export function buildScenarioCodeContext(
   netParameters: readonly Parameter[],
@@ -553,11 +553,11 @@ export function buildScenarioCodeContext(
   const placesByName = new Map<string, HirScenarioPlaceInfo>();
   for (const place of places) {
     const color = place.colorId ? colorById.get(place.colorId) : undefined;
-    placesByName.set(place.name, {
-      name: place.name,
+    placesByName.set(place.id, {
+      name: place.id,
       colored: color !== undefined,
       elements: (color?.elements ?? []).map((element) => ({
-        name: element.name,
+        name: element.id,
         type: element.type,
       })),
     });
@@ -580,21 +580,17 @@ export function buildKernelContext(
   extensions: PetrinautExtensionSettings = DEFAULT_PETRINAUT_EXTENSIONS,
   net: HirNetScope = sdcpn,
 ): HirKernelContext {
-  const colorById = collectColors(sdcpn, extensions);
+  const resolveArcPlace = createArcResolver(sdcpn, net, extensions);
   const inputs = collectArcs(
     transition.inputArcs,
-    sdcpn,
-    net,
+    resolveArcPlace,
     extensions,
-    colorById,
     { includeZeroElementColors: false },
   );
   const outputs = collectArcs(
     transition.outputArcs,
-    sdcpn,
-    net,
+    resolveArcPlace,
     extensions,
-    colorById,
     // Zero-element colored outputs still require a (token-count-sized) entry
     // in the kernel result, they just carry no attribute floats.
     { includeZeroElementColors: true },
@@ -604,12 +600,7 @@ export function buildKernelContext(
     parameters: toParameterInfos(extensions.parameters ? net.parameters : []),
     inputPlaces: inputs.bindings,
     inputSlots: inputs.slots,
-    inputCounts: collectInputCounts(
-      transition.inputArcs,
-      sdcpn,
-      net,
-      extensions,
-    ),
+    inputCounts: collectInputCounts(transition.inputArcs, resolveArcPlace),
     outputPlaces: outputs.bindings,
     outputSlots: outputs.slots,
     stochasticity: extensions.stochasticity,

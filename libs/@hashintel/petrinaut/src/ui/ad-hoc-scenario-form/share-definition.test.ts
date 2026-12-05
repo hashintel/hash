@@ -13,25 +13,22 @@ import type {
 const context: AdHocSynthesisContext = {
   netParameters: [
     {
-      id: "param-rate",
+      id: "rate",
       name: "Rate",
-      variableName: "rate",
       type: "real",
       defaultValue: "1.5",
     },
   ],
   places: [
     {
-      id: "place-pumps",
-      name: "Pumps",
-      colorId: "colour-pump",
+      id: "Pumps",
+      colorId: "Pump",
       dynamicsEnabled: false,
       x: 0,
       y: 0,
     },
     {
-      id: "place-queue",
-      name: "Queue",
+      id: "Queue",
       colorId: null,
       dynamicsEnabled: false,
       x: 0,
@@ -40,13 +37,12 @@ const context: AdHocSynthesisContext = {
   ],
   types: [
     {
-      id: "colour-pump",
-      name: "Pump",
+      id: "Pump",
       iconSlug: "circle",
       displayColor: "#000000",
       elements: [
-        { elementId: "e1", name: "pressure", type: "real" },
-        { elementId: "e2", name: "worn", type: "boolean" },
+        { id: "pressure", type: "real" },
+        { id: "worn", type: "boolean" },
       ],
     },
   ],
@@ -58,11 +54,9 @@ const definition = (): AdHocScenarioState => ({
     { name: "base", type: "real", expression: "1", optimize: null },
     { name: "boost", type: "real", expression: "base * 2", optimize: null },
   ],
-  netParameters: [
-    { parameterId: "param-rate", expression: "2", optimize: null },
-  ],
+  netParameters: [{ parameterId: "rate", expression: "2", optimize: null }],
   places: {
-    "place-pumps": {
+    Pumps: {
       kind: "coloured",
       variables: [],
       rows: [
@@ -76,7 +70,7 @@ const definition = (): AdHocScenarioState => ({
       ],
       sharedColumns: {},
     },
-    "place-queue": {
+    Queue: {
       kind: "uncoloured",
       count: { expression: "4", optimize: null },
     },
@@ -101,17 +95,17 @@ describe("shareContent", () => {
       },
       {
         type: "setExpression",
-        target: { kind: "netParameter", parameterId: "param-rate" },
+        target: { kind: "netParameter", parameterId: "rate" },
         expression: "boost",
       },
       {
         type: "setExpression",
-        target: { kind: "cell", placeId: "place-pumps", row: 0, column: 0 },
+        target: { kind: "cell", placeId: "Pumps", row: 0, column: 0 },
         expression: "5",
       },
       { type: "addVariable", placeId: null },
-      { type: "addVariable", placeId: "place-pumps" },
-      { type: "addTokenRow", placeId: "place-pumps" },
+      { type: "addVariable", placeId: "Pumps" },
+      { type: "addTokenRow", placeId: "Pumps" },
       {
         type: "toggleSelection",
         target: { kind: "variable", placeId: null, index: 0 },
@@ -130,7 +124,7 @@ describe("shareContent", () => {
     const previous = definition();
     const next = definition();
     next.variables[1]!.expression = "base * 3";
-    next.places["place-queue"] = {
+    next.places["Queue"] = {
       kind: "uncoloured",
       count: { expression: "5", optimize: null },
     };
@@ -142,8 +136,8 @@ describe("shareContent", () => {
     expect(shared.variables[0]).toBe(previous.variables[0]);
     expect(shared.variables[1]).toBe(next.variables[1]);
     expect(shared.netParameters).toBe(previous.netParameters);
-    expect(shared.places["place-pumps"]).toBe(previous.places["place-pumps"]);
-    expect(shared.places["place-queue"]).toBe(next.places["place-queue"]);
+    expect(shared.places["Pumps"]).toBe(previous.places["Pumps"]);
+    expect(shared.places["Queue"]).toBe(next.places["Queue"]);
   });
 
   it("takes a list that grew, shrank or changed its order as changed", () => {
@@ -172,15 +166,15 @@ describe("shareContent", () => {
 
   it("takes places in another order as changed, and keeps each place", () => {
     const previous = definition();
-    const { "place-pumps": pumps, "place-queue": queue } = definition().places;
+    const { Pumps: pumps, Queue: queue } = definition().places;
 
     const shared = shareContent(previous, {
       ...definition(),
-      places: { "place-queue": queue!, "place-pumps": pumps! },
+      places: { Queue: queue!, Pumps: pumps! },
     });
 
-    expect(Object.keys(shared.places)).toEqual(["place-queue", "place-pumps"]);
-    expect(shared.places["place-pumps"]).toBe(previous.places["place-pumps"]);
-    expect(shared.places["place-queue"]).toBe(previous.places["place-queue"]);
+    expect(Object.keys(shared.places)).toEqual(["Queue", "Pumps"]);
+    expect(shared.places["Pumps"]).toBe(previous.places["Pumps"]);
+    expect(shared.places["Queue"]).toBe(previous.places["Queue"]);
   });
 });

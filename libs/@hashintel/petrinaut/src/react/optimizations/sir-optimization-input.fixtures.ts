@@ -8,10 +8,10 @@ import { sirModel } from "@hashintel/petrinaut-core/examples";
 import { lowerConstraint } from "@hashintel/petrinaut-core/hir";
 
 const scenario = sirModel.petriNetDefinition.scenarios?.find(
-  (candidate) => candidate.id === "scenario__seasonal_flu",
+  (candidate) => candidate.id === "seasonal_flu",
 );
 const metric = sirModel.petriNetDefinition.metrics?.find(
-  (candidate) => candidate.id === "metric__infected_fraction",
+  (candidate) => candidate.id === "infected_fraction",
 );
 if (!scenario || !metric) {
   throw new Error("The SIR optimization fixtures are incomplete");
@@ -49,7 +49,7 @@ export const sirOptimizationInput = petrinautOptimizationInputSchema.parse({
     },
   },
   objective: {
-    metricId: "metric__infected_fraction",
+    metricId: "infected_fraction",
     direction: "minimize",
   },
   execution: { seed: 1, dt: 1, maxTime: 180 },
@@ -99,7 +99,7 @@ export const sirOverridingOptimizationScenario: Scenario = {
   ...scenario,
   parameterOverrides: {
     ...scenario.parameterOverrides,
-    param__infection_rate: "scenario.infected_ratio * 20",
+    infection_rate: "scenario.infected_ratio * 20",
   },
 };
 
@@ -134,7 +134,7 @@ const sirSwitchedOptimizationScenario: Scenario = {
   ...scenario,
   scenarioParameters: [
     ...scenario.scenarioParameters,
-    { type: "boolean", identifier: "isolation", default: 0 },
+    { type: "boolean", id: "isolation", default: 0 },
   ],
 };
 

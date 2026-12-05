@@ -122,7 +122,7 @@ const focusRowIn = (container: HTMLElement | null, cellId: string) => {
  * every entity (place, transition, type, differential equation, parameter)
  * is a one-line cell — inspired by Observable notebooks. Everything an
  * expanded cell shows edits in place through the same mutations as the
- * properties panel — names, fields, arc weights, type assignments, and the
+ * properties panel — ids, fields, arc weights, type assignments, and the
  * code editors; only adding and removing nodes, arcs, and fields stays in
  * Canvas view. Cells are
  * closed by default and stay as the user leaves them: the caret or
@@ -263,6 +263,14 @@ const NotebookViewContent = ({
       }
       return next;
     });
+  };
+
+  // A cell is open by its id. The id it had stays in the set, so that the
+  // cell is still open after an undo of the rename.
+  const keepRenamedCellExpanded = (from: string, to: string) => {
+    setExpandedIds((previous) =>
+      previous.has(from) ? new Set(previous).add(to) : previous,
+    );
   };
 
   const toggleKind = (kind: NotebookCellKind) => {
@@ -432,6 +440,7 @@ const NotebookViewContent = ({
             selectedConnections={selectedConnections}
             onSelectCell={selectCell}
             onSetCellExpanded={setCellExpanded}
+            onCellRenamed={keepRenamedCellExpanded}
             onNavigateToCell={navigateToCell}
             onFocusSearch={focusSearch}
           />

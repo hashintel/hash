@@ -238,12 +238,12 @@ export const ExperimentMetricRow = ({
     metric.kind === "expression" && metric.sourceMetricId === null;
   const placeOptions: SelectItem<string>[] = sdcpn.places.map((place) => ({
     value: place.id,
-    text: place.name,
+    text: place.id,
   }));
   const transitionOptions: SelectItem<string>[] = sdcpn.transitions.map(
     (transition) => ({
       value: transition.id,
-      text: transition.name,
+      text: transition.id,
     }),
   );
   const updateMetric = (patch: Partial<ExperimentMetricDraft>) => {

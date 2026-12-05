@@ -10,7 +10,6 @@ import type { Color, Place, SDCPN, Transition } from "../types/sdcpn";
 function place(id: string, overrides: Partial<Place> = {}): Place {
   return {
     id,
-    name: id,
     colorId: null,
     dynamicsEnabled: false,
     x: 0,
@@ -26,7 +25,6 @@ function transition(
 ): Transition {
   return {
     id,
-    name: id,
     inputArcs,
     outputArcs,
     lambdaType: "predicate",
@@ -40,7 +38,6 @@ function transition(
 function color(id: string, elements: Color["elements"]): Color {
   return {
     id,
-    name: id,
     iconSlug: "circle",
     displayColor: "#00FF00",
     elements,
@@ -72,9 +69,9 @@ describe("assessGpuEligibility", () => {
   it("derives a capacity for a typed place that declares none", () => {
     const result = assessGpuEligibility(
       net({
-        types: [color("c", [{ elementId: "x", name: "x", type: "real" }])],
-        places: [place("p", { colorId: "c" })],
-        transitions: [transition("t", [], [{ placeId: "p", weight: 1 }])],
+        types: [color("Item", [{ id: "x", type: "real" }])],
+        places: [place("Pool", { colorId: "Item" })],
+        transitions: [transition("Fire", [], [{ placeId: "Pool", weight: 1 }])],
       }),
     );
 
@@ -83,7 +80,7 @@ describe("assessGpuEligibility", () => {
     // detects overflow instead of blocking firings.
     expect(result.eligible).toBe(true);
     if (!result.eligible) return;
-    const typed = result.profile.places.find((entry) => entry.id === "p");
+    const typed = result.profile.places.find((entry) => entry.id === "Pool");
     expect(typed?.capacitySource).toBe("derived");
     expect(typed?.capacity).toBe(0);
   });
@@ -92,13 +89,13 @@ describe("assessGpuEligibility", () => {
     const result = assessGpuEligibility(
       net({
         types: [
-          color("c", [
-            { elementId: "x", name: "x", type: "real" },
-            { elementId: "n", name: "n", type: "integer" },
+          color("Item", [
+            { id: "x", type: "real" },
+            { id: "n", type: "integer" },
           ]),
         ],
-        places: [place("p", { colorId: "c", capacity: 4 })],
-        transitions: [transition("t", [], [{ placeId: "p", weight: 1 }])],
+        places: [place("Pool", { colorId: "Item", capacity: 4 })],
+        transitions: [transition("Fire", [], [{ placeId: "Pool", weight: 1 }])],
       }),
     );
 
@@ -115,9 +112,11 @@ describe("assessGpuEligibility", () => {
     (type) => {
       const result = assessGpuEligibility(
         net({
-          types: [color("c", [{ elementId: "s", name: "s", type }])],
-          places: [place("p", { colorId: "c", capacity: 2 })],
-          transitions: [transition("t", [], [{ placeId: "p", weight: 1 }])],
+          types: [color("Item", [{ id: "s", type }])],
+          places: [place("Pool", { colorId: "Item", capacity: 2 })],
+          transitions: [
+            transition("Fire", [], [{ placeId: "Pool", weight: 1 }]),
+          ],
         }),
       );
 
@@ -134,10 +133,14 @@ describe("assessGpuEligibility", () => {
     // (`pair-selection.ts`), so the scan keeps the CPU's first-passing choice.
     const result = assessGpuEligibility(
       net({
-        types: [color("c", [{ elementId: "x", name: "x", type: "real" }])],
-        places: [place("p", { colorId: "c", capacity: 8 })],
+        types: [color("Item", [{ id: "x", type: "real" }])],
+        places: [place("Pool", { colorId: "Item", capacity: 8 })],
         transitions: [
-          transition("t", [{ placeId: "p", weight: 2, type: "standard" }], []),
+          transition(
+            "Fire",
+            [{ placeId: "Pool", weight: 2, type: "standard" }],
+            [],
+          ),
         ],
       }),
     );
@@ -153,10 +156,14 @@ describe("assessGpuEligibility", () => {
     // tokens silently.
     const pairNet = (capacity: number) =>
       net({
-        types: [color("c", [{ elementId: "x", name: "x", type: "real" }])],
-        places: [place("p", { colorId: "c", capacity })],
+        types: [color("Item", [{ id: "x", type: "real" }])],
+        places: [place("Pool", { colorId: "Item", capacity })],
         transitions: [
-          transition("t", [{ placeId: "p", weight: 2, type: "standard" }], []),
+          transition(
+            "Fire",
+            [{ placeId: "Pool", weight: 2, type: "standard" }],
+            [],
+          ),
         ],
       });
 
@@ -178,10 +185,14 @@ describe("assessGpuEligibility", () => {
     // way to walk combinations in the engine's order.
     const result = assessGpuEligibility(
       net({
-        types: [color("c", [{ elementId: "x", name: "x", type: "real" }])],
-        places: [place("p", { colorId: "c", capacity: 8 })],
+        types: [color("Item", [{ id: "x", type: "real" }])],
+        places: [place("Pool", { colorId: "Item", capacity: 8 })],
         transitions: [
-          transition("t", [{ placeId: "p", weight: 3, type: "standard" }], []),
+          transition(
+            "Fire",
+            [{ placeId: "Pool", weight: 3, type: "standard" }],
+            [],
+          ),
         ],
       }),
     );
@@ -196,12 +207,12 @@ describe("assessGpuEligibility", () => {
   it("allows a weighted arc on an untyped place, which needs no enumeration", () => {
     const result = assessGpuEligibility(
       net({
-        places: [place("p"), place("q")],
+        places: [place("Pool"), place("Sink")],
         transitions: [
           transition(
-            "t",
-            [{ placeId: "p", weight: 3, type: "standard" }],
-            [{ placeId: "q", weight: 1 }],
+            "Fire",
+            [{ placeId: "Pool", weight: 3, type: "standard" }],
+            [{ placeId: "Sink", weight: 1 }],
           ),
         ],
       }),
@@ -214,13 +225,16 @@ describe("assessGpuEligibility", () => {
     // An inhibitor consumes nothing, so there is no combination to choose.
     const result = assessGpuEligibility(
       net({
-        types: [color("c", [{ elementId: "x", name: "x", type: "real" }])],
-        places: [place("p", { colorId: "c", capacity: 8 }), place("q")],
+        types: [color("Item", [{ id: "x", type: "real" }])],
+        places: [
+          place("Pool", { colorId: "Item", capacity: 8 }),
+          place("Sink"),
+        ],
         transitions: [
           transition(
-            "t",
-            [{ placeId: "p", weight: 4, type: "inhibitor" }],
-            [{ placeId: "q", weight: 1 }],
+            "Fire",
+            [{ placeId: "Pool", weight: 4, type: "inhibitor" }],
+            [{ placeId: "Sink", weight: 1 }],
           ),
         ],
       }),
@@ -234,18 +248,18 @@ describe("assessGpuEligibility", () => {
     // per run: 100k single-word tokens (400 KB) now pass, 10M do not.
     const accepted = assessGpuEligibility(
       net({
-        types: [color("c", [{ elementId: "x", name: "x", type: "real" }])],
-        places: [place("p", { colorId: "c", capacity: 100_000 })],
-        transitions: [transition("t", [], [{ placeId: "p", weight: 1 }])],
+        types: [color("Item", [{ id: "x", type: "real" }])],
+        places: [place("Pool", { colorId: "Item", capacity: 100_000 })],
+        transitions: [transition("Fire", [], [{ placeId: "Pool", weight: 1 }])],
       }),
     );
     expect(accepted.eligible).toBe(true);
 
     const result = assessGpuEligibility(
       net({
-        types: [color("c", [{ elementId: "x", name: "x", type: "real" }])],
-        places: [place("p", { colorId: "c", capacity: 10_000_000 })],
-        transitions: [transition("t", [], [{ placeId: "p", weight: 1 }])],
+        types: [color("Item", [{ id: "x", type: "real" }])],
+        places: [place("Pool", { colorId: "Item", capacity: 10_000_000 })],
+        transitions: [transition("Fire", [], [{ placeId: "Pool", weight: 1 }])],
       }),
     );
 
@@ -257,7 +271,7 @@ describe("assessGpuEligibility", () => {
   });
 
   it("rejects a net with nothing to simulate", () => {
-    const result = assessGpuEligibility(net({ places: [place("p")] }));
+    const result = assessGpuEligibility(net({ places: [place("Pool")] }));
 
     expect(result.eligible).toBe(false);
     if (result.eligible) return;
@@ -282,26 +296,24 @@ describe("assessGpuEligibility", () => {
 
   it("rejects composed and multi-token dynamics, which the shader does not integrate", () => {
     const base = {
-      types: [
-        color("c", [{ elementId: "x", name: "x", type: "real" as const }]),
-      ],
+      types: [color("Item", [{ id: "x", type: "real" as const }])],
       differentialEquations: [
-        { id: "flow", name: "Flow", colorId: "c", code: "", arity: 1 },
-        { id: "pull", name: "Pull", colorId: "c", code: "", arity: 2 },
+        { id: "Flow", colorId: "Item", code: "", arity: 1 },
+        { id: "Pull", colorId: "Item", code: "", arity: 2 },
       ],
-      transitions: [transition("t", [], [{ placeId: "p", weight: 1 }])],
+      transitions: [transition("Fire", [], [{ placeId: "Pool", weight: 1 }])],
     };
 
     const composed = assessGpuEligibility(
       net({
         ...base,
         places: [
-          place("p", {
-            colorId: "c",
+          place("Pool", {
+            colorId: "Item",
             dynamicsEnabled: true,
             dynamics: [
-              { differentialEquationId: "flow" },
-              { differentialEquationId: "flow" },
+              { differentialEquationId: "Flow" },
+              { differentialEquationId: "Flow" },
             ],
           }),
         ],
@@ -310,7 +322,7 @@ describe("assessGpuEligibility", () => {
     expect(composed.eligible).toBe(false);
     if (composed.eligible) return;
     expect(composed.reasons).toMatchObject([
-      { code: "composed-dynamics", itemId: "p" },
+      { code: "composed-dynamics", itemId: "Pool" },
     ]);
     expect(formatGpuIneligibility(composed.reasons)).toMatch(/composes 2/);
 
@@ -318,10 +330,10 @@ describe("assessGpuEligibility", () => {
       net({
         ...base,
         places: [
-          place("p", {
-            colorId: "c",
+          place("Pool", {
+            colorId: "Item",
             dynamicsEnabled: true,
-            dynamics: [{ differentialEquationId: "pull" }],
+            dynamics: [{ differentialEquationId: "Pull" }],
           }),
         ],
       }),
@@ -335,12 +347,12 @@ describe("assessGpuEligibility", () => {
       net({
         ...base,
         places: [
-          place("p", {
-            colorId: "c",
+          place("Pool", {
+            colorId: "Item",
             dynamicsEnabled: false,
             dynamics: [
-              { differentialEquationId: "pull" },
-              { differentialEquationId: "flow" },
+              { differentialEquationId: "Pull" },
+              { differentialEquationId: "Flow" },
             ],
           }),
         ],
@@ -353,13 +365,13 @@ describe("assessGpuEligibility", () => {
     const result = assessGpuEligibility(
       net({
         types: [
-          color("c", [
-            { elementId: "x", name: "x", type: "string" },
-            { elementId: "y", name: "y", type: "uuid" },
+          color("Item", [
+            { id: "x", type: "string" },
+            { id: "y", type: "uuid" },
           ]),
         ],
-        places: [place("p", { colorId: "c" })],
-        transitions: [transition("t", [], [{ placeId: "p", weight: 1 }])],
+        places: [place("Pool", { colorId: "Item" })],
+        transitions: [transition("Fire", [], [{ placeId: "Pool", weight: 1 }])],
       }),
     );
 

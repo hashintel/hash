@@ -43,8 +43,8 @@ const compileTokenRecord = (
   );
   const token = createUserKeyedRecord<InitialTokenAttributeValue>();
   for (const element of elements) {
-    token[element.name] = TYPE_POLICIES[element.type].encodeAtRest(
-      coerced[element.name]!,
+    token[element.id] = TYPE_POLICIES[element.type].encodeAtRest(
+      coerced[element.id]!,
     );
   }
   return token;
@@ -57,7 +57,7 @@ const tokenRecordsFromRows = (
   rows.map((row) => {
     const token = createUserKeyedRecord<unknown>();
     elements.forEach((element, index) => {
-      token[element.name] = row[index];
+      token[element.id] = row[index];
     });
     return compileTokenRecord(token, elements);
   });
@@ -74,16 +74,16 @@ const normalizeTokenRecords = (
 
 /**
  * Evaluates a code-mode initial state body. The body returns a record keyed by
- * place NAME (not id), with numbers for uncoloured places and token-record
- * arrays for coloured ones.
+ * place id, with numbers for uncoloured places and token-record arrays for
+ * coloured ones.
  */
 export const compileCodeModeInitialState = (args: {
   prepared: PreparedScenarioItem;
   bindings: HirInterpretBindings;
-  placeByName: ReadonlyMap<string, Place>;
+  placeById: ReadonlyMap<string, Place>;
   typeById: ReadonlyMap<string, Color>;
 }): InitialStateOutcome => {
-  const { bindings, placeByName, prepared, typeById } = args;
+  const { bindings, placeById, prepared, typeById } = args;
   // Keyed by place id, but the key set derives from whatever record the
   // user-authored code block returns: no prototype.
   const marking: InitialMarking = createUserKeyedRecord();
@@ -107,15 +107,15 @@ export const compileCodeModeInitialState = (args: {
     });
     return { marking, errors };
   }
-  for (const [placeName, tokens] of Object.entries(evaluated.value)) {
-    const place = placeByName.get(placeName);
+  for (const [placeId, tokens] of Object.entries(evaluated.value)) {
+    const place = placeById.get(placeId);
     if (!place) {
       // The type checker cannot see the keys when the inferred return type
       // collapses to unknown (a ternary whose branches return different
-      // records), so the name is checked again here.
+      // records), so the id is checked again here.
       errors.push({
         itemId: "__code__",
-        message: `Initial state code returned \`${placeName}\`, which is not a place in this net.`,
+        message: `Initial state code returned \`${placeId}\`, which is not a place in this net.`,
       });
       continue;
     }

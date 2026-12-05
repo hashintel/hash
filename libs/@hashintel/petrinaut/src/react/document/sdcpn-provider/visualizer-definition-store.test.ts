@@ -13,8 +13,7 @@ import type { DocChangeEvent, SDCPN } from "@hashintel/petrinaut-core";
 const initial: SDCPN = {
   places: [
     {
-      id: "place",
-      name: "Place",
+      id: "Place",
       x: 0,
       y: 0,
       colorId: null,
@@ -77,10 +76,14 @@ it("flushes on interaction, structural changes, and visualizer toggles", () => {
   expect(view.get()).toBe(instance.definition.get());
   edit("new draft");
   const placeId = instance.definition.get().places[0]!.id;
-  instance.mutations.updatePlace({ placeId, update: { name: "Renamed" } });
+  instance.mutations.renameEntity({
+    kind: "place",
+    id: placeId,
+    to: "Renamed",
+  });
   expect(view.get()).toBe(instance.definition.get());
   instance.mutations.updatePlace({
-    placeId,
+    placeId: "Renamed",
     update: { visualizerCode: undefined },
   });
   expect(view.get()).toBe(instance.definition.get());
@@ -109,7 +112,7 @@ it("bounds continuous typing latency and cancels work on unsubscribe", () => {
 it("coalesces component visualizers and flushes changes to other component fields", () => {
   const { instance, view, unsubscribe } = setup({
     ...initial,
-    components: [{ ...initial, id: "component", name: "Component" }],
+    components: [{ ...initial, id: "Component" }],
   });
   const before = view.get();
   const component = instance.definition.get().components![0]!;
@@ -119,10 +122,11 @@ it("coalesces component visualizers and flushes changes to other component field
     update: { visualizerCode: "component code" },
   });
   expect(view.get()).toBe(before);
-  instance.mutations.updatePlace({
+  instance.mutations.renameEntity({
     targetComponentId: component.id,
-    placeId: component.places[0]!.id,
-    update: { name: "Renamed" },
+    kind: "place",
+    id: component.places[0]!.id,
+    to: "Renamed",
   });
   expect(view.get()).toBe(instance.definition.get());
   unsubscribe();

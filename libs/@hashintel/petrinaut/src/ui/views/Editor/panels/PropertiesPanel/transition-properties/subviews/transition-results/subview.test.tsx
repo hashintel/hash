@@ -33,42 +33,48 @@ afterEach(() => {
 });
 
 const item: Color = {
-  id: "item",
-  name: "Item",
+  id: "Item",
   iconSlug: "circle",
   displayColor: "#3366ff",
-  elements: [{ elementId: "mass", name: "mass", type: "real" }],
+  elements: [{ id: "mass", type: "real" }],
 };
-const part: Color = { ...item, id: "part", name: "Part" };
+const part: Color = { ...item, id: "Part" };
+// The net has a token type of the id the component gives its own: a port
+// takes the component's.
+const partOfTheNet: Color = {
+  ...part,
+  elements: [{ id: "serial", type: "integer" }],
+};
 
-const place = (
-  id: string,
-  name: string,
-  colorId: string | null,
-  isPort = false,
-): Place => ({ id, name, colorId, dynamicsEnabled: false, isPort, x: 0, y: 0 });
+const place = (id: string, colorId: string | null, isPort = false): Place => ({
+  id,
+  colorId,
+  dynamicsEnabled: false,
+  isPort,
+  x: 0,
+  y: 0,
+});
 
 const port = (portPlaceId: string) => ({
   endpoint: {
     kind: "componentPort",
-    componentInstanceId: "m1",
+    componentInstanceId: "Machine",
     portPlaceId,
   } as const,
 });
 
 const assemble: Transition = {
-  id: "assemble",
-  name: "Assemble",
+  id: "Assemble",
   inputArcs: [
-    { placeId: "buffer", weight: 1, type: "standard" },
-    { ...port("in"), weight: 2, type: "standard" },
+    { placeId: "Buffer", weight: 1, type: "standard" },
+    { ...port("In"), weight: 2, type: "standard" },
   ],
   outputArcs: [
-    { ...port("out"), weight: 3 },
-    { ...port("inner"), weight: 1 },
-    { ...port("gone"), weight: 1 },
-    { placeId: "untyped", weight: 1 },
-    { placeId: "done", weight: 4 },
+    { ...port("Out"), weight: 3 },
+    { ...port("Inner"), weight: 1 },
+    { ...port("Gone"), weight: 1 },
+    { placeId: "Untyped", weight: 1 },
+    { placeId: "Done", weight: 4 },
   ],
   lambdaType: "predicate",
   lambdaCode: "",
@@ -78,9 +84,8 @@ const assemble: Transition = {
 };
 
 const machine: ComponentInstance = {
-  id: "m1",
-  name: "Machine",
-  component: { id: "bench" },
+  id: "Machine",
+  component: { id: "Bench" },
   parameterValues: {},
   x: 0,
   y: 0,
@@ -88,25 +93,24 @@ const machine: ComponentInstance = {
 
 const sdcpn: SDCPN = {
   places: [
-    place("buffer", "Buffer", "item"),
-    place("untyped", "Untyped", null),
-    place("done", "Done", "item"),
+    place("Buffer", "Item"),
+    place("Untyped", null),
+    place("Done", "Item"),
   ],
   transitions: [assemble],
-  types: [item],
+  types: [item, partOfTheNet],
   differentialEquations: [],
   parameters: [],
   components: [
     {
-      id: "bench",
-      name: "Bench",
+      id: "Bench",
       places: [
-        place("in", "In", "item", true),
-        place("out", "Out", "part", true),
-        place("inner", "Inner", "item"),
+        place("In", "Item", true),
+        place("Out", "Part", true),
+        place("Inner", "Item"),
       ],
       transitions: [],
-      types: [part],
+      types: [item, part],
       differentialEquations: [],
       parameters: [],
     },
@@ -134,6 +138,7 @@ const Wrapper = ({ children }: { children: ReactNode }) => (
               ...use(ActiveNetContext).activeNet,
               places: sdcpn.places,
               transitions: sdcpn.transitions,
+              types: sdcpn.types,
               componentInstances: [machine],
             },
           }}
@@ -170,7 +175,7 @@ it("loads a template that names each typed place and port the transition puts to
   // from the outputs, so the inputs show in nothing a user sees.
   await waitFor(() =>
     expect(updateTransition).toHaveBeenCalledExactlyOnceWith({
-      transitionId: "assemble",
+      transitionId: "Assemble",
       targetComponentId: null,
       update: {
         transitionKernelCode: generateDefaultTransitionKernelCode(

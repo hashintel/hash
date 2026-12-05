@@ -1,4 +1,9 @@
-import type { SDCPN } from "@hashintel/petrinaut-core";
+import {
+  renameEntityId,
+  takenEntityIds,
+  uniqueEntityId,
+  type SDCPN,
+} from "@hashintel/petrinaut-core";
 
 /** The gap between two copies, in canvas units. */
 const gap = 400;
@@ -6,8 +11,10 @@ const gap = 400;
 /**
  * `copies` copies of a net laid out in a grid as one net, for measuring the
  * editor on nets larger than the examples. Places and transitions are copied
- * with their arcs. Types, equations, parameters and scenarios are shared, and
- * the scenarios keep referring to the first copy.
+ * with their arcs, each copy under ids of its own: `Queue` is `Queue2` in the
+ * second copy, and the code of that copy reads it so. Types, equations,
+ * parameters and scenarios are shared, and the scenarios keep referring to
+ * the first copy.
  */
 export const tileNet = (net: SDCPN, copies: number, columns = 3): SDCPN => {
   if (copies <= 1) {
@@ -18,51 +25,50 @@ export const tileNet = (net: SDCPN, copies: number, columns = 3): SDCPN => {
     Math.max(...values) - Math.min(...values) + gap;
   const width = span(nodes.map((node) => node.x));
   const height = span(nodes.map((node) => node.y));
-  const idIn = (copy: number, id: string) =>
-    copy === 0 ? id : `${id}__copy_${copy}`;
+
+  // Every id the tiled net holds so far: a copy takes none of them.
+  const taken = takenEntityIds(net, null);
+  /** The net with each place and transition under an id no copy has yet. */
+  const renamed = (): SDCPN => {
+    let copy = net;
+    for (const [kind, items] of [
+      ["place", net.places],
+      ["transition", net.transitions],
+    ] as const) {
+      for (const { id } of items) {
+        const to = uniqueEntityId(kind, id, taken);
+        taken.add(to);
+        copy = renameEntityId(copy, {
+          kind,
+          componentId: null,
+          from: id,
+          to,
+        }).sdcpn;
+      }
+    }
+    return copy;
+  };
 
   const places: SDCPN["places"] = [];
   const transitions: SDCPN["transitions"] = [];
-  for (let copy = 0; copy < copies; copy++) {
+  for (let index = 0; index < copies; index++) {
     const offset = {
-      x: (copy % columns) * width,
-      y: Math.floor(copy / columns) * height,
+      x: (index % columns) * width,
+      y: Math.floor(index / columns) * height,
     };
-    // An input arc is an output arc with a type, so this bound takes both.
-    const arcIn = <
-      Arc extends SDCPN["transitions"][number]["outputArcs"][number],
-    >(
-      arc: Arc,
-    ): Arc => ({
-      ...arc,
-      ...(arc.placeId === undefined
-        ? {}
-        : { placeId: idIn(copy, arc.placeId) }),
-      ...(arc.endpoint?.kind === "place"
-        ? {
-            endpoint: {
-              ...arc.endpoint,
-              placeId: idIn(copy, arc.endpoint.placeId),
-            },
-          }
-        : {}),
-    });
-    for (const place of net.places) {
+    const copy = index === 0 ? net : renamed();
+    for (const place of copy.places) {
       places.push({
         ...place,
-        id: idIn(copy, place.id),
         x: place.x + offset.x,
         y: place.y + offset.y,
       });
     }
-    for (const transition of net.transitions) {
+    for (const transition of copy.transitions) {
       transitions.push({
         ...transition,
-        id: idIn(copy, transition.id),
         x: transition.x + offset.x,
         y: transition.y + offset.y,
-        inputArcs: transition.inputArcs.map(arcIn),
-        outputArcs: transition.outputArcs.map(arcIn),
       });
     }
   }

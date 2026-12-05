@@ -113,6 +113,20 @@ const onlyUpdatesVisualizer = (input: unknown): boolean => {
   );
 };
 
+const simulateModeRenameKinds: ReadonlySet<string> = new Set([
+  "metric",
+  "scenario",
+  "scenarioParameter",
+]);
+
+/** A rename of what the Simulate panel manages: a metric, a scenario or its parameter. */
+const renamesSimulateEntity = (input: unknown): boolean =>
+  input !== null &&
+  typeof input === "object" &&
+  "kind" in input &&
+  typeof input.kind === "string" &&
+  simulateModeRenameKinds.has(input.kind);
+
 /** Visualizers, scenarios and metrics do not change an active simulation. */
 export const mutationBlockedBy = (
   name: keyof PetrinautMutations,
@@ -121,7 +135,8 @@ export const mutationBlockedBy = (
 ): ReadOnlyReason | null => {
   if (reason === null || reason.kind === "host-readonly") return reason;
   return simulateModeAllowedMutationNames.has(name) ||
-    (name === "updatePlace" && onlyUpdatesVisualizer(input))
+    (name === "updatePlace" && onlyUpdatesVisualizer(input)) ||
+    (name === "renameEntity" && renamesSimulateEntity(input))
     ? null
     : reason;
 };

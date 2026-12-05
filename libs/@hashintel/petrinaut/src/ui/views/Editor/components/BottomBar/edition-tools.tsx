@@ -30,7 +30,7 @@ const ComponentDropdown = () => {
   const items: MenuItem[] = (components ?? []).map((component) => ({
     id: component.id,
     icon: "cube",
-    text: component.name,
+    text: component.id,
     selected:
       editionMode === "add-component" &&
       componentToAdd !== null &&

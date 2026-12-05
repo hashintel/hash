@@ -59,8 +59,7 @@ export const buildSweepOptimizationInput = ({
   const { scenario } = experiment;
   const fixedValueFor = (parameter: ScenarioParameter): number | boolean => {
     const value =
-      experiment.scenarioParameterValues[parameter.identifier] ??
-      parameter.default;
+      experiment.scenarioParameterValues[parameter.id] ?? parameter.default;
     return parameter.type === "boolean" ? value !== 0 : value;
   };
   const parameterBindings: Record<
@@ -69,15 +68,15 @@ export const buildSweepOptimizationInput = ({
   > = {};
   for (const parameter of scenario.scenarioParameters) {
     const axis = experiment.parameterAxes.find(
-      (candidate) => candidate.identifier === parameter.identifier,
+      (candidate) => candidate.identifier === parameter.id,
     );
     if (axis === undefined) {
-      parameterBindings[parameter.identifier] = {
+      parameterBindings[parameter.id] = {
         kind: "fixed",
         value: fixedValueFor(parameter),
       };
     } else if (axis.integer) {
-      parameterBindings[parameter.identifier] = {
+      parameterBindings[parameter.id] = {
         kind: "optimize",
         domain: {
           kind: "integer",
@@ -88,7 +87,7 @@ export const buildSweepOptimizationInput = ({
         },
       };
     } else {
-      parameterBindings[parameter.identifier] = {
+      parameterBindings[parameter.id] = {
         kind: "optimize",
         domain: {
           kind: "continuous",

@@ -292,7 +292,7 @@ export const NetGraphView: React.FC<NetGraphViewProps> = ({
                   // keyboard path to these nodes, matching the worksheet's
                   // one-tab-stop model.
                   tabIndex={-1}
-                  aria-label={`${node.kind} ${node.name}`}
+                  aria-label={`${node.kind} ${node.id}`}
                   aria-current={role === "selected" ? "true" : undefined}
                   onClick={() => onNavigate(node)}
                   onKeyDown={(event) => {
@@ -302,7 +302,7 @@ export const NetGraphView: React.FC<NetGraphViewProps> = ({
                     }
                   }}
                 >
-                  <title>{node.name}</title>
+                  <title>{node.id}</title>
                   <rect
                     data-shape
                     x={node.x}
@@ -329,7 +329,7 @@ export const NetGraphView: React.FC<NetGraphViewProps> = ({
                     y={node.y + NET_NODE_HEIGHT / 2}
                     className={labelStyle({ role })}
                   >
-                    {truncate(node.name, MAX_LABEL_CHARS)}
+                    {truncate(node.id, MAX_LABEL_CHARS)}
                   </text>
                 </g>
               </g>

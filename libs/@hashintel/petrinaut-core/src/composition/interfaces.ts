@@ -149,43 +149,24 @@ export const once = <Value>(read: () => Value): (() => Value) => {
 };
 
 /**
- * What the checks and the flattener read of a component that is an interface or
- * stands behind one: each of its lists by id, its ports, and what an
- * interface's ports and parameters are matched by. Each is read once, when
- * first asked for.
+ * What the checks read of a component that is an interface or stands behind
+ * one: each of its lists by id, and its ports. An interface's ports and
+ * parameters are matched with its implementation's by id. Each is read once,
+ * when first asked for.
  */
 export type ComponentIndex = {
   places: () => ReadonlyMap<ID, Place>;
   types: () => ReadonlyMap<ID, Color>;
   parameters: () => ReadonlyMap<ID, Parameter>;
   ports: () => readonly Place[];
-  /** The id of its port of each name: of two ports with one name, the last. */
-  portIdsByName: () => ReadonlyMap<string, ID>;
-  /** The id of its parameter of each variable name: of two with one, the last. */
-  parameterIdsByVariableName: () => ReadonlyMap<string, ID>;
 };
 
-export const indexComponent = (component: Component): ComponentIndex => {
-  const ports = once(() => component.places.filter(({ isPort }) => isPort));
-  return {
-    places: once(() => indexById(component.places)),
-    types: once(() => indexById(component.types)),
-    parameters: once(() => indexById(component.parameters)),
-    ports,
-    portIdsByName: once(
-      () => new Map(ports().map(({ name, id }) => [name, id])),
-    ),
-    parameterIdsByVariableName: once(
-      () =>
-        new Map(
-          component.parameters.map(({ variableName, id }) => [
-            variableName,
-            id,
-          ]),
-        ),
-    ),
-  };
-};
+export const indexComponent = (component: Component): ComponentIndex => ({
+  places: once(() => indexById(component.places)),
+  types: once(() => indexById(component.types)),
+  parameters: once(() => indexById(component.parameters)),
+  ports: once(() => component.places.filter(({ isPort }) => isPort)),
+});
 
 /**
  * The document's components by id and its default implementation by the
@@ -334,7 +315,7 @@ export const resolveImplementation = (
   );
 
 /**
- * One sentence on why `binding` runs nothing. `subject` opens it: the name of
+ * One sentence on why `binding` runs nothing. `subject` opens it: the id of
  * the instance, or whatever else holds the binding. For an implementation
  * that cannot run, the sentence says what names it: the subject or the
  * document's default.
@@ -344,100 +325,52 @@ export const describeUnboundInstance = (
   subject: string,
 ): string => {
   if (binding.reason === "no-binding") {
-    return `${subject} is an instance of the interface ${binding.interface.name} with no implementation: choose one on the instance or set the document's default.`;
+    return `${subject} is an instance of the interface ${binding.interface.id} with no implementation: choose one on the instance or set the document's default.`;
   }
   const namer =
     binding.chosenBy === "instance"
       ? subject
-      : `${subject} chooses no implementation, and the document's default for ${binding.interface.name}`;
+      : `${subject} chooses no implementation, and the document's default for ${binding.interface.id}`;
   switch (binding.reason) {
     case "missing":
       return `${namer} names an implementation that does not exist.`;
     case "is-interface":
-      return `${namer} names ${binding.implementation.name} as its implementation, which is an interface itself.`;
+      return `${namer} names ${binding.implementation.id} as its implementation, which is an interface itself.`;
     case "not-implementing":
-      return `${namer} names ${binding.implementation.name} as its implementation, which does not implement ${binding.interface.name}.`;
+      return `${namer} names ${binding.implementation.id} as its implementation, which does not implement ${binding.interface.id}.`;
   }
 };
 
-/** The id `runningIdsByKey` holds for each item of `declared`, under the item's `key`. */
-const matchIds = <Item extends { id: ID }>(
-  declared: readonly Item[],
-  runningIdsByKey: ReadonlyMap<string, ID>,
-  key: (item: Item) => string,
-): Map<ID, ID> =>
-  new Map(
-    declared.flatMap((item) => {
-      const match = runningIdsByKey.get(key(item));
-      return match === undefined ? [] : [[item.id, match] as const];
-    }),
-  );
-
 /**
- * The implementation's port for each of the interface's, matched by name. An
- * interface port without a match is absent, which `check-interfaces.ts`
- * reports. Each is given as its index: a caller that matches one with many
- * hands each call the same one.
+ * The implementation's port that stands for a port of its interface: its
+ * place of the same id, when that place is a port. `undefined` when it has
+ * none, which `check-interfaces.ts` reports.
  */
-export const mapInterfacePorts = (
-  iface: Pick<ComponentIndex, "ports">,
-  implementation: Pick<ComponentIndex, "portIdsByName">,
-): Map<ID, ID> =>
-  matchIds(iface.ports(), implementation.portIdsByName(), ({ name }) => name);
-
-/** The implementation's parameter for each of the interface's, matched by variable name. */
-export const mapInterfaceParameters = (
-  iface: Pick<Component, "parameters">,
-  implementation: Pick<ComponentIndex, "parameterIdsByVariableName">,
-): Map<ID, ID> =>
-  matchIds(
-    iface.parameters,
-    implementation.parameterIdsByVariableName(),
-    ({ variableName }) => variableName,
-  );
+export const implementationPort = (
+  implementation: Pick<ComponentIndex, "places">,
+  interfacePort: Pick<Place, "id">,
+): Place | undefined => {
+  const place = implementation.places().get(interfacePort.id);
+  return place?.isPort ? place : undefined;
+};
 
 /**
- * The component an instance declares, the one that runs for it, and the running
- * component's ids for the declared one's ports and parameters: identities for a
- * component, the name-matched ones of the implementation for an interface.
- * An id the implementation has no match for maps to itself.
+ * The component an instance declares and the one that runs for it: the same
+ * one for a component, the implementation for an interface. The running
+ * component has the declared one's ports and parameters under the same ids.
  */
 export type RunningComponent = {
   declared: Component;
   running: Component;
-  portId: (declaredPortId: ID) => ID;
-  parameterId: (declaredParameterId: ID) => ID;
 };
 
-/**
- * What runs for `binding`. `index` is `indexDocument(sdcpn)`, which saves a
- * read of the interface's places, and of the implementation's places and
- * parameters, for each binding and instance that joins them.
- */
+/** What runs for `binding`. */
 export const runningComponent = (
   binding: Exclude<ImplementationBinding, { kind: "unbound" }>,
-  index?: Pick<DocumentIndex, "componentIndex">,
-): RunningComponent => {
-  if (binding.kind === "component") {
-    const identity = (id: ID): ID => id;
-    return {
-      declared: binding.component,
-      running: binding.component,
-      portId: identity,
-      parameterId: identity,
-    };
-  }
-  const indexOf = index?.componentIndex ?? indexComponent;
-  const implementation = indexOf(binding.implementation);
-  const ports = mapInterfacePorts(indexOf(binding.interface), implementation);
-  const parameters = mapInterfaceParameters(binding.interface, implementation);
-  return {
-    declared: binding.interface,
-    running: binding.implementation,
-    portId: (id) => ports.get(id) ?? id,
-    parameterId: (id) => parameters.get(id) ?? id,
-  };
-};
+): RunningComponent =>
+  binding.kind === "component"
+    ? { declared: binding.component, running: binding.component }
+    : { declared: binding.interface, running: binding.implementation };
 
 /**
  * A string two instances share exactly when they are bound alike: they name
@@ -461,7 +394,7 @@ export type RunningPort = PortOfComponent & { key: string };
 /**
  * The place that runs for each port of `instance`, and the component it is in:
  * the declared port itself for a component, and for an instance of an
- * interface the bound implementation's port of the same name. Falls back to
+ * interface the bound implementation's port of the same id. Falls back to
  * the declared port while nothing is bound or the implementation lacks the
  * port.
  *
@@ -486,10 +419,8 @@ export const resolveRunningPorts = (
   if (binding?.kind !== "bound") {
     return asDeclared;
   }
-  const { running, portId } = runningComponent(binding, index);
-  const placesById = (index?.componentIndex ?? indexComponent)(
-    running,
-  ).places();
+  const { running } = runningComponent(binding);
+  const implementation = (index?.componentIndex ?? indexComponent)(running);
   // What a bound instance runs is its own choice, else the document's default.
   const key = componentKey(
     instance.implementation ??
@@ -497,7 +428,7 @@ export const resolveRunningPorts = (
       own,
   );
   return (declared) => {
-    const place = placesById.get(portId(declared.place.id));
+    const place = implementationPort(implementation, declared.place);
     return place ? { key, component: running, place } : asDeclared(declared);
   };
 };

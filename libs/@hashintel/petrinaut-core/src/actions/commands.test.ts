@@ -4,7 +4,6 @@ import {
   CLIPBOARD_FORMAT_VERSION,
   type ClipboardPayload,
 } from "../clipboard/types";
-import { toPetrinautId } from "../document/petrinaut-id";
 import { createJsonDocHandle } from "../handle";
 import { createPetrinaut } from "../instance/instance";
 
@@ -48,8 +47,7 @@ describe("applyClipboardPaste", () => {
     const payload = buildClipboardPayload({
       places: [
         {
-          id: "place-1",
-          name: "Queue",
+          id: "Queue",
           colorId: null,
           dynamicsEnabled: false,
           x: 0,
@@ -61,19 +59,18 @@ describe("applyClipboardPaste", () => {
     const { newItemIds } = instance.commands.applyClipboardPaste({ payload });
     const pastedPlace = newItemIds.find((item) => item.type === "place");
 
-    expect(pastedPlace).toBeDefined();
+    expect(pastedPlace).toEqual({ type: "place", id: "Queue" });
     expect(instance.definition.get().places).toHaveLength(1);
     expect(instance.definition.get().places[0]!.id).toBe(pastedPlace!.id);
   });
 
-  test("pastes a payload written with legacy ids with its arcs intact", () => {
+  test("pastes a payload whose ids are not ones of their kind with its arcs intact", () => {
     const instance = createInstance();
 
     const payload = buildClipboardPayload({
       places: [
         {
           id: "place__queue",
-          name: "Queue",
           colorId: null,
           dynamicsEnabled: false,
           x: 0,
@@ -83,7 +80,6 @@ describe("applyClipboardPaste", () => {
       transitions: [
         {
           id: "transition__serve",
-          name: "Serve",
           inputArcs: [{ placeId: "place__queue", weight: 2, type: "standard" }],
           outputArcs: [],
           lambdaType: "predicate",
@@ -99,6 +95,8 @@ describe("applyClipboardPaste", () => {
 
     const [place] = instance.definition.get().places;
     const [transition] = instance.definition.get().transitions;
+    expect(place?.id).toBe("PlaceQueue");
+    expect(transition?.id).toBe("TransitionServe");
     expect(transition?.inputArcs).toEqual([
       { placeId: place?.id, weight: 2, type: "standard" },
     ]);
@@ -117,19 +115,17 @@ describe("applyClipboardPaste", () => {
     const payload = buildClipboardPayload({
       places: [
         {
-          id: "place-1",
-          name: "Dynamic",
-          colorId: "type-1",
+          id: "Dynamic",
+          colorId: "Particle",
           dynamicsEnabled: true,
-          dynamics: [{ differentialEquationId: "equation-1" }],
+          dynamics: [{ differentialEquationId: "Motion" }],
           x: 0,
           y: 0,
         },
       ],
       types: [
         {
-          id: "type-1",
-          name: "Particle",
+          id: "Particle",
           iconSlug: "circle",
           displayColor: "#34a0fa",
           elements: [],
@@ -137,18 +133,16 @@ describe("applyClipboardPaste", () => {
       ],
       differentialEquations: [
         {
-          id: "equation-1",
-          name: "Motion",
-          colorId: "type-1",
+          id: "Motion",
+          colorId: "Particle",
           code: "export default Dynamics((token) => ({}));",
           arity: 1,
         },
       ],
       parameters: [
         {
-          id: "parameter-1",
+          id: "rate",
           name: "Rate",
-          variableName: "rate",
           type: "real",
           defaultValue: "1",
         },
@@ -196,8 +190,7 @@ describe("applyClipboardPaste", () => {
       ...emptySDCPN,
       components: [
         {
-          id: "component-1",
-          name: "Reusable component",
+          id: "Reusable",
           places: [],
           transitions: [],
           types: [],
@@ -211,8 +204,7 @@ describe("applyClipboardPaste", () => {
     const payload = buildClipboardPayload({
       places: [
         {
-          id: "place-1",
-          name: "Queue",
+          id: "Queue",
           colorId: null,
           dynamicsEnabled: false,
           x: 0,
@@ -223,11 +215,11 @@ describe("applyClipboardPaste", () => {
 
     const { newItemIds } = instance.commands.applyClipboardPaste({
       payload,
-      targetComponentId: "component-1",
+      targetComponentId: "Reusable",
     });
     const pastedPlace = newItemIds.find((item) => item.type === "place");
 
-    expect(pastedPlace).toBeDefined();
+    expect(pastedPlace).toEqual({ type: "place", id: "Queue" });
     expect(instance.definition.get().places).toHaveLength(0);
     expect(instance.definition.get().components?.[0]?.places).toHaveLength(1);
     expect(instance.definition.get().components?.[0]?.places[0]?.id).toBe(
@@ -250,16 +242,14 @@ describe("applyAutoLayout", () => {
       ...emptySDCPN,
       places: [
         {
-          id: "place-1",
-          name: "Input",
+          id: "Input",
           colorId: null,
           dynamicsEnabled: false,
           x: 0,
           y: 0,
         },
         {
-          id: "place-2",
-          name: "Output",
+          id: "Output",
           colorId: null,
           dynamicsEnabled: false,
           x: 0,
@@ -268,10 +258,9 @@ describe("applyAutoLayout", () => {
       ],
       transitions: [
         {
-          id: "transition-1",
-          name: "Move",
-          inputArcs: [{ placeId: "place-1", weight: 1, type: "standard" }],
-          outputArcs: [{ placeId: "place-2", weight: 1 }],
+          id: "Move",
+          inputArcs: [{ placeId: "Input", weight: 1, type: "standard" }],
+          outputArcs: [{ placeId: "Output", weight: 1 }],
           lambdaType: "predicate",
           lambdaCode: "export default Lambda(() => true);",
           transitionKernelCode: "",
@@ -285,9 +274,7 @@ describe("applyAutoLayout", () => {
 
     expect(commitCount).toBeGreaterThan(0);
     const places = instance.definition.get().places;
-    expect(places.map((place) => place.id).sort()).toEqual(
-      [toPetrinautId("place-1"), toPetrinautId("place-2")].sort(),
-    );
+    expect(places.map((place) => place.id).sort()).toEqual(["Input", "Output"]);
     expect(places.some((place) => place.x !== 0 || place.y !== 0)).toBe(true);
   });
 
@@ -296,20 +283,17 @@ describe("applyAutoLayout", () => {
       ...emptySDCPN,
       components: [
         {
-          id: "component-1",
-          name: "Reusable component",
+          id: "Reusable",
           places: [
             {
-              id: "place-1",
-              name: "Input",
+              id: "Input",
               colorId: null,
               dynamicsEnabled: false,
               x: 0,
               y: 0,
             },
             {
-              id: "place-2",
-              name: "Output",
+              id: "Output",
               colorId: null,
               dynamicsEnabled: false,
               x: 0,
@@ -318,10 +302,9 @@ describe("applyAutoLayout", () => {
           ],
           transitions: [
             {
-              id: "transition-1",
-              name: "Move",
-              inputArcs: [{ placeId: "place-1", weight: 1, type: "standard" }],
-              outputArcs: [{ placeId: "place-2", weight: 1 }],
+              id: "Move",
+              inputArcs: [{ placeId: "Input", weight: 1, type: "standard" }],
+              outputArcs: [{ placeId: "Output", weight: 1 }],
               lambdaType: "predicate",
               lambdaCode: "export default Lambda(() => true);",
               transitionKernelCode: "",
@@ -338,7 +321,7 @@ describe("applyAutoLayout", () => {
     });
 
     const { commitCount } = await instance.commands.applyAutoLayout({
-      targetComponentId: "component-1",
+      targetComponentId: "Reusable",
     });
 
     expect(commitCount).toBeGreaterThan(0);

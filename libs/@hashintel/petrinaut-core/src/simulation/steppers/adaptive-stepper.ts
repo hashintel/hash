@@ -1,4 +1,4 @@
-import { isScopedId, sourceItemId } from "../../composition/scoped-id";
+import { isScopedId } from "../../composition/scoped-id";
 /* eslint-disable no-param-reassign -- Monte Carlo run state and frame buffers are mutable by design. */
 import { getPlaceDynamicsEquationIds } from "../../document/place-dynamics";
 import { getOwn } from "../../validation/record-keys";
@@ -125,7 +125,7 @@ export function createAdaptiveStepper(
     const terms = equationIds.map((equationId) => {
       const artifact = getOwn(
         config.hirArtifacts?.dynamics,
-        sourceItemId(equationId),
+        simulation.compiledItemKeys.get(equationId) ?? equationId,
       );
       return { hir: artifact?.hir, arity: artifact?.arity ?? 1 };
     });

@@ -18,12 +18,19 @@ import type {
   Transition,
 } from "@hashintel/petrinaut-core";
 
-export type NotebookCell =
+export type NotebookCell = {
+  /**
+   * Where the entity sits in its list of the net. A change of id leaves it as
+   * it is, so a list that keys its cells by it keeps a renamed cell mounted.
+   */
+  key: string;
+} & (
   | { kind: "place"; id: string; place: Place }
   | { kind: "transition"; id: string; transition: Transition }
   | { kind: "type"; id: string; color: Color }
   | { kind: "differentialEquation"; id: string; equation: DifferentialEquation }
-  | { kind: "parameter"; id: string; parameter: Parameter };
+  | { kind: "parameter"; id: string; parameter: Parameter }
+);
 
 export type NotebookCellKind = NotebookCell["kind"];
 
@@ -36,27 +43,32 @@ export type CellRef = Pick<NotebookCell, "id" | "kind">;
  */
 export function buildNotebookCells(net: ActiveNetDefinition): NotebookCell[] {
   return [
-    ...net.places.map((place): NotebookCell => ({
+    ...net.places.map((place, index): NotebookCell => ({
+      key: `place:${index}`,
       kind: "place",
       id: place.id,
       place,
     })),
-    ...net.transitions.map((transition): NotebookCell => ({
+    ...net.transitions.map((transition, index): NotebookCell => ({
+      key: `transition:${index}`,
       kind: "transition",
       id: transition.id,
       transition,
     })),
-    ...net.types.map((color): NotebookCell => ({
+    ...net.types.map((color, index): NotebookCell => ({
+      key: `type:${index}`,
       kind: "type",
       id: color.id,
       color,
     })),
-    ...net.differentialEquations.map((equation): NotebookCell => ({
+    ...net.differentialEquations.map((equation, index): NotebookCell => ({
+      key: `differentialEquation:${index}`,
       kind: "differentialEquation",
       id: equation.id,
       equation,
     })),
-    ...net.parameters.map((parameter): NotebookCell => ({
+    ...net.parameters.map((parameter, index): NotebookCell => ({
+      key: `parameter:${index}`,
       kind: "parameter",
       id: parameter.id,
       parameter,
@@ -68,19 +80,16 @@ export function cellToSelectionItem(cell: CellRef): SelectionItem {
   return { type: cell.kind, id: cell.id };
 }
 
+/** What a parameter is called: its name, a label that no code reads. */
+const parameterLabel = (parameter: Parameter): string =>
+  parameter.name || parameter.id;
+
+/**
+ * What a cell is called in the list and the explorer: the id of its entity.
+ * A parameter is called by its name, and its row shows its id beside it.
+ */
 export function cellName(cell: NotebookCell): string {
-  switch (cell.kind) {
-    case "place":
-      return cell.place.name || cell.id;
-    case "transition":
-      return cell.transition.name || cell.id;
-    case "type":
-      return cell.color.name || cell.id;
-    case "differentialEquation":
-      return cell.equation.name || cell.id;
-    case "parameter":
-      return cell.parameter.name || cell.id;
-  }
+  return cell.kind === "parameter" ? parameterLabel(cell.parameter) : cell.id;
 }
 
 /**
@@ -152,26 +161,11 @@ export function transitionOutputPlaceIds(transition: Transition): string[] {
   );
 }
 
-// Keyed weakly by the net object: edits produce a new definition object, so
-// each cache entry stays valid for as long as its net is reachable. Without
-// this, every arc of every rendered summary rescans the place array.
-const placeNamesByNet = new WeakMap<ActiveNetDefinition, Map<string, string>>();
-
-export function placeName(net: ActiveNetDefinition, placeId: string): string {
-  let names = placeNamesByNet.get(net);
-  if (names === undefined) {
-    names = new Map(
-      net.places.map((place) => [place.id, place.name || place.id]),
-    );
-    placeNamesByNet.set(net, names);
-  }
-  return names.get(placeId) ?? placeId;
-}
-
 /** A cell referenced as one end of a dependency edge. */
 export type NodeRef = {
   type: NotebookCellKind;
   id: string;
+  /** What the cell is called: its id, or the name of a parameter. */
   name: string;
 };
 
@@ -207,24 +201,24 @@ function isIdentifierChar(char: string | undefined): boolean {
 
 /**
  * Best-effort textual check for a parameter reference in user code: the
- * variable name must appear with no identifier character on either side, so
- * `rate` matches in `rate * 2` but not in `growth_rate` or `$rate`.
+ * parameter's id must appear with no identifier character on either side, so
+ * `rate` matches in `parameters.rate * 2` but not in `growth_rate` or `$rate`.
  */
 function codeReferences(
   code: string | undefined,
-  variableName: string,
+  parameterId: string,
 ): boolean {
-  if (!code || !variableName) {
+  if (!code || !parameterId) {
     return false;
   }
   for (
-    let at = code.indexOf(variableName);
+    let at = code.indexOf(parameterId);
     at !== -1;
-    at = code.indexOf(variableName, at + 1)
+    at = code.indexOf(parameterId, at + 1)
   ) {
     if (
       !isIdentifierChar(code[at - 1]) &&
-      !isIdentifierChar(code[at + variableName.length])
+      !isIdentifierChar(code[at + parameterId.length])
     ) {
       return true;
     }
@@ -250,13 +244,13 @@ function buildDependencyEdges(net: ActiveNetDefinition): DependencyEdge[] {
   const placeRefs = new Map<string, NodeRef>(
     net.places.map((place) => [
       place.id,
-      { type: "place", id: place.id, name: place.name || place.id },
+      { type: "place", id: place.id, name: place.id },
     ]),
   );
   const typeRefs = new Map<string, NodeRef>(
     net.types.map((color) => [
       color.id,
-      { type: "type", id: color.id, name: color.name || color.id },
+      { type: "type", id: color.id, name: color.id },
     ]),
   );
   const equationRefs = new Map<string, NodeRef>(
@@ -265,7 +259,7 @@ function buildDependencyEdges(net: ActiveNetDefinition): DependencyEdge[] {
       {
         type: "differentialEquation",
         id: equation.id,
-        name: equation.name || equation.id,
+        name: equation.id,
       },
     ]),
   );
@@ -299,7 +293,7 @@ function buildDependencyEdges(net: ActiveNetDefinition): DependencyEdge[] {
     ref: {
       type: "parameter" as const,
       id: parameter.id,
-      name: parameter.name || parameter.id,
+      name: parameterLabel(parameter),
     },
   }));
 
@@ -308,9 +302,7 @@ function buildDependencyEdges(net: ActiveNetDefinition): DependencyEdge[] {
     ...code: (string | undefined)[]
   ) => {
     for (const { parameter, ref } of parameterRefs) {
-      if (
-        code.some((snippet) => codeReferences(snippet, parameter.variableName))
-      ) {
+      if (code.some((snippet) => codeReferences(snippet, parameter.id))) {
         add(ref, dependent);
       }
     }
@@ -331,7 +323,7 @@ function buildDependencyEdges(net: ActiveNetDefinition): DependencyEdge[] {
     const transitionRef: NodeRef = {
       type: "transition",
       id: transition.id,
-      name: transition.name || transition.id,
+      name: transition.id,
     };
     for (const placeId of transitionInputPlaceIds(transition)) {
       add(placeRefs.get(placeId), transitionRef);
@@ -432,8 +424,8 @@ export function buildNodeNeighbourhood(
 type NetGraphNodeKind = "place" | "transition";
 
 export type NetGraphNode = {
+  /** The id of the place or transition, which the diagram writes on it. */
   id: string;
-  name: string;
   kind: NetGraphNodeKind;
 };
 
@@ -453,12 +445,10 @@ export function buildNetGraph(net: ActiveNetDefinition): NetGraph {
   const nodes: NetGraphNode[] = [
     ...net.places.map((place): NetGraphNode => ({
       id: place.id,
-      name: place.name || place.id,
       kind: "place",
     })),
     ...net.transitions.map((transition): NetGraphNode => ({
       id: transition.id,
-      name: transition.name || transition.id,
       kind: "transition",
     })),
   ];

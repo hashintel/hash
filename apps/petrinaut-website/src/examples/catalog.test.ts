@@ -48,8 +48,8 @@ describe("example catalog", () => {
         expect(compiled.ok, JSON.stringify(compiled)).toBe(true);
 
         for (const parameter of scenario.scenarioParameters) {
-          const bounds = entry.parameterBounds[parameter.identifier];
-          expect(bounds, parameter.identifier).toBeDefined();
+          const bounds = entry.parameterBounds[parameter.id];
+          expect(bounds, parameter.id).toBeDefined();
           expect(bounds!.min).toBeLessThanOrEqual(parameter.default);
           expect(bounds!.max).toBeGreaterThanOrEqual(parameter.default);
           expect(bounds!.step).toBeGreaterThan(0);

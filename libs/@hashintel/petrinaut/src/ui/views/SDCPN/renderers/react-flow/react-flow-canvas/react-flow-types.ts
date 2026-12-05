@@ -41,7 +41,7 @@ export type SelectedArcEdgeType = Edge<Record<string, never>, undefined>;
 
 type FusionEdgeData = Pick<
   CanvasFusionLink,
-  "fusionId" | "name" | "focus" | "severity"
+  "fusionKey" | "focus" | "severity"
 >;
 
 export type FusionEdgeType = Edge<FusionEdgeData, "fusion">;
@@ -54,5 +54,5 @@ export type CanvasEdgeType =
 /** The fusion an edge is a link of, or `null` for an edge that is no fusion link. */
 export const fusionItemOf = (edge: CanvasEdgeType): CanvasLinkItem | null =>
   edge.type === "fusion" && edge.data
-    ? { type: "fusion", id: edge.data.fusionId }
+    ? { type: "fusion", id: edge.data.fusionKey }
     : null;

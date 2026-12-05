@@ -15,13 +15,13 @@ import type { MonteCarloExperimentEvent } from "../simulation/monte-carlo";
 const { petriNetDefinition } = vaccinationCampaign;
 
 const winterWave = petriNetDefinition.scenarios!.find(
-  (scenario) => scenario.id === "scenario__winter_wave",
+  (scenario) => scenario.id === "winter_wave",
 )!;
 const totalCost = petriNetDefinition.metrics!.find(
-  (metric) => metric.id === "metric__total_cost",
+  (metric) => metric.id === "total_cost",
 )!;
 const infectedPlace = petriNetDefinition.places.find(
-  (place) => place.name === "Infected",
+  (place) => place.id === "Infected",
 )!;
 
 const { artifacts } = compileHirArtifacts(petriNetDefinition, undefined, {
@@ -74,7 +74,7 @@ const meanTotalCost = async (levers: Levers): Promise<number> => {
       {
         kind: "expression",
         id: totalCost.id,
-        label: totalCost.name,
+        label: totalCost.id,
         sampleRuns: "all",
         code: totalCost.code,
         artifact: artifacts.metrics[totalCost.id]!,
@@ -156,7 +156,7 @@ describe("Vaccination Campaign", () => {
         {
           kind: "expression",
           id: totalCost.id,
-          label: totalCost.name,
+          label: totalCost.id,
           code: totalCost.code,
           artifact,
         },
@@ -177,10 +177,10 @@ describe("Vaccination Campaign", () => {
     const result = compile();
 
     expect(result.initialState).toEqual({
-      place__susceptible: 686,
-      place__infected: 20,
-      place__recovered: 0,
-      place__vaccinated: 294,
+      Susceptible: 686,
+      Infected: 20,
+      Recovered: 0,
+      Vaccinated: 294,
     });
     expect(Number(result.parameterValues.vaccination_coverage)).toBeCloseTo(
       0.3,

@@ -101,7 +101,7 @@ export const optimizedBindingSets = {
 
 /**
  * A validated study manifest over the supply-chain profit example, maximizing
- * `metric_profit`. `optimized` names the parameters Optuna may move; every
+ * `adjusted_profit`. `optimized` names the parameters Optuna may move; every
  * other scenario parameter is bound to its scenario default.
  */
 export function makeOptimizationInput(
@@ -110,7 +110,7 @@ export function makeOptimizationInput(
 ): PetrinautOptimizationInput {
   const definition = supplyChainProfit.petriNetDefinition;
   const scenario = definition.scenarios?.find(
-    (candidate) => candidate.id === "scenario_supply_chain_with_stock",
+    (candidate) => candidate.id === "rich_stock",
   );
   if (!scenario) {
     throw new Error("Supply-chain example lost its stocked scenario");
@@ -120,9 +120,10 @@ export function makeOptimizationInput(
     PetrinautOptimizationParameterBinding
   > = {};
   for (const parameter of scenario.scenarioParameters) {
-    parameterBindings[parameter.identifier] = optimized[
-      parameter.identifier
-    ] ?? { kind: "fixed", value: parameter.default };
+    parameterBindings[parameter.id] = optimized[parameter.id] ?? {
+      kind: "fixed",
+      value: parameter.default,
+    };
   }
   return petrinautOptimizationInputSchema.parse({
     kind: "petrinaut-optimization",
@@ -135,12 +136,12 @@ export function makeOptimizationInput(
         ...definition,
         scenarios: [scenario],
         metrics: definition.metrics?.filter(
-          (metric) => metric.id === "metric_profit",
+          (metric) => metric.id === "adjusted_profit",
         ),
       },
     },
     scenario: { id: scenario.id, parameterBindings },
-    objective: { metricId: "metric_profit", direction: "maximize" },
+    objective: { metricId: "adjusted_profit", direction: "maximize" },
     execution: { seed: 1_234, dt: 1, maxTime: 365 },
     study: { trials, sampler: "tpe" },
   });

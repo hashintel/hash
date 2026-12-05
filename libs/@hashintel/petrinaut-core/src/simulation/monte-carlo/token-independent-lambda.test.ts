@@ -19,26 +19,23 @@ import type { SDCPN } from "../../types/sdcpn";
 const sdcpn: SDCPN = {
   types: [
     {
-      id: "item",
-      name: "Item",
+      id: "Item",
       iconSlug: "circle",
       displayColor: "#00FF00",
-      elements: [{ elementId: "v", name: "v", type: "real" }],
+      elements: [{ id: "v", type: "real" }],
     },
   ],
   places: [
     {
-      id: "pool",
-      name: "Pool",
-      colorId: "item",
+      id: "Pool",
+      colorId: "Item",
       dynamicsEnabled: false,
       x: 0,
       y: 0,
     },
     {
-      id: "sink",
-      name: "Sink",
-      colorId: "item",
+      id: "Sink",
+      colorId: "Item",
       dynamicsEnabled: false,
       x: 100,
       y: 0,
@@ -46,10 +43,9 @@ const sdcpn: SDCPN = {
   ],
   transitions: [
     {
-      id: "pair",
-      name: "Pair",
-      inputArcs: [{ placeId: "pool", weight: 2, type: "standard" }],
-      outputArcs: [{ placeId: "sink", weight: 1 }],
+      id: "Pair",
+      inputArcs: [{ placeId: "Pool", weight: 2, type: "standard" }],
+      outputArcs: [{ placeId: "Sink", weight: 1 }],
       lambdaType: "stochastic",
       // Reads a parameter but no tokens, so the compiler marks it
       // token-independent. The mid-range rate makes runs mix firing and
@@ -70,7 +66,6 @@ const sdcpn: SDCPN = {
     {
       id: "rate",
       name: "Rate",
-      variableName: "rate",
       type: "real",
       defaultValue: "2",
     },
@@ -81,8 +76,8 @@ function runToCompletion(artifacts: HirArtifacts) {
   const simulator = createMonteCarloSimulator({
     sdcpn,
     initialMarking: {
-      pool: [{ v: 10 }, { v: 20 }, { v: 30 }, { v: 40 }, { v: 50 }, { v: 60 }],
-      sink: [],
+      Pool: [{ v: 10 }, { v: 20 }, { v: 30 }, { v: 40 }, { v: 50 }, { v: 60 }],
+      Sink: [],
     },
     parameterValues: { rate: "2" },
     seed: 7,
@@ -104,13 +99,13 @@ describe("token-independent lambda fast path", () => {
   it("is marked on the compiled artifact", () => {
     const { artifacts, failures } = compileHirArtifacts(sdcpn);
     expect(failures).toEqual([]);
-    expect(artifacts.lambdas.pair!.readsNoInputTokens).toBe(true);
+    expect(artifacts.lambdas.Pair!.readsNoInputTokens).toBe(true);
   });
 
   it("produces runs identical to the enumerating path", () => {
     const { artifacts } = compileHirArtifacts(sdcpn);
     const stripped = JSON.parse(JSON.stringify(artifacts)) as HirArtifacts;
-    delete stripped.lambdas.pair!.readsNoInputTokens;
+    delete stripped.lambdas.Pair!.readsNoInputTokens;
 
     const fast = runToCompletion(artifacts);
     const enumerating = runToCompletion(stripped);
@@ -121,7 +116,7 @@ describe("token-independent lambda fast path", () => {
     // vacuous.
     expect(
       fast.snapshots.some(
-        (snapshot) => (snapshot.placeTokenCounts.sink ?? 0) > 0,
+        (snapshot) => (snapshot.placeTokenCounts.Sink ?? 0) > 0,
       ),
     ).toBe(true);
   });
@@ -136,8 +131,8 @@ describe("token-independent lambda fast path", () => {
         {
           sdcpn,
           initialMarking: {
-            pool: [{ v: 1 }, { v: 2 }, { v: 3 }, { v: 4 }, { v: 5 }, { v: 6 }],
-            sink: [],
+            Pool: [{ v: 1 }, { v: 2 }, { v: 3 }, { v: 4 }, { v: 5 }, { v: 6 }],
+            Sink: [],
           },
           parameterValues: { rate: "0" },
           seed: 7,
@@ -149,7 +144,7 @@ describe("token-independent lambda fast path", () => {
         undefined,
         0,
       );
-      const transition = run.simulation.compiledTransitions.get("pair")!;
+      const transition = run.simulation.compiledTransitions.get("Pair")!;
       let calls = 0;
       const counting: HirCompiledBufferLambda = (...args) => {
         calls += 1;

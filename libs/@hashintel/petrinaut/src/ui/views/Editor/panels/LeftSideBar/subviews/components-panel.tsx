@@ -147,7 +147,7 @@ const ComponentRow: React.FC<{
         />
       </span>
       <span className={textStyle}>
-        <span className={nameStyle}>{component.name}</span>
+        <span className={nameStyle}>{component.id}</span>
         {component.description ? (
           <span className={descriptionStyle}>{component.description}</span>
         ) : null}

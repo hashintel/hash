@@ -1,6 +1,5 @@
 import {
   namesId,
-  storedNetElementId,
   traceLedger,
   type LedgerState,
   type LedgerTrace,
@@ -19,14 +18,14 @@ const isSelectionItemType = (kind: string): kind is SelectionItemType =>
   selectable.has(kind);
 
 /**
- * The editor selection a net element address stands for, with its ID as the
- * document stores it; absent for kinds the editor cannot select.
+ * The editor selection a net element address stands for; absent for kinds the
+ * editor cannot select.
  */
 export const netElementSelectionItem = (
   address: NetElementAddress,
 ): SelectionItem | undefined =>
   isSelectionItemType(address.kind)
-    ? { type: address.kind, id: storedNetElementId(address) }
+    ? { type: address.kind, id: address.id }
     : undefined;
 
 /** Whether a net element address names a selected editor item. */

@@ -9,7 +9,11 @@ import { CONNECTION_GUTTER_WIDTH } from "../connection-gutter";
 import { ConnectionLines } from "../connection-lines";
 import { NotebookCell } from "../notebook-cell";
 import { CellBody } from "../notebook-cell/cell-body";
-import { cellBodyParts, partStopId } from "../notebook-cell/cell-body-parts";
+import {
+  cellBodyParts,
+  idPartId,
+  partStopId,
+} from "../notebook-cell/cell-body-parts";
 import { cellPresentation } from "../notebook-cell/cell-summary";
 import { cellName } from "../notebook-model";
 
@@ -56,6 +60,7 @@ export const CellList = ({
   selectedConnections,
   onSelectCell,
   onSetCellExpanded,
+  onCellRenamed,
   onNavigateToCell,
   onFocusSearch,
 }: {
@@ -74,6 +79,8 @@ export const CellList = ({
   selectedConnections: CellConnections | null;
   onSelectCell: (cell: CellRef) => void;
   onSetCellExpanded: (cellId: string, expanded: boolean) => void;
+  /** The entity of the cell `from` took the id `to`. */
+  onCellRenamed: (from: string, to: string) => void;
   /** Selects and focuses a cell by id, listed or not. */
   onNavigateToCell: (cellId: string) => void;
   onFocusSearch: () => void;
@@ -178,7 +185,7 @@ export const CellList = ({
             const dependents = dependentCounts.get(cell.id);
             return (
               <NotebookCell
-                key={cell.id}
+                key={cell.key}
                 cellId={cell.id}
                 kind={cell.kind}
                 name={cellName(cell)}
@@ -210,6 +217,16 @@ export const CellList = ({
                         };
                       },
                       navigateToCell: onNavigateToCell,
+                      onCellRenamed: (to) => {
+                        // The stops of the cell go by its id: without this
+                        // the roving tab stop would fall back to the first
+                        // row of the list.
+                        listFocus.onFocusTarget({
+                          stopId: partStopId(to, idPartId),
+                          column: 0,
+                        });
+                        onCellRenamed(cell.id, to);
+                      },
                     }}
                   />
                 )}

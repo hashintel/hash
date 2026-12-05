@@ -36,7 +36,7 @@ export type PetrinautPreviewQuickSimulation = {
   allowedPlaybackSpeeds?: readonly PlaybackSpeed[];
   /** Initial playback speed. Must be one of `allowedPlaybackSpeeds`. */
   defaultPlaybackSpeed?: PlaybackSpeed;
-  /** Safe UI bounds for scenario parameters, keyed by identifier. */
+  /** Safe UI bounds for scenario parameters, keyed by id. */
   parameterBounds?: SimulationParameterBoundsByIdentifier;
 };
 

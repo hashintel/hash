@@ -10,19 +10,17 @@ import {
 import type { Color, Place, SDCPN, Transition } from "../../types/sdcpn";
 
 const color: Color = {
-  id: "color-1",
-  name: "Position",
+  id: "Position",
   iconSlug: "circle",
   displayColor: "#000000",
   elements: [
-    { elementId: "x", name: "x", type: "real" },
-    { elementId: "y", name: "y", type: "real" },
+    { id: "x", type: "real" },
+    { id: "y", type: "real" },
   ],
 };
 
 const place: Place = {
-  id: "place-1",
-  name: "Place 1",
+  id: "Place1",
   colorId: color.id,
   dynamicsEnabled: false,
   x: 0,
@@ -30,8 +28,7 @@ const place: Place = {
 };
 
 const transition: Transition = {
-  id: "transition-1",
-  name: "Transition 1",
+  id: "Transition1",
   inputArcs: [],
   outputArcs: [],
   lambdaType: "stochastic",
@@ -56,7 +53,7 @@ function makeFrame(): EngineFrame {
       [place.id]: { byteOffset: 16, count: 2, strideBytes: 16 },
     },
     transitions: {
-      "transition-1": {
+      Transition1: {
         timeSinceLastFiringMs: 10,
         firedInThisFrame: true,
         firingCount: 3,
@@ -80,7 +77,7 @@ describe("SimulationFrameReader", () => {
       { x: 3, y: 4 },
     ]);
 
-    const transitionState = reader.getTransitionState("transition-1");
+    const transitionState = reader.getTransitionState("Transition1");
     expect(transitionState).toEqual({
       timeSinceLastFiringMs: 10,
       firedInThisFrame: true,
@@ -111,18 +108,17 @@ describe("SimulationFrameReader", () => {
 
   it("decodes string fields through the provided pool accessor", () => {
     const stringColor: Color = {
-      id: "color-str",
-      name: "Labelled",
+      id: "Labelled",
       iconSlug: "circle",
       displayColor: "#000000",
       elements: [
-        { elementId: "label", name: "label", type: "string" },
-        { elementId: "x", name: "x", type: "real" },
+        { id: "label", type: "string" },
+        { id: "x", type: "real" },
       ],
     };
     const stringPlace: Place = {
       ...place,
-      id: "place-str",
+      id: "LabelledPlace",
       colorId: stringColor.id,
     };
     const stringSdcpn: Pick<SDCPN, "places" | "transitions" | "types"> = {

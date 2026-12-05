@@ -243,15 +243,15 @@ describe("SimulationProvider context value", () => {
     const before = value();
     const parameter = supplyChainProfit.petriNetDefinition.parameters[0]!;
 
-    act(() => value().setParameterValue(parameter.variableName, "123"));
+    act(() => value().setParameterValue(parameter.id, "123"));
 
     expect(value()).not.toBe(before);
     expect(
       value().adHocNetParameters.find((entry) => entry.id === parameter.id)
         ?.defaultValue,
     ).toBe("123");
-    expect(
-      value().compiledScenarioResult?.parameterValues[parameter.variableName],
-    ).toBe("123");
+    expect(value().compiledScenarioResult?.parameterValues[parameter.id]).toBe(
+      "123",
+    );
   });
 });

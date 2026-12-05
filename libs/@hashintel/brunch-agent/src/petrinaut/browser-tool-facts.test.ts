@@ -128,7 +128,6 @@ const revisionRecordOf = (toolName: string): RevisionRecord => {
     draft.parameters.push({
       id: "rate",
       name: "Rate",
-      variableName: "rate",
       type: "real",
       defaultValue: "1",
     });

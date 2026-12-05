@@ -9,13 +9,12 @@ import {
 import type { Color, SDCPN } from "../types/sdcpn";
 
 const body: Color = {
-  id: "body",
-  name: "Body",
+  id: "Body",
   iconSlug: "circle",
   displayColor: "#000000",
   elements: [
-    { elementId: "x", name: "x", type: "real" },
-    { elementId: "alive", name: "alive", type: "boolean" },
+    { id: "x", type: "real" },
+    { id: "alive", type: "boolean" },
   ],
 };
 
@@ -23,8 +22,7 @@ const netWith = (code: string, arity: number): SDCPN => ({
   types: [body],
   differentialEquations: [
     {
-      id: "equation",
-      name: "Equation",
+      id: "Equation",
       colorId: body.id,
       code,
       arity,

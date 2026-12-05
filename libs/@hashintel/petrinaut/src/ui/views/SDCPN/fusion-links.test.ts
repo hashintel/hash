@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 
+import {
+  createJsonDocHandle,
+  createPetrinaut,
+  fusionKey,
+} from "@hashintel/petrinaut-core";
+
 import { countReads } from "./count-reads.test-helpers";
 import {
+  fusionKeyWithout,
   fusionLinks,
   fusionSeverities,
   planFusion,
@@ -9,45 +16,47 @@ import {
 } from "./fusion-links";
 
 import type { ActiveNetDefinition } from "../../../react/document/active-net-context";
-import type { Fusion, FusionMember, SDCPN } from "@hashintel/petrinaut-core";
+import type {
+  Fusion,
+  FusionMember,
+  PetrinautMutations,
+  SDCPN,
+} from "@hashintel/petrinaut-core";
 
 const place = (placeId: string): FusionMember => ({ kind: "place", placeId });
 const port = (
   componentInstanceId: string,
-  portPlaceId = "in",
+  portPlaceId = "In",
 ): FusionMember => ({
   kind: "componentPort",
   componentInstanceId,
   portPlaceId,
 });
 
-const fusion = (id: string, ...members: FusionMember[]): Fusion => ({
-  id,
-  name: id,
-  members,
-});
+const fusion = (...members: FusionMember[]): Fusion => ({ members });
+
+/** The key of the fusion with these members, first member first. */
+const keyOf = (...members: FusionMember[]) => fusionKey({ members });
 
 describe("fusionLinks", () => {
   it("links every other member to the anchor, wherever the anchor is listed", () => {
-    const links = fusionLinks(
-      fusion("f", port("m1"), place("buffer"), port("m2")),
-    );
+    const links = fusionLinks(fusion(port("M1"), place("Buffer"), port("M2")));
 
     expect(links.map(({ hub, member }) => [hub, member])).toEqual([
-      [place("buffer"), port("m1")],
-      [place("buffer"), port("m2")],
+      [place("Buffer"), port("M1")],
+      [place("Buffer"), port("M2")],
     ]);
     expect(new Set(links.map(({ id }) => id)).size).toBe(2);
   });
 
   it("takes the first port as the hub of a fusion with no anchor", () => {
     expect(
-      fusionLinks(fusion("f", port("m1"), port("m2"))).map(({ hub }) => hub),
-    ).toEqual([port("m1")]);
+      fusionLinks(fusion(port("M1"), port("M2"))).map(({ hub }) => hub),
+    ).toEqual([port("M1")]);
   });
 
   it("draws nothing for a fusion with no member", () => {
-    expect(fusionLinks(fusion("f"))).toEqual([]);
+    expect(fusionLinks(fusion())).toEqual([]);
   });
 });
 
@@ -55,8 +64,7 @@ describe("fusionSeverities", () => {
   const sdcpn: SDCPN = {
     places: [
       {
-        id: "buffer",
-        name: "Buffer",
+        id: "Buffer",
         colorId: null,
         dynamicsEnabled: false,
         x: 0,
@@ -69,13 +77,11 @@ describe("fusionSeverities", () => {
     parameters: [],
     components: [
       {
-        id: "stage",
-        name: "Stage",
+        id: "Stage",
         places: [
           {
-            id: "in",
-            name: "In",
-            colorId: "part",
+            id: "In",
+            colorId: "Part",
             dynamicsEnabled: false,
             isPort: true,
             x: 0,
@@ -85,11 +91,10 @@ describe("fusionSeverities", () => {
         transitions: [],
         types: [
           {
-            id: "part",
-            name: "Part",
+            id: "Part",
             iconSlug: "circle",
             displayColor: "#000",
-            elements: [{ elementId: "w", name: "weight", type: "real" }],
+            elements: [{ id: "weight", type: "real" }],
           },
         ],
         differentialEquations: [],
@@ -98,33 +103,30 @@ describe("fusionSeverities", () => {
     ],
     componentInstances: [
       {
-        id: "m1",
-        name: "M1",
-        component: { id: "stage" },
+        id: "M1",
+        component: { id: "Stage" },
         parameterValues: {},
         x: 0,
         y: 0,
       },
       {
-        id: "m2",
-        name: "M2",
-        component: { id: "stage" },
+        id: "M2",
+        component: { id: "Stage" },
         parameterValues: {},
         x: 0,
         y: 0,
       },
       {
-        id: "m3",
-        name: "M3",
-        component: { id: "stage" },
+        id: "M3",
+        component: { id: "Stage" },
         parameterValues: {},
         x: 0,
         y: 0,
       },
     ],
     fusions: [
-      fusion("mismatch", place("buffer"), port("m1")),
-      fusion("ports", port("m2"), port("m3")),
+      fusion(place("Buffer"), port("M1")),
+      fusion(port("M2"), port("M3")),
     ],
   };
   const net: ActiveNetDefinition = {
@@ -136,16 +138,16 @@ describe("fusionSeverities", () => {
   it("gives each fusion the worst of its problems", () => {
     const severities = fusionSeverities(sdcpn, net, null);
 
-    expect(severities.get("mismatch")).toBe("error");
+    expect(severities.get(keyOf(place("Buffer")))).toBe("error");
     // Two ports no transition touches: nothing to report.
-    expect(severities.get("ports")).toBeNull();
+    expect(severities.get(keyOf(port("M2")))).toBeNull();
   });
 
   it("reads a component's arcs once for its fused ports that declare no direction, however many", () => {
     const arcs = countReads();
     // Forty ports that declare no direction, each consumed from by four
     // transitions.
-    const portIds = Array.from({ length: 40 }, (_, index) => `port-${index}`);
+    const portIds = Array.from({ length: 40 }, (_, index) => `Port${index}`);
     const [stage] = sdcpn.components ?? [];
     const [stagePort] = stage?.places ?? [];
     const wide: SDCPN = {
@@ -153,10 +155,9 @@ describe("fusionSeverities", () => {
       components: [
         {
           ...stage!,
-          places: portIds.map((id) => ({ ...stagePort!, id, name: id })),
+          places: portIds.map((id) => ({ ...stagePort!, id })),
           transitions: Array.from({ length: 4 }, (_, index) => ({
-            id: `take-${index}`,
-            name: `take-${index}`,
+            id: `Take${index}`,
             inputArcs: arcs.of(
               portIds.map((placeId) => ({
                 placeId,
@@ -173,7 +174,7 @@ describe("fusionSeverities", () => {
           })),
         },
       ],
-      fusions: portIds.map((id) => fusion(id, port("m1", id), port("m2", id))),
+      fusions: portIds.map((id) => fusion(port("M1", id), port("M2", id))),
     };
 
     const severities = fusionSeverities(
@@ -192,110 +193,245 @@ describe("fusionSeverities", () => {
 describe("planFusion", () => {
   const net = (...fusions: Fusion[]) => ({ fusions });
 
-  it("starts a fusion between two places that are in none", () => {
-    expect(planFusion(net(), place("buffer"), port("m1"))).toEqual({
-      kind: "new",
-      members: [place("buffer"), port("m1")],
+  it("fuses two places that are in no fusion, under the key of the first", () => {
+    expect(planFusion(net(), place("Buffer"), port("M1"))).toEqual({
+      kind: "fuse",
+      members: [place("Buffer"), port("M1")],
+      key: keyOf(place("Buffer")),
     });
   });
 
-  it("adds the free end to the fusion the other end is in", () => {
-    const fusions = net(fusion("f", port("m1"), port("m2")));
+  it("names the fusion an end is in, whichever end that is", () => {
+    const fusions = net(fusion(port("M1"), port("M2")));
 
-    expect(planFusion(fusions, port("m1"), port("m3"))).toEqual({
-      kind: "join",
-      fusionId: "f",
-      member: port("m3"),
+    expect(planFusion(fusions, port("M1"), port("M3"))).toEqual({
+      kind: "fuse",
+      members: [port("M1"), port("M3")],
+      key: keyOf(port("M1")),
     });
-    expect(planFusion(fusions, place("buffer"), port("m2"))).toEqual({
-      kind: "join",
-      fusionId: "f",
-      member: place("buffer"),
+    expect(planFusion(fusions, place("Buffer"), port("M2"))).toEqual({
+      kind: "fuse",
+      members: [place("Buffer"), port("M2")],
+      key: keyOf(port("M1")),
     });
   });
 
-  it("joins the first end's fusion when both ends are fused, leaving the merge to the mutation", () => {
+  it("names the first fusion of the net when both ends are fused, leaving the merge to the mutation", () => {
     const fusions = net(
-      fusion("f", port("m1"), port("m2")),
-      fusion("g", port("m3"), port("m4")),
+      fusion(port("M1"), port("M2")),
+      fusion(port("M3"), port("M4")),
     );
 
-    expect(planFusion(fusions, port("m2"), port("m3"))).toEqual({
-      kind: "join",
-      fusionId: "f",
-      member: port("m3"),
+    expect(planFusion(fusions, port("M4"), port("M2"))).toMatchObject({
+      kind: "fuse",
+      key: keyOf(port("M1")),
     });
   });
 
   it("refuses a join that would put two places of the net in one fusion", () => {
     const fusions = net(
-      fusion("f", place("buffer"), port("m1")),
-      fusion("g", place("store"), port("m2")),
+      fusion(place("Buffer"), port("M1")),
+      fusion(place("Store"), port("M2")),
     );
 
-    expect(planFusion(fusions, place("store"), port("m1"))).toEqual({
+    expect(planFusion(fusions, place("Store"), port("M1"))).toEqual({
       kind: "refused",
     });
-    expect(planFusion(fusions, port("m1"), port("m2"))).toEqual({
+    expect(planFusion(fusions, port("M1"), port("M2"))).toEqual({
       kind: "refused",
     });
     // The fusion's own anchor is no second place.
-    expect(planFusion(fusions, place("buffer"), port("m3"))).toMatchObject({
-      kind: "join",
-      fusionId: "f",
+    expect(planFusion(fusions, place("Buffer"), port("M3"))).toMatchObject({
+      kind: "fuse",
+      key: keyOf(place("Buffer")),
     });
   });
 });
 
+describe("fusionKeyWithout", () => {
+  it("is the key of what stays, which changes when the first member leaves", () => {
+    const three = fusion(port("M1"), port("M2"), port("M3"));
+
+    expect(fusionKeyWithout(three, port("M3"))).toBe(keyOf(port("M1")));
+    expect(fusionKeyWithout(three, port("M1"))).toBe(keyOf(port("M2")));
+  });
+
+  it("is null when fewer than two members stay", () => {
+    expect(
+      fusionKeyWithout(fusion(place("Buffer"), port("M1")), port("M1")),
+    ).toBeNull();
+  });
+});
+
 describe("planRewire", () => {
-  const belt = fusion("belt", place("buffer"), port("m1"));
+  const belt = fusion(place("Buffer"), port("M1"));
   const net = (...others: Fusion[]) => ({ fusions: [belt, ...others] });
 
   it("moves the fusion from the member to a free port or place", () => {
-    expect(planRewire(net(), belt, port("m1"), port("m2"))).toEqual({
+    expect(planRewire(net(), belt, port("M1"), port("M2"))).toEqual({
       kind: "replace",
-      fusionId: "belt",
-      member: port("m1"),
-      replacement: port("m2"),
+      member: port("M1"),
+      replacement: port("M2"),
+      key: keyOf(place("Buffer")),
     });
-    // The anchor itself gives way to another place.
-    expect(planRewire(net(), belt, place("buffer"), place("store"))).toEqual({
+    // The anchor itself gives way to another place, and the key follows.
+    expect(planRewire(net(), belt, place("Buffer"), place("Store"))).toEqual({
       kind: "replace",
-      fusionId: "belt",
-      member: place("buffer"),
-      replacement: place("store"),
+      member: place("Buffer"),
+      replacement: place("Store"),
+      key: keyOf(place("Store")),
     });
   });
 
   it("takes the member out when its end is dropped on the empty canvas", () => {
-    expect(planRewire(net(), belt, port("m1"), null)).toEqual({
+    expect(planRewire(net(), belt, port("M1"), null)).toEqual({
       kind: "detach",
-      fusionId: "belt",
-      member: port("m1"),
+      member: port("M1"),
+      key: null,
+    });
+    const three = fusion(port("M1"), port("M2"), port("M3"));
+    expect(planRewire({ fusions: [three] }, three, port("M1"), null)).toEqual({
+      kind: "detach",
+      member: port("M1"),
+      key: keyOf(port("M2")),
     });
   });
 
   it("does nothing when the end lands on the fusion itself", () => {
-    expect(planRewire(net(), belt, port("m1"), place("buffer"))).toEqual({
+    expect(planRewire(net(), belt, port("M1"), place("Buffer"))).toEqual({
       kind: "none",
     });
-    expect(planRewire(net(), belt, port("m1"), port("m1"))).toEqual({
+    expect(planRewire(net(), belt, port("M1"), port("M1"))).toEqual({
       kind: "none",
     });
   });
 
   it("refuses a second place of the net, its own or another fusion's", () => {
-    const stock = fusion("stock", place("store"), port("m2"));
+    const stock = fusion(place("Store"), port("M2"));
 
-    expect(planRewire(net(), belt, port("m1"), place("store"))).toEqual({
+    expect(planRewire(net(), belt, port("M1"), place("Store"))).toEqual({
       kind: "refused",
     });
-    expect(planRewire(net(stock), belt, port("m1"), port("m2"))).toEqual({
+    expect(planRewire(net(stock), belt, port("M1"), port("M2"))).toEqual({
       kind: "refused",
     });
     // With the anchor the end that moves, the other fusion's place takes over.
     expect(
-      planRewire(net(stock), belt, place("buffer"), port("m2")),
-    ).toMatchObject({ kind: "replace", replacement: port("m2") });
+      planRewire(net(stock), belt, place("Buffer"), port("M2")),
+    ).toMatchObject({ kind: "replace", replacement: port("M2") });
+  });
+});
+
+// A plan says which fusion to select once its mutation is through, so the
+// mutation has to leave the fusion under the key the plan names.
+describe("the key a plan names", () => {
+  const instanceIds = ["M1", "M2", "M3", "M4"];
+  const placeOf = (id: string, isPort?: true) => ({
+    id,
+    colorId: null,
+    dynamicsEnabled: false,
+    isPort,
+    x: 0,
+    y: 0,
+  });
+  const document = (fusions: Fusion[]): SDCPN => ({
+    places: [placeOf("Buffer"), placeOf("Store")],
+    transitions: [],
+    types: [],
+    differentialEquations: [],
+    parameters: [],
+    components: [
+      {
+        id: "Stage",
+        places: [placeOf("In", true)],
+        transitions: [],
+        types: [],
+        differentialEquations: [],
+        parameters: [],
+      },
+    ],
+    componentInstances: instanceIds.map((id) => ({
+      id,
+      component: { id: "Stage" },
+      parameterValues: {},
+      x: 0,
+      y: 0,
+    })),
+    fusions,
+  });
+
+  /** The keys of the net's fusions once `edit` has run on `fusions`. */
+  const keysAfter = (
+    fusions: Fusion[],
+    edit: (mutations: PetrinautMutations) => void,
+  ) => {
+    const instance = createPetrinaut({
+      document: createJsonDocHandle({ initial: document(fusions) }),
+    });
+    edit(instance.mutations);
+    return (instance.definition.get().fusions ?? []).map(fusionKey);
+  };
+
+  it.each([
+    ["two free ends", [], port("M1"), place("Buffer")],
+    [
+      "an end of a fusion",
+      [fusion(port("M1"), port("M2"))],
+      port("M3"),
+      port("M2"),
+    ],
+    [
+      "the ends of two fusions",
+      [fusion(port("M1"), port("M2")), fusion(port("M3"), port("M4"))],
+      port("M4"),
+      port("M2"),
+    ],
+  ] as const)(
+    "is the key addFusion leaves, fusing %s",
+    (_case, fusions, first, second) => {
+      const plan = planFusion({ fusions: [...fusions] }, first, second);
+      if (plan.kind !== "fuse") {
+        throw new Error("The plan fuses the two.");
+      }
+
+      expect(
+        keysAfter([...fusions], ({ addFusion }) =>
+          addFusion({ members: plan.members }),
+        ),
+      ).toEqual([plan.key]);
+    },
+  );
+
+  it("is the key replaceFusionMember leaves, for the first member and for another", () => {
+    const belt = fusion(place("Buffer"), port("M1"), port("M2"));
+
+    for (const member of [place("Buffer"), port("M2")]) {
+      const plan = planRewire({ fusions: [belt] }, belt, member, port("M3"));
+      if (plan.kind !== "replace") {
+        throw new Error("The plan replaces the member.");
+      }
+
+      expect(
+        keysAfter([belt], ({ replaceFusionMember }) =>
+          replaceFusionMember({ member, replacement: plan.replacement }),
+        ),
+      ).toEqual([plan.key]);
+    }
+  });
+
+  it("is the key removeFusion leaves, and null when the fusion goes", () => {
+    const three = fusion(port("M1"), port("M2"), port("M3"));
+    const two = fusion(place("Buffer"), port("M4"));
+    const remove = (member: FusionMember) =>
+      keysAfter([three, two], ({ removeFusion }) =>
+        removeFusion({ members: [member] }),
+      );
+
+    expect(remove(port("M1"))).toEqual([
+      fusionKeyWithout(three, port("M1")),
+      fusionKey(two),
+    ]);
+    expect(fusionKeyWithout(two, port("M4"))).toBeNull();
+    expect(remove(port("M4"))).toEqual([fusionKey(three)]);
   });
 });

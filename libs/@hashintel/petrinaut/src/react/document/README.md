@@ -51,6 +51,9 @@ A component that shows the state subscribes to the store it shows.
   value, and of nothing else.** An edit then renders only the component that
   shows what the edit changed. Held by `derive-store.test.ts`.
 - **The active net resolves from the location.** A component id is read as
-  written, converted to its canonical form and written back, and an id that
-  names no component resolves to the root net. Held by
-  `active-net-provider.test.tsx`.
+  written, and an id that names no component resolves to the root net and is
+  written back as none. Held by `active-net-provider.test.tsx`.
+- **An id is looked up in one net.** The id of an entity is unique in its
+  net only, so `getItemType` takes the net to look in, and reads every net,
+  the root first, only for a caller that names none. Held by
+  `item-type-lookup.test.ts`.

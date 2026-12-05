@@ -214,7 +214,7 @@ export function compileNetShader(
     const layout = planStateLayout(profile, sdcpn.transitions.length);
     const placeCount = profile.places.length;
     const transitionCount = sdcpn.transitions.length;
-    // `state` for expression metrics: every place by display name over the
+    // `state` for expression metrics: every place by its id over the
     // live registers and slots, built once and read at each frame's sample.
     const metricState = metricStateValue(
       layoutPlaceBindings(profile, layout, discreteTypes),
@@ -375,7 +375,7 @@ export function compileNetShader(
         extensions,
       });
 
-      push(`    // transition: ${commentSafe(transition.name)}`);
+      push(`    // transition: ${commentSafe(transition.id)}`);
       push(`    {`);
       push(
         `      let structurally_enabled = running && (${firing.enabledCondition});`,

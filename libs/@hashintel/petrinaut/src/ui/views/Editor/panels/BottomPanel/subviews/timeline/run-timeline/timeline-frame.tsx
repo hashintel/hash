@@ -45,7 +45,6 @@ const messageStyle = css({
 
 const NO_FIRINGS: readonly FiringMark[] = [];
 const NO_REFERENCES: readonly number[] = [];
-const NO_TRANSITION_NAMES: ReadonlyMap<string, string> = new Map();
 
 /**
  * What the timeline of a run and of a Stochastic simulation share: the chart
@@ -62,7 +61,6 @@ export const TimelineFrame: React.FC<{
   error?: string | null;
   firings?: readonly FiringMark[];
   references?: readonly number[];
-  transitionNames?: ReadonlyMap<string, string>;
   /** What an arrow key does while the chart has focus. */
   onStep: (direction: -1 | 1) => void;
   showLegend: boolean;
@@ -77,7 +75,6 @@ export const TimelineFrame: React.FC<{
   error = null,
   firings = NO_FIRINGS,
   references = NO_REFERENCES,
-  transitionNames = NO_TRANSITION_NAMES,
   onStep,
   showLegend,
   containerRef,
@@ -158,7 +155,6 @@ export const TimelineFrame: React.FC<{
               data={chartData}
               firings={firings}
               references={references}
-              transitionNames={transitionNames}
               hiddenSeries={hiddenSeries}
               viewRange={view.range}
               onViewRangeChange={view.setRange}

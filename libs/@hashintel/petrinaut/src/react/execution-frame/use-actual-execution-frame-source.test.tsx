@@ -19,16 +19,14 @@ import type { PropsWithChildren } from "react";
 const definition: SDCPN = {
   places: [
     {
-      id: "queued",
-      name: "Queued",
+      id: "Queued",
       colorId: null,
       dynamicsEnabled: false,
       x: 0,
       y: 0,
     },
     {
-      id: "done",
-      name: "Done",
+      id: "Done",
       colorId: null,
       dynamicsEnabled: false,
       x: 100,
@@ -55,12 +53,12 @@ const availableActualMode: ActualModeContextValue = {
   status: "complete",
   title: "Run",
   definition,
-  initialState: { queued: 2, done: 0 },
+  initialState: { Queued: 2, Done: 0 },
   transitionFirings: [
     {
       transitionId: "finish",
-      input: { queued: 1 },
-      output: { done: 1 },
+      input: { Queued: 1 },
+      output: { Done: 1 },
       ts: "2026-06-05T10:00:00.000Z",
     },
   ],
@@ -97,15 +95,15 @@ describe("useActualExecutionFrameSource", () => {
     expect(source.current.totalFrames).toBe(2);
     expect(source.current.currentFrameIndex).toBe(0);
     expect(source.current.currentViewedFrame?.places).toEqual({
-      queued: { tokenCount: 2 },
-      done: { tokenCount: 0 },
+      Queued: { tokenCount: 2 },
+      Done: { tokenCount: 0 },
     });
 
     const frames = await source.current.getFramesInRange(0);
     expect(frames.map((frame) => frame.number)).toEqual([0, 1]);
     expect(frames[1]?.toFrameState().places).toEqual({
-      queued: { tokenCount: 1 },
-      done: { tokenCount: 1 },
+      Queued: { tokenCount: 1 },
+      Done: { tokenCount: 1 },
     });
   });
 
@@ -118,8 +116,8 @@ describe("useActualExecutionFrameSource", () => {
 
     expect(source.current.currentFrameIndex).toBe(1);
     expect(source.current.currentViewedFrame?.places).toEqual({
-      queued: { tokenCount: 1 },
-      done: { tokenCount: 1 },
+      Queued: { tokenCount: 1 },
+      Done: { tokenCount: 1 },
     });
 
     act(() => {

@@ -22,8 +22,7 @@ export const PreviewNetNavigation: React.FC = () => {
     return null;
   }
 
-  const activeNetName =
-    components.find(({ id }) => id === activeComponentId)?.name ?? "Root";
+  const activeNetName = activeComponentId ?? "Root";
 
   return (
     <>

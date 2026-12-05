@@ -4,12 +4,11 @@ import type { PetrinautOptimizationManifest } from ".";
 
 const scenario = {
   id: "baseline",
-  name: "Baseline",
   scenarioParameters: [
-    { identifier: "rate", type: "real" as const, default: 0.5 },
-    { identifier: "count", type: "integer" as const, default: 10 },
-    { identifier: "enabled", type: "boolean" as const, default: 1 },
-    { identifier: "share", type: "ratio" as const, default: 0.25 },
+    { id: "rate", type: "real" as const, default: 0.5 },
+    { id: "count", type: "integer" as const, default: 10 },
+    { id: "enabled", type: "boolean" as const, default: 1 },
+    { id: "share", type: "ratio" as const, default: 0.25 },
   ],
   parameterOverrides: {},
   initialState: { type: "per_place" as const, content: {} },
@@ -34,7 +33,7 @@ export const createOptimizationManifestInput = () => ({
       components: [],
       componentInstances: [],
       scenarios: [scenario],
-      metrics: [{ id: "profit", name: "Profit", code: "return 1;" }],
+      metrics: [{ id: "profit", code: "return 1;" }],
     },
   },
   scenario: {

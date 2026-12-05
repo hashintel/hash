@@ -1,0 +1,625 @@
+/**
+ * Renames what a piece of user code reads of the net: the places it reads
+ * through `input` and `state.places` or returns as the keys of a record, the
+ * parameters it reads through `parameters` and `scenario`, and the token
+ * attributes it reads or writes.
+ *
+ * It works on the tokens of the code, with no parser: user code is checked
+ * by the TypeScript compiler, which is not loaded where a document is
+ * opened. That is enough for the forms code reads the net by, which are
+ * few, and it leaves everything else as written, comments and spacing
+ * included. Of JSX it reads the expressions in braces and skips the rest. What it cannot follow is a name reached another way, such as
+ * `const places = input; places.Queue`: the checks of the net report such
+ * code once the name it reads is gone.
+ */
+
+export type CodeRenames = {
+  /**
+   * Places by the name code reads them by: a key of `input`, of
+   * `state.places`, and of the record a kernel or a scenario's code returns.
+   * A port of an instance is named `<instance>::<port>`.
+   */
+  places?: ReadonlyMap<string, string>;
+  /** What is read after `parameters.`. */
+  parameters?: ReadonlyMap<string, string>;
+  /** What is read after `scenario.`. */
+  scenarioParameters?: ReadonlyMap<string, string>;
+  /** What is read after `metrics.`. */
+  metrics?: ReadonlyMap<string, string>;
+  /**
+   * Token attributes: any other property read with a dot, and any key of a
+   * record or of a destructuring pattern.
+   */
+  attributes?: ReadonlyMap<string, string>;
+};
+
+/** The maps of `renames` that are there, one per kind of name. */
+export const renameMaps = (
+  renames: CodeRenames,
+): ReadonlyMap<string, string>[] =>
+  [
+    renames.places,
+    renames.parameters,
+    renames.scenarioParameters,
+    renames.metrics,
+    renames.attributes,
+  ].filter((map) => map !== undefined);
+
+type Token =
+  | { kind: "word"; text: string; from: number; to: number }
+  | { kind: "string"; value: string; quote: string; from: number; to: number }
+  | {
+      kind: "punctuation";
+      text: string;
+      from: number;
+      to: number;
+      /** The brace of a JSX expression, which holds code and is no record. */
+      container?: true;
+    }
+  | { kind: "other"; from: number; to: number };
+
+const isPunctuation = (token: Token | undefined, text: string): boolean =>
+  token?.kind === "punctuation" && token.text === text;
+
+const isWord = (token: Token | undefined, text: string): boolean =>
+  token?.kind === "word" && token.text === text;
+
+const wordStart = /[A-Za-z_$]/u;
+const wordPart = /[A-Za-z0-9_$]/u;
+const space = /\s/u;
+
+/**
+ * Words after which an expression starts: a `/` there opens a regular
+ * expression, not a division, and a `<` a JSX element, not a comparison.
+ */
+const beforeExpression = new Set([
+  "return",
+  "typeof",
+  "case",
+  "default",
+  "in",
+  "of",
+  "delete",
+  "void",
+  "throw",
+  "new",
+  "else",
+  "do",
+  "yield",
+  "await",
+]);
+
+/**
+ * The tokens of JavaScript source, as far as renaming needs them: words,
+ * plain string literals with their value, punctuation one character at a
+ * time, and everything else skipped whole. The expressions inside a
+ * template literal are read as code. With `jsx`, so are the expressions
+ * inside a JSX element, whose tags and text are skipped. Null where the text
+ * cannot be read to its end: an unfinished string, comment or element.
+ */
+const tokenize = (code: string, jsx: boolean): Token[] | null => {
+  const tokens: Token[] = [];
+  /** Ends of the template literals an expression is being read inside of. */
+  const templateDepths: number[] = [];
+  let braceDepth = 0;
+  let position = 0;
+
+  const readTemplate = (start: number): number | null => {
+    // `start` is just past a backtick or the `}` that ends an expression.
+    let index = start;
+    while (index < code.length) {
+      const char = code[index]!;
+      if (char === "\\") {
+        index += 2;
+      } else if (char === "`") {
+        return index + 1;
+      } else if (char === "$" && code[index + 1] === "{") {
+        templateDepths.push(braceDepth);
+        braceDepth += 1;
+        return index + 2;
+      } else {
+        index += 1;
+      }
+    }
+    return null;
+  };
+
+  /** Whether what came last leaves an expression to start here. */
+  const expressionStarts = (): boolean => {
+    const previous = tokens.at(-1);
+    return (
+      previous === undefined ||
+      (previous.kind === "punctuation" && !")]".includes(previous.text)) ||
+      (previous.kind === "word" && beforeExpression.has(previous.text))
+    );
+  };
+
+  /** Records what was skipped since `from`, so the tokens on its two sides do not meet. */
+  const skipped = (from: number): void => {
+    if (position > from) {
+      tokens.push({ kind: "other", from, to: position });
+    }
+  };
+
+  /** Reads the `{…}` of a JSX expression, whose braces are marked as such. */
+  const readContainer = (): boolean => {
+    const depth = braceDepth;
+    tokens.push({
+      kind: "punctuation",
+      text: "{",
+      from: position,
+      to: position + 1,
+      container: true,
+    });
+    position += 1;
+    braceDepth += 1;
+    // eslint-disable-next-line no-use-before-define -- mutual recursion
+    if (!readCode(depth) || code[position] !== "}") {
+      return false;
+    }
+    tokens.push({
+      kind: "punctuation",
+      text: "}",
+      from: position,
+      to: position + 1,
+      container: true,
+    });
+    position += 1;
+    braceDepth -= 1;
+    return true;
+  };
+
+  /**
+   * Reads a JSX element from its `<` to the end of its closing tag. Its
+   * name, its attributes' names and strings and its text are skipped, and
+   * the expressions in braces are read as code.
+   */
+  const readElement = (): boolean => {
+    let from = position;
+    position += 1;
+    // A fragment `<>` has no name and no attributes.
+    if (code[position] !== ">") {
+      for (;;) {
+        const char = code[position];
+        if (char === undefined) {
+          return false;
+        }
+        if (char === "/" && code[position + 1] === ">") {
+          position += 2;
+          skipped(from);
+          return true;
+        }
+        if (char === ">") {
+          break;
+        }
+        if (char === "{") {
+          skipped(from);
+          if (!readContainer()) {
+            return false;
+          }
+          from = position;
+        } else if (char === '"' || char === "'") {
+          const end = code.indexOf(char, position + 1);
+          if (end === -1) {
+            return false;
+          }
+          position = end + 1;
+        } else {
+          position += 1;
+        }
+      }
+    }
+    position += 1;
+    for (;;) {
+      const char = code[position];
+      if (char === undefined) {
+        return false;
+      }
+      if (char === "{") {
+        skipped(from);
+        if (!readContainer()) {
+          return false;
+        }
+        from = position;
+      } else if (char === "<" && code[position + 1] === "/") {
+        const end = code.indexOf(">", position);
+        if (end === -1) {
+          return false;
+        }
+        position = end + 1;
+        skipped(from);
+        return true;
+      } else if (char === "<") {
+        skipped(from);
+        if (!readElement()) {
+          return false;
+        }
+        from = position;
+      } else {
+        position += 1;
+      }
+    }
+  };
+
+  /**
+   * Reads code to the end of the text, or, inside a JSX expression, to the
+   * `}` that brings the brace depth back to `until`, which is left unread.
+   * False where the text cannot be read that far.
+   */
+  const readCode = (until: number | null): boolean => {
+    while (position < code.length) {
+      const char = code[position]!;
+      const from = position;
+      if (space.test(char)) {
+        position += 1;
+      } else if (char === "/" && code[position + 1] === "/") {
+        const end = code.indexOf("\n", position);
+        position = end === -1 ? code.length : end;
+      } else if (char === "/" && code[position + 1] === "*") {
+        const end = code.indexOf("*/", position + 2);
+        if (end === -1) {
+          return false;
+        }
+        position = end + 2;
+      } else if (char === '"' || char === "'") {
+        let index = position + 1;
+        let value = "";
+        let plain = true;
+        while (index < code.length && code[index] !== char) {
+          if (code[index] === "\\") {
+            plain = false;
+            index += 1;
+          }
+          if (code[index] === "\n") {
+            return false;
+          }
+          value += code[index] ?? "";
+          index += 1;
+        }
+        if (index >= code.length) {
+          return false;
+        }
+        position = index + 1;
+        // A string written with an escape is left alone: its value is not its text.
+        tokens.push(
+          plain
+            ? { kind: "string", value, quote: char, from, to: position }
+            : { kind: "other", from, to: position },
+        );
+      } else if (char === "`") {
+        const end = readTemplate(position + 1);
+        if (end === null) {
+          return false;
+        }
+        position = end;
+        tokens.push({ kind: "other", from, to: position });
+      } else if (wordStart.test(char)) {
+        let index = position + 1;
+        while (index < code.length && wordPart.test(code[index]!)) {
+          index += 1;
+        }
+        position = index;
+        tokens.push({
+          kind: "word",
+          text: code.slice(from, index),
+          from,
+          to: index,
+        });
+      } else if (/[0-9]/u.test(char)) {
+        let index = position + 1;
+        while (index < code.length && /[0-9A-Za-z_.]/u.test(code[index]!)) {
+          index += 1;
+        }
+        position = index;
+        tokens.push({ kind: "other", from, to: index });
+      } else if (
+        jsx &&
+        char === "<" &&
+        (code[position + 1] === ">" ||
+          wordStart.test(code[position + 1] ?? "")) &&
+        expressionStarts()
+      ) {
+        if (!readElement()) {
+          return false;
+        }
+      } else if (char === "/") {
+        // Neither the `/` of a closing tag nor that of `/>` starts one.
+        const startsRegex =
+          expressionStarts() &&
+          !isPunctuation(tokens.at(-1), "<") &&
+          code[position + 1] !== ">";
+        if (!startsRegex) {
+          position += 1;
+          tokens.push({ kind: "punctuation", text: char, from, to: position });
+          continue;
+        }
+        let index = position + 1;
+        let inClass = false;
+        while (index < code.length && (inClass || code[index] !== "/")) {
+          if (code[index] === "\\") {
+            index += 1;
+          } else if (code[index] === "[") {
+            inClass = true;
+          } else if (code[index] === "]") {
+            inClass = false;
+          } else if (code[index] === "\n") {
+            return false;
+          }
+          index += 1;
+        }
+        if (index >= code.length) {
+          return false;
+        }
+        index += 1;
+        while (index < code.length && wordPart.test(code[index]!)) {
+          index += 1;
+        }
+        position = index;
+        tokens.push({ kind: "other", from, to: index });
+      } else {
+        if (char === "{") {
+          braceDepth += 1;
+        } else if (char === "}") {
+          if (until !== null && braceDepth - 1 === until) {
+            return true;
+          }
+          braceDepth -= 1;
+          if (templateDepths.at(-1) === braceDepth) {
+            // The expression of a template literal ends: back to its text.
+            templateDepths.pop();
+            const end = readTemplate(position + 1);
+            if (end === null) {
+              return false;
+            }
+            position = end;
+            tokens.push({ kind: "other", from, to: position });
+            continue;
+          }
+        }
+        position += 1;
+        tokens.push({ kind: "punctuation", text: char, from, to: position });
+      }
+    }
+    return until === null;
+  };
+
+  return readCode(null) ? tokens : null;
+};
+
+const identifier = /^[A-Za-z_$][A-Za-z0-9_$]*$/u;
+
+type Edit = { from: number; to: number; text: string };
+
+export type RewrittenCode = {
+  code: string;
+  /** How many names were rewritten. */
+  count: number;
+  /** False where the code could not be read to its end and is left as it was. */
+  read: boolean;
+};
+
+/**
+ * `code` with the names of `renames` written as their new names, wherever
+ * the code reads the net by one of them. Code no rename concerns comes back
+ * as it is, the same string.
+ *
+ * `jsx` says the code may hold JSX, as a visualizer does. It is off for
+ * every other code: there a `<` after an operator is a comparison or a type
+ * argument.
+ */
+export const rewriteCodeReferences = (
+  code: string,
+  renames: CodeRenames,
+  { jsx = false }: { jsx?: boolean } = {},
+): RewrittenCode => {
+  const hasRenames = renameMaps(renames).some((map) => map.size > 0);
+  if (!hasRenames || code.trim() === "") {
+    return { code, count: 0, read: true };
+  }
+  const tokens = tokenize(code, jsx);
+  if (tokens === null) {
+    return { code, count: 0, read: false };
+  }
+
+  const edits: Edit[] = [];
+  /** The tokens an edit already covers, by index. */
+  const settled = new Set<number>();
+
+  /** The map a name read after `owner.` is looked up in, where the owner is one the net gives. */
+  const ownedBy = (index: number): ReadonlyMap<string, string> | undefined => {
+    // `index` is the token of the owner's last word: `input`, `parameters`,
+    // `scenario`, `metrics`, or the `places` of `state.places`.
+    const owner = tokens[index];
+    if (owner?.kind !== "word" || isPunctuation(tokens[index - 1], ".")) {
+      if (
+        isWord(owner, "places") &&
+        isPunctuation(tokens[index - 1], ".") &&
+        isWord(tokens[index - 2], "state") &&
+        !isPunctuation(tokens[index - 3], ".")
+      ) {
+        return renames.places;
+      }
+      return undefined;
+    }
+    switch (owner.text) {
+      case "input":
+        return renames.places;
+      case "parameters":
+        return renames.parameters;
+      case "scenario":
+        return renames.scenarioParameters;
+      case "metrics":
+        return renames.metrics;
+      default:
+        return undefined;
+    }
+  };
+
+  /** A name as a property after a dot, or in brackets where it is no identifier. */
+  const asMember = (name: string, quote = '"'): string =>
+    identifier.test(name) ? `.${name}` : `[${quote}${name}${quote}]`;
+
+  // `owner.name` and `owner["name"]`.
+  for (const index of tokens.keys()) {
+    const map = ownedBy(index);
+    if (map === undefined) {
+      continue;
+    }
+    const next = tokens[index + 1];
+    const name = tokens[index + 2];
+    if (isPunctuation(next, ".") && name?.kind === "word") {
+      const renamed = map.get(name.text);
+      settled.add(index + 2);
+      if (renamed !== undefined && renamed !== name.text) {
+        edits.push({ from: next!.from, to: name.to, text: asMember(renamed) });
+      }
+    } else if (
+      isPunctuation(next, "[") &&
+      name?.kind === "string" &&
+      isPunctuation(tokens[index + 3], "]")
+    ) {
+      const renamed = map.get(name.value);
+      if (renamed !== undefined && renamed !== name.value) {
+        edits.push({
+          from: next!.from,
+          to: tokens[index + 3]!.to,
+          text: asMember(renamed, name.quote),
+        });
+      }
+    }
+  }
+
+  // `const { name } = owner`: the keys of the pattern are names of the owner.
+  const patternOwners = new Map<number, ReadonlyMap<string, string>>();
+  for (const [index, token] of tokens.entries()) {
+    if (!isPunctuation(token, "}") || !isPunctuation(tokens[index + 1], "=")) {
+      continue;
+    }
+    if (
+      isPunctuation(tokens[index + 2], "=") ||
+      isPunctuation(tokens[index + 2], ">")
+    ) {
+      continue;
+    }
+    // `= input`, `= parameters`, or `= state.places`, and nothing read off it.
+    const ownerIndex = isWord(tokens[index + 2], "state")
+      ? index + 4
+      : index + 2;
+    const map = ownedBy(ownerIndex);
+    if (map === undefined || isPunctuation(tokens[ownerIndex + 1], ".")) {
+      continue;
+    }
+    let depth = 0;
+    for (let open = index; open >= 0; open--) {
+      if (isPunctuation(tokens[open], "}")) {
+        depth += 1;
+      } else if (isPunctuation(tokens[open], "{")) {
+        depth -= 1;
+        if (depth === 0) {
+          patternOwners.set(open, map);
+          break;
+        }
+      }
+    }
+  }
+
+  // The keys of records and patterns: `{ name: value }`, `{ "name": value }`
+  // and the shorthand `{ name }`, which becomes `{ renamed: name }` so the
+  // local the code goes on to read keeps its name.
+  // A key stands straight inside braces: a word after a comma inside
+  // parentheses or brackets is an argument or an element.
+  const open: {
+    index: number;
+    brace: boolean;
+    map: ReadonlyMap<string, string> | null;
+  }[] = [];
+  for (const [index, token] of tokens.entries()) {
+    if (token.kind === "punctuation" && "{([".includes(token.text)) {
+      open.push({
+        index,
+        brace: token.text === "{" && token.container !== true,
+        map: patternOwners.get(index) ?? null,
+      });
+      continue;
+    }
+    if (token.kind === "punctuation" && "})]".includes(token.text)) {
+      open.pop();
+      continue;
+    }
+    const brace = open.at(-1);
+    const previous = tokens[index - 1];
+    const atKey =
+      brace?.brace === true &&
+      (previous === tokens[brace.index] || isPunctuation(previous, ","));
+    if (!atKey || settled.has(index)) {
+      continue;
+    }
+    const next = tokens[index + 1];
+    const keyed = isPunctuation(next, ":");
+    const shorthand = isPunctuation(next, ",") || isPunctuation(next, "}");
+    const key =
+      token.kind === "word"
+        ? token.text
+        : token.kind === "string" && keyed
+          ? token.value
+          : null;
+    if (key === null || (!keyed && !shorthand)) {
+      continue;
+    }
+    const renamed =
+      brace.map?.get(key) ??
+      (brace.map === null
+        ? (renames.places?.get(key) ?? renames.attributes?.get(key))
+        : undefined);
+    if (renamed === undefined || renamed === key) {
+      continue;
+    }
+    settled.add(index);
+    const written = identifier.test(renamed)
+      ? renamed
+      : `${token.kind === "string" ? token.quote : '"'}${renamed}${token.kind === "string" ? token.quote : '"'}`;
+    edits.push({
+      from: token.from,
+      to: token.to,
+      text: keyed ? written : `${written}: ${key}`,
+    });
+  }
+
+  // Any other `.name`: a token attribute.
+  if (renames.attributes && renames.attributes.size > 0) {
+    for (const [index, token] of tokens.entries()) {
+      if (
+        token.kind !== "word" ||
+        settled.has(index) ||
+        !isPunctuation(tokens[index - 1], ".") ||
+        // `?.` and `...` are not a read of a property by this name alone.
+        isPunctuation(tokens[index - 2], ".")
+      ) {
+        continue;
+      }
+      const renamed = renames.attributes.get(token.text);
+      if (renamed !== undefined && renamed !== token.text) {
+        edits.push({ from: token.from, to: token.to, text: renamed });
+      }
+    }
+  }
+
+  if (edits.length === 0) {
+    return { code, count: 0, read: true };
+  }
+  edits.sort((left, right) => left.from - right.from);
+  let rewritten = "";
+  let cursor = 0;
+  for (const edit of edits) {
+    if (edit.from < cursor) {
+      continue;
+    }
+    rewritten += code.slice(cursor, edit.from) + edit.text;
+    cursor = edit.to;
+  }
+  return {
+    code: rewritten + code.slice(cursor),
+    count: edits.length,
+    read: true,
+  };
+};

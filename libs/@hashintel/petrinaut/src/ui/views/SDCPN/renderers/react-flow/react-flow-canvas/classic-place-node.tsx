@@ -34,7 +34,7 @@ const placeBoxStyle = css({
   textAlign: "center",
   // A circle, since the node is square.
   borderRadius: "[50%]",
-  // Wider than the transition's, to keep the name clear of the curve.
+  // Wider than the transition's, to keep the id clear of the curve.
   padding: "[8px 14px]",
 });
 
@@ -91,7 +91,7 @@ export const ClassicPlaceNode: React.FC<NodeProps<PlaceNodeType>> = ({
     data.hasVisualizer &&
     (data.visualizerKeptOpen || data.visualizerActive || selected);
 
-  // Wrap points let a long name break inside the box instead of clipping.
+  // Wrap points let a long id break inside the box instead of clipping.
   const label = withLabelWrapPoints(data.label);
 
   const focus = selected ? "focused" : data.focus;

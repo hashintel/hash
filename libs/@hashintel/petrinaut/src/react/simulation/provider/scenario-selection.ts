@@ -2,7 +2,7 @@ import { resolveNavigatedId } from "../../navigation/resolve-navigated-ids";
 
 import type { Scenario } from "@hashintel/petrinaut-core";
 
-/** The requested scenario resolved through `toPetrinautId`, else the first scenario unless none is allowed. */
+/** The requested scenario when the list has its id, else the first scenario unless none is allowed. */
 export const getEffectiveSelectedScenarioId = (
   scenarios: readonly Scenario[] | undefined,
   selectedScenarioId: string | null | undefined,
@@ -56,7 +56,7 @@ export const getScenarioParameterDefaults = (
 ): Record<string, string> =>
   Object.fromEntries(
     (scenario?.scenarioParameters ?? []).map((parameter) => [
-      parameter.identifier,
+      parameter.id,
       String(parameter.default),
     ]),
   );

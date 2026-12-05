@@ -657,7 +657,6 @@ test("a local Stop stays with its turn when another tab's turn follows", async (
 test("a call left unanswered by a failed response reads as no result, live and reopened, beside the results it did get", async () => {
   const scenario = {
     id: "baseline",
-    name: "Baseline",
     scenarioParameters: [],
     parameterOverrides: {},
     initialState: { type: "per_place" as const, content: {} },
@@ -693,7 +692,7 @@ test("a call left unanswered by a failed response reads as no result, live and r
       expect(removal?.text).toContain(noResultLabel);
       expect(rowContaining("Removed scenario")).toBeUndefined();
       expect(removal?.busy).toBeNull();
-      expect(rowContaining("Added scenario Baseline")?.status).toBe("ok");
+      expect(rowContaining("Added scenario baseline")?.status).toBe("ok");
       await waitFor(expectNotWaiting);
     };
     await expectRemovalWithoutResult();
@@ -713,16 +712,16 @@ test("a draft card left unprepared by a failed response becomes a no-result row,
   const draftInput = {
     experiment: {
       name: "Staffing under peak demand",
-      scenarioId: "scenario__peak_demand",
+      scenarioId: "peak_demand",
       scenarioParameterValues: { agents: { mode: "range", min: 2, max: 8 } },
       runCount: 20,
       seed: 7,
       dt: 1,
       maxTime: 120,
-      metricIds: ["metric__average_waiting_time"],
+      metricIds: ["average_waiting_time"],
       execution: {
         mode: "optimize",
-        objectiveMetricId: "metric__average_waiting_time",
+        objectiveMetricId: "average_waiting_time",
         direction: "minimize",
         steps: 3,
         runsPerStep: 5,

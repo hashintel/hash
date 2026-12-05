@@ -3,7 +3,6 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
-  canonicalizePetrinautIds,
   compileScenario,
   parseSDCPNFile,
   type SDCPN,
@@ -43,9 +42,7 @@ const loadDefinition = (entry: ExampleCatalogEntry): Promise<SDCPN> => {
       return readModelFile(entry.slug);
     case "core-example":
       return Promise.resolve(
-        canonicalizePetrinautIds(
-          coreExamples[entry.source.exportName].petriNetDefinition,
-        ),
+        coreExamples[entry.source.exportName].petriNetDefinition,
       );
   }
 };

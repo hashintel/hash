@@ -1,29 +1,14 @@
 import type { PreparedExperiment } from "../shared/brunch-draft-experiment-drafts";
-import type {
-  PetrinautExperimentRequest,
-  SDCPN,
-} from "@hashintel/petrinaut-core";
-
-const nameOfScenario = (definition: SDCPN, scenarioId: string) =>
-  definition.scenarios?.find((scenario) => scenario.id === scenarioId)?.name ||
-  scenarioId;
-
-/** A metric's name in the live definition, or its id when the metric is gone or unnamed. */
-export const nameOfMetric = (definition: SDCPN, metricId: string) =>
-  definition.metrics?.find((metric) => metric.id === metricId)?.name ||
-  metricId;
+import type { PetrinautExperimentRequest } from "@hashintel/petrinaut-core";
 
 const formatNumber = (value: number) => String(value);
 
 /**
  * The one sentence the person reads first: what varies, over what range,
- * under which scenario, and what is minimized or maximized. Names come from
- * the live definition; identifiers are only shown when a name is missing.
+ * under which scenario, and what is minimized or maximized. The scenario and
+ * the metric are named by ID, the one name each has.
  */
-export const describeExperiment = (
-  prepared: PreparedExperiment,
-  definition: SDCPN,
-): string => {
+export const describeExperiment = (prepared: PreparedExperiment): string => {
   const axes = new Map(
     prepared.parameterAxes.map((axis) => [axis.identifier, axis]),
   );
@@ -42,15 +27,14 @@ export const describeExperiment = (
     }
   }
   const { request } = prepared;
-  const scenario = nameOfScenario(definition, request.scenarioId);
   const varying =
     ranges.length > 0 ? `Vary ${ranges.join(", ")}` : "Simulate as saved";
   const held = fixed.length > 0 ? ` with ${fixed.join(", ")}` : "";
   const objective =
     request.execution.mode === "optimize"
-      ? `; ${request.execution.direction} ${nameOfMetric(definition, request.execution.objectiveMetricId)}`
+      ? `; ${request.execution.direction} ${request.execution.objectiveMetricId}`
       : "";
-  return `${varying}${held} under ${scenario}${objective}.`;
+  return `${varying}${held} under ${request.scenarioId}${objective}.`;
 };
 
 /** The budget line beside the summary, in the request's own units. */
@@ -64,7 +48,6 @@ export const describeBudget = (request: PetrinautExperimentRequest): string => {
 
 export type MetricRole = {
   metricId: string;
-  name: string;
   role: "objective" | "reported";
 };
 
@@ -75,11 +58,9 @@ export type MetricRole = {
  */
 export const metricRoles = (
   request: PetrinautExperimentRequest,
-  definition: SDCPN,
 ): MetricRole[] =>
   request.metricIds.map((metricId) => ({
     metricId,
-    name: nameOfMetric(definition, metricId),
     role:
       request.execution.mode === "optimize" &&
       request.execution.objectiveMetricId === metricId
@@ -93,10 +74,9 @@ export const metricRoles = (
  */
 export const summarizeForAgent = (
   prepared: PreparedExperiment,
-  definition: SDCPN,
   unsupportedCount: number,
 ): string =>
-  `Drafted for review in this editor, not run and not saved with the document: ${describeExperiment(prepared, definition)} ${describeBudget(prepared.request)} ${
+  `Drafted for review in this editor, not run and not saved with the document: ${describeExperiment(prepared)} ${describeBudget(prepared.request)} ${
     unsupportedCount === 0
       ? "No restrictions were stated; none are enforced."
       : `${unsupportedCount} stated ${unsupportedCount === 1 ? "restriction is" : "restrictions are"} not carried into execution.`

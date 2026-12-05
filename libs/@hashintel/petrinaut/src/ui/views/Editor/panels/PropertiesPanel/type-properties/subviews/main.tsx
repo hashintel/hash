@@ -1,5 +1,4 @@
 import { Form, Tooltip } from "@hashintel/ds-components";
-import { validateDisplayName } from "@hashintel/petrinaut-core";
 
 import { useIsReadOnly } from "../../../../../../../react/editing/use-is-read-only";
 import { usePetrinautMutations } from "../../../../../../../react/editing/use-petrinaut-mutations";
@@ -8,7 +7,7 @@ import { ColorSelect } from "../../../../../../shared/color-select";
 import { SectionList } from "../../../../../../shared/section";
 import { UI_MESSAGES } from "../../../../shared/ui-messages";
 import { DescriptionField } from "../../description-field";
-import { DraftFieldInput } from "../../draft-field-input";
+import { EntityIdField } from "../../entity-id-field";
 import { fieldsSectionStyle } from "../../styles";
 import { useTypePropertiesContext } from "../context";
 import { DimensionsTable } from "./dimensions-table";
@@ -22,18 +21,7 @@ export const TypeMainContent: React.FC = () => {
   return (
     <SectionList>
       <Form.Section className={fieldsSectionStyle}>
-        <DraftFieldInput
-          label="Name"
-          sourceId={type.id}
-          sourceValue={type.name}
-          validate={validateDisplayName}
-          onCommit={(name) =>
-            updateType({
-              typeId: type.id,
-              update: { name },
-            })
-          }
-        />
+        <EntityIdField kind="type" id={type.id} />
 
         <DescriptionField
           sourceId={type.id}

@@ -271,7 +271,7 @@ export const ConstraintsSection = ({
   drafts,
   onChange,
   scenarioParameters,
-  placeNames,
+  placeIds,
   disabled = false,
 }: {
   drafts: ConstraintDraftsState;
@@ -280,7 +280,8 @@ export const ConstraintsSection = ({
   ) => void;
   /** Ambient as `scenario.*` in every row's language session. */
   scenarioParameters: readonly ScenarioParameter[];
-  placeNames: readonly string[];
+  /** The ids of the net's places: a placeholder reads the first as code does. */
+  placeIds: readonly string[];
   disabled?: boolean;
 }) => {
   // The row added last takes focus as its editor mounts; a UI detail the
@@ -293,13 +294,13 @@ export const ConstraintsSection = ({
     parameters: null,
     state: null,
   });
-  const parameterName = scenarioParameters[0]?.identifier;
-  const placeName = placeNames.find((name) => /^[A-Za-z_$][\w$]*$/.test(name));
+  const parameterId = scenarioParameters[0]?.id;
+  const placeId = placeIds[0];
   const placeholders: Record<ConstraintSpace, string> = {
-    parameters: parameterName
-      ? `scenario.${parameterName} > 0`
+    parameters: parameterId
+      ? `scenario.${parameterId} > 0`
       : "parameters.rate > 0",
-    state: `state.places.${placeName ?? "PlaceName"}.count <= 10`,
+    state: `state.places.${placeId ?? "PlaceId"}.count <= 10`,
   };
 
   const removeRow = (row: ConstraintDraft) => {

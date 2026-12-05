@@ -9,6 +9,7 @@ import {
   componentInstanceSchema,
   componentReferenceSchema,
   differentialEquationSchema,
+  fusionKeySchema,
   fusionMemberSchema,
   fusionSchema,
   idSchema,
@@ -23,8 +24,10 @@ import {
 } from "../schemas/entity-schemas";
 import { metricSchema as simulationMetricSchema } from "../schemas/metric-schema";
 import { scenarioSchema as simulationScenarioSchema } from "../schemas/scenario-schema";
+import { entityIdKinds, validateEntityId } from "../validation/entity-id";
 
 import type { SelectionItem } from "../document/selection";
+import type { EntityIdKind } from "../validation/entity-id";
 
 export {
   arcEndpointSchema,
@@ -81,7 +84,7 @@ export const colorUpdateSchema = colorSchema
   });
 
 export const colorElementUpdateSchema = colorElementSchema
-  .omit({ elementId: true })
+  .omit({ id: true })
   .partial()
   .meta({
     description:
@@ -158,16 +161,6 @@ export const componentUpdateSchema = componentSchema
   .meta({
     description:
       "Fields to assign to an existing component. Omitted fields are left unchanged.",
-  });
-
-export const fusionUpdateSchema = fusionSchema
-  .omit({ id: true, members: true })
-  .partial()
-  // A fusion always has a name: an update changes it or leaves it out.
-  .extend({ name: fusionSchema.shape.name.exactOptional() })
-  .meta({
-    description:
-      "Fields to assign to an existing fusion. Members change through `addFusionMember`, `removeFusionMember` and `replaceFusionMember`.",
   });
 
 const targetComponentIdSchema = idSchema.nullable().optional().meta({
@@ -247,13 +240,91 @@ const assertArcEndpointReplacementInput = (ctx: {
   }
 };
 
+/**
+ * The kinds whose entities belong to the document and to none of its nets:
+ * a rename of one names no component to look in.
+ */
+export const documentEntityKinds: ReadonlySet<EntityIdKind> = new Set([
+  "component",
+  "metric",
+  "scenario",
+  "scenarioParameter",
+]);
+
+/**
+ * The kinds whose ids are unique within another entity, and what that entity
+ * is called: a rename of one names its owner.
+ */
+export const entityOwnerLabels: Partial<Record<EntityIdKind, string>> = {
+  typeElement: "token type",
+  scenarioParameter: "scenario",
+};
+
+const assertRenameEntityInput = (ctx: {
+  value: {
+    kind: EntityIdKind;
+    to: string;
+    ownerId?: string;
+    targetComponentId?: string | null;
+  };
+  issues: {
+    push(issue: {
+      code: "custom";
+      path: string[];
+      message: string;
+      input: unknown;
+    }): void;
+  };
+}) => {
+  const { kind, to, ownerId, targetComponentId } = ctx.value;
+
+  const validation = validateEntityId(kind, to);
+  if (!validation.valid) {
+    ctx.issues.push({
+      code: "custom",
+      path: ["to"],
+      message: validation.error,
+      input: to,
+    });
+  }
+
+  const ownerLabel = entityOwnerLabels[kind];
+  if (ownerLabel !== undefined && ownerId === undefined) {
+    ctx.issues.push({
+      code: "custom",
+      path: ["ownerId"],
+      message: `Provide \`ownerId\`, the ID of the ${ownerLabel} the entity belongs to.`,
+      input: ctx.value,
+    });
+  }
+  if (ownerLabel === undefined && ownerId !== undefined) {
+    ctx.issues.push({
+      code: "custom",
+      path: ["ownerId"],
+      message:
+        "Only a token attribute and a scenario parameter have an owner. Omit `ownerId` for every other kind.",
+      input: ownerId,
+    });
+  }
+
+  if (documentEntityKinds.has(kind) && targetComponentId) {
+    ctx.issues.push({
+      code: "custom",
+      path: ["targetComponentId"],
+      message:
+        "A component, a metric, a scenario and a scenario parameter belong to the document. Omit `targetComponentId` for them.",
+      input: targetComponentId,
+    });
+  }
+};
+
 export const itemTypeAndIdSchema = z
   .discriminatedUnion("type", [
     z.strictObject({ type: z.literal("place"), id: idSchema }),
     z.strictObject({ type: z.literal("transition"), id: idSchema }),
     z.strictObject({ type: z.literal("arc"), id: arcIdSchema }),
     z.strictObject({ type: z.literal("componentInstance"), id: idSchema }),
-    z.strictObject({ type: z.literal("fusion"), id: idSchema }),
+    z.strictObject({ type: z.literal("fusion"), id: fusionKeySchema }),
     z.strictObject({ type: z.literal("type"), id: idSchema }),
     z.strictObject({ type: z.literal("differentialEquation"), id: idSchema }),
     z.strictObject({ type: z.literal("parameter"), id: idSchema }),
@@ -494,9 +565,9 @@ export const mutationActionInputSchemas = {
   addScenario: simulationScenarioSchema.meta({
     description: [
       "Add a simulation scenario.",
-      "Include `scenarioParameters` for key user-tunable assumptions (reference them in expressions as `scenario.<identifier>`).",
+      "Include `scenarioParameters` for key user-tunable assumptions (reference them in expressions as `scenario.<id>`).",
       "`parameterOverrides` keys MUST be existing net-level parameter IDs; omit the field entirely when nothing is overridden.",
-      "`initialState.content` keys are place IDs when `type` is `per_place`, but place NAMES when `type` is `code` (note the asymmetry).",
+      "`initialState.content` is keyed by place ID, when `type` is `per_place` and in the object `code` returns alike.",
       "Never author `initialState.type` `adhoc` — that variant belongs to the in-app form; use `per_place` or `code`.",
     ].join(" "),
   }),
@@ -565,57 +636,28 @@ export const mutationActionInputSchemas = {
     })
     .meta({ description: "Remove a component instance." }),
   addFusion: fusionSchema
-    .extend({
-      name: fusionSchema.shape.name.optional(),
-      targetComponentId: targetComponentIdSchema,
-    })
+    .extend({ targetComponentId: targetComponentIdSchema })
     .meta({
       description:
-        "Fuse a place of the net with ports of its component instances, or ports with each other, so they are one place in simulation. Without a `name`, the fusion is named `Fusion N`, with the lowest number no fusion of the net uses. A member already in another fusion of the same net brings that fusion's members along, and that fusion is removed.",
-    }),
-  updateFusion: z
-    .strictObject({
-      fusionId: idSchema,
-      update: fusionUpdateSchema,
-      targetComponentId: targetComponentIdSchema,
-    })
-    .meta({
-      description:
-        "Rename a fusion or change its description. A fusion keeps a name: an empty one is refused.",
+        "Make the members one place in simulation: a place of the net with ports of its component instances, or ports with each other. A fusion has no ID, so this one action starts a fusion and adds to one. Where no member is fused yet, the members are a new fusion. Where one is, the others join its fusion: to add a port to a fusion, name any member of that fusion and the port. Members of several fusions make those fusions one: the first of them in the net takes the members of the others, which are removed.",
     }),
   removeFusion: z
     .strictObject({
-      fusionId: idSchema,
-      targetComponentId: targetComponentIdSchema,
-    })
-    .meta({
-      description: "Remove a fusion. Its members become separate places again.",
-    }),
-  addFusionMember: z
-    .strictObject({
-      fusionId: idSchema,
-      member: fusionMemberSchema,
+      members: z.array(fusionMemberSchema).min(1).meta({
+        description:
+          "The places and instance ports to take out of the fusion each is in. Name every member of a fusion to remove it whole.",
+      }),
       targetComponentId: targetComponentIdSchema,
     })
     .meta({
       description:
-        "Add a place or an instance port to a fusion. A member already in another fusion of the same net brings that fusion's members along, and that fusion is removed.",
-    }),
-  removeFusionMember: z
-    .strictObject({
-      fusionId: idSchema,
-      member: fusionMemberSchema,
-      targetComponentId: targetComponentIdSchema,
-    })
-    .meta({
-      description:
-        "Take a place or an instance port out of a fusion. A fusion left with fewer than two members is removed.",
+        "Take places and instance ports out of their fusions, so each is a separate place again. A fusion left with fewer than two members is removed. A member that is in no fusion is skipped.",
     }),
   replaceFusionMember: z
     .strictObject({
-      fusionId: idSchema,
       member: fusionMemberSchema.meta({
-        description: "The member that leaves the fusion.",
+        description:
+          "The member that leaves its fusion. It says which fusion is meant.",
       }),
       replacement: fusionMemberSchema.meta({
         description: "The place or instance port that joins in its stead.",
@@ -624,7 +666,7 @@ export const mutationActionInputSchemas = {
     })
     .meta({
       description:
-        "Move a fusion from one place or instance port to another, in one step. A replacement already in another fusion of the same net brings that fusion's members along, and that fusion is removed. The replacement must not be a member of this fusion already: use `removeFusionMember` to take a member out.",
+        "Move a fusion from one place or instance port to another, in one step: the replacement takes the member's position in the fusion. A replacement already in another fusion of the same net brings that fusion's members along, and that fusion is removed. The replacement must not be a member of the same fusion already: use `removeFusion` to take a member out.",
     }),
   setImplementation: z
     .strictObject({
@@ -639,6 +681,28 @@ export const mutationActionInputSchemas = {
     .meta({
       description:
         "Set or clear the document's default implementation for an interface.",
+    }),
+  renameEntity: z
+    .strictObject({
+      kind: z.enum(entityIdKinds).meta({
+        description:
+          "What the entity is. `type` is a token type, `typeElement` a token attribute and `differentialEquation` a dynamics equation.",
+      }),
+      id: idSchema.meta({ description: "The ID the entity has now." }),
+      to: z.string().meta({
+        description:
+          "The ID the entity takes, written in the case of its kind: PascalCase for a place, transition, component instance, token type, differential equation and component; snake_case for a parameter, metric, scenario, token attribute and scenario parameter. 32 characters at most, and an ID no other entity of the same net has.",
+      }),
+      ownerId: idSchema.optional().meta({
+        description:
+          "For a token attribute, the ID of its token type. For a scenario parameter, the ID of its scenario. Omit for every other kind.",
+      }),
+      targetComponentId: targetComponentIdSchema,
+    })
+    .check(assertRenameEntityInput)
+    .meta({
+      description:
+        "Change the ID of an entity. Every arc, reference and piece of code that names the entity follows, so nothing else needs editing. A component, a metric, a scenario and a scenario parameter belong to the document: name no `targetComponentId` for them.",
     }),
   deleteItemsByIds: z
     .strictObject({

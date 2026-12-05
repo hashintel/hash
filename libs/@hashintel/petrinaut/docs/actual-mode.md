@@ -10,7 +10,7 @@ While the host is still connecting or waiting for the net, and if the host repor
 
 Actual mode opens the bottom panel with an Actual timeline once execution data is available. The timeline can be scrubbed to inspect the net state at earlier points in the execution. Use the series selector below the chart to show, hide, or focus individual traces. Hover a trace and click the eye icon to hide it -- it stays in place, struck through, until the pointer leaves the selector, so a second click undoes the change -- or open the dropdown to search and use **Only**.
 
-The bottom panel also includes an **Events** tab. It shows the transitions that fired, in order, including each event timestamp, transition name, and the input and output tokens by place name. An unnamed transition or place shows its id.
+The bottom panel also includes an **Events** tab. It shows the transitions that fired, in order, including each event timestamp, transition ID, and the input and output tokens by place ID.
 
 ## Exporting
 

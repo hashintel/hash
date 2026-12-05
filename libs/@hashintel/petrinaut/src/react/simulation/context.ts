@@ -139,7 +139,7 @@ export type SimulationContextValue = {
   selectedScenarioId: string | null;
   /**
    * Current values for scenario-specific parameters (editable by the user).
-   * Keyed by scenario parameter identifier.
+   * Keyed by scenario parameter id.
    */
   scenarioParameterValues: Record<string, string>;
   /**

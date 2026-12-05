@@ -8,6 +8,7 @@ import {
 
 import { SDCPNContext } from "../../../../../../react/document/sdcpn-context";
 import { usePetrinautMutations } from "../../../../../../react/editing/use-petrinaut-mutations";
+import { useRenameEntity } from "../../../../../../react/editing/use-rename-entity";
 import {
   SimulationPanel,
   SimulationPanelPresence,
@@ -35,8 +36,9 @@ const perPlaceMigrationNote =
  * seeded through `adHocStateFromScenario`. A scenario stored per place
  * opens converted and is rewritten in the form's format only when the user
  * saves; a scenario that defines its initial state as code keeps that code
- * verbatim and edits its name, description, Variables and Parameters here.
- * Remounts through `key` when the scenario changes.
+ * verbatim and edits its ID, description, Variables and Parameters here.
+ * A change to the ID renames the scenario on save, before the rest is
+ * stored under the new id. Remounts through `key` when the scenario changes.
  */
 const ViewScenarioContent = ({
   scenario,
@@ -47,6 +49,7 @@ const ViewScenarioContent = ({
 }) => {
   const { extensions, petriNetDefinition } = use(SDCPNContext);
   const { updateScenario } = usePetrinautMutations();
+  const { rename, validate } = useRenameEntity();
 
   // The context the authoring hook synthesizes against, so an override the
   // form could not show (a parameter the net no longer has, or any
@@ -58,11 +61,12 @@ const ViewScenarioContent = ({
   );
   const authoring = useAdHocScenarioAuthoring({
     initial: {
-      name: scenario.name,
+      id: scenario.id,
       description: scenario.description ?? "",
       state: source.state,
     },
-    scenarioId: scenario.id,
+    validateId: (draft) =>
+      validate({ kind: "scenario", id: scenario.id }, draft),
     ...(source.kind === "code"
       ? {
           code: {
@@ -74,14 +78,22 @@ const ViewScenarioContent = ({
   });
 
   const save = () => {
-    const updated = authoring.scenarioToSave(scenario.id);
+    const updated = authoring.scenarioToSave();
     if (!updated) {
       return;
     }
+    // The id changes first, so what names the scenario follows it. A rename
+    // that is refused saves nothing: the scenario the update would name does
+    // not exist.
+    if (
+      updated.id !== scenario.id &&
+      !rename({ kind: "scenario", id: scenario.id, to: updated.id })
+    ) {
+      return;
+    }
     updateScenario({
-      scenarioId: scenario.id,
+      scenarioId: updated.id,
       update: {
-        name: updated.name,
         description: updated.description,
         scenarioParameters: updated.scenarioParameters,
         parameterOverrides: updated.parameterOverrides,
@@ -122,7 +134,7 @@ export const ViewScenarioDrawer = ({
   return (
     <SimulationPanelPresence>
       {scenario ? (
-        <SimulationPanel title={scenario.name} onClose={onClose}>
+        <SimulationPanel title={scenario.id} onClose={onClose}>
           <SimulationPanel.Header />
           <ViewScenarioContent
             key={scenario.id}

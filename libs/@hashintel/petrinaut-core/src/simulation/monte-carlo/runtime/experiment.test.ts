@@ -31,9 +31,9 @@ function metricArtifact(
 ): HirMetricArtifact {
   const { artifacts, failures } = compileHirArtifacts({
     ...sdcpn,
-    metrics: [{ id: "__test__", name: "test", code }],
+    metrics: [{ id: "test", code }],
   });
-  const artifact = artifacts.metrics.__test__;
+  const artifact = artifacts.metrics.test;
   if (!artifact) {
     throw new Error(
       `Metric did not compile: ${JSON.stringify(failures, null, 2)}`,

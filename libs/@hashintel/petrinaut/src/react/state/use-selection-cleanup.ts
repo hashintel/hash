@@ -1,6 +1,7 @@
 import { use, useEffect } from "react";
 
 import {
+  fusionKey,
   generateArcId,
   getArcEndpoint,
   getArcEndpointKey,
@@ -71,7 +72,7 @@ export function useSelectionCleanup() {
       validIds.add(instance.id);
     }
     for (const fusion of activeNet.fusions) {
-      validIds.add(fusion.id);
+      validIds.add(fusionKey(fusion));
     }
 
     // Check if any selected ID is stale

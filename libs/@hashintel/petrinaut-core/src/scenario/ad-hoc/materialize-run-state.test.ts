@@ -10,9 +10,8 @@ import {
 import type { InitialMarking } from "../../simulation/api";
 import type { Color, Place, Scenario } from "../../types/sdcpn";
 
-const place = (id: string, name: string, colorId: string | null): Place => ({
+const place = (id: string, colorId: string | null): Place => ({
   id,
-  name,
   colorId,
   dynamicsEnabled: false,
   x: 0,
@@ -20,51 +19,46 @@ const place = (id: string, name: string, colorId: string | null): Place => ({
 });
 
 const SATELLITE: Color = {
-  id: "colour-satellite",
-  name: "Satellite",
+  id: "Satellite",
   iconSlug: "circle",
   displayColor: "#3676b8",
   elements: [
-    { elementId: "e1", name: "altitude", type: "real" },
-    { elementId: "e2", name: "active", type: "boolean" },
-    { elementId: "e3", name: "tag", type: "uuid" },
+    { id: "altitude", type: "real" },
+    { id: "active", type: "boolean" },
+    { id: "tag", type: "uuid" },
   ],
 };
 
 const CONTEXT = {
-  places: [
-    place("place-space", "Space", "colour-satellite"),
-    place("place-debris", "Debris", null),
-  ],
+  places: [place("Space", "Satellite"), place("Debris", null)],
   types: [SATELLITE],
 };
 
 const SCENARIO: Scenario = {
-  id: "scenario-moon",
-  name: "Moon Orbit",
+  id: "moon_orbit",
   scenarioParameters: [
-    { type: "real", identifier: "launch_rate", default: 0.3 },
-    { type: "integer", identifier: "initialAltitude", default: 20 },
-    { type: "boolean", identifier: "night_mode", default: 0 },
-    { type: "ratio", identifier: "mix", default: 0.5 },
+    { type: "real", id: "launch_rate", default: 0.3 },
+    { type: "integer", id: "initial_altitude", default: 20 },
+    { type: "boolean", id: "night_mode", default: 0 },
+    { type: "ratio", id: "mix", default: 0.5 },
   ],
-  parameterOverrides: { "param-gravity": "9.81" },
+  parameterOverrides: { gravity: "9.81" },
   initialState: { type: "code", content: "return {};" },
 };
 
 describe("initialMarkingToAdHocPlaces", () => {
   const marking: InitialMarking = {
-    "place-space": [
+    Space: [
       { altitude: 400, active: true, tag: "0000-aa" },
       { altitude: 550.5, active: false, tag: "0000-bb" },
     ],
-    "place-debris": 40,
+    Debris: 40,
   };
 
   it("converts tokens to literal fixed rows in colour-element order", () => {
     const { places, truncated } = initialMarkingToAdHocPlaces(marking, CONTEXT);
     expect(truncated).toEqual([]);
-    const space = places["place-space"]!;
+    const space = places.Space!;
     expect(space.kind).toBe("coloured");
     if (space.kind !== "coloured") {
       return;
@@ -82,7 +76,7 @@ describe("initialMarkingToAdHocPlaces", () => {
 
   it("converts counts to literal uncoloured states", () => {
     const { places } = initialMarkingToAdHocPlaces(marking, CONTEXT);
-    const debris = places["place-debris"]!;
+    const debris = places.Debris!;
     expect(debris.kind).toBe("uncoloured");
     if (debris.kind === "uncoloured") {
       expect(debris.count.expression).toBe("40");
@@ -91,14 +85,14 @@ describe("initialMarkingToAdHocPlaces", () => {
 
   it("caps rows per place and reports the cut", () => {
     const long: InitialMarking = {
-      "place-space": Array.from({ length: 130 }, (_, index) => ({
+      Space: Array.from({ length: 130 }, (_, index) => ({
         altitude: index,
         active: false,
         tag: "t",
       })),
     };
     const { places, truncated } = initialMarkingToAdHocPlaces(long, CONTEXT);
-    const space = places["place-space"]!;
+    const space = places.Space!;
     expect(space.kind === "coloured" && space.rows.length).toBe(100);
     expect(truncated).toEqual([{ placeName: "Space", shown: 100, total: 130 }]);
   });
@@ -107,7 +101,7 @@ describe("initialMarkingToAdHocPlaces", () => {
     // The quick-simulation form seeds its editable draft from the marking,
     // where a cap would drop tokens the moment the user typed.
     const long = {
-      "place-space": Array.from({ length: 130 }, (_unused, index) => ({
+      Space: Array.from({ length: 130 }, (_unused, index) => ({
         altitude: index,
         active: false,
         tag: "t",
@@ -118,29 +112,26 @@ describe("initialMarkingToAdHocPlaces", () => {
       CONTEXT,
       Number.POSITIVE_INFINITY,
     );
-    const space = places["place-space"]!;
+    const space = places.Space!;
     expect(space.kind === "coloured" && space.rows.length).toBe(130);
     expect(truncated).toEqual([]);
   });
 
   it("skips places absent from the marking", () => {
-    const { places } = initialMarkingToAdHocPlaces(
-      { "place-debris": 0 },
-      CONTEXT,
-    );
-    expect(places["place-space"]).toBeUndefined();
+    const { places } = initialMarkingToAdHocPlaces({ Debris: 0 }, CONTEXT);
+    expect(places.Space).toBeUndefined();
   });
 });
 
 describe("classicRunVariables", () => {
-  it("names Variables by the identifier verbatim and seeds overrides", () => {
+  it("names Variables by the id verbatim and seeds overrides", () => {
     const variables = classicRunVariables(SCENARIO, {
-      initialAltitude: "35",
+      initial_altitude: "35",
       night_mode: "1",
     });
     expect(variables.map((variable) => variable.name)).toEqual([
       "launch_rate",
-      "initialAltitude",
+      "initial_altitude",
       "night_mode",
       "mix",
     ]);
@@ -159,14 +150,14 @@ describe("classicScenarioRunState", () => {
   it("carries overrides and the materialized marking", () => {
     const { state } = classicScenarioRunState(
       SCENARIO,
-      { "place-debris": 3 },
+      { Debris: 3 },
       CONTEXT,
       {},
     );
     expect(state.netParameters).toEqual([
-      { parameterId: "param-gravity", expression: "9.81", optimize: null },
+      { parameterId: "gravity", expression: "9.81", optimize: null },
     ]);
-    expect(state.places["place-debris"]).toBeDefined();
+    expect(state.places.Debris).toBeDefined();
     expect(state.variables).toHaveLength(4);
   });
 });
@@ -182,13 +173,13 @@ describe("classicRunParameterValues", () => {
     places: {},
   });
 
-  it("pushes literal values under the classic identifiers", () => {
+  it("pushes literal values under the ids of the scenario parameters", () => {
     const values = classicRunParameterValues(
-      stateWith({ initialAltitude: "42", night_mode: "true" }),
+      stateWith({ initial_altitude: "42", night_mode: "true" }),
       SCENARIO,
     );
     expect(values).toContainEqual({
-      identifier: "initialAltitude",
+      identifier: "initial_altitude",
       value: "42",
     });
     expect(values).toContainEqual({ identifier: "night_mode", value: "1" });
@@ -199,11 +190,11 @@ describe("classicRunParameterValues", () => {
     // The cell shows `0` / `false` when empty, and the run has to agree:
     // ignoring the edit left the previous value in effect behind it.
     const values = classicRunParameterValues(
-      stateWith({ initialAltitude: "", night_mode: "" }),
+      stateWith({ initial_altitude: "", night_mode: "" }),
       SCENARIO,
     );
     expect(values).toContainEqual({
-      identifier: "initialAltitude",
+      identifier: "initial_altitude",
       value: "0",
     });
     expect(values).toContainEqual({ identifier: "night_mode", value: "0" });
@@ -223,11 +214,11 @@ describe("classicRunParameterValues", () => {
 
   it("skips non-literal expressions so the previous value stands", () => {
     const values = classicRunParameterValues(
-      stateWith({ initialAltitude: "42 +", night_mode: "maybe" }),
+      stateWith({ initial_altitude: "42 +", night_mode: "maybe" }),
       SCENARIO,
     );
     expect(
-      values.find((value) => value.identifier === "initialAltitude"),
+      values.find((value) => value.identifier === "initial_altitude"),
     ).toBeUndefined();
     expect(
       values.find((value) => value.identifier === "night_mode"),

@@ -3,10 +3,10 @@ import { probabilisticSatellitesSDCPN } from "./satellites-launcher";
 
 import type { SDCPN } from "../types/sdcpn";
 
-const SATELLITE_COLOR_ID = "f8e9d7c6-b5a4-3210-fedc-ba9876543210";
-const ORBIT_EQUATION_ID = "1a2b3c4d-5e6f-7890-abcd-1234567890ab";
-const ATTRACTION_EQUATION_ID = "7c1d2e3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f";
-const ATTRACTION_CONSTANT_ID = "8d2e3f4a-5b6c-4d7e-9f0a-1b2c3d4e5f6a";
+const SATELLITE_COLOR_ID = "Satellite";
+const ORBIT_EQUATION_ID = "SatelliteOrbitDynamics";
+const ATTRACTION_EQUATION_ID = "MutualAttraction";
+const ATTRACTION_CONSTANT_ID = "attraction_constant";
 
 /**
  * A pairwise attraction: every two satellites pull each other with a force
@@ -66,7 +66,6 @@ export const satellitesWithAttraction: {
       {
         id: ATTRACTION_EQUATION_ID,
         colorId: SATELLITE_COLOR_ID,
-        name: "Mutual Attraction",
         arity: 2,
         code: attractionDynamicsCode,
       },
@@ -76,7 +75,6 @@ export const satellitesWithAttraction: {
       {
         id: ATTRACTION_CONSTANT_ID,
         name: "Attraction Constant",
-        variableName: "attraction_constant",
         type: "real",
         defaultValue: "20000.0",
       },

@@ -20,7 +20,7 @@ import { wheelTruing } from "./wheel-truing";
 import type { SDCPN } from "../types/sdcpn";
 import type { ViewValue } from "../view-hir/interpret-view";
 
-/** The token count of every place by name, after each step of a run. */
+/** The token count of every place by id, after each step of a run. */
 type Run = {
   /** How the run ended. */
   completion: string | null;
@@ -69,7 +69,7 @@ const run = (
   const countsOf = (frame: ArrayBuffer): Record<string, number> => {
     const { placeCounts } = readEngineFrame(layout, frame);
     return Object.fromEntries(
-      sdcpn.places.map((place, index) => [place.name, placeCounts[index]!]),
+      sdcpn.places.map((place, index) => [place.id, placeCounts[index]!]),
     );
   };
 
@@ -96,11 +96,11 @@ const run = (
 /** What the visualizer of a place draws for its tokens. */
 const drawPlace = (
   sdcpn: SDCPN,
-  placeName: string,
+  placeId: string,
   tokens: Record<string, number>[],
   parameters: Record<string, number> = {},
 ): ViewValue => {
-  const place = sdcpn.places.find(({ name }) => name === placeName)!;
+  const place = sdcpn.places.find(({ id }) => id === placeId)!;
   const lowered = lowerVisualizerToHir(
     place.visualizerCode!,
     buildVisualizerContext(sdcpn, place),
@@ -155,7 +155,7 @@ describe("Bicycle Assembly", () => {
   });
 
   it("builds four bicycles from the Morning Stock in ten steps, and shows what is left", () => {
-    const morning = run(petriNetDefinition, "scenario__morning_stock", 1);
+    const morning = run(petriNetDefinition, "morning_stock", 1);
 
     expect(morning.completion).toBe("deadlock");
     expect(morning.steps).toBe(10);
@@ -178,13 +178,13 @@ describe("Bicycle Assembly", () => {
   });
 
   it("is the same run whatever the seed", () => {
-    expect(run(petriNetDefinition, "scenario__morning_stock", 7)).toEqual(
-      run(petriNetDefinition, "scenario__morning_stock", 1),
+    expect(run(petriNetDefinition, "morning_stock", 7)).toEqual(
+      run(petriNetDefinition, "morning_stock", 1),
     );
   });
 
   it("builds the same four bicycles on one workstand, in fourteen steps", () => {
-    const oneStand = run(petriNetDefinition, "scenario__one_stand", 1);
+    const oneStand = run(petriNetDefinition, "one_workstand", 1);
 
     expect(oneStand.completion).toBe("deadlock");
     expect(oneStand.steps).toBe(14);
@@ -198,9 +198,8 @@ describe("Bicycle Assembly", () => {
   it("builds a fifth bicycle only once the wheel it lacks can be built", () => {
     const stock = { rims: 10, tyres: 9, frames: 5, saddles: 5, stands: 2 };
     const bicycles = (values: typeof stock) =>
-      run(petriNetDefinition, "scenario__morning_stock", 1, values).counts.at(
-        -1,
-      )!.Bicycles;
+      run(petriNetDefinition, "morning_stock", 1, values).counts.at(-1)!
+        .Bicycles;
 
     // One more saddle changes nothing: the fifth frame is a wheel short.
     expect(bicycles(stock)).toBe(4);
@@ -217,7 +216,7 @@ describe("Wheel Truing", () => {
 
   it("runs every wheel of the batch to Accepted or Rejected", () => {
     for (const seed of [1, 2, 3, 4, 5]) {
-      const batch = run(petriNetDefinition, "scenario__batch_of_six", seed);
+      const batch = run(petriNetDefinition, "batch_of_six", seed);
 
       expect(batch.completion).toBe("deadlock");
       expect(batch.counts.at(-1)).toMatchObject({ Laced: 0, Measured: 0 });
@@ -234,7 +233,7 @@ describe("Wheel Truing", () => {
   it("replays the same batch in a Quick simulation, which always takes the default seed", () => {
     const batch = run(
       petriNetDefinition,
-      "scenario__batch_of_six",
+      "batch_of_six",
       PETRINAUT_DEFAULT_SEED,
     );
 
@@ -244,9 +243,7 @@ describe("Wheel Truing", () => {
 
   it("draws a different run for a different seed", () => {
     const runs = [1, 2, 3, 4, 5].map((seed) =>
-      JSON.stringify(
-        run(petriNetDefinition, "scenario__batch_of_six", seed).counts,
-      ),
+      JSON.stringify(run(petriNetDefinition, "batch_of_six", seed).counts),
     );
     expect(new Set(runs).size).toBeGreaterThan(1);
   });
@@ -257,9 +254,7 @@ describe("Wheel Truing", () => {
         run(petriNetDefinition, scenarioId, seed + 1).counts.at(-1)!,
       ).reduce((sum, last) => sum + last.Accepted!, 0);
 
-    expect(accepted("scenario__tight_tolerance")).toBeLessThan(
-      accepted("scenario__batch_of_six"),
-    );
+    expect(accepted("tight_tolerance")).toBeLessThan(accepted("batch_of_six"));
   });
 });
 
@@ -267,10 +262,10 @@ describe("Bicycle Assembly visualizers", () => {
   const { petriNetDefinition } = bicycleAssembly;
 
   /** What a place with no type draws for a count of tokens. */
-  const draw = (placeName: string, count: number): ViewValue =>
+  const draw = (placeId: string, count: number): ViewValue =>
     drawPlace(
       petriNetDefinition,
-      placeName,
+      placeId,
       Array.from({ length: count }, () => ({})),
     );
 
@@ -353,12 +348,12 @@ describe("Bicycle Assembly visualizers", () => {
   it("keeps every part under the header and inside the window, whatever the count", () => {
     for (const place of petriNetDefinition.places) {
       for (let count = 1; count <= 40; count++) {
-        for (const { x, y, scale } of partsOf(draw(place.name, count))) {
+        for (const { x, y, scale } of partsOf(draw(place.id, count))) {
           // A wide part hangs from its corner, a small one sits on its middle.
-          const [left, top, width, height] = wide.has(place.name)
+          const [left, top, width, height] = wide.has(place.id)
             ? [x, y, 100 * scale, 66 * scale]
             : [x - 20 * scale, y - 20 * scale, 40 * scale, 40 * scale];
-          const at = `${place.name} at ${count}`;
+          const at = `${place.id} at ${count}`;
           expect(left, at).toBeGreaterThanOrEqual(8);
           expect(left + width, at).toBeLessThanOrEqual(352);
           expect(top, at).toBeGreaterThanOrEqual(44);
@@ -370,8 +365,8 @@ describe("Bicycle Assembly visualizers", () => {
 
   it("fits a bicycle with the wheels, the frame and the saddle its parts are drawn with", () => {
     /** The shapes of one part, as the paths and circles it is drawn with. */
-    const shapesOf = (placeName: string): string[] =>
-      elementsOf(draw(placeName, 1))
+    const shapesOf = (placeId: string): string[] =>
+      elementsOf(draw(placeId, 1))
         .filter((element) => ["path", "circle"].includes(element.tag))
         .map((element) =>
           element.tag === "path"
@@ -404,8 +399,8 @@ describe("Wheel Truing visualizers", () => {
   const { petriNetDefinition } = wheelTruing;
   type Wheel = { runout: number; passes: number };
 
-  const draw = (placeName: string, tokens: Wheel[]): ViewValue =>
-    drawPlace(petriNetDefinition, placeName, tokens, {
+  const draw = (placeId: string, tokens: Wheel[]): ViewValue =>
+    drawPlace(petriNetDefinition, placeId, tokens, {
       tolerance: 0.5,
       max_passes: 4,
       correction: 0.45,
@@ -415,7 +410,7 @@ describe("Wheel Truing visualizers", () => {
   it("gives every place a visualizer", () => {
     expect(
       petriNetDefinition.places.map((place) => [
-        place.name,
+        place.id,
         place.visualizerCode !== undefined,
       ]),
     ).toEqual([
@@ -468,8 +463,8 @@ describe("Wheel Truing visualizers", () => {
       { runout: 1.2, passes: 1 },
       { runout: 0.7, passes: 2 },
     ];
-    const millimetres = (placeName: string) =>
-      wordsOf(draw(placeName, wheels)).filter((words) => words.endsWith("mm"));
+    const millimetres = (placeId: string) =>
+      wordsOf(draw(placeId, wheels)).filter((words) => words.endsWith("mm"));
 
     expect(millimetres("Laced")).toEqual(["3.00 mm", "1.20 mm", "0.70 mm"]);
     expect(

@@ -98,7 +98,7 @@ describe("parameterConstraintOutcome", () => {
 
   it("reads a net parameter at the value the scenario's override resolves it to at the trial's values", () => {
     expect(sirOverridingOptimizationScenario.parameterOverrides).toMatchObject({
-      param__infection_rate: "scenario.infected_ratio * 20",
+      infection_rate: "scenario.infected_ratio * 20",
     });
 
     // 0.05 * 20 = 1: under the cap, although the net's default of 3 is not.

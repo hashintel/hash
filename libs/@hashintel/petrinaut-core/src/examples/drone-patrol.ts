@@ -12,7 +12,7 @@ import type { SDCPN } from "../types/sdcpn";
  * samples a cruise altitude with `Distribution.Gaussian`, clamped to a 50-unit
  * floor. While airborne, an ODE drains the battery at `drain_rate`, so
  * "ReturnToBase" fires ever faster as charge falls; landing recharges the
- * drone and puts it back on the hangar floor. The Standard Patrol scenario
+ * drone and puts it back on the hangar floor. The `standard_patrol` scenario
  * starts ten fully-charged drones in the hangar.
  *
  * Every place carries a token capacity, so the net is GPU-ready as shipped:
@@ -29,24 +29,22 @@ export const dronePatrol: {
       "A small drone fleet cycling between hangar and air. Drones launch at a rate scaled by their battery, drain charge while airborne so the pull back to base grows, and recharge on landing. Sweep launch_rate against drain_rate to trade patrol coverage against battery wear.",
     places: [
       {
-        id: "place__hangar",
-        name: "Hangar",
+        id: "Hangar",
         description:
           "Drones on the ground ready to launch, each carrying its battery level; landing resets it to a full charge. Holds up to 16 drones.",
-        colorId: "type__drone",
+        colorId: "Drone",
         dynamicsEnabled: false,
         capacity: 16,
         x: 1 * GRID_SIZE,
         y: 6 * GRID_SIZE,
       },
       {
-        id: "place__airborne",
-        name: "Airborne",
+        id: "Airborne",
         description:
           "Drones on patrol. The Flight Battery Drain dynamics lower each drone's battery at drain_rate while its cruise altitude holds. Holds up to 16 drones.",
-        colorId: "type__drone",
+        colorId: "Drone",
         dynamicsEnabled: true,
-        dynamics: [{ differentialEquationId: "de__flight_battery_drain" }],
+        dynamics: [{ differentialEquationId: "FlightBatteryDrain" }],
         capacity: 16,
         x: 21 * GRID_SIZE,
         y: 6 * GRID_SIZE,
@@ -54,20 +52,19 @@ export const dronePatrol: {
     ],
     transitions: [
       {
-        id: "transition__launch",
-        name: "Launch",
+        id: "Launch",
         description:
           "A hangar drone lifts off at launch_rate scaled by its battery fraction, so a full battery launches at the full rate and a drained one not at all. The kernel keeps the battery and draws a cruise altitude around 100 units with a floor of 50.",
         inputArcs: [
           {
-            placeId: "place__hangar",
+            placeId: "Hangar",
             weight: 1,
             type: "standard",
           },
         ],
         outputArcs: [
           {
-            placeId: "place__airborne",
+            placeId: "Airborne",
             weight: 1,
           },
         ],
@@ -93,20 +90,19 @@ return {
         y: 1 * GRID_SIZE,
       },
       {
-        id: "transition__return_to_base",
-        name: "ReturnToBase",
+        id: "ReturnToBase",
         description:
           "An airborne drone heads home at return_rate, rising as its battery drains: a full drone returns at the base rate, a fully drained one at five times that. Landing recharges it to 100 and sets its altitude to zero.",
         inputArcs: [
           {
-            placeId: "place__airborne",
+            placeId: "Airborne",
             weight: 1,
             type: "standard",
           },
         ],
         outputArcs: [
           {
-            placeId: "place__hangar",
+            placeId: "Hangar",
             weight: 1,
           },
         ],
@@ -126,21 +122,18 @@ return {
     ],
     types: [
       {
-        id: "type__drone",
-        name: "Drone",
+        id: "Drone",
         description:
           "A patrol drone, tracked by its battery charge (100 when full) and its current altitude (0 on the ground).",
         iconSlug: "circle",
         displayColor: "#1E90FF",
         elements: [
           {
-            elementId: "element__battery",
-            name: "battery",
+            id: "battery",
             type: "real",
           },
           {
-            elementId: "element__altitude",
-            name: "altitude",
+            id: "altitude",
             type: "real",
           },
         ],
@@ -148,9 +141,8 @@ return {
     ],
     differentialEquations: [
       {
-        id: "de__flight_battery_drain",
-        colorId: "type__drone",
-        name: "Flight Battery Drain",
+        id: "FlightBatteryDrain",
+        colorId: "Drone",
         arity: 1,
         code: `// Airborne drones drain charge at a constant rate; cruise altitude holds.
 return {
@@ -161,40 +153,36 @@ return {
     ],
     parameters: [
       {
-        id: "param__launch_rate",
+        id: "launch_rate",
         name: "Launch Rate",
-        variableName: "launch_rate",
         type: "real",
         defaultValue: "0.6",
       },
       {
-        id: "param__return_rate",
+        id: "return_rate",
         name: "Return Rate",
-        variableName: "return_rate",
         type: "real",
         defaultValue: "0.3",
       },
       {
-        id: "param__drain_rate",
+        id: "drain_rate",
         name: "Drain Rate",
-        variableName: "drain_rate",
         type: "real",
         defaultValue: "2.5",
       },
     ],
     scenarios: [
       {
-        id: "scenario__standard_patrol",
-        name: "Standard Patrol",
+        id: "standard_patrol",
         description:
           "Ten fully-charged drones start in the hangar. Sweep launch_rate and drain_rate to trade patrol coverage against battery wear.",
         scenarioParameters: [
-          { type: "real", identifier: "launch_rate", default: 0.6 },
-          { type: "real", identifier: "drain_rate", default: 2.5 },
+          { type: "real", id: "launch_rate", default: 0.6 },
+          { type: "real", id: "drain_rate", default: 2.5 },
         ],
         parameterOverrides: {
-          param__launch_rate: "scenario.launch_rate",
-          param__drain_rate: "scenario.drain_rate",
+          launch_rate: "scenario.launch_rate",
+          drain_rate: "scenario.drain_rate",
         },
         initialState: {
           type: "adhoc",
@@ -217,18 +205,18 @@ return {
             ],
             netParameters: [
               {
-                parameterId: "param__launch_rate",
+                parameterId: "launch_rate",
                 expression: "scenario.launch_rate",
                 optimize: null,
               },
               {
-                parameterId: "param__drain_rate",
+                parameterId: "drain_rate",
                 expression: "scenario.drain_rate",
                 optimize: null,
               },
             ],
             places: {
-              place__hangar: {
+              Hangar: {
                 kind: "coloured",
                 variables: [],
                 rows: [
@@ -365,7 +353,7 @@ return {
                 ],
                 sharedColumns: {},
               },
-              place__airborne: {
+              Airborne: {
                 kind: "coloured",
                 variables: [],
                 rows: [],

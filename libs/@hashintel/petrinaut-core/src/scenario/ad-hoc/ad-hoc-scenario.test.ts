@@ -9,7 +9,6 @@ import {
   adHocRowKindOf,
   setAdHocRowKind,
   adHocParameterName,
-  adHocPlaceKey,
   adHocSlotKey,
   adHocTargetLabel,
   createAdHocPlaceTotalResolver,
@@ -43,32 +42,28 @@ import type {
 const context: AdHocSynthesisContext = {
   netParameters: [
     {
-      id: "param-rate",
+      id: "rate",
       name: "Rate",
-      variableName: "rate",
       type: "real",
       defaultValue: "1.5",
     },
     {
-      id: "param-lanes",
+      id: "lanes",
       name: "Lanes",
-      variableName: "lanes",
       type: "integer",
       defaultValue: "4",
     },
   ],
   places: [
     {
-      id: "place-pumps",
-      name: "Pumps",
-      colorId: "colour-pump",
+      id: "Pumps",
+      colorId: "Pump",
       dynamicsEnabled: false,
       x: 0,
       y: 0,
     },
     {
-      id: "place-queue",
-      name: "Queue",
+      id: "Queue",
       colorId: null,
       dynamicsEnabled: false,
       x: 0,
@@ -77,13 +72,12 @@ const context: AdHocSynthesisContext = {
   ],
   types: [
     {
-      id: "colour-pump",
-      name: "Pump",
+      id: "Pump",
       iconSlug: "circle",
       displayColor: "#000000",
       elements: [
-        { elementId: "e1", name: "pressure", type: "real" },
-        { elementId: "e2", name: "worn", type: "boolean" },
+        { id: "pressure", type: "real" },
+        { id: "worn", type: "boolean" },
       ],
     },
   ],
@@ -112,11 +106,9 @@ const baseState = (): AdHocScenarioState => ({
       optimize: null,
     },
   ],
-  netParameters: [
-    { parameterId: "param-rate", expression: "", optimize: null },
-  ],
+  netParameters: [{ parameterId: "rate", expression: "", optimize: null }],
   places: {
-    "place-pumps": {
+    Pumps: {
       kind: "coloured",
       variables: [
         { name: "wear", type: "boolean", expression: "i > 0", optimize: null },
@@ -127,7 +119,7 @@ const baseState = (): AdHocScenarioState => ({
       ],
       sharedColumns: {},
     },
-    "place-queue": {
+    Queue: {
       kind: "uncoloured",
       count: cell("parameters.lanes * 2"),
     },
@@ -177,9 +169,9 @@ describe("synthesizeAdHocScenario", () => {
     expect(outcome.scenario.scenarioParameters).toEqual([]);
 
     const result = compiled(outcome);
-    expect(result.initialState["place-queue"]).toBe(8);
+    expect(result.initialState.Queue).toBe(8);
     // Fixed rows: `i` is the row's position in the list, `count` is 1.
-    expect(result.initialState["place-pumps"]).toEqual([
+    expect(result.initialState.Pumps).toEqual([
       { pressure: 3, worn: false },
       { pressure: 4, worn: true },
     ]);
@@ -187,7 +179,7 @@ describe("synthesizeAdHocScenario", () => {
 
   it("mixes fixed rows and dynamic rows within one place", () => {
     const state = baseState();
-    state.places["place-pumps"] = {
+    state.places.Pumps = {
       kind: "coloured",
       variables: [],
       rows: [
@@ -199,7 +191,7 @@ describe("synthesizeAdHocScenario", () => {
     };
 
     const result = compiled(synthesizeAdHocScenario(state, context));
-    expect(result.initialState["place-pumps"]).toEqual([
+    expect(result.initialState.Pumps).toEqual([
       { pressure: 100, worn: true },
       { pressure: 10, worn: false },
       { pressure: 11, worn: false },
@@ -213,7 +205,7 @@ describe("synthesizeAdHocScenario", () => {
     state.variables = [
       { name: "n", type: "integer", expression: "2", optimize: null },
     ];
-    state.places["place-pumps"] = {
+    state.places.Pumps = {
       kind: "coloured",
       variables: [],
       rows: [template("scenario.n + 1", "i", "false")],
@@ -221,7 +213,7 @@ describe("synthesizeAdHocScenario", () => {
     };
 
     const result = compiled(synthesizeAdHocScenario(state, context));
-    expect(result.initialState["place-pumps"]).toEqual([
+    expect(result.initialState.Pumps).toEqual([
       { pressure: 0, worn: false },
       { pressure: 1, worn: false },
       { pressure: 2, worn: false },
@@ -231,7 +223,7 @@ describe("synthesizeAdHocScenario", () => {
   it("a dynamic row's count may read the place's Variables", () => {
     const state = baseState();
     state.variables = [];
-    state.places["place-pumps"] = {
+    state.places.Pumps = {
       kind: "coloured",
       variables: [
         { name: "base", type: "integer", expression: "1 + 1", optimize: null },
@@ -249,7 +241,7 @@ describe("synthesizeAdHocScenario", () => {
     const result = compiled(synthesizeAdHocScenario(state, context));
     // doubled = (1 + 1) * 2 = 4 → three tokens; inside each row the same
     // Variables stay per-row values.
-    expect(result.initialState["place-pumps"]).toEqual([
+    expect(result.initialState.Pumps).toEqual([
       { pressure: 0, worn: false },
       { pressure: 1, worn: false },
       { pressure: 2, worn: false },
@@ -259,7 +251,7 @@ describe("synthesizeAdHocScenario", () => {
   it("resolves the place total through count-referenced Variables", () => {
     const state = baseState();
     state.variables = [];
-    state.places["place-pumps"] = {
+    state.places.Pumps = {
       kind: "coloured",
       variables: [
         { name: "base", type: "integer", expression: "3", optimize: null },
@@ -267,7 +259,7 @@ describe("synthesizeAdHocScenario", () => {
       rows: [fixed("1", "false"), template("base + 1", "i", "false")],
       sharedColumns: {},
     };
-    expect(resolveAdHocPlaceTotal(state, context, "place-pumps")).toEqual({
+    expect(resolveAdHocPlaceTotal(state, context, "Pumps")).toEqual({
       resolved: true,
       total: 5,
     });
@@ -276,7 +268,7 @@ describe("synthesizeAdHocScenario", () => {
   it("rejects a count reading a Variable whose value uses i", () => {
     const state = baseState();
     state.variables = [];
-    state.places["place-pumps"] = {
+    state.places.Pumps = {
       kind: "coloured",
       variables: [
         { name: "wear", type: "real", expression: "i * 2", optimize: null },
@@ -298,7 +290,7 @@ describe("synthesizeAdHocScenario", () => {
     }
     expect(outcome.errors[0]?.message).toContain("cannot vary per token");
     expect(outcome.errors[0]?.slot).toEqual({
-      target: { kind: "count", placeId: "place-pumps", row: 0 },
+      target: { kind: "count", placeId: "Pumps", row: 0 },
       part: "expression",
     });
   });
@@ -306,7 +298,7 @@ describe("synthesizeAdHocScenario", () => {
   it("rejects a count reading i directly", () => {
     const state = baseState();
     state.variables = [];
-    state.places["place-pumps"] = {
+    state.places.Pumps = {
       kind: "coloured",
       variables: [],
       rows: [template("i + 1", "0", "false")],
@@ -324,7 +316,7 @@ describe("synthesizeAdHocScenario", () => {
   it("a count may read an optimized place Variable through its parameter", () => {
     const state = baseState();
     state.variables = [];
-    state.places["place-pumps"] = {
+    state.places.Pumps = {
       kind: "coloured",
       variables: [
         {
@@ -343,7 +335,7 @@ describe("synthesizeAdHocScenario", () => {
       throw new Error(JSON.stringify(outcome.errors));
     }
     // Preview default: batch = 2 → two tokens.
-    expect(compiled(outcome).initialState["place-pumps"]).toEqual([
+    expect(compiled(outcome).initialState.Pumps).toEqual([
       { pressure: 0, worn: false },
       { pressure: 1, worn: false },
     ]);
@@ -352,12 +344,12 @@ describe("synthesizeAdHocScenario", () => {
     const overridden = compiled(outcome, {
       adhoc_var_Pumps_batch: 4,
     });
-    expect(overridden.initialState["place-pumps"]).toHaveLength(4);
+    expect(overridden.initialState.Pumps).toHaveLength(4);
   });
 
   it("a shared column supersedes every cell in the column", () => {
     const state = baseState();
-    state.places["place-pumps"] = {
+    state.places.Pumps = {
       kind: "coloured",
       variables: [],
       rows: [fixed("1", "false"), template("2", "2", "false")],
@@ -366,7 +358,7 @@ describe("synthesizeAdHocScenario", () => {
 
     const result = compiled(synthesizeAdHocScenario(state, context));
     // The shared expression evaluates per row, in the row's `i` scope.
-    expect(result.initialState["place-pumps"]).toEqual([
+    expect(result.initialState.Pumps).toEqual([
       { pressure: 7, worn: false },
       { pressure: 7, worn: false },
       { pressure: 14, worn: false },
@@ -378,7 +370,7 @@ describe("synthesizeAdHocScenario", () => {
     // cell; the shared column must still supply `worn` for it, and an
     // unshared missing cell falls back to the element type's neutral.
     const state = baseState();
-    state.places["place-pumps"] = {
+    state.places.Pumps = {
       kind: "coloured",
       variables: [],
       rows: [fixed("5"), fixed("6", "true")],
@@ -386,28 +378,26 @@ describe("synthesizeAdHocScenario", () => {
     };
 
     const result = compiled(synthesizeAdHocScenario(state, context));
-    expect(result.initialState["place-pumps"]).toEqual([
+    expect(result.initialState.Pumps).toEqual([
       { pressure: 5, worn: false },
       { pressure: 6, worn: true },
     ]);
 
-    state.places["place-pumps"] = {
+    state.places.Pumps = {
       kind: "coloured",
       variables: [],
       rows: [fixed("5")],
       sharedColumns: {},
     };
     const unshared = compiled(synthesizeAdHocScenario(state, context));
-    expect(unshared.initialState["place-pumps"]).toEqual([
-      { pressure: 5, worn: false },
-    ]);
+    expect(unshared.initialState.Pumps).toEqual([{ pressure: 5, worn: false }]);
   });
 
   it("keeps net parameter overrides and defaults apart", () => {
     const state = baseState();
     state.netParameters = [
       {
-        parameterId: "param-rate",
+        parameterId: "rate",
         expression: "parameters.rate * 10",
         optimize: null,
       },
@@ -421,7 +411,7 @@ describe("synthesizeAdHocScenario", () => {
     const state = baseState();
     state.netParameters = [
       {
-        parameterId: "param-rate",
+        parameterId: "rate",
         expression: "scenario.basePressure * 2",
         optimize: null,
       },
@@ -433,7 +423,7 @@ describe("synthesizeAdHocScenario", () => {
 
   it("rejects a per-place variable that shadows a top-level one", () => {
     const state = baseState();
-    const place = state.places["place-pumps"];
+    const place = state.places.Pumps;
     if (place?.kind !== "coloured") {
       throw new Error("fixture should be coloured");
     }
@@ -451,14 +441,14 @@ describe("synthesizeAdHocScenario", () => {
     }
     expect(outcome.errors[0]?.message).toContain("shadows");
     expect(outcome.errors[0]?.slot).toEqual({
-      target: { kind: "variable", placeId: "place-pumps", index: 1 },
+      target: { kind: "variable", placeId: "Pumps", index: 1 },
       part: "name",
     });
   });
 
   it("an empty expression synthesizes as the slot's neutral value", () => {
     const state = baseState();
-    const place = state.places["place-pumps"];
+    const place = state.places.Pumps;
     if (place?.kind !== "coloured") {
       throw new Error("fixture should be coloured");
     }
@@ -475,13 +465,13 @@ describe("synthesizeAdHocScenario", () => {
       optimize: null,
     };
     // Empty uncoloured count -> 0.
-    state.places["place-queue"] = { kind: "uncoloured", count: cell("") };
+    state.places.Queue = { kind: "uncoloured", count: cell("") };
 
     const outcome = synthesizeAdHocScenario(state, context);
     expect(outcome.ok).toBe(true);
     const result = compiled(outcome);
-    expect(result.initialState["place-queue"]).toBe(0);
-    expect(result.initialState["place-pumps"]).toEqual([
+    expect(result.initialState.Queue).toBe(0);
+    expect(result.initialState.Pumps).toEqual([
       { pressure: 0, worn: false },
       { pressure: 1, worn: false },
     ]);
@@ -490,7 +480,7 @@ describe("synthesizeAdHocScenario", () => {
   it("an empty net parameter override still keeps the default", () => {
     const state = baseState();
     state.netParameters = [
-      { parameterId: "param-rate", expression: "", optimize: null },
+      { parameterId: "rate", expression: "", optimize: null },
     ];
     const outcome = synthesizeAdHocScenario(state, context);
     expect(outcome.ok).toBe(true);
@@ -499,38 +489,16 @@ describe("synthesizeAdHocScenario", () => {
     }
   });
 
-  it("rejects two participating places sharing a name", () => {
-    const twin: AdHocSynthesisContext = {
-      ...context,
-      places: [
-        ...context.places,
-        { ...context.places[1]!, id: "place-queue-b", name: "Queue" },
-      ],
-    };
-    const state = baseState();
-    state.places["place-queue-b"] = {
-      kind: "uncoloured",
-      count: cell("7"),
-    };
-
-    const outcome = synthesizeAdHocScenario(state, twin);
-    expect(outcome).toMatchObject({ ok: false });
-    if (outcome.ok) {
-      return;
-    }
-    expect(outcome.errors[0]?.message).toContain('named "Queue"');
-  });
-
   it("ignores a shared column whose element no longer exists", () => {
     const state = baseState();
-    const place = state.places["place-pumps"];
+    const place = state.places.Pumps;
     if (place?.kind !== "coloured") {
       throw new Error("fixture should be coloured");
     }
     place.sharedColumns["renamed_away"] = cell("1");
 
     const result = compiled(synthesizeAdHocScenario(state, context));
-    expect(result.initialState["place-pumps"]).toEqual([
+    expect(result.initialState.Pumps).toEqual([
       { pressure: 3, worn: false },
       { pressure: 4, worn: true },
     ]);
@@ -556,7 +524,7 @@ describe("synthesizeAdHocScenario", () => {
 describe("synthesizeAdHocOptimization", () => {
   const optimizedState = (): AdHocScenarioState => {
     const state = baseState();
-    const pumps = state.places["place-pumps"];
+    const pumps = state.places.Pumps;
     if (pumps?.kind !== "coloured") {
       throw new Error("fixture should be coloured");
     }
@@ -579,7 +547,7 @@ describe("synthesizeAdHocOptimization", () => {
       max: "2",
       scale: "linear",
     };
-    state.places["place-queue"] = {
+    state.places.Queue = {
       kind: "uncoloured",
       count: {
         expression: "parameters.lanes * 2",
@@ -597,7 +565,7 @@ describe("synthesizeAdHocOptimization", () => {
     }
 
     const identifiers = outcome.output.scenario.scenarioParameters
-      .map((parameter) => parameter.identifier)
+      .map((parameter) => parameter.id)
       .sort();
     expect(identifiers).toEqual([
       "adhoc_Pumps_r0_pressure",
@@ -639,7 +607,7 @@ describe("synthesizeAdHocOptimization", () => {
     expect(labels.get("adhoc_param_rate")).toBe("Rate");
 
     // The optimized net parameter's override routes through the reference.
-    expect(outcome.output.scenario.parameterOverrides["param-rate"]).toBe(
+    expect(outcome.output.scenario.parameterOverrides["rate"]).toBe(
       "scenario.adhoc_param_rate",
     );
   });
@@ -656,8 +624,8 @@ describe("synthesizeAdHocOptimization", () => {
       },
     );
     expect(result.parameterValues["rate"]).toBe("0.25");
-    expect(result.initialState["place-queue"]).toBe(12);
-    const pumps = result.initialState["place-pumps"];
+    expect(result.initialState.Queue).toBe(12);
+    const pumps = result.initialState.Pumps;
     if (!Array.isArray(pumps)) {
       throw new Error("expected token rows");
     }
@@ -681,7 +649,7 @@ describe("synthesizeAdHocOptimization", () => {
     }
     const byName = new Map(
       outcome.output.scenario.scenarioParameters.map((parameter) => [
-        parameter.identifier,
+        parameter.id,
         parameter.default,
       ]),
     );
@@ -695,7 +663,7 @@ describe("synthesizeAdHocOptimization", () => {
 
   it("an optimized shared column emits one parameter and mutes its cells", () => {
     const state = baseState();
-    const pumps = state.places["place-pumps"];
+    const pumps = state.places.Pumps;
     if (pumps?.kind !== "coloured") {
       throw new Error("fixture should be coloured");
     }
@@ -715,7 +683,7 @@ describe("synthesizeAdHocOptimization", () => {
       return;
     }
     const identifiers = outcome.output.scenario.scenarioParameters.map(
-      (parameter) => parameter.identifier,
+      (parameter) => parameter.id,
     );
     expect(identifiers).toContain("adhoc_Pumps_col_pressure");
     expect(identifiers).not.toContain("adhoc_Pumps_r0_pressure");
@@ -725,7 +693,7 @@ describe("synthesizeAdHocOptimization", () => {
     expect(columnField?.label).toBe("Pumps › pressure");
 
     const result = compiled(outcome, { adhoc_Pumps_col_pressure: 6 });
-    const pumpTokens = result.initialState["place-pumps"];
+    const pumpTokens = result.initialState.Pumps;
     if (!Array.isArray(pumpTokens)) {
       throw new Error("expected token rows");
     }
@@ -753,7 +721,7 @@ describe("synthesizeAdHocOptimization", () => {
 
   it("rejects non-constant, inverted, and log-invalid bounds", () => {
     const state = optimizedState();
-    const pumps = state.places["place-pumps"];
+    const pumps = state.places.Pumps;
     if (pumps?.kind !== "coloured") {
       throw new Error("fixture should be coloured");
     }
@@ -781,7 +749,7 @@ describe("synthesizeAdHocOptimization", () => {
     state.variables[0]!.optimize = { min: "1", max: "10", scale: "linear" };
     state.netParameters = [
       {
-        parameterId: "param-rate",
+        parameterId: "rate",
         expression: "scenario.basePressure * 2",
         optimize: null,
       },
@@ -795,7 +763,7 @@ describe("synthesizeAdHocOptimization", () => {
 
   it("rejects integer domains the manifest schema would reject", () => {
     const state = baseState();
-    state.places["place-queue"] = {
+    state.places.Queue = {
       kind: "uncoloured",
       count: {
         expression: "4",
@@ -809,7 +777,7 @@ describe("synthesizeAdHocOptimization", () => {
     }
     expect(outcome.errors[0]?.message).toContain("divides its range");
 
-    state.places["place-queue"] = {
+    state.places.Queue = {
       kind: "uncoloured",
       count: {
         expression: "4",
@@ -826,7 +794,7 @@ describe("synthesizeAdHocOptimization", () => {
 
   it("rounds an integer parameter's preview default", () => {
     const state = baseState();
-    state.places["place-queue"] = {
+    state.places.Queue = {
       kind: "uncoloured",
       count: {
         expression: "parameters.rate * 3",
@@ -840,7 +808,7 @@ describe("synthesizeAdHocOptimization", () => {
     }
     // rate defaults to 1.5, so the expression evaluates to 4.5.
     const parameter = outcome.output.scenario.scenarioParameters.find(
-      (candidate) => candidate.identifier === "adhoc_count_Queue",
+      (candidate) => candidate.id === "adhoc_count_Queue",
     );
     expect(parameter?.default).toBe(5);
   });
@@ -853,13 +821,13 @@ describe("synthesizeAdHocOptimization", () => {
           ...context.types[0]!,
           elements: [
             ...context.types[0]!.elements,
-            { elementId: "e3", name: "label", type: "string" },
+            { id: "label", type: "string" },
           ],
         },
       ],
     };
     const state = baseState();
-    const pumps = state.places["place-pumps"];
+    const pumps = state.places.Pumps;
     if (pumps?.kind !== "coloured") {
       throw new Error("fixture should be coloured");
     }
@@ -1027,7 +995,7 @@ describe("resolveAdHocPlaceTotal", () => {
       expression: "3",
       optimize: null,
     });
-    state.places["place-pumps"] = {
+    state.places.Pumps = {
       kind: "coloured",
       variables: [],
       rows: [
@@ -1037,11 +1005,11 @@ describe("resolveAdHocPlaceTotal", () => {
       ],
       sharedColumns: {},
     };
-    expect(resolveAdHocPlaceTotal(state, context, "place-pumps")).toEqual({
+    expect(resolveAdHocPlaceTotal(state, context, "Pumps")).toEqual({
       resolved: true,
       total: 6,
     });
-    expect(resolveAdHocPlaceTotal(state, context, "place-queue")).toEqual({
+    expect(resolveAdHocPlaceTotal(state, context, "Queue")).toEqual({
       resolved: true,
       total: 8,
     });
@@ -1057,7 +1025,7 @@ describe("resolveAdHocPlaceTotal", () => {
         optimize: { min: "0", max: "12", scale: "linear" },
       },
     ];
-    state.places["place-pumps"] = {
+    state.places.Pumps = {
       kind: "coloured",
       variables: [],
       rows: [
@@ -1074,7 +1042,7 @@ describe("resolveAdHocPlaceTotal", () => {
       ],
       sharedColumns: {},
     };
-    expect(resolveAdHocPlaceTotal(state, context, "place-pumps")).toEqual({
+    expect(resolveAdHocPlaceTotal(state, context, "Pumps")).toEqual({
       resolved: false,
       text: "1 + scenario.n + 0 … 10",
     });
@@ -1093,24 +1061,27 @@ describe("resolveAdHocPlaceTotal", () => {
     // Infinity, which no run could start from. Both stay unresolved.
     const withCount = (expression: string) => {
       const state = baseState();
-      state.places["place-queue"] = {
+      state.places.Queue = {
         kind: "uncoloured",
         count: { expression, optimize: null },
       };
       return state;
     };
     const huge = "9".repeat(400);
+    expect(resolveAdHocPlaceTotal(withCount("00"), context, "Queue")).toEqual({
+      resolved: false,
+      text: "00",
+    });
+    expect(resolveAdHocPlaceTotal(withCount(huge), context, "Queue")).toEqual({
+      resolved: false,
+      text: huge,
+    });
+    expect(resolveAdHocPlaceTotal(withCount("0"), context, "Queue")).toEqual({
+      resolved: true,
+      total: 0,
+    });
     expect(
-      resolveAdHocPlaceTotal(withCount("00"), context, "place-queue"),
-    ).toEqual({ resolved: false, text: "00" });
-    expect(
-      resolveAdHocPlaceTotal(withCount(huge), context, "place-queue"),
-    ).toEqual({ resolved: false, text: huge });
-    expect(
-      resolveAdHocPlaceTotal(withCount("0"), context, "place-queue"),
-    ).toEqual({ resolved: true, total: 0 });
-    expect(
-      resolveAdHocPlaceTotal(withCount(" 0.5 "), context, "place-queue"),
+      resolveAdHocPlaceTotal(withCount(" 0.5 "), context, "Queue"),
     ).toEqual({ resolved: true, total: 1 });
   });
 });
@@ -1119,10 +1090,10 @@ describe("slot keys and labels", () => {
   it("slot keys are stable and path-safe", () => {
     expect(
       adHocSlotKey({
-        target: { kind: "cell", placeId: "place-pumps", row: 2, column: 1 },
+        target: { kind: "cell", placeId: "Pumps", row: 2, column: 1 },
         part: "expression",
       }),
-    ).toBe("cell_place-2d-pumps_2_1.expression");
+    ).toBe("cell_Pumps_2_1.expression");
     expect(
       adHocSlotKey({
         target: { kind: "variable", placeId: null, index: 0 },
@@ -1140,31 +1111,31 @@ describe("slot keys and labels", () => {
     ).toBe("var_pl_net_0.min");
     expect(
       adHocSlotKey({
-        target: { kind: "count", placeId: "a.b/c_d", row: null },
+        target: { kind: "count", placeId: "a.b/c_d-e", row: null },
         part: "expression",
       }),
-    ).toBe("count_a-2e-b-2f-c-5f-d.expression");
+    ).toBe("count_a-2e-b-2f-c-5f-d-2d-e.expression");
   });
 
   it("labels targets in the attribution notation", () => {
     const state = baseState();
     expect(
       adHocTargetLabel(
-        { kind: "cell", placeId: "place-pumps", row: 0, column: 0 },
+        { kind: "cell", placeId: "Pumps", row: 0, column: 0 },
         state,
         context,
       ),
     ).toBe("Pumps › item 0 › pressure");
     expect(
       adHocTargetLabel(
-        { kind: "variable", placeId: "place-pumps", index: 0 },
+        { kind: "variable", placeId: "Pumps", index: 0 },
         state,
         context,
       ),
     ).toBe("Pumps › wear");
     expect(
       adHocTargetLabel(
-        { kind: "netParameter", parameterId: "param-rate" },
+        { kind: "netParameter", parameterId: "rate" },
         state,
         context,
       ),
@@ -1172,14 +1143,9 @@ describe("slot keys and labels", () => {
   });
 });
 
-describe("adHocPlaceKey", () => {
-  it("disambiguates duplicate place names by ordinal", () => {
-    const places = [
-      { ...context.places[1]!, id: "queue-a", name: "Queue" },
-      { ...context.places[1]!, id: "queue-b", name: "Queue" },
-    ];
-    expect(adHocPlaceKey(places, "queue-a")).toBe("Queue");
-    expect(adHocPlaceKey(places, "queue-b")).toBe("Queue~2");
+describe("adHocParameterName", () => {
+  it("names a parameter after the id of its place, with what is no letter or digit written as an underscore", () => {
+    expect(adHocParameterName.count("Queue", 3)).toBe("adhoc_count_Queue_r3");
     expect(adHocParameterName.count("Queue~2", 3)).toBe(
       "adhoc_count_Queue_2_r3",
     );
@@ -1195,15 +1161,15 @@ describe("exposed variables", () => {
     state.variables = [{ ...state.variables[0]!, exposed: true }];
     const outcome = synthesizeAdHocScenario(state, context);
     expect(scenarioOf(outcome).scenarioParameters).toEqual([
-      { type: "real", identifier: "base_pressure", default: 3 },
+      { type: "real", id: "base_pressure", default: 3 },
     ]);
     const byDefault = compiled(outcome);
-    expect(byDefault.initialState["place-pumps"]).toEqual([
+    expect(byDefault.initialState.Pumps).toEqual([
       { pressure: 3, worn: false },
       { pressure: 4, worn: true },
     ]);
     const overridden = compiled(outcome, { base_pressure: 10 });
-    expect(overridden.initialState["place-pumps"]).toEqual([
+    expect(overridden.initialState.Pumps).toEqual([
       { pressure: 10, worn: false },
       { pressure: 11, worn: true },
     ]);
@@ -1243,21 +1209,20 @@ describe("exposed variables", () => {
     }
     expect(
       optimization.output.scenario.scenarioParameters.map(
-        (parameter) => parameter.identifier,
+        (parameter) => parameter.id,
       ),
     ).toEqual(["adhoc_var_net_basePressure"]);
     const plain = synthesizeAdHocScenario(state, context);
     expect(
-      scenarioOf(plain).scenarioParameters.map(
-        (parameter) => parameter.identifier,
-      ),
+      scenarioOf(plain).scenarioParameters.map((parameter) => parameter.id),
     ).toEqual(["base_pressure"]);
   });
 
-  it("rejects exposing a variable whose identifier is a reserved property name", () => {
-    // `prototype` passes the snake_case rule and every LSP check, but keys
-    // a scenario-parameter record — the schema rejects it at save. The plan
-    // error keeps the failure at the form, on the name, with a rename hint.
+  it("rejects exposing a variable whose id is a reserved property name", () => {
+    // `prototype` is written in snake_case and passes every LSP check, but
+    // keys a scenario-parameter record — the schema rejects it at save. The
+    // plan error keeps the failure at the form, on the name, with a rename
+    // hint.
     const state = baseState();
     state.variables = [
       {
@@ -1278,6 +1243,33 @@ describe("exposed variables", () => {
       "reserved JavaScript property",
     );
     expect(outcome.errors[0]?.slot.part).toBe("name");
+  });
+
+  it("rejects exposing a variable whose name maps to no id a scenario parameter can take, as the schema does at save", () => {
+    const exposing = (name: string) => {
+      const state = baseState();
+      state.variables = [
+        { name, type: "real", expression: "1", optimize: null, exposed: true },
+      ];
+      state.places = {};
+      const outcome = synthesizeAdHocScenario(state, context);
+      return outcome.ok ? [] : outcome.errors.map((error) => error.message);
+    };
+
+    expect(exposing("base__pressure")).toEqual([
+      expect.stringContaining(
+        'it maps to the scenario parameter id "base__pressure". The ID of a scenario parameter is written in snake_case',
+      ),
+    ]);
+    expect(exposing("$")).toEqual([
+      expect.stringContaining(
+        "The ID of a scenario parameter cannot be empty.",
+      ),
+    ]);
+    expect(exposing("a".repeat(33))).toEqual([
+      expect.stringContaining("is 32 characters at most"),
+    ]);
+    expect(exposing("base_pressure_2")).toEqual([]);
   });
 
   it("captures generated parameters from the ambient before shadowing scenario", () => {
@@ -1322,8 +1314,7 @@ describe("persisted ad-hoc scenarios", () => {
       throw new Error(JSON.stringify(synthesized.errors));
     }
     return {
-      id: "scenario-adhoc",
-      name: "Persisted ad-hoc",
+      id: "persisted_adhoc",
       scenarioParameters: synthesized.scenario.scenarioParameters,
       parameterOverrides: synthesized.scenario.parameterOverrides,
       initialState: { type: "adhoc", content: state },
@@ -1347,7 +1338,7 @@ describe("persisted ad-hoc scenarios", () => {
     if (!result.ok) {
       throw new Error(JSON.stringify(result.errors));
     }
-    expect(result.result.initialState["place-pumps"]).toEqual([
+    expect(result.result.initialState.Pumps).toEqual([
       { pressure: 7, worn: false },
       { pressure: 8, worn: true },
     ]);
@@ -1360,8 +1351,7 @@ describe("persisted ad-hoc scenarios", () => {
       { ...state.variables[0]! }, // duplicate name
     ];
     const broken: Scenario = {
-      id: "scenario-broken",
-      name: "Broken",
+      id: "broken",
       scenarioParameters: [],
       parameterOverrides: {},
       initialState: { type: "adhoc", content: state },
@@ -1391,7 +1381,7 @@ describe("createAdHocPlaceTotalResolver", () => {
       expression: "3",
       optimize: null,
     });
-    state.places["place-pumps"] = {
+    state.places.Pumps = {
       kind: "coloured",
       variables: [],
       rows: [
@@ -1402,22 +1392,22 @@ describe("createAdHocPlaceTotalResolver", () => {
       sharedColumns: {},
     };
     const resolve = createAdHocPlaceTotalResolver(state, context);
-    for (const placeId of ["place-pumps", "place-queue", "place-unknown"]) {
+    for (const placeId of ["Pumps", "Queue", "Unknown"]) {
       expect(resolve(placeId)).toEqual(
         resolveAdHocPlaceTotal(state, context, placeId),
       );
     }
-    expect(resolve("place-pumps")).toEqual({ resolved: true, total: 7 });
+    expect(resolve("Pumps")).toEqual({ resolved: true, total: 7 });
   });
 
   it("resolves literal counts like evaluated ones", () => {
     const state = baseState();
     const resolve = (expression: string) => {
-      state.places["place-queue"] = {
+      state.places.Queue = {
         kind: "uncoloured",
         count: cell(expression),
       };
-      return createAdHocPlaceTotalResolver(state, context)("place-queue");
+      return createAdHocPlaceTotalResolver(state, context)("Queue");
     };
     expect(resolve(" 3.6 ")).toEqual({ resolved: true, total: 4 });
     expect(resolve("-2")).toEqual({ resolved: true, total: 0 });
@@ -1432,23 +1422,23 @@ describe("createAdHocTargetLabeler", () => {
     const label = createAdHocTargetLabeler(state, context);
     const targets = [
       { kind: "variable" as const, placeId: null, index: 0 },
-      { kind: "variable" as const, placeId: "place-pumps", index: 0 },
-      { kind: "variable" as const, placeId: "place-queue", index: 3 },
-      { kind: "netParameter" as const, parameterId: "param-rate" },
-      { kind: "netParameter" as const, parameterId: "param-unknown" },
-      { kind: "cell" as const, placeId: "place-pumps", row: 1, column: 1 },
-      { kind: "cell" as const, placeId: "place-pumps", row: 0, column: 5 },
-      { kind: "column" as const, placeId: "place-pumps", column: 0 },
-      { kind: "count" as const, placeId: "place-queue", row: null },
-      { kind: "count" as const, placeId: "place-pumps", row: 2 },
-      { kind: "count" as const, placeId: "place-unknown", row: null },
+      { kind: "variable" as const, placeId: "Pumps", index: 0 },
+      { kind: "variable" as const, placeId: "Queue", index: 3 },
+      { kind: "netParameter" as const, parameterId: "rate" },
+      { kind: "netParameter" as const, parameterId: "unknown" },
+      { kind: "cell" as const, placeId: "Pumps", row: 1, column: 1 },
+      { kind: "cell" as const, placeId: "Pumps", row: 0, column: 5 },
+      { kind: "column" as const, placeId: "Pumps", column: 0 },
+      { kind: "count" as const, placeId: "Queue", row: null },
+      { kind: "count" as const, placeId: "Pumps", row: 2 },
+      { kind: "count" as const, placeId: "Unknown", row: null },
     ];
     for (const target of targets) {
       expect(label(target)).toBe(adHocTargetLabel(target, state, context));
     }
-    expect(
-      label({ kind: "cell", placeId: "place-pumps", row: 1, column: 1 }),
-    ).toBe("Pumps › item 1 › worn");
+    expect(label({ kind: "cell", placeId: "Pumps", row: 1, column: 1 })).toBe(
+      "Pumps › item 1 › worn",
+    );
   });
 });
 
@@ -1474,7 +1464,7 @@ describe("ratio Variables", () => {
       synthesizeAdHocScenario(withFill({ exposed: true }), context),
     );
     expect(scenario.scenarioParameters).toEqual([
-      { type: "ratio", identifier: "fill", default: 0.25 },
+      { type: "ratio", id: "fill", default: 0.25 },
     ]);
   });
 
@@ -1564,7 +1554,7 @@ describe("constant evaluation", () => {
     try {
       const state: AdHocScenarioState = {
         ...withVariables(exposed("probe", payload)),
-        places: { "place-queue": { kind: "uncoloured", count: cell(payload) } },
+        places: { Queue: { kind: "uncoloured", count: cell(payload) } },
       };
       for (const synthesize of [
         synthesizeAdHocScenario,
@@ -1578,9 +1568,7 @@ describe("constant evaluation", () => {
           );
         }
       }
-      expect(
-        createAdHocPlaceTotalResolver(state, context)("place-queue"),
-      ).toEqual({
+      expect(createAdHocPlaceTotalResolver(state, context)("Queue")).toEqual({
         resolved: false,
         text: payload,
       });
@@ -1604,7 +1592,7 @@ describe("constant evaluation", () => {
       context,
     );
     expect(scenarioOf(outcome).scenarioParameters).toEqual([
-      { type: "real", identifier: "scaled", default: 4 },
+      { type: "real", id: "scaled", default: 4 },
     ]);
   });
 
@@ -1638,7 +1626,7 @@ describe("constant evaluation", () => {
       context,
     );
     expect(scenarioOf(outcome).scenarioParameters).toEqual([
-      { type: "real", identifier: "population", default: 1_000_000 },
+      { type: "real", id: "population", default: 1_000_000 },
     ]);
   });
 
@@ -1653,7 +1641,7 @@ describe("constant evaluation", () => {
       context,
     );
     expect(scenarioOf(outcome).scenarioParameters).toEqual([
-      { type: "real", identifier: "wrapped", default: 4 },
+      { type: "real", id: "wrapped", default: 4 },
     ]);
   });
 });

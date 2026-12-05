@@ -154,7 +154,7 @@ export const emitKernelValues = (
   }
   if (kernel === undefined) {
     throw new WgslBailError(
-      `transition \`${transition.name}\` produces typed tokens but its kernel carried no HIR, so their attributes cannot be written`,
+      `transition \`${transition.id}\` produces typed tokens but its kernel carried no HIR, so their attributes cannot be written`,
     );
   }
   const kernelContext = buildKernelContext(sdcpn, transition, extensions);
@@ -167,7 +167,7 @@ export const emitKernelValues = (
       const slotName = kernelContext.outputSlots[ordinal]?.name;
       if (slotName === undefined) {
         throw new WgslBailError(
-          `transition \`${transition.name}\` has no kernel output slot for \`${place.name}\``,
+          `transition \`${transition.id}\` has no kernel output slot for \`${place.name}\``,
         );
       }
       return {

@@ -15,9 +15,8 @@ const emptyNet: SDCPN = {
 const sampleNet: SDCPN = {
   places: [
     {
-      id: "p1",
-      name: "Place 1",
-      colorId: "c1",
+      id: "Queue",
+      colorId: "Token",
       dynamicsEnabled: false,
       x: 100,
       y: 200,
@@ -25,10 +24,9 @@ const sampleNet: SDCPN = {
   ],
   transitions: [
     {
-      id: "t1",
-      name: "Transition 1",
-      inputArcs: [{ placeId: "p1", weight: 1, type: "standard" }],
-      outputArcs: [{ placeId: "p1", weight: 2 }],
+      id: "Serve",
+      inputArcs: [{ placeId: "Queue", weight: 1, type: "standard" }],
+      outputArcs: [{ placeId: "Queue", weight: 2 }],
       lambdaType: "predicate",
       lambdaCode: "return true;",
       transitionKernelCode: "return input;",
@@ -38,19 +36,17 @@ const sampleNet: SDCPN = {
   ],
   types: [
     {
-      id: "c1",
-      name: "Token",
+      id: "Token",
       iconSlug: "circle",
       displayColor: "#FF0000",
-      elements: [{ elementId: "e1", name: "value", type: "real" }],
+      elements: [{ id: "value", type: "real" }],
     },
   ],
   differentialEquations: [],
   parameters: [
     {
-      id: "param1",
+      id: "rate",
       name: "Rate",
-      variableName: "rate",
       type: "real",
       defaultValue: "1.0",
     },
@@ -73,7 +69,7 @@ describe("isSDCPNEqual", () => {
 
   it("returns false when a place differs", () => {
     const modified = JSON.parse(JSON.stringify(sampleNet)) as SDCPN;
-    modified.places[0]!.name = "Renamed";
+    modified.places[0]!.id = "Renamed";
     expect(isSDCPNEqual(sampleNet, modified)).toBe(false);
   });
 
@@ -86,9 +82,8 @@ describe("isSDCPNEqual", () => {
   it("returns false when a parameter is added", () => {
     const modified = JSON.parse(JSON.stringify(sampleNet)) as SDCPN;
     modified.parameters.push({
-      id: "param2",
+      id: "extra",
       name: "Extra",
-      variableName: "extra",
       type: "integer",
       defaultValue: "0",
     });
@@ -117,8 +112,7 @@ describe("isSDCPNEqual", () => {
   it("returns false when places array has different length", () => {
     const modified = JSON.parse(JSON.stringify(sampleNet)) as SDCPN;
     modified.places.push({
-      id: "p2",
-      name: "Place 2",
+      id: "Served",
       colorId: null,
       dynamicsEnabled: false,
       x: 0,

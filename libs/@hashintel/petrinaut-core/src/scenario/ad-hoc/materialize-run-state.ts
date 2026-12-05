@@ -7,9 +7,8 @@
  * the scenario's parameter overrides become read-only parameter entries,
  * and its scenario parameters become the editable exposed Variables.
  *
- * Classic scenario parameter identifiers are used verbatim as the Variable
- * names, so value pushes never route through the ad-hoc snake_case name
- * mapping — a camelCase identifier must round-trip unchanged.
+ * The id of a classic scenario parameter is used verbatim as the name of its
+ * Variable, so value pushes never route through the ad-hoc name mapping.
  */
 
 import type { InitialMarking } from "../../simulation/api";
@@ -85,7 +84,7 @@ export function initialMarkingToAdHocPlaces(
     const shown = entry.slice(0, rowCap);
     if (entry.length > shown.length) {
       truncated.push({
-        placeName: place.name,
+        placeName: place.id,
         shown: shown.length,
         total: entry.length,
       });
@@ -97,7 +96,7 @@ export function initialMarkingToAdHocPlaces(
         kind: "fixed",
         cells: colour.elements.map((element) => ({
           expression: literalExpression(
-            token[element.name] ?? (element.type === "boolean" ? false : 0),
+            token[element.id] ?? (element.type === "boolean" ? false : 0),
           ),
           optimize: null,
         })),
@@ -110,7 +109,7 @@ export function initialMarkingToAdHocPlaces(
 
 /**
  * The editable half of the pseudo-state: one exposed Variable per scenario
- * parameter, named by the parameter's identifier verbatim, seeded from this
+ * parameter, named by the parameter's id verbatim, seeded from this
  * run's override where one exists (engine values are numeric strings;
  * booleans arrive as "1"/"0" and become literals).
  */
@@ -119,13 +118,13 @@ export function classicRunVariables(
   overrides: Readonly<Record<string, string>>,
 ): AdHocVariable[] {
   return scenario.scenarioParameters
-    .filter((parameter) => parameter.identifier.trim() !== "")
+    .filter((parameter) => parameter.id.trim() !== "")
     .map((parameter) => {
       const override = Object.prototype.hasOwnProperty.call(
         overrides,
-        parameter.identifier,
+        parameter.id,
       )
-        ? overrides[parameter.identifier]
+        ? overrides[parameter.id]
         : undefined;
       const numeric = override ?? String(parameter.default);
       const expression =
@@ -135,7 +134,7 @@ export function classicRunVariables(
             : "true"
           : numeric;
       return {
-        name: parameter.identifier,
+        name: parameter.id,
         type: parameter.type,
         expression,
         exposed: true,
@@ -173,8 +172,8 @@ export function classicScenarioRunState(
 }
 
 /**
- * The run values an edited pseudo-state produces, keyed by the classic
- * identifiers. Only literal values push (`12`, `0.5`, `true`) — an
+ * The run values an edited pseudo-state produces, each under the id of its
+ * scenario parameter. Only literal values push (`12`, `0.5`, `true`) — an
  * expression mid-edit produces nothing, and the previous value stands until
  * the text is a literal again. A ratio outside 0 and 1 produces nothing
  * either: the form marks it, and a run must not take what the form marks.
@@ -186,7 +185,7 @@ export function classicRunParameterValues(
   const values: { identifier: string; value: string }[] = [];
   for (const parameter of scenario.scenarioParameters) {
     const variable = state.variables.find(
-      (candidate) => candidate.name === parameter.identifier,
+      (candidate) => candidate.name === parameter.id,
     );
     if (!variable) {
       continue;
@@ -196,13 +195,13 @@ export function classicRunParameterValues(
     // form, so a run takes the neutral too. Ignoring it instead left the
     // previous value running behind a cell that showed `0` / `false`.
     if (text === "") {
-      values.push({ identifier: parameter.identifier, value: "0" });
+      values.push({ identifier: parameter.id, value: "0" });
       continue;
     }
     if (parameter.type === "boolean") {
       if (text === "true" || text === "false") {
         values.push({
-          identifier: parameter.identifier,
+          identifier: parameter.id,
           value: text === "true" ? "1" : "0",
         });
       }
@@ -215,7 +214,7 @@ export function classicRunParameterValues(
     if (parameter.type === "ratio" && (numeric < 0 || numeric > 1)) {
       continue;
     }
-    values.push({ identifier: parameter.identifier, value: text });
+    values.push({ identifier: parameter.id, value: text });
   }
   return values;
 }

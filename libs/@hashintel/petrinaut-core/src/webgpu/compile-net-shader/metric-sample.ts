@@ -26,7 +26,7 @@ import type {
 } from "../emit-wgsl";
 import type { DiscreteType, StateLayout } from "./token-layout";
 
-/** One root place as metric code sees it, resolved last-wins by display name. */
+/** One root place as metric code sees it: `name` is the place's id. */
 export type MetricPlaceBinding = {
   name: string;
   /** WGSL u32 expression for the place's live token count. */
@@ -35,10 +35,7 @@ export type MetricPlaceBinding = {
 };
 
 /**
- * `state` for a metric body: `{ places: { <name>: { count, tokens } } }`.
- *
- * Bindings are set in order, so a duplicate display name resolves to the
- * last place — the rule `buildMetricContext` and the CPU evaluator follow.
+ * `state` for a metric body: `{ places: { <id>: { count, tokens } } }`.
  */
 export const metricStateValue = (
   places: readonly MetricPlaceBinding[],

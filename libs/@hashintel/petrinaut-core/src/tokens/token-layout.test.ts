@@ -14,9 +14,8 @@ import type { Color } from "../types/sdcpn";
 
 type ColorElement = Color["elements"][number];
 
-const element = (name: string, type: ColorElement["type"]): ColorElement => ({
-  elementId: name,
-  name,
+const element = (id: string, type: ColorElement["type"]): ColorElement => ({
+  id,
   type,
 });
 
@@ -40,7 +39,7 @@ describe("computeTokenSlotLayout", () => {
 
     expect(
       layout.fields.map((field) => [
-        field.element.name,
+        field.element.id,
         field.kind,
         field.byteOffset,
       ]),
@@ -89,7 +88,7 @@ describe("computeTokenSlotLayout", () => {
 
     expect(
       layout.fields.map((field) => [
-        field.element.name,
+        field.element.id,
         field.kind,
         field.byteOffset,
         field.byteSize,
@@ -154,7 +153,7 @@ describe("encode/decode round trip", () => {
     });
   });
 
-  it("packs pre-encoded slot values by element name", () => {
+  it("packs pre-encoded slot values by element id", () => {
     const bytes = encodeTokenValuesToBytes(layout, {
       amount: 0.5,
       count: 4,
@@ -317,7 +316,7 @@ describe("string u64 pool references", () => {
   it("lays out string fields as 8-byte, 8-aligned u64 slots", () => {
     expect(
       layout.fields.map((field) => [
-        field.element.name,
+        field.element.id,
         field.kind,
         field.byteOffset,
         field.byteSize,
@@ -388,7 +387,7 @@ describe("string u64 pool references", () => {
     expect(readTokenRecord(layout, numericViews, 0, pool).label).toBe("42");
   });
 
-  it("reads pre-encoded pool ids packed by element name at non-zero offsets", () => {
+  it("reads pre-encoded pool ids packed by element id at non-zero offsets", () => {
     const pool = new StringPool();
     const alpha = BigInt(pool.intern("alpha"));
     const beta = BigInt(pool.intern("beta"));

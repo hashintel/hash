@@ -15,24 +15,22 @@ import { createFixedStepStepper } from "./fixed-step-stepper";
 import type { SDCPN } from "../../types/sdcpn";
 import type { TraceEvent } from "../event-trace/trace";
 
-const place = (id: string, name: string): SDCPN["places"][number] => ({
+const place = (id: string): SDCPN["places"][number] => ({
   id,
-  name,
   colorId: null,
   dynamicsEnabled: false,
   x: 0,
   y: 0,
 });
 
-/** `source` drains into `sink` through a transition with no lambda, which fires on every step it is enabled. */
+/** `Source` drains into `Sink` through a transition with no lambda, which fires on every step it is enabled. */
 const drain: SDCPN = {
-  places: [place("source", "Source"), place("sink", "Sink")],
+  places: [place("Source"), place("Sink")],
   transitions: [
     {
-      id: "move",
-      name: "Move",
-      inputArcs: [{ placeId: "source", weight: 1, type: "standard" }],
-      outputArcs: [{ placeId: "sink", weight: 1 }],
+      id: "Move",
+      inputArcs: [{ placeId: "Source", weight: 1, type: "standard" }],
+      outputArcs: [{ placeId: "Sink", weight: 1 }],
       lambdaType: "predicate",
       lambdaCode: "",
       transitionKernelCode: "",
@@ -51,12 +49,11 @@ const drain: SDCPN = {
  * an untimed net ends at the first step that fires nothing.
  */
 const idle: SDCPN = {
-  places: [place("hold", "Hold")],
+  places: [place("Hold")],
   transitions: [
     {
-      id: "never",
-      name: "Never",
-      inputArcs: [{ placeId: "hold", weight: 1, type: "read" }],
+      id: "Never",
+      inputArcs: [{ placeId: "Hold", weight: 1, type: "read" }],
       outputArcs: [],
       lambdaType: "stochastic",
       lambdaCode: "export default Lambda(() => 0);",
@@ -112,7 +109,7 @@ describe("createFixedStepStepper", () => {
         {
           sdcpn: idle,
           hirArtifacts: compileHirArtifacts(idle).artifacts,
-          initialMarking: { hold: 1 },
+          initialMarking: { Hold: 1 },
           parameterValues: {},
           seed: 1,
           maxTime: null,
@@ -143,7 +140,7 @@ describe("createFixedStepStepper", () => {
     const stepper = createFixedStepStepper(
       {
         sdcpn: drain,
-        initialMarking: { source: 3, sink: 0 },
+        initialMarking: { Source: 3, Sink: 0 },
         parameterValues: {},
         seed: 1,
         maxTime: null,
@@ -171,7 +168,7 @@ describe("createFixedStepStepper", () => {
     ]);
     expect(events.map((event) => event.index)).toEqual([1, 2, 3, 4]);
     expectTimes(events, [0.0001, 0.0002, 0.0003, 0.0004]);
-    expect(events[0]!.firedTransitionIds).toEqual(["move"]);
+    expect(events[0]!.firedTransitionIds).toEqual(["Move"]);
     expect(Array.from(events[0]!.touchedPlaceIndices)).toEqual([0, 1]);
     expect(events.map(counts)).toEqual([
       [2, 1],
@@ -203,7 +200,7 @@ describe("createFixedStepStepper", () => {
         {
           sdcpn: idle,
           hirArtifacts: artifacts,
-          initialMarking: { hold: 1 },
+          initialMarking: { Hold: 1 },
           parameterValues: {},
           seed: 1,
           maxTime: 0.25,
@@ -236,7 +233,7 @@ describe("createFixedStepStepper stopped at times of the caller's", () => {
       {
         sdcpn: idle,
         hirArtifacts: artifacts,
-        initialMarking: { hold: 1 },
+        initialMarking: { Hold: 1 },
         parameterValues: {},
         seed: 1,
         maxTime: 1,

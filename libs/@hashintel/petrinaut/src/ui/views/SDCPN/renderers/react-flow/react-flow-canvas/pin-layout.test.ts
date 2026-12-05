@@ -7,7 +7,6 @@ import type { PortDirection } from "@hashintel/petrinaut-core";
 
 const port = (id: string, direction: PortDirection): CanvasPort => ({
   id,
-  name: id,
   direction,
   typeColor: undefined,
 });

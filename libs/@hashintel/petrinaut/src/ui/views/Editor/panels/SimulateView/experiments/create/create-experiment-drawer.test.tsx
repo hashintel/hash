@@ -197,11 +197,8 @@ const createdExperiment = (id: string): Promise<ExperimentRecord> =>
 /** The SIR net with one scenario exposing a numeric parameter, so the form
  * renders a parameter row. */
 const sweptScenario: Scenario = {
-  id: "scenario-swept",
-  name: "Swept",
-  scenarioParameters: [
-    { identifier: "transmission_rate", type: "real", default: 0.3 },
-  ],
+  id: "swept",
+  scenarioParameters: [{ id: "transmission_rate", type: "real", default: 0.3 }],
   parameterOverrides: {},
   initialState: { type: "per_place", content: {} },
 };
@@ -332,15 +329,14 @@ const colouredContextValue: SDCPNContextValue = {
     ...sirSdcpnContextValue.petriNetDefinition,
     types: [
       {
-        id: "type__batch",
-        name: "Batch",
+        id: "Batch",
         iconSlug: "circle",
         displayColor: "#ff8800",
-        elements: [{ elementId: "el__tag", name: "tag", type: "string" }],
+        elements: [{ id: "tag", type: "string" }],
       },
     ],
     places: sirSdcpnContextValue.petriNetDefinition.places.map((place, index) =>
-      index === 0 ? { ...place, colorId: "type__batch" } : place,
+      index === 0 ? { ...place, colorId: "Batch" } : place,
     ),
   },
   extensions: DEFAULT_PETRINAUT_EXTENSIONS,
@@ -364,7 +360,7 @@ const twoParametersContextValue: SDCPNContextValue = {
         ...sweptScenario,
         scenarioParameters: [
           ...sweptScenario.scenarioParameters,
-          { identifier: "recovery_days", type: "integer", default: 7 },
+          { id: "recovery_days", type: "integer", default: 7 },
         ],
       },
     ],
@@ -386,8 +382,7 @@ const unparameterizedContextValue: SDCPNContextValue = {
     ...sirSdcpnContextValue.petriNetDefinition,
     scenarios: [
       {
-        id: "scenario-fixed",
-        name: "Fixed",
+        id: "fixed",
         scenarioParameters: [],
         parameterOverrides: {},
         initialState: { type: "per_place", content: {} },
@@ -625,9 +620,8 @@ const adHocContextValue: SDCPNContextValue = {
     scenarios: [],
     parameters: [
       {
-        id: "param__rate",
+        id: "rate",
         name: "Rate",
-        variableName: "rate",
         type: "real",
         defaultValue: "1",
       },
@@ -729,10 +723,9 @@ const twoScenariosContextValue: SDCPNContextValue = {
       sweptScenario,
       {
         ...sweptScenario,
-        id: "scenario-other",
-        name: "Other",
+        id: "other",
         scenarioParameters: [
-          { identifier: "recovery_days", type: "integer", default: 7 },
+          { id: "recovery_days", type: "integer", default: 7 },
         ],
       },
     ],
@@ -869,7 +862,7 @@ describe("CreateExperimentDrawer constraints", () => {
       space: "parameters",
       code: "",
       scenarioParameters: [
-        { identifier: "transmission_rate", type: "real", default: 0.3 },
+        { id: "transmission_rate", type: "real", default: 0.3 },
       ],
     });
 
@@ -1218,8 +1211,8 @@ describe("CreateExperimentDrawer constraints", () => {
       screen.getByRole("group", { name: "Parameter constraint 1" }),
     ).toBeTruthy();
 
-    fireEvent.change(nativeSelectOffering("scenario-other"), {
-      target: { value: "scenario-other" },
+    fireEvent.change(nativeSelectOffering("other"), {
+      target: { value: "other" },
     });
     // The other scenario's sweep has to be turned on again, as its inputs reset.
     expect(screen.queryByText("Constraints")).toBeNull();
@@ -1277,8 +1270,8 @@ describe("CreateExperimentDrawer metric selection", () => {
             petriNetDefinition: {
               ...sirSdcpnContextValue.petriNetDefinition,
               metrics: [
-                { id: "first", name: "First metric", code: "return 1;" },
-                { id: "second", name: "Second metric", code: "return 2;" },
+                { id: "first_metric", code: "return 1;" },
+                { id: "second_metric", code: "return 2;" },
               ],
             },
           }}
@@ -1294,17 +1287,19 @@ describe("CreateExperimentDrawer metric selection", () => {
       fireEvent.change(screen.getByLabelText("Metric label"), {
         target: { value: "My metric" },
       });
-      fireEvent.change(metricType, { target: { value: "model:first" } });
+      fireEvent.change(metricType, { target: { value: "model:first_metric" } });
       expect(screen.queryByLabelText("Metric label")).toBeNull();
-      expect(screen.getByRole("group", { name: "First metric" })).toBeTruthy();
+      expect(screen.getByRole("group", { name: "first_metric" })).toBeTruthy();
       if (collapsed) {
         fireEvent.click(screen.getByRole("button", { name: "Toggle metric" }));
       }
 
-      fireEvent.change(metricType, { target: { value: "model:second" } });
-      expect(metricType.value).toBe("model:second");
+      fireEvent.change(metricType, {
+        target: { value: "model:second_metric" },
+      });
+      expect(metricType.value).toBe("model:second_metric");
       expect(screen.queryByLabelText("Metric label")).toBeNull();
-      expect(screen.getByRole("group", { name: "Second metric" })).toBeTruthy();
+      expect(screen.getByRole("group", { name: "second_metric" })).toBeTruthy();
       if (collapsed) {
         fireEvent.click(screen.getByRole("button", { name: "Toggle metric" }));
       }
@@ -1319,8 +1314,8 @@ describe("CreateExperimentDrawer metric selection", () => {
       ).toBe("My metric");
       expect(code.readOnly).toBe(false);
       fireEvent.change(code, { target: { value: "return 3;" } });
-      fireEvent.change(metricType, { target: { value: "model:first" } });
-      expect(metricType.value).toBe("model:first");
+      fireEvent.change(metricType, { target: { value: "model:first_metric" } });
+      expect(metricType.value).toBe("model:first_metric");
       expect(code.value).toBe("return 1;");
 
       fireEvent.change(metricType, {
@@ -1343,7 +1338,7 @@ describe("CreateExperimentDrawer metric selection", () => {
       ...sirSdcpnContextValue,
       petriNetDefinition: {
         ...sirSdcpnContextValue.petriNetDefinition,
-        metrics: [{ id: "first", name: "First metric", code: "return 1;" }],
+        metrics: [{ id: "first_metric", code: "return 1;" }],
       },
     };
     const { rerender } = render(
@@ -1398,7 +1393,7 @@ describe("CreateExperimentDrawer metric selection", () => {
     expect(submitButton().disabled).toBe(true);
 
     // The language worker has not answered for the model metric's code yet.
-    fireEvent.change(metricType, { target: { value: "model:first" } });
+    fireEvent.change(metricType, { target: { value: "model:first_metric" } });
     expect(screen.queryByText(/Property 'Missing' does not exist/)).toBeNull();
     expect(submitButton().disabled).toBe(false);
   });
@@ -1579,7 +1574,7 @@ describe("CreateExperimentDrawer objective", () => {
     expect(footerWord("Optimize")(submitButton().textContent)).toBe(true);
     expect(submitButton().disabled).toBe(true);
     expect(
-      screen.getAllByText(/^The maximum of "param__rate"/).length,
+      screen.getAllByText(/^The maximum of "rate"/).length,
     ).toBeGreaterThanOrEqual(2);
   });
 

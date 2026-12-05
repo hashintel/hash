@@ -1,4 +1,4 @@
-import { parseDocumentUri, type SDCPN } from "@hashintel/petrinaut-core";
+import { parseDocumentUri } from "@hashintel/petrinaut-core";
 
 import type { DiagnosticsSnapshot } from "@hashintel/petrinaut/ui/plugin";
 
@@ -19,42 +19,31 @@ const severityLabels: Record<number, string> = {
 const diagnosticSeverityLabel = (severity: Diagnostic["severity"]): string =>
   severityLabels[severity ?? 1] ?? "error";
 
-const getDiagnosticEntityLabel = (uri: string, definition: SDCPN) => {
+/** The code a diagnostic is in, by the ID of the entity that holds it. */
+const getDiagnosticEntityLabel = (uri: string) => {
   const parsed = parseDocumentUri(uri);
   if (!parsed) {
     return `Document: ${uri}`;
   }
 
   if (parsed.itemType === "differential-equation") {
-    const differentialEquation = definition.differentialEquations.find(
-      (item) => item.id === parsed.itemId,
-    );
-
-    return `Differential Equation: ${differentialEquation?.name ?? parsed.itemId}`;
+    return `Differential Equation: ${parsed.itemId}`;
   }
 
   if (parsed.itemType === "place-visualizer") {
-    const place = definition.places.find((item) => item.id === parsed.itemId);
-
-    return `Place: ${place?.name ?? parsed.itemId} visualizer`;
+    return `Place: ${parsed.itemId} visualizer`;
   }
 
-  const transition = definition.transitions.find(
-    (item) => item.id === parsed.itemId,
-  );
-  const transitionName = transition?.name ?? parsed.itemId;
   const transitionPart =
     parsed.itemType === "transition-lambda" ? "lambda" : "kernel";
 
-  return `Transition: ${transitionName} ${transitionPart}`;
+  return `Transition: ${parsed.itemId} ${transitionPart}`;
 };
 
 export const formatDiagnosticsForAi = ({
-  definition,
   diagnosticsByUri,
   maxDiagnostics = DEFAULT_MAX_DIAGNOSTICS,
 }: {
-  definition: SDCPN;
   diagnosticsByUri: DiagnosticsByUri;
   maxDiagnostics?: number;
 }): string => {
@@ -80,7 +69,7 @@ export const formatDiagnosticsForAi = ({
     const column = diagnostic.range.start.character + 1;
 
     lines.push(
-      `- ${getDiagnosticEntityLabel(uri, definition)}: ${diagnosticSeverityLabel(
+      `- ${getDiagnosticEntityLabel(uri)}: ${diagnosticSeverityLabel(
         diagnostic.severity,
       )}${code} at Ln ${line}, Col ${column}: ${diagnostic.message}`,
     );

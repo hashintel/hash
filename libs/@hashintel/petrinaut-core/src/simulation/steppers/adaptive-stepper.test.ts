@@ -18,16 +18,14 @@ import type {
 } from "../event-trace/worker/trace-recorder";
 
 const realType: SDCPN["types"][number] = {
-  id: "real",
-  name: "Real",
+  id: "Real",
   iconSlug: "circle",
   displayColor: "#000",
-  elements: [{ elementId: "x", name: "x", type: "real" }],
+  elements: [{ id: "x", type: "real" }],
 };
 
-const uncoloured = (id: string, name: string): SDCPN["places"][number] => ({
+const uncoloured = (id: string): SDCPN["places"][number] => ({
   id,
-  name,
   colorId: null,
   dynamicsEnabled: false,
   x: 0,
@@ -38,20 +36,18 @@ const uncoloured = (id: string, name: string): SDCPN["places"][number] => ({
 const dynamicsNet = (code: string, arity = 1): SDCPN => ({
   places: [
     {
-      id: "cell",
-      name: "Cell",
-      colorId: "real",
+      id: "Cell",
+      colorId: "Real",
       dynamicsEnabled: true,
-      dynamics: [{ differentialEquationId: "move" }],
+      dynamics: [{ differentialEquationId: "Move" }],
       x: 0,
       y: 0,
     },
   ],
   transitions: [
     {
-      id: "watch",
-      name: "Watch",
-      inputArcs: [{ placeId: "cell", weight: 1, type: "read" }],
+      id: "Watch",
+      inputArcs: [{ placeId: "Cell", weight: 1, type: "read" }],
       outputArcs: [],
       lambdaType: "stochastic",
       lambdaCode: "export default Lambda(() => 0);",
@@ -63,9 +59,8 @@ const dynamicsNet = (code: string, arity = 1): SDCPN => ({
   types: [realType],
   differentialEquations: [
     {
-      id: "move",
-      name: "Move",
-      colorId: "real",
+      id: "Move",
+      colorId: "Real",
       arity,
       code: `export default Dynamics(${code});`,
     },
@@ -74,22 +69,20 @@ const dynamicsNet = (code: string, arity = 1): SDCPN => ({
     {
       id: "rate",
       name: "Rate",
-      variableName: "rate",
       type: "real",
       defaultValue: "2",
     },
   ],
 });
 
-/** `source` drains into `sink` through a transition with no lambda, which fires as soon as it is enabled. */
+/** `Source` drains into `Sink` through a transition with no lambda, which fires as soon as it is enabled. */
 const drain: SDCPN = {
-  places: [uncoloured("source", "Source"), uncoloured("sink", "Sink")],
+  places: [uncoloured("Source"), uncoloured("Sink")],
   transitions: [
     {
-      id: "move",
-      name: "Move",
-      inputArcs: [{ placeId: "source", weight: 1, type: "standard" }],
-      outputArcs: [{ placeId: "sink", weight: 1 }],
+      id: "Move",
+      inputArcs: [{ placeId: "Source", weight: 1, type: "standard" }],
+      outputArcs: [{ placeId: "Sink", weight: 1 }],
       lambdaType: "predicate",
       lambdaCode: "",
       transitionKernelCode: "",
@@ -102,15 +95,14 @@ const drain: SDCPN = {
   parameters: [],
 };
 
-/** A source firing at rate 5 into `sink`. */
+/** A source firing at rate 5 into `Sink`. */
 const poisson: SDCPN = {
-  places: [uncoloured("sink", "Sink")],
+  places: [uncoloured("Sink")],
   transitions: [
     {
-      id: "arrive",
-      name: "Arrive",
+      id: "Arrive",
       inputArcs: [],
-      outputArcs: [{ placeId: "sink", weight: 1 }],
+      outputArcs: [{ placeId: "Sink", weight: 1 }],
       lambdaType: "stochastic",
       lambdaCode: "export default Lambda(() => 5);",
       transitionKernelCode: "",
@@ -127,22 +119,20 @@ const poisson: SDCPN = {
 const threshold: SDCPN = {
   places: [
     {
-      id: "cell",
-      name: "Cell",
-      colorId: "real",
+      id: "Cell",
+      colorId: "Real",
       dynamicsEnabled: true,
-      dynamics: [{ differentialEquationId: "move" }],
+      dynamics: [{ differentialEquationId: "Move" }],
       x: 0,
       y: 0,
     },
-    uncoloured("done", "Done"),
+    uncoloured("Done"),
   ],
   transitions: [
     {
-      id: "cross",
-      name: "Cross",
-      inputArcs: [{ placeId: "cell", weight: 1, type: "standard" }],
-      outputArcs: [{ placeId: "done", weight: 1 }],
+      id: "Cross",
+      inputArcs: [{ placeId: "Cell", weight: 1, type: "standard" }],
+      outputArcs: [{ placeId: "Done", weight: 1 }],
       lambdaType: "predicate",
       lambdaCode: "export default Lambda((input) => input.Cell[0].x >= 0.55);",
       transitionKernelCode: "",
@@ -153,9 +143,8 @@ const threshold: SDCPN = {
   types: [realType],
   differentialEquations: [
     {
-      id: "move",
-      name: "Move",
-      colorId: "real",
+      id: "Move",
+      colorId: "Real",
       arity: 1,
       code: "export default Dynamics((token) => ({ x: 1 }));",
     },
@@ -165,12 +154,11 @@ const threshold: SDCPN = {
 
 /** A predicate that holds whatever the state, with a read arc: it never disables. */
 const stuck: SDCPN = {
-  places: [uncoloured("hold", "Hold")],
+  places: [uncoloured("Hold")],
   transitions: [
     {
-      id: "always",
-      name: "Always",
-      inputArcs: [{ placeId: "hold", weight: 1, type: "read" }],
+      id: "Always",
+      inputArcs: [{ placeId: "Hold", weight: 1, type: "read" }],
       outputArcs: [],
       lambdaType: "predicate",
       lambdaCode: "export default Lambda(() => true);",
@@ -188,21 +176,19 @@ const stuck: SDCPN = {
 const pool: SDCPN = {
   places: [
     {
-      id: "pool",
-      name: "Pool",
-      colorId: "real",
+      id: "Pool",
+      colorId: "Real",
       dynamicsEnabled: false,
       x: 0,
       y: 0,
     },
-    uncoloured("done", "Done"),
+    uncoloured("Done"),
   ],
   transitions: [
     {
-      id: "take",
-      name: "Take",
-      inputArcs: [{ placeId: "pool", weight: 3, type: "standard" }],
-      outputArcs: [{ placeId: "done", weight: 1 }],
+      id: "Take",
+      inputArcs: [{ placeId: "Pool", weight: 3, type: "standard" }],
+      outputArcs: [{ placeId: "Done", weight: 1 }],
       lambdaType: "predicate",
       lambdaCode: "export default Lambda((input) => input.Pool[0].x >= 0);",
       transitionKernelCode: "",
@@ -282,7 +268,7 @@ describe("createAdaptiveStepper", () => {
       {
         sdcpn,
         hirArtifacts: compile(sdcpn),
-        initialMarking: { cell: [{ x: 0 }, { x: 1 }] },
+        initialMarking: { Cell: [{ x: 0 }, { x: 1 }] },
         parameterValues: {},
         seed: 1,
         maxTime: 0.35,
@@ -290,7 +276,7 @@ describe("createAdaptiveStepper", () => {
       { tolerance: 1e-6 },
     );
     const recorder = createTraceRecorder(stepper);
-    expect(stepper.dynamicsKinds.get("cell")).toBe("affine");
+    expect(stepper.dynamicsKinds.get("Cell")).toBe("affine");
     expect(Array.from(recorder.initialEvent.derivatives[0]!)).toEqual([2, 2]);
 
     const { events, last } = recordUntilOver(recorder);
@@ -314,7 +300,7 @@ describe("createAdaptiveStepper", () => {
       {
         sdcpn,
         hirArtifacts: compile(sdcpn),
-        initialMarking: { cell: [{ x: 1 }, { x: 4 }] },
+        initialMarking: { Cell: [{ x: 1 }, { x: 4 }] },
         parameterValues: {},
         seed: 1,
         maxTime: 2,
@@ -322,7 +308,7 @@ describe("createAdaptiveStepper", () => {
       { tolerance: 1e-6 },
     );
     const recorder = createTraceRecorder(stepper);
-    expect(stepper.dynamicsKinds.get("cell")).toBe("independent");
+    expect(stepper.dynamicsKinds.get("Cell")).toBe("independent");
 
     const { events, last } = recordUntilOver(recorder);
     expect(last.completion).toBe("maxTime");
@@ -352,7 +338,7 @@ describe("createAdaptiveStepper", () => {
       {
         sdcpn,
         hirArtifacts: compile(sdcpn),
-        initialMarking: { cell: [{ x: 0 }, { x: 0 }, { x: 0 }] },
+        initialMarking: { Cell: [{ x: 0 }, { x: 0 }, { x: 0 }] },
         parameterValues: {},
         seed: 1,
         maxTime: 1,
@@ -360,7 +346,7 @@ describe("createAdaptiveStepper", () => {
       { tolerance: 1e-6 },
     );
     const recorder = createTraceRecorder(stepper);
-    expect(stepper.dynamicsKinds.get("cell")).toBe("coupled");
+    expect(stepper.dynamicsKinds.get("Cell")).toBe("coupled");
     const { events } = recordUntilOver(recorder);
     expect(events.at(-1)!.time).toBe(1);
     const [a, b, c] = tokenX(sdcpn, events.at(-1)!);
@@ -374,7 +360,7 @@ describe("createAdaptiveStepper", () => {
     const stepper = createAdaptiveStepper(
       {
         sdcpn: drain,
-        initialMarking: { source: 3, sink: 0 },
+        initialMarking: { Source: 3, Sink: 0 },
         parameterValues: {},
         seed: 1,
         maxTime: null,
@@ -398,7 +384,7 @@ describe("createAdaptiveStepper", () => {
       [1, 2],
       [0, 3],
     ]);
-    expect(events[0]!.firedTransitionIds).toEqual(["move"]);
+    expect(events[0]!.firedTransitionIds).toEqual(["Move"]);
     expect(Array.from(events[0]!.touchedPlaceIndices)).toEqual([0, 1]);
     expect(last.completion).toBe("deadlock");
     expect(stepper.time).toBe(0);
@@ -409,7 +395,7 @@ describe("createAdaptiveStepper", () => {
       {
         sdcpn: poisson,
         hirArtifacts: compile(poisson),
-        initialMarking: { sink: 0 },
+        initialMarking: { Sink: 0 },
         parameterValues: {},
         seed: 7,
         maxTime: 40,
@@ -444,7 +430,7 @@ describe("createAdaptiveStepper", () => {
       {
         sdcpn: threshold,
         hirArtifacts: compile(threshold),
-        initialMarking: { cell: [{ x: 0 }], done: 0 },
+        initialMarking: { Cell: [{ x: 0 }], Done: 0 },
         parameterValues: {},
         seed: 1,
         maxTime: null,
@@ -456,7 +442,7 @@ describe("createAdaptiveStepper", () => {
     const firing = events.find((event) => event.kind === "firing");
     expect(firing).toBeDefined();
     expect(firing!.time).toBeCloseTo(0.55, 9);
-    expect(firing!.firedTransitionIds).toEqual(["cross"]);
+    expect(firing!.firedTransitionIds).toEqual(["Cross"]);
     expectTimes(
       events.filter((event) => event.kind === "reference"),
       [0.1, 0.2, 0.3, 0.4, 0.5],
@@ -470,8 +456,8 @@ describe("createAdaptiveStepper", () => {
         sdcpn: pool,
         hirArtifacts: compile(pool),
         initialMarking: {
-          pool: Array.from({ length: 6 }, () => ({ x: 0 })),
-          done: 0,
+          Pool: Array.from({ length: 6 }, () => ({ x: 0 })),
+          Done: 0,
         },
         parameterValues: {},
         seed: 1,
@@ -495,7 +481,7 @@ describe("createAdaptiveStepper", () => {
       {
         sdcpn: stuck,
         hirArtifacts: compile(stuck),
-        initialMarking: { hold: 1 },
+        initialMarking: { Hold: 1 },
         parameterValues: {},
         seed: 1,
         maxTime: null,
@@ -516,7 +502,7 @@ describe("createAdaptiveStepper stopped at times of the caller's", () => {
       {
         sdcpn: nonlinear,
         hirArtifacts: compile(nonlinear),
-        initialMarking: { cell: [{ x: 1 }] },
+        initialMarking: { Cell: [{ x: 1 }] },
         parameterValues: {},
         seed: 1,
         maxTime: 1,

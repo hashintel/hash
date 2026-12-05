@@ -199,8 +199,8 @@ class BufferEmitter {
       : null;
   }
 
-  /** Resolves a place display name to its arc slot (last arc wins, matching
-   * the runtime's object-key overwrite). */
+  /** Resolves the name code reads a place by to its arc slot (last arc wins,
+   * matching the runtime's object-key overwrite). */
   private slotForPlace(name: string): HirArcSlot | null {
     for (let index = this.inputSlots.length - 1; index >= 0; index -= 1) {
       if (this.inputSlots[index]!.name === name) {
@@ -257,9 +257,8 @@ class BufferEmitter {
 
   private layoutOf(elements: readonly HirTokenElementInfo[]): TokenSlotLayout {
     return computeTokenSlotLayout(
-      elements.map((element, index) => ({
-        elementId: String(index),
-        name: element.name,
+      elements.map((element) => ({
+        id: element.name,
         type: element.type,
       })),
     );
@@ -322,7 +321,7 @@ class BufferEmitter {
   ): Value {
     const layout = this.layoutOf(token.elements);
     const layoutField = layout.fields.find(
-      (candidate) => candidate.element.name === field,
+      (candidate) => candidate.element.id === field,
     );
     if (!layoutField) {
       throw new BailError();
@@ -911,9 +910,8 @@ export function emitBufferKernelJs(
 
     for (const slot of context.outputSlots) {
       const layout = computeTokenSlotLayout(
-        slot.elements.map((element, index) => ({
-          elementId: String(index),
-          name: element.name,
+        slot.elements.map((element) => ({
+          id: element.name,
           type: element.type,
         })),
       );
@@ -948,7 +946,7 @@ export function emitBufferKernelJs(
         // Element declaration order — this is the engine's RNG order.
         for (const element of slot.elements) {
           const field = layout.fields.find(
-            (candidate) => candidate.element.name === element.name,
+            (candidate) => candidate.element.id === element.name,
           )!;
           const at = tokenBase + field.byteOffset;
 
@@ -1157,9 +1155,8 @@ export function emitBufferDynamicsJs(
     return null;
   }
   const layout = computeTokenSlotLayout(
-    elements.map((element, index) => ({
-      elementId: String(index),
-      name: element.name,
+    elements.map((element) => ({
+      id: element.name,
       type: element.type,
     })),
   );
@@ -1224,7 +1221,7 @@ export function emitBufferDynamicsJs(
     for (const [position, record] of records.entries()) {
       for (const [fieldIndex, field] of realFields.entries()) {
         const entry = record!.entries.find(
-          (candidate) => candidate.key === field.element.name,
+          (candidate) => candidate.key === field.element.id,
         );
         // A real attribute without a derivative contributes nothing.
         if (!entry) {

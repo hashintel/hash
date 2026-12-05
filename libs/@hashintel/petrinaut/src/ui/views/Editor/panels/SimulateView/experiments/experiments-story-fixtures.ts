@@ -1,8 +1,4 @@
-import {
-  canonicalizePetrinautIds,
-  DEFAULT_PETRINAUT_EXTENSIONS,
-  toPetrinautId,
-} from "@hashintel/petrinaut-core";
+import { DEFAULT_PETRINAUT_EXTENSIONS } from "@hashintel/petrinaut-core";
 import { sirModel } from "@hashintel/petrinaut-core/examples";
 
 import {
@@ -14,8 +10,7 @@ import {
 import type { SDCPNContextValue } from "../../../../../../react/document/sdcpn-context";
 import type { Constraint, Scenario } from "@hashintel/petrinaut-core";
 
-/** The SIR example as a document holds it, with its ids converted. */
-const sirDefinition = canonicalizePetrinautIds(sirModel.petriNetDefinition);
+const sirDefinition = sirModel.petriNetDefinition;
 
 export const sirSdcpnContextValue: SDCPNContextValue = {
   petriNetId: "sir-story-net",
@@ -76,8 +71,8 @@ export function makeExperiment(
       startedAt !== null && isTerminalExperimentStatus(status)
         ? startedAt + 47_300
         : null,
-    scenarioId: "scenario__seasonal_flu",
-    scenarioName: "Seasonal Flu",
+    scenarioId: "seasonal_flu",
+    scenarioName: "seasonal_flu",
     runCount: 1_000,
     seed: 1_000 + index,
     clock: "time",
@@ -111,11 +106,10 @@ export function makeExperiment(
 
 /** The scenario the sweep fixture's axes belong to: its two swept rates and nothing else. */
 export const sweepFixtureScenario: Scenario = {
-  id: toPetrinautId("scenario__seasonal_flu"),
-  name: "Seasonal Flu",
+  id: "seasonal_flu",
   scenarioParameters: [
-    { identifier: "transmission_rate", type: "real", default: 0.3 },
-    { identifier: "recovery_days", type: "integer", default: 7 },
+    { id: "transmission_rate", type: "real", default: 0.3 },
+    { id: "recovery_days", type: "integer", default: 7 },
   ],
   parameterOverrides: {},
   initialState: { type: "per_place", content: {} },
@@ -224,7 +218,7 @@ export function makeParameterSweepExperiment(): ExperimentRecord {
         kind: "placeTokenCountMean",
         id: "infected",
         label: "Infected",
-        placeId: toPetrinautId("place__infected"),
+        placeId: "Infected",
         runOutput: { type: "distribution", binning: "exact" },
       },
     ],

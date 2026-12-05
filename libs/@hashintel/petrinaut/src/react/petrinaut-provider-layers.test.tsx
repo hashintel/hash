@@ -14,7 +14,6 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
   createJsonDocHandle,
   createPetrinaut,
-  toPetrinautId,
   type Library,
   type Petrinaut,
   type PetrinautDocHandle,
@@ -43,9 +42,8 @@ const warehouse: Library = {
   name: "Warehouse",
   components: [
     {
-      id: "packer",
-      name: "Packer",
-      ports: [{ id: "orders", name: "Orders", direction: "in" }],
+      id: "Packer",
+      ports: [{ id: "Orders", direction: "in" }],
     },
   ],
 };
@@ -62,8 +60,7 @@ const handleWithAPlace = (historyLimit?: number) =>
     initial: {
       places: [
         {
-          id: toPetrinautId("stock"),
-          name: "Stock",
+          id: "Stock",
           colorId: null,
           dynamicsEnabled: false,
           x: 0,
@@ -78,7 +75,7 @@ const handleWithAPlace = (historyLimit?: number) =>
 /** A change a composing editor cannot make. */
 const removeThePlace = (instance: Petrinaut) => {
   tick();
-  act(() => instance.mutations.removePlace({ placeId: "stock" }));
+  act(() => instance.mutations.removePlace({ placeId: "Stock" }));
 };
 
 /** A change a composing editor makes. */
@@ -87,8 +84,7 @@ const placeInstance = (instance: Petrinaut, id: string) => {
   act(() =>
     instance.mutations.addComponentInstance({
       id,
-      name: `Packer${id}`,
-      component: { from: warehouse.id, id: "packer" },
+      component: { from: warehouse.id, id: "Packer" },
       parameterValues: {},
       x: 0,
       y: 0,
@@ -176,8 +172,8 @@ describe("the history of an editor that only composes", () => {
     const instance = composingOn(handle);
     render(<Editor instance={instance} />);
 
-    placeInstance(instance, "a");
-    placeInstance(instance, "b");
+    placeInstance(instance, "PackerA");
+    placeInstance(instance, "PackerB");
     expect(shown()).toBe("at 2 of 3, can undo");
 
     click("Undo");
@@ -221,9 +217,9 @@ describe("the history of an editor that only composes", () => {
     const instance = composingOn(handle);
     render(<Editor instance={instance} />);
 
-    placeInstance(instance, "a");
-    placeInstance(instance, "b");
-    placeInstance(instance, "c");
+    placeInstance(instance, "PackerA");
+    placeInstance(instance, "PackerB");
+    placeInstance(instance, "PackerC");
     // The handle has dropped its first entry: the one the editor started at
     // is its oldest, one index down.
     expect(handle.history?.entries.get()).toHaveLength(4);
@@ -236,7 +232,7 @@ describe("the history of an editor that only composes", () => {
 
     // Once that entry is dropped too, every entry left is the editor's own.
     click("Entry 3");
-    placeInstance(instance, "d");
+    placeInstance(instance, "PackerD");
     expect(shown()).toBe("at 3 of 4, can undo");
     click("Entry 0");
     expect(instanceCount(handle)).toBe(1);

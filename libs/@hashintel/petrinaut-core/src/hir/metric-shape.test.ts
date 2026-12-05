@@ -13,7 +13,7 @@ const shapesOf = (
   expect(failures).toEqual([]);
   return new Map(
     (definition.metrics ?? []).map((metric) => [
-      metric.name,
+      metric.id,
       artifacts.metrics[metric.id]?.shape,
     ]),
   );
@@ -22,17 +22,17 @@ const shapesOf = (
 describe("inferMetricShape", () => {
   it("tells counts from attributes that follow dynamics", () => {
     const shapes = shapesOf(probabilisticSatellitesSDCPN.petriNetDefinition);
-    expect(shapes.get("Satellites in orbit")).toBe("discrete");
-    expect(shapes.get("Debris objects")).toBe("discrete");
-    expect(shapes.get("Average orbital radius")).toBe("continuous");
-    expect(shapes.get("Average orbital speed")).toBe("continuous");
+    expect(shapes.get("satellites_in_orbit")).toBe("discrete");
+    expect(shapes.get("debris_objects")).toBe("discrete");
+    expect(shapes.get("average_orbital_radius")).toBe("continuous");
+    expect(shapes.get("average_orbital_speed")).toBe("continuous");
   });
 
   it("keeps a metric over counts discrete whatever it computes from them", () => {
     const shapes = shapesOf(supplyChainWithDisruption.petriNetDefinition);
-    expect(shapes.get("Factory available")).toBe("discrete");
-    expect(shapes.get("Inbound pipeline")).toBe("discrete");
-    expect(shapes.get("Average inbound risk")).toBe("continuous");
-    expect(shapes.get("Average waiting order age")).toBe("continuous");
+    expect(shapes.get("factory_available")).toBe("discrete");
+    expect(shapes.get("inbound_pipeline")).toBe("discrete");
+    expect(shapes.get("average_inbound_risk")).toBe("continuous");
+    expect(shapes.get("average_waiting_order_age")).toBe("continuous");
   });
 });

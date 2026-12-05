@@ -177,7 +177,7 @@ export const TokenTable: React.FC<TokenTableProps> = ({
 
   const hasSharedColumns = Object.keys(state.sharedColumns).length > 0;
   const sharedColumnIndexes = elements.flatMap((element, columnIndex) =>
-    state.sharedColumns[element.name] ? [columnIndex] : [],
+    state.sharedColumns[element.id] ? [columnIndex] : [],
   );
 
   // Every keyboard-reachable line of the table, top to bottom, declared as
@@ -245,7 +245,7 @@ export const TokenTable: React.FC<TokenTableProps> = ({
     dispatch({ type: "addTokenRow", placeId: place.id });
     // A shared column's cells are derived, so the fresh cell cannot be
     // edited; its editor is the shared value's.
-    const field = elements[column]?.name;
+    const field = elements[column]?.id;
     if (field && state.sharedColumns[field]) {
       openSharedEditor(field);
       return;
@@ -428,7 +428,7 @@ export const TokenTable: React.FC<TokenTableProps> = ({
             />
           </td>
           {elements.map((element, columnIndex) => {
-            const shared = state.sharedColumns[element.name];
+            const shared = state.sharedColumns[element.id];
             const cell = row.cells[columnIndex] ?? {
               expression: "",
               optimize: null,
@@ -447,7 +447,7 @@ export const TokenTable: React.FC<TokenTableProps> = ({
                 : 0;
             return (
               <td
-                key={element.elementId}
+                key={element.id}
                 className={cx(
                   cellStyle,
                   rowTintCellStyle,
@@ -472,7 +472,7 @@ export const TokenTable: React.FC<TokenTableProps> = ({
                   derived={Boolean(shared)}
                   readOnly={readOnly}
                   autoOpen={autoOpen}
-                  onOpenDerived={() => openSharedEditor(element.name)}
+                  onOpenDerived={() => openSharedEditor(element.id)}
                   triggerRef={registerTarget({
                     stopId: `cells-${rowIndex}`,
                     column: columnIndex,
@@ -502,16 +502,16 @@ export const TokenTable: React.FC<TokenTableProps> = ({
         <tr>
           <th aria-label="Row kind" className={gutterHeaderStyle} />
           {elements.map((element, columnIndex) => {
-            const shared = Boolean(state.sharedColumns[element.name]);
+            const shared = Boolean(state.sharedColumns[element.id]);
             return (
               <th
-                key={element.elementId}
+                key={element.id}
                 className={cx(columnHeaderStyle, shared && sharedWashStyle)}
               >
                 <Tooltip
                   content={
                     readOnly
-                      ? element.name
+                      ? element.id
                       : shared
                         ? "Shared value — click to release the column"
                         : "Click to share one value across the column"
@@ -524,7 +524,7 @@ export const TokenTable: React.FC<TokenTableProps> = ({
                     })}
                     type="button"
                     className={headerButtonStyle}
-                    aria-label={`Share column ${element.name}`}
+                    aria-label={`Share column ${element.id}`}
                     aria-pressed={shared}
                     onFocus={() =>
                       onFocusTarget({
@@ -545,18 +545,18 @@ export const TokenTable: React.FC<TokenTableProps> = ({
                           ? {
                               type: "unshareColumn",
                               placeId: place.id,
-                              field: element.name,
+                              field: element.id,
                             }
                           : {
                               type: "shareColumn",
                               placeId: place.id,
-                              field: element.name,
+                              field: element.id,
                               column: columnIndex,
                             },
                       );
                     }}
                   >
-                    {element.name}
+                    {element.id}
                   </button>
                 </Tooltip>
               </th>
@@ -572,10 +572,10 @@ export const TokenTable: React.FC<TokenTableProps> = ({
             {/* eslint-disable-next-line jsx-a11y/control-has-associated-label -- an empty cell has nothing to label. */}
             <td className={gutterCellStyle} />
             {elements.map((element, columnIndex) => {
-              const shared = state.sharedColumns[element.name];
+              const shared = state.sharedColumns[element.id];
               if (!shared) {
                 // eslint-disable-next-line jsx-a11y/control-has-associated-label -- an empty cell has nothing to label.
-                return <td key={element.elementId} className={cellStyle} />;
+                return <td key={element.id} className={cellStyle} />;
               }
               const target = {
                 kind: "column" as const,
@@ -583,17 +583,14 @@ export const TokenTable: React.FC<TokenTableProps> = ({
                 column: columnIndex,
               };
               return (
-                <td
-                  key={element.elementId}
-                  className={cx(cellStyle, sharedWashStyle)}
-                >
+                <td key={element.id} className={cx(cellStyle, sharedWashStyle)}>
                   <ValueEditor
                     value={shared}
                     target={target}
                     kind={element.type}
                     readOnly={readOnly}
                     autoOpen={
-                      sharedAutoOpen?.field === element.name
+                      sharedAutoOpen?.field === element.id
                         ? sharedAutoOpen.nonce
                         : 0
                     }
@@ -633,11 +630,11 @@ export const TokenTable: React.FC<TokenTableProps> = ({
           >
             {elements.map((element, columnIndex) => (
               <td
-                key={element.elementId}
+                key={element.id}
                 className={cx(
                   cellStyle,
                   phantomRowCellStyle,
-                  state.sharedColumns[element.name] && sharedWashStyle,
+                  state.sharedColumns[element.id] && sharedWashStyle,
                 )}
               >
                 <button
@@ -647,7 +644,7 @@ export const TokenTable: React.FC<TokenTableProps> = ({
                   })}
                   type="button"
                   className={phantomCellButtonStyle}
-                  aria-label={`Add a token row (${element.name})`}
+                  aria-label={`Add a token row (${element.id})`}
                   onPointerDown={phantomActivation.onPointerDown}
                   onClick={(event) => {
                     if (phantomActivation.shouldActivate(event)) {

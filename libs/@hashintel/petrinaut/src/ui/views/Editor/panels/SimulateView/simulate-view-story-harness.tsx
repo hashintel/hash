@@ -189,12 +189,13 @@ export const RunnableSimulateViewStory = ({
 type AutoSweepRange = { min: number; max: number };
 
 /**
- * A sweep and the study that drives it, described by the names in the
+ * A sweep and the study that drives it, described by the ids in the
  * example's definition; unlisted scenario parameters stay fixed at their
  * defaults.
  */
 export type AutoSweepStudyDescription = {
-  scenarioName: string;
+  scenarioId: string;
+  /** The experiment's name. */
   name: string;
   /** Optimizer steps: one sweep point each. */
   steps: number;
@@ -204,23 +205,23 @@ export type AutoSweepStudyDescription = {
   maxTime: number;
   sweep: Readonly<Record<string, AutoSweepRange>>;
   objective: {
-    metricName: string;
+    metricId: string;
     direction: PetrinautOptimizationDirection;
   };
 };
 
-const findByName = <T extends { name: string }>(
+const findById = <T extends { id: string }>(
   kind: string,
   candidates: readonly T[] | undefined,
-  name: string,
+  id: string,
 ): T => {
-  const match = candidates?.find((candidate) => candidate.name === name);
+  const match = candidates?.find((candidate) => candidate.id === id);
   if (!match) {
     const known = (candidates ?? [])
-      .map((candidate) => `"${candidate.name}"`)
+      .map((candidate) => `\`${candidate.id}\``)
       .join(", ");
     throw new Error(
-      `Unknown ${kind} "${name}"; the example defines ${known || "none"}`,
+      `Unknown ${kind} \`${id}\`; the example defines ${known || "none"}`,
     );
   }
   return match;
@@ -235,23 +236,23 @@ const buildAutoSweepExperimentInput = (
   study: AutoSweepStudyDescription,
   computeBackend: ExperimentComputeBackend,
 ): CreateExperimentInput => {
-  const scenario = findByName(
+  const scenario = findById(
     "scenario",
     petriNetDefinition.scenarios,
-    study.scenarioName,
+    study.scenarioId,
   );
-  const metric = findByName(
+  const metric = findById(
     "metric",
     petriNetDefinition.metrics,
-    study.objective.metricName,
+    study.objective.metricId,
   );
-  const identifiers = scenario.scenarioParameters.map(
-    (parameter) => parameter.identifier,
+  const parameterIds = scenario.scenarioParameters.map(
+    (parameter) => parameter.id,
   );
-  for (const identifier of Object.keys(study.sweep)) {
-    if (!identifiers.includes(identifier)) {
+  for (const parameterId of Object.keys(study.sweep)) {
+    if (!parameterIds.includes(parameterId)) {
       throw new Error(
-        `Scenario "${scenario.name}" has no parameter "${identifier}"; it defines ${identifiers.join(", ")}`,
+        `Scenario \`${scenario.id}\` has no parameter \`${parameterId}\`; it defines ${parameterIds.join(", ")}`,
       );
     }
   }
@@ -260,9 +261,9 @@ const buildAutoSweepExperimentInput = (
     scenarioId: scenario.id,
     scenarioParameterValues: Object.fromEntries(
       scenario.scenarioParameters.map((parameter) => {
-        const range = study.sweep[parameter.identifier];
+        const range = study.sweep[parameter.id];
         return [
-          parameter.identifier,
+          parameter.id,
           range === undefined
             ? { mode: "fixed", value: String(parameter.default) }
             : { mode: "range", min: range.min, max: range.max },
@@ -277,7 +278,7 @@ const buildAutoSweepExperimentInput = (
       {
         kind: "expression",
         id: AUTO_SWEEP_OBJECTIVE_ID,
-        label: metric.name,
+        label: metric.id,
         code: metric.code,
         sampleRuns: "all",
         runOutput: { type: "distribution" },

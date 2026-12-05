@@ -57,7 +57,7 @@ export type EventTimelineData =
       kind: "lanes";
       series: TimelineSeriesMeta[];
       data: uPlot.AlignedData;
-      /** The transition name of each lane, bottom lane first. */
+      /** The transition id of each lane, bottom lane first. */
       laneLabels: string[];
     };
 

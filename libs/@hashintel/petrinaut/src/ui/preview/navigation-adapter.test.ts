@@ -14,9 +14,9 @@ describe("Preview navigation adapter", () => {
     const controller: PetrinautNavigationController<PetrinautPreviewNavigationState> =
       {
         state: {
-          scenarioId: "scenario-a",
-          componentId: "component-a",
-          selection: [{ type: "place", id: "place-a" }],
+          scenarioId: "baseline",
+          componentId: "PackingLine",
+          selection: [{ type: "place", id: "Queue" }],
         },
         onNavigate: vi.fn(),
       };
@@ -25,9 +25,9 @@ describe("Preview navigation adapter", () => {
       ...defaultPetrinautNavigationState,
       mode: "edit",
       simulateView: "scenarios",
-      scenarioId: "scenario-a",
-      componentId: "component-a",
-      selection: [{ type: "place", id: "place-a" }],
+      scenarioId: "baseline",
+      componentId: "PackingLine",
+      selection: [{ type: "place", id: "Queue" }],
     });
   });
 
@@ -93,10 +93,10 @@ describe("Preview navigation adapter", () => {
       (state) => ({
         ...state,
         mode: "actual",
-        simulateResource: { type: "metric", id: "metric-a" },
-        scenarioId: "scenario-b",
-        componentId: "component-b",
-        selection: [{ type: "transition", id: "transition-b" }],
+        simulateResource: { type: "metric", id: "throughput" },
+        scenarioId: "seasonal_flu",
+        componentId: "Depot",
+        selection: [{ type: "transition", id: "Serve" }],
       }),
       options,
     );
@@ -104,9 +104,9 @@ describe("Preview navigation adapter", () => {
     expect(onNavigate).toHaveBeenCalledOnce();
     const [update, receivedOptions] = onNavigate.mock.calls[0]!;
     expect(update(controller.state)).toEqual({
-      scenarioId: "scenario-b",
-      componentId: "component-b",
-      selection: [{ type: "transition", id: "transition-b" }],
+      scenarioId: "seasonal_flu",
+      componentId: "Depot",
+      selection: [{ type: "transition", id: "Serve" }],
     });
     expect(receivedOptions).toEqual(options);
   });
@@ -117,7 +117,7 @@ describe("Preview navigation adapter", () => {
         ...defaultPetrinautNavigationState,
         mode: "simulate",
         simulateView: "metrics",
-        simulateResource: { type: "metric", id: "metric-a" },
+        simulateResource: { type: "metric", id: "throughput" },
         overlay: { type: "viewport-settings" },
       }),
     ).toEqual({

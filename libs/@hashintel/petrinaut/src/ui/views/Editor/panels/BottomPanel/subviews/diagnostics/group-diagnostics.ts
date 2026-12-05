@@ -5,15 +5,6 @@ import { severityOfDiagnostic } from "../../../../shared/diagnostic-severity";
 import type { SeverityCounts } from "./severity-counts";
 import type { Diagnostic, SelectionItemType } from "@hashintel/petrinaut-core";
 
-type NamedEntity = { id: string; name: string };
-
-/** What the grouping reads of a net: the entities that own code. */
-interface CodeOwners {
-  transitions: readonly NamedEntity[];
-  differentialEquations: readonly NamedEntity[];
-  places: readonly NamedEntity[];
-}
-
 type CodeItemType = NonNullable<
   ReturnType<typeof parseDocumentUri>
 >["itemType"];
@@ -22,25 +13,21 @@ type CodeItemType = NonNullable<
 const ownerOf = {
   "transition-lambda": {
     entityType: "transition",
-    collection: "transitions",
     entityLabel: "Transition",
     part: "Lambda",
   },
   "transition-kernel": {
     entityType: "transition",
-    collection: "transitions",
     entityLabel: "Transition",
     part: "Kernel",
   },
   "differential-equation": {
     entityType: "differentialEquation",
-    collection: "differentialEquations",
     entityLabel: "Differential Equation",
     part: null,
   },
   "place-visualizer": {
     entityType: "place",
-    collection: "places",
     entityLabel: "Place",
     part: "Visualizer",
   },
@@ -48,7 +35,6 @@ const ownerOf = {
   CodeItemType,
   {
     entityType: SelectionItemType;
-    collection: keyof CodeOwners;
     entityLabel: string;
     part: string | null;
   }
@@ -57,7 +43,7 @@ const ownerOf = {
 export interface EntityDiagnostics {
   entityType: SelectionItemType;
   entityId: string;
-  /** The kind of the entity and its name, or its id when the net does not hold it. */
+  /** The kind of the entity and its id. */
   label: string;
   /** How many diagnostics of each severity the entity's documents hold. */
   counts: SeverityCounts;
@@ -76,7 +62,6 @@ export interface EntityDiagnostics {
  */
 export const groupDiagnosticsByEntity = (
   diagnosticsByUri: ReadonlyMap<string, Diagnostic[]>,
-  definition: CodeOwners,
 ): EntityDiagnostics[] => {
   const groups = new Map<string, EntityDiagnostics>();
 
@@ -90,13 +75,10 @@ export const groupDiagnosticsByEntity = (
 
     let group = groups.get(key);
     if (!group) {
-      const entity = definition[owner.collection].find(
-        (item) => item.id === parsed.itemId,
-      );
       group = {
         entityType: owner.entityType,
         entityId: parsed.itemId,
-        label: `${owner.entityLabel}: ${entity?.name ?? parsed.itemId}`,
+        label: `${owner.entityLabel}: ${parsed.itemId}`,
         counts: { error: 0, warning: 0, info: 0 },
         documents: [],
       };

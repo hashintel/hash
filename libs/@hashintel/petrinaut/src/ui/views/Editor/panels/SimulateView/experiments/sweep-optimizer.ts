@@ -49,18 +49,20 @@ export const SWEEP_OPTIMIZATION_RUNS_PER_STEP: number =
   EXPERIMENT_RUN_LADDER[0];
 
 /**
- * The experiment metric as the study's objective `Metric`. The study never
- * runs this code — the sweep measures the metric at each point — but the
- * manifest requires a metric with a body, so the body says what is measured:
- * an expression metric's own code, a place count as the metric reads it,
- * and a stub for a transition count, which metric code cannot express.
+ * The experiment metric as the study's objective `Metric`, under the id the
+ * experiment gives it. The study never runs this code — the sweep measures
+ * the metric at each point — but the manifest requires a metric with a body,
+ * so the body says what is measured: an expression metric's own code, a
+ * place count as the metric reads it, and a stub for a transition count,
+ * which metric code cannot express. The label of the metric stays on the
+ * experiment: a `Metric` has none beside its id.
  */
 export const sweepOptimizationMetric = (
   spec: ExperimentMetricSpecInput,
   definition: SDCPN,
 ): Metric => {
   if (spec.kind === "expression") {
-    return { id: spec.id, name: spec.label, code: spec.code };
+    return { id: spec.id, code: spec.code };
   }
   if (spec.kind === "placeTokenCountMean") {
     const place = definition.places.find(
@@ -68,16 +70,14 @@ export const sweepOptimizationMetric = (
     );
     return {
       id: spec.id,
-      name: spec.label,
       code:
         place === undefined
           ? "return 0;"
-          : `return state.places.${place.name}.count;`,
+          : `return state.places.${place.id}.count;`,
     };
   }
   return {
     id: spec.id,
-    name: spec.label,
     code: "// The sweep measures this transition count at each point.\nreturn 0;",
   };
 };

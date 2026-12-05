@@ -18,12 +18,11 @@ import type { MonteCarloExperiment } from "../simulation/monte-carlo/runtime/exp
 import type { SDCPN } from "../types/sdcpn";
 import type { SimulationRequestBase, SimulatorRegistration } from "./simulator";
 
-/** A source firing at rate 5 into `sink`. */
+/** A source firing at rate 5 into `Sink`. */
 const poisson: SDCPN = {
   places: [
     {
-      id: "sink",
-      name: "Sink",
+      id: "Sink",
       colorId: null,
       dynamicsEnabled: false,
       x: 0,
@@ -32,10 +31,9 @@ const poisson: SDCPN = {
   ],
   transitions: [
     {
-      id: "arrive",
-      name: "Arrive",
+      id: "Arrive",
       inputArcs: [],
-      outputArcs: [{ placeId: "sink", weight: 1 }],
+      outputArcs: [{ placeId: "Sink", weight: 1 }],
       lambdaType: "stochastic",
       lambdaCode: "export default Lambda(() => 5);",
       transitionKernelCode: "",
@@ -53,7 +51,7 @@ const request = (hirTrees: boolean): SimulationRequestBase => ({
   hirArtifacts: compileHirArtifacts(poisson, undefined, {
     includeHir: hirTrees,
   }).artifacts,
-  initialMarking: { sink: 0 },
+  initialMarking: { Sink: 0 },
   parameterValues: {},
   seed: 2,
   maxTime: 2,
@@ -110,8 +108,8 @@ describe("the built-in simulators' experiments", () => {
     const reader = createExperimentReader(started.handle.metrics);
     expect(reader.coveredTime()).toBe(2);
     // Sampled at 0, 0.5, 1, 1.5 and 2.
-    expect(reader.metricFrames("place-count:sink")).toHaveLength(5);
-    const atEnd = reader.placeCountAt("sink", 2);
+    expect(reader.metricFrames("place-count:Sink")).toHaveLength(5);
+    const atEnd = reader.placeCountAt("Sink", 2);
     expect(atEnd?.runCount).toBe(120);
     // Arrivals at rate 5 for 2 s: ten on average, within what 120 runs scatter.
     expect(Math.abs((atEnd?.mean ?? 0) - 10)).toBeLessThan(
@@ -133,7 +131,7 @@ describe("the built-in simulators' experiments", () => {
     await finished(started.handle);
     expect(
       createExperimentReader(started.handle.metrics).metricFrames(
-        "place-count:sink",
+        "place-count:Sink",
       ),
     ).toHaveLength(21);
     started.handle.dispose();
@@ -171,7 +169,7 @@ describe("the built-in simulators' experiments", () => {
     // The default step of 0.01 s over 2 s.
     expect(
       createExperimentReader(started.handle.metrics).metricFrames(
-        "place-count:sink",
+        "place-count:Sink",
       ),
     ).toHaveLength(201);
     started.handle.dispose();

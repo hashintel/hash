@@ -11,16 +11,16 @@ import {
 import type { Transition } from "../../types/sdcpn";
 
 const placeIndexById = new Map([
-  ["a", 0],
-  ["b", 1],
-  ["c", 2],
+  ["A", 0],
+  ["B", 1],
+  ["C", 2],
 ]);
 
 function transition(
   overrides: Partial<Pick<Transition, "inputArcs" | "outputArcs">>,
 ): Pick<Transition, "id" | "inputArcs" | "outputArcs"> {
   return {
-    id: "t",
+    id: "T",
     inputArcs: [],
     outputArcs: [],
     ...overrides,
@@ -66,20 +66,20 @@ describe("computeTransitionCapacityConstraints", () => {
 
   it("constrains bounded output places by their arc weight", () => {
     const constraints = computeTransitionCapacityConstraints({
-      transition: transition({ outputArcs: [{ placeId: "a", weight: 3 }] }),
+      transition: transition({ outputArcs: [{ placeId: "A", weight: 3 }] }),
       placeIndexById,
       placeCapacities: capacities,
     });
 
     expect(constraints).toStrictEqual([
-      { placeIndex: 0, placeId: "a", delta: 3, capacity: 5 },
+      { placeIndex: 0, placeId: "A", delta: 3, capacity: 5 },
     ]);
   });
 
   it("ignores unbounded output places", () => {
     expect(
       computeTransitionCapacityConstraints({
-        transition: transition({ outputArcs: [{ placeId: "b", weight: 9 }] }),
+        transition: transition({ outputArcs: [{ placeId: "B", weight: 9 }] }),
         placeIndexById,
         placeCapacities: capacities,
       }),
@@ -90,8 +90,8 @@ describe("computeTransitionCapacityConstraints", () => {
     const constraints = computeTransitionCapacityConstraints({
       transition: transition({
         outputArcs: [
-          { placeId: "a", weight: 1 },
-          { placeId: "a", weight: 2 },
+          { placeId: "A", weight: 1 },
+          { placeId: "A", weight: 2 },
         ],
       }),
       placeIndexById,
@@ -99,7 +99,7 @@ describe("computeTransitionCapacityConstraints", () => {
     });
 
     expect(constraints).toStrictEqual([
-      { placeIndex: 0, placeId: "a", delta: 3, capacity: 5 },
+      { placeIndex: 0, placeId: "A", delta: 3, capacity: 5 },
     ]);
   });
 
@@ -107,15 +107,15 @@ describe("computeTransitionCapacityConstraints", () => {
     // Consumes 1 and produces 3, so a firing adds 2 on balance.
     const constraints = computeTransitionCapacityConstraints({
       transition: transition({
-        inputArcs: [{ placeId: "a", weight: 1, type: "standard" }],
-        outputArcs: [{ placeId: "a", weight: 3 }],
+        inputArcs: [{ placeId: "A", weight: 1, type: "standard" }],
+        outputArcs: [{ placeId: "A", weight: 3 }],
       }),
       placeIndexById,
       placeCapacities: capacities,
     });
 
     expect(constraints).toStrictEqual([
-      { placeIndex: 0, placeId: "a", delta: 2, capacity: 5 },
+      { placeIndex: 0, placeId: "A", delta: 2, capacity: 5 },
     ]);
   });
 
@@ -125,8 +125,8 @@ describe("computeTransitionCapacityConstraints", () => {
     expect(
       computeTransitionCapacityConstraints({
         transition: transition({
-          inputArcs: [{ placeId: "a", weight: 1, type: "standard" }],
-          outputArcs: [{ placeId: "a", weight: 1 }],
+          inputArcs: [{ placeId: "A", weight: 1, type: "standard" }],
+          outputArcs: [{ placeId: "A", weight: 1 }],
         }),
         placeIndexById,
         placeCapacities: capacities,
@@ -140,15 +140,15 @@ describe("computeTransitionCapacityConstraints", () => {
       // Read and inhibitor arcs consume nothing, so they cannot make room.
       const constraints = computeTransitionCapacityConstraints({
         transition: transition({
-          inputArcs: [{ placeId: "a", weight: 1, type }],
-          outputArcs: [{ placeId: "a", weight: 1 }],
+          inputArcs: [{ placeId: "A", weight: 1, type }],
+          outputArcs: [{ placeId: "A", weight: 1 }],
         }),
         placeIndexById,
         placeCapacities: capacities,
       });
 
       expect(constraints).toStrictEqual([
-        { placeIndex: 0, placeId: "a", delta: 1, capacity: 5 },
+        { placeIndex: 0, placeId: "A", delta: 1, capacity: 5 },
       ]);
     },
   );
@@ -156,7 +156,7 @@ describe("computeTransitionCapacityConstraints", () => {
 
 describe("hasCapacityHeadroom", () => {
   const constraints = [
-    { placeIndex: 0, placeId: "a", delta: 2, capacity: 5 },
+    { placeIndex: 0, placeId: "A", delta: 2, capacity: 5 },
   ] as const;
 
   it("allows a firing that exactly fills the place", () => {

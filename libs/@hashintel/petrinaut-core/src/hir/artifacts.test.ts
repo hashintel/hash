@@ -19,31 +19,28 @@ import type { SDCPN, TokenRecord } from "../types/sdcpn";
 const sdcpn = {
   types: [
     {
-      id: "order",
-      name: "Order",
+      id: "Order",
       iconSlug: "circle",
       displayColor: "#00FF00",
       elements: [
-        { elementId: "x", name: "x", type: "real" },
-        { elementId: "active", name: "active", type: "boolean" },
-        { elementId: "status", name: "status", type: "string" },
+        { id: "x", type: "real" },
+        { id: "active", type: "boolean" },
+        { id: "status", type: "string" },
       ],
     },
   ],
   places: [
     {
-      id: "source",
-      name: "Source",
-      colorId: "order",
+      id: "Source",
+      colorId: "Order",
       dynamicsEnabled: true,
-      dynamics: [{ differentialEquationId: "dyn" }],
+      dynamics: [{ differentialEquationId: "Drift" }],
       x: 0,
       y: 0,
     },
     {
-      id: "target",
-      name: "Target",
-      colorId: "order",
+      id: "Target",
+      colorId: "Order",
       dynamicsEnabled: false,
       x: 100,
       y: 0,
@@ -51,10 +48,9 @@ const sdcpn = {
   ],
   transitions: [
     {
-      id: "ship",
-      name: "Ship",
-      inputArcs: [{ placeId: "source", weight: 1, type: "standard" }],
-      outputArcs: [{ placeId: "target", weight: 1 }],
+      id: "Ship",
+      inputArcs: [{ placeId: "Source", weight: 1, type: "standard" }],
+      outputArcs: [{ placeId: "Target", weight: 1 }],
       lambdaType: "predicate",
       lambdaCode: `export default Lambda((input, parameters) =>
   input.Source[0].active && input.Source[0].x >= parameters.threshold
@@ -72,9 +68,8 @@ const sdcpn = {
   ],
   differentialEquations: [
     {
-      id: "dyn",
-      name: "Drift",
-      colorId: "order",
+      id: "Drift",
+      colorId: "Order",
       arity: 1,
       code: `export default Dynamics(({ x, active }, parameters) => ({
   x: active ? parameters.speed * x : 0,
@@ -85,29 +80,25 @@ const sdcpn = {
     {
       id: "threshold",
       name: "Threshold",
-      variableName: "threshold",
       type: "real",
       defaultValue: "2",
     },
     {
       id: "bump",
       name: "Bump",
-      variableName: "bump",
       type: "real",
       defaultValue: "1",
     },
     {
       id: "speed",
       name: "Speed",
-      variableName: "speed",
       type: "real",
       defaultValue: "0.5",
     },
   ],
   metrics: [
     {
-      id: "done-count",
-      name: "Done count",
+      id: "done_count",
       code: `return state.places.Target.tokens.reduce(
   (count, token) => token.status === "done" ? count + 1 : count,
   0,
@@ -154,10 +145,10 @@ describe("compileHirArtifacts", () => {
 
     expect({
       version: artifacts.version,
-      dynamics: artifacts.dynamics.dyn,
-      lambda: artifacts.lambdas.ship,
-      kernel: artifacts.kernels.ship,
-      metric: artifacts.metrics["done-count"],
+      dynamics: artifacts.dynamics.Drift,
+      lambda: artifacts.lambdas.Ship,
+      kernel: artifacts.kernels.Ship,
+      metric: artifacts.metrics.done_count,
     }).toMatchInlineSnapshot(`
       {
         "dynamics": {
@@ -213,11 +204,11 @@ describe("compileHirArtifacts", () => {
   it("carries the metric HIR only when includeHir is set", () => {
     const withHir = compileHirArtifacts(sdcpn, undefined, {
       includeHir: true,
-    }).artifacts.metrics["done-count"]!.hir;
+    }).artifacts.metrics.done_count!.hir;
     expect(withHir?.surface).toBe("metric");
     expect(withHir?.params[0]?.name).toBe("state");
 
-    expect(compile().metrics["done-count"]!.hir).toBeUndefined();
+    expect(compile().metrics.done_count!.hir).toBeUndefined();
   });
 
   it("matches the object reference emitter for a representative lambda", () => {
@@ -226,7 +217,7 @@ describe("compileHirArtifacts", () => {
     const parameters = { threshold: 2 };
     const reference = compileObjectLambda();
     const buffer = instantiateHirBufferLambda(
-      artifacts.lambdas.ship!.source,
+      artifacts.lambdas.Ship!.source,
       parameters,
       pool,
     );
@@ -260,7 +251,7 @@ describe("readsNoInputTokens", () => {
       transitions: [{ ...sdcpn.transitions[0]!, lambdaCode }],
     });
     expect(failures).toEqual([]);
-    return artifacts.lambdas.ship!;
+    return artifacts.lambdas.Ship!;
   }
 
   it("is absent when the lambda reads token attributes", () => {
@@ -299,7 +290,7 @@ describe("readsNoInputTokens", () => {
     )!;
     expect(
       lambdaArtifactFor(
-        `export default Lambda((input) => input.${inputPlace.name}.length > 1);`,
+        `export default Lambda((input) => input.${inputPlace.id}.length > 1);`,
       ).readsNoInputTokens,
     ).toBeUndefined();
   });

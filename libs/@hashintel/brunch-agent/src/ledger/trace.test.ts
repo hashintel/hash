@@ -79,7 +79,7 @@ const ledger: LedgerState = {
     {
       address: "r1",
       text: "The Queue place holds waiting cases.",
-      netElements: [{ kind: "place", id: "queue" }],
+      netElements: [{ kind: "place", id: "Queue" }],
       claims: ["c1"],
       turn: "turn-4",
     },
@@ -87,8 +87,8 @@ const ledger: LedgerState = {
       address: "r2",
       text: "Clerks are tokens in the Clerks place; the run used two.",
       netElements: [
-        { kind: "place", id: "clerks" },
-        { kind: "transition", id: "serve" },
+        { kind: "place", id: "Clerks" },
+        { kind: "transition", id: "Serve" },
       ],
       discharges: ["o1"],
       turn: "turn-4",
@@ -103,7 +103,7 @@ const addresses = (records: readonly { address: string }[]) =>
 describe("traceLedger", () => {
   test("walks from a net element to the reflections naming it and back to its turns", () => {
     const trace = traceLedger(ledger, {
-      netElement: ({ kind, id }) => kind === "transition" && id === "serve",
+      netElement: ({ kind, id }) => kind === "transition" && id === "Serve",
     });
     expect(addresses(trace.reflections)).toEqual(["r2"]);
     expect(addresses(trace.obligations)).toEqual(["o1"]);
@@ -118,7 +118,7 @@ describe("traceLedger", () => {
 
   test("flags a traced claim a later claim replaced", () => {
     const trace = traceLedger(ledger, {
-      netElement: ({ id }) => id === "clerks",
+      netElement: ({ id }) => id === "Clerks",
     });
     expect(trace.superseded).toEqual({ c2: "c3" });
   });
@@ -140,7 +140,7 @@ describe("traceLedger", () => {
           },
         ],
       },
-      { netElement: ({ id }) => id === "clerks" },
+      { netElement: ({ id }) => id === "Clerks" },
     );
     expect(trace.superseded).toEqual({ c2: "c4" });
   });

@@ -3,8 +3,8 @@ import type { SDCPN } from "../types/sdcpn";
 /**
  * Guards for records keyed by user-authored strings.
  *
- * Net definitions arrive from imported files, so every id, parameter variable
- * name and colour element name is untrusted. Used as plain-object keys they
+ * Net definitions arrive from imported files, so every id is untrusted, a
+ * token attribute's and a scenario parameter's included. Used as plain-object keys they
  * collide with `Object.prototype`: writing `record["__proto__"] = value`
  * replaces the record's prototype instead of adding a property, and reading a
  * missing key such as `record["constructor"]` returns an inherited function
@@ -97,7 +97,7 @@ export const cloneUserKeyedRecord = <T>(
 ): Record<string, T> => Object.assign(createUserKeyedRecord<T>(), source);
 
 export type DangerousSdcpnKey = {
-  /** Human-readable location, e.g. `transition id` or `parameter variable name`. */
+  /** Human-readable location, e.g. `transition id` or `token attribute id`. */
   location: string;
   key: string;
 };
@@ -130,7 +130,7 @@ const collectNetKeys = (
   for (const type of net.types) {
     check(found, `${scope}colour id`, type.id);
     for (const element of type.elements) {
-      check(found, `${scope}colour element name`, element.name);
+      check(found, `${scope}token attribute id`, element.id);
     }
   }
   for (const equation of net.differentialEquations) {
@@ -138,7 +138,6 @@ const collectNetKeys = (
   }
   for (const parameter of net.parameters) {
     check(found, `${scope}parameter id`, parameter.id);
-    check(found, `${scope}parameter variable name`, parameter.variableName);
   }
   for (const instance of net.componentInstances ?? []) {
     check(found, `${scope}component instance id`, instance.id);
@@ -146,9 +145,8 @@ const collectNetKeys = (
 };
 
 /**
- * Collects every identity string of an SDCPN (ids, parameter variable names,
- * colour element names) that would collide with `Object.prototype` when used
- * as a record key. Empty result means the definition is safe to key records
+ * Collects every id of an SDCPN that would collide with `Object.prototype`
+ * when used as a record key. Empty result means the definition is safe to key records
  * by.
  */
 export const findDangerousSdcpnKeys = (sdcpn: SDCPN): DangerousSdcpnKey[] => {
@@ -162,7 +160,7 @@ export const findDangerousSdcpnKeys = (sdcpn: SDCPN): DangerousSdcpnKey[] => {
   for (const scenario of sdcpn.scenarios ?? []) {
     check(found, "scenario id", scenario.id);
     for (const parameter of scenario.scenarioParameters) {
-      check(found, "scenario parameter identifier", parameter.identifier);
+      check(found, "scenario parameter id", parameter.id);
     }
   }
   for (const component of sdcpn.components ?? []) {

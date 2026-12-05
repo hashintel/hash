@@ -24,8 +24,8 @@ import type {
 
 /**
  * The place a token read refers to: `"self"` for dynamics (the place the
- * equation is attached to), otherwise the place display name. The `& {}`
- * keeps the `"self"` literal from being absorbed into `string`.
+ * equation is attached to), otherwise the name code reads the place by. The
+ * `& {}` keeps the `"self"` literal from being absorbed into `string`.
  */
 export type HirTokenReadPlace = "self" | (string & {});
 
@@ -128,7 +128,7 @@ type AbstractValue =
   | { kind: "scalar" }
   /** The lambda/kernel input object. */
   | { kind: "inputRecord" }
-  /** Metric code's `state.places`, keyed by place display name. */
+  /** Metric code's `state.places`, keyed by place id. */
   | { kind: "placesRecord" }
   /** One place as metric code sees it: a `count` and a `tokens` array. */
   | { kind: "placeRecord"; place: HirTokenReadPlace }

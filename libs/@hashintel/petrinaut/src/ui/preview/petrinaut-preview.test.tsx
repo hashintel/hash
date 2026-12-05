@@ -55,13 +55,12 @@ vi.mock(
   () => ({ EventTimelineChart: () => <div>Event chart</div> }),
 );
 
-const placeId = "00000000-0000-4000-8000-0000000000a1";
-const otherPlaceId = "00000000-0000-4000-8000-0000000000a2";
-const transitionId = "00000000-0000-4000-8000-0000000000b1";
+const placeId = "Queued";
+const otherPlaceId = "Done";
+const transitionId = "Finish";
 
-const place = (id: string, name: string) => ({
+const place = (id: string) => ({
   id,
-  name,
   colorId: null,
   dynamicsEnabled: false,
   x: 0,
@@ -69,11 +68,10 @@ const place = (id: string, name: string) => ({
 });
 
 const definition: SDCPN = {
-  places: [place(placeId, "Queued"), place(otherPlaceId, "Done")],
+  places: [place(placeId), place(otherPlaceId)],
   transitions: [
     {
       id: transitionId,
-      name: "Finish",
       inputArcs: [{ placeId, weight: 1, type: "standard" }],
       outputArcs: [{ placeId: otherPlaceId, weight: 1 }],
       lambdaType: "predicate",

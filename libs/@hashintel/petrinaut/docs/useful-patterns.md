@@ -98,7 +98,7 @@ Use the transition kernel to define the properties of newly created tokens (if t
 
 **Examples:**
 
-- [Deployment Pipeline](examples.md#deployment-pipeline) -- "Create Deployment" and "Incident Raised" generate events at configurable rates.
+- [Deployment Pipeline](examples.md#deployment-pipeline) -- `CreateDeployment` and `IncidentRaised` generate events at configurable rates.
 - [Probabilistic Satellite Launcher](examples.md#probabilistic-satellite-launcher) -- "LaunchSatellite" creates satellites with randomized initial positions and velocities using `Distribution.Uniform` and `Distribution.Gaussian`.
 
 ## Sink transitions (removal / absorption)

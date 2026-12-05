@@ -68,8 +68,7 @@ describe("disallowedComponentIconElement", () => {
 
 describe("componentSchema icon", () => {
   const component = (iconSvg: string) => ({
-    id: "component",
-    name: "Component",
+    id: "Stage",
     iconSvg,
     places: [],
     transitions: [],

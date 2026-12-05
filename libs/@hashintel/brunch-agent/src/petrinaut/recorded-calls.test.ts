@@ -1,7 +1,5 @@
 import { describe, expect, test } from "vitest";
 
-import { toPetrinautId } from "@hashintel/petrinaut-core";
-
 import { hashProcessEditorId } from "../hash/petrinaut-tools";
 import { readRecordedCall, recordedCanonicalCallsOf } from "./recorded-calls";
 
@@ -9,8 +7,7 @@ const editor = { editor_id: hashProcessEditorId };
 
 /** A net of its own, as the tools that define one take it. */
 const desk = {
-  id: "desk",
-  name: "Desk",
+  id: "Desk",
   places: [],
   transitions: [],
   types: [],
@@ -20,9 +17,8 @@ const desk = {
 
 /** An instance as it was recorded: its component under `subnetId`. */
 const deskInstance = {
-  id: "desk-1",
-  name: "Desk1",
-  subnetId: "desk",
+  id: "Desk1",
+  subnetId: "Desk",
   parameterValues: {},
   x: 0,
   y: 0,
@@ -33,16 +29,20 @@ describe("a call recorded under a tool named after the subnet", () => {
     expect(
       readRecordedCall("petrinaut_update_subnet", {
         ...editor,
-        subnetId: "desk",
-        update: { name: "Front desk" },
+        subnetId: "Desk",
+        update: { description: "Front desk" },
       }),
     ).toEqual({
       toolName: "petrinaut_update_component",
-      input: { ...editor, componentId: "desk", update: { name: "Front desk" } },
+      input: {
+        ...editor,
+        componentId: "Desk",
+        update: { description: "Front desk" },
+      },
     });
-    expect(readRecordedCall("removeSubnet", { subnetId: "desk" })).toEqual({
+    expect(readRecordedCall("removeSubnet", { subnetId: "Desk" })).toEqual({
       toolName: "removeComponent",
-      input: { componentId: "desk" },
+      input: { componentId: "Desk" },
     });
   });
 
@@ -51,27 +51,27 @@ describe("a call recorded under a tool named after the subnet", () => {
       recordedCanonicalCallsOf("petrinaut_create_subnet", {
         ...editor,
         ...desk,
-        id: "hall",
+        id: "Hall",
         componentInstances: [deskInstance],
       }),
     ).toMatchObject([
       {
         toolName: "addComponent",
         input: {
-          id: toPetrinautId("hall"),
-          componentInstances: [{ component: { id: toPetrinautId("desk") } }],
+          id: "Hall",
+          componentInstances: [{ id: "Desk1", component: { id: "Desk" } }],
         },
       },
     ]);
     expect(
       recordedCanonicalCallsOf("petrinaut_remove_subnet", {
         ...editor,
-        subnetId: "desk",
+        subnetId: "Desk",
       }),
     ).toEqual([
       {
         toolName: "removeComponent",
-        input: { componentId: toPetrinautId("desk") },
+        input: { componentId: "Desk" },
       },
     ]);
   });
@@ -81,8 +81,8 @@ describe("a call recorded under a name that passed from the instance tool to the
   test("is read as today's tool when its input fits it", () => {
     const input = {
       ...editor,
-      componentId: "desk",
-      update: { name: "Front desk" },
+      componentId: "Desk",
+      update: { description: "Front desk" },
     };
 
     expect(readRecordedCall("petrinaut_update_component", input)).toEqual({
@@ -100,57 +100,56 @@ describe("a call recorded under a name that passed from the instance tool to the
       readRecordedCall("petrinaut_create_component", {
         ...editor,
         ...deskInstance,
-        targetSubnetId: "hall",
+        targetSubnetId: "Hall",
       }),
     ).toEqual({
       toolName: "petrinaut_create_component_instance",
       input: {
         ...editor,
-        id: "desk-1",
-        name: "Desk1",
-        component: { id: "desk" },
+        id: "Desk1",
+        component: { id: "Desk" },
         parameterValues: {},
         x: 0,
         y: 0,
-        targetComponentId: "hall",
+        targetComponentId: "Hall",
       },
     });
     expect(
       recordedCanonicalCallsOf("petrinaut_update_component", {
         ...editor,
-        instanceId: "desk-1",
-        update: { subnetId: "desk" },
+        instanceId: "Desk1",
+        update: { subnetId: "Desk" },
         position: { x: 10, y: 20 },
-        targetSubnetId: "hall",
+        targetSubnetId: "Hall",
       }),
     ).toEqual([
       {
         toolName: "updateComponentInstance",
         input: {
-          instanceId: toPetrinautId("desk-1"),
-          update: { component: { id: toPetrinautId("desk") } },
-          targetComponentId: toPetrinautId("hall"),
+          instanceId: "Desk1",
+          update: { component: { id: "Desk" } },
+          targetComponentId: "Hall",
         },
       },
       {
         toolName: "updateComponentInstancePosition",
         input: {
-          instanceId: toPetrinautId("desk-1"),
+          instanceId: "Desk1",
           position: { x: 10, y: 20 },
-          targetComponentId: toPetrinautId("hall"),
+          targetComponentId: "Hall",
         },
       },
     ]);
     expect(
       readRecordedCall("petrinaut_remove_component", {
         ...editor,
-        instanceId: "desk-1",
+        instanceId: "Desk1",
       }).toolName,
     ).toBe("petrinaut_remove_component_instance");
   });
 
   test("makes no canonical call when its input fits neither, and does not throw", () => {
-    const input = { ...editor, instanceId: "desk-1", moved: true };
+    const input = { ...editor, instanceId: "Desk1", moved: true };
 
     expect(readRecordedCall("petrinaut_update_component", input)).toEqual({
       toolName: "petrinaut_update_component",
@@ -167,16 +166,13 @@ describe("a call recorded under a name that has not changed", () => {
     expect(
       recordedCanonicalCallsOf("petrinaut_remove_place", {
         ...editor,
-        placeId: "triage",
-        targetSubnetId: "hall",
+        placeId: "Triage",
+        targetSubnetId: "Hall",
       }),
     ).toEqual([
       {
         toolName: "removePlace",
-        input: {
-          placeId: toPetrinautId("triage"),
-          targetComponentId: toPetrinautId("hall"),
-        },
+        input: { placeId: "Triage", targetComponentId: "Hall" },
       },
     ]);
     expect(
@@ -185,9 +181,8 @@ describe("a call recorded under a name that has not changed", () => {
         targetSubnetId: null,
       }).input,
     ).toEqual({
-      id: "desk-1",
-      name: "Desk1",
-      component: { id: "desk" },
+      id: "Desk1",
+      component: { id: "Desk" },
       parameterValues: {},
       x: 0,
       y: 0,
@@ -196,7 +191,7 @@ describe("a call recorded under a name that has not changed", () => {
   });
 
   test("is returned as it is when it is in today's keys", () => {
-    const input = { ...editor, placeId: "triage", targetComponentId: "hall" };
+    const input = { ...editor, placeId: "Triage", targetComponentId: "Hall" };
 
     expect(readRecordedCall("petrinaut_remove_place", input).input).toBe(input);
     expect(readRecordedCall("ledger_commit", undefined)).toEqual({
@@ -209,7 +204,29 @@ describe("a call recorded under a name that has not changed", () => {
     expect(
       recordedCanonicalCallsOf("petrinaut_remove_place", {
         ...editor,
-        place: "triage",
+        place: "Triage",
+      }),
+    ).toEqual([]);
+  });
+
+  test("makes no canonical call when it gave an entity a name beside its ID, as calls did before an entity had one readable ID", () => {
+    expect(
+      recordedCanonicalCallsOf("petrinaut_create_place", {
+        ...editor,
+        id: "triage",
+        name: "Triage",
+        colorId: null,
+        dynamicsEnabled: false,
+        x: 0,
+        y: 0,
+      }),
+    ).toEqual([]);
+    expect(
+      recordedCanonicalCallsOf("petrinaut_create_subnet", {
+        ...editor,
+        ...desk,
+        id: "hall",
+        name: "Hall",
       }),
     ).toEqual([]);
   });

@@ -20,15 +20,14 @@ import { PetrinautInstanceContext } from "../../../../../../react/document/insta
 import { SDCPNContext } from "../../../../../../react/document/sdcpn-context";
 import { useStore } from "../../../../../../react/shared/use-store";
 import { PetrinautPresentationProvider } from "../../../../../presentation/presentation-provider";
-import { NetNavigationList } from "./nets-list";
+import { NetNavigationList, NetsHeaderAction } from "./nets-list";
 
 import type { PetrinautPresentationProfile } from "../../../../../presentation/presentation-context";
 
 afterEach(cleanup);
 
-const component = (name: string): Component => ({
-  id: name,
-  name,
+const component = (id: string): Component => ({
+  id,
   places: [],
   transitions: [],
   types: [],
@@ -37,17 +36,20 @@ const component = (name: string): Component => ({
 });
 
 /**
- * The list over a document with the components Belt and Scale. The list
- * follows the document and the open net as the editor's providers make it.
+ * The list over a document with the components Belt and Scale, below the
+ * button of its header when `withHeaderAction` asks for it. The list follows
+ * the document and the open net as the editor's providers make it.
  */
 const renderList = ({
   readonly = false,
   profile = "editor",
   open = "Root",
+  withHeaderAction = false,
 }: {
   readonly?: boolean;
   profile?: PetrinautPresentationProfile;
   open?: "Root" | "Belt" | "Scale";
+  withHeaderAction?: boolean;
 } = {}) => {
   const instance = createPetrinaut({
     document: createJsonDocHandle({
@@ -62,16 +64,15 @@ const renderList = ({
     }),
   });
   const onSelect = vi.fn();
-  // Core gives the components ids of its own, so a case names the open net.
-  const openId =
-    instance.definition.get().components?.find(({ name }) => name === open)
-      ?.id ?? null;
+  const openId = open === "Root" ? null : open;
 
   const Wrapper = ({ children }: { children: ReactNode }) => {
     const document = use(SDCPNContext);
     const activeNet = use(ActiveNetContext);
     const petriNetDefinition = useStore(instance.definition);
-    const [activeComponentId, setActiveComponentId] = useState(openId);
+    const [activeComponentId, setActiveComponentId] = useState<string | null>(
+      openId,
+    );
     return (
       <PetrinautInstanceContext value={instance}>
         <SDCPNContext value={{ ...document, petriNetDefinition, readonly }}>
@@ -86,27 +87,33 @@ const renderList = ({
       </PetrinautInstanceContext>
     );
   };
-  render(<NetNavigationList onSelect={onSelect} />, { wrapper: Wrapper });
+  render(
+    <>
+      {withHeaderAction ? <NetsHeaderAction /> : null}
+      <NetNavigationList onSelect={onSelect} />
+    </>,
+    { wrapper: Wrapper },
+  );
 
   return {
     onSelect,
-    componentNames: () =>
-      (instance.definition.get().components ?? []).map(({ name }) => name),
+    componentIds: () =>
+      (instance.definition.get().components ?? []).map(({ id }) => id),
   };
 };
 
-/** A row by the name it shows: its accessible name goes on with its buttons'. */
-const row = (name: string) =>
+/** A row by the id it shows: its accessible name goes on with its buttons'. */
+const row = (id: string) =>
   screen.getByRole("option", {
-    name: (accessibleName) => accessibleName.startsWith(name),
+    name: (accessibleName) => accessibleName.startsWith(id),
   });
 const openNet = () => screen.getByRole("option", { selected: true });
 
-/** Opens the rename input of a row and types a name into it. */
-const typeName = (rowName: string, name: string): HTMLElement => {
-  fireEvent.doubleClick(row(rowName));
-  const input = screen.getByRole("textbox");
-  fireEvent.change(input, { target: { value: name } });
+/** Opens the rename input of a row and types an id into it. */
+const typeId = (rowId: string, text: string): HTMLInputElement => {
+  fireEvent.doubleClick(row(rowId));
+  const input = screen.getByRole<HTMLInputElement>("textbox");
+  fireEvent.change(input, { target: { value: text } });
   return input;
 };
 
@@ -134,8 +141,8 @@ describe("the Nets list", () => {
     expect(onSelect).toHaveBeenCalledTimes(2);
   });
 
-  it("renames a component on a double click, with its name selected to type over", () => {
-    const { onSelect, componentNames } = renderList();
+  it("renames a component on a double click, with its id selected to type over", () => {
+    const { onSelect, componentIds } = renderList();
 
     fireEvent.doubleClick(row("Belt"));
     const input = screen.getByRole<HTMLInputElement>("textbox");
@@ -148,58 +155,102 @@ describe("the Nets list", () => {
     fireEvent.click(input);
     fireEvent.keyDown(input, { key: "Enter" });
 
-    expect(componentNames()).toEqual(["Conveyor", "Scale"]);
+    expect(componentIds()).toEqual(["Conveyor", "Scale"]);
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(onSelect).not.toHaveBeenCalled();
   });
 
-  it("commits the new name when the input loses focus", () => {
-    const { componentNames } = renderList();
+  it("commits the new id when the input loses focus", () => {
+    const { componentIds } = renderList();
 
-    fireEvent.blur(typeName("Scale", "Gauge"));
+    fireEvent.blur(typeId("Scale", "Gauge"));
 
-    expect(componentNames()).toEqual(["Belt", "Gauge"]);
+    expect(componentIds()).toEqual(["Belt", "Gauge"]);
     expect(screen.queryByRole("textbox")).toBeNull();
+  });
+
+  it("takes the nearest id for a text that is not one", () => {
+    const { componentIds } = renderList();
+
+    fireEvent.keyDown(typeId("Belt", "packing line"), { key: "Enter" });
+
+    expect(componentIds()).toEqual(["PackingLine", "Scale"]);
+  });
+
+  it("keeps the open net open under its new id", () => {
+    const { componentIds } = renderList({ open: "Belt" });
+
+    fireEvent.keyDown(typeId("Belt", "Conveyor"), { key: "Enter" });
+
+    expect(componentIds()).toEqual(["Conveyor", "Scale"]);
+    expect(openNet()).toBe(row("Conveyor"));
   });
 
   it.each([
     ["on Escape", "Conveyor", "Escape"],
     ["when the new one is blank", "   ", "Enter"],
-  ])("keeps the name %s", (_when, typed, key) => {
-    const { componentNames } = renderList();
+    ["when another component has the new one", "Scale", "Enter"],
+  ])("keeps the id %s", (_when, typed, key) => {
+    const { componentIds } = renderList();
 
-    fireEvent.keyDown(typeName("Belt", typed), { key });
+    fireEvent.keyDown(typeId("Belt", typed), { key });
 
-    expect(componentNames()).toEqual(["Belt", "Scale"]);
+    expect(componentIds()).toEqual(["Belt", "Scale"]);
     expect(row("Belt")).toBeTruthy();
     expect(screen.queryByRole("textbox")).toBeNull();
   });
 
+  it("says why an id cannot be taken while it is typed", () => {
+    renderList();
+
+    const input = typeId("Belt", "Scale");
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+    expect(input.title).toBe("The ID `Scale` is taken. Every ID is unique.");
+
+    fireEvent.change(input, { target: { value: "Conveyor" } });
+    expect(input.getAttribute("aria-invalid")).toBe("false");
+    expect(input.title).toBe("");
+  });
+
+  it("adds a component under an id no component has", () => {
+    const { componentIds } = renderList({ withHeaderAction: true });
+
+    fireEvent.click(screen.getByRole("button", { name: "Add component" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add component" }));
+
+    expect(componentIds()).toEqual([
+      "Belt",
+      "Scale",
+      "Component1",
+      "Component2",
+    ]);
+  });
+
   it("deletes a component from its row button or with Delete, and goes back to Root when it was open", () => {
-    const { componentNames } = renderList({ open: "Belt" });
+    const { componentIds } = renderList({ open: "Belt" });
 
     fireEvent.click(
       within(row("Belt")).getByRole("button", { name: "Delete component" }),
     );
-    expect(componentNames()).toEqual(["Scale"]);
+    expect(componentIds()).toEqual(["Scale"]);
     expect(openNet()).toBe(row("Root"));
 
     fireEvent.keyDown(row("Scale"), { key: "Delete" });
-    expect(componentNames()).toEqual([]);
+    expect(componentIds()).toEqual([]);
     expect(document.activeElement).toBe(row("Root"));
   });
 
   it("keeps Root on Delete", () => {
-    const { componentNames } = renderList();
+    const { componentIds } = renderList();
 
     fireEvent.keyDown(row("Root"), { key: "Delete" });
 
-    expect(componentNames()).toEqual(["Belt", "Scale"]);
+    expect(componentIds()).toEqual(["Belt", "Scale"]);
     expect(screen.getAllByRole("option")).toHaveLength(3);
   });
 
   it("refuses a rename and a delete in a read-only document", () => {
-    const { componentNames } = renderList({ readonly: true });
+    const { componentIds } = renderList({ readonly: true });
 
     fireEvent.doubleClick(row("Belt"));
     expect(screen.queryByRole("textbox")).toBeNull();
@@ -210,16 +261,16 @@ describe("the Nets list", () => {
     );
     expect(deleteButton.disabled).toBe(true);
     fireEvent.keyDown(row("Belt"), { key: "Delete" });
-    expect(componentNames()).toEqual(["Belt", "Scale"]);
+    expect(componentIds()).toEqual(["Belt", "Scale"]);
   });
 
   it("offers no rename, options or delete where the presentation hides what edits the net", () => {
-    const { componentNames } = renderList({ profile: "review" });
+    const { componentIds } = renderList({ profile: "review" });
 
     expect(screen.queryAllByRole("button")).toEqual([]);
     fireEvent.doubleClick(row("Belt"));
     expect(screen.queryByRole("textbox")).toBeNull();
     fireEvent.keyDown(row("Belt"), { key: "Delete" });
-    expect(componentNames()).toEqual(["Belt", "Scale"]);
+    expect(componentIds()).toEqual(["Belt", "Scale"]);
   });
 });

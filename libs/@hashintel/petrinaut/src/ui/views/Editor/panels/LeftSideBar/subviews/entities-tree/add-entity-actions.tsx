@@ -3,10 +3,13 @@ import { use } from "react";
 import { Button } from "@hashintel/ds-components";
 import {
   DEFAULT_DIFFERENTIAL_EQUATION_CODE,
-  generatePetrinautId,
+  newEntityId,
+  takenEntityIds,
+  type EntityIdKind,
 } from "@hashintel/petrinaut-core";
 
 import { ActiveNetContext } from "../../../../../../../react/document/active-net-context";
+import { usePetrinautInstance } from "../../../../../../../react/document/use-petrinaut-instance";
 import { useIsReadOnly } from "../../../../../../../react/editing/use-is-read-only";
 import { usePetrinautMutations } from "../../../../../../../react/editing/use-petrinaut-mutations";
 import { useEditorActions } from "../../../../../../../react/state/editor-context";
@@ -38,21 +41,18 @@ const getNextAvailableColor = (existingColors: string[]): string => {
 };
 
 /**
- * Extract the highest type number from existing type names.
- * Looks for patterns like "Type 1", "Type 2", "New Type 3", etc.
+ * Makes the id of a new entity of the open net: one nothing in the net has.
+ * The net is read when the id is asked for, so a button renders for no edit.
  */
-const getNextTypeNumber = (existingNames: string[]): number => {
-  let maxNumber = 0;
-  for (const name of existingNames) {
-    const match = name.match(/Type\s+(\d+)/iu);
-    if (match) {
-      const typeNumber = Number.parseInt(match[1]!, 10);
-      if (typeNumber > maxNumber) {
-        maxNumber = typeNumber;
-      }
-    }
-  }
-  return maxNumber + 1;
+const useNewEntityId = (): ((kind: EntityIdKind) => string) => {
+  const instance = usePetrinautInstance();
+  const { activeComponentId } = use(ActiveNetContext);
+
+  return (kind) =>
+    newEntityId(
+      kind,
+      takenEntityIds(instance.definition.get(), activeComponentId),
+    );
 };
 
 /** The Add button of a group's header. A read-only document disables it and says why. */
@@ -82,25 +82,22 @@ export const AddTypeAction: React.FC = () => {
   } = use(ActiveNetContext);
   const { addType } = usePetrinautMutations();
   const { selectItem } = useEditorActions();
+  const newId = useNewEntityId();
 
   return (
     <AddEntityButton
       label="Add token type"
       onClick={() => {
-        const id = generatePetrinautId();
+        const id = newId("type");
         addType({
           id,
-          name: `Type ${getNextTypeNumber(types.map((type) => type.name))}`,
           iconSlug: "circle",
           displayColor: getNextAvailableColor(
             types.map((type) => type.displayColor),
           ),
+          // The attributes of a type are a namespace of their own.
           elements: [
-            {
-              elementId: generatePetrinautId(),
-              name: "dimension_1",
-              type: "real",
-            },
+            { id: newEntityId("typeElement", new Set()), type: "real" },
           ],
         });
         selectItem({ type: "type", id });
@@ -112,19 +109,19 @@ export const AddTypeAction: React.FC = () => {
 /** Adds a differential equation from the tree's Differential Equations group header. */
 export const AddDifferentialEquationAction: React.FC = () => {
   const {
-    activeNet: { types, differentialEquations },
+    activeNet: { types },
   } = use(ActiveNetContext);
   const { addDifferentialEquation } = usePetrinautMutations();
   const { selectItem } = useEditorActions();
+  const newId = useNewEntityId();
 
   return (
     <AddEntityButton
       label="Add differential equation"
       onClick={() => {
-        const id = generatePetrinautId();
+        const id = newId("differentialEquation");
         addDifferentialEquation({
           id,
-          name: `Equation ${differentialEquations.length + 1}`,
           colorId: types.length > 0 ? types[0]!.id : null,
           code: DEFAULT_DIFFERENTIAL_EQUATION_CODE,
           arity: 1,
@@ -142,16 +139,16 @@ export const AddParameterAction: React.FC = () => {
   } = use(ActiveNetContext);
   const { addParameter } = usePetrinautMutations();
   const { selectItem } = useEditorActions();
+  const newId = useNewEntityId();
 
   return (
     <AddEntityButton
       label="Add parameter"
       onClick={() => {
-        const id = generatePetrinautId();
+        const id = newId("parameter");
         addParameter({
           id,
           name: `Parameter ${parameters.length + 1}`,
-          variableName: `param${parameters.length + 1}`,
           type: "real",
           defaultValue: "0",
         });

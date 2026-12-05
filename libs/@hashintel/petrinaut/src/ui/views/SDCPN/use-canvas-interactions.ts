@@ -11,14 +11,16 @@ import {
   componentPortArcEndpoint,
   createArcEndpointReference,
   DEFAULT_TRANSITION_KERNEL_CODE,
+  findFusionWithMember,
+  fusionKey,
   generateDefaultLambdaCode,
-  generatePetrinautId,
+  newEntityId,
   placeArcEndpoint,
-  resolveComponent,
+  takenEntityIds,
+  uniqueEntityId,
 } from "@hashintel/petrinaut-core";
 
 import { ActiveNetContext } from "../../../react/document/active-net-context";
-import { CompositionContext } from "../../../react/document/composition-context";
 import { SDCPNContext } from "../../../react/document/sdcpn-context";
 import { useComposesOnly } from "../../../react/document/use-composes-only";
 import { useIsReadOnly } from "../../../react/editing/use-is-read-only";
@@ -63,8 +65,7 @@ export type CanvasLinkItem = { type: "arc" | "fusion"; id: string };
 
 /** An end of a fusion link picked up and dropped somewhere else. */
 export type CanvasLinkRewire = {
-  fusionId: string;
-  /** The end picked up. */
+  /** The end picked up: the member there says which fusion moves. */
   from: CanvasLinkEnd;
   /** Where the end was dropped, `null` for the empty canvas. */
   onto: CanvasLinkEnd | null;
@@ -160,39 +161,6 @@ type CanvasActions = {
 
 export type CanvasInteractions = CanvasModes & CanvasActions;
 
-/**
- * Converts a component's free-form display name to a valid PascalCase instance
- * name.
- * Splits on non-alphanumeric boundaries, capitalises each letter-starting word,
- * and appends a trailing numeric suffix if present.
- * "Hospital Ward" → "HospitalWard", "Component 1" → "Component1", "Coal Plant" → "CoalPlant"
- * Falls back to "Instance" when the result would not satisfy PascalCase.
- */
-const toInstanceName = (componentName: string): string => {
-  const words = componentName
-    .trim()
-    .split(/[^a-zA-Z0-9]+/)
-    .filter(Boolean);
-
-  const letterParts: string[] = [];
-  let trailingNumber = "";
-
-  for (const word of words) {
-    if (/^\d+$/.test(word)) {
-      trailingNumber = word;
-    } else {
-      const letters = word.replace(/[^a-zA-Z]/g, "");
-      if (letters) {
-        trailingNumber = "";
-        letterParts.push(letters[0]!.toUpperCase() + letters.slice(1));
-      }
-    }
-  }
-
-  const result = letterParts.join("") + trailingNumber;
-  return /^[A-Z][a-zA-Z]*\d*$/.test(result) ? result : "Instance";
-};
-
 const isCanvasItemType = (type: string) =>
   type === "place" ||
   type === "transition" ||
@@ -222,9 +190,8 @@ const nodeKindsOf = (
 
 export const useCanvasInteractions = (): CanvasInteractions => {
   const { petriNetDefinition } = use(SDCPNContext);
-  const { libraries } = use(CompositionContext);
   const composesOnly = useComposesOnly();
-  const { activeNet } = use(ActiveNetContext);
+  const { activeNet, activeComponentId } = use(ActiveNetContext);
   const { addNotification } = use(NotificationsContext);
   const {
     addPlace,
@@ -232,8 +199,7 @@ export const useCanvasInteractions = (): CanvasInteractions => {
     addArc,
     addComponentInstance,
     addFusion,
-    addFusionMember,
-    removeFusionMember,
+    removeFusion,
     replaceFusionMember,
     commitNodePositions,
   } = usePetrinautMutations();
@@ -268,6 +234,9 @@ export const useCanvasInteractions = (): CanvasInteractions => {
     snapToGrid ? snapPositionToGrid(position) : position;
 
   const nodeKinds = nodeKindsOf(activeNet);
+
+  /** The ids of the open net: what a gesture adds takes none of them. */
+  const takenIds = () => takenEntityIds(petriNetDefinition, activeComponentId);
 
   /** The fusion member an end of a line names, or `null` for a transition. */
   const memberOf = ({ nodeId, portId }: CanvasLinkEnd): FusionMember | null => {
@@ -334,13 +303,8 @@ export const useCanvasInteractions = (): CanvasInteractions => {
       notifySecondAnchor();
       return;
     }
-    const id = plan.kind === "join" ? plan.fusionId : generatePetrinautId();
-    const fused =
-      plan.kind === "join"
-        ? addFusionMember({ fusionId: id, member: plan.member })
-        : addFusion({ id, members: plan.members });
-    if (fused) {
-      selectItem({ type: "fusion", id });
+    if (addFusion({ members: plan.members })) {
+      selectItem({ type: "fusion", id: plan.key });
     }
   };
 
@@ -359,14 +323,10 @@ export const useCanvasInteractions = (): CanvasInteractions => {
     }
   };
 
-  const planLinkRewire = ({
-    fusionId,
-    from,
-    onto,
-  }: CanvasLinkRewire): RewirePlan => {
-    const fusion = activeNet.fusions.find(({ id }) => id === fusionId);
+  const planLinkRewire = ({ from, onto }: CanvasLinkRewire): RewirePlan => {
     const member = memberOf(from);
-    if (!fusion || !member) {
+    const fusion = member && findFusionWithMember(activeNet, member);
+    if (!fusion) {
       return { kind: "none" };
     }
     if (onto === null) {
@@ -384,11 +344,14 @@ export const useCanvasInteractions = (): CanvasInteractions => {
     if (plan.kind === "refused") {
       notifySecondAnchor();
     } else if (plan.kind === "detach") {
-      removeFusionMember({ fusionId: plan.fusionId, member: plan.member });
+      // What stays is selected under the key it has without the member.
+      if (removeFusion({ members: [plan.member] }) && plan.key !== null) {
+        selectItem({ type: "fusion", id: plan.key });
+      }
     } else if (plan.kind === "replace") {
-      const { fusionId, member, replacement } = plan;
-      if (replaceFusionMember({ fusionId, member, replacement })) {
-        selectItem({ type: "fusion", id: fusionId });
+      const { member, replacement, key } = plan;
+      if (replaceFusionMember({ member, replacement })) {
+        selectItem({ type: "fusion", id: key });
       }
     }
   };
@@ -398,15 +361,13 @@ export const useCanvasInteractions = (): CanvasInteractions => {
       notifyReadOnly();
       return;
     }
-    const id = generatePetrinautId();
-    const itemNumber = nodeKinds.size + 1;
+    const id = newEntityId(kind, takenIds());
     const position = snap(rawPosition);
 
     let added: boolean;
     if (kind === "place") {
       added = addPlace({
         id,
-        name: `Place${itemNumber}`,
         colorId: null,
         dynamicsEnabled: false,
         x: position.x,
@@ -415,7 +376,6 @@ export const useCanvasInteractions = (): CanvasInteractions => {
     } else {
       added = addTransition({
         id,
-        name: `Transition${itemNumber}`,
         inputArcs: [],
         outputArcs: [],
         lambdaType: "predicate",
@@ -436,17 +396,12 @@ export const useCanvasInteractions = (): CanvasInteractions => {
     reference: ComponentReference,
     rawPosition: CanvasPoint,
   ) => {
-    const component = resolveComponent(
-      petriNetDefinition,
-      reference,
-      libraries,
-    );
     const position = snap(rawPosition);
-    const id = generatePetrinautId();
+    // An instance is called after its component: `Conveyor`, then `Conveyor2`.
+    const id = uniqueEntityId("componentInstance", reference.id, takenIds());
 
     const added = addComponentInstance({
       id,
-      name: component ? toInstanceName(component.name) : "Instance",
       component: reference,
       parameterValues: {},
       x: position.x,
@@ -475,10 +430,11 @@ export const useCanvasInteractions = (): CanvasInteractions => {
   // A functional update, so that node and arc changes a renderer reports in
   // the same tick do not clobber each other through stale closures.
   const applySelectionChanges = (changes: CanvasSelectionChange[]) => {
-    const fusionIdByLinkId = new Map(
-      activeNet.fusions.flatMap((fusion) =>
-        fusionLinks(fusion).map((link) => [link.id, fusion.id] as const),
-      ),
+    const fusionKeyByLinkId = new Map(
+      activeNet.fusions.flatMap((fusion) => {
+        const key = fusionKey(fusion);
+        return fusionLinks(fusion).map((link) => [link.id, key] as const);
+      }),
     );
     setSelection(
       (prevSelection) => {
@@ -492,7 +448,7 @@ export const useCanvasInteractions = (): CanvasInteractions => {
 
         for (const change of changes) {
           // A change to a fusion's link is a change to the fusion.
-          const id = fusionIdByLinkId.get(change.id) ?? change.id;
+          const id = fusionKeyByLinkId.get(change.id) ?? change.id;
           if (change.selected && !base.has(id)) {
             const kind = nodeKinds.get(id);
             if (kind) {

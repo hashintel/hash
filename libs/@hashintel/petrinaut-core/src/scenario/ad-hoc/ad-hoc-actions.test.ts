@@ -26,25 +26,22 @@ import type {
 const context: AdHocSynthesisContext = {
   netParameters: [
     {
-      id: "param-rate",
+      id: "rate",
       name: "Rate",
-      variableName: "rate",
       type: "real",
       defaultValue: "1.5",
     },
   ],
   places: [
     {
-      id: "place-pumps",
-      name: "Pumps",
-      colorId: "colour-pump",
+      id: "Pumps",
+      colorId: "Pump",
       dynamicsEnabled: false,
       x: 0,
       y: 0,
     },
     {
-      id: "place-queue",
-      name: "Queue",
+      id: "Queue",
       colorId: null,
       dynamicsEnabled: false,
       x: 0,
@@ -53,13 +50,12 @@ const context: AdHocSynthesisContext = {
   ],
   types: [
     {
-      id: "colour-pump",
-      name: "Pump",
+      id: "Pump",
       iconSlug: "circle",
       displayColor: "#000000",
       elements: [
-        { elementId: "e1", name: "pressure", type: "real" },
-        { elementId: "e2", name: "worn", type: "boolean" },
+        { id: "pressure", type: "real" },
+        { id: "worn", type: "boolean" },
       ],
     },
   ],
@@ -78,7 +74,7 @@ const baseState = (): AdHocScenarioState => ({
   variables: [{ name: "base", type: "real", expression: "1", optimize: null }],
   netParameters: [],
   places: {
-    "place-pumps": {
+    Pumps: {
       kind: "coloured",
       variables: [
         { name: "wear", type: "real", expression: "i * 2", optimize: null },
@@ -86,7 +82,7 @@ const baseState = (): AdHocScenarioState => ({
       rows: [fixed("wear + 1", "false"), fixed("2", "true")],
       sharedColumns: {},
     },
-    "place-queue": { kind: "uncoloured", count: cell("3") },
+    Queue: { kind: "uncoloured", count: cell("3") },
   },
 });
 
@@ -96,9 +92,9 @@ const apply = (
 ): AdHocScenarioState => applyAdHocAction(state, context, action);
 
 const pumps = (state: AdHocScenarioState): AdHocColouredPlace =>
-  state.places["place-pumps"] as AdHocColouredPlace;
+  state.places.Pumps as AdHocColouredPlace;
 const queue = (state: AdHocScenarioState): AdHocUncolouredPlace =>
-  state.places["place-queue"] as AdHocUncolouredPlace;
+  state.places.Queue as AdHocUncolouredPlace;
 
 // -- Value edits --------------------------------------------------------------------
 
@@ -107,7 +103,7 @@ describe("setExpression", () => {
     const before = baseState();
     const after = apply(before, {
       type: "setExpression",
-      target: { kind: "cell", placeId: "place-pumps", row: 0, column: 0 },
+      target: { kind: "cell", placeId: "Pumps", row: 0, column: 0 },
       expression: "wear + 9",
     });
     expect(pumps(after).rows[0]!.cells[0]!.expression).toBe("wear + 9");
@@ -126,12 +122,12 @@ describe("setExpression", () => {
       ...state,
       places: {
         ...state.places,
-        "place-pumps": { ...pumps(state), rows: [shortRow] },
+        Pumps: { ...pumps(state), rows: [shortRow] },
       },
     };
     const after = apply(withShort, {
       type: "setExpression",
-      target: { kind: "cell", placeId: "place-pumps", row: 0, column: 1 },
+      target: { kind: "cell", placeId: "Pumps", row: 0, column: 1 },
       expression: "true",
     });
     expect(pumps(after).rows[0]!.cells.map((c) => c.expression)).toEqual([
@@ -143,7 +139,7 @@ describe("setExpression", () => {
   it("onlyIfExpression drops a replace whose slot moved on", () => {
     const target = {
       kind: "cell",
-      placeId: "place-pumps",
+      placeId: "Pumps",
       row: 0,
       column: 0,
     } as const;
@@ -181,7 +177,7 @@ describe("setExpression", () => {
 
     const perPlace = apply(baseState(), {
       type: "setExpression",
-      target: { kind: "variable", placeId: "place-pumps", index: 0 },
+      target: { kind: "variable", placeId: "Pumps", index: 0 },
       expression: "i + i",
     });
     expect(pumps(perPlace).variables[0]!.expression).toBe("i + i");
@@ -190,15 +186,15 @@ describe("setExpression", () => {
   it("upserts a net-parameter override", () => {
     const after = apply(baseState(), {
       type: "setExpression",
-      target: { kind: "netParameter", parameterId: "param-rate" },
+      target: { kind: "netParameter", parameterId: "rate" },
       expression: "2.5",
     });
     expect(after.netParameters).toEqual([
-      { parameterId: "param-rate", expression: "2.5", optimize: null },
+      { parameterId: "rate", expression: "2.5", optimize: null },
     ]);
     const edited = apply(after, {
       type: "setExpression",
-      target: { kind: "netParameter", parameterId: "param-rate" },
+      target: { kind: "netParameter", parameterId: "rate" },
       expression: "3",
     });
     expect(edited.netParameters).toHaveLength(1);
@@ -208,20 +204,20 @@ describe("setExpression", () => {
   it("edits counts on uncoloured places and template rows", () => {
     const uncoloured = apply(baseState(), {
       type: "setExpression",
-      target: { kind: "count", placeId: "place-queue", row: null },
+      target: { kind: "count", placeId: "Queue", row: null },
       expression: "7",
     });
     expect(queue(uncoloured).count.expression).toBe("7");
 
     const withTemplate = apply(baseState(), {
       type: "setTokenRowKind",
-      placeId: "place-pumps",
+      placeId: "Pumps",
       row: 0,
       rowKind: "dynamic",
     });
     const counted = apply(withTemplate, {
       type: "setExpression",
-      target: { kind: "count", placeId: "place-pumps", row: 0 },
+      target: { kind: "count", placeId: "Pumps", row: 0 },
       expression: "parameters.rate",
     });
     const row = pumps(counted).rows[0]!;
@@ -247,7 +243,7 @@ describe("no-op actions return the same reference", () => {
     const noOps: AdHocAction[] = [
       {
         type: "setExpression",
-        target: { kind: "cell", placeId: "place-pumps", row: 0, column: 0 },
+        target: { kind: "cell", placeId: "Pumps", row: 0, column: 0 },
         expression: "wear + 1",
       },
       {
@@ -263,14 +259,14 @@ describe("no-op actions return the same reference", () => {
       },
       {
         type: "setTokenRowKind",
-        placeId: "place-pumps",
+        placeId: "Pumps",
         row: 0,
         rowKind: "fixed",
       },
-      { type: "unshareColumn", placeId: "place-pumps", field: "pressure" },
+      { type: "unshareColumn", placeId: "Pumps", field: "pressure" },
       {
         type: "renameVariable",
-        placeId: "place-pumps",
+        placeId: "Pumps",
         index: 0,
         name: "wear",
       },
@@ -281,7 +277,7 @@ describe("no-op actions return the same reference", () => {
         variableType: "real",
       },
       { type: "deleteVariable", placeId: null, index: 9 },
-      { type: "deleteTokenRow", placeId: "place-pumps", row: 9 },
+      { type: "deleteTokenRow", placeId: "Pumps", row: 9 },
     ];
     for (const action of noOps) {
       expect(apply(before, action)).toBe(before);
@@ -289,14 +285,14 @@ describe("no-op actions return the same reference", () => {
 
     const shared = apply(before, {
       type: "shareColumn",
-      placeId: "place-pumps",
+      placeId: "Pumps",
       field: "pressure",
       column: 0,
     });
     expect(
       apply(shared, {
         type: "shareColumn",
-        placeId: "place-pumps",
+        placeId: "Pumps",
         field: "pressure",
         column: 0,
       }),
@@ -319,7 +315,7 @@ describe("no-op actions return the same reference", () => {
     const before = baseState();
     const after = apply(before, {
       type: "setTokenRowKind",
-      placeId: "place-queue",
+      placeId: "Queue",
       row: 0,
       rowKind: "fixed",
     });
@@ -327,7 +323,7 @@ describe("no-op actions return the same reference", () => {
     expect(
       apply(EMPTY_AD_HOC_STATE, {
         type: "deleteTokenRow",
-        placeId: "place-pumps",
+        placeId: "Pumps",
         row: 0,
       }),
     ).toBe(EMPTY_AD_HOC_STATE);
@@ -338,7 +334,7 @@ describe("selection and domains", () => {
   it("toggles selection on with the plain defaults, counts with count defaults", () => {
     const plain = apply(baseState(), {
       type: "toggleSelection",
-      target: { kind: "cell", placeId: "place-pumps", row: 0, column: 0 },
+      target: { kind: "cell", placeId: "Pumps", row: 0, column: 0 },
       on: true,
     });
     expect(pumps(plain).rows[0]!.cells[0]!.optimize).toEqual({
@@ -349,7 +345,7 @@ describe("selection and domains", () => {
 
     const count = apply(baseState(), {
       type: "toggleSelection",
-      target: { kind: "count", placeId: "place-queue", row: null },
+      target: { kind: "count", placeId: "Queue", row: null },
       on: true,
     });
     expect(queue(count).count.optimize).toEqual({
@@ -362,7 +358,7 @@ describe("selection and domains", () => {
   it("retains bounds across off/on", () => {
     const target = {
       kind: "cell",
-      placeId: "place-pumps",
+      placeId: "Pumps",
       row: 0,
       column: 0,
     } as const;
@@ -435,7 +431,7 @@ describe("variable actions", () => {
 
     const perPlace = apply(baseState(), {
       type: "addVariable",
-      placeId: "place-pumps",
+      placeId: "Pumps",
     });
     expect(pumps(perPlace).variables.map((variable) => variable.name)).toEqual([
       "wear",
@@ -446,7 +442,7 @@ describe("variable actions", () => {
   it("renames without rewriting by default", () => {
     const state = apply(baseState(), {
       type: "renameVariable",
-      placeId: "place-pumps",
+      placeId: "Pumps",
       index: 0,
       name: "age",
     });
@@ -464,7 +460,7 @@ describe("variable actions", () => {
     };
     const state = apply(withReferenceElsewhere, {
       type: "renameVariable",
-      placeId: "place-pumps",
+      placeId: "Pumps",
       index: 0,
       name: "age",
       rewriteReferences: true,
@@ -494,18 +490,18 @@ describe("variable actions", () => {
       ],
       netParameters: [
         {
-          parameterId: "param-rate",
+          parameterId: "rate",
           expression: "scenario.base",
           optimize: null,
         },
       ],
       places: {
         ...before.places,
-        "place-pumps": {
+        Pumps: {
           ...pumps(before),
           rows: [fixed("scenario.base", "scenario.based")],
         },
-        "place-queue": {
+        Queue: {
           kind: "uncoloured",
           count: cell("scenario . base"),
         },
@@ -552,7 +548,7 @@ describe("variable actions", () => {
       ],
       places: {
         ...before.places,
-        "place-pumps": {
+        Pumps: {
           ...pumps(before),
           rows: [
             {
@@ -613,7 +609,7 @@ describe("variable actions", () => {
       type: "addVariable",
       placeId: null,
     });
-    state = apply(state, { type: "addVariable", placeId: "place-pumps" });
+    state = apply(state, { type: "addVariable", placeId: "Pumps" });
     // A per-place "variable1" would shadow the top-level one — a synthesis
     // error — so the generated name skips it.
     expect(pumps(state).variables[0]!.name).toBe("variable2");
@@ -622,7 +618,7 @@ describe("variable actions", () => {
 
     const duplicated = apply(baseState(), {
       type: "duplicateVariable",
-      placeId: "place-pumps",
+      placeId: "Pumps",
       index: 0,
     });
     const withTopLevelClash = apply(
@@ -633,7 +629,7 @@ describe("variable actions", () => {
           { name: "wear2", type: "real", expression: "0", optimize: null },
         ],
       },
-      { type: "duplicateVariable", placeId: "place-pumps", index: 0 },
+      { type: "duplicateVariable", placeId: "Pumps", index: 0 },
     );
     expect(pumps(duplicated).variables[1]!.name).toBe("wear2");
     // "wear2" is taken at the top level, so the copy skips to "wear3".
@@ -673,7 +669,7 @@ describe("variable actions", () => {
 
     const deleted = apply(baseState(), {
       type: "deleteVariable",
-      placeId: "place-pumps",
+      placeId: "Pumps",
       index: 0,
     });
     expect(pumps(deleted).variables).toHaveLength(0);
@@ -697,7 +693,7 @@ describe("token row actions", () => {
   it("adds a row with type-appropriate default cells", () => {
     const state = apply(baseState(), {
       type: "addTokenRow",
-      placeId: "place-pumps",
+      placeId: "Pumps",
     });
     const added = pumps(state).rows[2]!;
     expect(added.kind).toBe("fixed");
@@ -709,7 +705,7 @@ describe("token row actions", () => {
   it("creates the place state on first touch", () => {
     const state = apply(EMPTY_AD_HOC_STATE, {
       type: "addTokenRow",
-      placeId: "place-pumps",
+      placeId: "Pumps",
     });
     expect(pumps(state).rows).toHaveLength(1);
   });
@@ -717,7 +713,7 @@ describe("token row actions", () => {
   it("deletes and duplicates rows", () => {
     const deleted = apply(baseState(), {
       type: "deleteTokenRow",
-      placeId: "place-pumps",
+      placeId: "Pumps",
       row: 0,
     });
     expect(pumps(deleted).rows).toHaveLength(1);
@@ -725,7 +721,7 @@ describe("token row actions", () => {
 
     const duplicated = apply(baseState(), {
       type: "duplicateTokenRow",
-      placeId: "place-pumps",
+      placeId: "Pumps",
       row: 0,
     });
     expect(pumps(duplicated).rows).toHaveLength(3);
@@ -736,25 +732,25 @@ describe("token row actions", () => {
   it("round-trips a row's kind with count retention", () => {
     let state = apply(baseState(), {
       type: "setTokenRowKind",
-      placeId: "place-pumps",
+      placeId: "Pumps",
       row: 0,
       rowKind: "dynamic",
     });
     state = apply(state, {
       type: "setExpression",
-      target: { kind: "count", placeId: "place-pumps", row: 0 },
+      target: { kind: "count", placeId: "Pumps", row: 0 },
       expression: "5",
     });
     state = apply(state, {
       type: "setTokenRowKind",
-      placeId: "place-pumps",
+      placeId: "Pumps",
       row: 0,
       rowKind: "fixed",
     });
     expect(pumps(state).rows[0]!.kind).toBe("fixed");
     state = apply(state, {
       type: "setTokenRowKind",
-      placeId: "place-pumps",
+      placeId: "Pumps",
       row: 0,
       rowKind: "optimized",
     });
@@ -770,14 +766,14 @@ describe("token row actions", () => {
   it("shares and un-shares columns through the retained-value transitions", () => {
     let state = apply(baseState(), {
       type: "shareColumn",
-      placeId: "place-pumps",
+      placeId: "Pumps",
       field: "pressure",
       column: 0,
     });
     expect(pumps(state).sharedColumns.pressure?.expression).toBe("wear + 1");
     state = apply(state, {
       type: "unshareColumn",
-      placeId: "place-pumps",
+      placeId: "Pumps",
       field: "pressure",
     });
     expect(pumps(state).sharedColumns.pressure).toBeUndefined();
@@ -792,7 +788,7 @@ describe("token row actions", () => {
 describe("adHocActionCoalescingKey", () => {
   const target = {
     kind: "cell",
-    placeId: "place-pumps",
+    placeId: "Pumps",
     row: 0,
     column: 1,
   } as const;
@@ -865,20 +861,20 @@ describe("adHocActionCoalescingKey", () => {
 describe("action schemas", () => {
   it("accepts every action the reducer handles and rejects unknown keys", () => {
     const parsed = adHocActionInputSchemas.setExpression.safeParse({
-      target: { kind: "cell", placeId: "place-pumps", row: 0, column: 1 },
+      target: { kind: "cell", placeId: "Pumps", row: 0, column: 1 },
       expression: "1 + 1",
     });
     expect(parsed.success).toBe(true);
 
     const unknownKey = adHocActionInputSchemas.setExpression.safeParse({
-      target: { kind: "cell", placeId: "place-pumps", row: 0, column: 1 },
+      target: { kind: "cell", placeId: "Pumps", row: 0, column: 1 },
       expression: "1",
       extra: true,
     });
     expect(unknownKey.success).toBe(false);
 
     const badTarget = adHocActionInputSchemas.toggleSelection.safeParse({
-      target: { kind: "cell", placeId: "place-pumps", row: -1, column: 0 },
+      target: { kind: "cell", placeId: "Pumps", row: -1, column: 0 },
       on: true,
     });
     expect(badTarget.success).toBe(false);
@@ -898,17 +894,21 @@ describe("helpers", () => {
   });
 
   it("adHocPlaceStateFor defaults by colour", () => {
-    expect(
-      adHocPlaceStateFor(EMPTY_AD_HOC_STATE, context, "place-pumps"),
-    ).toEqual({ kind: "coloured", variables: [], rows: [], sharedColumns: {} });
-    expect(
-      adHocPlaceStateFor(EMPTY_AD_HOC_STATE, context, "place-queue"),
-    ).toEqual({ kind: "uncoloured", count: emptyAdHocValue("0") });
+    expect(adHocPlaceStateFor(EMPTY_AD_HOC_STATE, context, "Pumps")).toEqual({
+      kind: "coloured",
+      variables: [],
+      rows: [],
+      sharedColumns: {},
+    });
+    expect(adHocPlaceStateFor(EMPTY_AD_HOC_STATE, context, "Queue")).toEqual({
+      kind: "uncoloured",
+      count: emptyAdHocValue("0"),
+    });
   });
 
   it("defaultAdHocCellsFor seeds empty cells that read as the type's neutral", () => {
     expect(
-      defaultAdHocCellsFor(context, "place-pumps").map((c) => c.expression),
+      defaultAdHocCellsFor(context, "Pumps").map((c) => c.expression),
     ).toEqual(["", ""]);
     expect(newAdHocVariable([]).name).toBe("variable1");
   });
@@ -931,20 +931,20 @@ describe("building a state entirely from actions", () => {
         target: { kind: "variable", placeId: null, index: 0 },
         expression: "0.5",
       },
-      { type: "addTokenRow", placeId: "place-pumps" },
+      { type: "addTokenRow", placeId: "Pumps" },
       {
         type: "setExpression",
-        target: { kind: "cell", placeId: "place-pumps", row: 0, column: 0 },
+        target: { kind: "cell", placeId: "Pumps", row: 0, column: 0 },
         expression: "scenario.spread * 2",
       },
       {
         type: "toggleSelection",
-        target: { kind: "cell", placeId: "place-pumps", row: 0, column: 0 },
+        target: { kind: "cell", placeId: "Pumps", row: 0, column: 0 },
         on: true,
       },
       {
         type: "setExpression",
-        target: { kind: "count", placeId: "place-queue", row: null },
+        target: { kind: "count", placeId: "Queue", row: null },
         expression: "4",
       },
     ];

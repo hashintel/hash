@@ -15,7 +15,6 @@ import {
   isInterface,
   resolveComponent,
   resolveImplementation,
-  validateEntityName,
 } from "@hashintel/petrinaut-core";
 
 import { CompositionContext } from "../../../../../../../react/document/composition-context";
@@ -29,7 +28,7 @@ import { UI_MESSAGES } from "../../../../shared/ui-messages";
 import { implementationItems } from "../../../shared/implementation-items";
 import { DeleteItemButton } from "../../delete-item-button";
 import { DescriptionField } from "../../description-field";
-import { DraftFieldInput } from "../../draft-field-input";
+import { EntityIdField } from "../../entity-id-field";
 import { fieldsSectionStyle, itemTitleStyle } from "../../styles";
 import { useComponentInstancePropertiesContext } from "../context";
 
@@ -67,18 +66,18 @@ const ImplementationField: React.FC = () => {
   const description =
     binding?.kind === "bound"
       ? binding.chosenBy === "instance"
-        ? `Runs ${binding.implementation.name}, chosen for this instance.`
-        : `Runs ${binding.implementation.name}, the document's default.`
+        ? `Runs ${binding.implementation.id}, chosen for this instance.`
+        : `Runs ${binding.implementation.id}, the document's default.`
       : binding?.kind === "unbound"
-        ? describeUnboundInstance(binding, instance.name)
+        ? describeUnboundInstance(binding, instance.id)
         : undefined;
   const documentDefault = defaultImplementation(
     petriNetDefinition,
     instance.component,
   );
-  const defaultName =
+  const defaultId =
     documentDefault &&
-    resolveComponent(petriNetDefinition, documentDefault, libraries)?.name;
+    resolveComponent(petriNetDefinition, documentDefault, libraries)?.id;
   const implementations = implementationItems(
     petriNetDefinition,
     instance.component,
@@ -128,9 +127,9 @@ const ImplementationField: React.FC = () => {
             {
               value: "default",
               text:
-                defaultName === undefined
+                defaultId === undefined
                   ? "Document default (none)"
-                  : `Document default (${defaultName})`,
+                  : `Document default (${defaultId})`,
             },
             ...implementations,
           ]}
@@ -150,7 +149,7 @@ const ComponentField: React.FC = () => {
     return (
       <Form.Field label="Component" size="sm">
         <div className={hintTextStyle}>
-          {component?.name ?? "The referenced component no longer exists."}
+          {component?.id ?? "The referenced component no longer exists."}
         </div>
       </Form.Field>
     );
@@ -160,7 +159,7 @@ const ComponentField: React.FC = () => {
   const library = state?.status === "resolved" ? state.library.name : from;
   let text = `The import ${from} did not resolve.`;
   if (component) {
-    text = `${component.name}, from ${library}`;
+    text = `${component.id}, from ${library}`;
   } else if (state?.status === "resolved") {
     text = `${library} has no component ${id}.`;
   } else if (state?.status === "failed") {
@@ -183,18 +182,7 @@ export const ComponentInstanceMainContent: React.FC = () => {
   return (
     <SectionList>
       <Form.Section className={fieldsSectionStyle}>
-        <DraftFieldInput
-          label="Name"
-          sourceId={instance.id}
-          sourceValue={instance.name}
-          validate={validateEntityName}
-          onCommit={(name) =>
-            updateComponentInstance({
-              instanceId: instance.id,
-              update: { name },
-            })
-          }
-        />
+        <EntityIdField kind="componentInstance" id={instance.id} />
 
         <DescriptionField
           sourceId={instance.id}
@@ -219,14 +207,12 @@ export const ComponentInstanceMainContent: React.FC = () => {
               <Form.Field
                 key={param.id}
                 label={param.name}
-                labelTooltip={`Variable: ${param.variableName} (${param.type})`}
+                labelTooltip={`ID: ${param.id} (${param.type})`}
                 size="sm"
                 disabled={isDisabled}
                 className={paramFieldLabelStyle}
                 descriptionBottom={
-                  <span className={paramVarNameStyle}>
-                    {param.variableName}
-                  </span>
+                  <span className={paramVarNameStyle}>{param.id}</span>
                 }
               >
                 <Tooltip
@@ -269,7 +255,7 @@ export const ComponentInstanceTitle: React.FC = () => {
   const { component } = useComponentInstancePropertiesContext();
   return (
     <span className={itemTitleStyle}>
-      {component?.name ?? "Component"} instance
+      {component?.id ?? "Component"} instance
     </span>
   );
 };

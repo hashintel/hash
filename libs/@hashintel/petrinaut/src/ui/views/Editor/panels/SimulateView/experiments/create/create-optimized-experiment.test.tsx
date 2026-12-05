@@ -4,8 +4,6 @@
 import { renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { toPetrinautId } from "@hashintel/petrinaut-core";
-
 import { SDCPNContext } from "../../../../../../../react/document/sdcpn-context";
 import { ExperimentsActionsContext } from "../../../../../../../react/experiments/context";
 import { OptimizationsContext } from "../../../../../../../react/optimizations/context";
@@ -171,7 +169,7 @@ describe("useCreateOptimizedExperiment", () => {
           recovery_days: { kind: "optimize", domain: { kind: "integer" } },
         },
       },
-      objective: { metricId: toPetrinautId("peak"), direction: "minimize" },
+      objective: { metricId: "peak", direction: "minimize" },
       execution: { seedsPerTrial: 8 },
       study: { trials: 12 },
     });

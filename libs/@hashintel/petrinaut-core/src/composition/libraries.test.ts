@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 
-import { toPetrinautId } from "../document/petrinaut-id";
 import { isInterface, resolveComponent } from "./interfaces";
 import { resolveLibrary, type Library } from "./libraries";
 import { gateLibrary, logistics, tankLibrary } from "./libraries.test-helpers";
@@ -23,34 +22,19 @@ describe("resolveLibrary", () => {
     const library = resolveLibrary(logistics.id, logistics);
 
     expect(library).toMatchObject({ id: logistics.id, name: "Logistics" });
-    expect(library.components.map(({ id, name }) => [id, name])).toEqual([
-      ["scale", "Scale"],
-      ["belt", "Belt"],
-    ]);
+    expect(library.components.map(({ id }) => id)).toEqual(["Scale", "Belt"]);
   });
 
-  it("makes a component without a body an interface, its ports under their ids as a document reads them", () => {
+  it("makes a component without a body an interface, its ports and parameters under the ids the library gives them", () => {
     const [iface] = resolveLibrary(logistics.id, logistics).components;
 
     expect(iface && isInterface(iface)).toBe(true);
     expect(iface?.transitions).toEqual([]);
     expect(iface?.places).toMatchObject([
-      {
-        id: toPetrinautId("in"),
-        name: "In",
-        isPort: true,
-        portDirection: "in",
-      },
-      {
-        id: toPetrinautId("out"),
-        name: "Out",
-        isPort: true,
-        portDirection: "out",
-      },
+      { id: "In", isPort: true, portDirection: "in" },
+      { id: "Out", isPort: true, portDirection: "out" },
     ]);
-    expect(iface?.parameters).toMatchObject([
-      { id: toPetrinautId("rate"), variableName: "rate" },
-    ]);
+    expect(iface?.parameters).toMatchObject([{ id: "rate", name: "Rate" }]);
   });
 
   it("marks the places of a body that the ports name, and wires its arcs to them", () => {
@@ -58,12 +42,10 @@ describe("resolveLibrary", () => {
 
     expect(running && isInterface(running)).toBe(false);
     expect(running?.places.map(({ id, isPort }) => [id, isPort])).toEqual([
-      [toPetrinautId("in"), true],
-      [toPetrinautId("out"), true],
+      ["In", true],
+      ["Out", true],
     ]);
-    expect(running?.transitions[0]?.inputArcs[0]?.placeId).toBe(
-      toPetrinautId("in"),
-    );
+    expect(running?.transitions[0]?.inputArcs[0]?.placeId).toBe("In");
   });
 
   it("leaves a place of a body that no port names off the ports, whatever it says", () => {
@@ -75,8 +57,7 @@ describe("resolveLibrary", () => {
           places: [
             ...belt!.body!.places,
             {
-              id: "buffer",
-              name: "Buffer",
+              id: "Buffer",
               colorId: null,
               dynamicsEnabled: false,
               isPort: true,
@@ -92,23 +73,23 @@ describe("resolveLibrary", () => {
     const buffer = resolveLibrary(logistics.id, library).components[0]
       ?.places[2];
 
-    expect(buffer).toMatchObject({ name: "Buffer" });
+    expect(buffer).toMatchObject({ id: "Buffer" });
     expect(buffer).not.toHaveProperty("isPort");
     expect(buffer).not.toHaveProperty("portDirection");
   });
 
-  it("declares one token type per name for the ports of an interface", () => {
+  it("declares one token type per id for the ports of an interface", () => {
     const parcel = {
-      name: "Parcel",
+      id: "Parcel",
       displayColor: "#1E90FF",
-      elements: [{ name: "weight", type: "real" as const }],
+      elements: [{ id: "weight", type: "real" as const }],
     };
     const library = withComponents([
       {
         ...scale!,
         ports: [
-          { id: "in", name: "In", tokenType: parcel },
-          { id: "out", name: "Out", tokenType: parcel },
+          { id: "In", tokenType: parcel },
+          { id: "Out", tokenType: parcel },
         ],
       },
     ]);
@@ -116,21 +97,21 @@ describe("resolveLibrary", () => {
     const [iface] = resolveLibrary(logistics.id, library).components;
 
     expect(iface?.types).toMatchObject([
-      { name: "Parcel", elements: [{ name: "weight", type: "real" }] },
+      { id: "Parcel", elements: [{ id: "weight", type: "real" }] },
     ]);
     expect(iface?.places.map(({ colorId }) => colorId)).toEqual([
-      iface?.types[0]?.id,
-      iface?.types[0]?.id,
+      "Parcel",
+      "Parcel",
     ]);
   });
 
-  it("keeps the token types of two libraries apart, whatever ids their components and ports share", () => {
+  it("keeps the token types of two libraries apart, whatever ids their components, ports and types share", () => {
     const north = gateLibrary("@hashintel/north", {
-      name: "weight",
+      id: "weight",
       type: "real",
     });
     const south = gateLibrary("@hashintel/south", {
-      name: "count",
+      id: "count",
       type: "integer",
     });
     const libraries = new Map(
@@ -140,14 +121,16 @@ describe("resolveLibrary", () => {
       ]),
     );
     const typeOf = (from: string) =>
-      resolveComponent({}, { from, id: "gate" }, libraries)?.types[0];
+      resolveComponent({}, { from, id: "Gate" }, libraries)?.types[0];
 
-    expect(typeOf(north.id)?.elements).toMatchObject([{ name: "weight" }]);
-    expect(typeOf(south.id)?.elements).toMatchObject([{ name: "count" }]);
-    expect(typeOf(north.id)?.id).not.toBe(typeOf(south.id)?.id);
-    expect(typeOf(north.id)?.elements[0]?.elementId).not.toBe(
-      typeOf(south.id)?.elements[0]?.elementId,
-    );
+    expect(typeOf(north.id)).toMatchObject({
+      id: "Parcel",
+      elements: [{ id: "weight" }],
+    });
+    expect(typeOf(south.id)).toMatchObject({
+      id: "Parcel",
+      elements: [{ id: "count" }],
+    });
   });
 
   it("gives the same components each time it reads the same library", () => {
@@ -158,37 +141,32 @@ describe("resolveLibrary", () => {
 
   describe("the ids a body writes", () => {
     const north = tankLibrary("@hashintel/north", {
-      name: "level",
+      id: "level",
       type: "real",
     });
     const south = tankLibrary("@hashintel/south", {
-      name: "count",
+      id: "count",
       type: "integer",
     });
     const tankOf = (library: Library): Component =>
       resolveLibrary(library.id, library).components[0]!;
-    /** The ids of what only the body can name: all but its port. */
-    const internalIds = (tank: Component): string[] => [
-      ...tank.types.flatMap((type) => [
-        type.id,
-        ...type.elements.map(({ elementId }) => elementId),
-      ]),
-      ...tank.differentialEquations.map(({ id }) => id),
-      ...tank.transitions.map(({ id }) => id),
-      ...tank.places.filter(({ isPort }) => !isPort).map(({ id }) => id),
-    ];
 
-    it("gives a type, an equation, a transition and a place that is no port ids no other library and no document has", () => {
-      const ids = [
-        ...internalIds(tankOf(north)),
-        ...internalIds(tankOf(south)),
-      ];
-
-      expect(ids).toHaveLength(10);
-      expect(new Set(ids).size).toBe(ids.length);
-      // What a document that writes the same words holds.
-      for (const written of ["fluid", "amount", "drain", "fill", "store"]) {
-        expect(ids).not.toContain(toPetrinautId(written));
+    it("keeps the id of a type, an attribute, an equation, a transition and a place as written", () => {
+      for (const [tank, attribute] of [
+        [tankOf(north), "level"],
+        [tankOf(south), "count"],
+      ] as const) {
+        expect(
+          tank.types.map(({ id, elements }) => [
+            id,
+            elements.map((element) => element.id),
+          ]),
+        ).toEqual([["Fluid", [attribute]]]);
+        expect(tank.differentialEquations.map(({ id }) => id)).toEqual([
+          "Drain",
+        ]);
+        expect(tank.transitions.map(({ id }) => id)).toEqual(["Fill"]);
+        expect(tank.places.map(({ id }) => id)).toEqual(["In", "Store"]);
       }
     });
 
@@ -208,13 +186,14 @@ describe("resolveLibrary", () => {
       }
     });
 
-    it("leaves a port under the id a document names it by, and carries an arc onto a place that is no port to that place's id", () => {
+    it("leaves a port under the id a document names it by, and an arc onto a place that is no port on that place", () => {
       const tank = tankOf(north);
       const [port, store] = tank.places;
       const [fill] = tank.transitions;
 
-      expect(port).toMatchObject({ id: toPetrinautId("in"), isPort: true });
-      expect(store?.id).not.toBe(toPetrinautId("store"));
+      expect(port).toMatchObject({ id: "In", isPort: true });
+      expect(store).toMatchObject({ id: "Store" });
+      expect(store).not.toHaveProperty("isPort");
       expect(fill?.inputArcs[0]?.placeId).toBe(port?.id);
       expect(fill?.outputArcs[0]?.endpoint).toEqual({
         kind: "place",
@@ -233,27 +212,24 @@ describe("resolveLibrary", () => {
     );
   });
 
-  it("refuses two components with one id, naming both", () => {
-    const library = withComponents([scale!, { ...belt!, id: "scale" }]);
+  it("refuses two components with one id", () => {
+    const library = withComponents([scale!, { ...belt!, id: "Scale" }]);
 
     expect(resolving(library)).toThrow(
-      "The library `@hashintel/logistics` has two components with the id `scale`: `Scale` and `Belt`.",
+      "The library `@hashintel/logistics` has two components with the id `Scale`.",
     );
   });
 
-  it("refuses two ports of a component with one id, naming both", () => {
+  it("refuses two ports of a component with one id", () => {
     const library = withComponents([
       {
         ...scale!,
-        ports: [
-          { id: "in", name: "In" },
-          { id: "in", name: "Feed" },
-        ],
+        ports: [{ id: "In" }, { id: "In", direction: "out" }],
       },
     ]);
 
     expect(resolving(library)).toThrow(
-      "The component `Scale` of library `@hashintel/logistics` has two ports with the id `in`: `In` and `Feed`.",
+      "The component `Scale` of library `@hashintel/logistics` has two ports with the id `In`.",
     );
   });
 
@@ -267,17 +243,28 @@ describe("resolveLibrary", () => {
     ]);
 
     expect(resolving(library)).toThrow(
-      "has two parameters with the id `rate`: `Rate` and `Speed`.",
+      "has two parameters with the id `rate`.",
     );
   });
 
   it.each([
     ["a component", { ...scale, id: undefined }],
-    ["a port", { ...scale, ports: [{ name: "In" }] }],
+    ["a port", { ...scale, ports: [{ direction: "in" }] }],
     ["a parameter", { ...scale, parameters: [{ name: "Rate" }] }],
   ])("refuses %s without an id", (_what, component) => {
     expect(resolving({ ...logistics, components: [component] })).toThrow(
       "The library `@hashintel/logistics` is not valid",
+    );
+  });
+
+  it("refuses an id that is not one of its kind, as a document does", () => {
+    expect(resolving(withComponents([{ ...scale!, id: "scale" }]))).toThrow(
+      "The component `scale` of library `@hashintel/logistics` is not valid: id: The ID of a component is written in PascalCase",
+    );
+    expect(
+      resolving(withComponents([{ ...scale!, ports: [{ id: "in" }] }])),
+    ).toThrow(
+      "is not valid: places.0.id: The ID of a place is written in PascalCase",
     );
   });
 
@@ -289,21 +276,11 @@ describe("resolveLibrary", () => {
 
   it("refuses a port that names no place of the body", () => {
     const library = withComponents([
-      { ...belt!, ports: [...belt!.ports, { id: "spill", name: "Spill" }] },
+      { ...belt!, ports: [...belt!.ports, { id: "Spill" }] },
     ]);
 
     expect(resolving(library)).toThrow(
-      "Port `Spill` of the component `Belt` of library `@hashintel/logistics` names the place `spill`, which its body does not have.",
-    );
-  });
-
-  it("refuses a port under another name than its place", () => {
-    const library = withComponents([
-      { ...belt!, ports: [{ id: "in", name: "Feed" }, belt!.ports[1]!] },
-    ]);
-
-    expect(resolving(library)).toThrow(
-      "names a place of its body that is called `In`",
+      "Port `Spill` of the component `Belt` of library `@hashintel/logistics` names a place its body does not have.",
     );
   });
 
@@ -313,9 +290,8 @@ describe("resolveLibrary", () => {
         ...belt!,
         ports: [
           {
-            id: "in",
-            name: "In",
-            tokenType: { name: "Parcel", displayColor: "#000", elements: [] },
+            id: "In",
+            tokenType: { id: "Parcel", displayColor: "#000", elements: [] },
           },
           belt!.ports[1]!,
         ],
@@ -325,23 +301,21 @@ describe("resolveLibrary", () => {
     expect(resolving(library)).toThrow("declares another token type");
   });
 
-  it("refuses one token type name declared in two ways", () => {
+  it("refuses one token type id declared in two ways", () => {
     const library = withComponents([
       {
         ...scale!,
         ports: [
           {
-            id: "in",
-            name: "In",
-            tokenType: { name: "Parcel", displayColor: "#000", elements: [] },
+            id: "In",
+            tokenType: { id: "Parcel", displayColor: "#000", elements: [] },
           },
           {
-            id: "out",
-            name: "Out",
+            id: "Out",
             tokenType: {
-              name: "Parcel",
+              id: "Parcel",
               displayColor: "#000",
-              elements: [{ name: "weight", type: "real" }],
+              elements: [{ id: "weight", type: "real" }],
             },
           },
         ],

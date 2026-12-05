@@ -1,11 +1,11 @@
 import { describe, expect, test } from "vitest";
 
-import { toPetrinautId, type Scenario } from "@hashintel/petrinaut-core";
-
 import {
   getEffectiveSelectedScenarioId,
   shouldNormalizeScenarioSelection,
 } from "./scenario-selection";
+
+import type { Scenario } from "@hashintel/petrinaut-core";
 
 const scenarios = [{ id: "first" }, { id: "second" }] as Scenario[];
 
@@ -23,15 +23,9 @@ describe("effective simulation scenario", () => {
     expect(getEffectiveSelectedScenarioId(scenarios, null, true)).toBe("first");
   });
 
-  test("resolves a scenario named by its id before conversion", () => {
-    const converted = [
-      { id: toPetrinautId("first") },
-      { id: toPetrinautId("second") },
-    ] as Scenario[];
-
-    expect(getEffectiveSelectedScenarioId(converted, "second")).toBe(
-      toPetrinautId("second"),
-    );
+  test("reads the requested id as written: one in another case is stale", () => {
+    expect(getEffectiveSelectedScenarioId(scenarios, "second")).toBe("second");
+    expect(getEffectiveSelectedScenarioId(scenarios, "Second")).toBe("first");
   });
 });
 

@@ -18,32 +18,43 @@ const codeFieldDescriptionStyle = css({
   },
 });
 
+const idInputStyle = css({
+  "& input": {
+    fontFamily: "mono",
+  },
+});
+
 export const MetricFormBody = ({
   form,
   metricSessionId,
+  validateId,
 }: {
   form: MetricFormInstance;
   metricSessionId: string;
+  /** Why the draft cannot be the metric's id, or undefined when it can. */
+  validateId: (draft: string) => string | undefined;
 }) => {
-  const { name, description, code } = useStore(
+  const { id, description, code } = useStore(
     form.store,
     (state) => state.values,
   );
-  const nameIsBlank = name !== "" && name.trim() === "";
+  // An id not typed yet is no mistake to point at: the footer says it is missing.
+  const idError = id === "" ? undefined : validateId(id);
 
   return (
     <SectionList>
       <Section title="General" collapsible defaultOpen>
         <Form.Field
-          label="Metric name"
+          label="ID"
           size="sm"
-          errors={nameIsBlank ? ["Metric name is required."] : undefined}
+          errors={idError ? [idError] : undefined}
         >
           <TextInput
             size="sm"
-            value={name}
-            onChange={(value) => form.setFieldValue("name", value)}
-            invalid={nameIsBlank}
+            className={idInputStyle}
+            value={id}
+            onChange={(value) => form.setFieldValue("id", value)}
+            invalid={idError !== undefined}
           />
         </Form.Field>
 
@@ -66,7 +77,7 @@ export const MetricFormBody = ({
           description={
             <>
               Function body invoked with{" "}
-              <code>state.places.&lt;Place&nbsp;Name&gt;</code> providing{" "}
+              <code>state.places.&lt;Place&nbsp;ID&gt;</code> providing{" "}
               <code>count</code> and (for colored places) <code>tokens</code>.
               Must <code>return</code> a finite number.
             </>

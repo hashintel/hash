@@ -1,5 +1,4 @@
 import { pastePayloadIntoSDCPN } from "../clipboard/paste";
-import { toPetrinautId } from "../document/petrinaut-id";
 import {
   DEFAULT_PETRINAUT_EXTENSIONS,
   isSelectionTypeAvailableForExtensions,
@@ -69,8 +68,9 @@ const resolveTargetNet = (
     return sdcpn;
   }
 
-  const componentId = toPetrinautId(targetComponentId);
-  const component = sdcpn.components?.find(({ id }) => id === componentId);
+  const component = sdcpn.components?.find(
+    ({ id }) => id === targetComponentId,
+  );
   if (!component) {
     throw new Error(
       `Component with ID \`${targetComponentId}\` does not exist.`,

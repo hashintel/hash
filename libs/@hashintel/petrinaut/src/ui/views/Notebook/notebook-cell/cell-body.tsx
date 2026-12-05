@@ -6,11 +6,13 @@ import {
 
 import { useIsReadOnly } from "../../../../react/editing/use-is-read-only";
 import { usePetrinautMutations } from "../../../../react/editing/use-petrinaut-mutations";
-import { arcPlaceId, placeName } from "../notebook-model";
+import { arcPlaceId } from "../notebook-model";
+import { idPartId } from "./cell-body-parts";
 import { fieldLabelStyle, fieldRowStyle, fieldValueStyle } from "./part-styles";
 import {
   BodyCodeBlock,
   FieldRow,
+  PartIdField,
   PartSelect,
   PartTextField,
   WidgetPart,
@@ -68,10 +70,7 @@ const UNTYPED = "__untyped__";
 /** What a select of a token type offers: no type, then every type of the net. */
 const tokenTypeOptions = (net: ActiveNetDefinition) => [
   { value: UNTYPED, label: "untyped" },
-  ...net.types.map((color) => ({
-    value: color.id,
-    label: color.name || color.id,
-  })),
+  ...net.types.map((color) => ({ value: color.id, label: color.id })),
 ];
 
 /** The types a field of a token type and a parameter can have. */
@@ -88,22 +87,16 @@ const PlaceBody: React.FC<{
 }> = ({ net, place, parts }) => {
   const { updatePlace } = usePetrinautMutations();
   const isReadOnly = useIsReadOnly();
-  const composedEquationNames = getPlaceDynamicsEquationIds(place).map(
-    (equationId) =>
-      net.differentialEquations.find(({ id }) => id === equationId)?.name ??
-      equationId,
-  );
+  const composedEquationIds = getPlaceDynamicsEquationIds(place);
 
   return (
     <>
-      <FieldRow label="Name" parts={parts} partId="name">
-        <PartTextField
-          sourceId={place.id}
-          value={place.name}
-          aria-label="Place name"
-          onCommit={(name) =>
-            updatePlace({ placeId: place.id, update: { name } })
-          }
+      <FieldRow label="ID" parts={parts} partId={idPartId}>
+        <PartIdField
+          kind="place"
+          id={place.id}
+          aria-label="Place ID"
+          onRenamed={parts.onCellRenamed}
         />
       </FieldRow>
       <FieldRow label="Type" parts={parts} partId="type">
@@ -139,8 +132,8 @@ const PlaceBody: React.FC<{
               />
             </WidgetPart>
             {place.dynamicsEnabled ? (
-              composedEquationNames.length > 0 ? (
-                <span>{composedEquationNames.join(" + ")}</span>
+              composedEquationIds.length > 0 ? (
+                <span>{composedEquationIds.join(" + ")}</span>
               ) : (
                 <span className={mutedStyle}>no equations composed</span>
               )
@@ -194,7 +187,6 @@ const INPUT_ARC_TYPES: { value: string; label: string }[] = [
 ];
 
 const ArcLine: React.FC<{
-  net: ActiveNetDefinition;
   transitionId: string;
   direction: "input" | "output";
   placeId: string;
@@ -204,7 +196,6 @@ const ArcLine: React.FC<{
   partId: string;
   parts: BodyPartContext;
 }> = ({
-  net,
   transitionId,
   direction,
   placeId,
@@ -227,7 +218,7 @@ const ArcLine: React.FC<{
           title="Jump to this place"
           onClick={() => parts.navigateToCell(placeId)}
         >
-          {placeName(net, placeId)}
+          {placeId}
         </button>
       </WidgetPart>
       <span>×</span>
@@ -270,13 +261,12 @@ const ArcLine: React.FC<{
 };
 
 const ArcLines: React.FC<{
-  net: ActiveNetDefinition;
   transitionId: string;
   direction: "input" | "output";
   arcs: { placeId: string | null; weight: number; arcType: string | null }[];
   partPrefix: string;
   parts: BodyPartContext;
-}> = ({ net, transitionId, direction, arcs, partPrefix, parts }) =>
+}> = ({ transitionId, direction, arcs, partPrefix, parts }) =>
   arcs.length > 0 ? (
     <div className={arcListStyle}>
       {arcs.map(({ placeId, weight, arcType }, index) =>
@@ -287,7 +277,6 @@ const ArcLines: React.FC<{
         ) : (
           <ArcLine
             key={`${placeId} ${String(index)}`}
-            net={net}
             transitionId={transitionId}
             direction={direction}
             placeId={placeId}
@@ -305,27 +294,23 @@ const ArcLines: React.FC<{
   );
 
 const TransitionBody: React.FC<{
-  net: ActiveNetDefinition;
   transition: Transition;
   parts: BodyPartContext;
-}> = ({ net, transition, parts }) => {
+}> = ({ transition, parts }) => {
   const { updateTransition } = usePetrinautMutations();
   return (
     <>
-      <FieldRow label="Name" parts={parts} partId="name">
-        <PartTextField
-          sourceId={transition.id}
-          value={transition.name}
-          aria-label="Transition name"
-          onCommit={(name) =>
-            updateTransition({ transitionId: transition.id, update: { name } })
-          }
+      <FieldRow label="ID" parts={parts} partId={idPartId}>
+        <PartIdField
+          kind="transition"
+          id={transition.id}
+          aria-label="Transition ID"
+          onRenamed={parts.onCellRenamed}
         />
       </FieldRow>
 
       <span className={sectionLabelStyle}>Inputs</span>
       <ArcLines
-        net={net}
         transitionId={transition.id}
         direction="input"
         arcs={transition.inputArcs.map((arc) => ({
@@ -339,7 +324,6 @@ const TransitionBody: React.FC<{
 
       <span className={sectionLabelStyle}>Outputs</span>
       <ArcLines
-        net={net}
         transitionId={transition.id}
         direction="output"
         arcs={transition.outputArcs.map((arc) => ({
@@ -393,14 +377,12 @@ const TypeBody: React.FC<{ color: Color; parts: BodyPartContext }> = ({
 
   return (
     <>
-      <FieldRow label="Name" parts={parts} partId="name">
-        <PartTextField
-          sourceId={color.id}
-          value={color.name}
-          aria-label="Type name"
-          onCommit={(name) =>
-            updateType({ typeId: color.id, update: { name } })
-          }
+      <FieldRow label="ID" parts={parts} partId={idPartId}>
+        <PartIdField
+          kind="type"
+          id={color.id}
+          aria-label="Type ID"
+          onRenamed={parts.onCellRenamed}
         />
       </FieldRow>
       <FieldRow label="Display color" parts={parts} partId="display-color">
@@ -416,35 +398,19 @@ const TypeBody: React.FC<{ color: Color; parts: BodyPartContext }> = ({
       <span className={sectionLabelStyle}>Fields</span>
       {color.elements.length > 0 ? (
         <div className={arcListStyle}>
-          {color.elements.map((element) => (
-            <div
-              key={element.elementId}
-              className={cx(partLineStyle, cellLineStyle)}
-            >
-              <WidgetPart
-                parts={parts}
-                partId={`field-${element.elementId}`}
-                column={0}
-              >
-                <PartTextField
-                  sourceId={element.elementId}
-                  value={element.name}
-                  aria-label="Field name"
-                  onCommit={(name) =>
-                    updateTypeElement({
-                      typeId: color.id,
-                      elementId: element.elementId,
-                      update: { name },
-                    })
-                  }
+          {color.elements.map((element, index) => (
+            // eslint-disable-next-line react/no-array-index-key -- the line edits the field's id, and stays mounted when it changes
+            <div key={index} className={cx(partLineStyle, cellLineStyle)}>
+              <WidgetPart parts={parts} partId={`field-${index}`} column={0}>
+                <PartIdField
+                  kind="typeElement"
+                  id={element.id}
+                  ownerId={color.id}
+                  aria-label="Field ID"
                 />
               </WidgetPart>
               <span>:</span>
-              <WidgetPart
-                parts={parts}
-                partId={`field-${element.elementId}`}
-                column={1}
-              >
+              <WidgetPart parts={parts} partId={`field-${index}`} column={1}>
                 <PartSelect
                   aria-label="Field type"
                   value={element.type}
@@ -452,7 +418,7 @@ const TypeBody: React.FC<{ color: Color; parts: BodyPartContext }> = ({
                   onChange={(value) =>
                     updateTypeElement({
                       typeId: color.id,
-                      elementId: element.elementId,
+                      elementId: element.id,
                       update: { type: value as "real" | "integer" | "boolean" },
                     })
                   }
@@ -485,18 +451,12 @@ const ParameterBody: React.FC<{
           }
         />
       </FieldRow>
-      <FieldRow label="Variable name" parts={parts} partId="variable-name">
-        <PartTextField
-          sourceId={parameter.id}
-          value={parameter.variableName}
-          aria-label="Variable name"
-          isValid={(draft) => /^[A-Za-z_$][\w$]*$/.test(draft)}
-          onCommit={(variableName) =>
-            updateParameter({
-              parameterId: parameter.id,
-              update: { variableName },
-            })
-          }
+      <FieldRow label="ID" parts={parts} partId={idPartId}>
+        <PartIdField
+          kind="parameter"
+          id={parameter.id}
+          aria-label="Parameter ID"
+          onRenamed={parts.onCellRenamed}
         />
       </FieldRow>
       <FieldRow label="Type" parts={parts} partId="type">
@@ -537,17 +497,12 @@ const EquationBody: React.FC<{
   const { updateDifferentialEquation } = usePetrinautMutations();
   return (
     <>
-      <FieldRow label="Name" parts={parts} partId="name">
-        <PartTextField
-          sourceId={equation.id}
-          value={equation.name}
-          aria-label="Equation name"
-          onCommit={(name) =>
-            updateDifferentialEquation({
-              equationId: equation.id,
-              update: { name },
-            })
-          }
+      <FieldRow label="ID" parts={parts} partId={idPartId}>
+        <PartIdField
+          kind="differentialEquation"
+          id={equation.id}
+          aria-label="Equation ID"
+          onRenamed={parts.onCellRenamed}
         />
       </FieldRow>
       <FieldRow label="Applies to type" parts={parts} partId="type">
@@ -589,9 +544,7 @@ export const CellBody: React.FC<{
     case "place":
       return <PlaceBody net={net} place={cell.place} parts={parts} />;
     case "transition":
-      return (
-        <TransitionBody net={net} transition={cell.transition} parts={parts} />
-      );
+      return <TransitionBody transition={cell.transition} parts={parts} />;
     case "type":
       return <TypeBody color={cell.color} parts={parts} />;
     case "differentialEquation":

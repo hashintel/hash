@@ -29,9 +29,9 @@ type LoweringPayload = {
 };
 
 /**
- * Synthesis reads only a place's id, name, and colour, and only a type's
- * identity and elements — geometry and dynamics fields must not churn the
- * key (dragging a node would re-lower otherwise).
+ * Synthesis reads only a place's id and colour, and only a type's identity
+ * and elements — geometry and dynamics fields must not churn the key
+ * (dragging a node would re-lower otherwise).
  */
 const projectAdHocContext = (
   context: AdHocSynthesisContext,
@@ -39,7 +39,6 @@ const projectAdHocContext = (
   netParameters: context.netParameters,
   places: context.places.map((place) => ({
     id: place.id,
-    name: place.name,
     colorId: place.colorId,
     dynamicsEnabled: false,
     x: 0,
@@ -47,7 +46,6 @@ const projectAdHocContext = (
   })),
   types: context.types.map((type) => ({
     id: type.id,
-    name: type.name,
     iconSlug: type.iconSlug,
     displayColor: type.displayColor,
     elements: type.elements,

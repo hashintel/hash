@@ -335,7 +335,7 @@ export const GraphExplorer: React.FC<GraphExplorerProps> = ({
             placeColors={graph.placeColors}
             focusId={graph.focusId}
             onNavigate={(node) =>
-              onNavigate({ type: node.kind, id: node.id, name: node.name })
+              onNavigate({ type: node.kind, id: node.id, name: node.id })
             }
           />
         </Panel>

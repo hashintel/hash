@@ -3,7 +3,7 @@
  * focused on, compute which Variable rows, Parameter rows, and value cells
  * are connected to it — the rows its expression reads, and the cells that
  * read it. References follow the form's vocabulary: `scenario.<name>` is a
- * top-level Variable, `parameters.<name>` a net parameter, and a bare name a
+ * top-level Variable, `parameters.<id>` a net parameter, and a bare name a
  * variable of the enclosing place.
  */
 
@@ -59,7 +59,7 @@ export const sameAdHocFocusTarget = (
 interface ExpressionReferences {
   /** Names referenced as `scenario.<name>`. */
   scenario: Set<string>;
-  /** Names referenced as `parameters.<name>`. */
+  /** Ids referenced as `parameters.<id>`. */
   parameters: Set<string>;
   /** Bare identifiers, resolvable against the enclosing place's variables. */
   bare: Set<string>;
@@ -89,7 +89,7 @@ function expressionReferences(expression: string): ExpressionReferences {
 function placeColourElements(
   context: AdHocSynthesisContext,
   placeId: string,
-): { name: string }[] {
+): { id: string }[] {
   const place = context.places.find((candidate) => candidate.id === placeId);
   const colour = place?.colorId
     ? context.types.find((type) => type.id === place.colorId)
@@ -102,7 +102,7 @@ function fieldNameAt(
   placeId: string,
   column: number,
 ): string | undefined {
-  return placeColourElements(context, placeId)[column]?.name;
+  return placeColourElements(context, placeId)[column]?.id;
 }
 
 function columnIndexOf(
@@ -111,7 +111,7 @@ function columnIndexOf(
   field: string,
 ): number | undefined {
   const index = placeColourElements(context, placeId).findIndex(
-    (element) => element.name === field,
+    (element) => element.id === field,
   );
   return index === -1 ? undefined : index;
 }
@@ -262,7 +262,7 @@ function focusedExpressions(
   }
   const elements = placeColourElements(context, focused.placeId);
   const expressions = elements.map((element, column) => {
-    const shared = place.sharedColumns[element.name];
+    const shared = place.sharedColumns[element.id];
     return shared ? shared.expression : (row.cells[column]?.expression ?? "");
   });
   if (row.kind === "template") {
@@ -299,12 +299,11 @@ export function computeAdHocHighlight(
         variableKeys.add(adHocVariableKey(null, name));
       }
     }
-    for (const name of references.parameters) {
-      const parameter = context.netParameters.find(
-        (candidate) => candidate.variableName === name,
-      );
-      if (parameter) {
-        parameterIds.add(parameter.id);
+    for (const parameterId of references.parameters) {
+      if (
+        context.netParameters.some((candidate) => candidate.id === parameterId)
+      ) {
+        parameterIds.add(parameterId);
       }
     }
     const scope = scopePlaceId(focused);
@@ -340,10 +339,12 @@ export function computeAdHocHighlight(
         : null;
     }
     if (focused.kind === "netParameter") {
-      const name = context.netParameters.find(
-        (parameter) => parameter.id === focused.parameterId,
-      )?.variableName;
-      return name ? (references) => references.parameters.has(name) : null;
+      const { parameterId } = focused;
+      return context.netParameters.some(
+        (parameter) => parameter.id === parameterId,
+      )
+        ? (references) => references.parameters.has(parameterId)
+        : null;
     }
     return null;
   })();

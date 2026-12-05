@@ -218,7 +218,7 @@ export const createActualModeTimelineFrameReader = (params: {
     const tokenCount = getActualModePlaceMarkingTokenCount(placeMarking);
     const defaultToken = Object.fromEntries(
       color.elements.map((element) => [
-        element.name,
+        element.id,
         defaultTokenAttributeValue(element.type),
       ]),
     ) as TokenRecord;

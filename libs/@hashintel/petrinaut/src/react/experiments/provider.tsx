@@ -338,7 +338,7 @@ export const ExperimentsProvider: React.FC<React.PropsWithChildren> = ({
     registrations,
     buildRequest,
     compiler,
-    netParameterVariableNames,
+    netParameterIds,
     onNote,
   }: {
     experiment: ExperimentRecord;
@@ -346,7 +346,7 @@ export const ExperimentsProvider: React.FC<React.PropsWithChildren> = ({
     registrations: readonly ExperimentBackendRegistration[];
     buildRequest: BuildExperimentRequest;
     compiler: SweptScenarioCompiler;
-    netParameterVariableNames: ReadonlySet<string>;
+    netParameterIds: ReadonlySet<string>;
     onNote: (note: { message: string }) => void;
   }) => {
     const experimentId = experiment.id;
@@ -367,7 +367,7 @@ export const ExperimentsProvider: React.FC<React.PropsWithChildren> = ({
         registrations,
         buildRequest,
         compiler,
-        netParameterVariableNames,
+        netParameterIds,
         onBackendChosen: (selection) => {
           rememberBackend(experimentId, selection.backend);
           recordChosenBackend(experiment, selection);
@@ -480,7 +480,7 @@ export const ExperimentsProvider: React.FC<React.PropsWithChildren> = ({
       input: samplePeriod === input.dt ? input : { ...input, dt: samplePeriod },
       clock,
       scenarioName:
-        scenario?.name ?? (input.adHocScenario ? "Ad-hoc scenario" : null),
+        scenario?.id ?? (input.adHocScenario ? "Ad-hoc scenario" : null),
       axes: compiled.axes,
       fixedScenarioValues: compiled.fixedScenarioValues,
       scenario: compiled.scenario,
@@ -533,9 +533,9 @@ export const ExperimentsProvider: React.FC<React.PropsWithChildren> = ({
             registrations,
             buildRequest,
             compiler: compiled.sweptCompiler,
-            netParameterVariableNames: new Set(
+            netParameterIds: new Set(
               compiledExperimentSdcpn.parameters.map(
-                (parameter) => parameter.variableName,
+                (parameter) => parameter.id,
               ),
             ),
             onNote,

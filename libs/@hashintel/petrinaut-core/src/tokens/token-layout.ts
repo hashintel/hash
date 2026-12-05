@@ -196,17 +196,17 @@ export function readTokenRecord(
 ): TokenRecord {
   assertTokenAligned(tokenByteOffset);
   const { f64, u8, u64 } = views;
-  // Element names come from the net definition: no prototype.
+  // Element ids come from the net definition: no prototype.
   const token = createUserKeyedRecord<TokenRecord[string]>();
   for (const field of layout.fields) {
     if (field.kind === "u64") {
       if (!stringPool) {
         throw new Error(
-          `readTokenRecord: layout contains string field "${field.element.name}" but no string pool was provided`,
+          `readTokenRecord: layout contains string field "${field.element.id}" but no string pool was provided`,
         );
       }
       const laneIndex = (tokenByteOffset + field.byteOffset) / 8;
-      token[field.element.name] = stringPool.get(Number(u64[laneIndex] ?? 0n));
+      token[field.element.id] = stringPool.get(Number(u64[laneIndex] ?? 0n));
       continue;
     }
     if (field.kind === "u64x2") {
@@ -214,14 +214,14 @@ export function readTokenRecord(
       const lo = u64[laneIndex] ?? 0n;
       const hi = u64[laneIndex + 1] ?? 0n;
       // eslint-disable-next-line no-bitwise -- lane assembly
-      token[field.element.name] = (hi << 64n) | lo;
+      token[field.element.id] = (hi << 64n) | lo;
       continue;
     }
     const encodedValue =
       field.kind === "f64"
         ? (f64[(tokenByteOffset + field.byteOffset) / 8] ?? 0)
         : (u8[tokenByteOffset + field.byteOffset] ?? 0);
-    token[field.element.name] = decodeTokenAttributeValue(
+    token[field.element.id] = decodeTokenAttributeValue(
       field.element,
       encodedValue,
     );
@@ -266,7 +266,7 @@ export function writeTokenValue(
 }
 
 /**
- * Encodes pre-sampled, already-encoded slot values (keyed by element name)
+ * Encodes pre-sampled, already-encoded slot values (keyed by element id)
  * into a fresh stride-sized byte block. Used by transition kernels, which
  * resolve distribution/uuid/string values in element declaration order before
  * packing. uuid values must already be bigints; string values must already be
@@ -286,7 +286,7 @@ export function encodeTokenValuesToBytes(
       field,
       views,
       0,
-      getOwn(encodedValuesByName, field.element.name) ??
+      getOwn(encodedValuesByName, field.element.id) ??
         (field.kind === "u64x2" ? NIL_UUID : 0),
     );
   }
@@ -314,13 +314,13 @@ export function encodeTokenToBytes(
     if (field.element.type === "string") {
       if (!stringPool) {
         throw new Error(
-          `encodeTokenToBytes: layout contains string field "${field.element.name}" but no string pool was provided`,
+          `encodeTokenToBytes: layout contains string field "${field.element.id}" but no string pool was provided`,
         );
       }
       const coerced = coerceTokenAttributeValue(
         field.element,
-        getOwn(record, field.element.name),
-        `${context}.${field.element.name}`,
+        getOwn(record, field.element.id),
+        `${context}.${field.element.id}`,
       );
       writeTokenValue(
         field,
@@ -332,8 +332,8 @@ export function encodeTokenToBytes(
     }
     const encodedValue = encodeTokenAttributeValue(
       field.element,
-      getOwn(record, field.element.name),
-      `${context}.${field.element.name}`,
+      getOwn(record, field.element.id),
+      `${context}.${field.element.id}`,
     );
     writeTokenValue(field, views, 0, encodedValue);
   }

@@ -17,9 +17,11 @@ The notebook shows in place of the canvas and its panels, and its Monaco
 editors use the same document URIs. An editor on either side attaches to the
 one model of its URI.
 
-An expanded cell edits in place: names, fields, arc weights, type
-assignments and code, through `usePetrinautMutations`, as the properties
-panel does. Adding and removing nodes, arcs and fields is done in the canvas
+An expanded cell edits in place: ids, fields, arc weights, type assignments
+and code, through `usePetrinautMutations`, as the properties panel does. An
+id changes through `useRenameEntity`, and the cell stays mounted, open and
+focused under its new id: the list keys a cell by its position in the net
+definition. Adding and removing nodes, arcs and fields is done in the canvas
 view.
 
 The folder splits into plain functions and views. `notebook-model`,

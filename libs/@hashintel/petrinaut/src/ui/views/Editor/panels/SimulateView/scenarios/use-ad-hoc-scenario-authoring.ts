@@ -10,8 +10,8 @@ import {
 import { SDCPNContext } from "../../../../../../react/document/sdcpn-context";
 import { LanguageClientContext } from "../../../../../../react/lsp/context";
 import { summarizeAdHocLspErrors } from "./ad-hoc-scenario-authoring/ad-hoc-lsp-errors";
-import { validateScenarioName } from "./ad-hoc-scenario-authoring/validate-scenario-name";
 
+import type { EntityIdDraftResult } from "../../../../../../react/editing/use-rename-entity";
 import type {
   AdHocScenarioState,
   PetrinautExtensionSettings,
@@ -21,28 +21,32 @@ import type {
 } from "@hashintel/petrinaut-core";
 
 interface AdHocScenarioDraft {
-  name: string;
+  id: string;
   description: string;
   state: AdHocScenarioState;
 }
 
 export interface UseAdHocScenarioAuthoringOptions {
   initial?: Partial<AdHocScenarioDraft>;
-  /** The scenario being edited: it may keep its name, which no other may take. */
-  scenarioId?: string;
+  /**
+   * Whether a draft can be the id of the scenario: an id of a scenario that
+   * nothing else of the root net has. The drawer of a scenario that exists
+   * lets it keep the id it has.
+   */
+  validateId: (draft: string) => EntityIdDraftResult;
   /**
    * A code-mode initial state the form cannot show as blocks. Kept verbatim
    * on save and shown read-only in the Initial state slot; the code reads
-   * `scenario.<identifier>` for each of `parameters`, so those Variables
-   * must stay exposed under the same name and type.
+   * `scenario.<id>` for each of `parameters`, so those Variables must stay
+   * exposed under the same name and type.
    */
   code?: { body: string; parameters: readonly ScenarioParameter[] };
 }
 
 /**
  * The stored parameters the code reads that the draft no longer exposes
- * under the same identifier and type — each one an error, since the saved
- * code would read a `scenario.<identifier>` the scenario no longer declares.
+ * under the same id and type — each one an error, since the saved code would
+ * read a `scenario.<id>` the scenario no longer declares.
  */
 const missingCodeParameterErrors = (
   state: AdHocScenarioState,
@@ -55,13 +59,12 @@ const missingCodeParameterErrors = (
           (variable) =>
             variable.exposed === true &&
             variable.type === parameter.type &&
-            adHocExposedParameterIdentifier(variable.name) ===
-              parameter.identifier,
+            adHocExposedParameterIdentifier(variable.name) === parameter.id,
         ),
     )
     .map(
-      ({ identifier }) =>
-        `Variable "${identifier}" is read by the scenario's code as scenario.${identifier}; keep it exposed with that name and type.`,
+      ({ id }) =>
+        `Variable "${id}" is read by the scenario's code as scenario.${id}; keep it exposed with that name and type.`,
     );
 
 /**
@@ -89,7 +92,7 @@ export const scenarioFormContext = (
 
 /**
  * The draft state plus everything the footer needs: the error summary
- * (name validation, synthesis errors, the code's parameter checks, this
+ * (the check of the id, synthesis errors, the code's parameter checks, this
  * form's LSP diagnostics) and `scenarioToSave`, which derives the persisted
  * shape from the draft and holds it against the persistence schema.
  *
@@ -100,13 +103,13 @@ export const scenarioFormContext = (
  */
 export const useAdHocScenarioAuthoring = ({
   initial,
-  scenarioId,
+  validateId,
   code,
-}: UseAdHocScenarioAuthoringOptions = {}) => {
+}: UseAdHocScenarioAuthoringOptions) => {
   const { extensions, petriNetDefinition } = use(SDCPNContext);
   const { diagnosticsByUri } = use(LanguageClientContext);
 
-  const [name, setName] = useState(initial?.name ?? "");
+  const [id, setId] = useState(initial?.id ?? "");
   const [description, setDescription] = useState(initial?.description ?? "");
   const [state, setState] = useState<AdHocScenarioState>(
     initial?.state ?? EMPTY_AD_HOC_STATE,
@@ -119,13 +122,9 @@ export const useAdHocScenarioAuthoring = ({
   const [saveError, setSaveError] = useState<string | null>(null);
 
   const context = scenarioFormContext(extensions, petriNetDefinition);
-  const otherScenarioNames = new Set(
-    (petriNetDefinition.scenarios ?? [])
-      .filter((other) => other.id !== scenarioId)
-      .map((other) => other.name),
-  );
 
-  const nameError = validateScenarioName(name, otherScenarioNames);
+  const checkedId = validateId(id);
+  const idError = checkedId.valid ? undefined : checkedId.error;
   const synthesized = synthesizeAdHocScenario(state, context);
   const synthesisErrors = synthesized.ok ? [] : synthesized.errors;
   const codeParameterErrors = code
@@ -138,24 +137,23 @@ export const useAdHocScenarioAuthoring = ({
     summarizeAdHocLspErrors(diagnosticsByUri, sessionId);
 
   const errorCount =
-    (nameError ? 1 : 0) +
+    (idError ? 1 : 0) +
     synthesisErrors.length +
     codeParameterErrors.length +
     lspErrorCount;
   const firstError =
-    nameError ??
+    idError ??
     synthesisErrors[0]?.message ??
     codeParameterErrors[0] ??
     firstLspMessage;
 
-  /** The scenario to persist, or null: the footer then says why. */
-  const scenarioToSave = (id: string) => {
-    if (!synthesized.ok || nameError || codeParameterErrors.length > 0) {
+  /** The scenario to persist, under the id of the draft, or null: the footer then says why. */
+  const scenarioToSave = () => {
+    if (!synthesized.ok || !checkedId.valid || codeParameterErrors.length > 0) {
       return null;
     }
     const result = scenarioSchema.safeParse({
-      id,
-      name: name.trim(),
+      id: checkedId.id,
       description: description.trim() === "" ? undefined : description.trim(),
       // Derived from the form state; the state itself stays the authoring
       // source of truth and round-trips through the edit drawer.
@@ -176,8 +174,8 @@ export const useAdHocScenarioAuthoring = ({
   };
 
   return {
-    name,
-    setName,
+    id,
+    setId,
     description,
     setDescription,
     state,
@@ -185,7 +183,7 @@ export const useAdHocScenarioAuthoring = ({
     sessionId,
     context,
     code: code?.body,
-    nameError,
+    idError,
     errorCount,
     firstError,
     saveError,

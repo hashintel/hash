@@ -38,7 +38,7 @@ export const createSweepBatchInstantiator = ({
   registrations,
   buildRequest,
   compiler,
-  netParameterVariableNames,
+  netParameterIds,
   onBackendChosen,
   onNote,
 }: {
@@ -46,8 +46,8 @@ export const createSweepBatchInstantiator = ({
   registrations: readonly ExperimentBackendRegistration[];
   buildRequest: BuildExperimentRequest;
   compiler: SweptScenarioCompiler;
-  /** Net parameter variable names, for direct-override passthrough. */
-  netParameterVariableNames: ReadonlySet<string>;
+  /** The ids of the net's parameters, for direct-override passthrough. */
+  netParameterIds: ReadonlySet<string>;
   onBackendChosen: (
     selection: Extract<SelectExperimentBackendResult, { ok: true }>,
   ) => void;
@@ -62,7 +62,7 @@ export const createSweepBatchInstantiator = ({
     sweptIds ??= sweptNetParameterIds({
       axes,
       compileRunNumbers: compiler.compileRunNumbers,
-      netParameterVariableNames,
+      netParameterIds,
     });
     const compiled = compiler.compileForValues(parameterValues);
     const baseParameters =
@@ -79,7 +79,7 @@ export const createSweepBatchInstantiator = ({
             midValues: parameterValues,
             baseParameters,
             compileRunNumbers: compiler.compileRunNumbers,
-            netParameterVariableNames,
+            netParameterIds,
             ids: sweptIds,
           });
     const override: ExperimentRequestOverride = {

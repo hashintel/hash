@@ -3,7 +3,6 @@ import { generateId, type UIMessageChunk } from "ai";
 import {
   createExperimentToolName,
   petrinautDiagnosticsContextMessageId,
-  toPetrinautId,
   type PetrinautExperimentRequest,
   type PetrinautExperimentResult,
 } from "@hashintel/petrinaut-core";
@@ -24,7 +23,7 @@ const describeResult = (result: PetrinautExperimentResult): string => {
     }`;
   }
   const infectedShare = result.metrics.find(
-    (metric) => metric.id === toPetrinautId("metric__infected_fraction"),
+    (metric) => metric.id === "infected_fraction",
   )?.value;
   const selectedShare = result.optimization?.parameters.infected_ratio;
   const selection =
@@ -94,7 +93,7 @@ export const createExperimentDemoTransport = (): PetrinautAiChatTransport => ({
     } else if ((optimize || simulate) && !declined) {
       request = {
         name: optimize ? "Starting infection search" : "Outbreak baseline",
-        scenarioId: "scenario__seasonal_flu",
+        scenarioId: "seasonal_flu",
         scenarioParameterValues: {
           population: { mode: "fixed", value: 100 },
           infected_ratio: optimize
@@ -105,11 +104,11 @@ export const createExperimentDemoTransport = (): PetrinautAiChatTransport => ({
         seed: 42,
         dt: 0.01,
         maxTime: 20,
-        metricIds: ["metric__infected_fraction"],
+        metricIds: ["infected_fraction"],
         execution: optimize
           ? {
               mode: "optimize",
-              objectiveMetricId: "metric__infected_fraction",
+              objectiveMetricId: "infected_fraction",
               direction: "minimize",
               steps: 4,
               runsPerStep: 8,

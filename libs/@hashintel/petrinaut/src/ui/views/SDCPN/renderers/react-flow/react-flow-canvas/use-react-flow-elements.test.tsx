@@ -29,8 +29,7 @@ const renderHook: typeof renderBareHook = (callback, options) =>
   renderBareHook(callback, { wrapper: ReactFlowProvider, ...options });
 
 const linkBase = {
-  fusionId: "belt",
-  name: "Belt",
+  fusionKey: "Belt",
   sourceId: "place",
   targetId: "component",
   sourcePortId: null,

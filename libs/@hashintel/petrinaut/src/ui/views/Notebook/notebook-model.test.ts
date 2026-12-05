@@ -5,6 +5,8 @@ import {
   buildDependentCounts,
   buildNetGraph,
   buildNodeNeighbourhood,
+  buildNotebookCells,
+  cellName,
   fuzzyMatchName,
 } from "./notebook-model";
 
@@ -26,7 +28,6 @@ const place = (
   overrides: Partial<ActiveNetDefinition["places"][number]> = {},
 ): ActiveNetDefinition["places"][number] => ({
   id,
-  name: id,
   colorId: null,
   dynamicsEnabled: false,
   x: 0,
@@ -39,7 +40,6 @@ const transition = (
   overrides: Partial<ActiveNetDefinition["transitions"][number]> = {},
 ): ActiveNetDefinition["transitions"][number] => ({
   id,
-  name: id,
   inputArcs: [],
   outputArcs: [],
   lambdaType: "stochastic",
@@ -52,24 +52,67 @@ const transition = (
 
 const parameter = (
   id: string,
-  variableName: string,
+  name: string,
 ): ActiveNetDefinition["parameters"][number] => ({
   id,
-  name: id,
-  variableName,
+  name,
   type: "real",
   defaultValue: "1",
 });
 
 const widgetType: ActiveNetDefinition["types"][number] = {
-  id: "colour",
-  name: "Widget",
+  id: "Widget",
   iconSlug: "circle",
   displayColor: "#000000",
   elements: [],
 };
 
 const names = (refs: { name: string }[]) => refs.map(({ name }) => name).sort();
+
+describe("buildNotebookCells", () => {
+  const net: ActiveNetDefinition = {
+    ...emptyNet,
+    places: [place("Source"), place("Sink")],
+    transitions: [transition("Move")],
+    parameters: [parameter("growth_rate", "Growth rate")],
+  };
+
+  it("calls a cell by the id of its entity, and a parameter by its name", () => {
+    expect(buildNotebookCells(net).map(cellName)).toEqual([
+      "Source",
+      "Sink",
+      "Move",
+      "Growth rate",
+    ]);
+  });
+
+  it("calls a parameter without a name by its id", () => {
+    const [cell] = buildNotebookCells({
+      ...emptyNet,
+      parameters: [parameter("growth_rate", "")],
+    });
+
+    expect(cellName(cell!)).toBe("growth_rate");
+  });
+
+  it("keys a cell by its position, which a change of id leaves as it is", () => {
+    const renamed: ActiveNetDefinition = {
+      ...net,
+      places: [place("Source"), place("Drain")],
+    };
+
+    const keys = buildNotebookCells(net).map(({ key }) => key);
+
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(buildNotebookCells(renamed).map(({ key }) => key)).toEqual(keys);
+    expect(buildNotebookCells(renamed).map(({ id }) => id)).toEqual([
+      "Source",
+      "Drain",
+      "Move",
+      "growth_rate",
+    ]);
+  });
+});
 
 describe("buildConnectionIndex", () => {
   it("links a transition to its input places upstream and output places downstream", () => {
@@ -98,29 +141,29 @@ describe("buildConnectionIndex", () => {
       ...emptyNet,
       places: [
         place("Stock", {
-          colorId: "colour",
+          colorId: "Widget",
           dynamicsEnabled: true,
-          dynamics: [{ differentialEquationId: "decay" }],
+          dynamics: [{ differentialEquationId: "Decay" }],
         }),
       ],
       types: [widgetType],
       differentialEquations: [
-        { arity: 1, id: "decay", name: "Decay", colorId: "colour", code: "" },
+        { arity: 1, id: "Decay", colorId: "Widget", code: "" },
       ],
     };
 
     const index = buildConnectionIndex(net);
 
     expect(names(index.get("Stock")!.upstream)).toEqual(["Decay", "Widget"]);
-    expect(names(index.get("colour")!.downstream)).toEqual(["Decay", "Stock"]);
-    expect(names(index.get("decay")!.upstream)).toEqual(["Widget"]);
-    expect(names(index.get("decay")!.downstream)).toEqual(["Stock"]);
+    expect(names(index.get("Widget")!.downstream)).toEqual(["Decay", "Stock"]);
+    expect(names(index.get("Decay")!.upstream)).toEqual(["Widget"]);
+    expect(names(index.get("Decay")!.downstream)).toEqual(["Stock"]);
   });
 
   it("links parameters to the transitions and equations whose code reads them", () => {
     const net: ActiveNetDefinition = {
       ...emptyNet,
-      parameters: [parameter("rate", "growth_rate")],
+      parameters: [parameter("growth_rate", "Growth rate")],
       transitions: [
         transition("Grow", { lambdaCode: "return parameters.growth_rate;" }),
         transition("Idle", { lambdaCode: "return 1;" }),
@@ -128,8 +171,7 @@ describe("buildConnectionIndex", () => {
       differentialEquations: [
         {
           arity: 1,
-          id: "growth",
-          name: "Growth",
+          id: "Growth",
           colorId: null,
           code: "return growth_rate * x;",
         },
@@ -138,15 +180,19 @@ describe("buildConnectionIndex", () => {
 
     const index = buildConnectionIndex(net);
 
-    expect(names(index.get("rate")!.downstream)).toEqual(["Grow", "Growth"]);
-    expect(names(index.get("Grow")!.upstream)).toEqual(["rate"]);
+    expect(names(index.get("growth_rate")!.downstream)).toEqual([
+      "Grow",
+      "Growth",
+    ]);
+    // Code reads the parameter by its id; the list calls it by its name.
+    expect(names(index.get("Grow")!.upstream)).toEqual(["Growth rate"]);
     expect(index.get("Idle")).toBeUndefined();
   });
 
   it("only counts parameter references bounded by non-identifier characters", () => {
     const net: ActiveNetDefinition = {
       ...emptyNet,
-      parameters: [parameter("rate", "growth_rate")],
+      parameters: [parameter("growth_rate", "Growth rate")],
       transitions: [
         transition("Longer", { lambdaCode: "return growth_rate2;" }),
         transition("Prefixed", { lambdaCode: "return my_growth_rate;" }),
@@ -159,7 +205,7 @@ describe("buildConnectionIndex", () => {
 
     const index = buildConnectionIndex(net);
 
-    expect(names(index.get("rate")!.downstream)).toEqual(["Exact"]);
+    expect(names(index.get("growth_rate")!.downstream)).toEqual(["Exact"]);
   });
 
   it("records both directions when a place is an input and an output of one transition", () => {
@@ -190,8 +236,8 @@ describe("buildConnectionIndex", () => {
             {
               endpoint: {
                 kind: "componentPort",
-                componentInstanceId: "instance",
-                portPlaceId: "port",
+                componentInstanceId: "Stage",
+                portPlaceId: "In",
               },
               weight: 1,
               type: "standard",
@@ -272,11 +318,11 @@ describe("buildNetGraph", () => {
   it("excludes types, parameters and equations", () => {
     const net: ActiveNetDefinition = {
       ...emptyNet,
-      places: [place("Stock", { colorId: "colour" })],
+      places: [place("Stock", { colorId: "Widget" })],
       types: [widgetType],
-      parameters: [parameter("rate", "growth_rate")],
+      parameters: [parameter("growth_rate", "Growth rate")],
       differentialEquations: [
-        { arity: 1, id: "decay", name: "Decay", colorId: null, code: "" },
+        { arity: 1, id: "Decay", colorId: null, code: "" },
       ],
     };
 
@@ -343,17 +389,17 @@ describe("buildDependentCounts", () => {
   it("counts a declaration's users across kinds", () => {
     const net: ActiveNetDefinition = {
       ...emptyNet,
-      places: [place("Stock", { colorId: "colour" })],
+      places: [place("Stock", { colorId: "Widget" })],
       types: [widgetType],
       differentialEquations: [
-        { arity: 1, id: "decay", name: "Decay", colorId: "colour", code: "" },
+        { arity: 1, id: "Decay", colorId: "Widget", code: "" },
       ],
     };
 
     const counts = buildDependentCounts(buildConnectionIndex(net));
 
     // The type is used by the place and the equation directly.
-    expect(counts.get("colour")).toEqual({ direct: 2, transitive: 2 });
+    expect(counts.get("Widget")).toEqual({ direct: 2, transitive: 2 });
   });
 });
 

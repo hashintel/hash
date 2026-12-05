@@ -27,11 +27,10 @@ import { PlaceMainContent } from "./main";
 afterEach(cleanup);
 
 const initialPlace: Place = {
-  id: "place-1",
-  name: "Orders",
-  colorId: "type-1",
+  id: "Orders",
+  colorId: "Order",
   dynamicsEnabled: true,
-  dynamics: [{ differentialEquationId: "equation-1" }],
+  dynamics: [{ differentialEquationId: "OrderAging" }],
   x: 0,
   y: 0,
 };
@@ -49,8 +48,7 @@ const Harness = ({
   const [place, setPlace] = useState(initialPlace);
   const types = [
     {
-      id: "type-1",
-      name: "Order",
+      id: "Order",
       iconSlug: "circle",
       displayColor: "#3366ff",
       elements: [],
@@ -74,9 +72,8 @@ const Harness = ({
               types,
               differentialEquations: [
                 {
-                  id: "equation-1",
-                  name: "Order aging",
-                  colorId: "type-1",
+                  id: "OrderAging",
+                  colorId: "Order",
                   code: "return {};",
                   arity: 1,
                 },
@@ -171,15 +168,15 @@ describe("Place properties", () => {
       fireEvent.click(screen.getByRole("button", { name: /View type/ }));
       expect(selectItem).toHaveBeenLastCalledWith({
         type: "type",
-        id: "type-1",
+        id: "Order",
       });
     },
   );
 
-  it("associates the name and description labels with their fields", () => {
+  it("associates the ID and description labels with their fields", () => {
     render(<Harness />);
     expect(
-      screen.getByRole<HTMLInputElement>("textbox", { name: "Name" }).value,
+      screen.getByRole<HTMLInputElement>("textbox", { name: "ID" }).value,
     ).toBe("Orders");
     expect(screen.getByRole("textbox", { name: "Description" })).toBeDefined();
   });

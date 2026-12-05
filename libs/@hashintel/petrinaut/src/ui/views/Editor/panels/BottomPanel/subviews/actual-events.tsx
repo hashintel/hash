@@ -10,7 +10,6 @@ import { exportSDCPN } from "../../../shared/file-io/export-sdcpn";
 import type {
   ActualModeMarking,
   ActualModeTransitionFiring,
-  SDCPN,
 } from "@hashintel/petrinaut-core";
 
 const MAX_VISIBLE_EVENTS = 500;
@@ -164,35 +163,18 @@ const formatMarkingValue = (
   return Array.isArray(value) ? String(value.length) : String(value);
 };
 
-/** Names of the net's places and transitions by id, which events refer to. */
-const namesByIdOf = (definition: SDCPN | null): ReadonlyMap<string, string> =>
-  new Map(
-    [...(definition?.places ?? []), ...(definition?.transitions ?? [])].map(
-      ({ id, name }) => [id, name],
-    ),
-  );
-
-const nameOf = (namesById: ReadonlyMap<string, string>, id: string) =>
-  namesById.get(id) || id;
-
-const formatMarking = (
-  marking: ActualModeMarking,
-  namesById: ReadonlyMap<string, string>,
-): string =>
+/** The tokens an event moved, by the id of each place it names. */
+const formatMarking = (marking: ActualModeMarking): string =>
   Object.entries(marking).length === 0
     ? "none"
     : Object.entries(marking)
-        .map(
-          ([placeId, value]) =>
-            `${nameOf(namesById, placeId)}: ${formatMarkingValue(value)}`,
-        )
+        .map(([placeId, value]) => `${placeId}: ${formatMarkingValue(value)}`)
         .join(", ");
 
 const EventRow: React.FC<{
   firing: ActualModeTransitionFiring;
   index: number;
-  namesById: ReadonlyMap<string, string>;
-}> = ({ firing, index, namesById }) => (
+}> = ({ firing, index }) => (
   <tr>
     <td
       className={cx(
@@ -222,7 +204,7 @@ const EventRow: React.FC<{
         transitionCellStyle,
       )}
     >
-      {nameOf(namesById, firing.transitionId)}
+      {firing.transitionId}
     </td>
     <td
       className={cx(
@@ -232,10 +214,10 @@ const EventRow: React.FC<{
         markingCellStyle,
       )}
     >
-      {formatMarking(firing.input, namesById)}
+      {formatMarking(firing.input)}
     </td>
     <td className={cx(cellStyle, singleLineCellStyle, markingCellStyle)}>
-      {formatMarking(firing.output, namesById)}
+      {formatMarking(firing.output)}
     </td>
   </tr>
 );
@@ -251,7 +233,6 @@ export const ActualEventsContent: React.FC = () => {
   const transitionFirings = actualMode.transitionFirings;
   const visibleFirings = transitionFirings.slice(-MAX_VISIBLE_EVENTS);
   const firstVisibleIndex = transitionFirings.length - visibleFirings.length;
-  const namesById = namesByIdOf(actualMode.definition);
 
   const handleExportRecording = () => {
     if (
@@ -390,7 +371,6 @@ export const ActualEventsContent: React.FC = () => {
                   }`}
                   firing={firing}
                   index={firstVisibleIndex + index}
-                  namesById={namesById}
                 />
               ))}
             </tbody>

@@ -38,4 +38,4 @@ export const portLabel = ({
   instance: ComponentInstance | undefined;
   port: Place | undefined;
 }): string =>
-  `${instance?.name ?? "Unknown component"}.${port?.name ?? "Unknown port"}`;
+  `${instance?.id ?? "Unknown component"}.${port?.id ?? "Unknown port"}`;

@@ -5,7 +5,6 @@ import {
   createJsonDocHandle,
   createPetrinaut,
   type SDCPN,
-  toPetrinautId,
 } from "@hashintel/petrinaut-core";
 
 import { createTestEditorApi } from "../chat/testing/create-test-editor-api";
@@ -40,8 +39,7 @@ const emptyNet: SDCPN = {
   parameters: [],
 };
 const place = {
-  id: "queue",
-  name: "Queue",
+  id: "Queue",
   colorId: null,
   dynamicsEnabled: false,
   x: 0,
@@ -122,8 +120,7 @@ describe("canonical browser revision attribution", () => {
         ...emptyNet,
         places: [
           {
-            id: toPetrinautId("queue"),
-            name: "Queue",
+            id: "Queue",
             colorId: null,
             dynamicsEnabled: false,
           },
@@ -259,7 +256,7 @@ describe("net freshness", () => {
     adapter.clientToolResultMetadataFor("create", applied);
     // A later call in the same proposal still names the revision the model saw.
     expect(adapter.acceptsRevision(seen)).toBe(true);
-    instance.mutations.addPlace({ ...place, id: "hand", name: "Hand" });
+    instance.mutations.addPlace({ ...place, id: "Hand" });
     expect(adapter.acceptsRevision(seen)).toBe(false);
     expect(adapter.acceptsRevision(revision())).toBe(true);
   });
@@ -269,7 +266,7 @@ describe("net freshness", () => {
     instance.mutations.addPlace(place);
     const seen = revision();
     instance.mutations.updatePlacePosition({
-      placeId: toPetrinautId("queue"),
+      placeId: "Queue",
       position: { x: 120, y: 80 },
       targetComponentId: null,
     });
@@ -319,9 +316,10 @@ describe("net freshness", () => {
     const { adapter, instance, revision } = setup();
     instance.mutations.addPlace(place);
     const seen = revision();
-    instance.mutations.updatePlace({
-      placeId: toPetrinautId("queue"),
-      update: { name: "RenamedQueue" },
+    instance.mutations.renameEntity({
+      kind: "place",
+      id: "Queue",
+      to: "RenamedQueue",
       targetComponentId: null,
     });
     expect(adapter.acceptsRevision(seen)).toBe(false);
@@ -362,9 +360,7 @@ describe("a read of the net", () => {
       resolveImport: (id) => ({
         id,
         name: "Logistics",
-        components: [
-          { id: "scale", name: "Scale", ports: [{ id: "in", name: "In" }] },
-        ],
+        components: [{ id: "Scale", ports: [{ id: "In" }] }],
       }),
       libraries,
     });
@@ -386,9 +382,9 @@ describe("a read of the net", () => {
           name: "Logistics",
           components: [
             {
-              id: "scale",
+              id: "Scale",
               interface: true,
-              ports: [{ id: toPetrinautId("in"), name: "In" }],
+              ports: [{ id: "In" }],
             },
           ],
         },

@@ -37,7 +37,7 @@ function modelMetricSpec(
   return {
     kind: "expression",
     id: metric.id,
-    label: metric.name,
+    label: metric.id,
     code: metric.code,
     artifact,
   };
@@ -63,10 +63,7 @@ const withStringAttribute: SDCPN = {
   ...satellites,
   types: satellites.types.map((type) => ({
     ...type,
-    elements: [
-      ...type.elements,
-      { elementId: "tag", name: "tag", type: "string" as const },
-    ],
+    elements: [...type.elements, { id: "tag", type: "string" as const }],
   })),
 };
 
@@ -184,7 +181,7 @@ describe("analyzeCompilation", () => {
       ...satellites,
       places: satellites.places.map((place) => ({ ...place, capacity: 32 })),
       transitions: satellites.transitions.filter(
-        (transition) => transition.name === "Crash",
+        (transition) => transition.id === "Crash",
       ),
     };
 
@@ -230,13 +227,13 @@ describe("analyzeCompilation", () => {
               ...type,
               elements: [
                 ...type.elements,
-                { elementId: "el__tag", name: "tag", type: "string" as const },
+                { id: "tag", type: "string" as const },
               ],
             }
           : type,
       ),
       transitions: satellites.transitions.map((transition) =>
-        transition.name === "LaunchSatellite"
+        transition.id === "LaunchSatellite"
           ? {
               ...transition,
               transitionKernelCode: `export default TransitionKernel(() => ({
@@ -315,73 +312,73 @@ describe("analyzeCompilation", () => {
     );
     expect(statuses).toStrictEqual({
       productionMachines: {
-        metric__good_products: "cpu-only",
-        metric__defective_products: "cpu-only",
-        metric__yield: "cpu-only",
-        metric__machines_down: "cpu-only",
-        metric__average_machine_damage: "cpu-only",
+        good_products: "cpu-only",
+        defective_products: "cpu-only",
+        yield: "cpu-only",
+        machines_down: "cpu-only",
+        average_machine_damage: "cpu-only",
       },
       deploymentPipelineSDCPN: {
-        metric__successful_deployments: "gpu-ready",
-        metric__failed_deployments: "gpu-ready",
-        metric__release_queue_length: "gpu-ready",
-        metric__active_incidents: "gpu-ready",
-        metric__deployment_gate_blocked: "gpu-ready",
-        metric__failure_share: "gpu-ready",
+        successful_deployments: "gpu-ready",
+        failed_deployments: "gpu-ready",
+        release_queue_length: "gpu-ready",
+        active_incidents: "gpu-ready",
+        deployment_gate_blocked: "gpu-ready",
+        failure_share: "gpu-ready",
       },
       probabilisticSatellitesSDCPN: {
-        metric__satellites_in_orbit: "gpu-ready",
-        metric__debris: "gpu-ready",
-        metric__average_orbital_radius: "gpu-ready",
-        metric__average_orbital_speed: "gpu-ready",
+        satellites_in_orbit: "gpu-ready",
+        debris_objects: "gpu-ready",
+        average_orbital_radius: "gpu-ready",
+        average_orbital_speed: "gpu-ready",
       },
       // Refused before emission for its composed dynamics, so no metric
       // was tried.
       satellitesWithAttraction: {
-        metric__satellites_in_orbit: "not-attempted",
-        metric__debris: "not-attempted",
-        metric__average_orbital_radius: "not-attempted",
-        metric__average_orbital_speed: "not-attempted",
+        satellites_in_orbit: "not-attempted",
+        debris_objects: "not-attempted",
+        average_orbital_radius: "not-attempted",
+        average_orbital_speed: "not-attempted",
       },
       planetsAndSatellites: {
-        metric__bodies: "not-attempted",
-        metric__total_mass: "not-attempted",
-        metric__heaviest_body: "not-attempted",
+        bodies: "not-attempted",
+        total_mass: "not-attempted",
+        heaviest_body: "not-attempted",
       },
-      sirModel: { metric__infected_fraction: "gpu-ready" },
+      sirModel: { infected_fraction: "gpu-ready" },
       sirMassActionModel: {
-        metric__infected: "gpu-ready",
-        metric__attack_rate: "gpu-ready",
+        infected: "gpu-ready",
+        attack_rate: "gpu-ready",
       },
       cafeQueue: {},
       dronePatrol: {},
       supplyChainWithDisruption: {
-        metric_service_level: "gpu-ready",
-        metric_customer_pressure: "gpu-ready",
-        metric_stock_position: "gpu-ready",
-        metric_inbound_pipeline: "gpu-ready",
-        metric_average_inbound_risk: "gpu-ready",
-        metric_factory_available: "gpu-ready",
-        metric_scrap_rate: "gpu-ready",
-        metric_supplier_outages: "gpu-ready",
-        metric_average_order_age: "cpu-only",
+        service_level: "gpu-ready",
+        customer_pressure: "gpu-ready",
+        stock_position: "gpu-ready",
+        inbound_pipeline: "gpu-ready",
+        average_inbound_risk: "gpu-ready",
+        factory_available: "gpu-ready",
+        scrap_fraction: "gpu-ready",
+        suppliers_down: "gpu-ready",
+        average_waiting_order_age: "cpu-only",
       },
       supplyChainProfit: {
-        metric_service_level: "gpu-ready",
-        metric_profit: "gpu-ready",
+        service_level: "gpu-ready",
+        adjusted_profit: "gpu-ready",
       },
       vaccinationCampaign: {
-        metric__total_cost: "gpu-ready",
-        metric__infected: "gpu-ready",
-        metric__attack_rate: "gpu-ready",
+        total_cost: "gpu-ready",
+        infected: "gpu-ready",
+        attack_rate: "gpu-ready",
       },
       bicycleAssembly: {
-        metric__bicycles: "gpu-ready",
-        metric__work_in_progress: "gpu-ready",
+        bicycles: "gpu-ready",
+        work_in_progress: "gpu-ready",
       },
       wheelTruing: {
-        metric__yield: "gpu-ready",
-        metric__passes_per_accepted_wheel: "gpu-ready",
+        yield: "gpu-ready",
+        passes_per_accepted_wheel: "gpu-ready",
       },
     });
 
@@ -392,7 +389,7 @@ describe("analyzeCompilation", () => {
       (item) => item.kind === "metric",
     );
     for (const row of productionRows) {
-      if (row.itemId === "metric__average_machine_damage") {
+      if (row.itemId === "average_machine_damage") {
         expect(row.detail).toMatch(/Cannot be translated to WGSL: .*concat/);
       } else {
         expect(row.detail, row.itemId).toBe(production.shaderFailure);
@@ -401,7 +398,7 @@ describe("analyzeCompilation", () => {
     }
     const orderAge = analyze(
       allExamples.supplyChainWithDisruption.petriNetDefinition,
-    ).items.find((item) => item.itemId === "metric_average_order_age");
+    ).items.find((item) => item.itemId === "average_waiting_order_age");
     expect(orderAge?.detail).toMatch(/Cannot be translated to WGSL: .*concat/);
   });
 
@@ -418,7 +415,7 @@ describe("analyzeCompilation", () => {
     const report = analyzeCompilation({
       sdcpn,
       artifacts,
-      metricSpecs: [modelMetricSpec(sdcpn, "metric__infected_fraction")],
+      metricSpecs: [modelMetricSpec(sdcpn, "infected_fraction")],
     });
 
     expect(report.gpuReady).toBe(true);
@@ -461,10 +458,7 @@ describe("analyzeCompilation", () => {
     expect(withFiringCount.metricFailure).toMatch(/transition firings/);
     expect(withFiringCount.gpuReady).toBe(false);
 
-    const infectedFraction = modelMetricSpec(
-      sdcpn,
-      "metric__infected_fraction",
-    );
+    const infectedFraction = modelMetricSpec(sdcpn, "infected_fraction");
     const { hir: _stripped, ...artifactWithoutHir } = infectedFraction.artifact;
     const withoutHir = analyzeCompilation({
       sdcpn,
@@ -483,11 +477,11 @@ describe("analyzeCompilation", () => {
     const report = analyzeCompilation({
       sdcpn,
       artifacts,
-      metricSpecs: [modelMetricSpec(sdcpn, "metric__average_machine_damage")],
+      metricSpecs: [modelMetricSpec(sdcpn, "average_machine_damage")],
     });
 
     expect(report.metricFailure).toMatch(
-      /Metric "Average machine damage" cannot be translated to WGSL: .*concat.*\.$/,
+      /Metric "average_machine_damage" cannot be translated to WGSL: .*concat.*\.$/,
     );
   });
 
@@ -521,13 +515,13 @@ describe("summarizeGpuUnavailability", () => {
     // scan: consuming typed tokens from two places would be a Cartesian product
     // across arcs, which is a nested scan and is not supported.
     const debrisPlace = satellites.places.find(
-      (place) => place.name === "Debris",
+      (place) => place.id === "Debris",
     )!;
     const twoTypedInputs: SDCPN = {
       ...satellites,
       places: satellites.places.map((place) => ({ ...place, capacity: 32 })),
       transitions: satellites.transitions
-        .filter((transition) => transition.name === "Crash")
+        .filter((transition) => transition.id === "Crash")
         .map((transition) => ({
           ...transition,
           outputArcs: [],

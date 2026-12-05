@@ -73,7 +73,7 @@ it("preserves an explicit parameter label", () => {
       {...props}
       axes={[
         {
-          identifier: "adhoc_count_queue",
+          identifier: "adhoc_count_Queue",
           label: "Queue › count",
           min: 0,
           max: 100,

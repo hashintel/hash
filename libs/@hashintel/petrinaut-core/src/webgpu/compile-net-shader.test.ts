@@ -172,8 +172,8 @@ describe("compileNetShader", () => {
     // 3 counts + 2 firings + rng + status.
     expect(result.shader.stateWordsPerRun).toBe(7);
     expect(result.shader.compiledLambdas).toStrictEqual([
-      "transition__infection",
-      "transition__recovery",
+      "Infection",
+      "Recovery",
     ]);
   });
 
@@ -248,29 +248,26 @@ describe("compileNetShader", () => {
     const net: SDCPN = {
       types: [
         {
-          id: "c",
-          name: "Item",
+          id: "Item",
           iconSlug: "circle",
           displayColor: "#0f0",
-          elements: [{ elementId: "v", name: "v", type: "real" }],
+          elements: [{ id: "v", type: "real" }],
         },
       ],
       places: [
         {
-          id: "pool",
-          name: "Pool",
-          colorId: "c",
+          id: "Pool",
+          colorId: "Item",
           capacity: 4,
           dynamicsEnabled: true,
-          dynamics: [{ differentialEquationId: "eq" }],
+          dynamics: [{ differentialEquationId: "Decay" }],
           x: 0,
           y: 0,
         },
       ],
       transitions: [
         {
-          id: "t",
-          name: "T",
+          id: "T",
           inputArcs: [],
           outputArcs: [],
           lambdaType: "predicate",
@@ -282,9 +279,8 @@ describe("compileNetShader", () => {
       ],
       differentialEquations: [
         {
-          id: "eq",
-          name: "decay",
-          colorId: "c",
+          id: "Decay",
+          colorId: "Item",
           arity: 1,
           code: "export default Dynamics((token) => ({ v: -token.v }));",
         },
@@ -312,7 +308,7 @@ describe("compileNetShader", () => {
 
   it("reduces metrics in workgroup memory rather than global atomics", () => {
     const result = compileFor(sir, {
-      metrics: [placeCount("infected", "place__infected")],
+      metrics: [placeCount("infected", "Infected")],
     });
     if (!result.ok) throw new Error(result.reason);
     const wgsl = result.shader.wgsl;
@@ -327,7 +323,7 @@ describe("compileNetShader", () => {
 
   it("samples each frame before stepping it, so row 0 holds the initial marking", () => {
     const result = compileFor(sir, {
-      metrics: [placeCount("infected", "place__infected")],
+      metrics: [placeCount("infected", "Infected")],
     });
     if (!result.ok) throw new Error(result.reason);
     const wgsl = result.shader.wgsl;
@@ -351,7 +347,7 @@ describe("compileNetShader", () => {
     // `frame_limit`, sampled by the host's extra iteration, sees every run
     // at status 2.
     const result = compileFor(sir, {
-      metrics: [placeCount("infected", "place__infected")],
+      metrics: [placeCount("infected", "Infected")],
     });
     if (!result.ok) throw new Error(result.reason);
     const wgsl = result.shader.wgsl;
@@ -436,7 +432,7 @@ describe("histogram sizing", () => {
 
   it("gives an unbounded sampled place the full budget in a compiled shader", () => {
     const result = compileFor(sir, {
-      metrics: [placeCount("infected", "place__infected")],
+      metrics: [placeCount("infected", "Infected")],
     });
     if (!result.ok) {
       throw new Error(result.reason);
@@ -449,7 +445,7 @@ describe("histogram sizing", () => {
 
   it("sizes a typed sampled place's bins from its capacity", () => {
     const result = compileFor(dronePatrol.petriNetDefinition, {
-      metrics: [placeCount("airborne", "place__airborne")],
+      metrics: [placeCount("airborne", "Airborne")],
     });
     if (!result.ok) {
       throw new Error(result.reason);
@@ -460,7 +456,7 @@ describe("histogram sizing", () => {
 
   it("bins through a per-metric f32 window carried as uniforms", () => {
     const result = compileFor(sir, {
-      metrics: [placeCount("infected", "place__infected")],
+      metrics: [placeCount("infected", "Infected")],
     });
     if (!result.ok) {
       throw new Error(result.reason);
@@ -491,7 +487,7 @@ describe("histogram sizing", () => {
 
   it("emits the sampling helpers once, after the prelude and before the entry point", () => {
     const result = compileFor(sir, {
-      metrics: [placeCount("infected", "place__infected")],
+      metrics: [placeCount("infected", "Infected")],
     });
     if (!result.ok) {
       throw new Error(result.reason);
@@ -536,7 +532,7 @@ describe("histogram sizing", () => {
     // SIR's Infected is profile index 1, and one metric gets the full 1024
     // bins, so this is the whole per-metric block the design specifies.
     const result = compileFor(sir, {
-      metrics: [placeCount("infected", "place__infected")],
+      metrics: [placeCount("infected", "Infected")],
     });
     if (!result.ok) {
       throw new Error(result.reason);
@@ -573,8 +569,8 @@ describe("histogram sizing", () => {
   it("gives the second metric its own status, range slots and histogram rows", () => {
     const result = compileFor(sir, {
       metrics: [
-        placeCount("susceptible", "place__susceptible"),
-        placeCount("infected", "place__infected"),
+        placeCount("susceptible", "Susceptible"),
+        placeCount("infected", "Infected"),
       ],
     });
     if (!result.ok) {
@@ -604,15 +600,14 @@ describe("state layout offsets", () => {
     ...sir,
     types: [
       {
-        id: "type__tank",
-        name: "Tank",
+        id: "Tank",
         iconSlug: "circle",
         displayColor: "#3366ff",
-        elements: [{ elementId: "el__level", name: "level", type: "real" }],
+        elements: [{ id: "level", type: "real" }],
       },
     ],
     places: sir.places.map((place, index) =>
-      index === 0 ? { ...place, colorId: "type__tank", capacity: 4 } : place,
+      index === 0 ? { ...place, colorId: "Tank", capacity: 4 } : place,
     ),
   });
 
@@ -663,7 +658,7 @@ describe("typed token consumption", () => {
     ...satellites,
     places: satellites.places.map((place) => ({ ...place, capacity: 16 })),
     transitions: satellites.transitions.filter(
-      (transition) => transition.name === "Crash",
+      (transition) => transition.id === "Crash",
     ),
   });
 
@@ -767,7 +762,7 @@ describe("weight-2 typed token consumption", () => {
       ...satellites,
       places: satellites.places.map((place) => ({ ...place, capacity: 16 })),
       transitions: satellites.transitions.filter(
-        (transition) => transition.name === "Collision",
+        (transition) => transition.id === "Collision",
       ),
     };
     const compiled = compileFor(net);
@@ -806,7 +801,7 @@ describe("weight-2 typed token consumption", () => {
       ...satellites,
       places: satellites.places.map((place) => ({ ...place, capacity: 16 })),
       transitions: satellites.transitions
-        .filter((transition) => transition.name === "Collision")
+        .filter((transition) => transition.id === "Collision")
         .map((transition) => ({
           ...transition,
           lambdaType: "predicate" as const,
@@ -849,7 +844,7 @@ describe("transition kernels", () => {
     ...satellites,
     places: satellites.places.map((place) => ({ ...place, capacity: 16 })),
     transitions: satellites.transitions.filter(
-      (transition) => transition.name === "Crash",
+      (transition) => transition.id === "Crash",
     ),
   });
 
@@ -893,7 +888,7 @@ describe("transition kernels", () => {
       ...satellites,
       places: satellites.places.map((place) => ({ ...place, capacity: 16 })),
       transitions: ["LaunchSatellite", "Crash"].map((name) =>
-        satellites.transitions.find((transition) => transition.name === name)!,
+        satellites.transitions.find((transition) => transition.id === name)!,
       ),
     };
     const compiled = compileFor(net);
@@ -996,8 +991,8 @@ function unbalancedBraces(wgsl: string): number {
  * with a conditional, a `tokens.reduce` loop, and a swept parameter.
  *
  * Validated by hand with naga 30.0.1 (`naga <file>.wgsl`, "Validation
- * successful") on three dumps of this emitter: SIR with Infected Fraction
- * sampling `all` runs, SIR with an active place count beside Infected Fraction
+ * successful") on three dumps of this emitter: SIR with `infected_fraction`
+ * sampling `all` runs, SIR with an active place count beside `infected_fraction`
  * sampling `completed` runs, and capped satellites with all four model metrics
  * (two of them `reduce` loops) sampling `all` runs — so `fn window_bin`,
  * `f32_order_key`, the `var`/`for` reduce inside the frame loop, `select` over
@@ -1010,12 +1005,12 @@ describe("expression metrics", () => {
     places: satellites.places.map((place) => ({ ...place, capacity: 16 })),
   });
 
-  it("emits SIR's Infected Fraction as hoisted counts and a select", () => {
+  it("emits SIR's `infected_fraction` as hoisted counts and a select", () => {
     // Susceptible, Infected, Recovered are profile indices 0, 1, 2; the
     // metric's `const` bindings hoist under the `m0_` scope in order, and
     // the `if (total === 0) return 0` becomes a `select` over both arms.
     const result = compileFor(sir, {
-      metrics: [modelMetric(sir, "metric__infected_fraction")],
+      metrics: [modelMetric(sir, "infected_fraction")],
     });
     if (!result.ok) throw new Error(result.reason);
 
@@ -1030,9 +1025,7 @@ describe("expression metrics", () => {
         "      if ((bitcast<u32>(v0) & 0x7f800000u) == 0x7f800000u) {",
       ].join("\n"),
     );
-    expect(result.shader.metricIds).toStrictEqual([
-      "metric__infected_fraction",
-    ]);
+    expect(result.shader.metricIds).toStrictEqual(["infected_fraction"]);
   });
 
   it("emits a `tokens.reduce` metric as a loop over the place's live slots", () => {
@@ -1041,10 +1034,10 @@ describe("expression metrics", () => {
     // token read is the slot arithmetic the dynamics loop uses. The Satellite
     // colour has four real attributes, `velocity` last.
     const spaceIndex = satellites.places.findIndex(
-      (place) => place.name === "Space",
+      (place) => place.id === "Space",
     );
     const result = compileFor(cappedSatellites(), {
-      metrics: [modelMetric(satellites, "metric__average_orbital_speed")],
+      metrics: [modelMetric(satellites, "average_orbital_speed")],
     });
     if (!result.ok) throw new Error(result.reason);
     const { wgsl, placeTokenOffsets, placeTokenStrides } = result.shader;
@@ -1070,7 +1063,7 @@ describe("expression metrics", () => {
     // it resolves to `run_param_0` exactly as it does inside a lambda, while
     // the fixed parameters stay literals.
     const result = compileFor(vaccination, {
-      metrics: [modelMetric(vaccination, "metric__total_cost")],
+      metrics: [modelMetric(vaccination, "total_cost")],
       runParameters: ["vaccination_coverage"],
     });
     if (!result.ok) throw new Error(result.reason);
@@ -1112,7 +1105,7 @@ describe("expression metrics", () => {
     // metric's `let` would redeclare the first's in the frame loop's scope.
     const result = compileFor(sir, {
       metrics: [
-        modelMetric(sir, "metric__infected_fraction"),
+        modelMetric(sir, "infected_fraction"),
         loweredMetric(
           "alive",
           "const total = state.places.Susceptible.count + state.places.Infected.count;\nreturn total;",
@@ -1162,7 +1155,7 @@ describe("expression metrics", () => {
 describe("run sampling", () => {
   it("samples active runs by default, as the CPU does", () => {
     const result = compileFor(sir, {
-      metrics: [placeCount("infected", "place__infected")],
+      metrics: [placeCount("infected", "Infected")],
     });
     if (!result.ok) throw new Error(result.reason);
 
@@ -1173,7 +1166,7 @@ describe("run sampling", () => {
 
   it("samples completed runs through both finished statuses and never a halted one", () => {
     const result = compileFor(sir, {
-      metrics: [placeCount("infected", "place__infected", "completed")],
+      metrics: [placeCount("infected", "Infected", "completed")],
     });
     if (!result.ok) throw new Error(result.reason);
 
@@ -1184,7 +1177,7 @@ describe("run sampling", () => {
 
   it("samples all runs below the halted statuses", () => {
     const result = compileFor(sir, {
-      metrics: [placeCount("infected", "place__infected", "all")],
+      metrics: [placeCount("infected", "Infected", "all")],
     });
     if (!result.ok) throw new Error(result.reason);
 
@@ -1195,7 +1188,7 @@ describe("run sampling", () => {
 
   it("samples the runs that have not errored the way it samples all, since a halted run is never sampled", () => {
     const result = compileFor(sir, {
-      metrics: [placeCount("infected", "place__infected", "notErrored")],
+      metrics: [placeCount("infected", "Infected", "notErrored")],
     });
     if (!result.ok) throw new Error(result.reason);
 
@@ -1209,9 +1202,9 @@ describe("run sampling", () => {
     // `active` place count; each block carries its own guard.
     const result = compileFor(sir, {
       metrics: [
-        placeCount("infected", "place__infected"),
+        placeCount("infected", "Infected"),
         {
-          ...modelMetric(sir, "metric__infected_fraction"),
+          ...modelMetric(sir, "infected_fraction"),
           sampleRuns: "all",
         },
       ],
@@ -1257,7 +1250,7 @@ describe("generated WGSL validity", () => {
       // The sampling block now precedes the dynamics and transition blocks in
       // the same iteration, so its `let`/`var` declarations share the frame
       // loop's scope tree with theirs.
-      const space = satellites.places.find((place) => place.name === "Space");
+      const space = satellites.places.find((place) => place.id === "Space");
       if (space === undefined) {
         throw new Error("the satellites example has no Space place");
       }

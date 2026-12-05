@@ -24,8 +24,8 @@ Integer, Boolean, UUID, and String dimensions are **discrete**: their values onl
 
 1. Open the **Token Types** group in the left sidebar.
 2. Click **+** to add a new type.
-3. Give it a **name** and **display colour**.
-4. Add dimensions in the **Dimensions** table: click **Add a dimension…** on its last line, type the name (it becomes an identifier such as `position_x`), press Enter, then pick the type. Drag a row by its number, or focus one of its cells and press **Alt** with the up or down arrow, to reorder. The `⋯` menu on a row's number removes it; a type keeps at least one dimension.
+3. Give it an **ID** in PascalCase, such as `Customer`, and a **display colour**. See [IDs](drawing-a-net.md#ids).
+4. Add dimensions in the **Dimensions** table: click **Add a dimension…** on its last line, type its ID in snake_case, such as `position_x`, press Enter, then pick the type. Code reads the dimension by that ID, and changing it later updates the code that reads it. Drag a row by its number, or focus one of its cells and press **Alt** with the up or down arrow, to reorder. The `⋯` menu on a row's number removes it; a type keeps at least one dimension.
 
 <img width="1707" height="1058" alt="token-type" src="https://github.com/user-attachments/assets/eb88fbc9-828e-4f12-842a-968fa86b2038" />
 
@@ -35,13 +35,13 @@ Once a place has a type, its tokens are accessible in code as structured objects
 
 ## Global parameters
 
-Parameters are named values available in all user-authored code: dynamics, firing rate, kernels, metrics, scenarios, and visualizers. Read them as `parameters.<variable name>` — the `parameters` object is in scope without declaring it (see [Code surfaces and their variables](#code-surfaces-and-their-variables) below). Note that metrics can read these **net parameters** but not scenario parameters.
+Parameters are named values available in all user-authored code: dynamics, firing rate, kernels, metrics, scenarios, and visualizers. Read them as `parameters.<id>` — the `parameters` object is in scope without declaring it (see [Code surfaces and their variables](#code-surfaces-and-their-variables) below). Note that metrics can read these **net parameters** but not scenario parameters.
 
 **To create a parameter:**
 
 1. Open the **Parameters** group in the left sidebar.
 2. Click **+** to add a new parameter.
-3. Set a **name** (display label), **variable name** (used in code), and **default value** (can be overridden in the simulation settings). Variable names must be lower_snake_case (e.g. `infection_rate`) and must not be a reserved JavaScript property name such as `constructor`.
+3. Set an **ID** (used in code), a **name** (display label), and a **default value** (can be overridden in the simulation settings). The ID is written in snake_case (e.g. `infection_rate`) and must not be a reserved JavaScript property name such as `constructor`. See [IDs](drawing-a-net.md#ids).
 
 <img width="1697" height="847" alt="parameters-SIR" src="https://github.com/user-attachments/assets/1b1df756-1fac-4201-8262-187473f2aeb6" />
 
@@ -53,16 +53,16 @@ Override parameter values before running a simulation in the **Simulation Settin
 
 Kernel, firing rate/predicate, differential equation, visualizer, metric, and scenario code is a plain function body ending in `return`. The variables each surface needs are in scope without declaring them:
 
-| Code surface                                              | Variables in scope                        | Must return                                             |
-| --------------------------------------------------------- | ----------------------------------------- | ------------------------------------------------------- |
-| [Transition kernel](#transition-kernel)                   | `input`, `parameters`                     | tokens for each typed output place, keyed by place name |
-| [Firing rate / predicate](#firing-rate--predicate)        | `input`, `parameters`                     | `true`/`false` (predicate) or a rate (stochastic)       |
-| [Differential equation](#differential-equations-dynamics) | `token` or `tokens`, `parameters`         | one derivative object per coupled token                 |
-| [Visualizer](#visualizer)                                 | `tokens`, `parameters`, `width`, `height` | one `<Visualizer.Svg>` element                          |
-| Metric (see [Experiments](experiments.md#metric-charts))  | `state`, `parameters`                     | a finite number                                         |
-| Scenario initial state (see [Scenarios](scenarios.md))    | `parameters`, `scenario`, `range`         | tokens or counts, keyed by place name                   |
+| Code surface                                              | Variables in scope                        | Must return                                           |
+| --------------------------------------------------------- | ----------------------------------------- | ----------------------------------------------------- |
+| [Transition kernel](#transition-kernel)                   | `input`, `parameters`                     | tokens for each typed output place, keyed by place ID |
+| [Firing rate / predicate](#firing-rate--predicate)        | `input`, `parameters`                     | `true`/`false` (predicate) or a rate (stochastic)     |
+| [Differential equation](#differential-equations-dynamics) | `token` or `tokens`, `parameters`         | one derivative object per coupled token               |
+| [Visualizer](#visualizer)                                 | `tokens`, `parameters`, `width`, `height` | one `<Visualizer.Svg>` element                        |
+| Metric (see [Experiments](experiments.md#metric-charts))  | `state`, `parameters`                     | a finite number                                       |
+| Scenario initial state (see [Scenarios](scenarios.md))    | `parameters`, `scenario`, `range`         | tokens or counts, keyed by place ID                   |
 
-`input` holds one entry per input place of the transition, keyed by place name: the tokens it delivers and the place's token count (see [Reading input places](#reading-input-places)); `token` is the token a differential equation integrates, and an equation that couples several tokens sees them as the `tokens` tuple instead; `state` exposes every place's tokens and counts to a metric.
+`input` holds one entry per input place of the transition, keyed by place ID: the tokens it delivers and the place's token count (see [Reading input places](#reading-input-places)); `token` is the token a differential equation integrates, and an equation that couples several tokens sees them as the `tokens` tuple instead; `state` exposes every place's tokens and counts to a metric.
 
 Legacy `TransitionKernel(...)`, `Lambda(...)`, `Dynamics(...)` (one parameter per coupled token, then `parameters`), and `Visualization(...)` exports still run. Deprecation hints explain how to migrate them to function bodies.
 
@@ -95,7 +95,7 @@ Differential equations define how token data evolves continuously over time. The
 **Setup:**
 
 1. Create a differential equation in the **Differential Equations** group (left sidebar).
-2. Give it a name, associate it with a **type** (the equation applies to tokens of that type) and choose how many **Tokens** it couples (one, usually).
+2. Give it an **ID** in PascalCase, associate it with a **type** (the equation applies to tokens of that type) and choose how many **Tokens** it couples (one, usually).
 3. Select a place of that type and add the equation from the **Add an equation…** line of its **Dynamics** section. The switch in the section header runs or pauses the place's dynamics. Click a listed equation to open its properties and code.
 
 **Function body:**
@@ -226,13 +226,13 @@ return {
 
 The code is a plain function body ending in `return`, with `input` and `parameters` in scope. Older documents may wrap the same code as `export default TransitionKernel((input, parameters) => { ... })`; that form still works.
 
-`input` is keyed by **place name** (see [Reading input places](#reading-input-places)). For a typed place, the value is a tuple of token objects -- one entry per token consumed from that arc, sized to the arc weight. The return value is keyed by **output place name**, each containing an array of token objects to produce sized to the output arc weight. Output values must match each dimension's type: numbers for Real and Integer dimensions (Integer values are rounded), `true`/`false` for Boolean dimensions, plain text for String dimensions (the editor requires the field; a value that is missing at runtime falls back to the empty string), and for UUID dimensions either nothing at all (omit the field to auto-generate a fresh identifier from the simulation seed), `Uuid.generate()`, `Uuid.from(value)`, a UUID string, or a forwarded input token's UUID. Transition kernels are the only place discrete (Integer/Boolean/UUID/String) dimensions get new values.
+`input` is keyed by **place ID** (see [Reading input places](#reading-input-places)). For a typed place, the value is a tuple of token objects -- one entry per token consumed from that arc, sized to the arc weight. The return value is keyed by **output place ID**, each containing an array of token objects to produce sized to the output arc weight. Output values must match each dimension's type: numbers for Real and Integer dimensions (Integer values are rounded), `true`/`false` for Boolean dimensions, plain text for String dimensions (the editor requires the field; a value that is missing at runtime falls back to the empty string), and for UUID dimensions either nothing at all (omit the field to auto-generate a fresh identifier from the simulation seed), `Uuid.generate()`, `Uuid.from(value)`, a UUID string, or a forwarded input token's UUID. Transition kernels are the only place discrete (Integer/Boolean/UUID/String) dimensions get new values.
 
 **Uncoloured output places do not need to appear in the return value** -- the engine generates the correct number of plain tokens automatically based on the output arc weight. Coloured output places must appear with one token object per token produced.
 
 ### Reading input places
 
-Every place joined to the transition by an input arc -- standard, read or inhibitor, typed or not -- appears in `input` under its name. Output-only places do not appear.
+Every place joined to the transition by an input arc -- standard, read or inhibitor, typed or not -- appears in `input` under its ID. Output-only places do not appear.
 
 | Input place                        | `input.Place[0]`, `input.Place[1]`, ...                     | `input.Place.count`     |
 | ---------------------------------- | ----------------------------------------------------------- | ----------------------- |
@@ -366,6 +366,6 @@ Dynamics, firing-rate, transition-kernel, metric and visualizer code is compiled
 - Arithmetic, comparisons, boolean logic, ternaries, and `Math.*` functions.
 - Token access (`input.Place[0].attr`), input place counts (`input.Place.count`), and `Distribution.*` constructors (with `.map` transforms). `input.Place.length` is deprecated (see [Reading input places](#reading-input-places)).
 - Collection operators depend on the code surface: dynamics and statically sized transition token arrays support `.map(...)`; metric place-token arrays support `.reduce(...)` and `.concat(...)`, but not `.map(...)`. On the GPU, `.reduce(...)` over one place's tokens compiles to a loop; `.concat(...)` keeps a metric on the CPU.
-- In metric code, place state access via `state.places.<Name>.count` and `state.places.<Name>.tokens` (a metric must `return` a number). `state.places.<Name>.tokens.length` is deprecated: read `state.places.<Name>.count`. Net parameters are available ambiently as `parameters.<variable name>` (scenario parameters are not).
+- In metric code, place state access via `state.places.<PlaceId>.count` and `state.places.<PlaceId>.tokens` (a metric must `return` a number). `state.places.<PlaceId>.tokens.length` is deprecated: read `state.places.<PlaceId>.count`. Net parameters are available ambiently as `parameters.<id>` (scenario parameters are not).
 
 Loops, `let`/`var`, object spread and arbitrary function calls are rejected with an error pointing at the offending code and suggesting the idiomatic alternative. Visualizers add JSX elements from a fixed SVG set, template literals, `.filter`, `.slice` and `.toFixed`; see [Visualizer](#visualizer). This is what lets Petrinaut analyze your model (e.g. which parameters a rate depends on) and compile it to fast code that reads token values directly from the simulation's internal buffers — metrics included, so they stay cheap even across thousands of Monte Carlo runs. Scenario code is not affected by this subset.

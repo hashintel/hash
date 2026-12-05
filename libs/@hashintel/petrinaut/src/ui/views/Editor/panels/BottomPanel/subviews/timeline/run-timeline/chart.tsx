@@ -76,7 +76,6 @@ type ChartState = {
   data: EventTimelineData;
   firings: readonly FiringMark[];
   references: readonly number[];
-  transitionNames: ReadonlyMap<string, string>;
   viewRange: TimeRange;
   domain: number;
   /** The viewed time, read on every draw rather than rendered. */
@@ -331,9 +330,7 @@ const updateTooltip = (
     showSeries && value != null ? formatValue(value) : "";
   nodes.time.textContent = formatPosition(state.clock, time);
   nodes.detail.textContent = firing
-    ? `${firing.transitionIds
-        .map((id) => state.transitionNames.get(id) ?? id)
-        .join(", ")} fired at ${formatPosition(state.clock, firing.time)}`
+    ? `${firing.transitionIds.join(", ")} fired at ${formatPosition(state.clock, firing.time)}`
     : "";
 
   nodes.root.style.display = "block";
@@ -678,7 +675,6 @@ export const EventTimelineChart: FC<{
   firings: readonly FiringMark[];
   /** Times of the reference frames recorded between firings. */
   references: readonly number[];
-  transitionNames: ReadonlyMap<string, string>;
   hiddenSeries: Set<string>;
   viewRange: TimeRange;
   onViewRangeChange: (range: TimeRange) => void;
@@ -705,7 +701,6 @@ export const EventTimelineChart: FC<{
   data,
   firings,
   references,
-  transitionNames,
   hiddenSeries,
   viewRange,
   onViewRangeChange,
@@ -733,7 +728,6 @@ export const EventTimelineChart: FC<{
     data,
     firings,
     references,
-    transitionNames,
     viewRange,
     domain,
     timeSource,

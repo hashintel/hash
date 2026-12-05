@@ -18,7 +18,6 @@ import {
 import {
   createJsonDocHandle,
   createPetrinaut,
-  toPetrinautId,
 } from "@hashintel/petrinaut-core";
 
 import { pendingCommentsFor } from "./brunch-ledger-comments";
@@ -103,7 +102,7 @@ const reflected = [
           "reflection/create",
           {
             text: "The Reservoir place stands in for the stored volume.",
-            netElements: [{ kind: "place", id: "reservoir" }],
+            netElements: [{ kind: "place", id: "Reservoir" }],
             claims: ["$1"],
           },
         ],
@@ -115,7 +114,7 @@ const reflected = [
 
 const reservoirPlace = {
   type: "place",
-  id: toPetrinautId("reservoir"),
+  id: "Reservoir",
 } as const;
 
 test("renders accepted commits as a document whose records carry their addresses, not as visible IDs", () => {
@@ -265,7 +264,7 @@ test("says no reasoning was recorded for a selected element no reflection names"
   render(
     <BrunchLedgerPane
       messages={reflected}
-      selection={[{ type: "place", id: toPetrinautId("elsewhere") }]}
+      selection={[{ type: "place", id: "Elsewhere" }]}
     />,
   );
   expect(
@@ -314,7 +313,7 @@ const reflectedAcrossVersions = [
             netElements: [
               {
                 kind: "arc",
-                id: `$A_${toPetrinautId("draw")}___place:${toPetrinautId("reservoir")}`,
+                id: "$A_Draw___place:Reservoir",
               },
             ],
             entities: ["e1"],
@@ -325,8 +324,8 @@ const reflectedAcrossVersions = [
           {
             text: "The Overflow place holds what the reservoir sheds.",
             netElements: [
-              { kind: "place", id: "reservoir" },
-              { kind: "place", id: "overflow" },
+              { kind: "place", id: "Reservoir" },
+              { kind: "place", id: "Overflow" },
             ],
             entities: ["e1"],
           },
@@ -338,8 +337,7 @@ const reflectedAcrossVersions = [
 ];
 
 const place = (id: string) => ({
-  id: toPetrinautId(id),
-  name: id,
+  id,
   colorId: null,
   dynamicsEnabled: false,
   x: 0,
@@ -348,15 +346,14 @@ const place = (id: string) => ({
 
 /** The earlier version: the reservoir and the draw transition, without the overflow. */
 const earlierVersion = {
-  places: [place("reservoir")],
+  places: [place("Reservoir")],
   transitions: [
     {
-      id: toPetrinautId("draw"),
-      name: "Draw",
+      id: "Draw",
       inputArcs: [],
       outputArcs: [
         {
-          endpoint: { kind: "place", placeId: toPetrinautId("reservoir") },
+          endpoint: { kind: "place", placeId: "Reservoir" },
           weight: 1,
         },
       ],

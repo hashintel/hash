@@ -26,26 +26,23 @@ function createMonteCarloSimulator(
 const sdcpn: SDCPN = {
   types: [
     {
-      id: "type-product",
-      name: "Product",
+      id: "ProductType",
       iconSlug: "circle",
       displayColor: "#00FF00",
-      elements: [{ elementId: "quality", name: "quality", type: "real" }],
+      elements: [{ id: "quality", type: "real" }],
     },
   ],
   places: [
     {
-      id: "source",
-      name: "Source",
+      id: "Source",
       colorId: null,
       dynamicsEnabled: false,
       x: 0,
       y: 0,
     },
     {
-      id: "product",
-      name: "Product",
-      colorId: "type-product",
+      id: "Product",
+      colorId: "ProductType",
       dynamicsEnabled: false,
       x: 100,
       y: 0,
@@ -53,10 +50,9 @@ const sdcpn: SDCPN = {
   ],
   transitions: [
     {
-      id: "make-product",
-      name: "Make Product",
-      inputArcs: [{ placeId: "source", weight: 1, type: "standard" }],
-      outputArcs: [{ placeId: "product", weight: 1 }],
+      id: "MakeProduct",
+      inputArcs: [{ placeId: "Source", weight: 1, type: "standard" }],
+      outputArcs: [{ placeId: "Product", weight: 1 }],
       lambdaType: "predicate",
       lambdaCode: "export default Lambda(() => true);",
       transitionKernelCode:
@@ -68,9 +64,8 @@ const sdcpn: SDCPN = {
   differentialEquations: [],
   parameters: [
     {
-      id: "param-quality",
+      id: "quality",
       name: "Quality",
-      variableName: "quality",
       type: "real",
       defaultValue: "1",
     },
@@ -81,8 +76,7 @@ const selfLoopSdcpn: SDCPN = {
   types: [],
   places: [
     {
-      id: "source",
-      name: "Source",
+      id: "Source",
       colorId: null,
       dynamicsEnabled: false,
       x: 0,
@@ -91,10 +85,9 @@ const selfLoopSdcpn: SDCPN = {
   ],
   transitions: [
     {
-      id: "loop",
-      name: "Loop",
-      inputArcs: [{ placeId: "source", weight: 1, type: "standard" }],
-      outputArcs: [{ placeId: "source", weight: 1 }],
+      id: "Loop",
+      inputArcs: [{ placeId: "Source", weight: 1, type: "standard" }],
+      outputArcs: [{ placeId: "Source", weight: 1 }],
       lambdaType: "predicate",
       lambdaCode: "export default Lambda(() => true);",
       transitionKernelCode: "export default TransitionKernel(() => ({}));",
@@ -109,34 +102,30 @@ const selfLoopSdcpn: SDCPN = {
 const readArcSdcpn: SDCPN = {
   types: [
     {
-      id: "type-product",
-      name: "Product",
+      id: "ProductType",
       iconSlug: "circle",
       displayColor: "#00FF00",
-      elements: [{ elementId: "quality", name: "quality", type: "real" }],
+      elements: [{ id: "quality", type: "real" }],
     },
   ],
   places: [
     {
-      id: "source",
-      name: "Source",
+      id: "Source",
       colorId: null,
       dynamicsEnabled: false,
       x: 0,
       y: 0,
     },
     {
-      id: "guard",
-      name: "Guard",
-      colorId: "type-product",
+      id: "Guard",
+      colorId: "ProductType",
       dynamicsEnabled: false,
       x: 100,
       y: 0,
     },
     {
-      id: "product",
-      name: "Product",
-      colorId: "type-product",
+      id: "Product",
+      colorId: "ProductType",
       dynamicsEnabled: false,
       x: 200,
       y: 0,
@@ -144,13 +133,12 @@ const readArcSdcpn: SDCPN = {
   ],
   transitions: [
     {
-      id: "make-product",
-      name: "Make Product",
+      id: "MakeProduct",
       inputArcs: [
-        { placeId: "source", weight: 1, type: "standard" },
-        { placeId: "guard", weight: 1, type: "read" },
+        { placeId: "Source", weight: 1, type: "standard" },
+        { placeId: "Guard", weight: 1, type: "read" },
       ],
-      outputArcs: [{ placeId: "product", weight: 1 }],
+      outputArcs: [{ placeId: "Product", weight: 1 }],
       lambdaType: "predicate",
       lambdaCode: "export default Lambda(() => true);",
       transitionKernelCode:
@@ -168,10 +156,10 @@ describe("MonteCarloSimulator", () => {
     const simulator = createMonteCarloSimulator({
       sdcpn,
       runCount: 2,
-      initialMarking: { source: 1 },
+      initialMarking: { Source: 1 },
       runs: [
-        { initialMarking: { source: 1 } },
-        { initialMarking: { source: 2 } },
+        { initialMarking: { Source: 1 } },
+        { initialMarking: { Source: 2 } },
       ],
       dt: 1,
       maxTime: 20,
@@ -190,10 +178,10 @@ describe("MonteCarloSimulator", () => {
     expect(firstRun.status).toBe("complete");
     expect(firstRun.completionReason).toBe("deadlock");
     expect(firstRun.placeTokenCounts).toMatchObject({
-      source: 0,
-      product: 1,
+      Source: 0,
+      Product: 1,
     });
-    // "product" tokens carry one real element → 8-byte stride per token.
+    // "Product" tokens carry one real element → 8-byte stride per token.
     expect(firstRun.tokenByteCount).toBe(8);
     expect(firstRun.tokenByteCapacity).toBeGreaterThan(firstRun.tokenByteCount);
     expect(firstRun.reallocations).toBeGreaterThan(0);
@@ -202,8 +190,8 @@ describe("MonteCarloSimulator", () => {
     expect(secondRun.completionReason).toBe("deadlock");
     expect(secondRun.seed).not.toBe(firstRun.seed);
     expect(secondRun.placeTokenCounts).toMatchObject({
-      source: 0,
-      product: 2,
+      Source: 0,
+      Product: 2,
     });
     expect(secondRun.tokenByteCount).toBe(16);
   });
@@ -215,8 +203,7 @@ describe("MonteCarloSimulator", () => {
     const sourceNet: SDCPN = {
       places: [
         {
-          id: "sink",
-          name: "Sink",
+          id: "Sink",
           colorId: null,
           dynamicsEnabled: false,
           x: 0,
@@ -225,10 +212,9 @@ describe("MonteCarloSimulator", () => {
       ],
       transitions: [
         {
-          id: "t_source",
-          name: "Source",
+          id: "Source",
           inputArcs: [],
-          outputArcs: [{ placeId: "sink", weight: 1 }],
+          outputArcs: [{ placeId: "Sink", weight: 1 }],
           lambdaType: "stochastic",
           lambdaCode: `export default Lambda((input, parameters) => ${rate});`,
           transitionKernelCode: "",
@@ -253,7 +239,7 @@ describe("MonteCarloSimulator", () => {
     simulator.runUntilComplete({ maxBatches: 100_000 });
 
     const run = simulator.getRunSnapshot(0);
-    const fired = run.placeTokenCounts.sink ?? 0;
+    const fired = run.placeTokenCounts.Sink ?? 0;
 
     // Binomial(frames, 1 - e^(-rate * dt)) within 4 standard deviations —
     // rejects both the elapsed-time-CDF sampler and a frozen RNG stream.
@@ -272,27 +258,24 @@ describe("MonteCarloSimulator", () => {
     const bodiesNet: SDCPN = {
       types: [
         {
-          id: "body",
-          name: "Body",
+          id: "Body",
           iconSlug: "circle",
           displayColor: "#000000",
-          elements: [{ elementId: "x", name: "x", type: "real" }],
+          elements: [{ id: "x", type: "real" }],
         },
       ],
       differentialEquations: [
         {
-          id: "attraction",
-          name: "Attraction",
-          colorId: "body",
+          id: "Attraction",
+          colorId: "Body",
           arity: 2,
           code: `const [a, b] = tokens;
 const pull = 0.1 * (b.x - a.x);
 return [{ x: pull }, { x: -pull }];`,
         },
         {
-          id: "drift",
-          name: "Drift",
-          colorId: "body",
+          id: "Drift",
+          colorId: "Body",
           arity: 1,
           code: `return { x: 1 };`,
         },
@@ -300,13 +283,12 @@ return [{ x: pull }, { x: -pull }];`,
       parameters: [],
       places: [
         {
-          id: "space",
-          name: "Space",
-          colorId: "body",
+          id: "Space",
+          colorId: "Body",
           dynamicsEnabled: true,
           dynamics: [
-            { differentialEquationId: "drift" },
-            { differentialEquationId: "attraction" },
+            { differentialEquationId: "Drift" },
+            { differentialEquationId: "Attraction" },
           ],
           x: 0,
           y: 0,
@@ -314,9 +296,8 @@ return [{ x: pull }, { x: -pull }];`,
       ],
       transitions: [
         {
-          id: "never",
-          name: "Never",
-          inputArcs: [{ placeId: "space", weight: 1, type: "standard" }],
+          id: "Never",
+          inputArcs: [{ placeId: "Space", weight: 1, type: "standard" }],
           outputArcs: [],
           lambdaType: "predicate",
           lambdaCode: "export default Lambda(() => false);",
@@ -341,7 +322,7 @@ return [{ x: pull }, { x: -pull }];`,
     const simulator = createMonteCarloSimulator({
       sdcpn: bodiesNet,
       runCount: 1,
-      initialMarking: { space: [{ x: 0 }, { x: 10 }] },
+      initialMarking: { Space: [{ x: 0 }, { x: 10 }] },
       seed: 7,
       dt: 1,
       maxTime: 1,
@@ -365,7 +346,7 @@ return [{ x: pull }, { x: -pull }];`,
       measure: ({ frame }) => {
         const token = frame.getPlaceTokens(
           readArcSdcpn.places.find(
-            (sdcpnPlace) => sdcpnPlace.id === "product",
+            (sdcpnPlace) => sdcpnPlace.id === "Product",
           )!,
         )[0];
         return token ? Number(token.quality) : undefined;
@@ -375,8 +356,8 @@ return [{ x: pull }, { x: -pull }];`,
       sdcpn: readArcSdcpn,
       runCount: 1,
       initialMarking: {
-        source: 1,
-        guard: [{ quality: 7 }],
+        Source: 1,
+        Guard: [{ quality: 7 }],
       },
       seed: 100,
       dt: 1,
@@ -391,9 +372,9 @@ return [{ x: pull }, { x: -pull }];`,
     expect(run.status).toBe("complete");
     expect(run.completionReason).toBe("deadlock");
     expect(run.placeTokenCounts).toMatchObject({
-      source: 0,
-      guard: 1,
-      product: 1,
+      Source: 0,
+      Guard: 1,
+      Product: 1,
     });
     expect(productQualityMetric.getLatestFrame()).toMatchObject({
       value: 7,
@@ -404,7 +385,7 @@ return [{ x: pull }, { x: -pull }];`,
     const simulator = createMonteCarloSimulator({
       sdcpn,
       runCount: 3,
-      initialMarking: { source: 1 },
+      initialMarking: { Source: 1 },
       seed: 100,
       dt: 1,
       maxTime: 10,
@@ -431,7 +412,7 @@ return [{ x: pull }, { x: -pull }];`,
     const simulator = createMonteCarloSimulator({
       sdcpn: selfLoopSdcpn,
       runCount: 1,
-      initialMarking: { source: 1 },
+      initialMarking: { Source: 1 },
       seed: 100,
       dt: 0.1,
       maxTime: 1,
@@ -461,15 +442,15 @@ return [{ x: pull }, { x: -pull }];`,
       sampleRuns: "all",
       aggregateRuns: "mean",
       aggregateTime: "mean",
-      measure: ({ frame }) => frame.getPlaceTokenCount("source"),
+      measure: ({ frame }) => frame.getPlaceTokenCount("Source"),
     });
     const simulator = createMonteCarloSimulator({
       sdcpn,
       runCount: 2,
-      initialMarking: { source: 1 },
+      initialMarking: { Source: 1 },
       runs: [
-        { initialMarking: { source: 1 } },
-        { initialMarking: { source: 2 } },
+        { initialMarking: { Source: 1 } },
+        { initialMarking: { Source: 2 } },
       ],
       dt: 1,
       maxTime: 20,
@@ -504,15 +485,15 @@ return [{ x: pull }, { x: -pull }];`,
       sampleRuns: "all",
       runOutput: { type: "distribution" },
       aggregateTime: "none",
-      measure: ({ frame }) => frame.getPlaceTokenCount("source"),
+      measure: ({ frame }) => frame.getPlaceTokenCount("Source"),
     });
     const simulator = createMonteCarloSimulator({
       sdcpn,
       runCount: 2,
-      initialMarking: { source: 1 },
+      initialMarking: { Source: 1 },
       runs: [
-        { initialMarking: { source: 1 } },
-        { initialMarking: { source: 2 } },
+        { initialMarking: { Source: 1 } },
+        { initialMarking: { Source: 2 } },
       ],
       dt: 1,
       maxTime: 20,
@@ -539,29 +520,26 @@ return [{ x: pull }, { x: -pull }];`,
     const stringSdcpn: SDCPN = {
       types: [
         {
-          id: "type-order",
-          name: "Order",
+          id: "Order",
           iconSlug: "circle",
           displayColor: "#00FF00",
           elements: [
-            { elementId: "status", name: "status", type: "string" },
-            { elementId: "value", name: "value", type: "real" },
+            { id: "status", type: "string" },
+            { id: "value", type: "real" },
           ],
         },
       ],
       places: [
         {
-          id: "pending",
-          name: "Pending",
-          colorId: "type-order",
+          id: "Pending",
+          colorId: "Order",
           dynamicsEnabled: false,
           x: 0,
           y: 0,
         },
         {
-          id: "done",
-          name: "Done",
-          colorId: "type-order",
+          id: "Done",
+          colorId: "Order",
           dynamicsEnabled: false,
           x: 100,
           y: 0,
@@ -569,10 +547,9 @@ return [{ x: pull }, { x: -pull }];`,
       ],
       transitions: [
         {
-          id: "ship",
-          name: "Ship",
-          inputArcs: [{ placeId: "pending", weight: 1, type: "standard" }],
-          outputArcs: [{ placeId: "done", weight: 1 }],
+          id: "Ship",
+          inputArcs: [{ placeId: "Pending", weight: 1, type: "standard" }],
+          outputArcs: [{ placeId: "Done", weight: 1 }],
           lambdaType: "predicate",
           lambdaCode:
             'export default Lambda((input) => input.Pending[0].status === "queued");',
@@ -595,7 +572,7 @@ return [{ x: pull }, { x: -pull }];`,
       measure: ({ frame }) =>
         frame
           .getPlaceTokens(
-            stringSdcpn.places.find((sdcpnPlace) => sdcpnPlace.id === "done")!,
+            stringSdcpn.places.find((sdcpnPlace) => sdcpnPlace.id === "Done")!,
           )
           .filter((token) => token.status === "shipped").length,
     });
@@ -604,7 +581,7 @@ return [{ x: pull }, { x: -pull }];`,
       sdcpn: stringSdcpn,
       runCount: 1,
       initialMarking: {
-        pending: [{ status: "queued", value: 7 }],
+        Pending: [{ status: "queued", value: 7 }],
       },
       seed: 100,
       dt: 1,
@@ -617,7 +594,7 @@ return [{ x: pull }, { x: -pull }];`,
 
     expect(result.allFinished).toBe(true);
     expect(run.status).toBe("complete");
-    expect(run.placeTokenCounts).toMatchObject({ pending: 0, done: 1 });
+    expect(run.placeTokenCounts).toMatchObject({ Pending: 0, Done: 1 });
     expect(shippedCountMetric.getLatestFrame()).toMatchObject({ value: 1 });
   });
 
@@ -633,29 +610,26 @@ return done.reduce(
     const expressionSdcpn: SDCPN = {
       types: [
         {
-          id: "type-order",
-          name: "Order",
+          id: "Order",
           iconSlug: "circle",
           displayColor: "#00FF00",
           elements: [
-            { elementId: "status", name: "status", type: "string" },
-            { elementId: "value", name: "value", type: "real" },
+            { id: "status", type: "string" },
+            { id: "value", type: "real" },
           ],
         },
       ],
       places: [
         {
-          id: "pending",
-          name: "Pending",
-          colorId: "type-order",
+          id: "Pending",
+          colorId: "Order",
           dynamicsEnabled: false,
           x: 0,
           y: 0,
         },
         {
-          id: "done",
-          name: "Done",
-          colorId: "type-order",
+          id: "Done",
+          colorId: "Order",
           dynamicsEnabled: false,
           x: 100,
           y: 0,
@@ -663,10 +637,9 @@ return done.reduce(
       ],
       transitions: [
         {
-          id: "ship",
-          name: "Ship",
-          inputArcs: [{ placeId: "pending", weight: 1, type: "standard" }],
-          outputArcs: [{ placeId: "done", weight: 1 }],
+          id: "Ship",
+          inputArcs: [{ placeId: "Pending", weight: 1, type: "standard" }],
+          outputArcs: [{ placeId: "Done", weight: 1 }],
           lambdaType: "predicate",
           lambdaCode:
             'export default Lambda((input) => input.Pending[0].status === "queued");',
@@ -678,20 +651,18 @@ return done.reduce(
       ],
       differentialEquations: [],
       parameters: [],
-      metrics: [
-        { id: "shipped-value", name: "Shipped value", code: metricCode },
-      ],
+      metrics: [{ id: "shipped_value", code: metricCode }],
     };
 
     const { artifacts, failures } = compileHirArtifacts(expressionSdcpn);
     expect(failures).toEqual([]);
-    const artifact = artifacts.metrics["shipped-value"];
+    const artifact = artifacts.metrics.shipped_value;
     expect(artifact).toBeDefined();
 
     const [config] = createMonteCarloUserDefinedMetricConfigsFromSpecs(
       [
         {
-          id: "shipped-value",
+          id: "shipped_value",
           label: "Shipped value",
           kind: "expression",
           code: metricCode,
@@ -710,7 +681,7 @@ return done.reduce(
       hirArtifacts: artifacts,
       runCount: 2,
       initialMarking: {
-        pending: [{ status: "queued", value: 7 }],
+        Pending: [{ status: "queued", value: 7 }],
       },
       seed: 100,
       dt: 1,
@@ -737,8 +708,7 @@ return done.reduce(
       types: [],
       places: [
         {
-          id: "p",
-          name: "P",
+          id: "P",
           colorId: null,
           dynamicsEnabled: false,
           x: 0,
@@ -751,23 +721,22 @@ return done.reduce(
         {
           id: "weight",
           name: "Weight",
-          variableName: "weight",
           type: "real",
           defaultValue: "1",
         },
       ],
-      metrics: [{ id: "weight-metric", name: "Weight", code: metricCode }],
+      metrics: [{ id: "weight_metric", code: metricCode }],
     };
 
     const { artifacts, failures } = compileHirArtifacts(parameterizedSdcpn);
     expect(failures).toEqual([]);
-    const artifact = artifacts.metrics["weight-metric"];
+    const artifact = artifacts.metrics.weight_metric;
     expect(artifact).toBeDefined();
 
     const [config] = createMonteCarloUserDefinedMetricConfigsFromSpecs(
       [
         {
-          id: "weight-metric",
+          id: "weight_metric",
           label: "Weight",
           kind: "expression",
           code: metricCode,

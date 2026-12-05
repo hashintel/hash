@@ -79,17 +79,14 @@ export const isAppliedChange = (call: NetCall): boolean =>
     call.output.applied === false
   );
 
-/** Only values under an id key (`id` or `...Id`) are converted; names and code compare exactly. */
-const hasId = (value: unknown, id: string, underIdKey = false): boolean => {
-  if (underIdKey ? namesId(value, id) : value === id) return true;
-  if (Array.isArray(value))
-    return value.some((item) => hasId(item, id, underIdKey));
+/** Whether `value` is `id` or holds it as a value at any depth, under any key. */
+const hasId = (value: unknown, id: string): boolean => {
+  if (namesId(value, id)) return true;
+  if (Array.isArray(value)) return value.some((item) => hasId(item, id));
   return (
     typeof value === "object" &&
     value !== null &&
-    Object.entries(value).some(([key, item]) =>
-      hasId(item, id, key === "id" || key.endsWith("Id")),
-    )
+    Object.values(value).some((item) => hasId(item, id))
   );
 };
 

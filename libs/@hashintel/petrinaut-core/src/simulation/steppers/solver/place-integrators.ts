@@ -41,11 +41,11 @@ export type PlaceIntegratorConfig = {
 const f64View = (bytes: Uint8Array): Float64Array =>
   new Float64Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 8);
 
-/** The real attribute names in the order the equation returns their derivatives. */
+/** The real attribute ids in the order the equation returns their derivatives. */
 export const realFieldNames = (layout: TokenSlotLayout): string[] =>
   layout.fields
     .filter((field) => field.element.type === "real")
-    .map((field) => field.element.name);
+    .map((field) => field.element.id);
 
 const gather = (
   view: Float64Array,

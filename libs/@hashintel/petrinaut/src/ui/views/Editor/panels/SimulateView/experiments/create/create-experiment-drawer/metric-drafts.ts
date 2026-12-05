@@ -13,14 +13,13 @@ const DEFAULT_METRIC_CODE = `/**
 * It must \`return\` a single finite number.
 *
 * The only thing in scope is \`state\`, a snapshot of the current frame:
-*   state.places["Place Name"].count   -> number of tokens in a place
-*   state.places["Place Name"].tokens  -> array of token objects (for colored places)
+*   state.places.PlaceId.count   -> number of tokens in a place
+*   state.places.PlaceId.tokens  -> array of token objects (for colored places)
 *
-* Reference places by their exact name. Use bracket access for names
-* with spaces, e.g. state.places["Work In Progress"].
+* Reference a place by its ID, written as the place has it.
 *
 * --- Example: the sum of tokens in two places ---
-* return state.places["Susceptible"].count + state.places["Infected"].count;
+* return state.places.Susceptible.count + state.places.Infected.count;
 */
 
 return 0;`;
@@ -71,7 +70,7 @@ export function getMetricSummaryLabel(
     );
 
     if (modelMetric) {
-      return modelMetric.name;
+      return modelMetric.id;
     }
   }
 
@@ -87,7 +86,7 @@ export const getMetricLabel = (
       const selectedPlace = sdcpn.places.find(
         (place) => place.id === metric.placeId,
       );
-      return selectedPlace ? `${selectedPlace.name} tokens` : "Place tokens";
+      return selectedPlace ? `${selectedPlace.id} tokens` : "Place tokens";
     }
     case "transitionFiringCount": {
       const selectedTransition = sdcpn.transitions.find(
@@ -96,14 +95,14 @@ export const getMetricLabel = (
       const mode =
         metric.transitionMode === "cumulative" ? "cumulative" : "per frame";
       return selectedTransition
-        ? `${selectedTransition.name} firing (${mode})`
+        ? `${selectedTransition.id} firing (${mode})`
         : "Transition firing";
     }
     case "expression":
       return (
         sdcpn.metrics?.find(
           (candidate) => candidate.id === metric.sourceMetricId,
-        )?.name ?? metric.label.trim()
+        )?.id ?? metric.label.trim()
       );
   }
 };
@@ -114,7 +113,7 @@ function canReplaceMetricLabel(label: string, sdcpn: SDCPN): boolean {
   return new Set([
     "",
     "Custom metric",
-    ...(sdcpn.metrics ?? []).map((metric) => metric.name),
+    ...(sdcpn.metrics ?? []).map((metric) => metric.id),
   ]).has(trimmed);
 }
 
@@ -151,7 +150,7 @@ export const metricKindPatch = (
   sdcpn: SDCPN,
 ): Partial<ExperimentMetricDraft> | null => {
   // A custom metric defined on the model becomes an expression metric
-  // pre-filled with that metric's code and name.
+  // pre-filled with that metric's code and labelled by its id.
   if (kindValue.startsWith(MODEL_METRIC_VALUE_PREFIX)) {
     const modelMetricId = kindValue.slice(MODEL_METRIC_VALUE_PREFIX.length);
     const modelMetric = sdcpn.metrics?.find(
@@ -170,7 +169,7 @@ export const metricKindPatch = (
       // replaces are not read as its own until the worker answers.
       metricSessionId: crypto.randomUUID(),
       label: canReplaceMetricLabel(metric.label, sdcpn)
-        ? modelMetric.name
+        ? modelMetric.id
         : metric.label,
     };
   }

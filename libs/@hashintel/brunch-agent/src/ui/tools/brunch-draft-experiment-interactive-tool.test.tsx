@@ -13,11 +13,9 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
-  canonicalizePetrinautIds,
   createJsonDocHandle,
   createPetrinaut,
   createReadableStore,
-  toPetrinautId,
 } from "@hashintel/petrinaut-core";
 import { prepareExperiment } from "@hashintel/petrinaut/react";
 import { FlueChatAdmissionError } from "@local/flue-aisdk-transport";
@@ -100,44 +98,40 @@ const submitted: WidgetState = {
   submittedOutput: { status: "drafted", summary: "", diagnostics: [] },
 };
 
-const makeDefinition = (): SDCPN =>
-  canonicalizePetrinautIds({
-    places: [],
-    transitions: [],
-    types: [],
-    parameters: [],
-    differentialEquations: [],
-    scenarios: [
-      {
-        id: "scenario__peak_demand",
-        name: "Peak demand",
-        scenarioParameters: [
-          { identifier: "agents", type: "integer", default: 4 },
-          { identifier: "arrival_rate", type: "real", default: 1.5 },
-        ],
-        parameterOverrides: {},
-        initialState: { type: "per_place", content: {} },
-      },
-    ],
-    metrics: [
-      {
-        id: "metric__average_waiting_time",
-        name: "Average waiting time",
-        code: "return 1;",
-      },
-      {
-        id: "metric__abandonment_rate",
-        name: "Abandonment rate",
-        code: "return 0;",
-      },
-    ],
-  });
+const makeDefinition = (): SDCPN => ({
+  places: [],
+  transitions: [],
+  types: [],
+  parameters: [],
+  differentialEquations: [],
+  scenarios: [
+    {
+      id: "peak_demand",
+      scenarioParameters: [
+        { id: "agents", type: "integer", default: 4 },
+        { id: "arrival_rate", type: "real", default: 1.5 },
+      ],
+      parameterOverrides: {},
+      initialState: { type: "per_place", content: {} },
+    },
+  ],
+  metrics: [
+    {
+      id: "average_waiting_time",
+      code: "return 1;",
+    },
+    {
+      id: "abandonment_rate",
+      code: "return 0;",
+    },
+  ],
+});
 
 const makeRequest = (
   overrides: Partial<PetrinautExperimentRequest> = {},
 ): PetrinautExperimentRequest => ({
   name: "Staffing under peak demand",
-  scenarioId: "scenario__peak_demand",
+  scenarioId: "peak_demand",
   scenarioParameterValues: {
     agents: { mode: "range", min: 2, max: 8 },
   },
@@ -145,10 +139,10 @@ const makeRequest = (
   seed: 7,
   dt: 1,
   maxTime: 120,
-  metricIds: ["metric__average_waiting_time", "metric__abandonment_rate"],
+  metricIds: ["average_waiting_time", "abandonment_rate"],
   execution: {
     mode: "optimize",
-    objectiveMetricId: "metric__average_waiting_time",
+    objectiveMetricId: "average_waiting_time",
     direction: "minimize",
     steps: 3,
     runsPerStep: 5,
@@ -298,7 +292,6 @@ describe("BrunchDraftExperimentWidget", () => {
     expect(
       describeExperiment(
         prepareExperiment(request, definition, "Support desk"),
-        definition,
       ),
     ).toContain("arrival_rate 1001.4–1002.4");
     expect(describeBudget(request)).toContain("horizon 1001.4, step 0.123456");
@@ -336,7 +329,7 @@ describe("BrunchDraftExperimentWidget", () => {
           condition: "No more than 5% of callers abandon.",
           reason: "The request carries no constraints.",
           blocksRun: false,
-          reportedByMetricId: toPetrinautId("metric__abandonment_rate"),
+          reportedByMetricId: "abandonment_rate",
         },
       ]),
       toolCallId: "call_draft_1",
@@ -350,7 +343,7 @@ describe("BrunchDraftExperimentWidget", () => {
     expect(output.status).toBe("drafted");
     expect(output.summary).toContain("not run");
     expect(output.summary).toContain("agents 2–8");
-    expect(output.summary).toContain("minimize Average waiting time");
+    expect(output.summary).toContain("minimize average_waiting_time");
     expect(output.summary).toContain("1 stated restriction is not carried");
     expect(output.summary).toContain(
       "3 optimization steps × 5 runs, then 20 runs at the best parameters",
@@ -366,7 +359,7 @@ describe("BrunchDraftExperimentWidget", () => {
     expect(screen.getByText("objective")).toBeTruthy();
     expect(screen.getByText("reported, not enforced")).toBeTruthy();
     expect(
-      screen.getByText("reported by Abandonment rate, not enforced"),
+      screen.getByText("reported by abandonment_rate, not enforced"),
     ).toBeTruthy();
     expect(
       screen.getByRole<HTMLButtonElement>("button", { name: "Run" }).disabled,
@@ -466,21 +459,18 @@ describe("BrunchDraftExperimentWidget", () => {
       }),
     });
     instance.mutations.addMetric({
-      id: "metric__average_waiting_time",
-      name: "Average waiting time",
+      id: "average_waiting_time",
       code: "return 1;",
     });
     instance.mutations.addMetric({
-      id: "metric__abandonment_rate",
-      name: "Abandonment rate",
+      id: "abandonment_rate",
       code: "return 0;",
     });
     instance.mutations.addScenario({
-      id: "scenario__peak_demand",
-      name: "Peak demand",
+      id: "peak_demand",
       scenarioParameters: [
-        { identifier: "agents", type: "integer", default: 4 },
-        { identifier: "arrival_rate", type: "real", default: 1.5 },
+        { id: "agents", type: "integer", default: 4 },
+        { id: "arrival_rate", type: "real", default: 1.5 },
       ],
       parameterOverrides: {},
       initialState: { type: "per_place", content: {} },
@@ -520,8 +510,7 @@ describe("BrunchDraftExperimentWidget", () => {
         ...makeDefinition(),
         types: [
           {
-            id: "type__caller",
-            name: "Caller",
+            id: "Caller",
             iconSlug: "circle",
             displayColor: "#336699",
             elements: [],
@@ -557,10 +546,10 @@ describe("BrunchDraftExperimentWidget", () => {
     const { submit } = renderWidget({
       input: makeInput(
         makeRequest({
-          metricIds: ["metric__missing"],
+          metricIds: ["missing"],
           execution: {
             mode: "optimize",
-            objectiveMetricId: "metric__missing",
+            objectiveMetricId: "missing",
             direction: "minimize",
             steps: 3,
             runsPerStep: 5,
@@ -576,9 +565,7 @@ describe("BrunchDraftExperimentWidget", () => {
     await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
     expect(submit.mock.calls[0]![0]).toMatchObject({
       status: "invalid",
-      diagnostics: [
-        `Metric "${toPetrinautId("metric__missing")}" does not exist`,
-      ],
+      diagnostics: ['Metric "missing" does not exist'],
     });
     expect(heading()).toEqual(["Could not be prepared"]);
     expect(screen.queryByRole("button", { name: "Run" })).toBeNull();
@@ -745,7 +732,7 @@ describe("BrunchDraftExperimentWidget", () => {
       }),
     });
     const readRevision = revisionOfHandle(instance);
-    const metricId = "metric__average_waiting_time";
+    const metricId = "average_waiting_time";
     let editedRevision: string | undefined;
     const { submit } = renderWidget({
       input: makeInput(),
@@ -898,7 +885,7 @@ describe("BrunchDraftExperimentWidget", () => {
 
     await waitFor(() => expect(runExperiment).toHaveBeenCalledTimes(1));
     expect(runExperiment.mock.calls[0]![0]).toMatchObject({
-      scenarioId: toPetrinautId("scenario__peak_demand"),
+      scenarioId: "peak_demand",
       execution: { mode: "optimize", direction: "minimize" },
     });
     expect(seenSignal?.aborted).toBe(false);
@@ -1228,8 +1215,7 @@ describe("BrunchDraftExperimentWidget", () => {
       ...definition.get(),
       places: [
         {
-          id: "new-place",
-          name: "New place",
+          id: "NewPlace",
           colorId: null,
           dynamicsEnabled: false,
           x: 0,
@@ -1271,8 +1257,7 @@ describe("BrunchDraftExperimentWidget", () => {
       ...definition.get(),
       places: [
         {
-          id: "new-place",
-          name: "New place",
+          id: "NewPlace",
           colorId: null,
           dynamicsEnabled: false,
           x: 0,
@@ -1649,7 +1634,7 @@ describe("BrunchDraftExperimentWidget", () => {
     fireEvent.click(screen.getByRole("button", { name: "Run" }));
 
     expect(screen.getByRole("alert").textContent).toBe(
-      `Scenario "${toPetrinautId("scenario__peak_demand")}" does not exist`,
+      'Scenario "peak_demand" does not exist',
     );
     expect(runExperiment).not.toHaveBeenCalled();
   });

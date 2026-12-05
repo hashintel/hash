@@ -32,7 +32,7 @@ export const prepareExperiment = (
   for (const identifier of Object.keys(request.scenarioParameterValues)) {
     if (
       !scenario.scenarioParameters.some(
-        (parameter) => parameter.identifier === identifier,
+        (parameter) => parameter.id === identifier,
       )
     ) {
       throw new Error(`Scenario parameter "${identifier}" does not exist`);
@@ -50,7 +50,7 @@ export const prepareExperiment = (
       const metric = metricFor(id);
       return {
         id: metric.id,
-        label: metric.name,
+        label: metric.id,
         kind: "expression",
         code: metric.code,
         sampleRuns: "all",
@@ -63,13 +63,13 @@ export const prepareExperiment = (
     {};
   const fixedValues: Record<string, number | boolean> = {};
   for (const parameter of scenario.scenarioParameters) {
-    const selected = request.scenarioParameterValues[parameter.identifier];
+    const selected = request.scenarioParameterValues[parameter.id];
     if (selected?.mode === "range") {
       const outcome = buildParameterAxis(parameter, selected);
       if (!outcome.ok) {
         throw new Error(outcome.error);
       }
-      scenarioParameterValues[parameter.identifier] = selected;
+      scenarioParameterValues[parameter.id] = selected;
       parameterAxes.push(outcome.axis);
     } else {
       const value =
@@ -85,12 +85,12 @@ export const prepareExperiment = (
           (typeof value !== "number" || value < 0 || value > 1))
       ) {
         throw new Error(
-          `Parameter "${parameter.identifier}" requires a ${parameter.type} value`,
+          `Parameter "${parameter.id}" requires a ${parameter.type} value`,
         );
       }
-      fixedValues[parameter.identifier] = value;
-      fixedScenarioValues[parameter.identifier] = Number(value);
-      scenarioParameterValues[parameter.identifier] = {
+      fixedValues[parameter.id] = value;
+      fixedScenarioValues[parameter.id] = Number(value);
+      scenarioParameterValues[parameter.id] = {
         mode: "fixed",
         value: String(value),
       };

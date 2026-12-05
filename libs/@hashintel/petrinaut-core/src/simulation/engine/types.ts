@@ -29,7 +29,7 @@ import type { TransitionCapacityConstraint } from "./capacity";
 
 /**
  * Runtime parameter values used during simulation execution.
- * Maps parameter names to their resolved numeric or boolean values.
+ * Maps parameter ids to their resolved numeric or boolean values.
  */
 export type ParameterValues = Record<string, number | boolean>;
 
@@ -154,6 +154,12 @@ export type SimulationInstance = {
   differentialEquationFns: Map<string, DifferentialEquationFn>;
   /** Transition definitions specialized for runtime execution. */
   compiledTransitions: Map<string, CompiledTransition>;
+  /**
+   * The key of the compiled code of each transition and differential
+   * equation that a component defines, by its id here. An item of the root
+   * net is absent: its id is its key.
+   */
+  compiledItemKeys: ReadonlyMap<string, string>;
   /** Resolved parameter values for this simulation run */
   parameterValues: ParameterValues;
   /** Time step for simulation advancement */

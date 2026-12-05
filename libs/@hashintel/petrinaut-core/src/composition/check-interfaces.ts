@@ -15,12 +15,11 @@ import {
   defaultImplementation,
   describeUnboundInstance,
   hasBody,
+  implementationPort,
   implementsInterface,
   indexDocument,
   indexComponent,
   isInterface,
-  mapInterfaceParameters,
-  mapInterfacePorts,
   once,
   resolveComponent,
   resolveImplementation,
@@ -116,18 +115,12 @@ export const checkImplementation = (
   const problems: InterfaceProblem[] = [];
   const report = reporter(problems, { componentId: implementation.id });
 
-  // The pairs the flattener wires, so the check and the run cannot differ.
-  const ports = mapInterfacePorts(interfaceIndex, index);
-  const parameters = mapInterfaceParameters(iface, index);
-
   for (const port of interfaceIndex.ports()) {
-    const matchId = ports.get(port.id);
-    const match =
-      matchId === undefined ? undefined : index.places().get(matchId);
+    const match = implementationPort(index, port);
     if (!match) {
       report(
         "missing-port",
-        `${implementation.name} has no port named ${port.name}, which ${iface.name} declares.`,
+        `${implementation.id} has no port ${port.id}, which ${iface.id} declares.`,
       );
       continue;
     }
@@ -140,7 +133,7 @@ export const checkImplementation = (
     if (!colorsStructurallyEqual(interfaceColor, implementationColor)) {
       report(
         "port-type-mismatch",
-        `Port ${port.name} of ${implementation.name} holds a different token type from the one ${iface.name} declares.`,
+        `Port ${port.id} of ${implementation.id} holds a different token type from the one ${iface.id} declares.`,
       );
     }
     // A port the interface declares two-way, or not at all, accepts any use.
@@ -150,7 +143,7 @@ export const checkImplementation = (
       if (effective !== port.portDirection) {
         report(
           "port-direction-mismatch",
-          `Port ${port.name} of ${implementation.name} is ${describePortDirection(effective)}, but ${iface.name} declares it ${describePortDirection(port.portDirection)}.`,
+          `Port ${port.id} of ${implementation.id} is ${describePortDirection(effective)}, but ${iface.id} declares it ${describePortDirection(port.portDirection)}.`,
           "warning",
         );
       }
@@ -158,18 +151,16 @@ export const checkImplementation = (
   }
 
   for (const parameter of iface.parameters) {
-    const matchId = parameters.get(parameter.id);
-    const match =
-      matchId === undefined ? undefined : index.parameters().get(matchId);
+    const match = index.parameters().get(parameter.id);
     if (!match) {
       report(
         "missing-parameter",
-        `${implementation.name} has no parameter ${parameter.variableName}, which ${iface.name} declares.`,
+        `${implementation.id} has no parameter ${parameter.id}, which ${iface.id} declares.`,
       );
     } else if (match.type !== parameter.type) {
       report(
         "parameter-type-mismatch",
-        `Parameter ${parameter.variableName} of ${implementation.name} is ${match.type}, but ${iface.name} declares it ${parameter.type}.`,
+        `Parameter ${parameter.id} of ${implementation.id} is ${match.type}, but ${iface.id} declares it ${parameter.type}.`,
       );
     }
   }
@@ -238,13 +229,13 @@ const checkDeclarations = (
     if (hasBody(component)) {
       report(
         "interface-has-body",
-        `${component.name} is an interface but holds transitions or instances; an interface is ports and parameters alone.`,
+        `${component.id} is an interface but holds transitions or instances; an interface is ports and parameters alone.`,
       );
     }
     if (implemented.size > 0) {
       report(
         "interface-implements",
-        `${component.name} is an interface but says it implements one; an interface cannot implement an interface.`,
+        `${component.id} is an interface but says it implements one; an interface cannot implement an interface.`,
       );
     }
     // With no body to run, it is not held to what it says it implements.
@@ -266,8 +257,8 @@ const checkDeclarations = (
       report(
         "unknown-interface",
         iface
-          ? `${component.name} implements ${iface.name}, which is not an interface.`
-          : `${component.name} implements an interface that does not exist.`,
+          ? `${component.id} implements ${iface.id}, which is not an interface.`
+          : `${component.id} implements an interface that does not exist.`,
       );
     }
   }
@@ -307,7 +298,7 @@ const checkDefaults = (
       const onDocument = iface !== undefined && reference.from === undefined;
       reporter(problems, { componentId: onDocument ? reference.id : null })(
         "duplicate-default",
-        `The document names ${count} default implementations for ${iface?.name ?? "an interface that does not exist"}: an interface has one, and the first applies.`,
+        `The document names ${count} default implementations for ${iface?.id ?? "an interface that does not exist"}: an interface has one, and the first applies.`,
       );
     }
   }
@@ -345,7 +336,7 @@ const checkBindings = (
       if (from !== undefined && libraries?.has(from)) {
         reporter(problems, { componentId: netId, instanceId: instance.id })(
           "missing-component",
-          `${instance.name} names the component \`${id}\`, which the library \`${from}\` does not have.`,
+          `${instance.id} names the component \`${id}\`, which the library \`${from}\` does not have.`,
         );
       }
       return [];
@@ -380,10 +371,7 @@ const checkBindings = (
       instanceId: instance.id,
     });
     if (binding.kind === "unbound") {
-      report(
-        "unbound-instance",
-        describeUnboundInstance(binding, instance.name),
-      );
+      report("unbound-instance", describeUnboundInstance(binding, instance.id));
       continue;
     }
     const running = runningOf(binding);
@@ -416,8 +404,8 @@ const checkBindings = (
       report(
         "component-cycle",
         running.id === netId
-          ? `${instance.name} runs ${running.name} inside itself: a component cannot contain itself.`
-          : `${instance.name} runs ${running.name}, which holds this component in turn: a component cannot contain itself.`,
+          ? `${instance.id} runs ${running.id} inside itself: a component cannot contain itself.`
+          : `${instance.id} runs ${running.id}, which holds this component in turn: a component cannot contain itself.`,
       );
     }
   }

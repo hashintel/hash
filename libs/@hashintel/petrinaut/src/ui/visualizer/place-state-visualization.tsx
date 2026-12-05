@@ -28,6 +28,7 @@ import {
   mergeParameterValues,
 } from "@hashintel/petrinaut-core";
 
+import { ActiveNetContext } from "../../react/document/active-net-context";
 import { SDCPNContext } from "../../react/document/sdcpn-context";
 import { useDefaultParameterValues } from "../../react/document/use-default-parameter-values";
 import { ExecutionFrameSourceContext } from "../../react/execution-frame/context";
@@ -119,13 +120,13 @@ const useCurrentTokens = (
     const coerced: TokenRecord = createUserKeyedRecord();
     for (const element of placeType.elements) {
       try {
-        coerced[element.name] = coerceTokenAttributeValue(
+        coerced[element.id] = coerceTokenAttributeValue(
           element,
-          getOwn(token, element.name),
-          `Initial marking for place ${place.name}`,
+          getOwn(token, element.id),
+          `Initial marking for place ${place.id}`,
         );
       } catch {
-        coerced[element.name] = defaultTokenAttributeValue(element.type);
+        coerced[element.id] = defaultTokenAttributeValue(element.type);
       }
     }
     return coerced;
@@ -144,11 +145,13 @@ const VisualizerPicture: React.FC<{
   size: VisualizerSize;
 }> = ({ place, placeType, code, size }) => {
   const { petriNetDefinition, extensions } = use(SDCPNContext);
+  const { activeNet } = use(ActiveNetContext);
   const { parameterValues } = use(SimulationContext);
   const defaultParameterValues = useDefaultParameterValues();
+  // The token type and the parameters of the place are those of its net.
   const hir = useVisualizerHir(
     code,
-    buildVisualizerContext(petriNetDefinition, place, extensions),
+    buildVisualizerContext(petriNetDefinition, place, extensions, activeNet),
   );
   const tokens = useCurrentTokens(place, placeType);
 

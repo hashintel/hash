@@ -31,8 +31,8 @@ const placeResult = {
   metadata: {
     documentRevision: { before: "a", after: "b" },
     readBack: {
-      places: [{ id: "p1" }, { id: "p2" }],
-      transitions: [{ id: "t1", inputArcs: [{}], outputArcs: [{}] }],
+      places: [{ id: "Bay" }, { id: "Bay2" }],
+      transitions: [{ id: "Dock", inputArcs: [{}], outputArcs: [{}] }],
     },
   },
 };
@@ -48,7 +48,7 @@ const events: StreamEvent[] = [
     turnId: "turn-1",
     toolCallId: "call-place",
     name: "addPlace",
-    arguments: { name: "Bay" },
+    arguments: { id: "Bay" },
   }),
   event("assistant_tool_call", 9_000, {
     turnId: "turn-1",

@@ -4024,8 +4024,7 @@ describe("AiAssistantContents", () => {
             state: "output-available",
             toolCallId: "tool-1",
             input: {
-              id: "place__buffer",
-              name: "Buffer",
+              id: "Buffer",
               colorId: null,
               dynamicsEnabled: false,
               x: 0,
@@ -4037,7 +4036,7 @@ describe("AiAssistantContents", () => {
               detail: "Previous name: Queue",
               target: {
                 kind: "selection",
-                item: { type: "place", id: "place__buffer" },
+                item: { type: "place", id: "Buffer" },
               },
             },
           },
@@ -4071,7 +4070,7 @@ describe("AiAssistantContents", () => {
     );
     expect(onSelectToolTarget).toHaveBeenCalledWith({
       kind: "selection",
-      item: { type: "place", id: "place__buffer" },
+      item: { type: "place", id: "Buffer" },
     });
   });
 
@@ -4086,8 +4085,7 @@ describe("AiAssistantContents", () => {
             state: "output-available",
             toolCallId: "tool-1",
             input: {
-              id: "place__buffer",
-              name: "Buffer",
+              id: "Buffer",
               colorId: null,
               dynamicsEnabled: false,
               x: 0,
@@ -4199,8 +4197,7 @@ describe("AiAssistantContents", () => {
             state: "output-available",
             toolCallId: "tool-1",
             input: {
-              id: "place__buffer",
-              name: "Buffer",
+              id: "Buffer",
               colorId: null,
               dynamicsEnabled: false,
               x: 0,
@@ -4325,8 +4322,7 @@ describe("AiAssistantContents", () => {
             state: "output-available",
             toolCallId: "tool-1",
             input: {
-              id: "place__buffer",
-              name: "Buffer",
+              id: "Buffer",
               colorId: null,
               dynamicsEnabled: false,
               x: 0,
@@ -4537,8 +4533,8 @@ describe("AiAssistantContents tool rows", () => {
                   toolCallId: "unapplied",
                   state: "output-available",
                   input: {
-                    transitionId: "transition",
-                    placeId: "place",
+                    transitionId: "Transition",
+                    placeId: "Place",
                     arcDirection: "input",
                     weight: 4,
                   },
@@ -4577,8 +4573,7 @@ describe("AiAssistantContents tool rows", () => {
               state,
               toolCallId: "tool-1",
               input: {
-                id: "place__buffer",
-                name: "Buffer",
+                id: "Buffer",
                 colorId: null,
                 dynamicsEnabled: false,
                 x: 0,
@@ -5350,7 +5345,7 @@ describe("interactive ending", () => {
           toolCallId: "remove-scenario-call",
           state,
           input: { scenarioId: "baseline" },
-          output: { title: "Removed scenario Baseline" },
+          output: { title: "Removed scenario baseline" },
         };
 
   test("interactive ending: a call left unanswered by a failed response reads as no result, not pending", async () => {
@@ -5373,7 +5368,7 @@ describe("interactive ending", () => {
                 toolCallId: "add-scenario-call",
                 state: "output-available",
                 input: {},
-                output: { title: "Added scenario Baseline" },
+                output: { title: "Added scenario baseline" },
               },
               removeScenarioPart("input-available"),
             ],
@@ -5384,7 +5379,7 @@ describe("interactive ending", () => {
     await expandWork();
     // Without a result, the row names the requested action, not an outcome.
     const row = screen.getByRole("button", {
-      name: /Remove scenario /u,
+      name: /Remove scenario baseline/u,
     });
     expect(screen.queryByText(/Removed scenario/u)).toBeNull();
     expect(row.textContent).toContain("No result — response failed");
@@ -5395,7 +5390,7 @@ describe("interactive ending", () => {
     expect(row.querySelector('[data-tool-status="pending"]')).toBeNull();
     expect(row.querySelector("[data-tool-progress-spinner]")).toBeNull();
     expect(
-      screen.getByRole("button", { name: /Added scenario Baseline/u })
+      screen.getByRole("button", { name: /Added scenario baseline/u })
         .textContent,
     ).not.toContain("No result");
     expect(screen.queryByText("Response stopped")).toBeNull();
@@ -5420,7 +5415,7 @@ describe("interactive ending", () => {
     );
     await expandWork();
     const row = screen.getByRole("button", {
-      name: /Remove scenario /u,
+      name: /Remove scenario baseline/u,
     });
     expect(screen.queryByText(/Removed scenario/u)).toBeNull();
     expect(row.textContent).not.toContain("No result");
@@ -5446,7 +5441,7 @@ describe("interactive ending", () => {
     );
     await expandWork();
     const row = screen.getByRole("button", {
-      name: /Removed scenario Baseline/u,
+      name: /Removed scenario baseline/u,
     });
     expect(row.querySelector('[data-tool-status="ok"]')).not.toBeNull();
     expect(row.textContent).not.toContain("No result");

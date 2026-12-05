@@ -4,6 +4,7 @@ import { Icon } from "@hashintel/ds-components";
 import { css, cx } from "@hashintel/ds-helpers/css";
 import { analyzeCompilation } from "@hashintel/petrinaut-core/webgpu";
 
+import { ActiveNetContext } from "../../../../../../react/document/active-net-context";
 import { useSDCPNState } from "../../../../../../react/document/sdcpn-context";
 import { useExecutableDefinition } from "../../../../../../react/document/use-executable-definition";
 import { LanguageClientContext } from "../../../../../../react/lsp/context";
@@ -191,6 +192,7 @@ const Group = ({
 export const CompilationContent: React.FC = () => {
   const extensions = useSDCPNState((document) => document.extensions);
   const getItemType = useSDCPNState((document) => document.getItemType);
+  const { activeComponentId } = use(ActiveNetContext);
   const petriNetDefinition = useExecutableDefinition();
   const { requestHirArtifacts } = use(LanguageClientContext);
   const selection = useEditorState((editor) => editor.selection);
@@ -220,7 +222,7 @@ export const CompilationContent: React.FC = () => {
         for (const parameter of petriNetDefinition.parameters) {
           const value = Number(parameter.defaultValue);
           if (Number.isFinite(value)) {
-            parameterValues[parameter.variableName] = value;
+            parameterValues[parameter.id] = value;
           }
         }
         setReport(
@@ -263,7 +265,7 @@ export const CompilationContent: React.FC = () => {
   const isNarrowed = selectedIds.size > 0 && shownItems.length > 0;
 
   const select = (itemId: string) => {
-    const itemType = getItemType(itemId);
+    const itemType = getItemType(itemId, activeComponentId);
     if (itemType) {
       selectItem({ type: itemType, id: itemId });
     }

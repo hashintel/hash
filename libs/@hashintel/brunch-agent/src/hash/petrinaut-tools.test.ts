@@ -1,6 +1,5 @@
 import { expect, test } from "vitest";
 
-import { toPetrinautId } from "@hashintel/petrinaut-core";
 import { petrinautAiTools } from "@hashintel/petrinaut-core/ai";
 
 import { hashPetrinautTools, hashProcessEditorId } from "./petrinaut-tools";
@@ -22,10 +21,10 @@ test("every catalogue operation is run by one of HASH's tools or dropped, so non
 test("a merged update makes the canonical calls its input names, its failable step first", () => {
   const { calls } = hashPetrinautTools.petrinaut_update_arc.parseCall({
     editor_id: hashProcessEditorId,
-    transitionId: "serve",
+    transitionId: "Serve",
     arcDirection: "input",
-    placeId: "queue",
-    newPlaceId: "buffer",
+    placeId: "Queue",
+    newPlaceId: "Buffer",
     type: "inhibitor",
     weight: 2,
   });
@@ -36,14 +35,14 @@ test("a merged update makes the canonical calls its input names, its failable st
   ]);
   // The later steps find the arc at its new endpoint.
   expect(calls[2]?.input).toMatchObject({
-    placeId: toPetrinautId("buffer"),
+    placeId: "Buffer",
     weight: 2,
   });
   // A call naming no change makes none, and requires nothing more than its operations do.
   expect(
     hashPetrinautTools.petrinaut_update_place.parseCall({
       editor_id: hashProcessEditorId,
-      placeId: "queue",
+      placeId: "Queue",
     }).calls,
   ).toEqual([]);
 });
@@ -52,14 +51,14 @@ test("an update carries the value that clears an instance's choice, or an interf
   expect(
     hashPetrinautTools.petrinaut_update_component_instance.parseCall({
       editor_id: hashProcessEditorId,
-      instanceId: "worker",
+      instanceId: "Worker",
       update: { implementation: null },
     }).calls,
   ).toEqual([
     {
       toolName: "updateComponentInstance",
       input: {
-        instanceId: toPetrinautId("worker"),
+        instanceId: "Worker",
         update: { implementation: null },
       },
     },
@@ -67,38 +66,62 @@ test("an update carries the value that clears an instance's choice, or an interf
   expect(
     hashPetrinautTools.petrinaut_update_component.parseCall({
       editor_id: hashProcessEditorId,
-      componentId: "stage",
+      componentId: "Stage",
       update: { interface: false },
     }).calls,
   ).toEqual([
     {
       toolName: "updateComponent",
       input: {
-        componentId: toPetrinautId("stage"),
+        componentId: "Stage",
         update: { interface: false },
       },
     },
   ]);
 });
 
+test("petrinaut_rename_entity makes the one canonical call, and refuses an ID that is not in the case of its kind", () => {
+  expect(
+    hashPetrinautTools.petrinaut_rename_entity.parseCall({
+      editor_id: hashProcessEditorId,
+      kind: "place",
+      id: "Queue",
+      to: "WaitingRoom",
+    }).calls,
+  ).toEqual([
+    {
+      toolName: "renameEntity",
+      input: { kind: "place", id: "Queue", to: "WaitingRoom" },
+    },
+  ]);
+  expect(() =>
+    hashPetrinautTools.petrinaut_rename_entity.parseCall({
+      editor_id: hashProcessEditorId,
+      kind: "place",
+      id: "Queue",
+      to: "waiting_room",
+    }),
+  ).toThrow(/PascalCase/u);
+});
+
 test.each([
   { weight: 2 },
   { type: "inhibitor" },
-  { newPlaceId: "buffer" },
+  { newPlaceId: "Buffer" },
   {
-    placeId: "queue",
-    endpoint: { kind: "place", placeId: "queue" },
+    placeId: "Queue",
+    endpoint: { kind: "place", placeId: "Queue" },
     weight: 2,
   },
   {
-    placeId: "queue",
-    endpoint: { kind: "place", placeId: "queue" },
-    newPlaceId: "buffer",
+    placeId: "Queue",
+    endpoint: { kind: "place", placeId: "Queue" },
+    newPlaceId: "Buffer",
   },
   {
-    placeId: "queue",
-    newPlaceId: "buffer",
-    newEndpoint: { kind: "place", placeId: "buffer" },
+    placeId: "Queue",
+    newPlaceId: "Buffer",
+    newEndpoint: { kind: "place", placeId: "Buffer" },
   },
 ])(
   "petrinaut_update_arc rejects ambiguous or missing endpoints before execution: %j",
@@ -106,7 +129,7 @@ test.each([
     expect(
       hashPetrinautTools.petrinaut_update_arc.inputSchema.safeParse({
         editor_id: hashProcessEditorId,
-        transitionId: "serve",
+        transitionId: "Serve",
         arcDirection: "input",
         ...change,
       }).success,
@@ -115,33 +138,33 @@ test.each([
 );
 
 test.each([
-  { placeId: "queue", weight: 2 },
-  { endpoint: { kind: "place", placeId: "queue" }, type: "inhibitor" },
+  { placeId: "Queue", weight: 2 },
+  { endpoint: { kind: "place", placeId: "Queue" }, type: "inhibitor" },
   {
     endpoint: {
       kind: "componentPort",
-      componentInstanceId: "worker",
-      portPlaceId: "inbox",
+      componentInstanceId: "Worker",
+      portPlaceId: "Inbox",
     },
     weight: 2,
-    targetComponentId: "pipeline",
+    targetComponentId: "Pipeline",
   },
   {
-    placeId: "queue",
+    placeId: "Queue",
     newEndpoint: {
       kind: "componentPort",
-      componentInstanceId: "worker",
-      portPlaceId: "inbox",
+      componentInstanceId: "Worker",
+      portPlaceId: "Inbox",
     },
     weight: 2,
   },
-  { placeId: "queue", newPlaceId: "queue", weight: 2 },
+  { placeId: "Queue", newPlaceId: "Queue", weight: 2 },
 ])(
   "petrinaut_update_arc accepts canonical endpoints and requested changes: %j",
   (change) => {
     const input = {
       editor_id: hashProcessEditorId,
-      transitionId: "serve",
+      transitionId: "Serve",
       arcDirection: "input",
       ...change,
     };
@@ -158,7 +181,7 @@ test.each([
 test("petrinaut_update_arc preserves calls requesting no change", () => {
   const input = {
     editor_id: hashProcessEditorId,
-    transitionId: "serve",
+    transitionId: "Serve",
     arcDirection: "input",
   };
   expect(
@@ -174,18 +197,18 @@ test("petrinaut_update_arc rejects an input-arc type on an output arc", () => {
   expect(
     hashPetrinautTools.petrinaut_update_arc.inputSchema.safeParse({
       editor_id: hashProcessEditorId,
-      transitionId: "serve",
+      transitionId: "Serve",
       arcDirection: "output",
-      placeId: "queue",
+      placeId: "Queue",
       type: "inhibitor",
     }).success,
   ).toBe(false);
   expect(() =>
     hashPetrinautTools.petrinaut_update_arc.parseCall({
       editor_id: hashProcessEditorId,
-      transitionId: "serve",
+      transitionId: "Serve",
       arcDirection: "output",
-      placeId: "queue",
+      placeId: "Queue",
       type: "inhibitor",
     }),
   ).toThrow(/Output arcs do not have an input arc type/u);
@@ -197,20 +220,19 @@ const adHocInitialState = {
     variables: [],
     netParameters: [],
     places: {
-      queue: { kind: "uncoloured", count: { expression: "3", optimize: null } },
+      Queue: { kind: "uncoloured", count: { expression: "3", optimize: null } },
     },
   },
 };
 
-const perPlaceInitialState = { type: "per_place", content: { queue: "3" } };
+const perPlaceInitialState = { type: "per_place", content: { Queue: "3" } };
 
 const adHocRefusal = /cannot author an \W*adhoc\W* initial state.*per_place/u;
 
 test("petrinaut_create_scenario refuses an ad-hoc initial state and takes a per-place one", () => {
   const scenario = {
     editor_id: hashProcessEditorId,
-    id: "rush-hour",
-    name: "Rush hour",
+    id: "rush_hour",
     scenarioParameters: [],
   };
   expect(() =>
@@ -242,16 +264,24 @@ test("petrinaut_update_scenario refuses setting an ad-hoc initial state, but edi
   expect(() => update({ initialState: adHocInitialState })).toThrow(
     adHocRefusal,
   );
-  // A rename or a change of parameters leaves the initial state as it is.
+  // A change of description or of parameters leaves the initial state as it is.
   expect(
     update({
-      name: "Port strike",
-      scenarioParameters: [
-        { type: "integer", identifier: "strike_days", default: 5 },
-      ],
+      description: "Port strike",
+      scenarioParameters: [{ type: "integer", id: "strike_days", default: 5 }],
     }),
   ).toMatchObject([
-    { toolName: "updateScenario", input: { update: { name: "Port strike" } } },
+    {
+      toolName: "updateScenario",
+      input: {
+        update: {
+          description: "Port strike",
+          scenarioParameters: [
+            { type: "integer", id: "strike_days", default: 5 },
+          ],
+        },
+      },
+    },
   ]);
   expect(update({ initialState: perPlaceInitialState })).toMatchObject([
     {
@@ -266,13 +296,13 @@ test("petrinaut_create_experiment enforces cross-field experiment rules on its i
     hashPetrinautTools.petrinaut_create_experiment.parseCall({
       editor_id: hashProcessEditorId,
       name: "Queue study",
-      scenarioId: "scenario-1",
+      scenarioId: "rush_hour",
       scenarioParameterValues: {},
       runCount: 2,
       seed: 1,
       dt: 100,
       maxTime: 10,
-      metricIds: ["metric-1", "metric-1"],
+      metricIds: ["wait_time", "wait_time"],
       execution: { mode: "simulate" },
     }),
   ).toThrow(/Metric IDs must be unique/u);

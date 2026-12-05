@@ -55,11 +55,10 @@ const renderShown = () => {
       <SettingSwitch />
     </>,
   );
-  const addPlace = (name: string) =>
+  const addPlace = (id: string) =>
     act(() => {
       rendered.instance.mutations.addPlace({
-        id: name.toLowerCase(),
-        name,
+        id,
         colorId: null,
         dynamicsEnabled: false,
         x: 0,
@@ -135,8 +134,8 @@ it("shows what the handle holds, each item of a list under its place in it", () 
 
   expect(outline("Document").slice(0, 4)).toEqual([
     "places:",
-    expect.stringMatching(/^0:\{ name: "Stock", id: "/),
-    expect.stringMatching(/^1:\{ name: "Sold", id: "/),
+    expect.stringMatching(/^0:\{ id: "Stock", /),
+    expect.stringMatching(/^1:\{ id: "Sold", /),
     "transitions:[]",
   ]);
 });
@@ -147,7 +146,7 @@ it("follows the handle once the instance has let go of it, as a strict-mode remo
   act(() => instance.dispose());
   addPlace("Stock");
 
-  expect(outline("Document")[1]).toMatch(/^0:\{ name: "Stock"/);
+  expect(outline("Document")[1]).toMatch(/^0:\{ id: "Stock"/);
 });
 
 it("lists the patches of each change, latest first: what each did and where, then its value", () => {
@@ -161,7 +160,7 @@ it("lists the patches of each change, latest first: what each did and where, the
 
   addPlace("Stock");
   expect(patches()).toEqual([
-    ["add", "/places/0", expect.stringMatching(/^\{ name: "Stock", id: "/)],
+    ["add", "/places/0", expect.stringMatching(/^\{ id: "Stock", /)],
   ]);
 
   // One change of two patches, then one whose patch holds no value.
@@ -179,7 +178,7 @@ it("lists the patches of each change, latest first: what each did and where, the
     ["remove", "/places/0"],
     ["replace", "/places/0/x", "120"],
     ["replace", "/places/0/y", "80", "same change"],
-    ["add", "/places/0", expect.stringMatching(/^\{ name: "Stock", id: "/)],
+    ["add", "/places/0", expect.stringMatching(/^\{ id: "Stock", /)],
   ]);
 
   // The patches are one tab stop, walked by the arrows.
@@ -291,7 +290,7 @@ it("keeps a patch's row with its change when a newer change arrives", () => {
     "/places/0",
   ]);
   expect(document.activeElement).toBe(stock);
-  expect(stock!.textContent).toMatch(/^add\/places\/0\{ name: "Stock"/);
+  expect(stock!.textContent).toMatch(/^add\/places\/0\{ id: "Stock"/);
 });
 
 it("keeps a row of a change as sent open when a newer change arrives", async () => {
@@ -313,7 +312,7 @@ it("keeps a row of a change as sent open when a newer change arrives", async () 
     "0:",
     'op:"add"',
     'path:["places", 0]',
-    expect.stringMatching(/^value:\{ name: "Stock", id: "/),
+    expect.stringMatching(/^value:\{ id: "Stock", /),
     'source:"local"',
   ]);
 });
@@ -327,8 +326,7 @@ it("draws no more rows than its limit, and says that rows are left out", () => {
     instance.handle.change((draft) => {
       for (let index = 0; index < 2500; index++) {
         draft.places.push({
-          id: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
-          name: `Place${index}`,
+          id: `Place${index}`,
           colorId: null,
           dynamicsEnabled: false,
           x: 0,
@@ -352,15 +350,15 @@ it("opens and closes rows by a click on their line, and all at once", () => {
   const { addPlace } = renderShown();
   addPlace("Stock");
 
-  fireEvent.click(within(row("0:")).getByText(/name: "Stock"/));
-  expect(outline("Document")).toContain('name:"Stock"');
+  fireEvent.click(within(row("0:")).getByText(/id: "Stock"/));
+  expect(outline("Document")).toContain('id:"Stock"');
 
   fireEvent.click(screen.getByRole("button", { name: "Collapse all" }));
   expect(outline("Document")[0]).toBe("places:[1 item]");
   expect(row("places:").getAttribute("aria-expanded")).toBe("false");
 
   fireEvent.click(screen.getByRole("button", { name: "Expand all" }));
-  expect(outline("Document")).toContain('name:"Stock"');
+  expect(outline("Document")).toContain('id:"Stock"');
 });
 
 it("is one tab stop whose rows the arrows walk, opening and closing them", () => {
@@ -384,18 +382,18 @@ it("is one tab stop whose rows the arrows walk, opening and closing them", () =>
   // ArrowRight opens a closed row and stays on it.
   press("ArrowRight");
   expect(expanded()).toBe("true");
-  expect(outline("Document")).toContain('name:"Stock"');
+  expect(outline("Document")).toContain('id:"Stock"');
 
   press("ArrowDown");
-  // Its first entry: the id the editor gave the place.
-  expect(document.activeElement?.textContent).toMatch(/^id:"/);
+  // Its first entry: the id of the place.
+  expect(document.activeElement?.textContent).toBe('id:"Stock"');
   press("ArrowUp");
 
   // ArrowLeft closes an open row, and on a closed one it is a move: there
   // is nothing to the left of the document.
   press("ArrowLeft");
   expect(expanded()).toBe("false");
-  expect(outline("Document")).not.toContain('name:"Stock"');
+  expect(outline("Document")).not.toContain('id:"Stock"');
   press("ArrowLeft");
   expect(document.activeElement).toBe(row("0:"));
   expect(expanded()).toBe("false");

@@ -1,7 +1,7 @@
 import { z } from "zod";
 
-import { petrinautIdSchema } from "../document/petrinaut-id";
 import { sdcpnSchema } from "../file-format/types";
+import { entityReferenceSchema } from "../validation/entity-id";
 import { ACTUAL_MODE_RECORDING_VERSION } from "./constants";
 
 import type { SDCPN } from "../types/sdcpn";
@@ -27,7 +27,7 @@ const actualModeMarkingValueSchema = z.union([
  * arrays for future coloured-token support.
  */
 export const actualModeMarkingSchema = z.record(
-  petrinautIdSchema,
+  entityReferenceSchema,
   actualModeMarkingValueSchema,
 ) satisfies z.ZodType<ActualModeMarking>;
 
@@ -38,13 +38,13 @@ export const actualModeMarkingSchema = z.record(
  * by a transition, and values are the token counts consumed or produced there.
  */
 export const actualModeTransitionEffectSchema = z.record(
-  petrinautIdSchema,
+  entityReferenceSchema,
   z.number(),
 ) satisfies z.ZodType<ActualModeTransitionEffect>;
 
 const actualModeTransitionFiringEffectSchema = z
   .object({
-    transitionId: petrinautIdSchema,
+    transitionId: entityReferenceSchema,
     input: actualModeTransitionEffectSchema,
     output: actualModeTransitionEffectSchema,
     ts: z.string(),

@@ -214,7 +214,7 @@ export function analyzeCompilation({
     const skipped = skippedReasonByItemId.get(transition.id);
     items.push({
       itemId: transition.id,
-      itemName: transition.name,
+      itemName: transition.id,
       kind: "lambda",
       status:
         hir !== undefined
@@ -237,7 +237,7 @@ export function analyzeCompilation({
     const hir = netHir.dynamics.get(place.id);
     items.push({
       itemId: place.id,
-      itemName: place.name,
+      itemName: place.id,
       kind: "dynamics",
       status: hir !== undefined ? emittedStatus : "no-hir",
       detail: hir !== undefined ? emittedDetail : "No HIR for this place.",
@@ -256,7 +256,7 @@ export function analyzeCompilation({
     if (artifacts.kernels[transition.id] === undefined) {
       items.push({
         itemId: transition.id,
-        itemName: transition.name,
+        itemName: transition.id,
         kind: "kernel",
         status: "disabled",
         detail:
@@ -282,7 +282,7 @@ export function analyzeCompilation({
           });
     items.push({
       itemId: transition.id,
-      itemName: transition.name,
+      itemName: transition.id,
       kind: "kernel",
       status:
         hir === undefined
@@ -322,7 +322,7 @@ export function analyzeCompilation({
           });
     items.push({
       itemId: metric.id,
-      itemName: metric.name,
+      itemName: metric.id,
       kind: "metric",
       status:
         hir === undefined

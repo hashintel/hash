@@ -186,18 +186,15 @@ describe("createTimelineSeriesStore", () => {
   it("keeps a lane per transition with a row per firing", () => {
     const { source, append } = createSource([
       { time: 0, kind: "initial", fired: [] },
-      { time: 0.15, kind: "firing", fired: ["t1"] },
+      { time: 0.15, kind: "firing", fired: ["One"] },
     ]);
-    const transitions = [
-      { id: "t1", name: "One" },
-      { id: "t2", name: "Two" },
-    ] as never;
+    const transitions = [{ id: "One" }, { id: "Two" }] as never;
     const store = createTimelineSeriesStore(source, {
       kind: "lanes",
       transitions,
     });
     store.attach();
-    append([{ time: 0.4, kind: "firing", fired: ["t2"] }], 0.4);
+    append([{ time: 0.4, kind: "firing", fired: ["Two"] }], 0.4);
     const data = store.getSnapshot().data;
     expect(data?.kind).toBe("lanes");
     expect(data?.data).toEqual([

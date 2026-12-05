@@ -42,7 +42,7 @@ Focusing a value highlights what it is connected to, in amber. A cell that reads
 
 ### Places without a token type
 
-A place without a token type is its name above one full-width **token count** cell -- the same expression cell as everywhere else, in its own bordered box.
+A place without a token type is its ID above one full-width **token count** cell -- the same expression cell as everywhere else, in its own bordered box.
 
 ### Places with a token type
 
@@ -54,7 +54,7 @@ A place with a [token type](petri-net-extensions.md#typed-vs-untyped-places) is 
 
 Changing a row's kind never loses anything: its count (bounds included) is restored when you change back. The dimmed trailing row is a **phantom row**, and its cells follow the same selection model as every other cell: a first click selects one, and a second click (or Enter, or the row's `+` gutter) materializes a new fixed row. Remove a row from its gutter: the menu offers **Delete row**, and the Delete key removes it directly. In fixed rows, `i` is the row's position in the list and `count` is `1`.
 
-Each typed place shows its **token total** at the top-right, aligned with its name, whether expanded or collapsed. This applies in Simulation Settings, scenario forms, and experiment forms, including computed-state previews. The total is a number when every count resolves, otherwise the unresolved counts printed as they are (for example `2 + scenario.n_satellites tokens`).
+Each typed place shows its **token total** at the top-right, aligned with its ID, whether expanded or collapsed. This applies in Simulation Settings, scenario forms, and experiment forms, including computed-state previews. The total is a number when every count resolves, otherwise the unresolved counts printed as they are (for example `2 + scenario.n_satellites tokens`).
 
 ### Shared columns
 
@@ -79,7 +79,7 @@ Each selection becomes a swept parameter of the experiment with a deterministic 
 - `adhoc_<place>_r<row>_<field>` -- a cell in a fixed or dynamic row.
 - `adhoc_<place>_col_<field>` -- a shared column value.
 - `adhoc_count_<place>` -- an untyped place's count; `adhoc_count_<place>_r<row>` for a dynamic row's count.
-- `adhoc_var_net_<name>` -- a top-level Variable; place-scoped variables use the place's name as the scope.
+- `adhoc_var_net_<name>` -- a top-level Variable; place-scoped variables use the place's ID as the scope.
 - `adhoc_param_<variable_name>` -- a net parameter override.
 
 Bounds must resolve to [constants](#constant-values), integer values need integer bounds, and the maximum must exceed the minimum; a value that does not run shows its problem on the bound, and the panel's footer names it. The experiment then behaves like any [parameter sweep](experiments.md#parameter-sweeps): the initial state compiles at the navigator's selection, parameter overrides follow each run's draw. When you start optimization, the study searches the generated parameters like any others; only [Constraints](experiments.md#constraints) need a saved scenario.
@@ -88,7 +88,7 @@ A saved scenario shown through the form in the experiment panel offers the same 
 
 ## Saving a scenario from the form
 
-[Creating a scenario](scenarios.md#creating-a-scenario) opens the same form -- name and description above it -- as the one authoring surface. Each top-level Variable's row carries a **Scenario Parameter** toggle: an exposed Variable becomes one of the saved scenario's tunable parameters, named after the Variable in snake_case (`baseLoad` becomes `base_load`), defaulting to its expression's value -- which must therefore be a [constant](#constant-values), and between 0 and 1 for a ratio Variable, which becomes a ratio parameter. Everyone running the scenario can then adjust it wherever scenario parameters appear, without editing the scenario.
+[Creating a scenario](scenarios.md#creating-a-scenario) opens the same form -- ID and description above it -- as the one authoring surface. Each top-level Variable's row carries a **Scenario Parameter** toggle: an exposed Variable becomes one of the saved scenario's tunable parameters, named after the Variable in snake_case (`baseLoad` becomes `base_load`), defaulting to its expression's value -- which must therefore be a [constant](#constant-values), and between 0 and 1 for a ratio Variable, which becomes a ratio parameter. Everyone running the scenario can then adjust it wherever scenario parameters appear, without editing the scenario.
 
 Saving keeps your form entries as the scenario's definition, so editing the scenario reopens exactly the form you left.
 

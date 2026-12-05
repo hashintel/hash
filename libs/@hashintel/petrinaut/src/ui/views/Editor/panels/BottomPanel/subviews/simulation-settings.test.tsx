@@ -81,21 +81,19 @@ vi.mock("@hashintel/ds-components", async (importOriginal) => {
 afterEach(cleanup);
 
 const perPlaceScenario: Scenario = {
-  id: "scenario-1",
-  name: "Morning rush",
-  scenarioParameters: [{ type: "real", identifier: "rate", default: 10 }],
+  id: "morning_rush",
+  scenarioParameters: [{ type: "real", id: "rate", default: 10 }],
   parameterOverrides: {},
   initialState: {
     type: "per_place",
-    content: { "place-queue": "scenario.rate" },
+    content: { Queue: "scenario.rate" },
   },
 };
 
 const sdcpn: SDCPN = {
   places: [
     {
-      id: "place-queue",
-      name: "Queue",
+      id: "Queue",
       colorId: null,
       dynamicsEnabled: false,
       x: 0,
@@ -106,9 +104,8 @@ const sdcpn: SDCPN = {
   types: [],
   parameters: [
     {
-      id: "param-rate",
+      id: "arrival_rate",
       name: "Arrival rate",
-      variableName: "arrival_rate",
       type: "real",
       defaultValue: "1.5",
     },

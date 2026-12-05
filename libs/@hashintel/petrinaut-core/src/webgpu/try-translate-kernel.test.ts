@@ -10,7 +10,7 @@ import type { HirFunction } from "../hir/hir";
 const sdcpn = probabilisticSatellitesSDCPN.petriNetDefinition;
 /** Any transition with a typed output place, so a kernel context can be built. */
 const transition = sdcpn.transitions.find(
-  (candidate) => candidate.name === "LaunchSatellite",
+  (candidate) => candidate.id === "LaunchSatellite",
 )!;
 
 function lowerKernel(code: string): HirFunction {

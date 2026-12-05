@@ -13,12 +13,11 @@ import type { ConstraintSessionData } from "./generate-virtual-files";
 const SESSION_ID = "constraint-1";
 
 const SDCPN = createSDCPN({
-  places: [{ id: "place_1", name: "P" }],
+  places: [{ id: "P" }],
   parameters: [
     {
-      id: "param_1",
+      id: "weight",
       name: "Weight",
-      variableName: "weight",
       type: "real",
       defaultValue: "2",
     },
@@ -26,8 +25,8 @@ const SDCPN = createSDCPN({
 });
 
 const SCENARIO_PARAMETERS: ScenarioParameter[] = [
-  { identifier: "a", type: "real", default: 1 },
-  { identifier: "b", type: "integer", default: 2 },
+  { id: "a", type: "real", default: 1 },
+  { id: "b", type: "integer", default: 2 },
 ];
 
 const DEFS_PATH = getItemFilePath("constraint-session-defs", {

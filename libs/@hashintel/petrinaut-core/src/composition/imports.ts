@@ -60,12 +60,11 @@ export const resolvedLibraries = (states: ImportStates): ResolvedLibraries => {
 export type LibraryComponentSummary = {
   /** What an instance names it by, with the library's id as `from`. */
   id: string;
-  name: string;
   description?: string;
   /** An interface runs nothing itself: an instance of it needs an implementation. */
   interface: boolean;
   /** `id` is what a fusion member or an arc endpoint names as `portPlaceId`. */
-  ports: { id: ID; name: string; direction: PortDirection }[];
+  ports: { id: ID; direction: PortDirection }[];
   /** `id` keys an instance's `parameterValues`. */
   parameters: Parameter[];
 };
@@ -94,7 +93,6 @@ export const describeImports = (states: ImportStates): ImportSummary[] =>
             const directions = effectivePortDirections(component);
             return {
               id: component.id,
-              name: component.name,
               ...(component.description === undefined
                 ? {}
                 : { description: component.description }),
@@ -103,7 +101,6 @@ export const describeImports = (states: ImportStates): ImportSummary[] =>
                 .filter((place) => place.isPort)
                 .map((place) => ({
                   id: place.id,
-                  name: place.name,
                   direction: directions.get(place.id) ?? "inout",
                 })),
               parameters: component.parameters,

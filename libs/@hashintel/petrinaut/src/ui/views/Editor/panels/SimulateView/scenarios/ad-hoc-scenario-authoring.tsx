@@ -1,5 +1,5 @@
 /**
- * The authoring surface of the scenario drawers: name + description above
+ * The authoring surface of the scenario drawers: ID + description above
  * the Initial State + Parameters form in expose mode — each top-level
  * Variable offers a "Scenario Parameter" toggle, and the exposed Variables
  * become the saved scenario's tunable parameters. The same body edits a
@@ -35,6 +35,12 @@ const fieldsStyle = css({
   marginBottom: "5",
 });
 
+const idInputStyle = css({
+  "& input": {
+    fontFamily: "mono",
+  },
+});
+
 const codeNoteStyle = css({
   fontSize: "xs",
   color: "neutral.s90",
@@ -52,7 +58,7 @@ const codeScenarioNotice =
   "This scenario defines its initial state as code, shown here read-only. Only Variables marked Scenario Parameter are kept with it, each as its computed default. Edit the code from the AI assistant or the net file, or recreate the scenario from the form (a Dynamic row builds many tokens from one count).";
 
 /**
- * The drawer body: name, description, an optional note beneath them, and
+ * The drawer body: ID, description, an optional note beneath them, and
  * the expose-mode form. A draft carrying code lays the form out itself:
  * Variables and Parameters as sections, the code read-only where the
  * Initial state blocks would sit.
@@ -62,6 +68,8 @@ export const AdHocScenarioAuthoringBody: React.FC<{
   children?: ReactNode;
 }> = ({ authoring, children }) => {
   const { code } = authoring;
+  // An id not typed yet is no mistake to point at: the footer says it is missing.
+  const idError = authoring.id === "" ? undefined : authoring.idError;
   return (
     <SimulationPanel.Body
       withPadding={false}
@@ -71,21 +79,16 @@ export const AdHocScenarioAuthoringBody: React.FC<{
       <OverlayScrollArea viewportClassName={overlayScrollDrawerViewportStyle}>
         <div className={fieldsStyle}>
           <Form.Field
-            label="Scenario name"
+            label="ID"
             size="sm"
-            errors={
-              authoring.nameError && authoring.name !== ""
-                ? [authoring.nameError]
-                : undefined
-            }
+            errors={idError ? [idError] : undefined}
           >
             <TextInput
               size="sm"
-              value={authoring.name}
-              onChange={authoring.setName}
-              invalid={
-                authoring.nameError !== undefined && authoring.name !== ""
-              }
+              className={idInputStyle}
+              value={authoring.id}
+              onChange={authoring.setId}
+              invalid={idError !== undefined}
             />
           </Form.Field>
           <Form.Field label="Description" size="sm">

@@ -23,34 +23,44 @@ import type {
   Color,
   InputArc,
   OutputArc,
-  Place,
   ResolvedLibraries,
   SDCPN,
   Transition,
 } from "@hashintel/petrinaut-core";
 
-type Net = Pick<SDCPN, "places" | "componentInstances">;
+type Net = Pick<SDCPN, "places" | "types" | "componentInstances">;
 
 /**
- * The place an arc ends at and its name in kernel code, where the net still
- * has it. A port is named `Instance::Port`.
+ * The name in kernel code of the place an arc ends at, and the token type of
+ * that place, where the net still has both. A port is named `Instance::Port`.
+ *
+ * An id names a token type within one net alone, so the type is read from
+ * the net that holds the place: `net` for one of its own places, the
+ * component of the instance for a port.
  */
 const arcPlace = (
   arc: InputArc | OutputArc,
   net: Net,
   sdcpn: SDCPN,
   libraries: ResolvedLibraries,
-): { place: Place; placeName: string } | undefined => {
+): { placeName: string; type: Color } | undefined => {
   const endpoint = getArcEndpoint(arc);
 
   if (endpoint.kind === "place") {
     const place = net.places.find(({ id }) => id === endpoint.placeId);
-    return place ? { place, placeName: place.name } : undefined;
+    const type = net.types.find(({ id }) => id === place?.colorId);
+    return place && type ? { placeName: place.id, type } : undefined;
   }
 
-  const { instance, port } = resolvePort(endpoint, net, sdcpn, libraries);
-  return instance && port?.isPort
-    ? { place: port, placeName: `${instance.name}::${port.name}` }
+  const { instance, component, port } = resolvePort(
+    endpoint,
+    net,
+    sdcpn,
+    libraries,
+  );
+  const type = component?.types.find(({ id }) => id === port?.colorId);
+  return instance && port?.isPort && type
+    ? { placeName: `${instance.id}::${port.id}`, type }
     : undefined;
 };
 
@@ -59,36 +69,17 @@ const defaultKernelCode = ({
   transition,
   net,
   sdcpn,
-  types,
   libraries,
 }: {
   transition: Transition;
   net: Net;
   sdcpn: SDCPN;
-  types: Color[];
   libraries: ResolvedLibraries;
 }) => {
-  const typeById = new Map(
-    [
-      ...[...libraries.values()].flatMap(({ components }) =>
-        components.flatMap((component) => component.types),
-      ),
-      ...sdcpn.types,
-      ...(sdcpn.components ?? []).flatMap((component) => component.types),
-      ...types,
-    ].map((type) => [type.id, type]),
-  );
-
   const templateArcs = (arcs: (InputArc | OutputArc)[]) =>
     arcs.flatMap((arc) => {
       const resolved = arcPlace(arc, net, sdcpn, libraries);
-      const type = resolved?.place.colorId
-        ? typeById.get(resolved.place.colorId)
-        : undefined;
-
-      return resolved && type
-        ? [{ placeName: resolved.placeName, type, weight: arc.weight }]
-        : [];
+      return resolved ? [{ ...resolved, weight: arc.weight }] : [];
     });
 
   return generateDefaultTransitionKernelCode(
@@ -100,8 +91,7 @@ const defaultKernelCode = ({
 };
 
 export const ResultsHeaderAction: React.FC = () => {
-  const { logicAvailability, transition, types } =
-    useTransitionPropertiesContext();
+  const { logicAvailability, transition } = useTransitionPropertiesContext();
   const { updateTransition } = usePetrinautMutations();
   const { petriNetDefinition: sdcpn } = use(SDCPNContext);
   const { activeNet } = use(ActiveNetContext);
@@ -122,7 +112,6 @@ export const ResultsHeaderAction: React.FC = () => {
               transition,
               net: activeNet,
               sdcpn,
-              types,
               libraries,
             }),
           },

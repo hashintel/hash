@@ -33,11 +33,11 @@ describe("getOEmbedDiscoveryUrl", () => {
     expect(
       getOEmbedDiscoveryUrl("gases-2-spn", {
         component: "component-a",
-        scenario: "scenario__drawing",
+        scenario: "drawing",
       }),
     ).toBe(
       getOEmbedDiscoveryUrl("gases-2-spn", {
-        scenario: "scenario__drawing",
+        scenario: "drawing",
         component: "component-a",
       }),
     );

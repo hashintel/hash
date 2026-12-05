@@ -232,11 +232,11 @@ describe("createLanguageClient run gate", () => {
 
     publish([
       {
-        uri: "inmemory://sdcpn/places/p1/visualizer.jsx",
+        uri: "inmemory://sdcpn/places/Queue/visualizer.jsx",
         diagnostics: [diagnostic("misspelt attribute")],
       },
       {
-        uri: "inmemory://sdcpn/transitions/t1/lambda.ts",
+        uri: "inmemory://sdcpn/transitions/Serve/lambda.ts",
         diagnostics: [diagnostic("not a boolean")],
       },
     ]);
@@ -246,7 +246,7 @@ describe("createLanguageClient run gate", () => {
     expect(
       client.diagnostics
         .get()
-        .byUri.get("inmemory://sdcpn/places/p1/visualizer.jsx"),
+        .byUri.get("inmemory://sdcpn/places/Queue/visualizer.jsx"),
     ).toHaveLength(1);
   });
 });

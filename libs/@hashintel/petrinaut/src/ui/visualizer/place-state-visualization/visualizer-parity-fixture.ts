@@ -14,19 +14,19 @@ export const sampleTokens = (color: Color): FixtureToken[] =>
     for (const [position, element] of color.elements.entries()) {
       switch (element.type) {
         case "real":
-          token[element.name] = 10.5 + index * 7.25 + position * 3.5;
+          token[element.id] = 10.5 + index * 7.25 + position * 3.5;
           break;
         case "integer":
-          token[element.name] = index + position;
+          token[element.id] = index + position;
           break;
         case "boolean":
-          token[element.name] = (index + position) % 2 === 0;
+          token[element.id] = (index + position) % 2 === 0;
           break;
         case "string":
-          token[element.name] = `${element.name}-${index}`;
+          token[element.id] = `${element.id}-${index}`;
           break;
         case "uuid":
-          token[element.name] = BigInt(index + 1);
+          token[element.id] = BigInt(index + 1);
           break;
       }
     }
@@ -39,7 +39,7 @@ export const sampleParameters = (
 ): Record<string, number | boolean> =>
   Object.fromEntries(
     sdcpn.parameters.map((parameter) => [
-      parameter.variableName,
+      parameter.id,
       parameter.type === "boolean"
         ? parameter.defaultValue === "true"
         : Number(parameter.defaultValue),

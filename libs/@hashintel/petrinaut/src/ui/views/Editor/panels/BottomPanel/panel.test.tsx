@@ -34,7 +34,12 @@ vi.mock("./subviews/timeline/actual-timeline", () => ({
   ActualTimeline: () => "Timeline of the execution",
 }));
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  // A slow test outlasts the delay before the editor stores its open panel
+  // and tab in the user settings, which the next test would start from.
+  localStorage.clear();
+});
 
 /** Opens the bottom panel of the editor it is rendered in. */
 const WithPanelOpen = ({ children }: { children: ReactNode }) => {

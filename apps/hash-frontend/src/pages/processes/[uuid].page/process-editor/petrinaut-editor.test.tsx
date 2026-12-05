@@ -176,8 +176,9 @@ vi.mock("../../../shared/auth-info-context", () => ({
 }));
 
 /**
- * A net as stored before equations composed: a legacy (non-UUID) id and the
- * one-equation link, both of which the handle converts.
+ * A net as stored before ids were readable and equations composed: the
+ * place's name, which becomes its id, and the one-equation link, both of
+ * which the handle converts.
  */
 const definition = {
   places: [
@@ -614,13 +615,12 @@ const agentSave = (
   return { settled, state };
 };
 
-const editNet = (name: string) =>
+const editNet = (placeId: string) =>
   act(() =>
     lastEditorHandle()?.change((draft) => {
       draft.places.push({
-        // Already a Petrinaut id, so the saved snapshot keeps it as it is.
-        id: crypto.randomUUID(),
-        name,
+        // Already a place's id, so the saved snapshot keeps it as it is.
+        id: placeId,
         colorId: null,
         dynamicsEnabled: false,
         x: 0,
@@ -642,7 +642,7 @@ test("the Save button reads whether a save may start: not while clean, nor while
   onSave.mockReturnValue(pending.promise);
   renderEditor({ load: savedLoad() });
   await waitFor(() => expect(lastTopBar()?.saveRefusal).toBe("clean"));
-  editNet("edited");
+  editNet("Edited");
   await waitFor(() => expect(lastTopBar()?.saveRefusal).toBeNull());
   act(() => {
     lastTopBar()?.onSave();
@@ -662,7 +662,7 @@ test("the agent's save runs the Save button's one save and settles once saved, s
   const pending = deferred<PetrinautEditorSaved>();
   onSave.mockReturnValue(pending.promise);
   await renderBrunchEditor();
-  editNet("before-save");
+  editNet("BeforeSave");
   const captured = lastEditorHandle()?.doc();
 
   const save = agentSave(savedEntityId);
@@ -673,7 +673,7 @@ test("the agent's save runs the Save button's one save and settles once saved, s
     exists: true,
   });
   await waitFor(() => expect(lastTopBar()?.persistPending).toBe(true));
-  editNet("after-save");
+  editNet("AfterSave");
   await act(async () => {});
   expect(save.state.settled).toBe(false);
 
@@ -708,7 +708,7 @@ test("the agent's save stays unsettled after the host's save resolves until the 
   const pending = deferred<PetrinautEditorSaved>();
   onSave.mockReturnValue(pending.promise);
   await renderBrunchEditor();
-  editNet("before-save");
+  editNet("BeforeSave");
   const save = agentSave(savedEntityId);
   await waitFor(() => expect(lastTopBar()?.persistPending).toBe(true));
   const rendersBefore = observed.topBars.length;
@@ -722,7 +722,7 @@ test("the agent's save stays unsettled after the host's save resolves until the 
 
   // An edit in the same window, before the saved snapshot commits.
   lastEditorHandle()?.change((draft) => {
-    draft.places[0]!.name = "after-completion";
+    draft.places[0]!.description = "after-completion";
   });
   await flushMicrotasks();
   expect(save.state.settled).toBe(false);
@@ -746,7 +746,7 @@ test("a load after the host's save resolves but before its snapshot commits sett
   const pending = deferred<PetrinautEditorSaved>();
   onSave.mockReturnValue(pending.promise);
   const { rerender } = await renderBrunchEditor();
-  editNet("before-save");
+  editNet("BeforeSave");
   const controller = new AbortController();
   const save = agentSave(savedEntityId, controller.signal);
   await waitFor(() => expect(lastTopBar()?.persistPending).toBe(true));
@@ -792,7 +792,7 @@ test.each([
     const pending = deferred<PetrinautEditorSaved>();
     onSave.mockReturnValue(pending.promise);
     const { rerender } = await renderBrunchEditor();
-    editNet("before-save");
+    editNet("BeforeSave");
     const controller = new AbortController();
     const save = agentSave(savedEntityId, controller.signal);
     await waitFor(() => expect(lastTopBar()?.persistPending).toBe(true));
@@ -823,7 +823,7 @@ test("closing the editor after the host's save resolves but before its snapshot 
   const pending = deferred<PetrinautEditorSaved>();
   onSave.mockReturnValue(pending.promise);
   await renderBrunchEditor();
-  editNet("before-save");
+  editNet("BeforeSave");
   const save = agentSave(savedEntityId);
   await waitFor(() => expect(lastTopBar()?.persistPending).toBe(true));
 
@@ -845,7 +845,7 @@ test("a second agent save while the first awaits its commit is refused as in pro
   const pending = deferred<PetrinautEditorSaved>();
   onSave.mockReturnValue(pending.promise);
   await renderBrunchEditor();
-  editNet("before-save");
+  editNet("BeforeSave");
   const first = agentSave(savedEntityId);
   await waitFor(() => expect(lastTopBar()?.persistPending).toBe(true));
   const rendersBefore = observed.topBars.length;
@@ -855,7 +855,7 @@ test("a second agent save while the first awaits its commit is refused as in pro
   pending.resolve({ entityId: savedEntityId, decisionTime });
   await flushMicrotasks();
   lastEditorHandle()?.change((draft) => {
-    draft.places[0]!.name = "after-completion";
+    draft.places[0]!.description = "after-completion";
   });
 
   const reason = "A save of this net is already in progress.";
@@ -882,7 +882,7 @@ test("a second agent save while the first awaits its commit is refused as in pro
 test("an agent save abandoned by a load doesn't keep the new load's agent save from starting", async () => {
   onSave.mockReturnValueOnce(deferred<PetrinautEditorSaved>().promise);
   const { rerender } = await renderBrunchEditor();
-  editNet("edited");
+  editNet("Edited");
   const abandoned = agentSave(savedEntityId);
 
   rerender({ load: savedLoad("2026-10-23T00:00:00.000Z") });
@@ -890,7 +890,7 @@ test("an agent save abandoned by a load doesn't keep the new load's agent save f
     status: "unconfirmed",
   });
   await waitFor(() => expect(lastBrunchInput()?.selected).toBe(true));
-  editNet("edited again");
+  editNet("EditedAgain");
 
   onSave.mockResolvedValueOnce({
     entityId: savedEntityId,
@@ -909,7 +909,7 @@ test("the agent's save of a net with nothing edited since reports it clean", asy
     decisionTime: "2026-10-24T01:00:00.000Z",
   });
   await renderBrunchEditor();
-  editNet("edited");
+  editNet("Edited");
 
   await expect(agentSave(savedEntityId).settled).resolves.toMatchObject({
     status: "saved",
@@ -925,7 +925,7 @@ test("a failed save settles with its error after its one attempt, and nothing re
     ),
   );
   await renderBrunchEditor();
-  editNet("edited");
+  editNet("Edited");
 
   await expect(agentSave(savedEntityId).settled).resolves.toEqual({
     status: "unconfirmed",
@@ -986,7 +986,7 @@ test.each([
 test("the agent's save while a save is pending is refused as not started, and the card shows the net's title and last save", async () => {
   onSave.mockReturnValue(deferred<PetrinautEditorSaved>().promise);
   await renderBrunchEditor();
-  editNet("edited");
+  editNet("Edited");
   expect(lastBrunchInput()?.hostSave?.read(savedEntityId)).toEqual({
     title: "Net",
     lastSavedTime: "2026-10-24T00:00:00.000Z",
@@ -1005,7 +1005,7 @@ test("aborting the agent's save rejects it without cancelling the save it starte
   const pending = deferred<PetrinautEditorSaved>();
   onSave.mockReturnValue(pending.promise);
   await renderBrunchEditor();
-  editNet("edited");
+  editNet("Edited");
   const controller = new AbortController();
   const save = agentSave(savedEntityId, controller.signal);
 
@@ -1031,7 +1031,7 @@ test("a load before the save completes settles the agent's save as unconfirmed, 
   onSave.mockReturnValue(pending.promise);
   const { rerender } = await renderBrunchEditor();
   const earlierHostSave = agentHostSave();
-  editNet("edited");
+  editNet("Edited");
   const save = agentSave(savedEntityId);
 
   rerender({ load: savedLoad() });
@@ -1087,7 +1087,7 @@ test("a pick of another saved revision reaches Brunch as a version load that Sav
       entityId: savedEntityId,
       decisionTime: "2026-10-24T03:00:00.000Z",
     });
-  editNet("after-load");
+  editNet("AfterLoad");
   await act(async () => {
     lastTopBar()?.onSave();
     await Promise.resolve();
@@ -1095,7 +1095,7 @@ test("a pick of another saved revision reaches Brunch as a version load that Sav
   await waitFor(() =>
     expect(lastTopBar()?.loadedRevisionTime).toBe("2026-10-24T02:00:00.000Z"),
   );
-  editNet("before-agent-save");
+  editNet("BeforeAgentSave");
   await expect(agentSave(savedEntityId).settled).resolves.toMatchObject({
     status: "saved",
   });

@@ -36,9 +36,11 @@ type SweepStudy = Pick<
 /**
  * The study's steps numbered from 1 with its metric and best; a study that
  * ended without a step, failed at start, is summarised as one that ran none.
+ * The metric is named by the label its experiment gives it.
  */
 export const buildSweepObjectiveHistory = (
   study: SweepStudy,
+  experimentMetrics: readonly { id: string; label: string }[],
 ): SweepObjectiveHistory => {
   const points = buildObjectiveHistory(
     study.trials,
@@ -52,7 +54,7 @@ export const buildSweepObjectiveHistory = (
     xMax: isOptimizationActive(study)
       ? Math.max(points.length, study.requestedTrials)
       : points.length,
-    metricName: objectiveMetricName(study.input),
+    metricName: objectiveMetricName(study.input, experimentMetrics),
     best: study.best?.objective ?? null,
   };
 };

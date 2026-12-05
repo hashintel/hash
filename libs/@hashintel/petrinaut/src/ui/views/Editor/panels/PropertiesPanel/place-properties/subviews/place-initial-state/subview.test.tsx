@@ -20,19 +20,17 @@ vi.mock("../../../../../../../spreadsheet-kit/spreadsheet", () => ({
 }));
 
 const place: Place = {
-  id: "place-1",
-  name: "Queue",
+  id: "Queue",
   colorId: null,
   dynamicsEnabled: false,
   x: 0,
   y: 0,
 };
 const color: Color = {
-  id: "type-1",
-  name: "Item",
+  id: "Item",
   iconSlug: "circle",
   displayColor: "#3366ff",
-  elements: [{ elementId: "value", name: "value", type: "real" }],
+  elements: [{ id: "value", type: "real" }],
 };
 
 const Harness = ({ typed }: { typed: boolean }) => {

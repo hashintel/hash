@@ -40,7 +40,7 @@ export const checkPorts = (sdcpn: SDCPN): PortProblem[] =>
           componentId: component.id,
           placeId: place.id,
           severity: "warning" as const,
-          message: `Port ${place.name} of ${component.name} is declared ${describePortDirection(place.portDirection)}, but a transition of ${component.name} ${against} it.`,
+          message: `Port ${place.id} of ${component.id} is declared ${describePortDirection(place.portDirection)}, but a transition of ${component.id} ${against} it.`,
         },
       ];
     });

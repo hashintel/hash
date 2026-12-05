@@ -8,9 +8,8 @@ import {
 
 import type { Place, SDCPN } from "../types/sdcpn";
 
-const place = (id: string, name: string): Place => ({
+const place = (id: string): Place => ({
   id,
-  name,
   description: undefined,
   colorId: null,
   dynamicsEnabled: false,
@@ -21,12 +20,11 @@ const place = (id: string, name: string): Place => ({
 const net: SDCPN = {
   description: "Two places",
   metadata: { owner: "demo" },
-  places: [place("place-a", "Waiting"), place("place-b", "Served")],
+  places: [place("Waiting"), place("Served")],
   transitions: [],
   types: [
     {
-      id: "color-job",
-      name: "Job",
+      id: "Job",
       iconSlug: "circle",
       displayColor: "#FF0000",
       elements: [],
@@ -36,9 +34,8 @@ const net: SDCPN = {
   parameters: [],
   components: [
     {
-      id: "component-1",
-      name: "Inner",
-      places: [place("place-inner", "Inner")],
+      id: "Inner",
+      places: [place("Held")],
       transitions: [],
       types: [],
       differentialEquations: [],
@@ -49,7 +46,7 @@ const net: SDCPN = {
 
 const renamed: SDCPN = {
   ...net,
-  places: net.places.map((item) => ({ ...item, name: `${item.name}!` })),
+  places: net.places.map((item) => ({ ...item, id: `${item.id}2` })),
 };
 
 describe("hashPetrinautDocument", () => {

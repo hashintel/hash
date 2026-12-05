@@ -12,7 +12,7 @@ import type { SimulationFrameReader } from "../api";
 /**
  * Binds a compiled HIR metric artifact to frame readers.
  *
- * The returned evaluator resolves the artifact's referenced place names to
+ * The returned evaluator resolves the ids of the places the artifact reads to
  * frame place indices once (on the first frame — the layout is stable per
  * simulation/experiment), instantiates the program once, and then runs it
  * against each frame's raw buffer view. Throws (with the metric label) when
@@ -21,18 +21,17 @@ import type { SimulationFrameReader } from "../api";
  * the legacy sandboxed-metric error semantics.
  */
 export function createHirMetricEvaluator(args: {
-  /** Display name used in error messages (metric label or name). */
+  /** What error messages call the metric: its label or its id. */
   metricName: string;
   artifact: HirMetricArtifact;
-  /** Root-net places, used to resolve place display names to ids. */
-  places: readonly Pick<Place, "id" | "name">[];
-  /** Resolved net parameter values bound to ambient `parameters.<name>`
+  /** Root-net places: the ones a metric can read, each by its id. */
+  places: readonly Pick<Place, "id">[];
+  /** Resolved net parameter values bound to ambient `parameters.<id>`
    * reads. Defaults to `{}` (no parameters / parameters extension off). */
   parameterValues?: HirParameterValues;
 }): (frame: SimulationFrameReader) => number {
   const { metricName, artifact, places, parameterValues = {} } = args;
-  // Last place wins for duplicate names, matching the HIR metric context.
-  const placeIdByName = new Map(places.map((place) => [place.name, place.id]));
+  const readablePlaceIds = new Set(places.map((place) => place.id));
 
   let program: HirCompiledMetric | null = null;
   let currentPool: { get(id: number): string } | null = null;
@@ -77,13 +76,13 @@ export function createHirMetricEvaluator(args: {
 
     if (!program) {
       const placeIndices = new Int32Array(artifact.placeNames.length);
-      for (const [ordinal, placeName] of artifact.placeNames.entries()) {
-        const placeId = placeIdByName.get(placeName);
-        const placeIndex =
-          placeId === undefined ? undefined : raw.placeIndexById.get(placeId);
+      for (const [ordinal, placeId] of artifact.placeNames.entries()) {
+        const placeIndex = readablePlaceIds.has(placeId)
+          ? raw.placeIndexById.get(placeId)
+          : undefined;
         if (placeIndex === undefined) {
           throw new Error(
-            `Metric "${metricName}" reads place "${placeName}", which does not exist in this simulation.`,
+            `Metric "${metricName}" reads place "${placeId}", which does not exist in this simulation.`,
           );
         }
         placeIndices[ordinal] = placeIndex;

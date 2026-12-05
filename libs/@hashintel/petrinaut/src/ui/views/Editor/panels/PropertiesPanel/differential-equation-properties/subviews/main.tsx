@@ -12,7 +12,6 @@ import {
   DEFAULT_DIFFERENTIAL_EQUATION_CODE,
   generateDefaultDifferentialEquationCode,
   placeUsesDifferentialEquation,
-  validateDisplayName,
 } from "@hashintel/petrinaut-core";
 
 import { useIsReadOnly } from "../../../../../../../react/editing/use-is-read-only";
@@ -20,7 +19,7 @@ import { usePetrinautMutations } from "../../../../../../../react/editing/use-pe
 import { usePetrinautPresentation } from "../../../../../../presentation/presentation-context";
 import { UI_MESSAGES } from "../../../../shared/ui-messages";
 import { CodeTemplateMenu } from "../../code-template-menu";
-import { DraftFieldInput } from "../../draft-field-input";
+import { EntityIdField } from "../../entity-id-field";
 import { PropertyValue } from "../../property-value";
 import { tokenCountLabel } from "../../token-count-label";
 import { useDiffEqPropertiesContext } from "../context";
@@ -152,21 +151,13 @@ export const DiffEqMainContent: React.FC = () => {
   return (
     <>
       <Form.Section className={equationFieldsStyle}>
-        <DraftFieldInput
-          label="Name"
-          sourceId={differentialEquation.id}
-          sourceValue={differentialEquation.name}
-          validate={validateDisplayName}
-          onCommit={(name) =>
-            updateDifferentialEquation({
-              equationId: differentialEquation.id,
-              update: { name },
-            })
-          }
+        <EntityIdField
+          kind="differentialEquation"
+          id={differentialEquation.id}
         />
 
         <Form.Field label="Associated Type" size="sm">
-          <PropertyValue text={equationType?.name}>
+          <PropertyValue text={equationType?.id}>
             <Tooltip
               content={UI_MESSAGES.READ_ONLY_MODE}
               disableTooltip={!isReadOnly}
@@ -181,7 +172,7 @@ export const DiffEqMainContent: React.FC = () => {
                 }}
                 items={types.map((type) => ({
                   value: type.id,
-                  text: type.name,
+                  text: type.id,
                 }))}
                 placeholder="Select a type"
                 size="sm"
@@ -193,7 +184,7 @@ export const DiffEqMainContent: React.FC = () => {
                         className={colorDotStyle}
                         style={{ backgroundColor: type?.displayColor }}
                       />
-                      {type?.name ?? value}
+                      {value}
                     </div>
                   );
                 }}
@@ -242,7 +233,7 @@ export const DiffEqMainContent: React.FC = () => {
             </div>
             <ul className={confirmListStyle}>
               {placesUsingEquation.map((place) => (
-                <li key={place.id}>{place.name}</li>
+                <li key={place.id}>{place.id}</li>
               ))}
             </ul>
             <div className={confirmHintStyle}>

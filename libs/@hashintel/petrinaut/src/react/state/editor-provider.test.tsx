@@ -7,7 +7,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   DEFAULT_PETRINAUT_EXTENSIONS,
-  toPetrinautId,
   type PetrinautRules,
   type SDCPN,
   type SelectionMap,
@@ -226,14 +225,14 @@ describe("EditorProvider readers of one part", () => {
       wrapper: ({ children }) => (
         <TestHost
           recorded={[]}
-          initialState={{ selection: [{ type: "place", id: "place-1" }] }}
+          initialState={{ selection: [{ type: "place", id: "Stage1" }] }}
         >
           {children}
         </TestHost>
       ),
     });
     const { selection } = editor!;
-    expect(selection.has("place-1")).toBe(true);
+    expect(selection.has("Stage1")).toBe(true);
 
     view.rerender(document());
 
@@ -270,7 +269,7 @@ describe("EditorProvider actions", () => {
     );
     const actions = seen[0]!;
 
-    act(() => actions.selectItem({ type: "place", id: "place-a" }));
+    act(() => actions.selectItem({ type: "place", id: "Queue" }));
     act(() => actions.toggleBottomPanel());
     act(() => actions.setSimulateDrawer({ type: "create-scenario" }));
 
@@ -300,29 +299,29 @@ describe("EditorProvider selection gestures", () => {
   });
 
   it("keeps temporary editor focus independent from kept-open windows and ignores an older editor's blur", () => {
-    act(() => editor.keepPlaceVisualizerOpen("place-a"));
-    act(() => editor.setVisualizerEditorFocus("place-b", true));
-    expect(editor.focusedVisualizerPlaceId).toBe("place-b");
-    expect([...editor.keptOpenVisualizerPlaceIds]).toEqual(["place-a"]);
-    act(() => editor.setVisualizerEditorFocus("place-c", true));
-    act(() => editor.setVisualizerEditorFocus("place-b", false));
-    expect(editor.focusedVisualizerPlaceId).toBe("place-c");
-    act(() => editor.setVisualizerEditorFocus("place-c", false));
+    act(() => editor.keepPlaceVisualizerOpen("Queue"));
+    act(() => editor.setVisualizerEditorFocus("Served", true));
+    expect(editor.focusedVisualizerPlaceId).toBe("Served");
+    expect([...editor.keptOpenVisualizerPlaceIds]).toEqual(["Queue"]);
+    act(() => editor.setVisualizerEditorFocus("Stock", true));
+    act(() => editor.setVisualizerEditorFocus("Served", false));
+    expect(editor.focusedVisualizerPlaceId).toBe("Stock");
+    act(() => editor.setVisualizerEditorFocus("Stock", false));
     expect(editor.focusedVisualizerPlaceId).toBeNull();
-    expect([...editor.keptOpenVisualizerPlaceIds]).toEqual(["place-a"]);
+    expect([...editor.keptOpenVisualizerPlaceIds]).toEqual(["Queue"]);
   });
 
   it("keeps a window open idempotently and closes only that place's preview and focus", () => {
-    act(() => editor.keepPlaceVisualizerOpen("place-a"));
-    act(() => editor.keepPlaceVisualizerOpen("place-a"));
-    act(() => editor.keepPlaceVisualizerOpen("place-b"));
-    act(() => editor.openPlaceVisualizer("place-b"));
-    act(() => editor.setVisualizerEditorFocus("place-b", true));
-    act(() => editor.closePlaceVisualizer("place-a"));
-    expect([...editor.keptOpenVisualizerPlaceIds]).toEqual(["place-b"]);
-    expect(editor.openVisualizerPlaceId).toBe("place-b");
-    expect(editor.focusedVisualizerPlaceId).toBe("place-b");
-    act(() => editor.closePlaceVisualizer("place-b"));
+    act(() => editor.keepPlaceVisualizerOpen("Queue"));
+    act(() => editor.keepPlaceVisualizerOpen("Queue"));
+    act(() => editor.keepPlaceVisualizerOpen("Served"));
+    act(() => editor.openPlaceVisualizer("Served"));
+    act(() => editor.setVisualizerEditorFocus("Served", true));
+    act(() => editor.closePlaceVisualizer("Queue"));
+    expect([...editor.keptOpenVisualizerPlaceIds]).toEqual(["Served"]);
+    expect(editor.openVisualizerPlaceId).toBe("Served");
+    expect(editor.focusedVisualizerPlaceId).toBe("Served");
+    act(() => editor.closePlaceVisualizer("Served"));
     expect(editor.keptOpenVisualizerPlaceIds.size).toBe(0);
     expect(editor.openVisualizerPlaceId).toBeNull();
     expect(editor.focusedVisualizerPlaceId).toBeNull();
@@ -337,33 +336,33 @@ describe("EditorProvider selection gestures", () => {
   });
 
   it("keeps the most recently activated visualizer in front after blur and restores the previous order on close", () => {
-    act(() => editor.keepPlaceVisualizerOpen("place-a"));
-    act(() => editor.keepPlaceVisualizerOpen("place-b"));
-    act(() => editor.keepPlaceVisualizerOpen("place-c"));
-    act(() => editor.bringVisualizerToFront("place-a"));
-    expect(editor.visualizerStack).toEqual(["place-b", "place-c", "place-a"]);
+    act(() => editor.keepPlaceVisualizerOpen("Queue"));
+    act(() => editor.keepPlaceVisualizerOpen("Served"));
+    act(() => editor.keepPlaceVisualizerOpen("Stock"));
+    act(() => editor.bringVisualizerToFront("Queue"));
+    expect(editor.visualizerStack).toEqual(["Served", "Stock", "Queue"]);
     const stack = editor.visualizerStack;
-    act(() => editor.bringVisualizerToFront("place-a"));
+    act(() => editor.bringVisualizerToFront("Queue"));
     expect(editor.visualizerStack).toBe(stack);
-    act(() => editor.setVisualizerEditorFocus("place-b", true));
-    expect(editor.visualizerStack).toEqual(["place-c", "place-a", "place-b"]);
-    act(() => editor.setVisualizerEditorFocus("place-b", false));
-    act(() => editor.openPlaceVisualizer("place-c"));
-    expect(editor.visualizerStack).toEqual(["place-c", "place-a", "place-b"]);
-    act(() => editor.closePlaceVisualizer("place-b"));
-    expect(editor.visualizerStack).toEqual(["place-c", "place-a"]);
+    act(() => editor.setVisualizerEditorFocus("Served", true));
+    expect(editor.visualizerStack).toEqual(["Stock", "Queue", "Served"]);
+    act(() => editor.setVisualizerEditorFocus("Served", false));
+    act(() => editor.openPlaceVisualizer("Stock"));
+    expect(editor.visualizerStack).toEqual(["Stock", "Queue", "Served"]);
+    act(() => editor.closePlaceVisualizer("Served"));
+    expect(editor.visualizerStack).toEqual(["Stock", "Queue"]);
     act(() => editor.setVisualizerEditorFocus("temporary", true));
     expect(editor.visualizerStack.at(-1)).toBe("temporary");
     expect(editor.keptOpenVisualizerPlaceIds.has("temporary")).toBe(false);
   });
 
   it("records Edit view switches without changing the mode or selection", () => {
-    act(() => editor.setSelection(selectionOf("place-a")));
+    act(() => editor.setSelection(selectionOf("Queue")));
     recorded.length = 0;
     act(() => editor.setEditViewMode("definitions"));
     expect(editor.globalMode).toBe("edit");
     expect(editor.editViewMode).toBe("definitions");
-    expect(editor.selection).toEqual(selectionOf("place-a"));
+    expect(editor.selection).toEqual(selectionOf("Queue"));
     expect(recorded).toEqual([
       { history: "push", intent: { cause: "user", action: "edit-view" } },
     ]);
@@ -371,7 +370,7 @@ describe("EditorProvider selection gestures", () => {
     act(() => editor.setGlobalMode("edit"));
     expect(editor.editViewMode).toBe("definitions");
     act(() => editor.setEditViewMode("canvas"));
-    expect(editor.selection).toEqual(selectionOf("place-a"));
+    expect(editor.selection).toEqual(selectionOf("Queue"));
   });
 
   const flushMicrotasks = () => act(async () => {});
@@ -380,8 +379,8 @@ describe("EditorProvider selection gestures", () => {
     act(() => {
       editor.beginSelectionGesture();
       // Two callbacks from the same react-flow event burst.
-      editor.setSelection(selectionOf("place-a"), { batch: "react-flow" });
-      editor.setSelection(selectionOf("place-a", "place-b"), {
+      editor.setSelection(selectionOf("Queue"), { batch: "react-flow" });
+      editor.setSelection(selectionOf("Queue", "Served"), {
         batch: "react-flow",
       });
     });
@@ -396,7 +395,7 @@ describe("EditorProvider selection gestures", () => {
 
     // Later commits of the same gesture continue via replace.
     act(() => {
-      editor.setSelection(selectionOf("place-c"), { batch: "react-flow" });
+      editor.setSelection(selectionOf("Stock"), { batch: "react-flow" });
     });
     await flushMicrotasks();
     expect(recorded).toHaveLength(2);
@@ -408,7 +407,7 @@ describe("EditorProvider selection gestures", () => {
     // A discrete selection after the gesture ends pushes again.
     act(() => {
       editor.endSelectionGesture();
-      editor.setSelection(selectionOf("place-d"));
+      editor.setSelection(selectionOf("Shelf"));
     });
     expect(recorded).toHaveLength(3);
     expect(recorded[2]).toMatchObject({
@@ -420,7 +419,7 @@ describe("EditorProvider selection gestures", () => {
   it("flushes the gesture's final batched change as a continuation", async () => {
     act(() => {
       editor.beginSelectionGesture();
-      editor.setSelection(selectionOf("place-a"), { batch: "react-flow" });
+      editor.setSelection(selectionOf("Queue"), { batch: "react-flow" });
     });
     await flushMicrotasks();
     expect(recorded).toHaveLength(1);
@@ -429,7 +428,7 @@ describe("EditorProvider selection gestures", () => {
     // the same pointerup event — before the batch's microtask would run. The
     // gesture end must flush it as a continuation, not a discrete push.
     act(() => {
-      editor.setSelection(selectionOf("place-a", "place-b"), {
+      editor.setSelection(selectionOf("Queue", "Served"), {
         batch: "react-flow",
       });
       editor.endSelectionGesture();
@@ -445,7 +444,7 @@ describe("EditorProvider selection gestures", () => {
   it("resets an interrupted gesture on window pointerup", async () => {
     act(() => {
       editor.beginSelectionGesture();
-      editor.setSelection(selectionOf("place-a"), { batch: "react-flow" });
+      editor.setSelection(selectionOf("Queue"), { batch: "react-flow" });
     });
     await flushMicrotasks();
     expect(recorded[0]?.intent.phase).toBe("start");
@@ -456,7 +455,7 @@ describe("EditorProvider selection gestures", () => {
       window.dispatchEvent(new Event("pointerup"));
     });
     act(() => {
-      editor.setSelection(selectionOf("place-b"), { batch: "react-flow" });
+      editor.setSelection(selectionOf("Served"), { batch: "react-flow" });
     });
     await flushMicrotasks();
     expect(recorded[1]?.intent.phase).toBe("discrete");
@@ -503,7 +502,7 @@ describe("EditorProvider in an editor that only composes", () => {
 
   it("keeps the tool that places a component, which is composing", () => {
     render(view({ edit: "compose" }));
-    const packer = { from: "@hashintel/warehouse", id: "packer" };
+    const packer = { from: "@hashintel/warehouse", id: "Packer" };
     act(() => editor.setAddComponentMode(packer));
 
     expect(editor.editionMode).toBe("add-component");
@@ -515,9 +514,9 @@ describe("EditorProvider deep-link normalization", () => {
   it("strips unknown resources and stale selection items once, via replace", async () => {
     const recorded: RecordedNavigation[] = [];
     let editor: EditorContextValue;
-    // "place-a" still exists; "place-gone" was deleted from the net.
+    // "Queue" still exists; "Gone" was deleted from the net.
     const getItemType: SDCPNContextValue["getItemType"] = (id) =>
-      id === "place-a" ? "place" : null;
+      id === "Queue" ? "place" : null;
 
     const view = render(
       <SDCPNContext.Provider value={makeSdcpnContextValue(getItemType)}>
@@ -525,10 +524,10 @@ describe("EditorProvider deep-link normalization", () => {
           recorded={recorded}
           initialState={{
             mode: "simulate",
-            simulateResource: { type: "scenario", id: "missing-scenario" },
+            simulateResource: { type: "scenario", id: "missing_scenario" },
             selection: [
-              { type: "place", id: "place-a" },
-              { type: "place", id: "place-gone" },
+              { type: "place", id: "Queue" },
+              { type: "place", id: "Gone" },
             ],
           }}
         >
@@ -552,7 +551,7 @@ describe("EditorProvider deep-link normalization", () => {
     expect(normalizations).toHaveLength(1);
     expect(normalizations[0]?.history).toBe("replace");
     expect(editor!.simulateDrawer).toEqual({ type: "closed" });
-    expect(Array.from(editor!.selection.keys())).toEqual(["place-a"]);
+    expect(Array.from(editor!.selection.keys())).toEqual(["Queue"]);
 
     // The normalized state is stable: re-rendering does not re-fire it.
     view.rerender(
@@ -574,43 +573,41 @@ describe("EditorProvider deep-link normalization", () => {
     ).toHaveLength(1);
   });
 
-  it("reopens an older link's scenario and place by their converted ids", async () => {
+  /** A net whose only place has `placeId`. */
+  const netWithPlace = (placeId: string) => ({
+    places: [
+      {
+        id: placeId,
+        description: undefined,
+        colorId: null,
+        dynamicsEnabled: false,
+        x: 0,
+        y: 0,
+      },
+    ],
+    transitions: [],
+    types: [],
+    differentialEquations: [],
+    parameters: [],
+    componentInstances: [],
+    fusions: [],
+  });
+
+  it("opens a link's scenario and place by the ids it holds, with no rewrite", async () => {
     const recorded: RecordedNavigation[] = [];
     let editor: EditorContextValue;
-    const placeId = toPetrinautId("place__queue");
     const getItemType: SDCPNContextValue["getItemType"] = (id) =>
-      id === placeId ? "place" : null;
+      id === "Queue" ? "place" : null;
     const definition: SDCPN = {
       ...emptySdcpn,
       scenarios: [
         {
-          id: toPetrinautId("baseline"),
-          name: "Baseline",
+          id: "baseline",
           scenarioParameters: [],
           parameterOverrides: {},
           initialState: { type: "per_place", content: {} },
         },
       ],
-    };
-
-    const activeNet = {
-      places: [
-        {
-          id: placeId,
-          name: "Queue",
-          description: undefined,
-          colorId: null,
-          dynamicsEnabled: false,
-          x: 0,
-          y: 0,
-        },
-      ],
-      transitions: [],
-      types: [],
-      differentialEquations: [],
-      parameters: [],
-      componentInstances: [],
-      fusions: [],
     };
 
     // The editor view's selection cleanup runs its effect before the provider's.
@@ -620,7 +617,7 @@ describe("EditorProvider deep-link normalization", () => {
       >
         <ActiveNetContext.Provider
           value={{
-            activeNet,
+            activeNet: netWithPlace("Queue"),
             activeComponentId: null,
             setActiveComponentId: () => {},
           }}
@@ -630,7 +627,7 @@ describe("EditorProvider deep-link normalization", () => {
             initialState={{
               mode: "simulate",
               simulateResource: { type: "scenario", id: "baseline" },
-              selection: [{ type: "place", id: "place__queue" }],
+              selection: [{ type: "place", id: "Queue" }],
             }}
           >
             <EditorProvider>
@@ -647,16 +644,116 @@ describe("EditorProvider deep-link normalization", () => {
     );
     await act(async () => {});
 
+    expect(
+      recorded.filter((entry) => entry.intent.cause === "normalization"),
+    ).toEqual([]);
+    expect(editor!.simulateDrawer).toEqual({
+      type: "view-scenario",
+      scenarioId: "baseline",
+    });
+    expect(Array.from(editor!.selection.keys())).toEqual(["Queue"]);
+  });
+
+  it("reads an id of a link as written: one in another case names nothing", async () => {
+    const recorded: RecordedNavigation[] = [];
+    let editor: EditorContextValue;
+    const getItemType: SDCPNContextValue["getItemType"] = (id) =>
+      id === "Queue" ? "place" : null;
+    const definition: SDCPN = {
+      ...emptySdcpn,
+      scenarios: [
+        {
+          id: "baseline",
+          scenarioParameters: [],
+          parameterOverrides: {},
+          initialState: { type: "per_place", content: {} },
+        },
+      ],
+    };
+
+    render(
+      <SDCPNContext.Provider
+        value={makeSdcpnContextValue(getItemType, definition)}
+      >
+        <TestHost
+          recorded={recorded}
+          initialState={{
+            mode: "simulate",
+            simulateResource: { type: "scenario", id: "Baseline" },
+            selection: [{ type: "place", id: "queue" }],
+          }}
+        >
+          <EditorProvider>
+            <EditorContextGrabber
+              onContextValue={(value) => {
+                editor = value;
+              }}
+            />
+          </EditorProvider>
+        </TestHost>
+      </SDCPNContext.Provider>,
+    );
+    await act(async () => {});
+
     const normalizations = recorded.filter(
       (entry) => entry.intent.cause === "normalization",
     );
     expect(normalizations).toHaveLength(1);
     expect(normalizations[0]?.history).toBe("replace");
-    expect(editor!.simulateDrawer).toEqual({
-      type: "view-scenario",
-      scenarioId: toPetrinautId("baseline"),
-    });
-    expect(Array.from(editor!.selection.keys())).toEqual([placeId]);
+    expect(editor!.simulateDrawer).toEqual({ type: "closed" });
+    expect(Array.from(editor!.selection.keys())).toEqual([]);
+  });
+
+  it("looks a selected item up in the net that is open, not in another net that holds its id", async () => {
+    const recorded: RecordedNavigation[] = [];
+    let editor: EditorContextValue;
+    // The root net holds the place `Buffer`. The component holds a type of
+    // that id, and the place `Shelf`.
+    const itemTypes: Record<string, Record<string, "place" | "type">> = {
+      "": { Buffer: "place" },
+      PackingLine: { Buffer: "type", Shelf: "place" },
+    };
+    const getItemType: SDCPNContextValue["getItemType"] = (id, componentId) =>
+      componentId === undefined
+        ? (itemTypes[""]?.[id] ?? itemTypes.PackingLine?.[id] ?? null)
+        : (itemTypes[componentId ?? ""]?.[id] ?? null);
+
+    render(
+      <SDCPNContext.Provider value={makeSdcpnContextValue(getItemType)}>
+        <ActiveNetContext.Provider
+          value={{
+            activeNet: netWithPlace("Shelf"),
+            activeComponentId: "PackingLine",
+            setActiveComponentId: () => {},
+          }}
+        >
+          <TestHost
+            recorded={recorded}
+            initialState={{
+              componentId: "PackingLine",
+              selection: [
+                { type: "place", id: "Shelf" },
+                { type: "place", id: "Buffer" },
+              ],
+            }}
+          >
+            <EditorProvider>
+              <EditorContextGrabber
+                onContextValue={(value) => {
+                  editor = value;
+                }}
+              />
+            </EditorProvider>
+          </TestHost>
+        </ActiveNetContext.Provider>
+      </SDCPNContext.Provider>,
+    );
+    await act(async () => {});
+
+    expect(
+      recorded.filter((entry) => entry.intent.cause === "normalization"),
+    ).toHaveLength(1);
+    expect(Array.from(editor!.selection.keys())).toEqual(["Shelf"]);
   });
 });
 

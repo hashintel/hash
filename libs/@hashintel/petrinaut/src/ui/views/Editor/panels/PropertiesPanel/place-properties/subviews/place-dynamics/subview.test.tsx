@@ -22,28 +22,26 @@ import type {
 afterEach(cleanup);
 
 const satellite: Color = {
-  id: "satellite",
-  name: "Satellite",
+  id: "Satellite",
   iconSlug: "circle",
   displayColor: "#3366ff",
-  elements: [{ elementId: "x", name: "x", type: "real" }],
+  elements: [{ id: "x", type: "real" }],
 };
 
 const equations: DifferentialEquation[] = [
-  { id: "orbit", name: "Orbit", colorId: "satellite", code: "", arity: 1 },
-  { id: "pull", name: "Pull", colorId: "satellite", code: "", arity: 2 },
-  { id: "drag", name: "Drag", colorId: "satellite", code: "", arity: 1 },
-  { id: "rock", name: "Rock", colorId: "rock", code: "", arity: 1 },
+  { id: "Orbit", colorId: "Satellite", code: "", arity: 1 },
+  { id: "Pull", colorId: "Satellite", code: "", arity: 2 },
+  { id: "Drag", colorId: "Satellite", code: "", arity: 1 },
+  { id: "Erode", colorId: "Rock", code: "", arity: 1 },
 ];
 
 const initialPlace: Place = {
-  id: "space",
-  name: "Space",
-  colorId: "satellite",
+  id: "Space",
+  colorId: "Satellite",
   dynamicsEnabled: true,
   dynamics: [
-    { differentialEquationId: "orbit" },
-    { differentialEquationId: "pull" },
+    { differentialEquationId: "Orbit" },
+    { differentialEquationId: "Pull" },
   ],
   x: 0,
   y: 0,
@@ -106,7 +104,7 @@ const Harness = ({
   );
 };
 
-/** The composed equations' names, top to bottom. */
+/** The ids the table shows for the composed equations, top to bottom. */
 const listedNames = () =>
   screen
     .getAllByRole("button", { name: /^Open (Orbit|Pull|Drag)$/ })
@@ -143,7 +141,7 @@ describe("Dynamics subview", () => {
     first.focus();
     fireEvent.keyDown(first, { key: "ArrowDown", altKey: true });
     expect(listedNames()).toEqual(["Pull", "Orbit"]);
-    expect(listedIds(latest)).toEqual(["pull", "orbit"]);
+    expect(listedIds(latest)).toEqual(["Pull", "Orbit"]);
     expect(document.activeElement).toBe(first);
     expect(first.getAttribute("aria-label")).toBe("Equation 2 actions");
     // The row highlight follows the moved row.
@@ -153,7 +151,7 @@ describe("Dynamics subview", () => {
     );
   });
 
-  it("opens an equation from its name and removes one from the gutter", () => {
+  it("opens an equation from its id and removes one from the gutter", () => {
     const selectItem = vi.fn();
     let latest: Place | undefined;
     render(
@@ -168,12 +166,12 @@ describe("Dynamics subview", () => {
     fireEvent.click(screen.getByRole("button", { name: "Open Pull" }));
     expect(selectItem).toHaveBeenLastCalledWith({
       type: "differentialEquation",
-      id: "pull",
+      id: "Pull",
     });
 
     fireEvent.keyDown(gutter(1), { key: "Delete" });
     expect(listedNames()).toEqual(["Pull"]);
-    expect(listedIds(latest)).toEqual(["pull"]);
+    expect(listedIds(latest)).toEqual(["Pull"]);
   });
 
   it("shows whether the place's dynamics run from the header switch", () => {
@@ -196,7 +194,7 @@ describe("Dynamics subview", () => {
       <Harness
         place={{
           ...initialPlace,
-          dynamics: [{ differentialEquationId: "orbit" }],
+          dynamics: [{ differentialEquationId: "Orbit" }],
         }}
         onPlace={(place) => {
           latest = place;
@@ -210,10 +208,10 @@ describe("Dynamics subview", () => {
     ).toBeDefined();
     // Composed and other-colour equations are not offered.
     expect(screen.queryByRole("menuitem", { name: /Orbit/ })).toBeNull();
-    expect(screen.queryByRole("menuitem", { name: /Rock/ })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: /Erode/ })).toBeNull();
 
     fireEvent.click(screen.getByRole("menuitem", { name: "Drag · 1 token" }));
-    expect(listedIds(latest)).toEqual(["orbit", "drag"]);
+    expect(listedIds(latest)).toEqual(["Orbit", "Drag"]);
     expect(listedNames()).toEqual(["Orbit", "Drag"]);
   });
 
@@ -223,9 +221,9 @@ describe("Dynamics subview", () => {
         place={{
           ...initialPlace,
           dynamics: [
-            { differentialEquationId: "orbit" },
-            { differentialEquationId: "pull" },
-            { differentialEquationId: "drag" },
+            { differentialEquationId: "Orbit" },
+            { differentialEquationId: "Pull" },
+            { differentialEquationId: "Drag" },
           ],
         }}
       />,
@@ -277,12 +275,12 @@ describe("Dynamics subview", () => {
     const first = gutter(1);
     fireEvent.keyDown(first, { key: "Delete" });
     fireEvent.keyDown(first, { key: "ArrowDown", altKey: true });
-    expect(listedIds(latest)).toEqual(["orbit", "pull"]);
+    expect(listedIds(latest)).toEqual(["Orbit", "Pull"]);
 
     fireEvent.click(screen.getByRole("button", { name: "Open Orbit" }));
     expect(selectItem).toHaveBeenLastCalledWith({
       type: "differentialEquation",
-      id: "orbit",
+      id: "Orbit",
     });
   });
 });

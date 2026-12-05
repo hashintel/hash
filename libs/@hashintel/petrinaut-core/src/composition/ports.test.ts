@@ -15,7 +15,6 @@ const transition = (
   outputs: string[],
 ): Transition => ({
   id,
-  name: id,
   inputArcs: inputs.map((placeId) => ({
     placeId,
     weight: 1,
@@ -32,29 +31,28 @@ const transition = (
 describe("port directions", () => {
   const component = {
     transitions: [
-      transition("work", ["in"], ["out"]),
-      transition("loop", ["pool"], ["pool"]),
+      transition("Work", ["In"], ["Out"]),
+      transition("Loop", ["Pool"], ["Pool"]),
     ],
   };
 
   it("infers in, out and inout from the component's arcs", () => {
-    expect(inferPortDirection(component, "in")).toBe("in");
-    expect(inferPortDirection(component, "out")).toBe("out");
-    expect(inferPortDirection(component, "pool")).toBe("inout");
-    expect(inferPortDirection(component, "untouched")).toBe("inout");
+    expect(inferPortDirection(component, "In")).toBe("in");
+    expect(inferPortDirection(component, "Out")).toBe("out");
+    expect(inferPortDirection(component, "Pool")).toBe("inout");
+    expect(inferPortDirection(component, "Untouched")).toBe("inout");
   });
 
   it("prefers a declared direction", () => {
     expect(
-      effectivePortDirection(component, { id: "in", portDirection: "inout" }),
+      effectivePortDirection(component, { id: "In", portDirection: "inout" }),
     ).toBe("inout");
-    expect(effectivePortDirection(component, { id: "in" })).toBe("in");
+    expect(effectivePortDirection(component, { id: "In" })).toBe("in");
   });
 
   it("answers every port of a net at once, declared or inferred, and no other place", () => {
     const place = (id: string, overrides: Partial<Place> = {}): Place => ({
       id,
-      name: id,
       colorId: null,
       dynamicsEnabled: false,
       x: 0,
@@ -62,18 +60,18 @@ describe("port directions", () => {
       ...overrides,
     });
     const places = [
-      place("in", { isPort: true }),
-      place("out", { isPort: true }),
-      place("pool", { isPort: true, portDirection: "out" }),
-      place("untouched", { isPort: true }),
-      place("inside"),
+      place("In", { isPort: true }),
+      place("Out", { isPort: true }),
+      place("Pool", { isPort: true, portDirection: "out" }),
+      place("Untouched", { isPort: true }),
+      place("Inside"),
     ];
 
     expect([...effectivePortDirections({ ...component, places })]).toEqual([
-      ["in", "in"],
-      ["out", "out"],
-      ["pool", "out"],
-      ["untouched", "inout"],
+      ["In", "in"],
+      ["Out", "out"],
+      ["Pool", "out"],
+      ["Untouched", "inout"],
     ]);
     for (const port of places.filter(({ isPort }) => isPort)) {
       expect(
@@ -86,8 +84,7 @@ describe("port directions", () => {
     const unreadable = {
       places: [
         {
-          id: "in",
-          name: "in",
+          id: "In",
           colorId: null,
           dynamicsEnabled: false,
           x: 0,
@@ -101,7 +98,7 @@ describe("port directions", () => {
       },
     };
 
-    expect([...effectivePortDirections(unreadable)]).toEqual([["in", "in"]]);
+    expect([...effectivePortDirections(unreadable)]).toEqual([["In", "in"]]);
   });
 
   it("holds a declared direction against the arcs", () => {

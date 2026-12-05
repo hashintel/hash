@@ -48,18 +48,16 @@ const person = {
 /** A net definition of about 8.5 KB: 3 places, 2 transitions, 2 parameters. */
 const definition = {
   places: Array.from({ length: 3 }, (_, index) => ({
-    id: `place-${index}`,
-    name: `Place ${index}`,
+    id: `Place${index}`,
     notes: "x".repeat(1_600),
   })),
   transitions: Array.from({ length: 2 }, (_, index) => ({
-    id: `transition-${index}`,
-    name: `Transition ${index}`,
+    id: `Transition${index}`,
     kernel: "y".repeat(1_500),
   })),
   parameters: [
-    { id: "p1", variableName: "lead_time", defaultValue: "5" },
-    { id: "p2", variableName: "risk", defaultValue: "0.1" },
+    { id: "lead_time", name: "Lead time", defaultValue: "5" },
+    { id: "risk", name: "Risk", defaultValue: "0.1" },
   ],
   types: [],
 };

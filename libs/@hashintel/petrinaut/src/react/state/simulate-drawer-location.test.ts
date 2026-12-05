@@ -17,10 +17,10 @@ test("maps view resources and create overlays to drawers", () => {
 
   expect(
     simulateDrawerToNavigationResource(
-      { type: "view-scenario", scenarioId: "scenario-a" },
+      { type: "view-scenario", scenarioId: "baseline" },
       empty,
     ),
-  ).toEqual({ type: "scenario", id: "scenario-a" });
+  ).toEqual({ type: "scenario", id: "baseline" });
 
   for (const type of [
     "create-scenario",

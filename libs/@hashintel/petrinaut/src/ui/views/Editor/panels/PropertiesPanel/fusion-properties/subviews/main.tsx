@@ -1,15 +1,15 @@
 import { use } from "react";
 
-import { Button, Form, Icon, Tooltip } from "@hashintel/ds-components";
+import { Button, Icon, Tooltip } from "@hashintel/ds-components";
 import { css, cx } from "@hashintel/ds-helpers/css";
 import {
   checkFusion,
   describeFusionMember,
   describePortDirection,
   effectivePortDirection,
+  fusionLabel,
   getArcEndpointKey,
   resolveFusionMember,
-  validateDisplayName,
 } from "@hashintel/petrinaut-core";
 
 import { ActiveNetContext } from "../../../../../../../react/document/active-net-context";
@@ -20,12 +20,11 @@ import { usePetrinautMutations } from "../../../../../../../react/editing/use-pe
 import { useEditorActions } from "../../../../../../../react/state/editor-context";
 import { problemTextStyle } from "../../../../../../shared/problem-severity";
 import { Section, SectionList } from "../../../../../../shared/section";
+import { fusionKeyWithout } from "../../../../../SDCPN/fusion-links";
 import { hintTextStyle } from "../../../../shared/hint-text";
 import { UI_MESSAGES } from "../../../../shared/ui-messages";
 import { DeleteItemButton } from "../../delete-item-button";
-import { DescriptionField } from "../../description-field";
-import { DraftFieldInput } from "../../draft-field-input";
-import { fieldsSectionStyle, itemTitleStyle } from "../../styles";
+import { itemTitleStyle } from "../../styles";
 import { useFusion } from "../context";
 
 import type { FusionMember } from "@hashintel/petrinaut-core";
@@ -92,7 +91,7 @@ const MemberRow = ({ member }: { member: FusionMember }) => {
   const { petriNetDefinition } = use(SDCPNContext);
   const { activeNet } = use(ActiveNetContext);
   const { selectItem } = useEditorActions();
-  const { removeFusionMember } = usePetrinautMutations();
+  const { removeFusion } = usePetrinautMutations();
   const isReadOnly = useIsReadOnly();
   const { libraries } = use(CompositionContext);
   const label = describeFusionMember(
@@ -145,7 +144,13 @@ const MemberRow = ({ member }: { member: FusionMember }) => {
         iconName="close"
         disabled={isReadOnly}
         tooltip={isReadOnly ? UI_MESSAGES.READ_ONLY_MODE : "Remove from fusion"}
-        onClick={() => removeFusionMember({ fusionId: fusion.id, member })}
+        onClick={() => {
+          // The panel follows what stays, under the key it has without the member.
+          const key = fusionKeyWithout(fusion, member);
+          if (removeFusion({ members: [member] }) && key !== null) {
+            selectItem({ type: "fusion", id: key });
+          }
+        }}
       />
     </div>
   );
@@ -155,7 +160,6 @@ export const FusionMainContent: React.FC = () => {
   const fusion = useFusion();
   const { petriNetDefinition } = use(SDCPNContext);
   const { activeNet, activeComponentId } = use(ActiveNetContext);
-  const { updateFusion } = usePetrinautMutations();
   const isDisabled = useIsReadOnly();
   const { libraries } = use(CompositionContext);
   const problems = checkFusion(
@@ -168,24 +172,6 @@ export const FusionMainContent: React.FC = () => {
 
   return (
     <SectionList>
-      <Form.Section className={fieldsSectionStyle}>
-        <DraftFieldInput
-          label="Name"
-          sourceId={fusion.id}
-          sourceValue={fusion.name}
-          validate={validateDisplayName}
-          onCommit={(name) =>
-            updateFusion({ fusionId: fusion.id, update: { name } })
-          }
-        />
-        <DescriptionField
-          sourceId={fusion.id}
-          sourceValue={fusion.description}
-          onCommit={(description) =>
-            updateFusion({ fusionId: fusion.id, update: { description } })
-          }
-        />
-      </Form.Section>
       <Section title="Fused places">
         <div className={memberListStyle}>
           {fusion.members.map((member) => (
@@ -219,8 +205,12 @@ export const FusionMainContent: React.FC = () => {
 };
 
 export const FusionTitle: React.FC = () => {
-  const fusion = useFusion();
-  return <span className={itemTitleStyle}>{fusion.name}</span>;
+  const label = fusionLabel(useFusion());
+  return (
+    <span className={itemTitleStyle}>
+      {label === null ? "Fusion" : `Fusion of ${label}`}
+    </span>
+  );
 };
 
 export const DeleteFusionAction: React.FC = () => {
@@ -232,7 +222,7 @@ export const DeleteFusionAction: React.FC = () => {
     <DeleteItemButton
       label="Delete fusion"
       onDelete={() => {
-        removeFusion({ fusionId: fusion.id });
+        removeFusion({ members: fusion.members });
         clearSelection();
       }}
     />

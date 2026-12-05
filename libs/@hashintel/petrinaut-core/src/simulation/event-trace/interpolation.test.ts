@@ -11,21 +11,19 @@ import { hermite, interpolateFrame } from "./interpolation";
 import type { SDCPN } from "../../types/sdcpn";
 import type { TraceEvent } from "./trace";
 
-/** One coloured place `moving` with a real attribute `x`, one plain place `still`. */
+/** One coloured place `Moving` with a real attribute `x`, one plain place `Still`. */
 const sdcpn: SDCPN = {
   places: [
     {
-      id: "moving",
-      name: "Moving",
-      colorId: "real",
+      id: "Moving",
+      colorId: "Real",
       dynamicsEnabled: true,
-      dynamics: [{ differentialEquationId: "de" }],
+      dynamics: [{ differentialEquationId: "Drift" }],
       x: 0,
       y: 0,
     },
     {
-      id: "still",
-      name: "Still",
+      id: "Still",
       colorId: null,
       dynamicsEnabled: false,
       x: 0,
@@ -35,11 +33,10 @@ const sdcpn: SDCPN = {
   transitions: [],
   types: [
     {
-      id: "real",
-      name: "Real",
+      id: "Real",
       iconSlug: "circle",
       displayColor: "#000",
-      elements: [{ elementId: "x", name: "x", type: "real" }],
+      elements: [{ id: "x", type: "real" }],
     },
   ],
   differentialEquations: [],
@@ -51,8 +48,8 @@ const layout = createEngineFrameLayout(sdcpn);
 const frameWith = (values: number[], stillCount = 1): EngineFrame =>
   createEngineFrame(layout, {
     places: {
-      moving: { byteOffset: 0, count: values.length, strideBytes: 8 },
-      still: {
+      Moving: { byteOffset: 0, count: values.length, strideBytes: 8 },
+      Still: {
         byteOffset: values.length * 8,
         count: stillCount,
         strideBytes: 0,

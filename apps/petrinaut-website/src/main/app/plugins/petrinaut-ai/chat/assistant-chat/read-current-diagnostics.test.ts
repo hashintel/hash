@@ -45,7 +45,6 @@ describe("readCurrentDiagnostics", () => {
       instance.mutations.addParameter({
         id: "rate",
         name: "Rate",
-        variableName: "rate",
         type: "real",
         defaultValue: "2",
       });
@@ -76,7 +75,6 @@ describe("readCurrentDiagnostics", () => {
       instance.mutations.addParameter({
         id: "rate",
         name: "Rate",
-        variableName: "rate",
         type: "real",
         defaultValue: "2",
       });

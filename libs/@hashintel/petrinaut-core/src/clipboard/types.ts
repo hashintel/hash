@@ -1,6 +1,5 @@
 import { z } from "zod";
 
-import { canonicalizePetrinautIds } from "../document/petrinaut-id";
 import {
   colorElementSchema as currentColorElementSchema,
   colorSchema as currentColorSchema,
@@ -12,7 +11,11 @@ import {
   transitionSchema as currentTransitionSchema,
 } from "../schemas/entity-schemas";
 
-export const CLIPBOARD_FORMAT_VERSION = 1;
+/**
+ * Version 2 is the first whose entities carry a readable id and no name. A
+ * payload of version 1 is refused: its ids are not ones an entity can take.
+ */
+export const CLIPBOARD_FORMAT_VERSION = 2;
 
 const clipboardPlaceShape = currentPlaceSchema.omit({
   showAsInitialState: true,
@@ -31,38 +34,36 @@ const outputArcSchema = z.object({
  * Clipboard payloads represent an in-memory selected subgraph rather than a
  * full import/export file: positions and visual type fields are required, but
  * scenarios/metrics are intentionally excluded.
+ *
+ * An id is any text here. Paste gives each entity an id the target net can
+ * hold, so a payload is not refused for an id that is not one.
  */
 const placeSchema = z.object({
   ...clipboardPlaceShape,
   id: z.string(),
-  name: z.string(),
 });
 
 const transitionSchema = z.object({
   ...currentTransitionSchema.shape,
   id: z.string(),
-  name: z.string(),
   inputArcs: z.array(inputArcSchema),
   outputArcs: z.array(outputArcSchema),
 });
 
 const colorElementSchema = z.object({
   ...currentColorElementSchema.shape,
-  elementId: z.string(),
-  name: z.string(),
+  id: z.string(),
 });
 
 const colorSchema = z.object({
   ...currentColorSchema.shape,
   id: z.string(),
-  name: z.string(),
   elements: z.array(colorElementSchema),
 });
 
 const differentialEquationSchema = z.object({
   ...currentDifferentialEquationSchema.shape,
   id: z.string(),
-  name: z.string(),
   colorId: z.string().nullable(),
 });
 
@@ -72,29 +73,18 @@ const parameterSchema = z.object({
   name: z.string(),
 });
 
-/*
- * The entity schemas above keep their ids as written, while the reference
- * fields they inherit convert. The payload-level overwrite then converts every
- * id and reference together, so paste resolves references against the same
- * ids as a document would.
- */
-export const clipboardPayloadSchema = z
-  .object({
-    format: z.literal("petrinaut-sdcpn"),
-    version: z.number().int().min(1).max(CLIPBOARD_FORMAT_VERSION),
-    documentId: z.string().nullable(),
-    data: z.object({
-      places: z.array(placeSchema),
-      transitions: z.array(transitionSchema),
-      types: z.array(colorSchema),
-      differentialEquations: z.array(differentialEquationSchema),
-      parameters: z.array(parameterSchema),
-    }),
-  })
-  .overwrite((payload) => ({
-    ...payload,
-    data: canonicalizePetrinautIds(payload.data),
-  }));
+export const clipboardPayloadSchema = z.object({
+  format: z.literal("petrinaut-sdcpn"),
+  version: z.literal(CLIPBOARD_FORMAT_VERSION),
+  documentId: z.string().nullable(),
+  data: z.object({
+    places: z.array(placeSchema),
+    transitions: z.array(transitionSchema),
+    types: z.array(colorSchema),
+    differentialEquations: z.array(differentialEquationSchema),
+    parameters: z.array(parameterSchema),
+  }),
+});
 
 /**
  * The clipboard payload format for petrinaut copy/paste.

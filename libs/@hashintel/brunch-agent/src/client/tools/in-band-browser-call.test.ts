@@ -16,8 +16,7 @@ const binding = {
   documentId: "document",
 };
 const input = {
-  id: "place",
-  name: "Place",
+  id: "Queue",
   colorId: null,
   dynamicsEnabled: false,
   x: 0,
@@ -181,13 +180,13 @@ test.each([
     }),
   ],
   [
-    "updateTransition without a rename",
+    "updateParameter without a new name",
     toPetrinautAiToolOutput(
       summarizePetrinautAiToolCall({
-        toolName: "updateTransition",
+        toolName: "updateParameter",
         input: {
-          transitionId: "transition",
-          update: { lambdaCode: "export default Lambda(() => 1);" },
+          parameterId: "arrival_rate",
+          update: { defaultValue: "2" },
         },
       }),
     ),

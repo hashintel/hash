@@ -9,10 +9,10 @@ interfaces, and lets a document import libraries. This page lists what comes
 after that, in order. Each entry says what the step is and what it needs
 first.
 
-1. **Token types matched by element name.** The members of a fusion must
-   carry the same tokens: the same elements, in the same order, with the same
-   names and types. Matching elements by name would let two ports fuse when
-   their types list the same elements in another order. That needs a
+1. **Token types matched by attribute id.** The members of a fusion must
+   carry the same tokens: the same attributes, in the same order, with the same
+   ids and types. Matching attributes by id would let two ports fuse when
+   their types list the same attributes in another order. That needs a
    translator at run time, because user code is compiled once per component
    against a fixed memory layout, and a fused place has one layout.
 2. **Interfaces that implement interfaces.** An interface cannot implement an
@@ -33,21 +33,17 @@ first.
    are fused within one net. Both need a decision on where that marking is
    written: in the scenario, for one instance, or in the component, for all
    of its instances.
-5. **Names in place of ids.** The file refers to ports and components by id.
-   A form that people write would refer to them by name. That needs names to
-   be unique where they are looked up, and it belongs with a text language for
-   nets more than with the file as it is.
-6. **Versions of libraries and of documents.** An import names a library by
+5. **Versions of libraries and of documents.** An import names a library by
    its id alone, and the document gets the library's current content each
    time it is opened. A version in the import would fix what the document was
    built against. It comes when libraries and documents have versions to
    name.
-7. **Adding imports from the editor.** The host lists the libraries on offer,
+6. **Adding imports from the editor.** The host lists the libraries on offer,
    and a document imports one when the first instance from it is placed. Two
    things come later: choosing libraries in the editor, and libraries that a
    mode of the editor requires. The list is given when the editor is created,
    so both need a way to find a library and add it while the editor runs.
-8. **Transition fusion.** Two fused transitions fire as one, as
+7. **Transition fusion.** Two fused transitions fire as one, as
    [Interfaces, injection and the three fusions](doc:core.composition/interfaces-and-fusions)
    describes. It is not planned for now. It needs transitions that are ports,
    and an engine that runs several kernels in one firing.

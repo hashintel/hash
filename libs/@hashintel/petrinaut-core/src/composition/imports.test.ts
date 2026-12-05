@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { toPetrinautId } from "../document/petrinaut-id";
 import { createReadableStore } from "../store";
 import {
   createImportStore,
@@ -78,28 +77,22 @@ describe("describeImports", () => {
         name: "Logistics",
         components: [
           {
-            id: "scale",
-            name: "Scale",
+            id: "Scale",
             description: "Weighs what passes",
             interface: true,
             ports: [
-              { id: toPetrinautId("in"), name: "In", direction: "in" },
-              { id: toPetrinautId("out"), name: "Out", direction: "out" },
+              { id: "In", direction: "in" },
+              { id: "Out", direction: "out" },
             ],
-            parameters: [
-              expect.objectContaining({
-                id: toPetrinautId("rate"),
-                variableName: "rate",
-              }),
-            ],
+            parameters: [expect.objectContaining({ id: "rate" })],
           },
           expect.objectContaining({
-            id: "belt",
+            id: "Belt",
             interface: false,
             // Read off the body's arcs, which the library left to it.
             ports: [
-              { id: toPetrinautId("in"), name: "In", direction: "in" },
-              { id: toPetrinautId("out"), name: "Out", direction: "out" },
+              { id: "In", direction: "in" },
+              { id: "Out", direction: "out" },
             ],
           }),
         ],
@@ -123,21 +116,18 @@ describe("describeImports", () => {
       name: "Wide",
       components: [
         {
-          id: "sink",
-          name: "Sink",
-          ports: names.map((name) => ({ id: name, name })),
+          id: "Sink",
+          ports: names.map((id) => ({ id })),
           body: {
-            places: names.map((name) => ({
-              id: name,
-              name,
+            places: names.map((id) => ({
+              id,
               colorId: null,
               dynamicsEnabled: false,
               x: 0,
               y: 0,
             })),
             transitions: Array.from({ length: 20 }, (_, index) => ({
-              id: `take-${index}`,
-              name: `Take${index}`,
+              id: `Take${index}`,
               inputArcs: names.map((placeId) => ({
                 placeId,
                 weight: 1,
@@ -313,7 +303,7 @@ describe("createImportStore", () => {
     expect(store.get().get(logistics.id)).toEqual({
       status: "failed",
       message:
-        "The library `@hashintel/logistics` has two components with the id `scale`: `Scale` and `Scale`.",
+        "The library `@hashintel/logistics` has two components with the id `Scale`.",
     });
   });
 

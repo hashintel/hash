@@ -37,7 +37,7 @@ export const expandRunPlan = (
   parameters: readonly Parameter[],
 ): MonteCarloRunConfig[] => {
   const typeByName = new Map(
-    parameters.map((parameter) => [parameter.variableName, parameter.type]),
+    parameters.map((parameter) => [parameter.id, parameter.type]),
   );
   const width = plan.ids.length;
   return Array.from({ length: runCount }, (_, run) => {

@@ -557,8 +557,7 @@ describe("local document revision persistence", () => {
     act(() => {
       firstHandle.change((draft) => {
         draft.places.push({
-          id: toPetrinautId("direct-place"),
-          name: "Direct place",
+          id: "DirectPlace",
           colorId: null,
           dynamicsEnabled: false,
           x: 0,
@@ -576,7 +575,7 @@ describe("local document revision persistence", () => {
       expect(stored[netOneId]?.revisionId).toBeTypeOf("string");
       expect(stored[netOneId]?.revisionId).not.toBe("local-revision-1");
       expect(stored[netOneId]?.sdcpn.places.map((place) => place.id)).toEqual([
-        toPetrinautId("direct-place"),
+        "DirectPlace",
       ]);
     });
 
@@ -585,15 +584,14 @@ describe("local document revision persistence", () => {
     const reopenedHandle = editorProps.current?.handle as PetrinautDocHandle;
     expect(reopenedHandle).not.toBe(firstHandle);
     expect(reopenedHandle.doc()?.places.map((place) => place.id)).toEqual([
-      toPetrinautId("direct-place"),
+      "DirectPlace",
     ]);
 
     // The reopened handle chains from the record revision it opened at.
     act(() => {
       reopenedHandle.change((draft) => {
         draft.places.push({
-          id: toPetrinautId("reopened-place"),
-          name: "Reopened place",
+          id: "ReopenedPlace",
           colorId: null,
           dynamicsEnabled: false,
           x: 0,
@@ -606,8 +604,8 @@ describe("local document revision persistence", () => {
         localStorage.getItem("petrinaut-sdcpn") ?? "{}",
       ) as Record<string, { sdcpn: { places: { id: string }[] } }>;
       expect(stored[netOneId]?.sdcpn.places.map((place) => place.id)).toEqual([
-        toPetrinautId("direct-place"),
-        toPetrinautId("reopened-place"),
+        "DirectPlace",
+        "ReopenedPlace",
       ]);
     });
     expect(screen.queryByRole("alert")).toBeNull();
@@ -629,8 +627,7 @@ describe("local document revision persistence", () => {
     act(() => {
       handle.change((draft) => {
         draft.places.push({
-          id: "listed-place",
-          name: "Listed place",
+          id: "ListedPlace",
           colorId: null,
           dynamicsEnabled: false,
           x: 0,
@@ -678,8 +675,7 @@ describe("local document revision persistence", () => {
     const firstHandle = editorProps.current?.handle as PetrinautDocHandle;
 
     const otherTabPlace = {
-      id: toPetrinautId("other-tab-place"),
-      name: "Other tab place",
+      id: "OtherTabPlace",
       colorId: null,
       dynamicsEnabled: false,
       x: 0,
@@ -709,14 +705,14 @@ describe("local document revision persistence", () => {
     );
     const adoptedHandle = editorProps.current?.handle as PetrinautDocHandle;
     expect(adoptedHandle.doc()?.places.map((place) => place.id)).toEqual([
-      toPetrinautId("other-tab-place"),
+      "OtherTabPlace",
     ]);
 
     act(() => {
       adoptedHandle.change((draft) => {
         draft.places.push({
           ...otherTabPlace,
-          id: toPetrinautId("this-tab-place"),
+          id: "ThisTabPlace",
         });
       });
     });
@@ -731,10 +727,7 @@ describe("local document revision persistence", () => {
       expect(persisted[netOneId]?.revisionId).not.toBe("other-tab-revision");
       expect(
         persisted[netOneId]?.sdcpn.places.map((place) => place.id),
-      ).toEqual([
-        toPetrinautId("other-tab-place"),
-        toPetrinautId("this-tab-place"),
-      ]);
+      ).toEqual(["OtherTabPlace", "ThisTabPlace"]);
     });
     expect(editorProps.current?.handle).toBe(adoptedHandle);
     expect(screen.queryByRole("alert")).toBeNull();
@@ -749,7 +742,6 @@ describe("local document revision persistence", () => {
         handle.change((draft) => {
           draft.places.push({
             id,
-            name: id,
             colorId: null,
             dynamicsEnabled: false,
             x: 0,
@@ -773,7 +765,7 @@ describe("local document revision persistence", () => {
       }),
     );
 
-    addPlace(refusedHandle, "refused-place");
+    addPlace(refusedHandle, "RefusedPlace");
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("not saved");
     expect(alert.textContent).toContain(
@@ -790,7 +782,7 @@ describe("local document revision persistence", () => {
       "revision does not follow its predecessor",
     );
 
-    addPlace(reopenedHandle, "accepted-place");
+    addPlace(reopenedHandle, "AcceptedPlace");
     await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
     expect(editorProps.current?.handle).toBe(reopenedHandle);
     const persisted = JSON.parse(
@@ -802,7 +794,7 @@ describe("local document revision persistence", () => {
     expect(persisted[netOneId]?.revisionId).toBeTypeOf("string");
     expect(persisted[netOneId]?.revisionId).not.toBe("other-tab-revision");
     expect(persisted[netOneId]?.sdcpn.places.map((place) => place.id)).toEqual([
-      "accepted-place",
+      "AcceptedPlace",
     ]);
   });
 
@@ -829,8 +821,7 @@ describe("local document revision persistence", () => {
 
     // Another tab moves net-1 on; its storage event has not reached this tab.
     const otherTabPlace = {
-      id: toPetrinautId("other-tab-place"),
-      name: "Other tab place",
+      id: "OtherTabPlace",
       colorId: null,
       dynamicsEnabled: false,
       x: 0,
@@ -853,8 +844,7 @@ describe("local document revision persistence", () => {
     act(() => {
       handle.change((draft) => {
         draft.places.push({
-          id: "refused-place",
-          name: "Refused place",
+          id: "RefusedPlace",
           colorId: null,
           dynamicsEnabled: false,
           x: 0,
@@ -910,8 +900,7 @@ describe("local document revision persistence", () => {
     act(() => {
       handle.change((draft) => {
         draft.places.push({
-          id: "first-place",
-          name: "First place",
+          id: "FirstPlace",
           colorId: null,
           dynamicsEnabled: false,
           x: 0,
@@ -929,7 +918,7 @@ describe("local document revision persistence", () => {
       expect(persisted[netOneId]?.revisionId).not.toBe("first-revision");
       expect(
         persisted[netOneId]?.sdcpn.places.map((place) => place.id),
-      ).toEqual(["first-place"]);
+      ).toEqual(["FirstPlace"]);
     });
     expect(editorProps.current?.bridgedAssistant?.documentHandle).toBe(handle);
 

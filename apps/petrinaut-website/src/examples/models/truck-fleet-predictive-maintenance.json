@@ -1,38 +1,35 @@
 {
   "places": [
     {
-      "id": "place__load_board",
-      "name": "LoadBoard",
+      "id": "LoadBoard",
       "description": "Loads on offer, one token per load with its route class, distance, due time, and revenue. A load ages on the board and goes to another haulier after board_patience hours.",
-      "colorId": "type__load",
+      "colorId": "Load",
       "dynamicsEnabled": true,
+      "dynamics": [
+        {
+          "differentialEquationId": "ClockLoadAgeingOnTheBoard"
+        }
+      ],
       "showAsInitialState": false,
       "x": 540,
-      "y": 1530,
-      "dynamics": [
-        {
-          "differentialEquationId": "de__waiting_load"
-        }
-      ]
+      "y": 1530
     },
     {
-      "id": "place__available",
-      "name": "Available",
+      "id": "Available",
       "description": "Trucks parked at the depot and ready to dispatch, carrying their accumulated brake, engine, and tyre wear.",
-      "colorId": "type__truck",
+      "colorId": "Truck",
       "dynamicsEnabled": true,
+      "dynamics": [
+        {
+          "differentialEquationId": "ClockStandingAtTheDepot"
+        }
+      ],
       "showAsInitialState": true,
       "x": 3660,
-      "y": 675,
-      "dynamics": [
-        {
-          "differentialEquationId": "de__stopped"
-        }
-      ]
+      "y": 675
     },
     {
-      "id": "place__drivers",
-      "name": "Drivers",
+      "id": "Drivers",
       "description": "Pool of free drivers. A dispatch takes one; the truck's return or tow hands one back.",
       "colorId": null,
       "dynamicsEnabled": false,
@@ -41,38 +38,35 @@
       "y": 1575
     },
     {
-      "id": "place__on_route",
-      "name": "OnRoute",
+      "id": "OnRoute",
       "description": "Loaded trucks driving to the customer. The loaded dynamics count km_remaining down and add wear and fuel burn scaled by speed, road severity, and route class.",
-      "colorId": "type__truck",
+      "colorId": "Truck",
       "dynamicsEnabled": true,
+      "dynamics": [
+        {
+          "differentialEquationId": "WearAndFuelLoaded"
+        }
+      ],
       "showAsInitialState": false,
       "x": 1035,
-      "y": 1290,
-      "dynamics": [
-        {
-          "differentialEquationId": "de__driving"
-        }
-      ]
+      "y": 1290
     },
     {
-      "id": "place__stranded",
-      "name": "Stranded",
+      "id": "Stranded",
       "description": "Trucks that failed at the roadside, waiting for a recovery unit.",
-      "colorId": "type__truck",
+      "colorId": "Truck",
       "dynamicsEnabled": true,
+      "dynamics": [
+        {
+          "differentialEquationId": "ClockStandingAtTheDepot"
+        }
+      ],
       "showAsInitialState": false,
       "x": 1605,
-      "y": 1395,
-      "dynamics": [
-        {
-          "differentialEquationId": "de__stopped"
-        }
-      ]
+      "y": 1395
     },
     {
-      "id": "place__recovery",
-      "name": "RecoveryUnits",
+      "id": "RecoveryUnits",
       "description": "Recovery vehicles free to attend a stranded truck.",
       "colorId": null,
       "dynamicsEnabled": false,
@@ -81,53 +75,49 @@
       "y": 1620
     },
     {
-      "id": "place__under_recovery",
-      "name": "UnderRecovery",
+      "id": "UnderRecovery",
       "description": "Stranded trucks with a recovery unit on scene, being towed back over tow_time hours on average.",
-      "colorId": "type__truck",
+      "colorId": "Truck",
       "dynamicsEnabled": true,
+      "dynamics": [
+        {
+          "differentialEquationId": "ClockStandingAtTheDepot"
+        }
+      ],
       "showAsInitialState": false,
       "x": 2160,
-      "y": 1395,
-      "dynamics": [
-        {
-          "differentialEquationId": "de__stopped"
-        }
-      ]
+      "y": 1395
     },
     {
-      "id": "place__returning",
-      "name": "Returning",
+      "id": "Returning",
       "description": "Empty trucks driving back to the depot after a delivery, wearing at 70% of the loaded rate.",
-      "colorId": "type__truck",
+      "colorId": "Truck",
       "dynamicsEnabled": true,
+      "dynamics": [
+        {
+          "differentialEquationId": "WearAndFuelUnloaded"
+        }
+      ],
       "showAsInitialState": false,
       "x": 1605,
-      "y": 870,
-      "dynamics": [
-        {
-          "differentialEquationId": "de__returning"
-        }
-      ]
+      "y": 870
     },
     {
-      "id": "place__depot_queue",
-      "name": "DepotQueue",
+      "id": "DepotQueue",
       "description": "Trucks that have just arrived at the depot, about to be parked, sent for service, or rested depending on wear and hours driven.",
-      "colorId": "type__truck",
+      "colorId": "Truck",
       "dynamicsEnabled": true,
+      "dynamics": [
+        {
+          "differentialEquationId": "ClockStandingAtTheDepot"
+        }
+      ],
       "showAsInitialState": false,
       "x": 2115,
-      "y": 645,
-      "dynamics": [
-        {
-          "differentialEquationId": "de__stopped"
-        }
-      ]
+      "y": 645
     },
     {
-      "id": "place__bays",
-      "name": "Bays",
+      "id": "Bays",
       "description": "Free workshop bays. A service or repair holds one until it finishes.",
       "colorId": null,
       "dynamicsEnabled": false,
@@ -136,8 +126,7 @@
       "y": 480
     },
     {
-      "id": "place__technicians",
-      "name": "Technicians",
+      "id": "Technicians",
       "description": "Free workshop technicians. Each truck in a bay ties up one.",
       "colorId": null,
       "dynamicsEnabled": false,
@@ -146,8 +135,7 @@
       "y": 285
     },
     {
-      "id": "place__spares",
-      "name": "Spares",
+      "id": "Spares",
       "description": "Spare parts on the shelf. Each service or repair consumes one and orders a replacement; with none in stock the truck waits for parts.",
       "colorId": null,
       "dynamicsEnabled": false,
@@ -156,53 +144,49 @@
       "y": 135
     },
     {
-      "id": "place__in_bay",
-      "name": "InBay",
+      "id": "InBay",
       "description": "Trucks under planned service or breakdown repair, counting service_remaining down.",
-      "colorId": "type__truck",
+      "colorId": "Truck",
       "dynamicsEnabled": true,
+      "dynamics": [
+        {
+          "differentialEquationId": "ClockServiceCountdown"
+        }
+      ],
       "showAsInitialState": false,
       "x": 3135,
-      "y": 150,
-      "dynamics": [
-        {
-          "differentialEquationId": "de__in_bay"
-        }
-      ]
+      "y": 150
     },
     {
-      "id": "place__needs_repair",
-      "name": "NeedsRepair",
+      "id": "NeedsRepair",
       "description": "Towed-in trucks waiting for a bay, a technician, and a spare so their repair can start.",
-      "colorId": "type__truck",
+      "colorId": "Truck",
       "dynamicsEnabled": true,
+      "dynamics": [
+        {
+          "differentialEquationId": "ClockStandingAtTheDepot"
+        }
+      ],
       "showAsInitialState": false,
       "x": 2115,
-      "y": -15,
-      "dynamics": [
-        {
-          "differentialEquationId": "de__stopped"
-        }
-      ]
+      "y": -15
     },
     {
-      "id": "place__awaiting_parts",
-      "name": "AwaitingParts",
+      "id": "AwaitingParts",
       "description": "Trucks holding a bay and technician but waiting for a spare part to arrive.",
-      "colorId": "type__truck",
+      "colorId": "Truck",
       "dynamicsEnabled": true,
+      "dynamics": [
+        {
+          "differentialEquationId": "ClockStandingAtTheDepot"
+        }
+      ],
       "showAsInitialState": false,
       "x": 2670,
-      "y": 150,
-      "dynamics": [
-        {
-          "differentialEquationId": "de__stopped"
-        }
-      ]
+      "y": 150
     },
     {
-      "id": "place__parts_on_order",
-      "name": "PartsOnOrder",
+      "id": "PartsOnOrder",
       "description": "Replacement parts on order, each arriving after parts_lead_time hours on average.",
       "colorId": null,
       "dynamicsEnabled": false,
@@ -211,38 +195,34 @@
       "y": 375
     },
     {
-      "id": "place__delivered",
-      "name": "DeliveredLoads",
+      "id": "DeliveredLoads",
       "description": "Loads delivered on or before their due time.",
-      "colorId": "type__load",
+      "colorId": "Load",
       "dynamicsEnabled": false,
       "showAsInitialState": false,
       "x": 1605,
       "y": 1170
     },
     {
-      "id": "place__late_loads",
-      "name": "LateLoads",
+      "id": "LateLoads",
       "description": "Loads delivered after their due time.",
-      "colorId": "type__load",
+      "colorId": "Load",
       "dynamicsEnabled": false,
       "showAsInitialState": false,
       "x": 1605,
       "y": 1020
     },
     {
-      "id": "place__dropped_loads",
-      "name": "DroppedLoads",
+      "id": "DroppedLoads",
       "description": "Loads lost: left on the board past board_patience or abandoned when the truck carrying them failed.",
-      "colorId": "type__load",
+      "colorId": "Load",
       "dynamicsEnabled": false,
       "showAsInitialState": false,
       "x": 1605,
       "y": 1785
     },
     {
-      "id": "place__roadside_events",
-      "name": "RoadsideEvents",
+      "id": "RoadsideEvents",
       "description": "Cumulative count of roadside failures.",
       "colorId": null,
       "dynamicsEnabled": false,
@@ -251,8 +231,7 @@
       "y": 1620
     },
     {
-      "id": "place__services_done",
-      "name": "ServicesDone",
+      "id": "ServicesDone",
       "description": "Cumulative count of planned services completed.",
       "colorId": null,
       "dynamicsEnabled": false,
@@ -261,8 +240,7 @@
       "y": 0
     },
     {
-      "id": "place__repairs_done",
-      "name": "RepairsDone",
+      "id": "RepairsDone",
       "description": "Cumulative count of breakdown repairs completed.",
       "colorId": null,
       "dynamicsEnabled": false,
@@ -271,8 +249,7 @@
       "y": 285
     },
     {
-      "id": "place__deferred",
-      "name": "DeferredServices",
+      "id": "DeferredServices",
       "description": "Cumulative count of times a truck due for service was sent back out because no bay was free.",
       "colorId": null,
       "dynamicsEnabled": false,
@@ -281,38 +258,35 @@
       "y": 570
     },
     {
-      "id": "place__conditions",
-      "name": "Conditions",
+      "id": "Conditions",
       "description": "Single token holding the regional weather: the mean road severity and speed factor a dispatched truck picks up. The weather dynamics pull them back toward their base values between resamples.",
-      "colorId": "type__conditions",
+      "colorId": "RegionalWeather",
       "dynamicsEnabled": true,
+      "dynamics": [
+        {
+          "differentialEquationId": "RegionalWeatherDrift"
+        }
+      ],
       "showAsInitialState": true,
       "x": 750,
-      "y": 1080,
-      "dynamics": [
-        {
-          "differentialEquationId": "de__conditions"
-        }
-      ]
+      "y": 1080
     },
     {
-      "id": "place__rest",
-      "name": "Rest",
+      "id": "Rest",
       "description": "Trucks parked while their driver takes mandatory rest, counting rest_remaining down.",
-      "colorId": "type__truck",
+      "colorId": "Truck",
       "dynamicsEnabled": true,
+      "dynamics": [
+        {
+          "differentialEquationId": "ClockDriverRestCountdown"
+        }
+      ],
       "showAsInitialState": false,
       "x": 2670,
-      "y": 915,
-      "dynamics": [
-        {
-          "differentialEquationId": "de__resting"
-        }
-      ]
+      "y": 915
     },
     {
-      "id": "place__rest_events",
-      "name": "RestEvents",
+      "id": "RestEvents",
       "description": "Cumulative count of mandatory rest stops.",
       "colorId": null,
       "dynamicsEnabled": false,
@@ -323,13 +297,12 @@
   ],
   "transitions": [
     {
-      "id": "transition__load_motorway",
-      "name": "A motorway load is offered",
+      "id": "AMotorwayLoadIsOffered",
       "description": "A 420 km motorway load appears on the board at motorway_rate, due after 420 km at average_speed times due_allowance and paying revenue_per_km.",
       "inputArcs": [],
       "outputArcs": [
         {
-          "placeId": "place__load_board",
+          "placeId": "LoadBoard",
           "weight": 1
         }
       ],
@@ -340,13 +313,12 @@
       "y": 1425
     },
     {
-      "id": "transition__load_urban",
-      "name": "A urban load is offered",
+      "id": "AUrbanLoadIsOffered",
       "description": "A 180 km urban load appears on the board at urban_rate, with due time and revenue derived the same way.",
       "inputArcs": [],
       "outputArcs": [
         {
-          "placeId": "place__load_board",
+          "placeId": "LoadBoard",
           "weight": 1
         }
       ],
@@ -357,13 +329,12 @@
       "y": 1530
     },
     {
-      "id": "transition__load_mountain",
-      "name": "A mountain load is offered",
+      "id": "AMountainLoadIsOffered",
       "description": "A 260 km mountain load appears on the board at mountain_rate. Mountain routes wear brakes and tyres hardest.",
       "inputArcs": [],
       "outputArcs": [
         {
-          "placeId": "place__load_board",
+          "placeId": "LoadBoard",
           "weight": 1
         }
       ],
@@ -374,38 +345,37 @@
       "y": 1635
     },
     {
-      "id": "transition__dispatch",
-      "name": "Dispatch a truck",
+      "id": "DispatchATruck",
       "description": "Pairs a load with an available truck and driver when the truck's worst wear is under the limit for the route (severe_route_wear_limit for mountain loads, wear_limit otherwise) and the trip fits within 1.5 times max_driving_hours. The truck takes the current road severity and speed factor from Conditions.",
       "inputArcs": [
         {
-          "placeId": "place__load_board",
+          "placeId": "LoadBoard",
           "weight": 1,
           "type": "standard"
         },
         {
-          "placeId": "place__available",
+          "placeId": "Available",
           "weight": 1,
           "type": "standard"
         },
         {
-          "placeId": "place__drivers",
+          "placeId": "Drivers",
           "weight": 1,
           "type": "standard"
         },
         {
-          "placeId": "place__conditions",
+          "placeId": "Conditions",
           "weight": 1,
           "type": "standard"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__on_route",
+          "placeId": "OnRoute",
           "weight": 1
         },
         {
-          "placeId": "place__conditions",
+          "placeId": "Conditions",
           "weight": 1
         }
       ],
@@ -416,23 +386,22 @@
       "y": 1290
     },
     {
-      "id": "transition__deliver_on_time",
-      "name": "Load delivered on time",
+      "id": "LoadDeliveredOnTime",
       "description": "The truck reaches the customer (km_remaining zero) at or before the load's due time. A delivery is counted and the truck starts back with the return distance set.",
       "inputArcs": [
         {
-          "placeId": "place__on_route",
+          "placeId": "OnRoute",
           "weight": 1,
           "type": "standard"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__returning",
+          "placeId": "Returning",
           "weight": 1
         },
         {
-          "placeId": "place__delivered",
+          "placeId": "DeliveredLoads",
           "weight": 1
         }
       ],
@@ -443,23 +412,22 @@
       "y": 1170
     },
     {
-      "id": "transition__deliver_late",
-      "name": "Load delivered late",
+      "id": "LoadDeliveredLate",
       "description": "The truck reaches the customer after the load's due time. The load counts as late and the truck starts back.",
       "inputArcs": [
         {
-          "placeId": "place__on_route",
+          "placeId": "OnRoute",
           "weight": 1,
           "type": "standard"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__returning",
+          "placeId": "Returning",
           "weight": 1
         },
         {
-          "placeId": "place__late_loads",
+          "placeId": "LateLoads",
           "weight": 1
         }
       ],
@@ -470,27 +438,26 @@
       "y": 960
     },
     {
-      "id": "transition__breakdown",
-      "name": "Truck fails at the roadside",
+      "id": "TruckFailsAtTheRoadside",
       "description": "Failure hazard of failure_rate, multiplied by route severity (1 motorway, 1.8 urban, 3.2 mountain) and by the worst of the brake, engine, and tyre wear hazards. The truck is stranded and its load dropped.",
       "inputArcs": [
         {
-          "placeId": "place__on_route",
+          "placeId": "OnRoute",
           "weight": 1,
           "type": "standard"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__stranded",
+          "placeId": "Stranded",
           "weight": 1
         },
         {
-          "placeId": "place__roadside_events",
+          "placeId": "RoadsideEvents",
           "weight": 1
         },
         {
-          "placeId": "place__dropped_loads",
+          "placeId": "DroppedLoads",
           "weight": 1
         }
       ],
@@ -501,24 +468,23 @@
       "y": 1395
     },
     {
-      "id": "transition__recover",
-      "name": "Recovery unit reaches the truck",
+      "id": "RecoveryUnitReachesTheTruck",
       "description": "A free recovery unit reaches a stranded truck after recovery_response hours on average.",
       "inputArcs": [
         {
-          "placeId": "place__stranded",
+          "placeId": "Stranded",
           "weight": 1,
           "type": "standard"
         },
         {
-          "placeId": "place__recovery",
+          "placeId": "RecoveryUnits",
           "weight": 1,
           "type": "standard"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__under_recovery",
+          "placeId": "UnderRecovery",
           "weight": 1
         }
       ],
@@ -529,27 +495,26 @@
       "y": 1395
     },
     {
-      "id": "transition__tow_home",
-      "name": "Truck towed back to the depot",
+      "id": "TruckTowedBackToTheDepot",
       "description": "The tow takes tow_time hours on average. The truck joins NeedsRepair and the recovery unit and driver are freed.",
       "inputArcs": [
         {
-          "placeId": "place__under_recovery",
+          "placeId": "UnderRecovery",
           "weight": 1,
           "type": "standard"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__needs_repair",
+          "placeId": "NeedsRepair",
           "weight": 1
         },
         {
-          "placeId": "place__recovery",
+          "placeId": "RecoveryUnits",
           "weight": 1
         },
         {
-          "placeId": "place__drivers",
+          "placeId": "Drivers",
           "weight": 1
         }
       ],
@@ -560,38 +525,37 @@
       "y": 1395
     },
     {
-      "id": "transition__start_repair",
-      "name": "Repair after a breakdown starts",
+      "id": "RepairAfterABreakdownStarts",
       "description": "A towed truck enters a bay once a bay, a technician, and a spare are all free, with a lognormal repair_time, and a replacement part is ordered.",
       "inputArcs": [
         {
-          "placeId": "place__needs_repair",
+          "placeId": "NeedsRepair",
           "weight": 1,
           "type": "standard"
         },
         {
-          "placeId": "place__bays",
+          "placeId": "Bays",
           "weight": 1,
           "type": "standard"
         },
         {
-          "placeId": "place__technicians",
+          "placeId": "Technicians",
           "weight": 1,
           "type": "standard"
         },
         {
-          "placeId": "place__spares",
+          "placeId": "Spares",
           "weight": 1,
           "type": "standard"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__in_bay",
+          "placeId": "InBay",
           "weight": 1
         },
         {
-          "placeId": "place__parts_on_order",
+          "placeId": "PartsOnOrder",
           "weight": 1
         }
       ],
@@ -602,34 +566,33 @@
       "y": -165
     },
     {
-      "id": "transition__repair_waits_for_parts",
-      "name": "Repair waits for a part",
+      "id": "RepairWaitsForAPart",
       "description": "A towed truck takes a bay and technician but no spare is in stock, so it waits for parts, flagged as an unplanned repair.",
       "inputArcs": [
         {
-          "placeId": "place__needs_repair",
+          "placeId": "NeedsRepair",
           "weight": 1,
           "type": "standard"
         },
         {
-          "placeId": "place__bays",
+          "placeId": "Bays",
           "weight": 1,
           "type": "standard"
         },
         {
-          "placeId": "place__technicians",
+          "placeId": "Technicians",
           "weight": 1,
           "type": "standard"
         },
         {
-          "placeId": "place__spares",
+          "placeId": "Spares",
           "weight": 1,
           "type": "inhibitor"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__awaiting_parts",
+          "placeId": "AwaitingParts",
           "weight": 1
         }
       ],
@@ -640,23 +603,22 @@
       "y": 45
     },
     {
-      "id": "transition__arrive_depot",
-      "name": "Truck arrives back at the depot",
+      "id": "TruckArrivesBackAtTheDepot",
       "description": "The empty return leg ends (km_remaining zero): the truck joins the depot queue and its driver is freed.",
       "inputArcs": [
         {
-          "placeId": "place__returning",
+          "placeId": "Returning",
           "weight": 1,
           "type": "standard"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__depot_queue",
+          "placeId": "DepotQueue",
           "weight": 1
         },
         {
-          "placeId": "place__drivers",
+          "placeId": "Drivers",
           "weight": 1
         }
       ],
@@ -667,19 +629,18 @@
       "y": 870
     },
     {
-      "id": "transition__park",
-      "name": "Truck parks up, no service due",
+      "id": "TruckParksUpNoServiceDue",
       "description": "A queued truck whose worst wear is under service_wear_limit and whose driver is under max_driving_hours goes straight back to Available.",
       "inputArcs": [
         {
-          "placeId": "place__depot_queue",
+          "placeId": "DepotQueue",
           "weight": 1,
           "type": "standard"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__available",
+          "placeId": "Available",
           "weight": 1
         }
       ],
@@ -690,28 +651,27 @@
       "y": 795
     },
     {
-      "id": "transition__park_workshop_full",
-      "name": "Service deferred, workshop full",
+      "id": "ServiceDeferredWorkshopFull",
       "description": "A queued truck due for service finds no free bay, so it goes back to Available and a deferral is counted.",
       "inputArcs": [
         {
-          "placeId": "place__depot_queue",
+          "placeId": "DepotQueue",
           "weight": 1,
           "type": "standard"
         },
         {
-          "placeId": "place__bays",
+          "placeId": "Bays",
           "weight": 1,
           "type": "inhibitor"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__available",
+          "placeId": "Available",
           "weight": 1
         },
         {
-          "placeId": "place__deferred",
+          "placeId": "DeferredServices",
           "weight": 1
         }
       ],
@@ -722,38 +682,37 @@
       "y": 645
     },
     {
-      "id": "transition__into_bay",
-      "name": "Truck goes into a bay",
+      "id": "TruckGoesIntoABay",
       "description": "A queued truck at or above service_wear_limit takes a bay, a technician, and a spare for a lognormal service_time, and a replacement part is ordered.",
       "inputArcs": [
         {
-          "placeId": "place__depot_queue",
+          "placeId": "DepotQueue",
           "weight": 1,
           "type": "standard"
         },
         {
-          "placeId": "place__bays",
+          "placeId": "Bays",
           "weight": 1,
           "type": "standard"
         },
         {
-          "placeId": "place__technicians",
+          "placeId": "Technicians",
           "weight": 1,
           "type": "standard"
         },
         {
-          "placeId": "place__spares",
+          "placeId": "Spares",
           "weight": 1,
           "type": "standard"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__in_bay",
+          "placeId": "InBay",
           "weight": 1
         },
         {
-          "placeId": "place__parts_on_order",
+          "placeId": "PartsOnOrder",
           "weight": 1
         }
       ],
@@ -764,34 +723,33 @@
       "y": 435
     },
     {
-      "id": "transition__wait_for_parts",
-      "name": "Truck waits for a part",
+      "id": "TruckWaitsForAPart",
       "description": "A queued truck due for service takes a bay and technician but the shelf is empty, so it waits for a part.",
       "inputArcs": [
         {
-          "placeId": "place__depot_queue",
+          "placeId": "DepotQueue",
           "weight": 1,
           "type": "standard"
         },
         {
-          "placeId": "place__bays",
+          "placeId": "Bays",
           "weight": 1,
           "type": "standard"
         },
         {
-          "placeId": "place__technicians",
+          "placeId": "Technicians",
           "weight": 1,
           "type": "standard"
         },
         {
-          "placeId": "place__spares",
+          "placeId": "Spares",
           "weight": 1,
           "type": "inhibitor"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__awaiting_parts",
+          "placeId": "AwaitingParts",
           "weight": 1
         }
       ],
@@ -802,19 +760,18 @@
       "y": 270
     },
     {
-      "id": "transition__parts_arrive",
-      "name": "Ordered part arrives",
+      "id": "OrderedPartArrives",
       "description": "An ordered part reaches the shelf after parts_lead_time hours on average.",
       "inputArcs": [
         {
-          "placeId": "place__parts_on_order",
+          "placeId": "PartsOnOrder",
           "weight": 1,
           "type": "standard"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__spares",
+          "placeId": "Spares",
           "weight": 1
         }
       ],
@@ -825,28 +782,27 @@
       "y": 375
     },
     {
-      "id": "transition__fit_part",
-      "name": "Part fitted",
+      "id": "PartFitted",
       "description": "A waiting truck receives a spare and its service, or its repair if the stop was unplanned, begins with the matching lognormal duration. A replacement part is ordered.",
       "inputArcs": [
         {
-          "placeId": "place__awaiting_parts",
+          "placeId": "AwaitingParts",
           "weight": 1,
           "type": "standard"
         },
         {
-          "placeId": "place__spares",
+          "placeId": "Spares",
           "weight": 1,
           "type": "standard"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__in_bay",
+          "placeId": "InBay",
           "weight": 1
         },
         {
-          "placeId": "place__parts_on_order",
+          "placeId": "PartsOnOrder",
           "weight": 1
         }
       ],
@@ -857,31 +813,30 @@
       "y": -90
     },
     {
-      "id": "transition__service_complete",
-      "name": "Planned service finished",
+      "id": "PlannedServiceFinished",
       "description": "The service countdown ends: brake, engine, and tyre wear reset to zero and the truck, bay, and technician are released.",
       "inputArcs": [
         {
-          "placeId": "place__in_bay",
+          "placeId": "InBay",
           "weight": 1,
           "type": "standard"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__available",
+          "placeId": "Available",
           "weight": 1
         },
         {
-          "placeId": "place__bays",
+          "placeId": "Bays",
           "weight": 1
         },
         {
-          "placeId": "place__technicians",
+          "placeId": "Technicians",
           "weight": 1
         },
         {
-          "placeId": "place__services_done",
+          "placeId": "ServicesDone",
           "weight": 1
         }
       ],
@@ -892,31 +847,30 @@
       "y": 0
     },
     {
-      "id": "transition__repair_complete",
-      "name": "Breakdown repair finished",
+      "id": "BreakdownRepairFinished",
       "description": "The repair countdown ends: wear is halved rather than reset, and the truck, bay, and technician are released.",
       "inputArcs": [
         {
-          "placeId": "place__in_bay",
+          "placeId": "InBay",
           "weight": 1,
           "type": "standard"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__available",
+          "placeId": "Available",
           "weight": 1
         },
         {
-          "placeId": "place__bays",
+          "placeId": "Bays",
           "weight": 1
         },
         {
-          "placeId": "place__technicians",
+          "placeId": "Technicians",
           "weight": 1
         },
         {
-          "placeId": "place__repairs_done",
+          "placeId": "RepairsDone",
           "weight": 1
         }
       ],
@@ -927,19 +881,18 @@
       "y": 285
     },
     {
-      "id": "transition__load_expires",
-      "name": "Load goes to another haulier",
+      "id": "LoadGoesToAnotherHaulier",
       "description": "A load older than board_patience hours leaves the board as dropped.",
       "inputArcs": [
         {
-          "placeId": "place__load_board",
+          "placeId": "LoadBoard",
           "weight": 1,
           "type": "standard"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__dropped_loads",
+          "placeId": "DroppedLoads",
           "weight": 1
         }
       ],
@@ -950,19 +903,18 @@
       "y": 1785
     },
     {
-      "id": "transition__conditions_on_route",
-      "name": "Road noise injection (OnRoute)",
+      "id": "RoadNoiseInjectionOnRoute",
       "description": "Every conditions_step hours a loaded truck's road severity and speed factor take a Gaussian step scaled by their volatilities, on top of the mean reversion in the dynamics.",
       "inputArcs": [
         {
-          "placeId": "place__on_route",
+          "placeId": "OnRoute",
           "weight": 1,
           "type": "standard"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__on_route",
+          "placeId": "OnRoute",
           "weight": 1
         }
       ],
@@ -973,19 +925,18 @@
       "y": 1620
     },
     {
-      "id": "transition__conditions_returning",
-      "name": "Road noise injection (Returning)",
+      "id": "RoadNoiseInjectionReturning",
       "description": "The same periodic Gaussian step for trucks on the return leg.",
       "inputArcs": [
         {
-          "placeId": "place__returning",
+          "placeId": "Returning",
           "weight": 1,
           "type": "standard"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__returning",
+          "placeId": "Returning",
           "weight": 1
         }
       ],
@@ -996,19 +947,18 @@
       "y": 705
     },
     {
-      "id": "transition__env_shift",
-      "name": "Weather noise injection",
+      "id": "WeatherNoiseInjection",
       "description": "Every env_step hours the regional severity and speed means take a Gaussian step of env_volatility, so every truck shares a slowly wandering climate.",
       "inputArcs": [
         {
-          "placeId": "place__conditions",
+          "placeId": "Conditions",
           "weight": 1,
           "type": "standard"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__conditions",
+          "placeId": "Conditions",
           "weight": 1
         }
       ],
@@ -1019,23 +969,22 @@
       "y": 885
     },
     {
-      "id": "transition__mandatory_rest",
-      "name": "Mandatory rest",
+      "id": "MandatoryRest",
       "description": "A queued truck whose driver has reached max_driving_hours goes to Rest instead of back into service, and a rest stop is counted.",
       "inputArcs": [
         {
-          "placeId": "place__depot_queue",
+          "placeId": "DepotQueue",
           "weight": 1,
           "type": "standard"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__rest",
+          "placeId": "Rest",
           "weight": 1
         },
         {
-          "placeId": "place__rest_events",
+          "placeId": "RestEvents",
           "weight": 1
         }
       ],
@@ -1046,23 +995,22 @@
       "y": 915
     },
     {
-      "id": "transition__mandatory_rest_available",
-      "name": "Mandatory rest (parked truck)",
+      "id": "MandatoryRestParkedTruck",
       "description": "The same rule applied to a truck already parked as available.",
       "inputArcs": [
         {
-          "placeId": "place__available",
+          "placeId": "Available",
           "weight": 1,
           "type": "standard"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__rest",
+          "placeId": "Rest",
           "weight": 1
         },
         {
-          "placeId": "place__rest_events",
+          "placeId": "RestEvents",
           "weight": 1
         }
       ],
@@ -1073,19 +1021,18 @@
       "y": 915
     },
     {
-      "id": "transition__rest_complete",
-      "name": "Rest complete",
+      "id": "RestComplete",
       "description": "rest_remaining reaches zero and the truck is available again.",
       "inputArcs": [
         {
-          "placeId": "place__rest",
+          "placeId": "Rest",
           "weight": 1,
           "type": "standard"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__available",
+          "placeId": "Available",
           "weight": 1
         }
       ],
@@ -1098,163 +1045,133 @@
   ],
   "types": [
     {
-      "id": "type__truck",
-      "name": "Truck",
+      "id": "Truck",
       "description": "A truck and its driver: brake, engine, and tyre wear (0 new, 1 fully worn), remaining and total route distance, service countdown, the current load's class, due time, and revenue, age, loads done, an unplanned-repair flag, the road severity and speed factor it is driving under, clocks for conditions resampling and rest, fuel burned, hours driven, and fuel rate.",
       "iconSlug": "circle",
       "displayColor": "#3b82f6",
       "elements": [
         {
-          "elementId": "type__truck__brake_wear",
-          "name": "brake_wear",
+          "id": "brake_wear",
           "type": "real"
         },
         {
-          "elementId": "type__truck__engine_wear",
-          "name": "engine_wear",
+          "id": "engine_wear",
           "type": "real"
         },
         {
-          "elementId": "type__truck__tyre_wear",
-          "name": "tyre_wear",
+          "id": "tyre_wear",
           "type": "real"
         },
         {
-          "elementId": "type__truck__km_remaining",
-          "name": "km_remaining",
+          "id": "km_remaining",
           "type": "real"
         },
         {
-          "elementId": "type__truck__route_distance",
-          "name": "route_distance",
+          "id": "route_distance",
           "type": "real"
         },
         {
-          "elementId": "type__truck__service_remaining",
-          "name": "service_remaining",
+          "id": "service_remaining",
           "type": "real"
         },
         {
-          "elementId": "type__truck__route_class",
-          "name": "route_class",
+          "id": "route_class",
           "type": "integer"
         },
         {
-          "elementId": "type__truck__load_due",
-          "name": "load_due",
+          "id": "load_due",
           "type": "real"
         },
         {
-          "elementId": "type__truck__load_revenue",
-          "name": "load_revenue",
+          "id": "load_revenue",
           "type": "real"
         },
         {
-          "elementId": "type__truck__age",
-          "name": "age",
+          "id": "age",
           "type": "real"
         },
         {
-          "elementId": "type__truck__loads_done",
-          "name": "loads_done",
+          "id": "loads_done",
           "type": "integer"
         },
         {
-          "elementId": "type__truck__unplanned",
-          "name": "unplanned",
+          "id": "unplanned",
           "type": "integer"
         },
         {
-          "elementId": "type__truck__road_severity",
-          "name": "road_severity",
+          "id": "road_severity",
           "type": "real"
         },
         {
-          "elementId": "type__truck__speed_factor",
-          "name": "speed_factor",
+          "id": "speed_factor",
           "type": "real"
         },
         {
-          "elementId": "type__truck__conditions_clock",
-          "name": "conditions_clock",
+          "id": "conditions_clock",
           "type": "real"
         },
         {
-          "elementId": "type__truck__fuel_burned",
-          "name": "fuel_burned",
+          "id": "fuel_burned",
           "type": "real"
         },
         {
-          "elementId": "type__truck__hours_driven",
-          "name": "hours_driven",
+          "id": "hours_driven",
           "type": "real"
         },
         {
-          "elementId": "type__truck__rest_remaining",
-          "name": "rest_remaining",
+          "id": "rest_remaining",
           "type": "real"
         },
         {
-          "elementId": "type__truck__fuel_rate",
-          "name": "fuel_rate",
+          "id": "fuel_rate",
           "type": "real"
         }
       ]
     },
     {
-      "id": "type__load",
-      "name": "Load",
+      "id": "Load",
       "description": "A load on offer: route class (0 motorway, 1 urban, 2 mountain), distance, due time, revenue, and how long it has sat on the board.",
       "iconSlug": "circle",
       "displayColor": "#f97316",
       "elements": [
         {
-          "elementId": "type__load__route_class",
-          "name": "route_class",
+          "id": "route_class",
           "type": "integer"
         },
         {
-          "elementId": "type__load__distance",
-          "name": "distance",
+          "id": "distance",
           "type": "real"
         },
         {
-          "elementId": "type__load__due",
-          "name": "due",
+          "id": "due",
           "type": "real"
         },
         {
-          "elementId": "type__load__revenue",
-          "name": "revenue",
+          "id": "revenue",
           "type": "real"
         },
         {
-          "elementId": "type__load__age",
-          "name": "age",
+          "id": "age",
           "type": "real"
         }
       ]
     },
     {
-      "id": "type__conditions",
-      "name": "Conditions",
+      "id": "RegionalWeather",
       "description": "Regional weather: the mean road severity and speed factor newly dispatched trucks inherit, plus the clock to the next resample.",
       "iconSlug": "circle",
       "displayColor": "#10b981",
       "elements": [
         {
-          "elementId": "type__conditions__severity_mean",
-          "name": "severity_mean",
+          "id": "severity_mean",
           "type": "real"
         },
         {
-          "elementId": "type__conditions__speed_mean",
-          "name": "speed_mean",
+          "id": "speed_mean",
           "type": "real"
         },
         {
-          "elementId": "type__conditions__clock",
-          "name": "clock",
+          "id": "clock",
           "type": "real"
         }
       ]
@@ -1262,445 +1179,397 @@
   ],
   "differentialEquations": [
     {
-      "id": "de__driving",
-      "name": "Wear, fuel and road conditions (loaded)",
-      "colorId": "type__truck",
+      "id": "WearAndFuelLoaded",
+      "colorId": "Truck",
       "code": "export default Dynamics((truck, parameters) => {\n    const speed = parameters.average_speed * truck.speed_factor;\n    const severity = truck.road_severity;\n    const brakeRoute = truck.route_class === 2 ? 2.5 : truck.route_class === 1 ? 1.4 : 1.0;\n    const tyreRoute = truck.route_class === 2 ? 1.6 : 1.0;\n    return {\n      brake_wear: parameters.brake_wear_per_km * speed * severity * brakeRoute\n        * (1 + parameters.wear_feedback * truck.brake_wear),\n      engine_wear: parameters.engine_wear_per_km * speed * severity * 1.2\n        * (1 + parameters.wear_feedback * truck.engine_wear),\n      tyre_wear: parameters.tyre_wear_per_km * speed * severity * tyreRoute\n        * (1 + parameters.wear_feedback * truck.tyre_wear),\n      km_remaining: -speed,\n      route_distance: 0, service_remaining: 0, load_due: 0, load_revenue: 0, age: 1,\n      road_severity: parameters.severity_reversion\n        * (parameters.base_severity_mean - truck.road_severity),\n      speed_factor: parameters.speed_reversion\n        * (parameters.base_speed_mean - truck.speed_factor),\n      conditions_clock: -1,\n      fuel_burned: parameters.fuel_per_km * speed * severity\n        * (truck.route_class === 2 ? 1.4 : 1.0),\n      hours_driven: 1, rest_remaining: 0, fuel_rate: 0\n    };\n  });",
       "arity": 1
     },
     {
-      "id": "de__returning",
-      "name": "Wear, fuel and road conditions (running back empty)",
-      "colorId": "type__truck",
+      "id": "WearAndFuelUnloaded",
+      "colorId": "Truck",
       "code": "export default Dynamics((truck, parameters) => {\n    const speed = parameters.average_speed * truck.speed_factor;\n    const severity = truck.road_severity;\n    const brakeRoute = truck.route_class === 2 ? 2.5 : truck.route_class === 1 ? 1.4 : 1.0;\n    const tyreRoute = truck.route_class === 2 ? 1.6 : 1.0;\n    return {\n      brake_wear: parameters.brake_wear_per_km * speed * severity * brakeRoute * 0.7\n        * (1 + parameters.wear_feedback * truck.brake_wear),\n      engine_wear: parameters.engine_wear_per_km * speed * severity * 0.7\n        * (1 + parameters.wear_feedback * truck.engine_wear),\n      tyre_wear: parameters.tyre_wear_per_km * speed * severity * tyreRoute * 0.7\n        * (1 + parameters.wear_feedback * truck.tyre_wear),\n      km_remaining: -speed,\n      route_distance: 0, service_remaining: 0, load_due: 0, load_revenue: 0, age: 1,\n      road_severity: parameters.severity_reversion\n        * (parameters.base_severity_mean - truck.road_severity),\n      speed_factor: parameters.speed_reversion\n        * (parameters.base_speed_mean - truck.speed_factor),\n      conditions_clock: -1,\n      fuel_burned: parameters.fuel_per_km * speed * severity\n        * (truck.route_class === 2 ? 1.4 : 1.0) * 0.8,\n      hours_driven: 1, rest_remaining: 0, fuel_rate: 0\n    };\n  });",
       "arity": 1
     },
     {
-      "id": "de__stopped",
-      "name": "Clock: standing at the depot (age only)",
-      "colorId": "type__truck",
+      "id": "ClockStandingAtTheDepot",
+      "colorId": "Truck",
       "code": "export default Dynamics((token) => ({ brake_wear: 0, engine_wear: 0, tyre_wear: 0, km_remaining: 0, route_distance: 0, service_remaining: 0, load_due: 0, load_revenue: 0, age: 1, road_severity: 0, speed_factor: 0, conditions_clock: 0, fuel_burned: 0, hours_driven: 0, rest_remaining: 0, fuel_rate: 0 }));",
       "arity": 1
     },
     {
-      "id": "de__in_bay",
-      "name": "Clock: service countdown",
-      "colorId": "type__truck",
+      "id": "ClockServiceCountdown",
+      "colorId": "Truck",
       "code": "export default Dynamics((token) => ({ brake_wear: 0, engine_wear: 0, tyre_wear: 0, km_remaining: 0, route_distance: 0, service_remaining: -1, load_due: 0, load_revenue: 0, age: 1, road_severity: 0, speed_factor: 0, conditions_clock: 0, fuel_burned: 0, hours_driven: 0, rest_remaining: 0, fuel_rate: 0 }));",
       "arity": 1
     },
     {
-      "id": "de__resting",
-      "name": "Clock: driver rest countdown",
-      "colorId": "type__truck",
+      "id": "ClockDriverRestCountdown",
+      "colorId": "Truck",
       "code": "export default Dynamics((token) => ({ brake_wear: 0, engine_wear: 0, tyre_wear: 0, km_remaining: 0, route_distance: 0, service_remaining: 0, load_due: 0, load_revenue: 0, age: 1, road_severity: 0, speed_factor: 0, conditions_clock: 0, fuel_burned: 0, hours_driven: 0, rest_remaining: -1, fuel_rate: 0 }));",
       "arity": 1
     },
     {
-      "id": "de__waiting_load",
-      "name": "Clock: load ageing on the board",
-      "colorId": "type__load",
+      "id": "ClockLoadAgeingOnTheBoard",
+      "colorId": "Load",
       "code": "export default Dynamics((token) => ({ distance: 0, due: 0, revenue: 0, age: 1 }));",
       "arity": 1
     },
     {
-      "id": "de__conditions",
-      "name": "Regional weather drift (+ resample clock)",
-      "colorId": "type__conditions",
+      "id": "RegionalWeatherDrift",
+      "colorId": "RegionalWeather",
       "code": "export default Dynamics((cond, parameters) => ({\n    severity_mean: parameters.env_reversion\n      * (parameters.base_severity_mean - cond.severity_mean),\n    speed_mean: parameters.env_reversion\n      * (parameters.base_speed_mean - cond.speed_mean),\n    clock: -1\n  }));",
       "arity": 1
     }
   ],
   "parameters": [
     {
-      "id": "param__average_speed",
+      "id": "average_speed",
       "name": "Average speed (km per hour)",
-      "variableName": "average_speed",
       "type": "real",
       "defaultValue": "62"
     },
     {
-      "id": "param__motorway_rate",
+      "id": "motorway_rate",
       "name": "Motorway loads offered (per hour)",
-      "variableName": "motorway_rate",
       "type": "real",
       "defaultValue": "0.07"
     },
     {
-      "id": "param__urban_rate",
+      "id": "urban_rate",
       "name": "Urban loads offered (per hour)",
-      "variableName": "urban_rate",
       "type": "real",
       "defaultValue": "0.095"
     },
     {
-      "id": "param__mountain_rate",
+      "id": "mountain_rate",
       "name": "Mountain loads offered (per hour)",
-      "variableName": "mountain_rate",
       "type": "real",
       "defaultValue": "0.048"
     },
     {
-      "id": "param__due_allowance",
+      "id": "due_allowance",
       "name": "Delivery window as a multiple of driving time",
-      "variableName": "due_allowance",
       "type": "real",
       "defaultValue": "2.2"
     },
     {
-      "id": "param__revenue_per_km",
+      "id": "revenue_per_km",
       "name": "Revenue per km",
-      "variableName": "revenue_per_km",
       "type": "real",
       "defaultValue": "1.4"
     },
     {
-      "id": "param__board_patience",
+      "id": "board_patience",
       "name": "Hours a load stays on the board",
-      "variableName": "board_patience",
       "type": "real",
       "defaultValue": "10"
     },
     {
-      "id": "param__brake_wear_per_km",
+      "id": "brake_wear_per_km",
       "name": "Brake wear per km",
-      "variableName": "brake_wear_per_km",
       "type": "real",
       "defaultValue": "0.00012"
     },
     {
-      "id": "param__engine_wear_per_km",
+      "id": "engine_wear_per_km",
       "name": "Engine wear per km",
-      "variableName": "engine_wear_per_km",
       "type": "real",
       "defaultValue": "0.0001"
     },
     {
-      "id": "param__tyre_wear_per_km",
+      "id": "tyre_wear_per_km",
       "name": "Tyre wear per km",
-      "variableName": "tyre_wear_per_km",
       "type": "real",
       "defaultValue": "0.00014"
     },
     {
-      "id": "param__failure_rate",
+      "id": "failure_rate",
       "name": "Roadside failure rate for a new truck (per hour)",
-      "variableName": "failure_rate",
       "type": "real",
       "defaultValue": "0.00035"
     },
     {
-      "id": "param__brake_sensitivity",
+      "id": "brake_sensitivity",
       "name": "How much brake wear multiplies the failure rate",
-      "variableName": "brake_sensitivity",
       "type": "real",
       "defaultValue": "50"
     },
     {
-      "id": "param__engine_sensitivity",
+      "id": "engine_sensitivity",
       "name": "How much engine wear multiplies the failure rate",
-      "variableName": "engine_sensitivity",
       "type": "real",
       "defaultValue": "70"
     },
     {
-      "id": "param__tyre_sensitivity",
+      "id": "tyre_sensitivity",
       "name": "How much tyre wear multiplies the failure rate",
-      "variableName": "tyre_sensitivity",
       "type": "real",
       "defaultValue": "40"
     },
     {
-      "id": "param__service_wear_limit",
+      "id": "service_wear_limit",
       "name": "Wear level that sends a truck into a bay",
-      "variableName": "service_wear_limit",
       "type": "real",
       "defaultValue": "0.5"
     },
     {
-      "id": "param__wear_limit",
+      "id": "wear_limit",
       "name": "Wear a truck may carry onto an ordinary route",
-      "variableName": "wear_limit",
       "type": "real",
       "defaultValue": "9"
     },
     {
-      "id": "param__severe_route_wear_limit",
+      "id": "severe_route_wear_limit",
       "name": "Wear a truck may carry onto a mountain route",
-      "variableName": "severe_route_wear_limit",
       "type": "real",
       "defaultValue": "9"
     },
     {
-      "id": "param__service_time",
+      "id": "service_time",
       "name": "Service duration (hours)",
-      "variableName": "service_time",
       "type": "real",
       "defaultValue": "5"
     },
     {
-      "id": "param__parts_lead_time",
+      "id": "parts_lead_time",
       "name": "Parts lead time (hours)",
-      "variableName": "parts_lead_time",
       "type": "real",
       "defaultValue": "20"
     },
     {
-      "id": "param__recovery_response",
+      "id": "recovery_response",
       "name": "Recovery response time (hours)",
-      "variableName": "recovery_response",
       "type": "real",
       "defaultValue": "2.5"
     },
     {
-      "id": "param__tow_time",
+      "id": "tow_time",
       "name": "Tow time (hours)",
-      "variableName": "tow_time",
       "type": "real",
       "defaultValue": "3"
     },
     {
-      "id": "param__repair_time",
+      "id": "repair_time",
       "name": "Repair after a breakdown (hours)",
-      "variableName": "repair_time",
       "type": "real",
       "defaultValue": "12"
     },
     {
-      "id": "param__fuel_per_km",
+      "id": "fuel_per_km",
       "name": "Base fuel consumption (litres per km)",
-      "variableName": "fuel_per_km",
       "type": "real",
       "defaultValue": "0.35"
     },
     {
-      "id": "param__max_driving_hours",
+      "id": "max_driving_hours",
       "name": "Maximum driving hours before rest",
-      "variableName": "max_driving_hours",
       "type": "real",
       "defaultValue": "9"
     },
     {
-      "id": "param__conditions_step",
+      "id": "conditions_step",
       "name": "Per-truck diffusion step (hours)",
-      "variableName": "conditions_step",
       "type": "real",
       "defaultValue": "0.5"
     },
     {
-      "id": "param__severity_reversion",
+      "id": "severity_reversion",
       "name": "Road severity OU reversion rate",
-      "variableName": "severity_reversion",
       "type": "real",
       "defaultValue": "0.8"
     },
     {
-      "id": "param__severity_volatility",
+      "id": "severity_volatility",
       "name": "Road severity OU volatility",
-      "variableName": "severity_volatility",
       "type": "real",
       "defaultValue": "0.15"
     },
     {
-      "id": "param__speed_reversion",
+      "id": "speed_reversion",
       "name": "Speed factor OU reversion rate",
-      "variableName": "speed_reversion",
       "type": "real",
       "defaultValue": "0.6"
     },
     {
-      "id": "param__speed_volatility",
+      "id": "speed_volatility",
       "name": "Speed factor OU volatility",
-      "variableName": "speed_volatility",
       "type": "real",
       "defaultValue": "0.08"
     },
     {
-      "id": "param__env_step",
+      "id": "env_step",
       "name": "Global environment shift interval (hours)",
-      "variableName": "env_step",
       "type": "real",
       "defaultValue": "4"
     },
     {
-      "id": "param__env_reversion",
+      "id": "env_reversion",
       "name": "Global environment OU reversion rate",
-      "variableName": "env_reversion",
       "type": "real",
       "defaultValue": "0.1"
     },
     {
-      "id": "param__env_volatility",
+      "id": "env_volatility",
       "name": "Global environment OU volatility",
-      "variableName": "env_volatility",
       "type": "real",
       "defaultValue": "0.05"
     },
     {
-      "id": "param__base_severity_mean",
+      "id": "base_severity_mean",
       "name": "Long-run severity mean",
-      "variableName": "base_severity_mean",
       "type": "real",
       "defaultValue": "1.0"
     },
     {
-      "id": "param__base_speed_mean",
+      "id": "base_speed_mean",
       "name": "Long-run speed mean",
-      "variableName": "base_speed_mean",
       "type": "real",
       "defaultValue": "1.0"
     },
     {
-      "id": "param__fuel_cost_per_unit",
+      "id": "fuel_cost_per_unit",
       "name": "Fuel cost per litre",
-      "variableName": "fuel_cost_per_unit",
       "type": "real",
       "defaultValue": "1.5"
     },
     {
-      "id": "param__repair_cost",
+      "id": "repair_cost",
       "name": "Cost per breakdown repair",
-      "variableName": "repair_cost",
       "type": "real",
       "defaultValue": "3500"
     },
     {
-      "id": "param__service_cost",
+      "id": "service_cost",
       "name": "Cost per planned service",
-      "variableName": "service_cost",
       "type": "real",
       "defaultValue": "800"
     },
     {
-      "id": "param__rest_penalty",
+      "id": "rest_penalty",
       "name": "Penalty per mandatory rest event",
-      "variableName": "rest_penalty",
       "type": "real",
       "defaultValue": "150"
     },
     {
-      "id": "param__late_penalty_fraction",
+      "id": "late_penalty_fraction",
       "name": "Revenue lost on late delivery",
-      "variableName": "late_penalty_fraction",
       "type": "real",
       "defaultValue": "0.3"
     },
     {
-      "id": "param__wear_feedback",
+      "id": "wear_feedback",
       "name": "How much wear already carried accelerates further wear",
-      "variableName": "wear_feedback",
       "type": "real",
       "defaultValue": "0.6"
     }
   ],
   "scenarios": [
     {
-      "id": "scenario__run_to_failure",
-      "name": "Run to failure",
+      "id": "run_to_failure",
       "description": "Nothing is serviced on condition: trucks are only ever repaired after they fail.",
       "scenarioParameters": [
         {
           "type": "integer",
-          "identifier": "trucks",
+          "id": "trucks",
           "default": 8
         },
         {
           "type": "integer",
-          "identifier": "drivers",
+          "id": "drivers",
           "default": 8
         },
         {
           "type": "integer",
-          "identifier": "bays",
+          "id": "bays",
           "default": 2
         },
         {
           "type": "integer",
-          "identifier": "technicians",
+          "id": "technicians",
           "default": 2
         },
         {
           "type": "integer",
-          "identifier": "spares",
+          "id": "spares",
           "default": 10
         },
         {
           "type": "integer",
-          "identifier": "recovery_units",
+          "id": "recovery_units",
           "default": 2
         },
         {
           "type": "real",
-          "identifier": "service_wear_limit",
+          "id": "service_wear_limit",
           "default": 9
         }
       ],
       "parameterOverrides": {
-        "param__service_wear_limit": "scenario.service_wear_limit"
+        "service_wear_limit": "scenario.service_wear_limit"
       },
       "initialState": {
         "type": "adhoc",
         "content": {
           "variables": [
             {
+              "expression": "8",
+              "optimize": null,
               "name": "trucks",
               "type": "integer",
-              "expression": "8",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "8",
+              "optimize": null,
               "name": "drivers",
               "type": "integer",
-              "expression": "8",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "2",
+              "optimize": null,
               "name": "bays",
               "type": "integer",
-              "expression": "2",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "2",
+              "optimize": null,
               "name": "technicians",
               "type": "integer",
-              "expression": "2",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "10",
+              "optimize": null,
               "name": "spares",
               "type": "integer",
-              "expression": "10",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "2",
+              "optimize": null,
               "name": "recovery_units",
               "type": "integer",
-              "expression": "2",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "9",
+              "optimize": null,
               "name": "service_wear_limit",
               "type": "real",
-              "expression": "9",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             }
           ],
           "netParameters": [
             {
-              "parameterId": "param__service_wear_limit",
               "expression": "scenario.service_wear_limit",
-              "optimize": null
+              "optimize": null,
+              "parameterId": "service_wear_limit"
             }
           ],
           "places": {
-            "place__available": {
+            "Available": {
               "kind": "coloured",
               "variables": [],
               "rows": [
@@ -1792,48 +1661,48 @@
               ],
               "sharedColumns": {}
             },
-            "place__load_board": {
+            "LoadBoard": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__drivers": {
+            "Drivers": {
               "kind": "uncoloured",
               "count": {
                 "expression": "scenario.drivers",
                 "optimize": null
               }
             },
-            "place__bays": {
+            "Bays": {
               "kind": "uncoloured",
               "count": {
                 "expression": "scenario.bays",
                 "optimize": null
               }
             },
-            "place__technicians": {
+            "Technicians": {
               "kind": "uncoloured",
               "count": {
                 "expression": "scenario.technicians",
                 "optimize": null
               }
             },
-            "place__spares": {
+            "Spares": {
               "kind": "uncoloured",
               "count": {
                 "expression": "scenario.spares",
                 "optimize": null
               }
             },
-            "place__recovery": {
+            "RecoveryUnits": {
               "kind": "uncoloured",
               "count": {
                 "expression": "scenario.recovery_units",
                 "optimize": null
               }
             },
-            "place__conditions": {
+            "Conditions": {
               "kind": "coloured",
               "variables": [],
               "rows": [
@@ -1857,13 +1726,13 @@
               ],
               "sharedColumns": {}
             },
-            "place__rest": {
+            "Rest": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__rest_events": {
+            "RestEvents": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
@@ -1875,112 +1744,111 @@
       }
     },
     {
-      "id": "scenario__condition_based",
-      "name": "Condition-based servicing",
+      "id": "condition_based_servicing",
       "description": "Trucks come in when any component's wear reaches the threshold. Everything else is identical to the baseline.",
       "scenarioParameters": [
         {
           "type": "integer",
-          "identifier": "trucks",
+          "id": "trucks",
           "default": 8
         },
         {
           "type": "integer",
-          "identifier": "drivers",
+          "id": "drivers",
           "default": 8
         },
         {
           "type": "integer",
-          "identifier": "bays",
+          "id": "bays",
           "default": 2
         },
         {
           "type": "integer",
-          "identifier": "technicians",
+          "id": "technicians",
           "default": 2
         },
         {
           "type": "integer",
-          "identifier": "spares",
+          "id": "spares",
           "default": 10
         },
         {
           "type": "integer",
-          "identifier": "recovery_units",
+          "id": "recovery_units",
           "default": 2
         },
         {
           "type": "real",
-          "identifier": "service_wear_limit",
+          "id": "service_wear_limit",
           "default": 0.5
         }
       ],
       "parameterOverrides": {
-        "param__service_wear_limit": "scenario.service_wear_limit"
+        "service_wear_limit": "scenario.service_wear_limit"
       },
       "initialState": {
         "type": "adhoc",
         "content": {
           "variables": [
             {
+              "expression": "8",
+              "optimize": null,
               "name": "trucks",
               "type": "integer",
-              "expression": "8",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "8",
+              "optimize": null,
               "name": "drivers",
               "type": "integer",
-              "expression": "8",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "2",
+              "optimize": null,
               "name": "bays",
               "type": "integer",
-              "expression": "2",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "2",
+              "optimize": null,
               "name": "technicians",
               "type": "integer",
-              "expression": "2",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "10",
+              "optimize": null,
               "name": "spares",
               "type": "integer",
-              "expression": "10",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "2",
+              "optimize": null,
               "name": "recovery_units",
               "type": "integer",
-              "expression": "2",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "0.5",
+              "optimize": null,
               "name": "service_wear_limit",
               "type": "real",
-              "expression": "0.5",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             }
           ],
           "netParameters": [
             {
-              "parameterId": "param__service_wear_limit",
               "expression": "scenario.service_wear_limit",
-              "optimize": null
+              "optimize": null,
+              "parameterId": "service_wear_limit"
             }
           ],
           "places": {
-            "place__available": {
+            "Available": {
               "kind": "coloured",
               "variables": [],
               "rows": [
@@ -2072,48 +1940,48 @@
               ],
               "sharedColumns": {}
             },
-            "place__load_board": {
+            "LoadBoard": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__drivers": {
+            "Drivers": {
               "kind": "uncoloured",
               "count": {
                 "expression": "scenario.drivers",
                 "optimize": null
               }
             },
-            "place__bays": {
+            "Bays": {
               "kind": "uncoloured",
               "count": {
                 "expression": "scenario.bays",
                 "optimize": null
               }
             },
-            "place__technicians": {
+            "Technicians": {
               "kind": "uncoloured",
               "count": {
                 "expression": "scenario.technicians",
                 "optimize": null
               }
             },
-            "place__spares": {
+            "Spares": {
               "kind": "uncoloured",
               "count": {
                 "expression": "scenario.spares",
                 "optimize": null
               }
             },
-            "place__recovery": {
+            "RecoveryUnits": {
               "kind": "uncoloured",
               "count": {
                 "expression": "scenario.recovery_units",
                 "optimize": null
               }
             },
-            "place__conditions": {
+            "Conditions": {
               "kind": "coloured",
               "variables": [],
               "rows": [
@@ -2137,13 +2005,13 @@
               ],
               "sharedColumns": {}
             },
-            "place__rest": {
+            "Rest": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__rest_events": {
+            "RestEvents": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
@@ -2155,112 +2023,111 @@
       }
     },
     {
-      "id": "scenario__early_servicing",
-      "name": "Servicing too early",
+      "id": "servicing_too_early",
       "description": "The same rule at a quarter of full wear. Fewer breakdowns, but the fleet spends its life in the workshop.",
       "scenarioParameters": [
         {
           "type": "integer",
-          "identifier": "trucks",
+          "id": "trucks",
           "default": 8
         },
         {
           "type": "integer",
-          "identifier": "drivers",
+          "id": "drivers",
           "default": 8
         },
         {
           "type": "integer",
-          "identifier": "bays",
+          "id": "bays",
           "default": 2
         },
         {
           "type": "integer",
-          "identifier": "technicians",
+          "id": "technicians",
           "default": 2
         },
         {
           "type": "integer",
-          "identifier": "spares",
+          "id": "spares",
           "default": 10
         },
         {
           "type": "integer",
-          "identifier": "recovery_units",
+          "id": "recovery_units",
           "default": 2
         },
         {
           "type": "real",
-          "identifier": "service_wear_limit",
+          "id": "service_wear_limit",
           "default": 0.25
         }
       ],
       "parameterOverrides": {
-        "param__service_wear_limit": "scenario.service_wear_limit"
+        "service_wear_limit": "scenario.service_wear_limit"
       },
       "initialState": {
         "type": "adhoc",
         "content": {
           "variables": [
             {
+              "expression": "8",
+              "optimize": null,
               "name": "trucks",
               "type": "integer",
-              "expression": "8",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "8",
+              "optimize": null,
               "name": "drivers",
               "type": "integer",
-              "expression": "8",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "2",
+              "optimize": null,
               "name": "bays",
               "type": "integer",
-              "expression": "2",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "2",
+              "optimize": null,
               "name": "technicians",
               "type": "integer",
-              "expression": "2",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "10",
+              "optimize": null,
               "name": "spares",
               "type": "integer",
-              "expression": "10",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "2",
+              "optimize": null,
               "name": "recovery_units",
               "type": "integer",
-              "expression": "2",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "0.25",
+              "optimize": null,
               "name": "service_wear_limit",
               "type": "real",
-              "expression": "0.25",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             }
           ],
           "netParameters": [
             {
-              "parameterId": "param__service_wear_limit",
               "expression": "scenario.service_wear_limit",
-              "optimize": null
+              "optimize": null,
+              "parameterId": "service_wear_limit"
             }
           ],
           "places": {
-            "place__available": {
+            "Available": {
               "kind": "coloured",
               "variables": [],
               "rows": [
@@ -2352,48 +2219,48 @@
               ],
               "sharedColumns": {}
             },
-            "place__load_board": {
+            "LoadBoard": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__drivers": {
+            "Drivers": {
               "kind": "uncoloured",
               "count": {
                 "expression": "scenario.drivers",
                 "optimize": null
               }
             },
-            "place__bays": {
+            "Bays": {
               "kind": "uncoloured",
               "count": {
                 "expression": "scenario.bays",
                 "optimize": null
               }
             },
-            "place__technicians": {
+            "Technicians": {
               "kind": "uncoloured",
               "count": {
                 "expression": "scenario.technicians",
                 "optimize": null
               }
             },
-            "place__spares": {
+            "Spares": {
               "kind": "uncoloured",
               "count": {
                 "expression": "scenario.spares",
                 "optimize": null
               }
             },
-            "place__recovery": {
+            "RecoveryUnits": {
               "kind": "uncoloured",
               "count": {
                 "expression": "scenario.recovery_units",
                 "optimize": null
               }
             },
-            "place__conditions": {
+            "Conditions": {
               "kind": "coloured",
               "variables": [],
               "rows": [
@@ -2417,13 +2284,13 @@
               ],
               "sharedColumns": {}
             },
-            "place__rest": {
+            "Rest": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__rest_events": {
+            "RestEvents": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
@@ -2435,130 +2302,129 @@
       }
     },
     {
-      "id": "scenario__route_restriction",
-      "name": "Condition-based, worn trucks off mountain work",
+      "id": "route_aware_dispatch",
       "description": "Condition-based servicing plus a dispatch rule: a truck past a third of full wear is not sent on mountain routes.",
       "scenarioParameters": [
         {
           "type": "integer",
-          "identifier": "trucks",
+          "id": "trucks",
           "default": 8
         },
         {
           "type": "integer",
-          "identifier": "drivers",
+          "id": "drivers",
           "default": 8
         },
         {
           "type": "integer",
-          "identifier": "bays",
+          "id": "bays",
           "default": 2
         },
         {
           "type": "integer",
-          "identifier": "technicians",
+          "id": "technicians",
           "default": 2
         },
         {
           "type": "integer",
-          "identifier": "spares",
+          "id": "spares",
           "default": 10
         },
         {
           "type": "integer",
-          "identifier": "recovery_units",
+          "id": "recovery_units",
           "default": 2
         },
         {
           "type": "real",
-          "identifier": "service_wear_limit",
+          "id": "service_wear_limit",
           "default": 0.5
         },
         {
           "type": "real",
-          "identifier": "severe_route_wear_limit",
+          "id": "severe_route_wear_limit",
           "default": 0.35
         }
       ],
       "parameterOverrides": {
-        "param__service_wear_limit": "scenario.service_wear_limit",
-        "param__severe_route_wear_limit": "scenario.severe_route_wear_limit"
+        "service_wear_limit": "scenario.service_wear_limit",
+        "severe_route_wear_limit": "scenario.severe_route_wear_limit"
       },
       "initialState": {
         "type": "adhoc",
         "content": {
           "variables": [
             {
+              "expression": "8",
+              "optimize": null,
               "name": "trucks",
               "type": "integer",
-              "expression": "8",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "8",
+              "optimize": null,
               "name": "drivers",
               "type": "integer",
-              "expression": "8",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "2",
+              "optimize": null,
               "name": "bays",
               "type": "integer",
-              "expression": "2",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "2",
+              "optimize": null,
               "name": "technicians",
               "type": "integer",
-              "expression": "2",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "10",
+              "optimize": null,
               "name": "spares",
               "type": "integer",
-              "expression": "10",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "2",
+              "optimize": null,
               "name": "recovery_units",
               "type": "integer",
-              "expression": "2",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "0.5",
+              "optimize": null,
               "name": "service_wear_limit",
               "type": "real",
-              "expression": "0.5",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "0.35",
+              "optimize": null,
               "name": "severe_route_wear_limit",
               "type": "real",
-              "expression": "0.35",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             }
           ],
           "netParameters": [
             {
-              "parameterId": "param__service_wear_limit",
               "expression": "scenario.service_wear_limit",
-              "optimize": null
+              "optimize": null,
+              "parameterId": "service_wear_limit"
             },
             {
-              "parameterId": "param__severe_route_wear_limit",
               "expression": "scenario.severe_route_wear_limit",
-              "optimize": null
+              "optimize": null,
+              "parameterId": "severe_route_wear_limit"
             }
           ],
           "places": {
-            "place__available": {
+            "Available": {
               "kind": "coloured",
               "variables": [],
               "rows": [
@@ -2650,48 +2516,48 @@
               ],
               "sharedColumns": {}
             },
-            "place__load_board": {
+            "LoadBoard": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__drivers": {
+            "Drivers": {
               "kind": "uncoloured",
               "count": {
                 "expression": "scenario.drivers",
                 "optimize": null
               }
             },
-            "place__bays": {
+            "Bays": {
               "kind": "uncoloured",
               "count": {
                 "expression": "scenario.bays",
                 "optimize": null
               }
             },
-            "place__technicians": {
+            "Technicians": {
               "kind": "uncoloured",
               "count": {
                 "expression": "scenario.technicians",
                 "optimize": null
               }
             },
-            "place__spares": {
+            "Spares": {
               "kind": "uncoloured",
               "count": {
                 "expression": "scenario.spares",
                 "optimize": null
               }
             },
-            "place__recovery": {
+            "RecoveryUnits": {
               "kind": "uncoloured",
               "count": {
                 "expression": "scenario.recovery_units",
                 "optimize": null
               }
             },
-            "place__conditions": {
+            "Conditions": {
               "kind": "coloured",
               "variables": [],
               "rows": [
@@ -2715,13 +2581,13 @@
               ],
               "sharedColumns": {}
             },
-            "place__rest": {
+            "Rest": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__rest_events": {
+            "RestEvents": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
@@ -2733,112 +2599,111 @@
       }
     },
     {
-      "id": "scenario__single_bay",
-      "name": "Condition-based, one bay",
+      "id": "condition_based_one_bay",
       "description": "Condition-based servicing with the second bay closed. Planned services and breakdown repairs compete for one bay.",
       "scenarioParameters": [
         {
           "type": "integer",
-          "identifier": "trucks",
+          "id": "trucks",
           "default": 8
         },
         {
           "type": "integer",
-          "identifier": "drivers",
+          "id": "drivers",
           "default": 8
         },
         {
           "type": "integer",
-          "identifier": "bays",
+          "id": "bays",
           "default": 1
         },
         {
           "type": "integer",
-          "identifier": "technicians",
+          "id": "technicians",
           "default": 2
         },
         {
           "type": "integer",
-          "identifier": "spares",
+          "id": "spares",
           "default": 10
         },
         {
           "type": "integer",
-          "identifier": "recovery_units",
+          "id": "recovery_units",
           "default": 2
         },
         {
           "type": "real",
-          "identifier": "service_wear_limit",
+          "id": "service_wear_limit",
           "default": 0.5
         }
       ],
       "parameterOverrides": {
-        "param__service_wear_limit": "scenario.service_wear_limit"
+        "service_wear_limit": "scenario.service_wear_limit"
       },
       "initialState": {
         "type": "adhoc",
         "content": {
           "variables": [
             {
+              "expression": "8",
+              "optimize": null,
               "name": "trucks",
               "type": "integer",
-              "expression": "8",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "8",
+              "optimize": null,
               "name": "drivers",
               "type": "integer",
-              "expression": "8",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "1",
+              "optimize": null,
               "name": "bays",
               "type": "integer",
-              "expression": "1",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "2",
+              "optimize": null,
               "name": "technicians",
               "type": "integer",
-              "expression": "2",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "10",
+              "optimize": null,
               "name": "spares",
               "type": "integer",
-              "expression": "10",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "2",
+              "optimize": null,
               "name": "recovery_units",
               "type": "integer",
-              "expression": "2",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "0.5",
+              "optimize": null,
               "name": "service_wear_limit",
               "type": "real",
-              "expression": "0.5",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             }
           ],
           "netParameters": [
             {
-              "parameterId": "param__service_wear_limit",
               "expression": "scenario.service_wear_limit",
-              "optimize": null
+              "optimize": null,
+              "parameterId": "service_wear_limit"
             }
           ],
           "places": {
-            "place__available": {
+            "Available": {
               "kind": "coloured",
               "variables": [],
               "rows": [
@@ -2930,48 +2795,48 @@
               ],
               "sharedColumns": {}
             },
-            "place__load_board": {
+            "LoadBoard": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__drivers": {
+            "Drivers": {
               "kind": "uncoloured",
               "count": {
                 "expression": "scenario.drivers",
                 "optimize": null
               }
             },
-            "place__bays": {
+            "Bays": {
               "kind": "uncoloured",
               "count": {
                 "expression": "scenario.bays",
                 "optimize": null
               }
             },
-            "place__technicians": {
+            "Technicians": {
               "kind": "uncoloured",
               "count": {
                 "expression": "scenario.technicians",
                 "optimize": null
               }
             },
-            "place__spares": {
+            "Spares": {
               "kind": "uncoloured",
               "count": {
                 "expression": "scenario.spares",
                 "optimize": null
               }
             },
-            "place__recovery": {
+            "RecoveryUnits": {
               "kind": "uncoloured",
               "count": {
                 "expression": "scenario.recovery_units",
                 "optimize": null
               }
             },
-            "place__conditions": {
+            "Conditions": {
               "kind": "coloured",
               "variables": [],
               "rows": [
@@ -2995,13 +2860,13 @@
               ],
               "sharedColumns": {}
             },
-            "place__rest": {
+            "Rest": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__rest_events": {
+            "RestEvents": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
@@ -3013,130 +2878,129 @@
       }
     },
     {
-      "id": "scenario__thin_spares",
-      "name": "Condition-based, one part on the shelf",
+      "id": "condition_based_one_spare",
       "description": "Condition-based servicing with a single spare and a long parts lead time.",
       "scenarioParameters": [
         {
           "type": "integer",
-          "identifier": "trucks",
+          "id": "trucks",
           "default": 8
         },
         {
           "type": "integer",
-          "identifier": "drivers",
+          "id": "drivers",
           "default": 8
         },
         {
           "type": "integer",
-          "identifier": "bays",
+          "id": "bays",
           "default": 2
         },
         {
           "type": "integer",
-          "identifier": "technicians",
+          "id": "technicians",
           "default": 2
         },
         {
           "type": "integer",
-          "identifier": "spares",
+          "id": "spares",
           "default": 1
         },
         {
           "type": "integer",
-          "identifier": "recovery_units",
+          "id": "recovery_units",
           "default": 2
         },
         {
           "type": "real",
-          "identifier": "service_wear_limit",
+          "id": "service_wear_limit",
           "default": 0.5
         },
         {
           "type": "real",
-          "identifier": "parts_lead_time",
+          "id": "parts_lead_time",
           "default": 72
         }
       ],
       "parameterOverrides": {
-        "param__service_wear_limit": "scenario.service_wear_limit",
-        "param__parts_lead_time": "scenario.parts_lead_time"
+        "service_wear_limit": "scenario.service_wear_limit",
+        "parts_lead_time": "scenario.parts_lead_time"
       },
       "initialState": {
         "type": "adhoc",
         "content": {
           "variables": [
             {
+              "expression": "8",
+              "optimize": null,
               "name": "trucks",
               "type": "integer",
-              "expression": "8",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "8",
+              "optimize": null,
               "name": "drivers",
               "type": "integer",
-              "expression": "8",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "2",
+              "optimize": null,
               "name": "bays",
               "type": "integer",
-              "expression": "2",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "2",
+              "optimize": null,
               "name": "technicians",
               "type": "integer",
-              "expression": "2",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "1",
+              "optimize": null,
               "name": "spares",
               "type": "integer",
-              "expression": "1",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "2",
+              "optimize": null,
               "name": "recovery_units",
               "type": "integer",
-              "expression": "2",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "0.5",
+              "optimize": null,
               "name": "service_wear_limit",
               "type": "real",
-              "expression": "0.5",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "72",
+              "optimize": null,
               "name": "parts_lead_time",
               "type": "real",
-              "expression": "72",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             }
           ],
           "netParameters": [
             {
-              "parameterId": "param__service_wear_limit",
               "expression": "scenario.service_wear_limit",
-              "optimize": null
+              "optimize": null,
+              "parameterId": "service_wear_limit"
             },
             {
-              "parameterId": "param__parts_lead_time",
               "expression": "scenario.parts_lead_time",
-              "optimize": null
+              "optimize": null,
+              "parameterId": "parts_lead_time"
             }
           ],
           "places": {
-            "place__available": {
+            "Available": {
               "kind": "coloured",
               "variables": [],
               "rows": [
@@ -3228,48 +3092,48 @@
               ],
               "sharedColumns": {}
             },
-            "place__load_board": {
+            "LoadBoard": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__drivers": {
+            "Drivers": {
               "kind": "uncoloured",
               "count": {
                 "expression": "scenario.drivers",
                 "optimize": null
               }
             },
-            "place__bays": {
+            "Bays": {
               "kind": "uncoloured",
               "count": {
                 "expression": "scenario.bays",
                 "optimize": null
               }
             },
-            "place__technicians": {
+            "Technicians": {
               "kind": "uncoloured",
               "count": {
                 "expression": "scenario.technicians",
                 "optimize": null
               }
             },
-            "place__spares": {
+            "Spares": {
               "kind": "uncoloured",
               "count": {
                 "expression": "scenario.spares",
                 "optimize": null
               }
             },
-            "place__recovery": {
+            "RecoveryUnits": {
               "kind": "uncoloured",
               "count": {
                 "expression": "scenario.recovery_units",
                 "optimize": null
               }
             },
-            "place__conditions": {
+            "Conditions": {
               "kind": "coloured",
               "variables": [],
               "rows": [
@@ -3293,13 +3157,13 @@
               ],
               "sharedColumns": {}
             },
-            "place__rest": {
+            "Rest": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__rest_events": {
+            "RestEvents": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
@@ -3311,148 +3175,147 @@
       }
     },
     {
-      "id": "scenario__winter",
-      "name": "Winter conditions",
+      "id": "winter_conditions",
       "description": "Icy roads, slower speeds, more wear. Severity mean 1.4, speed mean 0.8.",
       "scenarioParameters": [
         {
           "type": "integer",
-          "identifier": "trucks",
+          "id": "trucks",
           "default": 8
         },
         {
           "type": "integer",
-          "identifier": "drivers",
+          "id": "drivers",
           "default": 8
         },
         {
           "type": "integer",
-          "identifier": "bays",
+          "id": "bays",
           "default": 2
         },
         {
           "type": "integer",
-          "identifier": "technicians",
+          "id": "technicians",
           "default": 2
         },
         {
           "type": "integer",
-          "identifier": "spares",
+          "id": "spares",
           "default": 10
         },
         {
           "type": "integer",
-          "identifier": "recovery_units",
+          "id": "recovery_units",
           "default": 2
         },
         {
           "type": "real",
-          "identifier": "service_wear_limit",
+          "id": "service_wear_limit",
           "default": 0.5
         },
         {
           "type": "real",
-          "identifier": "base_severity_mean",
+          "id": "base_severity_mean",
           "default": 1.4
         },
         {
           "type": "real",
-          "identifier": "base_speed_mean",
+          "id": "base_speed_mean",
           "default": 0.8
         }
       ],
       "parameterOverrides": {
-        "param__service_wear_limit": "scenario.service_wear_limit",
-        "param__base_severity_mean": "scenario.base_severity_mean",
-        "param__base_speed_mean": "scenario.base_speed_mean"
+        "service_wear_limit": "scenario.service_wear_limit",
+        "base_severity_mean": "scenario.base_severity_mean",
+        "base_speed_mean": "scenario.base_speed_mean"
       },
       "initialState": {
         "type": "adhoc",
         "content": {
           "variables": [
             {
+              "expression": "8",
+              "optimize": null,
               "name": "trucks",
               "type": "integer",
-              "expression": "8",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "8",
+              "optimize": null,
               "name": "drivers",
               "type": "integer",
-              "expression": "8",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "2",
+              "optimize": null,
               "name": "bays",
               "type": "integer",
-              "expression": "2",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "2",
+              "optimize": null,
               "name": "technicians",
               "type": "integer",
-              "expression": "2",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "10",
+              "optimize": null,
               "name": "spares",
               "type": "integer",
-              "expression": "10",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "2",
+              "optimize": null,
               "name": "recovery_units",
               "type": "integer",
-              "expression": "2",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "0.5",
+              "optimize": null,
               "name": "service_wear_limit",
               "type": "real",
-              "expression": "0.5",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "1.4",
+              "optimize": null,
               "name": "base_severity_mean",
               "type": "real",
-              "expression": "1.4",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "0.8",
+              "optimize": null,
               "name": "base_speed_mean",
               "type": "real",
-              "expression": "0.8",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             }
           ],
           "netParameters": [
             {
-              "parameterId": "param__service_wear_limit",
               "expression": "scenario.service_wear_limit",
-              "optimize": null
+              "optimize": null,
+              "parameterId": "service_wear_limit"
             },
             {
-              "parameterId": "param__base_severity_mean",
               "expression": "scenario.base_severity_mean",
-              "optimize": null
+              "optimize": null,
+              "parameterId": "base_severity_mean"
             },
             {
-              "parameterId": "param__base_speed_mean",
               "expression": "scenario.base_speed_mean",
-              "optimize": null
+              "optimize": null,
+              "parameterId": "base_speed_mean"
             }
           ],
           "places": {
-            "place__available": {
+            "Available": {
               "kind": "coloured",
               "variables": [],
               "rows": [
@@ -3544,48 +3407,48 @@
               ],
               "sharedColumns": {}
             },
-            "place__load_board": {
+            "LoadBoard": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__drivers": {
+            "Drivers": {
               "kind": "uncoloured",
               "count": {
                 "expression": "scenario.drivers",
                 "optimize": null
               }
             },
-            "place__bays": {
+            "Bays": {
               "kind": "uncoloured",
               "count": {
                 "expression": "scenario.bays",
                 "optimize": null
               }
             },
-            "place__technicians": {
+            "Technicians": {
               "kind": "uncoloured",
               "count": {
                 "expression": "scenario.technicians",
                 "optimize": null
               }
             },
-            "place__spares": {
+            "Spares": {
               "kind": "uncoloured",
               "count": {
                 "expression": "scenario.spares",
                 "optimize": null
               }
             },
-            "place__recovery": {
+            "RecoveryUnits": {
               "kind": "uncoloured",
               "count": {
                 "expression": "scenario.recovery_units",
                 "optimize": null
               }
             },
-            "place__conditions": {
+            "Conditions": {
               "kind": "coloured",
               "variables": [],
               "rows": [
@@ -3609,13 +3472,13 @@
               ],
               "sharedColumns": {}
             },
-            "place__rest": {
+            "Rest": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__rest_events": {
+            "RestEvents": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
@@ -3627,148 +3490,147 @@
       }
     },
     {
-      "id": "scenario__summer",
-      "name": "Summer baseline",
+      "id": "summer_baseline",
       "description": "Dry roads, faster speeds. Severity mean 0.9, speed mean 1.1.",
       "scenarioParameters": [
         {
           "type": "integer",
-          "identifier": "trucks",
+          "id": "trucks",
           "default": 8
         },
         {
           "type": "integer",
-          "identifier": "drivers",
+          "id": "drivers",
           "default": 8
         },
         {
           "type": "integer",
-          "identifier": "bays",
+          "id": "bays",
           "default": 2
         },
         {
           "type": "integer",
-          "identifier": "technicians",
+          "id": "technicians",
           "default": 2
         },
         {
           "type": "integer",
-          "identifier": "spares",
+          "id": "spares",
           "default": 10
         },
         {
           "type": "integer",
-          "identifier": "recovery_units",
+          "id": "recovery_units",
           "default": 2
         },
         {
           "type": "real",
-          "identifier": "service_wear_limit",
+          "id": "service_wear_limit",
           "default": 0.5
         },
         {
           "type": "real",
-          "identifier": "base_severity_mean",
+          "id": "base_severity_mean",
           "default": 0.9
         },
         {
           "type": "real",
-          "identifier": "base_speed_mean",
+          "id": "base_speed_mean",
           "default": 1.1
         }
       ],
       "parameterOverrides": {
-        "param__service_wear_limit": "scenario.service_wear_limit",
-        "param__base_severity_mean": "scenario.base_severity_mean",
-        "param__base_speed_mean": "scenario.base_speed_mean"
+        "service_wear_limit": "scenario.service_wear_limit",
+        "base_severity_mean": "scenario.base_severity_mean",
+        "base_speed_mean": "scenario.base_speed_mean"
       },
       "initialState": {
         "type": "adhoc",
         "content": {
           "variables": [
             {
+              "expression": "8",
+              "optimize": null,
               "name": "trucks",
               "type": "integer",
-              "expression": "8",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "8",
+              "optimize": null,
               "name": "drivers",
               "type": "integer",
-              "expression": "8",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "2",
+              "optimize": null,
               "name": "bays",
               "type": "integer",
-              "expression": "2",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "2",
+              "optimize": null,
               "name": "technicians",
               "type": "integer",
-              "expression": "2",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "10",
+              "optimize": null,
               "name": "spares",
               "type": "integer",
-              "expression": "10",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "2",
+              "optimize": null,
               "name": "recovery_units",
               "type": "integer",
-              "expression": "2",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "0.5",
+              "optimize": null,
               "name": "service_wear_limit",
               "type": "real",
-              "expression": "0.5",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "0.9",
+              "optimize": null,
               "name": "base_severity_mean",
               "type": "real",
-              "expression": "0.9",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "1.1",
+              "optimize": null,
               "name": "base_speed_mean",
               "type": "real",
-              "expression": "1.1",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             }
           ],
           "netParameters": [
             {
-              "parameterId": "param__service_wear_limit",
               "expression": "scenario.service_wear_limit",
-              "optimize": null
+              "optimize": null,
+              "parameterId": "service_wear_limit"
             },
             {
-              "parameterId": "param__base_severity_mean",
               "expression": "scenario.base_severity_mean",
-              "optimize": null
+              "optimize": null,
+              "parameterId": "base_severity_mean"
             },
             {
-              "parameterId": "param__base_speed_mean",
               "expression": "scenario.base_speed_mean",
-              "optimize": null
+              "optimize": null,
+              "parameterId": "base_speed_mean"
             }
           ],
           "places": {
-            "place__available": {
+            "Available": {
               "kind": "coloured",
               "variables": [],
               "rows": [
@@ -3860,48 +3722,48 @@
               ],
               "sharedColumns": {}
             },
-            "place__load_board": {
+            "LoadBoard": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__drivers": {
+            "Drivers": {
               "kind": "uncoloured",
               "count": {
                 "expression": "scenario.drivers",
                 "optimize": null
               }
             },
-            "place__bays": {
+            "Bays": {
               "kind": "uncoloured",
               "count": {
                 "expression": "scenario.bays",
                 "optimize": null
               }
             },
-            "place__technicians": {
+            "Technicians": {
               "kind": "uncoloured",
               "count": {
                 "expression": "scenario.technicians",
                 "optimize": null
               }
             },
-            "place__spares": {
+            "Spares": {
               "kind": "uncoloured",
               "count": {
                 "expression": "scenario.spares",
                 "optimize": null
               }
             },
-            "place__recovery": {
+            "RecoveryUnits": {
               "kind": "uncoloured",
               "count": {
                 "expression": "scenario.recovery_units",
                 "optimize": null
               }
             },
-            "place__conditions": {
+            "Conditions": {
               "kind": "coloured",
               "variables": [],
               "rows": [
@@ -3925,13 +3787,13 @@
               ],
               "sharedColumns": {}
             },
-            "place__rest": {
+            "Rest": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__rest_events": {
+            "RestEvents": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
@@ -3943,166 +3805,165 @@
       }
     },
     {
-      "id": "scenario__demand_surge",
-      "name": "Demand surge",
+      "id": "demand_surge",
       "description": "Load arrival rates multiplied by 1.5.",
       "scenarioParameters": [
         {
           "type": "integer",
-          "identifier": "trucks",
+          "id": "trucks",
           "default": 8
         },
         {
           "type": "integer",
-          "identifier": "drivers",
+          "id": "drivers",
           "default": 8
         },
         {
           "type": "integer",
-          "identifier": "bays",
+          "id": "bays",
           "default": 2
         },
         {
           "type": "integer",
-          "identifier": "technicians",
+          "id": "technicians",
           "default": 2
         },
         {
           "type": "integer",
-          "identifier": "spares",
+          "id": "spares",
           "default": 10
         },
         {
           "type": "integer",
-          "identifier": "recovery_units",
+          "id": "recovery_units",
           "default": 2
         },
         {
           "type": "real",
-          "identifier": "service_wear_limit",
+          "id": "service_wear_limit",
           "default": 0.5
         },
         {
           "type": "real",
-          "identifier": "motorway_rate",
+          "id": "motorway_rate",
           "default": 0.105
         },
         {
           "type": "real",
-          "identifier": "urban_rate",
+          "id": "urban_rate",
           "default": 0.1425
         },
         {
           "type": "real",
-          "identifier": "mountain_rate",
+          "id": "mountain_rate",
           "default": 0.072
         }
       ],
       "parameterOverrides": {
-        "param__service_wear_limit": "scenario.service_wear_limit",
-        "param__motorway_rate": "scenario.motorway_rate",
-        "param__urban_rate": "scenario.urban_rate",
-        "param__mountain_rate": "scenario.mountain_rate"
+        "service_wear_limit": "scenario.service_wear_limit",
+        "motorway_rate": "scenario.motorway_rate",
+        "urban_rate": "scenario.urban_rate",
+        "mountain_rate": "scenario.mountain_rate"
       },
       "initialState": {
         "type": "adhoc",
         "content": {
           "variables": [
             {
+              "expression": "8",
+              "optimize": null,
               "name": "trucks",
               "type": "integer",
-              "expression": "8",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "8",
+              "optimize": null,
               "name": "drivers",
               "type": "integer",
-              "expression": "8",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "2",
+              "optimize": null,
               "name": "bays",
               "type": "integer",
-              "expression": "2",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "2",
+              "optimize": null,
               "name": "technicians",
               "type": "integer",
-              "expression": "2",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "10",
+              "optimize": null,
               "name": "spares",
               "type": "integer",
-              "expression": "10",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "2",
+              "optimize": null,
               "name": "recovery_units",
               "type": "integer",
-              "expression": "2",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "0.5",
+              "optimize": null,
               "name": "service_wear_limit",
               "type": "real",
-              "expression": "0.5",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "0.105",
+              "optimize": null,
               "name": "motorway_rate",
               "type": "real",
-              "expression": "0.105",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "0.1425",
+              "optimize": null,
               "name": "urban_rate",
               "type": "real",
-              "expression": "0.1425",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "0.072",
+              "optimize": null,
               "name": "mountain_rate",
               "type": "real",
-              "expression": "0.072",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             }
           ],
           "netParameters": [
             {
-              "parameterId": "param__service_wear_limit",
               "expression": "scenario.service_wear_limit",
-              "optimize": null
+              "optimize": null,
+              "parameterId": "service_wear_limit"
             },
             {
-              "parameterId": "param__motorway_rate",
               "expression": "scenario.motorway_rate",
-              "optimize": null
+              "optimize": null,
+              "parameterId": "motorway_rate"
             },
             {
-              "parameterId": "param__urban_rate",
               "expression": "scenario.urban_rate",
-              "optimize": null
+              "optimize": null,
+              "parameterId": "urban_rate"
             },
             {
-              "parameterId": "param__mountain_rate",
               "expression": "scenario.mountain_rate",
-              "optimize": null
+              "optimize": null,
+              "parameterId": "mountain_rate"
             }
           ],
           "places": {
-            "place__available": {
+            "Available": {
               "kind": "coloured",
               "variables": [],
               "rows": [
@@ -4194,48 +4055,48 @@
               ],
               "sharedColumns": {}
             },
-            "place__load_board": {
+            "LoadBoard": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__drivers": {
+            "Drivers": {
               "kind": "uncoloured",
               "count": {
                 "expression": "scenario.drivers",
                 "optimize": null
               }
             },
-            "place__bays": {
+            "Bays": {
               "kind": "uncoloured",
               "count": {
                 "expression": "scenario.bays",
                 "optimize": null
               }
             },
-            "place__technicians": {
+            "Technicians": {
               "kind": "uncoloured",
               "count": {
                 "expression": "scenario.technicians",
                 "optimize": null
               }
             },
-            "place__spares": {
+            "Spares": {
               "kind": "uncoloured",
               "count": {
                 "expression": "scenario.spares",
                 "optimize": null
               }
             },
-            "place__recovery": {
+            "RecoveryUnits": {
               "kind": "uncoloured",
               "count": {
                 "expression": "scenario.recovery_units",
                 "optimize": null
               }
             },
-            "place__conditions": {
+            "Conditions": {
               "kind": "coloured",
               "variables": [],
               "rows": [
@@ -4259,13 +4120,13 @@
               ],
               "sharedColumns": {}
             },
-            "place__rest": {
+            "Rest": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__rest_events": {
+            "RestEvents": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
@@ -4277,202 +4138,201 @@
       }
     },
     {
-      "id": "scenario__winter_surge",
-      "name": "Winter + demand surge",
+      "id": "winter_demand_surge",
       "description": "The compound scenario: bad weather and high demand together.",
       "scenarioParameters": [
         {
           "type": "integer",
-          "identifier": "trucks",
+          "id": "trucks",
           "default": 8
         },
         {
           "type": "integer",
-          "identifier": "drivers",
+          "id": "drivers",
           "default": 8
         },
         {
           "type": "integer",
-          "identifier": "bays",
+          "id": "bays",
           "default": 2
         },
         {
           "type": "integer",
-          "identifier": "technicians",
+          "id": "technicians",
           "default": 2
         },
         {
           "type": "integer",
-          "identifier": "spares",
+          "id": "spares",
           "default": 10
         },
         {
           "type": "integer",
-          "identifier": "recovery_units",
+          "id": "recovery_units",
           "default": 2
         },
         {
           "type": "real",
-          "identifier": "service_wear_limit",
+          "id": "service_wear_limit",
           "default": 0.5
         },
         {
           "type": "real",
-          "identifier": "base_severity_mean",
+          "id": "base_severity_mean",
           "default": 1.4
         },
         {
           "type": "real",
-          "identifier": "base_speed_mean",
+          "id": "base_speed_mean",
           "default": 0.8
         },
         {
           "type": "real",
-          "identifier": "motorway_rate",
+          "id": "motorway_rate",
           "default": 0.105
         },
         {
           "type": "real",
-          "identifier": "urban_rate",
+          "id": "urban_rate",
           "default": 0.1425
         },
         {
           "type": "real",
-          "identifier": "mountain_rate",
+          "id": "mountain_rate",
           "default": 0.072
         }
       ],
       "parameterOverrides": {
-        "param__service_wear_limit": "scenario.service_wear_limit",
-        "param__base_severity_mean": "scenario.base_severity_mean",
-        "param__base_speed_mean": "scenario.base_speed_mean",
-        "param__motorway_rate": "scenario.motorway_rate",
-        "param__urban_rate": "scenario.urban_rate",
-        "param__mountain_rate": "scenario.mountain_rate"
+        "service_wear_limit": "scenario.service_wear_limit",
+        "base_severity_mean": "scenario.base_severity_mean",
+        "base_speed_mean": "scenario.base_speed_mean",
+        "motorway_rate": "scenario.motorway_rate",
+        "urban_rate": "scenario.urban_rate",
+        "mountain_rate": "scenario.mountain_rate"
       },
       "initialState": {
         "type": "adhoc",
         "content": {
           "variables": [
             {
+              "expression": "8",
+              "optimize": null,
               "name": "trucks",
               "type": "integer",
-              "expression": "8",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "8",
+              "optimize": null,
               "name": "drivers",
               "type": "integer",
-              "expression": "8",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "2",
+              "optimize": null,
               "name": "bays",
               "type": "integer",
-              "expression": "2",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "2",
+              "optimize": null,
               "name": "technicians",
               "type": "integer",
-              "expression": "2",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "10",
+              "optimize": null,
               "name": "spares",
               "type": "integer",
-              "expression": "10",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "2",
+              "optimize": null,
               "name": "recovery_units",
               "type": "integer",
-              "expression": "2",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "0.5",
+              "optimize": null,
               "name": "service_wear_limit",
               "type": "real",
-              "expression": "0.5",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "1.4",
+              "optimize": null,
               "name": "base_severity_mean",
               "type": "real",
-              "expression": "1.4",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "0.8",
+              "optimize": null,
               "name": "base_speed_mean",
               "type": "real",
-              "expression": "0.8",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "0.105",
+              "optimize": null,
               "name": "motorway_rate",
               "type": "real",
-              "expression": "0.105",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "0.1425",
+              "optimize": null,
               "name": "urban_rate",
               "type": "real",
-              "expression": "0.1425",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "0.072",
+              "optimize": null,
               "name": "mountain_rate",
               "type": "real",
-              "expression": "0.072",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             }
           ],
           "netParameters": [
             {
-              "parameterId": "param__service_wear_limit",
               "expression": "scenario.service_wear_limit",
-              "optimize": null
+              "optimize": null,
+              "parameterId": "service_wear_limit"
             },
             {
-              "parameterId": "param__base_severity_mean",
               "expression": "scenario.base_severity_mean",
-              "optimize": null
+              "optimize": null,
+              "parameterId": "base_severity_mean"
             },
             {
-              "parameterId": "param__base_speed_mean",
               "expression": "scenario.base_speed_mean",
-              "optimize": null
+              "optimize": null,
+              "parameterId": "base_speed_mean"
             },
             {
-              "parameterId": "param__motorway_rate",
               "expression": "scenario.motorway_rate",
-              "optimize": null
+              "optimize": null,
+              "parameterId": "motorway_rate"
             },
             {
-              "parameterId": "param__urban_rate",
               "expression": "scenario.urban_rate",
-              "optimize": null
+              "optimize": null,
+              "parameterId": "urban_rate"
             },
             {
-              "parameterId": "param__mountain_rate",
               "expression": "scenario.mountain_rate",
-              "optimize": null
+              "optimize": null,
+              "parameterId": "mountain_rate"
             }
           ],
           "places": {
-            "place__available": {
+            "Available": {
               "kind": "coloured",
               "variables": [],
               "rows": [
@@ -4564,48 +4424,48 @@
               ],
               "sharedColumns": {}
             },
-            "place__load_board": {
+            "LoadBoard": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__drivers": {
+            "Drivers": {
               "kind": "uncoloured",
               "count": {
                 "expression": "scenario.drivers",
                 "optimize": null
               }
             },
-            "place__bays": {
+            "Bays": {
               "kind": "uncoloured",
               "count": {
                 "expression": "scenario.bays",
                 "optimize": null
               }
             },
-            "place__technicians": {
+            "Technicians": {
               "kind": "uncoloured",
               "count": {
                 "expression": "scenario.technicians",
                 "optimize": null
               }
             },
-            "place__spares": {
+            "Spares": {
               "kind": "uncoloured",
               "count": {
                 "expression": "scenario.spares",
                 "optimize": null
               }
             },
-            "place__recovery": {
+            "RecoveryUnits": {
               "kind": "uncoloured",
               "count": {
                 "expression": "scenario.recovery_units",
                 "optimize": null
               }
             },
-            "place__conditions": {
+            "Conditions": {
               "kind": "coloured",
               "variables": [],
               "rows": [
@@ -4629,13 +4489,13 @@
               ],
               "sharedColumns": {}
             },
-            "place__rest": {
+            "Rest": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__rest_events": {
+            "RestEvents": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
@@ -4647,166 +4507,165 @@
       }
     },
     {
-      "id": "scenario__route_aware_winter",
-      "name": "Route-aware dispatch + winter",
+      "id": "route_aware_dispatch_winter",
       "description": "Tests whether the route restriction rule becomes more valuable in bad weather. Mountain wear limit 0.35, winter conditions.",
       "scenarioParameters": [
         {
           "type": "integer",
-          "identifier": "trucks",
+          "id": "trucks",
           "default": 8
         },
         {
           "type": "integer",
-          "identifier": "drivers",
+          "id": "drivers",
           "default": 8
         },
         {
           "type": "integer",
-          "identifier": "bays",
+          "id": "bays",
           "default": 2
         },
         {
           "type": "integer",
-          "identifier": "technicians",
+          "id": "technicians",
           "default": 2
         },
         {
           "type": "integer",
-          "identifier": "spares",
+          "id": "spares",
           "default": 10
         },
         {
           "type": "integer",
-          "identifier": "recovery_units",
+          "id": "recovery_units",
           "default": 2
         },
         {
           "type": "real",
-          "identifier": "service_wear_limit",
+          "id": "service_wear_limit",
           "default": 0.5
         },
         {
           "type": "real",
-          "identifier": "severe_route_wear_limit",
+          "id": "severe_route_wear_limit",
           "default": 0.35
         },
         {
           "type": "real",
-          "identifier": "base_severity_mean",
+          "id": "base_severity_mean",
           "default": 1.4
         },
         {
           "type": "real",
-          "identifier": "base_speed_mean",
+          "id": "base_speed_mean",
           "default": 0.8
         }
       ],
       "parameterOverrides": {
-        "param__service_wear_limit": "scenario.service_wear_limit",
-        "param__severe_route_wear_limit": "scenario.severe_route_wear_limit",
-        "param__base_severity_mean": "scenario.base_severity_mean",
-        "param__base_speed_mean": "scenario.base_speed_mean"
+        "service_wear_limit": "scenario.service_wear_limit",
+        "severe_route_wear_limit": "scenario.severe_route_wear_limit",
+        "base_severity_mean": "scenario.base_severity_mean",
+        "base_speed_mean": "scenario.base_speed_mean"
       },
       "initialState": {
         "type": "adhoc",
         "content": {
           "variables": [
             {
+              "expression": "8",
+              "optimize": null,
               "name": "trucks",
               "type": "integer",
-              "expression": "8",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "8",
+              "optimize": null,
               "name": "drivers",
               "type": "integer",
-              "expression": "8",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "2",
+              "optimize": null,
               "name": "bays",
               "type": "integer",
-              "expression": "2",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "2",
+              "optimize": null,
               "name": "technicians",
               "type": "integer",
-              "expression": "2",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "10",
+              "optimize": null,
               "name": "spares",
               "type": "integer",
-              "expression": "10",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "2",
+              "optimize": null,
               "name": "recovery_units",
               "type": "integer",
-              "expression": "2",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "0.5",
+              "optimize": null,
               "name": "service_wear_limit",
               "type": "real",
-              "expression": "0.5",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "0.35",
+              "optimize": null,
               "name": "severe_route_wear_limit",
               "type": "real",
-              "expression": "0.35",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "1.4",
+              "optimize": null,
               "name": "base_severity_mean",
               "type": "real",
-              "expression": "1.4",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "0.8",
+              "optimize": null,
               "name": "base_speed_mean",
               "type": "real",
-              "expression": "0.8",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             }
           ],
           "netParameters": [
             {
-              "parameterId": "param__service_wear_limit",
               "expression": "scenario.service_wear_limit",
-              "optimize": null
+              "optimize": null,
+              "parameterId": "service_wear_limit"
             },
             {
-              "parameterId": "param__severe_route_wear_limit",
               "expression": "scenario.severe_route_wear_limit",
-              "optimize": null
+              "optimize": null,
+              "parameterId": "severe_route_wear_limit"
             },
             {
-              "parameterId": "param__base_severity_mean",
               "expression": "scenario.base_severity_mean",
-              "optimize": null
+              "optimize": null,
+              "parameterId": "base_severity_mean"
             },
             {
-              "parameterId": "param__base_speed_mean",
               "expression": "scenario.base_speed_mean",
-              "optimize": null
+              "optimize": null,
+              "parameterId": "base_speed_mean"
             }
           ],
           "places": {
-            "place__available": {
+            "Available": {
               "kind": "coloured",
               "variables": [],
               "rows": [
@@ -4898,48 +4757,48 @@
               ],
               "sharedColumns": {}
             },
-            "place__load_board": {
+            "LoadBoard": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__drivers": {
+            "Drivers": {
               "kind": "uncoloured",
               "count": {
                 "expression": "scenario.drivers",
                 "optimize": null
               }
             },
-            "place__bays": {
+            "Bays": {
               "kind": "uncoloured",
               "count": {
                 "expression": "scenario.bays",
                 "optimize": null
               }
             },
-            "place__technicians": {
+            "Technicians": {
               "kind": "uncoloured",
               "count": {
                 "expression": "scenario.technicians",
                 "optimize": null
               }
             },
-            "place__spares": {
+            "Spares": {
               "kind": "uncoloured",
               "count": {
                 "expression": "scenario.spares",
                 "optimize": null
               }
             },
-            "place__recovery": {
+            "RecoveryUnits": {
               "kind": "uncoloured",
               "count": {
                 "expression": "scenario.recovery_units",
                 "optimize": null
               }
             },
-            "place__conditions": {
+            "Conditions": {
               "kind": "coloured",
               "variables": [],
               "rows": [
@@ -4963,13 +4822,13 @@
               ],
               "sharedColumns": {}
             },
-            "place__rest": {
+            "Rest": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__rest_events": {
+            "RestEvents": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
@@ -4983,116 +4842,97 @@
   ],
   "metrics": [
     {
-      "id": "metric__loads_delivered",
-      "name": "Loads delivered on time",
+      "id": "loads_delivered_on_time",
       "description": "Loads that reached the customer inside the window.",
       "code": "return state.places.DeliveredLoads.count;"
     },
     {
-      "id": "metric__loads_late",
-      "name": "Loads delivered late",
+      "id": "loads_delivered_late",
       "description": "Loads that arrived outside the window.",
       "code": "return state.places.LateLoads.count;"
     },
     {
-      "id": "metric__loads_dropped",
-      "name": "Loads dropped",
+      "id": "loads_dropped",
       "description": "Loads nobody collected plus loads lost to a breakdown.",
       "code": "return state.places.DroppedLoads.count;"
     },
     {
-      "id": "metric__service_level",
-      "name": "Service level",
+      "id": "service_level",
       "description": "Share of offered loads delivered on time.",
       "code": "const delivered = state.places.DeliveredLoads.count;\nconst late = state.places.LateLoads.count;\nconst dropped = state.places.DroppedLoads.count;\nconst offered = delivered + late + dropped;\nreturn offered === 0 ? 1 : delivered / offered;"
     },
     {
-      "id": "metric__revenue",
-      "name": "Revenue",
+      "id": "revenue",
       "description": "Revenue from delivered loads. Late loads are paid at a discount.",
       "code": "const onTime = state.places.DeliveredLoads.tokens.reduce(\n  (total, load) => total + load.revenue, 0);\nconst late = state.places.LateLoads.tokens.reduce(\n  (total, load) => total + load.revenue * (1 - parameters.late_penalty_fraction), 0);\nreturn onTime + late;"
     },
     {
-      "id": "metric__total_fuel",
-      "name": "Total fuel burned",
+      "id": "total_fuel_burned",
       "description": "Litres consumed across the fleet.",
       "code": "const fleet = state.places.Available.tokens.concat(state.places.OnRoute.tokens.concat(state.places.Returning.tokens.concat(state.places.DepotQueue.tokens.concat(state.places.InBay.tokens.concat(state.places.AwaitingParts.tokens.concat(state.places.Stranded.tokens.concat(state.places.UnderRecovery.tokens.concat(state.places.Rest.tokens.concat(state.places.NeedsRepair.tokens)))))))));\nreturn fleet.reduce((total, truck) => total + truck.fuel_burned, 0);"
     },
     {
-      "id": "metric__operating_cost",
-      "name": "Operating cost",
+      "id": "operating_cost",
       "description": "Fuel cost plus repairs and services.",
       "code": "const fleet = state.places.Available.tokens.concat(state.places.OnRoute.tokens.concat(state.places.Returning.tokens.concat(state.places.DepotQueue.tokens.concat(state.places.InBay.tokens.concat(state.places.AwaitingParts.tokens.concat(state.places.Stranded.tokens.concat(state.places.UnderRecovery.tokens.concat(state.places.Rest.tokens.concat(state.places.NeedsRepair.tokens)))))))));\nconst fuel = fleet.reduce((total, truck) => total + truck.fuel_burned, 0) * parameters.fuel_cost_per_unit;\nconst repairs = state.places.RepairsDone.count * parameters.repair_cost;\nconst services = state.places.ServicesDone.count * parameters.service_cost;\nconst rest = state.places.RestEvents.count * parameters.rest_penalty;\nreturn fuel + repairs + services + rest;"
     },
     {
-      "id": "metric__profit",
-      "name": "Profit",
+      "id": "profit",
       "description": "Revenue minus operating cost minus late delivery penalties.",
       "code": "const onTime = state.places.DeliveredLoads.tokens.reduce(\n  (total, load) => total + load.revenue, 0);\nconst late = state.places.LateLoads.tokens.reduce(\n  (total, load) => total + load.revenue * (1 - parameters.late_penalty_fraction), 0);\nconst revenue = onTime + late;\nconst fleet = state.places.Available.tokens.concat(state.places.OnRoute.tokens.concat(state.places.Returning.tokens.concat(state.places.DepotQueue.tokens.concat(state.places.InBay.tokens.concat(state.places.AwaitingParts.tokens.concat(state.places.Stranded.tokens.concat(state.places.UnderRecovery.tokens.concat(state.places.Rest.tokens.concat(state.places.NeedsRepair.tokens)))))))));\nconst fuel = fleet.reduce((total, truck) => total + truck.fuel_burned, 0) * parameters.fuel_cost_per_unit;\nconst repairs = state.places.RepairsDone.count * parameters.repair_cost;\nconst services = state.places.ServicesDone.count * parameters.service_cost;\nconst rest = state.places.RestEvents.count * parameters.rest_penalty;\nreturn revenue - fuel - repairs - services - rest;"
     },
     {
-      "id": "metric__roadside_failures",
-      "name": "Roadside failures",
+      "id": "roadside_failures",
       "description": "Breakdowns away from the depot.",
       "code": "return state.places.RoadsideEvents.count;"
     },
     {
-      "id": "metric__services",
-      "name": "Planned services",
+      "id": "planned_services",
       "description": "Trucks brought in on the wear rule and returned to as-new condition.",
       "code": "return state.places.ServicesDone.count;"
     },
     {
-      "id": "metric__repairs",
-      "name": "Unplanned repairs",
+      "id": "unplanned_repairs",
       "description": "Trucks repaired after a breakdown.",
       "code": "return state.places.RepairsDone.count;"
     },
     {
-      "id": "metric__deferred_services",
-      "name": "Services deferred",
+      "id": "services_deferred",
       "description": "Times a truck was due for a service, found the workshop full.",
       "code": "return state.places.DeferredServices.count;"
     },
     {
-      "id": "metric__rest_events",
-      "name": "Driver rest events",
+      "id": "driver_rest_events",
       "description": "Times a truck was sent to mandatory rest.",
       "code": "return state.places.RestEvents.count;"
     },
     {
-      "id": "metric__trucks_earning",
-      "name": "Trucks earning",
+      "id": "trucks_earning",
       "description": "Trucks on a route right now.",
       "code": "return state.places.OnRoute.count;"
     },
     {
-      "id": "metric__trucks_off_road",
-      "name": "Trucks off the road",
+      "id": "trucks_off_the_road",
       "description": "Trucks in a bay, waiting for a part, under recovery, or resting.",
       "code": "return state.places.InBay.count + state.places.AwaitingParts.count + state.places.Stranded.count + state.places.UnderRecovery.count + state.places.Rest.count + state.places.NeedsRepair.count;"
     },
     {
-      "id": "metric__fleet_utilisation",
-      "name": "Fleet utilisation",
+      "id": "fleet_utilisation",
       "description": "Fraction of trucks on route or returning vs the total fleet.",
       "code": "const fleet = state.places.Available.tokens.concat(state.places.OnRoute.tokens.concat(state.places.Returning.tokens.concat(state.places.DepotQueue.tokens.concat(state.places.InBay.tokens.concat(state.places.AwaitingParts.tokens.concat(state.places.Stranded.tokens.concat(state.places.UnderRecovery.tokens.concat(state.places.Rest.tokens.concat(state.places.NeedsRepair.tokens)))))))));\nif (fleet.length === 0) return 0;\nconst earning = state.places.OnRoute.count + state.places.Returning.count;\nreturn earning / fleet.length;"
     },
     {
-      "id": "metric__avg_brake_wear",
-      "name": "Average brake wear",
+      "id": "average_brake_wear",
       "description": "Mean brake wear across the fleet.",
       "code": "const fleet = state.places.Available.tokens.concat(state.places.OnRoute.tokens.concat(state.places.Returning.tokens.concat(state.places.DepotQueue.tokens.concat(state.places.InBay.tokens.concat(state.places.AwaitingParts.tokens.concat(state.places.Stranded.tokens.concat(state.places.UnderRecovery.tokens.concat(state.places.Rest.tokens.concat(state.places.NeedsRepair.tokens)))))))));\nif (fleet.length === 0) return 0;\nreturn fleet.reduce((t, tr) => t + tr.brake_wear, 0) / fleet.length;"
     },
     {
-      "id": "metric__avg_engine_wear",
-      "name": "Average engine wear",
+      "id": "average_engine_wear",
       "description": "Mean engine wear across the fleet.",
       "code": "const fleet = state.places.Available.tokens.concat(state.places.OnRoute.tokens.concat(state.places.Returning.tokens.concat(state.places.DepotQueue.tokens.concat(state.places.InBay.tokens.concat(state.places.AwaitingParts.tokens.concat(state.places.Stranded.tokens.concat(state.places.UnderRecovery.tokens.concat(state.places.Rest.tokens.concat(state.places.NeedsRepair.tokens)))))))));\nif (fleet.length === 0) return 0;\nreturn fleet.reduce((t, tr) => t + tr.engine_wear, 0) / fleet.length;"
     },
     {
-      "id": "metric__avg_tyre_wear",
-      "name": "Average tyre wear",
+      "id": "average_tyre_wear",
       "description": "Mean tyre wear across the fleet.",
       "code": "const fleet = state.places.Available.tokens.concat(state.places.OnRoute.tokens.concat(state.places.Returning.tokens.concat(state.places.DepotQueue.tokens.concat(state.places.InBay.tokens.concat(state.places.AwaitingParts.tokens.concat(state.places.Stranded.tokens.concat(state.places.UnderRecovery.tokens.concat(state.places.Rest.tokens.concat(state.places.NeedsRepair.tokens)))))))));\nif (fleet.length === 0) return 0;\nreturn fleet.reduce((t, tr) => t + tr.tyre_wear, 0) / fleet.length;"
     }

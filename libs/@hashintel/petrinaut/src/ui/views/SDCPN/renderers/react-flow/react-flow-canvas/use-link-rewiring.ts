@@ -34,17 +34,16 @@ const endedOnPane = (event: MouseEvent | TouchEvent): boolean => {
   );
 };
 
-type MovingEnd = Pick<CanvasLinkRewire, "fusionId" | "from"> & {
+type MovingEnd = Pick<CanvasLinkRewire, "from"> & {
   end: CanvasLinkEndName;
 };
 
 // React Flow builds the connection around the end that stays, so the end
 // dropped has the name of the end picked up.
 const rewireOnto = (
-  { fusionId, from, end }: MovingEnd,
+  { from, end }: MovingEnd,
   connection: FlowConnection,
 ): CanvasLinkRewire => ({
-  fusionId,
   from,
   onto: linkEnd(toCanvasConnection(connection), end),
 });
@@ -96,13 +95,11 @@ export const useLinkRewiring = (
       : {
           onReconnectStart: (_event, edge, keptEnd) => {
             // Only a fusion link offers its ends to drag.
-            const fusion = fusionItemOf(edge);
-            if (!fusion) {
+            if (!fusionItemOf(edge)) {
               return;
             }
             const end = keptEnd === "source" ? "target" : "source";
             moving.current = {
-              fusionId: fusion.id,
               from: linkEnd(toCanvasConnection(edge), end),
               end,
             };
@@ -120,8 +117,7 @@ export const useLinkRewiring = (
               connection.toHandle === null &&
               endedOnPane(event)
             ) {
-              const { fusionId, from } = moving.current;
-              rewireLink({ fusionId, from, onto: null });
+              rewireLink({ from: moving.current.from, onto: null });
             }
             moving.current = null;
             setIsRewiring(false);

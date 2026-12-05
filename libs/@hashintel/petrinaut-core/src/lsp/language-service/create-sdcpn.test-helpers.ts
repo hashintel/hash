@@ -12,7 +12,9 @@ type PartialColor = Omit<Partial<Color>, "elements"> & {
 };
 
 /**
- * Helper to simplify writing of initial state for tests
+ * Helper to simplify writing of initial state for tests. An entity left
+ * without an id takes one from its position: `Place1`, `Transition1`,
+ * `Color1`, `DE1`, `param1`, and `element1` within a token type.
  */
 export function createSDCPN(options?: {
   types?: Array<PartialColor>;
@@ -31,26 +33,22 @@ export function createSDCPN(options?: {
 
   return {
     types: types.map((type, index) => ({
-      id: type.id ?? `color_${index + 1}`,
-      name: type.name ?? `Color${index + 1}`,
+      id: type.id ?? `Color${index + 1}`,
       iconSlug: type.iconSlug ?? "circle",
       displayColor: type.displayColor ?? "#FF0000",
       elements: (type.elements ?? []).map((el, elIndex) => ({
-        elementId: el.elementId ?? `element_${elIndex + 1}`,
-        name: el.name ?? `element${elIndex + 1}`,
+        id: el.id ?? `element${elIndex + 1}`,
         type: el.type ?? "real",
       })),
     })),
     differentialEquations: differentialEquations.map((de, index) => ({
-      id: de.id ?? `de_${index + 1}`,
-      colorId: de.colorId ?? "color_1",
-      name: de.name ?? `DE${index + 1}`,
+      id: de.id ?? `DE${index + 1}`,
+      colorId: de.colorId ?? "Color1",
       code: de.code ?? "",
       arity: de.arity ?? 1,
     })),
     places: places.map((place, index) => ({
-      id: place.id ?? `place_${index + 1}`,
-      name: place.name ?? `Place${index + 1}`,
+      id: place.id ?? `Place${index + 1}`,
       colorId: place.colorId ?? null,
       dynamicsEnabled: place.dynamicsEnabled ?? false,
       ...(place.dynamics === undefined ? {} : { dynamics: place.dynamics }),
@@ -61,8 +59,7 @@ export function createSDCPN(options?: {
       y: place.y ?? 0,
     })),
     transitions: transitions.map((transition, index) => ({
-      id: transition.id ?? `transition_${index + 1}`,
-      name: transition.name ?? `Transition${index + 1}`,
+      id: transition.id ?? `Transition${index + 1}`,
       inputArcs: transition.inputArcs ?? [],
       outputArcs: transition.outputArcs ?? [],
       lambdaType: transition.lambdaType ?? "predicate",
@@ -72,9 +69,8 @@ export function createSDCPN(options?: {
       y: transition.y ?? 0,
     })),
     parameters: parameters.map((param, index) => ({
-      id: param.id ?? `param_${index + 1}`,
+      id: param.id ?? `param${index + 1}`,
       name: param.name ?? `Param${index + 1}`,
-      variableName: param.variableName ?? `param${index + 1}`,
       type: param.type ?? "real",
       defaultValue: param.defaultValue ?? "0",
     })),

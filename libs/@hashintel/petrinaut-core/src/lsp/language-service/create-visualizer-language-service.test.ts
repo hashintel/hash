@@ -59,23 +59,22 @@ const baseSdcpn = createSDCPN({
     {
       id: "f8e9d7c6-b5a4-3210-fedc-ba9876543210",
       elements: [
-        { name: "x", type: "real" },
-        { name: "y", type: "real" },
-        { name: "id", type: "uuid" },
+        { id: "x", type: "real" },
+        { id: "y", type: "real" },
+        { id: "id", type: "uuid" },
       ],
     },
   ],
   places: [
     {
-      id: "p1",
-      name: "Space",
+      id: "Space",
       colorId: "f8e9d7c6-b5a4-3210-fedc-ba9876543210",
       visualizerCode: "",
     },
   ],
   parameters: [
-    { id: "param1", variableName: "planet_radius", type: "real" },
-    { id: "param2", variableName: "show_labels", type: "boolean" },
+    { id: "planet_radius", type: "real" },
+    { id: "show_labels", type: "boolean" },
   ],
 });
 
@@ -98,7 +97,7 @@ describe("VisualizerLanguageServer diagnostics", () => {
     const server = createServer(sdcpn);
 
     it.for(placesWithVisualizers)(
-      "type-checks the visualizer of $name with no errors",
+      "type-checks the visualizer of $id with no errors",
       (place) => {
         expect(describeDiagnostics(diagnosticsFor(server, place.id))).toEqual(
           [],
@@ -115,7 +114,7 @@ describe("VisualizerLanguageServer diagnostics", () => {
     ].join("\n");
     const diagnostics = diagnosticsFor(
       createServer(withVisualizer(code)),
-      "p1",
+      "Space",
     );
 
     expect(diagnostics.map((diagnostic) => diagnostic.code)).toEqual([
@@ -134,7 +133,7 @@ describe("VisualizerLanguageServer diagnostics", () => {
     ].join("\n");
     const diagnostics = diagnosticsFor(
       createServer(withVisualizer(code)),
-      "p1",
+      "Space",
     );
 
     expect(diagnostics.map((diagnostic) => diagnostic.code)).toEqual([2307]);
@@ -144,7 +143,7 @@ describe("VisualizerLanguageServer diagnostics", () => {
     const code = `export default Visualization(() => {\n  const [n] = React.useState(0);\n  return <Visualizer.Svg>{n}</Visualizer.Svg>;\n});`;
     const diagnostics = diagnosticsFor(
       createServer(withVisualizer(code)),
-      "p1",
+      "Space",
     );
 
     expect(diagnostics.map((diagnostic) => diagnostic.code)).toEqual([2304]);
@@ -154,7 +153,7 @@ describe("VisualizerLanguageServer diagnostics", () => {
     const code = `export default Visualization(() => <Visualizer.Svg viewBox="0 0 10 10" strokeWidht={2} />);`;
     const diagnostics = diagnosticsFor(
       createServer(withVisualizer(code)),
-      "p1",
+      "Space",
     );
 
     expect(diagnostics.map((diagnostic) => diagnostic.code)).toEqual([2322]);
@@ -165,7 +164,7 @@ describe("VisualizerLanguageServer diagnostics", () => {
     const code = `export default Visualization(({ tokens }) => (\n  <Visualizer.Svg>{tokens.map((token) => <circle key={String(token.id)} cx={token.x} cy={token.z} />)}</Visualizer.Svg>\n));`;
     const diagnostics = diagnosticsFor(
       createServer(withVisualizer(code)),
-      "p1",
+      "Space",
     );
 
     expect(diagnostics.map((diagnostic) => diagnostic.code)).toEqual([2339]);
@@ -176,7 +175,7 @@ describe("VisualizerLanguageServer diagnostics", () => {
     const code = `export default Visualization(() => <Visualizer.Svg><g style={{ opacity: 0.5, fill: "red" }} /></Visualizer.Svg>);`;
     const diagnostics = diagnosticsFor(
       createServer(withVisualizer(code)),
-      "p1",
+      "Space",
     );
 
     expect(describeDiagnostics(diagnostics)).toEqual([]);
@@ -190,8 +189,8 @@ describe("VisualizerLanguageServer diagnostics", () => {
       "export default Visualization(({ tokens }) => <Visualizer.Svg>{tokens[0].missing}</Visualizer.Svg>);",
       "return <Visualizer.Svg>{parameters.missing}</Visualizer.Svg>;",
     ]) {
-      server.updateDocumentContent(codePath("p1"), code);
-      expect(diagnosticsFor(server, "p1")).toMatchObject([
+      server.updateDocumentContent(codePath("Space"), code);
+      expect(diagnosticsFor(server, "Space")).toMatchObject([
         { code: 2339, start: code.indexOf("missing"), length: 7 },
       ]);
     }
@@ -206,7 +205,10 @@ describe("VisualizerLanguageServer diagnostics", () => {
     '<Visualizer.Svg href="#target" />',
   ])("rejects unsupported drawing options: %s", (element) => {
     expect(
-      diagnosticsFor(createServer(withVisualizer(`return ${element};`)), "p1"),
+      diagnosticsFor(
+        createServer(withVisualizer(`return ${element};`)),
+        "Space",
+      ),
     ).not.toEqual([]);
   });
 
@@ -225,7 +227,7 @@ describe("VisualizerLanguageServer diagnostics", () => {
       },
     );
 
-    expect(server.getFileContent(codePath("p1"))).toBeUndefined();
+    expect(server.getFileContent(codePath("Space"))).toBeUndefined();
   });
 });
 
@@ -234,7 +236,7 @@ describe("VisualizerLanguageServer completions and hover", () => {
     const { offset, code } = parseCursor(codeWithCursor);
     const server = createServer(withVisualizer(code));
     const completions = server.getCompletionsAtPosition(
-      codePath("p1"),
+      codePath("Space"),
       offset,
       undefined,
     );
@@ -286,7 +288,7 @@ describe("VisualizerLanguageServer completions and hover", () => {
       `return <Visualizer.Svg>{tok${CURSOR}ens.length}</Visualizer.Svg>;`,
     );
     const server = createServer(withVisualizer(code));
-    const info = server.getQuickInfoAtPosition(codePath("p1"), offset);
+    const info = server.getQuickInfoAtPosition(codePath("Space"), offset);
 
     expect(ts.displayPartsToString(info?.displayParts)).toBe(
       "(parameter) tokens: Tokens",

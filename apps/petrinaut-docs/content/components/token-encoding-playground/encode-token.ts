@@ -20,7 +20,8 @@ import type {
 
 /** One dimension of the token type the reader declares. */
 export interface Dimension {
-  name: string;
+  /** What a token holds the dimension's value under. */
+  id: string;
   type: ColorElementType;
 }
 
@@ -36,37 +37,30 @@ export interface EncodedToken {
 /** An encoded token, or why the source or its values could not be encoded. */
 export type TokenEncoding = EncodedToken | { error: string };
 
-/** Whether more than one of `dimensions` has `name`. */
-export const isNameShared = (
+/** Whether more than one of `dimensions` has `id`. */
+export const isIdShared = (
   dimensions: readonly Dimension[],
-  name: string,
-): boolean =>
-  dimensions.filter((dimension) => dimension.name === name).length > 1;
+  id: string,
+): boolean => dimensions.filter((dimension) => dimension.id === id).length > 1;
 
 /**
  * Encodes `input` as one token of the type `dimensions` declare. Throws the
  * codec's own message when a value cannot be coerced to its dimension's type,
- * and refuses two dimensions of one name: a token holds one value per name,
- * so the second would be read back in place of the first.
+ * and refuses two dimensions of one id: a token holds one value per id, so
+ * the second would be read back in place of the first.
  */
 export const encodeToken = (
   dimensions: readonly Dimension[],
   input: Record<string, unknown>,
 ): EncodedToken => {
-  const repeated = dimensions.find(({ name }) =>
-    isNameShared(dimensions, name),
-  );
+  const repeated = dimensions.find(({ id }) => isIdShared(dimensions, id));
   if (repeated !== undefined) {
     throw new Error(
-      `Two dimensions are named "${repeated.name}". Give each a name of its own.`,
+      `Two dimensions have the ID "${repeated.id}". Give each an ID of its own.`,
     );
   }
   const layout = computeTokenSlotLayout(
-    dimensions.map((dimension, index) => ({
-      elementId: `dimension-${index}`,
-      name: dimension.name,
-      type: dimension.type,
-    })),
+    dimensions.map(({ id, type }) => ({ id, type })),
   );
   // A run interns every string of every token in one pool. A single token
   // needs only its own, so each encoding starts an empty one.

@@ -11,7 +11,7 @@ import {
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 
 import { parseLedgerComments } from "@hashintel/brunch-agent";
-import { createJsonDocHandle, toPetrinautId } from "@hashintel/petrinaut-core";
+import { createJsonDocHandle } from "@hashintel/petrinaut-core";
 import { Petrinaut } from "@hashintel/petrinaut/ui";
 
 import { fixedBrunchAssistant } from "../chat/testing/fixed-brunch-assistant";
@@ -50,7 +50,7 @@ afterEach(() => {
   localStorage.clear();
 });
 
-const reservoirId = toPetrinautId("reservoir");
+const reservoirId = "Reservoir";
 
 /** One accepted commit: the reservoir and a reflection naming its place by the id Brunch wrote. */
 const messages: LedgerHistoryMessage[] = [
@@ -85,7 +85,7 @@ const messages: LedgerHistoryMessage[] = [
               "reflection/create",
               {
                 text: "The Reservoir place stands in for the stored volume.",
-                netElements: [{ kind: "place", id: "reservoir" }],
+                netElements: [{ kind: "place", id: reservoirId }],
                 entities: ["$0"],
               },
             ],
@@ -127,7 +127,6 @@ test("a reflection's net elements become the editor's selection, which the Ledge
             places: [
               {
                 id: reservoirId,
-                name: "Reservoir",
                 colorId: null,
                 dynamicsEnabled: false,
                 x: 0,
@@ -189,7 +188,7 @@ test("after a version load, the Ledger marks the reflection on an element the op
               "reflection/create",
               {
                 text: "The Overflow place holds what the reservoir sheds.",
-                netElements: [{ kind: "place", id: "overflow" }],
+                netElements: [{ kind: "place", id: "Overflow" }],
                 entities: ["e1"],
               },
             ],
@@ -229,7 +228,6 @@ test("after a version load, the Ledger marks the reflection on an element the op
             places: [
               {
                 id: reservoirId,
-                name: "Reservoir",
                 colorId: null,
                 dynamicsEnabled: false,
                 x: 0,

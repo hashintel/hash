@@ -288,7 +288,7 @@ const BestParametersSweep = ({
     title: "SIR",
     definition: sirSdcpnContextValue.petriNetDefinition,
     experiment: sweep,
-    metric: { id: "infected", name: "Infected", code: "return 0;" },
+    metric: { id: "infected", code: "return 0;" },
     objective: { direction: "maximize", steps: 6 },
     runsPerStep: 8,
   });

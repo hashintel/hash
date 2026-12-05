@@ -1,12 +1,15 @@
 import { use } from "react";
 
+import {
+  documentEntityKinds,
+  type PetrinautMutations,
+} from "@hashintel/petrinaut-core";
+
 import { ActiveNetContext } from "../document/active-net-context";
 import { useCoreInstance } from "../document/use-petrinaut-instance";
 import { useHostRulesFeedback } from "./use-host-rules-feedback";
 import { useReadOnlyFeedback } from "./use-read-only-feedback";
 import { mutationBlockedBy, useReadOnlyReason } from "./use-read-only-reason";
-
-import type { PetrinautMutations } from "@hashintel/petrinaut-core";
 
 type PetrinautMutationInput<Name extends keyof PetrinautMutations> = Parameters<
   PetrinautMutations[Name]
@@ -36,6 +39,21 @@ const documentWideMutations: ReadonlySet<keyof PetrinautMutations> = new Set([
   "removeComponent",
   "setImplementation",
 ]);
+
+/**
+ * Whether a mutation acts on the document as a whole. A rename does for a
+ * component, a metric, a scenario and a scenario parameter, and acts on the
+ * open net for every other kind.
+ */
+const actsOnDocument = <Name extends keyof PetrinautMutations>(
+  name: Name,
+  input: PetrinautMutationInput<Name>,
+): boolean =>
+  documentWideMutations.has(name) ||
+  (name === "renameEntity" &&
+    documentEntityKinds.has(
+      (input as PetrinautMutationInput<"renameEntity">).kind,
+    ));
 
 /**
  * React-facing bundle of atomic SDCPN mutations.
@@ -72,7 +90,7 @@ export function usePetrinautMutations(): GuardedPetrinautMutations {
         notifyReadOnly();
         return false;
       }
-      const nextInput = documentWideMutations.has(name)
+      const nextInput = actsOnDocument(name, input)
         ? input
         : ({
             ...input,

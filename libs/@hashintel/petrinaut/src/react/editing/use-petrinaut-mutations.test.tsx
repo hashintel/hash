@@ -4,8 +4,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, test, vi } from "vitest";
 
-import { toPetrinautId, type SDCPN } from "@hashintel/petrinaut-core";
-
 import {
   NotificationsContext,
   type AddNotificationInput,
@@ -17,6 +15,7 @@ import {
 } from "./editor-test-harness";
 import { usePetrinautMutations } from "./use-petrinaut-mutations";
 
+import type { SDCPN } from "@hashintel/petrinaut-core";
 import type { ReactNode } from "react";
 
 const makeSDCPN = (partial?: Partial<SDCPN>): SDCPN => ({
@@ -57,8 +56,7 @@ describe("usePetrinautMutations", () => {
 
       act(() => {
         result.current.addPlace({
-          id: "p1",
-          name: "Place1",
+          id: "Place1",
           colorId: null,
           dynamicsEnabled: false,
           x: 0,
@@ -68,7 +66,7 @@ describe("usePetrinautMutations", () => {
 
       const places = instance.definition.get().places;
       expect(places).toHaveLength(1);
-      expect(places[0]!.id).toBe(toPetrinautId("p1"));
+      expect(places[0]!.id).toBe("Place1");
     });
   });
 
@@ -81,8 +79,7 @@ describe("usePetrinautMutations", () => {
 
       act(() => {
         result.current.addPlace({
-          id: "p1",
-          name: "P1",
+          id: "Queue",
           colorId: null,
           dynamicsEnabled: false,
           x: 0,
@@ -101,8 +98,7 @@ describe("usePetrinautMutations", () => {
 
       act(() => {
         result.current.addPlace({
-          id: "p1",
-          name: "P1",
+          id: "Queue",
           colorId: null,
           dynamicsEnabled: false,
           x: 0,
@@ -122,8 +118,7 @@ describe("usePetrinautMutations", () => {
 
         act(() => {
           result.current.addPlace({
-            id: "p1",
-            name: "P1",
+            id: "Queue",
             colorId: null,
             dynamicsEnabled: false,
             x: 0,
@@ -143,8 +138,7 @@ describe("usePetrinautMutations", () => {
 
       act(() => {
         result.current.addScenario({
-          id: "scenario-1",
-          name: "Default",
+          id: "baseline",
           scenarioParameters: [],
           parameterOverrides: {},
           initialState: { type: "per_place", content: {} },
@@ -162,8 +156,7 @@ describe("usePetrinautMutations", () => {
 
       act(() => {
         result.current.addScenario({
-          id: "scenario-1",
-          name: "Default",
+          id: "baseline",
           scenarioParameters: [],
           parameterOverrides: {},
           initialState: { type: "per_place", content: {} },
@@ -190,8 +183,7 @@ describe("usePetrinautMutations", () => {
 
       act(() => {
         result.current.addPlace({
-          id: "p1",
-          name: "P1",
+          id: "Queue",
           colorId: null,
           dynamicsEnabled: false,
           x: 0,
@@ -209,8 +201,7 @@ describe("usePetrinautMutations", () => {
       const sdcpn = makeSDCPN({
         places: [
           {
-            id: "p1",
-            name: "P1",
+            id: "Queue",
             colorId: null,
             dynamicsEnabled: false,
             x: 0,
@@ -229,7 +220,7 @@ describe("usePetrinautMutations", () => {
       act(() => {
         result.current.commitNodePositions({
           commits: [
-            { id: "p1", itemType: "place", position: { x: 100, y: 200 } },
+            { id: "Queue", itemType: "place", position: { x: 100, y: 200 } },
           ],
         });
       });
@@ -240,8 +231,7 @@ describe("usePetrinautMutations", () => {
 
   test("each mutation says whether it went through", () => {
     const place = {
-      id: "p1",
-      name: "P1",
+      id: "Queue",
       colorId: null,
       dynamicsEnabled: false,
       x: 0,
@@ -285,8 +275,7 @@ test.each([
     });
     act(() => {
       result.current.addPlace({
-        id: "blocked",
-        name: "Blocked",
+        id: "Blocked",
         colorId: null,
         dynamicsEnabled: false,
         x: 0,
@@ -314,8 +303,7 @@ test("allowed scenario mutations in Simulate stay quiet", () => {
   });
   act(() => {
     result.current.addScenario({
-      id: "scenario",
-      name: "Scenario",
+      id: "baseline",
       scenarioParameters: [],
       parameterOverrides: {},
       initialState: { type: "per_place", content: {} },
@@ -327,8 +315,7 @@ test("allowed scenario mutations in Simulate stay quiet", () => {
 
 describe("visualizer edits during simulation", () => {
   const place = {
-    id: "p1",
-    name: "Place",
+    id: "Queue",
     colorId: null,
     dynamicsEnabled: false,
     x: 0,
@@ -347,7 +334,7 @@ describe("visualizer edits during simulation", () => {
       });
       act(() => {
         result.current.updatePlace({
-          placeId: "p1",
+          placeId: "Queue",
           update: { visualizerCode: "edited" },
         });
       });
@@ -356,17 +343,17 @@ describe("visualizer edits during simulation", () => {
       );
       act(() => {
         result.current.updatePlace({
-          placeId: "p1",
-          update: { visualizerCode: "blocked", name: "Changed" },
+          placeId: "Queue",
+          update: { visualizerCode: "blocked", description: "Changed" },
         });
       });
-      expect(instance.definition.get().places[0]).toMatchObject({
-        name: "Place",
-        visualizerCode: "edited",
-      });
+      expect(instance.definition.get().places[0]?.visualizerCode).toBe(
+        "edited",
+      );
+      expect(instance.definition.get().places[0]?.description).toBeUndefined();
       act(() => {
         result.current.updatePlace({
-          placeId: "p1",
+          placeId: "Queue",
           update: { visualizerCode: undefined },
         });
       });
@@ -388,7 +375,7 @@ describe("visualizer edits during simulation", () => {
       });
       act(() => {
         result.current.updatePlace({
-          placeId: "p1",
+          placeId: "Queue",
           update: { visualizerCode: "edited" },
         });
       });
@@ -397,4 +384,174 @@ describe("visualizer edits during simulation", () => {
       );
     },
   );
+});
+
+describe("renameEntity", () => {
+  const placeOf = (id: string) => ({
+    id,
+    colorId: null,
+    dynamicsEnabled: false,
+    x: 0,
+    y: 0,
+  });
+  const sdcpn = makeSDCPN({
+    places: [placeOf("Queue")],
+    metrics: [{ id: "throughput", code: "return 0;" }],
+    scenarios: [
+      {
+        id: "baseline",
+        scenarioParameters: [
+          { id: "population", type: "integer", default: 10 },
+        ],
+        parameterOverrides: {},
+        initialState: { type: "per_place", content: {} },
+      },
+    ],
+    components: [
+      {
+        id: "PackingLine",
+        places: [placeOf("Buffer")],
+        transitions: [],
+        types: [],
+        differentialEquations: [],
+        parameters: [],
+      },
+    ],
+  });
+
+  type Rename = Parameters<
+    ReturnType<typeof usePetrinautMutations>["renameEntity"]
+  >[0];
+
+  /** The hook over `sdcpn`, with what it sends to the instance and what it tells the user. */
+  const setup = (options: WrapperOptions = {}) => {
+    const { Wrapper, instance } = createWrapper({ sdcpn, ...options });
+    const sent = vi.spyOn(instance.mutations, "renameEntity");
+    const addNotification = vi.fn((_notice: AddNotificationInput) => "");
+    const { result } = renderHook(usePetrinautMutations, {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <NotificationsContext value={{ addNotification }}>
+          <Wrapper>{children}</Wrapper>
+        </NotificationsContext>
+      ),
+    });
+    const rename = (input: Rename) => {
+      let went: boolean | undefined;
+      act(() => {
+        went = result.current.renameEntity(input);
+      });
+      return went;
+    };
+    return { instance, sent, addNotification, rename };
+  };
+
+  /** A rename of each kind that belongs to the document, and where its id is read. */
+  const documentRenames: [Rename, (document: SDCPN) => string | undefined][] = [
+    [
+      { kind: "component", id: "PackingLine", to: "Packing" },
+      (document) => document.components?.[0]?.id,
+    ],
+    [
+      { kind: "metric", id: "throughput", to: "flow" },
+      (document) => document.metrics?.[0]?.id,
+    ],
+    [
+      { kind: "scenario", id: "baseline", to: "seasonal" },
+      (document) => document.scenarios?.[0]?.id,
+    ],
+    [
+      {
+        kind: "scenarioParameter",
+        id: "population",
+        to: "size",
+        ownerId: "baseline",
+      },
+      (document) => document.scenarios?.[0]?.scenarioParameters[0]?.id,
+    ],
+  ];
+
+  test("renames an entity of a net in the net that is open", () => {
+    const { instance, sent, rename } = setup({
+      activeComponentId: "PackingLine",
+    });
+
+    expect(rename({ kind: "place", id: "Buffer", to: "Store" })).toBe(true);
+
+    expect(sent).toHaveBeenCalledWith({
+      kind: "place",
+      id: "Buffer",
+      to: "Store",
+      targetComponentId: "PackingLine",
+    });
+    const document = instance.definition.get();
+    expect(document.components?.[0]?.places[0]?.id).toBe("Store");
+    expect(document.places[0]?.id).toBe("Queue");
+  });
+
+  test.each(documentRenames)(
+    "renames what belongs to the document there, whichever net is open: %j",
+    (input, idIn) => {
+      const { instance, sent, rename } = setup({
+        activeComponentId: "PackingLine",
+      });
+
+      expect(rename(input)).toBe(true);
+
+      // As it was given: no component to look in.
+      expect(sent).toHaveBeenCalledWith(input);
+      expect(idIn(instance.definition.get())).toBe(input.to);
+    },
+  );
+
+  test.each(
+    documentRenames
+      .map(([input]) => input)
+      .filter(({ kind }) => kind !== "component"),
+  )(
+    "renames what the Simulate panel manages in Simulate mode and during a run: %j",
+    (input) => {
+      for (const options of [
+        { globalMode: "simulate" },
+        { simulationState: "Running" },
+      ] satisfies WrapperOptions[]) {
+        const { addNotification, rename } = setup(options);
+
+        expect(rename(input)).toBe(true);
+        expect(addNotification).not.toHaveBeenCalled();
+      }
+    },
+  );
+
+  test.each([
+    { kind: "place", id: "Queue", to: "Line" },
+    { kind: "component", id: "PackingLine", to: "Packing" },
+  ] satisfies Rename[])(
+    "refuses in Simulate mode a rename of what a net is made of: %j",
+    (input) => {
+      const { instance, addNotification, rename } = setup({
+        globalMode: "simulate",
+      });
+
+      expect(rename(input)).toBe(false);
+
+      expect(instance.definition.get()).toEqual(sdcpn);
+      expect(addNotification).toHaveBeenCalledWith(
+        expect.objectContaining({
+          message: "Switch to Edit to change this net.",
+        }),
+      );
+    },
+  );
+
+  test("refuses every rename in a document the host made read-only", () => {
+    const { instance, rename } = setup({
+      globalMode: "simulate",
+      readonly: true,
+    });
+
+    expect(rename({ kind: "metric", id: "throughput", to: "flow" })).toBe(
+      false,
+    );
+    expect(instance.definition.get().metrics?.[0]?.id).toBe("throughput");
+  });
 });

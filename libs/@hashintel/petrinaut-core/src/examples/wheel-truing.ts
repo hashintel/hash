@@ -5,7 +5,6 @@ import type { Scenario, SDCPN } from "../types/sdcpn";
 /** One scenario of the model: a batch of wheels, and how strict the check is. */
 const batchScenario = ({
   id,
-  name,
   description,
   wheels,
   initialRunout,
@@ -13,7 +12,6 @@ const batchScenario = ({
   maxPasses,
 }: {
   id: string;
-  name: string;
   description: string;
   wheels: number;
   initialRunout: number;
@@ -29,16 +27,15 @@ const batchScenario = ({
 
   return {
     id,
-    name,
     description,
-    scenarioParameters: variables.map(({ name: identifier, type, value }) => ({
+    scenarioParameters: variables.map(({ name: variable, type, value }) => ({
       type,
-      identifier,
+      id: variable,
       default: value,
     })),
     parameterOverrides: {
-      param__tolerance: "scenario.tolerance",
-      param__max_passes: "scenario.max_passes",
+      tolerance: "scenario.tolerance",
+      max_passes: "scenario.max_passes",
     },
     initialState: {
       type: "adhoc",
@@ -52,18 +49,18 @@ const batchScenario = ({
         })),
         netParameters: [
           {
-            parameterId: "param__tolerance",
+            parameterId: "tolerance",
             expression: "scenario.tolerance",
             optimize: null,
           },
           {
-            parameterId: "param__max_passes",
+            parameterId: "max_passes",
             expression: "scenario.max_passes",
             optimize: null,
           },
         ],
         places: {
-          place__laced: {
+          Laced: {
             kind: "coloured",
             variables: [],
             rows: [
@@ -463,8 +460,7 @@ export const wheelTruing: { title: string; petriNetDefinition: SDCPN } = {
       "An untimed net of typed tokens: laced wheels go over a truing stand until each is within tolerance or out of passes. Every transition is a predicate, so the run is a sequence of steps, and the runout a pass leaves is drawn from a distribution in the transition's kernel, so a run depends on its seed.",
     places: [
       {
-        id: "place__laced",
-        name: "Laced",
+        id: "Laced",
         description:
           "Wheels waiting for a pass on the truing stand, each with its runout in millimetres and the passes it has had. Holds up to 16 wheels.",
         visualizerCode: rackVisualizer({
@@ -479,7 +475,7 @@ export const wheelTruing: { title: string; petriNetDefinition: SDCPN } = {
           empty: "No wheel is waiting",
           next: nextMark,
         }),
-        colorId: "type__wheel",
+        colorId: "Wheel",
         dynamicsEnabled: false,
         capacity: 16,
         showAsInitialState: true,
@@ -487,20 +483,18 @@ export const wheelTruing: { title: string; petriNetDefinition: SDCPN } = {
         y: 0 * GRID_SIZE,
       },
       {
-        id: "place__measured",
-        name: "Measured",
+        id: "Measured",
         description:
           "Wheels just off the stand, carrying the runout the pass left. One of Accept, Retrue and Reject takes each. Holds up to 16 wheels.",
         visualizerCode: gaugeVisualizer,
-        colorId: "type__wheel",
+        colorId: "Wheel",
         dynamicsEnabled: false,
         capacity: 16,
         x: 0 * GRID_SIZE,
         y: 0 * GRID_SIZE,
       },
       {
-        id: "place__accepted",
-        name: "Accepted",
+        id: "Accepted",
         description: "Wheels within tolerance. Holds up to 16 wheels.",
         visualizerCode: rackVisualizer({
           comment: `// The wheels within tolerance. Each rim stays in its green ring: the ring is
@@ -513,15 +507,14 @@ export const wheelTruing: { title: string; petriNetDefinition: SDCPN } = {
             'count === 0 ? "none yet" : count + " accepted · " + (tokens.reduce((sum, wheel) => sum + wheel.passes, 0) / count).toFixed(1) + " passes each"',
           empty: "No wheel accepted yet",
         }),
-        colorId: "type__wheel",
+        colorId: "Wheel",
         dynamicsEnabled: false,
         capacity: 16,
         x: 32 * GRID_SIZE,
         y: -10 * GRID_SIZE,
       },
       {
-        id: "place__rejected",
-        name: "Rejected",
+        id: "Rejected",
         description:
           "Wheels still out of tolerance after their last pass. Holds up to 16 wheels.",
         visualizerCode: rackVisualizer({
@@ -535,7 +528,7 @@ export const wheelTruing: { title: string; petriNetDefinition: SDCPN } = {
             'count === 0 ? "none" : count + " rejected · worst " + tokens.reduce((worst, wheel) => Math.max(worst, wheel.runout), 0).toFixed(2) + " mm"',
           empty: "No wheel rejected",
         }),
-        colorId: "type__wheel",
+        colorId: "Wheel",
         dynamicsEnabled: false,
         capacity: 16,
         x: 32 * GRID_SIZE,
@@ -544,12 +537,11 @@ export const wheelTruing: { title: string; petriNetDefinition: SDCPN } = {
     ],
     transitions: [
       {
-        id: "transition__truing_pass",
-        name: "TruingPass",
+        id: "TruingPass",
         description:
           "One pass on the truing stand. It fires once per step while a wheel is waiting, and its kernel draws the runout the pass leaves.",
-        inputArcs: [{ placeId: "place__laced", weight: 1, type: "standard" }],
-        outputArcs: [{ placeId: "place__measured", weight: 1 }],
+        inputArcs: [{ placeId: "Laced", weight: 1, type: "standard" }],
+        outputArcs: [{ placeId: "Measured", weight: 1 }],
         lambdaType: "predicate",
         lambdaCode: `// Always holds: the stand takes the next wheel as soon as one is waiting.
 
@@ -576,13 +568,10 @@ return {
         y: 0 * GRID_SIZE,
       },
       {
-        id: "transition__accept",
-        name: "Accept",
+        id: "Accept",
         description: "Takes a measured wheel whose runout is within tolerance.",
-        inputArcs: [
-          { placeId: "place__measured", weight: 1, type: "standard" },
-        ],
-        outputArcs: [{ placeId: "place__accepted", weight: 1 }],
+        inputArcs: [{ placeId: "Measured", weight: 1, type: "standard" }],
+        outputArcs: [{ placeId: "Accepted", weight: 1 }],
         lambdaType: "predicate",
         lambdaCode: `// Holds for a wheel within tolerance.
 
@@ -598,14 +587,11 @@ return {
         y: -10 * GRID_SIZE,
       },
       {
-        id: "transition__retrue",
-        name: "Retrue",
+        id: "Retrue",
         description:
           "Sends a wheel that is still out of tolerance, with passes left, back to the stand's queue.",
-        inputArcs: [
-          { placeId: "place__measured", weight: 1, type: "standard" },
-        ],
-        outputArcs: [{ placeId: "place__laced", weight: 1 }],
+        inputArcs: [{ placeId: "Measured", weight: 1, type: "standard" }],
+        outputArcs: [{ placeId: "Laced", weight: 1 }],
         lambdaType: "predicate",
         lambdaCode: `// Holds for a wheel that is still out and has a pass left.
 
@@ -623,14 +609,11 @@ return {
         y: 14 * GRID_SIZE,
       },
       {
-        id: "transition__reject",
-        name: "Reject",
+        id: "Reject",
         description:
           "Takes a wheel that is still out of tolerance after its last pass.",
-        inputArcs: [
-          { placeId: "place__measured", weight: 1, type: "standard" },
-        ],
-        outputArcs: [{ placeId: "place__rejected", weight: 1 }],
+        inputArcs: [{ placeId: "Measured", weight: 1, type: "standard" }],
+        outputArcs: [{ placeId: "Rejected", weight: 1 }],
         lambdaType: "predicate",
         lambdaCode: `// Holds for a wheel that is still out and has had its last pass.
 
@@ -650,21 +633,18 @@ return {
     ],
     types: [
       {
-        id: "type__wheel",
-        name: "Wheel",
+        id: "Wheel",
         description:
           "A bicycle wheel, tracked by its runout (the wobble of the rim, in millimetres) and the truing passes it has had.",
         iconSlug: "circle",
         displayColor: "#E67E22",
         elements: [
           {
-            elementId: "element__runout",
-            name: "runout",
+            id: "runout",
             type: "real",
           },
           {
-            elementId: "element__passes",
-            name: "passes",
+            id: "passes",
             type: "integer",
           },
         ],
@@ -673,38 +653,33 @@ return {
     differentialEquations: [],
     parameters: [
       {
-        id: "param__tolerance",
+        id: "tolerance",
         name: "Tolerance",
-        variableName: "tolerance",
         type: "real",
         defaultValue: "0.5",
       },
       {
-        id: "param__max_passes",
+        id: "max_passes",
         name: "Max Passes",
-        variableName: "max_passes",
         type: "integer",
         defaultValue: "4",
       },
       {
-        id: "param__correction",
+        id: "correction",
         name: "Correction",
-        variableName: "correction",
         type: "real",
         defaultValue: "0.45",
       },
       {
-        id: "param__spread",
+        id: "spread",
         name: "Spread",
-        variableName: "spread",
         type: "real",
         defaultValue: "0.25",
       },
     ],
     scenarios: [
       batchScenario({
-        id: "scenario__batch_of_six",
-        name: "Batch of Six",
+        id: "batch_of_six",
         description:
           "Six wheels laced 3 mm out, a tolerance of 0.5 mm and at most four passes each. Run it as a Stochastic simulation to read the expected yield by step.",
         wheels: 6,
@@ -713,8 +688,7 @@ return {
         maxPasses: 4,
       }),
       batchScenario({
-        id: "scenario__tight_tolerance",
-        name: "Tight Tolerance",
+        id: "tight_tolerance",
         description:
           "The same batch held to 0.25 mm: most wheels use every pass, and fewer make it.",
         wheels: 6,
@@ -725,16 +699,14 @@ return {
     ],
     metrics: [
       {
-        id: "metric__yield",
-        name: "Yield",
+        id: "yield",
         description: "Share of the wheels done so far that were accepted.",
         code: `const accepted = state.places.Accepted.count;
 const done = accepted + state.places.Rejected.count;
 return done === 0 ? 0 : accepted / done;`,
       },
       {
-        id: "metric__passes_per_accepted_wheel",
-        name: "Passes per accepted wheel",
+        id: "passes_per_accepted_wheel",
         description: "Mean number of truing passes an accepted wheel took.",
         code: `const accepted = state.places.Accepted.count;
 if (accepted === 0) return 0;

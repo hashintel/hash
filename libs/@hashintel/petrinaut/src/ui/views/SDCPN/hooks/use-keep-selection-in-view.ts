@@ -61,7 +61,7 @@ const selectedNodesOf = (scene: CanvasScene, selection: SelectionMap) => {
   const ids = new Set(selection.keys());
   const selectedLinks = [
     ...scene.arcs.filter((arc) => selection.has(arc.id)),
-    ...scene.fusions.filter((link) => selection.has(link.fusionId)),
+    ...scene.fusions.filter((link) => selection.has(link.fusionKey)),
   ];
   for (const link of selectedLinks) {
     ids.add(link.sourceId);

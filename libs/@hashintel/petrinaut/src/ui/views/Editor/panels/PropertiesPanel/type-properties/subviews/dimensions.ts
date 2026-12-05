@@ -1,14 +1,11 @@
 /**
- * Pure helpers behind the Dimensions table: the identifier a typed name
- * becomes, the name a fresh dimension starts with, and what stops a name
- * from being committed.
+ * Pure helpers behind the Dimensions table: the id a typed text stands for,
+ * and the key each row keeps while its attribute changes id.
  */
 
-import { isDangerousRecordKey } from "@hashintel/petrinaut-core";
+import { formatEntityId } from "@hashintel/petrinaut-core";
 
-import type { Color, ColorElementType } from "@hashintel/petrinaut-core";
-
-type Dimension = Color["elements"][number];
+import type { ColorElementType } from "@hashintel/petrinaut-core";
 
 export const dimensionTypeOptions: { value: ColorElementType; text: string }[] =
   [
@@ -20,53 +17,52 @@ export const dimensionTypeOptions: { value: ColorElementType; text: string }[] =
   ];
 
 /**
- * The identifier a typed name becomes: lower case, runs of anything but
- * letters, digits and underscores collapsed to one underscore, a leading
- * digit prefixed. Empty text stays empty.
+ * The id a typed text stands for: the nearest id of a token attribute, so
+ * `Position X` is `position_x`. Empty text stays empty, for the check of an
+ * id to refuse.
  */
-export const slugifyToIdentifier = (input: string): string => {
-  const slug = input
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9_]/g, "_")
-    .replace(/_+/g, "_")
-    .replace(/^_+|_+$/g, "");
-  return /^[0-9]/.test(slug) ? `_${slug}` : slug;
+export const attributeIdOf = (text: string): string =>
+  text.trim() === "" ? "" : formatEntityId("typeElement", text);
+
+/** The rows of the table: the id each lists, its key, and the next new key. */
+export type DimensionRows = {
+  ids: readonly string[];
+  keys: readonly string[];
+  next: number;
 };
 
-/** `dimension_n`, one past the highest such name the type already has. */
-export const nextDimensionName = (
-  elements: readonly Pick<Dimension, "name">[],
-): string => {
-  let highest = 0;
-  for (const element of elements) {
-    const match = /^dimension_(\d+)$/i.exec(element.name);
-    if (match) {
-      highest = Math.max(highest, Number.parseInt(match[1]!, 10));
-    }
-  }
-  return `dimension_${highest + 1}`;
-};
+export const noDimensionRows: DimensionRows = { ids: [], keys: [], next: 0 };
 
 /**
- * Why `text` cannot become the name of the element `elementId`: it is
- * empty, the identifier it becomes is one the net's schema reserves, or
- * another dimension already has it. `null` when the name can be committed.
+ * The rows for the attributes `ids`, after `rows`. A row keeps its key while
+ * its attribute moves, and while it changes id: an id the table did not list
+ * takes the key of the row at its position when no attribute kept that row,
+ * which is what a rename leaves. Every other new id is a new row.
+ *
+ * The key of a row cannot be the id of its attribute: the row of a renamed
+ * attribute would mount again and drop the focus it holds, and two
+ * attributes of a file written by hand can share an id.
  */
-export const dimensionNameError = (
-  elements: readonly Pick<Dimension, "elementId" | "name">[],
-  elementId: string,
-  text: string,
-): string | null => {
-  const slug = slugifyToIdentifier(text);
-  if (slug === "") {
-    return "A dimension needs a name";
-  }
-  if (isDangerousRecordKey(slug)) {
-    return `${slug} is a reserved name`;
-  }
-  const taken = elements.some(
-    (element) => element.elementId !== elementId && element.name === slug,
-  );
-  return taken ? `Another dimension is already named ${slug}` : null;
+export const dimensionRowsAfter = (
+  rows: DimensionRows,
+  ids: readonly string[],
+): DimensionRows => {
+  const keysById = new Map<string, string[]>();
+  rows.ids.forEach((id, index) => {
+    keysById.set(id, [...(keysById.get(id) ?? []), rows.keys[index]!]);
+  });
+  // An attribute of an id the table listed keeps the row of that id.
+  const kept = ids.map((id) => keysById.get(id)?.shift());
+  const taken = new Set(kept);
+  let { next } = rows;
+  const keys = kept.map((key, index) => {
+    if (key !== undefined) {
+      return key;
+    }
+    const keyAtPosition = rows.keys[index];
+    return keyAtPosition !== undefined && !taken.has(keyAtPosition)
+      ? keyAtPosition
+      : `row-${next++}`;
+  });
+  return { ids, keys, next };
 };

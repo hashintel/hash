@@ -47,8 +47,7 @@ const timedSdcpn: SDCPN = {
   ...sdcpn,
   transitions: [
     {
-      id: "arrive",
-      name: "Arrive",
+      id: "Arrive",
       inputArcs: [],
       outputArcs: [],
       lambdaType: "stochastic",
@@ -384,7 +383,6 @@ describe("SimulationProvider on a registered simulator", () => {
       scenarios: [
         {
           id: "busy",
-          name: "Busy",
           scenarioParameters: [],
           parameterOverrides: {},
           initialState: { type: "per_place", content: {} },
@@ -506,17 +504,14 @@ describe("SimulationProvider on a registered simulator", () => {
 describe("SimulationProvider on a net with scenarios", () => {
   const makeScenario = (id: string, defaultRate: number): Scenario => ({
     id,
-    name: id,
-    scenarioParameters: [
-      { type: "real", identifier: "rate", default: defaultRate },
-    ],
+    scenarioParameters: [{ type: "real", id: "rate", default: defaultRate }],
     parameterOverrides: {},
     initialState: { type: "per_place", content: {} },
   });
 
   it("does not leak implicit first-scenario overrides after reorder and deletion", async () => {
-    const firstScenario = makeScenario("scenario-a", 1);
-    const secondScenario = makeScenario("scenario-b", 2);
+    const firstScenario = makeScenario("quiet", 1);
+    const secondScenario = makeScenario("busy", 2);
     const simulator = makeSimulator({
       id: "test.plain",
       needsHirTrees: false,
@@ -552,8 +547,7 @@ describe("SimulationProvider on a net with scenarios", () => {
 describe("SimulationProvider in Stochastic mode", () => {
   const queue: SDCPN["places"] = [
     {
-      id: "queue",
-      name: "Queue",
+      id: "Queue",
       colorId: null,
       dynamicsEnabled: false,
       x: 0,
@@ -590,7 +584,7 @@ describe("SimulationProvider in Stochastic mode", () => {
       metricSpecs: [
         expect.objectContaining({
           kind: "placeTokenCountMean",
-          placeId: "queue",
+          placeId: "Queue",
           sampleRuns: "all",
           runOutput: { type: "distribution", binning: "exact" },
         }),

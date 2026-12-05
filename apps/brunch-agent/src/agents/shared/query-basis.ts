@@ -10,7 +10,10 @@ import {
   netElementKinds,
   traceLedger,
 } from "@hashintel/brunch-agent";
-import { migrateLegacyComponentKeys } from "@hashintel/petrinaut-core";
+import {
+  fusionKey,
+  migrateLegacyComponentKeys,
+} from "@hashintel/petrinaut-core";
 
 import {
   callsForElement,
@@ -37,13 +40,14 @@ const elementSchema = v.object({
   selector: v.pipe(
     v.object({
       kind: v.picklist(netElementKinds),
-      name: v.optional(
+      id: v.optional(
         v.pipe(
           v.string(),
-          v.description("The element's recorded name, unique within its kind."),
+          v.description(
+            "The element's ID, as the latest net view shows it, case included.",
+          ),
         ),
       ),
-      id: v.optional(v.pipe(v.string(), v.description("The element's ID."))),
       transitionId: v.optional(
         v.pipe(v.string(), v.description("For an arc: its transition's ID.")),
       ),
@@ -60,14 +64,14 @@ const elementSchema = v.object({
       ),
     }),
     v.description(
-      "One element by kind and its name or ID; an arc by transitionId, arcDirection and placeId.",
+      "One element by kind and ID; an arc by transitionId, arcDirection and placeId.",
     ),
   ),
 });
 type Selector = v.InferOutput<typeof elementSchema>["selector"];
 
-/** A net element the selector can match: by ID, by name, or by its arc's endpoints. */
-type ElementCandidate = Omit<NetElement, "kind"> & { readonly name: string };
+/** A net element the selector can match: by ID, or by its arc's endpoints. */
+type ElementCandidate = Omit<NetElement, "kind">;
 
 /** The root net and each component: places, transitions and their other items can sit in either. */
 const netsOf = (definition: NetStructure) => [
@@ -95,14 +99,11 @@ const netElements = (
   if (kind === "parameter") return net.parameters;
   if (kind === "differentialEquation") return net.differentialEquations;
   if (kind === "componentInstance") return net.componentInstances ?? [];
-  if (kind === "fusion") return net.fusions ?? [];
+  // A fusion has no ID of its own: it goes by the key Petrinaut generates from its first member.
+  if (kind === "fusion")
+    return (net.fusions ?? []).map((fusion) => ({ id: fusionKey(fusion) }));
   if (kind === "typeElement")
-    return net.types.flatMap((color) =>
-      color.elements.map((element) => ({
-        id: element.elementId,
-        name: element.name,
-      })),
-    );
+    return net.types.flatMap((color) => color.elements);
   kind satisfies "arc";
   // An arc is selected by its transition and endpoint, and identified by the ID Petrinaut generates from them.
   return net.transitions.flatMap((transition) => {
@@ -119,11 +120,7 @@ const netElements = (
             ? arc.endpoint.placeId
             : (arc.placeId ?? "");
         const element = { transitionId: transition.id, arcDirection, placeId };
-        return {
-          arc: element,
-          id: generatedArcId(element),
-          name: `${transition.name} ${arcDirection}`,
-        };
+        return { arc: element, id: generatedArcId(element) };
       });
     return [
       ...arcElements("input", transition.inputArcs),
@@ -148,7 +145,7 @@ const basisContent = (trace: LedgerTrace) => ({
   turns: trace.turns,
 });
 
-/** Whether a reflection's net element address names the target, as the document or the model wrote it. */
+/** Whether a reflection's net element address names the target. */
 const namesTarget =
   (kind: Selector["kind"], target: Omit<NetElement, "kind">) =>
   (address: NetElementAddress) =>
@@ -207,8 +204,6 @@ export const queryBasis = (input: {
       ).filter(
         (element) =>
           namesId(input.query.id, element.id) ||
-          (input.query.name !== undefined &&
-            element.name === input.query.name) ||
           (input.query.kind === "arc" &&
             element.arc !== undefined &&
             namesId(input.query.transitionId, element.arc.transitionId) &&

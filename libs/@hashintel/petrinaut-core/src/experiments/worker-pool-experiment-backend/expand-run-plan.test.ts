@@ -4,13 +4,9 @@ import { expandRunPlan } from "./expand-run-plan";
 
 import type { Parameter } from "../../types/sdcpn";
 
-const parameter = (
-  variableName: string,
-  type: Parameter["type"],
-): Parameter => ({
-  id: `id_${variableName}`,
-  name: variableName,
-  variableName,
+const parameter = (id: string, type: Parameter["type"]): Parameter => ({
+  id,
+  name: id,
   type,
   defaultValue: type === "boolean" ? "false" : "0",
 });

@@ -1,3 +1,4 @@
+import { sourceItemId } from "../../composition/scoped-id";
 import { advanceRun } from "./advance-run";
 import { createMonteCarloFrameReader } from "./frame-reader";
 import {
@@ -76,9 +77,7 @@ class MonteCarloSimulatorImpl implements MonteCarloSimulator {
     const firstRun = this.#runs[0]!;
     this.#metrics = config.metrics ?? [];
     this.#placeIds = firstRun.simulation.frameLayout.placeIds;
-    this.#placeNames = this.#placeIds.map(
-      (placeId) => firstRun.simulation.places.get(placeId)?.name ?? placeId,
-    );
+    this.#placeNames = this.#placeIds.map((placeId) => sourceItemId(placeId));
     this.observeMetricFrame();
   }
 

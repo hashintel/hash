@@ -15,6 +15,10 @@ import {
 import { classifyNet } from "../../hir/classify-net";
 import { lowerAndCheck } from "../../hir/compile";
 import { inferMetricShape } from "../../hir/metric-shape";
+import {
+  checkEntityIds,
+  type EntityIdProblem,
+} from "../../validation/check-entity-ids";
 import { getHirDiagnosticsForItem } from "./check-hir";
 import {
   sourcePredicateDiagnostic,
@@ -49,11 +53,14 @@ export type SDCPNDiagnostic = {
 
 export type SDCPNCheckResult = {
   /**
-   * Whether the net can run: no error-severity diagnostic in any item other
-   * than a `place-visualizer`. A visualizer that does not type-check draws
+   * Whether the net can run: every id is an id of its kind and unique where
+   * it has to be, and no item other than a `place-visualizer` has an
+   * error-severity diagnostic. A visualizer that does not type-check draws
    * nothing; it never stops a simulation.
    */
   isValid: boolean;
+  /** Each entity whose id is not an id of its kind, or is another's too. */
+  entityIdProblems: EntityIdProblem[];
   /** All diagnostics grouped by item */
   itemDiagnostics: SDCPNDiagnostic[];
   /**
@@ -239,16 +246,21 @@ export function checkSDCPN(
     }
   }
 
+  const entityIdProblems = checkEntityIds(sdcpn);
+
   return {
     metricShapes,
     netClass: classifyNet(sdcpn, extensions),
-    isValid: !itemDiagnostics.some(
-      (item) =>
-        item.itemType !== "place-visualizer" &&
-        item.diagnostics.some(
-          (diagnostic) => diagnostic.category === TS_CATEGORY_ERROR,
-        ),
-    ),
+    isValid:
+      entityIdProblems.length === 0 &&
+      !itemDiagnostics.some(
+        (item) =>
+          item.itemType !== "place-visualizer" &&
+          item.diagnostics.some(
+            (diagnostic) => diagnostic.category === TS_CATEGORY_ERROR,
+          ),
+      ),
+    entityIdProblems,
     itemDiagnostics,
   };
 }

@@ -16,16 +16,14 @@ import type { StateConstraint } from "./constraint";
 const sdcpn: SDCPN = {
   places: [
     {
-      id: "place-queue",
-      name: "Queue",
+      id: "Queue",
       colorId: null,
       dynamicsEnabled: false,
       x: 0,
       y: 0,
     },
     {
-      id: "place-done",
-      name: "Done",
+      id: "Done",
       colorId: null,
       dynamicsEnabled: false,
       x: 0,

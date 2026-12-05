@@ -29,7 +29,16 @@ export type SDCPNFileType =
 type FilePathParams = {
   "sdcpn-lib-defs": Record<string, never>;
   "parameters-defs": Record<string, never>;
-  "color-defs": { colorId: string };
+  /**
+   * `component` is the component that defines the token type, as a
+   * `ComponentReference` names it, and is absent for a type of the root net:
+   * an id is unique within its net only, so the root net and a component can
+   * each have a type of one id.
+   */
+  "color-defs": {
+    colorId: string;
+    component?: { from?: string; id: string };
+  };
   "place-visualizer-defs": { placeId: string };
   "place-visualizer-code": { placeId: string };
   "differential-equation-defs": { id: string };
@@ -73,8 +82,16 @@ export const getItemFilePath = <T extends SDCPNFileType>(
       return "/parameters/defs.d.ts";
 
     case "color-defs": {
-      const { colorId } = params as FilePathParams["color-defs"];
-      return `/colors/${colorId}/defs.d.ts`;
+      const { colorId, component } = params as FilePathParams["color-defs"];
+      if (!component) {
+        return `/colors/${colorId}/defs.d.ts`;
+      }
+      // A library keeps its id as written, which may hold a `/`.
+      const owner =
+        component.from === undefined
+          ? `/components/${component.id}`
+          : `/imports/${encodeURIComponent(component.from)}/components/${component.id}`;
+      return `${owner}/colors/${colorId}/defs.d.ts`;
     }
 
     case "place-visualizer-defs": {
