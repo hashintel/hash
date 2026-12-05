@@ -4,6 +4,7 @@
     "error-stack",
     "hash-crypto",
     "hash-doc-mermaid",
+    "hash-graph-authorization",
     "hash-graph-postgres-store",
     "hash-graph-store",
     "hash-graph-temporal-versioning",
