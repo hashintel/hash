@@ -23,7 +23,10 @@ use hash_graph_relay::{PublishError, Publisher, RelayConfig, RelayError, publish
 use hash_graph_store::pool::StorePool;
 use hash_graph_temporal_versioning::Timestamp;
 use pretty_assertions::assert_eq;
-use tokio::time::{Instant, sleep, timeout};
+use tokio::{
+    sync::Notify,
+    time::{Instant, sleep, timeout},
+};
 use type_system::{
     knowledge::entity::{EntityId, id::EntityUuid},
     principal::{actor::ActorEntityUuid, actor_group::WebId},
@@ -110,6 +113,34 @@ impl Publisher for Recorder {
         event: &EntityOutboxEvent,
     ) -> impl Future<Output = Result<(), Report<PublishError>>> + Send {
         future::ready(self.record(event))
+    }
+}
+
+/// Publishes the first event of one web and never finishes the second, which it reports through
+/// `stuck`.
+struct StuckPublisher {
+    web_id: WebId,
+    published: Mutex<Vec<EntityOutboxEvent>>,
+    stuck: Notify,
+}
+
+impl Publisher for StuckPublisher {
+    async fn publish(&self, event: &EntityOutboxEvent) -> Result<(), Report<PublishError>> {
+        if event.entity_id.web_id != self.web_id {
+            return Ok(());
+        }
+        let first = {
+            let mut published = self
+                .published
+                .lock()
+                .expect("the publisher should not be poisoned");
+            published.is_empty().then(|| published.push(*event))
+        };
+        if first.is_none() {
+            self.stuck.notify_one();
+            future::pending::<()>().await;
+        }
+        Ok(())
     }
 }
 
@@ -311,7 +342,7 @@ async fn lock_is_free(relay: &str) -> bool {
 }
 
 #[tokio::test]
-async fn run_stops_before_the_next_event_and_releases_the_lock_on_shutdown() {
+async fn run_publishes_nothing_once_it_is_shut_down_and_releases_the_lock() {
     with_relay(async |store, relay, web_id| {
         let events = commit_events(store, web_id).await;
         start_before(store, relay, &events[0]).await;
@@ -346,6 +377,57 @@ async fn run_stops_before_the_next_event_and_releases_the_lock_on_shutdown() {
         .expect("could not run the relay");
 
         assert_eq!(recorder.published(), events);
+        assert!(lock_is_free(relay).await);
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn shutdown_interrupts_a_publication_and_keeps_the_cursor_before_it() {
+    with_relay(async |store, relay, web_id| {
+        let events = commit_events(store, web_id).await;
+        start_before(store, relay, &events[0]).await;
+        // The events are visible before the relay starts, so that its first page holds them.
+        let recorder = Recorder {
+            web_id,
+            fail_on: Mutex::new(None),
+            published: Mutex::new(Vec::new()),
+        };
+        publish_until(
+            store,
+            &recorder,
+            relay,
+            |outcome| matches!(outcome, Ok(count) if *count > 0),
+        )
+        .await
+        .expect("could not publish the page");
+        start_before(store, relay, &events[0]).await;
+
+        let publisher = StuckPublisher {
+            web_id,
+            published: Mutex::new(Vec::new()),
+            stuck: Notify::new(),
+        };
+        let config = RelayConfig {
+            name: relay.to_owned(),
+            page_size: NonZero::<u32>::MAX,
+            poll_interval: Duration::from_millis(50),
+        };
+        timeout(
+            VISIBILITY_TIMEOUT,
+            run(store, &publisher, &config, publisher.stuck.notified()),
+        )
+        .await
+        .expect("the relay should stop while a publication is stuck")
+        .expect("could not run the relay");
+
+        assert_eq!(
+            store
+                .entity_outbox_cursor(relay)
+                .await
+                .expect("could not read the cursor"),
+            Some(events[0].cursor)
+        );
         assert!(lock_is_free(relay).await);
     })
     .await;

@@ -7,13 +7,14 @@
 #![doc = simple_mermaid::mermaid!("../docs/dependency-diagram.mmd")]
 
 use core::{
+    future,
     num::NonZero,
     pin::{Pin, pin},
     time::Duration,
 };
 
 use error_stack::{Report, ResultExt as _};
-use futures::{FutureExt as _, TryStreamExt as _};
+use futures::TryStreamExt as _;
 use hash_graph_postgres_store::store::{
     AsClient, EntityOutboxEvent, NoTransaction, PostgresStore, TransactionState,
 };
@@ -98,41 +99,66 @@ where
     S: TransactionState,
     P: Publisher + Sync,
 {
-    publish_page_while(store, publisher, relay, page_size, || true).await
+    let never = pin!(future::pending());
+    publish_page_until(store, publisher, relay, page_size, never)
+        .await
+        .map(|page| page.published)
 }
 
-/// Publishes a page as [`publish_page`] does and stops before the first event for which `proceed`
-/// returns `false`.
-async fn publish_page_while<C, S, P>(
+/// How far [`publish_page_until`] got.
+struct Page {
+    published: usize,
+    stopped: bool,
+}
+
+/// Publishes a page as [`publish_page`] does until `stop` completes.
+///
+/// `stop` interrupts the read of the page and the publication of an event. An interrupted event
+/// counts as not published, so the cursor stays before it. `stop` is not polled again once it has
+/// completed.
+async fn publish_page_until<C, S, P>(
     store: &PostgresStore<C, S>,
     publisher: &P,
     relay: &str,
     page_size: NonZero<u32>,
-    mut proceed: impl FnMut() -> bool,
-) -> Result<usize, Report<RelayError>>
+    mut stop: Pin<&mut impl Future<Output = ()>>,
+) -> Result<Page, Report<RelayError>>
 where
     C: AsClient,
     S: TransactionState,
     P: Publisher + Sync,
 {
-    let cursor = store
-        .entity_outbox_cursor(relay)
-        .await
-        .change_context(RelayError::ReadCursor)?;
-    let events: Vec<_> = store
-        .entity_outbox_events_after(cursor, page_size)
-        .try_collect()
-        .await
-        .change_context(RelayError::ReadOutbox)?;
+    let read = async {
+        let cursor = store
+            .entity_outbox_cursor(relay)
+            .await
+            .change_context(RelayError::ReadCursor)?;
+        store
+            .entity_outbox_events_after(cursor, page_size)
+            .try_collect::<Vec<_>>()
+            .await
+            .change_context(RelayError::ReadOutbox)
+    };
+    let events = tokio::select! {
+        biased;
+        () = stop.as_mut() => return Ok(Page { published: 0, stopped: true }),
+        events = read => events?,
+    };
 
     let mut count = 0;
     let mut last_published = None;
     let mut failure = None;
+    let mut stopped = false;
     for event in &events {
-        if !proceed() {
-            break;
-        }
-        if let Err(error) = publisher.publish(event).await {
+        let outcome = tokio::select! {
+            biased;
+            () = stop.as_mut() => {
+                stopped = true;
+                break;
+            }
+            outcome = publisher.publish(event) => outcome,
+        };
+        if let Err(error) = outcome {
             failure = Some(error.change_context(RelayError::Publish).attach(format!(
                 "the event at transaction {} and ordinal {} was not published",
                 event.cursor.transaction_id.get(),
@@ -152,7 +178,10 @@ where
         None => Ok(()),
     };
     match (failure, stored) {
-        (None, Ok(())) => Ok(count),
+        (None, Ok(())) => Ok(Page {
+            published: count,
+            stopped,
+        }),
         (Some(error), Ok(())) | (None, Err(error)) => Err(error),
         (Some(error), Err(store_error)) => Err(error.attach(format!("{store_error:#}"))),
     }
@@ -169,8 +198,9 @@ where
 /// `store` is borrowed exclusively, because two calls that share a connection would share its
 /// lock, and the first to return would release it for both.
 ///
-/// `shutdown` is checked before every event, so the relay stops once the event it is publishing
-/// is through.
+/// The relay stops as soon as `shutdown` completes, also in the middle of a publication. The
+/// event of that publication is published again by the next run, whether or not it reached its
+/// receiver.
 ///
 /// The lock is released before this returns, also when publishing failed. If the future is
 /// dropped instead, the connection keeps the lock until it closes or until a later `run` under the
@@ -248,17 +278,19 @@ where
     C: AsClient,
     P: Publisher + Sync,
 {
-    let mut stopped = false;
     loop {
-        let count = publish_page_while(store, publisher, &config.name, config.page_size, || {
-            stopped = stopped || shutdown.as_mut().now_or_never().is_some();
-            !stopped
-        })
+        let page = publish_page_until(
+            store,
+            publisher,
+            &config.name,
+            config.page_size,
+            shutdown.as_mut(),
+        )
         .await?;
-        if stopped {
+        if page.stopped {
             return Ok(());
         }
-        if count > 0 {
+        if page.published > 0 {
             continue;
         }
         tokio::select! {
