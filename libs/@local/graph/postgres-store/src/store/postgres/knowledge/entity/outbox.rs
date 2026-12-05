@@ -216,8 +216,9 @@ where
     /// - if the cursor could not be read
     /// - if the cursor names a transaction that this database cluster has not reached. Transaction
     ///   ids belong to one cluster, so a cursor that a dump or logical replication copied into
-    ///   another cluster lies ahead of the events recorded there, and reading from it would skip
-    ///   them.
+    ///   another cluster can lie ahead of the events recorded there, and reading from it would skip
+    ///   them. A copied cursor is only told apart while it lies ahead: once the cluster has reached
+    ///   its transaction id, the cursor is taken for one of the cluster's own.
     #[tracing::instrument(level = "debug", skip(self))]
     pub async fn entity_outbox_cursor(
         &self,
