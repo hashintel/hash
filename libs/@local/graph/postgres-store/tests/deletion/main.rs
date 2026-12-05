@@ -10,6 +10,7 @@ mod feed;
 mod links;
 mod matching;
 mod outbox;
+mod permission;
 mod purge;
 mod validation;
 

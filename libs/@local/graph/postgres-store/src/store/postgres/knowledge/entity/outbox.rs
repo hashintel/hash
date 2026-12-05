@@ -18,7 +18,10 @@ use hash_graph_store::{
         PinnedTemporalAxisUnresolved, QueryTemporalAxesUnresolved, VariableTemporalAxisUnresolved,
     },
 };
-use hash_graph_temporal_versioning::{DecisionTime, TemporalBound, Timestamp, TransactionTime};
+use hash_graph_temporal_versioning::{
+    DecisionTime, LimitedTemporalBound, TemporalBound, TemporalTagged as _, Timestamp,
+    TransactionTime,
+};
 use postgres_types::{FromSql, IsNull, Json, ToSql, Type, to_sql_checked};
 use tokio_postgres::{GenericClient as _, Row};
 use tracing::Instrument as _;
@@ -421,9 +424,15 @@ where
     /// from it. A filter that lists entity types does not match a change to an entity whose
     /// editions were deleted since.
     ///
+    /// The subscriptions are not checked against what their creator may view.
+    /// [`retain_viewable_subscriptions`] does that, and nothing may be delivered to a subscription
+    /// before it.
+    ///
     /// # Errors
     ///
     /// The stream yields [`QueryError`] when the statement fails or a row fails to decode.
+    ///
+    /// [`retain_viewable_subscriptions`]: Self::retain_viewable_subscriptions
     pub fn entity_outbox_matches_after(
         &self,
         cursor: Option<EntityOutboxCursor>,
@@ -478,11 +487,16 @@ where
     ///
     /// The creator may view the entity if they may view any of its editions as the store holds
     /// them now. An entity that was purged or erased has none left, so no subscription stays for
-    /// its events, and neither does one whose creator is not an actor anymore.
+    /// its events. A subscription whose creator is not an actor anymore does not stay either, and
+    /// that is logged.
+    ///
+    /// "Now" is the later of this process's clock and the newest transaction time in `matches`.
+    /// The transaction times are the database's, and a process whose clock runs behind it would
+    /// otherwise not see the entities that the newest events created.
     ///
     /// # Errors
     ///
-    /// - if an actor or what they may view cannot be read
+    /// - if an actor or what they may view cannot be read. `matches` is unchanged then.
     #[tracing::instrument(level = "debug", skip_all)]
     pub async fn retain_viewable_subscriptions(
         &self,
@@ -498,6 +512,15 @@ where
             }
         }
 
+        let Some(newest_transaction_time) = matches
+            .iter()
+            .map(|matched| matched.event.transaction_time)
+            .max()
+        else {
+            return Ok(());
+        };
+        let now = newest_transaction_time.max(Timestamp::now());
+
         let mut viewable = HashSet::new();
         for (creator, entity_ids) in entities_by_creator {
             let actor = match self.determine_actor(creator).await {
@@ -508,6 +531,10 @@ where
                         DetermineActorError::ActorNotFound { .. }
                     ) =>
                 {
+                    tracing::warn!(
+                        %creator,
+                        "left out the subscriptions of a creator that is not an actor"
+                    );
                     continue;
                 }
                 Err(report) => {
@@ -522,10 +549,10 @@ where
                         action: ActionName::ViewEntity,
                         entity_ids: Cow::Borrowed(&entity_ids),
                         temporal_axes: QueryTemporalAxesUnresolved::DecisionTime {
-                            pinned: PinnedTemporalAxisUnresolved::new(None),
+                            pinned: PinnedTemporalAxisUnresolved::new(Some(now)),
                             variable: VariableTemporalAxisUnresolved::new(
                                 Some(TemporalBound::Unbounded),
-                                None,
+                                Some(LimitedTemporalBound::Inclusive(now.cast())),
                             ),
                         },
                         include_drafts: true,
