@@ -3,21 +3,12 @@ import { cleanup, render } from "@testing-library/react";
 import { ConnectionLineType, type InternalNode, Position } from "@xyflow/react";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { ArcLayerContext } from "./arc-layer-context";
 import { OutlineConnectionLine } from "./outline-connection-line";
-import { nodes, scene } from "./scene.test-helpers";
+import { nodes } from "./scene.test-helpers";
 
-import type { CanvasScene } from "../../../canvas-scene";
 import type { NodeType } from "./react-flow-types";
 
 afterEach(cleanup);
-
-const gestures = {
-  selectLink: () => {},
-  enterItem: () => {},
-  clearHover: () => {},
-  isAddMode: false,
-};
 
 /** A node of the test scene as React Flow hands it to the connection line. */
 const flowNode = (id: string) => {
@@ -39,82 +30,51 @@ const handle = {
   height: 1,
 };
 
-/** The path of a line drawn from the place, here onto the transition. */
-const lineOf = (
-  input: CanvasScene,
-  connectionStatus: "valid" | "invalid" = "valid",
-) => {
+/**
+ * The line and the head of an arc drawn from the place, with the pointer
+ * over the transition.
+ */
+const drawn = (connectionStatus: "valid" | "invalid") => {
   const { container } = render(
-    <ArcLayerContext value={{ scene: input, gestures }}>
-      <svg>
-        <OutlineConnectionLine
-          connectionLineType={ConnectionLineType.Bezier}
-          fromNode={flowNode("place")}
-          fromHandle={handle}
-          fromX={50}
-          fromY={0}
-          fromPosition={Position.Right}
-          toNode={flowNode("transition")}
-          toHandle={{ ...handle, nodeId: "transition", type: "target" }}
-          toX={220}
-          toY={200}
-          toPosition={Position.Left}
-          connectionStatus={connectionStatus}
-          pointer={{ x: 220, y: 200 }}
-        />
-      </svg>
-    </ArcLayerContext>,
+    <svg>
+      <OutlineConnectionLine
+        connectionLineType={ConnectionLineType.Bezier}
+        fromNode={flowNode("place")}
+        fromHandle={handle}
+        fromX={50}
+        fromY={0}
+        fromPosition={Position.Right}
+        toNode={flowNode("transition")}
+        toHandle={{ ...handle, nodeId: "transition", type: "target" }}
+        toX={220}
+        toY={200}
+        toPosition={Position.Left}
+        connectionStatus={connectionStatus}
+        pointer={{ x: 220, y: 200 }}
+      />
+    </svg>,
   );
-  const path = container
-    .querySelector(".react-flow__connection-path")
-    ?.getAttribute("d");
+  const [line, head] = [...container.querySelectorAll("path")].map((path) =>
+    path.getAttribute("d"),
+  );
   cleanup();
-  return path;
-};
-
-const noLines: CanvasScene = { ...scene, arcs: [], fusions: [] };
-/** An arc from the transition back to the place. */
-const arcBack: CanvasScene = { ...noLines, arcs: scene.arcs.slice(1, 2) };
-const linkBack: CanvasScene = {
-  ...noLines,
-  fusions: [
-    {
-      id: "link",
-      fusionId: "belt",
-      name: "Belt",
-      sourceId: "transition",
-      targetId: "place",
-      sourcePortId: null,
-      targetPortId: null,
-      selected: false,
-      severity: null,
-      focus: "none",
-      movableEnds: "both",
-    },
-  ],
+  return { line, head };
 };
 
 describe("the arc being drawn", () => {
-  it("runs between the outlines of its two nodes once its target is valid", () => {
-    expect(lineOf(noLines)).toMatch(/^M[-\d.]+,[-\d.]+C/);
-    expect(lineOf(noLines)).not.toBe(lineOf(noLines, "invalid"));
+  it("leaves the outline of its source towards the centre of what it is drawn to", () => {
+    // The place is a circle of radius 50 about the origin, and the
+    // transition is three across and two down from it.
+    expect(drawn("valid").line).toMatch(/^M41\.6,27\.74C/);
   });
 
-  it("takes the other lane when an arc runs the other way between its nodes", () => {
-    expect(lineOf(arcBack)).not.toBe(lineOf(noLines));
+  it("ends at the pointer until its target is valid", () => {
+    expect(drawn("invalid").head).toMatch(/^M220,200L/);
   });
 
-  it("takes the other lane for a fusion link the other way, as for an arc", () => {
-    expect(lineOf(linkBack)).toBe(lineOf(arcBack));
-  });
-
-  it("stays in its own lane for a line the same way", () => {
-    expect(lineOf({ ...noLines, arcs: scene.arcs.slice(0, 1) })).toBe(
-      lineOf(noLines),
-    );
-  });
-
-  it("runs to the pointer in one lane until its target is valid", () => {
-    expect(lineOf(arcBack, "invalid")).toBe(lineOf(noLines, "invalid"));
+  it("ends short of the outline of its target once the target is valid", () => {
+    const { line, head } = drawn("valid");
+    expect(line).not.toBe(drawn("invalid").line);
+    expect(head).not.toMatch(/^M220,200L/);
   });
 });
