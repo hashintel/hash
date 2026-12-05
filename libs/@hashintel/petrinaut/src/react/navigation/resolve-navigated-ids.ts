@@ -15,29 +15,62 @@ type NavigatedItems = Pick<
   "simulateResource" | "selection"
 >;
 
+/** The ids of scenarios and of metrics that changed in place, old to new. */
+export type RenamedResourceIds = Record<
+  "scenario" | "metric",
+  ReadonlyMap<string, string>
+>;
+
+/**
+ * The resource when the document holds it. One the document lacks under its
+ * id is looked for under the id `renamed` says it changed to, and names that
+ * id when found.
+ */
+const resolveNavigatedResource = (
+  resource: NavigatedItems["simulateResource"],
+  definition: Pick<SDCPN, "scenarios" | "metrics">,
+  renamed: RenamedResourceIds | undefined,
+): NavigatedItems["simulateResource"] => {
+  // An experiment is not part of the document.
+  if (resource === null || resource.type === "experiment") {
+    return resource;
+  }
+  const items =
+    resource.type === "scenario" ? definition.scenarios : definition.metrics;
+  if (resolveNavigatedId(items, resource.id) !== null) {
+    return resource;
+  }
+  const renamedId = renamed?.[resource.type].get(resource.id);
+  return renamedId !== undefined &&
+    resolveNavigatedId(items, renamedId) !== null
+    ? { ...resource, id: renamedId }
+    : null;
+};
+
 /**
  * The location's Simulate resource and selection without what the document
  * lacks. What the document holds keeps its identity: the resource, each
  * item, and the selection whose items it all holds.
+ *
+ * With `renamed`, a scenario or a metric whose id changed in place stays the
+ * resource, under its new id.
  */
 export const resolveNavigatedItems = (
   location: NavigatedItems,
   definition: Pick<SDCPN, "scenarios" | "metrics">,
   getItemType: (id: string) => string | null,
+  renamed?: RenamedResourceIds,
 ): NavigatedItems => {
-  const resource = location.simulateResource;
   const selection = location.selection.filter(
     (item: SelectionItem) => getItemType(item.id) === item.type,
   );
-  const resourceId =
-    resource?.type === "scenario"
-      ? resolveNavigatedId(definition.scenarios, resource.id)
-      : resource?.type === "metric"
-        ? resolveNavigatedId(definition.metrics, resource.id)
-        : (resource?.id ?? null);
 
   return {
-    simulateResource: resourceId === null ? null : resource,
+    simulateResource: resolveNavigatedResource(
+      location.simulateResource,
+      definition,
+      renamed,
+    ),
     selection:
       selection.length === location.selection.length
         ? location.selection

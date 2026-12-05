@@ -162,6 +162,65 @@ describe("applyClipboardPaste", () => {
     });
   });
 
+  test("reports the ids a paste changed", () => {
+    const place = {
+      id: "Queue",
+      colorId: null,
+      dynamicsEnabled: false,
+      x: 0,
+      y: 0,
+    };
+    const instance = createInstance({ ...emptySDCPN, places: [place] });
+
+    const { renamedIds } = instance.commands.applyClipboardPaste({
+      payload: buildClipboardPayload({
+        places: [place, { ...place, id: "Done" }],
+      }),
+    });
+
+    expect(renamedIds).toEqual([
+      { type: "place", from: "Queue", to: "Queue2" },
+    ]);
+    expect(instance.definition.get().places.map(({ id }) => id)).toEqual([
+      "Queue",
+      "Queue2",
+      "Done",
+    ]);
+  });
+
+  test("does not report the id of an item a disabled extension strips", () => {
+    const place = {
+      id: "Particle",
+      colorId: null,
+      dynamicsEnabled: false,
+      x: 0,
+      y: 0,
+    };
+    const instance = createPetrinaut({
+      document: createJsonDocHandle({
+        initial: { ...emptySDCPN, places: [place] },
+        capabilities: { disabledExtensions: ["colors"] },
+      }),
+    });
+
+    // The token type would be numbered, since a place has its id.
+    const result = instance.commands.applyClipboardPaste({
+      payload: buildClipboardPayload({
+        types: [
+          {
+            id: "Particle",
+            iconSlug: "circle",
+            displayColor: "#34a0fa",
+            elements: [],
+          },
+        ],
+      }),
+    });
+
+    expect(result).toEqual({ newItemIds: [], renamedIds: [] });
+    expect(instance.definition.get().types).toEqual([]);
+  });
+
   test("throws when the payload fails schema validation", () => {
     const instance = createInstance();
 

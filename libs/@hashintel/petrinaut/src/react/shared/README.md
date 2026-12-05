@@ -8,14 +8,15 @@ file holds one helper, and the other folders import the file by its path.
 
 ## Interface
 
-| File                        | What it gives                                                                                                                            |
-| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `use-store.ts`              | `useStore` and `useStoreSelector` read a Core store in a component. `selectStore` and `constantStore` build a store a context hands out. |
-| `select-from-context.ts`    | `usePublished` publishes a provider's context value as a store. `useSelected` and `useSelectedFields` read one part of it.               |
-| `use-latest.ts`             | A ref that holds the latest value, for a handler or an effect.                                                                           |
-| `use-stable-callback.ts`    | A callback that keeps one identity and calls the latest function.                                                                        |
-| `use-block-window-close.ts` | The browser's warning before the window closes.                                                                                          |
-| `error-message.ts`          | The message of a thrown value.                                                                                                           |
+| File                        | What it gives                                                                                                                             |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `use-store.ts`              | `useStore` and `useStoreSelector` read a Core store in a component. `selectStore` and `constantStore` build a store a context hands out.  |
+| `select-from-context.ts`    | `usePublished` publishes a provider's context value as a store. `useSelected` and `useSelectedFields` read one part of it.                |
+| `use-latest.ts`             | A ref that holds the latest value, for a handler or an effect.                                                                            |
+| `use-stable-callback.ts`    | A callback that keeps one identity and calls the latest function.                                                                         |
+| `use-block-window-close.ts` | The browser's warning before the window closes.                                                                                           |
+| `renamed-ids.ts`            | `renamedIds` reads the ids that changed in place between two versions of a list. `useRenamedIds` keeps them until the list changes again. |
+| `error-message.ts`          | The message of a thrown value.                                                                                                            |
 
 ## Protocol
 
@@ -41,3 +42,8 @@ state.
 - **`useStableCallback` returns one function that calls the callback of the
   latest commit.** An effect can then depend on it without running again.
   Held by `use-stable-callback.test.tsx`.
+- **A rename is read by position.** `renamedIds` answers for two versions of
+  a list with one length and one order, where an index holds an id the list
+  did not have in place of an id that is gone. A document records no rename,
+  so state kept outside it by id follows one whoever made it: the editor, an
+  agent or an undo. Held by `renamed-ids.test.ts`.

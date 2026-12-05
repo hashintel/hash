@@ -1,11 +1,19 @@
 /** @vitest-environment jsdom */
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { use, type ReactNode } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 
 import {
   createJsonDocHandle,
   createPetrinaut,
+  serializeSelection,
+  type ApplyClipboardPasteResult,
   type PetrinautRules,
   type SelectionItem,
 } from "@hashintel/petrinaut-core";
@@ -14,6 +22,7 @@ import { ActiveNetContext } from "../../../../../react/document/active-net-conte
 import { CompositionContext } from "../../../../../react/document/composition-context";
 import { PetrinautInstanceContext } from "../../../../../react/document/instance-context";
 import { UndoRedoContext } from "../../../../../react/document/undo-redo-context";
+import { NotificationsContext } from "../../../../../react/notifications/context";
 import { constantStore } from "../../../../../react/shared/use-store";
 import { EditorContext } from "../../../../../react/state/editor-context";
 import { useKeyboardShortcuts } from "./use-keyboard-shortcuts";
@@ -50,6 +59,7 @@ vi.mock(
 afterEach(() => {
   actions.readOnly = true;
   actions.reason = "host-readonly";
+  Reflect.deleteProperty(navigator, "clipboard");
   cleanup();
 });
 
@@ -285,3 +295,52 @@ test.each(["metaKey", "ctrlKey"])(
     expect(find.defaultPrevented).toBe(true);
   },
 );
+
+/** Presses the paste shortcut on a clipboard that holds a copied selection, and gives what the paste then notified. */
+const paste = async (pasted: ApplyClipboardPasteResult) => {
+  actions.readOnly = false;
+  const copied = serializeSelection(emptyNet, new Map(), null);
+  Object.defineProperty(navigator, "clipboard", {
+    configurable: true,
+    value: { readText: () => Promise.resolve(JSON.stringify(copied)) },
+  });
+  actions.paste.mockReturnValueOnce(pasted);
+  const addNotification = vi.fn();
+  const setSelection = vi.fn();
+  const Wrapper = ({ children }: { children: ReactNode }) => (
+    <NotificationsContext value={{ addNotification }}>
+      <EditorContext value={{ ...use(EditorContext), setSelection }}>
+        {children}
+      </EditorContext>
+    </NotificationsContext>
+  );
+  render(<Shortcuts />, { wrapper: Wrapper });
+
+  fireEvent.keyDown(document.body, { key: "v", metaKey: true });
+
+  // The selection is set in the same step as the notification is added.
+  await waitFor(() => expect(setSelection).toHaveBeenCalledOnce());
+  return addNotification;
+};
+
+test("a paste says which id it changed", async () => {
+  const addNotification = await paste({
+    newItemIds: [{ type: "place", id: "Queue2" }],
+    renamedIds: [{ type: "place", from: "Queue", to: "Queue2" }],
+  });
+
+  expect(addNotification).toHaveBeenCalledExactlyOnceWith({
+    message: "Pasted `Queue` as `Queue2`",
+    tone: "neutral",
+    durationMs: 4500,
+  });
+});
+
+test("a paste that kept every id says nothing", async () => {
+  const addNotification = await paste({
+    newItemIds: [{ type: "place", id: "Queue" }],
+    renamedIds: [],
+  });
+
+  expect(addNotification).not.toHaveBeenCalled();
+});

@@ -83,6 +83,13 @@ vi.mock("./views/Editor/editor-view", async () => {
   };
 });
 
+/** The text of the file the import's picker gives. */
+const pickedFile = vi.hoisted(() => ({ text: "" }));
+vi.mock(import("./views/Editor/shared/file-io/pick-file"), () => ({
+  pickFile: () => Promise.resolve(new File([], "net.json")),
+  readFileText: () => Promise.resolve(pickedFile.text),
+}));
+
 import {
   createJsonDocHandle,
   type PetrinautRules,
@@ -230,6 +237,51 @@ test.each([false, true])(
     await waitFor(() => expect(location()).toBe("none/panel"));
   },
 );
+
+test("an import that opens its net in another document says what it did to the ids", async () => {
+  // A file saved before ids were readable, with a name that is no id as written.
+  pickedFile.text = JSON.stringify({
+    version: 1,
+    title: "Older",
+    places: [{ id: "p1", name: "Raw material", x: 0, y: 0 }],
+    transitions: [],
+  });
+  const Editor = () => {
+    const [opened, setOpened] = useState(() => ({
+      handle: createHandle(),
+      title: "Model",
+    }));
+    return (
+      <Petrinaut
+        handle={opened.handle}
+        title={opened.title}
+        createNewNet={({ petriNetDefinition, title }) =>
+          setOpened({
+            handle: createJsonDocHandle({ initial: petriNetDefinition }),
+            title,
+          })
+        }
+      />
+    );
+  };
+  render(<Editor />);
+
+  fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+  await screen.findByRole("menu");
+  // The menu selects its highlighted item: a press highlights the item under
+  // the pointer, a moment before the click selects it.
+  const importItem = () => screen.getByRole("menuitem", { name: "Import" });
+  fireEvent.pointerDown(importItem());
+  await waitFor(() => expect(importItem().dataset.highlighted).toBe(""));
+  fireEvent.click(importItem());
+
+  await screen.findByText("Older");
+  expect(
+    await screen.findByText(
+      "IDs were made from the names in this file. 1 was changed to fit: put in the right case, shortened or numbered.",
+    ),
+  ).toBeTruthy();
+});
 
 test("keeps its instance while rules written inline say the same", async () => {
   const handle = createHandle();

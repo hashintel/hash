@@ -145,6 +145,8 @@ const setup = (options: WrapperOptions & { selection?: SelectionMap } = {}) => {
     selection: () => selection,
     validate: (entity: Omit<Rename, "to">, draft: string) =>
       result.current.validate(entity, draft),
+    effects: (entity: Omit<Rename, "to">, draft: string) =>
+      result.current.effects(entity, draft),
     rename: (input: Rename) => {
       let renamed: boolean | undefined;
       act(() => {
@@ -279,6 +281,60 @@ describe("useRenameEntity validate", () => {
     expect(validate(component, "Depot")).toEqual(taken("Depot"));
     // A place of the root net has it, which a component does not compete with.
     expect(validate(component, "Queue")).toEqual({ valid: true, id: "Queue" });
+  });
+});
+
+describe("useRenameEntity effects", () => {
+  test("counts the arcs that name a place", () => {
+    const { effects, sent } = setup();
+
+    expect(effects({ kind: "place", id: "Queue" }, "Line")).toMatchObject({
+      arcs: 1,
+      references: 0,
+      code: 0,
+      unrewritten: [],
+    });
+    // Asking changes nothing.
+    expect(sent).not.toHaveBeenCalled();
+  });
+
+  test("counts the pieces of code that read a parameter", () => {
+    const [serve] = sdcpn.transitions;
+    const { effects } = setup({
+      sdcpn: {
+        ...sdcpn,
+        transitions: [
+          { ...serve!, lambdaCode: "return parameters.arrival_rate > 0;" },
+        ],
+        metrics: [
+          { id: "throughput", code: "return parameters.arrival_rate;" },
+        ],
+      },
+    });
+
+    expect(
+      effects({ kind: "parameter", id: "arrival_rate" }, "service_rate"),
+    ).toMatchObject({ arcs: 0, code: 2 });
+  });
+
+  test("answers nothing for a draft the entity cannot take, or the id it has", () => {
+    const { effects } = setup();
+
+    expect(effects({ kind: "place", id: "Queue" }, "waiting line")).toBeNull();
+    expect(effects({ kind: "place", id: "Queue" }, "Served")).toBeNull();
+    expect(effects({ kind: "place", id: "Queue" }, " Queue ")).toBeNull();
+  });
+
+  test("looks in the net that is open, and in the document for what belongs to it", () => {
+    const inComponent = setup({ activeComponentId: "PackingLine" });
+
+    // The root net's arc to `Queue` is no arc of the component.
+    expect(
+      inComponent.effects({ kind: "place", id: "Buffer" }, "Queue"),
+    ).toMatchObject({ arcs: 0 });
+    expect(
+      inComponent.effects({ kind: "metric", id: "throughput" }, "output"),
+    ).toMatchObject({ arcs: 0, code: 0 });
   });
 });
 

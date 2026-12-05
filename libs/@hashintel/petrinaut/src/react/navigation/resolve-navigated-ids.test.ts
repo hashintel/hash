@@ -97,6 +97,45 @@ describe("resolveNavigatedItems", () => {
     ).toBeNull();
   });
 
+  it("names a scenario or a metric whose id changed in place by its new id", () => {
+    const renamed = {
+      scenario: new Map([["morning", "baseline"]]),
+      metric: new Map([["morning", "throughput"]]),
+    };
+    const resolveRenamed = (
+      simulateResource: Parameters<
+        typeof resolveNavigatedItems
+      >[0]["simulateResource"],
+    ) =>
+      resolveNavigatedItems(
+        { simulateResource, selection: [] },
+        { ...definition, metrics: [{ id: "throughput", code: "return 1;" }] },
+        getItemType,
+        renamed,
+      ).simulateResource;
+
+    expect(resolveRenamed({ type: "scenario", id: "morning" })).toEqual({
+      type: "scenario",
+      id: "baseline",
+    });
+    expect(resolveRenamed({ type: "metric", id: "morning" })).toEqual({
+      type: "metric",
+      id: "throughput",
+    });
+    // An id the document holds is read as written, and one that changed to
+    // an id the document lacks names nothing.
+    const held = { type: "scenario", id: "baseline" } as const;
+    expect(resolveRenamed(held)).toBe(held);
+    expect(
+      resolveNavigatedItems(
+        { simulateResource: { type: "scenario", id: "night" }, selection: [] },
+        definition,
+        getItemType,
+        { scenario: new Map([["night", "evening"]]), metric: new Map() },
+      ).simulateResource,
+    ).toBeNull();
+  });
+
   it("keeps an experiment resource, which is not part of the document", () => {
     const resource = { type: "experiment", id: "experiment-1" } as const;
 

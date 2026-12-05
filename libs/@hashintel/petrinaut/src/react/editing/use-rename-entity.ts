@@ -1,9 +1,12 @@
 import { use } from "react";
 
 import {
+  documentEntityKinds,
   entityIdsInScope,
+  entityRenameEffects,
   validateEntityId,
   type EntityIdKind,
+  type EntityRenameEffects,
   type SDCPN,
   type SelectionMap,
 } from "@hashintel/petrinaut-core";
@@ -87,6 +90,9 @@ const renameInSelection = (
  *
  * Core throws on an id that is not valid or is taken: check a draft with
  * `validate` first, and call `rename` with what it returns.
+ *
+ * `effects` says what a rename to a draft would rewrite, before it is made:
+ * null for a draft the entity cannot take, and for the id it has.
  */
 export const useRenameEntity = (): {
   rename: (rename: EntityRename) => boolean;
@@ -94,19 +100,44 @@ export const useRenameEntity = (): {
     entity: Omit<EntityRename, "to">,
     draft: string,
   ) => EntityIdDraftResult;
+  effects: (
+    entity: Omit<EntityRename, "to">,
+    draft: string,
+  ) => EntityRenameEffects | null;
 } => {
   const { renameEntity } = usePetrinautMutations();
   const { petriNetDefinition } = use(SDCPNContext);
   const { activeComponentId, setActiveComponentId } = use(ActiveNetContext);
   const { setSelection } = useEditorActions();
 
+  const validate = (
+    entity: Omit<EntityRename, "to">,
+    draft: string,
+  ): EntityIdDraftResult =>
+    validateEntityIdDraft(
+      petriNetDefinition,
+      { ...entity, componentId: activeComponentId },
+      draft,
+    );
+
   return {
-    validate: (entity, draft) =>
-      validateEntityIdDraft(
-        petriNetDefinition,
-        { ...entity, componentId: activeComponentId },
-        draft,
-      ),
+    validate,
+    effects: (entity, draft) => {
+      const result = validate(entity, draft);
+      if (!result.valid || result.id === entity.id) {
+        return null;
+      }
+      return entityRenameEffects(petriNetDefinition, {
+        kind: entity.kind,
+        // What belongs to the document is in none of its nets.
+        componentId: documentEntityKinds.has(entity.kind)
+          ? null
+          : activeComponentId,
+        ...(entity.ownerId === undefined ? {} : { ownerId: entity.ownerId }),
+        from: entity.id,
+        to: result.id,
+      });
+    },
     rename: ({ kind, id, to, ownerId }) => {
       if (to === id) {
         return false;
