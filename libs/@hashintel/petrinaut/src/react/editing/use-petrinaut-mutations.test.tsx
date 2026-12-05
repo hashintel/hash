@@ -70,6 +70,32 @@ describe("usePetrinautMutations", () => {
     });
   });
 
+  test("adds a metric and a constraint to the document, whichever net is open", () => {
+    const { Wrapper, instance } = createWrapper();
+    const { result } = renderHook(usePetrinautMutations, {
+      wrapper: Wrapper,
+    });
+
+    act(() => {
+      result.current.addMetric({ id: "metric_1", code: "" });
+      result.current.addConstraint({ id: "constraint_1", expression: "" });
+      result.current.updateConstraint({
+        constraintId: "constraint_1",
+        update: { expression: "1 < 2" },
+      });
+    });
+
+    expect(instance.definition.get().metrics).toHaveLength(1);
+    expect(instance.definition.get().constraints).toEqual([
+      { id: "constraint_1", expression: "1 < 2" },
+    ]);
+
+    act(() => {
+      result.current.removeConstraint({ constraintId: "constraint_1" });
+    });
+    expect(instance.definition.get().constraints).toEqual([]);
+  });
+
   describe("readonly enforcement", () => {
     test("mutations no-op when host readonly prop is true", () => {
       const { Wrapper, instance } = createWrapper({ readonly: true });

@@ -93,6 +93,7 @@ describe("generateVirtualFiles", () => {
           "Served": [Output_Customer];
           "FrontDesk::Arriving": [Output_Desk__Customer];
         };
+        export type Metrics = {};
         export type TransitionKernel = (fn: (input: Input, parameters: Parameters) => Output) => void;"
       `);
     });
@@ -263,6 +264,7 @@ describe("generateVirtualFiles", () => {
         export type Output = {
           "Served": [Output_Customer];
         };
+        export type Metrics = {};
         export type TransitionKernel = (fn: (input: Input, parameters: Parameters) => Output) => void;"
       `);
     });

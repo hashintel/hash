@@ -78,6 +78,9 @@ export function useSelectionCleanup() {
     for (const metric of petriNetDefinition.metrics ?? []) {
       validIds.add(metric.id);
     }
+    for (const constraint of petriNetDefinition.constraints ?? []) {
+      validIds.add(constraint.id);
+    }
 
     // Check if any selected ID is stale
     let hasStale = false;
@@ -106,6 +109,7 @@ export function useSelectionCleanup() {
     activeNet,
     extensions,
     petriNetDefinition.metrics,
+    petriNetDefinition.constraints,
     selection,
     setSelection,
   ]);

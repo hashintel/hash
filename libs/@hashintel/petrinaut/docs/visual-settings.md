@@ -255,3 +255,9 @@ Shows the tools that build a net from [components](composition.md): the Nets pan
 ### Compilation output (experimental)
 
 Off by default. Adds a [Compilation](compilation-output.md) tab to the bottom panel.
+
+### Metrics and constraints (experimental)
+
+**Expression field** chooses the version of the field a [metric or a constraint](drawing-a-net.md) is written in: the first version, **A** where a long text breaks between arguments, **B** where the text is laid out by the formatter, and **C** where the expression is edited as slots on its tree. The same menu is above each field.
+
+With an **Anthropic API key**, the sparkles button at the end of the expression field asks Claude to write the expression from a request in words. The key is kept in this browser with the other settings and is sent to the Anthropic API only, together with the request, the expression, and the names of the net's places, parameters and metrics. Version **C** has no sparkles button.

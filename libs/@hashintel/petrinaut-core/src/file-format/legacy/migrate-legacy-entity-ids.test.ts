@@ -195,6 +195,66 @@ describe("migrateLegacyEntityIds", () => {
     expect(migration!.unrewritten).toEqual([]);
   });
 
+  it("carries the new ids into the expressions of metrics and constraints", () => {
+    const { document, migration } = migrateLegacyEntityIds({
+      ...legacyDocument(),
+      metrics: [
+        {
+          id: "0f0e0d0c-1111-4222-8333-000000000001",
+          name: "Stock",
+          code: '// expression: "Raw material".count * infection_rate\nreturn 0;',
+        },
+        {
+          id: "0f0e0d0c-1111-4222-8333-000000000002",
+          name: "Worn share",
+          code: "// expression: SUM(Susceptible, .machineDamage) / Stock\nreturn 0;",
+        },
+        {
+          id: "0f0e0d0c-1111-4222-8333-000000000003",
+          name: "By hand",
+          code: 'return metrics["Worn share"] + metrics.Stock;',
+        },
+      ],
+      constraints: [
+        {
+          id: "0f0e0d0c-1111-4222-8333-000000000004",
+          name: "Enough stock",
+          expression: '"Raw material".count >= 1 AND "Worn share" < 0.5',
+        },
+      ],
+    });
+
+    expect(document.metrics.map(({ id }) => id)).toEqual([
+      "stock",
+      "worn_share",
+      "by_hand",
+    ]);
+    // The text takes the ids, and the body is lowered from the text again.
+    expect(document.metrics[0]!.code).toBe(
+      '// expression: RawMaterial.count * infection_rate\nreturn (state.places["RawMaterial"].count * parameters.infection_rate);',
+    );
+    expect(document.metrics[1]!.code.split("\n")[0]).toBe(
+      "// expression: SUM(Susceptible, .machine_damage) / stock",
+    );
+    expect(document.metrics[2]!.code).toBe(
+      "return metrics.worn_share + metrics.stock;",
+    );
+    expect(document.constraints).toEqual([
+      {
+        id: "enough_stock",
+        expression: "RawMaterial.count >= 1 AND worn_share < 0.5",
+      },
+    ]);
+    expect(migration!.unrewritten).toEqual([]);
+    expect(migration!.ids).toContainEqual({
+      kind: "constraint",
+      componentId: null,
+      from: "0f0e0d0c-1111-4222-8333-000000000004",
+      to: "enough_stock",
+      formerName: "Enough stock",
+    });
+  });
+
   it("lists the id each entity had and has, and those that are not the name as written", () => {
     const { migration } = migrateLegacyEntityIds(legacyDocument());
 

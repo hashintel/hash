@@ -1,0 +1,31 @@
+import { VerticalSubViewsContainer } from "../../../../../sub-view/vertical-sub-views-container";
+import { ConstraintPropertiesContext } from "./context";
+import { constraintMainSubView } from "./sub-views";
+
+import type { SubView } from "../../../../../sub-view/types";
+import type { ModelConstraint } from "@hashintel/petrinaut-core";
+
+interface ConstraintPropertiesProps {
+  constraint: ModelConstraint;
+}
+
+export const ConstraintProperties: React.FC<ConstraintPropertiesProps> = ({
+  constraint,
+}) => {
+  const subViews: SubView[] = [
+    {
+      ...constraintMainSubView,
+      title: `${constraintMainSubView.title} ${constraint.id}`,
+    },
+  ];
+
+  return (
+    <ConstraintPropertiesContext value={{ constraint }}>
+      <VerticalSubViewsContainer
+        key={constraint.id}
+        name="constraint-properties"
+        subViews={subViews}
+      />
+    </ConstraintPropertiesContext>
+  );
+};

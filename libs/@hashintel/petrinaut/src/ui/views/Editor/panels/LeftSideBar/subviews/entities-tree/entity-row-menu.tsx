@@ -17,6 +17,7 @@ export const EntityRowMenu: React.FC<Pick<EntityItem, "id" | "type">> = ({
     removeDifferentialEquation,
     removeParameter,
     removeMetric,
+    removeConstraint,
   } = usePetrinautMutations();
   const globalMode = useEditorState((editor) => editor.globalMode);
   const isReadOnly = useIsReadOnly();
@@ -41,6 +42,7 @@ export const EntityRowMenu: React.FC<Pick<EntityItem, "id" | "type">> = ({
     differentialEquation: () => removeDifferentialEquation({ equationId: id }),
     parameter: () => removeParameter({ parameterId: id }),
     metric: () => removeMetric({ metricId: id }),
+    constraint: () => removeConstraint({ constraintId: id }),
   };
   const deleteAction = deleteActions[type];
 

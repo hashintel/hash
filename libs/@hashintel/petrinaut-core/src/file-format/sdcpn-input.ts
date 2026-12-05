@@ -19,6 +19,7 @@ import type {
   InputArc,
   InputArcType,
   Metric,
+  ModelConstraint,
   OutputArc,
   Parameter,
   Place,
@@ -135,6 +136,7 @@ export type SDCPNInput = {
   differentialEquations?: Named<DifferentialEquation>[];
   scenarios?: SDCPNScenarioInput[];
   metrics?: Named<Metric>[];
+  constraints?: Named<ModelConstraint>[];
   imports?: Import[];
   components?: SDCPNComponentInput[];
   componentInstances?: Named<ComponentInstance>[];
@@ -153,6 +155,7 @@ type CurrentSDCPNInput = Omit<
   | "differentialEquations"
   | "scenarios"
   | "metrics"
+  | "constraints"
   | "components"
   | "componentInstances"
   | "fusions"
@@ -162,6 +165,7 @@ type CurrentSDCPNInput = Omit<
   differentialEquations?: DifferentialEquation[];
   scenarios?: Scenario[];
   metrics?: Metric[];
+  constraints?: ModelConstraint[];
   components?: Component[];
   componentInstances?: ComponentInstance[];
   fusions?: Fusion[];
@@ -259,7 +263,7 @@ function arcEndpointFields(arc: SDCPNArcEndpointInput): SDCPNArcEndpointInput {
  * migration.
  *
  * Optional output fields (`dynamics`, `capacity`, `isPort`, `portDirection`, `visualizerCode`,
- * `showAsInitialState`, arc `placeId`/`endpoint`, `scenarios`, `metrics`, `components`,
+ * `showAsInitialState`, arc `placeId`/`endpoint`, `scenarios`, `metrics`, `constraints`, `components`,
  * `componentInstances`, `fusions`, `implementations`, `imports`) are only set when present on the input, so the result
  * matches the shape the editor itself produces (relevant for structural
  * dirty-tracking via `isSDCPNEqual`).
@@ -360,6 +364,9 @@ export function migrateSDCPN(rawInput: SDCPNInput): {
   }
   if (input.metrics !== undefined) {
     result.metrics = input.metrics;
+  }
+  if (input.constraints !== undefined) {
+    result.constraints = input.constraints;
   }
   if (input.imports !== undefined) {
     result.imports = input.imports;

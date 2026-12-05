@@ -317,6 +317,15 @@ function computeKernelStagingSize(
   return bytes;
 }
 
+/**
+ * The frame place index of each place a program reads through the metrics it
+ * reads, in the order of the artifact's `placeNames`. Nothing for a program
+ * that reads none.
+ */
+type ResolvePlaceIndices = (
+  placeNames: readonly string[] | undefined,
+) => Int32Array | undefined;
+
 function createLambdaFn({
   transition,
   sdcpn,
@@ -325,6 +334,7 @@ function createLambdaFn({
   artifact,
   expectedSlotCount,
   stringPool,
+  resolvePlaceIndices,
 }: {
   transition: SimulationInput["sdcpn"]["transitions"][number];
   sdcpn: SimulationInput["sdcpn"];
@@ -333,6 +343,7 @@ function createLambdaFn({
   artifact: HirLambdaArtifact | undefined;
   expectedSlotCount: number;
   stringPool: StringPool;
+  resolvePlaceIndices: ResolvePlaceIndices;
 }): { lambdaFn: HirCompiledBufferLambda; readsNoInputTokens: boolean } {
   const availability = getTransitionLogicAvailability(
     transition,
@@ -366,6 +377,7 @@ function createLambdaFn({
         artifact.source,
         parameterValues,
         stringPool,
+        resolvePlaceIndices(artifact.placeNames),
       ),
       readsNoInputTokens: artifact.readsNoInputTokens === true,
     };
@@ -387,6 +399,7 @@ function createTransitionKernelFn({
   expectedSlotCount,
   expectedStagingSize,
   stringPool,
+  resolvePlaceIndices,
 }: {
   transition: SimulationInput["sdcpn"]["transitions"][number];
   placesMap: ReadonlyMap<string, SimulationInput["sdcpn"]["places"][number]>;
@@ -395,6 +408,7 @@ function createTransitionKernelFn({
   expectedSlotCount: number;
   expectedStagingSize: number;
   stringPool: StringPool;
+  resolvePlaceIndices: ResolvePlaceIndices;
 }): HirCompiledBufferKernel | null {
   const hasTypedOutputPlace = transition.outputArcs.some((arc) => {
     const placeId = getArcEndpointPlaceId(arc);
@@ -433,6 +447,7 @@ function createTransitionKernelFn({
       artifact.source,
       parameterValues,
       stringPool,
+      resolvePlaceIndices(artifact.placeNames),
     );
   } catch (error) {
     throw new SDCPNItemError(
@@ -456,6 +471,7 @@ function createCompiledTransition({
   lambdaArtifact,
   kernelArtifact,
   stringPool,
+  resolvePlaceIndices,
 }: {
   transition: SimulationInput["sdcpn"]["transitions"][number];
   sdcpn: SimulationInput["sdcpn"];
@@ -468,6 +484,7 @@ function createCompiledTransition({
   lambdaArtifact: HirLambdaArtifact | undefined;
   kernelArtifact: HirKernelArtifact | undefined;
   stringPool: StringPool;
+  resolvePlaceIndices: ResolvePlaceIndices;
 }): CompiledTransition {
   const expectedSlotCount = computeInputSlotCount(
     transition,
@@ -488,6 +505,7 @@ function createCompiledTransition({
     artifact: lambdaArtifact,
     expectedSlotCount,
     stringPool,
+    resolvePlaceIndices,
   });
   const kernelFn = createTransitionKernelFn({
     transition,
@@ -497,6 +515,7 @@ function createCompiledTransition({
     expectedSlotCount,
     expectedStagingSize: stagingSize,
     stringPool,
+    resolvePlaceIndices,
   });
 
   const kernelStaging = new Uint8Array(stagingSize);
@@ -576,6 +595,9 @@ function createCompiledTransition({
     lambdaFn,
     lambdaReadsNoInputTokens: readsNoInputTokens,
     kernelFn,
+    readsMetrics:
+      (lambdaArtifact?.placeNames?.length ?? 0) > 0 ||
+      (kernelArtifact?.placeNames?.length ?? 0) > 0,
     placeBases: new Int32Array(coloredInputArcCount),
     indices: new Int32Array(expectedSlotCount),
     inputCounts: new Float64Array(transition.inputArcs.length),
@@ -779,6 +801,28 @@ export function buildSimulation(input: SimulationInput): SimulationInstance {
 
   const frameLayout = createEngineFrameLayout(sdcpn);
 
+  // Metric code reads the places of the root net by id, and a root place
+  // keeps its id through flattening.
+  const rootPlaceIds = new Set(sanitizedSdcpn.places.map((place) => place.id));
+  const resolvePlaceIndices: ResolvePlaceIndices = (placeIds) => {
+    if (!placeIds || placeIds.length === 0) {
+      return undefined;
+    }
+    const indices = new Int32Array(placeIds.length);
+    for (const [ordinal, placeId] of placeIds.entries()) {
+      const placeIndex = rootPlaceIds.has(placeId)
+        ? frameLayout.placeIndexById.get(placeId)
+        : undefined;
+      if (placeIndex === undefined) {
+        throw new Error(
+          `A metric it reads reads place \`${placeId}\`, which does not exist in this simulation.`,
+        );
+      }
+      indices[ordinal] = placeIndex;
+    }
+    return indices;
+  };
+
   // Compile transitions into the shape used by the execution hot path.
   const compiledTransitions = new Map<string, CompiledTransition>();
   for (const transition of sdcpn.transitions) {
@@ -804,6 +848,7 @@ export function buildSimulation(input: SimulationInput): SimulationInstance {
           compiledKeyOf(transition.id),
         ),
         stringPool,
+        resolvePlaceIndices,
       }),
     );
   }

@@ -1,5 +1,6 @@
 import { Form } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
+import { isTypeScriptMetric } from "@hashintel/petrinaut-core";
 
 import { useIsReadOnly } from "../../../../../../../react/editing/use-is-read-only";
 import { usePetrinautMutations } from "../../../../../../../react/editing/use-petrinaut-mutations";
@@ -7,7 +8,7 @@ import { usePetrinautPresentation } from "../../../../../../presentation/present
 import { DescriptionField } from "../../description-field";
 import { EntityIdField } from "../../entity-id-field";
 import { useMetricPropertiesContext } from "../context";
-import { MetricCodeField } from "./code-field";
+import { MetricCodeSection } from "./code-section";
 
 // the section fills the panel; the last row (Code) takes the remaining height
 const metricFieldsStyle = css({
@@ -22,10 +23,12 @@ export const MetricMainContent: React.FC = () => {
   const { updateMetric } = usePetrinautMutations();
   const presentation = usePetrinautPresentation();
   const isReadOnly = useIsReadOnly();
+  // A metric written in TypeScript is shown as it was saved: none of it is edited.
+  const isFrozen = isTypeScriptMetric(metric.code);
 
   return (
     <Form.Section className={metricFieldsStyle}>
-      <EntityIdField kind="metric" id={metric.id} />
+      <EntityIdField kind="metric" id={metric.id} disabled={isFrozen} />
 
       <DescriptionField
         sourceId={metric.id}
@@ -33,10 +36,10 @@ export const MetricMainContent: React.FC = () => {
         onCommit={(description) =>
           updateMetric({ metricId: metric.id, update: { description } })
         }
-        disabled={isReadOnly}
+        disabled={isReadOnly || isFrozen}
       />
 
-      {presentation.showSourceCode && <MetricCodeField />}
+      {presentation.showSourceCode && <MetricCodeSection />}
     </Form.Section>
   );
 };

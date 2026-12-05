@@ -62,7 +62,7 @@ Kernel, firing rate/predicate, differential equation, visualizer, metric, and sc
 | Metric (see [Experiments](experiments.md#metric-charts))  | `state`, `parameters`                     | a finite number                                       |
 | Scenario initial state (see [Scenarios](scenarios.md))    | `parameters`, `scenario`, `range`         | tokens or counts, keyed by place ID                   |
 
-`input` holds one entry per input place of the transition, keyed by place ID: the tokens it delivers and the place's token count (see [Reading input places](#reading-input-places)); `token` is the token a differential equation integrates, and an equation that couples several tokens sees them as the `tokens` tuple instead; `state` exposes every place's tokens and counts to a metric.
+`input` holds one entry per input place of the transition, keyed by place ID: the tokens it delivers and the place's token count (see [Reading input places](#reading-input-places)); `token` is the token a differential equation integrates, and an equation that couples several tokens sees them as the `tokens` tuple instead; `state` exposes every place's tokens and counts to a metric written in TypeScript, and `metrics` gives a lambda, a kernel or such a metric the value of each metric of the model (see [Reading metrics](#reading-metrics)).
 
 Legacy `TransitionKernel(...)`, `Lambda(...)`, `Dynamics(...)` (one parameter per coupled token, then `parameters`), and `Visualization(...)` exports still run. Deprecation hints explain how to migrate them to function bodies.
 
@@ -246,6 +246,16 @@ return parameters.beta * input.Susceptible.count * input.Infected.count;
 ```
 
 Tokens from **read arcs** are delivered like standard input arcs, but are not consumed when the transition fires. Inhibitor arcs deliver no tokens, but their place's count is readable.
+
+### Reading metrics
+
+A lambda and a kernel read the model's [metrics](drawing-a-net.md) through `metrics`, by ID: `metrics.backlog`. The value is the metric's at the instant the transition is evaluated, computed on the whole net, so a rate or a guard can follow a quantity no input arc reaches:
+
+```ts
+return metrics.backlog > parameters.threshold;
+```
+
+A metric written in TypeScript reads other metrics the same way. A differential equation reads none, and neither does a transition inside a component. In a step of a fixed-step run, a transition evaluated after another has fired sees the tokens that firing removed and not yet the ones it adds, as `input.Place.count` does. A net whose transitions read metrics runs on the CPU.
 
 `input.Place.length` still works but is deprecated: it is the arc weight, a constant. The editor strikes it through; write the number instead, or read `.count` for the place's token count.
 

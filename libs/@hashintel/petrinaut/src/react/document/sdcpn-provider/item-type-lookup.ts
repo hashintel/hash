@@ -65,6 +65,11 @@ export const createItemTypeLookup = (
         index.set(id, "metric");
       }
     }
+    for (const { id } of definition.constraints ?? []) {
+      if (!index.has(id)) {
+        index.set(id, "constraint");
+      }
+    }
     return index;
   };
 
