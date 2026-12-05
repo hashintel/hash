@@ -631,7 +631,7 @@ services:
       - no-new-privileges:true
     volumes:
       - logs:/logs
-    command: relay
+    command: relay --log-only
     environment:
       HASH_GRAPH_PG_USER: "${HASH_GRAPH_PG_USER:-graph}"
       HASH_GRAPH_PG_PASSWORD: "${HASH_GRAPH_PG_PASSWORD:-graph}"
