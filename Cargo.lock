@@ -7192,6 +7192,7 @@ dependencies = [
  "pretty_assertions",
  "tokio",
  "tokio-postgres",
+ "tracing",
  "type-system",
  "uuid",
 ]

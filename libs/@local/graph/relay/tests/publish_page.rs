@@ -311,19 +311,32 @@ async fn lock_is_free(relay: &str) -> bool {
 }
 
 #[tokio::test]
-async fn run_releases_the_lock_on_shutdown() {
+async fn run_stops_before_the_next_event_and_releases_the_lock_on_shutdown() {
     with_relay(async |store, relay, web_id| {
+        let events = commit_events(store, web_id).await;
+        start_before(store, relay, &events[0]).await;
         let recorder = Recorder {
             web_id,
             fail_on: Mutex::new(None),
             published: Mutex::new(Vec::new()),
         };
+        // The events are visible before the relay starts, so that it has a page to stop in.
+        publish_until(
+            store,
+            &recorder,
+            relay,
+            |outcome| matches!(outcome, Ok(count) if *count > 0),
+        )
+        .await
+        .expect("could not publish the page");
+        assert_eq!(recorder.published(), events);
+        start_before(store, relay, &events[0]).await;
+
         let config = RelayConfig {
             name: relay.to_owned(),
-            page_size: NonZero::<u32>::MIN,
+            page_size: NonZero::<u32>::MAX,
             poll_interval: Duration::from_millis(50),
         };
-
         timeout(
             VISIBILITY_TIMEOUT,
             run(store, &recorder, &config, future::ready(())),
@@ -332,9 +345,96 @@ async fn run_releases_the_lock_on_shutdown() {
         .expect("the relay should stop once it is shut down")
         .expect("could not run the relay");
 
+        assert_eq!(recorder.published(), events);
         assert!(lock_is_free(relay).await);
     })
     .await;
+}
+
+#[tokio::test]
+async fn run_publishes_nothing_while_another_connection_holds_the_lock() {
+    with_relay(async |store, relay, web_id| {
+        let events = commit_events(store, web_id).await;
+        start_before(store, relay, &events[0]).await;
+        let recorder = Recorder {
+            web_id,
+            fail_on: Mutex::new(None),
+            published: Mutex::new(Vec::new()),
+        };
+        publish_until(
+            store,
+            &recorder,
+            relay,
+            |outcome| matches!(outcome, Ok(count) if *count > 0),
+        )
+        .await
+        .expect("could not publish the page");
+        assert_eq!(recorder.published(), events);
+        start_before(store, relay, &events[0]).await;
+
+        let (_pool, holder) = connect().await;
+        assert!(
+            holder
+                .try_lock_entity_outbox_relay(relay)
+                .await
+                .expect("could not request the relay lock")
+        );
+        let config = RelayConfig {
+            name: relay.to_owned(),
+            page_size: NonZero::<u32>::MAX,
+            poll_interval: Duration::from_millis(20),
+        };
+        timeout(
+            VISIBILITY_TIMEOUT,
+            run(store, &recorder, &config, sleep(Duration::from_millis(500))),
+        )
+        .await
+        .expect("the relay should stop once it is shut down")
+        .expect("could not run the relay");
+
+        assert_eq!(recorder.published(), events);
+        assert!(!lock_is_free(relay).await);
+    })
+    .await;
+}
+
+/// The lock is found again through `pg_locks`, which shows the hash of the relay's name as an
+/// unsigned number while the hash itself can be negative.
+#[tokio::test]
+async fn lock_is_taken_once_whatever_the_sign_of_the_name_hash() {
+    let (_pool, store) = connect().await;
+    let mut signs = [None, None];
+    for index in 0_u32.. {
+        let name = format!("{}-{index}", Uuid::now_v7());
+        let negative: bool = store
+            .as_client()
+            .query_one("SELECT hashtext($1) < 0", &[&name])
+            .await
+            .expect("could not hash the name")
+            .get(0);
+        signs[usize::from(negative)].get_or_insert(name);
+        if signs.iter().all(Option::is_some) {
+            break;
+        }
+    }
+
+    for name in signs.into_iter().flatten() {
+        for _ in 0..2 {
+            assert!(
+                store
+                    .try_lock_entity_outbox_relay(&name)
+                    .await
+                    .expect("could not request the relay lock")
+            );
+        }
+        assert!(
+            store
+                .unlock_entity_outbox_relay(&name)
+                .await
+                .expect("could not release the relay lock")
+        );
+        assert!(lock_is_free(&name).await);
+    }
 }
 
 #[tokio::test]
