@@ -103,7 +103,7 @@ async fn outbox_changes(api: &DatabaseApi<'_>) -> Vec<(EntityChangeKind, EntityI
         .collect()
 }
 
-fn patch_params(entity_id: EntityId) -> PatchEntityParams {
+pub(crate) fn patch_params(entity_id: EntityId) -> PatchEntityParams {
     PatchEntityParams {
         entity_id,
         decision_time: None,
@@ -116,7 +116,7 @@ fn patch_params(entity_id: EntityId) -> PatchEntityParams {
     }
 }
 
-async fn patch(api: &mut DatabaseApi<'_>, params: PatchEntityParams) -> Entity {
+pub(crate) async fn patch(api: &mut DatabaseApi<'_>, params: PatchEntityParams) -> Entity {
     api.store
         .patch_entity(api.account_id, params)
         .await
@@ -140,7 +140,7 @@ async fn rename(api: &mut DatabaseApi<'_>, entity_id: EntityId) -> Entity {
     patch(api, rename_params(entity_id)).await
 }
 
-async fn delete(
+pub(crate) async fn delete(
     api: &mut DatabaseApi<'_>,
     entity_id: EntityId,
     include_drafts: bool,
@@ -161,7 +161,7 @@ async fn delete(
         .expect("could not delete entities");
 }
 
-const PURGE: DeletionScope = DeletionScope::Purge {
+pub(crate) const PURGE: DeletionScope = DeletionScope::Purge {
     link_behavior: LinkDeletionBehavior::Ignore,
 };
 

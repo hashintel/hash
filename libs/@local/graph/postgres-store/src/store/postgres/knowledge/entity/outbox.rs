@@ -1,6 +1,6 @@
 //! The entity outbox, recording which entities a transaction changed.
 
-use core::{error::Error, num::NonZero};
+use core::{error::Error, fmt, num::NonZero};
 
 use bytes::{BufMut as _, BytesMut};
 use error_stack::{Report, ResultExt as _};
@@ -68,10 +68,17 @@ const FILTER_ENTITY_TYPE_URL_PROPERTY: &str =
 /// The page is cut before the joins, so `LIMIT` counts events and an event without a match is
 /// still returned.
 ///
-/// `types` is the edition of the changed entity that the change left in effect. An archived
-/// entity has no edition at the decision time of its event anymore, which is why the latest
-/// edition up to that time is taken. A purged or erased entity has no edition left at all, and
-/// then `types` is `NULL` and a filter that lists entity types does not match.
+/// `subscriptions` collects every edition of an enabled, live subscription in the webs of the
+/// page once, through the index on the entity types. Looking the subscriptions up for each event
+/// instead reads every entity of the event's web, because no index leads from a web to the
+/// entities of one type.
+///
+/// `types` is the edition of the changed entity that the change left in effect. A change that
+/// ends the entity at its decision time, as the publication of a draft does to the draft, leaves
+/// no edition at that time, which is why the edition up to that time counts as well: the two can
+/// be told apart by the microsecond before the decision time, and the later one is taken. A
+/// purged or erased entity has no edition left at all, and then `types` is `NULL` and a filter
+/// that lists entity types does not match.
 ///
 /// A subscription is read as it was at the transaction time of the event, on both time axes: a
 /// change that is backdated in decision time still matches the subscriptions that existed when it
@@ -81,7 +88,7 @@ const FILTER_ENTITY_TYPE_URL_PROPERTY: &str =
 /// object, or a field that is not an array, matches nothing instead of failing the page or
 /// passing for an absent one.
 const ENTITY_OUTBOX_MATCH_PAGE: &str = "
-WITH page AS (
+WITH page AS MATERIALIZED (
     SELECT transaction_id,
            ordinal,
            change_kind,
@@ -96,6 +103,22 @@ WITH page AS (
       AND transaction_id < pg_snapshot_xmin(pg_current_snapshot())
     ORDER BY transaction_id, ordinal
     LIMIT $3
+),
+subscriptions AS MATERIALIZED (
+    SELECT subscription.web_id,
+           subscription.entity_uuid,
+           subscription.transaction_time,
+           subscription.decision_time,
+           entity_edition_cache.base_urls,
+           entity_editions.properties
+    FROM entity_edition_cache
+    JOIN entity_temporal_metadata AS subscription USING (entity_edition_id)
+    JOIN entity_editions USING (entity_edition_id)
+    WHERE entity_edition_cache.base_urls @> ARRAY[$4::text]
+      AND subscription.draft_id IS NULL
+      AND NOT entity_editions.archived
+      AND entity_editions.properties ->> $5::text = 'enabled'
+      AND subscription.web_id IN (SELECT web_id FROM page)
 )
 SELECT page.*,
        COALESCE(matches.subscriptions, '[]') AS subscriptions
@@ -109,7 +132,8 @@ LEFT JOIN LATERAL (
       AND entity_temporal_metadata.entity_uuid = page.entity_uuid
       AND entity_temporal_metadata.draft_id IS NOT DISTINCT FROM page.draft_id
       AND entity_temporal_metadata.transaction_time @> page.transaction_time
-      AND lower(entity_temporal_metadata.decision_time) <= page.decision_time
+      AND entity_temporal_metadata.decision_time
+          && tstzrange(page.decision_time - interval '1 microsecond', page.decision_time, '[]')
     ORDER BY lower(entity_temporal_metadata.decision_time) DESC
     LIMIT 1
 ) AS types ON TRUE
@@ -117,16 +141,14 @@ LEFT JOIN LATERAL (
     SELECT jsonb_agg(
                jsonb_build_object(
                    'entityUuid', subscription.entity_uuid,
-                   'entityTypeBaseUrls', entity_edition_cache.base_urls,
-                   'properties', entity_editions.properties
+                   'entityTypeBaseUrls', subscription.base_urls,
+                   'properties', subscription.properties
                )
                ORDER BY subscription.entity_uuid
            ) AS subscriptions
-    FROM entity_temporal_metadata AS subscription
-    JOIN entity_edition_cache USING (entity_edition_id)
-    JOIN entity_editions USING (entity_edition_id)
+    FROM subscriptions AS subscription
     CROSS JOIN LATERAL (
-        SELECT entity_editions.properties -> $6::text AS filter
+        SELECT subscription.properties -> $6::text AS filter
     ) AS properties
     CROSS JOIN LATERAL (
         SELECT properties.filter -> $7::text AS operations,
@@ -135,11 +157,8 @@ LEFT JOIN LATERAL (
                properties.filter -> $10::text AS versioned_urls
     ) AS fields
     WHERE subscription.web_id = page.web_id
-      AND subscription.draft_id IS NULL
       AND subscription.transaction_time @> page.transaction_time
       AND subscription.decision_time @> page.transaction_time
-      AND entity_edition_cache.base_urls @> ARRAY[$4::text]
-      AND entity_editions.properties ->> $5::text = 'enabled'
       AND (properties.filter IS NULL OR jsonb_typeof(properties.filter) = 'object')
       AND (
           fields.operations IS NULL
@@ -288,7 +307,10 @@ pub struct EntityOutboxMatch {
 }
 
 /// A graph subscription as it was when the change it matches was made.
-#[derive(Debug, Clone, PartialEq, serde::Deserialize)]
+///
+/// Its `Debug` output leaves the properties out, because they can hold what only the owner of the
+/// subscription may know, such as a token in the URL of a webhook.
+#[derive(Clone, PartialEq, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MatchedSubscription {
     pub entity_uuid: EntityUuid,
@@ -296,6 +318,20 @@ pub struct MatchedSubscription {
     /// tell what kind of subscription it is.
     pub entity_type_base_urls: Vec<BaseUrl>,
     pub properties: PropertyObject,
+}
+
+impl fmt::Debug for MatchedSubscription {
+    fn fmt(&self, fmt: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Self {
+            entity_uuid,
+            entity_type_base_urls,
+            properties: _,
+        } = self;
+        fmt.debug_struct("MatchedSubscription")
+            .field("entity_uuid", entity_uuid)
+            .field("entity_type_base_urls", entity_type_base_urls)
+            .finish_non_exhaustive()
+    }
 }
 
 fn decode_event(row: &Row) -> Result<EntityOutboxEvent, tokio_postgres::Error> {

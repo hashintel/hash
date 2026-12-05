@@ -773,6 +773,21 @@ async fn filter_fields_limit_the_matching_subscriptions() {
     .await;
 }
 
+/// The name the subscription types give to `change_kind`.
+///
+/// The query maps the kinds to these names in SQL, where a kind that is added later would match
+/// no filter without a warning. The match makes that addition fail to compile here.
+const fn operation(change_kind: EntityChangeKind) -> &'static str {
+    match change_kind {
+        EntityChangeKind::Created => "create",
+        EntityChangeKind::Updated => "update",
+        EntityChangeKind::Archived => "archive",
+        EntityChangeKind::Unarchived => "unarchive",
+        EntityChangeKind::Purged => "purge",
+        EntityChangeKind::Erased => "erase",
+    }
+}
+
 #[tokio::test]
 async fn operations_are_named_as_the_subscription_types_name_them() {
     with_web(async |web_id| {
@@ -785,13 +800,14 @@ async fn operations_are_named_as_the_subscription_types_name_them() {
         let actor = ActorEntityUuid::new(Uuid::now_v7());
         let changed = seed.entity(false).await;
         let operations = [
-            (EntityChangeKind::Created, "create"),
-            (EntityChangeKind::Updated, "update"),
-            (EntityChangeKind::Archived, "archive"),
-            (EntityChangeKind::Unarchived, "unarchive"),
-            (EntityChangeKind::Purged, "purge"),
-            (EntityChangeKind::Erased, "erase"),
-        ];
+            EntityChangeKind::Created,
+            EntityChangeKind::Updated,
+            EntityChangeKind::Archived,
+            EntityChangeKind::Unarchived,
+            EntityChangeKind::Purged,
+            EntityChangeKind::Erased,
+        ]
+        .map(|change_kind| (change_kind, operation(change_kind)));
 
         let mut subscriptions = HashMap::new();
         for (_, operation) in operations {
@@ -864,6 +880,23 @@ async fn subscription_is_read_as_it_was_when_the_change_was_made() {
             seed.subscription_edition(draft, &enabled(None), since(-10.0))
                 .await;
             subscriptions.insert(draft.entity_uuid, "draft");
+
+            let archived = seed.subscription(&enabled(None)).await;
+            seed.store
+                .as_client()
+                .execute(
+                    "UPDATE entity_editions
+                     SET archived = TRUE
+                     WHERE entity_edition_id IN (
+                         SELECT entity_edition_id
+                         FROM entity_temporal_metadata
+                         WHERE entity_uuid = $1
+                     )",
+                    &[&archived],
+                )
+                .await
+                .expect("could not archive the subscription");
+            subscriptions.insert(archived, "archived");
 
             let not_a_subscription = seed.entity(false).await;
             seed.edition(
