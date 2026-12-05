@@ -20,6 +20,7 @@ derive_more    = { workspace = true, features = ["display", "error"] }
 futures        = { workspace = true }
 simple-mermaid = { workspace = true }
 tokio          = { workspace = true, features = ["macros", "time"] }
+tracing        = { workspace = true }
 
 [dev-dependencies]
 hash-crypto                    = { workspace = true }

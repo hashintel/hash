@@ -7148,6 +7148,7 @@ dependencies = [
  "simple-mermaid",
  "tokio",
  "tokio-postgres",
+ "tracing",
  "type-system",
  "uuid",
 ]

@@ -79,7 +79,8 @@ pub struct RelayConfig {
 /// # Errors
 ///
 /// - [`ReadCursor`] or [`ReadOutbox`] if the page could not be read. Nothing is published then.
-/// - [`Publish`] if an event could not be published
+/// - [`Publish`] if an event could not be published. If the cursor could not be stored either, that
+///   error is attached.
 /// - [`StoreCursor`] if the cursor could not be stored
 ///
 /// [`ReadCursor`]: RelayError::ReadCursor
@@ -91,6 +92,23 @@ pub async fn publish_page<C, S, P>(
     publisher: &P,
     relay: &str,
     page_size: NonZero<u32>,
+) -> Result<usize, Report<RelayError>>
+where
+    C: AsClient,
+    S: TransactionState,
+    P: Publisher + Sync,
+{
+    publish_page_while(store, publisher, relay, page_size, || true).await
+}
+
+/// Publishes a page as [`publish_page`] does and stops before the first event for which `proceed`
+/// returns `false`.
+async fn publish_page_while<C, S, P>(
+    store: &PostgresStore<C, S>,
+    publisher: &P,
+    relay: &str,
+    page_size: NonZero<u32>,
+    mut proceed: impl FnMut() -> bool,
 ) -> Result<usize, Report<RelayError>>
 where
     C: AsClient,
@@ -111,21 +129,33 @@ where
     let mut last_published = None;
     let mut failure = None;
     for event in &events {
+        if !proceed() {
+            break;
+        }
         if let Err(error) = publisher.publish(event).await {
-            failure = Some(error.change_context(RelayError::Publish));
+            failure = Some(error.change_context(RelayError::Publish).attach(format!(
+                "the event at transaction {} and ordinal {} was not published",
+                event.cursor.transaction_id.get(),
+                event.cursor.ordinal
+            )));
             break;
         }
         count += 1;
         last_published = Some(event.cursor);
     }
 
-    if let Some(cursor) = last_published {
-        store
+    let stored = match last_published {
+        Some(cursor) => store
             .store_entity_outbox_cursor(relay, cursor)
             .await
-            .change_context(RelayError::StoreCursor)?;
+            .change_context(RelayError::StoreCursor),
+        None => Ok(()),
+    };
+    match (failure, stored) {
+        (None, Ok(())) => Ok(count),
+        (Some(error), Ok(())) | (None, Err(error)) => Err(error),
+        (Some(error), Err(store_error)) => Err(error.attach(format!("{store_error:#}"))),
     }
-    failure.map_or(Ok(count), Err)
 }
 
 /// Publishes the outbox until `shutdown` completes.
@@ -133,9 +163,14 @@ where
 /// Only the connection that holds the lock of the relay's name publishes. While another
 /// connection holds it, this one keeps asking for it. `store` has to stay on one connection: the
 /// lock belongs to that connection, and losing the connection fails the next read instead of
-/// leaving a relay that publishes without the lock.
+/// leaving a relay that publishes without the lock. The page that was read before the connection
+/// was lost is still published, possibly while another relay publishes the same events.
 ///
-/// `shutdown` is checked between pages, so a page that was started is published to its end.
+/// `store` is borrowed exclusively, because two calls that share a connection would share its
+/// lock, and the first to return would release it for both.
+///
+/// `shutdown` is checked before every event, so the relay stops once the event it is publishing
+/// is through.
 ///
 /// The lock is released before this returns, also when publishing failed. If the future is
 /// dropped instead, the connection keeps the lock until it closes or until a later `run` under the
@@ -149,8 +184,12 @@ where
 ///
 /// [`Lock`]: RelayError::Lock
 /// [`Unlock`]: RelayError::Unlock
+#[expect(
+    clippy::needless_pass_by_ref_mut,
+    reason = "the exclusive borrow keeps a second call from sharing the connection and its lock"
+)]
 pub async fn run<C, P>(
-    store: &PostgresStore<C, NoTransaction>,
+    store: &mut PostgresStore<C, NoTransaction>,
     publisher: &P,
     config: &RelayConfig,
     shutdown: impl Future<Output = ()>,
@@ -159,18 +198,28 @@ where
     C: AsClient,
     P: Publisher + Sync,
 {
+    let store = &*store;
     let mut shutdown = pin!(shutdown);
 
+    let mut waiting = false;
     while !store
         .try_lock_entity_outbox_relay(&config.name)
         .await
         .change_context(RelayError::Lock)?
     {
+        if !waiting {
+            tracing::info!(
+                relay = %config.name,
+                "another connection holds the relay's lock, waiting for it"
+            );
+            waiting = true;
+        }
         tokio::select! {
             () = &mut shutdown => return Ok(()),
             () = sleep(config.poll_interval) => {}
         }
     }
+    tracing::info!(relay = %config.name, "took the relay's lock");
 
     let outcome = publish_until(store, publisher, config, shutdown).await;
     let unlocked = store
@@ -188,7 +237,7 @@ where
     }
 }
 
-/// Publishes page after page until `shutdown` completes or a page fails.
+/// Publishes event after event until `shutdown` completes or a page fails.
 async fn publish_until<C, P>(
     store: &PostgresStore<C, NoTransaction>,
     publisher: &P,
@@ -199,12 +248,17 @@ where
     C: AsClient,
     P: Publisher + Sync,
 {
+    let mut stopped = false;
     loop {
-        let count = publish_page(store, publisher, &config.name, config.page_size).await?;
+        let count = publish_page_while(store, publisher, &config.name, config.page_size, || {
+            stopped = stopped || shutdown.as_mut().now_or_never().is_some();
+            !stopped
+        })
+        .await?;
+        if stopped {
+            return Ok(());
+        }
         if count > 0 {
-            if shutdown.as_mut().now_or_never().is_some() {
-                return Ok(());
-            }
             continue;
         }
         tokio::select! {
