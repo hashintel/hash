@@ -44,13 +44,19 @@ Use at most one of `--agent`, `--agent-command`, or `--script`:
 {
   "steps": [
     { "type": "open" },
-    { "type": "say", "message": "We run two shifts, 40 hours each." },
+    {
+      "type": "say",
+      "message": "We run two shifts, 40 hours each.",
+      "pick": ["Quick"]
+    },
     { "type": "end", "reason": "Smoke complete" }
   ]
 }
 ```
 
-  Supported step types are `open` (sends the case's opening; requires `--case` and may appear only as the first step), `say` (`message`, nonblank), and `end` (optional `reason`; may appear only as the final step). `--case` may be omitted when the script has no `open` step (when supplied with a script that has no `open` step, the case metadata is recorded without requiring `open`); `--objective` is rejected with `--script`. The launcher snapshots the validated preflight script under `<run>/script-<hash>.json` and verifies its SHA-256 before step 1. The runner sends each step in order over the browser bridge without reading or adapting to Brunch's replies. If any step fails, the run stops immediately, logs `script-step-failed` in `bridge-log.jsonl`, writes the run packet, and exits non-zero.
+  Supported step types are `open` (sends the case's opening; requires `--case` and may appear only as the first step), `say` (`message`, nonblank, and optional `pick`, a nonempty list of option labels), and `end` (optional `reason`; may appear only as the final step).
+
+  A `say` answers whatever the previous reply docked on the composer, since the panel sends nothing else while several questions show (see [Questions docked on the composer](#questions-docked-on-the-composer)). With none or one docked, it sends its message as typed, and with one that message is the question's answer. With several, the runner sends one `answer` built from the questions' structure, never from the reply's prose: each question with an option whose label matches a `pick` label (ignoring case, the first in `pick` order) gets that option clicked, the message is typed into the first question no pick matched, and the rest are skipped. Brunch receives the one message the panel composes, for example `1. Decision and success: We run two shifts, 40 hours each.` and `3. Session depth: Quick: …`, followed by `Not answered yet: Shipment scope.` A `say` whose picks match every docked question has nowhere to type its message, so its step fails. A continuation script on resume starts without the previous reply's questions, so its first `say` is refused when several are docked. `--case` may be omitted when the script has no `open` step (when supplied with a script that has no `open` step, the case metadata is recorded without requiring `open`); `--objective` is rejected with `--script`. The launcher snapshots the validated preflight script under `<run>/script-<hash>.json` and verifies its SHA-256 before step 1. The runner sends each step in order over the browser bridge without reading or adapting to the prose of Brunch's replies. If any step fails, the run stops immediately, logs `script-step-failed` in `bridge-log.jsonl`, writes the run packet, and exits non-zero.
 
 - With none of those options (`external` driver), the launcher prints the launch prompt and the helper path. Start any agent yourself, in any terminal, and give it that prompt.
 
