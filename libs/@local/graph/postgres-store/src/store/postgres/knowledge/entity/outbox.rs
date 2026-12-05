@@ -214,6 +214,10 @@ where
     /// # Errors
     ///
     /// - if the cursor could not be read
+    /// - if the cursor names a transaction that this database cluster has not reached. Transaction
+    ///   ids belong to one cluster, so a cursor that a dump or logical replication copied into
+    ///   another cluster lies ahead of the events recorded there, and reading from it would skip
+    ///   them.
     #[tracing::instrument(level = "debug", skip(self))]
     pub async fn entity_outbox_cursor(
         &self,
@@ -222,7 +226,11 @@ where
         let row = self
             .as_client()
             .query_opt(
-                "SELECT transaction_id, ordinal FROM entity_outbox_cursor WHERE relay = $1",
+                "SELECT transaction_id,
+                        ordinal,
+                        transaction_id < pg_snapshot_xmax(pg_current_snapshot())
+                 FROM entity_outbox_cursor
+                 WHERE relay = $1",
                 &[&relay],
             )
             .instrument(tracing::info_span!(
@@ -234,14 +242,27 @@ where
             .await
             .change_context(QueryError)?;
 
-        row.map(|row| {
-            Ok(EntityOutboxCursor {
-                transaction_id: row.try_get(0)?,
-                ordinal: row.try_get(1)?,
-            })
-        })
-        .transpose()
-        .map_err(|error: tokio_postgres::Error| Report::new(error).change_context(QueryError))
+        let Some(row) = row else {
+            return Ok(None);
+        };
+        let (cursor, reached) = (|| {
+            Ok((
+                EntityOutboxCursor {
+                    transaction_id: row.try_get(0)?,
+                    ordinal: row.try_get(1)?,
+                },
+                row.try_get::<_, bool>(2)?,
+            ))
+        })()
+        .map_err(|error: tokio_postgres::Error| Report::new(error).change_context(QueryError))?;
+        if !reached {
+            return Err(Report::new(QueryError).attach(format!(
+                "the cursor of relay `{relay}` names transaction {}, which this database cluster \
+                 has not reached",
+                cursor.transaction_id.get()
+            )));
+        }
+        Ok(Some(cursor))
     }
 
     /// Stores `cursor` as the cursor of the last event `relay` has published.
