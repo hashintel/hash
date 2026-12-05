@@ -14,6 +14,7 @@ use hash_graph_store::{
 use hash_graph_temporal_versioning::{
     DecisionTime, TemporalTagged as _, Timestamp, TransactionTime,
 };
+use hash_status::StatusCode;
 use postgres_types::ToSql;
 use tokio_postgres::GenericClient as _;
 use tracing::Instrument as _;
@@ -1050,7 +1051,8 @@ where
                 return Err(Report::new(DeletionError::InconsistentEntityDrafts {
                     expected: draft_deletions as u64,
                     actual: drafts.len() as u64,
-                }));
+                })
+                .attach_opaque(StatusCode::Aborted));
             }
             satellite_counts += counts;
             deleted.extend(drafts);
@@ -1082,7 +1084,8 @@ where
                 return Err(Report::new(DeletionError::InconsistentEntityIds {
                     expected,
                     actual: entity_ids_affected,
-                }));
+                })
+                .attach_opaque(StatusCode::Aborted));
             }
         }
 

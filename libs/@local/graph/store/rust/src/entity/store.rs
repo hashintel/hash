@@ -982,17 +982,22 @@ pub trait EntityStore {
     ///   drafts) for the entity.
     ///
     /// - **Double-purge is a no-op**: after the first purge deletes temporal metadata, a second
-    ///   call finds no matching rows and returns successfully without modifying the tombstone.
+    ///   call finds no matching rows and returns successfully without modifying the tombstone. A
+    ///   purge that runs while another one deletes the same entity fails instead.
     ///
     /// # Errors
     ///
     /// - [`InvalidDecisionTime`] if `decision_time` exceeds `transaction_time`
     /// - [`IncomingLinksExist`] if incoming links exist and [`LinkDeletionBehavior::Error`] or
     ///   [`DeletionScope::Erase`] is requested
+    /// - [`InconsistentEntityIds`] or [`InconsistentEntityDrafts`] if another deletion removed a
+    ///   target while this one waited for it. Nothing is deleted then.
     /// - [`Store`] if a database operation fails
     ///
     /// [`InvalidDecisionTime`]: DeletionError::InvalidDecisionTime
     /// [`IncomingLinksExist`]: DeletionError::IncomingLinksExist
+    /// [`InconsistentEntityIds`]: DeletionError::InconsistentEntityIds
+    /// [`InconsistentEntityDrafts`]: DeletionError::InconsistentEntityDrafts
     /// [`Store`]: DeletionError::Store
     /// [`Filter::for_entity_by_entity_id`]: crate::filter::Filter::for_entity_by_entity_id
     fn delete_entities(
