@@ -80,6 +80,9 @@ const FILTER_ENTITY_TYPE_URL_PROPERTY: &str =
 ///
 /// Every page therefore reads every edition of every graph subscription of the database.
 ///
+/// `author_ids` are the actors that wrote an edition of the subscription, a draft or not, up to the
+/// edition that matches.
+///
 /// `types` is the edition of the changed entity that the change left in effect. A change that
 /// ends the entity at its decision time, as the publication of a draft does to the draft, leaves
 /// no edition at that time, which is why the edition up to that time counts as well: the two can
@@ -144,12 +147,15 @@ subscriptions AS MATERIALIZED (
            subscription.entity_uuid,
            subscription.transaction_time,
            subscription.decision_time,
-           (
-               SELECT entity_ids.created_by_id
-               FROM entity_ids
-               WHERE entity_ids.web_id = subscription.web_id
-                 AND entity_ids.entity_uuid = subscription.entity_uuid
-           ) AS created_by_id,
+           ARRAY(
+               SELECT DISTINCT written_edition.created_by_id
+               FROM entity_temporal_metadata AS written
+               JOIN entity_editions AS written_edition USING (entity_edition_id)
+               WHERE written.web_id = subscription.web_id
+                 AND written.entity_uuid = subscription.entity_uuid
+                 AND lower(written.transaction_time) <= lower(subscription.transaction_time)
+               ORDER BY written_edition.created_by_id
+           ) AS author_ids,
            subscription.base_urls,
            subscription.properties
     FROM subscription_editions AS subscription
@@ -185,7 +191,7 @@ LEFT JOIN LATERAL (
     SELECT jsonb_agg(
                jsonb_build_object(
                    'entityUuid', subscription.entity_uuid,
-                   'createdById', subscription.created_by_id,
+                   'authorIds', subscription.author_ids,
                    'entityTypeBaseUrls', subscription.base_urls,
                    'properties', subscription.properties
                )
@@ -363,8 +369,9 @@ pub struct EntityOutboxMatch {
 #[serde(rename_all = "camelCase")]
 pub struct MatchedSubscription {
     pub entity_uuid: EntityUuid,
-    /// The actor that created the subscription, on whose behalf changes are delivered to it.
-    pub created_by_id: ActorEntityUuid,
+    /// The actors that wrote the subscription up to the edition that matched, in ascending order.
+    /// Changes are delivered to the subscription on behalf of all of them.
+    pub author_ids: Vec<ActorEntityUuid>,
     /// The base URLs of the subscription's entity types and of every type they inherit from, which
     /// tell what kind of subscription it is.
     pub entity_type_base_urls: Vec<BaseUrl>,
@@ -375,13 +382,13 @@ impl fmt::Debug for MatchedSubscription {
     fn fmt(&self, fmt: &mut fmt::Formatter<'_>) -> fmt::Result {
         let Self {
             entity_uuid,
-            created_by_id,
+            author_ids,
             entity_type_base_urls,
             properties: _,
         } = self;
         fmt.debug_struct("MatchedSubscription")
             .field("entity_uuid", entity_uuid)
-            .field("created_by_id", created_by_id)
+            .field("author_ids", author_ids)
             .field("entity_type_base_urls", entity_type_base_urls)
             .finish_non_exhaustive()
     }
@@ -424,7 +431,7 @@ where
     /// from it. A filter that lists entity types does not match a change to an entity whose
     /// editions were deleted since.
     ///
-    /// The subscriptions are not checked against what their creator may view.
+    /// The subscriptions are not checked against what their authors may view.
     /// [`retain_viewable_subscriptions`] does that, and nothing may be delivered to a subscription
     /// before it.
     ///
@@ -482,13 +489,17 @@ where
         })
     }
 
-    /// Removes every subscription from `matches` whose creator may not view the entity of its
-    /// event.
+    /// Removes every subscription from `matches` that has an author who may not view the entity of
+    /// its event.
     ///
-    /// The creator may view the entity if they may view any of its editions as the store holds
-    /// them now. An entity that was purged or erased has none left, so no subscription stays for
-    /// its events. A subscription whose creator is not an actor anymore does not stay either, and
-    /// that is logged.
+    /// A change is delivered on behalf of everyone who wrote the subscription. An actor who may
+    /// update the subscription of another, or turn another's entity into one, would otherwise
+    /// receive what only the other may view.
+    ///
+    /// An author may view the entity if they may view any of its editions as the store holds them
+    /// now. An entity that was purged or erased has none left, so no subscription stays for its
+    /// events. A subscription with an author that is not an actor anymore does not stay either,
+    /// and that is logged.
     ///
     /// "Now" is the later of this process's clock and the newest transaction time in `matches`.
     /// The transaction times are the database's, and a process whose clock runs behind it would
@@ -502,13 +513,15 @@ where
         &self,
         matches: &mut [EntityOutboxMatch],
     ) -> Result<(), Report<CheckPermissionError>> {
-        let mut entities_by_creator = HashMap::<_, HashSet<_>>::new();
+        let mut entities_by_author = HashMap::<_, HashSet<_>>::new();
         for matched in &*matches {
             for subscription in &matched.subscriptions {
-                entities_by_creator
-                    .entry(subscription.created_by_id)
-                    .or_default()
-                    .insert(matched.event.entity_id);
+                for &author in &subscription.author_ids {
+                    entities_by_author
+                        .entry(author)
+                        .or_default()
+                        .insert(matched.event.entity_id);
+                }
             }
         }
 
@@ -522,8 +535,8 @@ where
         let now = newest_transaction_time.max(Timestamp::now());
 
         let mut viewable = HashSet::new();
-        for (creator, entity_ids) in entities_by_creator {
-            let actor = match self.determine_actor(creator).await {
+        for (author, entity_ids) in entities_by_author {
+            let actor = match self.determine_actor(author).await {
                 Ok(actor) => actor,
                 Err(report)
                     if matches!(
@@ -532,8 +545,8 @@ where
                     ) =>
                 {
                     tracing::warn!(
-                        %creator,
-                        "left out the subscriptions of a creator that is not an actor"
+                        %author,
+                        "left out the subscriptions of an author that is not an actor"
                     );
                     continue;
                 }
@@ -559,14 +572,19 @@ where
                     },
                 )
                 .await?;
-            viewable.extend(permitted.into_keys().map(|entity_id| (creator, entity_id)));
+            viewable.extend(permitted.into_keys().map(|entity_id| (author, entity_id)));
         }
 
         for matched in matches {
             let entity_id = matched.event.entity_id;
-            matched
-                .subscriptions
-                .retain(|subscription| viewable.contains(&(subscription.created_by_id, entity_id)));
+            matched.subscriptions.retain(|subscription| {
+                // A subscription without an author would otherwise pass unchecked.
+                !subscription.author_ids.is_empty()
+                    && subscription
+                        .author_ids
+                        .iter()
+                        .all(|&author| viewable.contains(&(author, entity_id)))
+            });
         }
         Ok(())
     }

@@ -29,7 +29,7 @@ pub enum RelayError {
     ReadCursor,
     #[display("could not read the outbox")]
     ReadOutbox,
-    #[display("could not check what the creators of the subscriptions may view")]
+    #[display("could not check what the authors of the subscriptions may view")]
     CheckPermissions,
     #[display("could not publish an outbox event")]
     Publish,
@@ -74,7 +74,7 @@ pub struct RelayConfig {
 /// Publishes the next page of the outbox after the cursor of `relay` and returns how many events
 /// it published.
 ///
-/// An event is published with those of its matching subscriptions whose creator may view the
+/// An event is published with those of its matching subscriptions whose authors may all view the
 /// changed entity.
 ///
 /// The events are published in cursor order. The cursor of the last published event is stored
@@ -85,7 +85,7 @@ pub struct RelayConfig {
 /// # Errors
 ///
 /// - [`ReadCursor`] or [`ReadOutbox`] if the page could not be read. Nothing is published then.
-/// - [`CheckPermissions`] if it could not be read what the creators of the subscriptions may view.
+/// - [`CheckPermissions`] if it could not be read what the authors of the subscriptions may view.
 ///   Nothing is published then.
 /// - [`Publish`] if an event could not be published. If the cursor could not be stored either, that
 ///   error is attached.
