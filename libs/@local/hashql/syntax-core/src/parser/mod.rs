@@ -453,11 +453,12 @@ where
     /// Peeks the next token, including trivia.
     #[inline]
     pub fn raw_peek(&mut self) -> Option<PeekToken<'_, 'source, 'cache, L, A, 1>> {
-        if let Some(token) = self.lookahead {
-            return Some(PeekToken::new(self, [token]));
-        }
+        let token = match self.lookahead {
+            Some(token) => token,
+            None => self.refill_raw_lookahead()?,
+        };
 
-        self.refill_raw_lookahead()
+        Some(PeekToken::new(self, [token]))
     }
 
     /// Peeks the next token only when it is non-trivia and directly adjacent to
@@ -496,7 +497,7 @@ where
     }
 
     #[inline(never)]
-    fn refill_raw_lookahead(&mut self) -> Option<PeekToken<'_, 'source, 'cache, L, A, 1>> {
+    fn refill_raw_lookahead(&mut self) -> Option<LexerToken<'source, L>> {
         let token = if self.tail.is_empty() {
             self.lexer.next_token()?
         } else {
@@ -504,7 +505,7 @@ where
         };
 
         self.lookahead = Some(token);
-        Some(PeekToken::new(self, [token]))
+        Some(token)
     }
 }
 
@@ -579,13 +580,13 @@ where
 
     #[cold]
     #[inline(never)]
-    fn refill_from_tail(&mut self) -> Option<PeekToken<'_, 'source, 'cache, L, A, 1>> {
+    fn refill_from_tail(&mut self) -> Option<LexerToken<'source, L>> {
         match mem::replace(&mut self.tail, LookaheadTail::Empty) {
             LookaheadTail::Empty => None,
             LookaheadTail::Ahead { gap, second } => {
                 self.emit_trivia_gap(gap);
                 self.lookahead = Some(second);
-                Some(PeekToken::new(self, [second]))
+                Some(second)
             }
             LookaheadTail::EofTrivia(gap) => {
                 self.emit_trivia_gap(gap);
@@ -595,10 +596,10 @@ where
     }
 
     #[inline(never)]
-    fn refill_lookahead(&mut self) -> Option<PeekToken<'_, 'source, 'cache, L, A, 1>> {
+    fn refill_lookahead(&mut self) -> Option<LexerToken<'source, L>> {
         if let Some(token) = self.lookahead {
             if !token.kind().is_trivia() {
-                return Some(PeekToken::new(self, [token]));
+                return Some(token);
             }
 
             self.lookahead = None;
@@ -612,7 +613,7 @@ where
         while let Some(token) = self.lexer.next_token() {
             if !token.kind().is_trivia() {
                 self.lookahead = Some(token);
-                return Some(PeekToken::new(self, [token]));
+                return Some(token);
             }
 
             self.emit_trivia(token);
@@ -624,13 +625,12 @@ where
     /// Emits any leading trivia into the open node and borrows the next non-trivia token.
     #[inline]
     pub fn peek(&mut self) -> Option<PeekToken<'_, 'source, 'cache, L, A, 1>> {
-        if let Some(token) = self.lookahead
-            && !token.kind().is_trivia()
-        {
-            return Some(PeekToken::new(self, [token]));
-        }
+        let token = match self.lookahead {
+            Some(token) if !token.kind().is_trivia() => token,
+            _ => self.refill_lookahead()?,
+        };
 
-        self.refill_lookahead()
+        Some(PeekToken::new(self, [token]))
     }
 
     /// Returns the kind of the next non-trivia token without consuming it.
@@ -642,7 +642,13 @@ where
     /// Emits any leading trivia into the open node.
     #[inline]
     pub fn flush_trivia(&mut self) {
-        let _: Option<PeekToken<'_, 'source, 'cache, L, A, 1>> = self.peek();
+        if let Some(token) = self.lookahead
+            && !token.kind().is_trivia()
+        {
+            return;
+        }
+
+        let _: Option<LexerToken<'source, L>> = self.refill_lookahead();
     }
 
     /// Emits leading trivia into the enclosing node before opening a child node of `kind`.

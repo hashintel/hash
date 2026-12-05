@@ -1,3 +1,5 @@
+use core::fmt::{self, Debug};
+
 use hashql_syntax_core::lexer::assert_source_len;
 use text_size::{TextRange, TextSize};
 use unicode_properties::{GeneralCategory, GeneralCategoryGroup, UnicodeGeneralCategory as _};
@@ -38,10 +40,53 @@ pub(crate) enum LexError {
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub(crate) struct TokenError;
 
+// Packed version of a `TextRange`, which ensures that the start and end are given through a single
+// register, instead of spilling through an indirect stack slot with mismatched load/store widths.
+#[derive(Copy, Clone, PartialEq, Eq)]
+struct TokenTextRange(u64);
+
+impl TokenTextRange {
+    #[inline]
+    fn from_range(range: TextRange) -> Self {
+        let start = u64::from(u32::from(range.start()));
+        let end = u64::from(u32::from(range.end()));
+
+        Self(start | (end << 32))
+    }
+
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "low and high 32-bit halves hold the original u32 TextSize offsets"
+    )]
+    #[inline]
+    const fn to_range(self) -> TextRange {
+        let start = TextSize::new(self.0 as u32);
+        let end = TextSize::new((self.0 >> 32) as u32);
+
+        TextRange::new(start, end)
+    }
+}
+
+impl Debug for TokenTextRange {
+    fn fmt(&self, fmt: &mut fmt::Formatter<'_>) -> fmt::Result {
+        Debug::fmt(&self.to_range(), fmt)
+    }
+}
+
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub(crate) struct Token {
-    pub kind: SyntaxKind,
-    pub range: TextRange,
+    kind: SyntaxKind,
+    range: TokenTextRange,
+}
+
+impl Token {
+    #[inline]
+    pub(crate) fn new(kind: SyntaxKind, range: TextRange) -> Self {
+        Self {
+            kind,
+            range: TokenTextRange::from_range(range),
+        }
+    }
 }
 
 impl hashql_syntax_core::lexer::Token<Basin> for Token {
@@ -54,7 +99,7 @@ impl hashql_syntax_core::lexer::Token<Basin> for Token {
 
     #[inline]
     fn range(self) -> TextRange {
-        self.range
+        self.range.to_range()
     }
 
     #[inline]
@@ -415,10 +460,7 @@ impl<'source> hashql_syntax_core::lexer::Lexer<'source, Basin> for Lexer<'source
         let kind = self.inner.next()?.unwrap_or(SyntaxKind::InvalidToken);
         let span = self.inner.span();
 
-        Some(Token {
-            kind,
-            range: text_range(span.start, span.end),
-        })
+        Some(Token::new(kind, text_range(span.start, span.end)))
     }
 }
 
@@ -441,13 +483,14 @@ mod tests {
         let mut lexer = Lexer::new(source);
         let mut tokens = Vec::new();
         while let Some(token) = lexer.next_token() {
-            let start = usize::from(token.range.start());
-            let end = usize::from(token.range.end());
+            let range = token.range();
+            let start = usize::from(range.start());
+            let end = usize::from(range.end());
             let slice = &source[start..end];
             let error = token
                 .error()
-                .map(|TokenError| classify_lex_error(token.range, slice));
-            tokens.push((token.kind, slice, error));
+                .map(|TokenError| classify_lex_error(range, slice));
+            tokens.push((token.kind(), slice, error));
         }
         tokens
     }
@@ -665,24 +708,24 @@ mod tests {
 
         assert_eq!(
             forked.next_token(),
-            Some(Token {
-                kind: SyntaxKind::LineComment,
-                range: TextRange::new(4.into(), 10.into()),
-            })
+            Some(Token::new(
+                SyntaxKind::LineComment,
+                TextRange::new(4.into(), 10.into()),
+            ))
         );
         assert_eq!(
             forked.next_token(),
-            Some(Token {
-                kind: SyntaxKind::Whitespace,
-                range: TextRange::new(10.into(), 13.into()),
-            })
+            Some(Token::new(
+                SyntaxKind::Whitespace,
+                TextRange::new(10.into(), 13.into()),
+            ))
         );
         assert_eq!(
             forked.next_token(),
-            Some(Token {
-                kind: SyntaxKind::Ident,
-                range: TextRange::new(13.into(), 16.into()),
-            })
+            Some(Token::new(
+                SyntaxKind::Ident,
+                TextRange::new(13.into(), 16.into()),
+            ))
         );
         assert_eq!(forked.next_token(), None);
     }
@@ -690,7 +733,7 @@ mod tests {
     #[test]
     fn token_layout_sizes() {
         assert_eq!(size_of::<Result<SyntaxKind, ()>>(), 1);
-        assert_eq!(size_of::<Token>(), 12);
-        assert_eq!(size_of::<Option<Token>>(), 12);
+        assert_eq!(size_of::<Token>(), 16);
+        assert_eq!(size_of::<Option<Token>>(), 16);
     }
 }
