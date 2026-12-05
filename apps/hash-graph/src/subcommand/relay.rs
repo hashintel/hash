@@ -8,8 +8,11 @@ use hash_graph_postgres_store::store::{
 };
 use hash_graph_relay::{PublishError, Publisher, RelayConfig};
 use hash_graph_store::pool::StorePool as _;
-use hash_queue::{Broker, queues::entity_embedding::EntityEmbedding};
-use tokio::signal::unix::{SignalKind, signal};
+use hash_queue::{Broker, Queue, queues::entity_embedding::EntityEmbedding};
+use tokio::{
+    signal::unix::{SignalKind, signal},
+    time::timeout,
+};
 
 use crate::error::GraphError;
 
@@ -24,7 +27,8 @@ pub struct RelayArgs {
 
     /// The name the relay takes its lock and stores its cursor under.
     ///
-    /// Relays of the same name share one cursor, and only one of them publishes at a time.
+    /// Relays of the same name share one cursor, and only one of them publishes at a time. A
+    /// relay that only logs keeps a cursor of its own under this name.
     #[clap(long, default_value = "log", env = "HASH_GRAPH_RELAY_NAME")]
     pub name: String,
 
@@ -41,10 +45,32 @@ pub struct RelayArgs {
     pub poll_interval_ms: NonZero<u64>,
 
     /// The URL of the `RabbitMQ` broker the relay publishes jobs to.
-    ///
-    /// Without it the relay logs every event and publishes nothing.
-    #[clap(long, env = "HASH_RABBITMQ_URL", hide_env_values = true)]
+    #[clap(
+        long,
+        env = "HASH_RABBITMQ_URL",
+        hide_env_values = true,
+        required_unless_present = "log_only"
+    )]
     pub rabbitmq_url: Option<String>,
+
+    /// Log every event instead of publishing it, also when a broker URL is set.
+    #[clap(long, env = "HASH_GRAPH_RELAY_LOG_ONLY")]
+    pub log_only: bool,
+}
+
+impl RelayArgs {
+    /// The name the relay takes its lock and stores its cursor under.
+    ///
+    /// A relay that only logs moves its cursor past events that it publishes nowhere. Under the
+    /// name of a publishing relay it would make that relay skip them, so it gets a name that no
+    /// publishing relay has.
+    fn relay_name(&self) -> String {
+        if self.log_only {
+            format!("log-only:{}", self.name)
+        } else {
+            self.name.clone()
+        }
+    }
 }
 
 /// Logs every event instead of publishing it.
@@ -65,11 +91,11 @@ impl Publisher for LogPublisher {
 /// Embeddings are created for live entities only, so a change to a draft asks for none.
 const fn entity_embedding_job(event: &EntityOutboxEvent) -> Option<EntityEmbedding> {
     match event.change_kind {
-        EntityChangeKind::Created | EntityChangeKind::Updated => {}
-        EntityChangeKind::Archived
-        | EntityChangeKind::Unarchived
-        | EntityChangeKind::Purged
-        | EntityChangeKind::Erased => return None,
+        // The patch that unarchives an entity can change its properties as well.
+        EntityChangeKind::Created | EntityChangeKind::Updated | EntityChangeKind::Unarchived => {}
+        EntityChangeKind::Archived | EntityChangeKind::Purged | EntityChangeKind::Erased => {
+            return None;
+        }
     }
     if event.entity_id.draft_id.is_some() {
         return None;
@@ -81,18 +107,34 @@ const fn entity_embedding_job(event: &EntityOutboxEvent) -> Option<EntityEmbeddi
     })
 }
 
+/// How long the relay waits for the broker to confirm a job.
+///
+/// A broker that stops confirming keeps its connection open, and the relay would wait on it
+/// forever while it holds the lock that keeps other relays from taking over.
+const PUBLISH_TIMEOUT: Duration = Duration::from_secs(30);
+
 /// Publishes the jobs that an event asks for to their queues.
 struct QueuePublisher {
     broker: Broker,
 }
 
+impl QueuePublisher {
+    async fn publish_job<Q: Queue>(&self, job: &Q) -> Result<(), Report<PublishError>> {
+        match timeout(PUBLISH_TIMEOUT, self.broker.publish(job)).await {
+            Ok(Ok(_job_id)) => Ok(()),
+            Ok(Err(report)) => Err(report.change_context(PublishError)),
+            Err(_elapsed) => Err(Report::new(PublishError).attach(format!(
+                "the broker did not confirm the job within {PUBLISH_TIMEOUT:?}"
+            ))),
+        }
+        .attach_with(|| format!("queue `{}`", Q::name()))
+    }
+}
+
 impl Publisher for QueuePublisher {
     async fn publish(&self, event: &EntityOutboxEvent) -> Result<(), Report<PublishError>> {
         if let Some(job) = entity_embedding_job(event) {
-            self.broker
-                .publish(&job)
-                .await
-                .change_context(PublishError)?;
+            self.publish_job(&job).await?;
         }
         Ok(())
     }
@@ -134,7 +176,7 @@ pub async fn relay(args: RelayArgs) -> Result<(), Report<GraphError>> {
         .change_context(GraphError)?;
 
     let config = RelayConfig {
-        name: args.name,
+        name: args.relay_name(),
         page_size: args.page_size,
         poll_interval: Duration::from_millis(args.poll_interval_ms.get()),
     };
@@ -144,18 +186,22 @@ pub async fn relay(args: RelayArgs) -> Result<(), Report<GraphError>> {
             _ = terminate.recv() => {}
         }
     };
-    match args.rabbitmq_url {
-        Some(url) => {
-            let broker = Broker::connect(&url).await.change_context(GraphError)?;
-            hash_graph_relay::run(&mut store, &QueuePublisher { broker }, &config, shutdown).await
-        }
-        None => hash_graph_relay::run(&mut store, &LogPublisher, &config, shutdown).await,
-    }
-    .change_context(GraphError)
+    let outcome = if let Some(url) = args.rabbitmq_url.filter(|_| !args.log_only) {
+        let broker = Broker::connect(&url).await.change_context(GraphError)?;
+        hash_graph_relay::run(&mut store, &QueuePublisher { broker }, &config, shutdown).await
+    } else {
+        tracing::warn!(
+            relay = %config.name,
+            "the relay only logs the entity changes and publishes none of them"
+        );
+        hash_graph_relay::run(&mut store, &LogPublisher, &config, shutdown).await
+    };
+    outcome.change_context(GraphError)
 }
 
 #[cfg(test)]
 mod tests {
+    use clap::Parser as _;
     use hash_graph_postgres_store::store::{
         EntityChangeKind, EntityOutboxCursor, EntityOutboxEvent, TransactionId,
     };
@@ -171,7 +217,7 @@ mod tests {
     };
     use uuid::Uuid;
 
-    use super::entity_embedding_job;
+    use super::{RelayArgs, entity_embedding_job};
 
     #[rstest]
     #[case::created(EntityChangeKind::Created, false, true)]
@@ -179,7 +225,8 @@ mod tests {
     #[case::created_draft(EntityChangeKind::Created, true, false)]
     #[case::updated_draft(EntityChangeKind::Updated, true, false)]
     #[case::archived(EntityChangeKind::Archived, false, false)]
-    #[case::unarchived(EntityChangeKind::Unarchived, false, false)]
+    #[case::unarchived(EntityChangeKind::Unarchived, false, true)]
+    #[case::unarchived_draft(EntityChangeKind::Unarchived, true, false)]
     #[case::purged(EntityChangeKind::Purged, false, false)]
     #[case::erased(EntityChangeKind::Erased, false, false)]
     fn embedding_job(
@@ -210,5 +257,34 @@ mod tests {
                 actor_id: event.actor_id,
             })
         );
+    }
+
+    #[test]
+    fn log_only_relay_keeps_a_cursor_of_its_own() {
+        let publishing =
+            RelayArgs::try_parse_from(["relay", "--rabbitmq-url", "amqp://localhost:5672"])
+                .expect("a relay with a broker URL should start");
+        assert_eq!(publishing.relay_name(), "log");
+
+        let log_only = RelayArgs::try_parse_from([
+            "relay",
+            "--rabbitmq-url",
+            "amqp://localhost:5672",
+            "--log-only",
+        ])
+        .expect("a relay that only logs should start");
+        assert_ne!(log_only.relay_name(), publishing.relay_name());
+    }
+
+    #[test]
+    fn relay_without_a_broker_has_to_be_log_only() {
+        RelayArgs::try_parse_from(["relay", "--log-only"])
+            .expect("a relay that only logs should start without a broker URL");
+
+        // The URL is also read from the environment, which this test does not control.
+        if std::env::var_os("HASH_RABBITMQ_URL").is_none() {
+            RelayArgs::try_parse_from(["relay"])
+                .expect_err("a relay without a broker URL should not start");
+        }
     }
 }
