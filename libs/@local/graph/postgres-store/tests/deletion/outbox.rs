@@ -310,6 +310,50 @@ async fn publication_over_a_live_entity_updates_it_and_archives_the_draft() {
 }
 
 #[tokio::test]
+async fn publication_that_flips_the_archived_flag_records_that_for_the_live_entity() {
+    let mut database = DatabaseTestWrapper::new().await;
+    let mut api = seed(&mut database).await;
+
+    let entity = create_person(&mut api, alice(), false).await;
+    let live_id = entity.metadata.record_id.entity_id;
+    let mut draft_ids = Vec::new();
+    for archived in [true, false] {
+        let draft = patch(
+            &mut api,
+            PatchEntityParams {
+                draft: Some(true),
+                ..patch_params(live_id)
+            },
+        )
+        .await;
+        let draft_id = draft.metadata.record_id.entity_id;
+        patch(
+            &mut api,
+            PatchEntityParams {
+                draft: Some(false),
+                archived: Some(archived),
+                ..patch_params(draft_id)
+            },
+        )
+        .await;
+        draft_ids.push(draft_id);
+    }
+
+    assert_eq!(
+        outbox_changes(&api).await,
+        [
+            (EntityChangeKind::Created, live_id),
+            (EntityChangeKind::Created, draft_ids[0]),
+            (EntityChangeKind::Archived, live_id),
+            (EntityChangeKind::Archived, draft_ids[0]),
+            (EntityChangeKind::Created, draft_ids[1]),
+            (EntityChangeKind::Unarchived, live_id),
+            (EntityChangeKind::Archived, draft_ids[1]),
+        ]
+    );
+}
+
+#[tokio::test]
 async fn purge_records_the_entity_and_each_of_its_drafts() {
     let mut database = DatabaseTestWrapper::new().await;
     let mut api = seed(&mut database).await;
