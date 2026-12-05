@@ -3,6 +3,7 @@
 use std::collections::HashSet;
 
 use futures::TryStreamExt as _;
+use hash_graph_authorization::policies::store::{CreateWebParameter, PrincipalStore as _};
 use hash_graph_postgres_store::store::{
     AsClient as _, EntityChangeKind, EntityOutboxCursor, EntityOutboxEvent, TransactionId,
 };
@@ -14,13 +15,19 @@ use hash_graph_store::{
     filter::Filter,
     subgraph::temporal_axes::QueryTemporalAxesUnresolved,
 };
-use hash_graph_temporal_versioning::{ClosedTemporalBound, Timestamp};
+use hash_graph_temporal_versioning::{ClosedTemporalBound, TemporalTagged as _, Timestamp};
 use tokio_postgres::types::ToSql;
-use type_system::knowledge::{
-    Entity,
-    entity::EntityId,
-    property::{Property, PropertyPatchOperation, PropertyPath, PropertyWithMetadata},
+use type_system::{
+    knowledge::{
+        Entity,
+        entity::EntityId,
+        property::{
+            Property, PropertyObject, PropertyPatchOperation, PropertyPath, PropertyWithMetadata,
+        },
+    },
+    principal::actor::ActorEntityUuid,
 };
+use uuid::Uuid;
 
 use crate::{
     DatabaseApi, DatabaseTestWrapper, alice, bob, create_link, create_person, person_params,
@@ -116,20 +123,21 @@ async fn patch(api: &mut DatabaseApi<'_>, params: PatchEntityParams) -> Entity {
         .expect("could not patch entity")
 }
 
+/// The patch that replaces the properties of `entity_id` with those of [`bob`].
+fn rename_params(entity_id: EntityId) -> PatchEntityParams {
+    PatchEntityParams {
+        properties: vec![PropertyPatchOperation::Replace {
+            path: PropertyPath::default(),
+            property: PropertyWithMetadata::from_parts(Property::Object(bob()), None)
+                .expect("could not create property with metadata"),
+        }],
+        ..patch_params(entity_id)
+    }
+}
+
 /// Replaces the properties of `entity_id` with those of [`bob`].
 async fn rename(api: &mut DatabaseApi<'_>, entity_id: EntityId) -> Entity {
-    patch(
-        api,
-        PatchEntityParams {
-            properties: vec![PropertyPatchOperation::Replace {
-                path: PropertyPath::default(),
-                property: PropertyWithMetadata::from_parts(Property::Object(bob()), None)
-                    .expect("could not create property with metadata"),
-            }],
-            ..patch_params(entity_id)
-        },
-    )
-    .await
+    patch(api, rename_params(entity_id)).await
 }
 
 async fn delete(
@@ -550,4 +558,296 @@ async fn erase_of_an_entity_and_a_draft_of_another_keeps_the_other_entity() {
             (EntityChangeKind::Erased, draft_id),
         ]
     );
+}
+
+#[tokio::test]
+async fn patch_that_archives_or_unarchives_records_that_alone() {
+    let mut database = DatabaseTestWrapper::new().await;
+    let mut api = seed(&mut database).await;
+
+    let entity_id = create_person(&mut api, alice(), false)
+        .await
+        .metadata
+        .record_id
+        .entity_id;
+    patch(
+        &mut api,
+        PatchEntityParams {
+            archived: Some(true),
+            ..rename_params(entity_id)
+        },
+    )
+    .await;
+    patch(
+        &mut api,
+        PatchEntityParams {
+            archived: Some(false),
+            ..patch_params(entity_id)
+        },
+    )
+    .await;
+
+    assert_eq!(
+        outbox_changes(&api).await,
+        [
+            (EntityChangeKind::Created, entity_id),
+            (EntityChangeKind::Archived, entity_id),
+            (EntityChangeKind::Unarchived, entity_id),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn patch_that_keeps_an_entity_archived_records_an_update() {
+    let mut database = DatabaseTestWrapper::new().await;
+    let mut api = seed(&mut database).await;
+
+    let entity_id = create_person(&mut api, alice(), false)
+        .await
+        .metadata
+        .record_id
+        .entity_id;
+    patch(
+        &mut api,
+        PatchEntityParams {
+            archived: Some(true),
+            ..patch_params(entity_id)
+        },
+    )
+    .await;
+    patch(
+        &mut api,
+        PatchEntityParams {
+            archived: Some(true),
+            ..rename_params(entity_id)
+        },
+    )
+    .await;
+
+    assert_eq!(
+        outbox_changes(&api).await,
+        [
+            (EntityChangeKind::Created, entity_id),
+            (EntityChangeKind::Archived, entity_id),
+            (EntityChangeKind::Updated, entity_id),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn patch_that_archives_a_draft_records_it_for_the_draft() {
+    let mut database = DatabaseTestWrapper::new().await;
+    let mut api = seed(&mut database).await;
+
+    let draft_id = create_person(&mut api, alice(), true)
+        .await
+        .metadata
+        .record_id
+        .entity_id;
+    patch(
+        &mut api,
+        PatchEntityParams {
+            archived: Some(true),
+            ..patch_params(draft_id)
+        },
+    )
+    .await;
+
+    assert_eq!(
+        outbox_changes(&api).await,
+        [
+            (EntityChangeKind::Created, draft_id),
+            (EntityChangeKind::Archived, draft_id),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn patch_and_publication_record_their_decision_time() {
+    let mut database = DatabaseTestWrapper::new().await;
+    let mut api = seed(&mut database).await;
+    let patched_at = Timestamp::from_unix_timestamp(86_400);
+    let published_at = Timestamp::from_unix_timestamp(172_800);
+
+    let params = CreateEntityParams {
+        decision_time: Some(Timestamp::UNIX_EPOCH),
+        ..person_params(&api, alice(), true)
+    };
+    let draft_id = api
+        .store
+        .create_entity(api.account_id, params)
+        .await
+        .expect("could not create entity")
+        .metadata
+        .record_id
+        .entity_id;
+    patch(
+        &mut api,
+        PatchEntityParams {
+            decision_time: Some(patched_at),
+            ..rename_params(draft_id)
+        },
+    )
+    .await;
+    patch(
+        &mut api,
+        PatchEntityParams {
+            decision_time: Some(published_at),
+            draft: Some(false),
+            ..patch_params(draft_id)
+        },
+    )
+    .await;
+
+    let events = outbox_events(&api).await;
+    let decision_times: Vec<_> = events
+        .iter()
+        .map(|event| (event.change_kind, event.decision_time))
+        .collect();
+    assert_eq!(
+        decision_times,
+        [
+            (EntityChangeKind::Created, Timestamp::UNIX_EPOCH),
+            (EntityChangeKind::Updated, patched_at),
+            (EntityChangeKind::Created, published_at),
+            (EntityChangeKind::Archived, published_at),
+        ]
+    );
+    for event in &events {
+        assert_ne!(event.transaction_time.cast(), event.decision_time);
+    }
+}
+
+#[tokio::test]
+async fn purge_records_its_decision_time() {
+    let mut database = DatabaseTestWrapper::new().await;
+    let mut api = seed(&mut database).await;
+    let purged_at = Timestamp::from_unix_timestamp(86_400);
+
+    let params = CreateEntityParams {
+        decision_time: Some(Timestamp::UNIX_EPOCH),
+        ..person_params(&api, alice(), false)
+    };
+    let entity_id = api
+        .store
+        .create_entity(api.account_id, params)
+        .await
+        .expect("could not create entity")
+        .metadata
+        .record_id
+        .entity_id;
+    api.store
+        .delete_entities(
+            api.account_id,
+            DeleteEntitiesParams {
+                filter: Filter::for_entity_by_entity_id(entity_id),
+                include_drafts: false,
+                scope: PURGE,
+                temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+                decision_time: Some(purged_at),
+            },
+        )
+        .await
+        .expect("could not delete entities");
+
+    let events = outbox_events(&api).await;
+    let purged = events.last().expect("the purge should have been recorded");
+    assert_eq!(purged.change_kind, EntityChangeKind::Purged);
+    assert_eq!(purged.decision_time, purged_at);
+    assert_ne!(purged.transaction_time.cast(), purged.decision_time);
+}
+
+#[tokio::test]
+async fn patch_batch_records_its_events_in_request_order() {
+    let mut database = DatabaseTestWrapper::new().await;
+    let mut api = seed(&mut database).await;
+
+    let first = create_person(&mut api, alice(), false)
+        .await
+        .metadata
+        .record_id
+        .entity_id;
+    let second = create_person(&mut api, alice(), false)
+        .await
+        .metadata
+        .record_id
+        .entity_id;
+    api.store
+        .patch_entities(
+            api.account_id,
+            vec![rename_params(second), rename_params(first)],
+        )
+        .await
+        .expect("could not patch entities");
+
+    assert_eq!(
+        outbox_changes(&api).await,
+        [
+            (EntityChangeKind::Created, first),
+            (EntityChangeKind::Created, second),
+            (EntityChangeKind::Updated, second),
+            (EntityChangeKind::Updated, first),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn failed_create_records_nothing() {
+    let mut database = DatabaseTestWrapper::new().await;
+    let mut api = seed(&mut database).await;
+
+    let unknown_property: PropertyObject = serde_json::from_value(serde_json::json!({
+        "https://example.com/types/property-type/unknown/": "value"
+    }))
+    .expect("could not parse the properties");
+    let params = person_params(&api, unknown_property, false);
+    let _error = api
+        .store
+        .create_entity(api.account_id, params)
+        .await
+        .expect_err("an entity with an unknown property should be rejected");
+
+    assert_eq!(outbox_events(&api).await, []);
+}
+
+#[tokio::test]
+async fn event_names_the_actor_and_the_web_of_the_entity() {
+    let mut database = DatabaseTestWrapper::new().await;
+    let mut api = seed(&mut database).await;
+
+    let system_machine = api
+        .store
+        .get_or_create_system_machine("h")
+        .await
+        .expect("could not get the system machine");
+    let web_id = api
+        .store
+        .create_web(
+            system_machine.into(),
+            CreateWebParameter {
+                id: None,
+                administrator: Some(api.account_id),
+                shortname: Some("outbox-web".to_owned()),
+                is_actor_web: false,
+            },
+        )
+        .await
+        .expect("could not create the web")
+        .web_id;
+    let params = CreateEntityParams {
+        web_id,
+        ..person_params(&api, alice(), false)
+    };
+    api.store
+        .create_entity(api.account_id, params)
+        .await
+        .expect("could not create entity");
+
+    let [event] = outbox_events(&api)
+        .await
+        .try_into()
+        .expect("the transaction should have recorded one event");
+    assert_eq!(event.actor_id, ActorEntityUuid::from(api.account_id));
+    assert_eq!(event.entity_id.web_id, web_id);
+    assert_ne!(Uuid::from(event.actor_id), Uuid::from(web_id));
 }

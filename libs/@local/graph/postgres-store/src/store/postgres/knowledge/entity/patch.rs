@@ -80,6 +80,8 @@ pub(super) struct PreparedEntityPatch {
 pub(super) struct EntityPatchChanges {
     entity: Entity,
     draft_transition: DraftTransition,
+    /// What the patch records in the outbox if it leaves a draft a draft and a live entity live.
+    update_kind: EntityChangeKind,
 }
 
 impl EntityPatchChanges {
@@ -97,6 +99,7 @@ impl EntityPatchChanges {
         let Self {
             entity,
             draft_transition,
+            update_kind,
         } = self;
         match (
             SqlEntityEditionProvenance::try_from(entity.metadata.provenance.edition.clone()),
@@ -107,6 +110,7 @@ impl EntityPatchChanges {
                 provenance,
                 property_metadata,
                 draft_transition,
+                update_kind,
             }),
             (provenance, property_metadata) => Err(provenance_violations([
                 provenance.err(),
@@ -122,6 +126,7 @@ pub(super) struct ValidEntityPatchChanges {
     provenance: SqlEntityEditionProvenance,
     property_metadata: Valid<PropertyObjectMetadata>,
     draft_transition: DraftTransition,
+    update_kind: EntityChangeKind,
 }
 
 pub(super) struct EntityPatchValidation {
@@ -426,6 +431,12 @@ impl<C: AsClient> PostgresStore<C, InTransaction> {
         {
             return Ok(EntityPatchPreparation::Unchanged(Box::new(previous_entity)));
         }
+        // A patch that archives or unarchives records that alone, whatever else it changes.
+        let update_kind = match (previous_entity.metadata.archived, archived) {
+            (false, true) => EntityChangeKind::Archived,
+            (true, false) => EntityChangeKind::Unarchived,
+            (false, false) | (true, true) => EntityChangeKind::Updated,
+        };
         let mut entity = previous_entity;
         entity.metadata.record_id.entity_id = entity_id;
         if !entity_type_ids.is_empty() {
@@ -450,6 +461,7 @@ impl<C: AsClient> PostgresStore<C, InTransaction> {
                         (false, true) => DraftTransition::Create,
                         (true, false) => DraftTransition::Publish,
                     },
+                    update_kind,
                 },
                 validation: properties.validation,
             },
@@ -535,6 +547,7 @@ impl<C: AsClient> PostgresStore<C, InTransaction> {
             provenance,
             property_metadata,
             draft_transition,
+            update_kind,
         } = changes;
         let entity_id = entity.metadata.record_id.entity_id;
         let edition_id = EntityEditionId::new(Uuid::now_v7());
@@ -561,7 +574,7 @@ impl<C: AsClient> PostgresStore<C, InTransaction> {
                     )
                     .await?;
                 outbox_events.push(EntityChange {
-                    kind: EntityChangeKind::Updated,
+                    kind: update_kind,
                     entity_id,
                     decision_time,
                 });
