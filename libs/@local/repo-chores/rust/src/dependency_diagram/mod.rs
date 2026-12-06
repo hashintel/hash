@@ -157,12 +157,6 @@ const GRAPH_PRELUDE: &str = "graph TD
     %% ---> : Build dependency
 ";
 
-/// Crates left out of every diagram.
-///
-/// `hash-doc-mermaid` renders the diagrams in rustdoc, so every crate with a diagram depends on
-/// it.
-const EXCLUDED_CRATES: &[&str] = &["hash-doc-mermaid"];
-
 const ARROW_STYLE_NORMAL: &str = "-->";
 const ARROW_STYLE_DEV: &str = "-.->";
 const ARROW_STYLE_BUILD: &str = "--->";
@@ -577,10 +571,6 @@ pub(crate) fn generate_dependency_diagram(
     } else {
         set = set.union(&graph.query_workspace().resolve_with(resolver));
     }
-
-    set = set.filter(DependencyDirection::Forward, |package| {
-        !EXCLUDED_CRATES.contains(&package.name())
-    });
 
     tracing::info!(packages = set.len(), "Graph has been filtered");
 
