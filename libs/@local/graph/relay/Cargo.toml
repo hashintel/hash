@@ -24,6 +24,7 @@ tracing        = { workspace = true }
 
 [dev-dependencies]
 hash-crypto                    = { workspace = true }
+hash-graph-authorization       = { workspace = true }
 hash-graph-store               = { workspace = true }
 hash-graph-temporal-versioning = { workspace = true, features = ["postgres"] }
 pretty_assertions              = { workspace = true }

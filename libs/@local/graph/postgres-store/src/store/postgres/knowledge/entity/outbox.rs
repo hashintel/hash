@@ -1,12 +1,27 @@
 //! The entity outbox, recording which entities a transaction changed.
 
+use alloc::borrow::Cow;
 use core::{error::Error, fmt, num::NonZero};
+use std::collections::{HashMap, HashSet};
 
 use bytes::{BufMut as _, BytesMut};
 use error_stack::{Report, ResultExt as _};
 use futures::{Stream, StreamExt as _, TryFutureExt as _};
-use hash_graph_store::error::{QueryError, UpdateError};
-use hash_graph_temporal_versioning::{DecisionTime, Timestamp, TransactionTime};
+use hash_graph_authorization::policies::{
+    action::ActionName,
+    store::{PrincipalStore as _, error::DetermineActorError},
+};
+use hash_graph_store::{
+    entity::HasPermissionForEntitiesParams,
+    error::{CheckPermissionError, QueryError, UpdateError},
+    subgraph::temporal_axes::{
+        PinnedTemporalAxisUnresolved, QueryTemporalAxesUnresolved, VariableTemporalAxisUnresolved,
+    },
+};
+use hash_graph_temporal_versioning::{
+    DecisionTime, LimitedTemporalBound, TemporalBound, TemporalTagged as _, Timestamp,
+    TransactionTime,
+};
 use postgres_types::{FromSql, IsNull, Json, ToSql, Type, to_sql_checked};
 use tokio_postgres::{GenericClient as _, Row};
 use tracing::Instrument as _;
@@ -65,6 +80,9 @@ const FILTER_ENTITY_TYPE_URL_PROPERTY: &str =
 ///
 /// Every page therefore reads every edition of every graph subscription of the database.
 ///
+/// `author_ids` are the actors that wrote an edition of the subscription, a draft or not, up to the
+/// edition that matches.
+///
 /// `types` is the edition of the changed entity that the change left in effect. A change that
 /// ends the entity at its decision time, as the publication of a draft does to the draft, leaves
 /// no edition at that time, which is why the edition up to that time counts as well: the two can
@@ -81,8 +99,10 @@ const FILTER_ENTITY_TYPE_URL_PROPERTY: &str =
 /// object, or a field that is not an array, matches nothing instead of failing the page or
 /// passing for an absent one. An actor ID matches in upper and in lower case, because both are
 /// valid as a UUID.
-/// The earliest time a `TIMESTAMPTZ` holds.
-const EARLIEST_TIMESTAMP: &str = "4714-11-24 00:00:00+00 BC";
+/// The earliest time a `TIMESTAMPTZ` holds: midnight of 24 November 4714 BC.
+fn earliest_timestamp<A>() -> Timestamp<A> {
+    Timestamp::from_unix_timestamp(-210_866_803_200)
+}
 
 const ENTITY_OUTBOX_MATCH_PAGE: &str = "
 WITH page AS MATERIALIZED (
@@ -129,6 +149,15 @@ subscriptions AS MATERIALIZED (
            subscription.entity_uuid,
            subscription.transaction_time,
            subscription.decision_time,
+           ARRAY(
+               SELECT DISTINCT written_edition.created_by_id
+               FROM entity_temporal_metadata AS written
+               JOIN entity_editions AS written_edition USING (entity_edition_id)
+               WHERE written.web_id = subscription.web_id
+                 AND written.entity_uuid = subscription.entity_uuid
+                 AND lower(written.transaction_time) <= lower(subscription.transaction_time)
+               ORDER BY written_edition.created_by_id
+           ) AS author_ids,
            subscription.base_urls,
            subscription.properties
     FROM subscription_editions AS subscription
@@ -152,7 +181,7 @@ LEFT JOIN LATERAL (
       AND entity_temporal_metadata.draft_id IS NOT DISTINCT FROM page.draft_id
       AND entity_temporal_metadata.transaction_time @> page.transaction_time
       AND entity_temporal_metadata.decision_time && tstzrange(
-          GREATEST(page.decision_time, $11::text::timestamptz + interval '1 microsecond')
+          GREATEST(page.decision_time, $11::timestamptz + interval '1 microsecond')
               - interval '1 microsecond',
           page.decision_time,
           '[]'
@@ -164,6 +193,7 @@ LEFT JOIN LATERAL (
     SELECT jsonb_agg(
                jsonb_build_object(
                    'entityUuid', subscription.entity_uuid,
+                   'authorIds', subscription.author_ids,
                    'entityTypeBaseUrls', subscription.base_urls,
                    'properties', subscription.properties
                )
@@ -341,6 +371,9 @@ pub struct EntityOutboxMatch {
 #[serde(rename_all = "camelCase")]
 pub struct MatchedSubscription {
     pub entity_uuid: EntityUuid,
+    /// The actors that wrote the subscription up to the edition that matched, in ascending order.
+    /// Changes are delivered to the subscription on behalf of all of them.
+    pub author_ids: Vec<ActorEntityUuid>,
     /// The base URLs of the subscription's entity types and of every type they inherit from, which
     /// tell what kind of subscription it is.
     pub entity_type_base_urls: Vec<BaseUrl>,
@@ -351,11 +384,13 @@ impl fmt::Debug for MatchedSubscription {
     fn fmt(&self, fmt: &mut fmt::Formatter<'_>) -> fmt::Result {
         let Self {
             entity_uuid,
+            author_ids,
             entity_type_base_urls,
             properties: _,
         } = self;
         fmt.debug_struct("MatchedSubscription")
             .field("entity_uuid", entity_uuid)
+            .field("author_ids", author_ids)
             .field("entity_type_base_urls", entity_type_base_urls)
             .finish_non_exhaustive()
     }
@@ -398,9 +433,15 @@ where
     /// from it. A filter that lists entity types does not match a change to an entity whose
     /// editions were deleted since.
     ///
+    /// The subscriptions are not checked against what their authors may view.
+    /// [`retain_viewable_subscriptions`] does that, and nothing may be delivered to a subscription
+    /// before it.
+    ///
     /// # Errors
     ///
     /// The stream yields [`QueryError`] when the statement fails or a row fails to decode.
+    ///
+    /// [`retain_viewable_subscriptions`]: Self::retain_viewable_subscriptions
     pub fn entity_outbox_matches_after(
         &self,
         cursor: Option<EntityOutboxCursor>,
@@ -427,7 +468,7 @@ where
                         &FILTER_ACTOR_ID_PROPERTY,
                         &FILTER_ENTITY_TYPE_BASE_URL_PROPERTY,
                         &FILTER_ENTITY_TYPE_URL_PROPERTY,
-                        &EARLIEST_TIMESTAMP,
+                        &earliest_timestamp::<()>(),
                     ],
                 )
                 .await
@@ -448,6 +489,121 @@ where
             })
             .map_err(|error| Report::new(error).change_context(QueryError))
         })
+    }
+
+    /// Removes every subscription from `matches` that has an author who may not view the entity of
+    /// its event.
+    ///
+    /// A change is delivered on behalf of everyone who wrote the subscription. An actor who may
+    /// update the subscription of another, or turn another's entity into one, would otherwise
+    /// receive what only the other may view.
+    ///
+    /// An author may view the entity if they may view one of its editions, as the store holds them
+    /// now, that was in effect since the oldest change in `matches`. Editions from before do not
+    /// count: an author who could view the entity only before it became private to someone else
+    /// would otherwise keep receiving its changes. The time starts a microsecond before the oldest
+    /// change, because a change that ends an entity, as the publication of a draft does to the
+    /// draft, leaves no edition at its own decision time. No time lies before the earliest one
+    /// the database knows, so a change at that time leaves every edition to count.
+    ///
+    /// An entity that was purged or erased has no edition left, so no subscription stays for its
+    /// events. A subscription with an author that is not an actor anymore does not stay either,
+    /// and that is logged.
+    ///
+    /// "Now" is the later of this process's clock and the newest transaction time in `matches`.
+    /// The transaction times are the database's, and a process whose clock runs behind it would
+    /// otherwise not see the entities that the newest events created.
+    ///
+    /// # Errors
+    ///
+    /// - if an actor or what they may view cannot be read. `matches` is unchanged then.
+    #[tracing::instrument(level = "debug", skip_all)]
+    pub async fn retain_viewable_subscriptions(
+        &self,
+        matches: &mut [EntityOutboxMatch],
+    ) -> Result<(), Report<CheckPermissionError>> {
+        let mut entities_by_author = HashMap::<_, HashSet<_>>::new();
+        for matched in &*matches {
+            for subscription in &matched.subscriptions {
+                for &author in &subscription.author_ids {
+                    entities_by_author
+                        .entry(author)
+                        .or_default()
+                        .insert(matched.event.entity_id);
+                }
+            }
+        }
+
+        let Some(newest_transaction_time) = matches
+            .iter()
+            .map(|matched| matched.event.transaction_time)
+            .max()
+        else {
+            return Ok(());
+        };
+        let now = newest_transaction_time.max(Timestamp::now());
+        let since = matches
+            .iter()
+            .map(|matched| matched.event.decision_time)
+            .min()
+            .filter(|&oldest| oldest > earliest_timestamp())
+            .map_or(TemporalBound::Unbounded, |oldest| {
+                TemporalBound::Inclusive(oldest - time::Duration::MICROSECOND)
+            });
+
+        let mut viewable = HashSet::new();
+        for (author, entity_ids) in entities_by_author {
+            let actor = match self.determine_actor(author).await {
+                Ok(actor) => actor,
+                Err(report)
+                    if matches!(
+                        report.current_context(),
+                        DetermineActorError::ActorNotFound { .. }
+                    ) =>
+                {
+                    tracing::warn!(
+                        %author,
+                        "left out the subscriptions of an author that is not an actor"
+                    );
+                    continue;
+                }
+                Err(report) => {
+                    return Err(report.change_context(CheckPermissionError::BuildPolicyContext));
+                }
+            };
+            let entity_ids: Vec<_> = entity_ids.into_iter().collect();
+            let permitted = self
+                .has_permission_for_entities_impl(
+                    Some(actor),
+                    HasPermissionForEntitiesParams {
+                        action: ActionName::ViewEntity,
+                        entity_ids: Cow::Borrowed(&entity_ids),
+                        temporal_axes: QueryTemporalAxesUnresolved::DecisionTime {
+                            pinned: PinnedTemporalAxisUnresolved::new(Some(now)),
+                            variable: VariableTemporalAxisUnresolved::new(
+                                Some(since),
+                                Some(LimitedTemporalBound::Inclusive(now.cast())),
+                            ),
+                        },
+                        include_drafts: true,
+                    },
+                )
+                .await?;
+            viewable.extend(permitted.into_keys().map(|entity_id| (author, entity_id)));
+        }
+
+        for matched in matches {
+            let entity_id = matched.event.entity_id;
+            matched.subscriptions.retain(|subscription| {
+                // A subscription without an author would otherwise pass unchecked.
+                !subscription.author_ids.is_empty()
+                    && subscription
+                        .author_ids
+                        .iter()
+                        .all(|&author| viewable.contains(&(author, entity_id)))
+            });
+        }
+        Ok(())
     }
 
     /// Returns the cursor of the last event `relay` has published, or [`None`] if it has stored

@@ -7147,6 +7147,7 @@ dependencies = [
  "error-stack",
  "futures",
  "hash-crypto",
+ "hash-graph-authorization",
  "hash-graph-postgres-store",
  "hash-graph-store",
  "hash-graph-temporal-versioning",
