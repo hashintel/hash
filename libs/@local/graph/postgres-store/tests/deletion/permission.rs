@@ -161,7 +161,17 @@ async fn subscription_stays_for_a_draft_and_for_the_entity_it_was_published_as()
             &subscriptions
         )
         .await,
-        [vec![of_owner.clone()], vec![of_owner]]
+        [vec![of_owner.clone()], vec![of_owner.clone()]]
+    );
+
+    // The publication ends the draft at its own decision time and is the only change on the page.
+    let end_of_draft = EntityOutboxEvent {
+        entity_id: draft.metadata.record_id.entity_id,
+        ..creation(&published)
+    };
+    assert_eq!(
+        viewable(&api, [end_of_draft], &subscriptions).await,
+        [vec![of_owner]]
     );
 }
 
@@ -361,6 +371,52 @@ async fn subscription_stays_for_a_private_entity_only_if_its_creator_alone_wrote
         )
         .await,
         [vec![of_creator], subscriptions.to_vec()]
+    );
+}
+
+#[tokio::test]
+async fn subscription_does_not_stay_once_the_entity_became_private_to_its_creator() {
+    let mut database = DatabaseTestWrapper::new().await;
+    let mut web = organization_web(&mut database).await;
+    let entity_id = web.shared.metadata.record_id.entity_id;
+
+    web.api
+        .store
+        .patch_entity(
+            ActorId::User(web.creator),
+            PatchEntityParams {
+                entity_type_ids: HashSet::from([VersionedUrl::from_str(AGENT_CONVERSATION)
+                    .expect("the entity type should be a URL")]),
+                ..patch_params(entity_id)
+            },
+        )
+        .await
+        .expect("the creator could not change the type of the entity");
+    let changed_later = web
+        .api
+        .store
+        .patch_entity(
+            ActorId::User(web.creator),
+            PatchEntityParams {
+                archived: Some(true),
+                ..patch_params(entity_id)
+            },
+        )
+        .await
+        .expect("the creator could not archive the entity");
+
+    // The member may still view the edition from before the type changed.
+    let of_creator = subscription([web.creator.into()]);
+    let of_member = subscription([web.member.into()]);
+
+    assert_eq!(
+        viewable(
+            &web.api,
+            [creation(&changed_later)],
+            &[of_creator.clone(), of_member],
+        )
+        .await,
+        [vec![of_creator]]
     );
 }
 
