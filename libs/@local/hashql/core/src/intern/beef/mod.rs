@@ -1,9 +1,7 @@
 //! Copy-on-write slice transformation for interned data.
 //!
 //! [`Beef`] transforms elements of an [`Interned<'heap, [T]>`] slice without copying or
-//! allocating unless an element actually changes. With a zero-sized allocator of at most pointer
-//! alignment (such as [`Global`]), its stack footprint is two pointer-sized words (16 bytes on
-//! 64-bit targets), independent of `size_of::<T>()`.
+//! allocating unless an element actually changes.
 //!
 //! [`Beef::new`] allocates mutated buffers from [`Global`]. [`Beef::new_in`] accepts any
 //! caller-supplied [`Allocator`], such as a [`Scratch`] arena or an open [`Scoped`] arena.
@@ -30,6 +28,10 @@ mod tests;
 use super::{InternSet, Interned};
 use crate::heap::PhaseAllocator;
 
+// The high bit of `tagged_len` tags ownership (`0` for a borrowed `'heap` slice, `1` for an
+// owned allocation from `alloc`), while the lower bits hold the element count (`<= isize::MAX`).
+// Packing the tag into the length keeps `Beef` and `Option<Beef>` at two pointer-sized words
+// when `A` is zero-sized with at most pointer alignment.
 const OWNED_BIT: usize = 1_usize << (usize::BITS - 1);
 const LEN_MASK: usize = !OWNED_BIT;
 
@@ -140,6 +142,16 @@ where
     }
 }
 
+enum StateMut<'this, 'heap, T, A: Allocator> {
+    Borrowed(BorrowedBeef<'this, 'heap, T, A>),
+    Owned(&'this mut [T]),
+}
+
+enum IntoState<'heap, T, A: Allocator> {
+    Borrowed(Interned<'heap, [T]>),
+    Owned(OwnedBeef<'heap, T, A>),
+}
+
 /// Copy-on-write slice builder for element-wise transforms over an [`Interned<'heap, [T]>`].
 ///
 /// `Beef` starts by borrowing the original interned slice with no copy and no allocation. On the
@@ -149,26 +161,12 @@ where
 ///
 /// Calling [`finish`](Self::finish) or [`finish_with`](Self::finish_with) returns the original
 /// [`Interned`] handle directly when no element changed, or interns the owned buffer otherwise.
-///
-/// With a zero-sized allocator of at most pointer alignment, `Beef` and `Option<Beef>` both occupy
-/// two pointer-sized words (16 bytes on 64-bit targets). The high bit of the length word tags
-/// ownership, keeping [`len`], [`is_empty`], and [`as_slice`] branchless.
-///
-/// [`len`]: Self::len
-/// [`is_empty`]: Self::is_empty
-/// [`as_slice`]: Self::as_slice
 pub struct Beef<'heap, T, A: Allocator = Global> {
     ptr: NonNull<T>,
     tagged_len: usize,
     alloc: A,
     _marker: PhantomData<&'heap [T]>,
 }
-
-const _: () = {
-    assert!(size_of::<Beef<'_, u32>>() == 2 * size_of::<usize>());
-    assert!(size_of::<Option<Beef<'_, u32>>>() == 2 * size_of::<usize>());
-    assert!(size_of::<Beef<'_, [u64; 8]>>() == 2 * size_of::<usize>());
-};
 
 impl<'heap, T> Beef<'heap, T, Global> {
     /// Creates a [`Beef`] borrowing `slice`, using [`Global`] if a mutation occurs.
@@ -210,214 +208,30 @@ impl<'heap, T, A: Allocator> Beef<'heap, T, A> {
         self.tagged_len & LEN_MASK
     }
 
-    /// Returns the original interned slice.
-    ///
-    /// # Safety
-    ///
-    /// `self.is_owned()` must be `false`.
     #[inline]
-    const unsafe fn interned_slice(&self) -> &'heap [T] {
-        debug_assert!(!self.is_owned());
-
-        // SAFETY: Caller guarantees `OWNED_BIT` is clear, ensuring `self.ptr` and
-        // `self.tagged_len` came directly from the original `Interned<'heap, [T]>` valid for
-        // `'heap`.
-        unsafe { slice::from_raw_parts(self.ptr.as_ptr(), self.tagged_len) }
+    const fn state_mut(&mut self) -> StateMut<'_, 'heap, T, A> {
+        if self.is_owned() {
+            // SAFETY: `OWNED_BIT` is active, ensuring `self.ptr` points to a uniquely owned,
+            // initialized buffer of `self.raw_len()` elements.
+            let slice = unsafe { slice::from_raw_parts_mut(self.ptr.as_ptr(), self.raw_len()) };
+            StateMut::Owned(slice)
+        } else {
+            StateMut::Borrowed(BorrowedBeef(self))
+        }
     }
 
-    /// Returns mutable access to the owned buffer.
-    ///
-    /// # Safety
-    ///
-    /// `self.is_owned()` must be `true`.
     #[inline]
-    const unsafe fn owned_slice_mut(&mut self) -> &mut [T] {
-        debug_assert!(self.is_owned());
+    fn into_state(self) -> IntoState<'heap, T, A> {
+        if self.is_owned() {
+            IntoState::Owned(OwnedBeef(self))
+        } else {
+            // SAFETY: `OWNED_BIT` is clear, which means that `self.ptr` and `self.tagged_len` came
+            // directly from the original `Interned<'heap, [T]>` valid for `'heap`.
+            let slice = unsafe { slice::from_raw_parts(self.ptr.as_ptr(), self.tagged_len) };
 
-        // SAFETY: Caller guarantees `OWNED_BIT` is active, ensuring `self.ptr` points to a
-        // uniquely owned, initialized buffer of `self.raw_len()` elements.
-        unsafe { slice::from_raw_parts_mut(self.ptr.as_ptr(), self.raw_len()) }
-    }
-
-    /// Transitions `self` from borrowed to owned with an initialized buffer.
-    ///
-    /// # Safety
-    ///
-    /// `self.is_owned()` must be `false`, and `len` must satisfy `len <= LEN_MASK`. `ptr` must
-    /// point to an exclusively owned, initialized buffer of `len` `Copy` elements allocated from
-    /// `self.alloc` (or `NonNull::dangling()` when `size_of::<T>() == 0 || len == 0`).
-    #[inline]
-    unsafe fn commit_owned(&mut self, ptr: NonNull<T>, len: usize) {
-        debug_assert!(!self.is_owned());
-        debug_assert!(len <= LEN_MASK);
-
-        self.ptr = ptr;
-        self.tagged_len = len | OWNED_BIT;
-    }
-
-    #[cold]
-    #[inline(never)]
-    fn map_transition(
-        &mut self,
-        source: &'heap [T],
-        index: usize,
-        mapped: T,
-        mut closure: impl FnMut(T) -> T,
-    ) where
-        T: Copy,
-    {
-        let len = source.len();
-        let guard = OwnedBufferGuard::<T, A>::with_prefix(source, index, mapped, &self.alloc);
-        let destination = guard.as_ptr();
-
-        let tail_start = index + 1;
-        for (step, &value) in source[tail_start..].iter().enumerate() {
-            let next = closure(value);
-
-            // SAFETY: `tail_start + step < len`, and `destination` holds `len` exclusively owned
-            // elements.
-            unsafe {
-                destination.add(tail_start + step).write(next);
-            }
+            // `self` drops here with `OWNED_BIT` clear, releasing only `self.alloc`.
+            IntoState::Borrowed(Interned::new_unchecked(slice))
         }
-
-        let ptr = guard.into_ptr();
-        // SAFETY: `map` calls `map_transition` only from the borrowed arm, `len` came from
-        // `source`, and the loop populated every slot `0..len` in the `self.alloc` buffer.
-        unsafe {
-            self.commit_owned(ptr, len);
-        }
-    }
-
-    #[cold]
-    #[inline(never)]
-    fn try_map_transition<F, U>(
-        &mut self,
-        source: &'heap [T],
-        index: usize,
-        mapped: T,
-        mut closure: impl FnMut(T) -> F,
-    ) -> U
-    where
-        T: Copy,
-        F: Try<Output = T>,
-        U: Try<Output = (), Residual = F::Residual>,
-    {
-        let len = source.len();
-        let guard = OwnedBufferGuard::<T, A>::with_prefix(source, index, mapped, &self.alloc);
-        let destination = guard.as_ptr();
-
-        let tail_start = index + 1;
-        for (step, &value) in source[tail_start..].iter().enumerate() {
-            let offset = tail_start + step;
-            match closure(value).branch() {
-                ControlFlow::Continue(next) => {
-                    // SAFETY: `offset < len`, and `destination` holds `len` exclusively owned
-                    // elements.
-                    unsafe {
-                        destination.add(offset).write(next);
-                    }
-                }
-                ControlFlow::Break(residual) => {
-                    let ptr = guard.finish_with_suffix(source, offset);
-
-                    // SAFETY: `try_map` calls `try_map_transition` only from the borrowed arm,
-                    // `len` came from `source`, and `finish_with_suffix` populated `offset..len`.
-                    unsafe {
-                        self.commit_owned(ptr, len);
-                    }
-                    return FromResidual::from_residual(residual);
-                }
-            }
-        }
-
-        let ptr = guard.into_ptr();
-
-        // SAFETY: `try_map` calls `try_map_transition` only from the borrowed arm, `len` came from
-        // `source`, and the loop populated every slot `0..len` in the `self.alloc` buffer.
-        unsafe {
-            self.commit_owned(ptr, len);
-        }
-        Try::from_output(())
-    }
-
-    #[cold]
-    #[inline(never)]
-    fn try_scan_transition<F, U>(
-        &mut self,
-        source: &'heap [T],
-        index: usize,
-        mapped: T,
-        mut closure: impl FnMut(&[T], T) -> F,
-    ) -> U
-    where
-        T: Copy,
-        F: Try<Output = T>,
-        U: Try<Output = (), Residual = F::Residual>,
-    {
-        let len = source.len();
-        let guard = OwnedBufferGuard::<T, A>::with_prefix(source, index, mapped, &self.alloc);
-        let destination = guard.as_ptr();
-
-        let tail_start = index + 1;
-        for (step, &current) in source[tail_start..].iter().enumerate() {
-            let offset = tail_start + step;
-
-            // SAFETY: `destination[..offset]` is fully initialized from `[0..index)`, `index`,
-            // and prior iterations `[index + 1..offset)`. The shared borrow does not outlive the
-            // closure call below.
-            let previous = unsafe { slice::from_raw_parts(destination.as_ptr(), offset) };
-            match closure(previous, current).branch() {
-                ControlFlow::Continue(next) => {
-                    // SAFETY: `offset < len`, `previous` is no longer live, and `destination`
-                    // holds `len` exclusively owned elements.
-                    unsafe {
-                        destination.add(offset).write(next);
-                    }
-                }
-                ControlFlow::Break(residual) => {
-                    let ptr = guard.finish_with_suffix(source, offset);
-
-                    // SAFETY: `try_scan` calls `try_scan_transition` only from the borrowed arm,
-                    // `len` came from `source`, and `finish_with_suffix` populated `offset..len`.
-                    unsafe {
-                        self.commit_owned(ptr, len);
-                    }
-                    return FromResidual::from_residual(residual);
-                }
-            }
-        }
-
-        let ptr = guard.into_ptr();
-        // SAFETY: `try_scan` calls `try_scan_transition` only from the borrowed arm, `len` came
-        // from `source`, and the loop populated every slot `0..len` in the `self.alloc` buffer.
-        unsafe {
-            self.commit_owned(ptr, len);
-        }
-        Try::from_output(())
-    }
-
-    #[cold]
-    #[inline(never)]
-    fn finish_owned<IA>(this: Self, interner: &InternSet<'heap, [T], IA>) -> Interned<'heap, [T]>
-    where
-        T: Copy + Eq + Hash,
-        IA: PhaseAllocator<'heap>,
-    {
-        let result = interner.intern_slice(this.as_slice());
-        drop(this);
-        result
-    }
-
-    #[cold]
-    #[inline(never)]
-    fn finish_with_owned(
-        mut this: Self,
-        intern: impl FnOnce(&mut [T]) -> Interned<'heap, [T]>,
-    ) -> Interned<'heap, [T]> {
-        // SAFETY: `finish_with` calls this helper only after observing `self.is_owned()`.
-        let slice = unsafe { this.owned_slice_mut() };
-        intern(slice)
     }
 
     #[cold]
@@ -534,24 +348,21 @@ impl<'heap, T, A: Allocator> Beef<'heap, T, A> {
     where
         T: Copy + Eq,
     {
-        if self.is_owned() {
-            // SAFETY: Branch checked `self.is_owned()`.
-            let slice = unsafe { self.owned_slice_mut() };
-            for element in slice {
-                *element = closure(*element);
+        match self.state_mut() {
+            StateMut::Owned(slice) => {
+                for element in slice {
+                    *element = closure(*element);
+                }
             }
+            StateMut::Borrowed(borrowed) => {
+                for (index, &value) in borrowed.as_slice().iter().enumerate() {
+                    let mapped = closure(value);
 
-            return;
-        }
-
-        // SAFETY: Early return above ruled out `self.is_owned()`.
-        let source = unsafe { self.interned_slice() };
-        for (index, &value) in source.iter().enumerate() {
-            let mapped = closure(value);
-
-            if value != mapped {
-                self.map_transition(source, index, mapped, closure);
-                return;
+                    if value != mapped {
+                        borrowed.map_transition(index, mapped, closure);
+                        return;
+                    }
+                }
             }
         }
     }
@@ -611,23 +422,20 @@ impl<'heap, T, A: Allocator> Beef<'heap, T, A> {
         F: Try<Output = T>,
         U: Try<Output = (), Residual = F::Residual>,
     {
-        if self.is_owned() {
-            // SAFETY: Branch checked `self.is_owned()`.
-            let slice = unsafe { self.owned_slice_mut() };
-            for element in slice {
-                *element = closure(*element)?;
+        match self.state_mut() {
+            StateMut::Owned(slice) => {
+                for element in slice {
+                    *element = closure(*element)?;
+                }
             }
+            StateMut::Borrowed(borrowed) => {
+                for (index, &value) in borrowed.as_slice().iter().enumerate() {
+                    let mapped = closure(value)?;
 
-            return Try::from_output(());
-        }
-
-        // SAFETY: Early return above ruled out `self.is_owned()`.
-        let source = unsafe { self.interned_slice() };
-        for (index, &value) in source.iter().enumerate() {
-            let mapped = closure(value)?;
-
-            if value != mapped {
-                return self.try_map_transition(source, index, mapped, closure);
+                    if value != mapped {
+                        return borrowed.try_map_transition(index, mapped, closure);
+                    }
+                }
             }
         }
 
@@ -689,23 +497,21 @@ impl<'heap, T, A: Allocator> Beef<'heap, T, A> {
         F: Try<Output = T>,
         U: Try<Output = (), Residual = F::Residual>,
     {
-        if self.is_owned() {
-            // SAFETY: Branch checked `self.is_owned()`.
-            let slice = unsafe { self.owned_slice_mut() };
-            for index in 0..slice.len() {
-                let next = closure(&slice[..index], slice[index])?;
-                slice[index] = next;
+        match self.state_mut() {
+            StateMut::Owned(slice) => {
+                for index in 0..slice.len() {
+                    let next = closure(&slice[..index], slice[index])?;
+                    slice[index] = next;
+                }
             }
-
-            return Try::from_output(());
-        }
-
-        // SAFETY: Early return above ruled out `self.is_owned()`.
-        let source = unsafe { self.interned_slice() };
-        for (index, &value) in source.iter().enumerate() {
-            let mapped = closure(&source[..index], value)?;
-            if value != mapped {
-                return self.try_scan_transition(source, index, mapped, closure);
+            StateMut::Borrowed(borrowed) => {
+                let source = borrowed.as_slice();
+                for (index, &value) in source.iter().enumerate() {
+                    let mapped = closure(&source[..index], value)?;
+                    if value != mapped {
+                        return borrowed.try_scan_transition(index, mapped, closure);
+                    }
+                }
             }
         }
 
@@ -772,12 +578,10 @@ impl<'heap, T, A: Allocator> Beef<'heap, T, A> {
         T: Copy + Eq + Hash,
         IA: PhaseAllocator<'heap>,
     {
-        if !self.is_owned() {
-            // SAFETY: Branch checked `!self.is_owned()`.
-            return Interned::new_unchecked(unsafe { self.interned_slice() });
+        match self.into_state() {
+            IntoState::Borrowed(original) => original,
+            IntoState::Owned(owned) => owned.finish(interner),
         }
-
-        Self::finish_owned(self, interner)
     }
 
     /// Consumes `self` and returns an interned slice using `intern` when modified.
@@ -813,12 +617,10 @@ impl<'heap, T, A: Allocator> Beef<'heap, T, A> {
         self,
         intern: impl FnOnce(&mut [T]) -> Interned<'heap, [T]>,
     ) -> Interned<'heap, [T]> {
-        if !self.is_owned() {
-            // SAFETY: Branch checked `!self.is_owned()`.
-            return Interned::new_unchecked(unsafe { self.interned_slice() });
+        match self.into_state() {
+            IntoState::Borrowed(original) => original,
+            IntoState::Owned(owned) => owned.finish_with(intern),
         }
-
-        Self::finish_with_owned(self, intern)
     }
 }
 
@@ -832,7 +634,7 @@ where
 }
 
 // SAFETY: Shared access through `&Beef` reads `&[T]` and shares `&A`, which is sound across
-// threads when `T: Sync` and `A: Sync`
+// threads when `T: Sync` and `A: Sync`.
 unsafe impl<T, A> Sync for Beef<'_, T, A>
 where
     T: Sync,
@@ -893,5 +695,211 @@ where
 {
     fn fmt(&self, fmt: &mut fmt::Formatter<'_>) -> fmt::Result {
         fmt.debug_tuple("Beef").field(&self.as_slice()).finish()
+    }
+}
+
+const _: () = {
+    assert!(size_of::<Beef<'_, u32>>() == 2 * size_of::<usize>());
+    assert!(size_of::<Option<Beef<'_, u32>>>() == 2 * size_of::<usize>());
+    assert!(size_of::<Beef<'_, [u64; 8]>>() == 2 * size_of::<usize>());
+};
+
+// Invariant: `self.0.is_owned()` is `false`.
+struct BorrowedBeef<'this, 'heap, T, A: Allocator>(&'this mut Beef<'heap, T, A>);
+
+impl<'heap, T, A: Allocator> BorrowedBeef<'_, 'heap, T, A> {
+    #[inline]
+    const fn as_slice(&self) -> &'heap [T] {
+        debug_assert!(!self.0.is_owned());
+
+        // SAFETY: `BorrowedBeef` is constructed only when `OWNED_BIT` is clear, ensuring
+        // `self.0.ptr` and `self.0.tagged_len` came directly from the original
+        // `Interned<'heap, [T]>` valid for `'heap`.
+        unsafe { slice::from_raw_parts(self.0.ptr.as_ptr(), self.0.tagged_len) }
+    }
+
+    /// Transitions the wrapped [`Beef`] to owned with an initialized buffer.
+    ///
+    /// # Safety
+    ///
+    /// `len` must satisfy `len <= LEN_MASK`. `ptr` must point to an exclusively owned,
+    /// initialized buffer of `len` `Copy` elements allocated from `self.0.alloc` (or
+    /// `NonNull::dangling()` when `size_of::<T>() == 0 || len == 0`).
+    #[inline]
+    unsafe fn commit_owned(self, ptr: NonNull<T>, len: usize) {
+        debug_assert!(!self.0.is_owned());
+        debug_assert!(len <= LEN_MASK);
+
+        self.0.ptr = ptr;
+        self.0.tagged_len = len | OWNED_BIT;
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn map_transition(self, index: usize, mapped: T, mut closure: impl FnMut(T) -> T)
+    where
+        T: Copy,
+    {
+        let source = self.as_slice();
+        let len = source.len();
+        let guard = OwnedBufferGuard::<T, A>::with_prefix(source, index, mapped, &self.0.alloc);
+        let destination = guard.as_ptr();
+
+        let tail_start = index + 1;
+        for (step, &value) in source[tail_start..].iter().enumerate() {
+            let next = closure(value);
+
+            // SAFETY: `tail_start + step < len`, and `destination` holds `len` exclusively owned
+            // elements.
+            unsafe {
+                destination.add(tail_start + step).write(next);
+            }
+        }
+
+        let ptr = guard.into_ptr();
+        // SAFETY: `len` came from `source`, and the loop populated every slot `0..len` in the
+        // `self.0.alloc` buffer.
+        unsafe {
+            self.commit_owned(ptr, len);
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn try_map_transition<F, U>(self, index: usize, mapped: T, mut closure: impl FnMut(T) -> F) -> U
+    where
+        T: Copy,
+        F: Try<Output = T>,
+        U: Try<Output = (), Residual = F::Residual>,
+    {
+        let source = self.as_slice();
+        let len = source.len();
+        let guard = OwnedBufferGuard::<T, A>::with_prefix(source, index, mapped, &self.0.alloc);
+        let destination = guard.as_ptr();
+
+        let tail_start = index + 1;
+        for (step, &value) in source[tail_start..].iter().enumerate() {
+            let offset = tail_start + step;
+            match closure(value).branch() {
+                ControlFlow::Continue(next) => {
+                    // SAFETY: `offset < len`, and `destination` holds `len` exclusively owned
+                    // elements.
+                    unsafe {
+                        destination.add(offset).write(next);
+                    }
+                }
+                ControlFlow::Break(residual) => {
+                    let ptr = guard.finish_with_suffix(source, offset);
+
+                    // SAFETY: `len` came from `source`, and `finish_with_suffix` populated
+                    // `offset..len` in the `self.0.alloc` buffer.
+                    unsafe {
+                        self.commit_owned(ptr, len);
+                    }
+                    return FromResidual::from_residual(residual);
+                }
+            }
+        }
+
+        let ptr = guard.into_ptr();
+
+        // SAFETY: `len` came from `source`, and the loop populated every slot `0..len` in the
+        // `self.0.alloc` buffer.
+        unsafe {
+            self.commit_owned(ptr, len);
+        }
+        Try::from_output(())
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn try_scan_transition<F, U>(
+        self,
+        index: usize,
+        mapped: T,
+        mut closure: impl FnMut(&[T], T) -> F,
+    ) -> U
+    where
+        T: Copy,
+        F: Try<Output = T>,
+        U: Try<Output = (), Residual = F::Residual>,
+    {
+        let source = self.as_slice();
+        let len = source.len();
+        let guard = OwnedBufferGuard::<T, A>::with_prefix(source, index, mapped, &self.0.alloc);
+        let destination = guard.as_ptr();
+
+        let tail_start = index + 1;
+        for (step, &current) in source[tail_start..].iter().enumerate() {
+            let offset = tail_start + step;
+
+            // SAFETY: `destination[..offset]` is fully initialized from `[0..index)`, `index`,
+            // and prior iterations `[index + 1..offset)`. The shared borrow does not outlive the
+            // closure call below.
+            let previous = unsafe { slice::from_raw_parts(destination.as_ptr(), offset) };
+            match closure(previous, current).branch() {
+                ControlFlow::Continue(next) => {
+                    // SAFETY: `offset < len`, `previous` is no longer live, and `destination`
+                    // holds `len` exclusively owned elements.
+                    unsafe {
+                        destination.add(offset).write(next);
+                    }
+                }
+                ControlFlow::Break(residual) => {
+                    let ptr = guard.finish_with_suffix(source, offset);
+
+                    // SAFETY: `len` came from `source`, and `finish_with_suffix` populated
+                    // `offset..len` in the `self.0.alloc` buffer.
+                    unsafe {
+                        self.commit_owned(ptr, len);
+                    }
+                    return FromResidual::from_residual(residual);
+                }
+            }
+        }
+
+        let ptr = guard.into_ptr();
+        // SAFETY: `len` came from `source`, and the loop populated every slot `0..len` in the
+        // `self.0.alloc` buffer.
+        unsafe {
+            self.commit_owned(ptr, len);
+        }
+        Try::from_output(())
+    }
+}
+
+// Invariant: `self.0.is_owned()` is `true`.
+struct OwnedBeef<'heap, T, A: Allocator>(Beef<'heap, T, A>);
+
+impl<'heap, T, A: Allocator> OwnedBeef<'heap, T, A> {
+    #[inline]
+    const fn as_mut_slice(&mut self) -> &mut [T] {
+        debug_assert!(self.0.is_owned());
+
+        // SAFETY: `OwnedBeef` is constructed only when `OWNED_BIT` is active, ensuring
+        // `self.0.ptr` points to a uniquely owned, initialized buffer of `self.0.raw_len()`
+        // elements.
+        unsafe { slice::from_raw_parts_mut(self.0.ptr.as_ptr(), self.0.raw_len()) }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn finish<IA>(self, interner: &InternSet<'heap, [T], IA>) -> Interned<'heap, [T]>
+    where
+        T: Copy + Eq + Hash,
+        IA: PhaseAllocator<'heap>,
+    {
+        let result = interner.intern_slice(self.0.as_slice());
+        drop(self);
+        result
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn finish_with(
+        mut self,
+        intern: impl FnOnce(&mut [T]) -> Interned<'heap, [T]>,
+    ) -> Interned<'heap, [T]> {
+        intern(self.as_mut_slice())
     }
 }
