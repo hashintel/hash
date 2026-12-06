@@ -11,11 +11,11 @@
 macro_rules! mermaid_release {
     (version) => {
         // renovate: datasource=npm depName=mermaid
-        "11.17.2"
+        "12.4.1"
     };
     (integrity) => {
         // SHA-384 of `dist/mermaid.min.js` in the npm package of the version above.
-        "sha384-EOXBFmc3gx5mb+vn0vPvvGqACToJD24hhacX5Yx+8NUUQrHIle/Qi5Bg9o3zKwW2"
+        "sha384-z0cuOi4jvuyyFKlaE/uufTDT1IuX+FasUgwIYWcQpTQbzihEruzZs4waB7YMxREO"
     };
 }
 
