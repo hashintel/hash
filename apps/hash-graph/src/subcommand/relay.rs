@@ -150,7 +150,7 @@ const WEBHOOK_SIGNATURE_SCHEME_PROPERTY: &str =
 enum SignatureSchemeProperty {
     #[serde(rename = "https://hash.ai/@h/types/property-type/webhook-signature-scheme-v1/")]
     V1 {
-        /// The path of the current secret, followed by the paths of the secrets it replaced.
+        /// The paths of the secrets a delivery is signed with. Their order carries no meaning.
         #[serde(rename = "https://hash.ai/@h/types/property-type/vault-path/")]
         vault_paths: Vec<String>,
     },
@@ -219,12 +219,11 @@ fn webhook_delivery(
         .ok_or(MalformedWebhookSubscription::SignatureScheme)?;
     let signature_scheme = match signature_scheme {
         SignatureSchemeProperty::V1 { vault_paths } => {
-            let mut vault_paths = vault_paths.into_iter();
+            if vault_paths.is_empty() {
+                return Err(MalformedWebhookSubscription::VaultPath);
+            }
             WebhookSignatureScheme::V1 {
-                secret_path: vault_paths
-                    .next()
-                    .ok_or(MalformedWebhookSubscription::VaultPath)?,
-                previous_secret_paths: vault_paths.collect(),
+                secret_paths: vault_paths,
             }
         }
         SignatureSchemeProperty::V2a {} => WebhookSignatureScheme::V2a,
@@ -533,8 +532,7 @@ mod tests {
     #[case::v1(
         json!({ SCHEME_V1: { VAULT_PATH: ["current", "previous", "older"] } }),
         WebhookSignatureScheme::V1 {
-            secret_path: "current".to_owned(),
-            previous_secret_paths: vec!["previous".to_owned(), "older".to_owned()],
+            secret_paths: vec!["current".to_owned(), "previous".to_owned(), "older".to_owned()],
         }
     )]
     fn webhook_delivery_for_a_webhook_subscription(
