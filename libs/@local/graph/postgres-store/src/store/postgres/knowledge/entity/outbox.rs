@@ -99,8 +99,10 @@ const FILTER_ENTITY_TYPE_URL_PROPERTY: &str =
 /// object, or a field that is not an array, matches nothing instead of failing the page or
 /// passing for an absent one. An actor ID matches in upper and in lower case, because both are
 /// valid as a UUID.
-/// The earliest time a `TIMESTAMPTZ` holds.
-const EARLIEST_TIMESTAMP: &str = "4714-11-24 00:00:00+00 BC";
+/// The earliest time a `TIMESTAMPTZ` holds: midnight of 24 November 4714 BC.
+fn earliest_timestamp<A>() -> Timestamp<A> {
+    Timestamp::from_unix_timestamp(-210_866_803_200)
+}
 
 const ENTITY_OUTBOX_MATCH_PAGE: &str = "
 WITH page AS MATERIALIZED (
@@ -179,7 +181,7 @@ LEFT JOIN LATERAL (
       AND entity_temporal_metadata.draft_id IS NOT DISTINCT FROM page.draft_id
       AND entity_temporal_metadata.transaction_time @> page.transaction_time
       AND entity_temporal_metadata.decision_time && tstzrange(
-          GREATEST(page.decision_time, $11::text::timestamptz + interval '1 microsecond')
+          GREATEST(page.decision_time, $11::timestamptz + interval '1 microsecond')
               - interval '1 microsecond',
           page.decision_time,
           '[]'
@@ -466,7 +468,7 @@ where
                         &FILTER_ACTOR_ID_PROPERTY,
                         &FILTER_ENTITY_TYPE_BASE_URL_PROPERTY,
                         &FILTER_ENTITY_TYPE_URL_PROPERTY,
-                        &EARLIEST_TIMESTAMP,
+                        &earliest_timestamp::<()>(),
                     ],
                 )
                 .await
@@ -501,7 +503,8 @@ where
     /// count: an author who could view the entity only before it became private to someone else
     /// would otherwise keep receiving its changes. The time starts a microsecond before the oldest
     /// change, because a change that ends an entity, as the publication of a draft does to the
-    /// draft, leaves no edition at its own decision time.
+    /// draft, leaves no edition at its own decision time. No time lies before the earliest one
+    /// the database knows, so a change at that time leaves every edition to count.
     ///
     /// An entity that was purged or erased has no edition left, so no subscription stays for its
     /// events. A subscription with an author that is not an actor anymore does not stay either,
@@ -543,6 +546,7 @@ where
             .iter()
             .map(|matched| matched.event.decision_time)
             .min()
+            .filter(|&oldest| oldest > earliest_timestamp())
             .map_or(TemporalBound::Unbounded, |oldest| {
                 TemporalBound::Inclusive(oldest - time::Duration::MICROSECOND)
             });
