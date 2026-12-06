@@ -612,6 +612,39 @@ services:
       HASH_OTLP_ENDPOINT: "http://otel-collector:4317"
       RUST_BACKTRACE: 1
 
+  graph-relay:
+    profiles:
+      - hgres
+      - hash
+    init: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+      graph-migrate:
+        condition: service_completed_successfully
+      otel-collector-healthcheck:
+        condition: service_completed_successfully
+    image: ghcr.io/hashintel/hash/graph
+    restart: unless-stopped
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - logs:/logs
+    command: relay
+    environment:
+      HASH_GRAPH_PG_USER: "${HASH_GRAPH_PG_USER:-graph}"
+      HASH_GRAPH_PG_PASSWORD: "${HASH_GRAPH_PG_PASSWORD:-graph}"
+      HASH_GRAPH_PG_HOST: "postgres"
+      HASH_GRAPH_PG_PORT: "5432"
+      HASH_GRAPH_PG_DATABASE: "${HASH_GRAPH_PG_DATABASE:-graph}"
+      HASH_GRAPH_LOG_LEVEL: "${HASH_GRAPH_LOG_LEVEL:-info}"
+      HASH_GRAPH_LOG_CONSOLE_FORMAT: "${HASH_GRAPH_LOG_CONSOLE_FORMAT:-full}"
+      HASH_GRAPH_LOG_FOLDER: "/logs/graph-relay"
+      HASH_GRAPH_SENTRY_DSN: "${HASH_GRAPH_SENTRY_DSN-}"
+      HASH_OTLP_ENDPOINT: "http://otel-collector:4317"
+      RUST_BACKTRACE: 1
+
   graph:
     profiles:
       - hgres
