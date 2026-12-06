@@ -129,6 +129,8 @@ where
     nesting_exceeded: bool,
     options: ParserOptions,
     state: L::State,
+    open_depth: u32,
+    max_open_depth: u32,
 }
 
 impl<'source, L, A: Allocator> Parser<'source, 'static, L, A>
@@ -214,6 +216,8 @@ where
             nesting_exceeded: false,
             options,
             state: L::State::default(),
+            open_depth: 0,
+            max_open_depth: 0,
         }
     }
 
@@ -237,7 +241,8 @@ where
     /// Finishes the green tree and packages it into a [`Document`] with root marker `R`.
     ///
     /// Callers must close the opened [`SyntaxKind::ROOT`] node and consume every token through EOF
-    /// before calling this method.
+    /// before calling this method. Iterative dropping is enabled when either [`Parser::max_depth`]
+    /// or the peak open-node depth exceeds the iterative-drop threshold.
     #[must_use]
     pub fn finish<R>(self) -> Document<L, R, A>
     where
@@ -250,12 +255,10 @@ where
             eof,
             "finished document must cover the full source text"
         );
+        debug_assert_eq!(self.open_depth, 0);
 
-        Document::new(
-            tree,
-            self.errors,
-            self.max_depth > document::ITERATIVE_DROP_THRESHOLD,
-        )
+        let deep = self.max_depth.max(self.max_open_depth) > document::ITERATIVE_DROP_THRESHOLD;
+        Document::new(tree, self.errors, deep)
     }
 
     /// Returns the allocator backing parser diagnostics and scratch vectors.
@@ -443,18 +446,29 @@ where
     #[inline]
     pub fn start_node_raw(&mut self, kind: L::Syntax) {
         self.builder.start_node(kind.into_raw());
+        self.open_depth += 1;
+        self.max_open_depth = self.max_open_depth.max(self.open_depth);
     }
 
     /// Retroactively opens a green node of `kind` at `checkpoint`.
+    ///
+    /// Retroactive wrapping can deepen the finished green tree beyond the peak open-node depth.
+    /// Iterative loops that wrap the same checkpoint repeatedly must report the resulting chain
+    /// depth through [`Parser::record_depth`] so [`Document`] enables iterative dropping for deep
+    /// trees.
     #[inline]
     pub fn start_node_at(&mut self, checkpoint: Checkpoint, kind: L::Syntax) {
         self.builder.start_node_at(checkpoint, kind.into_raw());
+        self.open_depth += 1;
+        self.max_open_depth = self.max_open_depth.max(self.open_depth);
     }
 
     /// Closes the currently open green node before flushing any trailing trivia.
     #[inline]
     pub fn finish_node(&mut self) {
         self.builder.finish_node();
+        debug_assert!(self.open_depth > 0);
+        self.open_depth -= 1;
     }
 
     /// Emits a token directly from the lexer, bypassing the lookahead buffer.
@@ -601,7 +615,7 @@ where
     #[inline]
     pub fn start_node(&mut self, kind: L::Syntax) {
         self.flush_trivia();
-        self.builder.start_node(kind.into_raw());
+        self.start_node_raw(kind);
     }
 
     /// Reports whether the next non-trivia token's kind belongs to `set`.
@@ -930,6 +944,115 @@ mod tests {
     }
 
     #[test]
+    fn deep_open_nodes_drop_on_small_stack() {
+        struct UnannotatedGrammar;
+
+        impl Grammar<MiniLang> for UnannotatedGrammar {
+            type Root = MiniRoot;
+
+            fn parse<A: Allocator + Clone>(parser: &mut Parser<'_, '_, MiniLang, A>) {
+                let mut open = 0_usize;
+                while let Some(mut token) = parser.peek() {
+                    token.start_node(MiniKind::Group);
+                    token.commit();
+                    open += 1;
+                }
+                for _ in 0..open {
+                    parser.finish_node();
+                }
+
+                assert_eq!(parser.max_depth(), 0);
+            }
+        }
+
+        let depth = 4_000_usize;
+        let source = "a".repeat(depth);
+
+        let doc = Parser::<MiniLang, _>::parse_in::<UnannotatedGrammar>(
+            &source,
+            ParserOptions::default(),
+            Global,
+        );
+        assert!(doc.is_valid());
+        assert_eq!(usize::from(doc.green().text_len()), depth);
+
+        let tree = Parser::<MiniLang, _>::parse_in::<UnannotatedGrammar>(
+            &source,
+            ParserOptions::default(),
+            Global,
+        )
+        .into_tree();
+        assert_eq!(usize::from(tree.green().text_len()), depth);
+
+        let handle = thread::Builder::new()
+            .stack_size(128 * 1024)
+            .spawn(move || {
+                drop(doc);
+                drop(tree);
+            })
+            .expect("thread spawn should succeed");
+        handle
+            .join()
+            .expect("deep open-node drop should not overflow stack");
+    }
+
+    #[test]
+    fn deep_checkpoint_chain_drop_on_small_stack() {
+        struct ChainGrammar;
+
+        impl Grammar<MiniLang> for ChainGrammar {
+            type Root = MiniRoot;
+
+            fn parse<A: Allocator + Clone>(parser: &mut Parser<'_, '_, MiniLang, A>) {
+                let checkpoint = parser.checkpoint();
+                let mut chain_depth = parser.peek().map_or(0_u32, |first| {
+                    first.commit_node(MiniKind::Group);
+                    1_u32
+                });
+
+                while let Some(mut next) = parser.peek() {
+                    next.start_node_at(checkpoint, MiniKind::Group);
+                    let parser = next.commit();
+                    parser.finish_node();
+                    chain_depth += 1;
+                }
+
+                parser.record_depth(chain_depth);
+            }
+        }
+
+        let depth = 4_000_usize;
+        let source = "a".repeat(depth);
+
+        let doc = Parser::<MiniLang, _>::parse_in::<ChainGrammar>(
+            &source,
+            ParserOptions::default(),
+            Global,
+        );
+        assert!(doc.is_valid());
+        assert_eq!(usize::from(doc.green().text_len()), depth);
+
+        let tree = Parser::<MiniLang, _>::parse_in::<ChainGrammar>(
+            &source,
+            ParserOptions::default(),
+            Global,
+        )
+        .into_tree();
+        assert_eq!(usize::from(tree.green().text_len()), depth);
+
+        let handle = thread::Builder::new()
+            .stack_size(128 * 1024)
+            .spawn(move || {
+                drop(doc);
+                drop(tree);
+            })
+            .expect("thread spawn should succeed");
+        handle
+            .join()
+            .expect("deep checkpoint chain drop should not overflow stack");
+    }
+
+    #[test]
     fn raw_trivia_adjacency() {
         // `raw_peek().commit()` on trivia must not advance `last_token_end`.
         let mut parser = Parser::<MiniLang, _>::new_in("a b", ParserOptions::default(), Global);
@@ -995,5 +1118,119 @@ mod tests {
         parser.peek().expect("first atom").commit();
         parser.finish_node();
         drop(parser.finish::<MiniRoot>());
+    }
+
+    #[test]
+    fn document_conversions_drop_errors() {
+        use alloc::rc::Rc;
+        use core::cell::Cell;
+
+        use rowan::{GreenNode, GreenToken, NodeOrToken};
+
+        use super::Document;
+
+        struct DropError(Rc<Cell<usize>>);
+
+        impl Drop for DropError {
+            fn drop(&mut self) {
+                self.0.set(self.0.get() + 1);
+            }
+        }
+
+        #[derive(Copy, Clone)]
+        struct DropToken;
+
+        impl Token<DropLang> for DropToken {
+            type Error = ();
+
+            fn kind(self) -> MiniKind {
+                MiniKind::Atom
+            }
+
+            fn range(self) -> TextRange {
+                TextRange::empty(TextSize::new(0))
+            }
+
+            fn error(self) -> Option<()> {
+                None
+            }
+        }
+
+        struct DropLexer<'source>(&'source str);
+
+        impl<'source> Lexer<'source, DropLang> for DropLexer<'source> {
+            type Token = DropToken;
+
+            fn source(&self) -> &'source str {
+                self.0
+            }
+
+            fn next_token(&mut self) -> Option<DropToken> {
+                None
+            }
+        }
+
+        struct DropLang(!);
+
+        impl Language for DropLang {
+            type Error<A: Allocator> = DropError;
+            type Lexer<'source> = DropLexer<'source>;
+            type State = ();
+            type Syntax = MiniKind;
+
+            fn lexer(source: &str) -> DropLexer<'_> {
+                DropLexer(source)
+            }
+
+            fn record_lex_error<'source, A>(
+                _parser: &mut Parser<'source, '_, Self, A>,
+                _token: LexerToken<'source, Self>,
+                _error: LexerError<'source, Self>,
+            ) where
+                A: Allocator + Clone,
+            {
+            }
+        }
+
+        struct DropRoot(!);
+
+        impl cst::TreeRoot<DropLang> for DropRoot {
+            type Item<'tree> = ();
+
+            fn extract(_root: cst::SyntaxNodeData<'_, DropLang>) -> Option<()> {
+                Some(())
+            }
+        }
+
+        let make_doc = |drops: &Rc<Cell<usize>>, deep: bool| {
+            let root = GreenNode::new(
+                MiniKind::Root.into_raw(),
+                [NodeOrToken::Token(GreenToken::new(
+                    MiniKind::Atom.into_raw(),
+                    "a",
+                ))],
+            );
+            let errors = vec![DropError(Rc::clone(drops)), DropError(Rc::clone(drops))];
+            Document::<DropLang, DropRoot, Global>::new(root, errors, deep)
+        };
+
+        let drops = Rc::new(Cell::new(0));
+        let tree = make_doc(&drops, false).into_tree();
+        assert_eq!(drops.get(), 2);
+        drop(tree);
+
+        let green = make_doc(&drops, true).into_tree().into_green();
+        assert_eq!(drops.get(), 4);
+        drop(green);
+
+        let green = make_doc(&drops, false).into_green();
+        assert_eq!(drops.get(), 6);
+        drop(green);
+
+        drop(make_doc(&drops, false));
+        assert_eq!(drops.get(), 8);
+
+        drop(make_doc(&drops, true));
+        assert_eq!(drops.get(), 10);
     }
 }

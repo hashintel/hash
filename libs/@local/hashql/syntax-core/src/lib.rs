@@ -10,7 +10,6 @@
 //!
 //! ## Workspace dependencies
 #![doc = simple_mermaid::mermaid!("../docs/dependency-diagram.mmd")]
-#![expect(clippy::indexing_slicing)]
 #![cfg_attr(test, feature(const_cmp, derive_const))]
 #![feature(
     // Language Features
@@ -19,6 +18,7 @@
 
     // Library Features
     const_convert,
+    const_manually_drop_take,
 )]
 
 extern crate alloc;
