@@ -44,6 +44,14 @@
         "# renovate: datasource=(?<datasource>[a-z-]+) depName=(?<depName>[^\\s]+)\\n\\s*(?:export )?MISE_VERSION=(?<currentValue>[0-9][^\\s]*)\\s"
       ],
       "extractVersionTemplate": "^v(?<version>.+)$"
+    },
+    {
+      "customType": "regex",
+      "description": "Update the Mermaid version pin annotated with a `// renovate:` comment in the `hash-doc-mermaid` macros; the `integrity` hash next to it must be updated by hand",
+      "managerFilePatterns": ["libs/@local/doc-mermaid/src/lib.rs"],
+      "matchStrings": [
+        "// renovate: datasource=(?<datasource>[a-z-]+) depName=(?<depName>[^\\s]+)\\n\\s*\"(?<currentValue>[0-9][^\"]*)\""
+      ]
     }
   ]
 }
