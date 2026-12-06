@@ -85,9 +85,10 @@ const FILTER_ENTITY_TYPE_URL_PROPERTY: &str =
 /// `types` is the edition of the changed entity that the change left in effect. A change that
 /// ends the entity at its decision time, as the publication of a draft does to the draft, leaves
 /// no edition at that time, which is why the edition up to that time counts as well: the two can
-/// be told apart by the microsecond before the decision time, and the later one is taken. A
-/// purged or erased entity has no edition left at all, and then `types` is `NULL` and a filter
-/// that lists entity types does not match.
+/// be told apart by the microsecond before the decision time, and the later one is taken. The
+/// earliest time the database knows has no microsecond before it, and subtracting one from it
+/// would fail the page. A purged or erased entity has no edition left at all, and then `types` is
+/// `NULL` and a filter that lists entity types does not match.
 ///
 /// A subscription is read as it was at the transaction time of the event, on both time axes: a
 /// change that is backdated in decision time still matches the subscriptions that existed when it
@@ -95,7 +96,11 @@ const FILTER_ENTITY_TYPE_URL_PROPERTY: &str =
 ///
 /// A filter field that is absent is `NULL` and does not limit the changes. A filter that is not an
 /// object, or a field that is not an array, matches nothing instead of failing the page or
-/// passing for an absent one.
+/// passing for an absent one. An actor ID matches in upper and in lower case, because both are
+/// valid as a UUID.
+/// The earliest time a `TIMESTAMPTZ` holds.
+const EARLIEST_TIMESTAMP: &str = "4714-11-24 00:00:00+00 BC";
+
 const ENTITY_OUTBOX_MATCH_PAGE: &str = "
 WITH page AS MATERIALIZED (
     SELECT transaction_id,
@@ -163,8 +168,12 @@ LEFT JOIN LATERAL (
       AND entity_temporal_metadata.entity_uuid = page.entity_uuid
       AND entity_temporal_metadata.draft_id IS NOT DISTINCT FROM page.draft_id
       AND entity_temporal_metadata.transaction_time @> page.transaction_time
-      AND entity_temporal_metadata.decision_time
-          && tstzrange(page.decision_time - interval '1 microsecond', page.decision_time, '[]')
+      AND entity_temporal_metadata.decision_time && tstzrange(
+          GREATEST(page.decision_time, $11::text::timestamptz + interval '1 microsecond')
+              - interval '1 microsecond',
+          page.decision_time,
+          '[]'
+      )
     ORDER BY lower(entity_temporal_metadata.decision_time) DESC
     LIMIT 1
 ) AS types ON TRUE
@@ -207,10 +216,14 @@ LEFT JOIN LATERAL (
       )
       AND (
           fields.actor_ids IS NULL
-          OR (
-              jsonb_typeof(fields.actor_ids) = 'array'
-              AND fields.actor_ids ? page.actor_id::text
-          )
+          OR CASE
+              WHEN jsonb_typeof(fields.actor_ids) = 'array' THEN EXISTS (
+                  SELECT
+                  FROM jsonb_array_elements_text(fields.actor_ids) AS listed (actor_id)
+                  WHERE lower(listed.actor_id) = page.actor_id::text
+              )
+              ELSE FALSE
+          END
       )
       AND (
           fields.base_urls IS NULL
@@ -474,6 +487,7 @@ where
                         &FILTER_ACTOR_ID_PROPERTY,
                         &FILTER_ENTITY_TYPE_BASE_URL_PROPERTY,
                         &FILTER_ENTITY_TYPE_URL_PROPERTY,
+                        &EARLIEST_TIMESTAMP,
                     ],
                 )
                 .await
