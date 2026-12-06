@@ -8,6 +8,7 @@ mod drafts;
 mod erase;
 mod feed;
 mod links;
+mod matching;
 mod outbox;
 mod purge;
 mod validation;
