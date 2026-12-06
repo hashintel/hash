@@ -519,6 +519,28 @@ impl<C: AsClient, S: TransactionState> Seed<'_, C, S> {
         entity_id.entity_uuid
     }
 
+    /// Inserts an enabled webhook subscription with the rows that a patch through the store
+    /// leaves five seconds before the test: the first edition as it was recorded, the same
+    /// edition with its decision time closed, and the edition that replaced it.
+    async fn rewritten_subscription(&self) -> EntityUuid {
+        let entity_id = self.entity(false).await;
+        for (decision_time, transaction_time) in [
+            (since(-10.0), between(-10.0, -5.0)),
+            (between(-10.0, -5.0), since(-5.0)),
+            (since(-5.0), since(-5.0)),
+        ] {
+            self.edition(
+                entity_id,
+                &[(WEBHOOK_SUBSCRIPTION, 1), (GRAPH_SUBSCRIPTION, 1)],
+                &enabled(None),
+                decision_time,
+                transaction_time,
+            )
+            .await;
+        }
+        entity_id.entity_uuid
+    }
+
     async fn subscription_edition(&self, entity_id: EntityId, properties: &JsonValue, time: Span) {
         self.edition(
             entity_id,
@@ -537,13 +559,30 @@ impl<C: AsClient, S: TransactionState> Seed<'_, C, S> {
         entity_id: EntityId,
         actor_id: ActorEntityUuid,
     ) -> TransactionId {
+        self.change_at(change_kind, entity_id, actor_id, 0.0).await
+    }
+
+    /// Records a change that `actor_id` made to `entity_id` `at` seconds after the start of the
+    /// test.
+    async fn change_at(
+        &self,
+        change_kind: EntityChangeKind,
+        entity_id: EntityId,
+        actor_id: ActorEntityUuid,
+        at: f64,
+    ) -> TransactionId {
         self.store
             .as_client()
             .query_one(
-                "INSERT INTO entity_outbox (
+                "WITH time AS (
+                    SELECT $6::timestamptz + make_interval(secs => $7::float8) AS time
+                 )
+                 INSERT INTO entity_outbox (
                     ordinal, change_kind, actor_id, web_id, entity_uuid, draft_id,
                     transaction_time, decision_time
-                 ) VALUES (0, $1, $2, $3, $4, $5, $6, $6)
+                 )
+                 SELECT 0, $1, $2, $3, $4, $5, time, time
+                 FROM time
                  RETURNING transaction_id",
                 &[
                     &change_kind,
@@ -552,6 +591,7 @@ impl<C: AsClient, S: TransactionState> Seed<'_, C, S> {
                     &entity_id.entity_uuid,
                     &entity_id.draft_id,
                     &self.start,
+                    &at,
                 ],
             )
             .await
@@ -727,10 +767,26 @@ fn filter_cases(
         ),
         ("filter is not an object", Some(json!("update")), false),
         (
-            "field is not a list",
+            "operation is not a list",
             Some(json!({ OPERATION: "update" })),
             false,
         ),
+        (
+            "actor is not a list",
+            Some(json!({ ACTOR_ID: actor.to_string() })),
+            false,
+        ),
+        (
+            "type is not a list",
+            Some(json!({ ENTITY_TYPE_BASE_URL: PERSON })),
+            false,
+        ),
+        (
+            "versioned type is not a list",
+            Some(json!({ ENTITY_TYPE_URL: person_v2 })),
+            false,
+        ),
+        ("field is null", Some(json!({ OPERATION: null })), false),
     ]
 }
 
@@ -909,19 +965,36 @@ async fn subscription_is_read_as_it_was_when_the_change_was_made() {
             .await;
             subscriptions.insert(not_a_subscription.entity_uuid, "not a subscription");
 
+            subscriptions.insert(
+                seed.rewritten_subscription().await,
+                "rewritten before the change",
+            );
+
+            let actor = ActorEntityUuid::new(Uuid::now_v7());
             let changed = seed.entity(false).await;
-            seed.change(
-                EntityChangeKind::Updated,
-                changed,
-                ActorEntityUuid::new(Uuid::now_v7()),
-            )
-            .await;
+            seed.change(EntityChangeKind::Updated, changed, actor).await;
+            // An earlier change in the other web is read on the same page, so the page spans the
+            // time in which the rewritten subscription had its first edition.
+            let changed_elsewhere = other_web.entity(false).await;
+            other_web
+                .change_at(EntityChangeKind::Updated, changed_elsewhere, actor, -7.0)
+                .await;
 
             let matches = seed.matches(1).await;
             assert_eq!(matches.len(), 1);
             assert_eq!(
                 labels(&matches[0], &subscriptions),
-                ["disabled after the change", "enabled"]
+                [
+                    "disabled after the change",
+                    "enabled",
+                    "rewritten before the change"
+                ]
+            );
+            let matches_elsewhere = other_web.matches(1).await;
+            assert_eq!(matches_elsewhere.len(), 1);
+            assert_eq!(
+                labels(&matches_elsewhere[0], &subscriptions),
+                ["in another web"]
             );
         })
         .await;
@@ -958,7 +1031,8 @@ async fn type_filter_reads_the_edition_the_change_left() {
         seed.change(EntityChangeKind::Archived, archived, actor)
             .await;
 
-        // The live edition of a draft's entity has another type than the draft.
+        // The live edition of a draft's entity has another type than the draft, and is the
+        // later of the two.
         let draft = seed.entity(true).await;
         seed.edition(
             draft,
@@ -975,17 +1049,37 @@ async fn type_filter_reads_the_edition_the_change_left() {
             },
             &[(COMPANY, 1)],
             &json!({}),
-            since(-10.0),
-            since(-10.0),
+            since(-5.0),
+            since(-5.0),
         )
         .await;
         seed.change(EntityChangeKind::Updated, draft, actor).await;
+
+        // A correction that is recorded after the change gives the entity another type from a
+        // decision time before the change on.
+        let corrected = seed.entity(false).await;
+        for (types, decision_time, transaction_time) in [
+            (PERSON, since(-10.0), between(-10.0, 5.0)),
+            (PERSON, between(-10.0, -9.0), since(5.0)),
+            (COMPANY, since(-9.0), since(5.0)),
+        ] {
+            seed.edition(
+                corrected,
+                &[(types, 1)],
+                &json!({}),
+                decision_time,
+                transaction_time,
+            )
+            .await;
+        }
+        seed.change(EntityChangeKind::Updated, corrected, actor)
+            .await;
 
         // Purging deletes every edition.
         let purged = seed.entity(false).await;
         seed.change(EntityChangeKind::Purged, purged, actor).await;
 
-        let page = seed.matches(3).await;
+        let page = seed.matches(4).await;
         let matched: Vec<_> = page
             .iter()
             .map(|matched| (matched.event.change_kind, labels(matched, &subscriptions)))
@@ -994,6 +1088,7 @@ async fn type_filter_reads_the_edition_the_change_left() {
             matched,
             [
                 (EntityChangeKind::Archived, vec!["by type", "every change"]),
+                (EntityChangeKind::Updated, vec!["by type", "every change"]),
                 (EntityChangeKind::Updated, vec!["by type", "every change"]),
                 (EntityChangeKind::Purged, vec!["every change"]),
             ]
