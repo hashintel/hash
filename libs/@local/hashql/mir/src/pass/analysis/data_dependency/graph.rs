@@ -6,6 +6,7 @@ use hashql_core::{
     id::Id as _,
     intern::Interned,
     symbol::Symbol,
+    r#type::kind::TupleType,
 };
 
 use super::resolve::{ResolutionResult, ResolutionState};
@@ -81,11 +82,10 @@ impl<'heap> EdgeKind<'heap> {
     fn matches_projection_field_name(&self, name: Symbol<'heap>) -> bool {
         match self {
             &EdgeKind::Field(_, field_name) => field_name == name,
-            EdgeKind::Load
-            | EdgeKind::Param
-            | EdgeKind::Index(_)
-            | EdgeKind::ClosurePtr
-            | EdgeKind::ClosureEnv => false,
+            &EdgeKind::Index(field_index) => TupleType::parse_index(name.as_str())
+                .and_then(|index| u32::try_from(index).ok())
+                .is_some_and(|index| FieldIndex::new(index) == field_index),
+            EdgeKind::Load | EdgeKind::Param | EdgeKind::ClosurePtr | EdgeKind::ClosureEnv => false,
         }
     }
 
@@ -400,5 +400,28 @@ impl<A: Allocator> fmt::Display for DataDependencyGraph<'_, A> {
         }
 
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use hashql_core::heap::{Heap, SymbolAllocator as _};
+
+    use super::EdgeKind;
+    use crate::body::place::{FieldIndex, ProjectionKind};
+
+    #[test]
+    fn edge_kind_index_matches_canonical_field_by_name() {
+        let heap = Heap::new();
+        let edge = EdgeKind::Index(FieldIndex::new(1));
+
+        assert!(edge.matches_projection(ProjectionKind::FieldByName(heap.alloc_symbol("1"))));
+
+        for non_match in ["0", "01", "+1", "+01", "-1", "2", "foo"] {
+            assert!(
+                !edge.matches_projection(ProjectionKind::FieldByName(heap.alloc_symbol(non_match))),
+                "expected `{non_match}` not to match tuple slot 1"
+            );
+        }
     }
 }

@@ -1,6 +1,6 @@
 //! Generic recursive-descent Rowan parser core shared across HashQL syntax frontends.
 
-use core::{alloc::Allocator, mem};
+use core::{alloc::Allocator, fmt, mem};
 
 pub use rowan::Checkpoint;
 use rowan::{GreenNodeBuilder, NodeCache};
@@ -48,7 +48,7 @@ impl Default for ParserOptions {
 /// Hosts parsing many short fragments can construct one `ParseCache` per document and pass it to
 /// [`Parser::parse_with_cache_in`] or [`Parser::with_cache_in`] to reuse token and node interning
 /// tables across calls.
-#[derive(Debug, Default)]
+#[derive(Default)]
 pub struct ParseCache {
     cache: NodeCache,
 }
@@ -58,6 +58,12 @@ impl ParseCache {
     #[must_use]
     pub fn new() -> Self {
         Self::default()
+    }
+}
+
+impl fmt::Debug for ParseCache {
+    fn fmt(&self, fmt: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt.debug_struct("ParseCache").finish_non_exhaustive()
     }
 }
 

@@ -1,0 +1,29 @@
+//@ run: pass
+//@ description: Projecting a mixed tuple and struct union dispatches by canonical field name.
+[
+  "let",
+  "pick",
+  [
+    "fn",
+    { "#tuple": [] },
+    { "#struct": { "cond": "Boolean" } },
+    "_",
+    [
+      "let",
+      "value",
+      [
+        "if",
+        "cond",
+        { "#tuple": [{ "#literal": 10 }, { "#literal": "from-tuple" }] },
+        { "#struct": { "a": { "#literal": 10 }, "`1`": { "#literal": "from-struct" } } }
+      ],
+      { "#tuple": ["value.1", "value.`1`"] }
+    ]
+  ],
+  {
+    "#tuple": [
+      ["pick", { "#literal": true }],
+      ["pick", { "#literal": false }]
+    ]
+  }
+]

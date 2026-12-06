@@ -28,6 +28,18 @@ pub struct TupleType<'heap> {
 }
 
 impl<'heap> TupleType<'heap> {
+    /// Parses a canonical decimal tuple field label (`"0"`, `"1"`, ...), rejecting signs and
+    /// leading zeros.
+    #[must_use]
+    pub fn parse_index(raw: &str) -> Option<usize> {
+        if matches!(raw.as_bytes(), [b'0', _, ..]) || !raw.bytes().all(|byte| byte.is_ascii_digit())
+        {
+            return None;
+        }
+
+        raw.parse::<usize>().ok()
+    }
+
     fn postprocess_distribution(
         self: Type<'heap, Self>,
 
@@ -119,12 +131,8 @@ impl<'heap> Lattice<'heap> for TupleType<'heap> {
         field: Ident<'heap>,
         env: &mut LatticeEnvironment<'_, 'heap>,
     ) -> Projection {
-        // Tuple fields use canonical non-negative integers without leading zeros.
-        let raw = field.value.as_str();
-        let Some(index) = (!matches!(raw.as_bytes(), [b'0', _, ..]))
-            .then(|| raw.parse::<usize>().ok())
-            .flatten()
-        else {
+        // Tuple fields use canonical non-negative integers without leading zeros or signs.
+        let Some(index) = Self::parse_index(field.value.as_str()) else {
             env.diagnostics.push(invalid_tuple_index(self, field, env));
             return Projection::Error;
         };
@@ -411,13 +419,13 @@ mod tests {
         );
         assert!(lattice.diagnostics.is_empty());
 
-        for bad in ["00", "01", "0000001"] {
+        for bad in ["00", "01", "0000001", "+0", "+1", "+01", "-1"] {
             assert_eq!(
                 tuple.projection(field(bad), &mut lattice),
                 Projection::Error
             );
         }
-        assert_eq!(lattice.diagnostics.len(), 3);
+        assert_eq!(lattice.diagnostics.len(), 7);
         assert!(
             lattice
                 .diagnostics
