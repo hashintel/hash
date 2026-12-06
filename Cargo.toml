@@ -54,6 +54,7 @@ members         = [
     "libs/@local/telemetry",
     "libs/@local/temporal-client",
     "libs/@local/typst-railroad",
+    "libs/@local/webhook-sender",
     "libs/@local/webhooks",
     "libs/darwin-kperf",
     "libs/darwin-kperf/codegen",
@@ -120,6 +121,7 @@ hash-repo-chores.path               = "libs/@local/repo-chores/rust"
 hash-status.path                    = "libs/@local/status/rust"
 hash-telemetry.path                 = "libs/@local/telemetry"
 hash-temporal-client.path           = "libs/@local/temporal-client"
+hash-webhook-sender.path            = "libs/@local/webhook-sender"
 hash-webhooks.path                  = "libs/@local/webhooks"
 hashql-ast.path                     = "libs/@local/hashql/ast"
 hashql-compiletest.path             = "libs/@local/hashql/compiletest"
@@ -215,8 +217,11 @@ hashbrown                          = { version = "0.17.0", default-features = fa
 heed                               = { version = "0.22.1" }
 hostname                           = { version = "0.4.2", default-features = false }
 http                               = { version = "1.3.1", default-features = false, features = ["std"] }
+http-body-util                     = { version = "0.1.3", default-features = false }
+httpdate                           = { version = "1.0.3", default-features = false }
 humansize                          = { version = "2.1.3", default-features = false }
 hyper                              = { version = "1.7.0", default-features = false }
+hyper-util                         = { version = "0.1.20", default-features = false }
 include_dir                        = { version = "0.7.4", default-features = false }
 include_dir_macros                 = { version = "0.7.4", default-features = false }
 indexmap                           = { version = "2.12.0", default-features = false }
@@ -284,6 +289,7 @@ rand_xoshiro                       = { version = "0.8.1" }
 rapidfuzz                          = { version = "0.5.0", default-features = false }
 ratatui                            = { version = "0.30.0" }
 rayon                              = { version = "1.11.0", default-features = false }
+rcgen                              = { version = "0.13.2", default-features = false }
 refinery                           = { version = "0.8.16", default-features = false }
 regex                              = { version = "1.11.2", default-features = false, features = ["perf", "unicode"] }
 reqwest                            = { version = "0.13.0", default-features = false, features = ["json", "rustls"] }
@@ -341,6 +347,7 @@ time                               = { version = "0.3.44", default-features = fa
 tokio                              = { version = "1.47.1", default-features = false }
 tokio-postgres                     = { version = "0.7.15", default-features = false }
 tokio-postgres-rustls              = { version = "0.14.0", default-features = false }
+tokio-rustls                       = { version = "0.26.4", default-features = false }
 tokio-stream                       = { version = "0.1.17", default-features = false }
 tokio-test                         = { version = "0.4.4", default-features = false }
 tokio-util                         = { version = "0.7.16", default-features = false }
@@ -485,6 +492,9 @@ unneeded_field_pattern           = "allow" # Actually, the opposite would be a g
 [patch.crates-io]
 oxc    = { git = "https://github.com/hashdeps/oxc", rev = "73c781b" }
 specta = { git = "https://github.com/specta-rs/specta", rev = "ab7d924" }
+
+# The `v2a` scheme is not in a release of `standardwebhooks` yet. Use the release once it has it.
+standardwebhooks = { git = "https://github.com/standard-webhooks/standard-webhooks", rev = "2777db3a5a5fb631113dfb0b4b98403c51d1d26d" }
 
 libp2p                   = { git = "https://github.com/libp2p/rust-libp2p", rev = "86b2122c8ffdd636d0c939b0344bf59a35c97499" }
 libp2p-allow-block-list  = { git = "https://github.com/libp2p/rust-libp2p", rev = "86b2122c8ffdd636d0c939b0344bf59a35c97499" }
