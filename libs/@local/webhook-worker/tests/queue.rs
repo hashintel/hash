@@ -417,8 +417,10 @@ fn entity_id() -> EntityId {
 
 fn v1() -> WebhookSignatureScheme {
     WebhookSignatureScheme::V1 {
-        secret_path: TestVault::CURRENT_SECRET_PATH.to_owned(),
-        previous_secret_paths: vec![TestVault::PREVIOUS_SECRET_PATH.to_owned()],
+        secret_paths: vec![
+            TestVault::CURRENT_SECRET_PATH.to_owned(),
+            TestVault::PREVIOUS_SECRET_PATH.to_owned(),
+        ],
     }
 }
 
@@ -465,11 +467,12 @@ async fn delivers_job_signed_by_transit() {
 async fn delivers_job_signed_with_secrets_in_vault() {
     let setup = Setup::start().await;
 
+    // The secret that is not in Vault comes first: no path has to be there for the others to sign.
     let scheme = WebhookSignatureScheme::V1 {
-        secret_path: TestVault::CURRENT_SECRET_PATH.to_owned(),
-        previous_secret_paths: vec![
-            TestVault::PREVIOUS_SECRET_PATH.to_owned(),
+        secret_paths: vec![
             "webhooks/endpoint/removed".to_owned(),
+            TestVault::CURRENT_SECRET_PATH.to_owned(),
+            TestVault::PREVIOUS_SECRET_PATH.to_owned(),
         ],
     };
 

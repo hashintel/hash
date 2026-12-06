@@ -46,7 +46,7 @@ pub enum VaultError {
 pub enum VaultSignError {
     #[display("a secret could not be read from Vault")]
     ReadSecret,
-    #[display("the current secret is not in Vault")]
+    #[display("none of the secrets is in Vault")]
     MissingSecret,
     #[display("a secret in Vault is not a `whsec_` secret under `value`")]
     InvalidSecret,
@@ -260,32 +260,25 @@ impl Signer for VaultSigner<'_> {
         message: &WebhookMessage<'_>,
     ) -> Result<HeaderMap, Report<VaultSignError>> {
         match self.scheme {
-            WebhookSignatureScheme::V1 {
-                secret_path,
-                previous_secret_paths,
-            } => {
-                let current = self
-                    .vault
-                    .symmetric_key(secret_path)
-                    .await?
-                    .ok_or_else(|| {
-                        Report::new(VaultSignError::MissingSecret)
-                            .attach(self.vault.secret_name(secret_path))
-                    })?;
-                let mut keys = SigningKeys::new(current);
-                for path in previous_secret_paths {
-                    // A rotation that is over can remove a previous secret before every job that
-                    // names it is sent.
-                    if let Some(key) = self.vault.symmetric_key(path).await? {
-                        keys = keys.with_previous(key);
-                    } else {
+            WebhookSignatureScheme::V1 { secret_paths } => {
+                let mut keys = None::<SigningKeys>;
+                for path in secret_paths {
+                    // A rotation that is over can remove a secret before every job that names it
+                    // is sent.
+                    let Some(key) = self.vault.symmetric_key(path).await? else {
                         tracing::warn!(
                             secret = self.vault.secret_name(path),
-                            "a previous secret is not in Vault, so it is skipped"
+                            "a secret is not in Vault, so it is skipped"
                         );
-                    }
+                        continue;
+                    };
+                    keys = Some(match keys {
+                        None => SigningKeys::new(key),
+                        Some(keys) => keys.with_previous(key),
+                    });
                 }
-                Ok(keys.sign(message))
+                keys.map(|keys| keys.sign(message))
+                    .ok_or_else(|| Report::new(VaultSignError::MissingSecret))
             }
             WebhookSignatureScheme::V2a => {
                 let signature = self.vault.sign_digest(&message.asymmetric_digest()).await?;

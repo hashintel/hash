@@ -24,28 +24,6 @@ use crate::store::{
     postgres::{AsClient, InTransaction, PostgresStore, TransactionState},
 };
 
-/// Reads one page of the outbox after a cursor.
-///
-/// A transaction's rows become visible when it commits, which can be after a transaction with a
-/// higher id has committed. `pg_snapshot_xmin` is the id of the oldest transaction still running
-/// in the database cluster as the statement's snapshot sees it, so every transaction below it has
-/// finished and none of its rows can appear later.
-const ENTITY_OUTBOX_PAGE: &str = "
-SELECT transaction_id,
-       ordinal,
-       change_kind,
-       actor_id,
-       web_id,
-       entity_uuid,
-       draft_id,
-       transaction_time,
-       decision_time
-FROM entity_outbox
-WHERE (transaction_id, ordinal) > ($1, $2)
-  AND transaction_id < pg_snapshot_xmin(pg_current_snapshot())
-ORDER BY transaction_id, ordinal
-LIMIT $3";
-
 /// The base URL of the entity type every graph subscription is an instance of.
 const GRAPH_SUBSCRIPTION_ENTITY_TYPE: &str =
     "https://hash.ai/@h/types/entity-type/graph-subscription/";
@@ -64,6 +42,11 @@ const FILTER_ENTITY_TYPE_URL_PROPERTY: &str =
 
 /// Reads one page of the outbox after a cursor, each event with the graph subscriptions it
 /// matches.
+///
+/// A transaction's rows become visible when it commits, which can be after a transaction with a
+/// higher id has committed. `pg_snapshot_xmin` is the id of the oldest transaction still running
+/// in the database cluster as the statement's snapshot sees it, so every transaction below it has
+/// finished and none of its rows can appear later.
 ///
 /// The page is cut before the joins, so `LIMIT` counts events and an event without a match is
 /// still returned.
@@ -325,7 +308,7 @@ pub struct EntityOutboxCursor {
 }
 
 /// A change to an entity, read from the outbox by
-/// [`PostgresStore::entity_outbox_events_after`].
+/// [`PostgresStore::entity_outbox_matches_after`].
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub struct EntityOutboxEvent {
     /// Where the event sits in the outbox. Reading after this cursor resumes with the next event.
@@ -401,56 +384,15 @@ where
     C: AsClient,
     S: TransactionState,
 {
-    /// Reads up to `limit` outbox events after `cursor`, or from the start of the outbox.
+    /// Reads up to `limit` outbox events after `cursor`, or from the start of the outbox, each
+    /// with the graph subscriptions it matches.
     ///
     /// The events come in cursor order and only from transactions older than the oldest
     /// transaction still running in the database cluster. A caller that continues from the cursor
     /// of the last event it read therefore never skips or repeats an event, and an open
     /// transaction delays the events of all later ones until it finishes.
     ///
-    /// One statement serves the call. A caller that reads further state for the events inside the
-    /// same `REPEATABLE READ` transaction reads it from the snapshot that contained them.
-    ///
-    /// # Errors
-    ///
-    /// The stream yields [`QueryError`] when the statement fails or a row fails to decode.
-    pub fn entity_outbox_events_after(
-        &self,
-        cursor: Option<EntityOutboxCursor>,
-        limit: NonZero<u32>,
-    ) -> impl Stream<Item = Result<EntityOutboxEvent, Report<QueryError>>> + Send + '_ {
-        // No transaction has id 0, so every event lies after this pair.
-        let (transaction_id, ordinal) = cursor.map_or((TransactionId(0), 0), |cursor| {
-            (cursor.transaction_id, cursor.ordinal)
-        });
-        let limit = NonZero::<i64>::from(limit).get();
-
-        async move {
-            self.as_client()
-                .query_raw(
-                    ENTITY_OUTBOX_PAGE,
-                    [&transaction_id as &(dyn ToSql + Sync), &ordinal, &limit],
-                )
-                .await
-        }
-        .instrument(tracing::info_span!(
-            "SELECT entity outbox",
-            otel.kind = "client",
-            db.system = "postgresql",
-            peer.service = "Postgres",
-        ))
-        .try_flatten_stream()
-        .map(|row| {
-            row.and_then(|row| decode_event(&row))
-                .map_err(|error| Report::new(error).change_context(QueryError))
-        })
-    }
-
-    /// Reads up to `limit` outbox events after `cursor`, or from the start of the outbox, each
-    /// with the graph subscriptions it matches.
-    ///
-    /// The events are those [`entity_outbox_events_after`] yields, in the same order. A
-    /// subscription matches an event if it belonged to the event's web, was live and enabled when
+    /// A subscription matches an event if it belonged to the event's web, was live and enabled when
     /// the change was made, and its filter lets the change through: every field the filter has
     /// lists the value of the change, and a listed entity type also matches the types that inherit
     /// from it. A filter that lists entity types does not match a change to an entity whose
@@ -459,8 +401,6 @@ where
     /// # Errors
     ///
     /// The stream yields [`QueryError`] when the statement fails or a row fails to decode.
-    ///
-    /// [`entity_outbox_events_after`]: Self::entity_outbox_events_after
     pub fn entity_outbox_matches_after(
         &self,
         cursor: Option<EntityOutboxCursor>,

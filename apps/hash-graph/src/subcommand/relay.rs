@@ -1,18 +1,30 @@
-use core::{future, num::NonZero, time::Duration};
+use core::{fmt, future, num::NonZero, time::Duration};
 
 use clap::Parser;
 use error_stack::{Report, ResultExt as _};
 use hash_graph_postgres_store::store::{
     AsClient as _, DatabaseConnectionInfo, DatabasePoolConfig, EntityChangeKind, EntityOutboxEvent,
-    PostgresStorePool, PostgresStoreSettings,
+    EntityOutboxMatch, MatchedSubscription, PostgresStorePool, PostgresStoreSettings,
 };
 use hash_graph_relay::{PublishError, Publisher, RelayConfig};
 use hash_graph_store::pool::StorePool as _;
-use hash_queue::{Broker, Queue, queues::entity_embedding::EntityEmbedding};
+use hash_queue::{
+    Broker, Queue,
+    queues::{
+        entity_embedding::EntityEmbedding,
+        webhook_delivery::{
+            EntityEventType, WebhookDelivery, WebhookEvent, WebhookSignatureScheme,
+        },
+    },
+};
+use serde::Deserialize;
+use serde_json::Value as JsonValue;
 use tokio::{
     signal::unix::{SignalKind, signal},
     time::timeout,
 };
+use type_system::knowledge::entity::EntityId;
+use url::Url;
 
 use crate::error::GraphError;
 
@@ -93,9 +105,9 @@ struct LogPublisher;
 impl Publisher for LogPublisher {
     fn publish(
         &self,
-        event: &EntityOutboxEvent,
+        matched: &EntityOutboxMatch,
     ) -> impl Future<Output = Result<(), Report<PublishError>>> + Send {
-        tracing::info!(?event, "read an entity change from the outbox");
+        tracing::info!(event = ?matched.event, "read an entity change from the outbox");
         future::ready(Ok(()))
     }
 }
@@ -119,6 +131,167 @@ const fn entity_embedding_job(event: &EntityOutboxEvent) -> Option<EntityEmbeddi
         entity_id: event.entity_id,
         actor_id: event.actor_id,
     })
+}
+
+const WEBHOOK_SUBSCRIPTION_ENTITY_TYPE: &str =
+    "https://hash.ai/@h/types/entity-type/webhook-subscription/";
+const FLOW_SUBSCRIPTION_ENTITY_TYPE: &str =
+    "https://hash.ai/@h/types/entity-type/flow-subscription/";
+const WEBHOOK_URL_PROPERTY: &str = "https://hash.ai/@h/types/property-type/webhook-url/";
+const WEBHOOK_SIGNATURE_SCHEME_PROPERTY: &str =
+    "https://hash.ai/@h/types/property-type/webhook-signature-scheme/";
+
+/// A `Webhook Signature Scheme`, which is an object whose one key names the scheme.
+#[derive(Deserialize)]
+#[expect(
+    clippy::empty_enum_variants_with_brackets,
+    reason = "the value of the `v2a` key is an empty object, which a unit variant does not accept"
+)]
+enum SignatureSchemeProperty {
+    #[serde(rename = "https://hash.ai/@h/types/property-type/webhook-signature-scheme-v1/")]
+    V1 {
+        /// The paths of the secrets a delivery is signed with. Their order carries no meaning.
+        #[serde(rename = "https://hash.ai/@h/types/property-type/vault-path/")]
+        vault_paths: Vec<String>,
+    },
+    #[serde(rename = "https://hash.ai/@h/types/property-type/webhook-signature-scheme-v2a/")]
+    V2a {},
+}
+
+/// Why no delivery can be built for a webhook subscription.
+///
+/// A webhook URL can hold a token of the subscriber and a Vault path names a secret, so the
+/// reasons name the property and never its value.
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+enum MalformedWebhookSubscription {
+    Properties,
+    Url,
+    SignatureScheme,
+    VaultPath,
+}
+
+impl fmt::Display for MalformedWebhookSubscription {
+    fn fmt(&self, fmt: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt.write_str(match self {
+            Self::Properties => "its properties cannot be read",
+            Self::Url => "its webhook URL is missing or not a URL",
+            Self::SignatureScheme => "its signature scheme is missing or not one the relay knows",
+            Self::VaultPath => "its `v1` signature scheme lists no Vault path",
+        })
+    }
+}
+
+const fn entity_event_type(change_kind: EntityChangeKind) -> EntityEventType {
+    match change_kind {
+        EntityChangeKind::Created => EntityEventType::Created,
+        EntityChangeKind::Updated => EntityEventType::Updated,
+        EntityChangeKind::Archived => EntityEventType::Archived,
+        EntityChangeKind::Unarchived => EntityEventType::Unarchived,
+        EntityChangeKind::Purged => EntityEventType::Purged,
+        EntityChangeKind::Erased => EntityEventType::Erased,
+    }
+}
+
+/// The webhook delivery that tells the webhook subscription `subscription` about `event`.
+///
+/// A change to a draft is delivered like any other, and the entity ID of the delivery names the
+/// draft.
+///
+/// # Errors
+///
+/// - if the subscription has no URL or signature scheme that a delivery can be built from
+fn webhook_delivery(
+    event: &EntityOutboxEvent,
+    subscription: &MatchedSubscription,
+) -> Result<WebhookDelivery, MalformedWebhookSubscription> {
+    let properties = serde_json::to_value(&subscription.properties)
+        .map_err(|_error| MalformedWebhookSubscription::Properties)?;
+
+    let url = properties
+        .get(WEBHOOK_URL_PROPERTY)
+        .and_then(JsonValue::as_str)
+        .and_then(|url| Url::parse(url).ok())
+        .ok_or(MalformedWebhookSubscription::Url)?;
+
+    let signature_scheme = properties
+        .get(WEBHOOK_SIGNATURE_SCHEME_PROPERTY)
+        .and_then(|scheme| SignatureSchemeProperty::deserialize(scheme).ok())
+        .ok_or(MalformedWebhookSubscription::SignatureScheme)?;
+    let signature_scheme = match signature_scheme {
+        SignatureSchemeProperty::V1 { vault_paths } => {
+            if vault_paths.is_empty() {
+                return Err(MalformedWebhookSubscription::VaultPath);
+            }
+            WebhookSignatureScheme::V1 {
+                secret_paths: vault_paths,
+            }
+        }
+        SignatureSchemeProperty::V2a {} => WebhookSignatureScheme::V2a,
+    };
+
+    Ok(WebhookDelivery {
+        subscription_id: EntityId {
+            web_id: event.entity_id.web_id,
+            entity_uuid: subscription.entity_uuid,
+            draft_id: None,
+        },
+        url,
+        signature_scheme,
+        event: WebhookEvent {
+            event_type: entity_event_type(event.change_kind),
+            entity_id: event.entity_id,
+            decision_time: event.decision_time,
+        },
+    })
+}
+
+/// The webhook deliveries that `matched` asks for.
+///
+/// A webhook subscription that no delivery can be built for is logged and left out, so that it
+/// does not hold back the changes of every web. A subscription that is neither a webhook nor a
+/// flow subscription is logged as well, because the relay publishes nothing for it.
+fn webhook_deliveries(matched: &EntityOutboxMatch) -> Vec<WebhookDelivery> {
+    let event = &matched.event;
+    matched
+        .subscriptions
+        .iter()
+        .filter_map(|subscription| {
+            let has_type = |entity_type: &str| {
+                subscription
+                    .entity_type_base_urls
+                    .iter()
+                    .any(|base_url| base_url.as_str() == entity_type)
+            };
+
+            if has_type(WEBHOOK_SUBSCRIPTION_ENTITY_TYPE) {
+                webhook_delivery(event, subscription)
+                    .inspect_err(|reason| {
+                        tracing::error!(
+                            %reason,
+                            transaction_id = event.cursor.transaction_id.get(),
+                            ordinal = event.cursor.ordinal,
+                            web_id = %event.entity_id.web_id,
+                            entity_uuid = %event.entity_id.entity_uuid,
+                            subscription = %subscription.entity_uuid,
+                            "skipped a webhook subscription that no delivery can be built for"
+                        );
+                    })
+                    .ok()
+            } else {
+                if !has_type(FLOW_SUBSCRIPTION_ENTITY_TYPE) {
+                    tracing::error!(
+                        transaction_id = event.cursor.transaction_id.get(),
+                        ordinal = event.cursor.ordinal,
+                        web_id = %event.entity_id.web_id,
+                        entity_uuid = %event.entity_id.entity_uuid,
+                        subscription = %subscription.entity_uuid,
+                        "skipped a subscription of a kind the relay publishes nothing for"
+                    );
+                }
+                None
+            }
+        })
+        .collect()
 }
 
 /// How long the relay waits for the broker to confirm a job.
@@ -146,8 +319,12 @@ impl QueuePublisher {
 }
 
 impl Publisher for QueuePublisher {
-    async fn publish(&self, event: &EntityOutboxEvent) -> Result<(), Report<PublishError>> {
+    async fn publish(&self, matched: &EntityOutboxMatch) -> Result<(), Report<PublishError>> {
+        let event = &matched.event;
         if let Some(job) = entity_embedding_job(event) {
+            self.publish_job(&job).await?;
+        }
+        for job in webhook_deliveries(matched) {
             self.publish_job(&job).await?;
         }
         Ok(())
@@ -218,21 +395,73 @@ pub async fn relay(args: RelayArgs) -> Result<(), Report<GraphError>> {
 mod tests {
     use clap::Parser as _;
     use hash_graph_postgres_store::store::{
-        EntityChangeKind, EntityOutboxCursor, EntityOutboxEvent, TransactionId,
+        EntityChangeKind, EntityOutboxCursor, EntityOutboxEvent, EntityOutboxMatch,
+        MatchedSubscription, TransactionId,
     };
     use hash_graph_temporal_versioning::Timestamp;
-    use hash_queue::queues::entity_embedding::EntityEmbedding;
+    use hash_queue::queues::{
+        entity_embedding::EntityEmbedding,
+        webhook_delivery::{
+            EntityEventType, WebhookDelivery, WebhookEvent, WebhookSignatureScheme,
+        },
+    };
     use rstest::rstest;
+    use serde_json::{Value as JsonValue, json};
     use type_system::{
         knowledge::entity::{
             EntityId,
             id::{DraftId, EntityUuid},
         },
+        ontology::BaseUrl,
         principal::{actor::ActorEntityUuid, actor_group::WebId},
     };
+    use url::Url;
     use uuid::Uuid;
 
-    use super::{RelayArgs, entity_embedding_job};
+    use super::{
+        MalformedWebhookSubscription, RelayArgs, entity_embedding_job, webhook_deliveries,
+        webhook_delivery,
+    };
+
+    const WEBHOOK_SUBSCRIPTION: &str = "https://hash.ai/@h/types/entity-type/webhook-subscription/";
+    const FLOW_SUBSCRIPTION: &str = "https://hash.ai/@h/types/entity-type/flow-subscription/";
+    const GRAPH_SUBSCRIPTION: &str = "https://hash.ai/@h/types/entity-type/graph-subscription/";
+    const URL: &str = "https://hash.ai/@h/types/property-type/webhook-url/";
+    const SCHEME: &str = "https://hash.ai/@h/types/property-type/webhook-signature-scheme/";
+    const SCHEME_V1: &str = "https://hash.ai/@h/types/property-type/webhook-signature-scheme-v1/";
+    const SCHEME_V2A: &str = "https://hash.ai/@h/types/property-type/webhook-signature-scheme-v2a/";
+    const VAULT_PATH: &str = "https://hash.ai/@h/types/property-type/vault-path/";
+
+    fn event(change_kind: EntityChangeKind, draft: bool) -> EntityOutboxEvent {
+        EntityOutboxEvent {
+            cursor: EntityOutboxCursor {
+                transaction_id: TransactionId::new(1),
+                ordinal: 0,
+            },
+            change_kind,
+            actor_id: ActorEntityUuid::new(Uuid::from_u128(1)),
+            entity_id: EntityId {
+                web_id: WebId::new(Uuid::from_u128(2)),
+                entity_uuid: EntityUuid::new(Uuid::from_u128(3)),
+                draft_id: draft.then(|| DraftId::new(Uuid::from_u128(4))),
+            },
+            transaction_time: Timestamp::UNIX_EPOCH,
+            decision_time: Timestamp::UNIX_EPOCH,
+        }
+    }
+
+    fn subscription(entity_type: &str, properties: JsonValue) -> MatchedSubscription {
+        MatchedSubscription {
+            entity_uuid: EntityUuid::new(Uuid::from_u128(5)),
+            entity_type_base_urls: [entity_type, GRAPH_SUBSCRIPTION]
+                .map(|base_url| {
+                    BaseUrl::new(base_url.to_owned()).expect("the base URL should be valid")
+                })
+                .to_vec(),
+            properties: serde_json::from_value(properties)
+                .expect("the properties should be a property object"),
+        }
+    }
 
     #[rstest]
     #[case::created(EntityChangeKind::Created, false, true)]
@@ -249,21 +478,7 @@ mod tests {
         #[case] draft: bool,
         #[case] expects_job: bool,
     ) {
-        let event = EntityOutboxEvent {
-            cursor: EntityOutboxCursor {
-                transaction_id: TransactionId::new(1),
-                ordinal: 0,
-            },
-            change_kind,
-            actor_id: ActorEntityUuid::new(Uuid::from_u128(1)),
-            entity_id: EntityId {
-                web_id: WebId::new(Uuid::from_u128(2)),
-                entity_uuid: EntityUuid::new(Uuid::from_u128(3)),
-                draft_id: draft.then(|| DraftId::new(Uuid::from_u128(4))),
-            },
-            transaction_time: Timestamp::UNIX_EPOCH,
-            decision_time: Timestamp::UNIX_EPOCH,
-        };
+        let event = event(change_kind, draft);
 
         assert_eq!(
             entity_embedding_job(&event),
@@ -310,5 +525,137 @@ mod tests {
         let _report = args(false, None)
             .broker_url()
             .expect_err("a relay that is to publish should not start without a broker URL");
+    }
+
+    #[rstest]
+    #[case::v2a(json!({ SCHEME_V2A: {} }), WebhookSignatureScheme::V2a)]
+    #[case::v1(
+        json!({ SCHEME_V1: { VAULT_PATH: ["current", "previous", "older"] } }),
+        WebhookSignatureScheme::V1 {
+            secret_paths: vec!["current".to_owned(), "previous".to_owned(), "older".to_owned()],
+        }
+    )]
+    fn webhook_delivery_for_a_webhook_subscription(
+        #[case] scheme: JsonValue,
+        #[case] signature_scheme: WebhookSignatureScheme,
+    ) {
+        let event = event(EntityChangeKind::Archived, false);
+        let subscription = subscription(
+            WEBHOOK_SUBSCRIPTION,
+            json!({ URL: "https://example.com/hook?token=secret", SCHEME: scheme }),
+        );
+
+        assert_eq!(
+            webhook_delivery(&event, &subscription),
+            Ok(WebhookDelivery {
+                subscription_id: EntityId {
+                    web_id: event.entity_id.web_id,
+                    entity_uuid: subscription.entity_uuid,
+                    draft_id: None,
+                },
+                url: Url::parse("https://example.com/hook?token=secret")
+                    .expect("the URL should be valid"),
+                signature_scheme,
+                event: WebhookEvent {
+                    event_type: EntityEventType::Archived,
+                    entity_id: event.entity_id,
+                    decision_time: event.decision_time,
+                },
+            })
+        );
+    }
+
+    #[test]
+    fn webhook_delivery_for_a_change_to_a_draft_names_the_draft() {
+        let event = event(EntityChangeKind::Updated, true);
+        let subscription = subscription(
+            WEBHOOK_SUBSCRIPTION,
+            json!({ URL: "https://example.com/hook", SCHEME: { SCHEME_V2A: {} } }),
+        );
+
+        let delivery =
+            webhook_delivery(&event, &subscription).expect("the subscription should be valid");
+        assert_eq!(delivery.event.entity_id, event.entity_id);
+        assert_eq!(delivery.subscription_id.draft_id, None);
+    }
+
+    #[rstest]
+    #[case::no_url(json!({ SCHEME: { SCHEME_V2A: {} } }), MalformedWebhookSubscription::Url)]
+    #[case::url_of_another_type(
+        json!({ URL: 5, SCHEME: { SCHEME_V2A: {} } }),
+        MalformedWebhookSubscription::Url
+    )]
+    #[case::invalid_url(
+        json!({ URL: "example.com/hook?token=secret", SCHEME: { SCHEME_V2A: {} } }),
+        MalformedWebhookSubscription::Url
+    )]
+    #[case::no_scheme(
+        json!({ URL: "https://example.com/hook" }),
+        MalformedWebhookSubscription::SignatureScheme
+    )]
+    #[case::unknown_scheme(
+        json!({ URL: "https://example.com/hook", SCHEME: { VAULT_PATH: {} } }),
+        MalformedWebhookSubscription::SignatureScheme
+    )]
+    #[case::v1_with_one_path_instead_of_a_list(
+        json!({ URL: "https://example.com/hook", SCHEME: { SCHEME_V1: { VAULT_PATH: "secret" } } }),
+        MalformedWebhookSubscription::SignatureScheme
+    )]
+    #[case::v1_without_path(
+        json!({ URL: "https://example.com/hook", SCHEME: { SCHEME_V1: { VAULT_PATH: [] } } }),
+        MalformedWebhookSubscription::VaultPath
+    )]
+    fn malformed_webhook_subscription_is_an_error(
+        #[case] properties: JsonValue,
+        #[case] reason: MalformedWebhookSubscription,
+    ) {
+        let subscription = subscription(WEBHOOK_SUBSCRIPTION, properties);
+
+        assert_eq!(
+            webhook_delivery(&event(EntityChangeKind::Updated, false), &subscription),
+            Err(reason)
+        );
+    }
+
+    #[rstest]
+    #[case::flow(FLOW_SUBSCRIPTION)]
+    #[case::neither_webhook_nor_flow(GRAPH_SUBSCRIPTION)]
+    fn no_webhook_delivery_for_another_subscription(#[case] entity_type: &str) {
+        let matched = EntityOutboxMatch {
+            event: event(EntityChangeKind::Updated, false),
+            subscriptions: vec![subscription(
+                entity_type,
+                json!({ URL: "https://example.com/hook", SCHEME: { SCHEME_V2A: {} } }),
+            )],
+        };
+
+        assert_eq!(webhook_deliveries(&matched), []);
+    }
+
+    #[test]
+    fn malformed_webhook_subscription_is_left_out() {
+        let valid = |url: &str| {
+            subscription(
+                WEBHOOK_SUBSCRIPTION,
+                json!({ URL: url, SCHEME: { SCHEME_V2A: {} } }),
+            )
+        };
+        let matched = EntityOutboxMatch {
+            event: event(EntityChangeKind::Updated, false),
+            subscriptions: vec![
+                valid("https://example.com/first"),
+                subscription(WEBHOOK_SUBSCRIPTION, json!({})),
+                valid("https://example.com/second"),
+            ],
+        };
+
+        let urls: Vec<_> = webhook_deliveries(&matched)
+            .into_iter()
+            .map(|delivery| delivery.url.to_string())
+            .collect();
+        assert_eq!(
+            urls,
+            ["https://example.com/first", "https://example.com/second"]
+        );
     }
 }
