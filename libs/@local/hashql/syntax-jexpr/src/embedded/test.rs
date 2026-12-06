@@ -8,7 +8,7 @@ use hashql_diagnostics::source::SourceId;
 use text_size::TextSize;
 use winnow::{LocatingSlice, Parser as _, Stateful, error::ContextError};
 
-use crate::{ParserOptions, embedded::context::Context, lexer::RawOffsets, span::Span};
+use crate::{ParserOptions, Span, embedded::context::Context, lexer::RawOffsets};
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 #[repr(u32)]

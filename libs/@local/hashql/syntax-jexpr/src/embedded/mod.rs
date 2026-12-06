@@ -33,7 +33,7 @@ use self::{
     ident::{parse_ident, parse_ident_labelled_argument},
     r#type::parse_type,
 };
-use crate::{ParserOptions, lexer::RawOffsets, span::Span};
+use crate::{ParserOptions, Span, lexer::RawOffsets};
 
 type InputStream<'heap, 'spans, I, A> = Stateful<LocatingSlice<I>, Context<'heap, 'spans, A>>;
 

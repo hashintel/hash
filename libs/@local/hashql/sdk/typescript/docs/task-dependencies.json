@@ -50,6 +50,7 @@
         "hashql-core",
         "hashql-diagnostics",
         "hashql-macros",
+        "hashql-syntax-core",
         "hashql-syntax-jexpr"
       ]
     },

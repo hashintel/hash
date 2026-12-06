@@ -1,6 +1,7 @@
 use core::alloc::Allocator;
 
 use hashql_core::heap::{self, Heap};
+use hashql_syntax_core::stack::ensure_sufficient_stack;
 use winnow::{
     ModalParser, Parser,
     ascii::multispace0,
@@ -10,7 +11,6 @@ use winnow::{
 };
 
 use super::context::Input;
-use crate::stack::ensure_sufficient_stack;
 
 pub(crate) enum Alt2<L, R> {
     Left(L),
