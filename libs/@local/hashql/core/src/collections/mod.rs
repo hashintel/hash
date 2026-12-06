@@ -81,9 +81,9 @@ pub fn fast_hash_set<T>() -> FastHashSet<T> {
     fast_hash_set_in(Global)
 }
 
-pub type TinyVec<T> = smallvec::SmallVec<T, 4>;
-pub type SmallVec<T> = smallvec::SmallVec<T, 16>;
-pub type InlineVec<T, const N: usize> = smallvec::SmallVec<T, N>;
+pub type TinyVec<T, A = Global> = smallvec::SmallVec<T, 4, A>;
+pub type SmallVec<T, A = Global> = smallvec::SmallVec<T, 16, A>;
+pub type InlineVec<T, const N: usize, A = Global> = smallvec::SmallVec<T, N, A>;
 
 pub fn small_vec_from_elem<T: Clone, const N: usize>(length: usize, value: T) -> InlineVec<T, N> {
     smallvec::from_elem(value, length)
