@@ -20,7 +20,7 @@ use type_system::{
         Entity,
         entity::{
             EntityId,
-            id::{DraftId, EntityUuid},
+            id::{DraftId, EntityEditionId, EntityUuid},
         },
         property::{
             Property, PropertyObject, PropertyObjectWithMetadata, PropertyPatchOperation,
@@ -56,14 +56,18 @@ fn subscription<const N: usize>(author_ids: [ActorEntityUuid; N]) -> MatchedSubs
     }
 }
 
-/// Returns which of `subscriptions` stay for each of `events`.
+/// A change as a page of the outbox holds it: the event and the edition the change left.
+type Change = (EntityOutboxEvent, Option<EntityEditionId>);
+
+/// Returns which of `subscriptions` stay for each of `changes`.
 async fn viewable<const N: usize>(
     api: &DatabaseApi<'_>,
-    events: [EntityOutboxEvent; N],
+    changes: [Change; N],
     subscriptions: &[MatchedSubscription],
 ) -> [Vec<MatchedSubscription>; N] {
-    let mut page = events.map(|event| EntityOutboxMatch {
+    let mut page = changes.map(|(event, edition_id)| EntityOutboxMatch {
         event,
+        edition_id,
         subscriptions: subscriptions.to_vec(),
     });
     api.store
@@ -73,9 +77,12 @@ async fn viewable<const N: usize>(
     page.map(|matched| matched.subscriptions)
 }
 
-/// The event that the creation of `entity` recorded.
-const fn creation(entity: &Entity) -> EntityOutboxEvent {
-    created(TransactionId::new(1), 0, entity)
+/// The change that left `entity` as it is given, with the times and the edition it has.
+const fn creation(entity: &Entity) -> Change {
+    (
+        created(TransactionId::new(1), 0, entity),
+        Some(entity.metadata.record_id.edition_id),
+    )
 }
 
 #[tokio::test]
@@ -167,10 +174,15 @@ async fn subscription_stays_for_a_draft_and_for_the_entity_it_was_published_as()
     // The publication ends the draft at its own decision time and is the only change on the page.
     let end_of_draft = EntityOutboxEvent {
         entity_id: draft.metadata.record_id.entity_id,
-        ..creation(&published)
+        ..creation(&published).0
     };
     assert_eq!(
-        viewable(&api, [end_of_draft], &subscriptions).await,
+        viewable(
+            &api,
+            [(end_of_draft, Some(draft.metadata.record_id.edition_id))],
+            &subscriptions
+        )
+        .await,
         [vec![of_owner]]
     );
 }
@@ -182,7 +194,7 @@ async fn subscription_does_not_stay_for_a_draft_that_its_author_may_not_view() {
     let entity = create_person(&mut api, alice(), false).await;
 
     // The owner may view the live entity, and no draft of this id exists for them to view.
-    let event = creation(&entity);
+    let (event, edition_id) = creation(&entity);
     let event = EntityOutboxEvent {
         entity_id: EntityId {
             draft_id: Some(DraftId::new(Uuid::now_v7())),
@@ -192,7 +204,12 @@ async fn subscription_does_not_stay_for_a_draft_that_its_author_may_not_view() {
     };
 
     assert_eq!(
-        viewable(&api, [event], &[subscription([api.account_id.into()])]).await,
+        viewable(
+            &api,
+            [(event, edition_id)],
+            &[subscription([api.account_id.into()])]
+        )
+        .await,
         [vec![]]
     );
 }
@@ -204,14 +221,20 @@ async fn subscription_stays_for_a_change_at_the_earliest_time_of_the_database() 
     let entity = create_person(&mut api, alice(), false).await;
 
     // Midnight of 24 November 4714 BC, which no time lies before.
+    let (event, edition_id) = creation(&entity);
     let event = EntityOutboxEvent {
         decision_time: Timestamp::from_unix_timestamp(-210_866_803_200),
-        ..creation(&entity)
+        ..event
     };
     let of_owner = subscription([api.account_id.into()]);
 
     assert_eq!(
-        viewable(&api, [event], core::slice::from_ref(&of_owner)).await,
+        viewable(
+            &api,
+            [(event, edition_id)],
+            core::slice::from_ref(&of_owner)
+        )
+        .await,
         [vec![of_owner]]
     );
 }
@@ -236,15 +259,21 @@ async fn subscription_stays_for_an_entity_newer_than_the_clock_of_this_process()
         .await
         .expect("could not move the transaction time of the entity")
         .get(0);
+    let (event, edition_id) = creation(&entity);
     let event = EntityOutboxEvent {
         transaction_time,
-        ..creation(&entity)
+        ..event
     };
 
     let of_owner = subscription([api.account_id.into()]);
 
     assert_eq!(
-        viewable(&api, [event], core::slice::from_ref(&of_owner)).await,
+        viewable(
+            &api,
+            [(event, edition_id)],
+            core::slice::from_ref(&of_owner)
+        )
+        .await,
         [vec![of_owner]]
     );
 }
@@ -394,12 +423,13 @@ async fn subscription_stays_for_a_private_entity_only_if_its_creator_alone_wrote
 }
 
 #[tokio::test]
-async fn subscription_does_not_stay_once_the_entity_became_private_to_its_creator() {
+async fn subscription_stays_for_the_changes_its_author_could_view_when_they_were_made() {
     let mut database = DatabaseTestWrapper::new().await;
     let mut web = organization_web(&mut database).await;
     let entity_id = web.shared.metadata.record_id.entity_id;
 
-    web.api
+    let made_private = web
+        .api
         .store
         .patch_entity(
             ActorId::User(web.creator),
@@ -424,18 +454,50 @@ async fn subscription_does_not_stay_once_the_entity_became_private_to_its_creato
         .await
         .expect("the creator could not archive the entity");
 
-    // The member may still view the edition from before the type changed.
     let of_creator = subscription([web.creator.into()]);
     let of_member = subscription([web.member.into()]);
+    let both = vec![of_creator.clone(), of_member];
 
+    // The three changes are on one page. The member may view the edition from before the type
+    // changed, and that says nothing about the two changes that follow it.
     assert_eq!(
         viewable(
             &web.api,
-            [creation(&changed_later)],
-            &[of_creator.clone(), of_member],
+            [
+                creation(&web.shared),
+                creation(&made_private),
+                creation(&changed_later),
+            ],
+            &both,
         )
         .await,
-        [vec![of_creator]]
+        [both.clone(), vec![of_creator.clone()], vec![of_creator]]
+    );
+}
+
+#[tokio::test]
+async fn page_names_the_edition_each_change_left() {
+    let mut database = DatabaseTestWrapper::new().await;
+    let mut api = seed(&mut database).await;
+    let created = create_person(&mut api, alice(), false).await;
+    let entity_id = created.metadata.record_id.entity_id;
+    let updated = patch(&mut api, replace_properties(&created, bob())).await;
+    let purged = create_person(&mut api, alice(), false).await;
+    delete(&mut api, purged.metadata.record_id.entity_id, false, PURGE).await;
+
+    let editions: Vec<_> = read_matches(&api, entity_id.web_id)
+        .await
+        .into_iter()
+        .map(|matched| (matched.event.entity_id, matched.edition_id))
+        .collect();
+    assert_eq!(
+        editions,
+        [
+            (entity_id, Some(created.metadata.record_id.edition_id)),
+            (entity_id, Some(updated.metadata.record_id.edition_id)),
+            (purged.metadata.record_id.entity_id, None),
+            (purged.metadata.record_id.entity_id, None),
+        ]
     );
 }
 

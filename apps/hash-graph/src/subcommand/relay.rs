@@ -665,6 +665,7 @@ mod tests {
     #[case::neither_webhook_nor_flow(GRAPH_SUBSCRIPTION)]
     fn no_webhook_delivery_for_another_subscription(#[case] entity_type: &str) {
         let matched = EntityOutboxMatch {
+            edition_id: None,
             event: event(EntityChangeKind::Updated, false),
             subscriptions: vec![subscription(
                 entity_type,
@@ -684,6 +685,7 @@ mod tests {
             )
         };
         let matched = EntityOutboxMatch {
+            edition_id: None,
             event: event(EntityChangeKind::Updated, false),
             subscriptions: vec![
                 valid("https://example.com/first"),

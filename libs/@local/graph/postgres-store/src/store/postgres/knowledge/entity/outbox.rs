@@ -27,7 +27,10 @@ use tokio_postgres::{GenericClient as _, Row};
 use tracing::Instrument as _;
 use type_system::{
     knowledge::{
-        entity::{EntityId, id::EntityUuid},
+        entity::{
+            EntityId,
+            id::{EntityEditionId, EntityUuid},
+        },
         property::PropertyObject,
     },
     ontology::BaseUrl,
@@ -169,10 +172,12 @@ subscriptions AS MATERIALIZED (
       AND subscription.decision_time && (SELECT times FROM span)
 )
 SELECT page.*,
-       COALESCE(matches.subscriptions, '[]') AS subscriptions
+       COALESCE(matches.subscriptions, '[]') AS subscriptions,
+       types.entity_edition_id
 FROM page
 LEFT JOIN LATERAL (
-    SELECT entity_edition_cache.base_urls,
+    SELECT entity_temporal_metadata.entity_edition_id,
+           entity_edition_cache.base_urls,
            entity_edition_cache.versioned_urls
     FROM entity_temporal_metadata
     JOIN entity_edition_cache USING (entity_edition_id)
@@ -358,6 +363,10 @@ pub struct EntityOutboxEvent {
 #[derive(Debug, Clone, PartialEq)]
 pub struct EntityOutboxMatch {
     pub event: EntityOutboxEvent,
+    /// The edition of the entity that the change left in effect, or the last one before it if the
+    /// change ended the entity. [`None`] if the entity has no such edition anymore, as after a
+    /// purge.
+    pub edition_id: Option<EntityEditionId>,
     /// The subscriptions of the event's web that react to the event, in ascending order of their
     /// entity UUID.
     pub subscriptions: Vec<MatchedSubscription>,
@@ -484,6 +493,7 @@ where
             row.and_then(|row| {
                 Ok(EntityOutboxMatch {
                     event: decode_event(&row)?,
+                    edition_id: row.try_get(10)?,
                     subscriptions: row.try_get::<_, Json<Vec<MatchedSubscription>>>(9)?.0,
                 })
             })
@@ -498,17 +508,17 @@ where
     /// update the subscription of another, or turn another's entity into one, would otherwise
     /// receive what only the other may view.
     ///
-    /// An author may view the entity if they may view one of its editions, as the store holds them
-    /// now, that was in effect since the oldest change in `matches`. Editions from before do not
-    /// count: an author who could view the entity only before it became private to someone else
-    /// would otherwise keep receiving its changes. The time starts a microsecond before the oldest
-    /// change, because a change that ends an entity, as the publication of a draft does to the
-    /// draft, leaves no edition at its own decision time. No time lies before the earliest one
-    /// the database knows, so a change at that time leaves every edition to count.
+    /// What counts is the edition that the change left, as the store holds it now: an author who
+    /// may view an earlier or a later edition of the entity and not that one does not receive the
+    /// change. An entity that was purged or erased has no edition left, so no subscription stays
+    /// for its events. A subscription with an author that is not an actor anymore does not stay
+    /// either, and that is logged.
     ///
-    /// An entity that was purged or erased has no edition left, so no subscription stays for its
-    /// events. A subscription with an author that is not an actor anymore does not stay either,
-    /// and that is logged.
+    /// Only editions in effect since the oldest change in `matches` are read, to bound the work.
+    /// The time starts a microsecond before that change, because a change that ends an entity,
+    /// as the publication of a draft does to the draft, leaves no edition at its own decision
+    /// time. No time lies before the earliest one the database knows, so a change at that time
+    /// leaves every edition to be read.
     ///
     /// "Now" is the later of this process's clock and the newest transaction time in `matches`.
     /// The transaction times are the database's, and a process whose clock runs behind it would
@@ -589,18 +599,25 @@ where
                     },
                 )
                 .await?;
-            viewable.extend(permitted.into_keys().map(|entity_id| (author, entity_id)));
+            viewable.extend(permitted.into_iter().flat_map(|(entity_id, edition_ids)| {
+                edition_ids
+                    .into_iter()
+                    .map(move |edition_id| (author, entity_id, edition_id))
+            }));
         }
 
         for matched in matches {
             let entity_id = matched.event.entity_id;
+            let edition_id = matched.edition_id;
             matched.subscriptions.retain(|subscription| {
                 // A subscription without an author would otherwise pass unchecked.
                 !subscription.author_ids.is_empty()
-                    && subscription
-                        .author_ids
-                        .iter()
-                        .all(|&author| viewable.contains(&(author, entity_id)))
+                    && edition_id.is_some_and(|edition_id| {
+                        subscription
+                            .author_ids
+                            .iter()
+                            .all(|&author| viewable.contains(&(author, entity_id, edition_id)))
+                    })
             });
         }
         Ok(())
