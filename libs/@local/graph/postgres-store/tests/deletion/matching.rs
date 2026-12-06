@@ -159,17 +159,13 @@ async fn subscribe_to(api: &DatabaseApi<'_>, base_url: &str) -> EntityUuid {
     .await
 }
 
-/// Reads the events that the test recorded, each with the labels of the subscriptions it
-/// matches.
+/// Reads the events that the test recorded in `web_id`, each with the subscriptions it matches.
 ///
 /// The reader only yields events of finished transactions, and the transaction of the test stays
 /// open until it is rolled back. Its events are therefore moved to one of the first transaction
 /// ids of the database cluster, which every snapshot has passed. Tests that pick the same id wait
 /// for each other.
-async fn matches(
-    api: &DatabaseApi<'_>,
-    labels: &HashMap<EntityUuid, &'static str>,
-) -> Vec<(EntityChangeKind, EntityId, Vec<&'static str>)> {
+pub(crate) async fn read_matches(api: &DatabaseApi<'_>, web_id: WebId) -> Vec<EntityOutboxMatch> {
     let random_byte = Uuid::now_v7()
         .as_bytes()
         .last()
@@ -187,15 +183,22 @@ async fn matches(
         .await
         .expect("could not move the events of the test");
 
-    let web_id = WebId::new(api.account_id);
-    let matches: Vec<EntityOutboxMatch> = api
-        .store
+    api.store
         .entity_outbox_matches_after(None, NonZero::<u32>::MAX)
         .try_filter(|matched| core::future::ready(matched.event.entity_id.web_id == web_id))
         .try_collect()
         .await
-        .expect("could not read the entity outbox");
-    matches
+        .expect("could not read the entity outbox")
+}
+
+/// Reads the events that the test recorded, each with the labels of the subscriptions it
+/// matches.
+async fn matches(
+    api: &DatabaseApi<'_>,
+    labels: &HashMap<EntityUuid, &'static str>,
+) -> Vec<(EntityChangeKind, EntityId, Vec<&'static str>)> {
+    read_matches(api, WebId::new(api.account_id))
+        .await
         .into_iter()
         .map(|matched| {
             let mut matched_labels: Vec<_> = matched

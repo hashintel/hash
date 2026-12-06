@@ -18,8 +18,14 @@ use pretty_assertions::assert_eq;
 use type_system::{
     knowledge::{
         Entity,
-        entity::id::EntityUuid,
-        property::{PropertyObject, PropertyObjectWithMetadata},
+        entity::{
+            EntityId,
+            id::{DraftId, EntityUuid},
+        },
+        property::{
+            Property, PropertyObject, PropertyObjectWithMetadata, PropertyPatchOperation,
+            PropertyPath, PropertyWithMetadata,
+        },
     },
     ontology::VersionedUrl,
     principal::{
@@ -32,6 +38,7 @@ use uuid::Uuid;
 
 use crate::{
     DatabaseApi, DatabaseTestWrapper, alice, bob, create_person, create_second_user,
+    matching::read_matches,
     outbox::{PURGE, created, delete, patch, patch_params},
     provenance, seed,
 };
@@ -155,6 +162,28 @@ async fn subscription_stays_for_a_draft_and_for_the_entity_it_was_published_as()
         )
         .await,
         [vec![of_owner.clone()], vec![of_owner]]
+    );
+}
+
+#[tokio::test]
+async fn subscription_does_not_stay_for_a_draft_that_its_author_may_not_view() {
+    let mut database = DatabaseTestWrapper::new().await;
+    let mut api = seed(&mut database).await;
+    let entity = create_person(&mut api, alice(), false).await;
+
+    // The owner may view the live entity, and no draft of this id exists for them to view.
+    let event = creation(&entity);
+    let event = EntityOutboxEvent {
+        entity_id: EntityId {
+            draft_id: Some(DraftId::new(Uuid::now_v7())),
+            ..event.entity_id
+        },
+        ..event
+    };
+
+    assert_eq!(
+        viewable(&api, [event], &[subscription([api.account_id.into()])]).await,
+        [vec![]]
     );
 }
 
@@ -332,5 +361,123 @@ async fn subscription_stays_for_a_private_entity_only_if_its_creator_alone_wrote
         )
         .await,
         [vec![of_creator], subscriptions.to_vec()]
+    );
+}
+
+/// The patch that replaces the properties of `entity` with `properties`.
+fn replace_properties(entity: &Entity, properties: PropertyObject) -> PatchEntityParams {
+    PatchEntityParams {
+        properties: vec![PropertyPatchOperation::Replace {
+            path: PropertyPath::default(),
+            property: PropertyWithMetadata::from_parts(Property::Object(properties), None)
+                .expect("could not create property with metadata"),
+        }],
+        ..patch_params(entity.metadata.record_id.entity_id)
+    }
+}
+
+#[tokio::test]
+async fn subscription_names_the_actors_whose_writes_the_matched_edition_follows() {
+    let mut database = DatabaseTestWrapper::new().await;
+    let mut web = organization_web(&mut database).await;
+    let [creator, member, administrator] =
+        [web.creator, web.member, web.administrator].map(ActorEntityUuid::from);
+    let entity = web.shared.clone();
+    let web_id = entity.metadata.record_id.entity_id.web_id;
+
+    // The entity is written like any other and made a subscription afterwards, because the
+    // harness has no subscription types.
+    web.api
+        .store
+        .patch_entity(
+            ActorId::User(web.member),
+            replace_properties(&entity, alice()),
+        )
+        .await
+        .expect("the member could not patch the entity");
+    web.api
+        .store
+        .patch_entity(
+            ActorId::User(web.administrator),
+            PatchEntityParams {
+                draft: Some(true),
+                ..patch_params(entity.metadata.record_id.entity_id)
+            },
+        )
+        .await
+        .expect("the administrator could not create a draft");
+    web.api
+        .store
+        .patch_entity(
+            ActorId::User(web.creator),
+            replace_properties(&entity, PropertyObject::empty()),
+        )
+        .await
+        .expect("the creator could not patch the entity");
+    create_entity(&mut web.api, web.creator, web_id, ORGANIZATION).await;
+
+    let client = web.api.store.as_client();
+    let entity_uuid = entity.metadata.record_id.entity_id.entity_uuid;
+    client
+        .execute(
+            "UPDATE entity_edition_cache
+             SET base_urls = base_urls || $2::text
+             WHERE entity_edition_id IN (
+                 SELECT entity_edition_id FROM entity_temporal_metadata WHERE entity_uuid = $1
+             )",
+            &[
+                &entity_uuid,
+                &"https://hash.ai/@h/types/entity-type/graph-subscription/",
+            ],
+        )
+        .await
+        .expect("could not make the entity a subscription");
+    client
+        .execute(
+            "UPDATE entity_editions
+             SET properties = properties || jsonb_build_object($2::text, 'enabled')
+             WHERE entity_edition_id IN (
+                 SELECT entity_edition_id FROM entity_temporal_metadata WHERE entity_uuid = $1
+             )",
+            &[
+                &entity_uuid,
+                &"https://hash.ai/@h/types/property-type/subscription-status/",
+            ],
+        )
+        .await
+        .expect("could not enable the subscription");
+
+    let sorted = |mut authors: Vec<ActorEntityUuid>| {
+        authors.sort_unstable_by_key(|&author| Uuid::from(author));
+        authors
+    };
+    // The conversation of the fixture was created before the subscription.
+    let conversation = web.conversation.metadata.record_id.entity_id;
+    let authors: Vec<_> = read_matches(&web.api, web_id)
+        .await
+        .into_iter()
+        .filter(|matched| matched.event.entity_id != conversation)
+        .map(|matched| {
+            let [subscription] = matched
+                .subscriptions
+                .try_into()
+                .expect("every change in the web should match the one subscription");
+            subscription.author_ids
+        })
+        .collect();
+    assert_eq!(
+        authors,
+        [
+            // The creation of the subscription.
+            vec![creator],
+            // The patch of the member.
+            sorted(vec![creator, member]),
+            // The draft of the administrator, which the live edition does not follow.
+            sorted(vec![creator, member]),
+            // The patch of the creator, which follows the draft.
+            sorted(vec![creator, member, administrator]),
+            // The creation of another entity.
+            sorted(vec![creator, member, administrator]),
+        ]
     );
 }
