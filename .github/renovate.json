@@ -21,6 +21,13 @@
       "matchManagers": ["npm"],
       "matchPackageNames": ["ai", "/^@ai-sdk\\//", "/^@flue\\//"],
       "minimumReleaseAge": "14 days"
+    },
+    {
+      "description": "Do not open digest-only Mermaid PRs; a changed cdnjs `integrity` hash for the same version means changed bytes at a versioned URL. Version bumps still update the hash",
+      "matchDatasources": ["cdnjs"],
+      "matchDepNames": ["mermaid"],
+      "matchUpdateTypes": ["digest"],
+      "enabled": false
     }
   ],
   "customManagers": [
