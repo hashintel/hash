@@ -16,12 +16,12 @@ hashql-diagnostics = { workspace = true, public = true }
 text-size = { workspace = true, public = true }
 
 # Private workspace dependencies
+hash-doc-mermaid = { workspace = true }
 
 # Private third-party dependencies
 logos                 = { workspace = true, features = ["export_derive"] }
 memchr                = { workspace = true }
 rowan                 = { workspace = true }
-simple-mermaid        = { workspace = true }
 stacker               = { workspace = true }
 unicode-ident         = { workspace = true }
 unicode-normalization = { workspace = true }

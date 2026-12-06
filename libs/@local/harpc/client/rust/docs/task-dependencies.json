@@ -6,7 +6,8 @@
     "harpc-net",
     "harpc-system",
     "harpc-tower",
-    "harpc-types"
+    "harpc-types",
+    "hash-doc-mermaid"
   ],
   "tasks": {
     "doc:dependency-diagram": {

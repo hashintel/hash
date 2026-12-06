@@ -1,7 +1,7 @@
 //! # HashQL Eval
 //!
 //! ## Workspace dependencies
-#![doc = simple_mermaid::mermaid!("../docs/dependency-diagram.mmd")]
+#![doc = hash_doc_mermaid::mermaid!("../docs/dependency-diagram.mmd")]
 #![expect(clippy::indexing_slicing, unsafe_code)]
 #![feature(
     // Language Features
