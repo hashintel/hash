@@ -496,8 +496,14 @@ where
     /// update the subscription of another, or turn another's entity into one, would otherwise
     /// receive what only the other may view.
     ///
-    /// An author may view the entity if they may view any of its editions as the store holds them
-    /// now. An entity that was purged or erased has none left, so no subscription stays for its
+    /// An author may view the entity if they may view one of its editions, as the store holds them
+    /// now, that was in effect since the oldest change in `matches`. Editions from before do not
+    /// count: an author who could view the entity only before it became private to someone else
+    /// would otherwise keep receiving its changes. The time starts a microsecond before the oldest
+    /// change, because a change that ends an entity, as the publication of a draft does to the
+    /// draft, leaves no edition at its own decision time.
+    ///
+    /// An entity that was purged or erased has no edition left, so no subscription stays for its
     /// events. A subscription with an author that is not an actor anymore does not stay either,
     /// and that is logged.
     ///
@@ -533,6 +539,13 @@ where
             return Ok(());
         };
         let now = newest_transaction_time.max(Timestamp::now());
+        let since = matches
+            .iter()
+            .map(|matched| matched.event.decision_time)
+            .min()
+            .map_or(TemporalBound::Unbounded, |oldest| {
+                TemporalBound::Inclusive(oldest - time::Duration::MICROSECOND)
+            });
 
         let mut viewable = HashSet::new();
         for (author, entity_ids) in entities_by_author {
@@ -564,7 +577,7 @@ where
                         temporal_axes: QueryTemporalAxesUnresolved::DecisionTime {
                             pinned: PinnedTemporalAxisUnresolved::new(Some(now)),
                             variable: VariableTemporalAxisUnresolved::new(
-                                Some(TemporalBound::Unbounded),
+                                Some(since),
                                 Some(LimitedTemporalBound::Inclusive(now.cast())),
                             ),
                         },
