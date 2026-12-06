@@ -679,6 +679,67 @@ fn scratch_and_scoped_allocators() {
 }
 
 #[test]
+fn drop_allocator_on_finish() {
+    struct DropAllocator<'counter>(&'counter Cell<usize>);
+
+    impl Drop for DropAllocator<'_> {
+        fn drop(&mut self) {
+            self.0.set(self.0.get() + 1);
+        }
+    }
+
+    // SAFETY: Delegates directly to `Global` without altering allocation contracts.
+    unsafe impl Allocator for DropAllocator<'_> {
+        fn allocate(&self, layout: Layout) -> Result<NonNull<[u8]>, AllocError> {
+            Global.allocate(layout)
+        }
+
+        unsafe fn deallocate(&self, ptr: NonNull<u8>, layout: Layout) {
+            // SAFETY: Caller passes a block allocated from `Global` with `layout`.
+            unsafe {
+                Global.deallocate(ptr, layout);
+            }
+        }
+    }
+
+    let drops = Cell::new(0);
+    let heap = Heap::new();
+    let interner = InternSet::new(&heap);
+    let original = interner.intern_slice(&[1, 2, 3]);
+
+    let borrowed = Beef::new_in(original, DropAllocator(&drops));
+    assert!(ptr::eq(
+        borrowed.finish(&interner).as_ref(),
+        original.as_ref()
+    ));
+    assert_eq!(drops.get(), 1);
+
+    let borrowed = Beef::new_in(original, DropAllocator(&drops));
+    assert!(ptr::eq(
+        borrowed
+            .finish_with(|_| panic!("unchanged slice must not invoke callback"))
+            .as_ref(),
+        original.as_ref()
+    ));
+    assert_eq!(drops.get(), 2);
+
+    let mut owned = Beef::new_in(original, DropAllocator(&drops));
+    owned.map(|value| value + 1);
+    assert_eq!(owned.finish(&interner).as_ref(), &[2, 3, 4]);
+    assert_eq!(drops.get(), 3);
+
+    let mut owned = Beef::new_in(original, DropAllocator(&drops));
+    owned.map(|value| value + 1);
+    assert_eq!(
+        owned
+            .finish_with(|slice| interner.intern_slice(slice))
+            .as_ref(),
+        &[2, 3, 4]
+    );
+    assert_eq!(drops.get(), 4);
+}
+
+#[test]
 fn debug_format() {
     let heap = Heap::new();
     let interner = InternSet::new(&heap);
