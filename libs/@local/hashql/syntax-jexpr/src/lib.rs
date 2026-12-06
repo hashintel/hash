@@ -24,7 +24,7 @@
 //! ```
 //!
 //! ## Workspace dependencies
-#![doc = simple_mermaid::mermaid!("../docs/dependency-diagram.mmd")]
+#![cfg_attr(doc, doc = include_str!("../docs/dependency-diagram.html"))]
 #![expect(clippy::indexing_slicing)]
 #![cfg_attr(test, feature(decl_macro))]
 #![feature(

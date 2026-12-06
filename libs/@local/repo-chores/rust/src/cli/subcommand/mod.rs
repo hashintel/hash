@@ -18,7 +18,7 @@ pub(super) enum Subcommand {
     Completions(completions::Args),
     /// Tooling around benchmarks for the repository.
     Benches(benches::Args),
-    /// Generate a dependency diagram in Mermaid format.
+    /// Generate a Mermaid dependency diagram as rustdoc HTML.
     #[clap(name = "dependency-diagram")]
     DependencyDiagram(dependency_diagram::Args),
     /// Tooling around lcov reports for the repository.

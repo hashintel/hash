@@ -10,7 +10,7 @@
         "--",
         "dependency-diagram",
         "--output",
-        "docs/dependency-diagram.mmd",
+        "docs/dependency-diagram.html",
         "--root",
         "hashql-ast",
         "--root-deps-and-dependents",

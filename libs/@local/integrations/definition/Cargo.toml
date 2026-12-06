@@ -23,7 +23,6 @@ derive_more      = { workspace = true, features = ["as_ref", "debug", "display",
 percent-encoding = { workspace = true }
 serde            = { workspace = true, features = ["alloc", "derive"] }
 serde-saphyr     = { workspace = true }
-simple-mermaid   = { workspace = true }
 
 [dev-dependencies]
 insta           = { workspace = true, features = ["glob"] }

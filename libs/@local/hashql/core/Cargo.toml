@@ -35,7 +35,6 @@ memchr               = { workspace = true }
 rapidfuzz            = { workspace = true }
 roaring              = { workspace = true, features = ["std"] }
 serde                = { workspace = true, optional = true, features = ["alloc", "derive"] }
-simple-mermaid       = { workspace = true }
 tracing              = { workspace = true }
 unicase              = { workspace = true, features = ["nightly"] }
 unicode-segmentation = { workspace = true }

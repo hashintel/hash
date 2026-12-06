@@ -22,7 +22,6 @@ anstream          = { workspace = true, optional = true }
 anstyle-lossy     = { workspace = true, optional = true }
 anstyle-svg       = { workspace = true, optional = true }
 serde             = { workspace = true, optional = true, features = ["derive", "alloc"] }
-simple-mermaid    = { workspace = true }
 
 [dev-dependencies]
 rstest     = { workspace = true }

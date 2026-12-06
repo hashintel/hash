@@ -10,7 +10,7 @@
         "--",
         "dependency-diagram",
         "--output",
-        "docs/dependency-diagram.mmd",
+        "docs/dependency-diagram.html",
         "--root",
         "durable-kernel",
         "--root-deps-and-dependents",

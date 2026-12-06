@@ -11,11 +11,12 @@ use crate::dependency_diagram::{
 /// Arguments for the diagram subcommand.
 ///
 /// This struct defines all available options for the diagram generation tool.
-/// The tool can generate Mermaid diagrams of Rust crate dependencies within a workspace.
+/// The tool can generate Mermaid diagrams of Rust crate dependencies within a workspace, wrapped
+/// in the HTML that renders them in rustdoc.
 #[derive(Debug, Parser)]
 #[expect(clippy::struct_excessive_bools, reason = "This is a CLI tool")]
 pub(crate) struct Args {
-    /// Output file path for the mermaid diagram.
+    /// Output file path for the diagram.
     ///
     /// When specified, writes the diagram to this file path.
     /// When not specified, outputs to stdout.
@@ -90,7 +91,7 @@ pub(crate) struct Args {
 
 /// Writes the diagram to an output file or stdout.
 ///
-/// Takes a Mermaid diagram as a string and either writes it to the provided file path
+/// Takes the diagram as a string and either writes it to the provided file path
 /// or outputs it to stdout if no path is provided.
 ///
 /// # Errors
@@ -129,7 +130,7 @@ fn output_diagram(
         .write_all(diagram.as_bytes())
         .change_context(DependencyDiagramError::FileWrite)?;
 
-    info!(path = %output_path.display(), "Mermaid diagram written successfully");
+    info!(path = %output_path.display(), "Dependency diagram written successfully");
 
     Ok(())
 }
@@ -137,7 +138,7 @@ fn output_diagram(
 /// Runs the diagram generation process based on provided arguments.
 ///
 /// This is the main entry point for the diagram subcommand. It orchestrates the entire
-/// process of generating a Mermaid dependency diagram:
+/// process of generating a dependency diagram:
 ///
 ///  1. Converts CLI arguments to a diagram configuration
 ///  2. Generates the diagram using the library function

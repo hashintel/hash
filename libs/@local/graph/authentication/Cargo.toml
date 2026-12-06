@@ -24,17 +24,16 @@ reqwest       = { workspace = true, public = true }
 # Private workspace dependencies
 
 # Private third-party dependencies
-cookie         = { workspace = true }
-crc32fast      = { workspace = true }
-derive_more    = { workspace = true, features = ["display", "error"] }
-moka           = { workspace = true, features = ["future"] }
-serde          = { workspace = true, features = ["derive"] }
-serde_json     = { workspace = true }
-simple-mermaid = { workspace = true }
-tokio          = { workspace = true, features = ["sync"] }
-tracing        = { workspace = true }
-uuid           = { workspace = true }
-zerocopy       = { workspace = true, features = ["derive"] }
+cookie      = { workspace = true }
+crc32fast   = { workspace = true }
+derive_more = { workspace = true, features = ["display", "error"] }
+moka        = { workspace = true, features = ["future"] }
+serde       = { workspace = true, features = ["derive"] }
+serde_json  = { workspace = true }
+tokio       = { workspace = true, features = ["sync"] }
+tracing     = { workspace = true }
+uuid        = { workspace = true }
+zerocopy    = { workspace = true, features = ["derive"] }
 
 [dev-dependencies]
 axum              = { workspace = true }

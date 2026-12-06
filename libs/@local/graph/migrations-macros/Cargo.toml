@@ -14,14 +14,13 @@ proc-macro = true
 hash-crypto = { workspace = true }
 
 # Third-party dependencies
-convert_case   = { workspace = true }
-derive_more    = { workspace = true, features = ["display", "error", "from"] }
-proc-macro2    = { workspace = true }
-quote          = { workspace = true }
-regex          = { workspace = true }
-simple-mermaid = { workspace = true }
-syn            = { workspace = true }
-walkdir        = { workspace = true }
+convert_case = { workspace = true }
+derive_more  = { workspace = true, features = ["display", "error", "from"] }
+proc-macro2  = { workspace = true }
+quote        = { workspace = true }
+regex        = { workspace = true }
+syn          = { workspace = true }
+walkdir      = { workspace = true }
 
 [lints]
 workspace = true

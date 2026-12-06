@@ -34,7 +34,6 @@ clap                  = { workspace = true, optional = true, features = ["cargo"
 clap_complete         = { workspace = true, optional = true }
 derive_more           = { workspace = true, features = ["display", "error"] }
 futures               = { workspace = true }
-simple-mermaid        = { workspace = true }
 tokio                 = { workspace = true, features = ["fs"] }
 tokio-postgres-rustls = { workspace = true, optional = true }
 tracing               = { workspace = true }

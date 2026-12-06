@@ -17,9 +17,8 @@ hashql-hir         = { workspace = true, public = true }
 # Private workspace dependencies
 
 # Private third-party dependencies
-bstr           = { workspace = true }
-rpds           = { workspace = true }
-simple-mermaid = { workspace = true }
+bstr = { workspace = true }
+rpds = { workspace = true }
 
 [dev-dependencies]
 codspeed-criterion-compat = { workspace = true }

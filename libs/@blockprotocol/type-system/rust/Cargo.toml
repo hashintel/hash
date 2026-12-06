@@ -35,12 +35,11 @@ uuid             = { workspace = true, public = true, features = ["v5", "serde",
 # Private workspace dependencies
 
 # Private third-party dependencies
-derive_more    = { workspace = true, features = ["display", "error", "from"] }
-itertools      = { workspace = true, features = ["use_alloc"] }
-regex          = { workspace = true, features = ["std"] }
-serde          = { workspace = true, features = ["derive", "rc"] }
-simple-mermaid = { workspace = true }
-thiserror      = { workspace = true }
+derive_more = { workspace = true, features = ["display", "error", "from"] }
+itertools   = { workspace = true, features = ["use_alloc"] }
+regex       = { workspace = true, features = ["std"] }
+serde       = { workspace = true, features = ["derive", "rc"] }
+thiserror   = { workspace = true }
 
 [dev-dependencies]
 hash-codegen         = { workspace = true }

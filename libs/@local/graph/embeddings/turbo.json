@@ -13,7 +13,7 @@
         "--",
         "dependency-diagram",
         "--output",
-        "docs/dependency-diagram.mmd",
+        "docs/dependency-diagram.html",
         "--root",
         "hash-graph-embeddings",
         "--root-deps-and-dependents",

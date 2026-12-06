@@ -21,7 +21,6 @@ text-size = { workspace = true, public = true }
 logos                 = { workspace = true, features = ["export_derive"] }
 memchr                = { workspace = true }
 rowan                 = { workspace = true }
-simple-mermaid        = { workspace = true }
 stacker               = { workspace = true }
 unicode-ident         = { workspace = true }
 unicode-normalization = { workspace = true }

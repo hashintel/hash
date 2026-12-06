@@ -50,7 +50,7 @@
         "--",
         "dependency-diagram",
         "--output",
-        "docs/dependency-diagram.mmd",
+        "docs/dependency-diagram.html",
         "--root",
         "hash-graph-migrations",
         "--root-deps-and-dependents",

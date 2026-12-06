@@ -30,7 +30,7 @@
         "--",
         "dependency-diagram",
         "--output",
-        "docs/dependency-diagram.mmd",
+        "docs/dependency-diagram.html",
         "--root",
         "hash-codec",
         "--root-deps-and-dependents",

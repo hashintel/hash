@@ -3,7 +3,7 @@
 //! Code generation utilities for the HASH ecosystem.
 //!
 //! ## Workspace dependencies
-#![doc = simple_mermaid::mermaid!("../docs/dependency-diagram.mmd")]
+#![cfg_attr(doc, doc = include_str!("../docs/dependency-diagram.html"))]
 #![expect(clippy::todo)]
 
 use alloc::{borrow::Cow, collections::BTreeSet};

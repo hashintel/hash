@@ -18,7 +18,7 @@
 //! The `test-util` feature exposes the simulation tools for tests.
 //!
 //! ## Workspace dependencies
-#![doc = simple_mermaid::mermaid!("../docs/dependency-diagram.mmd")]
+#![cfg_attr(doc, doc = include_str!("../docs/dependency-diagram.html"))]
 #![feature(ascii_char, ascii_char_variants)]
 
 extern crate alloc;

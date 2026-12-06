@@ -16,8 +16,7 @@ serde_core = { workspace = true, public = true }
 # Private workspace dependencies
 
 # Private third-party dependencies
-serde          = { workspace = true, features = ["alloc", "derive"] }
-simple-mermaid = { workspace = true }
+serde = { workspace = true, features = ["alloc", "derive"] }
 
 [lints]
 workspace = true

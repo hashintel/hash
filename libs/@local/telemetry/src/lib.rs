@@ -3,7 +3,7 @@
 //! Tracing and logging utilities for the HASH platform.
 //!
 //! ## Workspace dependencies
-#![doc = simple_mermaid::mermaid!("../docs/dependency-diagram.mmd")]
+#![cfg_attr(doc, doc = include_str!("../docs/dependency-diagram.html"))]
 #![feature(
     // Language Features
     type_alias_impl_trait,

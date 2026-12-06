@@ -1,7 +1,7 @@
 //! # HaRPC Codec
 //!
 //! ## Workspace dependencies
-#![doc = simple_mermaid::mermaid!("../docs/dependency-diagram.mmd")]
+#![cfg_attr(doc, doc = include_str!("../docs/dependency-diagram.html"))]
 #![feature(
     // Library Features
     error_generic_member_access,

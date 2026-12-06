@@ -1,6 +1,6 @@
 #![cfg_attr(doc, doc = include_str!("../README.md"))]
 //! ## Workspace dependencies
-#![doc = simple_mermaid::mermaid!("../docs/dependency-diagram.mmd")]
+#![cfg_attr(doc, doc = include_str!("../docs/dependency-diagram.html"))]
 #![feature(mut_restriction)]
 #![cfg_attr(test, feature(variant_count))]
 

@@ -18,7 +18,6 @@ frunk_core = { workspace = true, public = true }
 harpc-types = { workspace = true }
 
 # Private third-party dependencies
-simple-mermaid = { workspace = true }
 
 [lints]
 workspace = true

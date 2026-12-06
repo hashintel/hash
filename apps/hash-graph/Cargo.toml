@@ -37,7 +37,6 @@ opentelemetry  = { workspace = true, features = ["metrics"] }
 rayon          = { workspace = true }
 regex          = { workspace = true }
 reqwest        = { workspace = true, features = ["rustls"] }
-simple-mermaid = { workspace = true }
 time           = { workspace = true }
 tokio          = { workspace = true, features = ["signal", "io-std"] }
 tokio-postgres = { workspace = true }

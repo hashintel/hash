@@ -11,7 +11,7 @@
 //! An illustration of the protocol can be seen in the `docs/` folder of the project.
 //!
 //! ## Workspace dependencies
-#![doc = simple_mermaid::mermaid!("../docs/dependency-diagram.mmd")]
+#![cfg_attr(doc, doc = include_str!("../docs/dependency-diagram.html"))]
 #![feature(
     // Language Features
     exhaustive_patterns,

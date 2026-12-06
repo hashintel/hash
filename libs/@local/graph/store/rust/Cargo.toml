@@ -27,17 +27,16 @@ hash-graph-temporal-versioning = { workspace = true }
 type-system                    = { workspace = true }
 
 # Private third-party dependencies
-base64         = { workspace = true }
-bytes          = { workspace = true, optional = true }
-derive-where   = { workspace = true }
-derive_more    = { workspace = true, features = ["debug", "display", "error"] }
-futures        = { workspace = true }
-serde          = { workspace = true, features = ["derive"] }
-serde_json     = { workspace = true }
-simple-mermaid = { workspace = true }
-thiserror      = { workspace = true }
-tracing        = { workspace = true }
-uuid           = { workspace = true }
+base64       = { workspace = true }
+bytes        = { workspace = true, optional = true }
+derive-where = { workspace = true }
+derive_more  = { workspace = true, features = ["debug", "display", "error"] }
+futures      = { workspace = true }
+serde        = { workspace = true, features = ["derive"] }
+serde_json   = { workspace = true }
+thiserror    = { workspace = true }
+tracing      = { workspace = true }
+uuid         = { workspace = true }
 
 [dev-dependencies]
 hash-codegen = { workspace = true }

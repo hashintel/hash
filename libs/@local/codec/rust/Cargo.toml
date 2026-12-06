@@ -25,13 +25,12 @@ uuid       = { workspace = true, public = true, optional = true, features = ["se
 # Private workspace dependencies
 
 # Private third-party dependencies
-dashu-base     = { workspace = true, optional = true, features = ["std"] }
-dashu-float    = { workspace = true, optional = true }
-derive-where   = { workspace = true, optional = true }
-derive_more    = { workspace = true, optional = true, features = ["display", "error"] }
-serde          = { workspace = true, optional = true }
-serde_json     = { workspace = true, optional = true }
-simple-mermaid = { workspace = true }
+dashu-base   = { workspace = true, optional = true, features = ["std"] }
+dashu-float  = { workspace = true, optional = true }
+derive-where = { workspace = true, optional = true }
+derive_more  = { workspace = true, optional = true, features = ["display", "error"] }
+serde        = { workspace = true, optional = true }
+serde_json   = { workspace = true, optional = true }
 
 [dev-dependencies]
 harpc-types  = { workspace = true }

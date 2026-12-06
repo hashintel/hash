@@ -1,7 +1,7 @@
 //! # HashQL MIR
 //!
 //! ## Workspace dependencies
-#![doc = simple_mermaid::mermaid!("../docs/dependency-diagram.mmd")]
+#![cfg_attr(doc, doc = include_str!("../docs/dependency-diagram.html"))]
 #![feature(
     // Language Features
     associated_type_defaults,

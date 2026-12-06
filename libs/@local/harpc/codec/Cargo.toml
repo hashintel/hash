@@ -24,7 +24,6 @@ serde_json   = { workspace = true, public = true, optional = true }
 memchr           = { workspace = true, optional = true }
 pin-project-lite = { workspace = true, optional = true }
 serde            = { workspace = true, features = ["derive"] }
-simple-mermaid   = { workspace = true }
 thiserror        = { workspace = true }
 
 [dev-dependencies]

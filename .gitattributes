@@ -1,4 +1,4 @@
-**/docs/dependency-diagram.mmd linguist-generated=true
+**/docs/dependency-diagram.html linguist-generated=true
 **/*.snap linguist-generated=true
 **/*.snap.* linguist-generated=true
 libs/@hashintel/petrinaut-core/docs/architecture/*.d2 linguist-generated=true

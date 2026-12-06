@@ -20,7 +20,6 @@ hostname              = { workspace = true }
 opentelemetry         = { workspace = true }
 serde                 = { workspace = true }
 serde_json            = { workspace = true }
-simple-mermaid        = { workspace = true }
 temporalio-client     = { workspace = true }
 temporalio-common     = { workspace = true }
 thiserror             = { workspace = true }

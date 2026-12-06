@@ -24,16 +24,15 @@ uuid       = { workspace = true, public = true, optional = true, features = ["se
 # Private workspace dependencies
 
 # Private third-party dependencies
-dashu-base     = { workspace = true, optional = true, features = ["std"] }
-derive_more    = { workspace = true, optional = true, features = ["display", "error"] }
-simple-mermaid = { workspace = true }
+dashu-base  = { workspace = true, optional = true, features = ["std"] }
+derive_more = { workspace = true, optional = true, features = ["display", "error"] }
 ```
 
 ### Key Points
 
 - ✅ All 4 section comments present (even when empty - line "Private workspace dependencies")
 - ✅ `public = true` for dependencies exposed in public API (`bytes`, `uuid`)
-- ✅ No `public = true` for internal dependencies (`simple-mermaid`)
+- ✅ No `public = true` for internal dependencies (`dashu-base`, `derive_more`)
 - ✅ Alignment within each section
 - ✅ Many `optional = true` dependencies activated via `[features]`
 

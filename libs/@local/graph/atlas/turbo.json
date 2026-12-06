@@ -25,7 +25,7 @@
         "--",
         "dependency-diagram",
         "--output",
-        "docs/dependency-diagram.mmd",
+        "docs/dependency-diagram.html",
         "--root",
         "hash-graph-atlas",
         "--root-deps-and-dependents",
