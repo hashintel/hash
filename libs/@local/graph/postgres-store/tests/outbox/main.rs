@@ -599,6 +599,27 @@ impl<C: AsClient, S: TransactionState> Seed<'_, C, S> {
             .get(0)
     }
 
+    /// Records an update that `actor_id` made to `entity_id` with the earliest decision time the
+    /// database knows.
+    async fn change_at_the_earliest_time(&self, entity_id: EntityId, actor_id: ActorEntityUuid) {
+        self.store
+            .as_client()
+            .execute(
+                "INSERT INTO entity_outbox (
+                    ordinal, change_kind, actor_id, web_id, entity_uuid, draft_id,
+                    transaction_time, decision_time
+                 ) VALUES (0, 'updated', $1, $2, $3, NULL, $4, '4714-11-24 00:00:00+00 BC')",
+                &[
+                    &actor_id,
+                    &entity_id.web_id,
+                    &entity_id.entity_uuid,
+                    &self.start,
+                ],
+            )
+            .await
+            .expect("could not record the outbox event");
+    }
+
     /// Reads the events of the web with their matches until `events` of them have appeared.
     async fn matches(&self, events: usize) -> Vec<EntityOutboxMatch> {
         let deadline = Instant::now() + VISIBILITY_TIMEOUT;
@@ -713,6 +734,11 @@ fn filter_cases(
         (
             "actor",
             Some(json!({ ACTOR_ID: [actor.to_string()] })),
+            true,
+        ),
+        (
+            "actor in upper case",
+            Some(json!({ ACTOR_ID: [actor.to_string().to_uppercase()] })),
             true,
         ),
         (
@@ -1079,7 +1105,20 @@ async fn type_filter_reads_the_edition_the_change_left() {
         let purged = seed.entity(false).await;
         seed.change(EntityChangeKind::Purged, purged, actor).await;
 
-        let page = seed.matches(4).await;
+        // No time lies before the earliest one the database knows. The entity has an edition, so
+        // that the database has a row to compare with that time.
+        let ancient = seed.entity(false).await;
+        seed.edition(
+            ancient,
+            &[(PERSON, 1)],
+            &json!({}),
+            since(-10.0),
+            since(-10.0),
+        )
+        .await;
+        seed.change_at_the_earliest_time(ancient, actor).await;
+
+        let page = seed.matches(5).await;
         let matched: Vec<_> = page
             .iter()
             .map(|matched| (matched.event.change_kind, labels(matched, &subscriptions)))
@@ -1091,6 +1130,7 @@ async fn type_filter_reads_the_edition_the_change_left() {
                 (EntityChangeKind::Updated, vec!["by type", "every change"]),
                 (EntityChangeKind::Updated, vec!["by type", "every change"]),
                 (EntityChangeKind::Purged, vec!["every change"]),
+                (EntityChangeKind::Updated, vec!["every change"]),
             ]
         );
     })
