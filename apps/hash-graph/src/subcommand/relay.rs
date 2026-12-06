@@ -44,13 +44,9 @@ pub struct RelayArgs {
     )]
     pub poll_interval_ms: NonZero<u64>,
 
-    /// The URL of the `RabbitMQ` broker the relay publishes jobs to.
-    #[clap(
-        long,
-        env = "HASH_RABBITMQ_URL",
-        hide_env_values = true,
-        required_unless_present = "log_only"
-    )]
+    /// The URL of the `RabbitMQ` broker the relay publishes jobs to. The relay does not start
+    /// without it unless it only logs.
+    #[clap(long, env = "HASH_RABBITMQ_URL", hide_env_values = true)]
     pub rabbitmq_url: Option<String>,
 
     /// Log every event instead of publishing it, also when a broker URL is set.
@@ -69,6 +65,24 @@ impl RelayArgs {
             format!("log-only:{}", self.name)
         } else {
             self.name.clone()
+        }
+    }
+
+    /// The URL of the broker the relay publishes to, or [`None`] if it only logs.
+    ///
+    /// # Errors
+    ///
+    /// - if the relay is to publish and has no broker URL. It must not fall back to logging: under
+    ///   the name of a publishing relay it would move that relay's cursor past events that were
+    ///   published nowhere.
+    fn broker_url(&self) -> Result<Option<&str>, Report<GraphError>> {
+        match (self.log_only, self.rabbitmq_url.as_deref()) {
+            (true, _) => Ok(None),
+            (false, Some(url)) => Ok(Some(url)),
+            (false, None) => Err(Report::new(GraphError).attach(
+                "the relay needs `--rabbitmq-url` (`HASH_RABBITMQ_URL`) unless it only logs \
+                 (`--log-only`)",
+            )),
         }
     }
 }
@@ -151,6 +165,7 @@ pub async fn relay(args: RelayArgs) -> Result<(), Report<GraphError>> {
     // killed in the middle of a page and publish its start again.
     let mut interrupt = signal(SignalKind::interrupt()).change_context(GraphError)?;
     let mut terminate = signal(SignalKind::terminate()).change_context(GraphError)?;
+    let broker_url = args.broker_url()?.map(str::to_owned);
 
     let pool = PostgresStorePool::new(
         &args.db_info,
@@ -186,7 +201,7 @@ pub async fn relay(args: RelayArgs) -> Result<(), Report<GraphError>> {
             _ = terminate.recv() => {}
         }
     };
-    let outcome = if let Some(url) = args.rabbitmq_url.filter(|_| !args.log_only) {
+    let outcome = if let Some(url) = broker_url {
         let broker = Broker::connect(&url).await.change_context(GraphError)?;
         hash_graph_relay::run(&mut store, &QueuePublisher { broker }, &config, shutdown).await
     } else {
@@ -259,32 +274,41 @@ mod tests {
         );
     }
 
-    #[test]
-    fn log_only_relay_keeps_a_cursor_of_its_own() {
-        let publishing =
-            RelayArgs::try_parse_from(["relay", "--rabbitmq-url", "amqp://localhost:5672"])
-                .expect("a relay with a broker URL should start");
-        assert_eq!(publishing.relay_name(), "log");
+    /// The arguments of a relay named `relay`. The other arguments are parsed, and a value that
+    /// the environment of the test sets for one of these does not reach the test.
+    fn args(log_only: bool, rabbitmq_url: Option<&str>) -> RelayArgs {
+        RelayArgs {
+            name: "relay".to_owned(),
+            log_only,
+            rabbitmq_url: rabbitmq_url.map(str::to_owned),
+            ..RelayArgs::try_parse_from(["relay"])
+                .expect("the relay should parse without arguments")
+        }
+    }
 
-        let log_only = RelayArgs::try_parse_from([
-            "relay",
-            "--rabbitmq-url",
-            "amqp://localhost:5672",
-            "--log-only",
-        ])
-        .expect("a relay that only logs should start");
-        assert_ne!(log_only.relay_name(), publishing.relay_name());
+    #[rstest]
+    #[case::publishing(false, Some("amqp://localhost:5672"), "relay", true)]
+    #[case::log_only(true, None, "log-only:relay", false)]
+    #[case::log_only_with_a_broker(true, Some("amqp://localhost:5672"), "log-only:relay", false)]
+    fn relay_that_only_logs_keeps_a_cursor_of_its_own(
+        #[case] log_only: bool,
+        #[case] rabbitmq_url: Option<&str>,
+        #[case] relay_name: &str,
+        #[case] publishes: bool,
+    ) {
+        let args = args(log_only, rabbitmq_url);
+
+        assert_eq!(args.relay_name(), relay_name);
+        assert_eq!(
+            args.broker_url().expect("the relay should start").is_some(),
+            publishes
+        );
     }
 
     #[test]
-    fn relay_without_a_broker_has_to_be_log_only() {
-        RelayArgs::try_parse_from(["relay", "--log-only"])
-            .expect("a relay that only logs should start without a broker URL");
-
-        // The URL is also read from the environment, which this test does not control.
-        if std::env::var_os("HASH_RABBITMQ_URL").is_none() {
-            RelayArgs::try_parse_from(["relay"])
-                .expect_err("a relay without a broker URL should not start");
-        }
+    fn relay_without_a_broker_does_not_fall_back_to_logging() {
+        let _report = args(false, None)
+            .broker_url()
+            .expect_err("a relay that is to publish should not start without a broker URL");
     }
 }
