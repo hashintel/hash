@@ -141,7 +141,7 @@ where
 
         while let Some(token) = parser.peek() {
             end = token.range().end();
-            token.commit();
+            token.commit_skipped();
         }
 
         parser.finish_node();

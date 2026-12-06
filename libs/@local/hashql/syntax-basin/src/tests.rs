@@ -798,6 +798,31 @@ fn leading_zero_indices_normalize() {
     }
 }
 
+#[test]
+fn trailing_invalid_tokens_bounded() {
+    let options = ParserOptions::default();
+    let invalid_run = format!("foo {}", "\"".repeat(1_000));
+    let valid_then_invalid = format!("foo bar {}", "\"".repeat(1_000));
+
+    for (source, expected_errors) in [(&invalid_run, 2_usize), (&valid_then_invalid, 1_usize)] {
+        let ident = parse_cst_in::<IdentGrammar, _>(source, options, Global);
+        assert_eq!(ident.green().to_string(), *source);
+        assert_eq!(ident.errors().len(), expected_errors);
+
+        let path = parse_cst_in::<PathGrammar, _>(source, options, Global);
+        assert_eq!(path.green().to_string(), *source);
+        assert_eq!(path.errors().len(), expected_errors);
+
+        let ty = parse_cst_in::<TypeGrammar, _>(source, options, Global);
+        assert_eq!(ty.green().to_string(), *source);
+        assert_eq!(ty.errors().len(), expected_errors);
+
+        let expr = parse_cst_in::<ExprGrammar, _>(source, options, Global);
+        assert_eq!(expr.green().to_string(), *source);
+        assert_eq!(expr.errors().len(), expected_errors);
+    }
+}
+
 #[property_test]
 fn lossless_roundtrip_all_grammars(source: String) {
     let options = ParserOptions::default();

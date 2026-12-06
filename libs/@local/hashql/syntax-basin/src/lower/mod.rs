@@ -46,7 +46,18 @@ where
         self.mapper.map_range(range)
     }
 
+    #[inline]
     pub(crate) fn intern_nfc(&self, text: &str) -> Symbol<'heap> {
+        if text.is_ascii() {
+            return self.heap.alloc_symbol(text);
+        }
+
+        self.intern_nfc_unicode(text)
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn intern_nfc_unicode(&self, text: &str) -> Symbol<'heap> {
         if is_nfc_quick(text.chars()) == IsNormalized::Yes {
             return self.heap.alloc_symbol(text);
         }
