@@ -1,4 +1,4 @@
-use core::{alloc, mem, ptr, slice};
+use core::{alloc, clone::CloneToUninit, mem, ptr, slice};
 
 use bump_scope::BumpBox;
 
@@ -50,11 +50,12 @@ delegate_allocator!(BumpScope<'_>, 0, ::bump_scope::alloc::Allocator);
 // ownership into the returned reference. A `BumpScope` exists only behind a reference, so safe code
 // cannot drop one. `mem::swap` on two `&mut BumpScope<'alloc>` moves the memory of their
 // allocations to the `Bump` of the other reference, and both references borrow their `Bump` for
-// `'alloc`. A slice of zero bytes points to no memory of the arena:
-// `try_alloc_slice_uninit_unchecked` builds it from a dangling pointer and `len`, and it stays
-// valid for every lifetime. For every other slice bump-scope allocates `len` elements. A slice
-// therefore has the requested length. `try_alloc_slice_copy` requests one element for each element
-// of `slice` and copies `slice` into them with `write_copy_of_slice`.
+// `'alloc`. A zero-byte allocation points to no memory of the arena:
+// `try_alloc_slice_uninit_unchecked` and `try_alloc_clone_unchecked` build it from an aligned
+// dangling pointer and `value`'s metadata (or `len`), which stays valid for every lifetime. For
+// every other slice bump-scope allocates `len` elements. A slice therefore has the requested
+// length. `try_alloc_slice_copy` requests one element for each element of `slice` and copies
+// `slice` into them with `write_copy_of_slice`.
 //
 // A `BumpScopeGuard` records the position of the arena at its creation. Its `Drop` releases the
 // memory allocated after that position and nothing before it. Both scope methods drop the guard
@@ -66,6 +67,41 @@ delegate_allocator!(BumpScope<'_>, 0, ::bump_scope::alloc::Allocator);
 // scopes nested in it.
 unsafe impl<'alloc> ScopeAllocator<'alloc> for BumpScope<'alloc> {
     type Scoped<'scope> = BumpScope<'scope>;
+
+    #[inline]
+    unsafe fn try_alloc_clone_unchecked<T>(
+        this: &Self,
+        value: &T,
+    ) -> Result<&'alloc mut T, alloc::AllocError>
+    where
+        T: CloneToUninit + ?Sized,
+    {
+        let layout = alloc::Layout::for_value(value);
+        // bump-scope aligns the position of the arena for zero-byte layouts, which can take
+        // padding, and fails them during `scoped_ref`.
+        if layout.size() == 0 {
+            let data = ptr::without_provenance_mut::<u8>(layout.align());
+            let metadata = ptr::metadata(value);
+
+            // SAFETY: `data` is non-null and aligned to `layout.align()`. With `layout.size() ==
+            // 0`, `value.clone_to_uninit` writes zero bytes.
+            unsafe {
+                value.clone_to_uninit(data);
+            }
+
+            let pointer = ptr::from_raw_parts_mut(data, metadata);
+
+            // SAFETY: `value.clone_to_uninit` initialized the zero-byte value at `data`, and
+            // `pointer` carries `value`'s metadata with `layout.align()` alignment.
+            let cloned = unsafe { &mut *pointer };
+            return Ok(cloned);
+        }
+
+        this.0
+            .try_alloc_clone(value)
+            .map(BumpBox::leak)
+            .map_err(|_err| alloc::AllocError)
+    }
 
     #[inline]
     unsafe fn try_alloc_with_unchecked<T>(
@@ -188,6 +224,18 @@ delegate_allocator!(Bump, 0, ::bump_scope::alloc::Allocator);
 // `as_scope` returns for the `'alloc` borrow of the `Bump`. That borrow keeps the `Bump` from being
 // reset, moved or dropped during `'alloc`.
 unsafe impl<'alloc> PhaseAllocator<'alloc> for &'alloc Bump {
+    #[inline]
+    unsafe fn try_alloc_clone_unchecked<T>(
+        self,
+        value: &T,
+    ) -> Result<&'alloc mut T, alloc::AllocError>
+    where
+        T: CloneToUninit + ?Sized,
+    {
+        // SAFETY: The caller upholds the same requirement.
+        unsafe { ScopeAllocator::try_alloc_clone_unchecked(self.as_scope(), value) }
+    }
+
     #[inline]
     unsafe fn try_alloc_with_unchecked<T>(
         self,
@@ -362,6 +410,9 @@ mod tests {
 
         alloc.scoped_ref(|_| {
             assert_matches!(alloc.try_alloc(()), Ok(()));
+            assert_matches!(alloc.try_alloc_clone(&()), Ok(()));
+            assert_matches!(alloc.try_alloc_clone("").as_deref(), Ok(""));
+            assert_matches!(alloc.try_alloc_clone(&[(); 2][..]), Ok([(), ()]));
             assert_matches!(alloc.try_alloc_slice_copy(&[(); 2]), Ok([(), ()]));
             assert_matches!(alloc.try_alloc_slice_copy::<u32>(&[]), Ok([]));
             assert_matches!(alloc.try_alloc_slice_uninit::<u32>(0), Ok([]));
@@ -377,6 +428,8 @@ mod tests {
         assert!(bump.alloc_slice_uninit::<u64>(0).is_empty());
         assert_eq!(bump.alloc_slice_uninit::<()>(usize::MAX).len(), usize::MAX);
         assert_eq!(bump.alloc_slice_copy(&[[0_u64; 0]; 3]).len(), 3);
+        assert_eq!(bump.alloc_clone::<[u64]>(&[]), [0_u64; 0]);
+        assert_eq!(bump.alloc_clone(""), "");
         assert_eq!(bump.0.stats().allocated(), allocated);
     }
 
@@ -478,6 +531,60 @@ mod tests {
 
         assert_eq!(copies.len(), 3);
         assert_eq!(CLONES.load(Ordering::Relaxed), 0);
+    }
+
+    #[test]
+    fn alloc_clone_sized_and_unsized() {
+        use crate::{
+            heap::{Heap, Scratch},
+            id::{Id as _, IdSlice},
+            r#type::TypeId,
+        };
+
+        let heap = Heap::new();
+        let mut scratch = Scratch::new();
+
+        let token = (&heap).alloc_clone(&Token(10));
+        assert_eq!(*token, Token(11));
+
+        let text = (&scratch).alloc_clone("hello");
+        text.make_ascii_uppercase();
+        assert_eq!(text, "HELLO");
+
+        let slice = (&heap).alloc_clone(&[Token(1), Token(2)][..]);
+        assert_eq!(slice, [Token(2), Token(3)]);
+
+        let id_slice = IdSlice::<TypeId, u32>::from_raw(&[4, 5, 6]);
+        let cloned_id_slice = scratch.as_mut_scope().scoped(|scope| {
+            let local = (&scope).alloc_clone(id_slice);
+            local[TypeId::from_usize(1)] = 50;
+            (&heap).alloc_clone(&*local)
+        });
+        assert_eq!(cloned_id_slice.as_raw(), [4, 50, 6]);
+    }
+
+    #[test]
+    fn alloc_clone_zero_sized_runs_clone() {
+        static CLONES: AtomicUsize = AtomicUsize::new(0);
+
+        #[derive(Debug, PartialEq, Eq)]
+        struct CountedZst;
+
+        impl Clone for CountedZst {
+            fn clone(&self) -> Self {
+                CLONES.fetch_add(1, Ordering::Relaxed);
+                Self
+            }
+        }
+
+        let bump = Bump::new();
+        let cloned = bump.alloc_clone(&CountedZst);
+        assert_eq!(*cloned, CountedZst);
+        assert_eq!(CLONES.load(Ordering::Relaxed), 1);
+
+        let cloned_slice = bump.alloc_clone(&[CountedZst, CountedZst][..]);
+        assert_eq!(cloned_slice.len(), 2);
+        assert_eq!(CLONES.load(Ordering::Relaxed), 3);
     }
 
     #[test]
