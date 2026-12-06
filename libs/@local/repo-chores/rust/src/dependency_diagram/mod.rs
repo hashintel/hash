@@ -159,12 +159,17 @@ const GRAPH_PRELUDE: &str = "graph TD
 
 /// The `integrity` value is the SHA-384 of `dist/mermaid.min.js` in the npm package of the same
 /// version.
-const MERMAID_SCRIPT: &str = r#"<script src="https://cdn.jsdelivr.net/npm/mermaid@11.17.2/dist/mermaid.min.js" integrity="sha384-EOXBFmc3gx5mb+vn0vPvvGqACToJD24hhacX5Yx+8NUUQrHIle/Qi5Bg9o3zKwW2" crossorigin="anonymous"></script>"#;
+const MERMAID_SCRIPT: &str = r#"<script
+  src="https://cdn.jsdelivr.net/npm/mermaid@11.17.2/dist/mermaid.min.js"
+  integrity="sha384-EOXBFmc3gx5mb+vn0vPvvGqACToJD24hhacX5Yx+8NUUQrHIle/Qi5Bg9o3zKwW2"
+  crossorigin="anonymous"
+></script>"#;
 
 /// Switches Mermaid to its dark theme when rustdoc shows a dark theme.
 const MERMAID_THEME_SCRIPT: &str = r#"<script>
-var doc_theme = localStorage.getItem("rustdoc-theme");
-if (doc_theme === "dark" || doc_theme === "ayu") mermaid.initialize({theme: "dark"});
+  var doc_theme = localStorage.getItem("rustdoc-theme");
+  if (doc_theme === "dark" || doc_theme === "ayu")
+    mermaid.initialize({ theme: "dark" });
 </script>"#;
 
 const ARROW_STYLE_NORMAL: &str = "-->";
@@ -596,7 +601,7 @@ pub(crate) fn generate_dependency_diagram(
 /// `#![cfg_attr(doc, doc = include_str!("../docs/dependency-diagram.html"))]`.
 fn rustdoc_html(diagram: &str) -> String {
     format!(
-        "<pre class=\"mermaid\" style=\"text-align:center;background: \
-         transparent;\">\n{diagram}</pre>\n{MERMAID_SCRIPT}\n{MERMAID_THEME_SCRIPT}\n"
+        "<pre class=\"mermaid\" style=\"text-align: center; background: \
+         transparent\">\n{diagram}</pre>\n{MERMAID_SCRIPT}\n{MERMAID_THEME_SCRIPT}\n"
     )
 }
