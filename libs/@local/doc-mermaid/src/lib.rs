@@ -3,19 +3,25 @@
 
 /// Expands to the pinned Mermaid release as a string literal.
 ///
-/// Use `mermaid_release!(version)` for the npm version and `mermaid_release!(integrity)` for the
-/// subresource integrity value of its `dist/mermaid.min.js`. Both are literals, so [`mermaid!`]
-/// can pass them to [`concat!`].
+/// Use `mermaid_release!(version)` for the cdnjs version and `mermaid_release!(integrity)` for the
+/// subresource integrity value of its `mermaid.min.js`. Both are literals, so [`mermaid!`] can pass
+/// them to [`concat!`].
 #[doc(hidden)]
 #[macro_export]
 macro_rules! mermaid_release {
-    (version) => {
-        // renovate: datasource=npm depName=mermaid
-        "12.4.1"
+    ($field:ident) => {
+        $crate::mermaid_release!(
+            @select $field,
+            // renovate: datasource=cdnjs depName=mermaid packageName=mermaid/mermaid.min.js
+            version = "12.4.1",
+            integrity = "sha512-emFFPYePijlf582lkUxroFFhHkTnsz9HvemlDA4i1TS2G+LX12HVNMoCOnEP2x/Quu8rtcXXKNOnFLWoyI2Uyw==",
+        )
     };
-    (integrity) => {
-        // SHA-384 of `dist/mermaid.min.js` in the npm package of the version above.
-        "sha384-z0cuOi4jvuyyFKlaE/uufTDT1IuX+FasUgwIYWcQpTQbzihEruzZs4waB7YMxREO"
+    (@select version, version = $version:literal, integrity = $integrity:literal,) => {
+        $version
+    };
+    (@select integrity, version = $version:literal, integrity = $integrity:literal,) => {
+        $integrity
     };
 }
 
@@ -36,9 +42,9 @@ macro_rules! mermaid {
             ::core::include_str!($file),
             "</pre>\n",
             "<script\n",
-            "  src=\"https://cdn.jsdelivr.net/npm/mermaid@",
+            "  src=\"https://cdnjs.cloudflare.com/ajax/libs/mermaid/",
             $crate::mermaid_release!(version),
-            "/dist/mermaid.min.js\"\n",
+            "/mermaid.min.js\"\n",
             "  integrity=\"",
             $crate::mermaid_release!(integrity),
             "\"\n",

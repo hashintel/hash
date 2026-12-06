@@ -47,10 +47,10 @@
     },
     {
       "customType": "regex",
-      "description": "Update the Mermaid version pin annotated with a `// renovate:` comment in the `hash-doc-mermaid` macros; the `integrity` hash next to it must be updated by hand",
+      "description": "Update the Mermaid version and its `integrity` hash together, from the `// renovate:` annotated release in the `hash-doc-mermaid` macros",
       "managerFilePatterns": ["libs/@local/doc-mermaid/src/lib.rs"],
       "matchStrings": [
-        "// renovate: datasource=(?<datasource>[a-z-]+) depName=(?<depName>[^\\s]+)\\n\\s*\"(?<currentValue>[0-9][^\"]*)\""
+        "// renovate: datasource=(?<datasource>[a-z-]+) depName=(?<depName>\\S+) packageName=(?<packageName>\\S+)\\n\\s*version = \"(?<currentValue>[0-9][^\"]*)\",\\n\\s*integrity = \"(?<currentDigest>sha[0-9]+-[^\"]+)\""
       ]
     }
   ]
