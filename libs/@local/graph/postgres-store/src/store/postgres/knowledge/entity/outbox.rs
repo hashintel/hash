@@ -68,10 +68,19 @@ const FILTER_ENTITY_TYPE_URL_PROPERTY: &str =
 /// The page is cut before the joins, so `LIMIT` counts events and an event without a match is
 /// still returned.
 ///
-/// `subscriptions` collects every edition of an enabled, live subscription in the webs of the
-/// page once, through the index on the entity types. Looking the subscriptions up for each event
-/// instead reads every entity of the event's web, because no index leads from a web to the
-/// entities of one type.
+/// The subscriptions are collected in three steps, and each is a step of its own on purpose. No
+/// index leads from a web to the entities of one type, so the only cheap way in is the index on
+/// the entity types. Given any other condition to start from, the planner takes it and reads
+/// every entity of a web, every edition in effect at the time of the page or every edition of
+/// the database.
+///
+/// - `subscription_types` reads the editions of all graph subscriptions through that index.
+/// - `subscription_editions` reads their rows, without a condition.
+/// - `subscriptions` keeps the enabled, live editions in the webs of the page that were in effect
+///   between its first and its last event, so that the events are not compared with the whole
+///   history of a subscription that is edited often.
+///
+/// Every page therefore reads every edition of every graph subscription of the database.
 ///
 /// `types` is the edition of the changed entity that the change left in effect. A change that
 /// ends the entity at its decision time, as the publication of a draft does to the draft, leaves
@@ -104,21 +113,43 @@ WITH page AS MATERIALIZED (
     ORDER BY transaction_id, ordinal
     LIMIT $3
 ),
+span AS (
+    SELECT tstzrange(min(transaction_time), max(transaction_time), '[]') AS times
+    FROM page
+),
+subscription_types AS MATERIALIZED (
+    SELECT entity_edition_id,
+           base_urls
+    FROM entity_edition_cache
+    WHERE base_urls @> ARRAY[$4::text]
+),
+subscription_editions AS MATERIALIZED (
+    SELECT subscription.web_id,
+           subscription.entity_uuid,
+           subscription.draft_id,
+           subscription.transaction_time,
+           subscription.decision_time,
+           subscription_types.base_urls,
+           entity_editions.archived,
+           entity_editions.properties
+    FROM subscription_types
+    JOIN entity_temporal_metadata AS subscription USING (entity_edition_id)
+    JOIN entity_editions USING (entity_edition_id)
+),
 subscriptions AS MATERIALIZED (
     SELECT subscription.web_id,
            subscription.entity_uuid,
            subscription.transaction_time,
            subscription.decision_time,
-           entity_edition_cache.base_urls,
-           entity_editions.properties
-    FROM entity_edition_cache
-    JOIN entity_temporal_metadata AS subscription USING (entity_edition_id)
-    JOIN entity_editions USING (entity_edition_id)
-    WHERE entity_edition_cache.base_urls @> ARRAY[$4::text]
-      AND subscription.draft_id IS NULL
-      AND NOT entity_editions.archived
-      AND entity_editions.properties ->> $5::text = 'enabled'
+           subscription.base_urls,
+           subscription.properties
+    FROM subscription_editions AS subscription
+    WHERE subscription.draft_id IS NULL
+      AND NOT subscription.archived
+      AND subscription.properties ->> $5::text = 'enabled'
       AND subscription.web_id IN (SELECT web_id FROM page)
+      AND subscription.transaction_time && (SELECT times FROM span)
+      AND subscription.decision_time && (SELECT times FROM span)
 )
 SELECT page.*,
        COALESCE(matches.subscriptions, '[]') AS subscriptions
