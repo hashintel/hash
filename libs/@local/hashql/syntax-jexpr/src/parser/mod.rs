@@ -161,7 +161,7 @@ impl Language for JExpr {
 pub(crate) type Parser<'source, 'cache, A> = hashql_syntax_core::Parser<'source, 'cache, JExpr, A>;
 
 pub(crate) type PeekToken<'parser, 'source, 'cache, A> =
-    hashql_syntax_core::PeekToken<'parser, 'source, 'cache, JExpr, A>;
+    hashql_syntax_core::PeekToken<'parser, 'source, 'cache, JExpr, A, 1>;
 
 pub(crate) type Document<R, A> = hashql_syntax_core::Document<JExpr, R, A>;
 

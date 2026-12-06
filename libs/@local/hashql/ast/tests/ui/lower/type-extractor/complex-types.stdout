@@ -1,6 +1,6 @@
 Expr#0@38
   ExprKind (Let)
-    LetExpr#1@38 (name: person:0)
+    LetExpr#1@38 (name: person'0)
       Expr#2@35
         ExprKind (Struct)
           StructExpr#3@34

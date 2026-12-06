@@ -1,7 +1,7 @@
 /**
  * Single HashQL identifiers and their source spelling.
  *
- * An {@link Ident} stores its kind and its value without backticks, like `Ident` in `hashql-core`. Use {@link decodeResult} to read source syntax such as `foo`, `+`, <code>\`+\`</code> or <code>\`https://example.com/\`</code>, and {@link compile} to write it back. Paths, field access and the `_` placeholder are wider string expressions rather than identifiers.
+ * An {@link Ident} stores its kind and its value without backticks. Use {@link decodeResult} to read source syntax such as `foo`, `+`, <code>\`+\`</code> or <code>\`https://example.com/\`</code>, and {@link compile} to write it back. Paths, field access and the `_` placeholder are wider string expressions rather than identifiers.
  *
  * @since 0.1.0
  * @module

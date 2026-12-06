@@ -1,4 +1,4 @@
-thunk foo:0() -> Dict<String, Integer> {
+thunk foo'0() -> Dict<String, Integer> {
     let %0: Dict<String, Integer>
 
     bb0(): {
@@ -19,7 +19,7 @@ thunk {thunk#1}() -> String {
     let %1: String
 
     bb0(): {
-        %0 = apply (foo:0 as FnPtr)
+        %0 = apply (foo'0 as FnPtr)
         %1 = apply ({thunk#1} as FnPtr)
 
         return %0[%1]

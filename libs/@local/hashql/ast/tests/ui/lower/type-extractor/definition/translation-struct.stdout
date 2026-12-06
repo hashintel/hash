@@ -3,5 +3,5 @@ Expr#4294967040@25
 
 ------------------------
 
-┌─ Person:0<>
+┌─ Person'0<>
 └→ (age: Number, name: String)

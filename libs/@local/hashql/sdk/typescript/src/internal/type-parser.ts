@@ -1,9 +1,9 @@
-/** Recursive path and type productions. Union has higher precedence than intersection. @internal */
-import { Data, MutableHashSet, Option, Result, pipe } from "effect";
+/** Recursive path and type productions. A type does not mix `|` and `&` at one level. @internal */
+import { Data, MutableHashSet, Option, Result, Schema, pipe } from "effect";
 
 import * as Ident from "../JExpr/Ident.js";
 import { characterClass } from "./character-class.js";
-import { identifier } from "./ident-parser.js";
+import { canonicalIdentifier, identifier } from "./ident-parser.js";
 import { isStackOverflow } from "./overflow.js";
 import {
   cut,
@@ -53,6 +53,19 @@ export const DuplicateStructField: Data.TaggedEnum.Constructor<DuplicateStructFi
   Data.taggedEnum<DuplicateStructField>().DuplicateStructField;
 
 /**
+ * A type mixes `|` and `&` at one level, such as `A | B & C`. Its offset is the first operator that differs from the level's first operator. Parentheses group one side, as in `(A | B) & C`.
+ *
+ * @category Reasons
+ * @since 0.1.0
+ */
+export interface MixedTypeOperators {
+  readonly _tag: "MixedTypeOperators";
+}
+
+export const MixedTypeOperators: Data.TaggedEnum.Constructor<MixedTypeOperators>["MixedTypeOperators"] =
+  Data.taggedEnum<MixedTypeOperators>().MixedTypeOperators;
+
+/**
  * All syntax and semantic reasons this recursive grammar can report.
  *
  * @category Reasons
@@ -63,7 +76,8 @@ export type TypeReason =
   | ExpectedEndOfInput
   | ExpectedProgress
   | NestingTooDeep
-  | DuplicateStructField;
+  | DuplicateStructField
+  | MixedTypeOperators;
 type TypeParser = Parser.Parser<Type, TypeReason>;
 
 const token = <const T extends string>(
@@ -90,6 +104,28 @@ const infer = pipe(
   token("_"),
   Parser.map((): Type => ({ _tag: "Infer" })),
 );
+
+/** Fails, committed, at `operator` after any whitespace, and otherwise succeeds without consuming input or proposing source. */
+const rejectOperator = (
+  operator: "|" | "&",
+): Parser.Parser<undefined, MixedTypeOperators> =>
+  Parser.from({
+    parse: (input) => {
+      const offset = Result.match(whitespace.parse(input), {
+        onSuccess: (state) => input.length - state.input.length,
+        onFailure: () => 0,
+      });
+
+      if (input.startsWith(operator, offset)) {
+        return Result.fail(
+          ParserError.at(offset, MixedTypeOperators()).commit(),
+        );
+      }
+
+      return Result.succeed({ input, output: undefined });
+    },
+    schema: () => Schema.Literal(""),
+  });
 
 /** Syntax constructors that the schema module supplies after initializing its classes. */
 export interface PathConstructors {
@@ -143,13 +179,13 @@ const typeAtom = (
   );
 
   const structField = pipe(
-    identifier, //
+    canonicalIdentifier, //
     skip(cut(colon)),
     Parser.and(typeSyntax),
   );
 
   const struct = pipe(
-    identifier,
+    canonicalIdentifier,
     skip(colon),
     Parser.and(typeSyntax),
     Parser.and(repeat(preceded(comma)(structField))),
@@ -208,26 +244,73 @@ const typeAtom = (
   return Parser.choice(reference, infer, paren);
 };
 
+/** An atom, or a union or intersection of atoms. The first operator after the first atom fixes the level's operator. */
+const makeTypeOperation = (atom: TypeParser): TypeParser => {
+  /** Reads one or more `operator` members, then refuses the other operator at the same level. */
+  const operatorRun = (
+    operator: "|" | "&",
+    other: "|" | "&",
+  ): Parser.Parser<readonly [Type, ...Type[]], TypeReason> => {
+    const member = pipe(atom, preceded(ws(token(operator))));
+
+    return pipe(
+      member,
+      Parser.and(repeat(member)),
+      Parser.map(([first, rest]): readonly [Type, ...Type[]] => [
+        first,
+        ...rest,
+      ]),
+      skip(rejectOperator(other)),
+    );
+  };
+
+  return pipe(
+    atom,
+    Parser.and(
+      Parser.optional(
+        Parser.choice(
+          pipe(
+            operatorRun("|", "&"),
+            Parser.map((rest) => ["Union", rest] as const),
+          ),
+          pipe(
+            operatorRun("&", "|"),
+            Parser.map((rest) => ["Intersection", rest] as const),
+          ),
+        ),
+      ),
+    ),
+    Parser.map(([first, tail]): Type =>
+      Option.match(tail, {
+        onNone: () => first,
+        onSome: ([_tag, rest]) => ({ _tag, members: [first, ...rest] }),
+      }),
+    ),
+  );
+};
+
 /** Builds the recursive grammar without importing its runtime value implementations. */
 export const makeGrammar = (construct: PathConstructors): Grammar => {
   /** Recursive type grammar shared by path arguments and parenthesized types. */
   const typeSyntax: TypeParser = suspend(
     // oxlint-disable-next-line no-use-before-define -- Resolved after module initialization.
-    () => ws(typeIntersection),
+    () => ws(typeOperation),
   );
 
   const argument = pipe(
     typeSyntax,
     Parser.map((bound): SegmentArgument => construct.argument(bound)),
   );
+
   const constraint = pipe(
-    identifier,
+    canonicalIdentifier,
     skip(colon),
     Parser.and(typeSyntax),
     Parser.map(([name, bound]): SegmentArgument =>
       construct.constraint(name, bound),
     ),
   );
+
   const argumentsList = pipe(
     Parser.choice(constraint, argument),
     separated(comma),
@@ -236,11 +319,19 @@ export const makeGrammar = (construct: PathConstructors): Grammar => {
     Parser.optional,
     Parser.map(Option.getOrElse((): readonly SegmentArgument[] => [])),
   );
+
   const segment = pipe(
     identifier,
     Parser.and(argumentsList),
     Parser.map(([name, args]) => construct.segment(name, args)),
   );
+
+  const typeSegment = pipe(
+    canonicalIdentifier,
+    Parser.and(argumentsList),
+    Parser.map(([name, args]) => construct.segment(name, args)),
+  );
+
   const root = pipe(
     ws(token("::")),
     Parser.optional,
@@ -254,25 +345,15 @@ export const makeGrammar = (construct: PathConstructors): Grammar => {
     Parser.map(([rooted, segments]) => construct.path(rooted, segments)),
   );
 
-  const atom = typeAtom(typeSyntax, path);
-
-  const typeUnion = pipe(
-    atom,
-    separated(ws(token("|"))),
-    Parser.map(([first, ...rest]): Type =>
-      rest.length === 0 ? first : { _tag: "Union", members: [first, ...rest] },
-    ),
+  /** Prefix parser for paths inside type syntax, where bare symbols cannot appear unquoted. */
+  const typePath: Parser.Parser<Path, TypeReason> = pipe(
+    root,
+    Parser.and(separated(ws(token("::")))(typeSegment)),
+    Parser.map(([rooted, segments]) => construct.path(rooted, segments)),
   );
 
-  const typeIntersection = pipe(
-    typeUnion,
-    separated(ws(token("&"))),
-    Parser.map(([first, ...rest]): Type =>
-      rest.length === 0
-        ? first
-        : { _tag: "Intersection", members: [first, ...rest] },
-    ),
-  );
+  const atom = typeAtom(typeSyntax, typePath);
+  const typeOperation = makeTypeOperation(atom);
 
   /** Requires complete path consumption, including any trailing whitespace the grammar permits. */
   const completePath: Parser.Parser<Path, TypeReason> = Parser.eof(path);

@@ -1,6 +1,6 @@
 Expr#4294967040@23
   ExprKind (Type)
-    TypeExpr#4294967040@23 (name: T:0)
+    TypeExpr#4294967040@23 (name: T'0)
       Type#4294967040@11
         TypeKind (Path)
           Path#4294967040@11 (rooted: true)
@@ -18,4 +18,4 @@ Expr#4294967040@23
             Type#4294967040@21
               TypeKind (Path)
                 Path#4294967040@21 (rooted: false)
-                  PathSegment#4294967040@20 (name: T:0)
+                  PathSegment#4294967040@20 (name: T'0)

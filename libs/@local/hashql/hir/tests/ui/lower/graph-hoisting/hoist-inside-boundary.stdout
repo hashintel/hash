@@ -1,7 +1,7 @@
 ════ Initial HIR ═══════════════════════════════════════════════════════════════
 
-let a:0 = true,
-    b:0 = true
+let a'0 = true,
+    b'0 = true
 in
 if true 
 then
@@ -9,7 +9,7 @@ then
         ::graph::tail::collect(
             ::graph::body::filter(
                 ::graph::head::entities(::graph::tmp::decision_time_now()),
-                (vertex:0: _0): _1 -> ::core::cmp::eq(a:0, b:0)
+                (vertex'0: _0): _1 -> ::core::cmp::eq(a'0, b'0)
             )
         )
     )
@@ -17,14 +17,14 @@ else ::core::option::None()
 
 ════ HIR after graph hoisting ══════════════════════════════════════════════════
 
-let a:0 = true,
-    b:0 = true,
+let a'0 = true,
+    b'0 = true,
     %10 = if true 
           then
               let %3 = ::graph::tmp::decision_time_now(),
-                  %4 = a:0 == b:0,
+                  %4 = a'0 == b'0,
                   %5 = ::graph::head::entities(%3)
-                       |> ::graph::body::filter((vertex:0: Entity): Boolean ->
+                       |> ::graph::body::filter((vertex'0: Entity): Boolean ->
                            let  in %4
                        )
                        |> ::graph::tail::collect,

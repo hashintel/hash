@@ -1,4 +1,4 @@
-thunk foo:0() -> (Integer, Integer, Integer) {
+thunk foo'0() -> (Integer, Integer, Integer) {
     let %0: (Integer, Integer, Integer)
 
     bb0(): {
@@ -12,7 +12,7 @@ thunk foo:0() -> (Integer, Integer, Integer) {
     let %0: (Integer, Integer, Integer)
 
     bb0(): {
-        %0 = apply (foo:0 as FnPtr)
+        %0 = apply (foo'0 as FnPtr)
 
         return %0.0
     }

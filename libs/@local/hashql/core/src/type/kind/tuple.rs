@@ -28,6 +28,18 @@ pub struct TupleType<'heap> {
 }
 
 impl<'heap> TupleType<'heap> {
+    /// Parses a canonical decimal tuple field label (`"0"`, `"1"`, ...), rejecting signs and
+    /// leading zeros.
+    #[must_use]
+    pub fn parse_index(raw: &str) -> Option<usize> {
+        if matches!(raw.as_bytes(), [b'0', _, ..]) || !raw.bytes().all(|byte| byte.is_ascii_digit())
+        {
+            return None;
+        }
+
+        raw.parse::<usize>().ok()
+    }
+
     fn postprocess_distribution(
         self: Type<'heap, Self>,
 
@@ -119,9 +131,8 @@ impl<'heap> Lattice<'heap> for TupleType<'heap> {
         field: Ident<'heap>,
         env: &mut LatticeEnvironment<'_, 'heap>,
     ) -> Projection {
-        // tuples can only be indexed by numbers, therefore check if the symbols is just made of
-        // numbers
-        let Ok(index) = field.value.as_str().parse::<usize>() else {
+        // Tuple fields use canonical non-negative integers without leading zeros or signs.
+        let Some(index) = Self::parse_index(field.value.as_str()) else {
             env.diagnostics.push(invalid_tuple_index(self, field, env));
             return Projection::Error;
         };
@@ -346,5 +357,80 @@ impl<'heap> Inference<'heap> for TupleType<'heap> {
                 })),
             },
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use hashql_diagnostics::source::SourceId;
+
+    use crate::{
+        heap::{Heap, SymbolAllocator as _},
+        span::SpanId,
+        symbol::Ident,
+        r#type::{
+            PartialType,
+            environment::{Environment, LatticeEnvironment},
+            error::TypeCheckDiagnosticCategory,
+            kind::{Lattice as _, PrimitiveType, Projection, TupleType, TypeKind},
+        },
+    };
+
+    #[test]
+    fn tuple_projection_rejects_leading_zeros() {
+        let heap = Heap::new();
+        let env = Environment::new(&heap);
+        let span = SpanId::new(SourceId::new_unchecked(0), 0);
+
+        let int_id = env.intern_type(PartialType {
+            span,
+            kind: env.intern_kind(TypeKind::Primitive(PrimitiveType::Integer)),
+        });
+        let str_id = env.intern_type(PartialType {
+            span,
+            kind: env.intern_kind(TypeKind::Primitive(PrimitiveType::String)),
+        });
+        let tuple_id = env.intern_type(PartialType {
+            span,
+            kind: env.intern_kind(TypeKind::Tuple(TupleType {
+                fields: env.intern_type_ids(&[int_id, str_id]),
+            })),
+        });
+        let tuple = env.r#type(tuple_id).map(|kind| {
+            let TypeKind::Tuple(tuple) = kind else {
+                panic!("expected tuple type");
+            };
+            tuple
+        });
+
+        let mut lattice = LatticeEnvironment::new(&env);
+        let field = |name| Ident {
+            span,
+            value: heap.alloc_symbol(name),
+        };
+
+        assert_eq!(
+            tuple.projection(field("0"), &mut lattice),
+            Projection::Resolved(int_id)
+        );
+        assert_eq!(
+            tuple.projection(field("1"), &mut lattice),
+            Projection::Resolved(str_id)
+        );
+        assert!(lattice.diagnostics.is_empty());
+
+        for bad in ["00", "01", "0000001", "+0", "+1", "+01", "-1"] {
+            assert_eq!(
+                tuple.projection(field(bad), &mut lattice),
+                Projection::Error
+            );
+        }
+        assert_eq!(lattice.diagnostics.len(), 7);
+        assert!(
+            lattice
+                .diagnostics
+                .iter()
+                .all(|diag| diag.category == TypeCheckDiagnosticCategory::InvalidTupleIndex)
+        );
     }
 }

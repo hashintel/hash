@@ -377,7 +377,6 @@ where
                     name: Ident {
                         span: padding_span,
                         value: sym::dummy,
-                        kind: hashql_core::symbol::IdentKind::Lexical,
                     },
                     arguments: heap::Vec::new_in(self.heap),
                 },

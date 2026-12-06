@@ -1,0 +1,15 @@
+---
+source: libs/@local/hashql/syntax-basin/src/tests.rs
+expression: "(Int, String"
+---
+error[basin::unclosed-delimiter]: Unclosed delimiter
+  ╭▸ 
+1 │ (Int, String
+  │ ┬           ━ expected `)`
+  │ │
+  │ unclosed `(` opened here
+  ╰╴
+help: insert `)`
+  ╭╴
+1 │ (Int, String)
+  ╰╴            +
