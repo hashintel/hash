@@ -13,7 +13,8 @@ authors.workspace = true
 # Public third-party dependencies
 
 # Private workspace dependencies
-hash-telemetry = { workspace = true, features = ["clap"] }
+hash-doc-mermaid = { workspace = true }
+hash-telemetry   = { workspace = true, features = ["clap"] }
 
 # Private third-party dependencies
 clap          = { workspace = true, features = ["cargo", "derive", "env", "wrap_help"] }

@@ -4561,6 +4561,7 @@ dependencies = [
  "futures-core",
  "futures-util",
  "hash-crypto",
+ "hash-doc-mermaid",
  "opendata-common",
  "opendata-log",
  "proptest",
@@ -6252,6 +6253,7 @@ dependencies = [
  "harpc-system",
  "harpc-tower",
  "harpc-types",
+ "hash-doc-mermaid",
  "multiaddr",
  "serde",
  "serde-value",
@@ -6269,6 +6271,7 @@ dependencies = [
  "futures-core",
  "futures-util",
  "harpc-types",
+ "hash-doc-mermaid",
  "memchr",
  "pin-project-lite",
  "serde",
@@ -6295,6 +6298,7 @@ dependencies = [
  "harpc-types",
  "harpc-wire-protocol",
  "hash-codec",
+ "hash-doc-mermaid",
  "humansize",
  "insta",
  "libp2p",
@@ -6336,6 +6340,7 @@ dependencies = [
  "harpc-system",
  "harpc-tower",
  "harpc-types",
+ "hash-doc-mermaid",
  "multiaddr",
  "scc",
  "serde",
@@ -6356,6 +6361,7 @@ dependencies = [
  "frunk_core",
  "harpc-tower",
  "harpc-types",
+ "hash-doc-mermaid",
 ]
 
 [[package]]
@@ -6370,6 +6376,7 @@ dependencies = [
  "harpc-codec",
  "harpc-net",
  "harpc-types",
+ "hash-doc-mermaid",
  "insta",
  "pin-project",
  "pin-project-lite",
@@ -6388,6 +6395,7 @@ dependencies = [
 name = "harpc-types"
 version = "0.0.0"
 dependencies = [
+ "hash-doc-mermaid",
  "proptest",
  "serde",
  "serde_core",
@@ -6404,6 +6412,7 @@ dependencies = [
  "error-stack",
  "expect-test",
  "harpc-types",
+ "hash-doc-mermaid",
  "proptest",
  "serde",
  "serde_core",
@@ -6426,6 +6435,7 @@ dependencies = [
  "harpc-types",
  "harpc-wire-protocol",
  "hash-codegen",
+ "hash-doc-mermaid",
  "insta",
  "postgres-types",
  "regex",
@@ -6443,6 +6453,7 @@ dependencies = [
 name = "hash-codegen"
 version = "0.0.0"
 dependencies = [
+ "hash-doc-mermaid",
  "insta",
  "libtest-mimic",
  "oxc",
@@ -6456,6 +6467,7 @@ dependencies = [
  "derive_more",
  "error-stack",
  "figment",
+ "hash-doc-mermaid",
  "insta",
  "jsonschema",
  "schemars 1.2.2",
@@ -6475,11 +6487,16 @@ dependencies = [
  "clap_builder",
  "derive_more",
  "error-stack",
+ "hash-doc-mermaid",
  "rstest",
  "ui_test",
  "zerocopy",
  "zeroize",
 ]
+
+[[package]]
+name = "hash-doc-mermaid"
+version = "0.0.0"
 
 [[package]]
 name = "hash-graph"
@@ -6494,6 +6511,7 @@ dependencies = [
  "harpc-server",
  "hash-codec",
  "hash-crypto",
+ "hash-doc-mermaid",
  "hash-graph-api",
  "hash-graph-atlas",
  "hash-graph-authorization",
@@ -6546,6 +6564,7 @@ dependencies = [
  "harpc-types",
  "hash-codec",
  "hash-crypto",
+ "hash-doc-mermaid",
  "hash-graph-authentication",
  "hash-graph-authorization",
  "hash-graph-embeddings",
@@ -6624,6 +6643,7 @@ dependencies = [
  "futures-sink",
  "hannoy",
  "hash-crypto",
+ "hash-doc-mermaid",
  "hash-graph-authorization",
  "hash-graph-embeddings",
  "hash-graph-postgres-store",
@@ -6682,6 +6702,7 @@ name = "hash-graph-audit"
 version = "0.0.0"
 dependencies = [
  "erased-serde",
+ "hash-doc-mermaid",
  "serde",
  "serde_core",
  "serde_json",
@@ -6700,6 +6721,7 @@ dependencies = [
  "derive_more",
  "error-stack",
  "hash-crypto",
+ "hash-doc-mermaid",
  "hash-graph-authorization",
  "hash-graph-store",
  "hash-middleware",
@@ -6731,6 +6753,7 @@ dependencies = [
  "error-stack",
  "hash-codec",
  "hash-codegen",
+ "hash-doc-mermaid",
  "indoc",
  "insta",
  "postgres-types",
@@ -6793,6 +6816,7 @@ dependencies = [
  "derive_more",
  "error-stack",
  "hash-crypto",
+ "hash-doc-mermaid",
  "hash-graph-types",
  "rand 0.10.1",
  "rand_xoshiro 0.8.1",
@@ -6843,6 +6867,7 @@ dependencies = [
  "error-stack",
  "futures",
  "hash-crypto",
+ "hash-doc-mermaid",
  "hash-graph-migrations-macros",
  "hash-graph-postgres-store",
  "hash-telemetry",
@@ -6863,6 +6888,7 @@ dependencies = [
  "convert_case 0.11.0",
  "derive_more",
  "hash-crypto",
+ "hash-doc-mermaid",
  "proc-macro2",
  "quote",
  "regex",
@@ -6886,6 +6912,7 @@ dependencies = [
  "futures-sink",
  "hash-codec",
  "hash-crypto",
+ "hash-doc-mermaid",
  "hash-graph-authentication",
  "hash-graph-authorization",
  "hash-graph-embeddings",
@@ -6935,6 +6962,7 @@ dependencies = [
  "futures-core",
  "hash-codec",
  "hash-codegen",
+ "hash-doc-mermaid",
  "hash-graph-authorization",
  "hash-graph-temporal-versioning",
  "hash-graph-types",
@@ -6962,6 +6990,7 @@ dependencies = [
  "bytes",
  "derive-where",
  "hash-codec",
+ "hash-doc-mermaid",
  "postgres-protocol",
  "postgres-types",
  "serde",
@@ -6977,6 +7006,7 @@ dependencies = [
  "derive_more",
  "error-stack",
  "hash-codec",
+ "hash-doc-mermaid",
  "hash-graph-store",
  "indexmap 2.14.0",
  "pretty_assertions",
@@ -7000,6 +7030,7 @@ dependencies = [
  "axum",
  "derive_more",
  "error-stack",
+ "hash-doc-mermaid",
  "hash-graph-authorization",
  "hash-graph-store",
  "hash-graph-temporal-versioning",
@@ -7029,6 +7060,7 @@ dependencies = [
  "error-stack",
  "futures",
  "hash-codec",
+ "hash-doc-mermaid",
  "hash-graph-temporal-versioning",
  "hash-graph-test-data",
  "postgres-types",
@@ -7052,6 +7084,7 @@ dependencies = [
  "derive_more",
  "error-stack",
  "futures",
+ "hash-doc-mermaid",
  "hash-graph-store",
  "hash-graph-temporal-versioning",
  "hash-graph-test-data",
@@ -7072,6 +7105,7 @@ version = "0.0.0"
 dependencies = [
  "clap",
  "clap_complete",
+ "hash-doc-mermaid",
  "hash-telemetry",
  "mimalloc",
  "tokio",
@@ -7083,6 +7117,7 @@ version = "0.0.0"
 dependencies = [
  "derive_more",
  "error-stack",
+ "hash-doc-mermaid",
  "insta",
  "percent-encoding",
  "proptest",
@@ -7107,6 +7142,7 @@ dependencies = [
  "error-stack",
  "hash-codec",
  "hash-crypto",
+ "hash-doc-mermaid",
  "hash-graph-store",
  "hash-graph-temporal-versioning",
  "hash-integrations-definition",
@@ -7167,6 +7203,7 @@ dependencies = [
  "futures",
  "governor",
  "hash-crypto",
+ "hash-doc-mermaid",
  "http 1.4.2",
  "opentelemetry",
  "opentelemetry-semantic-conventions",
@@ -7203,6 +7240,7 @@ dependencies = [
  "error-stack",
  "globset",
  "guppy",
+ "hash-doc-mermaid",
  "hash-telemetry",
  "inferno",
  "lcov",
@@ -7219,6 +7257,7 @@ dependencies = [
 name = "hash-status"
 version = "0.0.0"
 dependencies = [
+ "hash-doc-mermaid",
  "serde",
  "serde_core",
 ]
@@ -7231,6 +7270,7 @@ dependencies = [
  "clap_builder",
  "derive_more",
  "error-stack",
+ "hash-doc-mermaid",
  "opentelemetry",
  "opentelemetry-appender-tracing",
  "opentelemetry-otlp",
@@ -7253,6 +7293,7 @@ name = "hash-temporal-client"
 version = "0.0.0"
 dependencies = [
  "error-stack",
+ "hash-doc-mermaid",
  "hostname",
  "opentelemetry",
  "serde",
@@ -7346,6 +7387,7 @@ dependencies = [
 name = "hashql-ast"
 version = "0.0.0"
 dependencies = [
+ "hash-doc-mermaid",
  "hashql-compiletest",
  "hashql-core",
  "hashql-diagnostics",
@@ -7362,6 +7404,7 @@ dependencies = [
  "derive_more",
  "error-stack",
  "guppy",
+ "hash-doc-mermaid",
  "hashql-ast",
  "hashql-core",
  "hashql-diagnostics",
@@ -7396,6 +7439,7 @@ dependencies = [
  "ena",
  "foldhash 0.2.0",
  "hash-codec",
+ "hash-doc-mermaid",
  "hashbrown 0.17.1",
  "hashql-diagnostics",
  "hashql-macros",
@@ -7427,6 +7471,7 @@ dependencies = [
  "anstyle",
  "anstyle-lossy",
  "anstyle-svg",
+ "hash-doc-mermaid",
  "rstest",
  "serde",
  "serde_core",
@@ -7441,6 +7486,7 @@ dependencies = [
  "bytes",
  "error-stack",
  "futures-lite",
+ "hash-doc-mermaid",
  "hash-graph-authorization",
  "hash-graph-postgres-store",
  "hash-graph-store",
@@ -7473,6 +7519,7 @@ dependencies = [
 name = "hashql-hir"
 version = "0.0.0"
 dependencies = [
+ "hash-doc-mermaid",
  "hashql-ast",
  "hashql-compiletest",
  "hashql-core",
@@ -7496,6 +7543,7 @@ version = "0.0.0"
 dependencies = [
  "bstr",
  "codspeed-criterion-compat",
+ "hash-doc-mermaid",
  "hashql-compiletest",
  "hashql-core",
  "hashql-diagnostics",
@@ -7509,6 +7557,7 @@ name = "hashql-syntax-jexpr"
 version = "0.0.0"
 dependencies = [
  "codspeed-criterion-compat",
+ "hash-doc-mermaid",
  "hashql-ast",
  "hashql-core",
  "hashql-diagnostics",
@@ -16304,6 +16353,7 @@ dependencies = [
  "error-stack",
  "hash-codec",
  "hash-codegen",
+ "hash-doc-mermaid",
  "hash-graph-temporal-versioning",
  "hash-graph-test-data",
  "insta",

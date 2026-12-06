@@ -15,6 +15,7 @@ serde_core = { workspace = true, public = true, optional = true }
 text-size  = { workspace = true, public = true }
 
 # Private workspace dependencies
+hash-doc-mermaid = { workspace = true }
 
 # Private third-party dependencies
 annotate-snippets = { workspace = true, optional = true, features = ["simd"] }

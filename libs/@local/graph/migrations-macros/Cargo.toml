@@ -11,7 +11,8 @@ proc-macro = true
 
 [dependencies]
 # Workspace dependencies
-hash-crypto = { workspace = true }
+hash-crypto      = { workspace = true }
+hash-doc-mermaid = { workspace = true }
 
 # Third-party dependencies
 convert_case = { workspace = true }

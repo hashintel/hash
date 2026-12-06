@@ -12,7 +12,8 @@ version.workspace = true
 # Public third-party dependencies
 
 # Private workspace dependencies
-error-stack = { workspace = true, public = false, features = ["unstable"] }
+error-stack      = { workspace = true, public = false, features = ["unstable"] }
+hash-doc-mermaid = { workspace = true }
 
 # Private third-party dependencies
 aws-config        = { workspace = true }

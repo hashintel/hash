@@ -3,7 +3,7 @@
 //! Generation of text embeddings for semantic search in the HASH Graph.
 //!
 //! ## Workspace dependencies
-#![cfg_attr(doc, doc = include_str!("../docs/dependency-diagram.html"))]
+#![doc = hash_doc_mermaid::mermaid!("../docs/dependency-diagram.mmd")]
 #![feature(
     // Library Features
     portable_simd,

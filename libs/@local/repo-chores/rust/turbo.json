@@ -24,7 +24,7 @@
         "--",
         "dependency-diagram",
         "--output",
-        "docs/dependency-diagram.html",
+        "docs/dependency-diagram.mmd",
         "--root",
         "hash-repo-chores",
         "--root-deps-and-dependents",

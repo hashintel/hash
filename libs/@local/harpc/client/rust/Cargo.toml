@@ -16,10 +16,11 @@ serde-value = { version = "0.7.0", public = true }
 tower       = { workspace = true, public = true }
 
 # Private workspace dependencies
-error-stack = { workspace = true, features = ["unstable", "futures"] }
-harpc-codec = { workspace = true }
-harpc-net   = { workspace = true }
-harpc-types = { workspace = true }
+error-stack      = { workspace = true, features = ["unstable", "futures"] }
+harpc-codec      = { workspace = true }
+harpc-net        = { workspace = true }
+harpc-types      = { workspace = true }
+hash-doc-mermaid = { workspace = true }
 
 # Private third-party dependencies
 bytes       = { workspace = true }

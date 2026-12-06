@@ -157,20 +157,11 @@ const GRAPH_PRELUDE: &str = "graph TD
     %% ---> : Build dependency
 ";
 
-/// The `integrity` value is the SHA-384 of `dist/mermaid.min.js` in the npm package of the same
-/// version.
-const MERMAID_SCRIPT: &str = r#"<script
-  src="https://cdn.jsdelivr.net/npm/mermaid@11.17.2/dist/mermaid.min.js"
-  integrity="sha384-EOXBFmc3gx5mb+vn0vPvvGqACToJD24hhacX5Yx+8NUUQrHIle/Qi5Bg9o3zKwW2"
-  crossorigin="anonymous"
-></script>"#;
-
-/// Switches Mermaid to its dark theme when rustdoc shows a dark theme.
-const MERMAID_THEME_SCRIPT: &str = r#"<script>
-  var doc_theme = localStorage.getItem("rustdoc-theme");
-  if (doc_theme === "dark" || doc_theme === "ayu")
-    mermaid.initialize({ theme: "dark" });
-</script>"#;
+/// Crates left out of every diagram.
+///
+/// `hash-doc-mermaid` renders the diagrams in rustdoc, so every crate with a diagram depends on
+/// it.
+const EXCLUDED_CRATES: &[&str] = &["hash-doc-mermaid"];
 
 const ARROW_STYLE_NORMAL: &str = "-->";
 const ARROW_STYLE_DEV: &str = "-.->";
@@ -487,7 +478,7 @@ impl<'graph> PackageResolver<'graph> for PackageQueryResolver<'_> {
 /// the entire process of generating a Mermaid dependency diagram:
 /// 1. Gathers metadata from cargo using guppy
 /// 2. Applies filtering based on configuration options
-/// 3. Generates the Mermaid diagram representation and wraps it in rustdoc HTML
+/// 3. Generates the Mermaid diagram representation
 ///
 /// # Arguments
 ///
@@ -496,7 +487,7 @@ impl<'graph> PackageResolver<'graph> for PackageQueryResolver<'_> {
 ///
 /// # Returns
 ///
-/// The rustdoc HTML that renders the Mermaid diagram, as built by [`rustdoc_html`].
+/// A string containing the Mermaid diagram syntax.
 ///
 /// # Errors
 ///
@@ -587,21 +578,14 @@ pub(crate) fn generate_dependency_diagram(
         set = set.union(&graph.query_workspace().resolve_with(resolver));
     }
 
+    set = set.filter(DependencyDirection::Forward, |package| {
+        !EXCLUDED_CRATES.contains(&package.name())
+    });
+
     tracing::info!(packages = set.len(), "Graph has been filtered");
 
     // Convert the package set to a mermaid diagram
     let diagram = graph_to_mermaid(&set, root.as_deref(), !no_dedup_transitive, *link_mode);
 
-    Ok(rustdoc_html(&diagram))
-}
-
-/// Wraps a Mermaid diagram in the HTML that renders it in rustdoc.
-///
-/// The result is meant to be included as documentation, for example with
-/// `#![cfg_attr(doc, doc = include_str!("../docs/dependency-diagram.html"))]`.
-fn rustdoc_html(diagram: &str) -> String {
-    format!(
-        "<pre class=\"mermaid\" style=\"text-align: center; background: \
-         transparent\">\n{diagram}</pre>\n{MERMAID_SCRIPT}\n{MERMAID_THEME_SCRIPT}\n"
-    )
+    Ok(diagram)
 }

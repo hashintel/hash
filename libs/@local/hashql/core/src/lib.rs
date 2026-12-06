@@ -1,7 +1,7 @@
 //! # HashQL Core
 //!
 //! ## Workspace dependencies
-#![cfg_attr(doc, doc = include_str!("../docs/dependency-diagram.html"))]
+#![doc = hash_doc_mermaid::mermaid!("../docs/dependency-diagram.mmd")]
 #![expect(clippy::indexing_slicing)]
 #![feature(
     // Language Features

@@ -28,9 +28,10 @@ tokio              = { workspace = true, public = true, features = ["io-util", "
 tokio-util         = { workspace = true, public = true, features = ["codec", "compat", "rt", "tracing"] }
 
 # Private workspace dependencies
-error-stack = { workspace = true }
-harpc-types = { workspace = true }
-hash-codec  = { workspace = true, features = ["harpc"] }
+error-stack      = { workspace = true }
+harpc-types      = { workspace = true }
+hash-codec       = { workspace = true, features = ["harpc"] }
+hash-doc-mermaid = { workspace = true }
 
 # Private third-party dependencies
 bytes            = { workspace = true }

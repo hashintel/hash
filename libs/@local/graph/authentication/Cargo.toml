@@ -22,6 +22,7 @@ opentelemetry = { workspace = true, public = true, features = ["metrics"] }
 reqwest       = { workspace = true, public = true }
 
 # Private workspace dependencies
+hash-doc-mermaid = { workspace = true }
 
 # Private third-party dependencies
 cookie      = { workspace = true }

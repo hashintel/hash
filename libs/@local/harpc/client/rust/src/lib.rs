@@ -1,7 +1,7 @@
 //! # HaRPC Client
 //!
 //! ## Workspace dependencies
-#![cfg_attr(doc, doc = include_str!("../docs/dependency-diagram.html"))]
+#![doc = hash_doc_mermaid::mermaid!("../docs/dependency-diagram.mmd")]
 #![feature(
     // Language Features
     impl_trait_in_assoc_type,

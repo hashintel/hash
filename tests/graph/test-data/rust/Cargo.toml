@@ -24,8 +24,9 @@ regex = { workspace = true, public = true, features = ["std"] }
 uuid  = { workspace = true, public = true, features = ["v8"] }
 
 # Private workspace dependencies
-hash-codec = { workspace = true, features = ["serde"] }
-indexmap   = { workspace = true, features = ["std"] }
+hash-codec       = { workspace = true, features = ["serde"] }
+hash-doc-mermaid = { workspace = true }
+indexmap         = { workspace = true, features = ["std"] }
 
 # Private third-party dependencies
 derive_more = { workspace = true, features = ["debug", "display"] }

@@ -127,7 +127,7 @@
 //! [`ClientIpSource`]: rate_limit::ClientIpSource
 //!
 //! # Workspace dependencies
-#![cfg_attr(doc, doc = include_str!("../docs/dependency-diagram.html"))]
+#![doc = hash_doc_mermaid::mermaid!("../docs/dependency-diagram.mmd")]
 #![feature(impl_trait_in_assoc_type)]
 #![cfg_attr(test, feature(variant_count))]
 

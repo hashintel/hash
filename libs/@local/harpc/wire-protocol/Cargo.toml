@@ -17,6 +17,7 @@ enumflags2 = { workspace = true, public = true }
 serde_core = { workspace = true, public = true, optional = true }
 
 # Private workspace dependencies
+hash-doc-mermaid = { workspace = true }
 
 # Private third-party dependencies
 base64     = { version = "0.22.1", optional = true }

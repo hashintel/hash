@@ -14,6 +14,7 @@ hashql-core = { workspace = true, public = true }
 # Public third-party dependencies
 
 # Private workspace dependencies
+hash-doc-mermaid   = { workspace = true }
 hashql-diagnostics = { workspace = true }
 
 # Private third-party dependencies

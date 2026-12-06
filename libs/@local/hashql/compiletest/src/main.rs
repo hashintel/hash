@@ -1,5 +1,5 @@
 //! ## Workspace dependencies
-#![cfg_attr(doc, doc = include_str!("../docs/dependency-diagram.html"))]
+#![doc = hash_doc_mermaid::mermaid!("../docs/dependency-diagram.mmd")]
 
 fn main() {
     hashql_compiletest::runner::cli::run();

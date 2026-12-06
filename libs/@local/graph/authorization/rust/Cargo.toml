@@ -16,7 +16,8 @@ postgres-types = { workspace = true, public = true, features = ["derive", "with-
 specta         = { workspace = true, public = true, optional = true, features = ["derive"] }
 
 # Private workspace dependencies
-hash-codec = { workspace = true, features = ["bytes"] }
+hash-codec       = { workspace = true, features = ["bytes"] }
+hash-doc-mermaid = { workspace = true }
 
 # Private third-party dependencies
 bytes             = { workspace = true, optional = true }

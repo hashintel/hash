@@ -16,6 +16,7 @@ zerocopy     = { workspace = true, public = true, features = ["derive"] }
 zeroize      = { workspace = true, public = true, features = ["alloc"] }
 
 # Private workspace dependencies
+hash-doc-mermaid = { workspace = true }
 
 # Private third-party dependencies
 aws-lc-rs   = { workspace = true }

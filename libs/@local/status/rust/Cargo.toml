@@ -14,6 +14,7 @@ version.workspace = true
 serde_core = { workspace = true, public = true }
 
 # Private workspace dependencies
+hash-doc-mermaid = { workspace = true }
 
 # Private third-party dependencies
 serde = { workspace = true, features = ["alloc", "derive"] }

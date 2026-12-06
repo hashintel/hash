@@ -15,8 +15,9 @@ type-system                    = { workspace = true, public = true }
 semver = { workspace = true, public = true, features = ["serde"] }
 
 # Private workspace dependencies
-error-stack = { workspace = true, features = ["serde"] }
-hash-codec  = { workspace = true, features = ["bytes"] }
+error-stack      = { workspace = true, features = ["serde"] }
+hash-codec       = { workspace = true, features = ["bytes"] }
+hash-doc-mermaid = { workspace = true }
 
 # Private third-party dependencies
 bytes          = { workspace = true }

@@ -13,6 +13,7 @@ authors.workspace = true
 serde_core = { workspace = true, public = true, optional = true }
 
 # Private workspace dependencies
+hash-doc-mermaid = { workspace = true }
 
 # Private third-party dependencies
 proptest      = { workspace = true, optional = true }

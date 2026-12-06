@@ -20,6 +20,7 @@ uuid   = { workspace = true, public = true, features = ["v4", "v5"] }
 
 # Private workspace dependencies
 hash-codec       = { workspace = true, features = ["numeric"] }
+hash-doc-mermaid = { workspace = true }
 hash-graph-store = { workspace = true }
 hash-middleware  = { workspace = true }
 

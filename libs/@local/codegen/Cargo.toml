@@ -13,6 +13,7 @@ authors.workspace = true
 specta = { workspace = true, public = true, features = ["derive", "export"] }
 
 # Private workspace dependencies
+hash-doc-mermaid = { workspace = true }
 
 # Private third-party dependencies
 oxc = { workspace = true, features = ["codegen"] }

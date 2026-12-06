@@ -26,6 +26,7 @@ include_dir_macros = { workspace = true, public = true, optional = true }
 
 # Private workspace dependencies
 hash-crypto               = { workspace = true, optional = true, features = ["clap"] }
+hash-doc-mermaid          = { workspace = true }
 hash-graph-postgres-store = { workspace = true, optional = true, features = ["clap"] }
 hash-telemetry            = { workspace = true, optional = true, features = ["clap"] }
 

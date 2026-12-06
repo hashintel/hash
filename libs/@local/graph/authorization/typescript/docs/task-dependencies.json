@@ -17,6 +17,7 @@
         "harpc-wire-protocol",
         "hash-codec",
         "hash-codegen",
+        "hash-doc-mermaid",
         "hash-graph-authorization",
         "hash-graph-temporal-versioning",
         "type-system"
@@ -33,6 +34,7 @@
         "harpc-wire-protocol",
         "hash-codec",
         "hash-codegen",
+        "hash-doc-mermaid",
         "hash-graph-authorization",
         "hash-graph-temporal-versioning",
         "type-system"
@@ -50,6 +52,7 @@
         "harpc-wire-protocol",
         "hash-codec",
         "hash-codegen",
+        "hash-doc-mermaid",
         "hash-graph-authorization",
         "hash-graph-temporal-versioning",
         "type-system"

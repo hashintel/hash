@@ -2,6 +2,7 @@
   "package": "hash-temporal-client",
   "dependencies": [
     "error-stack",
+    "hash-doc-mermaid",
     "type-system"
   ],
   "tasks": {

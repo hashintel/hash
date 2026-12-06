@@ -3,7 +3,7 @@
 //! This crate contains a collection of utilities for managing and analyzing repositories.
 //!
 //! ## Workspace dependencies
-#![cfg_attr(doc, doc = include_str!("../docs/dependency-diagram.html"))]
+#![doc = hash_doc_mermaid::mermaid!("../docs/dependency-diagram.mmd")]
 #![feature(
     // Library Features
     exit_status_error

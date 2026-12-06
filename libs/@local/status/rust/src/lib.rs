@@ -7,7 +7,7 @@
 //! environments, including REST APIs and RPC APIs.
 //!
 //! ## Workspace dependencies
-#![cfg_attr(doc, doc = include_str!("../docs/dependency-diagram.html"))]
+#![doc = hash_doc_mermaid::mermaid!("../docs/dependency-diagram.mmd")]
 
 mod status_code;
 
