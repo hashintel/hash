@@ -198,6 +198,25 @@ async fn subscription_does_not_stay_for_a_draft_that_its_author_may_not_view() {
 }
 
 #[tokio::test]
+async fn subscription_stays_for_a_change_at_the_earliest_time_of_the_database() {
+    let mut database = DatabaseTestWrapper::new().await;
+    let mut api = seed(&mut database).await;
+    let entity = create_person(&mut api, alice(), false).await;
+
+    // Midnight of 24 November 4714 BC, which no time lies before.
+    let event = EntityOutboxEvent {
+        decision_time: Timestamp::from_unix_timestamp(-210_866_803_200),
+        ..creation(&entity)
+    };
+    let of_owner = subscription([api.account_id.into()]);
+
+    assert_eq!(
+        viewable(&api, [event], core::slice::from_ref(&of_owner)).await,
+        [vec![of_owner]]
+    );
+}
+
+#[tokio::test]
 async fn subscription_stays_for_an_entity_newer_than_the_clock_of_this_process() {
     let mut database = DatabaseTestWrapper::new().await;
     let mut api = seed(&mut database).await;
