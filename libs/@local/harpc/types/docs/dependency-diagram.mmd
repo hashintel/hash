@@ -46,16 +46,19 @@ graph TD
     34[<a href="../hash_middleware/index.html">hash-middleware</a>]
     35[<a href="../hash_queue/index.html">hash-queue</a>]
     36[<a href="../hash_temporal_client/index.html">hash-temporal-client</a>]
-    37[<a href="../hash_graph_benches/index.html">hash-graph-benches</a>]
-    38[<a href="../hash_graph_integration/index.html">hash-graph-integration</a>]
-    39[<a href="../hash_graph_test_data/index.html">hash-graph-test-data</a>]
-    40[<a href="../hash_integrations_graph_tests/index.html">hash-integrations-graph-tests</a>]
+    37[<a href="../hash_webhook_sender/index.html">hash-webhook-sender</a>]
+    38[<a href="../hash_webhook_worker/index.html">hash-webhook-worker</a>]
+    39[<a href="../hash_webhooks/index.html">hash-webhooks</a>]
+    40[<a href="../hash_graph_benches/index.html">hash-graph-benches</a>]
+    41[<a href="../hash_graph_integration/index.html">hash-graph-integration</a>]
+    42[<a href="../hash_graph_test_data/index.html">hash-graph-test-data</a>]
+    43[<a href="../hash_integrations_graph_tests/index.html">hash-integrations-graph-tests</a>]
     0 --> 3
     0 --> 4
     0 --> 11
     0 --> 35
     1 --> 13
-    1 -.-> 39
+    1 -.-> 42
     2 --> 24
     3 --> 14
     3 --> 20
@@ -80,8 +83,8 @@ graph TD
     12 --> 36
     13 --> 2
     14 --> 12
-    15 -.-> 39
-    16 -.-> 39
+    15 -.-> 42
+    16 -.-> 42
     17 --> 21
     18 --> 23
     19 --> 2
@@ -111,8 +114,12 @@ graph TD
     34 --> 1
     35 --> 1
     36 --> 1
-    37 -.-> 3
-    38 -.-> 10
-    39 --> 12
-    40 -.-> 10
-    40 -.-> 33
+    37 --> 39
+    38 --> 35
+    38 --> 37
+    39 --> 1
+    40 -.-> 3
+    41 -.-> 10
+    42 --> 12
+    43 -.-> 10
+    43 -.-> 33

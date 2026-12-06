@@ -1,12 +1,8 @@
-use core::{fmt, str::FromStr};
-
 use url::Url;
 
 /// Why a URL is not a webhook URL.
 #[derive(Debug, derive_more::Display, derive_more::Error)]
 pub enum WebhookUrlParseError {
-    #[display("the webhook URL is not a valid URL")]
-    Syntax { source: url::ParseError },
     #[display("the webhook URL does not use `https`")]
     Scheme,
     #[display("the webhook URL has a user name or a password")]
@@ -21,7 +17,8 @@ pub enum WebhookUrlParseError {
 /// password, on a port other than 0, and short enough to send in an HTTP request.
 ///
 /// `Debug` shows the origin only, because the path or the query can hold a token of the consumer.
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq, derive_more::Debug)]
+#[debug("WebhookUrl({:?})", _0.origin().ascii_serialization())]
 pub struct WebhookUrl(Url);
 
 impl WebhookUrl {
@@ -52,42 +49,27 @@ impl TryFrom<Url> for WebhookUrl {
     }
 }
 
-impl FromStr for WebhookUrl {
-    type Err = WebhookUrlParseError;
-
-    fn from_str(url: &str) -> Result<Self, Self::Err> {
-        Url::parse(url)
-            .map_err(|source| WebhookUrlParseError::Syntax { source })
-            .and_then(Self::try_from)
-    }
-}
-
-impl fmt::Debug for WebhookUrl {
-    fn fmt(&self, fmt: &mut fmt::Formatter<'_>) -> fmt::Result {
-        fmt.debug_tuple("WebhookUrl")
-            .field(&self.0.origin().ascii_serialization())
-            .finish()
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use alloc::format;
     use core::mem;
 
     use rstest::rstest;
+    use url::Url;
 
     use super::{WebhookUrl, WebhookUrlParseError};
+
+    fn parse(text: &str) -> Result<WebhookUrl, WebhookUrlParseError> {
+        WebhookUrl::try_from(Url::parse(text).expect("the text should be a URL"))
+    }
 
     /// Spec: "Enforcing HTTPS".
     #[rstest]
     #[case::http("http://example.com/hooks", WebhookUrlParseError::Scheme)]
     #[case::user("https://user@example.com/hooks", WebhookUrlParseError::Credentials)]
     #[case::port_zero("https://example.com:0/hooks", WebhookUrlParseError::Port)]
-    fn parse_rejects(#[case] url: &str, #[case] expected: WebhookUrlParseError) {
-        let error = url
-            .parse::<WebhookUrl>()
-            .expect_err("the URL should not parse");
+    fn rejects(#[case] url: &str, #[case] expected: WebhookUrlParseError) {
+        let error = parse(url).expect_err("the URL should not be a webhook URL");
 
         assert_eq!(
             mem::discriminant(&error),
@@ -97,12 +79,12 @@ mod tests {
     }
 
     #[test]
-    fn parse_rejects_url_too_long_for_request() {
-        let url = format!("https://example.com/hooks?token={}", "a".repeat(70_000));
-
-        let error = url
-            .parse::<WebhookUrl>()
-            .expect_err("a URL too long for an HTTP request should not parse");
+    fn rejects_url_too_long_for_request() {
+        let error = parse(&format!(
+            "https://example.com/hooks?token={}",
+            "a".repeat(70_000)
+        ))
+        .expect_err("a URL too long for an HTTP request should not be a webhook URL");
 
         assert!(
             matches!(error, WebhookUrlParseError::Request),
@@ -112,9 +94,8 @@ mod tests {
 
     #[test]
     fn debug_shows_origin_only() {
-        let url = "https://example.com:8443/hooks?token=abc"
-            .parse::<WebhookUrl>()
-            .expect("the URL should parse");
+        let url = parse("https://example.com:8443/hooks?token=abc")
+            .expect("the URL should be a webhook URL");
 
         assert_eq!(
             format!("{url:?}"),

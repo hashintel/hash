@@ -94,7 +94,7 @@ impl AsymmetricKey {
     }
 
     pub(crate) fn sign(&self, content: &SignedContent) -> Signature {
-        Signature::Asymmetric(self.key.sign(content))
+        Signature::Asymmetric(AsymmetricSignature(*self.key.sign(content).as_bytes()))
     }
 }
 
@@ -131,6 +131,25 @@ impl fmt::Display for PublicKey {
             "{PUBLIC_KEY_PREFIX}{}",
             Base64Display::new(self.0.as_bytes(), &STANDARD)
         )
+    }
+}
+
+/// A `v2a` signature: Ed25519 over
+/// [`WebhookMessage::asymmetric_digest`](crate::WebhookMessage::asymmetric_digest).
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub struct AsymmetricSignature([u8; 64]);
+
+impl AsymmetricSignature {
+    /// The 64 bytes of the signature.
+    #[must_use]
+    pub const fn as_bytes(&self) -> &[u8; 64] {
+        &self.0
+    }
+}
+
+impl From<[u8; 64]> for AsymmetricSignature {
+    fn from(signature: [u8; 64]) -> Self {
+        Self(signature)
     }
 }
 
