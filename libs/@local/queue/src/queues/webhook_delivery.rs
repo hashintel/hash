@@ -32,12 +32,10 @@ pub enum WebhookSignatureScheme {
     /// HMAC-SHA256 with secrets that the receiver also has, read from Vault.
     #[serde(rename_all = "camelCase")]
     V1 {
-        /// The path of the current secret in the key-value engine, under its mount. It is under
-        /// `webhooks/<webId>/<entityUuid>/` of the subscription, or the worker parks the job.
-        secret_path: String,
-        /// The paths of the secrets that the current one replaced, while a rotation lasts, under
-        /// the same prefix.
-        previous_secret_paths: Vec<String>,
+        /// Vault paths under the subscription's `webhooks/<webId>/<entityUuid>/` prefix. The
+        /// worker parks a job that names a path outside this prefix. During rotation, each secret
+        /// that exists signs the delivery, regardless of the order of the paths.
+        secret_paths: Vec<String>,
     },
     /// Ed25519 with the key pair that every subscription of the environment shares.
     V2a,

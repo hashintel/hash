@@ -447,8 +447,7 @@ fn secret_path(name: &str) -> String {
 
 fn v1() -> WebhookSignatureScheme {
     WebhookSignatureScheme::V1 {
-        secret_path: secret_path("current"),
-        previous_secret_paths: vec![secret_path("previous")],
+        secret_paths: vec![secret_path("current"), secret_path("previous")],
     }
 }
 
@@ -495,11 +494,12 @@ async fn delivers_job_signed_by_transit() {
 async fn delivers_job_signed_with_secrets_in_vault() {
     let setup = Setup::start().await;
 
+    // The secret that is not in Vault comes first: no path has to be there for the others to sign.
     let scheme = WebhookSignatureScheme::V1 {
-        secret_path: secret_path("current"),
-        previous_secret_paths: vec![
-            secret_path("previous"),
+        secret_paths: vec![
             secret_path("removed"),
+            secret_path("current"),
+            secret_path("previous"),
             secret_path("deleted"),
         ],
     };
