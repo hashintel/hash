@@ -3,7 +3,7 @@ import { type ReactNode, use, useEffect, useState } from "react";
 
 import { Button, Icon } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
-import { ExperimentalIcon } from "@hashintel/petrinaut/ui";
+import { HashIcon } from "@hashintel/ds-icons";
 
 import { ModelMarkdown } from "../ai-assistant-panel/ai-assistant-contents/shared/model-markdown";
 import { markdownStyle } from "./markdown-style";
@@ -42,7 +42,8 @@ export const ThreadSystemNote = ({
   children === undefined ? (
     <div role="note" data-role="system" className={systemNoteStyle}>
       <Icon name="info" size="xs" className={systemNoteIconStyle} />
-      <div>{text}</div>
+      {/* A note's text parts arrive a line apart; keep them so. */}
+      <div className={css({ whiteSpace: "pre-line" })}>{text}</div>
     </div>
   ) : (
     <div role="note" data-role="system">
@@ -143,7 +144,7 @@ const AnswerActions = ({
         variant="ghost"
         aria-label={copied ? "Answer copied" : "Copy answer"}
         tooltip={copied ? "Copied" : "Copy"}
-        prefix={<ExperimentalIcon name={copied ? "check" : "copy"} size={14} />}
+        prefix={<HashIcon name={copied ? "check" : "copy"} size={14} />}
         onClick={() => {
           void (async () => {
             try {
@@ -161,7 +162,7 @@ const AnswerActions = ({
           variant="ghost"
           aria-label="Retry answer"
           tooltip="Retry as a new turn"
-          prefix={<ExperimentalIcon name="rotate" size={14} />}
+          prefix={<HashIcon name="rotate" size={14} />}
           onClick={() => {
             const prompt = retryPromptFor(
               aui.thread().getState().messages,

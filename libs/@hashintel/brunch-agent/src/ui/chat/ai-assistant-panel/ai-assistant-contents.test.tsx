@@ -2673,12 +2673,19 @@ describe("AiAssistantContents", () => {
     );
     // The viewport opens at the end in its first frame.
     await act(async () => {});
+    // jsdom lays nothing out: the transcript overflows and sits at its end,
+    // then its content grows, and the viewport's mutation observer is let run.
+    const transcript = screen.getByTestId("ai-transcript");
+    Object.defineProperties(transcript, {
+      clientHeight: { configurable: true, value: 400 },
+      scrollHeight: { configurable: true, value: 1000 },
+      scrollTop: { configurable: true, writable: true, value: 600 },
+    });
+    fireEvent.scroll(transcript);
     scrollTo.mockClear();
-    // jsdom lays nothing out, so the transcript's content is given a height
-    // that grows, and the viewport's mutation observer is let run.
-    Object.defineProperty(screen.getByTestId("ai-transcript"), "scrollHeight", {
+    Object.defineProperty(transcript, "scrollHeight", {
       configurable: true,
-      value: 500,
+      value: 1300,
     });
 
     view.rerender(
@@ -2731,12 +2738,19 @@ describe("AiAssistantContents", () => {
     );
     // The viewport opens at the end in its first frame.
     await act(async () => {});
+    // jsdom lays nothing out: the transcript overflows and sits at its end,
+    // then its content grows, and the viewport's mutation observer is let run.
+    const transcript = screen.getByTestId("ai-transcript");
+    Object.defineProperties(transcript, {
+      clientHeight: { configurable: true, value: 400 },
+      scrollHeight: { configurable: true, value: 1000 },
+      scrollTop: { configurable: true, writable: true, value: 600 },
+    });
+    fireEvent.scroll(transcript);
     scrollTo.mockClear();
-    // jsdom lays nothing out, so the transcript's content is given a height
-    // that grows, and the viewport's mutation observer is let run.
-    Object.defineProperty(screen.getByTestId("ai-transcript"), "scrollHeight", {
+    Object.defineProperty(transcript, "scrollHeight", {
       configurable: true,
-      value: 500,
+      value: 1300,
     });
 
     view.rerender(
@@ -2776,7 +2790,7 @@ describe("AiAssistantContents", () => {
     expect(screen.queryByRole("button", { name: /^Activity/u })).toBeNull();
   });
 
-  test("does not follow new content after the reader scrolls more than 96px from the end", async () => {
+  test("does not pull a reader who has scrolled up back down to new content", async () => {
     // eslint-disable-next-line @typescript-eslint/unbound-method -- Saved only for restoration.
     const originalScrollTo = window.HTMLElement.prototype.scrollTo;
     const originalRequestAnimationFrame = window.requestAnimationFrame;
