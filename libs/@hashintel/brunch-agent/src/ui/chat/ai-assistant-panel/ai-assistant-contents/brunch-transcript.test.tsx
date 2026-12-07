@@ -172,3 +172,24 @@ test("a finished message's host-drawn fold doesn't render while a later reply st
   // The streaming reply's fold did render, so the count above is live.
   expect(foldRenders.get("streaming") ?? 0).toBeGreaterThan(streamingBefore);
 });
+
+test("a host without a note of its own keeps a note's text parts a line apart", () => {
+  render(
+    <Harness
+      messages={[
+        {
+          id: "n1",
+          role: "system",
+          parts: [
+            { type: "text", text: "Short interview" },
+            { type: "text", text: "Ask less" },
+          ],
+        },
+      ]}
+      isRunning={false}
+    />,
+  );
+  const text = screen.getByRole("note").lastElementChild;
+  expect(text?.textContent).toBe("Short interview\nAsk less");
+  expect(text?.className).toContain("pre-line");
+});
