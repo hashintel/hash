@@ -105,9 +105,32 @@ export const acceptLiveToolEvent = (
       };
     case "tool-input-start":
     case "tool-input-delta": {
+      if (inputs.admitted.has(event.toolCallId)) {
+        if (event.kind === "tool-input-delta") {
+          return { ...inputs, lastSequences };
+        }
+        /*
+         * The record held this call before the live stream started it, as
+         * after a reload mid-submission. Its start still shows the record has
+         * passed every turn of the submission that finished before it.
+         */
+        return {
+          ...inputs,
+          lastSequences,
+          pending: withoutPending(inputs.pending, (input) => {
+            const finishedAt = inputs.finishedTurns.get(
+              turnKey(input.submissionId, input.turnId),
+            );
+            return (
+              input.submissionId === event.submissionId &&
+              finishedAt !== undefined &&
+              finishedAt < event.sequence
+            );
+          }),
+        };
+      }
       const existing = inputs.pending.get(event.toolCallId);
       if (
-        inputs.admitted.has(event.toolCallId) ||
         inputs.finishedTurns.has(turnKey(event.submissionId, event.turnId)) ||
         (existing !== undefined &&
           (existing.turnId !== event.turnId ||
@@ -139,7 +162,8 @@ export const acceptLiveToolEvent = (
  * shows settled. A finished turn's input the record never held belongs to a
  * superseded model attempt; it goes once the record holds a call the live
  * stream started after that turn finished, which shows the record has passed
- * the turn's end. An attempt that failed mid-call and whose retry writes no
+ * the turn's end, whether the record holds that call before or after the live
+ * stream starts it. An attempt that failed mid-call and whose retry writes no
  * call keeps its partial input until the submission settles.
  */
 export const admitLiveToolInputs = (
