@@ -118,6 +118,19 @@ test("drops a superseded attempt's input once the record holds a call started af
   ).toEqual({});
 });
 
+test("drops a superseded attempt's input when the record holds the replacement before the live channel starts it", () => {
+  const finished = accept([
+    start(0, "superseded"),
+    delta(1, "superseded", "{"),
+    turnFinished(2),
+  ]);
+  const recordAhead = admitLiveToolInputs(finished, holding("replacement"));
+  expect(inputTexts(recordAhead)).toEqual({ superseded: "{" });
+  expect(
+    inputTexts(accept([start(3, "replacement", "turn-2")], recordAhead)),
+  ).toEqual({});
+});
+
 test("keeps a finished turn's input when the record holds only a call started before the turn finished", () => {
   const finished = accept([
     start(0, "call-a"),
