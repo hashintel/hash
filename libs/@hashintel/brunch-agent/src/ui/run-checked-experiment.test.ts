@@ -12,6 +12,7 @@ import {
 import { sirModel } from "@hashintel/petrinaut-core/examples";
 
 import {
+  experimentCodeCheckerStartTimeLimitMs,
   experimentCodeCheckTimeLimitMs,
   runCheckedExperiment,
 } from "./run-checked-experiment";
@@ -89,19 +90,45 @@ test("starts nothing for a request that doesn't compile, and fails as a run does
   });
 });
 
-/** A worker whose check never finishes, as a compile that runs away does. */
-const neverAnswering = () => {
-  const worker: CheckWorker & {
-    postMessage: Mock<CheckWorker["postMessage"]>;
-    terminate: Mock<CheckWorker["terminate"]>;
-  } = {
+type StandInWorker = CheckWorker & {
+  postMessage: Mock<CheckWorker["postMessage"]>;
+  terminate: Mock<CheckWorker["terminate"]>;
+  /** Posts `ready`, as the worker does once its module has loaded. */
+  ready: () => void;
+};
+
+/**
+ * A worker that posts only what a test tells it to: once `ready`, its check
+ * never finishes, as a compile that runs away does.
+ */
+const standInWorker = (): StandInWorker => {
+  const worker: StandInWorker = {
     onmessage: null,
     onerror: null,
     postMessage: vi.fn(),
     terminate: vi.fn(),
+    ready: () => worker.onmessage?.({ data: { kind: "ready" } }),
   };
-  vi.mocked(createCheckWorker).mockResolvedValueOnce(worker);
   return worker;
+};
+
+/** The next check's worker: never answers, and is ready when it starts. */
+const neverAnswering = () => {
+  const worker = standInWorker();
+  vi.mocked(createCheckWorker).mockImplementationOnce(async () => {
+    // On a later task, as a worker posts, once the check is listening.
+    setTimeout(() => worker.ready(), 0);
+    return worker;
+  });
+  return worker;
+};
+
+/** The next check's worker, which loads when the test resolves `load`. */
+const loadingLater = () => {
+  const worker = standInWorker();
+  const { promise, resolve } = Promise.withResolvers<CheckWorker>();
+  vi.mocked(createCheckWorker).mockReturnValueOnce(promise);
+  return { worker, load: () => resolve(worker) };
 };
 
 afterEach(() => {
@@ -265,4 +292,140 @@ test("fails without starting when the check's worker script doesn't load", async
   });
   expect(worker.terminate).toHaveBeenCalledOnce();
   expect(run).not.toHaveBeenCalled();
+});
+
+test("stops a check whose worker doesn't load within its own limit, and blames no code", async () => {
+  vi.useFakeTimers();
+  const worker = standInWorker();
+  vi.mocked(createCheckWorker).mockResolvedValueOnce(worker);
+  const run = vi.fn(async () => completed);
+  const pending = runCheckedExperiment(
+    { document: documentOf(sir), experiments: { run } },
+    sirRequest,
+  );
+  // Past the check's limit while loading: the check's limit hasn't started.
+  await vi.advanceTimersByTimeAsync(experimentCodeCheckTimeLimitMs);
+  expect(worker.terminate).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(
+    experimentCodeCheckerStartTimeLimitMs - experimentCodeCheckTimeLimitMs,
+  );
+
+  const result = await pending;
+  expect(worker.postMessage).not.toHaveBeenCalled();
+  expect(worker.terminate).toHaveBeenCalledOnce();
+  expect(run).not.toHaveBeenCalled();
+  expect(result).toMatchObject({ status: "error", experimentId: null });
+  expect(result.message).toMatch(/could not start within 30 seconds/);
+  expect(result.message).not.toMatch(/too large/);
+});
+
+test("times the check from the worker's ready, not from its start", async () => {
+  vi.useFakeTimers();
+  const worker = standInWorker();
+  vi.mocked(createCheckWorker).mockResolvedValueOnce(worker);
+  const run = vi.fn(async () => completed);
+  const pending = runCheckedExperiment(
+    { document: documentOf(sir), experiments: { run } },
+    sirRequest,
+  );
+  // A slow load, within its limit.
+  await vi.advanceTimersByTimeAsync(experimentCodeCheckerStartTimeLimitMs - 1);
+  worker.ready();
+  expect(worker.postMessage).toHaveBeenCalledOnce();
+  await vi.advanceTimersByTimeAsync(experimentCodeCheckTimeLimitMs - 1);
+  expect(worker.terminate).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(1);
+
+  const result = await pending;
+  expect(worker.terminate).toHaveBeenCalledOnce();
+  expect(run).not.toHaveBeenCalled();
+  expect(result.message).toMatch(/took longer than 10 seconds/);
+});
+
+test("terminates a worker that loads after the call aborted", async () => {
+  const { worker, load } = loadingLater();
+  const run = vi.fn(async () => completed);
+  const controller = new AbortController();
+  const pending = runCheckedExperiment(
+    { document: documentOf(sir), experiments: { run } },
+    sirRequest,
+    { signal: controller.signal },
+  );
+  controller.abort();
+  await expect(pending).resolves.toMatchObject({ status: "cancelled" });
+  load();
+  await vi.waitFor(() => expect(worker.terminate).toHaveBeenCalledOnce());
+  expect(worker.postMessage).not.toHaveBeenCalled();
+  expect(run).not.toHaveBeenCalled();
+});
+
+test("terminates a worker that loads after the load's limit passed", async () => {
+  vi.useFakeTimers();
+  const { worker, load } = loadingLater();
+  const run = vi.fn(async () => completed);
+  const pending = runCheckedExperiment(
+    { document: documentOf(sir), experiments: { run } },
+    sirRequest,
+  );
+  await vi.advanceTimersByTimeAsync(experimentCodeCheckerStartTimeLimitMs);
+  await expect(pending).resolves.toMatchObject({ status: "error" });
+  load();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(worker.terminate).toHaveBeenCalledOnce();
+  expect(run).not.toHaveBeenCalled();
+});
+
+test("starts nothing when the net changes while its code is checked", async () => {
+  const worker = new InProcessCheckWorker();
+  vi.mocked(createCheckWorker).mockResolvedValueOnce(worker);
+  const document = documentOf(sir);
+  // The same net, as a new object: what any edit gives.
+  const edited: SDCPN = { ...document.net.get() };
+  const net = { ...document.net, get: vi.fn(() => document.net.get()) };
+  const post = worker.postMessage.bind(worker);
+  // The edit lands once the check has read the net and is under way.
+  vi.spyOn(worker, "postMessage").mockImplementation((request) => {
+    post(request);
+    net.get.mockReturnValue(edited);
+  });
+  const run = vi.fn(async () => completed);
+  const result = await runCheckedExperiment(
+    { document: { ...document, net }, experiments: { run } },
+    sirRequest,
+  );
+  expect(run).not.toHaveBeenCalled();
+  expect(result).toMatchObject({
+    status: "error",
+    experimentId: null,
+    name: "Outbreak",
+    runsCompleted: 0,
+    metrics: [],
+  });
+  expect(result.message).toMatch(
+    /net changed while its code was being checked/,
+  );
+});
+
+test("starts nothing when the net's imports change while its code is checked", async () => {
+  const worker = new InProcessCheckWorker();
+  vi.mocked(createCheckWorker).mockResolvedValueOnce(worker);
+  const document = documentOf(sir);
+  const imports = {
+    ...document.imports,
+    get: vi.fn(() => document.imports.get()),
+  };
+  const post = worker.postMessage.bind(worker);
+  vi.spyOn(worker, "postMessage").mockImplementation((request) => {
+    post(request);
+    imports.get.mockReturnValue(new Map());
+  });
+  const run = vi.fn(async () => completed);
+  const result = await runCheckedExperiment(
+    { document: { ...document, imports }, experiments: { run } },
+    sirRequest,
+  );
+  expect(run).not.toHaveBeenCalled();
+  expect(result.message).toMatch(
+    /net changed while its code was being checked/,
+  );
 });
