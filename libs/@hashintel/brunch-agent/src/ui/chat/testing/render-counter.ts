@@ -8,6 +8,9 @@
  * A message's components are those under the fiber keyed by its id, as
  * assistant-ui keys each message of `ThreadPrimitive.Messages`. A component
  * outside every message counts under no id.
+ *
+ * It counts work React kept: a component that runs and then bails out is not
+ * counted, as in React DevTools.
  */
 
 /** The fields of React's fiber this walk reads. */
