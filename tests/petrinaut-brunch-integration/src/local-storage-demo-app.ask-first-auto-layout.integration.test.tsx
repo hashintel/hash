@@ -143,6 +143,15 @@ const arrangedDefinition: SDCPN = {
   parameters: [],
 };
 
+/** A net with nothing on it yet, for the agent to build. */
+const emptyDefinition: SDCPN = {
+  places: [],
+  transitions: [],
+  types: [],
+  differentialEquations: [],
+  parameters: [],
+};
+
 const positionsOf = (definition: SDCPN) =>
   [...definition.places, ...definition.transitions].map(({ id, x, y }) => ({
     id,
@@ -166,18 +175,27 @@ const addedPlace = {
   x: 0,
   y: 0,
 };
+/** A second place, stacked on the first, when the agent builds a net. */
+const secondAddedPlace = {
+  ...addedPlace,
+  id: toPetrinautId("done"),
+  name: "Done",
+};
 
 const runAskFirstLayout = async ({
   decision,
   askUserFirst = true,
-  agentChangesNetFirst = false,
+  seed = arrangedDefinition,
+  agentAdds = [],
   retryDecision,
 }: {
   /** The person's answer on the card; omitted when no card should appear. */
   readonly decision?: "Allow" | "Deny";
   readonly askUserFirst?: boolean;
-  /** Whether the agent adds a place before it calls for the layout. */
-  readonly agentChangesNetFirst?: boolean;
+  /** The net the page opens with. */
+  readonly seed?: SDCPN;
+  /** The places the agent adds, one call each, before it calls for the layout. */
+  readonly agentAdds?: readonly (typeof addedPlace)[];
   /**
    * The person's answer on a second card, when the agent calls for the layout
    * again without asking after the first; omitted for no second call.
@@ -193,19 +211,18 @@ const runAskFirstLayout = async ({
     models: [{ id: "faux-model", reasoning: true }],
   });
   let contextAfterLayout = "";
+  const agentChangesNetFirst = agentAdds.length > 0;
   faux.setResponses([
     fauxAssistantMessage(
       [fauxToolCall("readNetOutline", {}, { id: "outline-call" })],
       { stopReason: "toolUse" },
     ),
-    ...(agentChangesNetFirst
-      ? [
-          fauxAssistantMessage(
-            [fauxToolCall("addPlace", addedPlace, { id: "add-place-call" })],
-            { stopReason: "toolUse" },
-          ),
-        ]
-      : []),
+    ...agentAdds.map((added) =>
+      fauxAssistantMessage(
+        [fauxToolCall("addPlace", added, { id: `add-${added.name}-call` })],
+        { stopReason: "toolUse" },
+      ),
+    ),
     fauxAssistantMessage(
       [fauxToolCall("applyAutoLayout", { askUserFirst }, { id: layoutCallId })],
       { stopReason: "toolUse" },
@@ -252,7 +269,7 @@ const runAskFirstLayout = async ({
           id: documentId,
           revisionId: "initial-revision",
           title: "Queue",
-          sdcpn: arrangedDefinition,
+          sdcpn: seed,
           lastUpdated: new Date(0).toISOString(),
         },
       }),
@@ -275,6 +292,7 @@ const runAskFirstLayout = async ({
     if (!openedDefinition)
       throw new Error("The real editor opened without a document");
     const initialPositions = positionsOf(openedDefinition);
+    let positionsAtCard: ReturnType<typeof positionsOf> | undefined;
     const seededIds = new Set(initialPositions.map(({ id }) => id));
     const seededPositionsOf = (definition: SDCPN | undefined) =>
       positionsOf(definition ?? openedDefinition).filter(({ id }) =>
@@ -304,6 +322,7 @@ const runAskFirstLayout = async ({
       // Nothing moves while the person decides.
       if (!agentChangesNetFirst) expect(changeCount).toBe(0);
       expect(seededPositionsOf(handle.doc())).toEqual(initialPositions);
+      positionsAtCard = positionsOf(handle.doc() ?? openedDefinition);
       fireEvent.click(screen.getByRole("button", { name: decision }));
     }
 
@@ -357,6 +376,7 @@ const runAskFirstLayout = async ({
       layoutResults,
       retryLayoutResults,
       initialPositions,
+      positionsAtCard,
       finalPositions: positionsOf(finalDefinition),
       finalSeededPositions: seededPositionsOf(finalDefinition),
       finalPlaceIds: finalDefinition.places.map(({ id }) => id),
@@ -392,7 +412,7 @@ test("an ask-first auto layout the person allows runs through Brunch's held call
   expect(run.finalPositions).not.toEqual(run.initialPositions);
 }, 30_000);
 
-test("an auto layout the agent doesn't ask about still asks on a net the agent hasn't changed, and Deny tells it nothing changed", async () => {
+test("an auto layout the agent doesn't ask about asks on the person's net the agent hasn't changed, and Deny tells it nothing changed", async () => {
   // The seeded net is the person's: the agent has made no change to it.
   const run = await runAskFirstLayout({
     decision: "Deny",
@@ -425,11 +445,13 @@ test("an ask-first auto layout the person denies tells the agent nothing changed
   expect(run.contextAfterLayout).toContain(declinedOutput.reason);
 }, 30_000);
 
-test("an auto layout the agent doesn't ask about runs without asking on a net exactly as the agent left it", async () => {
-  // The agent changes the net itself, and the person changes nothing after.
+test("an auto layout the agent doesn't ask about runs without asking on a net the agent built from empty", async () => {
+  // The page opens on an empty net; the agent builds it, and the person
+  // changes nothing after.
   const run = await runAskFirstLayout({
     askUserFirst: false,
-    agentChangesNetFirst: true,
+    seed: emptyDefinition,
+    agentAdds: [addedPlace, secondAddedPlace],
   });
   expect(run.approvalCardShown).toBe(false);
   expect(run.layoutCallPaths.length).toBeGreaterThan(0);
@@ -442,19 +464,36 @@ test("an auto layout the agent doesn't ask about runs without asking on a net ex
       output: { applied: true },
     },
   ]);
-  expect(run.finalPlaceIds).toContain(addedPlace.id);
-  // The person's stacked nodes were spread out by the layout.
-  const seededIds = new Set(run.initialPositions.map(({ id }) => id));
-  expect(run.finalPositions.filter(({ id }) => seededIds.has(id))).not.toEqual(
-    run.initialPositions,
+  expect(run.finalPlaceIds).toEqual([addedPlace.id, secondAddedPlace.id]);
+  // The agent's two stacked places were spread out by the layout.
+  expect(run.finalPositions).not.toEqual(
+    [addedPlace, secondAddedPlace].map(({ id, x, y }) => ({ id, x, y })),
   );
 }, 30_000);
 
-test("after the person denies an auto layout, the agent's next one asks again, though the agent doesn't ask", async () => {
-  // The agent changes the net, asks before laying it out, and the person
-  // denies; it then calls for the layout again without asking.
+test("an auto layout the agent doesn't ask about asks once the agent has added to the person's net, and Deny keeps their arrangement", async () => {
   const run = await runAskFirstLayout({
-    agentChangesNetFirst: true,
+    decision: "Deny",
+    askUserFirst: false,
+    agentAdds: [addedPlace],
+  });
+  expect(run.layoutCallPaths.length).toBeGreaterThan(0);
+  expect(run.failurePaths).toEqual([]);
+  expect(run.layoutResults).toMatchObject([
+    { toolCallId: layoutCallId, toolName: "applyAutoLayout" },
+  ]);
+  expect(run.layoutResults[0]?.output).toEqual(declinedOutput);
+  expect(run.finalPlaceIds).toContain(addedPlace.id);
+  expect(run.finalSeededPositions).toEqual(run.initialPositions);
+  expect(run.contextAfterLayout).toContain(declinedOutput.reason);
+}, 30_000);
+
+test("after the person denies an auto layout on a net the agent built from empty, the agent's next one asks again, though the agent doesn't ask", async () => {
+  // The agent builds the net from empty, asks before laying it out, and the
+  // person denies; it then calls for the layout again without asking.
+  const run = await runAskFirstLayout({
+    seed: emptyDefinition,
+    agentAdds: [addedPlace, secondAddedPlace],
     decision: "Deny",
     retryDecision: "Deny",
   });
@@ -468,8 +507,9 @@ test("after the person denies an auto layout, the agent's next one asks again, t
     { toolCallId: retryLayoutCallId, toolName: "applyAutoLayout" },
   ]);
   expect(run.retryLayoutResults[0]?.output).toEqual(declinedOutput);
-  // The agent's place is in; the person's arrangement never moved.
-  expect(run.finalPlaceIds).toContain(addedPlace.id);
-  expect(run.finalSeededPositions).toEqual(run.initialPositions);
+  // The agent's places are in, where it put them; nothing was laid out.
+  expect(run.finalPlaceIds).toEqual([addedPlace.id, secondAddedPlace.id]);
+  expect(run.positionsAtCard).toBeDefined();
+  expect(run.finalPositions).toEqual(run.positionsAtCard);
   expect(run.contextAfterLayout).toContain(declinedOutput.reason);
 }, 30_000);

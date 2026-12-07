@@ -447,7 +447,7 @@ describe("Brunch destructive edit approval", () => {
       createBrunchMutationAdmission({
         approval: coordinator,
         readDefinition: () => undefined,
-        netIsAsModelLeftIt: () => false,
+        netIsAsModelBuiltIt: () => false,
         forgetModelChange: () => {},
       })({
         toolCallId: "remove-1",
@@ -566,7 +566,7 @@ describe("Brunch save approval card", () => {
       createBrunchMutationAdmission({
         approval: coordinator,
         readDefinition: () => undefined,
-        netIsAsModelLeftIt: () => false,
+        netIsAsModelBuiltIt: () => false,
         forgetModelChange: () => {},
         hostSave: {
           read: () => ({ title: "Net", lastSavedTime: null, refusal: null }),
@@ -603,12 +603,12 @@ describe("Brunch auto layout approval", () => {
   const admitLayout = (
     coordinator: ReturnType<typeof createBrunchMutationApprovalCoordinator>,
     askUserFirst: boolean,
-    netIsAsModelLeftIt = true,
+    netIsAsModelBuiltIt = true,
   ) =>
     createBrunchMutationAdmission({
       approval: coordinator,
       readDefinition: () => undefined,
-      netIsAsModelLeftIt: () => netIsAsModelLeftIt,
+      netIsAsModelBuiltIt: () => netIsAsModelBuiltIt,
       forgetModelChange: () => {},
     })({
       toolCallId: "layout-1",
@@ -617,7 +617,7 @@ describe("Brunch auto layout approval", () => {
       signal: new AbortController().signal,
     });
 
-  test("admits an auto layout the agent doesn't ask about without asking, on a net as the agent left it", async () => {
+  test("admits an auto layout the agent doesn't ask about without asking, on a net the agent built from empty", async () => {
     const coordinator = createBrunchMutationApprovalCoordinator();
     const request = vi.spyOn(coordinator, "request");
     await expect(admitLayout(coordinator, false, true)).resolves.toEqual({
@@ -626,7 +626,7 @@ describe("Brunch auto layout approval", () => {
     expect(request).not.toHaveBeenCalled();
   });
 
-  test("asks before an auto layout the agent doesn't ask about when the net has changed since the agent's last change", async () => {
+  test("asks before an auto layout the agent doesn't ask about on a net the agent didn't build from empty, or that has changed since", async () => {
     const coordinator = createBrunchMutationApprovalCoordinator();
     const admission = admitLayout(coordinator, false, false);
     expect(coordinator.hasPending("layout-1")).toBe(true);
@@ -640,7 +640,7 @@ describe("Brunch auto layout approval", () => {
     });
   });
 
-  test("asks before an ask-first auto layout even on a net as the agent left it", async () => {
+  test("asks before an ask-first auto layout even on a net the agent built from empty", async () => {
     const coordinator = createBrunchMutationApprovalCoordinator();
     const admission = admitLayout(coordinator, true, true);
     expect(coordinator.hasPending("layout-1")).toBe(true);
@@ -648,7 +648,7 @@ describe("Brunch auto layout approval", () => {
     await expect(admission).resolves.toEqual({ admitted: true });
   });
 
-  describe("after the person refuses an auto layout", () => {
+  describe("an auto layout the agent doesn't ask about, over the real host record", () => {
     const setup = () => {
       const instance = createPetrinaut({
         document: createJsonDocHandle({
@@ -673,26 +673,27 @@ describe("Brunch auto layout approval", () => {
       const admit = createBrunchMutationAdmission({
         approval: coordinator,
         readDefinition: () => instance.handle.doc(),
-        netIsAsModelLeftIt: host.netIsAsModelLeftIt,
+        netIsAsModelBuiltIt: host.netIsAsModelBuiltIt,
         forgetModelChange: host.forgetModelChange,
       });
       /** An applied agent change, as a held call records it. */
+      const placeNamed = (name: string) => ({
+        id: name.toLowerCase(),
+        name,
+        colorId: null,
+        dynamicsEnabled: false,
+        x: 0,
+        y: 0,
+        targetComponentId: null,
+      });
       const agentAddsPlace = (toolCallId: string, name: string) => {
         host.mapClientToolInput({
           toolName: "addPlace",
           toolCallId,
           input: {},
         });
-        instance.mutations.addPlace({
-          id: name.toLowerCase(),
-          name,
-          colorId: null,
-          dynamicsEnabled: false,
-          x: 0,
-          y: 0,
-          targetComponentId: null,
-        });
-        host.clientToolResultMetadataFor(toolCallId);
+        instance.mutations.addPlace(placeNamed(name));
+        host.clientToolResultMetadataFor(toolCallId, { applied: true });
       };
       const call = (
         toolCallId: string,
@@ -700,31 +701,75 @@ describe("Brunch auto layout approval", () => {
         input: unknown,
         signal = new AbortController().signal,
       ) => admit({ toolCallId, toolName, input, signal });
-      return { host, coordinator, agentAddsPlace, call };
+      /** Whether a layout with `askUserFirst: false` runs without a card. */
+      const runsWithoutAsking = async (toolCallId: string) => {
+        const admission = call(toolCallId, "applyAutoLayout", {
+          askUserFirst: false,
+        });
+        const asked = coordinator.hasPending(toolCallId);
+        if (asked) coordinator.resolve(toolCallId, "deny");
+        await admission;
+        return !asked;
+      };
+      return {
+        instance,
+        host,
+        coordinator,
+        agentAddsPlace,
+        placeNamed,
+        call,
+        runsWithoutAsking,
+      };
     };
 
-    test("a later auto layout the agent doesn't ask about asks, until the agent changes the net again", async () => {
-      const { host, coordinator, agentAddsPlace, call } = setup();
+    test("runs without asking on a net the agent built from empty, unchanged since", async () => {
+      const { agentAddsPlace, runsWithoutAsking } = setup();
       agentAddsPlace("create", "Queue");
-      expect(host.netIsAsModelLeftIt()).toBe(true);
+      agentAddsPlace("more", "Waiting");
+      await expect(runsWithoutAsking("layout-1")).resolves.toBe(true);
+    });
+
+    test("asks when the agent's change lands on the person's own net", async () => {
+      const { instance, placeNamed, agentAddsPlace, runsWithoutAsking } =
+        setup();
+      instance.mutations.addPlace(placeNamed("Arranged"));
+      agentAddsPlace("create", "Queue");
+      await expect(runsWithoutAsking("layout-1")).resolves.toBe(false);
+    });
+
+    test("asks when the person moves a node of the net the agent built", async () => {
+      const { instance, agentAddsPlace, runsWithoutAsking } = setup();
+      agentAddsPlace("create", "Queue");
+      instance.mutations.updatePlacePosition({
+        placeId: "queue",
+        position: { x: 120, y: 80 },
+        targetComponentId: null,
+      });
+      await expect(runsWithoutAsking("layout-1")).resolves.toBe(false);
+    });
+
+    test("asks after a reload, though the agent built the net before it", async () => {
+      const { instance, placeNamed, agentAddsPlace, runsWithoutAsking } =
+        setup();
+      // A reloaded page starts with the agent's earlier net and no record.
+      instance.mutations.addPlace(placeNamed("Queue"));
+      agentAddsPlace("again", "Waiting");
+      await expect(runsWithoutAsking("layout-1")).resolves.toBe(false);
+    });
+
+    test("after a Deny, a later auto layout the agent doesn't ask about asks, even once the agent changes the net again", async () => {
+      const { host, coordinator, agentAddsPlace, call, runsWithoutAsking } =
+        setup();
+      agentAddsPlace("create", "Queue");
+      expect(host.netIsAsModelBuiltIt()).toBe(true);
 
       const asked = call("layout-1", "applyAutoLayout", { askUserFirst: true });
       coordinator.resolve("layout-1", "deny");
       await expect(asked).resolves.toMatchObject({ admitted: false });
 
-      const retried = call("layout-2", "applyAutoLayout", {
-        askUserFirst: false,
-      });
-      expect(coordinator.hasPending("layout-2")).toBe(true);
-      coordinator.resolve("layout-2", "deny");
-      await expect(retried).resolves.toMatchObject({ admitted: false });
-
+      await expect(runsWithoutAsking("layout-2")).resolves.toBe(false);
       agentAddsPlace("again", "Waiting");
-      const request = vi.spyOn(coordinator, "request");
-      await expect(
-        call("layout-3", "applyAutoLayout", { askUserFirst: false }),
-      ).resolves.toEqual({ admitted: true });
-      expect(request).not.toHaveBeenCalled();
+      await expect(runsWithoutAsking("layout-3")).resolves.toBe(false);
     });
 
     test("a stop before approval counts as a refusal too", async () => {
@@ -751,7 +796,7 @@ describe("Brunch auto layout approval", () => {
       const removal = call("remove-1", "removePlace", { placeId: "queue" });
       coordinator.resolve("remove-1", "deny");
       await expect(removal).resolves.toMatchObject({ admitted: false });
-      expect(host.netIsAsModelLeftIt()).toBe(true);
+      expect(host.netIsAsModelBuiltIt()).toBe(true);
     });
   });
 
@@ -889,7 +934,7 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
       admit: createBrunchMutationAdmission({
         approval: coordinator,
         readDefinition: () => definition,
-        netIsAsModelLeftIt: () => false,
+        netIsAsModelBuiltIt: () => false,
         forgetModelChange: () => {},
         hostSave,
       }),

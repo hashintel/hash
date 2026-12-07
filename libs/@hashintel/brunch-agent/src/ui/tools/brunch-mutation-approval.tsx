@@ -276,7 +276,8 @@ const asksBeforeLayout = (input: unknown): boolean =>
 /**
  * Whether the user approves a call first: every call of a tool that removes
  * what the user built; an auto layout the agent asks about first, or one on
- * a net that isn't, positions included, as the agent's last change left it;
+ * a net the agent didn't build from empty in this page session or that
+ * anything else has changed since, positions included;
  * and a call of an update that would take arcs or fusion memberships off
  * `definition`, the open document. With none open there is nothing to take.
  */
@@ -284,13 +285,13 @@ const requiresBrunchMutationApproval = (
   toolName: string,
   input: unknown,
   definition: SDCPN | undefined,
-  netIsAsModelLeftIt: () => boolean,
+  netIsAsModelBuiltIt: () => boolean,
 ): boolean => {
   const { destructive, prunes } = browserToolFacts(toolName);
   return (
     destructive ||
     (toolName === layoutToolName &&
-      (asksBeforeLayout(input) || !netIsAsModelLeftIt())) ||
+      (asksBeforeLayout(input) || !netIsAsModelBuiltIt())) ||
     (prunes &&
       definition !== undefined &&
       canonicalCallsOf(toolName, input).some((call) =>
@@ -509,22 +510,23 @@ const saveNotStarted = (reason: string): HashSaveOutcome => ({
  * applied. A save asks every time, after the host's own refusals, which
  * settle the same way without a card. `readDefinition` reads the open
  * document as the call's turn finds it, which says what an update would take
- * with it; `netIsAsModelLeftIt` says whether anything, positions included,
- * has changed the net since the agent's last change to it. A refused auto
- * layout, denied or stopped, calls `forgetModelChange`, so every later one
- * asks until the agent changes the net again.
+ * with it; `netIsAsModelBuiltIt` says whether the agent built the net from
+ * empty in this page session with nothing else changing it, positions
+ * included. A refused auto layout, denied or stopped, calls
+ * `forgetModelChange`, so every later one asks until the agent builds a net
+ * from empty again.
  */
 export const createBrunchMutationAdmission =
   ({
     approval,
     readDefinition,
-    netIsAsModelLeftIt,
+    netIsAsModelBuiltIt,
     forgetModelChange,
     hostSave,
   }: {
     readonly approval: BrunchMutationApprovalCoordinator;
     readonly readDefinition: () => SDCPN | undefined;
-    readonly netIsAsModelLeftIt: () => boolean;
+    readonly netIsAsModelBuiltIt: () => boolean;
     readonly forgetModelChange: () => void;
     readonly hostSave?: BrunchHostSave;
   }): InBandBrowserCallAdmission =>
@@ -547,7 +549,7 @@ export const createBrunchMutationAdmission =
         toolName,
         input,
         readDefinition(),
-        netIsAsModelLeftIt,
+        netIsAsModelBuiltIt,
       )
     )
       return { admitted: true };

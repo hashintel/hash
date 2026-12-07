@@ -18,9 +18,11 @@ import {
   resolvePetrinautHandleCapabilities,
   type ImportStates,
   type PetrinautDocHandle,
+  type SDCPN,
 } from "@hashintel/petrinaut-core";
 
 import { executePetrinautAiMutation } from "../chat/ai-assistant-panel";
+import { summarizeApplyAutoLayout } from "../chat/ai-assistant-panel/tool-summaries";
 import {
   type DocumentRevision,
   documentRevisionOf,
@@ -106,6 +108,36 @@ const currentPositionedRevision = (
 };
 
 /**
+ * Whether the net has nothing an auto layout would move: no place, transition
+ * or component instance at its root or in any of its components. Types,
+ * parameters and equations hold no position, so they don't count.
+ */
+const hasNoNodes = (definition: SDCPN): boolean =>
+  [definition, ...(definition.components ?? [])].every(
+    (net) =>
+      net.places.length === 0 &&
+      net.transitions.length === 0 &&
+      (net.componentInstances ?? []).length === 0,
+  );
+
+/** What an auto layout that moved nothing reports, as the panel words it. */
+const layoutHadNoEffectTitle = summarizeApplyAutoLayout({
+  commitCount: 0,
+}).title;
+
+/**
+ * Whether a call's output says it changed nothing itself: a refusal, or an
+ * auto layout that found every node already in place.
+ */
+const outputChangedNothing = (toolName: string, output: unknown): boolean =>
+  typeof output === "object" &&
+  output !== null &&
+  (("applied" in output && output.applied === false) ||
+    (toolName === "applyAutoLayout" &&
+      "title" in output &&
+      output.title === layoutHadNoEffectTitle));
+
+/**
  * The net as a read shows it: its title, its definition at `detail` (the
  * readers' projections, or all of it), the document's enabled extensions,
  * and the libraries it imports or is offered, where there are any.
@@ -150,11 +182,83 @@ export const createCanonicalPetrinautHostTools = (
     else positionedBefore.set(toolCallId, positioned);
   };
   /**
-   * The net, positions included, as the model's last applied change in this
-   * page session left it. Unset until the model changes the net here; replay
-   * seeds nothing, since history records no positions.
+   * The net, positions included, as the model's last applied change left it,
+   * while the model has built it from empty in this page session with nothing
+   * else changing it in between. Unset otherwise; replay seeds nothing, since
+   * history records no positions.
    */
-  let modelLeftNet: PositionedRevision | undefined;
+  let modelBuiltNet: PositionedRevision | undefined;
+  /** Whether the net had no nodes when each prepared call started. */
+  const emptyBefore = new Map<string, boolean>();
+  /**
+   * The document's changes while a prepared call runs, positions included,
+   * so the call's own commit can be told from anyone else's. One call at a
+   * time changes the net, so a new one stops any watch left by a call that
+   * failed before it reported.
+   */
+  let watch:
+    | {
+        readonly toolCallId: string;
+        readonly changes: PositionedRevision[];
+        readonly stop: () => void;
+      }
+    | undefined;
+  const stopWatch = (toolCallId?: string) => {
+    if (watch === undefined) return undefined;
+    if (toolCallId !== undefined && watch.toolCallId !== toolCallId)
+      return undefined;
+    const { changes, stop } = watch;
+    stop();
+    watch = undefined;
+    return changes;
+  };
+  const watchChanges = (toolCallId: string, handle: PetrinautDocHandle) => {
+    stopWatch();
+    const changes: PositionedRevision[] = [];
+    const stop = handle.subscribe(({ next }) => {
+      changes.push(positionedRevisionOf(next));
+    });
+    watch = { toolCallId, changes, stop };
+  };
+  /**
+   * Extends the model's chain with a call it changed the net with, or ends it.
+   * `changes` are the document's changes while the call ran; the model's own
+   * commit is the first, and only, one when its output says it changed
+   * something. Any other change is someone else's.
+   */
+  const recordModelChange = ({
+    toolCallId,
+    toolName,
+    output,
+    changes,
+  }: {
+    readonly toolCallId: string;
+    readonly toolName: string | undefined;
+    readonly output: unknown;
+    readonly changes: readonly PositionedRevision[] | undefined;
+  }) => {
+    const from = positionedBefore.get(toolCallId);
+    // Never started on the net (declined, or replayed): nothing to record.
+    if (from === undefined) return;
+    if (changes === undefined) {
+      // Unwatched: nothing can tell its change from anyone else's.
+      if (currentPositionedRevision(input.handle) !== from)
+        modelBuiltNet = undefined;
+      return;
+    }
+    const ownChanges =
+      toolName !== undefined && outputChangedNothing(toolName, output) ? 0 : 1;
+    if (changes.length > ownChanges) {
+      modelBuiltNet = undefined;
+      return;
+    }
+    const [committed] = changes;
+    if (committed === undefined) return;
+    const continuesChain =
+      emptyBefore.get(toolCallId) === true ||
+      (modelBuiltNet !== undefined && from === modelBuiltNet);
+    modelBuiltNet = continuesChain ? committed : undefined;
+  };
   const toolNames = new Map<string, string>();
   const prepared = new Set<string>();
   const replay =
@@ -323,19 +427,21 @@ export const createCanonicalPetrinautHostTools = (
       return false;
     },
     /**
-     * Whether the net, node positions included, is exactly as the model's
-     * last applied change in this page session left it. False before the
-     * model has changed it here, and after anyone else has.
+     * Whether the model built the net from empty in this page session and it
+     * is, node positions included, exactly as the model's last applied change
+     * left it. False until the model starts a net from empty here, and for
+     * good once anything else changes it: a later model change on top of
+     * someone else's never makes it true again.
      */
-    netIsAsModelLeftIt: (): boolean =>
-      modelLeftNet !== undefined &&
-      currentPositionedRevision(input.handle) === modelLeftNet,
+    netIsAsModelBuiltIt: (): boolean =>
+      modelBuiltNet !== undefined &&
+      currentPositionedRevision(input.handle) === modelBuiltNet,
     /**
-     * Forgets the model's last change, so the net counts as not as the model
-     * left it until the model's next applied change to it.
+     * Forgets the model's changes, so the net counts as not built by the
+     * model until it builds one from empty again.
      */
     forgetModelChange: (): void => {
-      modelLeftNet = undefined;
+      modelBuiltNet = undefined;
     },
     mapClientToolInput: ({
       input: rawInput,
@@ -366,12 +472,22 @@ export const createCanonicalPetrinautHostTools = (
       prepared.add(toolCallId);
       toolNames.set(toolCallId, toolName);
       stampBefore(toolCallId, input.handle);
+      const definition = input.handle.doc();
+      emptyBefore.set(
+        toolCallId,
+        definition !== undefined && hasNoNodes(definition),
+      );
+      if (browserToolFacts(toolName).documentRevision === "change")
+        watchChanges(toolCallId, input.handle);
       return rawInput;
     },
     clientToolResultMetadataFor: (
       toolCallId: string,
-      _output?: unknown,
+      output?: unknown,
     ): ClientToolResultMetadata | undefined => {
+      // The document as this call's own change committed it, before any
+      // later render wait let someone else's change in.
+      const changes = stopWatch(toolCallId);
       const existing = metadata.get(toolCallId);
       if (existing) return existing;
       const toolName = toolNames.get(toolCallId);
@@ -390,15 +506,8 @@ export const createCanonicalPetrinautHostTools = (
         recorded === "change";
       if (changed) producedFrom.set(revisionAfter, revisionBefore);
       // An auto layout moves only positions, which the revision leaves out.
-      const positionedAfter = currentPositionedRevision(input.handle);
-      const positionedFrom = positionedBefore.get(toolCallId);
-      if (
-        recorded === "change" &&
-        positionedFrom !== undefined &&
-        positionedAfter !== undefined &&
-        positionedFrom !== positionedAfter
-      )
-        modelLeftNet = positionedAfter;
+      if (recorded === "change")
+        recordModelChange({ toolCallId, toolName, output, changes });
       const definition = changed ? input.handle.doc() : undefined;
       const result: ClientToolResultMetadata = {
         documentRevision: {

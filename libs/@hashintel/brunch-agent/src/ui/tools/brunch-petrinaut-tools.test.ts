@@ -8,6 +8,10 @@ import {
   toPetrinautId,
 } from "@hashintel/petrinaut-core";
 
+import {
+  summarizeApplyAutoLayout,
+  toPetrinautAiToolOutput,
+} from "../chat/ai-assistant-panel/tool-summaries";
 import { createTestEditorApi } from "../chat/testing/create-test-editor-api";
 import {
   createCanonicalPetrinautHostTools,
@@ -352,17 +356,18 @@ describe("net freshness", () => {
   });
 });
 
-describe("whether the net is as the model left it", () => {
+describe("whether the model built the net from empty, with nothing else since", () => {
   const addByModel = (
     { adapter, tool, params }: ReturnType<typeof setup>,
     toolCallId: string,
+    added = place,
   ) => {
     adapter.mapClientToolInput({
       toolName: "addPlace",
       toolCallId,
-      input: place,
+      input: added,
     });
-    const output = tool("addPlace").execute(params(place, toolCallId));
+    const output = tool("addPlace").execute(params(added, toolCallId));
     adapter.clientToolResultMetadataFor(toolCallId, output);
   };
   const moveQueue = (
@@ -374,80 +379,122 @@ describe("whether the net is as the model left it", () => {
       position,
       targetComponentId: null,
     });
+  /** The model's auto layout: `layout` stands for what it does to the document. */
+  const layoutByModel = (
+    net: ReturnType<typeof setup>,
+    toolCallId: string,
+    layout: () => void,
+    output: unknown = { applied: true, title: "Auto-laid out 1 node" },
+  ) => {
+    net.adapter.mapClientToolInput({
+      toolName: "applyAutoLayout",
+      toolCallId,
+      input: { askUserFirst: false },
+    });
+    layout();
+    return net.adapter.clientToolResultMetadataFor(toolCallId, output);
+  };
+  const waiting = { ...place, id: "waiting", name: "Waiting" };
+  /** What the panel reports for an auto layout that found every node in place. */
+  const movedNothing = toPetrinautAiToolOutput(
+    summarizeApplyAutoLayout({ commitCount: 0 }),
+  );
 
-  test("is true right after the model's change, with nothing since", () => {
+  test("is true once the model builds the net from empty, with nothing since", () => {
     const net = setup();
     addByModel(net, "create");
-    expect(net.adapter.netIsAsModelLeftIt()).toBe(true);
+    addByModel(net, "more", waiting);
+    expect(net.adapter.netIsAsModelBuiltIt()).toBe(true);
   });
 
   test("is false after the person's own edit", () => {
     const net = setup();
     addByModel(net, "create");
     net.instance.mutations.addPlace({ ...place, id: "hand", name: "Hand" });
-    expect(net.adapter.netIsAsModelLeftIt()).toBe(false);
+    expect(net.adapter.netIsAsModelBuiltIt()).toBe(false);
   });
 
   test("is false after the person only moves a node", () => {
     const net = setup();
     addByModel(net, "create");
     moveQueue(net, { x: 120, y: 80 });
-    expect(net.adapter.netIsAsModelLeftIt()).toBe(false);
+    expect(net.adapter.netIsAsModelBuiltIt()).toBe(false);
   });
 
-  test("is true right after the model's own auto layout, though the revision doesn't move", () => {
+  test("stays false when the model changes the net after the person has", () => {
     const net = setup();
     addByModel(net, "create");
     moveQueue(net, { x: 120, y: 80 });
-    const before = net.revision();
-    net.adapter.mapClientToolInput({
-      toolName: "applyAutoLayout",
-      toolCallId: "layout",
-      input: { askUserFirst: false },
-    });
-    // What the layout does to the document: it moves nodes.
-    moveQueue(net, { x: 300, y: 200 });
-    expect(
-      net.adapter.clientToolResultMetadataFor("layout", { applied: true }),
-    ).toEqual({ documentRevision: { before } });
-    expect(net.adapter.netIsAsModelLeftIt()).toBe(true);
+    addByModel(net, "more", waiting);
+    expect(net.adapter.netIsAsModelBuiltIt()).toBe(false);
   });
 
-  test("is false once the model's last change is forgotten, until the model changes the net again", () => {
+  test("is false when the model changes a net it didn't start from empty", () => {
+    const net = setup();
+    net.instance.mutations.addPlace(place);
+    expect(net.adapter.netIsAsModelBuiltIt()).toBe(false);
+    addByModel(net, "more", waiting);
+    expect(net.adapter.netIsAsModelBuiltIt()).toBe(false);
+  });
+
+  test("is true right after the model's own auto layout of a net it built, though the revision doesn't move", () => {
+    const net = setup();
+    addByModel(net, "create");
+    const before = net.revision();
+    expect(
+      layoutByModel(net, "layout", () => moveQueue(net, { x: 300, y: 200 })),
+    ).toEqual({ documentRevision: { before } });
+    expect(net.adapter.netIsAsModelBuiltIt()).toBe(true);
+  });
+
+  test("records the net as the model's own change committed it, not a move the person makes before the call reports", () => {
+    const net = setup();
+    addByModel(net, "create");
+    layoutByModel(net, "layout", () => {
+      moveQueue(net, { x: 300, y: 200 });
+      // The person drags while the layout waits for the canvas to draw it.
+      moveQueue(net, { x: 10, y: 10 });
+    });
+    expect(net.adapter.netIsAsModelBuiltIt()).toBe(false);
+  });
+
+  test("doesn't claim a move the person makes during an auto layout that moved nothing", () => {
+    const net = setup();
+    addByModel(net, "create");
+    layoutByModel(
+      net,
+      "layout",
+      () => moveQueue(net, { x: 10, y: 10 }),
+      movedNothing,
+    );
+    expect(net.adapter.netIsAsModelBuiltIt()).toBe(false);
+  });
+
+  test("an auto layout that moved nothing leaves the model's net standing", () => {
+    const net = setup();
+    addByModel(net, "create");
+    layoutByModel(net, "layout", () => {}, movedNothing);
+    expect(net.adapter.netIsAsModelBuiltIt()).toBe(true);
+  });
+
+  test("is false once the model's changes are forgotten, even after the model changes the net again", () => {
     const net = setup();
     addByModel(net, "create");
     net.adapter.forgetModelChange();
-    expect(net.adapter.netIsAsModelLeftIt()).toBe(false);
-    net.adapter.mapClientToolInput({
-      toolName: "applyAutoLayout",
-      toolCallId: "layout",
-      input: { askUserFirst: false },
-    });
-    moveQueue(net, { x: 300, y: 200 });
-    net.adapter.clientToolResultMetadataFor("layout", { applied: true });
-    expect(net.adapter.netIsAsModelLeftIt()).toBe(true);
+    expect(net.adapter.netIsAsModelBuiltIt()).toBe(false);
+    layoutByModel(net, "layout", () => moveQueue(net, { x: 300, y: 200 }));
+    expect(net.adapter.netIsAsModelBuiltIt()).toBe(false);
   });
 
   test("a call the model makes that changes nothing doesn't claim the person's moves", () => {
     const net = setup();
     addByModel(net, "create");
     moveQueue(net, { x: 120, y: 80 });
-    net.adapter.mapClientToolInput({
-      toolName: "applyAutoLayout",
-      toolCallId: "layout",
-      input: { askUserFirst: false },
-    });
-    net.adapter.clientToolResultMetadataFor("layout", { applied: false });
-    expect(net.adapter.netIsAsModelLeftIt()).toBe(false);
+    layoutByModel(net, "layout", () => {}, { applied: false });
+    expect(net.adapter.netIsAsModelBuiltIt()).toBe(false);
   });
 
-  test("is false on a net with content the model hasn't changed", () => {
-    const net = setup();
-    net.instance.mutations.addPlace(place);
-    expect(net.adapter.netIsAsModelLeftIt()).toBe(false);
-  });
-
-  test("is false after a reload until the model changes the net again, since history records no positions", () => {
+  test("is false after a reload, even once the model changes the net again, since history records no positions", () => {
     const replay = {
       calls: new Map([
         [
@@ -458,8 +505,8 @@ describe("whether the net is as the model left it", () => {
             output: {},
             metadata: {
               documentRevision: {
-                before: "r-seen",
-                after: documentRevisionOf(emptyNet),
+                before: documentRevisionOf(emptyNet),
+                after: "r-with-queue",
               },
             },
           },
@@ -467,11 +514,13 @@ describe("whether the net is as the model left it", () => {
       ]),
     };
     const net = setup(replay);
+    // The reloaded document holds what the replayed call added.
+    net.instance.mutations.addPlace(place);
     // The replayed call's result is reported again without running it.
     net.adapter.clientToolResultMetadataFor("create", {});
-    expect(net.adapter.netIsAsModelLeftIt()).toBe(false);
-    addByModel(net, "again");
-    expect(net.adapter.netIsAsModelLeftIt()).toBe(true);
+    expect(net.adapter.netIsAsModelBuiltIt()).toBe(false);
+    addByModel(net, "again", waiting);
+    expect(net.adapter.netIsAsModelBuiltIt()).toBe(false);
   });
 });
 

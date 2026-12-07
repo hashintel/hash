@@ -4531,7 +4531,7 @@ describe("AiAssistantPanel composer submissions", () => {
       admit: createBrunchMutationAdmission({
         approval: coordinator,
         readDefinition: () => readDefinition(),
-        netIsAsModelLeftIt: () => false,
+        netIsAsModelBuiltIt: () => false,
         forgetModelChange: () => {},
       }),
       acceptsRevision: () => true,

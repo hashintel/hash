@@ -730,8 +730,8 @@ export const useBrunchAssistant = ({
             admit: createBrunchMutationAdmission({
               approval: mutationApproval.coordinator,
               readDefinition: () => editor?.handle.doc(),
-              netIsAsModelLeftIt: () =>
-                canonicalHostTools?.netIsAsModelLeftIt() ?? false,
+              netIsAsModelBuiltIt: () =>
+                canonicalHostTools?.netIsAsModelBuiltIt() ?? false,
               forgetModelChange: () => canonicalHostTools?.forgetModelChange(),
               hostSave,
             }),
