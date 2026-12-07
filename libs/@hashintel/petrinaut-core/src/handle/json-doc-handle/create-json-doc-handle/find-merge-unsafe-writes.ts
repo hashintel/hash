@@ -20,16 +20,21 @@ const findUndefinedValues = (
   }
 };
 
+const isContainer = (
+  value: unknown,
+): value is Record<string | number, unknown> =>
+  typeof value === "object" && value !== null;
+
 const valueAt = (
   document: unknown,
   path: readonly (string | number)[],
 ): unknown => {
   let value = document;
   for (const key of path) {
-    if (typeof value !== "object" || value === null) {
+    if (!isContainer(value)) {
       return undefined;
     }
-    value = (value as Record<string | number, unknown>)[key];
+    value = value[key];
   }
   return value;
 };
@@ -46,7 +51,7 @@ export const findMergeUnsafeWrites = (
 ): string[] => {
   const found: string[] = [];
   for (const patch of patches) {
-    const path = patch.path as (string | number)[];
+    const { path } = patch;
     if (patch.op === "remove") {
       continue;
     }
