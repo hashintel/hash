@@ -62,8 +62,12 @@ export const featureFlaggedSections: Record<
   },
   supplyChain: {
     requiredFlags: ["supplyChain"],
-    // The flag decides whether the sidebar links to Supply Chain.
-    pathnames: [],
+    pathnames: [
+      "/supply-chain",
+      "/supply-chain/site/[site-id]",
+      "/supply-chain/site/[site-id]/opportunity/[opportunity-type]/[product-id]/[step-id]",
+      "/supply-chain/product/[product-id]",
+    ],
   },
 };
 

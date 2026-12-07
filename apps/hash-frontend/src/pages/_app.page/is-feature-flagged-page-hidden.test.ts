@@ -47,6 +47,23 @@ test.each(["/goals", "/goals/new"])(
   },
 );
 
+test.each([
+  "/supply-chain",
+  "/supply-chain/site/[site-id]",
+  "/supply-chain/site/[site-id]/opportunity/[opportunity-type]/[product-id]/[step-id]",
+  "/supply-chain/product/[product-id]",
+])("%s requires the supplyChain flag", (pathname) => {
+  expect(
+    isFeatureFlaggedPageHidden({ pathname, enabledFeatureFlags: [] }),
+  ).toBe(true);
+  expect(
+    isFeatureFlaggedPageHidden({
+      pathname,
+      enabledFeatureFlags: ["supplyChain"],
+    }),
+  ).toBe(false);
+});
+
 test.each(["/", "/entities", "/types", "/actions"])(
   "%s does not require a flag",
   (pathname) => {
