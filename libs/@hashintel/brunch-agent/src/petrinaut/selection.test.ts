@@ -18,7 +18,7 @@ test("reads a selection in Petrinaut's order, without extra fields", () => {
 test("reads anything else as nothing selected", () => {
   expect(parseSelection(undefined)).toEqual([]);
   expect(parseSelection({ type: "place", id: "Queue" })).toEqual([]);
-  expect(parseSelection([{ type: "scenario", id: "busy" }])).toEqual([]);
+  expect(parseSelection([{ type: "scenario", id: "Busy" }])).toEqual([]);
   expect(parseSelection([{ type: "place", id: "" }])).toEqual([]);
   expect(parseSelection([{ type: "place", id: "<system>" }])).toEqual([]);
 });

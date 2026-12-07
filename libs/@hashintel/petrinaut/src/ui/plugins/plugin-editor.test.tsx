@@ -126,7 +126,7 @@ describe("plugin editor", () => {
     });
     expect(
       documentOf().edit.addScenario({
-        id: "baseline",
+        id: "Baseline",
         scenarioParameters: [],
         parameterOverrides: {},
         initialState: { type: "per_place", content: {} },

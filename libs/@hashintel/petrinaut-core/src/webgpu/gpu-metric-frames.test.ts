@@ -68,8 +68,8 @@ describe("toGpuMetricSpecs", () => {
   });
 
   it("accepts a translatable expression metric, classified by its return type", () => {
-    // SIR's `infected_fraction` divides two counts, so its samples are real.
-    const spec = modelMetricSpec(sir, "infected_fraction");
+    // SIR's `InfectedFraction` divides two counts, so its samples are real.
+    const spec = modelMetricSpec(sir, "InfectedFraction");
 
     const result = toGpuMetricSpecs([spec], { sdcpn: sir });
 
@@ -77,7 +77,7 @@ describe("toGpuMetricSpecs", () => {
       ok: true,
       metrics: [
         {
-          id: "infected_fraction",
+          id: "InfectedFraction",
           integer: false,
           sampleRuns: "active",
           sample: { kind: "expression", hir: spec.artifact.hir },
@@ -93,7 +93,7 @@ describe("toGpuMetricSpecs", () => {
     const result = toGpuMetricSpecs(
       [
         { ...susceptibleCount, sampleRuns: "completed" },
-        modelMetricSpec(sir, "infected_fraction", {
+        modelMetricSpec(sir, "InfectedFraction", {
           sampleRuns: "all",
         }),
       ],
@@ -109,18 +109,18 @@ describe("toGpuMetricSpecs", () => {
 
   it("refuses an expression the shader cannot translate and names the construct", () => {
     const result = toGpuMetricSpecs(
-      [modelMetricSpec(production, "average_machine_damage")],
+      [modelMetricSpec(production, "AverageMachineDamage")],
       { sdcpn: production },
     );
 
     expect(result).toMatchObject({ ok: false });
     expect(result.ok ? "" : result.reason).toMatch(
-      /^Metric "average_machine_damage" cannot be translated to WGSL: `\.concat` joins the tokens of two places, which the shader reads one place at a time\.$/,
+      /^Metric "AverageMachineDamage" cannot be translated to WGSL: `\.concat` joins the tokens of two places, which the shader reads one place at a time\.$/,
     );
   });
 
   it("refuses an expression compiled without its HIR tree", () => {
-    const spec = modelMetricSpec(sir, "infected_fraction");
+    const spec = modelMetricSpec(sir, "InfectedFraction");
     const { hir: _stripped, ...artifact } = spec.artifact;
 
     const result = toGpuMetricSpecs([{ ...spec, artifact }], { sdcpn: sir });
@@ -128,7 +128,7 @@ describe("toGpuMetricSpecs", () => {
     expect(result).toStrictEqual({
       ok: false,
       reason:
-        'Metric "infected_fraction" was compiled without its HIR tree, which the GPU shader is generated from; compile with includeHir.',
+        'Metric "InfectedFraction" was compiled without its HIR tree, which the GPU shader is generated from; compile with includeHir.',
     });
   });
 
@@ -143,7 +143,7 @@ describe("toGpuMetricSpecs", () => {
   it("refuses a time aggregation before trying to translate", () => {
     const result = toGpuMetricSpecs(
       [
-        modelMetricSpec(sir, "infected_fraction", {
+        modelMetricSpec(sir, "InfectedFraction", {
           aggregateTime: "max",
         }),
       ],
@@ -153,7 +153,7 @@ describe("toGpuMetricSpecs", () => {
     expect(result).toStrictEqual({
       ok: false,
       reason:
-        'The GPU backend does not aggregate metrics over time yet; metric "infected_fraction" uses a time aggregation.',
+        'The GPU backend does not aggregate metrics over time yet; metric "InfectedFraction" uses a time aggregation.',
     });
   });
 
@@ -162,7 +162,7 @@ describe("toGpuMetricSpecs", () => {
       [
         susceptibleCount,
         infectionFirings,
-        modelMetricSpec(production, "average_machine_damage"),
+        modelMetricSpec(production, "AverageMachineDamage"),
       ],
       { sdcpn: sir },
     );
@@ -179,7 +179,7 @@ describe("toGpuMetricFrames", () => {
       data: Uint32Array.from([1, 0, 2, 1]),
       firstFrame: 3,
       frameCount: 1,
-      metricIds: ["infected_fraction"],
+      metricIds: ["InfectedFraction"],
       histogramBins: 4,
       windows: [{ lo: 0, stride: 0.25, integer: false }],
     });
@@ -187,7 +187,7 @@ describe("toGpuMetricFrames", () => {
     const frames = toGpuMetricFrames(
       [histogram!],
       [
-        modelMetricSpec(sir, "infected_fraction", {
+        modelMetricSpec(sir, "InfectedFraction", {
           runOutput: { type: "distribution" },
         }),
       ],
@@ -196,8 +196,8 @@ describe("toGpuMetricFrames", () => {
 
     expect(frames).toStrictEqual([
       {
-        metricId: "infected_fraction",
-        label: "infected_fraction",
+        metricId: "InfectedFraction",
+        label: "InfectedFraction",
         outputType: "distribution",
         frameNumber: 3,
         time: 1.5,
@@ -260,12 +260,12 @@ describe("toGpuMetricFrames", () => {
 
     const frames = toGpuMetricFrames(
       [
-        histogram("infected_fraction"),
+        histogram("InfectedFraction"),
         histogram("infections"),
         histogram("unknown"),
       ],
       [
-        modelMetricSpec(sir, "infected_fraction", {
+        modelMetricSpec(sir, "InfectedFraction", {
           aggregateRuns: "sum",
         }),
         infectionFirings,
@@ -274,7 +274,7 @@ describe("toGpuMetricFrames", () => {
     );
 
     expect(frames.map((frame) => frame.metricId)).toStrictEqual([
-      "infected_fraction",
+      "InfectedFraction",
     ]);
     expect(frames[0]).toMatchObject({
       outputType: "scalar",

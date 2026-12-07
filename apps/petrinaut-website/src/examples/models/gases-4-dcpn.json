@@ -1399,7 +1399,7 @@
   ],
   "scenarios": [
     {
-      "id": "three_tankers_normal_routes",
+      "id": "ThreeTankersNormalRoutes",
       "description": "The reference case: three tankers on the depot, routes at their nominal length.",
       "scenarioParameters": [],
       "parameterOverrides": {},
@@ -1822,7 +1822,7 @@
       }
     },
     {
-      "id": "three_tankers_longer_routes",
+      "id": "ThreeTankersLongerRoutes",
       "description": "Winter roads. Every route stretches by half, which is a question about the tail of the delay rather than its mean.",
       "scenarioParameters": [
         {
@@ -2267,7 +2267,7 @@
       }
     },
     {
-      "id": "two_tankers_normal_routes",
+      "id": "TwoTankersNormalRoutes",
       "description": "One trailer off the road. What the fleet can absorb.",
       "scenarioParameters": [],
       "parameterOverrides": {},
@@ -2669,7 +2669,7 @@
       }
     },
     {
-      "id": "slow_nitrogen_throttled_back",
+      "id": "SlowNitrogenThrottledBack",
       "description": "The slow-drawing customer cuts to a fifth of its usual draw. Its tank now sits nearly full with boil-off gas filling a small ullage, so the relief valve starts to cycle. This is the case where filling a tank up is the wrong thing to do.",
       "scenarioParameters": [
         {
@@ -3114,7 +3114,7 @@
       }
     },
     {
-      "id": "no_spot_hire",
+      "id": "NoSpotHire",
       "description": "The same net with hiring switched off, so the fleet is fixed at three. The difference against the base case is what the ability to hire is worth.",
       "scenarioParameters": [
         {
@@ -3561,82 +3561,82 @@
   ],
   "metrics": [
     {
-      "id": "loads_delivered",
+      "id": "LoadsDeliveredCount",
       "description": "Tanker drops made.",
       "code": "return state.places.LoadsDelivered.count;"
     },
     {
-      "id": "stockouts",
+      "id": "Stockouts",
       "description": "Times a customer line stopped for want of product.",
       "code": "return state.places.SteadyNitrogenStockouts.count + state.places.SlowNitrogenStockouts.count + state.places.CriticalOxygenStockouts.count;"
     },
     {
-      "id": "criticality_weighted_stockouts",
+      "id": "CriticalityWeightedStockouts",
       "description": "Stockouts weighted by how much the customer matters: the metals plant counts 3, the freezing plant 2, the laser shop 1. A total count cannot say whether the outages landed on the customer you could least afford to lose.",
       "code": "return 2 * state.places.SteadyNitrogenStockouts.count + 1 * state.places.SlowNitrogenStockouts.count + 3 * state.places.CriticalOxygenStockouts.count;"
     },
     {
-      "id": "vented_through_relief",
+      "id": "VentedThroughRelief",
       "description": "Units lost through a relief valve, in units at every level. Below the continuous levels the Vented place holds one token per unit, because the tank is a pile of one-unit tokens. From the continuous levels it holds one token per valve opening, each worth vent_loss units, so the count is scaled to keep this metric comparable down the sequence. Structurally reachable everywhere, and unreachable in practice below the continuous levels: under a level trigger the tank never fills completely, and with no pressure nothing else opens the valve.",
       "code": "return parameters.vent_loss * (state.places.SteadyNitrogenVented.count + state.places.SlowNitrogenVented.count + state.places.CriticalOxygenVented.count);"
     },
     {
-      "id": "evaporated",
+      "id": "Evaporated",
       "description": "Units lost to boil-off.",
       "code": "const boiled1 = state.places.SteadyNitrogenTank.tokens.reduce((sum, tank) => sum + tank.boiled, 0);\nconst boiled2 = state.places.SlowNitrogenTank.tokens.reduce((sum, tank) => sum + tank.boiled, 0);\nconst boiled3 = state.places.CriticalOxygenTank.tokens.reduce((sum, tank) => sum + tank.boiled, 0);\nreturn boiled1 + boiled2 + boiled3;"
     },
     {
-      "id": "surplus_lost_on_delivery",
+      "id": "SurplusLostOnDelivery",
       "description": "Units a tanker could not fit into the tank. From this level the arrival kernel fills the tank to capacity and drops the remainder, where levels 1 to 3 held the delivery back until it fit. It reads 0 in every scenario here, because the reorder trigger plus the largest possible outstanding order stays at least 14 units below capacity in all three tanks (40 of 54, 18 of 30, 44 of 58), so a load always fits. The metric guards that headroom against a change in trigger, payload or permit count.",
       "code": "const spilled1 = state.places.SteadyNitrogenTank.tokens.reduce((sum, tank) => sum + tank.spilled, 0);\nconst spilled2 = state.places.SlowNitrogenTank.tokens.reduce((sum, tank) => sum + tank.spilled, 0);\nconst spilled3 = state.places.CriticalOxygenTank.tokens.reduce((sum, tank) => sum + tank.spilled, 0);\nreturn spilled1 + spilled2 + spilled3;"
     },
     {
-      "id": "consumed",
+      "id": "Consumed",
       "description": "Units the customers actually used.",
       "code": "const drawn1 = state.places.SteadyNitrogenTank.tokens.reduce((sum, tank) => sum + tank.drawn, 0);\nconst drawn2 = state.places.SlowNitrogenTank.tokens.reduce((sum, tank) => sum + tank.drawn, 0);\nconst drawn3 = state.places.CriticalOxygenTank.tokens.reduce((sum, tank) => sum + tank.drawn, 0);\nreturn drawn1 + drawn2 + drawn3;"
     },
     {
-      "id": "stockouts_per_100_units",
+      "id": "StockoutsPer100Units",
       "description": "Stockouts against the volume actually drawn. A demand process that cannot go negative consumes more when it is more volatile, so a raw count would credit a volatile scenario for being busier as well as worse.",
       "code": "const drawn1 = state.places.SteadyNitrogenTank.tokens.reduce((sum, tank) => sum + tank.drawn, 0);\nconst drawn2 = state.places.SlowNitrogenTank.tokens.reduce((sum, tank) => sum + tank.drawn, 0);\nconst drawn3 = state.places.CriticalOxygenTank.tokens.reduce((sum, tank) => sum + tank.drawn, 0);\nconst drawnTotal = drawn1 + drawn2 + drawn3;\nreturn drawnTotal > 0 ? 100 * (state.places.SteadyNitrogenStockouts.count + state.places.SlowNitrogenStockouts.count + state.places.CriticalOxygenStockouts.count) / drawnTotal : 0;"
     },
     {
-      "id": "steady_nitrogen_stockouts",
+      "id": "SteadyNitrogenStockoutsCount",
       "description": "Times the food freezing plant stopped.",
       "code": "return state.places.SteadyNitrogenStockouts.count;"
     },
     {
-      "id": "slow_nitrogen_stockouts",
+      "id": "SlowNitrogenStockoutsCount",
       "description": "Times the laser cutting shop stopped.",
       "code": "return state.places.SlowNitrogenStockouts.count;"
     },
     {
-      "id": "critical_oxygen_stockouts",
+      "id": "CriticalOxygenStockoutsCount",
       "description": "Times the metals plant stopped.",
       "code": "return state.places.CriticalOxygenStockouts.count;"
     },
     {
-      "id": "level_in_tanks",
+      "id": "LevelInTanks",
       "description": "Units left across the three customer tanks at the end.",
       "code": "const level1 = state.places.SteadyNitrogenTank.tokens.reduce((sum, tank) => sum + tank.level, 0);\nconst level2 = state.places.SlowNitrogenTank.tokens.reduce((sum, tank) => sum + tank.level, 0);\nconst level3 = state.places.CriticalOxygenTank.tokens.reduce((sum, tank) => sum + tank.level, 0);\nreturn level1 + level2 + level3;"
     },
     {
-      "id": "relief_valve_openings",
+      "id": "ReliefValveOpenings",
       "description": "Times a relief valve lifted. The valve reseats below the setpoint, so a tank that stays near it cycles, and the count of openings says how hard the valve is working where the units vented say what it cost.",
       "code": "return state.places.SteadyNitrogenVented.count + state.places.SlowNitrogenVented.count + state.places.CriticalOxygenVented.count;"
     },
     {
-      "id": "pressure_at_slow_nitrogen",
+      "id": "PressureAtSlowNitrogen",
       "description": "Tank pressure at the slow-drawing customer, where boil-off gas has the least ullage to fill.",
       "code": "const tanks = state.places.SlowNitrogenTank.tokens;\nif (tanks.length === 0) return 0;\nreturn tanks[0].pressure;"
     },
     {
-      "id": "tankers_hired_in",
+      "id": "TankersHiredIn",
       "description": "Trailers created on demand. A fixed-population net cannot represent this at all.",
       "code": "return state.places.Hires.count;"
     },
     {
-      "id": "plant_outages",
+      "id": "PlantOutages",
       "description": "Times the air separation plant tripped and its customers were re-sourced onto longer routes.",
       "code": "return state.places.Outages.count;"
     }

@@ -437,7 +437,7 @@ describe("ExperimentsProvider", () => {
           await getValue().createExperiment(
             {
               name: "Owned sweep",
-              scenarioId: "baseline",
+              scenarioId: "Baseline",
               scenarioParameterValues: {
                 rate: { mode: "range", min: 0, max: 1 },
               },
@@ -452,7 +452,7 @@ describe("ExperimentsProvider", () => {
                 ...EMPTY_SDCPN,
                 scenarios: [
                   {
-                    id: "baseline",
+                    id: "Baseline",
                     scenarioParameters: [
                       { id: "rate", type: "real", default: 0.5 },
                     ],
@@ -1880,7 +1880,7 @@ describe("ExperimentsProvider", () => {
         ...EMPTY_SDCPN,
         scenarios: [
           {
-            id: "baseline",
+            id: "Baseline",
             scenarioParameters: [{ type: "real", id: "beta", default: 0.5 }],
             parameterOverrides: {},
             initialState: { type: "per_place", content: {} },
@@ -1896,7 +1896,7 @@ describe("ExperimentsProvider", () => {
       await act(async () => {
         experiment = await getValue().createExperiment({
           name: "Sweep",
-          scenarioId: "baseline",
+          scenarioId: "Baseline",
           scenarioParameterValues: { beta: { mode: "range", min: 0, max: 1 } },
           runCount: 8,
           seed: 42,
@@ -1913,7 +1913,7 @@ describe("ExperimentsProvider", () => {
       expect(experiment).toMatchObject({
         status: "initializing",
         sweep: { computing: false, selectionKey: "beta=25" },
-        scenario: { id: "baseline" },
+        scenario: { id: "Baseline" },
       });
       // The session took the move: a batch reached the worker, and the
       // navigation waits for its runs rather than failing.
@@ -1936,7 +1936,7 @@ describe("ExperimentsProvider", () => {
         ...EMPTY_SDCPN,
         scenarios: [
           {
-            id: "baseline",
+            id: "Baseline",
             scenarioParameters: [{ type: "real", id: "beta", default: 0.5 }],
             parameterOverrides: {},
             initialState: { type: "per_place", content: {} },
@@ -1949,7 +1949,7 @@ describe("ExperimentsProvider", () => {
     await act(async () => {
       experimentId = await createSelectedExperiment(getValue, {
         name: "Sweep",
-        scenarioId: "baseline",
+        scenarioId: "Baseline",
         scenarioParameterValues: { beta: { mode: "range", min: 0, max: 1 } },
         runCount: 8,
         seed: 42,
@@ -2005,7 +2005,7 @@ describe("ExperimentsProvider", () => {
         ...EMPTY_SDCPN,
         scenarios: [
           {
-            id: "baseline",
+            id: "Baseline",
             scenarioParameters: [{ type: "real", id: "beta", default: 0.5 }],
             parameterOverrides: {},
             initialState: { type: "per_place", content: {} },
@@ -2018,7 +2018,7 @@ describe("ExperimentsProvider", () => {
     await act(async () => {
       experimentId = await createSelectedExperiment(getValue, {
         name: "Sweep",
-        scenarioId: "baseline",
+        scenarioId: "Baseline",
         scenarioParameterValues: { beta: { mode: "range", min: 0, max: 1 } },
         runCount: 8,
         seed: 42,

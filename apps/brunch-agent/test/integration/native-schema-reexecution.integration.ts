@@ -35,16 +35,16 @@ const record = (event: Record<string, unknown>) =>
 const rawDraft = {
   experiment: {
     name: "Vans on the parcel route",
-    scenarioId: "peak",
+    scenarioId: "Peak",
     scenarioParameterValues: { vans: { mode: "range", min: 2, max: 8 } },
     runCount: 40,
     seed: 7,
     dt: 0.5,
     maxTime: 120,
-    metricIds: ["wait_time", "late_parcels"],
+    metricIds: ["WaitTime", "LateParcels"],
     execution: {
       mode: "optimize",
-      objectiveMetricId: "wait_time",
+      objectiveMetricId: "WaitTime",
       direction: "minimize",
       steps: 10,
       runsPerStep: 4,
@@ -55,7 +55,7 @@ const rawDraft = {
     {
       condition: "No parcel may wait more than 30 minutes.",
       reason: "The request carries no constraints.",
-      reportedByMetricId: "late_parcels",
+      reportedByMetricId: "LateParcels",
     },
   ],
 };

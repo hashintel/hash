@@ -3,7 +3,7 @@ import { petrinautOptimizationManifestSchema } from ".";
 import type { PetrinautOptimizationManifest } from ".";
 
 const scenario = {
-  id: "baseline",
+  id: "Baseline",
   scenarioParameters: [
     { id: "rate", type: "real" as const, default: 0.5 },
     { id: "count", type: "integer" as const, default: 10 },
@@ -33,11 +33,11 @@ export const createOptimizationManifestInput = () => ({
       components: [],
       componentInstances: [],
       scenarios: [scenario],
-      metrics: [{ id: "profit", code: "return 1;" }],
+      metrics: [{ id: "Profit", code: "return 1;" }],
     },
   },
   scenario: {
-    id: "baseline",
+    id: "Baseline",
     parameterBindings: {
       rate: {
         kind: "optimize" as const,
@@ -65,7 +65,7 @@ export const createOptimizationManifestInput = () => ({
       share: { kind: "fixed" as const, value: 0.25 },
     },
   },
-  objective: { metricId: "profit", direction: "maximize" as const },
+  objective: { metricId: "Profit", direction: "maximize" as const },
   execution: { seed: 42, dt: 0.1, maxTime: 100 },
   study: { trials: 20, sampler: "tpe" as const },
 });

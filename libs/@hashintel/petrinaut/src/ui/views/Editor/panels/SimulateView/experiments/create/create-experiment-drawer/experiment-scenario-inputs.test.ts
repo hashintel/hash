@@ -15,7 +15,7 @@ const context: AdHocSynthesisContext = {
 };
 
 const scenario: Scenario = {
-  id: "scenario",
+  id: "Scenario",
   scenarioParameters: [
     { type: "real", id: "load", default: 10 },
     { type: "integer", id: "seed_count", default: 3 },

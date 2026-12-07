@@ -44,7 +44,7 @@ const frame = ({
   stats?: ReactNode;
 } = {}) => (
   <DrawerFrame
-    title="SIR transmission sweep · seasonal_flu · 100 runs"
+    title="SIR transmission sweep · SeasonalFlu · 100 runs"
     headline={<span>Step 3 of 30</span>}
     stats={
       <>
@@ -77,7 +77,7 @@ describe("DrawerFrame", () => {
 
     expect(header().dataset.condensed).toBe("false");
     expect(
-      screen.getByText("SIR transmission sweep · seasonal_flu · 100 runs"),
+      screen.getByText("SIR transmission sweep · SeasonalFlu · 100 runs"),
     ).toBeTruthy();
     expect(screen.getByText("Step 3 of 30")).toBeTruthy();
     // The strip holds the labelled columns; the compact echo repeats them.
@@ -265,13 +265,13 @@ describe("DrawerFrame", () => {
     empty.unmount();
 
     renderFrame({
-      content: "adjusted_profit: Unexpected token",
+      content: "AdjustedProfit: Unexpected token",
       tone: "error",
     });
     const row = document.querySelector<HTMLElement>("[data-frame-note]")!;
     expect(row.style.height).toBe("20px");
     expect(row.dataset.tone).toBe("error");
-    expect(row.textContent).toBe("adjusted_profit: Unexpected token");
+    expect(row.textContent).toBe("AdjustedProfit: Unexpected token");
   });
 
   it("draws the computing chip at zero, disabled, with room for a three-digit count", () => {

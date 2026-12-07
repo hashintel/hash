@@ -106,7 +106,7 @@ const makeDefinition = (): SDCPN => ({
   differentialEquations: [],
   scenarios: [
     {
-      id: "peak_demand",
+      id: "PeakDemand",
       scenarioParameters: [
         { id: "agents", type: "integer", default: 4 },
         { id: "arrival_rate", type: "real", default: 1.5 },
@@ -117,11 +117,11 @@ const makeDefinition = (): SDCPN => ({
   ],
   metrics: [
     {
-      id: "average_waiting_time",
+      id: "AverageWaitingTime",
       code: "return 1;",
     },
     {
-      id: "abandonment_rate",
+      id: "AbandonmentRate",
       code: "return 0;",
     },
   ],
@@ -131,7 +131,7 @@ const makeRequest = (
   overrides: Partial<PetrinautExperimentRequest> = {},
 ): PetrinautExperimentRequest => ({
   name: "Staffing under peak demand",
-  scenarioId: "peak_demand",
+  scenarioId: "PeakDemand",
   scenarioParameterValues: {
     agents: { mode: "range", min: 2, max: 8 },
   },
@@ -139,10 +139,10 @@ const makeRequest = (
   seed: 7,
   dt: 1,
   maxTime: 120,
-  metricIds: ["average_waiting_time", "abandonment_rate"],
+  metricIds: ["AverageWaitingTime", "AbandonmentRate"],
   execution: {
     mode: "optimize",
-    objectiveMetricId: "average_waiting_time",
+    objectiveMetricId: "AverageWaitingTime",
     direction: "minimize",
     steps: 3,
     runsPerStep: 5,
@@ -329,7 +329,7 @@ describe("BrunchDraftExperimentWidget", () => {
           condition: "No more than 5% of callers abandon.",
           reason: "The request carries no constraints.",
           blocksRun: false,
-          reportedByMetricId: "abandonment_rate",
+          reportedByMetricId: "AbandonmentRate",
         },
       ]),
       toolCallId: "call_draft_1",
@@ -343,7 +343,7 @@ describe("BrunchDraftExperimentWidget", () => {
     expect(output.status).toBe("drafted");
     expect(output.summary).toContain("not run");
     expect(output.summary).toContain("agents 2–8");
-    expect(output.summary).toContain("minimize average_waiting_time");
+    expect(output.summary).toContain("minimize AverageWaitingTime");
     expect(output.summary).toContain("1 stated restriction is not carried");
     expect(output.summary).toContain(
       "3 optimization steps × 5 runs, then 20 runs at the best parameters",
@@ -359,7 +359,7 @@ describe("BrunchDraftExperimentWidget", () => {
     expect(screen.getByText("objective")).toBeTruthy();
     expect(screen.getByText("reported, not enforced")).toBeTruthy();
     expect(
-      screen.getByText("reported by abandonment_rate, not enforced"),
+      screen.getByText("reported by AbandonmentRate, not enforced"),
     ).toBeTruthy();
     expect(
       screen.getByRole<HTMLButtonElement>("button", { name: "Run" }).disabled,
@@ -459,15 +459,15 @@ describe("BrunchDraftExperimentWidget", () => {
       }),
     });
     instance.mutations.addMetric({
-      id: "average_waiting_time",
+      id: "AverageWaitingTime",
       code: "return 1;",
     });
     instance.mutations.addMetric({
-      id: "abandonment_rate",
+      id: "AbandonmentRate",
       code: "return 0;",
     });
     instance.mutations.addScenario({
-      id: "peak_demand",
+      id: "PeakDemand",
       scenarioParameters: [
         { id: "agents", type: "integer", default: 4 },
         { id: "arrival_rate", type: "real", default: 1.5 },
@@ -546,10 +546,10 @@ describe("BrunchDraftExperimentWidget", () => {
     const { submit } = renderWidget({
       input: makeInput(
         makeRequest({
-          metricIds: ["missing"],
+          metricIds: ["Missing"],
           execution: {
             mode: "optimize",
-            objectiveMetricId: "missing",
+            objectiveMetricId: "Missing",
             direction: "minimize",
             steps: 3,
             runsPerStep: 5,
@@ -565,7 +565,7 @@ describe("BrunchDraftExperimentWidget", () => {
     await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
     expect(submit.mock.calls[0]![0]).toMatchObject({
       status: "invalid",
-      diagnostics: ['Metric "missing" does not exist'],
+      diagnostics: ['Metric "Missing" does not exist'],
     });
     expect(heading()).toEqual(["Could not be prepared"]);
     expect(screen.queryByRole("button", { name: "Run" })).toBeNull();
@@ -732,7 +732,7 @@ describe("BrunchDraftExperimentWidget", () => {
       }),
     });
     const readRevision = revisionOfHandle(instance);
-    const metricId = "average_waiting_time";
+    const metricId = "AverageWaitingTime";
     let editedRevision: string | undefined;
     const { submit } = renderWidget({
       input: makeInput(),
@@ -885,7 +885,7 @@ describe("BrunchDraftExperimentWidget", () => {
 
     await waitFor(() => expect(runExperiment).toHaveBeenCalledTimes(1));
     expect(runExperiment.mock.calls[0]![0]).toMatchObject({
-      scenarioId: "peak_demand",
+      scenarioId: "PeakDemand",
       execution: { mode: "optimize", direction: "minimize" },
     });
     expect(seenSignal?.aborted).toBe(false);
@@ -964,7 +964,7 @@ describe("BrunchDraftExperimentWidget", () => {
         status: "error",
         message: "Compilation failed",
         runsCompleted: 3,
-        metrics: [{ id: "queue", label: "Queue length", value: 4 }],
+        metrics: [{ id: "Queue", label: "Queue length", value: 4 }],
       })
       .mockResolvedValueOnce(finishedResult);
     const { submit } = renderWidget({
@@ -1634,7 +1634,7 @@ describe("BrunchDraftExperimentWidget", () => {
     fireEvent.click(screen.getByRole("button", { name: "Run" }));
 
     expect(screen.getByRole("alert").textContent).toBe(
-      'Scenario "peak_demand" does not exist',
+      'Scenario "PeakDemand" does not exist',
     );
     expect(runExperiment).not.toHaveBeenCalled();
   });

@@ -470,10 +470,10 @@ describe("paste — ids the net already has", () => {
   it("counts the metrics and the scenarios of the root net as taken", () => {
     const sdcpn: SDCPN = {
       ...emptyNet(),
-      metrics: [{ id: "rate", code: "return 0;" }],
+      metrics: [{ id: "Rate", code: "return 0;" }],
       scenarios: [
         {
-          id: "baseline",
+          id: "Baseline",
           scenarioParameters: [],
           parameterOverrides: {},
           initialState: { type: "per_place", content: {} },
@@ -482,17 +482,14 @@ describe("paste — ids the net already has", () => {
     };
 
     const payload = makePayload({
-      parameters: [
-        { id: "rate", name: "Rate", type: "real", defaultValue: "1.0" },
-        { id: "baseline", name: "Baseline", type: "real", defaultValue: "0" },
+      places: [
+        { id: "Rate", colorId: null, dynamicsEnabled: false, x: 0, y: 0 },
+        { id: "Baseline", colorId: null, dynamicsEnabled: false, x: 0, y: 0 },
       ],
     });
 
     pastePayloadIntoSDCPN(sdcpn, payload);
-    expect(sdcpn.parameters.map(({ id }) => id)).toEqual([
-      "rate_2",
-      "baseline_2",
-    ]);
+    expect(sdcpn.places.map(({ id }) => id)).toEqual(["Rate2", "Baseline2"]);
   });
 
   it("carries a numbered id into the code of the pasted entities", () => {

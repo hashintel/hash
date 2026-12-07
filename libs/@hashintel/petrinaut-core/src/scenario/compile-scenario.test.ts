@@ -37,7 +37,7 @@ const param = (
 });
 
 const scenario = (overrides: Partial<Scenario> = {}): Scenario => ({
-  id: "test",
+  id: "Test",
   scenarioParameters: [],
   parameterOverrides: {},
   initialState: { type: "per_place", content: {} },

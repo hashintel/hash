@@ -71,8 +71,8 @@ export function makeExperiment(
       startedAt !== null && isTerminalExperimentStatus(status)
         ? startedAt + 47_300
         : null,
-    scenarioId: "seasonal_flu",
-    scenarioName: "seasonal_flu",
+    scenarioId: "SeasonalFlu",
+    scenarioName: "SeasonalFlu",
     runCount: 1_000,
     seed: 1_000 + index,
     clock: "time",
@@ -106,7 +106,7 @@ export function makeExperiment(
 
 /** The scenario the sweep fixture's axes belong to: its two swept rates and nothing else. */
 export const sweepFixtureScenario: Scenario = {
-  id: "seasonal_flu",
+  id: "SeasonalFlu",
   scenarioParameters: [
     { id: "transmission_rate", type: "real", default: 0.3 },
     { id: "recovery_days", type: "integer", default: 7 },

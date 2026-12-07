@@ -82,7 +82,7 @@ describe("compilePetrinautModel", () => {
         Recovered: 0,
       },
       parameterValues: { infection_rate: "1.5", recovery_rate: "0.8" },
-      metrics: ["infected_fraction"],
+      metrics: ["InfectedFraction"],
       maxSteps: 10,
       dt: 0.1,
       seed: 4242,
@@ -118,10 +118,10 @@ describe("compilePetrinautModel", () => {
     expect(() =>
       model.run({
         initialMarking: { missing_place: 1 },
-        metrics: ["missing_metric"],
+        metrics: ["MissingMetric"],
         maxSteps: 0,
       }),
-    ).toThrow('Metric "missing_metric" does not exist in the model');
+    ).toThrow('Metric "MissingMetric" does not exist in the model');
   });
 
   it("uses the extension-sanitized model for metadata", () => {
@@ -184,7 +184,7 @@ describe("compilePetrinautModel", () => {
         },
       }),
     ).toThrow(
-      'Model metric ids must be unique because run results are keyed by id: "infected_fraction"',
+      'Model metric ids must be unique because run results are keyed by id: "InfectedFraction"',
     );
   });
 
@@ -193,11 +193,11 @@ describe("compilePetrinautModel", () => {
       compilePetrinautModel({
         sdcpn: {
           ...sirModel.petriNetDefinition,
-          metrics: [{ id: "empty", code: "" }],
+          metrics: [{ id: "Empty", code: "" }],
         },
       }),
     ).toThrow(
-      'Metric "empty" has not been compiled. Check the model\'s metric diagnostics.',
+      'Metric "Empty" has not been compiled. Check the model\'s metric diagnostics.',
     );
   });
 

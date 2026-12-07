@@ -379,7 +379,7 @@
   ],
   "scenarios": [
     {
-      "id": "customer_drawing_normally",
+      "id": "CustomerDrawingNormally",
       "description": "The customer is using product, so consumption events happen and either ordering policy has something to work with.",
       "scenarioParameters": [
         {
@@ -514,7 +514,7 @@
       }
     },
     {
-      "id": "customer_shut",
+      "id": "CustomerShut",
       "description": "The customer's plant is down for maintenance and draws nothing. The tank still loses product to boil-off. A real operating condition, and where the two ordering policies come apart.",
       "scenarioParameters": [
         {
@@ -651,37 +651,37 @@
   ],
   "metrics": [
     {
-      "id": "loads_delivered",
+      "id": "LoadsDeliveredCount",
       "description": "Tanker drops made.",
       "code": "return state.places.LoadsDelivered.count;"
     },
     {
-      "id": "stockouts",
+      "id": "Stockouts",
       "description": "Times a customer line stopped for want of product.",
       "code": "return state.places.SteadyNitrogenStockouts.count;"
     },
     {
-      "id": "vented_through_relief",
+      "id": "VentedThroughRelief",
       "description": "Units lost through a relief valve, in units at every level. Below the continuous levels the Vented place holds one token per unit, because the tank is a pile of one-unit tokens. From the continuous levels it holds one token per valve opening, each worth vent_loss units, so the count is scaled to keep this metric comparable down the sequence. Structurally reachable everywhere, and unreachable in practice below the continuous levels: under a level trigger the tank never fills completely, and with no pressure nothing else opens the valve.",
       "code": "return state.places.SteadyNitrogenVented.count;"
     },
     {
-      "id": "evaporated",
+      "id": "Evaporated",
       "description": "Units lost to boil-off.",
       "code": "return state.places.SteadyNitrogenEvaporated.count;"
     },
     {
-      "id": "consumed",
+      "id": "Consumed",
       "description": "Units the customers actually used.",
       "code": "return state.places.SteadyNitrogenConsumed.count;"
     },
     {
-      "id": "contents_plus_ullage",
+      "id": "ContentsPlusUllage",
       "description": "The place invariant, summed over the three sites. Every transition that moves product moves it between Contents and Ullage, so this is total capacity in every reachable marking and can be checked without simulating anything.",
       "code": "return state.places.SteadyNitrogenContents.count + state.places.SteadyNitrogenUllage.count;"
     },
     {
-      "id": "stranded_customers",
+      "id": "StrandedCustomers",
       "description": "Customers that ended stopped with no order outstanding: the line is down and nothing is on its way to fix it.",
       "code": "return (state.places.SteadyNitrogenLineStopped.count > 0 && state.places.SteadyNitrogenOrderPlaced.count === 0 ? 1 : 0);"
     }

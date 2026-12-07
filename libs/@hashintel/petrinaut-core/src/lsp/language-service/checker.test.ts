@@ -1957,28 +1957,28 @@ describe("metric shapes", () => {
       }),
       metrics: [
         {
-          id: "moving_count",
+          id: "MovingCount",
           code: "return state.places.Moving.count;",
         },
         {
-          id: "still_x",
+          id: "StillX",
           code: "return state.places.Still.tokens[0].x;",
         },
         {
-          id: "moving_x",
+          id: "MovingX",
           code: "return state.places.Moving.tokens[0].x;",
         },
         {
-          id: "broken",
+          id: "Broken",
           code: "return state.places.Moving.count +;",
         },
       ],
     };
     const result = check(sdcpn, DEFAULT_PETRINAUT_EXTENSIONS);
     expect(result.metricShapes).toEqual({
-      moving_count: "discrete",
-      still_x: "discrete",
-      moving_x: "continuous",
+      MovingCount: "discrete",
+      StillX: "discrete",
+      MovingX: "continuous",
     });
   });
 });

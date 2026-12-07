@@ -8,7 +8,7 @@ Scenarios live under the **Simulate** [global mode](drawing-a-net.md#global-mode
 
 A scenario has four parts:
 
-1. **ID** and optional description. The ID is snake_case, such as `seasonal_flu`, and follows the [rules of every ID](drawing-a-net.md#ids).
+1. **ID** and optional description. The ID is PascalCase, such as `SeasonalFlu`, and follows the [rules of every ID](drawing-a-net.md#ids).
 2. **Scenario parameters** -- numeric variables scoped to this scenario. Referenced in expressions as `scenario.<id>`. Their IDs are unique within the scenario: a scenario parameter may take an ID the net already uses.
 3. **Parameter overrides** -- expressions that override the default value of net-level parameters, for this scenario only (the form's **Parameters** section).
 4. **Initial state** -- the starting marking of each place, authored in the scenario form: one block per place, every value an expression.
@@ -29,7 +29,7 @@ You will need scenarios when you want to:
 
 1. Switch to **Simulate** mode and open the **Scenarios** tab.
 2. Click **Create**. The Create Scenario panel opens.
-3. Fill in **ID** (required, snake_case, unique in the net) and an optional description.
+3. Fill in **ID** (required, PascalCase, unique in the net) and an optional description.
 4. Add **Variables** -- one per value you want to drive from a single number, written `scenario.<name>` in every expression below. Turn **Scenario Parameter** on to expose a Variable as a tunable parameter of the saved scenario: it needs a snake_case name, a [constant expression](ad-hoc-scenarios.md#constant-values) as its default, and a value between 0 and 1 for a ratio.
 5. Fill in **Parameters** -- an expression per net-level parameter whose default you want to override; the `default` tag marks the untouched ones.
 6. Configure **Initial state** -- a count expression per untyped place, rows of cells per typed place (a Dynamic row builds many tokens from one count). See [Ad-hoc Scenarios](ad-hoc-scenarios.md#the-form) for the form itself.
@@ -98,8 +98,8 @@ Quick-action buttons next to the dropdown let you edit the selected scenario, cr
 
 Several of the built-in examples ship with scenarios so you can see realistic configurations. See [Examples](examples.md) for the full list; highlights:
 
-- **SIR Epidemic Model** -- `seasonal_flu` and `high_virulence_outbreak`, driven by `population` and `infected_ratio` scenario parameters plus parameter overrides for infection and recovery rates.
-- **Production Machines** -- `default_production`, driven by `raw_material`, `machines_count`, and `initial_machine_damage`.
-- **Probabilistic Satellites Launcher** -- four orbit scenarios (`moon_orbit`, `earth_orbit`, `mars_orbit`, `solar_orbit`), plus `pre_deployed_constellation`, which defines its initial state as code: `range(scenario.number_of_satellites).map(...)` builds a ring of satellites at a configurable altitude, each already travelling at circular-orbit speed so the ring holds its orbit as soon as you press play.
+- **SIR Epidemic Model** -- `SeasonalFlu` and `HighVirulenceOutbreak`, driven by `population` and `infected_ratio` scenario parameters plus parameter overrides for infection and recovery rates.
+- **Production Machines** -- `DefaultProduction`, driven by `raw_material`, `machines_count`, and `initial_machine_damage`.
+- **Probabilistic Satellites Launcher** -- four orbit scenarios (`MoonOrbit`, `EarthOrbit`, `MarsOrbit`, `SolarOrbit`), plus `PreDeployedConstellation`, which defines its initial state as code: `range(scenario.number_of_satellites).map(...)` builds a ring of satellites at a configurable altitude, each already travelling at circular-orbit speed so the ring holds its orbit as soon as you press play.
 
 Loading any of these examples is the fastest way to see working scenarios, including one stored as code.

@@ -2,10 +2,10 @@
  * The id of an entity of a net: readable, written in the case of its kind,
  * and the one name structure and code both refer to it by.
  *
- * What is drawn or defined is PascalCase, and what is read as a value is
- * snake_case, so the case of an id says which it is. Code reads a place as
- * `input.<id>`, and a parameter and a token attribute as `parameters.<id>`
- * and `token.<id>`.
+ * A parameter, a token attribute and a scenario parameter are snake_case, as
+ * the variables code reads them as: `parameters.<id>`, `token.<id>` and
+ * `scenario.<id>`. Every other kind is PascalCase, so the case of an id says
+ * which of the two it is. Code reads a place as `input.<id>`.
  */
 import { z } from "zod";
 
@@ -41,8 +41,8 @@ export const entityIdCases: Record<EntityIdKind, EntityIdCase> = {
   differentialEquation: "pascal",
   component: "pascal",
   parameter: "snake",
-  metric: "snake",
-  scenario: "snake",
+  metric: "pascal",
+  scenario: "pascal",
   typeElement: "snake",
   scenarioParameter: "snake",
 };
@@ -56,8 +56,8 @@ const kindWords: Record<EntityIdKind, { label: string; stem: string }> = {
   differentialEquation: { label: "differential equation", stem: "Equation" },
   component: { label: "component", stem: "Component" },
   parameter: { label: "parameter", stem: "parameter" },
-  metric: { label: "metric", stem: "metric" },
-  scenario: { label: "scenario", stem: "scenario" },
+  metric: { label: "metric", stem: "Metric" },
+  scenario: { label: "scenario", stem: "Scenario" },
   typeElement: { label: "dimension", stem: "dimension" },
   scenarioParameter: { label: "scenario parameter", stem: "parameter" },
 };

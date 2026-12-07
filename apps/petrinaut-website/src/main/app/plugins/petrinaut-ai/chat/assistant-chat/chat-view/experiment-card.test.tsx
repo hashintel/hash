@@ -40,13 +40,13 @@ const part: ExperimentToolPart = {
   state: "input-available",
   input: {
     name: "Population",
-    scenarioId: "scenario",
+    scenarioId: "Scenario",
     scenarioParameterValues: {},
     runCount: 8,
     seed: 1,
     dt: 1,
     maxTime: 10,
-    metricIds: ["count"],
+    metricIds: ["Count"],
     execution: { mode: "simulate" },
   },
 };
@@ -55,7 +55,7 @@ const result: PetrinautExperimentResult = {
   experimentId: "experiment",
   name: "Population",
   runsCompleted: 8,
-  metrics: [{ id: "count", label: "Count", value: 12 }],
+  metrics: [{ id: "Count", label: "Count", value: 12 }],
 };
 
 it("reports actual run progress and removes active indicators when finished", () => {
@@ -105,7 +105,7 @@ it("keeps optimization identity while validating and after cancellation", () => 
       ...part.input,
       execution: {
         mode: "optimize",
-        objectiveMetricId: "count",
+        objectiveMetricId: "Count",
         direction: "maximize",
         steps: 3,
         runsPerStep: 4,
@@ -182,7 +182,7 @@ it("opens only the matching record on explicit request, preferring the tool resu
     id: "experiment",
     name: "Population",
     createdAt: 0,
-    scenarioId: "scenario",
+    scenarioId: "Scenario",
     scenarioName: "Scenario",
     runCount: 8,
     seed: 1,

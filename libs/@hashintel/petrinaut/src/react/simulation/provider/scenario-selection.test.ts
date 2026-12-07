@@ -7,7 +7,7 @@ import {
 
 import type { Scenario } from "@hashintel/petrinaut-core";
 
-const scenarios = [{ id: "first" }, { id: "second" }] as Scenario[];
+const scenarios = [{ id: "First" }, { id: "Second" }] as Scenario[];
 
 describe("effective simulation scenario", () => {
   test("preserves the full editor's explicit no-scenario selection", () => {
@@ -15,17 +15,17 @@ describe("effective simulation scenario", () => {
   });
 
   test("defaults missing and stale selections to the first scenario", () => {
-    expect(getEffectiveSelectedScenarioId(scenarios, undefined)).toBe("first");
-    expect(getEffectiveSelectedScenarioId(scenarios, "stale")).toBe("first");
+    expect(getEffectiveSelectedScenarioId(scenarios, undefined)).toBe("First");
+    expect(getEffectiveSelectedScenarioId(scenarios, "Stale")).toBe("First");
   });
 
   test("defaults an explicit no-scenario selection when one is required", () => {
-    expect(getEffectiveSelectedScenarioId(scenarios, null, true)).toBe("first");
+    expect(getEffectiveSelectedScenarioId(scenarios, null, true)).toBe("First");
   });
 
   test("reads the requested id as written: one in another case is stale", () => {
-    expect(getEffectiveSelectedScenarioId(scenarios, "second")).toBe("second");
-    expect(getEffectiveSelectedScenarioId(scenarios, "Second")).toBe("first");
+    expect(getEffectiveSelectedScenarioId(scenarios, "Second")).toBe("Second");
+    expect(getEffectiveSelectedScenarioId(scenarios, "second")).toBe("First");
   });
 });
 
@@ -38,7 +38,7 @@ describe("scenario selection normalization", () => {
   test("rewrites an absent request when a scenario is required", () => {
     expect(
       shouldNormalizeScenarioSelection({
-        effectiveSelectedScenarioId: "first",
+        effectiveSelectedScenarioId: "First",
         requestedScenarioId: undefined,
         requireScenario: true,
       }),
@@ -48,7 +48,7 @@ describe("scenario selection normalization", () => {
   test("rewrites an explicit no-scenario request when one is required", () => {
     expect(
       shouldNormalizeScenarioSelection({
-        effectiveSelectedScenarioId: "first",
+        effectiveSelectedScenarioId: "First",
         requestedScenarioId: null,
         requireScenario: true,
       }),
@@ -67,14 +67,14 @@ describe("scenario selection normalization", () => {
   test("rewrites a stale request whether or not one is required", () => {
     expect(
       shouldNormalizeScenarioSelection({
-        effectiveSelectedScenarioId: "first",
-        requestedScenarioId: "gone",
+        effectiveSelectedScenarioId: "First",
+        requestedScenarioId: "Gone",
       }),
     ).toBe(true);
     expect(
       shouldNormalizeScenarioSelection({
-        effectiveSelectedScenarioId: "first",
-        requestedScenarioId: "gone",
+        effectiveSelectedScenarioId: "First",
+        requestedScenarioId: "Gone",
         requireScenario: true,
       }),
     ).toBe(true);
@@ -83,8 +83,8 @@ describe("scenario selection normalization", () => {
   test("leaves a request that already names the scenario in effect", () => {
     expect(
       shouldNormalizeScenarioSelection({
-        effectiveSelectedScenarioId: "first",
-        requestedScenarioId: "first",
+        effectiveSelectedScenarioId: "First",
+        requestedScenarioId: "First",
         requireScenario: true,
       }),
     ).toBe(false);

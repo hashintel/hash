@@ -839,30 +839,30 @@ return {
     ],
     metrics: [
       {
-        id: "successful_deployments",
+        id: "SuccessfulDeployments",
         description:
           "Cumulative number of deployments that finished without causing an incident.",
         code: `return state.places.CompletedDeployments.count;`,
       },
       {
-        id: "failed_deployments",
+        id: "FailedDeploymentCount",
         description:
           "Cumulative number of deployments that rolled back and opened an incident.",
         code: `return state.places.FailedDeployments.count;`,
       },
       {
-        id: "release_queue_length",
+        id: "ReleaseQueueLength",
         description: "How many deployments are waiting behind the safety gate.",
         code: `return state.places.DeploymentReady.count;`,
       },
       {
-        id: "active_incidents",
+        id: "ActiveIncidents",
         description:
           "Number of incidents currently blocking the deployment gate.",
         code: `return state.places.IncidentBeingInvestigated.count;`,
       },
       {
-        id: "deployment_gate_blocked",
+        id: "DeploymentGateBlocked",
         description:
           "Returns 1 when an incident or active deployment is preventing another deployment from starting; otherwise 0.",
         code: `const incidents = state.places.IncidentBeingInvestigated.count;
@@ -870,7 +870,7 @@ const inProgress = state.places.DeploymentInProgress.count;
 return incidents > 0 || inProgress > 0 ? 1 : 0;`,
       },
       {
-        id: "failure_share",
+        id: "FailureShare",
         description:
           "Share of completed-or-failed deployments that ended in failure.",
         code: `const failed = state.places.FailedDeployments.count;
@@ -881,7 +881,7 @@ return total === 0 ? 0 : failed / total;`,
     ],
     scenarios: [
       {
-        id: "baseline_operations",
+        id: "BaselineOperations",
         description:
           "Balanced deployment rate, moderate risk, and normal incident flow. Good starting point for explaining the inhibitor gate.",
         scenarioParameters: [
@@ -990,7 +990,7 @@ return total === 0 ? 0 : failed / total;`,
         },
       },
       {
-        id: "incident_surge",
+        id: "IncidentSurge",
         description:
           "External incidents arrive quickly and block the deployment gate, causing the release queue to pile up.",
         scenarioParameters: [
@@ -1081,7 +1081,7 @@ return total === 0 ? 0 : failed / total;`,
         },
       },
       {
-        id: "high_deployment_velocity",
+        id: "HighDeploymentVelocity",
         description:
           "A high release creation rate tests whether the single-deployment safety gate becomes the bottleneck.",
         scenarioParameters: [
@@ -1172,7 +1172,7 @@ return total === 0 ? 0 : failed / total;`,
         },
       },
       {
-        id: "risky_large_releases",
+        id: "RiskyLargeReleases",
         description:
           "Larger, riskier releases take longer and more often create incidents, visibly closing the inhibitor gate.",
         scenarioParameters: [

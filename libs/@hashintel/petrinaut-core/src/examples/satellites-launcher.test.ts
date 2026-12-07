@@ -13,7 +13,7 @@ import type { CompiledScenarioResult } from "../scenario/compile-scenario";
 const { petriNetDefinition } = probabilisticSatellitesSDCPN;
 
 const constellationScenario = petriNetDefinition.scenarios?.find(
-  (scenario) => scenario.id === "pre_deployed_constellation",
+  (scenario) => scenario.id === "PreDeployedConstellation",
 );
 
 const spacePlace = petriNetDefinition.places.find(

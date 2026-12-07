@@ -9,7 +9,7 @@ import type { Scenario, ScenarioHir } from "@hashintel/petrinaut-core";
 afterEach(cleanup);
 
 const scenario: Scenario = {
-  id: "baseline",
+  id: "Baseline",
   scenarioParameters: [],
   parameterOverrides: {},
   initialState: { type: "per_place", content: { Queue: "2 * 3" } },

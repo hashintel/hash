@@ -679,7 +679,7 @@ return {
     ],
     scenarios: [
       batchScenario({
-        id: "batch_of_six",
+        id: "BatchOfSix",
         description:
           "Six wheels laced 3 mm out, a tolerance of 0.5 mm and at most four passes each. Run it as a Stochastic simulation to read the expected yield by step.",
         wheels: 6,
@@ -688,7 +688,7 @@ return {
         maxPasses: 4,
       }),
       batchScenario({
-        id: "tight_tolerance",
+        id: "TightTolerance",
         description:
           "The same batch held to 0.25 mm: most wheels use every pass, and fewer make it.",
         wheels: 6,
@@ -699,14 +699,14 @@ return {
     ],
     metrics: [
       {
-        id: "yield",
+        id: "Yield",
         description: "Share of the wheels done so far that were accepted.",
         code: `const accepted = state.places.Accepted.count;
 const done = accepted + state.places.Rejected.count;
 return done === 0 ? 0 : accepted / done;`,
       },
       {
-        id: "passes_per_accepted_wheel",
+        id: "PassesPerAcceptedWheel",
         description: "Mean number of truing passes an accepted wheel took.",
         code: `const accepted = state.places.Accepted.count;
 if (accepted === 0) return 0;

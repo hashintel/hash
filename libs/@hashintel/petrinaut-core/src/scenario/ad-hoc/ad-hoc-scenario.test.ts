@@ -1314,7 +1314,7 @@ describe("persisted ad-hoc scenarios", () => {
       throw new Error(JSON.stringify(synthesized.errors));
     }
     return {
-      id: "persisted_adhoc",
+      id: "PersistedAdhoc",
       scenarioParameters: synthesized.scenario.scenarioParameters,
       parameterOverrides: synthesized.scenario.parameterOverrides,
       initialState: { type: "adhoc", content: state },
@@ -1351,7 +1351,7 @@ describe("persisted ad-hoc scenarios", () => {
       { ...state.variables[0]! }, // duplicate name
     ];
     const broken: Scenario = {
-      id: "broken",
+      id: "Broken",
       scenarioParameters: [],
       parameterOverrides: {},
       initialState: { type: "adhoc", content: state },

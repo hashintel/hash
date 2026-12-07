@@ -98,7 +98,7 @@ const sdcpn = {
   ],
   metrics: [
     {
-      id: "done_count",
+      id: "DoneCount",
       code: `return state.places.Target.tokens.reduce(
   (count, token) => token.status === "done" ? count + 1 : count,
   0,
@@ -148,7 +148,7 @@ describe("compileHirArtifacts", () => {
       dynamics: artifacts.dynamics.Drift,
       lambda: artifacts.lambdas.Ship,
       kernel: artifacts.kernels.Ship,
-      metric: artifacts.metrics.done_count,
+      metric: artifacts.metrics.DoneCount,
     }).toMatchInlineSnapshot(`
       {
         "dynamics": {
@@ -204,11 +204,11 @@ describe("compileHirArtifacts", () => {
   it("carries the metric HIR only when includeHir is set", () => {
     const withHir = compileHirArtifacts(sdcpn, undefined, {
       includeHir: true,
-    }).artifacts.metrics.done_count!.hir;
+    }).artifacts.metrics.DoneCount!.hir;
     expect(withHir?.surface).toBe("metric");
     expect(withHir?.params[0]?.name).toBe("state");
 
-    expect(compile().metrics.done_count!.hir).toBeUndefined();
+    expect(compile().metrics.DoneCount!.hir).toBeUndefined();
   });
 
   it("matches the object reference emitter for a representative lambda", () => {

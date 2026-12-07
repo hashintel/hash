@@ -5,7 +5,7 @@ import { EMPTY_AD_HOC_STATE, type Scenario } from "@hashintel/petrinaut-core";
 import { describeSweep } from "./sweep-summary";
 
 const scenario: Scenario = {
-  id: "scenario",
+  id: "Scenario",
   scenarioParameters: [
     { id: "rate", type: "real", default: 0.3 },
     { id: "crew", type: "integer", default: 2 },

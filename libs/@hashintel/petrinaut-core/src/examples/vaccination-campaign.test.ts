@@ -15,10 +15,10 @@ import type { MonteCarloExperimentEvent } from "../simulation/monte-carlo";
 const { petriNetDefinition } = vaccinationCampaign;
 
 const winterWave = petriNetDefinition.scenarios!.find(
-  (scenario) => scenario.id === "winter_wave",
+  (scenario) => scenario.id === "WinterWave",
 )!;
 const totalCost = petriNetDefinition.metrics!.find(
-  (metric) => metric.id === "total_cost",
+  (metric) => metric.id === "TotalCost",
 )!;
 const infectedPlace = petriNetDefinition.places.find(
   (place) => place.id === "Infected",

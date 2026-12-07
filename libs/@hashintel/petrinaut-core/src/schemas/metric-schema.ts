@@ -8,7 +8,7 @@ export const metricSchema = z
   .strictObject({
     id: entityIdSchema("metric").meta({
       description:
-        "The metric's ID, which is also how it is shown. snake_case, 32 characters at most (e.g. `infected_fraction`). Unique among the entities of the root net.",
+        "The metric's ID, which is also how it is shown. PascalCase: a capital letter, then letters and digits, 32 characters at most (e.g. `InfectedFraction`). Unique among the entities of the root net.",
     }),
     description: z.string().optional().meta({
       description: "Optional metric summary shown to users.",

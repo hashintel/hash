@@ -34,7 +34,7 @@ const app = await loadBuiltBrunchApplication();
 setProvider(faux.provider);
 const fixture = await openBrowserFixture(app);
 const scenario = {
-  id: "baseline",
+  id: "Baseline",
   scenarioParameters: [],
   parameterOverrides: {},
   initialState: { type: "per_place", content: {} },

@@ -14,7 +14,7 @@ describe("Preview navigation adapter", () => {
     const controller: PetrinautNavigationController<PetrinautPreviewNavigationState> =
       {
         state: {
-          scenarioId: "baseline",
+          scenarioId: "Baseline",
           componentId: "PackingLine",
           selection: [{ type: "place", id: "Queue" }],
         },
@@ -25,7 +25,7 @@ describe("Preview navigation adapter", () => {
       ...defaultPetrinautNavigationState,
       mode: "edit",
       simulateView: "scenarios",
-      scenarioId: "baseline",
+      scenarioId: "Baseline",
       componentId: "PackingLine",
       selection: [{ type: "place", id: "Queue" }],
     });
@@ -94,7 +94,7 @@ describe("Preview navigation adapter", () => {
         ...state,
         mode: "actual",
         simulateResource: { type: "metric", id: "throughput" },
-        scenarioId: "seasonal_flu",
+        scenarioId: "SeasonalFlu",
         componentId: "Depot",
         selection: [{ type: "transition", id: "Serve" }],
       }),
@@ -104,7 +104,7 @@ describe("Preview navigation adapter", () => {
     expect(onNavigate).toHaveBeenCalledOnce();
     const [update, receivedOptions] = onNavigate.mock.calls[0]!;
     expect(update(controller.state)).toEqual({
-      scenarioId: "seasonal_flu",
+      scenarioId: "SeasonalFlu",
       componentId: "Depot",
       selection: [{ type: "transition", id: "Serve" }],
     });

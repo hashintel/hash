@@ -48,7 +48,7 @@ const coloured = (): SDCPN => ({
   ],
   scenarios: [
     {
-      id: "scenario_1",
+      id: "Scenario1",
       scenarioParameters: [],
       parameterOverrides: {},
       initialState: {

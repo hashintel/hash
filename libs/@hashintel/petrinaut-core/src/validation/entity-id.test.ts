@@ -54,7 +54,7 @@ describe("validateEntityId", () => {
       valid: false,
       error: "The ID of a metric cannot be empty.",
     });
-    const long = "a".repeat(ENTITY_ID_MAX_LENGTH + 1);
+    const long = "A".repeat(ENTITY_ID_MAX_LENGTH + 1);
     expect(isEntityId("metric", long.slice(1))).toBe(true);
     expect(validateEntityId("metric", long)).toEqual({
       valid: false,
@@ -80,6 +80,9 @@ describe("validateEntityId", () => {
     expect(entityIdCases.place).toBe("pascal");
     expect(entityIdCases.componentInstance).toBe("pascal");
     expect(entityIdCases.typeElement).toBe("snake");
+    expect(entityIdCases.metric).toBe("pascal");
+    expect(entityIdCases.scenario).toBe("pascal");
+    expect(entityIdCases.scenarioParameter).toBe("snake");
   });
 });
 
@@ -110,16 +113,31 @@ describe("formatEntityId", () => {
     ["HTTPServer errors", "http_server_errors"],
     ["Average  wait (s)", "average_wait_s"],
     ["rate2", "rate2"],
-    ["2nd wave", "metric_2nd_wave"],
-    ["", "metric"],
+    ["2nd wave", "parameter_2nd_wave"],
+    ["", "parameter"],
+  ])("writes %s as the parameter %s", (text, id) => {
+    expect(formatEntityId("parameter", text)).toBe(id);
+    expect(isEntityId("parameter", id)).toBe(true);
+  });
+
+  it.each([
+    ["Infected Fraction", "InfectedFraction"],
+    ["infected_fraction", "InfectedFraction"],
+    ["2nd wave", "Metric2ndWave"],
+    ["", "Metric"],
   ])("writes %s as the metric %s", (text, id) => {
     expect(formatEntityId("metric", text)).toBe(id);
     expect(isEntityId("metric", id)).toBe(true);
   });
 
+  it("writes a scenario in PascalCase too", () => {
+    expect(formatEntityId("scenario", "Busy day")).toBe("BusyDay");
+    expect(formatEntityId("scenario", "seasonal_flu")).toBe("SeasonalFlu");
+  });
+
   it("cuts a long text to the longest an id can be, without a loose underscore", () => {
     const id = formatEntityId(
-      "metric",
+      "parameter",
       "share of the population that is currently infected",
     );
     expect(id).toBe("share_of_the_population_that_is");
@@ -137,6 +155,9 @@ describe("uniqueEntityId", () => {
 
   it("numbers an id that is taken, counting on from the number it has", () => {
     expect(uniqueEntityId("place", "Queue", new Set(["Queue"]))).toBe("Queue2");
+    expect(uniqueEntityId("metric", "Queue", new Set(["Queue"]))).toBe(
+      "Queue2",
+    );
     expect(
       uniqueEntityId("place", "Queue2", new Set(["Queue", "Queue2", "Queue3"])),
     ).toBe("Queue4");
@@ -180,7 +201,12 @@ describe("newEntityId", () => {
     expect(newEntityId("place", new Set())).toBe("Place1");
     expect(newEntityId("place", new Set(["Place1", "Place2"]))).toBe("Place3");
     expect(newEntityId("parameter", new Set())).toBe("parameter_1");
-    expect(newEntityId("metric", new Set(["metric_1"]))).toBe("metric_2");
+    expect(newEntityId("parameter", new Set(["parameter_1"]))).toBe(
+      "parameter_2",
+    );
+    expect(newEntityId("metric", new Set())).toBe("Metric1");
+    expect(newEntityId("metric", new Set(["Metric1"]))).toBe("Metric2");
+    expect(newEntityId("scenario", new Set())).toBe("Scenario1");
     expect(newEntityId("typeElement", new Set())).toBe("dimension_1");
   });
 });

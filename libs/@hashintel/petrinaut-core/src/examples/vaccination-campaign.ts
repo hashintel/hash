@@ -14,8 +14,8 @@ import type { SDCPN } from "../types/sdcpn";
  * horizon while the scaled infection rate exceeds the recovery rate and dies
  * out below it, so the case count bends sharply around that threshold.
  *
- * The `winter_wave` scenario seeds `Vaccinated` from `vaccination_coverage` and
- * exposes both levers as scenario parameters. The `total_cost` metric charges
+ * The `WinterWave` scenario seeds `Vaccinated` from `vaccination_coverage` and
+ * exposes both levers as scenario parameters. The `TotalCost` metric charges
  * every case at `case_cost` and each lever at a price quadratic in its
  * intensity (`campaign_cost` and `distancing_cost`, per head at full
  * intensity), so both levers have diminishing returns against a rising price
@@ -180,7 +180,7 @@ return {
       ],
       scenarios: [
         {
-          id: "winter_wave",
+          id: "WinterWave",
           description:
             "A town of 1,000 seeded with 20 cases. Vaccination coverage is set before the wave and contact reduction holds for its whole run; optimize both against Total cost to find the cheapest mix.",
           scenarioParameters: [
@@ -276,7 +276,7 @@ return {
       ],
       metrics: [
         {
-          id: "total_cost",
+          id: "TotalCost",
           description:
             "Cases, the vaccination campaign and distancing priced together: the objective to minimize on the final state.",
           code: `const cases = state.places.Infected.count + state.places.Recovered.count;
@@ -291,13 +291,13 @@ return (
 );`,
         },
         {
-          id: "infected",
+          id: "InfectedCount",
           description:
             "People currently infected: the wave's curve, dying out or growing.",
           code: `return state.places.Infected.count;`,
         },
         {
-          id: "attack_rate",
+          id: "AttackRate",
           description: "Share of the population infected so far.",
           code: `const cases = state.places.Infected.count + state.places.Recovered.count;
 const population =

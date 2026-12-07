@@ -5337,15 +5337,15 @@ describe("interactive ending", () => {
           toolName: "removeScenario",
           toolCallId: "remove-scenario-call",
           state,
-          input: { scenarioId: "baseline" },
+          input: { scenarioId: "Baseline" },
         }
       : {
           type: "dynamic-tool",
           toolName: "removeScenario",
           toolCallId: "remove-scenario-call",
           state,
-          input: { scenarioId: "baseline" },
-          output: { title: "Removed scenario baseline" },
+          input: { scenarioId: "Baseline" },
+          output: { title: "Removed scenario Baseline" },
         };
 
   test("interactive ending: a call left unanswered by a failed response reads as no result, not pending", async () => {
@@ -5368,7 +5368,7 @@ describe("interactive ending", () => {
                 toolCallId: "add-scenario-call",
                 state: "output-available",
                 input: {},
-                output: { title: "Added scenario baseline" },
+                output: { title: "Added scenario Baseline" },
               },
               removeScenarioPart("input-available"),
             ],
@@ -5379,7 +5379,7 @@ describe("interactive ending", () => {
     await expandWork();
     // Without a result, the row names the requested action, not an outcome.
     const row = screen.getByRole("button", {
-      name: /Remove scenario baseline/u,
+      name: /Remove scenario Baseline/u,
     });
     expect(screen.queryByText(/Removed scenario/u)).toBeNull();
     expect(row.textContent).toContain("No result — response failed");
@@ -5390,7 +5390,7 @@ describe("interactive ending", () => {
     expect(row.querySelector('[data-tool-status="pending"]')).toBeNull();
     expect(row.querySelector("[data-tool-progress-spinner]")).toBeNull();
     expect(
-      screen.getByRole("button", { name: /Added scenario baseline/u })
+      screen.getByRole("button", { name: /Added scenario Baseline/u })
         .textContent,
     ).not.toContain("No result");
     expect(screen.queryByText("Response stopped")).toBeNull();
@@ -5415,7 +5415,7 @@ describe("interactive ending", () => {
     );
     await expandWork();
     const row = screen.getByRole("button", {
-      name: /Remove scenario baseline/u,
+      name: /Remove scenario Baseline/u,
     });
     expect(screen.queryByText(/Removed scenario/u)).toBeNull();
     expect(row.textContent).not.toContain("No result");
@@ -5441,7 +5441,7 @@ describe("interactive ending", () => {
     );
     await expandWork();
     const row = screen.getByRole("button", {
-      name: /Removed scenario baseline/u,
+      name: /Removed scenario Baseline/u,
     });
     expect(row.querySelector('[data-tool-status="ok"]')).not.toBeNull();
     expect(row.textContent).not.toContain("No result");

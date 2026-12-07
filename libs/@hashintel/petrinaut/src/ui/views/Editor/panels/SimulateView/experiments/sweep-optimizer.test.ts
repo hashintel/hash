@@ -36,7 +36,7 @@ const definition = sirModel.petriNetDefinition;
 
 /** A scenario with one parameter of each binding branch. */
 const scenario: Scenario = {
-  id: "mixed",
+  id: "Mixed",
   scenarioParameters: [
     { type: "boolean", id: "enabled", default: 1 },
     { type: "real", id: "rate", default: 0.3 },

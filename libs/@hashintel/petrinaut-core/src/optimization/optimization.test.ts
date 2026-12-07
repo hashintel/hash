@@ -6,7 +6,7 @@ import {
 } from "./index";
 
 const scenario = {
-  id: "baseline",
+  id: "Baseline",
   scenarioParameters: [
     { id: "rate", type: "real" as const, default: 0.5 },
     { id: "count", type: "integer" as const, default: 10 },
@@ -26,7 +26,7 @@ const definition = {
   components: [],
   componentInstances: [],
   scenarios: [scenario],
-  metrics: [{ id: "profit", code: "return 1;" }],
+  metrics: [{ id: "Profit", code: "return 1;" }],
 };
 
 const validManifest = {
@@ -35,7 +35,7 @@ const validManifest = {
   name: "Find the best rate",
   model: { title: "Example", definition },
   scenario: {
-    id: "baseline",
+    id: "Baseline",
     parameterBindings: {
       rate: {
         kind: "optimize" as const,
@@ -55,7 +55,7 @@ const validManifest = {
     },
   },
   objective: {
-    metricId: "profit",
+    metricId: "Profit",
     direction: "maximize" as const,
   },
   execution: { seed: 42, dt: 0.1, maxTime: 100 },
@@ -76,7 +76,7 @@ describe("petrinautOptimizationManifestSchema", () => {
         ...validManifest.model,
         definition: {
           ...definition,
-          scenarios: [scenario, { ...scenario, id: "other" }],
+          scenarios: [scenario, { ...scenario, id: "Other" }],
         },
       },
     });
@@ -99,7 +99,7 @@ describe("petrinautOptimizationManifestSchema", () => {
         ...validManifest.model,
         definition: {
           ...definition,
-          metrics: [{ id: "profit", code: "   " }],
+          metrics: [{ id: "Profit", code: "   " }],
         },
       },
     });
@@ -109,7 +109,7 @@ describe("petrinautOptimizationManifestSchema", () => {
         ...validManifest.model,
         definition: {
           ...definition,
-          metrics: [{ id: "profit" }],
+          metrics: [{ id: "Profit" }],
         },
       },
     });

@@ -39,7 +39,7 @@ const sdcpn: SDCPN = {
   types: [],
   differentialEquations: [],
   parameters: [],
-  metrics: [{ id: "backlog", code: "return 1;" }],
+  metrics: [{ id: "Backlog", code: "return 1;" }],
 };
 
 const draft = (
@@ -55,28 +55,28 @@ describe("metricKindPatch", () => {
     const { metricSessionId, ...rest } =
       metricKindPatch(
         draft({ metricSessionId: "replaced" }),
-        "model:backlog",
+        "model:Backlog",
         sdcpn,
       ) ?? {};
 
     expect(rest).toEqual({
       kind: "expression",
       code: "return 1;",
-      sourceMetricId: "backlog",
-      label: "backlog",
+      sourceMetricId: "Backlog",
+      label: "Backlog",
     });
     expect(metricSessionId).toBeTypeOf("string");
     expect(metricSessionId).not.toBe("replaced");
   });
 
   it("is null for a model metric that no longer exists", () => {
-    expect(metricKindPatch(draft(), "model:removed", sdcpn)).toBeNull();
+    expect(metricKindPatch(draft(), "model:Removed", sdcpn)).toBeNull();
   });
 
   it("keeps a label the user wrote, to and from a model metric", () => {
     const written = draft({ label: "My metric" });
 
-    expect(metricKindPatch(written, "model:backlog", sdcpn)?.label).toBe(
+    expect(metricKindPatch(written, "model:Backlog", sdcpn)?.label).toBe(
       "My metric",
     );
     expect(metricKindPatch(written, "expression", sdcpn)).toEqual({
@@ -88,7 +88,7 @@ describe("metricKindPatch", () => {
 
   it("returns a model metric's id to the default label", () => {
     expect(
-      metricKindPatch(draft({ label: "backlog" }), "expression", sdcpn)?.label,
+      metricKindPatch(draft({ label: "Backlog" }), "expression", sdcpn)?.label,
     ).toBe("Custom metric");
   });
 
@@ -146,12 +146,12 @@ describe("buildMetricSpecs", () => {
     const labels = buildMetricSpecs(
       [
         draft({ kind: "expression", label: " Mine ", sourceMetricId: null }),
-        draft({ kind: "expression", label: "Mine", sourceMetricId: "backlog" }),
+        draft({ kind: "expression", label: "Mine", sourceMetricId: "Backlog" }),
       ],
       sdcpn,
     ).map((spec) => spec.label);
 
-    expect(labels).toEqual(["Mine", "backlog"]);
+    expect(labels).toEqual(["Mine", "Backlog"]);
   });
 
   it.each<[string, ExperimentMetricDraft[], string]>([

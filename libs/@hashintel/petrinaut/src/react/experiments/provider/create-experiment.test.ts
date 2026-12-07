@@ -62,7 +62,7 @@ const stateConstraint: Constraint = {
 
 const input: CreateExperimentInput = {
   name: "Sweep",
-  scenarioId: "swept",
+  scenarioId: "Swept",
   scenarioParameterValues: {},
   runCount: 8,
   seed: 1,
@@ -80,7 +80,7 @@ const input: CreateExperimentInput = {
 
 /** A scenario with a fixed real, a swept integer and a boolean, and nothing to compile. */
 const scenario: Scenario = {
-  id: "swept",
+  id: "Swept",
   scenarioParameters: [
     { id: "transmission_rate", type: "real", default: 0.3 },
     { id: "population", type: "integer", default: 1000 },
@@ -122,7 +122,7 @@ describe("assertExperimentInput", () => {
 
 describe("buildSweepAxes", () => {
   const realAndInteger = {
-    id: "baseline",
+    id: "Baseline",
     scenarioParameters: [
       { type: "real" as const, id: "beta", default: 0.5 },
       { type: "integer" as const, id: "count", default: 10 },
@@ -253,7 +253,7 @@ describe("compileExperimentScenario", () => {
   it("keeps the generated scenario of a toggled ad-hoc definition, one parameter per axis", async () => {
     const compiled = await compileAdHoc(true);
 
-    expect(compiled.scenario?.id).toBe("adhoc_scenario");
+    expect(compiled.scenario?.id).toBe("AdhocScenario");
     expect(compiled.axes.map((axis) => axis.identifier)).toEqual([
       "adhoc_count_Queue",
     ]);
@@ -265,7 +265,7 @@ describe("compileExperimentScenario", () => {
   it("keeps the generated scenario of a plain ad-hoc definition", async () => {
     const compiled = await compileAdHoc(false);
 
-    expect(compiled.scenario?.id).toBe("adhoc_scenario");
+    expect(compiled.scenario?.id).toBe("AdhocScenario");
     expect(compiled.scenario?.scenarioParameters).toEqual([]);
     expect(compiled.axes).toEqual([]);
   });

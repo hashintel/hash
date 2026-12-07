@@ -651,18 +651,18 @@ return done.reduce(
       ],
       differentialEquations: [],
       parameters: [],
-      metrics: [{ id: "shipped_value", code: metricCode }],
+      metrics: [{ id: "ShippedValue", code: metricCode }],
     };
 
     const { artifacts, failures } = compileHirArtifacts(expressionSdcpn);
     expect(failures).toEqual([]);
-    const artifact = artifacts.metrics.shipped_value;
+    const artifact = artifacts.metrics.ShippedValue;
     expect(artifact).toBeDefined();
 
     const [config] = createMonteCarloUserDefinedMetricConfigsFromSpecs(
       [
         {
-          id: "shipped_value",
+          id: "ShippedValue",
           label: "Shipped value",
           kind: "expression",
           code: metricCode,
@@ -725,18 +725,18 @@ return done.reduce(
           defaultValue: "1",
         },
       ],
-      metrics: [{ id: "weight_metric", code: metricCode }],
+      metrics: [{ id: "WeightMetric", code: metricCode }],
     };
 
     const { artifacts, failures } = compileHirArtifacts(parameterizedSdcpn);
     expect(failures).toEqual([]);
-    const artifact = artifacts.metrics.weight_metric;
+    const artifact = artifacts.metrics.WeightMetric;
     expect(artifact).toBeDefined();
 
     const [config] = createMonteCarloUserDefinedMetricConfigsFromSpecs(
       [
         {
-          id: "weight_metric",
+          id: "WeightMetric",
           label: "Weight",
           kind: "expression",
           code: metricCode,

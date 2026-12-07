@@ -25,10 +25,10 @@ const reference = readFileSync(
   "utf8",
 );
 
-const scenarioId = "summer_night";
-const overflowCountId = "overflow_count";
-const peakLevelId = "peak_level";
-const minHeadroomId = "min_headroom";
+const scenarioId = "SummerNight";
+const overflowCountId = "OverflowCount";
+const peakLevelId = "PeakLevel";
+const minHeadroomId = "MinHeadroom";
 
 const net = {
   title: "Hillcrest reservoir overflow options",

@@ -138,7 +138,7 @@ describe("usePetrinautMutations", () => {
 
       act(() => {
         result.current.addScenario({
-          id: "baseline",
+          id: "Baseline",
           scenarioParameters: [],
           parameterOverrides: {},
           initialState: { type: "per_place", content: {} },
@@ -156,7 +156,7 @@ describe("usePetrinautMutations", () => {
 
       act(() => {
         result.current.addScenario({
-          id: "baseline",
+          id: "Baseline",
           scenarioParameters: [],
           parameterOverrides: {},
           initialState: { type: "per_place", content: {} },
@@ -303,7 +303,7 @@ test("allowed scenario mutations in Simulate stay quiet", () => {
   });
   act(() => {
     result.current.addScenario({
-      id: "baseline",
+      id: "Baseline",
       scenarioParameters: [],
       parameterOverrides: {},
       initialState: { type: "per_place", content: {} },
@@ -396,10 +396,10 @@ describe("renameEntity", () => {
   });
   const sdcpn = makeSDCPN({
     places: [placeOf("Queue")],
-    metrics: [{ id: "throughput", code: "return 0;" }],
+    metrics: [{ id: "Throughput", code: "return 0;" }],
     scenarios: [
       {
-        id: "baseline",
+        id: "Baseline",
         scenarioParameters: [
           { id: "population", type: "integer", default: 10 },
         ],
@@ -452,11 +452,11 @@ describe("renameEntity", () => {
       (document) => document.components?.[0]?.id,
     ],
     [
-      { kind: "metric", id: "throughput", to: "flow" },
+      { kind: "metric", id: "Throughput", to: "Flow" },
       (document) => document.metrics?.[0]?.id,
     ],
     [
-      { kind: "scenario", id: "baseline", to: "seasonal" },
+      { kind: "scenario", id: "Baseline", to: "Seasonal" },
       (document) => document.scenarios?.[0]?.id,
     ],
     [
@@ -464,7 +464,7 @@ describe("renameEntity", () => {
         kind: "scenarioParameter",
         id: "population",
         to: "size",
-        ownerId: "baseline",
+        ownerId: "Baseline",
       },
       (document) => document.scenarios?.[0]?.scenarioParameters[0]?.id,
     ],
@@ -549,9 +549,9 @@ describe("renameEntity", () => {
       readonly: true,
     });
 
-    expect(rename({ kind: "metric", id: "throughput", to: "flow" })).toBe(
+    expect(rename({ kind: "metric", id: "Throughput", to: "Flow" })).toBe(
       false,
     );
-    expect(instance.definition.get().metrics?.[0]?.id).toBe("throughput");
+    expect(instance.definition.get().metrics?.[0]?.id).toBe("Throughput");
   });
 });

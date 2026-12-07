@@ -22,8 +22,8 @@ import type {
 } from "@hashintel/petrinaut-core";
 import type { PetrinautExperimentRequest } from "@hashintel/petrinaut-core/experiments";
 
-const scenarioEntityId = "baseline";
-const metricEntityId = "throughput";
+const scenarioEntityId = "Baseline";
+const metricEntityId = "Throughput";
 
 const makeDefinition = (): SDCPN => ({
   places: [],
@@ -493,7 +493,7 @@ describe("runExperiment", () => {
       expect(harness.actions.createOptimization).toHaveBeenCalledOnce(),
     );
     harness.createOptions?.ownership?.onError?.(
-      'Metric "throughput" did not compile: Cannot find name "missingValue"',
+      'Metric "Throughput" did not compile: Cannot find name "missingValue"',
     );
     harness.optimizations.set([
       { ...harness.study, status: "complete", prunedTrials: 2 },
@@ -501,7 +501,7 @@ describe("runExperiment", () => {
     expect(await pending).toMatchObject({
       status: "error",
       message:
-        'Metric "throughput" did not compile: Cannot find name "missingValue"',
+        'Metric "Throughput" did not compile: Cannot find name "missingValue"',
     });
   });
 
@@ -542,8 +542,8 @@ describe("runExperiment", () => {
   });
 
   it.each<Partial<PetrinautExperimentRequest>>([
-    { scenarioId: "missing" },
-    { metricIds: ["missing"] },
+    { scenarioId: "Missing" },
+    { metricIds: ["Missing"] },
     {
       scenarioParameterValues: {
         missing: { mode: "fixed" as const, value: 1 },

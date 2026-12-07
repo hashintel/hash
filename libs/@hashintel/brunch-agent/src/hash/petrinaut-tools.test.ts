@@ -232,7 +232,7 @@ const adHocRefusal = /cannot author an \W*adhoc\W* initial state.*per_place/u;
 test("petrinaut_create_scenario refuses an ad-hoc initial state and takes a per-place one", () => {
   const scenario = {
     editor_id: hashProcessEditorId,
-    id: "rush_hour",
+    id: "RushHour",
     scenarioParameters: [],
   };
   expect(() =>
@@ -258,7 +258,7 @@ test("petrinaut_update_scenario refuses setting an ad-hoc initial state, but edi
   const update = (fields: Record<string, unknown>) =>
     hashPetrinautTools.petrinaut_update_scenario.parseCall({
       editor_id: hashProcessEditorId,
-      scenarioId: "disruption",
+      scenarioId: "Disruption",
       update: fields,
     }).calls;
   expect(() => update({ initialState: adHocInitialState })).toThrow(
@@ -296,13 +296,13 @@ test("petrinaut_create_experiment enforces cross-field experiment rules on its i
     hashPetrinautTools.petrinaut_create_experiment.parseCall({
       editor_id: hashProcessEditorId,
       name: "Queue study",
-      scenarioId: "rush_hour",
+      scenarioId: "RushHour",
       scenarioParameterValues: {},
       runCount: 2,
       seed: 1,
       dt: 100,
       maxTime: 10,
-      metricIds: ["wait_time", "wait_time"],
+      metricIds: ["WaitTime", "WaitTime"],
       execution: { mode: "simulate" },
     }),
   ).toThrow(/Metric IDs must be unique/u);

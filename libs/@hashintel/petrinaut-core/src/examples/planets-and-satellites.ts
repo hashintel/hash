@@ -288,18 +288,18 @@ return [
     ],
     metrics: [
       {
-        id: "bodies",
+        id: "Bodies",
         description: "Number of bodies in space.",
         code: `return state.places.Space.count;`,
       },
       {
-        id: "total_mass",
+        id: "TotalMass",
         description:
           "Mass of every body added up; merges conserve it, launches add satellites.",
         code: `return state.places.Space.tokens.reduce((sum, body) => sum + body.mass, 0);`,
       },
       {
-        id: "heaviest_body",
+        id: "HeaviestBody",
         description: "Mass of the heaviest body; it grows when bodies merge.",
         code: `return state.places.Space.tokens.reduce(
   (heaviest, body) => Math.max(heaviest, body.mass),
@@ -309,7 +309,7 @@ return [
     ],
     scenarios: [
       {
-        id: "sun_two_planets_and_a_moon",
+        id: "SunTwoPlanetsAndAMoon",
         description:
           "A sun of mass 400, a planet of mass 6 with a moon, a lighter planet of mass 1.5 further out, and two satellites of the sun, every one at the speed of a circular orbit around what it circles. The sun carries the recoil that keeps the system's momentum at zero. Play at 10x or faster.",
         scenarioParameters: [],

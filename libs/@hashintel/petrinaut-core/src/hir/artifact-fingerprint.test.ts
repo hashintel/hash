@@ -11,7 +11,7 @@ const sdcpn: SDCPN = {
   parameters: [],
   places: [],
   transitions: [],
-  metrics: [{ id: "metric", code: "return 1;" }],
+  metrics: [{ id: "Metric", code: "return 1;" }],
 };
 
 describe("fingerprintHirCompilationInput", () => {

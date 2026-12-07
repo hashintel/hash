@@ -206,13 +206,13 @@ const clinic = {
   ],
   metrics: [
     {
-      id: "patients_waiting",
+      id: "PatientsWaiting",
       code: "return state.places.WaitingRoom.count;",
     },
   ],
   scenarios: [
     {
-      id: "busy_day",
+      id: "BusyDay",
       scenarioParameters: [{ type: "integer", id: "arrivals", default: 20 }],
       parameterOverrides: { treatment_rate: "scenario.arrivals / 40" },
       initialState: {
@@ -468,20 +468,20 @@ describe("parseSDCPNFile", () => {
         version: 1,
         meta: { generator: "Petrinaut" },
         ...minimalSDCPN,
-        scenarios: [{ id: "busy_day" }],
-        metrics: [{ id: "queue_length" }],
+        scenarios: [{ id: "BusyDay" }],
+        metrics: [{ id: "QueueLength" }],
       });
 
       expect(result.ok).toBe(true);
       if (!result.ok) return;
       expect(result.sdcpn.scenarios?.[0]).toMatchObject({
-        id: "busy_day",
+        id: "BusyDay",
         scenarioParameters: [],
         parameterOverrides: {},
         initialState: { type: "per_place", content: {} },
       });
       expect(result.sdcpn.metrics?.[0]).toEqual({
-        id: "queue_length",
+        id: "QueueLength",
         code: "",
       });
     });
@@ -682,7 +682,7 @@ describe("parseSDCPNFile", () => {
         ...minimalSDCPN,
         scenarios: [
           {
-            id: "busy_day",
+            id: "BusyDay",
             scenarioParameters: [{ type: "integer", default: 20 }],
           },
         ],
@@ -828,13 +828,13 @@ describe("parseSDCPNFile", () => {
         kind: "metric",
         componentId: null,
         from: toPetrinautId("m1"),
-        to: "patients_waiting",
+        to: "PatientsWaiting",
         formerName: "Patients waiting",
       });
       expect(idMigration!.ids).toContainEqual({
         kind: "scenarioParameter",
         componentId: null,
-        ownerId: "busy_day",
+        ownerId: "BusyDay",
         from: "arrivals",
         to: "arrivals",
       });
@@ -849,8 +849,8 @@ describe("parseSDCPNFile", () => {
         ["place", "Waiting room", "WaitingRoom"],
         ["transition", "Treat patient", "TreatPatient"],
         ["differentialEquation", "Pain relief", "PainRelief"],
-        ["metric", "Patients waiting", "patients_waiting"],
-        ["scenario", "Busy day", "busy_day"],
+        ["metric", "Patients waiting", "PatientsWaiting"],
+        ["scenario", "Busy day", "BusyDay"],
       ]);
       expect(idMigration!.unrewritten).toEqual([]);
     });
@@ -1625,7 +1625,7 @@ describe("parseSDCPNFile", () => {
         ...minimalSDCPN,
         scenarios: [
           {
-            id: "busy_day",
+            id: "BusyDay",
             scenarioParameters: [
               { type: "integer", id: "constructor", default: 1 },
             ],
@@ -1740,7 +1740,7 @@ describe("parseSDCPNFile", () => {
         name: "Constructor",
       });
       expect(result.sdcpn.scenarios?.[0]).toMatchObject({
-        id: "busy_day",
+        id: "BusyDay",
         scenarioParameters: [
           { type: "integer", id: "constructor_2", default: 1 },
         ],

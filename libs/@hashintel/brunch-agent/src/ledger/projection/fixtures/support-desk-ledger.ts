@@ -261,7 +261,7 @@ export const supportDeskLedger: LedgerState = {
     {
       address: "r2",
       text: "The ten-minute promise is tracked as a maximum-wait metric, not enforced by the net: a run reports breaches, it cannot prevent them.",
-      netElements: [{ kind: "metric", id: "max_wait" }],
+      netElements: [{ kind: "metric", id: "MaxWait" }],
       claims: ["c8"],
       entities: [],
       discharges: ["o2"],

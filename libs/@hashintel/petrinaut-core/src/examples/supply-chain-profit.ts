@@ -11,7 +11,7 @@ import type { SDCPN } from "../types/sdcpn";
  *
  * Six operational decision parameters (production rate, replenishment aggressiveness,
  * batch size, selling price, expedited-shipping fraction, and marketing spend)
- * plus a market `demand_multiplier` feed a single `adjusted_profit` metric that
+ * plus a market `demand_multiplier` feed a single `AdjustedProfit` metric that
  * nets revenue against fulfilment, holding, backlog, stockout, and policy costs.
  * That makes this the example used to demonstrate parameter optimization;
  * scenario defaults are deliberately near — but not at — the profit optimum.
@@ -280,7 +280,7 @@ return {};`,
     ],
     metrics: [
       {
-        id: "service_level",
+        id: "ServiceLevel",
         description:
           "Fraction of realized customer outcomes that were sold rather than lost to stockout.",
         code: `const sold = state.places.SoldOrders.count;
@@ -289,7 +289,7 @@ const total = sold + lost;
 return total === 0 ? 1 : sold / total;`,
       },
       {
-        id: "adjusted_profit",
+        id: "AdjustedProfit",
         description:
           "Adjusted profit objective based on sold orders, lost sales, inventory/backlog holding costs, and policy costs from selling price, production rate, marketing spend, and expedited shipping fraction.",
         code: `const soldOrders = state.places.SoldOrders.count;
@@ -331,7 +331,7 @@ return revenue - variableCost - productionCapacityCost - marketingCost - expedit
     ],
     scenarios: [
       {
-        id: "rich_stock",
+        id: "RichStock",
         description: "Rich raw material and finished good stock in place.",
         scenarioParameters: [
           { type: "real", id: "production_rate", default: 125 },
@@ -487,7 +487,7 @@ return revenue - variableCost - productionCapacityCost - marketingCost - expedit
         },
       },
       {
-        id: "empty_stock",
+        id: "EmptyStock",
         description: "No raw material and finished good stock in place.",
         scenarioParameters: [
           { type: "real", id: "production_rate", default: 300 },

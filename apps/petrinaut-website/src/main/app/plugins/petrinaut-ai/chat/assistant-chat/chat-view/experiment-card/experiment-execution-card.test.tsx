@@ -14,13 +14,13 @@ afterEach(cleanup);
 
 const request: PetrinautExperimentRequest = {
   name: "Staffing",
-  scenarioId: "peak",
+  scenarioId: "Peak",
   scenarioParameterValues: { agents: { mode: "fixed", value: 4 } },
   runCount: 12,
   seed: 7,
   dt: 1,
   maxTime: 120,
-  metricIds: ["wait"],
+  metricIds: ["Wait"],
   execution: { mode: "simulate" },
 };
 const result: PetrinautExperimentResult = {
@@ -29,8 +29,8 @@ const result: PetrinautExperimentResult = {
   status: "complete",
   runsCompleted: 12,
   metrics: [
-    { id: "wait", label: "Waiting time", value: 2.375 },
-    { id: "missing", label: "Unavailable metric", value: null },
+    { id: "Wait", label: "Waiting time", value: 2.375 },
+    { id: "Missing", label: "Unavailable metric", value: null },
   ],
 };
 
@@ -42,7 +42,7 @@ it.each(["simulate", "optimize"] as const)(
         ? { mode }
         : {
             mode,
-            objectiveMetricId: "wait",
+            objectiveMetricId: "Wait",
             direction: "minimize",
             steps: 4,
             runsPerStep: 6,

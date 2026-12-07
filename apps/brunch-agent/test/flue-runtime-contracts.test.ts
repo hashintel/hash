@@ -411,7 +411,7 @@ const toolPart = (snapshot: FlueConversationSnapshot, toolCallId: string) =>
 
 const experiment = {
   name: "Vans on the parcel route",
-  scenarioId: "peak",
+  scenarioId: "Peak",
   scenarioParameterValues: {
     vans: { mode: "range" as const, min: 2, max: 8 },
   },
@@ -419,10 +419,10 @@ const experiment = {
   seed: 7,
   dt: 0.5,
   maxTime: 120,
-  metricIds: ["wait_time", "late_parcels"],
+  metricIds: ["WaitTime", "LateParcels"],
   execution: {
     mode: "optimize" as const,
-    objectiveMetricId: "wait_time",
+    objectiveMetricId: "WaitTime",
     direction: "minimize" as const,
     steps: 10,
     runsPerStep: 4,
@@ -437,7 +437,7 @@ const draft = (
     {
       condition: "No parcel may wait more than 30 minutes.",
       reason: "The request carries no constraints.",
-      reportedByMetricId: patch.reportedBy ?? "late_parcels",
+      reportedByMetricId: patch.reportedBy ?? "LateParcels",
     },
   ],
 });
@@ -467,7 +467,7 @@ describe("native tool schemas through the Flue/Pi tool loop", () => {
     const executed = browserCalls[0]?.input as ReturnType<typeof draft>;
     expect(executed.unsupported[0]).toMatchObject({
       blocksRun: true,
-      reportedByMetricId: "late_parcels",
+      reportedByMetricId: "LateParcels",
     });
     expect(validations).toBe(1);
     const history = await client.history();
@@ -489,7 +489,7 @@ describe("native tool schemas through the Flue/Pi tool loop", () => {
           [
             fauxToolCall(
               brunchTools.draftPetrinautExperiment,
-              draft({ reportedBy: "unlisted" }),
+              draft({ reportedBy: "Unlisted" }),
               { id: "draft-refined" },
             ),
             fauxToolCall(

@@ -2038,7 +2038,7 @@ function synthesize(
   }
 
   const scenario: Scenario = {
-    id: "adhoc_scenario",
+    id: "AdhocScenario",
     scenarioParameters,
     parameterOverrides,
     initialState: {

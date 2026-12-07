@@ -35,7 +35,7 @@ const CONTEXT = {
 };
 
 const SCENARIO: Scenario = {
-  id: "moon_orbit",
+  id: "MoonOrbit",
   scenarioParameters: [
     { type: "real", id: "launch_rate", default: 0.3 },
     { type: "integer", id: "initial_altitude", default: 20 },

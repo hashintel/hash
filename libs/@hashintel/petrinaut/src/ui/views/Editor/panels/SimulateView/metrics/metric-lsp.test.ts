@@ -39,7 +39,7 @@ describe("metric LSP validation", () => {
       },
       failures: [
         {
-          itemId: "throughput",
+          itemId: "Throughput",
           itemType: "metric",
           diagnostics: [{ message: "Unsupported metric body" }],
         },
@@ -64,7 +64,7 @@ describe("metric LSP validation", () => {
           components: true,
         },
         metric: {
-          id: "throughput",
+          id: "Throughput",
           description: "",
           code: "return unsupported();",
         },

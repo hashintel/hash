@@ -381,7 +381,7 @@ describe("transition logic availability", () => {
       ...createSDCPN({}, { colorId: "Token" }),
       scenarios: [
         {
-          id: "baseline",
+          id: "Baseline",
           scenarioParameters: [],
           parameterOverrides: {},
           initialState: {

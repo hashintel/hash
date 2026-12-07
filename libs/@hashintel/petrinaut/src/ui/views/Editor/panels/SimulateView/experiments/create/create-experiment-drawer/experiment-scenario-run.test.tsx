@@ -48,7 +48,7 @@ const context: AdHocSynthesisContext = {
 };
 
 const scenario: Scenario = {
-  id: "baseline",
+  id: "Baseline",
   scenarioParameters: [],
   parameterOverrides: {},
   initialState: {
@@ -60,7 +60,7 @@ const scenario: Scenario = {
 // A scenario parameter drives a place's count, so a preview shows which
 // value the parameter took.
 const parameterizedScenario: Scenario = {
-  id: "parameterized",
+  id: "Parameterized",
   scenarioParameters: [{ type: "real", id: "rate", default: 10 }],
   parameterOverrides: {},
   initialState: {

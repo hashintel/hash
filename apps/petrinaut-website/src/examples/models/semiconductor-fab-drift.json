@@ -1298,7 +1298,7 @@
   ],
   "scenarios": [
     {
-      "id": "normal_operation",
+      "id": "NormalOperation",
       "description": "16 chambers (4 litho, 6 etch, 4 furnace, 2 inspection) across 7 physical tools. Each chamber drifts independently.",
       "scenarioParameters": [
         {
@@ -4057,7 +4057,7 @@
       }
     },
     {
-      "id": "high_process_drift",
+      "id": "HighProcessDrift",
       "description": "Drift volatility doubled (0.04 vs 0.02). Chambers diverge faster from nominal, increasing defect rate and yield loss.",
       "scenarioParameters": [
         {
@@ -6822,7 +6822,7 @@
       }
     },
     {
-      "id": "frequent_calibration",
+      "id": "FrequentCalibration",
       "description": "Maintenance threshold lowered to 0.6. Chambers are serviced more often, keeping drift low but reducing available capacity.",
       "scenarioParameters": [
         {
@@ -9581,7 +9581,7 @@
       }
     },
     {
-      "id": "reduced_maintenance_crew",
+      "id": "ReducedMaintenanceCrew",
       "description": "Only 2 technicians instead of 3. When one chamber of a multi-chamber tool is down, the other keeps running but drift accumulates.",
       "scenarioParameters": [
         {
@@ -12342,62 +12342,62 @@
   ],
   "metrics": [
     {
-      "id": "throughput",
+      "id": "Throughput",
       "description": "Lots completing all layers.",
       "code": "return state.places.Finished.count;"
     },
     {
-      "id": "yield",
+      "id": "Yield",
       "description": "Fraction of exiting lots that pass.",
       "code": "const finished = state.places.Finished.count;\nconst scrapped = state.places.Scrapped.count;\nconst total = finished + scrapped;\nreturn total === 0 ? 1 : finished / total;"
     },
     {
-      "id": "average_cycle_time_hours",
+      "id": "AverageCycleTimeHours",
       "description": "Mean age of finished lots.",
       "code": "const lots = state.places.Finished.tokens;\nif (lots.length === 0) return 0;\nreturn lots.reduce((sum, lot) => sum + lot.age, 0) / lots.length;"
     },
     {
-      "id": "on_time_delivery_rate",
+      "id": "OnTimeDeliveryRate",
       "description": "Fraction of finished lots within original due date.",
       "code": "const lots = state.places.Finished.tokens;\nif (lots.length === 0) return 1;\nconst onTime = lots.reduce((n, lot) => lot.age <= lot.due_date ? n + 1 : n, 0);\nreturn onTime / lots.length;"
     },
     {
-      "id": "average_process_bias",
+      "id": "AverageProcessBias",
       "description": "Mean absolute accumulated drift across finished lots.",
       "code": "const lots = state.places.Finished.tokens;\nif (lots.length === 0) return 0;\nreturn lots.reduce((sum, lot) => sum + Math.abs(lot.process_bias), 0) / lots.length;"
     },
     {
-      "id": "maximum_chamber_drift",
+      "id": "MaximumChamberDrift",
       "description": "Worst-case absolute process drift across all active chambers.",
       "code": "const all = state.places.ChambersAvailable.tokens.concat(state.places.ChambersProcessing.tokens);\nif (all.length === 0) return 0;\nreturn all.reduce((mx, c) => Math.max(mx, Math.abs(c.process_drift)), 0);"
     },
     {
-      "id": "chamber_utilisation",
+      "id": "ChamberUtilisation",
       "description": "Fraction of chambers currently processing.",
       "code": "const processing = state.places.ChambersProcessing.count;\nconst available = state.places.ChambersAvailable.count;\nconst inMaint = state.places.ChambersInMaintenance.count;\nconst broken = state.places.ChambersBroken.count;\nconst total = processing + available + inMaint + broken;\nreturn total === 0 ? 0 : processing / total;"
     },
     {
-      "id": "maintenance_events",
+      "id": "MaintenanceEventsCount",
       "description": "Cumulative maintenance starts.",
       "code": "return state.places.MaintenanceEvents.count;"
     },
     {
-      "id": "unplanned_breakdowns",
+      "id": "UnplannedBreakdowns",
       "description": "Cumulative breakdowns.",
       "code": "return state.places.BreakdownEvents.count;"
     },
     {
-      "id": "calibrations",
+      "id": "CalibrationsCount",
       "description": "Drift recalibrations (completed maintenance).",
       "code": "return state.places.Calibrations.count;"
     },
     {
-      "id": "wip_level",
+      "id": "WipLevel",
       "description": "Lots currently in the fab.",
       "code": "return state.places.WIPQueue.count + state.places.InProcess.count + state.places.InInspection.count + state.places.PostProcess.count + state.places.BatchQueue.count;"
     },
     {
-      "id": "batch_queue_size",
+      "id": "BatchQueueSize",
       "description": "Lots waiting for furnace batch.",
       "code": "return state.places.BatchQueue.count;"
     }

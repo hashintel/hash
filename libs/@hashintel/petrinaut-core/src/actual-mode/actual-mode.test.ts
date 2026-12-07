@@ -299,7 +299,7 @@ describe("Actual mode recordings", () => {
       ],
       metrics: [
         {
-          id: "item_count",
+          id: "ItemCount",
           code: "return state.places.Items.tokens.length;",
         },
       ],
@@ -318,12 +318,12 @@ describe("Actual mode recordings", () => {
     });
     const { artifacts, failures } = compileHirArtifacts(colouredDefinition);
     expect(failures).toEqual([]);
-    const artifact = artifacts.metrics.item_count;
+    const artifact = artifacts.metrics.ItemCount;
     if (!artifact) {
-      throw new Error("Expected the item_count HIR artifact");
+      throw new Error("Expected the ItemCount HIR artifact");
     }
     const evaluate = createHirMetricEvaluator({
-      metricName: "item_count",
+      metricName: "ItemCount",
       artifact,
       places: colouredDefinition.places,
     });

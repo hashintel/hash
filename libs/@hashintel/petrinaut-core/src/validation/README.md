@@ -14,10 +14,10 @@ a user wrote.
 structure and code both refer to it by. The document's own id is the one
 exception: it stays a UUID.
 
-| Case       | Kinds                                                                               | Example         |
-| ---------- | ----------------------------------------------------------------------------------- | --------------- |
-| PascalCase | place, transition, component instance, token type, differential equation, component | `ServeCustomer` |
-| snake_case | parameter, metric, scenario, token attribute, scenario parameter                    | `arrival_rate`  |
+| Case       | Kinds                                                                                                 | Example         |
+| ---------- | ----------------------------------------------------------------------------------------------------- | --------------- |
+| PascalCase | place, transition, component instance, token type, differential equation, component, metric, scenario | `ServeCustomer` |
+| snake_case | parameter, token attribute, scenario parameter                                                        | `arrival_rate`  |
 
 An id holds at most `ENTITY_ID_MAX_LENGTH` characters, and is neither a word
 the expression language reserves nor a member of `Object.prototype`.

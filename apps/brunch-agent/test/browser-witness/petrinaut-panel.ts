@@ -41,13 +41,13 @@ const experimentNet: SDCPN = {
   parameters: [],
   scenarios: [
     {
-      id: "baseline",
+      id: "Baseline",
       scenarioParameters: [],
       parameterOverrides: {},
       initialState: { type: "per_place", content: {} },
     },
   ],
-  metrics: [{ id: "throughput", code: "return 1;" }],
+  metrics: [{ id: "Throughput", code: "return 1;" }],
 };
 const experimentNetId = toPetrinautId("experiment-net");
 const draftNetId = toPetrinautId("draft-net");
@@ -197,13 +197,13 @@ const canonicalConstruction = async () => {
 const directExperiment = async () => {
   const experiment = {
     name: "Queue baseline",
-    scenarioId: "baseline",
+    scenarioId: "Baseline",
     scenarioParameterValues: {},
     runCount: 2,
     seed: 42,
     dt: 1,
     maxTime: 1,
-    metricIds: ["throughput"],
+    metricIds: ["Throughput"],
     execution: { mode: "simulate" },
   };
   const page = await fixture.openAssistant(
@@ -259,13 +259,13 @@ const draftedExperiment = async () => {
         {
           experiment: {
             name: "Baseline trial",
-            scenarioId: "baseline",
+            scenarioId: "Baseline",
             scenarioParameterValues: {},
             runCount: 20,
             seed: 42,
             dt: 1,
             maxTime: 1,
-            metricIds: ["throughput"],
+            metricIds: ["Throughput"],
             execution: { mode: "simulate" },
           },
           declarations: [

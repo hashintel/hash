@@ -402,7 +402,7 @@ const finishedExperimentDraft = {
   input: {
     experiment: {
       name: "Run",
-      scenarioId: "scenario",
+      scenarioId: "Scenario",
       runCount: 1,
       seed: 1,
       dt: 1,

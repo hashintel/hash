@@ -401,7 +401,7 @@
   ],
   "scenarios": [
     {
-      "id": "summer_nights_levers",
+      "id": "SummerNightsLevers",
       "description": "Starts Hillcrest at an editable level and runs through repeated summer night/morning demand cycles. Upstream supply is represented only by pump inflow.",
       "scenarioParameters": [
         {
@@ -455,27 +455,27 @@
   ],
   "metrics": [
     {
-      "id": "overflow_event_count",
+      "id": "OverflowEventCount",
       "description": "Number of overflow events counted so far in the run.",
       "code": "return state.places.OverflowEvents.count;"
     },
     {
-      "id": "reservoir_level_m",
+      "id": "ReservoirLevelM",
       "description": "Current modelled Hillcrest reservoir level in metres.",
       "code": "const tokens = state.places.Reservoir.tokens;\nreturn tokens.length === 0 ? 0 : tokens[0].level_m;"
     },
     {
-      "id": "pump_running",
+      "id": "PumpRunning",
       "description": "1 when the pump is on, 0 when it is off.",
       "code": "const tokens = state.places.Reservoir.tokens;\nreturn tokens.length > 0 && tokens[0].pump_on ? 1 : 0;"
     },
     {
-      "id": "fire_reserve_breach_count",
+      "id": "FireReserveBreachCount",
       "description": "Number of excursions at or below the 1.5 m fire reserve floor.",
       "code": "return state.places.FireReserveBreaches.count;"
     },
     {
-      "id": "low_morning_event_count",
+      "id": "LowMorningEventCount",
       "description": "Number of morning check windows where the reservoir is below the practical 3.0 m floor.",
       "code": "return state.places.LowMorningEvents.count;"
     }

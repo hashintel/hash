@@ -50,7 +50,7 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-const SCENARIO_ID = "bench_rate_sweep";
+const SCENARIO_ID = "BenchRateSweep";
 
 /** SIR with both transition rates driven by swept scenario parameters. */
 const benchDefinition: SDCPN = {

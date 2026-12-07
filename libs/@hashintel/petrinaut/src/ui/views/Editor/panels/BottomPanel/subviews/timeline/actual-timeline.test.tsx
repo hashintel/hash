@@ -20,7 +20,7 @@ const TimelineViewProbe = () => {
       <output aria-label="Timeline view">{timelineView.kind}</output>
       <button
         type="button"
-        onClick={() => setTimelineView({ kind: "metric", metricId: "metric" })}
+        onClick={() => setTimelineView({ kind: "metric", metricId: "Metric" })}
       >
         Pick a metric
       </button>

@@ -20,7 +20,7 @@ const context: AdHocSynthesisContext = {
   ],
 };
 const scenario: Scenario = {
-  id: "baseline",
+  id: "Baseline",
   scenarioParameters: [],
   parameterOverrides: {},
   initialState: {

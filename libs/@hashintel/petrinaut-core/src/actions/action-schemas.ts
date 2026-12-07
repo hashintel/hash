@@ -691,7 +691,7 @@ export const mutationActionInputSchemas = {
       id: idSchema.meta({ description: "The ID the entity has now." }),
       to: z.string().meta({
         description:
-          "The ID the entity takes, written in the case of its kind: PascalCase for a place, transition, component instance, token type, differential equation and component; snake_case for a parameter, metric, scenario, token attribute and scenario parameter. 32 characters at most, and an ID no other entity of the same net has.",
+          "The ID the entity takes, written in the case of its kind: PascalCase for a place, transition, component instance, token type, differential equation, component, metric and scenario; snake_case for a parameter, token attribute and scenario parameter. 32 characters at most, and an ID no other entity of the same net has.",
       }),
       ownerId: idSchema.optional().meta({
         description:

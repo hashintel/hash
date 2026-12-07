@@ -1465,7 +1465,7 @@
   ],
   "scenarios": [
     {
-      "id": "run_to_failure",
+      "id": "RunToFailure",
       "description": "Nothing is serviced on condition: trucks are only ever repaired after they fail.",
       "scenarioParameters": [
         {
@@ -1744,7 +1744,7 @@
       }
     },
     {
-      "id": "condition_based_servicing",
+      "id": "ConditionBasedServicing",
       "description": "Trucks come in when any component's wear reaches the threshold. Everything else is identical to the baseline.",
       "scenarioParameters": [
         {
@@ -2023,7 +2023,7 @@
       }
     },
     {
-      "id": "servicing_too_early",
+      "id": "ServicingTooEarly",
       "description": "The same rule at a quarter of full wear. Fewer breakdowns, but the fleet spends its life in the workshop.",
       "scenarioParameters": [
         {
@@ -2302,7 +2302,7 @@
       }
     },
     {
-      "id": "route_aware_dispatch",
+      "id": "RouteAwareDispatch",
       "description": "Condition-based servicing plus a dispatch rule: a truck past a third of full wear is not sent on mountain routes.",
       "scenarioParameters": [
         {
@@ -2599,7 +2599,7 @@
       }
     },
     {
-      "id": "condition_based_one_bay",
+      "id": "ConditionBasedOneBay",
       "description": "Condition-based servicing with the second bay closed. Planned services and breakdown repairs compete for one bay.",
       "scenarioParameters": [
         {
@@ -2878,7 +2878,7 @@
       }
     },
     {
-      "id": "condition_based_one_spare",
+      "id": "ConditionBasedOneSpare",
       "description": "Condition-based servicing with a single spare and a long parts lead time.",
       "scenarioParameters": [
         {
@@ -3175,7 +3175,7 @@
       }
     },
     {
-      "id": "winter_conditions",
+      "id": "WinterConditions",
       "description": "Icy roads, slower speeds, more wear. Severity mean 1.4, speed mean 0.8.",
       "scenarioParameters": [
         {
@@ -3490,7 +3490,7 @@
       }
     },
     {
-      "id": "summer_baseline",
+      "id": "SummerBaseline",
       "description": "Dry roads, faster speeds. Severity mean 0.9, speed mean 1.1.",
       "scenarioParameters": [
         {
@@ -3805,7 +3805,7 @@
       }
     },
     {
-      "id": "demand_surge",
+      "id": "DemandSurge",
       "description": "Load arrival rates multiplied by 1.5.",
       "scenarioParameters": [
         {
@@ -4138,7 +4138,7 @@
       }
     },
     {
-      "id": "winter_demand_surge",
+      "id": "WinterDemandSurge",
       "description": "The compound scenario: bad weather and high demand together.",
       "scenarioParameters": [
         {
@@ -4507,7 +4507,7 @@
       }
     },
     {
-      "id": "route_aware_dispatch_winter",
+      "id": "RouteAwareDispatchWinter",
       "description": "Tests whether the route restriction rule becomes more valuable in bad weather. Mountain wear limit 0.35, winter conditions.",
       "scenarioParameters": [
         {
@@ -4842,97 +4842,97 @@
   ],
   "metrics": [
     {
-      "id": "loads_delivered_on_time",
+      "id": "LoadsDeliveredOnTime",
       "description": "Loads that reached the customer inside the window.",
       "code": "return state.places.DeliveredLoads.count;"
     },
     {
-      "id": "loads_delivered_late",
+      "id": "LoadsDeliveredLate",
       "description": "Loads that arrived outside the window.",
       "code": "return state.places.LateLoads.count;"
     },
     {
-      "id": "loads_dropped",
+      "id": "LoadsDropped",
       "description": "Loads nobody collected plus loads lost to a breakdown.",
       "code": "return state.places.DroppedLoads.count;"
     },
     {
-      "id": "service_level",
+      "id": "ServiceLevel",
       "description": "Share of offered loads delivered on time.",
       "code": "const delivered = state.places.DeliveredLoads.count;\nconst late = state.places.LateLoads.count;\nconst dropped = state.places.DroppedLoads.count;\nconst offered = delivered + late + dropped;\nreturn offered === 0 ? 1 : delivered / offered;"
     },
     {
-      "id": "revenue",
+      "id": "Revenue",
       "description": "Revenue from delivered loads. Late loads are paid at a discount.",
       "code": "const onTime = state.places.DeliveredLoads.tokens.reduce(\n  (total, load) => total + load.revenue, 0);\nconst late = state.places.LateLoads.tokens.reduce(\n  (total, load) => total + load.revenue * (1 - parameters.late_penalty_fraction), 0);\nreturn onTime + late;"
     },
     {
-      "id": "total_fuel_burned",
+      "id": "TotalFuelBurned",
       "description": "Litres consumed across the fleet.",
       "code": "const fleet = state.places.Available.tokens.concat(state.places.OnRoute.tokens.concat(state.places.Returning.tokens.concat(state.places.DepotQueue.tokens.concat(state.places.InBay.tokens.concat(state.places.AwaitingParts.tokens.concat(state.places.Stranded.tokens.concat(state.places.UnderRecovery.tokens.concat(state.places.Rest.tokens.concat(state.places.NeedsRepair.tokens)))))))));\nreturn fleet.reduce((total, truck) => total + truck.fuel_burned, 0);"
     },
     {
-      "id": "operating_cost",
+      "id": "OperatingCost",
       "description": "Fuel cost plus repairs and services.",
       "code": "const fleet = state.places.Available.tokens.concat(state.places.OnRoute.tokens.concat(state.places.Returning.tokens.concat(state.places.DepotQueue.tokens.concat(state.places.InBay.tokens.concat(state.places.AwaitingParts.tokens.concat(state.places.Stranded.tokens.concat(state.places.UnderRecovery.tokens.concat(state.places.Rest.tokens.concat(state.places.NeedsRepair.tokens)))))))));\nconst fuel = fleet.reduce((total, truck) => total + truck.fuel_burned, 0) * parameters.fuel_cost_per_unit;\nconst repairs = state.places.RepairsDone.count * parameters.repair_cost;\nconst services = state.places.ServicesDone.count * parameters.service_cost;\nconst rest = state.places.RestEvents.count * parameters.rest_penalty;\nreturn fuel + repairs + services + rest;"
     },
     {
-      "id": "profit",
+      "id": "Profit",
       "description": "Revenue minus operating cost minus late delivery penalties.",
       "code": "const onTime = state.places.DeliveredLoads.tokens.reduce(\n  (total, load) => total + load.revenue, 0);\nconst late = state.places.LateLoads.tokens.reduce(\n  (total, load) => total + load.revenue * (1 - parameters.late_penalty_fraction), 0);\nconst revenue = onTime + late;\nconst fleet = state.places.Available.tokens.concat(state.places.OnRoute.tokens.concat(state.places.Returning.tokens.concat(state.places.DepotQueue.tokens.concat(state.places.InBay.tokens.concat(state.places.AwaitingParts.tokens.concat(state.places.Stranded.tokens.concat(state.places.UnderRecovery.tokens.concat(state.places.Rest.tokens.concat(state.places.NeedsRepair.tokens)))))))));\nconst fuel = fleet.reduce((total, truck) => total + truck.fuel_burned, 0) * parameters.fuel_cost_per_unit;\nconst repairs = state.places.RepairsDone.count * parameters.repair_cost;\nconst services = state.places.ServicesDone.count * parameters.service_cost;\nconst rest = state.places.RestEvents.count * parameters.rest_penalty;\nreturn revenue - fuel - repairs - services - rest;"
     },
     {
-      "id": "roadside_failures",
+      "id": "RoadsideFailures",
       "description": "Breakdowns away from the depot.",
       "code": "return state.places.RoadsideEvents.count;"
     },
     {
-      "id": "planned_services",
+      "id": "PlannedServices",
       "description": "Trucks brought in on the wear rule and returned to as-new condition.",
       "code": "return state.places.ServicesDone.count;"
     },
     {
-      "id": "unplanned_repairs",
+      "id": "UnplannedRepairs",
       "description": "Trucks repaired after a breakdown.",
       "code": "return state.places.RepairsDone.count;"
     },
     {
-      "id": "services_deferred",
+      "id": "ServicesDeferred",
       "description": "Times a truck was due for a service, found the workshop full.",
       "code": "return state.places.DeferredServices.count;"
     },
     {
-      "id": "driver_rest_events",
+      "id": "DriverRestEvents",
       "description": "Times a truck was sent to mandatory rest.",
       "code": "return state.places.RestEvents.count;"
     },
     {
-      "id": "trucks_earning",
+      "id": "TrucksEarning",
       "description": "Trucks on a route right now.",
       "code": "return state.places.OnRoute.count;"
     },
     {
-      "id": "trucks_off_the_road",
+      "id": "TrucksOffTheRoad",
       "description": "Trucks in a bay, waiting for a part, under recovery, or resting.",
       "code": "return state.places.InBay.count + state.places.AwaitingParts.count + state.places.Stranded.count + state.places.UnderRecovery.count + state.places.Rest.count + state.places.NeedsRepair.count;"
     },
     {
-      "id": "fleet_utilisation",
+      "id": "FleetUtilisation",
       "description": "Fraction of trucks on route or returning vs the total fleet.",
       "code": "const fleet = state.places.Available.tokens.concat(state.places.OnRoute.tokens.concat(state.places.Returning.tokens.concat(state.places.DepotQueue.tokens.concat(state.places.InBay.tokens.concat(state.places.AwaitingParts.tokens.concat(state.places.Stranded.tokens.concat(state.places.UnderRecovery.tokens.concat(state.places.Rest.tokens.concat(state.places.NeedsRepair.tokens)))))))));\nif (fleet.length === 0) return 0;\nconst earning = state.places.OnRoute.count + state.places.Returning.count;\nreturn earning / fleet.length;"
     },
     {
-      "id": "average_brake_wear",
+      "id": "AverageBrakeWear",
       "description": "Mean brake wear across the fleet.",
       "code": "const fleet = state.places.Available.tokens.concat(state.places.OnRoute.tokens.concat(state.places.Returning.tokens.concat(state.places.DepotQueue.tokens.concat(state.places.InBay.tokens.concat(state.places.AwaitingParts.tokens.concat(state.places.Stranded.tokens.concat(state.places.UnderRecovery.tokens.concat(state.places.Rest.tokens.concat(state.places.NeedsRepair.tokens)))))))));\nif (fleet.length === 0) return 0;\nreturn fleet.reduce((t, tr) => t + tr.brake_wear, 0) / fleet.length;"
     },
     {
-      "id": "average_engine_wear",
+      "id": "AverageEngineWear",
       "description": "Mean engine wear across the fleet.",
       "code": "const fleet = state.places.Available.tokens.concat(state.places.OnRoute.tokens.concat(state.places.Returning.tokens.concat(state.places.DepotQueue.tokens.concat(state.places.InBay.tokens.concat(state.places.AwaitingParts.tokens.concat(state.places.Stranded.tokens.concat(state.places.UnderRecovery.tokens.concat(state.places.Rest.tokens.concat(state.places.NeedsRepair.tokens)))))))));\nif (fleet.length === 0) return 0;\nreturn fleet.reduce((t, tr) => t + tr.engine_wear, 0) / fleet.length;"
     },
     {
-      "id": "average_tyre_wear",
+      "id": "AverageTyreWear",
       "description": "Mean tyre wear across the fleet.",
       "code": "const fleet = state.places.Available.tokens.concat(state.places.OnRoute.tokens.concat(state.places.Returning.tokens.concat(state.places.DepotQueue.tokens.concat(state.places.InBay.tokens.concat(state.places.AwaitingParts.tokens.concat(state.places.Stranded.tokens.concat(state.places.UnderRecovery.tokens.concat(state.places.Rest.tokens.concat(state.places.NeedsRepair.tokens)))))))));\nif (fleet.length === 0) return 0;\nreturn fleet.reduce((t, tr) => t + tr.tyre_wear, 0) / fleet.length;"
     }

@@ -83,7 +83,7 @@ const scenarioDefinition = {
   parameters: [],
   scenarios: [
     {
-      id: "ad_hoc",
+      id: "AdHoc",
       scenarioParameters: [],
       parameterOverrides: { service_rate: "scenario.rate * 2" },
       initialState: {
@@ -119,7 +119,7 @@ const scenarioDefinition = {
       futureField: { x: 1, code: "kept" },
     },
     {
-      id: "code",
+      id: "Code",
       scenarioParameters: [],
       parameterOverrides: {},
       initialState: { type: "code", content: "return { Queue: [] };" },
@@ -149,7 +149,7 @@ test("user-named ad-hoc shared columns survive both views", () => {
           },
           futureField: { x: 1, code: "kept" },
         },
-        { id: "code" },
+        { id: "Code" },
       ],
     });
   }
@@ -168,7 +168,7 @@ test("the outline drops scenario code and expressions but keeps the ad-hoc shape
     ...scenarioDefinition,
     scenarios: [
       {
-        id: "ad_hoc",
+        id: "AdHoc",
         scenarioParameters: [],
         initialState: {
           type: "adhoc",
@@ -196,7 +196,7 @@ test("the outline drops scenario code and expressions but keeps the ad-hoc shape
         futureField: { x: 1, code: "kept" },
       },
       {
-        id: "code",
+        id: "Code",
         scenarioParameters: [],
         initialState: { type: "code" },
       },

@@ -155,7 +155,7 @@ describe("Bicycle Assembly", () => {
   });
 
   it("builds four bicycles from the Morning Stock in ten steps, and shows what is left", () => {
-    const morning = run(petriNetDefinition, "morning_stock", 1);
+    const morning = run(petriNetDefinition, "MorningStock", 1);
 
     expect(morning.completion).toBe("deadlock");
     expect(morning.steps).toBe(10);
@@ -178,13 +178,13 @@ describe("Bicycle Assembly", () => {
   });
 
   it("is the same run whatever the seed", () => {
-    expect(run(petriNetDefinition, "morning_stock", 7)).toEqual(
-      run(petriNetDefinition, "morning_stock", 1),
+    expect(run(petriNetDefinition, "MorningStock", 7)).toEqual(
+      run(petriNetDefinition, "MorningStock", 1),
     );
   });
 
   it("builds the same four bicycles on one workstand, in fourteen steps", () => {
-    const oneStand = run(petriNetDefinition, "one_workstand", 1);
+    const oneStand = run(petriNetDefinition, "OneWorkstand", 1);
 
     expect(oneStand.completion).toBe("deadlock");
     expect(oneStand.steps).toBe(14);
@@ -198,7 +198,7 @@ describe("Bicycle Assembly", () => {
   it("builds a fifth bicycle only once the wheel it lacks can be built", () => {
     const stock = { rims: 10, tyres: 9, frames: 5, saddles: 5, stands: 2 };
     const bicycles = (values: typeof stock) =>
-      run(petriNetDefinition, "morning_stock", 1, values).counts.at(-1)!
+      run(petriNetDefinition, "MorningStock", 1, values).counts.at(-1)!
         .Bicycles;
 
     // One more saddle changes nothing: the fifth frame is a wheel short.
@@ -216,7 +216,7 @@ describe("Wheel Truing", () => {
 
   it("runs every wheel of the batch to Accepted or Rejected", () => {
     for (const seed of [1, 2, 3, 4, 5]) {
-      const batch = run(petriNetDefinition, "batch_of_six", seed);
+      const batch = run(petriNetDefinition, "BatchOfSix", seed);
 
       expect(batch.completion).toBe("deadlock");
       expect(batch.counts.at(-1)).toMatchObject({ Laced: 0, Measured: 0 });
@@ -231,11 +231,7 @@ describe("Wheel Truing", () => {
   });
 
   it("replays the same batch in a Quick simulation, which always takes the default seed", () => {
-    const batch = run(
-      petriNetDefinition,
-      "batch_of_six",
-      PETRINAUT_DEFAULT_SEED,
-    );
+    const batch = run(petriNetDefinition, "BatchOfSix", PETRINAUT_DEFAULT_SEED);
 
     expect(batch.steps).toBe(22);
     expect(batch.counts.at(-1)).toMatchObject({ Accepted: 3, Rejected: 3 });
@@ -243,7 +239,7 @@ describe("Wheel Truing", () => {
 
   it("draws a different run for a different seed", () => {
     const runs = [1, 2, 3, 4, 5].map((seed) =>
-      JSON.stringify(run(petriNetDefinition, "batch_of_six", seed).counts),
+      JSON.stringify(run(petriNetDefinition, "BatchOfSix", seed).counts),
     );
     expect(new Set(runs).size).toBeGreaterThan(1);
   });
@@ -254,7 +250,7 @@ describe("Wheel Truing", () => {
         run(petriNetDefinition, scenarioId, seed + 1).counts.at(-1)!,
       ).reduce((sum, last) => sum + last.Accepted!, 0);
 
-    expect(accepted("tight_tolerance")).toBeLessThan(accepted("batch_of_six"));
+    expect(accepted("TightTolerance")).toBeLessThan(accepted("BatchOfSix"));
   });
 });
 

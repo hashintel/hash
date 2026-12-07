@@ -23,7 +23,7 @@ const describeResult = (result: PetrinautExperimentResult): string => {
     }`;
   }
   const infectedShare = result.metrics.find(
-    (metric) => metric.id === "infected_fraction",
+    (metric) => metric.id === "InfectedFraction",
   )?.value;
   const selectedShare = result.optimization?.parameters.infected_ratio;
   const selection =
@@ -93,7 +93,7 @@ export const createExperimentDemoTransport = (): PetrinautAiChatTransport => ({
     } else if ((optimize || simulate) && !declined) {
       request = {
         name: optimize ? "Starting infection search" : "Outbreak baseline",
-        scenarioId: "seasonal_flu",
+        scenarioId: "SeasonalFlu",
         scenarioParameterValues: {
           population: { mode: "fixed", value: 100 },
           infected_ratio: optimize
@@ -104,11 +104,11 @@ export const createExperimentDemoTransport = (): PetrinautAiChatTransport => ({
         seed: 42,
         dt: 0.01,
         maxTime: 20,
-        metricIds: ["infected_fraction"],
+        metricIds: ["InfectedFraction"],
         execution: optimize
           ? {
               mode: "optimize",
-              objectiveMetricId: "infected_fraction",
+              objectiveMetricId: "InfectedFraction",
               direction: "minimize",
               steps: 4,
               runsPerStep: 8,

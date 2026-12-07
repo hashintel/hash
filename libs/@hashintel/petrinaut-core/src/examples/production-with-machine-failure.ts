@@ -12,7 +12,7 @@ import type { SDCPN } from "../types/sdcpn";
  * between a predicate "ProductionSuccess" (fires once `transformation_progress
  * >= 1`) and a stochastic "MachineFail" whose rate is `machine_damage_ratio **
  * 100`, so failure becomes overwhelmingly likely only as damage approaches 1.
- * The `default_production` scenario seeds configurable raw material, machine
+ * The `DefaultProduction` scenario seeds configurable raw material, machine
  * count, and initial machine damage.
  *
  * See `docs/examples.md` (Production with Machine Failure) for the walkthrough.
@@ -469,17 +469,17 @@ return {
       ],
       metrics: [
         {
-          id: "good_products",
+          id: "GoodProducts",
           description: "Cumulative count of products that passed and shipped.",
           code: `return state.places.GoodProduct.count;`,
         },
         {
-          id: "defective_products",
+          id: "DefectiveProducts",
           description: "Cumulative count of products that came out defective.",
           code: `return state.places.BadProduct.count;`,
         },
         {
-          id: "yield",
+          id: "Yield",
           description:
             "Share of finished products that were good rather than defective.",
           code: `const good = state.places.GoodProduct.count;
@@ -488,7 +488,7 @@ const total = good + bad;
 return total === 0 ? 1 : good / total;`,
         },
         {
-          id: "machines_down",
+          id: "MachinesDown",
           description:
             "Machines that are broken, waiting for a technician, or being repaired (i.e. not producing).",
           code: `return (
@@ -498,7 +498,7 @@ return total === 0 ? 1 : good / total;`,
 );`,
         },
         {
-          id: "average_machine_damage",
+          id: "AverageMachineDamage",
           description:
             "Mean damage ratio across machines that are available or currently producing.",
           code: `const fleet = state.places.AvailableMachines.tokens.concat(
@@ -510,7 +510,7 @@ return fleet.reduce((sum, m) => sum + m.machine_damage_ratio, 0) / fleet.length;
       ],
       scenarios: [
         {
-          id: "default_production",
+          id: "DefaultProduction",
           description:
             "Configurable raw material, machine count, and initial machine damage.",
           scenarioParameters: [

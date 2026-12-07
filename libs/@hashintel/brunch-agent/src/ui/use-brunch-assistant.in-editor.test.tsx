@@ -140,24 +140,24 @@ const definition: SDCPN = {
   parameters: [],
   scenarios: [
     {
-      id: "baseline",
+      id: "Baseline",
       scenarioParameters: [],
       parameterOverrides: {},
       initialState: { type: "per_place", content: {} },
     },
   ],
-  metrics: [{ id: "throughput", code: "return 1;" }],
+  metrics: [{ id: "Throughput", code: "return 1;" }],
 };
 const proposal = {
   experiment: {
     name: "Baseline trial",
-    scenarioId: "baseline",
+    scenarioId: "Baseline",
     scenarioParameterValues: {},
     runCount: 20,
     seed: 42,
     dt: 1,
     maxTime: 1,
-    metricIds: ["throughput"],
+    metricIds: ["Throughput"],
     execution: { mode: "simulate" as const },
   },
   declarations: [

@@ -17,10 +17,10 @@ const sdcpn: SDCPN = {
     },
   ],
   differentialEquations: [],
-  metrics: [{ id: "queue_length", code: "return state.places.Queue.count;" }],
+  metrics: [{ id: "QueueLength", code: "return state.places.Queue.count;" }],
   scenarios: [
     {
-      id: "morning_rush",
+      id: "MorningRush",
       scenarioParameters: [{ type: "real", id: "surge", default: 2 }],
       parameterOverrides: {},
       initialState: { type: "per_place", content: {} },
@@ -35,20 +35,20 @@ const taken = (id: string) => ({
 
 describe("validateNewEntityId", () => {
   it.each([
-    ["evening_lull", { valid: true, id: "evening_lull" }],
-    ["  evening_lull ", { valid: true, id: "evening_lull" }],
-    ["morning_rush", taken("morning_rush")],
-    ["  morning_rush ", taken("morning_rush")],
+    ["EveningLull", { valid: true, id: "EveningLull" }],
+    ["  EveningLull ", { valid: true, id: "EveningLull" }],
+    ["MorningRush", taken("MorningRush")],
+    ["  MorningRush ", taken("MorningRush")],
     // One namespace holds every kind of the root net.
-    ["queue_length", taken("queue_length")],
-    ["arrival_rate", taken("arrival_rate")],
-    // A scenario parameter is scoped to its scenario, outside the net.
-    ["surge", { valid: true, id: "surge" }],
+    ["QueueLength", taken("QueueLength")],
+    ["Queue", taken("Queue")],
   ])("takes an id nothing of the root net has: %j", (draft, expected) => {
     expect(validateNewEntityId(sdcpn, "scenario", draft)).toEqual(expected);
   });
 
-  it.each(["", "   ", "Evening lull", "EveningLull", "true"])(
+  // `arrival_rate` is a parameter's ID: a scenario or a metric cannot take it
+  // for its case, so it is refused as malformed and not as taken.
+  it.each(["", "   ", "Evening lull", "evening_lull", "arrival_rate", "true"])(
     "refuses a text that is not an id of the kind: %j",
     (draft) => {
       for (const kind of ["scenario", "metric"] as const) {

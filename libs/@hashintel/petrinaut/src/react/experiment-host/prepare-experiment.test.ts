@@ -12,7 +12,7 @@ it.each(["simulate", "optimize"] as const)(
     const { input } = prepareExperiment(
       {
         name: "SIR experiment",
-        scenarioId: "seasonal_flu",
+        scenarioId: "SeasonalFlu",
         scenarioParameterValues:
           mode === "optimize"
             ? { infected_ratio: { mode: "range", min: 0.01, max: 0.1 } }
@@ -21,12 +21,12 @@ it.each(["simulate", "optimize"] as const)(
         seed: 42,
         dt: 1,
         maxTime: 10,
-        metricIds: ["infected_fraction"],
+        metricIds: ["InfectedFraction"],
         execution:
           mode === "optimize"
             ? {
                 mode,
-                objectiveMetricId: "infected_fraction",
+                objectiveMetricId: "InfectedFraction",
                 direction: "minimize",
                 steps: 3,
                 runsPerStep: 8,
@@ -39,8 +39,8 @@ it.each(["simulate", "optimize"] as const)(
     expect(input.runCount).toBe(100_000);
     expect(input.metricSpecs).toEqual([
       {
-        id: "infected_fraction",
-        label: "infected_fraction",
+        id: "InfectedFraction",
+        label: "InfectedFraction",
         kind: "expression",
         code: sirDefinition.metrics![0]!.code,
         sampleRuns: "all",
@@ -55,14 +55,14 @@ it("selects one scenario and objective from a model with several scenarios and m
   definition.metrics = [
     ...(definition.metrics ?? []),
     {
-      id: "susceptible_count",
+      id: "SusceptibleCount",
       code: "return state.places.Susceptible.count;",
     },
   ];
   const { input, optimization } = prepareExperiment(
     {
       name: "SIR optimization",
-      scenarioId: "seasonal_flu",
+      scenarioId: "SeasonalFlu",
       scenarioParameterValues: {
         population: { mode: "fixed", value: 100 },
         infected_ratio: { mode: "range", min: 0.01, max: 0.1 },
@@ -71,10 +71,10 @@ it("selects one scenario and objective from a model with several scenarios and m
       seed: 42,
       dt: 1,
       maxTime: 10,
-      metricIds: ["infected_fraction", "susceptible_count"],
+      metricIds: ["InfectedFraction", "SusceptibleCount"],
       execution: {
         mode: "optimize",
-        objectiveMetricId: "infected_fraction",
+        objectiveMetricId: "InfectedFraction",
         direction: "minimize",
         steps: 3,
         runsPerStep: 8,
@@ -85,15 +85,15 @@ it("selects one scenario and objective from a model with several scenarios and m
   );
 
   expect(input.metricSpecs.map((metric) => metric.id)).toEqual([
-    "infected_fraction",
-    "susceptible_count",
+    "InfectedFraction",
+    "SusceptibleCount",
   ]);
   expect(
     optimization?.model.definition.scenarios?.map((scenario) => scenario.id),
-  ).toEqual(["seasonal_flu"]);
+  ).toEqual(["SeasonalFlu"]);
   expect(
     optimization?.model.definition.metrics?.map((metric) => metric.id),
-  ).toEqual(["infected_fraction"]);
+  ).toEqual(["InfectedFraction"]);
   expect(definition.scenarios).toHaveLength(4);
   expect(definition.metrics).toHaveLength(2);
 });

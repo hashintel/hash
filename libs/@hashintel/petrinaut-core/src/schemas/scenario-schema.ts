@@ -93,7 +93,7 @@ export const scenarioSchema = z
   .strictObject({
     id: entityIdSchema("scenario").meta({
       description:
-        "The scenario's ID, which is also how it is shown. snake_case, 32 characters at most (e.g. `seasonal_flu`). Unique among the entities of the root net.",
+        "The scenario's ID, which is also how it is shown. PascalCase: a capital letter, then letters and digits, 32 characters at most (e.g. `SeasonalFlu`). Unique among the entities of the root net.",
     }),
     description: z.string().optional().meta({
       description: "Optional scenario summary shown to users.",

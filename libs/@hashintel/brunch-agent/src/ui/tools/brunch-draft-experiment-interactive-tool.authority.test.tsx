@@ -31,13 +31,13 @@ vi.hoisted(() => {
 const input = {
   experiment: {
     name: "Baseline",
-    scenarioId: "baseline",
+    scenarioId: "Baseline",
     scenarioParameterValues: {},
     runCount: 10,
     seed: 42,
     dt: 0.1,
     maxTime: 10,
-    metricIds: ["throughput"],
+    metricIds: ["Throughput"],
     execution: { mode: "simulate" as const },
   },
   declarations: [{ subject: "result", statement: "No guarantee." }],

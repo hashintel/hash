@@ -132,7 +132,7 @@ describe("useAdHocScenarioAuthoring", () => {
   it("derives parameters and overrides, and persists the ad-hoc state", () => {
     const authoring = renderAuthoring();
     act(() => {
-      authoring.current.setId("morning_rush");
+      authoring.current.setId("MorningRush");
       authoring.current.setState(draftState);
     });
 
@@ -140,7 +140,7 @@ describe("useAdHocScenarioAuthoring", () => {
     const scenario = authoring.current.scenarioToSave();
     expect(scenario).not.toBeNull();
     // The id typed is the id the scenario is saved under.
-    expect(scenario!.id).toBe("morning_rush");
+    expect(scenario!.id).toBe("MorningRush");
     // The exposed Variable became the scenario's one tunable parameter.
     expect(scenario!.scenarioParameters).toEqual([
       { type: "integer", id: "base_load", default: 6 },
@@ -156,27 +156,27 @@ describe("useAdHocScenarioAuthoring", () => {
   });
 
   it("blocks saving on an id that is taken or is not one a scenario can take", () => {
-    const authoring = renderAuthoring(["morning_rush"]);
+    const authoring = renderAuthoring(["MorningRush"]);
     act(() => {
-      authoring.current.setId("morning_rush");
+      authoring.current.setId("MorningRush");
       authoring.current.setState(draftState);
     });
     expect(authoring.current.canSave).toBe(false);
     expect(authoring.current.firstError).toBe(
-      "The ID `morning_rush` is taken. Every ID is unique.",
+      "The ID `MorningRush` is taken. Every ID is unique.",
     );
     expect(authoring.current.scenarioToSave()).toBeNull();
 
     act(() => authoring.current.setId("Morning rush"));
     expect(authoring.current.canSave).toBe(false);
     expect(authoring.current.idError).toMatch(
-      /^The ID of a scenario is written in snake_case/,
+      /^The ID of a scenario is written in PascalCase/,
     );
     expect(authoring.current.scenarioToSave()).toBeNull();
 
-    act(() => authoring.current.setId("evening_lull"));
+    act(() => authoring.current.setId("EveningLull"));
     expect(authoring.current.canSave).toBe(true);
-    expect(authoring.current.scenarioToSave()?.id).toBe("evening_lull");
+    expect(authoring.current.scenarioToSave()?.id).toBe("EveningLull");
   });
 
   it("keeps a code scenario's code verbatim and guards the parameters it reads", () => {
@@ -186,7 +186,7 @@ describe("useAdHocScenarioAuthoring", () => {
     };
     const authoring = renderAuthoring([], code);
     act(() => {
-      authoring.current.setId("constellation");
+      authoring.current.setId("Constellation");
       authoring.current.setState({ ...draftState, places: {} });
     });
 
@@ -224,7 +224,7 @@ describe("useAdHocScenarioAuthoring", () => {
     };
     const authoring = renderAuthoring([], code);
     act(() => {
-      authoring.current.setId("constellation");
+      authoring.current.setId("Constellation");
       authoring.current.setState({
         ...draftState,
         places: {},

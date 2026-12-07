@@ -112,10 +112,10 @@ describe("checkEntityIds", () => {
 
   it("counts a metric and a scenario in the namespace of the root net", () => {
     const sdcpn = net({
-      metrics: [{ id: "arrival_rate", code: "" }],
+      metrics: [{ id: "Queue", code: "" }],
       scenarios: [
         {
-          id: "busy_day",
+          id: "Serve",
           scenarioParameters: [
             // A scenario parameter may take an id the net has.
             { type: "real", id: "arrival_rate", default: 1 },
@@ -133,10 +133,12 @@ describe("checkEntityIds", () => {
         reason,
       ]),
     ).toEqual([
-      ["parameter", undefined, "duplicate"],
+      ["place", undefined, "duplicate"],
+      ["transition", undefined, "duplicate"],
       ["metric", undefined, "duplicate"],
-      ["scenarioParameter", "busy_day", "duplicate"],
-      ["scenarioParameter", "busy_day", "duplicate"],
+      ["scenario", undefined, "duplicate"],
+      ["scenarioParameter", "Serve", "duplicate"],
+      ["scenarioParameter", "Serve", "duplicate"],
     ]);
   });
 

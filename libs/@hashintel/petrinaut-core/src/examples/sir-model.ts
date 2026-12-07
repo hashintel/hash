@@ -136,7 +136,7 @@ return {
     ],
     scenarios: [
       {
-        id: "seasonal_flu",
+        id: "SeasonalFlu",
         description:
           "Moderate outbreak with R₀ ≈ 1.5. Models a typical seasonal influenza wave in a small community.",
         scenarioParameters: [
@@ -206,7 +206,7 @@ return {
         },
       },
       {
-        id: "high_virulence_outbreak",
+        id: "HighVirulenceOutbreak",
         description:
           "Aggressive pathogen with R₀ ≈ 6 and slow recovery, modelling rapid spread before interventions.",
         scenarioParameters: [
@@ -276,7 +276,7 @@ return {
         },
       },
       {
-        id: "contained_outbreak",
+        id: "ContainedOutbreak",
         description:
           "Sub-threshold spread with R₀ < 1 (recovery outpaces infection), so the outbreak fizzles out instead of taking off.",
         scenarioParameters: [
@@ -346,7 +346,7 @@ return {
         },
       },
       {
-        id: "pandemic_wave",
+        id: "PandemicWave",
         description:
           "A large, mostly-susceptible population seeded with a few cases and R₀ ≈ 5 — useful for watching the classic epidemic curve build and burn out at scale.",
         scenarioParameters: [
@@ -418,7 +418,7 @@ return {
     ],
     metrics: [
       {
-        id: "infected_fraction",
+        id: "InfectedFraction",
         description: "Share of the population currently infected.",
         code: `const s = state.places.Susceptible.count;
 const i = state.places.Infected.count;

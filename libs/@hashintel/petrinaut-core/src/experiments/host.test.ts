@@ -8,13 +8,13 @@ import {
 
 const simulation = {
   name: "Baseline",
-  scenarioId: "baseline",
+  scenarioId: "Baseline",
   scenarioParameterValues: { enabled: { mode: "fixed", value: true } },
   runCount: 10,
   seed: 42,
   dt: 0.1,
   maxTime: 10,
-  metricIds: ["cost"],
+  metricIds: ["Cost"],
   execution: { mode: "simulate" },
 };
 
@@ -23,7 +23,7 @@ const optimization = {
   scenarioParameterValues: { capacity: { mode: "range", min: 1, max: 10 } },
   execution: {
     mode: "optimize",
-    objectiveMetricId: "cost",
+    objectiveMetricId: "Cost",
     direction: "minimize",
     steps: 5,
     runsPerStep: 5,
@@ -56,9 +56,9 @@ describe("experiment host schemas", () => {
     },
     {
       ...optimization,
-      execution: { ...optimization.execution, objectiveMetricId: "missing" },
+      execution: { ...optimization.execution, objectiveMetricId: "Missing" },
     },
-    { ...simulation, metricIds: ["cost", "cost"] },
+    { ...simulation, metricIds: ["Cost", "Cost"] },
     { ...simulation, runCount: 0 },
     { ...simulation, runCount: 100_001 },
     { ...simulation, dt: 1e-10 },
@@ -99,7 +99,7 @@ describe("experiment host schemas", () => {
         experimentId: "experiment",
         name: "Baseline",
         runsCompleted: 10,
-        metrics: [{ id: "cost", label: "Cost", value: NaN }],
+        metrics: [{ id: "Cost", label: "Cost", value: NaN }],
       }).success,
     ).toBe(false);
   });

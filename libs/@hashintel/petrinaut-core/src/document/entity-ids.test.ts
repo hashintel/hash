@@ -74,13 +74,13 @@ const net: SDCPN = {
   ],
   metrics: [
     {
-      id: "backlog",
+      id: "Backlog",
       code: "return state.places.Queue.count * parameters.service_rate;",
     },
   ],
   scenarios: [
     {
-      id: "rush_hour",
+      id: "RushHour",
       scenarioParameters: [{ id: "arrivals", type: "integer", default: 10 }],
       parameterOverrides: { service_rate: "scenario.arrivals / 5" },
       initialState: {
@@ -127,23 +127,23 @@ describe("renameEntityId", () => {
       kind: "place",
       componentId: null,
       from: "Queue",
-      to: "Backlog",
+      to: "Lobby",
     });
-    expect(sdcpn.places[0]!.id).toBe("Backlog");
+    expect(sdcpn.places[0]!.id).toBe("Lobby");
     const [serve] = sdcpn.transitions;
-    expect(serve!.inputArcs[0]!.placeId).toBe("Backlog");
+    expect(serve!.inputArcs[0]!.placeId).toBe("Lobby");
     expect(serve!.lambdaCode).toBe(
-      "return input.Backlog[0].wait > 2 ? parameters.service_rate : 0;",
+      "return input.Lobby[0].wait > 2 ? parameters.service_rate : 0;",
     );
     expect(serve!.transitionKernelCode).toBe(
-      'return { Served: [{ wait: input.Backlog[0].wait }], "Desk1::In": [{}] };',
+      'return { Served: [{ wait: input.Lobby[0].wait }], "Desk1::In": [{}] };',
     );
     expect(sdcpn.metrics![0]!.code).toBe(
-      "return state.places.Backlog.count * parameters.service_rate;",
+      "return state.places.Lobby.count * parameters.service_rate;",
     );
     expect(sdcpn.scenarios![0]!.initialState).toEqual({
       type: "per_place",
-      content: { Backlog: "scenario.arrivals" },
+      content: { Lobby: "scenario.arrivals" },
     });
     expect(effects).toEqual({
       arcs: 1,
@@ -277,15 +277,15 @@ describe("renameEntityId", () => {
       renameEntityId(net, {
         kind: "metric",
         componentId: null,
-        from: "backlog",
-        to: "queue_length",
+        from: "Backlog",
+        to: "QueueLength",
       }).sdcpn.metrics![0]!.id,
-    ).toBe("queue_length");
+    ).toBe("QueueLength");
 
     const scenario = renameEntityId(net, {
       kind: "scenarioParameter",
       componentId: null,
-      ownerId: "rush_hour",
+      ownerId: "RushHour",
       from: "arrivals",
       to: "customers",
     });
@@ -301,7 +301,7 @@ describe("renameEntityId", () => {
       ...net,
       scenarios: [
         {
-          id: "rush_hour",
+          id: "RushHour",
           scenarioParameters: [{ id: "arrivals" }],
           initialState: {
             type: "adhoc",
@@ -332,7 +332,7 @@ describe("renameEntityId", () => {
         renameEntityId(adHoc, {
           kind: "scenarioParameter",
           componentId: null,
-          ownerId: "rush_hour",
+          ownerId: "RushHour",
           from: "arrivals",
           to: "customers",
         }).sdcpn,
@@ -358,7 +358,7 @@ describe("renameEntityId", () => {
         kind: "place",
         componentId: null,
         from: "Queue",
-        to: "Backlog",
+        to: "Lobby",
       }).sdcpn,
       {
         kind: "parameter",
@@ -369,7 +369,7 @@ describe("renameEntityId", () => {
     ).sdcpn;
     expect(stateOf(renamed)).toMatchObject({
       netParameters: [{ parameterId: "pace" }],
-      places: { Backlog: { kind: "uncoloured" } },
+      places: { Lobby: { kind: "uncoloured" } },
     });
   });
 
@@ -379,7 +379,7 @@ describe("renameEntityId", () => {
         kind: "place",
         componentId: null,
         from: "Queue",
-        to: "Backlog",
+        to: "Lobby",
       }),
     ).toEqual({ arcs: 1, references: 1, code: 3, unrewritten: [] });
   });
@@ -387,22 +387,22 @@ describe("renameEntityId", () => {
   it("reports code it cannot read, and leaves it as it is", () => {
     const broken: SDCPN = {
       ...net,
-      metrics: [{ id: "backlog", code: 'return state.places.Queue.count + "' }],
+      metrics: [{ id: "Backlog", code: 'return state.places.Queue.count + "' }],
     };
     const { sdcpn, effects } = renameEntityId(broken, {
       kind: "place",
       componentId: null,
       from: "Queue",
-      to: "Backlog",
+      to: "Lobby",
     });
     expect(sdcpn.metrics![0]!.code).toBe(broken.metrics![0]!.code);
     expect(effects.unrewritten).toEqual([
       {
-        itemId: "backlog",
+        itemId: "Backlog",
         part: "code",
         reason:
           "The code could not be read to its end, so it was left as it is.",
-        renames: [{ from: "Queue", to: "Backlog" }],
+        renames: [{ from: "Queue", to: "Lobby" }],
       },
     ]);
   });
@@ -418,8 +418,8 @@ describe("takenEntityIds", () => {
         "Queue",
         "Serve",
         "Served",
-        "backlog",
-        "rush_hour",
+        "Backlog",
+        "RushHour",
         "service_rate",
       ].toSorted(),
     );
@@ -512,7 +512,7 @@ describe("entityIdsInScope", () => {
         entityIdsInScope(net, {
           kind: "scenarioParameter",
           componentId: null,
-          ownerId: "rush_hour",
+          ownerId: "RushHour",
         }),
       ),
     ).toEqual(["arrivals"]);

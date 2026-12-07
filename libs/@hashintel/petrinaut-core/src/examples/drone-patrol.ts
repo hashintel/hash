@@ -12,7 +12,7 @@ import type { SDCPN } from "../types/sdcpn";
  * samples a cruise altitude with `Distribution.Gaussian`, clamped to a 50-unit
  * floor. While airborne, an ODE drains the battery at `drain_rate`, so
  * "ReturnToBase" fires ever faster as charge falls; landing recharges the
- * drone and puts it back on the hangar floor. The `standard_patrol` scenario
+ * drone and puts it back on the hangar floor. The `StandardPatrol` scenario
  * starts ten fully-charged drones in the hangar.
  *
  * Every place carries a token capacity, so the net is GPU-ready as shipped:
@@ -173,7 +173,7 @@ return {
     ],
     scenarios: [
       {
-        id: "standard_patrol",
+        id: "StandardPatrol",
         description:
           "Ten fully-charged drones start in the hangar. Sweep launch_rate and drain_rate to trade patrol coverage against battery wear.",
         scenarioParameters: [

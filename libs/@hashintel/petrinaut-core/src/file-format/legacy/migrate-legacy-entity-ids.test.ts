@@ -110,7 +110,7 @@ describe("migrateLegacyEntityIds", () => {
       transitions: [{ id: "Serve", inputArcs: [], outputArcs: [] }],
       parameters: [{ id: "rate", name: "Rate" }],
       types: [{ id: "Customer", elements: [{ id: "wait_time" }] }],
-      scenarios: [{ id: "busy", scenarioParameters: [{ id: "people" }] }],
+      scenarios: [{ id: "Busy", scenarioParameters: [{ id: "people" }] }],
     };
     const { document, migration } = migrateLegacyEntityIds(current);
     expect(document).toBe(current);
@@ -127,8 +127,8 @@ describe("migrateLegacyEntityIds", () => {
     expect(document.transitions[0]!.id).toBe("StartProduction");
     expect(document.types[0]!.id).toBe("MachineState");
     expect(document.differentialEquations[0]!.id).toBe("Wear");
-    expect(document.metrics[0]!.id).toBe("infected_fraction");
-    expect(document.scenarios[0]!.id).toBe("seasonal_flu");
+    expect(document.metrics[0]!.id).toBe("InfectedFraction");
+    expect(document.scenarios[0]!.id).toBe("SeasonalFlu");
     // No entity keeps the keys of the older shape.
     expect(document.places[0]).not.toHaveProperty("name");
     expect(document.transitions[0]).not.toHaveProperty("name");
@@ -210,7 +210,7 @@ describe("migrateLegacyEntityIds", () => {
       kind: "metric",
       componentId: null,
       from: toPetrinautId("metric__infected_fraction"),
-      to: "infected_fraction",
+      to: "InfectedFraction",
       formerName: "Infected Fraction",
     });
     expect(migration!.ids).toContainEqual({
@@ -236,8 +236,8 @@ describe("migrateLegacyEntityIds", () => {
       ["Raw material", "RawMaterial"],
       ["Start Production", "StartProduction"],
       ["machine state", "MachineState"],
-      ["Infected Fraction", "infected_fraction"],
-      ["Seasonal Flu", "seasonal_flu"],
+      ["Infected Fraction", "InfectedFraction"],
+      ["Seasonal Flu", "SeasonalFlu"],
     ]);
   });
 
@@ -486,7 +486,7 @@ describe("migrateLegacyEntityIds", () => {
     });
 
     const [scenario] = document.scenarios;
-    expect(scenario!.id).toBe("worn_machines");
+    expect(scenario!.id).toBe("WornMachines");
     expect(scenario!.initialState.content).toEqual({
       variables: [],
       netParameters: [{ parameterId: "rate", expression: "2", optimize: null }],

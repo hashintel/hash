@@ -1618,7 +1618,7 @@ return {
     ],
     metrics: [
       {
-        id: "service_level",
+        id: "ServiceLevel",
         description:
           "Fraction of completed demand outcomes that reached the customer instead of being lost or cancelled.",
         code: `// Of all orders that reached a terminal outcome, the share that were
@@ -1630,24 +1630,24 @@ const total = delivered + failed;
 return total === 0 ? 1 : delivered / total;`,
       },
       {
-        id: "customer_pressure",
+        id: "CustomerPressure",
         description:
           "Total orders currently waiting either as open orders or backorders.",
         code: `return state.places.OpenOrders.count + state.places.Backorders.count;`,
       },
       {
-        id: "stock_position",
+        id: "StockPosition",
         description: "Finished goods inventory minus customer backorders.",
         code: `return state.places.FinishedGoods.count - state.places.Backorders.count;`,
       },
       {
-        id: "inbound_pipeline",
+        id: "InboundPipeline",
         description:
           "Number of raw-material shipments currently in transit from both suppliers.",
         code: `return state.places.InboundShipments.count;`,
       },
       {
-        id: "average_inbound_risk",
+        id: "AverageInboundRisk",
         description:
           "Mean risk score of shipments currently in the inbound pipeline.",
         code: `const shipments = state.places.InboundShipments.tokens;
@@ -1655,12 +1655,12 @@ if (shipments.length === 0) return 0;
 return shipments.reduce((sum, s) => sum + s.risk_score, 0) / shipments.length;`,
       },
       {
-        id: "factory_available",
+        id: "FactoryAvailable",
         description: "1 when the production machine is up, 0 when it is down.",
         code: `return state.places.MachineUp.count > 0 ? 1 : 0;`,
       },
       {
-        id: "scrap_fraction",
+        id: "ScrapFraction",
         description:
           "Share of completed production batches that failed quality inspection.",
         code: `// Scrapped batches as a share of all completed batches. "Good" counts every
@@ -1673,12 +1673,12 @@ const total = scrap + good;
 return total === 0 ? 0 : scrap / total;`,
       },
       {
-        id: "suppliers_down",
+        id: "SuppliersDown",
         description: "How many of the two suppliers are currently disrupted.",
         code: `return state.places.SupplierADown.count + state.places.SupplierBDown.count;`,
       },
       {
-        id: "average_waiting_order_age",
+        id: "AverageWaitingOrderAge",
         description: "Average age in days of all unfulfilled customer orders.",
         code: `const orders = state.places.OpenOrders.tokens.concat(state.places.Backorders.tokens);
 if (orders.length === 0) return 0;
@@ -1687,7 +1687,7 @@ return orders.reduce((sum, o) => sum + o.age, 0) / orders.length;`,
     ],
     scenarios: [
       {
-        id: "balanced_dual_source",
+        id: "BalancedDualSource",
         description:
           "Baseline: moderate demand, split sourcing between reliable Supplier A and lower-cost Supplier B, normal factory reliability.",
         scenarioParameters: [
@@ -1923,7 +1923,7 @@ return orders.reduce((sum, o) => sum + o.age, 0) / orders.length;`,
         },
       },
       {
-        id: "demand_surge_and_port_congestion",
+        id: "DemandSurgeAndPortCongestion",
         description:
           "High demand coincides with slower, riskier inbound logistics. Useful for exploring backlog and service-level collapse.",
         scenarioParameters: [
@@ -2159,7 +2159,7 @@ return orders.reduce((sum, o) => sum + o.age, 0) / orders.length;`,
         },
       },
       {
-        id: "reliable_supplier_outage",
+        id: "ReliableSupplierOutage",
         description:
           "Supplier A starts disrupted, forcing the network toward cheaper but slower Supplier B until A recovers.",
         scenarioParameters: [
@@ -2368,7 +2368,7 @@ return orders.reduce((sum, o) => sum + o.age, 0) / orders.length;`,
         },
       },
       {
-        id: "low_cost_sourcing_strategy",
+        id: "LowCostSourcingStrategy",
         description:
           "Procurement leans into Supplier B. Costs fall conceptually, but longer lead times and higher risk stress service performance.",
         scenarioParameters: [
@@ -2597,7 +2597,7 @@ return orders.reduce((sum, o) => sum + o.age, 0) / orders.length;`,
         },
       },
       {
-        id: "resilience_investment",
+        id: "ResilienceInvestment",
         description:
           "Higher safety stock, more preventive maintenance, and faster repair/recovery rates reduce tail-risk events at the cost of extra buffer.",
         scenarioParameters: [

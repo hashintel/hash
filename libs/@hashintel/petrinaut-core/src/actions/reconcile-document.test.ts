@@ -37,7 +37,7 @@ const queueNet = (): SDCPN => ({
   parameters: [],
   scenarios: [
     {
-      id: "baseline",
+      id: "Baseline",
       scenarioParameters: [],
       parameterOverrides: {},
       initialState: {
@@ -171,13 +171,13 @@ describe("reconcileDocument", () => {
       const { scenarios: _scenarios, ...rest } = before;
       const after: SDCPN = {
         ...rest,
-        metrics: [{ id: "served_share", code: "return 0;" }],
+        metrics: [{ id: "ServedShare", code: "return 0;" }],
       };
       reconcileDocument(draft, before, after);
     });
 
     expect(paths).toEqual(["metrics", "scenarios"]);
     expect(next).not.toHaveProperty("scenarios");
-    expect(next.metrics).toEqual([{ id: "served_share", code: "return 0;" }]);
+    expect(next.metrics).toEqual([{ id: "ServedShare", code: "return 0;" }]);
   });
 });

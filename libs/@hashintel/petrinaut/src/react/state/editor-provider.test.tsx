@@ -524,7 +524,7 @@ describe("EditorProvider deep-link normalization", () => {
           recorded={recorded}
           initialState={{
             mode: "simulate",
-            simulateResource: { type: "scenario", id: "missing_scenario" },
+            simulateResource: { type: "scenario", id: "MissingScenario" },
             selection: [
               { type: "place", id: "Queue" },
               { type: "place", id: "Gone" },
@@ -602,7 +602,7 @@ describe("EditorProvider deep-link normalization", () => {
       ...emptySdcpn,
       scenarios: [
         {
-          id: "baseline",
+          id: "Baseline",
           scenarioParameters: [],
           parameterOverrides: {},
           initialState: { type: "per_place", content: {} },
@@ -626,7 +626,7 @@ describe("EditorProvider deep-link normalization", () => {
             recorded={recorded}
             initialState={{
               mode: "simulate",
-              simulateResource: { type: "scenario", id: "baseline" },
+              simulateResource: { type: "scenario", id: "Baseline" },
               selection: [{ type: "place", id: "Queue" }],
             }}
           >
@@ -649,7 +649,7 @@ describe("EditorProvider deep-link normalization", () => {
     ).toEqual([]);
     expect(editor!.simulateDrawer).toEqual({
       type: "view-scenario",
-      scenarioId: "baseline",
+      scenarioId: "Baseline",
     });
     expect(Array.from(editor!.selection.keys())).toEqual(["Queue"]);
   });
@@ -663,7 +663,7 @@ describe("EditorProvider deep-link normalization", () => {
       ...emptySdcpn,
       scenarios: [
         {
-          id: "baseline",
+          id: "Baseline",
           scenarioParameters: [],
           parameterOverrides: {},
           initialState: { type: "per_place", content: {} },
@@ -679,7 +679,7 @@ describe("EditorProvider deep-link normalization", () => {
           recorded={recorded}
           initialState={{
             mode: "simulate",
-            simulateResource: { type: "scenario", id: "Baseline" },
+            simulateResource: { type: "scenario", id: "baseline" },
             selection: [{ type: "place", id: "queue" }],
           }}
         >

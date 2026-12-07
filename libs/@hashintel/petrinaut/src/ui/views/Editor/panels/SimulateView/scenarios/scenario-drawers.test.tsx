@@ -73,7 +73,7 @@ beforeEach(() => {
 });
 
 const adHocScenario: Scenario = {
-  id: "inline_rush",
+  id: "InlineRush",
   scenarioParameters: [{ type: "integer", id: "base_load", default: 6 }],
   parameterOverrides: {},
   initialState: {
@@ -102,7 +102,7 @@ const adHocScenario: Scenario = {
 // The stored definition carries an override for a parameter the net no
 // longer has; the form has no row to clear it, so it must be dropped on open.
 const staleOverrideScenario: Scenario = {
-  id: "stale_override",
+  id: "StaleOverride",
   scenarioParameters: [],
   parameterOverrides: { retired_rate: "3" },
   initialState: {
@@ -123,7 +123,7 @@ const staleOverrideScenario: Scenario = {
 };
 
 const perPlaceScenario: Scenario = {
-  id: "morning_rush",
+  id: "MorningRush",
   scenarioParameters: [{ type: "real", id: "rate", default: 10 }],
   // `retired_rate` names a parameter the net no longer has: it ran fine
   // (compilation skips it) and must neither block Save nor survive it.
@@ -141,7 +141,7 @@ const codeBody =
   "return { Queue: range(scenario.number_of_satellites).map(() => ({})) };";
 
 const codeScenario: Scenario = {
-  id: "pre_deployed",
+  id: "PreDeployed",
   description: "Satellites already in orbit",
   scenarioParameters: [
     { type: "integer", id: "number_of_satellites", default: 8 },
@@ -266,26 +266,26 @@ describe("CreateScenarioDrawer", () => {
     expect(createButton().disabled).toBe(true);
 
     fireEvent.change(screen.getByLabelText("ID"), {
-      target: { value: "morning_rush" },
+      target: { value: "MorningRush" },
     });
     expect(createButton().disabled).toBe(true);
     expect(
-      screen.getAllByText("The ID `morning_rush` is taken. Every ID is unique.")
+      screen.getAllByText("The ID `MorningRush` is taken. Every ID is unique.")
         .length,
     ).toBeGreaterThan(0);
 
-    // The id of a scenario is snake_case: a title is not one.
+    // The id of a scenario is PascalCase: a title is not one.
     fireEvent.change(screen.getByLabelText("ID"), {
       target: { value: "Evening lull" },
     });
     expect(createButton().disabled).toBe(true);
     expect(
-      screen.getAllByText(/^The ID of a scenario is written in snake_case/)
+      screen.getAllByText(/^The ID of a scenario is written in PascalCase/)
         .length,
     ).toBeGreaterThan(0);
 
     fireEvent.change(screen.getByLabelText("ID"), {
-      target: { value: "evening_lull" },
+      target: { value: "EveningLull" },
     });
     expect(createButton().disabled).toBe(false);
 
@@ -293,7 +293,7 @@ describe("CreateScenarioDrawer", () => {
 
     expect(mutations.addScenario).toHaveBeenCalledTimes(1);
     const saved = mutations.addScenario.mock.calls[0]?.[0] as Scenario;
-    expect(saved.id).toBe("evening_lull");
+    expect(saved.id).toBe("EveningLull");
     expect(saved.initialState.type).toBe("adhoc");
     expect(onClose).toHaveBeenCalledTimes(1);
   });
@@ -375,7 +375,7 @@ describe("ViewScenarioDrawer", () => {
 
     // The id of another scenario is not free, and the scenario's own is.
     fireEvent.change(screen.getByLabelText("ID"), {
-      target: { value: "morning_rush" },
+      target: { value: "MorningRush" },
     });
     expect(saveButton().disabled).toBe(true);
     fireEvent.change(screen.getByLabelText("ID"), {
@@ -384,17 +384,17 @@ describe("ViewScenarioDrawer", () => {
     expect(saveButton().disabled).toBe(false);
 
     fireEvent.change(screen.getByLabelText("ID"), {
-      target: { value: "constellation" },
+      target: { value: "Constellation" },
     });
     fireEvent.click(saveButton());
 
     expect(mutations.renameEntity).toHaveBeenCalledExactlyOnceWith({
       kind: "scenario",
-      id: "pre_deployed",
-      to: "constellation",
+      id: "PreDeployed",
+      to: "Constellation",
     });
     const { scenarioId, update } = savedUpdate();
-    expect(scenarioId).toBe("constellation");
+    expect(scenarioId).toBe("Constellation");
     expect(update).not.toHaveProperty("id");
     expect(update.initialState).toEqual(codeScenario.initialState);
     expect(mutations.renameEntity.mock.invocationCallOrder[0]).toBeLessThan(
@@ -409,7 +409,7 @@ describe("ViewScenarioDrawer", () => {
     renderDrawer(codeScenario, onClose);
 
     fireEvent.change(screen.getByLabelText("ID"), {
-      target: { value: "constellation" },
+      target: { value: "Constellation" },
     });
     fireEvent.click(saveButton());
 
@@ -459,7 +459,7 @@ it("keeps the panel shell when selecting another scenario and resets only its fo
   const panel = screen.getByRole("region", { name: adHocScenario.id });
   const header = screen.getByRole("heading", { name: adHocScenario.id });
   const input = screen.getByRole("textbox", { name: "ID" });
-  fireEvent.change(input, { target: { value: "unsaved_change" } });
+  fireEvent.change(input, { target: { value: "UnsavedChange" } });
   rerender(viewPanel(perPlaceScenario));
   expect(screen.getByRole("region", { name: perPlaceScenario.id })).toBe(panel);
   expect(screen.getByRole("heading", { name: perPlaceScenario.id })).toBe(

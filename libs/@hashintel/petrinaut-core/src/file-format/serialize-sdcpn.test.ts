@@ -424,11 +424,11 @@ describe("serializeSDCPN", () => {
         },
       ],
       metrics: [
-        { id: "queue_length", code: "return state.places.Place1.count;" },
+        { id: "QueueLength", code: "return state.places.Place1.count;" },
       ],
       scenarios: [
         {
-          id: "busy_day",
+          id: "BusyDay",
           scenarioParameters: [{ type: "integer", id: "arrivals" }],
           parameterOverrides: { service_rate: "scenario.arrivals / 10" },
           initialState: { type: "per_place", content: { Place1: [[0]] } },

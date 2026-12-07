@@ -64,7 +64,7 @@ const net: SDCPN = {
   parameters: [],
   scenarios: [
     {
-      id: "snapshot",
+      id: "Snapshot",
       scenarioParameters: [],
       parameterOverrides: {},
       initialState: {
@@ -75,11 +75,11 @@ const net: SDCPN = {
   ],
   metrics: [
     {
-      id: "waiting_orders",
+      id: "WaitingOrders",
       code: "return state.places.Waiting.count;",
     },
     {
-      id: "completed_orders",
+      id: "CompletedOrders",
       code: "return state.places.Completed.count;",
     },
   ],
@@ -112,8 +112,8 @@ const assertResult = (text: string) => {
   assert.deepEqual(
     Object.fromEntries(result.metrics.map(({ id, value }) => [id, value])),
     {
-      waiting_orders: 7,
-      completed_orders: 3,
+      WaitingOrders: 7,
+      CompletedOrders: 3,
     },
   );
   return result;
@@ -139,13 +139,13 @@ if (!live) {
       {
         experiment: {
           name: "Order snapshot",
-          scenarioId: "snapshot",
+          scenarioId: "Snapshot",
           scenarioParameterValues: {},
           runCount: 2,
           seed: 42,
           dt: 1,
           maxTime: 1,
-          metricIds: ["waiting_orders", "completed_orders"],
+          metricIds: ["WaitingOrders", "CompletedOrders"],
           execution: { mode: "simulate" },
         },
         declarations: [

@@ -77,7 +77,7 @@ beforeEach(() => {
 });
 
 const queueLength: Metric = {
-  id: "queue_length",
+  id: "QueueLength",
   code: "return state.places.Queue.count;",
 };
 
@@ -93,7 +93,7 @@ const sdcpnContextValue: SDCPNContextValue = {
     differentialEquations: [],
     metrics: [
       queueLength,
-      { id: "wait_time", code: "return state.places.Queue.count * 2;" },
+      { id: "WaitTime", code: "return state.places.Queue.count * 2;" },
     ],
   },
   readonly: false,
@@ -151,14 +151,14 @@ describe("MetricDrawer", () => {
     expect(button(/Cancel$/)).toBeDefined();
     expect(button(/Create$/).disabled).toBe(true);
 
-    type("ID", "throughput");
+    type("ID", "Throughput");
     type("Metric code", "return 1;");
     expect(button(/Create$/).disabled).toBe(false);
 
     fireEvent.click(button(/Create$/));
     await waitFor(() => expect(mutations.addMetric).toHaveBeenCalledOnce());
     expect(mutations.addMetric.mock.lastCall?.[0]).toEqual({
-      id: "throughput",
+      id: "Throughput",
       code: "return 1;",
     });
     expect(onClose).toHaveBeenCalledOnce();
@@ -171,27 +171,29 @@ describe("MetricDrawer", () => {
     renderDrawer();
     type("Metric code", "return 1;");
 
-    type("ID", "Throughput");
+    type("ID", "throughput");
     expect(button(/Create$/).disabled).toBe(true);
     expect(
-      screen.getByText(/^The ID of a metric is written in snake_case/),
+      screen.getByText(/^The ID of a metric is written in PascalCase/),
     ).toBeDefined();
 
-    // A place of the net has the id `Queue`, and a metric has `queue_length`.
-    type("ID", "queue_length");
-    expect(button(/Create$/).disabled).toBe(true);
-    expect(
-      screen.getByText("The ID `queue_length` is taken. Every ID is unique."),
-    ).toBeDefined();
+    // A place of the net has the id `Queue`, and a metric has `QueueLength`.
+    for (const taken of ["Queue", "QueueLength"]) {
+      type("ID", taken);
+      expect(button(/Create$/).disabled).toBe(true);
+      expect(
+        screen.getByText(`The ID \`${taken}\` is taken. Every ID is unique.`),
+      ).toBeDefined();
+    }
 
-    type("ID", "queue_length_2");
+    type("ID", "QueueLength2");
     expect(button(/Create$/).disabled).toBe(false);
   });
 
   it("saves a change to a metric under its own id, and deletes it", async () => {
     const { onClose } = renderDrawer(queueLength);
 
-    expect(screen.getByRole("heading", { name: "queue_length" })).toBeDefined();
+    expect(screen.getByRole("heading", { name: "QueueLength" })).toBeDefined();
     expect(button(/Close$/)).toBeDefined();
     expect(button(/Save$/).disabled).toBe(true);
 
@@ -217,24 +219,24 @@ describe("MetricDrawer", () => {
     const { onClose } = renderDrawer(queueLength);
 
     // The id of another metric is not free, and the metric's own is.
-    type("ID", "wait_time");
+    type("ID", "WaitTime");
     expect(button(/Save$/).disabled).toBe(true);
-    type("ID", "queue_length");
+    type("ID", "QueueLength");
     expect(button(/Save$/).disabled).toBe(true);
 
-    type("ID", "backlog");
+    type("ID", "Backlog");
     type("Metric code", "return 3;");
     fireEvent.click(button(/Save$/));
     await waitFor(() =>
       expect(mutations.updateMetric).toHaveBeenCalledExactlyOnceWith({
-        metricId: "backlog",
+        metricId: "Backlog",
         update: { code: "return 3;" },
       }),
     );
     expect(mutations.renameEntity).toHaveBeenCalledExactlyOnceWith({
       kind: "metric",
-      id: "queue_length",
-      to: "backlog",
+      id: "QueueLength",
+      to: "Backlog",
     });
     expect(mutations.renameEntity.mock.invocationCallOrder[0]).toBeLessThan(
       mutations.updateMetric.mock.invocationCallOrder[0]!,
@@ -246,7 +248,7 @@ describe("MetricDrawer", () => {
     mutations.renameEntity.mockReturnValue(false);
     const { onClose } = renderDrawer(queueLength);
 
-    type("ID", "backlog");
+    type("ID", "Backlog");
     fireEvent.click(button(/Save$/));
     await waitFor(() => expect(mutations.renameEntity).toHaveBeenCalledOnce());
     expect(mutations.updateMetric).not.toHaveBeenCalled();

@@ -14,8 +14,8 @@ import type { SDCPN } from "../types/sdcpn";
  * "Collision" (input arc weight 2) consumes two satellites and checks pairwise
  * distance; "Crash" checks distance from the planet surface. A custom SVG
  * visualizer renders the planet, satellites, and velocity vectors. The
- * `moon_orbit` and `earth_orbit` scenarios preset gravity, planet radius, and
- * launch parameters. The `pre_deployed_constellation` scenario builds its
+ * `MoonOrbit` and `EarthOrbit` scenarios preset gravity, planet radius, and
+ * launch parameters. The `PreDeployedConstellation` scenario builds its
  * initial marking as code (`range(...).map(...)`) from scenario parameters.
  *
  * See `docs/examples.md` (Probabilistic Satellite Launcher).
@@ -350,19 +350,19 @@ return {
     ],
     metrics: [
       {
-        id: "satellites_in_orbit",
+        id: "SatellitesInOrbit",
         description:
           "Number of satellites currently in orbit (the Space place).",
         code: `return state.places.Space.count;`,
       },
       {
-        id: "debris_objects",
+        id: "DebrisObjects",
         description:
           "Number of defunct objects produced by collisions and crashes.",
         code: `return state.places.Debris.count;`,
       },
       {
-        id: "average_orbital_radius",
+        id: "AverageOrbitalRadius",
         description:
           "Mean distance of orbiting satellites from the planet centre (the origin).",
         code: `const sats = state.places.Space.tokens;
@@ -370,7 +370,7 @@ if (sats.length === 0) return 0;
 return sats.reduce((sum, s) => sum + Math.hypot(s.x, s.y), 0) / sats.length;`,
       },
       {
-        id: "average_orbital_speed",
+        id: "AverageOrbitalSpeed",
         description: "Mean speed of the satellites currently in orbit.",
         code: `const sats = state.places.Space.tokens;
 if (sats.length === 0) return 0;
@@ -379,7 +379,7 @@ return sats.reduce((sum, s) => sum + s.velocity, 0) / sats.length;`,
     ],
     scenarios: [
       {
-        id: "moon_orbit",
+        id: "MoonOrbit",
         description:
           "Low gravity, small body. Satellites drift in gentle arcs around a lunar-mass body.",
         scenarioParameters: [
@@ -462,7 +462,7 @@ return sats.reduce((sum, s) => sum + s.velocity, 0) / sats.length;`,
         },
       },
       {
-        id: "earth_orbit",
+        id: "EarthOrbit",
         description:
           "Standard Earth gravity. High orbital velocities with frequent launches into low orbit.",
         scenarioParameters: [
@@ -543,7 +543,7 @@ return sats.reduce((sum, s) => sum + s.velocity, 0) / sats.length;`,
         },
       },
       {
-        id: "mars_orbit",
+        id: "MarsOrbit",
         description:
           "Intermediate gravity between Moon and Earth. Moderate orbital speeds with a thin atmosphere margin.",
         scenarioParameters: [
@@ -624,7 +624,7 @@ return sats.reduce((sum, s) => sum + s.velocity, 0) / sats.length;`,
         },
       },
       {
-        id: "solar_orbit",
+        id: "SolarOrbit",
         description:
           "Massive central body with extreme gravity. Satellites need very high velocities to maintain distant orbits.",
         scenarioParameters: [
@@ -705,7 +705,7 @@ return sats.reduce((sum, s) => sum + s.velocity, 0) / sats.length;`,
         },
       },
       {
-        id: "pre_deployed_constellation",
+        id: "PreDeployedConstellation",
         description:
           "Starts with a configurable number of satellites already in orbit, evenly spaced in a ring around the planet. A dynamic row in the ad-hoc scenario form generates the initial state from the scenario parameters.",
         scenarioParameters: [

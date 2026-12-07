@@ -1124,7 +1124,7 @@
   ],
   "scenarios": [
     {
-      "id": "three_tankers_normal_routes",
+      "id": "ThreeTankersNormalRoutes",
       "description": "The reference case: three tankers on the depot, routes at their nominal length.",
       "scenarioParameters": [],
       "parameterOverrides": {},
@@ -1414,7 +1414,7 @@
       }
     },
     {
-      "id": "three_tankers_longer_routes",
+      "id": "ThreeTankersLongerRoutes",
       "description": "Winter roads. Every route stretches by half, which is a question about the tail of the delay rather than its mean.",
       "scenarioParameters": [
         {
@@ -1726,7 +1726,7 @@
       }
     },
     {
-      "id": "two_tankers_normal_routes",
+      "id": "TwoTankersNormalRoutes",
       "description": "One trailer off the road. What the fleet can absorb.",
       "scenarioParameters": [],
       "parameterOverrides": {},
@@ -2007,7 +2007,7 @@
       }
     },
     {
-      "id": "three_tankers_two_oxygen",
+      "id": "ThreeTankersTwoOxygen",
       "description": "The same fleet size, re-specified so two trailers can serve the metals plant. Only a coloured net can tell this apart from the base case.",
       "scenarioParameters": [],
       "parameterOverrides": {},
@@ -2299,57 +2299,57 @@
   ],
   "metrics": [
     {
-      "id": "loads_delivered",
+      "id": "LoadsDeliveredCount",
       "description": "Tanker drops made.",
       "code": "return state.places.LoadsDelivered.count;"
     },
     {
-      "id": "stockouts",
+      "id": "Stockouts",
       "description": "Times a customer line stopped for want of product.",
       "code": "return state.places.SteadyNitrogenStockouts.count + state.places.SlowNitrogenStockouts.count + state.places.CriticalOxygenStockouts.count;"
     },
     {
-      "id": "criticality_weighted_stockouts",
+      "id": "CriticalityWeightedStockouts",
       "description": "Stockouts weighted by how much the customer matters: the metals plant counts 3, the freezing plant 2, the laser shop 1. A total count cannot say whether the outages landed on the customer you could least afford to lose.",
       "code": "return 2 * state.places.SteadyNitrogenStockouts.count + 1 * state.places.SlowNitrogenStockouts.count + 3 * state.places.CriticalOxygenStockouts.count;"
     },
     {
-      "id": "vented_through_relief",
+      "id": "VentedThroughRelief",
       "description": "Units lost through a relief valve, in units at every level. Below the continuous levels the Vented place holds one token per unit, because the tank is a pile of one-unit tokens. From the continuous levels it holds one token per valve opening, each worth vent_loss units, so the count is scaled to keep this metric comparable down the sequence. Structurally reachable everywhere, and unreachable in practice below the continuous levels: under a level trigger the tank never fills completely, and with no pressure nothing else opens the valve.",
       "code": "return state.places.SteadyNitrogenVented.count + state.places.SlowNitrogenVented.count + state.places.CriticalOxygenVented.count;"
     },
     {
-      "id": "evaporated",
+      "id": "Evaporated",
       "description": "Units lost to boil-off.",
       "code": "return state.places.SteadyNitrogenEvaporated.count + state.places.SlowNitrogenEvaporated.count + state.places.CriticalOxygenEvaporated.count;"
     },
     {
-      "id": "consumed",
+      "id": "Consumed",
       "description": "Units the customers actually used.",
       "code": "return state.places.SteadyNitrogenConsumed.count + state.places.SlowNitrogenConsumed.count + state.places.CriticalOxygenConsumed.count;"
     },
     {
-      "id": "steady_nitrogen_stockouts",
+      "id": "SteadyNitrogenStockoutsCount",
       "description": "Times the food freezing plant stopped.",
       "code": "return state.places.SteadyNitrogenStockouts.count;"
     },
     {
-      "id": "slow_nitrogen_stockouts",
+      "id": "SlowNitrogenStockoutsCount",
       "description": "Times the laser cutting shop stopped.",
       "code": "return state.places.SlowNitrogenStockouts.count;"
     },
     {
-      "id": "critical_oxygen_stockouts",
+      "id": "CriticalOxygenStockoutsCount",
       "description": "Times the metals plant stopped.",
       "code": "return state.places.CriticalOxygenStockouts.count;"
     },
     {
-      "id": "contents_plus_ullage",
+      "id": "ContentsPlusUllage",
       "description": "The place invariant, summed over the three sites. Every transition that moves product moves it between Contents and Ullage, so this is total capacity in every reachable marking and can be checked without simulating anything.",
       "code": "return state.places.SteadyNitrogenContents.count + state.places.SteadyNitrogenUllage.count + state.places.SlowNitrogenContents.count + state.places.SlowNitrogenUllage.count + state.places.CriticalOxygenContents.count + state.places.CriticalOxygenUllage.count;"
     },
     {
-      "id": "stranded_customers",
+      "id": "StrandedCustomers",
       "description": "Customers that ended stopped with no order outstanding: the line is down and nothing is on its way to fix it.",
       "code": "return (state.places.SteadyNitrogenLineStopped.count > 0 && state.places.SteadyNitrogenOrderPlaced.count === 0 ? 1 : 0) + (state.places.SlowNitrogenLineStopped.count > 0 && state.places.SlowNitrogenOrderPlaced.count === 0 ? 1 : 0) + (state.places.CriticalOxygenLineStopped.count > 0 && state.places.CriticalOxygenOrderPlaced.count === 0 ? 1 : 0);"
     }

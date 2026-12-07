@@ -90,10 +90,10 @@ const sdcpn: SDCPN = {
       defaultValue: "1",
     },
   ],
-  metrics: [{ id: "throughput", code: "return 0;" }],
+  metrics: [{ id: "Throughput", code: "return 0;" }],
   scenarios: [
-    scenarioOf("baseline", ["population", "horizon"]),
-    scenarioOf("seasonal_flu", ["population"]),
+    scenarioOf("Baseline", ["population", "horizon"]),
+    scenarioOf("SeasonalFlu", ["population"]),
   ],
   components: [
     {
@@ -187,9 +187,9 @@ describe("useRenameEntity validate", () => {
       taken("Serve"),
     );
     // A scenario of the document has it, and shares the root net's ids.
-    expect(
-      validate({ kind: "parameter", id: "arrival_rate" }, "baseline"),
-    ).toEqual(taken("baseline"));
+    expect(validate({ kind: "place", id: "Queue" }, "Baseline")).toEqual(
+      taken("Baseline"),
+    );
   });
 
   test("accepts the id the entity has, and one that is free", () => {
@@ -248,7 +248,7 @@ describe("useRenameEntity validate", () => {
 
     expect(
       validate(
-        { kind: "scenarioParameter", id: "population", ownerId: "baseline" },
+        { kind: "scenarioParameter", id: "population", ownerId: "Baseline" },
         "horizon",
       ),
     ).toEqual(taken("horizon"));
@@ -258,7 +258,7 @@ describe("useRenameEntity validate", () => {
         {
           kind: "scenarioParameter",
           id: "population",
-          ownerId: "seasonal_flu",
+          ownerId: "SeasonalFlu",
         },
         "horizon",
       ),
@@ -266,7 +266,7 @@ describe("useRenameEntity validate", () => {
     // An id the net uses is free in a scenario.
     expect(
       validate(
-        { kind: "scenarioParameter", id: "population", ownerId: "baseline" },
+        { kind: "scenarioParameter", id: "population", ownerId: "Baseline" },
         "arrival_rate",
       ),
     ).toEqual({ valid: true, id: "arrival_rate" });
@@ -336,7 +336,7 @@ describe("useRenameEntity rename", () => {
         kind: "scenarioParameter",
         id: "population",
         to: "size",
-        ownerId: "baseline",
+        ownerId: "Baseline",
       }),
     ).toBe(true);
 

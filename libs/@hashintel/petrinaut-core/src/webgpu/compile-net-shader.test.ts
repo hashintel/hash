@@ -991,8 +991,8 @@ function unbalancedBraces(wgsl: string): number {
  * with a conditional, a `tokens.reduce` loop, and a swept parameter.
  *
  * Validated by hand with naga 30.0.1 (`naga <file>.wgsl`, "Validation
- * successful") on three dumps of this emitter: SIR with `infected_fraction`
- * sampling `all` runs, SIR with an active place count beside `infected_fraction`
+ * successful") on three dumps of this emitter: SIR with `InfectedFraction`
+ * sampling `all` runs, SIR with an active place count beside `InfectedFraction`
  * sampling `completed` runs, and capped satellites with all four model metrics
  * (two of them `reduce` loops) sampling `all` runs — so `fn window_bin`,
  * `f32_order_key`, the `var`/`for` reduce inside the frame loop, `select` over
@@ -1005,12 +1005,12 @@ describe("expression metrics", () => {
     places: satellites.places.map((place) => ({ ...place, capacity: 16 })),
   });
 
-  it("emits SIR's `infected_fraction` as hoisted counts and a select", () => {
+  it("emits SIR's `InfectedFraction` as hoisted counts and a select", () => {
     // Susceptible, Infected, Recovered are profile indices 0, 1, 2; the
     // metric's `const` bindings hoist under the `m0_` scope in order, and
     // the `if (total === 0) return 0` becomes a `select` over both arms.
     const result = compileFor(sir, {
-      metrics: [modelMetric(sir, "infected_fraction")],
+      metrics: [modelMetric(sir, "InfectedFraction")],
     });
     if (!result.ok) throw new Error(result.reason);
 
@@ -1025,7 +1025,7 @@ describe("expression metrics", () => {
         "      if ((bitcast<u32>(v0) & 0x7f800000u) == 0x7f800000u) {",
       ].join("\n"),
     );
-    expect(result.shader.metricIds).toStrictEqual(["infected_fraction"]);
+    expect(result.shader.metricIds).toStrictEqual(["InfectedFraction"]);
   });
 
   it("emits a `tokens.reduce` metric as a loop over the place's live slots", () => {
@@ -1037,7 +1037,7 @@ describe("expression metrics", () => {
       (place) => place.id === "Space",
     );
     const result = compileFor(cappedSatellites(), {
-      metrics: [modelMetric(satellites, "average_orbital_speed")],
+      metrics: [modelMetric(satellites, "AverageOrbitalSpeed")],
     });
     if (!result.ok) throw new Error(result.reason);
     const { wgsl, placeTokenOffsets, placeTokenStrides } = result.shader;
@@ -1063,7 +1063,7 @@ describe("expression metrics", () => {
     // it resolves to `run_param_0` exactly as it does inside a lambda, while
     // the fixed parameters stay literals.
     const result = compileFor(vaccination, {
-      metrics: [modelMetric(vaccination, "total_cost")],
+      metrics: [modelMetric(vaccination, "TotalCost")],
       runParameters: ["vaccination_coverage"],
     });
     if (!result.ok) throw new Error(result.reason);
@@ -1105,7 +1105,7 @@ describe("expression metrics", () => {
     // metric's `let` would redeclare the first's in the frame loop's scope.
     const result = compileFor(sir, {
       metrics: [
-        modelMetric(sir, "infected_fraction"),
+        modelMetric(sir, "InfectedFraction"),
         loweredMetric(
           "alive",
           "const total = state.places.Susceptible.count + state.places.Infected.count;\nreturn total;",
@@ -1204,7 +1204,7 @@ describe("run sampling", () => {
       metrics: [
         placeCount("infected", "Infected"),
         {
-          ...modelMetric(sir, "infected_fraction"),
+          ...modelMetric(sir, "InfectedFraction"),
           sampleRuns: "all",
         },
       ],

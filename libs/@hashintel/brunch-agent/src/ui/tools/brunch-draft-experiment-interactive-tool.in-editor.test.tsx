@@ -47,16 +47,16 @@ afterEach(() => {
 const draftInput: DraftPetrinautExperimentInput = {
   experiment: {
     name: "Staffing under peak demand",
-    scenarioId: "scenario__peak_demand",
+    scenarioId: "PeakDemand",
     scenarioParameterValues: { agents: { mode: "range", min: 2, max: 8 } },
     runCount: 20,
     seed: 7,
     dt: 1,
     maxTime: 120,
-    metricIds: ["metric__average_waiting_time"],
+    metricIds: ["AverageWaitingTime"],
     execution: {
       mode: "optimize",
-      objectiveMetricId: "metric__average_waiting_time",
+      objectiveMetricId: "AverageWaitingTime",
       direction: "minimize",
       steps: 3,
       runsPerStep: 5,

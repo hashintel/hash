@@ -20,7 +20,7 @@ const getItemType = (id: string) =>
 const definition = {
   scenarios: [
     {
-      id: "baseline",
+      id: "Baseline",
       scenarioParameters: [],
       parameterOverrides: {},
       initialState: { type: "per_place" as const, content: {} },
@@ -40,12 +40,12 @@ const resolve = (
 
 describe("resolveNavigatedId", () => {
   it("reads an id as written: one in another form names no item", () => {
-    expect(resolveNavigatedId(definition.scenarios, "baseline")).toBe(
-      "baseline",
+    expect(resolveNavigatedId(definition.scenarios, "Baseline")).toBe(
+      "Baseline",
     );
-    expect(resolveNavigatedId(definition.scenarios, "Baseline")).toBeNull();
-    expect(resolveNavigatedId(definition.scenarios, "missing")).toBeNull();
-    expect(resolveNavigatedId(undefined, "baseline")).toBeNull();
+    expect(resolveNavigatedId(definition.scenarios, "baseline")).toBeNull();
+    expect(resolveNavigatedId(definition.scenarios, "Missing")).toBeNull();
+    expect(resolveNavigatedId(undefined, "Baseline")).toBeNull();
   });
 });
 
@@ -82,17 +82,17 @@ describe("resolveNavigatedItems", () => {
   });
 
   it("keeps the scenario resource by identity and drops a missing metric", () => {
-    const resource = { type: "scenario", id: "baseline" } as const;
+    const resource = { type: "scenario", id: "Baseline" } as const;
 
     expect(resolve({ simulateResource: resource }).simulateResource).toBe(
       resource,
     );
     expect(
-      resolve({ simulateResource: { type: "scenario", id: "Baseline" } })
+      resolve({ simulateResource: { type: "scenario", id: "baseline" } })
         .simulateResource,
     ).toBeNull();
     expect(
-      resolve({ simulateResource: { type: "metric", id: "throughput" } })
+      resolve({ simulateResource: { type: "metric", id: "Throughput" } })
         .simulateResource,
     ).toBeNull();
   });

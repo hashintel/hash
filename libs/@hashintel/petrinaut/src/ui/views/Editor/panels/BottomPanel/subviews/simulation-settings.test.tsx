@@ -81,7 +81,7 @@ vi.mock("@hashintel/ds-components", async (importOriginal) => {
 afterEach(cleanup);
 
 const perPlaceScenario: Scenario = {
-  id: "morning_rush",
+  id: "MorningRush",
   scenarioParameters: [{ type: "real", id: "rate", default: 10 }],
   parameterOverrides: {},
   initialState: {

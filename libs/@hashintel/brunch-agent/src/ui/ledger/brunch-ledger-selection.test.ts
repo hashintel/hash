@@ -13,7 +13,7 @@ test("a net element address is the selection the document stores, under the same
 });
 
 test("kinds the editor cannot select have no selection", () => {
-  expect(netElementSelectionItem({ kind: "metric", id: "wait" })).toBe(
+  expect(netElementSelectionItem({ kind: "metric", id: "Wait" })).toBe(
     undefined,
   );
 });

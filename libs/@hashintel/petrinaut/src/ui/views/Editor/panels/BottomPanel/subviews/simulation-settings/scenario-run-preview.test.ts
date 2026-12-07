@@ -10,7 +10,7 @@ import type {
 } from "@hashintel/petrinaut-core";
 
 const scenario: Scenario = {
-  id: "busy_week",
+  id: "BusyWeek",
   scenarioParameters: [{ type: "integer", id: "orders", default: 5 }],
   parameterOverrides: { rate: "scenario.orders * 2" },
   initialState: { type: "per_place", content: { Depot: "scenario.orders" } },

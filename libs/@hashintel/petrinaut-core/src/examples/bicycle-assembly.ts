@@ -335,7 +335,7 @@ const stockVisualizer = ({
  * - Finish adds a saddle, and hands the stand back.
  *
  * The run ends at the first step that fires nothing. From the 10 rims, 9
- * tyres, 5 frames, 4 saddles and 2 stands of the `morning_stock` scenario
+ * tyres, 5 frames, 4 saddles and 2 stands of the `MorningStock` scenario
  * that is after step 10, with 4 bicycles built. What is left says where the
  * line stopped: one rim with no tyre, and a fifth frame holding a stand with
  * one wheel and no saddle to come.
@@ -585,13 +585,13 @@ return true;`,
     parameters: [],
     scenarios: [
       stockScenario({
-        id: "morning_stock",
+        id: "MorningStock",
         description:
           "10 rims, 9 tyres, 5 frames, 4 saddles and 2 workstands. The run ends after step 10 with 4 bicycles: the saddles run out, and a fifth frame is left on a stand.",
         stock: { rims: 10, tyres: 9, frames: 5, saddles: 4, stands: 2 },
       }),
       stockScenario({
-        id: "one_workstand",
+        id: "OneWorkstand",
         description:
           "The same parts with a single workstand: the fifth frame takes the stand and never leaves it, as before, but every bicycle now waits for the one ahead of it.",
         stock: { rims: 10, tyres: 9, frames: 5, saddles: 4, stands: 1 },
@@ -599,12 +599,12 @@ return true;`,
     ],
     metrics: [
       {
-        id: "bicycles",
+        id: "BicyclesBuilt",
         description: "Bicycles finished so far.",
         code: `return state.places.Bicycles.count;`,
       },
       {
-        id: "work_in_progress",
+        id: "WorkInProgress",
         description: "Frames on a workstand, with or without their wheels.",
         code: `return state.places.OnStand.count + state.places.Rolling.count;`,
       },

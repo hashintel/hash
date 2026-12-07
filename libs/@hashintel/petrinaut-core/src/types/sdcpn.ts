@@ -4,9 +4,9 @@
  */
 
 /**
- * An entity id: a readable name in the case of its kind, PascalCase for what
- * is drawn or defined and snake_case for what is read as a value (see
- * `validation/entity-id.ts`). It is the one name an entity has: arcs and
+ * An entity id: a readable name in the case of its kind, snake_case for a
+ * parameter, a token attribute and a scenario parameter and PascalCase for
+ * every other kind (see `validation/entity-id.ts`). It is the one name an entity has: arcs and
  * other references name it, and so does code. An id is unique within its
  * net. Documents saved with UUIDs and separate names are converted when they
  * load (see `file-format/legacy/migrate-legacy-entity-ids.ts`).

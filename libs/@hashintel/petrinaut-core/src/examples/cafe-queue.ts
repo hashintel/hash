@@ -192,7 +192,7 @@ return {
     ],
     scenarios: [
       {
-        id: "morning_rush",
+        id: "MorningRush",
         description:
           "A backlog of 12 customers hits 3 staff at the default rates. Sweep arrival_rate against service_rate to find where the queue stops growing.",
         scenarioParameters: [

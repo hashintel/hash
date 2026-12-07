@@ -12,7 +12,7 @@ import type { BrowserToolExecutor } from "../conversation/browser-tool-executor.
 
 const experiment = {
   name: "Vans on the parcel route",
-  scenarioId: "peak",
+  scenarioId: "Peak",
   scenarioParameterValues: {
     vans: { mode: "range" as const, min: 2, max: 8 },
   },
@@ -20,10 +20,10 @@ const experiment = {
   seed: 7,
   dt: 0.5,
   maxTime: 120,
-  metricIds: ["wait_time", "late_parcels"],
+  metricIds: ["WaitTime", "LateParcels"],
   execution: {
     mode: "optimize" as const,
-    objectiveMetricId: "wait_time",
+    objectiveMetricId: "WaitTime",
     direction: "minimize" as const,
     steps: 10,
     runsPerStep: 4,
@@ -38,7 +38,7 @@ const input = {
       statement: "120 model minutes: the two-hour peak window.",
     },
     {
-      subject: "late_parcels",
+      subject: "LateParcels",
       statement: "Late parcels are reported, not enforced.",
     },
   ],
@@ -47,7 +47,7 @@ const input = {
       condition: "No parcel may wait more than 30 minutes.",
       reason:
         "The request carries no constraints, so the threshold is not enforced.",
-      reportedByMetricId: "late_parcels",
+      reportedByMetricId: "LateParcels",
     },
   ],
 };
@@ -73,7 +73,7 @@ describe("draft_petrinaut_experiment input schema", () => {
   test("accepts an integer range and a disclosed restriction without protocol identity", () => {
     const parsed = draftPetrinautExperimentInputSchema.parse(input);
     expect(parsed.experiment.execution.mode).toBe("optimize");
-    expect(parsed.unsupported[0]?.reportedByMetricId).toBe("late_parcels");
+    expect(parsed.unsupported[0]?.reportedByMetricId).toBe("LateParcels");
     expect(parsed.unsupported[0]?.blocksRun).toBe(true);
     expect(
       draftPetrinautExperimentInputSchema.parse({
@@ -87,7 +87,7 @@ describe("draft_petrinaut_experiment input schema", () => {
     const result = draftPetrinautExperimentInputSchema.safeParse({
       ...input,
       unsupported: [
-        { ...input.unsupported[0], reportedByMetricId: "not_selected" },
+        { ...input.unsupported[0], reportedByMetricId: "NotSelected" },
       ],
     });
     expect(result.success).toBe(false);
@@ -103,7 +103,7 @@ describe("draft_petrinaut_experiment input schema", () => {
       withExperiment({
         execution: {
           ...experiment.execution,
-          objectiveMetricId: "other_metric",
+          objectiveMetricId: "OtherMetric",
         },
       }),
     );
@@ -161,7 +161,7 @@ describe("draft_petrinaut_experiment input schema", () => {
   test("rejects duplicate metric IDs", () => {
     expect(
       draftPetrinautExperimentInputSchema.safeParse(
-        withExperiment({ metricIds: ["wait_time", "wait_time"] }),
+        withExperiment({ metricIds: ["WaitTime", "WaitTime"] }),
       ).success,
     ).toBe(false);
   });
@@ -171,7 +171,7 @@ describe("draft_petrinaut_experiment input schema", () => {
       ...input,
       experiment: {
         ...experiment,
-        constraints: [{ metricId: "late_parcels", max: 0 }],
+        constraints: [{ metricId: "LateParcels", max: 0 }],
       },
     });
     expect(result.success).toBe(false);
@@ -221,7 +221,7 @@ describe("draft_petrinaut_experiment output schema", () => {
     expect(
       draftPetrinautExperimentOutputSchema.safeParse({
         status: "drafted",
-        summary: "Vary vans 2–8; minimize wait_time.",
+        summary: "Vary vans 2–8; minimize WaitTime.",
         diagnostics: [],
       }).success,
     ).toBe(true);

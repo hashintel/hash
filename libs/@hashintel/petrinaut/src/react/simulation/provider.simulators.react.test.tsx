@@ -382,7 +382,7 @@ describe("SimulationProvider on a registered simulator", () => {
       ...sdcpn,
       scenarios: [
         {
-          id: "busy",
+          id: "Busy",
           scenarioParameters: [],
           parameterOverrides: {},
           initialState: { type: "per_place", content: {} },
@@ -394,11 +394,11 @@ describe("SimulationProvider on a registered simulator", () => {
     await act(() => getValue().initialize({ seed: 1 }));
     expect(getValue().eventSimulation?.status).toBe(handle.status);
 
-    act(() => getValue().setSelectedScenarioId("busy"));
+    act(() => getValue().setSelectedScenarioId("Busy"));
     expect(handle.dispose).toHaveBeenCalledTimes(1);
     expect(simulator.disposed).toHaveBeenCalledTimes(1);
     expect(getValue().eventSimulation).toBeNull();
-    expect(getValue().selectedScenarioId).toBe("busy");
+    expect(getValue().selectedScenarioId).toBe("Busy");
   });
 
   it("ends the run and releases its simulator when the provider unmounts", async () => {
@@ -510,8 +510,8 @@ describe("SimulationProvider on a net with scenarios", () => {
   });
 
   it("does not leak implicit first-scenario overrides after reorder and deletion", async () => {
-    const firstScenario = makeScenario("quiet", 1);
-    const secondScenario = makeScenario("busy", 2);
+    const firstScenario = makeScenario("Quiet", 1);
+    const secondScenario = makeScenario("Busy", 2);
     const simulator = makeSimulator({
       id: "test.plain",
       needsHirTrees: false,

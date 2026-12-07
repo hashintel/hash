@@ -112,7 +112,7 @@ describe("Petrinaut core actions", () => {
       type: "real",
       defaultValue: "1",
     });
-    mutations.addMetric({ id: "throughput", code: "return 0;" });
+    mutations.addMetric({ id: "Throughput", code: "return 0;" });
 
     expect(() => mutations.addPlace({ id: "Queue", ...place })).toThrow(
       taken("Queue"),
@@ -137,24 +137,27 @@ describe("Petrinaut core actions", () => {
       }),
     ).toThrow(taken("Queue"));
     expect(() =>
-      mutations.addMetric({ id: "rate", code: "return 0;" }),
-    ).toThrow(taken("rate"));
+      mutations.addMetric({ id: "Queue", code: "return 0;" }),
+    ).toThrow(taken("Queue"));
     expect(() =>
       mutations.addScenario({
-        id: "throughput",
+        id: "Throughput",
         scenarioParameters: [],
         parameterOverrides: {},
         initialState: { type: "per_place", content: {} },
       }),
-    ).toThrow(taken("throughput"));
+    ).toThrow(taken("Throughput"));
+    expect(() =>
+      mutations.addTransition({ id: "Throughput", ...transition }),
+    ).toThrow(taken("Throughput"));
     expect(() =>
       mutations.addParameter({
-        id: "throughput",
-        name: "Throughput",
+        id: "rate",
+        name: "Rate",
         type: "real",
         defaultValue: "1",
       }),
-    ).toThrow(taken("throughput"));
+    ).toThrow(taken("rate"));
 
     // An id differs by its case, and one net's ids are not another's.
     mutations.addTransition({ id: "Rate", ...transition });
@@ -1202,14 +1205,14 @@ describe("Petrinaut core actions", () => {
     ).toThrow();
     expect(() =>
       callActionWithUnknownInput(instance.mutations.updateScenario, {
-        scenarioId: "baseline",
-        update: { id: "stress" },
+        scenarioId: "Baseline",
+        update: { id: "Stress" },
       }),
     ).toThrow();
     expect(() =>
       callActionWithUnknownInput(instance.mutations.updateMetric, {
-        metricId: "throughput",
-        update: { id: "latency" },
+        metricId: "Throughput",
+        update: { id: "Latency" },
       }),
     ).toThrow();
   });
@@ -1236,8 +1239,8 @@ describe("Petrinaut core actions", () => {
       ],
       ["updateDifferentialEquation", { equationId: "Motion" }, ["id", "name"]],
       ["updateParameter", { parameterId: "rate" }, ["id", "variableName"]],
-      ["updateScenario", { scenarioId: "baseline" }, ["id", "name"]],
-      ["updateMetric", { metricId: "throughput" }, ["id", "name"]],
+      ["updateScenario", { scenarioId: "Baseline" }, ["id", "name"]],
+      ["updateMetric", { metricId: "Throughput" }, ["id", "name"]],
       ["updateComponent", { componentId: "Stage" }, ["id", "name"]],
       ["updateComponentInstance", { instanceId: "Stage1" }, ["id", "name"]],
     ];
@@ -1354,7 +1357,15 @@ describe("Petrinaut core actions", () => {
       instance.mutations.addPlace({ id: "A".repeat(33), ...place }),
     ).toThrow(/32 characters at most/u);
     expect(() =>
-      instance.mutations.addMetric({ id: "true", code: "return 0;" }),
+      instance.mutations.addMetric({ id: "queue_length", code: "return 0;" }),
+    ).toThrow(/The ID of a metric is written in PascalCase/u);
+    expect(() =>
+      instance.mutations.addParameter({
+        id: "true",
+        name: "True",
+        type: "real",
+        defaultValue: "1",
+      }),
     ).toThrow(/is a word code reads as something else/u);
 
     expect(() =>
@@ -1381,7 +1392,7 @@ describe("Petrinaut core actions", () => {
 
     expect(() =>
       instance.mutations.addScenario({
-        id: "baseline",
+        id: "Baseline",
         scenarioParameters: [
           { type: "real", id: "launch_rate", default: 1 },
           { type: "integer", id: "launch_rate", default: 2 },
@@ -1393,7 +1404,7 @@ describe("Petrinaut core actions", () => {
 
     expect(() =>
       instance.mutations.addScenario({
-        id: "baseline",
+        id: "Baseline",
         scenarioParameters: [{ type: "real", id: "LaunchRate", default: 1 }],
         parameterOverrides: {},
         initialState: { type: "per_place", content: {} },
@@ -1405,13 +1416,13 @@ describe("Petrinaut core actions", () => {
     const instance = createInstance();
 
     instance.mutations.addScenario({
-      id: "baseline",
+      id: "Baseline",
       scenarioParameters: [],
       parameterOverrides: {},
       initialState: { type: "per_place", content: {} },
     });
     instance.mutations.addMetric({
-      id: "throughput",
+      id: "Throughput",
       code: "return 0;",
     });
     instance.mutations.addComponent({
@@ -1426,7 +1437,7 @@ describe("Petrinaut core actions", () => {
 
     expect(instance.definition.get().scenarios).toEqual([
       {
-        id: "baseline",
+        id: "Baseline",
         scenarioParameters: [],
         parameterOverrides: {},
         initialState: { type: "per_place", content: {} },
@@ -1434,7 +1445,7 @@ describe("Petrinaut core actions", () => {
     ]);
     expect(instance.definition.get().metrics).toEqual([
       {
-        id: "throughput",
+        id: "Throughput",
         code: "return 0;",
       },
     ]);
@@ -3400,10 +3411,10 @@ describe("Petrinaut core renameEntity", () => {
         defaultValue: "1",
       },
     ],
-    metrics: [{ id: "backlog", code: "return state.places.Queue.count;" }],
+    metrics: [{ id: "Backlog", code: "return state.places.Queue.count;" }],
     scenarios: [
       {
-        id: "baseline",
+        id: "Baseline",
         scenarioParameters: [{ type: "real", id: "speed", default: 2 }],
         parameterOverrides: { service_rate: "scenario.speed * 2" },
         initialState: {
@@ -3426,25 +3437,25 @@ describe("Petrinaut core renameEntity", () => {
     instance.mutations.renameEntity({
       kind: "place",
       id: "Queue",
-      to: "Backlog",
+      to: "Waiting",
     });
 
     const definition = instance.definition.get();
     expect(definition.places.map(({ id }) => id)).toEqual([
-      "Backlog",
+      "Waiting",
       "Served",
     ]);
     expect(definition.transitions[0]).toMatchObject({
-      inputArcs: [{ placeId: "Backlog", weight: 1, type: "standard" }],
-      lambdaCode: "return input.Backlog[0].priority * parameters.service_rate;",
+      inputArcs: [{ placeId: "Waiting", weight: 1, type: "standard" }],
+      lambdaCode: "return input.Waiting[0].priority * parameters.service_rate;",
       transitionKernelCode:
-        "return { Served: [{ priority: input.Backlog[0].priority, waited: 0 }] };",
+        "return { Served: [{ priority: input.Waiting[0].priority, waited: 0 }] };",
     });
     expect(definition.metrics?.[0]?.code).toBe(
-      "return state.places.Backlog.count;",
+      "return state.places.Waiting.count;",
     );
     expect(definition.scenarios?.[0]?.initialState.content).toEqual({
-      Backlog: [
+      Waiting: [
         [1, 0],
         [2, 0],
       ],
@@ -3454,7 +3465,7 @@ describe("Petrinaut core renameEntity", () => {
     const untouched = queueing();
     expect(definition.places[0]).toEqual({
       ...untouched.places[0],
-      id: "Backlog",
+      id: "Waiting",
     });
     expect(definition.types).toEqual(untouched.types);
     expect(definition.differentialEquations).toEqual(
@@ -3486,7 +3497,7 @@ describe("Petrinaut core renameEntity", () => {
     instance.mutations.renameEntity({
       kind: "place",
       id: "Queue",
-      to: "Backlog",
+      to: "Waiting",
     });
     expect(changes).toHaveLength(1);
 
@@ -3591,25 +3602,25 @@ describe("Petrinaut core renameEntity", () => {
 
     instance.mutations.renameEntity({
       kind: "metric",
-      id: "backlog",
-      to: "queue_length",
+      id: "Backlog",
+      to: "QueueLength",
     });
     instance.mutations.renameEntity({
       kind: "scenario",
-      id: "baseline",
-      to: "rush_hour",
+      id: "Baseline",
+      to: "RushHour",
     });
     instance.mutations.renameEntity({
       kind: "scenarioParameter",
-      ownerId: "rush_hour",
+      ownerId: "RushHour",
       id: "speed",
       to: "pace",
     });
 
     const definition = instance.definition.get();
-    expect(definition.metrics?.map(({ id }) => id)).toEqual(["queue_length"]);
+    expect(definition.metrics?.map(({ id }) => id)).toEqual(["QueueLength"]);
     expect(definition.scenarios?.[0]).toMatchObject({
-      id: "rush_hour",
+      id: "RushHour",
       scenarioParameters: [{ type: "real", id: "pace", default: 2 }],
       parameterOverrides: { service_rate: "scenario.pace * 2" },
     });
@@ -3845,31 +3856,30 @@ describe("Petrinaut core renameEntity", () => {
     expect(() =>
       instance.mutations.renameEntity({
         kind: "scenarioParameter",
-        ownerId: "rush_hour",
+        ownerId: "RushHour",
         id: "speed",
         to: "pace",
       }),
-    ).toThrow("Scenario ID `rush_hour` does not exist.");
+    ).toThrow("Scenario ID `RushHour` does not exist.");
     expect(instance.definition.get()).toEqual(queueing());
   });
 
   test("refuses an id its net already has, whatever the kind of the entity that has it", () => {
     const instance = createInstance(queueing());
 
-    for (const to of ["Served", "Serve", "Job", "Age"]) {
+    for (const to of ["Served", "Serve", "Job", "Age", "Backlog", "Baseline"]) {
       expect(() =>
         instance.mutations.renameEntity({ kind: "place", id: "Queue", to }),
       ).toThrow(
         `Cannot rename \`Queue\` to \`${to}\`: another entity has that ID already.`,
       );
     }
-    for (const to of ["backlog", "baseline"]) {
+    for (const [kind, id] of [
+      ["metric", "Backlog"],
+      ["scenario", "Baseline"],
+    ] as const) {
       expect(() =>
-        instance.mutations.renameEntity({
-          kind: "parameter",
-          id: "service_rate",
-          to,
-        }),
+        instance.mutations.renameEntity({ kind, id, to: "Queue" }),
       ).toThrow("another entity has that ID already");
     }
     expect(() =>
@@ -3894,15 +3904,15 @@ describe("Petrinaut core renameEntity", () => {
     });
     instance.mutations.renameEntity({
       kind: "scenarioParameter",
-      ownerId: "baseline",
+      ownerId: "Baseline",
       id: "speed",
-      to: "backlog",
+      to: "service_rate",
     });
 
     const definition = instance.definition.get();
     expect(definition.types[0]?.elements[1]?.id).toBe("service_rate");
     expect(definition.scenarios?.[0]?.scenarioParameters[0]?.id).toBe(
-      "backlog",
+      "service_rate",
     );
   });
 
@@ -3915,7 +3925,9 @@ describe("Petrinaut core renameEntity", () => {
       ["place", "Queue", ""],
       ["place", "Queue", "A".repeat(33)],
       ["parameter", "service_rate", "ServiceRate"],
-      ["metric", "backlog", "true"],
+      ["parameter", "service_rate", "true"],
+      ["metric", "Backlog", "queue_length"],
+      ["scenario", "Baseline", "rush_hour"],
     ] as const) {
       expect(() => instance.mutations.renameEntity({ kind, id, to })).toThrow();
     }
@@ -3955,7 +3967,7 @@ describe("Petrinaut core renameEntity", () => {
         kind: "place",
         ownerId: "Job",
         id: "Queue",
-        to: "Backlog",
+        to: "Waiting",
       }),
     ).toThrow("Only a token attribute and a scenario parameter have an owner.");
     expect(instance.definition.get()).toEqual(queueing());
@@ -3969,12 +3981,12 @@ describe("Petrinaut core renameEntity", () => {
 
     for (const input of [
       { kind: "component", id: "Machine", to: "Press" },
-      { kind: "metric", id: "backlog", to: "queue_length" },
-      { kind: "scenario", id: "baseline", to: "rush_hour" },
+      { kind: "metric", id: "Backlog", to: "QueueLength" },
+      { kind: "scenario", id: "Baseline", to: "RushHour" },
       // The scenario has its new id by the time its parameter is renamed.
       {
         kind: "scenarioParameter",
-        ownerId: "rush_hour",
+        ownerId: "RushHour",
         id: "speed",
         to: "pace",
       },
@@ -3990,9 +4002,9 @@ describe("Petrinaut core renameEntity", () => {
     }
     const definition = instance.definition.get();
     expect(definition.components?.[0]?.id).toBe("Press");
-    expect(definition.metrics?.[0]?.id).toBe("queue_length");
+    expect(definition.metrics?.[0]?.id).toBe("QueueLength");
     expect(definition.scenarios?.[0]).toMatchObject({
-      id: "rush_hour",
+      id: "RushHour",
       scenarioParameters: [{ id: "pace" }],
     });
   });
@@ -4004,15 +4016,15 @@ describe("Petrinaut core renameEntity", () => {
       callActionWithUnknownInput(instance.mutations.renameEntity, {
         kind: "place",
         id: "Queue",
-        to: "Backlog",
-        name: "Backlog",
+        to: "Waiting",
+        name: "Waiting",
       }),
     ).toThrow();
     expect(() =>
       callActionWithUnknownInput(instance.mutations.renameEntity, {
         kind: "arc",
         id: "Queue",
-        to: "Backlog",
+        to: "Waiting",
       }),
     ).toThrow();
   });

@@ -61,13 +61,13 @@ const completedMessage = (
       state: "output-available",
       input: petrinautExperimentRequestSchema.parse({
         name: "Outbreak baseline",
-        scenarioId: "seasonal_flu",
+        scenarioId: "SeasonalFlu",
         scenarioParameterValues: {},
         runCount: 256,
         seed: 42,
         dt: 0.01,
         maxTime: 20,
-        metricIds: ["infected_fraction"],
+        metricIds: ["InfectedFraction"],
         execution: { mode: "simulate" },
       }),
       output: {
@@ -77,13 +77,13 @@ const completedMessage = (
         runsCompleted: 173,
         metrics: [
           {
-            id: "recovered_fraction",
-            label: "recovered_fraction",
+            id: "RecoveredFraction",
+            label: "RecoveredFraction",
             value: 0.99,
           },
           {
-            id: "infected_fraction",
-            label: "infected_fraction",
+            id: "InfectedFraction",
+            label: "InfectedFraction",
             value: 0.123456,
           },
         ],
@@ -215,8 +215,8 @@ describe("experiment integration demo", () => {
     {
       metrics: [
         {
-          id: "infected_fraction",
-          label: "infected_fraction",
+          id: "InfectedFraction",
+          label: "InfectedFraction",
           value: null,
         },
       ],
@@ -241,8 +241,8 @@ describe("experiment integration demo", () => {
       completedMessage({
         metrics: [
           {
-            id: "infected_fraction",
-            label: "infected_fraction",
+            id: "InfectedFraction",
+            label: "InfectedFraction",
             value: 0,
           },
         ],

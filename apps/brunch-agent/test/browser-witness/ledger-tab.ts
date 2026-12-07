@@ -1107,16 +1107,16 @@ const ledgerTabShowsRestrictionTiming = async () => {
 };
 
 const baseRequest = {
-  scenarioId: "summer_nights_levers",
+  scenarioId: "SummerNightsLevers",
   runCount: 1,
   seed: 20261008,
   maxTime: 720,
   metricIds: [
-    "overflow_event_count",
-    "fire_reserve_breach_count",
-    "low_morning_event_count",
-    "reservoir_level_m",
-    "pump_running",
+    "OverflowEventCount",
+    "FireReserveBreachCount",
+    "LowMorningEventCount",
+    "ReservoirLevelM",
+    "PumpRunning",
   ],
 };
 const fixedValues = {
@@ -1203,7 +1203,7 @@ const experimentTimings = async () => {
         dt: 0.01,
         execution: {
           mode: "optimize",
-          objectiveMetricId: "overflow_event_count",
+          objectiveMetricId: "OverflowEventCount",
           direction: "minimize",
           steps: 6,
           runsPerStep: 1,

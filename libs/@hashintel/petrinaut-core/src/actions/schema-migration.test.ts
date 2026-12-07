@@ -56,7 +56,7 @@ const makeBaseSDCPN = (): SDCPN => ({
   ],
   scenarios: [
     {
-      id: "baseline",
+      id: "Baseline",
       scenarioParameters: [],
       parameterOverrides: {},
       initialState: {
@@ -73,7 +73,7 @@ const makeBaseSDCPN = (): SDCPN => ({
       },
     },
     {
-      id: "coded",
+      id: "Coded",
       scenarioParameters: [],
       parameterOverrides: {},
       initialState: {

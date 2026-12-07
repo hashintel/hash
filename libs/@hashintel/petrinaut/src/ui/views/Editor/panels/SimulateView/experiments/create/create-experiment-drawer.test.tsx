@@ -197,7 +197,7 @@ const createdExperiment = (id: string): Promise<ExperimentRecord> =>
 /** The SIR net with one scenario exposing a numeric parameter, so the form
  * renders a parameter row. */
 const sweptScenario: Scenario = {
-  id: "swept",
+  id: "Swept",
   scenarioParameters: [{ id: "transmission_rate", type: "real", default: 0.3 }],
   parameterOverrides: {},
   initialState: { type: "per_place", content: {} },
@@ -382,7 +382,7 @@ const unparameterizedContextValue: SDCPNContextValue = {
     ...sirSdcpnContextValue.petriNetDefinition,
     scenarios: [
       {
-        id: "fixed",
+        id: "Fixed",
         scenarioParameters: [],
         parameterOverrides: {},
         initialState: { type: "per_place", content: {} },
@@ -723,7 +723,7 @@ const twoScenariosContextValue: SDCPNContextValue = {
       sweptScenario,
       {
         ...sweptScenario,
-        id: "other",
+        id: "Other",
         scenarioParameters: [
           { id: "recovery_days", type: "integer", default: 7 },
         ],
@@ -1211,8 +1211,8 @@ describe("CreateExperimentDrawer constraints", () => {
       screen.getByRole("group", { name: "Parameter constraint 1" }),
     ).toBeTruthy();
 
-    fireEvent.change(nativeSelectOffering("other"), {
-      target: { value: "other" },
+    fireEvent.change(nativeSelectOffering("Other"), {
+      target: { value: "Other" },
     });
     // The other scenario's sweep has to be turned on again, as its inputs reset.
     expect(screen.queryByText("Constraints")).toBeNull();
@@ -1270,8 +1270,8 @@ describe("CreateExperimentDrawer metric selection", () => {
             petriNetDefinition: {
               ...sirSdcpnContextValue.petriNetDefinition,
               metrics: [
-                { id: "first_metric", code: "return 1;" },
-                { id: "second_metric", code: "return 2;" },
+                { id: "FirstMetric", code: "return 1;" },
+                { id: "SecondMetric", code: "return 2;" },
               ],
             },
           }}
@@ -1287,19 +1287,19 @@ describe("CreateExperimentDrawer metric selection", () => {
       fireEvent.change(screen.getByLabelText("Metric label"), {
         target: { value: "My metric" },
       });
-      fireEvent.change(metricType, { target: { value: "model:first_metric" } });
+      fireEvent.change(metricType, { target: { value: "model:FirstMetric" } });
       expect(screen.queryByLabelText("Metric label")).toBeNull();
-      expect(screen.getByRole("group", { name: "first_metric" })).toBeTruthy();
+      expect(screen.getByRole("group", { name: "FirstMetric" })).toBeTruthy();
       if (collapsed) {
         fireEvent.click(screen.getByRole("button", { name: "Toggle metric" }));
       }
 
       fireEvent.change(metricType, {
-        target: { value: "model:second_metric" },
+        target: { value: "model:SecondMetric" },
       });
-      expect(metricType.value).toBe("model:second_metric");
+      expect(metricType.value).toBe("model:SecondMetric");
       expect(screen.queryByLabelText("Metric label")).toBeNull();
-      expect(screen.getByRole("group", { name: "second_metric" })).toBeTruthy();
+      expect(screen.getByRole("group", { name: "SecondMetric" })).toBeTruthy();
       if (collapsed) {
         fireEvent.click(screen.getByRole("button", { name: "Toggle metric" }));
       }
@@ -1314,8 +1314,8 @@ describe("CreateExperimentDrawer metric selection", () => {
       ).toBe("My metric");
       expect(code.readOnly).toBe(false);
       fireEvent.change(code, { target: { value: "return 3;" } });
-      fireEvent.change(metricType, { target: { value: "model:first_metric" } });
-      expect(metricType.value).toBe("model:first_metric");
+      fireEvent.change(metricType, { target: { value: "model:FirstMetric" } });
+      expect(metricType.value).toBe("model:FirstMetric");
       expect(code.value).toBe("return 1;");
 
       fireEvent.change(metricType, {
@@ -1338,7 +1338,7 @@ describe("CreateExperimentDrawer metric selection", () => {
       ...sirSdcpnContextValue,
       petriNetDefinition: {
         ...sirSdcpnContextValue.petriNetDefinition,
-        metrics: [{ id: "first_metric", code: "return 1;" }],
+        metrics: [{ id: "FirstMetric", code: "return 1;" }],
       },
     };
     const { rerender } = render(
@@ -1393,7 +1393,7 @@ describe("CreateExperimentDrawer metric selection", () => {
     expect(submitButton().disabled).toBe(true);
 
     // The language worker has not answered for the model metric's code yet.
-    fireEvent.change(metricType, { target: { value: "model:first_metric" } });
+    fireEvent.change(metricType, { target: { value: "model:FirstMetric" } });
     expect(screen.queryByText(/Property 'Missing' does not exist/)).toBeNull();
     expect(submitButton().disabled).toBe(false);
   });

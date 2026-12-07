@@ -312,73 +312,73 @@ describe("analyzeCompilation", () => {
     );
     expect(statuses).toStrictEqual({
       productionMachines: {
-        good_products: "cpu-only",
-        defective_products: "cpu-only",
-        yield: "cpu-only",
-        machines_down: "cpu-only",
-        average_machine_damage: "cpu-only",
+        GoodProducts: "cpu-only",
+        DefectiveProducts: "cpu-only",
+        Yield: "cpu-only",
+        MachinesDown: "cpu-only",
+        AverageMachineDamage: "cpu-only",
       },
       deploymentPipelineSDCPN: {
-        successful_deployments: "gpu-ready",
-        failed_deployments: "gpu-ready",
-        release_queue_length: "gpu-ready",
-        active_incidents: "gpu-ready",
-        deployment_gate_blocked: "gpu-ready",
-        failure_share: "gpu-ready",
+        SuccessfulDeployments: "gpu-ready",
+        FailedDeploymentCount: "gpu-ready",
+        ReleaseQueueLength: "gpu-ready",
+        ActiveIncidents: "gpu-ready",
+        DeploymentGateBlocked: "gpu-ready",
+        FailureShare: "gpu-ready",
       },
       probabilisticSatellitesSDCPN: {
-        satellites_in_orbit: "gpu-ready",
-        debris_objects: "gpu-ready",
-        average_orbital_radius: "gpu-ready",
-        average_orbital_speed: "gpu-ready",
+        SatellitesInOrbit: "gpu-ready",
+        DebrisObjects: "gpu-ready",
+        AverageOrbitalRadius: "gpu-ready",
+        AverageOrbitalSpeed: "gpu-ready",
       },
       // Refused before emission for its composed dynamics, so no metric
       // was tried.
       satellitesWithAttraction: {
-        satellites_in_orbit: "not-attempted",
-        debris_objects: "not-attempted",
-        average_orbital_radius: "not-attempted",
-        average_orbital_speed: "not-attempted",
+        SatellitesInOrbit: "not-attempted",
+        DebrisObjects: "not-attempted",
+        AverageOrbitalRadius: "not-attempted",
+        AverageOrbitalSpeed: "not-attempted",
       },
       planetsAndSatellites: {
-        bodies: "not-attempted",
-        total_mass: "not-attempted",
-        heaviest_body: "not-attempted",
+        Bodies: "not-attempted",
+        TotalMass: "not-attempted",
+        HeaviestBody: "not-attempted",
       },
-      sirModel: { infected_fraction: "gpu-ready" },
+      sirModel: { InfectedFraction: "gpu-ready" },
       sirMassActionModel: {
-        infected: "gpu-ready",
-        attack_rate: "gpu-ready",
+        InfectedCount: "gpu-ready",
+        AttackRate: "gpu-ready",
       },
       cafeQueue: {},
       dronePatrol: {},
       supplyChainWithDisruption: {
-        service_level: "gpu-ready",
-        customer_pressure: "gpu-ready",
-        stock_position: "gpu-ready",
-        inbound_pipeline: "gpu-ready",
-        average_inbound_risk: "gpu-ready",
-        factory_available: "gpu-ready",
-        scrap_fraction: "gpu-ready",
-        suppliers_down: "gpu-ready",
-        average_waiting_order_age: "cpu-only",
+        ServiceLevel: "gpu-ready",
+        CustomerPressure: "gpu-ready",
+        StockPosition: "gpu-ready",
+        InboundPipeline: "gpu-ready",
+        AverageInboundRisk: "gpu-ready",
+        FactoryAvailable: "gpu-ready",
+        ScrapFraction: "gpu-ready",
+        SuppliersDown: "gpu-ready",
+        AverageWaitingOrderAge: "cpu-only",
       },
       supplyChainProfit: {
-        service_level: "gpu-ready",
-        adjusted_profit: "gpu-ready",
+        ServiceLevel: "gpu-ready",
+        AdjustedProfit: "gpu-ready",
       },
       vaccinationCampaign: {
-        total_cost: "gpu-ready",
-        infected: "gpu-ready",
-        attack_rate: "gpu-ready",
+        TotalCost: "gpu-ready",
+        InfectedCount: "gpu-ready",
+        AttackRate: "gpu-ready",
       },
       bicycleAssembly: {
-        bicycles: "gpu-ready",
-        work_in_progress: "gpu-ready",
+        BicyclesBuilt: "gpu-ready",
+        WorkInProgress: "gpu-ready",
       },
       wheelTruing: {
-        yield: "gpu-ready",
-        passes_per_accepted_wheel: "gpu-ready",
+        Yield: "gpu-ready",
+        PassesPerAcceptedWheel: "gpu-ready",
       },
     });
 
@@ -389,7 +389,7 @@ describe("analyzeCompilation", () => {
       (item) => item.kind === "metric",
     );
     for (const row of productionRows) {
-      if (row.itemId === "average_machine_damage") {
+      if (row.itemId === "AverageMachineDamage") {
         expect(row.detail).toMatch(/Cannot be translated to WGSL: .*concat/);
       } else {
         expect(row.detail, row.itemId).toBe(production.shaderFailure);
@@ -398,7 +398,7 @@ describe("analyzeCompilation", () => {
     }
     const orderAge = analyze(
       allExamples.supplyChainWithDisruption.petriNetDefinition,
-    ).items.find((item) => item.itemId === "average_waiting_order_age");
+    ).items.find((item) => item.itemId === "AverageWaitingOrderAge");
     expect(orderAge?.detail).toMatch(/Cannot be translated to WGSL: .*concat/);
   });
 
@@ -415,7 +415,7 @@ describe("analyzeCompilation", () => {
     const report = analyzeCompilation({
       sdcpn,
       artifacts,
-      metricSpecs: [modelMetricSpec(sdcpn, "infected_fraction")],
+      metricSpecs: [modelMetricSpec(sdcpn, "InfectedFraction")],
     });
 
     expect(report.gpuReady).toBe(true);
@@ -458,7 +458,7 @@ describe("analyzeCompilation", () => {
     expect(withFiringCount.metricFailure).toMatch(/transition firings/);
     expect(withFiringCount.gpuReady).toBe(false);
 
-    const infectedFraction = modelMetricSpec(sdcpn, "infected_fraction");
+    const infectedFraction = modelMetricSpec(sdcpn, "InfectedFraction");
     const { hir: _stripped, ...artifactWithoutHir } = infectedFraction.artifact;
     const withoutHir = analyzeCompilation({
       sdcpn,
@@ -477,11 +477,11 @@ describe("analyzeCompilation", () => {
     const report = analyzeCompilation({
       sdcpn,
       artifacts,
-      metricSpecs: [modelMetricSpec(sdcpn, "average_machine_damage")],
+      metricSpecs: [modelMetricSpec(sdcpn, "AverageMachineDamage")],
     });
 
     expect(report.metricFailure).toMatch(
-      /Metric "average_machine_damage" cannot be translated to WGSL: .*concat.*\.$/,
+      /Metric "AverageMachineDamage" cannot be translated to WGSL: .*concat.*\.$/,
     );
   });
 
