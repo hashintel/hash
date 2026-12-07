@@ -1,5 +1,6 @@
 import { coerceToStoredTokenAttributeValue } from "../tokens/token-values";
 import { TYPE_POLICIES } from "../tokens/type-policies";
+import { assignListInPlace } from "./assign-in-place";
 
 import type { ColorElementType, Color, SDCPN } from "../types/sdcpn";
 
@@ -166,8 +167,8 @@ export function migrateScenarioRowsForTypeEdit(
         // Absent, or a string expression (uncoloured-place count).
         continue;
       }
-      for (const [rowIndex, row] of rows.entries()) {
-        rows[rowIndex] = type.elements.map((element, columnIndex) => {
+      for (const row of rows) {
+        const migrated = type.elements.map((element, columnIndex) => {
           const sourceIndex = sourceIndexes[columnIndex]!;
           const cell = sourceIndex >= 0 ? row[sourceIndex] : undefined;
           if (columnIndex === coerceIndex) {
@@ -175,6 +176,7 @@ export function migrateScenarioRowsForTypeEdit(
           }
           return cell ?? defaultStoredCell(element.type);
         });
+        assignListInPlace(row, migrated);
       }
     }
   }
