@@ -130,9 +130,38 @@ describe("Composer", () => {
     type("Next question");
     pressEnter();
     expect(source.actions.send).not.toHaveBeenCalled();
-    expect(textField().value).toBe("Next question");
     expect(screen.queryByRole("button", { name: "Send message" })).toBeNull();
     expect(stopButton()).not.toBeNull();
+  });
+
+  test("Enter adds no line while a reply runs, and Shift+Enter still does", () => {
+    renderComposer(viewOf({ isRunning: true }));
+    type("Next question");
+    // `fireEvent` returns false when the default action was prevented.
+    expect(fireEvent.keyDown(textField(), { key: "Enter" })).toBe(false);
+    expect(
+      fireEvent.keyDown(textField(), { key: "Enter", shiftKey: true }),
+    ).toBe(true);
+    expect(
+      fireEvent.keyDown(textField(), { key: "Enter", isComposing: true }),
+      "An IME confirmation keeps its default.",
+    ).toBe(true);
+  });
+
+  test("Enter's default is prevented when idle, with text or without", () => {
+    renderComposer();
+    expect(fireEvent.keyDown(textField(), { key: "Enter" })).toBe(false);
+    type("   ");
+    expect(fireEvent.keyDown(textField(), { key: "Enter" })).toBe(false);
+    type("Model arrivals");
+    expect(fireEvent.keyDown(textField(), { key: "Enter" })).toBe(false);
+  });
+
+  test("Enter's default is prevented while a takeover is in charge", () => {
+    renderComposer(viewOf(), {
+      takeover: { onSubmit: vi.fn(), sendable: false },
+    });
+    expect(fireEvent.keyDown(textField(), { key: "Enter" })).toBe(false);
   });
 
   test("Stop is drawn only while the view allows it", () => {
