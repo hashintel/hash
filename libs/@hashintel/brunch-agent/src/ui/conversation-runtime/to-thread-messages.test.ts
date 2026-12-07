@@ -252,6 +252,21 @@ describe("the positional rule", () => {
     });
   });
 
+  test("a step boundary finishes the text before any part of the next step arrives", () => {
+    const { content } = only(
+      viewOf([
+        assistant({ type: "running" }, [
+          { type: "step-start" },
+          { type: "text", text: "Done.", state: "streaming" },
+          { type: "step-start" },
+        ]),
+      ]),
+    );
+    expect(content).toEqual([
+      { type: "text", text: "Done.", status: { type: "complete" } },
+    ]);
+  });
+
   test("the last text part of a running message is running", () => {
     const { content } = only(
       viewOf([
