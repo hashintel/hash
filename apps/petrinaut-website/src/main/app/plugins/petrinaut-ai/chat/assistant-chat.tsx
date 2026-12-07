@@ -34,6 +34,7 @@ import { getInteractiveTool } from "./assistant-chat/interactive-tools/registry"
 import { readCurrentDiagnostics } from "./assistant-chat/read-current-diagnostics";
 import {
   applyAutoLayout,
+  assistantEdits,
   type BuiltInToolCall,
   runBuiltInTool,
 } from "./assistant-chat/run-built-in-tool";
@@ -294,6 +295,7 @@ export const AssistantChat = ({
         step,
         runBuiltInTool(call, {
           document,
+          turnId: lastMessage?.id,
           runExperiment: experimentRuns.run,
         }),
       );
@@ -358,7 +360,9 @@ export const AssistantChat = ({
             { toolName, toolCallId },
             step,
             (output as AiToolOutput).applied
-              ? applyAutoLayout(document.edit)
+              ? applyAutoLayout(
+                  assistantEdits(document, toolCallId, lastMessage?.id),
+                )
               : Promise.resolve(output),
           );
         }}

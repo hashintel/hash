@@ -37,6 +37,7 @@ import type {
   PetrinautDocHandle,
   PetrinautExtensionSettings,
   PetrinautMutations,
+  PetrinautCommands,
   ReadableStore,
   SDCPN,
 } from "@hashintel/petrinaut-core";
@@ -145,9 +146,25 @@ export type PluginEdits = {
   readonly applyAutoLayout: () => Promise<EditResult<ApplyAutoLayoutResult>>;
 };
 
+/**
+ * How a plugin's edits are recorded, beyond being its own: as made by an AI
+ * assistant it runs, and joined into one undo entry with the edits in a row
+ * that share `group`, such as those of one assistant turn.
+ */
+export type PluginEditAttribution = {
+  readonly assistant?: {
+    readonly conversationId?: string;
+    readonly toolCallId?: string;
+  };
+  readonly group?: string;
+};
+
 /** The document, read and changed: `access: { document: "write" }`. */
 export interface PluginDocument extends PluginDocumentReader {
+  /** The edits, recorded in the document's history as the plugin's. */
   readonly edit: PluginEdits;
+  /** The edits, recorded as `attribution` says. */
+  editAs(attribution: PluginEditAttribution): PluginEdits;
   /** Calls the host's `setTitle`; refused when the host passed none, or while the editor is read-only. */
   setTitle(title: string): EditResult;
 }
@@ -254,9 +271,18 @@ const hostRestriction = (message: string): EditResult<never> => ({
   reason: { kind: "host-restriction", message },
 });
 
-const guardMutations = ({ instance, latest }: PluginEditorPorts) =>
+/** The functions an instance attributes to an author. */
+type AttributedWriters = {
+  readonly mutations: PetrinautMutations;
+  readonly commands: PetrinautCommands;
+};
+
+const guardMutations = (
+  { instance, latest }: PluginEditorPorts,
+  { mutations }: AttributedWriters,
+) =>
   Object.fromEntries(
-    Object.entries(instance.mutations).map(
+    Object.entries(mutations).map(
       ([name, mutate]: [string, (input: never) => void]) => [
         name,
         (input: never): EditResult => {
@@ -283,32 +309,56 @@ const guardMutations = ({ instance, latest }: PluginEditorPorts) =>
     ),
   ) as MutationEdits;
 
-const writeDocument = (
+const pluginEdits = (
   ports: PluginEditorPorts,
-  reader: PluginDocumentReader,
-): PluginDocument => {
+  writers: AttributedWriters,
+): PluginEdits => {
   const { instance, latest, frameSceneAfterRender } = ports;
 
   return {
-    ...reader,
-    edit: {
-      ...guardMutations(ports),
-      applyAutoLayout: async () => {
-        const { readOnlyReason, activeComponentId } = latest.get();
-        if (readOnlyReason !== null) {
-          return { applied: false, reason: readOnlyReason };
-        }
-        const targeted = { targetComponentId: activeComponentId };
-        const message = instance.commandRefusal("applyAutoLayout", targeted);
-        if (message !== null) {
-          return hostRestriction(message);
-        }
-        const value = await instance.commands.applyAutoLayout(targeted);
-        await frameSceneAfterRender();
+    ...guardMutations(ports, writers),
+    applyAutoLayout: async () => {
+      const { readOnlyReason, activeComponentId } = latest.get();
+      if (readOnlyReason !== null) {
+        return { applied: false, reason: readOnlyReason };
+      }
+      const targeted = { targetComponentId: activeComponentId };
+      const message = instance.commandRefusal("applyAutoLayout", targeted);
+      if (message !== null) {
+        return hostRestriction(message);
+      }
+      const value = await writers.commands.applyAutoLayout(targeted);
+      await frameSceneAfterRender();
 
-        return { applied: true, value };
-      },
+      return { applied: true, value };
     },
+  };
+};
+
+const writeDocument = (
+  ports: PluginEditorPorts,
+  reader: PluginDocumentReader,
+  pluginId: string,
+): PluginDocument => {
+  const { instance, latest } = ports;
+
+  return {
+    ...reader,
+    edit: pluginEdits(
+      ports,
+      instance.attributedTo({ author: { kind: "plugin", pluginId } }),
+    ),
+    editAs: ({ assistant, group }) =>
+      pluginEdits(
+        ports,
+        instance.attributedTo({
+          author:
+            assistant === undefined
+              ? { kind: "plugin", pluginId }
+              : { kind: "assistant", pluginId, ...assistant },
+          ...(group !== undefined && { group }),
+        }),
+      ),
     setTitle: (title) => {
       const { setTitle, readOnlyReason } = latest.get();
       if (setTitle === undefined) {
@@ -395,14 +445,24 @@ const writeEditor = (
   reveal: (target) => latest.get().reveal(target),
 });
 
-/** One object per family and level for one document; each writer spreads its reader. */
-export const createAccessFamilies = (ports: PluginEditorPorts) => {
+/**
+ * One object per family and level for one plugin on one document; each
+ * writer spreads its reader. The document's writer records its edits as the
+ * plugin's.
+ */
+export const createAccessFamilies = (
+  ports: PluginEditorPorts,
+  pluginId: string,
+) => {
   const document = readDocument(ports);
   const experiments = readExperiments(ports);
   const editor = readEditor(ports);
 
   return {
-    document: { read: document, write: writeDocument(ports, document) },
+    document: {
+      read: document,
+      write: writeDocument(ports, document, pluginId),
+    },
     experiments: {
       read: experiments,
       write: writeExperiments(ports, experiments),

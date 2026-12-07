@@ -21,7 +21,7 @@ interface PetrinautDocHandle {
   readonly state: ReadableStore<DocHandleState>;
   whenReady(): Promise<void>;
   doc(): SDCPN | undefined;
-  change(fn: (draft: SDCPN) => void): void;
+  change(fn: (draft: SDCPN) => void, details?: ChangeDetails): void;
   subscribe(listener: (event: DocChangeEvent) => void): () => void;
   readonly history?: PetrinautHistory;
 }
@@ -30,6 +30,7 @@ type DocChangeEvent = {
   next: SDCPN;
   patches?: PetrinautPatch[];
   source?: "local" | "remote";
+  details?: ChangeDetails;
   restored?: { index: number };
 };
 ```
@@ -108,6 +109,12 @@ proper.
   `restored: { index }` names that entry, so a listener can tell the move from
   an edit. `createJsonDocHandle` sets it. A handle without `history` never
   does.
+- **Pass on the `details` given to `change`.** They say which mutation or
+  command made the change, with its input, who made it (a user, a plugin, or
+  an AI assistant a plugin runs) and the group it joins. Put them on the
+  change's `DocChangeEvent` and on its history entry. `createJsonDocHandle`
+  also joins changes in a row with the same group into one history entry,
+  so that undo takes back an assistant's turn at once.
 - **`id` is unique per document and immutable for the handle's lifetime.**
   Reusing one id across documents leaks simulation and language-server state
   between them; deriving it from mutable state resets that state mid-session.

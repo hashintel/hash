@@ -22,6 +22,7 @@ import { findMergeUnsafeWrites } from "./create-json-doc-handle/find-merge-unsaf
 import type { SDCPNInput } from "../../file-format/sdcpn-input";
 import type { SDCPN } from "../../types/sdcpn";
 import type {
+  ChangeDetails,
   DocChangeEvent,
   DocHandleState,
   DocumentId,
@@ -45,6 +46,7 @@ type HistoryStackEntry = {
   forward: ImmerPatch[];
   inverse: ImmerPatch[];
   timestamp: string;
+  changes: ChangeDetails[];
 };
 
 const DEFAULT_HISTORY_LIMIT = 50;
@@ -106,6 +108,12 @@ export function createJsonDocHandle(
    * index increases. New mutations truncate the stack past the index.
    */
   let cursor = -1;
+  /**
+   * Whether the entry at the cursor was made by `change` since the last
+   * undo, redo, jump or clear: only then can the next change of its group
+   * join it.
+   */
+  let cursorEntryIsOpen = false;
 
   let initialEntry: HistoryEntry = { timestamp: new Date().toISOString() };
   const entriesStore = createReadableStore<readonly HistoryEntry[]>([
@@ -118,7 +126,7 @@ export function createJsonDocHandle(
   function refreshHistoryStores(): void {
     const entries: HistoryEntry[] = [initialEntry];
     for (const entry of stack) {
-      entries.push({ timestamp: entry.timestamp });
+      entries.push({ timestamp: entry.timestamp, changes: entry.changes });
     }
     entriesStore.set(entries);
     currentIndexStore.set(cursor + 1);
@@ -144,16 +152,36 @@ export function createJsonDocHandle(
     return patches;
   }
 
-  function recordChange(forward: ImmerPatch[], inverse: ImmerPatch[]): void {
+  function recordChange(
+    forward: ImmerPatch[],
+    inverse: ImmerPatch[],
+    details: ChangeDetails,
+  ): void {
     if (historyLimit <= 0) {
+      return;
+    }
+    const timestamp = new Date().toISOString();
+    const open = cursorEntryIsOpen ? stack[cursor] : undefined;
+    const group = details.group;
+    if (
+      open !== undefined &&
+      group !== undefined &&
+      open.changes.at(-1)?.group === group
+    ) {
+      open.forward = [...open.forward, ...forward];
+      open.inverse = [...inverse, ...open.inverse];
+      open.timestamp = timestamp;
+      open.changes = [...open.changes, details];
+      refreshHistoryStores();
       return;
     }
     // Truncate any redo entries past the cursor.
     if (cursor < stack.length - 1) {
       stack.length = cursor + 1;
     }
-    stack.push({ forward, inverse, timestamp: new Date().toISOString() });
+    stack.push({ forward, inverse, timestamp, changes: [details] });
     cursor = stack.length - 1;
+    cursorEntryIsOpen = true;
 
     // Enforce the limit by dropping oldest entries.
     if (stack.length > historyLimit) {
@@ -170,6 +198,7 @@ export function createJsonDocHandle(
 
   /** Reports the document as put at the history entry the cursor is on. */
   function emitRestored(patches: ImmerPatch[]): void {
+    cursorEntryIsOpen = false;
     refreshHistoryStores();
     emit({
       next: current,
@@ -234,6 +263,7 @@ export function createJsonDocHandle(
       initialEntry = { timestamp: new Date().toISOString() };
       stack.length = 0;
       cursor = -1;
+      cursorEntryIsOpen = false;
       refreshHistoryStores();
     },
   };
@@ -244,7 +274,7 @@ export function createJsonDocHandle(
     state: stateStore,
     whenReady: () => Promise.resolve(),
     doc: () => current,
-    change(fn) {
+    change(fn, details = {}) {
       if (resolvedCapabilities.readonly) {
         return;
       }
@@ -268,11 +298,12 @@ export function createJsonDocHandle(
         throw new Error(`Change cannot be merged: ${unsafeWrites.join("; ")}`);
       }
       current = next as SDCPN;
-      recordChange(patches, inversePatches);
+      recordChange(patches, inversePatches, details);
       emit({
         next: current,
         patches: patches.map(fromImmerPatch),
         source: "local",
+        details,
       });
     },
     subscribe(listener) {

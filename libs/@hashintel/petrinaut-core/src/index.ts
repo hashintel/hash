@@ -120,6 +120,8 @@ export { sdcpnToTikZ } from "./file-format/sdcpn-to-tikz";
 
 // --- Document handle: core.handle ---
 export {
+  type ChangeAuthor,
+  type ChangeDetails,
   createJsonDocHandle,
   type CreateJsonDocHandleOptions,
   type DocChangeEvent,
@@ -254,6 +256,7 @@ export { createPetrinaut } from "./instance/instance";
 export type {
   CreatePetrinautConfig,
   Petrinaut,
+  PetrinautAttribution,
   PetrinautCommands,
   PetrinautMutations,
 } from "./instance/instance";
