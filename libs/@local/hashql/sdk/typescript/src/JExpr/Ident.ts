@@ -19,6 +19,7 @@ import {
 
 import { xidContinue, xidStart } from "../internal/character-class.js";
 import * as Grammar from "../internal/ident-parser.js";
+import * as Overflow from "../internal/overflow.js";
 import * as Parser from "../internal/parser.js";
 import { characterClass, exactly } from "../internal/schema-arbitrary.js";
 
@@ -144,7 +145,7 @@ type MakeIn = (typeof Schema)["~type.make.in"];
 /**
  * Checks an identifier object, such as `{ _tag: "Symbol", value: "+" }`, against its kind's pattern.
  *
- * Use {@link decodeResult} for source text. Without `_tag`, the result takes the kind whose pattern matches `value`.
+ * Use {@link decodeResult} for source text. Without `_tag`, the result takes the kind whose pattern matches `value`. Unknown keys fail unless `options.parseOptions` sets `onExcessProperty`.
  *
  * @throws `Error` If `value` is not valid for the given kind. The error's `cause` is a {@link SchemaIssue.Issue}.
  *
@@ -153,7 +154,7 @@ type MakeIn = (typeof Schema)["~type.make.in"];
  */
 // oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- false positive
 export const make: (input: MakeIn, options?: $Schema.MakeOptions) => Ident =
-  SchemaParser.make(Schema);
+  Overflow.make(Schema);
 
 /**
  * Checks an identifier object like {@link make}, failing the synchronous effect with the issue instead of throwing.
@@ -165,7 +166,7 @@ export const make: (input: MakeIn, options?: $Schema.MakeOptions) => Ident =
 export const makeEffect: (
   input: MakeIn,
   options?: $Schema.MakeOptions,
-) => Effect.Effect<Ident, SchemaIssue.Issue> = SchemaParser.makeEffect(Schema);
+) => Effect.Effect<Ident, SchemaIssue.Issue> = Overflow.makeEffect(Schema);
 
 /**
  * Checks an identifier object like {@link make}, returning `None` if validation fails.
@@ -177,7 +178,7 @@ export const makeEffect: (
 export const makeOption: (
   input: MakeIn,
   options?: $Schema.MakeOptions,
-) => Option.Option<Ident> = SchemaParser.makeOption(Schema);
+) => Option.Option<Ident> = Overflow.makeOption(Schema);
 
 /**
  * Parses one identifier with typed reasons and a UTF-16 error offset, preserving its spelling.

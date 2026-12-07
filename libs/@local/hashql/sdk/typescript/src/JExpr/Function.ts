@@ -57,11 +57,15 @@ export interface FnOptions {
 
 const compileTypes = (
   types: Record.ReadonlyRecord<string, TypeArgument>,
-): Defs.StructType => ({ "#struct": pipe(types, Record.map(compileType)) });
+): Defs.StructType<Defs.ExpressionType, Defs.IdentifierType> => ({
+  "#struct": pipe(types, Record.map(compileType)),
+});
 
 const compileGenerics = (
   generics: FnOptions["generics"],
-): Defs.TupleType | Defs.StructType => {
+):
+  | Defs.TupleType<Defs.ExpressionType, Defs.IdentifierType>
+  | Defs.StructType<Defs.ExpressionType, Defs.IdentifierType> => {
   if (generics === undefined) {
     return { "#tuple": [] };
   }

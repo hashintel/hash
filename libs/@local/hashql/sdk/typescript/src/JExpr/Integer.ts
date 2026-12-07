@@ -7,8 +7,7 @@
  * @module
  */
 
-import { SchemaParser } from "effect";
-
+import * as Overflow from "../internal/overflow.js";
 import * as Defs from "./schema.js";
 
 import type { Schema as $Schema, Effect, Option, SchemaIssue } from "effect";
@@ -51,7 +50,7 @@ type MakeIn = (typeof Schema)["~type.make.in"];
 /**
  * Checks that `value` is an integer in JSON number syntax, such as `-42`.
  *
- * Leading zeros, a fraction and an exponent fail. The input may omit `_tag`, which the result supplies. `options.disableChecks` skips the spelling check and keeps only the object's shape. Use {@link makeOption} to test validity or {@link makeEffect} to retain the validation issue.
+ * Leading zeros, a fraction and an exponent fail. The input may omit `_tag`, which the result supplies. Unknown keys fail unless `options.parseOptions` sets `onExcessProperty`. `options.disableChecks` skips the spelling check and keeps only the object's shape. Use {@link makeOption} to test validity or {@link makeEffect} to retain the validation issue.
  *
  * @throws `Error` If validation fails. The error's `cause` is a {@link SchemaIssue.Issue}.
  *
@@ -60,7 +59,7 @@ type MakeIn = (typeof Schema)["~type.make.in"];
  */
 // oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- false positive
 export const make: (input: MakeIn, options?: $Schema.MakeOptions) => Integer =
-  SchemaParser.make(Schema);
+  Overflow.make(Schema);
 
 /**
  * Checks a value like {@link make}, failing the synchronous effect with the issue instead of throwing.
@@ -72,8 +71,7 @@ export const make: (input: MakeIn, options?: $Schema.MakeOptions) => Integer =
 export const makeEffect: (
   input: MakeIn,
   options?: $Schema.MakeOptions,
-) => Effect.Effect<Integer, SchemaIssue.Issue> =
-  SchemaParser.makeEffect(Schema);
+) => Effect.Effect<Integer, SchemaIssue.Issue> = Overflow.makeEffect(Schema);
 
 /**
  * Checks a value like {@link make}, returning `None` instead of throwing for a schema failure.
@@ -85,4 +83,4 @@ export const makeEffect: (
 export const makeOption: (
   input: MakeIn,
   options?: $Schema.MakeOptions,
-) => Option.Option<Integer> = SchemaParser.makeOption(Schema);
+) => Option.Option<Integer> = Overflow.makeOption(Schema);
