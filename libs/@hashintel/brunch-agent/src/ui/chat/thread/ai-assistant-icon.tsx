@@ -1,5 +1,4 @@
-import { useHashIconPackEnabled } from "@hashintel/ds-icons";
-import { ExperimentalIcon } from "@hashintel/petrinaut/ui";
+import { HashIcon, useHashIconPackEnabled } from "@hashintel/ds-icons";
 
 import type { SVGProps } from "react";
 
@@ -16,7 +15,7 @@ export const AiAssistantIcon = ({
   const experimentalIcons = useHashIconPackEnabled();
   if (experimentalIcons) {
     return (
-      <ExperimentalIcon
+      <HashIcon
         width={size}
         height={size}
         aria-label={title}

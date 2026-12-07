@@ -108,6 +108,12 @@ const spokenLine = (id: string): ConversationMessage =>
     { source: "voice" },
   );
 
+const systemNote = (id: string, ...texts: string[]): ConversationMessage => ({
+  id,
+  role: "system",
+  parts: texts.map((text) => ({ type: "text" as const, text })),
+});
+
 const running = { type: "running" } as const;
 const complete = { type: "complete" } as const;
 const stopped = { type: "incomplete", reason: "cancelled" } as const;
@@ -214,6 +220,27 @@ describe("Thread", () => {
       expect(working()?.textContent).toBe("Working…");
     });
 
+    test("stays past a trailing system note, and goes once a reply runs beneath one", () => {
+      const { setView } = mount(
+        viewOf(
+          [user("u1", "Model the clinic"), systemNote("n1", "Short interview")],
+          true,
+        ),
+      );
+      expect(working()?.textContent).toBe("Working…");
+      setView(
+        viewOf(
+          [
+            user("u1", "Model the clinic"),
+            assistant("a1", running),
+            systemNote("n1", "Short interview"),
+          ],
+          true,
+        ),
+      );
+      expect(working()).toBeNull();
+    });
+
     test("goes once the reply runs, or is stopped", () => {
       const { setView } = mount(viewOf([user("u1", "Model the clinic")], true));
       setView(
@@ -273,6 +300,24 @@ describe("Thread", () => {
       expect(status.textContent).toBe("No reply received");
     });
 
+    test("no reply sits after its own message when a note follows it", () => {
+      const { container } = mount(
+        viewOf([
+          user("u1", "Go"),
+          assistant("a1", { type: "complete", noReply: true }, []),
+          systemNote("n1", "Short interview"),
+        ]),
+      );
+      const status = within(screen.getByTestId("ai-transcript")).getByRole(
+        "status",
+      );
+      expect(status.textContent).toBe("No reply received");
+      expect(
+        container.querySelector('[data-role="assistant"]')?.nextElementSibling,
+      ).toBe(status);
+      expect(status.nextElementSibling?.getAttribute("role")).toBe("note");
+    });
+
     test("a failed reply shows no note of its own", () => {
       const { transcript } = mount(
         viewOf([
@@ -300,6 +345,13 @@ describe("Thread", () => {
       const note = screen.getByRole("note");
       expect(note.textContent).toBe("Short interview");
       expect(note.getAttribute("data-role")).toBe("system");
+    });
+
+    test("keep a note's text parts a line apart", () => {
+      mount(viewOf([systemNote("n1", "Short interview", "Ask less")]));
+      const text = screen.getByRole("note").lastElementChild;
+      expect(text?.textContent).toBe("Short interview\nAsk less");
+      expect(text?.className).toContain("pre-line");
     });
 
     test("go to the host's piece when there is one", () => {
@@ -446,6 +498,25 @@ describe("Thread", () => {
         name: "Retry answer",
       });
       fireEvent.click(second!);
+      expect(onRetry).toHaveBeenCalledWith("Second question");
+    });
+
+    test("retry the user's message past a note and a spoken line before the answer", () => {
+      const onRetry = vi.fn();
+      mount(
+        viewOf([
+          user("u1", "First question"),
+          assistant("a1", complete),
+          user("u2", "Second question"),
+          systemNote("n1", "Short interview"),
+          spokenLine("v1"),
+          assistant("a2", complete),
+        ]),
+        { onRetry },
+      );
+      const buttons = screen.getAllByRole("button", { name: "Retry answer" });
+      expect(buttons).toHaveLength(2);
+      fireEvent.click(buttons[1]!);
       expect(onRetry).toHaveBeenCalledWith("Second question");
     });
 
