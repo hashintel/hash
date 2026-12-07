@@ -98,14 +98,28 @@ export const createTestPluginApi = (
 
     return { applied: true, value: undefined };
   };
-  const mutations = Object.fromEntries(
-    Object.entries(instance.mutations).map(
-      ([name, mutate]: [string, (input: never) => void]) => [
-        name,
-        (input: never) => refused(() => mutate(input)),
-      ],
-    ),
-  );
+  const editsOf = ({
+    mutations,
+    commands,
+  }: Pick<Petrinaut, "mutations" | "commands">): PluginEdits =>
+    ({
+      ...Object.fromEntries(
+        Object.entries(mutations).map(
+          ([name, mutate]: [string, (input: never) => void]) => [
+            name,
+            (input: never) => refused(() => mutate(input)),
+          ],
+        ),
+      ),
+      applyAutoLayout: async () => {
+        const reason = refusal();
+
+        return reason === null
+          ? { applied: true, value: await commands.applyAutoLayout() }
+          : { applied: false, reason };
+      },
+    }) as PluginEdits;
+  const pluginId = "test-plugin";
 
   return {
     errors: { capture },
@@ -127,19 +141,19 @@ export const createTestPluginApi = (
 
         return { ...(await requestDiagnostics(net, instance.extensions)), net };
       },
-      edit: {
-        ...mutations,
-        applyAutoLayout: async () => {
-          const reason = refusal();
-
-          return reason === null
-            ? {
-                applied: true,
-                value: await instance.commands.applyAutoLayout(),
-              }
-            : { applied: false, reason };
-        },
-      } as PluginEdits,
+      edit: editsOf(
+        instance.attributedTo({ author: { kind: "plugin", pluginId } }),
+      ),
+      editAs: ({ assistant, group }) =>
+        editsOf(
+          instance.attributedTo({
+            author:
+              assistant === undefined
+                ? { kind: "plugin", pluginId }
+                : { kind: "assistant", pluginId, ...assistant },
+            ...(group !== undefined && { group }),
+          }),
+        ),
       setTitle: (nextTitle) =>
         setTitle === undefined
           ? { applied: false, reason: { kind: "no-title-setter" } }

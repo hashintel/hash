@@ -452,6 +452,18 @@ const rename = (
 `PetrinautMutations` is expected: a function returning `EditResult` is
 assignable to one returning `void`, and the refusal would be lost.
 
+The document's history records each edit through `edit` as the plugin's.
+An assistant marks its edits as its own with `editAs`, and passes the turn
+as `group` so that undo takes back the turn's edits together:
+
+```ts
+const edit = document.editAs({
+  assistant: { conversationId, toolCallId },
+  group: turnId,
+});
+edit.addPlace({ … });
+```
+
 `api.document` has no handle, no instance and no `change()`. For a content
 version, use `hashPetrinautDocument(document.net.get())` from
 `@hashintel/petrinaut-core`.
