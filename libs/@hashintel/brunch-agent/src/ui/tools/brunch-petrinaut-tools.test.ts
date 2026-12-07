@@ -8,10 +8,7 @@ import {
   toPetrinautId,
 } from "@hashintel/petrinaut-core";
 
-import {
-  summarizeApplyAutoLayout,
-  toPetrinautAiToolOutput,
-} from "../chat/ai-assistant-panel/tool-summaries";
+import { applyPetrinautAiCommand } from "../chat/ai-assistant-panel/editor-commands";
 import { createTestEditorApi } from "../chat/testing/create-test-editor-api";
 import {
   createCanonicalPetrinautHostTools,
@@ -395,10 +392,18 @@ describe("whether the model built the net from empty, with nothing else since", 
     return net.adapter.clientToolResultMetadataFor(toolCallId, output);
   };
   const waiting = { ...place, id: "waiting", name: "Waiting" };
-  /** What the panel reports for an auto layout that found every node in place. */
-  const movedNothing = toPetrinautAiToolOutput(
-    summarizeApplyAutoLayout({ commitCount: 0 }),
-  );
+  /**
+   * What the panel's own command reports for an auto layout that found every
+   * node in place, run over a net with nothing to move.
+   */
+  const movedNothing = () =>
+    applyPetrinautAiCommand({
+      aiToolCall: {
+        toolName: "applyAutoLayout",
+        input: { askUserFirst: false },
+      },
+      applyAutoLayout: setup().edit.applyAutoLayout,
+    });
 
   test("is true once the model builds the net from empty, with nothing since", () => {
     const net = setup();
@@ -458,23 +463,61 @@ describe("whether the model built the net from empty, with nothing else since", 
     expect(net.adapter.netIsAsModelBuiltIt()).toBe(false);
   });
 
-  test("doesn't claim a move the person makes during an auto layout that moved nothing", () => {
+  test("doesn't claim a move the person makes during an auto layout that moved nothing", async () => {
     const net = setup();
     addByModel(net, "create");
     layoutByModel(
       net,
       "layout",
       () => moveQueue(net, { x: 10, y: 10 }),
-      movedNothing,
+      await movedNothing(),
     );
     expect(net.adapter.netIsAsModelBuiltIt()).toBe(false);
   });
 
-  test("an auto layout that moved nothing leaves the model's net standing", () => {
+  test("an auto layout that moved nothing leaves the model's net standing", async () => {
     const net = setup();
     addByModel(net, "create");
-    layoutByModel(net, "layout", () => {}, movedNothing);
+    layoutByModel(net, "layout", () => {}, await movedNothing());
     expect(net.adapter.netIsAsModelBuiltIt()).toBe(true);
+  });
+
+  test("a call that reports without having been watched doesn't let a later call claim the person's move", () => {
+    const net = setup();
+    addByModel(net, "create");
+    const prepare = (toolName: string, toolCallId: string) =>
+      net.adapter.mapClientToolInput({
+        toolName,
+        toolCallId,
+        input: { askUserFirst: false },
+      });
+    prepare("applyAutoLayout", "first");
+    // A second call takes over the watch before the first reports.
+    prepare("applyAutoLayout", "second");
+    moveQueue(net, { x: 10, y: 10 });
+    net.adapter.clientToolResultMetadataFor("first", {
+      applied: true,
+      title: "Auto-laid out 1 node",
+    });
+    net.adapter.clientToolResultMetadataFor("second", {
+      applied: true,
+      title: "Auto-laid out 1 node",
+    });
+    expect(net.adapter.netIsAsModelBuiltIt()).toBe(false);
+  });
+
+  test("a call that never reports leaves nothing a later change of the model's can claim", () => {
+    const net = setup();
+    addByModel(net, "create");
+    net.adapter.mapClientToolInput({
+      toolName: "applyAutoLayout",
+      toolCallId: "stuck",
+      input: { askUserFirst: false },
+    });
+    // The call fails before reporting; the person moves a node meanwhile.
+    moveQueue(net, { x: 10, y: 10 });
+    addByModel(net, "more", waiting);
+    expect(net.adapter.netIsAsModelBuiltIt()).toBe(false);
   });
 
   test("is false once the model's changes are forgotten, even after the model changes the net again", () => {

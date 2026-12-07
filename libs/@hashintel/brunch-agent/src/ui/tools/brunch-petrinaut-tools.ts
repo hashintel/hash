@@ -429,9 +429,11 @@ export const createCanonicalPetrinautHostTools = (
     /**
      * Whether the model built the net from empty in this page session and it
      * is, node positions included, exactly as the model's last applied change
-     * left it. False until the model starts a net from empty here, and for
-     * good once anything else changes it: a later model change on top of
-     * someone else's never makes it true again.
+     * left it. False until the model starts a net from empty here, and while
+     * anything else's change stands; an undo or redo that brings the net back
+     * to exactly the model's makes it true again. A model change on top of
+     * someone else's change ends it for good, until the model builds from
+     * empty again.
      */
     netIsAsModelBuiltIt: (): boolean =>
       modelBuiltNet !== undefined &&
