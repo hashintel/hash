@@ -12,7 +12,7 @@ use lapin::{
     },
     types::{AMQPValue, FieldTable},
 };
-use tokio::time::{Instant, timeout_at};
+use tokio::time::{Instant, timeout, timeout_at};
 use uuid::Uuid;
 
 use crate::{
@@ -25,6 +25,9 @@ const ATTEMPT_HEADER: &str = "x-attempt";
 const ERROR_HEADER: &str = "x-error";
 /// The Unix time in milliseconds before which a quorum queue keeps a job from consumers.
 const DELIVERY_TIME_HEADER: &str = "x-opt-delivery-time";
+/// The longest a publish waits for the broker to store the job. A broker short of memory or disk
+/// holds back every publish until it recovers.
+const PUBLISH_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// A job taken from queue `Q`, as a handler receives it.
 #[derive(Debug)]
@@ -120,7 +123,8 @@ impl Broker {
     /// # Errors
     ///
     /// - [`QueueError::Publish`] if the payload cannot be serialized or the broker does not store
-    ///   it
+    ///   it within 30 seconds. A job that timed out may still be stored later, and then runs even
+    ///   though its publish failed.
     pub async fn publish<Q: Queue>(&self, payload: &Q) -> Result<Uuid, Report<QueueError>> {
         let id = Uuid::now_v7();
         let body = serde_json::to_vec(payload).change_context(QueueError::Publish)?;
@@ -297,7 +301,8 @@ impl Broker {
             mandatory: true,
             ..BasicPublishOptions::default()
         };
-        let confirmation = async {
+        // The first await sends the message, the second waits for the broker to confirm it.
+        let publish = async {
             self.publisher
                 .basic_publish(
                     exchange.into(),
@@ -308,9 +313,11 @@ impl Broker {
                 )
                 .await?
                 .await
-        }
-        .await
-        .change_context(QueueError::Publish)?;
+        };
+        let confirmation = timeout(PUBLISH_TIMEOUT, publish)
+            .await
+            .change_context(QueueError::Publish)?
+            .change_context(QueueError::Publish)?;
 
         // The broker acknowledges a message no queue is bound to receive as well, and returns it
         // with the acknowledgement because the publish is mandatory.
