@@ -5,6 +5,11 @@
  * statement on those tables names this storage's `storage_id`. The ID and sequence bookkeeping and the document rules
  * follow SQLite's; where the two differ the comment says why.
  *
+ * Both halves of that claim are tested. `test/integration/postgres-schema-drift.test.ts` fails when these tables drift
+ * from the installed Pi Durable's SQLite schema beyond the differences it lists, and
+ * `test/integration/postgres-sqlite-round-trip.test.ts` copies one storage's rows into a Pi Durable SQLite database and
+ * reads them back through Pi Durable's own `SqliteStorage` as this storage reads them.
+ *
  * Ported from MIT-licensed Pi Durable; see `NOTICE.md` at the app root for its copyright and permission notice.
  */
 /* oxlint-disable eslint/no-await-in-loop -- A transaction's statements run in order on one client, a fork walk needs each parent before the next, and a retry follows the attempt before it. */

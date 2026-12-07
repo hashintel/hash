@@ -13,7 +13,9 @@
  * Where the rendering differs from SQLite: `BOOLEAN` for SQLite's 0/1 integers, `BIGINT` for its integers (`next_id`
  * included, which SQLite keeps as text only because `node:sqlite` cannot read unsafe integers), no `STRICT`, and no
  * `json_valid` checks. Records stay JSON text rather than `jsonb`: `jsonb` rejects the `\u0000` and lone-surrogate
- * escapes that `JSON.stringify` writes, and the conformance suite stores lone surrogates.
+ * escapes that `JSON.stringify` writes, and the conformance suite stores lone surrogates. These differences are the only
+ * ones `test/integration/postgres-schema-drift.test.ts` allows, so a new Pi Durable migration fails it until it is
+ * rendered here.
  *
  * Ported from MIT-licensed Pi Durable; see `NOTICE.md` at the app root for its copyright and permission notice.
  */
