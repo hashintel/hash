@@ -9,7 +9,9 @@ export const viewportStyle = css({
   minHeight: "[0]",
   overflowY: "auto",
   padding: "3",
-  paddingBottom: "4",
+  // With the column's gap before the footer that holds "Scroll to latest",
+  // the content still ends 16px above the viewport's bottom edge.
+  paddingBottom: "1",
   overscrollBehavior: "contain",
 });
 
@@ -140,9 +142,31 @@ export const answerActionsStyle = css({
   color: "neutral.s80",
 });
 
-export const scrollToLatestStyle = css({
+/**
+ * The transcript's last child, with no height: sticky, so its bottom edge
+ * stays on the viewport's while the reader is scrolled up, and the way back
+ * down can float above it without taking space in the transcript.
+ */
+export const viewportFooterStyle = css({
   position: "sticky",
   bottom: "0",
-  alignSelf: "center",
   flexShrink: 0,
+  height: "[0]",
+});
+
+/**
+ * Places "Scroll to latest" over the bottom of the visible transcript. It sits
+ * outside the button, whose tooltip wraps it in an unpositioned span, and
+ * backs the button's translucent fill so it reads over text.
+ */
+export const scrollToLatestStyle = css({
+  position: "absolute",
+  bottom: "2",
+  left: "[50%]",
+  transform: "translateX(-50%)",
+  zIndex: "[1]",
+  display: "flex",
+  backgroundColor: "neutral.s00",
+  border: "[1px solid {colors.neutral.a30}]",
+  borderRadius: "full",
 });

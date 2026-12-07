@@ -27,6 +27,7 @@ import {
   emptyStyle,
   messageStyle,
   scrollToLatestStyle,
+  viewportFooterStyle,
   viewportStyle,
 } from "./thread/styles";
 import { renderThreadMessage } from "./thread/thread-messages";
@@ -80,23 +81,31 @@ const EmptyThread = () => (
   </div>
 );
 
-/** The way back down, while the reader has scrolled up from the end. */
+/**
+ * The way back down, over the bottom of the visible transcript while the
+ * reader has scrolled up from the end. Its footer stays in place at the end,
+ * so the button coming and going never moves the transcript.
+ */
 const ScrollToLatest = () => {
   const atBottom = useThreadViewport((state) => state.isAtBottom);
-  if (atBottom) return null;
   return (
-    <ThreadPrimitive.ScrollToBottom asChild>
-      <Button
-        size="xs"
-        variant="subtle"
-        tone="neutral"
-        shape="round"
-        className={scrollToLatestStyle}
-        aria-label="Scroll to latest"
-        tooltip="Scroll to latest"
-        prefix={<Icon name="chevronDown" size="xs" />}
-      />
-    </ThreadPrimitive.ScrollToBottom>
+    <ThreadPrimitive.ViewportFooter className={viewportFooterStyle}>
+      {!atBottom && (
+        <div className={scrollToLatestStyle}>
+          <ThreadPrimitive.ScrollToBottom asChild>
+            <Button
+              size="xs"
+              variant="subtle"
+              tone="neutral"
+              shape="round"
+              aria-label="Scroll to latest"
+              tooltip="Scroll to latest"
+              prefix={<Icon name="chevronDown" size="xs" />}
+            />
+          </ThreadPrimitive.ScrollToBottom>
+        </div>
+      )}
+    </ThreadPrimitive.ViewportFooter>
   );
 };
 
