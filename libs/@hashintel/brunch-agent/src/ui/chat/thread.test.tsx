@@ -753,4 +753,57 @@ describe("Thread", () => {
       },
     );
   });
+
+  describe("the way back to the end", () => {
+    const scrollToLatest = () =>
+      screen.queryByRole("button", { name: "Scroll to latest" });
+
+    /** Gives jsdom's viewport a size, then scrolls it to `scrollTop`. */
+    const scrollViewportTo = (scrollTop: number) => {
+      const viewport = screen.getByTestId("ai-transcript");
+      Object.defineProperty(viewport, "scrollHeight", {
+        configurable: true,
+        value: 1000,
+      });
+      Object.defineProperty(viewport, "clientHeight", {
+        configurable: true,
+        value: 200,
+      });
+      act(() => {
+        viewport.scrollTop = scrollTop;
+        fireEvent.scroll(viewport);
+      });
+    };
+
+    test("is offered only while the reader is away from the end", () => {
+      mount(viewOf([user("u1", "Go"), assistant("a1", complete)]));
+      scrollViewportTo(800);
+      expect(scrollToLatest()).toBeNull();
+
+      scrollViewportTo(100);
+      expect(scrollToLatest()).not.toBeNull();
+
+      scrollViewportTo(800);
+      expect(scrollToLatest()).toBeNull();
+    });
+
+    test("floats in a footer the viewport always holds, outside the button's tooltip wrapper", () => {
+      const { transcript } = mount(
+        viewOf([user("u1", "Go"), assistant("a1", complete)]),
+      );
+      const footer = transcript().lastElementChild;
+      expect(footer?.children).toHaveLength(0);
+
+      scrollViewportTo(800);
+      scrollViewportTo(100);
+      // The footer is the viewport's own child, so it sticks to the
+      // viewport's bottom edge; the element placing the button sits directly
+      // in it, so its tooltip's span can't become what it is placed against.
+      expect(transcript().lastElementChild).toBe(footer);
+      const placement = footer?.firstElementChild;
+      expect(placement?.tagName).toBe("DIV");
+      expect(placement?.contains(scrollToLatest())).toBe(true);
+      expect(placement?.firstElementChild).not.toBe(scrollToLatest());
+    });
+  });
 });
