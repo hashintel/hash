@@ -18,7 +18,7 @@ import { getSourceEntityTypes } from "../shared/item-name";
 import { getNameLabel } from "../shared/name-label";
 import { getKindIcon } from "../shared/value-display";
 import { InputField } from "./input-field";
-import { getEntityProperties } from "./shared/condition-properties";
+import { getReadableEntityProperties } from "./shared/condition-properties";
 import { getPickedProperty, usePropertyTitle } from "./shared/picked-property";
 import { useConditionOntology } from "./shared/use-condition-ontology";
 
@@ -107,8 +107,6 @@ export const EntityPropertyField = (
       return null;
     }
 
-    const isReadable = ({ valueKind }: EntityProperty) =>
-      !allowedKinds || allowedKinds.includes(valueKind.kind);
     const sourceTypeUrls =
       sourceTypeKey === "" ? null : new Set(sourceTypeKey.split(" "));
     const sourceTypes = sourceTypeUrls
@@ -121,20 +119,23 @@ export const EntityPropertyField = (
       ? sourceTypes.map(({ metadata, schema }) => ({
           id: metadata.recordId.baseUrl,
           type: schema.title,
-          properties: getEntityProperties(ontology, [schema.$id]).filter(
-            isReadable,
+          properties: getReadableEntityProperties(
+            ontology,
+            [schema.$id],
+            allowedKinds,
           ),
         }))
       : [
           {
             id: null,
             type: null,
-            properties: getEntityProperties(
+            properties: getReadableEntityProperties(
               ontology,
               latestEntityTypes
                 .filter((type) => !isTypeArchived(type))
                 .map(({ schema }) => schema.$id),
-            ).filter(isReadable),
+              allowedKinds,
+            ),
           },
         ];
   }, [ontology, latestEntityTypes, sourceTypeKey, allowedKinds]);

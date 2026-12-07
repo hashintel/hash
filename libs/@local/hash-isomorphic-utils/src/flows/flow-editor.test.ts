@@ -1133,6 +1133,9 @@ describe("createFlowEditor", () => {
     expect(() =>
       editor.setInputSource("each", "over", explanationOf("first")),
     ).toThrow('Step "each" is a for-each step: set its list instead');
+    expect(() => editor.setTypeArgument("each", "T", "Text")).toThrow(
+      'Step "each" is a for-each step, with no type parameters',
+    );
     expect(() => editor.setForEachList("first", null)).toThrow(
       'Step "first" isn\'t a for-each step',
     );

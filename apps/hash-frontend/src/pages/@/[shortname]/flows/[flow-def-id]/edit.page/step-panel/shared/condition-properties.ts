@@ -1,3 +1,4 @@
+import { typedEntries } from "@local/advanced-types/typed-entries";
 import {
   isIsoDate,
   parseDateTime,
@@ -14,6 +15,7 @@ import type {
   PropertyTypeWithMetadata,
   VersionedUrl,
 } from "@blockprotocol/type-system";
+import type { PayloadKind } from "@local/hash-isomorphic-utils/flows/types";
 
 /** What a property's single value is, as a flow condition reads it. A text with options is a status. */
 export type PropertyValueKind =
@@ -80,6 +82,47 @@ export const getLatestDataTypeIds = (
 
     if (others.length === 0 && "$ref" in only) {
       dataTypeIds.set(metadata.recordId.baseUrl, only.$ref);
+    }
+  }
+
+  return dataTypeIds;
+};
+
+/**
+ * By base URL, the data type of each single-valued property of exactly these entity type versions and their parents,
+ * from the property type version each refers to.
+ */
+export const getEntityTypeDataTypeIds = (
+  { entityTypes, entityTypeParentIds, propertyTypes }: ConditionOntology,
+  entityTypeIds: VersionedUrl[],
+  entityTypesById = new Map(
+    entityTypes.map((entityType) => [entityType.schema.$id, entityType]),
+  ),
+): Map<BaseUrl, VersionedUrl> => {
+  const dataTypeIds = new Map<BaseUrl, VersionedUrl>();
+
+  for (const entityTypeId of entityTypeIds) {
+    for (const id of [
+      entityTypeId,
+      ...(entityTypeParentIds[entityTypeId] ?? []),
+    ]) {
+      for (const [baseUrl, reference] of typedEntries(
+        entityTypesById.get(id)?.schema.properties ?? {},
+      )) {
+        const [only, ...others] =
+          "$ref" in reference
+            ? (propertyTypes[reference.$ref]?.schema.oneOf ?? [])
+            : [];
+
+        if (
+          !dataTypeIds.has(baseUrl) &&
+          only &&
+          others.length === 0 &&
+          "$ref" in only
+        ) {
+          dataTypeIds.set(baseUrl, only.$ref);
+        }
+      }
     }
   }
 
@@ -213,6 +256,59 @@ export const getEntityProperties = (
   collectProperties(ontology, entityTypeIds, (property) =>
     toEntityProperty(property, ontology),
   );
+
+/**
+ * Each property of `entityTypeIds` whose value kind is in `allowedKinds` (or any single-valued kind when omitted),
+ * telling each string's date format from the property type version that entity type (or its parent) refers to rather
+ * than the property's latest version. Resolved one entity type at a time before deduplicating, so a disallowed version
+ * on one type doesn't hide an allowed version on another.
+ */
+export const getReadableEntityProperties = (
+  ontology: ConditionOntology,
+  entityTypeIds: VersionedUrl[],
+  allowedKinds?: readonly PayloadKind[],
+): EntityProperty[] => {
+  const entityTypesById = new Map(
+    ontology.entityTypes.map((entityType) => [
+      entityType.schema.$id,
+      entityType,
+    ]),
+  );
+  const properties = new Map<BaseUrl, EntityProperty>();
+
+  for (const entityTypeId of entityTypeIds) {
+    const versionedOntology = {
+      ...ontology,
+      latestDataTypeIds: getEntityTypeDataTypeIds(
+        ontology,
+        [entityTypeId],
+        entityTypesById,
+      ),
+    };
+
+    for (const property of deriveFilterableProperties({
+      dataTypes: ontology.dataTypes,
+      entityTypeIds: [entityTypeId],
+      entityTypeParentIds: ontology.entityTypeParentIds,
+      entityTypes: ontology.entityTypes,
+      propertyTypes: ontology.propertyTypes,
+    })) {
+      const kept = toEntityProperty(property, versionedOntology);
+
+      if (
+        kept &&
+        (!allowedKinds || allowedKinds.includes(kept.valueKind.kind)) &&
+        !properties.has(kept.baseUrl)
+      ) {
+        properties.set(kept.baseUrl, kept);
+      }
+    }
+  }
+
+  return [...properties.values()].sort((left, right) =>
+    left.title.localeCompare(right.title),
+  );
+};
 
 /** The properties a Find entities condition can be on: a single status, or a date by its latest data type. */
 export const getConditionProperties = (

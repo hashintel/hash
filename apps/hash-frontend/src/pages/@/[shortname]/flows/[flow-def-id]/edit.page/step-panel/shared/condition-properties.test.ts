@@ -4,6 +4,7 @@ import {
   getConditionProperties,
   getEntityProperties,
   getLatestDataTypeIds,
+  getReadableEntityProperties,
 } from "./condition-properties";
 
 import type { ConditionOntology } from "./condition-properties";
@@ -231,6 +232,68 @@ describe("getEntityProperties", () => {
       received: { kind: "Date" },
       sent: { kind: "DateTime" },
       state: { kind: "Text", options: ["Active", "Suspended"] },
+    });
+  });
+});
+
+describe("getReadableEntityProperties", () => {
+  it("resolves each string's date format from the version the entity type or its parent refers to, not the latest", () => {
+    const properties = [
+      propertyType("founded", ["text"], 1),
+      propertyType("founded", ["date"], 2),
+      propertyType("sent", ["datetime"], 1),
+      propertyType("sent", ["text"], 2),
+    ];
+    const organization = entityType("organization", ["founded"], [], {
+      founded: 1,
+    });
+    const company = entityType("company", ["sent"], [], { sent: 1 });
+    const ontology: ConditionOntology = {
+      ...ontologyOf(properties, [organization, company], {
+        [entityTypeId("company")]: [entityTypeId("organization")],
+      }),
+      latestDataTypeIds: getLatestDataTypeIds(
+        properties.filter(({ schema }) => schema.$id.endsWith("/v/2")),
+      ),
+    };
+
+    expect(
+      Object.fromEntries(
+        getReadableEntityProperties(
+          ontology,
+          [entityTypeId("company")],
+          ["Text", "Number", "Boolean", "Date"],
+        ).map(({ title, valueKind }) => [title, valueKind]),
+      ),
+    ).toEqual({
+      founded: { kind: "Text" },
+    });
+  });
+
+  it("filters by each entity type's referenced version before deduplicating across types", () => {
+    const properties = [
+      propertyType("when", ["date"], 1),
+      propertyType("when", ["datetime"], 2),
+    ];
+    const event = entityType("event", ["when"], [], { when: 2 });
+    const project = entityType("project", ["when"], [], { when: 1 });
+    const ontology: ConditionOntology = {
+      ...ontologyOf(properties, [event, project]),
+      latestDataTypeIds: getLatestDataTypeIds(
+        properties.filter(({ schema }) => schema.$id.endsWith("/v/2")),
+      ),
+    };
+
+    expect(
+      Object.fromEntries(
+        getReadableEntityProperties(
+          ontology,
+          [entityTypeId("event"), entityTypeId("project")],
+          ["Text", "Number", "Boolean", "Date"],
+        ).map(({ title, valueKind }) => [title, valueKind]),
+      ),
+    ).toEqual({
+      when: { kind: "Date" },
     });
   });
 });
