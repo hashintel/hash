@@ -140,6 +140,13 @@ const listedActions: ListedAction[] = [
     icon: "search",
   },
   {
+    actionDefinitionId: "readEntity",
+    label: "Read entity",
+    description: "Get the value of one property of an entity",
+    groupId: "entities",
+    icon: "book",
+  },
+  {
     actionDefinitionId: "createEntity",
     label: "Create entity",
     description: "Add a new entity to the graph",

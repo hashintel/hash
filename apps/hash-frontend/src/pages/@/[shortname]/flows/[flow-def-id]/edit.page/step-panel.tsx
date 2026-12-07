@@ -21,6 +21,7 @@ import { useRunBlocker } from "./shared/use-run-blocker";
 import { indexValueUses } from "./shared/value-uses";
 import { AggregationField } from "./step-panel/aggregation-field";
 import { ConditionField } from "./step-panel/condition-field";
+import { EntityPropertyField } from "./step-panel/entity-property-field";
 import { EntityTypeField } from "./step-panel/entity-type-field";
 import {
   getFieldProblems,
@@ -34,6 +35,10 @@ import { OutputField } from "./step-panel/output-field";
 import { PathsField } from "./step-panel/paths-field";
 import { PropertyRowsField } from "./step-panel/property-rows-field";
 import { QueryField } from "./step-panel/query-field";
+import {
+  getPickedProperty,
+  usePropertyTitle,
+} from "./step-panel/shared/picked-property";
 import { SortKeyField } from "./step-panel/sort-key-field";
 import { TriggersPanelBody } from "./step-panel/triggers-panel";
 
@@ -68,7 +73,7 @@ const takesOnly = (input: InputDefinition, kind: PayloadKind) =>
 
 /**
  * The field for an input: a builder for a query, a condition, a sort, an aggregation, or an entity's properties or
- * changes to them, a picker for entity types, otherwise a menu of values.
+ * changes to them, a picker for entity types or for one entity property, otherwise a menu of values.
  */
 const getFieldFor = (input: InputDefinition) =>
   takesKind(input, "EntityQuery")
@@ -84,7 +89,9 @@ const getFieldFor = (input: InputDefinition) =>
             ? PropertyRowsField
             : takesOnly(input, "VersionedUrl") && input.array
               ? EntityTypeField
-              : InputField;
+              : takesOnly(input, "EntityProperty")
+                ? EntityPropertyField
+                : InputField;
 
 /** What the panel shows: the flow's triggers, the start step, or one step at any depth. */
 export type StepPanelSubject =
@@ -322,10 +329,21 @@ const SelectedStepPanel = ({
     };
   }, [actionDefinition, flowDefinition, step]);
 
+  /* Picking a property sets the step's type arguments, as Read entity's does, and names its output. */
+  const propertyInput = actionDefinition?.inputs.find((input) =>
+    takesOnly(input, "EntityProperty"),
+  );
+  const propertyTitle = usePropertyTitle(
+    step.kind === "action" && propertyInput
+      ? getPickedProperty(step.inputs[propertyInput.name])
+      : null,
+  );
+
   const problems = problemsByStepId.get(step.stepId) ?? [];
   const { byInputName, stepProblems: otherProblems } = getFieldProblems(
     problems,
     actionDefinition?.inputs.map(({ name }) => name) ?? [],
+    propertyInput?.name,
   );
   const { listProblems, collectProblems, stepProblems } =
     getForEachFieldProblems(otherProblems);
@@ -436,13 +454,25 @@ const SelectedStepPanel = ({
                   output.outputName === outputName,
               );
 
+              /* An output whose kind the step gives, such as Read entity's, is named after the property it reads,
+                 which doesn't say its kind, so that's shown too. */
+              const output = actionDefinition?.outputs.find(
+                ({ name }) => name === outputName,
+              );
+              const kindGiven =
+                output !== undefined && "typeParameter" in output;
+
               return (
                 <OutputField
                   key={outputName}
-                  name={getOutputLabel(
-                    actionDefinition?.actionDefinitionId,
-                    outputName,
-                  )}
+                  name={
+                    (kindGiven ? propertyTitle : undefined) ??
+                    getOutputLabel(
+                      actionDefinition?.actionDefinitionId,
+                      outputName,
+                    )
+                  }
+                  showsKind={kindGiven}
                   shape={shapes.getStepOutputShape(step.stepId, outputName)}
                   valueUses={usesOf({
                     kind: "step-output",

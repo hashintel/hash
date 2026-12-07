@@ -21,7 +21,10 @@ describe("getListedActionGroups", () => {
       ["People", ["Ask a person"]],
       ["Messages", ["Send email", "Draft email"]],
       ["Documents", ["Fetch file"]],
-      ["Entities", ["Find entities", "Create entity", "Update entity"]],
+      [
+        "Entities",
+        ["Find entities", "Read entity", "Create entity", "Update entity"],
+      ],
       ["Lists", ["Filter list", "Find", "Order by", "Take first", "Aggregate"]],
       ["Flow control", ["If", "For each"]],
     ]);
@@ -55,6 +58,7 @@ describe("searchListedActions", () => {
 
   it("matches anywhere in a name", () => {
     expect(labelsOf(searchListedActions("entity"))).toEqual([
+      "Read entity",
       "Create entity",
       "Update entity",
     ]);
