@@ -3,10 +3,6 @@ import { type ReactNode, type RefObject, useEffect } from "react";
 import { Button, Icon } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 
-import { AiVoiceModeIcon } from "../../ai-voice-mode-button";
-
-import type { PetrinautAiInputMode } from "../../ai-assistant-composer-control";
-
 const composerActionGlyphStyle = css({
   display: "inline-flex",
   animationName: "[petrinautComposerActionSwap]",
@@ -87,10 +83,6 @@ const composerTextareaStyle = css({
   _placeholder: {
     color: "neutral.s70",
   },
-  _disabled: {
-    cursor: "not-allowed",
-    color: "neutral.s90",
-  },
 });
 
 const composerHintStyle = css({
@@ -104,7 +96,7 @@ const composerHintStyle = css({
 
 type ComposerAction = {
   disabled: boolean;
-  glyph: "arrowUp" | "stopFilled" | "voice";
+  glyph: "arrowUp" | "stopFilled";
   isSubmit: boolean;
   label: string;
   onClick?: () => void;
@@ -115,38 +107,33 @@ type ComposerAction = {
 
 /**
  * The message form: an auto-growing textarea, an optional host control, and
- * one trailing action that is Stop while busy, Send once there is text, and
- * Voice mode otherwise. Without `textEntry` (a review tab is showing), it keeps
- * the host control, hint and Stop, and leaves the textarea, Send and Voice
- * launch to Chat; the host control stays mounted across the switch.
+ * one trailing action that is Stop while busy and Send otherwise. Without
+ * `textEntry` (a review tab is showing), it keeps the host control, hint and
+ * Stop, and leaves the textarea and Send to Chat; the host control stays
+ * mounted across the switch.
  */
 export const AiAssistantComposer = ({
   busy,
   control,
-  disabled,
   hint,
   input,
   inputRef,
   isOpen,
   onInputChange,
-  onInputModeChange,
   onStop,
   onSubmit,
   sendable = false,
   submitLabel = "Send message",
   textEntry,
-  voiceModeAvailable,
 }: {
   busy: boolean;
   control?: ReactNode;
-  disabled: boolean;
   /** A status shown beside the actions. */
   hint?: string;
   input: string;
   inputRef: RefObject<HTMLTextAreaElement | null>;
   isOpen: boolean;
   onInputChange: (value: string) => void;
-  onInputModeChange?: (mode: PetrinautAiInputMode) => void;
   onStop: () => void;
   onSubmit: () => void;
   /** Whether Send has something to send though the textarea is empty. */
@@ -155,12 +142,10 @@ export const AiAssistantComposer = ({
   submitLabel?: string;
   /** Whether this surface composes messages; false while a review tab shows. */
   textEntry: boolean;
-  voiceModeAvailable: boolean;
 }) => {
   const hasInput = input.trim().length > 0;
-  const canSubmit = (hasInput || sendable) && !busy && !disabled;
+  const canSubmit = (hasInput || sendable) && !busy;
 
-  const offerVoice = !hasInput && voiceModeAvailable && onInputModeChange;
   const action: ComposerAction = busy
     ? {
         disabled: false,
@@ -182,26 +167,15 @@ export const AiAssistantComposer = ({
           type: "submit",
           variant: "solid",
         }
-      : offerVoice
-        ? {
-            disabled: false,
-            glyph: "voice",
-            isSubmit: false,
-            label: "Start voice mode",
-            onClick: () => onInputModeChange("voice"),
-            tone: "brand",
-            type: "button",
-            variant: "solid",
-          }
-        : {
-            disabled: true,
-            glyph: "arrowUp",
-            isSubmit: false,
-            label: "Send message",
-            tone: "brand",
-            type: "submit",
-            variant: "solid",
-          };
+      : {
+          disabled: true,
+          glyph: "arrowUp",
+          isSubmit: false,
+          label: "Send message",
+          tone: "brand",
+          type: "submit",
+          variant: "solid",
+        };
 
   // Auto-grow the composer to fit its content (up to `composerMaxHeight`,
   // after which it scrolls internally). Resetting to `auto` before measuring
@@ -233,11 +207,7 @@ export const AiAssistantComposer = ({
       onClick={action.onClick}
       prefix={
         <span className={composerActionGlyphStyle} key={action.glyph}>
-          {action.glyph === "voice" ? (
-            <AiVoiceModeIcon size={16} />
-          ) : (
-            <Icon name={action.glyph} size={busy ? "xs" : "sm"} />
-          )}
+          <Icon name={action.glyph} size={busy ? "xs" : "sm"} />
         </span>
       }
       size="sm"
@@ -245,23 +215,6 @@ export const AiAssistantComposer = ({
       tooltip={action.label}
       type={action.type}
       variant={action.variant}
-    />
-  );
-
-  // Send that acts on an empty composer (moving through docked questions)
-  // takes Voice's place, so Voice stays reachable beside it.
-  const voiceButton = textEntry && canSubmit && !hasInput && offerVoice && (
-    <Button
-      aria-label="Start voice mode"
-      className={composerActionButtonStyle}
-      data-voice-entry
-      onClick={() => offerVoice("voice")}
-      prefix={<AiVoiceModeIcon size={16} />}
-      size="sm"
-      tone="neutral"
-      tooltip="Start voice mode"
-      type="button"
-      variant="subtle"
     />
   );
 
@@ -307,7 +260,6 @@ export const AiAssistantComposer = ({
             }}
             placeholder="Continue iterating..."
             aria-label="Message AI assistant"
-            disabled={disabled}
           />
         )}
         {(hint || actionButton) && (
@@ -316,8 +268,7 @@ export const AiAssistantComposer = ({
               display: "flex",
               alignItems: "center",
               gap: "1",
-              "& > :last-child, & > [data-voice-entry]": { marginLeft: "auto" },
-              "& > [data-voice-entry] + :last-child": { marginLeft: "[0]" },
+              "& > :last-child": { marginLeft: "auto" },
             })}
             data-brunch
           >
@@ -326,7 +277,6 @@ export const AiAssistantComposer = ({
                 {hint}
               </span>
             )}
-            {voiceButton}
             {actionButton}
           </div>
         )}

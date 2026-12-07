@@ -244,7 +244,6 @@ const ConversationAiAssistantPanel = ({
       hostExperimentRunning={panel.hostExperimentRunning}
       onCancelExperiment={panel.onCancelExperiment}
       input={panel.input}
-      inputMode={interactionMode}
       interactiveTools={aiAssistant.interactiveTools}
       isOpen={isAiAssistantOpen}
       hostAttentionCount={hostAttentionCount}
@@ -255,7 +254,6 @@ const ConversationAiAssistantPanel = ({
       renderSystemMessage={aiAssistant.renderSystemMessage}
       onClearMessages={panel.onClearMessages}
       onInputChange={panel.onInputChange}
-      onInputModeChange={panel.onInputModeChange}
       onInteractiveToolSubmit={panel.onInteractiveToolSubmit}
       onHostTabSelectedChange={setHostTabSelected}
       onSelectToolTarget={revealInEditor}
@@ -279,9 +277,6 @@ const ConversationAiAssistantPanel = ({
       primaryLabel={aiAssistant.primaryLabel}
       status={status}
       stopped={panel.stopped}
-      voiceHandoffPending={panel.voiceHandoffPending}
-      voiceMode={panel.voiceMode}
-      voiceModeAvailable={aiAssistant.renderVoiceMode !== undefined}
       resolveToolPresentation={aiAssistant.resolveToolPresentation}
       workingLabel={aiAssistant.workingLabel}
     />
