@@ -4,8 +4,8 @@ import {
 } from "@blockprotocol/type-system";
 
 import { createSystemPropertyTypeIfNotExists } from "../util";
-import { isoDataTypes } from "./036-add-iso-quantity-types/data-types";
-import { isoPropertyTypes } from "./036-add-iso-quantity-types/property-types";
+import { isoDataTypes } from "./037-add-iso-quantity-types/data-types";
+import { isoPropertyTypes } from "./037-add-iso-quantity-types/property-types";
 import { ensureUnitDataType } from "./shared/ensure-unit-data-type";
 
 import type { MigrationFunction } from "../types";

@@ -1,6 +1,6 @@
 # ISO/IEC 80000 quantities and representations
 
-Migration 036 adds quantity meanings as property types and numeric representations as data types. It builds on migrations 034 and 035 without replacing their unit definitions.
+Migration 037 adds quantity meanings as property types and numeric representations as data types. It builds on migrations 034 and 036 without replacing their unit definitions.
 
 - **364 data types:** 204 concrete representations and 160 abstract conversion groups. These include reusable bounded fractions and integer domains, missing compound units, decimal and binary storage/rate units, information units, and acoustic references.
 - **909 property types:** 708 quantity meanings and 201 reusable components, coordinates, and context fields.
@@ -16,7 +16,7 @@ New data types have singular `title` values and explicit `titlePlural` values, i
 A unit data type constrains a value and defines its conversions. A property type identifies what the value means. For example:
 
 - Thermodynamic Entropy and Heat Capacity reuse joules per kelvin.
-- Temperature reading properties use the existing Temperature family. Migration 035 supplies a separate Temperature Difference family with scale-only conversions for signed intervals.
+- Temperature reading properties use the existing Temperature family. Migration 036 supplies a separate Temperature Difference family with scale-only conversions for signed intervals.
 - Information Entropy uses shannons, hartleys, or nats, separately from thermodynamic entropy and binary storage.
 - Mass Fraction, Mole Fraction, and Volume Fraction share bounded fraction representations while retaining their different bases.
 - Characteristic numbers are properties using the existing dimensionless ratio units. They do not each introduce a new data type.
