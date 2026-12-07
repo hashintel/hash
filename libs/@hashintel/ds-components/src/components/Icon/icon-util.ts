@@ -1,4 +1,3 @@
-import BookOpen from "./svgs/hash/book-open.svg";
 import Bullseye from "./svgs/light/bullseye.svg";
 import Table from "./svgs/light/table.svg";
 import OneHundred from "./svgs/regular/100.svg";
@@ -152,7 +151,6 @@ export const IconMap = {
   barcode: Barcode,
   bars: Bars,
   bell: Bell,
-  bookOpen: BookOpen,
   bracketsCurly: BracketsCurly,
   bracketsSquare: BracketsSquare,
   bug: Bug,

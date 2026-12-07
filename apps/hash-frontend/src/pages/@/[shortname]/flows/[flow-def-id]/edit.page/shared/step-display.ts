@@ -144,7 +144,7 @@ const listedActions: ListedAction[] = [
     label: "Read entity",
     description: "Get the value of one property of an entity",
     groupId: "entities",
-    icon: "bookOpen",
+    icon: "fileLines",
   },
   {
     actionDefinitionId: "createEntity",
