@@ -17,24 +17,13 @@ import type {
 
 type Outcome = ConversationRecordSettlement["outcome"];
 
-/**
- * Each submission's outcome. An aborted submission also stops the response
- * of the submission it carried on.
- */
+/** Each submission's outcome, as its settlement records it. */
 const outcomesOf = (
   settlements: readonly ConversationRecordSettlement[],
-): ReadonlyMap<string, Outcome> => {
-  const outcomes = new Map<string, Outcome>();
-  for (const { submissionId, outcome } of settlements) {
-    outcomes.set(submissionId, outcome);
-  }
-  for (const { answeredBySubmissionId, outcome } of settlements) {
-    if (outcome === "aborted" && answeredBySubmissionId !== undefined) {
-      outcomes.set(answeredBySubmissionId, outcome);
-    }
-  }
-  return outcomes;
-};
+): ReadonlyMap<string, Outcome> =>
+  new Map(
+    settlements.map(({ submissionId, outcome }) => [submissionId, outcome]),
+  );
 
 const endingOf = (outcome: Outcome | undefined): ConversationMessageStatus => {
   switch (outcome) {
@@ -79,7 +68,8 @@ const isShown = (message: ConversationRecordMessage) =>
  * user and assistant message, and a comment signal as the user's turn. The
  * last assistant message of each submission carries its ending, running while
  * the record shows no settlement for it; earlier ones are complete. An empty
- * assistant message is shown only while it runs or once it was stopped.
+ * assistant message is shown while it runs and once it was stopped or failed,
+ * so its ending shows; a completed one is left out.
  */
 export const selectConversationView = (
   observed: ObservedConversation,
@@ -120,10 +110,7 @@ export const selectConversationView = (
       lastAssistantIndexBySubmission.get(submissionId) === index
         ? endingOf(outcomes.get(submissionId))
         : { type: "complete" };
-    const showsEmpty =
-      status.type === "running" ||
-      (status.type === "incomplete" && status.reason === "cancelled");
-    if (message.parts.length === 0 && !showsEmpty) {
+    if (message.parts.length === 0 && status.type === "complete") {
       return;
     }
     messages.push({

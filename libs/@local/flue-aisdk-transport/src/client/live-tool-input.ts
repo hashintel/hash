@@ -9,6 +9,11 @@ export type LiveToolInput = {
   readonly inputText: string;
 };
 
+/** A pending call's input, with the sequence its first event took on its submission's stream. */
+export type PendingLiveToolInput = LiveToolInput & {
+  readonly startSequence: number;
+};
+
 /**
  * What the live channel has said so far, reduced to the input still worth
  * showing. Each value is replaced, never mutated, so an unchanged state keeps
@@ -18,11 +23,14 @@ export type LiveToolInputs = {
   /** The last sequence taken from each submission's stream; a replay at or below it is dropped. */
   readonly lastSequences: ReadonlyMap<string, number>;
   /** Input not yet held by the record, by `toolCallId`, in the order it started. */
-  readonly pending: ReadonlyMap<string, LiveToolInput>;
+  readonly pending: ReadonlyMap<string, PendingLiveToolInput>;
   /** Calls the record has held, whose later input is ignored. */
   readonly admitted: ReadonlySet<string>;
-  /** Turns the server finished, as `submissionId` and `turnId` keys. */
-  readonly finishedTurns: ReadonlySet<string>;
+  /**
+   * Turns the server finished, as `submissionId` and `turnId` keys, each with
+   * the sequence its `turn-finished` event took.
+   */
+  readonly finishedTurns: ReadonlyMap<string, number>;
   readonly finishedSubmissions: ReadonlySet<string>;
 };
 
@@ -38,7 +46,7 @@ export const emptyLiveToolInputs: LiveToolInputs = {
   lastSequences: new Map(),
   pending: new Map(),
   admitted: new Set(),
-  finishedTurns: new Set(),
+  finishedTurns: new Map(),
   finishedSubmissions: new Set(),
 };
 
@@ -46,17 +54,17 @@ const turnKey = (submissionId: string, turnId: string) =>
   JSON.stringify([submissionId, turnId]);
 
 const withoutPending = (
-  pending: ReadonlyMap<string, LiveToolInput>,
-  drop: (input: LiveToolInput) => boolean,
-): ReadonlyMap<string, LiveToolInput> => {
+  pending: ReadonlyMap<string, PendingLiveToolInput>,
+  drop: (input: PendingLiveToolInput) => boolean,
+): ReadonlyMap<string, PendingLiveToolInput> => {
   const kept = [...pending].filter(([, input]) => !drop(input));
   return kept.length === pending.size ? pending : new Map(kept);
 };
 
 /**
- * Takes one event from a submission's live stream. A finished turn drops the
- * input it left unheld, which is how a superseded model attempt's input goes:
- * an attempt whose call reached the record is dropped by `admitLiveToolInputs`.
+ * Takes one event from a submission's live stream. A finished turn keeps the
+ * input it left: the live stream and the record arrive separately, so the
+ * record may not hold the turn's calls yet. `admitLiveToolInputs` drops it.
  */
 export const acceptLiveToolEvent = (
   inputs: LiveToolInputs,
@@ -90,14 +98,9 @@ export const acceptLiveToolEvent = (
       return {
         ...inputs,
         lastSequences,
-        pending: withoutPending(
-          inputs.pending,
-          (input) =>
-            input.submissionId === event.submissionId &&
-            input.turnId === event.turnId,
-        ),
-        finishedTurns: new Set(inputs.finishedTurns).add(
+        finishedTurns: new Map(inputs.finishedTurns).set(
           turnKey(event.submissionId, event.turnId),
+          event.sequence,
         ),
       };
     case "tool-input-start":
@@ -123,6 +126,7 @@ export const acceptLiveToolEvent = (
           toolCallId: event.toolCallId,
           toolName: event.toolName,
           inputText: (existing?.inputText ?? "") + delta,
+          startSequence: existing?.startSequence ?? event.sequence,
         }),
       };
     }
@@ -132,7 +136,11 @@ export const acceptLiveToolEvent = (
 /**
  * Drops the input the record now holds, remembering every call the record has
  * held so later input for it is ignored, and the input of every submission it
- * shows settled.
+ * shows settled. A finished turn's input the record never held belongs to a
+ * superseded model attempt; it goes once the record holds a call the live
+ * stream started after that turn finished, which shows the record has passed
+ * the turn's end. An attempt that failed mid-call and whose retry writes no
+ * call keeps its partial input until the submission settles.
  */
 export const admitLiveToolInputs = (
   inputs: LiveToolInputs,
@@ -141,11 +149,31 @@ export const admitLiveToolInputs = (
   const newlyHeld = [...record.toolCallIds].filter(
     (toolCallId) => !inputs.admitted.has(toolCallId),
   );
+  /** Per submission, the latest start sequence of a pending call the record now holds. */
+  const recordPassed = new Map<string, number>();
+  for (const toolCallId of newlyHeld) {
+    const held = inputs.pending.get(toolCallId);
+    if (held === undefined) continue;
+    const passed = recordPassed.get(held.submissionId);
+    if (passed === undefined || held.startSequence > passed) {
+      recordPassed.set(held.submissionId, held.startSequence);
+    }
+  }
+  const isPassedTurn = (input: PendingLiveToolInput) => {
+    const passed = recordPassed.get(input.submissionId);
+    const finishedAt = inputs.finishedTurns.get(
+      turnKey(input.submissionId, input.turnId),
+    );
+    return (
+      passed !== undefined && finishedAt !== undefined && finishedAt < passed
+    );
+  };
   const pending = withoutPending(
     inputs.pending,
     (input) =>
       record.toolCallIds.has(input.toolCallId) ||
-      record.settledSubmissionIds.has(input.submissionId),
+      record.settledSubmissionIds.has(input.submissionId) ||
+      isPassedTurn(input),
   );
   if (pending === inputs.pending && newlyHeld.length === 0) {
     return inputs;
