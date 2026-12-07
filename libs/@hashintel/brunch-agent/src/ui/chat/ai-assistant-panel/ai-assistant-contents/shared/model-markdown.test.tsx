@@ -48,6 +48,26 @@ describe("ModelMarkdown", () => {
     expect(container.textContent).toBe("click");
     expect(container.querySelector("[href^='javascript']")).toBeNull();
     expect(container.querySelector("a")?.getAttribute("href")).toBe("");
+    expect(container.querySelector("[title]")).toBeNull();
+    expect(container.querySelector("a")?.getAttribute("class")).toBeNull();
+  });
+
+  test("links bare web addresses and emails, and leaves other schemes as text", () => {
+    const { container } = render(
+      <ModelMarkdown>
+        {
+          "See www.hash.ai or help@hash.ai, not javascript:alert(1) or data:text/html,hi"
+        }
+      </ModelMarkdown>,
+    );
+
+    expect(
+      [...container.querySelectorAll("a")].map((link) =>
+        link.getAttribute("href"),
+      ),
+    ).toEqual(["http://www.hash.ai", "mailto:help@hash.ai"]);
+    expect(container.textContent).toContain("javascript:alert(1)");
+    expect(container.textContent).toContain("data:text/html,hi");
   });
 
   test.each([
@@ -77,5 +97,146 @@ describe("ModelMarkdown", () => {
       [...container.querySelectorAll("li")].map((item) => item.textContent),
     ).toEqual(["one", "two"]);
     expect(container.querySelector("pre > code")?.textContent).toBe("block\n");
+  });
+
+  test("renders emphasis, quotes and rules as their own elements", () => {
+    const { container } = render(
+      <ModelMarkdown>
+        {"*soft* and **hard**\n\n> quoted\n\n---\n\n1. first"}
+      </ModelMarkdown>,
+    );
+
+    expect(container.querySelector("em")?.textContent).toBe("soft");
+    expect(container.querySelector("strong")?.textContent).toBe("hard");
+    expect(container.querySelector("blockquote")?.textContent).toContain(
+      "quoted",
+    );
+    expect(container.querySelector("hr")).not.toBeNull();
+    expect(container.querySelector("ol > li")?.textContent).toBe("first");
+  });
+
+  test("draws no element with a Tailwind class or a Streamdown control", () => {
+    const { container } = render(
+      <ModelMarkdown>
+        {
+          "# T\n\n**b** [l](https://hash.ai) `c`\n\n| a | b |\n| - | - |\n| 1 | 2 |\n\n```\nx\n```"
+        }
+      </ModelMarkdown>,
+    );
+
+    const root = container.firstElementChild;
+    for (const element of root?.querySelectorAll("*") ?? []) {
+      expect(element.getAttribute("data-streamdown")).toBeNull();
+      expect(element.hasAttribute("node")).toBe(false);
+    }
+    expect(container.querySelector("button")).toBeNull();
+  });
+
+  describe("raw HTML in model text", () => {
+    test.each([
+      ["an image", '<img src="https://attacker.example/a.png" alt="x">'],
+      ["an image with onerror", '<img src=x onerror="alert(1)">'],
+      ["a javascript link", '<a href="javascript:alert(1)">go</a>'],
+      ["an iframe", '<iframe src="https://attacker.example"></iframe>'],
+      ["a script", "<script>alert(1)</script>"],
+      ["a style", "<style>body { display: none }</style>"],
+      ["a form", '<form action="https://attacker.example"><input></form>'],
+      ["an onclick attribute", '<p onclick="alert(1)">hi</p>'],
+      ["inline HTML in a paragraph", 'Hello <b onclick="alert(1)">there</b>'],
+    ])("renders %s as literal text, not elements", (_label, html) => {
+      const { container } = render(
+        <ModelMarkdown>{`Before\n\n${html}\n\nAfter`}</ModelMarkdown>,
+      );
+
+      expect(
+        container.querySelector("img, iframe, script, style, form, input, b"),
+      ).toBeNull();
+      expect(container.querySelector("[href^='javascript']")).toBeNull();
+      for (const element of container.querySelectorAll("*")) {
+        for (const attribute of element.getAttributeNames()) {
+          expect(attribute.startsWith("on")).toBe(false);
+        }
+      }
+      expect(container.textContent).toContain(html);
+    });
+
+    test("renders raw HTML as text while streaming too", () => {
+      const { container } = render(
+        <ModelMarkdown isStreaming>
+          {'Hi <img src=x onerror="alert(1)"> <iframe src="https://a'}
+        </ModelMarkdown>,
+      );
+
+      expect(container.querySelector("img, iframe")).toBeNull();
+    });
+  });
+
+  describe("tables", () => {
+    test("renders a settled table with its rows and cells", () => {
+      const { container } = render(
+        <ModelMarkdown>
+          {
+            "| Step | Owner |\n| --- | --- |\n| Intake | Clerk |\n| Review | Lead |\n\nAfter the table."
+          }
+        </ModelMarkdown>,
+      );
+
+      const table = container.querySelector("table");
+      expect(
+        [...(table?.querySelectorAll("th") ?? [])].map(
+          (cell) => cell.textContent,
+        ),
+      ).toEqual(["Step", "Owner"]);
+      expect(
+        [...(table?.querySelectorAll("tbody tr") ?? [])].map((row) =>
+          [...row.querySelectorAll("td")].map((cell) => cell.textContent),
+        ),
+      ).toEqual([
+        ["Intake", "Clerk"],
+        ["Review", "Lead"],
+      ]);
+      expect(container.textContent).not.toContain("|");
+      expect(container.querySelector("table + p, div + p")?.textContent).toBe(
+        "After the table.",
+      );
+    });
+
+    test("draws a half-written row as a row while streaming", () => {
+      const { container } = render(
+        <ModelMarkdown isStreaming>
+          {"| Step | Owner |\n| --- | --- |\n| Intake | Clerk |\n| Rev"}
+        </ModelMarkdown>,
+      );
+
+      const rows = container.querySelectorAll("tbody tr");
+      expect(rows).toHaveLength(2);
+      expect(rows[1]?.querySelector("td")?.textContent).toBe("Rev");
+      expect(container.textContent).not.toContain("|");
+    });
+  });
+
+  describe("code blocks", () => {
+    test("draws an unclosed fence as a code block while streaming", () => {
+      const { container } = render(
+        <ModelMarkdown isStreaming>
+          {"Here:\n\n```ts\nconst a = 1;\nconst b = 2;"}
+        </ModelMarkdown>,
+      );
+
+      const code = container.querySelector("pre > code");
+      expect(code?.textContent).toBe("const a = 1;\nconst b = 2;\n");
+      expect(container.textContent).not.toContain("`");
+    });
+
+    test("draws a mermaid block as plain code", () => {
+      const { container } = render(
+        <ModelMarkdown>{"```mermaid\ngraph TD\n  A --> B\n```"}</ModelMarkdown>,
+      );
+
+      expect(container.querySelector("pre > code")?.textContent).toBe(
+        "graph TD\n  A --> B\n",
+      );
+      expect(container.querySelector("svg")).toBeNull();
+    });
   });
 });

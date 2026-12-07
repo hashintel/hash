@@ -64,7 +64,7 @@
               "react/*",
               "react-dom",
               "react-dom/*",
-              "react-markdown",
+              "streamdown",
               "react-icons/*",
               "@ai-sdk/react",
               "@ark-ui/*",
@@ -171,7 +171,7 @@
                   "react/*",
                   "react-dom",
                   "react-dom/*",
-                  "react-markdown",
+                  "streamdown",
                   "react-icons/*",
                   "@ai-sdk/react",
                   "@ark-ui/*"
@@ -227,7 +227,7 @@
                   "react/*",
                   "react-dom",
                   "react-dom/*",
-                  "react-markdown",
+                  "streamdown",
                   "react-icons/*",
                   "@ai-sdk/react",
                   "@ark-ui/*"

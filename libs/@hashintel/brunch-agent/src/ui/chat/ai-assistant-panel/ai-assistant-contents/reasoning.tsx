@@ -251,7 +251,7 @@ export const AiAssistantReasoning = ({
           {body ? (
             <div className={markdownStyle}>
               {heading && <strong>{heading}</strong>}
-              <ModelMarkdown>{body}</ModelMarkdown>
+              <ModelMarkdown isStreaming={isStreaming}>{body}</ModelMarkdown>
             </div>
           ) : isStreaming ? (
             <div

@@ -49,6 +49,12 @@ export const markdownStyle = css({
   "& li > p": {
     marginY: "1",
   },
+  "& strong": {
+    fontWeight: "semibold",
+  },
+  "& em": {
+    fontStyle: "italic",
+  },
   "& a": {
     color: "blue.s90",
     textDecorationLine: "underline",
@@ -93,6 +99,33 @@ export const markdownStyle = css({
     fontSize: "xs",
     lineHeight: "[1.5]",
   },
+  "& table": {
+    width: "[100%]",
+    borderCollapse: "collapse",
+    fontSize: "[inherit]",
+    lineHeight: "[1.4]",
+  },
+  "& th, & td": {
+    paddingX: "2",
+    paddingY: "1.5",
+    borderBottomWidth: "thin",
+    borderBottomStyle: "solid",
+    borderBottomColor: "neutral.a30",
+    textAlign: "left",
+    verticalAlign: "top",
+    // Cells break between words only: breaking anywhere lets the table
+    // squeeze a column down to a letter or two.
+    overflowWrap: "normal",
+    wordBreak: "normal",
+  },
+  "& th": {
+    fontWeight: "semibold",
+    color: "neutral.s110",
+    backgroundColor: "neutral.s20",
+  },
+  "& tbody tr:last-child > td": {
+    borderBottomWidth: "[0]",
+  },
   "& hr": {
     marginY: "3",
     borderWidth: "[0]",
@@ -100,4 +133,29 @@ export const markdownStyle = css({
     borderTopStyle: "solid",
     borderTopColor: "neutral.a30",
   },
+});
+
+/** Streamdown's own root: its first and last blocks sit flush. */
+export const markdownRootStyle = css({
+  "& > :first-child": {
+    marginTop: "[0]",
+  },
+  "& > :last-child": {
+    marginBottom: "[0]",
+  },
+});
+
+/**
+ * Around a table: when its columns can't fit the panel even with every
+ * cell wrapped between words, the table scrolls sideways here and the panel
+ * never does.
+ */
+export const markdownTableWrapperStyle = css({
+  marginY: "2",
+  maxWidth: "[100%]",
+  overflowX: "auto",
+  borderWidth: "thin",
+  borderStyle: "solid",
+  borderColor: "neutral.a30",
+  borderRadius: "md",
 });

@@ -255,7 +255,11 @@ const BrunchMessage = memo(
         >
           {answers.map((item) => (
             <div className={markdownStyle} key={item.key}>
-              <ModelMarkdown>{item.part.text}</ModelMarkdown>
+              <ModelMarkdown
+                isStreaming={active && item.part.state === "streaming"}
+              >
+                {item.part.text}
+              </ModelMarkdown>
             </div>
           ))}
         </div>

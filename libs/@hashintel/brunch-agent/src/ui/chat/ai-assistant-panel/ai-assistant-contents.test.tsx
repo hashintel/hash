@@ -54,14 +54,14 @@ const renderMarkdown = vi.hoisted(() => vi.fn());
 let voiceModeMounts = 0;
 let voiceModeUnmounts = 0;
 
-vi.mock("react-markdown", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("react-markdown")>();
+vi.mock("streamdown", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("streamdown")>();
 
   return {
     ...actual,
-    default: (props: Parameters<typeof actual.default>[0]) => {
+    Streamdown: (props: Parameters<typeof actual.Streamdown>[0]) => {
       renderMarkdown();
-      return createElement(actual.default, props);
+      return createElement(actual.Streamdown, props);
     },
   };
 });
