@@ -9,10 +9,8 @@ use hash_graph_postgres_store::store::{
 use hash_graph_relay::{PublishError, Publisher, RelayConfig};
 use hash_graph_store::pool::StorePool as _;
 use hash_queue::{Broker, Queue, queues::entity_embedding::EntityEmbedding};
-use tokio::{
-    signal::unix::{SignalKind, signal},
-    time::timeout,
-};
+use tokio::signal::unix::{SignalKind, signal};
+use uuid::Uuid;
 
 use crate::error::GraphError;
 
@@ -121,11 +119,26 @@ const fn entity_embedding_job(event: &EntityOutboxEvent) -> Option<EntityEmbeddi
     })
 }
 
-/// How long the relay waits for the broker to confirm a job.
+/// The namespace of the IDs that the relay publishes its jobs under.
+const JOB_ID_NAMESPACE: Uuid = Uuid::from_u128(0xCF89_527C_2B02_41C2_BEB5_F2F1_FC60_8A08);
+
+/// The ID that the job for `event` is published under on the queue of `Q`.
 ///
-/// A broker that stops confirming keeps its connection open, and the relay would wait on it
-/// forever while it holds the lock that keeps other relays from taking over.
-const PUBLISH_TIMEOUT: Duration = Duration::from_secs(30);
+/// It follows from the queue and from where the event sits in the outbox. A job that the relay
+/// publishes a second time, because it could not store its cursor after the first, therefore has
+/// the ID it had before, and its handler can tell that it is the same job.
+fn job_id<Q: Queue>(event: &EntityOutboxEvent) -> Uuid {
+    Uuid::new_v5(
+        &JOB_ID_NAMESPACE,
+        format!(
+            "{}/{}/{}",
+            Q::name(),
+            event.cursor.transaction_id.get(),
+            event.cursor.ordinal
+        )
+        .as_bytes(),
+    )
+}
 
 /// Publishes the jobs that an event asks for to their queues.
 struct QueuePublisher {
@@ -133,22 +146,20 @@ struct QueuePublisher {
 }
 
 impl QueuePublisher {
-    async fn publish_job<Q: Queue>(&self, job: &Q) -> Result<(), Report<PublishError>> {
-        match timeout(PUBLISH_TIMEOUT, self.broker.publish(job)).await {
-            Ok(Ok(_job_id)) => Ok(()),
-            Ok(Err(report)) => Err(report.change_context(PublishError)),
-            Err(_elapsed) => Err(Report::new(PublishError).attach(format!(
-                "the broker did not confirm the job within {PUBLISH_TIMEOUT:?}"
-            ))),
-        }
-        .attach_with(|| format!("queue `{}`", Q::name()))
+    async fn publish_job<Q: Queue>(&self, id: Uuid, job: &Q) -> Result<(), Report<PublishError>> {
+        self.broker
+            .publish(id, job)
+            .await
+            .change_context(PublishError)
+            .attach_with(|| format!("queue `{}`", Q::name()))
     }
 }
 
 impl Publisher for QueuePublisher {
     async fn publish(&self, event: &EntityOutboxEvent) -> Result<(), Report<PublishError>> {
         if let Some(job) = entity_embedding_job(event) {
-            self.publish_job(&job).await?;
+            self.publish_job(job_id::<EntityEmbedding>(event), &job)
+                .await?;
         }
         Ok(())
     }
@@ -232,7 +243,25 @@ mod tests {
     };
     use uuid::Uuid;
 
-    use super::{RelayArgs, entity_embedding_job};
+    use super::{RelayArgs, entity_embedding_job, job_id};
+
+    fn event(change_kind: EntityChangeKind, draft: bool) -> EntityOutboxEvent {
+        EntityOutboxEvent {
+            cursor: EntityOutboxCursor {
+                transaction_id: TransactionId::new(1),
+                ordinal: 0,
+            },
+            change_kind,
+            actor_id: ActorEntityUuid::new(Uuid::from_u128(1)),
+            entity_id: EntityId {
+                web_id: WebId::new(Uuid::from_u128(2)),
+                entity_uuid: EntityUuid::new(Uuid::from_u128(3)),
+                draft_id: draft.then(|| DraftId::new(Uuid::from_u128(4))),
+            },
+            transaction_time: Timestamp::UNIX_EPOCH,
+            decision_time: Timestamp::UNIX_EPOCH,
+        }
+    }
 
     #[rstest]
     #[case::created(EntityChangeKind::Created, false, true)]
@@ -249,21 +278,7 @@ mod tests {
         #[case] draft: bool,
         #[case] expects_job: bool,
     ) {
-        let event = EntityOutboxEvent {
-            cursor: EntityOutboxCursor {
-                transaction_id: TransactionId::new(1),
-                ordinal: 0,
-            },
-            change_kind,
-            actor_id: ActorEntityUuid::new(Uuid::from_u128(1)),
-            entity_id: EntityId {
-                web_id: WebId::new(Uuid::from_u128(2)),
-                entity_uuid: EntityUuid::new(Uuid::from_u128(3)),
-                draft_id: draft.then(|| DraftId::new(Uuid::from_u128(4))),
-            },
-            transaction_time: Timestamp::UNIX_EPOCH,
-            decision_time: Timestamp::UNIX_EPOCH,
-        };
+        let event = event(change_kind, draft);
 
         assert_eq!(
             entity_embedding_job(&event),
@@ -303,6 +318,30 @@ mod tests {
             args.broker_url().expect("the relay should start").is_some(),
             publishes
         );
+    }
+
+    #[test]
+    fn job_id_follows_from_the_queue_and_the_place_in_the_outbox() {
+        let event = event(EntityChangeKind::Updated, false);
+        let next = EntityOutboxEvent {
+            cursor: EntityOutboxCursor {
+                ordinal: event.cursor.ordinal + 1,
+                ..event.cursor
+            },
+            ..event
+        };
+        let later = EntityOutboxEvent {
+            cursor: EntityOutboxCursor {
+                transaction_id: TransactionId::new(event.cursor.transaction_id.get() + 1),
+                ..event.cursor
+            },
+            ..event
+        };
+
+        let id = job_id::<EntityEmbedding>(&event);
+        assert_eq!(job_id::<EntityEmbedding>(&event), id);
+        assert_ne!(job_id::<EntityEmbedding>(&next), id);
+        assert_ne!(job_id::<EntityEmbedding>(&later), id);
     }
 
     #[test]
