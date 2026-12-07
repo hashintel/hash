@@ -1,3 +1,6 @@
+// oxlint-disable-next-line typescript/triple-slash-reference -- an ambient declaration a host must see without importing it
+/// <reference path="./worker-inline-import.d.ts" />
+
 import type { CheckWorker } from "./check-worker-protocol";
 
 /**
