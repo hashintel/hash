@@ -392,9 +392,9 @@ impl Setup {
 
     /// Publishes `job` and returns the message ID its attempts should carry.
     async fn publish(&self, job: &WebhookDelivery) -> String {
-        let job_id = self
-            .publisher
-            .publish(job)
+        let job_id = Uuid::new_v4();
+        self.publisher
+            .publish(job_id, job)
             .await
             .expect("the job should be published");
         format!("msg_{job_id}")
