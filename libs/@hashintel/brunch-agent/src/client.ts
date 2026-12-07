@@ -17,3 +17,7 @@ export { createInBandBrowserCalls } from "./client/tools/in-band-browser-call";
 export * from "./client/voice/live/canonical-speech";
 export * from "./client/voice/realtime/openai-realtime-session";
 export * from "./client/voice/realtime/realtime-brunch-bridge";
+export type * from "./client/conversation/conversation-record";
+export type * from "./client/conversation/conversation-view";
+export { selectConversationView } from "./client/conversation/select-conversation-view";
+export * from "./client/flue/observe-conversation";
