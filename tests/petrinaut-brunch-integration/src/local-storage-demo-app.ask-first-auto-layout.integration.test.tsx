@@ -156,10 +156,27 @@ const declinedOutput = {
   reason: "The user declined the auto layout; nothing changed.",
 };
 
-const runAskFirstLayout = async (
-  decision: "Allow" | "Deny",
+/** A place the agent adds before it lays the net out. */
+const addedPlace = {
+  id: toPetrinautId("waiting"),
+  name: "Waiting",
+  colorId: null,
+  dynamicsEnabled: false,
+  x: 0,
+  y: 0,
+};
+
+const runAskFirstLayout = async ({
+  decision,
   askUserFirst = true,
-) => {
+  agentChangesNetFirst = false,
+}: {
+  /** The person's answer on the card; omitted when no card should appear. */
+  readonly decision?: "Allow" | "Deny";
+  readonly askUserFirst?: boolean;
+  /** Whether the agent adds a place before it calls for the layout. */
+  readonly agentChangesNetFirst?: boolean;
+}) => {
   process.env.BRUNCH_CHAT_MODEL = "openai/faux-model";
   process.env.BRUNCH_CHAT_THINKING = "medium";
   process.env.BRUNCH_DEV_DB_PATH = ":memory:";
@@ -174,6 +191,14 @@ const runAskFirstLayout = async (
       [fauxToolCall("readNetOutline", {}, { id: "outline-call" })],
       { stopReason: "toolUse" },
     ),
+    ...(agentChangesNetFirst
+      ? [
+          fauxAssistantMessage(
+            [fauxToolCall("addPlace", addedPlace, { id: "add-place-call" })],
+            { stopReason: "toolUse" },
+          ),
+        ]
+      : []),
     fauxAssistantMessage(
       [fauxToolCall("applyAutoLayout", { askUserFirst }, { id: layoutCallId })],
       { stopReason: "toolUse" },
@@ -240,18 +265,20 @@ const runAskFirstLayout = async (
     fireEvent.change(composer, { target: { value: "Tidy up this net." } });
     fireEvent.click(screen.getByRole("button", { name: "Send message" }));
 
-    const card = await screen.findByRole(
-      "region",
-      { name: "Approve auto layout" },
-      { timeout: 15_000 },
-    );
-    expect(card.textContent).toContain("Run auto layout?");
-    expect(screen.getByRole("button", { name: "Allow" })).not.toBeNull();
-    expect(screen.getByRole("button", { name: "Deny" })).not.toBeNull();
-    expect(screen.queryByRole("button", { name: "Always allow" })).toBeNull();
-    // Nothing moves while the person decides.
-    expect(changeCount).toBe(0);
-    fireEvent.click(screen.getByRole("button", { name: decision }));
+    if (decision) {
+      const card = await screen.findByRole(
+        "region",
+        { name: "Approve auto layout" },
+        { timeout: 15_000 },
+      );
+      expect(card.textContent).toContain("Run auto layout?");
+      expect(screen.getByRole("button", { name: "Allow" })).not.toBeNull();
+      expect(screen.getByRole("button", { name: "Deny" })).not.toBeNull();
+      expect(screen.queryByRole("button", { name: "Always allow" })).toBeNull();
+      // Nothing moves while the person decides.
+      expect(changeCount).toBe(0);
+      fireEvent.click(screen.getByRole("button", { name: decision }));
+    }
 
     expect(
       await screen.findByText(
@@ -260,6 +287,8 @@ const runAskFirstLayout = async (
         { timeout: 15_000 },
       ),
     ).not.toBeNull();
+    const approvalCardShown =
+      screen.queryByRole("region", { name: "Approve auto layout" }) !== null;
     const history = await fixture.client?.history();
     if (!history)
       throw new Error("The real Brunch conversation was not created");
@@ -276,10 +305,12 @@ const runAskFirstLayout = async (
     if (!finalDefinition) throw new Error("The real editor lost its document");
     unsubscribe();
     return {
+      approvalCardShown,
       layoutParts,
       layoutResults,
       initialPositions,
       finalPositions: positionsOf(finalDefinition),
+      finalPlaceIds: finalDefinition.places.map(({ id }) => id),
       changeCount,
       failurePaths: requestedPaths.filter((path) => path.endsWith("/fail")),
       layoutCallPaths: requestedPaths.filter((path) =>
@@ -296,7 +327,7 @@ const runAskFirstLayout = async (
 };
 
 test("an ask-first auto layout the person allows runs through Brunch's held call", async () => {
-  const run = await runAskFirstLayout("Allow");
+  const run = await runAskFirstLayout({ decision: "Allow" });
   // The page claimed the held call and settled it; nothing reported a failure.
   expect(run.layoutCallPaths.length).toBeGreaterThan(0);
   expect(run.failurePaths).toEqual([]);
@@ -314,7 +345,10 @@ test("an ask-first auto layout the person allows runs through Brunch's held call
 
 test("an auto layout the agent doesn't ask about still asks on a net the agent hasn't changed, and Deny tells it nothing changed", async () => {
   // The seeded net is the person's: the agent has made no change to it.
-  const run = await runAskFirstLayout("Deny", false);
+  const run = await runAskFirstLayout({
+    decision: "Deny",
+    askUserFirst: false,
+  });
   expect(run.layoutCallPaths.length).toBeGreaterThan(0);
   expect(run.failurePaths).toEqual([]);
   expect(run.layoutParts).toMatchObject([{ state: "output-available" }]);
@@ -328,7 +362,7 @@ test("an auto layout the agent doesn't ask about still asks on a net the agent h
 }, 30_000);
 
 test("an ask-first auto layout the person denies tells the agent nothing changed", async () => {
-  const run = await runAskFirstLayout("Deny");
+  const run = await runAskFirstLayout({ decision: "Deny" });
   expect(run.layoutCallPaths.length).toBeGreaterThan(0);
   expect(run.failurePaths).toEqual([]);
   expect(run.layoutParts).toMatchObject([{ state: "output-available" }]);
@@ -340,4 +374,29 @@ test("an ask-first auto layout the person denies tells the agent nothing changed
   expect(run.finalPositions).toEqual(run.initialPositions);
   // The model's next step sees the decline.
   expect(run.contextAfterLayout).toContain(declinedOutput.reason);
+}, 30_000);
+
+test("an auto layout the agent doesn't ask about runs without asking on a net exactly as the agent left it", async () => {
+  // The agent changes the net itself, and the person changes nothing after.
+  const run = await runAskFirstLayout({
+    askUserFirst: false,
+    agentChangesNetFirst: true,
+  });
+  expect(run.approvalCardShown).toBe(false);
+  expect(run.layoutCallPaths.length).toBeGreaterThan(0);
+  expect(run.failurePaths).toEqual([]);
+  expect(run.layoutParts).toMatchObject([{ state: "output-available" }]);
+  expect(run.layoutResults).toMatchObject([
+    {
+      toolCallId: layoutCallId,
+      toolName: "applyAutoLayout",
+      output: { applied: true },
+    },
+  ]);
+  expect(run.finalPlaceIds).toContain(addedPlace.id);
+  // The person's stacked nodes were spread out by the layout.
+  const seededIds = new Set(run.initialPositions.map(({ id }) => id));
+  expect(run.finalPositions.filter(({ id }) => seededIds.has(id))).not.toEqual(
+    run.initialPositions,
+  );
 }, 30_000);
