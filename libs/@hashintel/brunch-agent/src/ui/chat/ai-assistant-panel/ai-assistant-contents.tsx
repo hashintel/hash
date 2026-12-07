@@ -4,10 +4,13 @@ import { Button, Icon } from "@hashintel/ds-components";
 import { css, cva } from "@hashintel/ds-helpers/css";
 import { AssistantPanelTitle } from "@hashintel/petrinaut/ui/plugin";
 
-import { AiAssistantIcon } from "./ai-assistant-contents/ai-assistant-icon";
+import { Thread } from "../thread";
 import { useAnswerDock } from "./ai-assistant-contents/answer-dock";
 import { BrunchResponseStatus } from "./ai-assistant-contents/brunch-response-status";
-import { BrunchTranscript } from "./ai-assistant-contents/brunch-transcript";
+import {
+  BrunchTranscriptHost,
+  BrunchTranscriptPiece,
+} from "./ai-assistant-contents/brunch-transcript";
 import { ChatTabMark } from "./ai-assistant-contents/chat-tab-mark";
 import { AiAssistantComposer } from "./ai-assistant-contents/composer";
 import { ComposerSelection } from "./ai-assistant-contents/composer-selection";
@@ -61,8 +64,6 @@ export type AiAssistantContentsProps = {
   interactiveTools?: readonly PetrinautAiInteractiveTool[];
   isOpen?: boolean;
   messages: PetrinautAiMessage[];
-  /** The turn ended because a tool follow-up came back with nothing. */
-  noReply?: boolean;
   onClearMessages?: () => void;
   onInputChange: (value: string) => void;
   onInteractiveToolSubmit?: OnInteractiveToolSubmit;
@@ -115,22 +116,6 @@ const messagesStyle = css({
   overscrollBehavior: "contain",
 });
 
-const emptyStyle = css({
-  display: "flex",
-  flex: "[1]",
-  flexDirection: "column",
-  alignItems: "center",
-  justifyContent: "center",
-  gap: "2",
-  minHeight: "[240px]",
-  color: "neutral.s90",
-  textAlign: "center",
-  fontSize: "sm",
-  fontWeight: "medium",
-  lineHeight: "[20px]",
-  padding: "[20px]",
-});
-
 const composerWrapStyle = css({
   display: "flex",
   flexDirection: "column",
@@ -166,48 +151,6 @@ const reviewFooterStyle = css({
   "&:has(> form > div:empty)": { display: "none" },
 });
 
-const getPartScrollSignature = (
-  part: PetrinautAiMessage["parts"][number],
-): string => {
-  if (part.type === "text" || part.type === "reasoning") {
-    return `${part.type}:${part.state ?? ""}:${part.text.length}`;
-  }
-  if ("data" in part && typeof part.data === "object" && part.data !== null) {
-    const { state, text, fields } = part.data as Record<string, unknown>;
-    const size =
-      typeof text === "string"
-        ? text.length
-        : typeof fields === "object" && fields !== null
-          ? JSON.stringify(fields).length
-          : 0;
-    return `${part.type}:${typeof state === "string" ? state : ""}:${size}`;
-  }
-  return "state" in part ? `${part.type}:${part.state}` : part.type;
-};
-
-// The scroll effect only needs to know when *anything* changed — it doesn't
-// need to capture every byte of every part. Look only at the last message:
-// its last part, plus its data parts, because Voice lines and briefs grow in
-// place wherever they sit. This runs on every render during streaming, so
-// concatenating every part's full text would burn meaningful CPU once
-// transcripts get long.
-const getMessagesScrollKey = (messages: PetrinautAiMessage[]): string => {
-  if (messages.length === 0) {
-    return "0";
-  }
-  const trailing = messages[messages.length - 1]!;
-  // Host system notes can trail the turn they annotate while it streams.
-  const last =
-    messages.findLast((message) => message.role !== "system") ?? trailing;
-  const lastPart = last.parts[last.parts.length - 1];
-  const partSignature = lastPart ? getPartScrollSignature(lastPart) : "";
-  const dataSignature = last.parts
-    .filter((part) => part !== lastPart && part.type.startsWith("data-"))
-    .map(getPartScrollSignature)
-    .join(",");
-  return `${messages.length}:${trailing.id}:${last.id}:${last.parts.length}:${partSignature}:${dataSignature}`;
-};
-
 export const getTranscriptLabel = (
   primaryLabel: string | undefined,
   inputMode: PetrinautAiInputMode,
@@ -233,7 +176,6 @@ export const AiAssistantContents = ({
   hostTabSelected: controlledHostTabSelected,
   hiddenToolNames,
   messages,
-  noReply = false,
   onClearMessages,
   onInputChange,
   onHostTabSelectedChange,
@@ -307,29 +249,6 @@ export const AiAssistantContents = ({
   }, [notifications, error]);
 
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
-  const messagesRef = useRef<HTMLDivElement | null>(null);
-  const messagesScrollKey = getMessagesScrollKey(messages);
-
-  const distanceFromEndRef = useRef(0);
-  const shouldAutoFollowRef = useRef(true);
-  const lastScrollTopRef = useRef(0);
-
-  const recordDistanceFromEnd = () => {
-    const node = messagesRef.current;
-    if (node === null) {
-      return;
-    }
-    distanceFromEndRef.current =
-      node.scrollHeight - node.scrollTop - node.clientHeight;
-    // The smooth follow scroll only moves down, and can trail an end that
-    // grows mid-animation; only the reader moving up stops following.
-    if (distanceFromEndRef.current <= 96) {
-      shouldAutoFollowRef.current = true;
-    } else if (node.scrollTop < lastScrollTopRef.current) {
-      shouldAutoFollowRef.current = false;
-    }
-    lastScrollTopRef.current = node.scrollTop;
-  };
 
   const showChips =
     !chipsDismissed &&
@@ -339,17 +258,6 @@ export const AiAssistantContents = ({
     promptChips.length > 0;
   const suppressChips = isBusy || experimentRunning || awaitingDecision;
 
-  const onRetryMessage = (messageId: string) => {
-    if (isBusy) return;
-    const index = messages.findIndex((message) => message.id === messageId);
-    const userMessage = messages
-      .slice(0, index)
-      .findLast((message) => message.role === "user");
-    const prompt = userMessage?.parts
-      .flatMap((part) => (part.type === "text" ? [part.text] : []))
-      .join("\n\n");
-    if (prompt) onRetryPrompt?.(prompt);
-  };
   const answerDock = useAnswerDock({
     messages,
     enabled:
@@ -359,44 +267,16 @@ export const AiAssistantContents = ({
     onInputChange,
     onSend: (text) => onSendAnswer?.(text),
   });
-  // Stable container for the per-render callbacks so the memoised transcript
-  // messages don't see identity churn from the panel's inline arrow functions
-  // on every render. The ref itself is stable across renders, so memoised
-  // children never re-render due to handler changes — but we refresh
-  // `.current` in an effect so any new closure capture is picked up by the
-  // next event.
-  const handlersRef = useRef({
-    onInteractiveToolSubmit,
-    onSelectToolTarget,
-    onRetryMessage,
-  });
-  useEffect(() => {
-    handlersRef.current = {
-      onInteractiveToolSubmit,
-      onSelectToolTarget,
-      onRetryMessage,
-    };
-  });
   const showHostActions =
     actionsInputMode === undefined || actionsInputMode === "text";
-  const transcriptProps = {
-    experimentStates,
-    handlersRef,
-    hiddenToolNames,
-    interactiveTools,
-    messages,
-    onCancelExperiment,
-    resolveToolPresentation,
-  };
-
   useEffect(() => {
     if (isOpen) {
       const target = inputRef.current;
-      if (target && !target.disabled) {
+      if (target) {
         target.focus({ preventScroll: true });
       } else {
-        // TEMPORARY (FE-2046): the panel API has no focus target. This
-        // ancestor lookup preserves disabled-composer focus fallback; revisit
+        // TEMPORARY (FE-2046): the panel API has no focus target. A review
+        // tab draws no text field, so focus falls back to the panel; revisit
         // it when agreeing the shell's layout/focus contract.
         contentRef.current
           ?.closest<HTMLElement>("aside")
@@ -404,28 +284,6 @@ export const AiAssistantContents = ({
       }
     }
   }, [composerFocusRequest, isOpen]);
-
-  const hasScrolledOnceRef = useRef(false);
-
-  useEffect(() => {
-    if (!shouldAutoFollowRef.current) {
-      return;
-    }
-    const isFirstScroll = !hasScrolledOnceRef.current;
-    hasScrolledOnceRef.current = true;
-    const scrollToEnd = () => {
-      if (!shouldAutoFollowRef.current) return;
-      // Scroll only the transcript: the panel may be sliding outside the editor.
-      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-      messagesRef.current?.scrollTo?.({
-        top: messagesRef.current.scrollHeight,
-        behavior: isFirstScroll ? "instant" : "smooth",
-      });
-    };
-    const frameId = window.requestAnimationFrame(scrollToEnd);
-
-    return () => window.cancelAnimationFrame(frameId);
-  }, [messagesScrollKey, status]);
 
   return (
     <>
@@ -490,33 +348,33 @@ export const AiAssistantContents = ({
         )}
       </AssistantPanelTitle>
       <div ref={contentRef} className={contentStyle}>
-        <div
-          id={additionalTab ? `tabpanel-${aiTabId}` : undefined}
-          role={additionalTab ? "tabpanel" : undefined}
-          aria-labelledby={additionalTab ? `tab-${aiTabId}` : undefined}
-          hidden={showingHostTab}
-          className={`${messagesStyle} ${panelContentStyle({
-            visible: !showingHostTab,
-          })}`}
-          data-testid="ai-transcript"
-          onScroll={recordDistanceFromEnd}
-          ref={messagesRef}
+        <BrunchTranscriptHost
+          messages={messages}
+          interactiveTools={interactiveTools}
+          resolveToolPresentation={resolveToolPresentation}
+          hiddenToolNames={hiddenToolNames}
+          experimentStates={experimentStates}
+          renderSystemMessage={renderSystemMessage}
+          offersExperimentCancel={onCancelExperiment !== undefined}
+          handlers={{
+            onInteractiveToolSubmit,
+            onSelectToolTarget,
+            onCancelExperiment,
+          }}
         >
-          {messages.length === 0 && (
-            <div className={emptyStyle}>
-              <AiAssistantIcon size={28} />
-              <div>Describe your process, or ask about the current model.</div>
-            </div>
-          )}
-          <BrunchTranscript
-            {...transcriptProps}
-            stopped={stopped}
-            noReply={noReply}
-            busy={isBusy}
-            canRetry={onRetryPrompt !== undefined && !isBusy}
-            renderSystemMessage={renderSystemMessage}
+          <Thread
+            id={additionalTab ? `tabpanel-${aiTabId}` : undefined}
+            role={additionalTab ? "tabpanel" : undefined}
+            aria-labelledby={additionalTab ? `tab-${aiTabId}` : undefined}
+            hidden={showingHostTab}
+            className={panelContentStyle({ visible: !showingHostTab })}
+            HostPiece={BrunchTranscriptPiece}
+            onRetry={onRetryPrompt}
+            onCopyError={() =>
+              notifications.add(errorNotification("Could not copy the answer"))
+            }
           />
-        </div>
+        </BrunchTranscriptHost>
 
         {additionalTab && (
           <div

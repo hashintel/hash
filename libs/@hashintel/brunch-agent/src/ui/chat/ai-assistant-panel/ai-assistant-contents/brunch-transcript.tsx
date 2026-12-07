@@ -1,489 +1,370 @@
-import { memo, useEffect, useState } from "react";
+/**
+ * The pieces of Brunch's transcript the thread can't draw from the runtime
+ * yet: the Activity fold (reasoning, tool rows and approvals), cards, what
+ * earlier Voice turns left, and the host's system notes. The thread places
+ * them by message id; they read the panel's own messages through a host
+ * store, which keeps each message's entry while that message is unchanged, so
+ * a finished message's pieces don't render when another message streams.
+ */
 
-import { Button, Icon } from "@hashintel/ds-components";
-import { css, cva } from "@hashintel/ds-helpers/css";
-import { ExperimentalIcon } from "@hashintel/petrinaut/ui";
-
-import { useAiAssistantEditorApi } from "../editor-api";
 import {
-  BrunchWorkFold,
-  BrunchWorkPending,
-} from "./brunch-transcript/brunch-work-fold";
+  createContext,
+  memo,
+  type ReactNode,
+  use,
+  useLayoutEffect,
+  useState,
+  useSyncExternalStore,
+} from "react";
+
+import {
+  answerStyle,
+  ThreadSystemNote,
+  type ThreadPieceProps,
+} from "../../thread";
+import { BrunchWorkFold } from "./brunch-transcript/brunch-work-fold";
 import { VoiceInputProvenance } from "./brunch-transcript/voice-input-provenance";
 import { ExperimentCard } from "./experiment-card";
-import { getMessageRenderItems } from "./get-message-render-items";
+import {
+  getMessageRenderItems,
+  type MessageRenderItems,
+} from "./get-message-render-items";
 import { AiAssistantReasoning } from "./reasoning";
-import { errorNotification } from "./shared/error-notification";
-import { markdownStyle } from "./shared/markdown-style";
-import { ModelMarkdown } from "./shared/model-markdown";
-import { SentUsingVoiceMark } from "./shared/sent-using-voice-mark";
+import { StreamingWords } from "./streaming-words";
 import { AiAssistantToolList } from "./tool-list";
 
-import type { PetrinautAiAssistant } from "../../petrinaut";
+import type { PetrinautAiInteractiveTool } from "../../ai-interactive-tool";
+import type {
+  PetrinautAiAssistant,
+  PetrinautAiToolPresentationResolver,
+} from "../../petrinaut";
+import type { AiToolTarget } from "../tool-summaries";
 import type { PetrinautAiMessage } from "../types";
-import type { TranscriptProps } from "./shared/transcript-props";
+import type { AiExperimentState } from "./experiment-card";
+import type { OnInteractiveToolSubmit } from "./tool-list";
 
-const messageStyle = cva({
-  base: {
-    display: "flex",
-    flexDirection: "column",
-    gap: "2",
-    padding: "[10px]",
-    fontSize: "sm",
-    fontWeight: "medium",
-    lineHeight: "[1.5]",
-    color: "neutral.s100",
-    userSelect: "text",
-  },
-  variants: {
-    role: {
-      assistant: {
-        alignSelf: "stretch",
-        gap: "1",
-        padding: "[6px 0]",
-        '&[data-role="assistant"]': {
-          paddingY: "1",
-          '& > [data-answer="brunch"]:not(:first-child)': { marginTop: "1" },
-          "@media (hover: hover) and (pointer: fine)": {
-            "&:not([data-latest-answer]):not(:hover):not(:focus-within) > [data-answer-actions]":
-              {
-                opacity: "0",
-                pointerEvents: "none",
-              },
-          },
-        },
-      },
-      user: {
-        alignSelf: "flex-end",
-        maxWidth: "[92%]",
-        gap: "0.5",
-        padding: "[0]",
-      },
-    },
-  },
-});
+/** What the pieces call when the person acts, read only then. */
+export type TranscriptHandlers = {
+  readonly onInteractiveToolSubmit?: OnInteractiveToolSubmit;
+  readonly onSelectToolTarget?: (target: AiToolTarget) => void;
+  readonly onCancelExperiment?: (toolCallId: string) => void;
+};
 
-// User input isn't Markdown — rendering it as such would mangle stray
-// `*`, `_`, `#`, etc. and collapse the single newlines they typed. Render it
-// verbatim with preserved whitespace instead.
-const userTextStyle = css({
-  display: "flex",
-  alignItems: "flex-start",
-  gap: "1.5",
-  alignSelf: "flex-end",
-  backgroundColor: "neutral.a20",
-  borderRadius: "lg",
-  padding: "[10px]",
-  whiteSpace: "pre-wrap",
-  wordBreak: "break-word",
-});
+/** What the host hands the pieces on each render. */
+export type TranscriptHostInputs = {
+  /** The display messages the thread's messages came from, by the same ids. */
+  readonly messages: readonly PetrinautAiMessage[];
+  readonly interactiveTools: readonly PetrinautAiInteractiveTool[];
+  readonly resolveToolPresentation?: PetrinautAiToolPresentationResolver;
+  readonly hiddenToolNames?: ReadonlySet<string>;
+  readonly experimentStates?: Record<string, AiExperimentState>;
+  readonly renderSystemMessage?: PetrinautAiAssistant["renderSystemMessage"];
+  /** An experiment card offers Cancel. */
+  readonly offersExperimentCancel?: boolean;
+};
 
-const answerStyle = css({
-  alignSelf: "flex-start",
-  maxWidth: "[92%]",
-  backgroundColor: "blue.a20",
-  borderRadius: "lg",
-  padding: "[10px]",
-  color: "neutral.s100",
-  overflowWrap: "anywhere",
-  '&[data-streaming="true"]': {
-    animation: "[petrinautComposerActionSwap 180ms ease-out]",
-  },
-  "@media (prefers-reduced-motion: reduce)": {
-    animation: "[none]",
-  },
-  "[data-work-status] &": {
-    alignSelf: "stretch",
-    maxWidth: "full",
-    backgroundColor: "neutral.s00",
-    border: "[1px solid {colors.neutral.a30}]",
-  },
-});
+type HostMessage = {
+  readonly message: PetrinautAiMessage;
+  readonly items: MessageRenderItems;
+};
 
-const systemNoteStyle = css({
-  display: "flex",
-  alignItems: "center",
-  gap: "2",
-  paddingX: "3",
-  paddingY: "0.5",
-  color: "neutral.fg.body",
-  fontSize: "[11px]",
-  fontWeight: "medium",
-  lineHeight: "[16px]",
-});
+type CachedHostMessage = HostMessage & {
+  readonly interactiveTools: TranscriptHostInputs["interactiveTools"];
+  readonly resolveToolPresentation: TranscriptHostInputs["resolveToolPresentation"];
+  readonly hiddenToolNames: TranscriptHostInputs["hiddenToolNames"];
+};
 
-const systemNoteIconStyle = css({
-  flexShrink: 0,
-  color: "neutral.s90",
-});
-
-const stoppedNoteStyle = css({
-  alignSelf: "center",
-  marginTop: "1.5",
-  paddingY: "1",
-  fontSize: "xs",
-  color: "neutral.s80",
-});
-
-const spokenLinePartTypes = new Set([
-  "data-voiceAgentReply",
-  "data-voiceAgentWrapUp",
-]);
-
-/**
- * A host may project Live's spoken reply or wrap-up as its own assistant
- * message. It is never Brunch's response, so it must not take over the
- * Activity fold or the waiting row.
- */
-export const isSpokenLine = (message: PetrinautAiMessage) =>
-  message.role === "assistant" &&
-  message.parts.length > 0 &&
-  message.parts.every((part) => spokenLinePartTypes.has(part.type));
-
-const StreamingWords = ({
-  text,
-  streaming,
-}: {
-  text: string;
-  streaming: boolean;
-}) =>
-  streaming
-    ? [...text.matchAll(/\S+\s*|\s+/gu)].map((word) => (
-        <span
-          key={word.index}
-          data-streamed-word
-          className={css({
-            animation: "[petrinautComposerActionSwap 180ms ease-out]",
-            "@media (prefers-reduced-motion: reduce)": { animation: "none" },
-          })}
-        >
-          {word[0]}
-        </span>
-      ))
-    : text;
-
-type BrunchMessageProps = Omit<TranscriptProps, "messages"> & {
-  message: PetrinautAiMessage;
-  renderSystemMessage?: PetrinautAiAssistant["renderSystemMessage"];
-  active: boolean;
-  canRetry: boolean;
-  latestAnswer: boolean;
+const emptyInputs: TranscriptHostInputs = {
+  messages: [],
+  interactiveTools: [],
 };
 
 /**
- * One conversation turn: the user's bubble, the work fold, the written answer
- * and any produced cards, wrapped in `React.memo`.
- *
- * The AI SDK rebuilds the `messages` array on every reasoning/text delta but
- * uses `slice` for unchanged messages and only `structuredClone`s the active
- * one. That gives every completed message a stable reference between chunks,
- * so memoising by reference equality lets us skip re-rendering the whole
- * transcript on every chunk — only the message currently being streamed has
- * to re-render.
+ * The host's side of the transcript. `update` takes the inputs while the host
+ * renders; `publish`, after commit, tells the pieces. `getMessage` returns the
+ * same entry while the source message and the tool configuration keep their
+ * identity.
  */
-const BrunchMessage = memo(
-  ({
-    handlersRef,
-    hiddenToolNames,
-    interactiveTools,
-    message,
-    experimentStates,
-    onCancelExperiment,
-    resolveToolPresentation,
-    renderSystemMessage,
-    active,
-    stopped,
-    canRetry,
-    latestAnswer,
-  }: BrunchMessageProps) => {
-    const { notifications } = useAiAssistantEditorApi();
-
-    const [copied, setCopied] = useState(false);
-    useEffect(() => {
-      if (!copied) return;
-      const timer = window.setTimeout(() => setCopied(false), 1_200);
-      return () => window.clearTimeout(timer);
-    }, [copied]);
-    const role = message.role === "user" ? "user" : "assistant";
-    const renderItems = getMessageRenderItems(
-      message,
-      interactiveTools,
-      resolveToolPresentation,
-      hiddenToolNames,
-    );
-    const { work, answers, cards, brief, voiceAgentReply, voiceAgentWrapUp } =
-      renderItems;
-    if (message.role === "system") {
-      const content = renderSystemMessage?.(message);
-      if (content !== undefined) {
-        return (
-          <div role="note" data-role="system">
-            {content}
-          </div>
+const createTranscriptHost = () => {
+  const listeners = new Set<() => void>();
+  const entries = new WeakMap<PetrinautAiMessage, CachedHostMessage>();
+  let inputs = emptyInputs;
+  let published = inputs;
+  let messagesById = new Map<string, PetrinautAiMessage>();
+  return {
+    handlers: { current: {} as TranscriptHandlers },
+    update: (next: TranscriptHostInputs) => {
+      if (next.messages !== inputs.messages) {
+        messagesById = new Map(
+          next.messages.map((message) => [message.id, message]),
         );
       }
-      return (
-        <div role="note" data-role="system" className={systemNoteStyle}>
-          <Icon name="info" size="xs" className={systemNoteIconStyle} />
-          <div>
-            {answers.map((item) => (
-              <div key={item.key}>{item.part.text}</div>
-            ))}
-          </div>
-        </div>
-      );
-    }
-    const wasStopped = stopped || message.metadata?.stopped === true;
-    const awaitingApproval = work.tools.some(
-      (tool) => tool.interactive && tool.state === "input-available",
-    );
-    const workStatus = wasStopped
-      ? "stopped"
-      : awaitingApproval
-        ? "approval"
-        : active
-          ? "streaming"
-          : "settled";
-    const writtenAnswer =
-      answers.length > 0 ? (
-        <div
-          className={answerStyle}
-          data-answer="brunch"
-          data-streaming={active || undefined}
-        >
-          {answers.map((item) => (
-            <div className={markdownStyle} key={item.key}>
-              <ModelMarkdown>{item.part.text}</ModelMarkdown>
-            </div>
-          ))}
-        </div>
-      ) : null;
-    const showWork =
-      role === "assistant" &&
-      (active ||
-        wasStopped ||
-        work.reasoning.length > 0 ||
-        work.tools.length > 0);
+      inputs = next;
+    },
+    publish: () => {
+      if (published === inputs) return;
+      published = inputs;
+      for (const listener of listeners) listener();
+    },
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    getMessage: (messageId: string): HostMessage | undefined => {
+      const message = messagesById.get(messageId);
+      if (message === undefined) return undefined;
+      const { interactiveTools, resolveToolPresentation, hiddenToolNames } =
+        inputs;
+      const cached = entries.get(message);
+      if (
+        cached !== undefined &&
+        cached.interactiveTools === interactiveTools &&
+        cached.resolveToolPresentation === resolveToolPresentation &&
+        cached.hiddenToolNames === hiddenToolNames
+      ) {
+        return cached;
+      }
+      const entry: CachedHostMessage = {
+        message,
+        items: getMessageRenderItems(
+          message,
+          interactiveTools,
+          resolveToolPresentation,
+          hiddenToolNames,
+        ),
+        interactiveTools,
+        resolveToolPresentation,
+        hiddenToolNames,
+      };
+      entries.set(message, entry);
+      return entry;
+    },
+    getExperimentState: (toolCallId: string) =>
+      inputs.experimentStates?.[toolCallId],
+    offersExperimentCancel: () => inputs.offersExperimentCancel === true,
+    /** Read while a note renders; a changed note comes with a changed message. */
+    getRenderSystemMessage: () => inputs.renderSystemMessage,
+  };
+};
 
-    return (
-      <div
-        className={messageStyle({ role })}
-        data-role={role}
-        data-latest-answer={latestAnswer || undefined}
-        data-voice-origin={message.metadata?.source === "voice" || undefined}
-      >
-        {role === "user" && (
-          <div className={userTextStyle} data-user-bubble>
-            {message.metadata?.source === "voice" && <SentUsingVoiceMark />}
-            <div className={css({ minWidth: "[0]" })}>
-              {answers.map((item) => (
-                <div key={item.key}>
-                  <StreamingWords
-                    text={item.part.text}
-                    streaming={
-                      item.part.state === "streaming" &&
-                      message.metadata?.source === "voice"
-                    }
-                  />
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-        {brief && <VoiceInputProvenance brief={brief} />}
-        {voiceAgentReply && (
-          <div
-            className={answerStyle}
-            data-answer="voice-reply"
-            aria-busy={voiceAgentReply.state === "streaming"}
-          >
-            <StreamingWords
-              text={voiceAgentReply.text}
-              streaming={voiceAgentReply.state === "streaming"}
-            />
-          </div>
-        )}
-        {showWork && (
-          <BrunchWorkFold status={workStatus} preserveOpen>
-            {work.reasoning.map((item) => (
-              <AiAssistantReasoning
-                key={item.key}
-                isStreaming={active && item.part.state === "streaming"}
-                expandWhileStreaming
-                part={item.part}
-              />
-            ))}
-            <AiAssistantToolList
-              tools={work.tools}
-              active={active}
-              stopped={wasStopped}
-              preserveOpen
-              onInteractiveToolSubmit={(params) =>
-                handlersRef.current.onInteractiveToolSubmit?.(params)
-              }
-              onSelectToolTarget={(target) =>
-                handlersRef.current.onSelectToolTarget?.(target)
-              }
-            />
-          </BrunchWorkFold>
-        )}
-        {role === "assistant" && writtenAnswer}
-        {cards.map((item) =>
-          item.type === "experiment" ? (
-            <ExperimentCard
-              key={item.key}
-              part={item.part}
-              state={experimentStates?.[item.part.toolCallId]}
-              onCancel={onCancelExperiment}
-              onSelectToolTarget={(target) =>
-                handlersRef.current.onSelectToolTarget?.(target)
-              }
-            />
-          ) : (
-            <AiAssistantToolList
-              key={item.key}
-              tools={[item.tool]}
-              producedCard
-              onInteractiveToolSubmit={(params) =>
-                handlersRef.current.onInteractiveToolSubmit?.(params)
-              }
-              onSelectToolTarget={(target) =>
-                handlersRef.current.onSelectToolTarget?.(target)
-              }
-            />
-          ),
-        )}
-        {voiceAgentWrapUp && (
-          <div
-            className={answerStyle}
-            data-answer="voice-wrap-up"
-            aria-busy={voiceAgentWrapUp.state === "streaming"}
-          >
-            <StreamingWords
-              text={voiceAgentWrapUp.text}
-              streaming={voiceAgentWrapUp.state === "streaming"}
-            />
-          </div>
-        )}
-        {role === "assistant" && wasStopped && (
-          <div className={stoppedNoteStyle}>Response stopped</div>
-        )}
-        {role === "assistant" && writtenAnswer && !active && (
-          <div
-            className={css({
-              display: "flex",
-              gap: "1",
-              color: "neutral.s80",
-            })}
-            data-answer-actions
-          >
-            <Button
-              size="xs"
-              variant="ghost"
-              aria-label={copied ? "Answer copied" : "Copy answer"}
-              tooltip={copied ? "Copied" : "Copy"}
-              prefix={
-                <ExperimentalIcon name={copied ? "check" : "copy"} size={14} />
-              }
-              onClick={() => {
-                void (async () => {
-                  try {
-                    await navigator.clipboard.writeText(
-                      answers.map((answer) => answer.part.text).join("\n\n"),
-                    );
-                    setCopied(true);
-                  } catch {
-                    notifications.add(
-                      errorNotification("Could not copy the answer"),
-                    );
-                  }
-                })();
-              }}
-            />
-            {canRetry && (
-              <Button
-                size="xs"
-                variant="ghost"
-                aria-label="Retry answer"
-                tooltip="Retry as a new turn"
-                prefix={<ExperimentalIcon name="rotate" size={14} />}
-                onClick={() => handlersRef.current.onRetryMessage(message.id)}
-              />
-            )}
-          </div>
-        )}
-      </div>
-    );
-  },
-);
-BrunchMessage.displayName = "BrunchMessage";
+type TranscriptHost = ReturnType<typeof createTranscriptHost>;
 
-export const BrunchTranscript = ({
-  messages,
-  stopped,
-  noReply,
-  busy,
-  canRetry,
-  renderSystemMessage,
-  ...messageProps
-}: TranscriptProps & {
-  busy: boolean;
-  /** Whether a finished answer may be retried at all right now. */
-  canRetry: boolean;
-  /** The turn ended because a tool follow-up came back with nothing. */
-  noReply: boolean;
-  renderSystemMessage?: PetrinautAiAssistant["renderSystemMessage"];
+const TranscriptHostContext = createContext<TranscriptHost | null>(null);
+
+const useTranscriptHost = () => {
+  const host = use(TranscriptHostContext);
+  if (host === null) {
+    throw new Error(
+      "A transcript piece should render inside BrunchTranscriptHost",
+    );
+  }
+  return host;
+};
+
+const useHostMessage = (messageId: string) => {
+  const host = useTranscriptHost();
+  return useSyncExternalStore(host.subscribe, () => host.getMessage(messageId));
+};
+
+/**
+ * Gives the pieces below it the panel's messages and tool configuration. The
+ * store takes them while this renders, before the pieces below it do.
+ */
+export const BrunchTranscriptHost = ({
+  handlers,
+  children,
+  ...inputs
+}: TranscriptHostInputs & {
+  handlers: TranscriptHandlers;
+  children: ReactNode;
 }) => {
-  const firstUserIndex = messages.findIndex(
-    (message) => message.role === "user",
-  );
-  const latestAnswerId = messages.findLast(
-    (message) =>
-      message.role === "assistant" &&
-      message.parts.some(
-        (part) => part.type === "text" && part.text.trim().length > 0,
-      ),
-  )?.id;
-  // Host system notes can trail the turn they annotate while it streams.
-  const responseIndex = messages.findLastIndex(
-    (message) => message.role !== "system" && !isSpokenLine(message),
-  );
-  const responseRole = messages[responseIndex]?.role;
+  // The store takes its inputs during render, which the compiler would hold
+  // to the first render's values.
+  "use no memo";
+  const [host] = useState(createTranscriptHost);
+  host.update(inputs);
+  useLayoutEffect(() => {
+    host.handlers.current = handlers;
+    host.publish();
+  });
+  return <TranscriptHostContext value={host}>{children}</TranscriptHostContext>;
+};
 
+const ExperimentCardPiece = ({
+  part,
+}: {
+  part: Parameters<typeof ExperimentCard>[0]["part"];
+}) => {
+  const host = useTranscriptHost();
+  const state = useSyncExternalStore(host.subscribe, () =>
+    host.getExperimentState(part.toolCallId),
+  );
+  const cancellable = useSyncExternalStore(
+    host.subscribe,
+    host.offersExperimentCancel,
+  );
+  return (
+    <ExperimentCard
+      part={part}
+      state={state}
+      onCancel={
+        cancellable
+          ? (toolCallId) =>
+              host.handlers.current.onCancelExperiment?.(toolCallId)
+          : undefined
+      }
+      onSelectToolTarget={(target) =>
+        host.handlers.current.onSelectToolTarget?.(target)
+      }
+    />
+  );
+};
+
+const SystemNotePiece = ({ messageId }: { messageId: string }) => {
+  const host = useTranscriptHost();
+  const entry = useHostMessage(messageId);
+  if (entry === undefined) return null;
+  const content = host.getRenderSystemMessage()?.(entry.message);
+  return content === undefined ? (
+    <ThreadSystemNote
+      text={entry.items.answers.map((item) => item.part.text).join("\n")}
+    />
+  ) : (
+    <ThreadSystemNote>{content}</ThreadSystemNote>
+  );
+};
+
+const UserPiece = ({ messageId }: { messageId: string }) => {
+  const entry = useHostMessage(messageId);
+  const brief = entry?.items.brief;
+  return brief ? <VoiceInputProvenance brief={brief} /> : null;
+};
+
+const BeforeAnswerPiece = ({
+  messageId,
+  active,
+  stopped,
+}: Omit<ThreadPieceProps, "place">) => {
+  const host = useTranscriptHost();
+  const entry = useHostMessage(messageId);
+  if (entry === undefined) return null;
+  const { work, brief, voiceAgentReply } = entry.items;
+  const awaitingApproval = work.tools.some(
+    (tool) => tool.interactive && tool.state === "input-available",
+  );
+  const workStatus = stopped
+    ? "stopped"
+    : awaitingApproval
+      ? "approval"
+      : active
+        ? "streaming"
+        : "settled";
+  const showWork =
+    active || stopped || work.reasoning.length > 0 || work.tools.length > 0;
   return (
     <>
-      {messages.map((message, index) => (
-        <BrunchMessage
-          key={message.id}
-          message={message}
-          {...messageProps}
-          renderSystemMessage={
-            message.role === "system" ? renderSystemMessage : undefined
-          }
-          latestAnswer={message.id === latestAnswerId}
-          canRetry={canRetry && firstUserIndex >= 0 && index > firstUserIndex}
-          active={
-            busy && index === responseIndex && message.role === "assistant"
-          }
-          stopped={stopped && index === responseIndex}
-        />
-      ))}
-      {busy && responseRole !== "assistant" && (
+      {brief && <VoiceInputProvenance brief={brief} />}
+      {voiceAgentReply && (
         <div
-          className={messageStyle({ role: "assistant" })}
-          data-role="assistant"
+          className={answerStyle}
+          data-answer="voice-reply"
+          aria-busy={voiceAgentReply.state === "streaming"}
         >
-          <BrunchWorkPending label="Working…" />
+          <StreamingWords
+            text={voiceAgentReply.text}
+            streaming={voiceAgentReply.state === "streaming"}
+          />
         </div>
       )}
-      {stopped && responseRole === "user" && (
-        <div className={stoppedNoteStyle}>Response stopped</div>
+      {showWork && (
+        <BrunchWorkFold status={workStatus} preserveOpen>
+          {work.reasoning.map((item) => (
+            <AiAssistantReasoning
+              key={item.key}
+              isStreaming={active && item.part.state === "streaming"}
+              expandWhileStreaming
+              part={item.part}
+            />
+          ))}
+          <AiAssistantToolList
+            tools={work.tools}
+            active={active}
+            stopped={stopped}
+            preserveOpen
+            onInteractiveToolSubmit={(params) =>
+              host.handlers.current.onInteractiveToolSubmit?.(params)
+            }
+            onSelectToolTarget={(target) =>
+              host.handlers.current.onSelectToolTarget?.(target)
+            }
+          />
+        </BrunchWorkFold>
       )}
-      {noReply && (
-        <div className={stoppedNoteStyle} role="status">
-          No reply received
+    </>
+  );
+};
+
+const AfterAnswerPiece = ({ messageId }: { messageId: string }) => {
+  const host = useTranscriptHost();
+  const entry = useHostMessage(messageId);
+  if (entry === undefined) return null;
+  const { cards, voiceAgentWrapUp } = entry.items;
+  return (
+    <>
+      {cards.map((item) =>
+        item.type === "experiment" ? (
+          <ExperimentCardPiece key={item.key} part={item.part} />
+        ) : (
+          <AiAssistantToolList
+            key={item.key}
+            tools={[item.tool]}
+            producedCard
+            onInteractiveToolSubmit={(params) =>
+              host.handlers.current.onInteractiveToolSubmit?.(params)
+            }
+            onSelectToolTarget={(target) =>
+              host.handlers.current.onSelectToolTarget?.(target)
+            }
+          />
+        ),
+      )}
+      {voiceAgentWrapUp && (
+        <div
+          className={answerStyle}
+          data-answer="voice-wrap-up"
+          aria-busy={voiceAgentWrapUp.state === "streaming"}
+        >
+          <StreamingWords
+            text={voiceAgentWrapUp.text}
+            streaming={voiceAgentWrapUp.state === "streaming"}
+          />
         </div>
       )}
     </>
   );
 };
+
+/** The thread's `HostPiece`: today's components, placed by the thread. */
+export const BrunchTranscriptPiece = memo(
+  ({ messageId, place, active, stopped }: ThreadPieceProps) => {
+    switch (place) {
+      case "system-note":
+        return <SystemNotePiece messageId={messageId} />;
+      case "after-user-text":
+        return <UserPiece messageId={messageId} />;
+      case "before-answer":
+        return (
+          <BeforeAnswerPiece
+            messageId={messageId}
+            active={active}
+            stopped={stopped}
+          />
+        );
+      case "after-answer":
+        return <AfterAnswerPiece messageId={messageId} />;
+    }
+  },
+);
+BrunchTranscriptPiece.displayName = "BrunchTranscriptPiece";

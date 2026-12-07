@@ -18,7 +18,7 @@ import {
   pickedOption,
   pickOption,
 } from "../../../../conversation/question-kinds";
-import { isSpokenLine } from "./brunch-transcript";
+import { isSpokenLine } from "../use-panel-conversation/conversation-source";
 
 import type { PetrinautAiMessage } from "../types";
 

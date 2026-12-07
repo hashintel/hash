@@ -1,0 +1,257 @@
+import { MessagePrimitive, useAui, useAuiState } from "@assistant-ui/react";
+import { type ReactNode, use, useEffect, useState } from "react";
+
+import { Button, Icon } from "@hashintel/ds-components";
+import { css } from "@hashintel/ds-helpers/css";
+import { ExperimentalIcon } from "@hashintel/petrinaut/ui";
+
+import { ModelMarkdown } from "../ai-assistant-panel/ai-assistant-contents/shared/model-markdown";
+import { markdownStyle } from "./markdown-style";
+import { SentUsingVoiceMark } from "./sent-using-voice-mark";
+import {
+  answerActionsStyle,
+  answerStyle,
+  endingNoteStyle,
+  messageStyle,
+  systemNoteIconStyle,
+  systemNoteStyle,
+  userTextStyle,
+} from "./styles";
+import {
+  followsUserMessage,
+  isActive,
+  isPlaceholder,
+  isStopped,
+  latestAnswerIdOf,
+  retryPromptFor,
+  textOf,
+} from "./thread-rules";
+import { ThreadSettingsContext } from "./thread-settings";
+
+/**
+ * A system note: the thread's own plain note with its text, or the host's
+ * content in its place.
+ */
+export const ThreadSystemNote = ({
+  text,
+  children,
+}: {
+  text?: string;
+  children?: ReactNode;
+}) =>
+  children === undefined ? (
+    <div role="note" data-role="system" className={systemNoteStyle}>
+      <Icon name="info" size="xs" className={systemNoteIconStyle} />
+      <div>{text}</div>
+    </div>
+  ) : (
+    <div role="note" data-role="system">
+      {children}
+    </div>
+  );
+
+const SystemMessage = () => {
+  const { HostPiece } = use(ThreadSettingsContext);
+  const messageId = useAuiState((state) => state.message.id);
+  const text = useAuiState((state) => textOf(state.message.content));
+  return HostPiece === undefined ? (
+    <ThreadSystemNote text={text} />
+  ) : (
+    <HostPiece
+      messageId={messageId}
+      place="system-note"
+      active={false}
+      stopped={false}
+    />
+  );
+};
+
+const isVoice = (custom: Record<string, unknown>) => custom.source === "voice";
+
+const UserMessage = () => {
+  const { HostPiece } = use(ThreadSettingsContext);
+  const messageId = useAuiState((state) => state.message.id);
+  const content = useAuiState((state) => state.message.content);
+  const voice = useAuiState((state) => isVoice(state.message.metadata.custom));
+  return (
+    <div
+      className={messageStyle({ role: "user" })}
+      data-role="user"
+      data-voice-origin={voice || undefined}
+    >
+      <div className={userTextStyle} data-user-bubble>
+        {voice && <SentUsingVoiceMark />}
+        <div className={css({ minWidth: "[0]" })}>
+          {content.map((part, index) =>
+            part.type === "text" ? (
+              // eslint-disable-next-line react/no-array-index-key -- a part's place in its message is its identity
+              <div key={index}>{part.text}</div>
+            ) : null,
+          )}
+        </div>
+      </div>
+      {HostPiece && (
+        <HostPiece
+          messageId={messageId}
+          place="after-user-text"
+          active={false}
+          stopped={false}
+        />
+      )}
+    </div>
+  );
+};
+
+const AnswerText = () => {
+  const text = useAuiState((state) =>
+    state.part.type === "text" ? state.part.text : "",
+  );
+  return (
+    <div className={markdownStyle}>
+      <ModelMarkdown>{text}</ModelMarkdown>
+    </div>
+  );
+};
+
+const answerTextComponents = { Text: AnswerText };
+
+const AnswerActions = ({
+  messageId,
+  answer,
+}: {
+  messageId: string;
+  answer: string;
+}) => {
+  const { offersRetry, callbacks } = use(ThreadSettingsContext);
+  const aui = useAui();
+  const retryable = useAuiState(
+    (state) =>
+      offersRetry &&
+      !state.thread.isRunning &&
+      followsUserMessage(state.thread.messages, messageId),
+  );
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 1_200);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+  return (
+    <div className={answerActionsStyle} data-answer-actions>
+      <Button
+        size="xs"
+        variant="ghost"
+        aria-label={copied ? "Answer copied" : "Copy answer"}
+        tooltip={copied ? "Copied" : "Copy"}
+        prefix={<ExperimentalIcon name={copied ? "check" : "copy"} size={14} />}
+        onClick={() => {
+          void (async () => {
+            try {
+              await navigator.clipboard.writeText(answer);
+              setCopied(true);
+            } catch (error) {
+              callbacks.current.onCopyError?.(error);
+            }
+          })();
+        }}
+      />
+      {retryable && (
+        <Button
+          size="xs"
+          variant="ghost"
+          aria-label="Retry answer"
+          tooltip="Retry as a new turn"
+          prefix={<ExperimentalIcon name="rotate" size={14} />}
+          onClick={() => {
+            const prompt = retryPromptFor(
+              aui.thread().getState().messages,
+              messageId,
+            );
+            if (prompt) callbacks.current.onRetry?.(prompt);
+          }}
+        />
+      )}
+    </div>
+  );
+};
+
+const AssistantMessage = () => {
+  const { HostPiece } = use(ThreadSettingsContext);
+  const messageId = useAuiState((state) => state.message.id);
+  const content = useAuiState((state) => state.message.content);
+  const active = useAuiState((state) => isActive(state.message.status));
+  const stopped = useAuiState((state) => isStopped(state.message.status));
+  const noReply = useAuiState(
+    (state) => state.message.metadata.custom.noReply === true,
+  );
+  const voice = useAuiState((state) => isVoice(state.message.metadata.custom));
+  const latestAnswer = useAuiState(
+    (state) => latestAnswerIdOf(state.thread.messages) === state.message.id,
+  );
+  const textIndices = content.flatMap((part, index) =>
+    part.type === "text" ? [index] : [],
+  );
+  const hostPiece = (place: "before-answer" | "after-answer") =>
+    HostPiece && (
+      <HostPiece
+        messageId={messageId}
+        place={place}
+        active={active}
+        stopped={stopped}
+      />
+    );
+
+  return (
+    <>
+      <div
+        className={messageStyle({ role: "assistant" })}
+        data-role="assistant"
+        data-latest-answer={latestAnswer || undefined}
+        data-voice-origin={voice || undefined}
+      >
+        {hostPiece("before-answer")}
+        {textIndices.length > 0 && (
+          <div
+            className={answerStyle}
+            data-answer="brunch"
+            data-streaming={active || undefined}
+          >
+            {textIndices.map((index) => (
+              <MessagePrimitive.PartByIndex
+                key={index}
+                index={index}
+                components={answerTextComponents}
+              />
+            ))}
+          </div>
+        )}
+        {hostPiece("after-answer")}
+        {stopped && <div className={endingNoteStyle}>Response stopped</div>}
+        {textIndices.length > 0 && !active && (
+          <AnswerActions messageId={messageId} answer={textOf(content)} />
+        )}
+      </div>
+      {noReply && (
+        <div className={endingNoteStyle} role="status">
+          No reply received
+        </div>
+      )}
+    </>
+  );
+};
+
+const ThreadMessage = () => {
+  const role = useAuiState((state) => state.message.role);
+  const placeholder = useAuiState((state) => isPlaceholder(state.message));
+  if (placeholder) return null;
+  return role === "user" ? (
+    <UserMessage />
+  ) : role === "assistant" ? (
+    <AssistantMessage />
+  ) : (
+    <SystemMessage />
+  );
+};
+
+/** `ThreadPrimitive.Messages`'s render function: one component per message, by role. */
+export const renderThreadMessage = () => <ThreadMessage />;

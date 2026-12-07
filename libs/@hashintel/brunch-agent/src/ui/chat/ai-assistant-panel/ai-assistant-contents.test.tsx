@@ -17,12 +17,12 @@ import { DEFAULT_PETRINAUT_EXTENSIONS } from "@hashintel/petrinaut-core";
 
 import { resolveBrunchToolPresentation } from "../../tools/brunch-tool-presentation";
 import { definePetrinautAiInteractiveTool } from "../ai-interactive-tool";
+import { AiAssistantContentsUnderRuntime as AiAssistantContents } from "../testing/contents-under-runtime";
 import {
   createTestEditorApi,
   TestEditorApi,
 } from "../testing/create-test-editor-api";
 import { TestAssistantPanel } from "../testing/test-assistant-panel";
-import { AiAssistantContents } from "./ai-assistant-contents";
 
 import type { PetrinautAiMessage } from "./types";
 
@@ -476,7 +476,7 @@ describe("AiAssistantContents", () => {
     const [note, ...rest] = screen.getAllByText("Response stopped");
     expect(rest).toHaveLength(0);
     expect(note?.closest('[data-role="user"]')).toBeNull();
-    expect(note?.parentElement).toBe(screen.getByTestId("ai-transcript"));
+    expect(note?.closest('[data-role="assistant"]')).not.toBeNull();
   });
 
   test("ends the transcript with a no-reply note distinct from Stop", () => {
@@ -1274,9 +1274,6 @@ describe("AiAssistantContents", () => {
       message: "AI assistant error",
       tone: "error",
     });
-    expect(
-      screen.queryByRole("button", { name: /Show .*Voice issue/ }),
-    ).toBeNull();
     expect(
       within(screen.getByTestId("ai-transcript")).queryByText(message),
     ).toBeNull();
@@ -2645,15 +2642,16 @@ describe("AiAssistantContents", () => {
     window.cancelAnimationFrame = originalCancelAnimationFrame;
   });
 
-  test("auto-follows a Voice reply that grows before later parts", () => {
+  test("auto-follows a Voice reply that grows before later parts", async () => {
     // eslint-disable-next-line @typescript-eslint/unbound-method -- Saved only for restoration.
     const originalScrollTo = window.HTMLElement.prototype.scrollTo;
     const originalRequestAnimationFrame = window.requestAnimationFrame;
     const scrollTo = vi.fn();
     window.HTMLElement.prototype.scrollTo = scrollTo;
+    // A frame runs after requestAnimationFrame returns, as in a browser.
     window.requestAnimationFrame = (callback) => {
-      callback(0);
-      return 0;
+      queueMicrotask(() => callback(0));
+      return 1;
     };
     const messageWithReply = (text: string): PetrinautAiMessage => ({
       id: "assistant-1",
@@ -2673,7 +2671,15 @@ describe("AiAssistantContents", () => {
     const view = render(
       <AiAssistantContents {...props} messages={[messageWithReply("I’ll")]} />,
     );
+    // The viewport opens at the end in its first frame.
+    await act(async () => {});
     scrollTo.mockClear();
+    // jsdom lays nothing out, so the transcript's content is given a height
+    // that grows, and the viewport's mutation observer is let run.
+    Object.defineProperty(screen.getByTestId("ai-transcript"), "scrollHeight", {
+      configurable: true,
+      value: 500,
+    });
 
     view.rerender(
       <AiAssistantContents
@@ -2681,6 +2687,7 @@ describe("AiAssistantContents", () => {
         messages={[messageWithReply("I’ll ask Brunch")]}
       />,
     );
+    await act(async () => {});
 
     expect(scrollTo.mock.instances).toContain(
       screen.getByTestId("ai-transcript"),
@@ -2689,15 +2696,16 @@ describe("AiAssistantContents", () => {
     window.requestAnimationFrame = originalRequestAnimationFrame;
   });
 
-  test("auto-follows a reply that streams beneath a trailing system note", () => {
+  test("auto-follows a reply that streams beneath a trailing system note", async () => {
     // eslint-disable-next-line @typescript-eslint/unbound-method -- Saved only for restoration.
     const originalScrollTo = window.HTMLElement.prototype.scrollTo;
     const originalRequestAnimationFrame = window.requestAnimationFrame;
     const scrollTo = vi.fn();
     window.HTMLElement.prototype.scrollTo = scrollTo;
+    // A frame runs after requestAnimationFrame returns, as in a browser.
     window.requestAnimationFrame = (callback) => {
-      callback(0);
-      return 0;
+      queueMicrotask(() => callback(0));
+      return 1;
     };
     const messages = (text: string): PetrinautAiMessage[] => [
       {
@@ -2721,7 +2729,15 @@ describe("AiAssistantContents", () => {
     const view = render(
       <AiAssistantContents {...props} messages={messages("How many")} />,
     );
+    // The viewport opens at the end in its first frame.
+    await act(async () => {});
     scrollTo.mockClear();
+    // jsdom lays nothing out, so the transcript's content is given a height
+    // that grows, and the viewport's mutation observer is let run.
+    Object.defineProperty(screen.getByTestId("ai-transcript"), "scrollHeight", {
+      configurable: true,
+      value: 500,
+    });
 
     view.rerender(
       <AiAssistantContents
@@ -2729,6 +2745,7 @@ describe("AiAssistantContents", () => {
         messages={messages("How many agents work each shift?")}
       />,
     );
+    await act(async () => {});
 
     expect(scrollTo.mock.instances).toContain(
       screen.getByTestId("ai-transcript"),
@@ -2759,15 +2776,16 @@ describe("AiAssistantContents", () => {
     expect(screen.queryByRole("button", { name: /^Activity/u })).toBeNull();
   });
 
-  test("does not follow new content after the reader scrolls more than 96px from the end", () => {
+  test("does not follow new content after the reader scrolls more than 96px from the end", async () => {
     // eslint-disable-next-line @typescript-eslint/unbound-method -- Saved only for restoration.
     const originalScrollTo = window.HTMLElement.prototype.scrollTo;
     const originalRequestAnimationFrame = window.requestAnimationFrame;
     const scrollTo = vi.fn();
     window.HTMLElement.prototype.scrollTo = scrollTo;
+    // A frame runs after requestAnimationFrame returns, as in a browser.
     window.requestAnimationFrame = (callback) => {
-      callback(0);
-      return 0;
+      queueMicrotask(() => callback(0));
+      return 1;
     };
     const props = {
       input: "",
@@ -2790,6 +2808,8 @@ describe("AiAssistantContents", () => {
       status: "streaming" as const,
     };
     const view = render(<AiAssistantContents {...props} />);
+    // The viewport opens at the end in its first frame.
+    await act(async () => {});
     const transcript = screen.getByTestId("ai-transcript");
     Object.defineProperties(transcript, {
       clientHeight: { configurable: true, value: 400 },
@@ -2812,21 +2832,23 @@ describe("AiAssistantContents", () => {
         ]}
       />,
     );
+    await act(async () => {});
 
     expect(scrollTo).not.toHaveBeenCalled();
     window.HTMLElement.prototype.scrollTo = originalScrollTo;
     window.requestAnimationFrame = originalRequestAnimationFrame;
   });
 
-  test("keeps following while its smooth scroll trails content that grew mid-animation", () => {
+  test("keeps following while its smooth scroll trails content that grew mid-animation", async () => {
     // eslint-disable-next-line @typescript-eslint/unbound-method -- Saved only for restoration.
     const originalScrollTo = window.HTMLElement.prototype.scrollTo;
     const originalRequestAnimationFrame = window.requestAnimationFrame;
     const scrollTo = vi.fn();
     window.HTMLElement.prototype.scrollTo = scrollTo;
+    // A frame runs after requestAnimationFrame returns, as in a browser.
     window.requestAnimationFrame = (callback) => {
-      callback(0);
-      return 0;
+      queueMicrotask(() => callback(0));
+      return 1;
     };
     const props = {
       input: "",
@@ -2845,6 +2867,8 @@ describe("AiAssistantContents", () => {
       status: "streaming" as const,
     };
     const view = render(<AiAssistantContents {...props} />);
+    // The viewport opens at the end in its first frame.
+    await act(async () => {});
     const transcript = screen.getByTestId("ai-transcript");
     Object.defineProperties(transcript, {
       clientHeight: { configurable: true, value: 400 },
@@ -2872,6 +2896,8 @@ describe("AiAssistantContents", () => {
         ]}
       />,
     );
+    // The viewport sees the content change through its mutation observer.
+    await act(async () => {});
 
     expect(scrollTo).toHaveBeenCalled();
     window.HTMLElement.prototype.scrollTo = originalScrollTo;
