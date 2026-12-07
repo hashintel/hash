@@ -25,7 +25,7 @@ eval "$(mise activate bash --shims)"
 # false and the bundle omits every diagram, exiting 0, so dropping `d2` here
 # loses them all without failing the build.
 echo "Installing prerequisites"
-mise install --locked node npm:turbo ubi:terrastruct/d2
+mise install --locked node npm:turbo d2
 
 echo "Installing yarn dependencies"
 LEFTHOOK=0 yarn install --immutable
