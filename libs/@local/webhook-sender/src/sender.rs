@@ -1,5 +1,5 @@
 use alloc::vec::Vec;
-use core::{convert::Infallible, error::Error, fmt, future, time::Duration};
+use core::{error::Error, fmt, future, time::Duration};
 use std::time::{Instant, SystemTime};
 
 use bytes::Bytes;
@@ -72,12 +72,12 @@ pub trait Signer: Sync {
 }
 
 impl Signer for SigningKeys {
-    type Error = Infallible;
+    type Error = !;
 
     fn sign(
         &self,
         message: &WebhookMessage<'_>,
-    ) -> impl Future<Output = Result<HeaderMap, Report<Infallible>>> + Send {
+    ) -> impl Future<Output = Result<HeaderMap, Report<!>>> + Send {
         future::ready(Ok(Self::sign(self, message)))
     }
 }
