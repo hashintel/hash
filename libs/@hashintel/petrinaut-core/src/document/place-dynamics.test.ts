@@ -4,7 +4,7 @@ import {
   getPlaceDynamicsEquationIds,
   placeUsesDifferentialEquation,
   remapPlaceDynamics,
-  withoutDifferentialEquations,
+  removeDifferentialEquationTerms,
 } from "./place-dynamics";
 
 import type { Place } from "../types/sdcpn";
@@ -54,49 +54,42 @@ describe("placeUsesDifferentialEquation", () => {
   });
 });
 
-describe("withoutDifferentialEquations", () => {
-  it("returns the same place when nothing referenced the equations", () => {
-    const source = place({ dynamics: [{ differentialEquationId: "Orbit" }] });
-    expect(withoutDifferentialEquations(source, new Set(["Pull"]))).toBe(
-      source,
-    );
-    expect(withoutDifferentialEquations(source, new Set())).toBe(source);
-    const bare = place({});
-    expect(withoutDifferentialEquations(bare, new Set(["Orbit"]))).toBe(bare);
+describe("removeDifferentialEquationTerms", () => {
+  const removeFrom = (source: Place, equationIds: string[]): Place => {
+    removeDifferentialEquationTerms(source, new Set(equationIds));
+    return source;
+  };
+
+  it("leaves a place that referenced none of the equations as it was", () => {
+    expect(
+      removeFrom(place({ dynamics: [{ differentialEquationId: "Orbit" }] }), [
+        "Pull",
+      ]),
+    ).toEqual(place({ dynamics: [{ differentialEquationId: "Orbit" }] }));
+    expect(removeFrom(place({}), ["Orbit"])).toEqual(place({}));
   });
 
-  it("removes every term that referenced the equation", () => {
-    const source = place({
-      dynamics: [
-        { differentialEquationId: "Orbit" },
-        { differentialEquationId: "Pull" },
-        { differentialEquationId: "Orbit" },
-      ],
-    });
-    expect(withoutDifferentialEquations(source, new Set(["Orbit"]))).toEqual(
-      place({ dynamics: [{ differentialEquationId: "Pull" }] }),
-    );
-  });
-
-  it("removes the terms of several equations at once", () => {
+  it("removes every term of each equation, keeping the list", () => {
     const source = place({
       dynamics: [
         { differentialEquationId: "Orbit" },
         { differentialEquationId: "Pull" },
         { differentialEquationId: "Drag" },
+        { differentialEquationId: "Orbit" },
       ],
     });
-    expect(
-      withoutDifferentialEquations(source, new Set(["Orbit", "Drag"])),
-    ).toEqual(place({ dynamics: [{ differentialEquationId: "Pull" }] }));
+    const terms = source.dynamics;
+    expect(removeFrom(source, ["Orbit", "Drag"])).toEqual(
+      place({ dynamics: [{ differentialEquationId: "Pull" }] }),
+    );
+    expect(source.dynamics).toBe(terms);
   });
 
   it("leaves an empty list when the last term goes", () => {
     expect(
-      withoutDifferentialEquations(
-        place({ dynamics: [{ differentialEquationId: "Orbit" }] }),
-        new Set(["Orbit"]),
-      ),
+      removeFrom(place({ dynamics: [{ differentialEquationId: "Orbit" }] }), [
+        "Orbit",
+      ]),
     ).toEqual(place({ dynamics: [] }));
   });
 });

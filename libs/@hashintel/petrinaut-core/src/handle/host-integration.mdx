@@ -245,6 +245,12 @@ emits patches, ships undo/redo history, and sanitizes for disabled extensions.
 Use it when Petrinaut can own the working copy and the host only seeds it and
 saves snapshots.
 
+It refuses a change that a mergeable document such as Automerge could not
+take: one that sets a value to `undefined`, or replaces a list rather than
+editing its items. `change()` throws, and the document stays as it was. Delete
+a property rather than setting it to `undefined`, and splice, push or assign
+items of a list rather than assigning a new list.
+
 ```ts
 import { createJsonDocHandle, toPetrinautId } from "@hashintel/petrinaut-core";
 

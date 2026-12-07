@@ -35,7 +35,7 @@ import {
 import {
   getPlaceDynamicsEquationIds,
   placeUsesDifferentialEquation,
-  withoutDifferentialEquations,
+  removeDifferentialEquationTerms,
 } from "../document/place-dynamics";
 import {
   DEFAULT_PETRINAUT_EXTENSIONS,
@@ -62,6 +62,7 @@ import {
   transitionSchema,
   type MutationActionInput,
 } from "./action-schemas";
+import { assignPropertyInPlace, assignRecordInPlace } from "./assign-in-place";
 import { generateDefaultTransitionKernelCode } from "./default-codes";
 import { reconcileDocument, snapshotDocument } from "./reconcile-document";
 import {
@@ -243,17 +244,17 @@ const getFusions = (net: MutableNet): Fusion[] => {
  * is cleared: absent is its unset state, so the key goes rather than holding
  * `undefined`.
  */
-const assignUpdate = <Target extends object>(
+const assignUpdate = <Target extends Record<string, unknown>>(
   target: Target,
   update: Partial<Target>,
 ): void => {
-  const assigned = target;
-  for (const key of Object.keys(update) as (keyof Target)[]) {
-    const value = update[key];
+  const record: Record<string, unknown> = target;
+  const source: Record<string, unknown> = update;
+  for (const [key, value] of Object.entries(source)) {
     if (value === undefined) {
-      delete assigned[key];
+      delete record[key];
     } else {
-      assigned[key] = value;
+      assignPropertyInPlace(record, key, value);
     }
   }
 };
@@ -1071,7 +1072,10 @@ export function createPetrinautActions(
             if (place.isPort !== true) {
               delete place.portDirection;
             }
-            Object.assign(place, sanitizePlaceForExtensions(place, extensions));
+            assignRecordInPlace(
+              place,
+              sanitizePlaceForExtensions(place, extensions),
+            );
             placeSchema.parse(place);
             assertPlaceDynamicsReferences(place, net.differentialEquations);
             // A place that stops being a port can no longer be reached from
@@ -1553,9 +1557,9 @@ export function createPetrinautActions(
           }
         }
         const removed = new Set([parsed.equationId]);
-        net.places = net.places.map((place) =>
-          withoutDifferentialEquations(place, removed),
-        );
+        for (const place of net.places) {
+          removeDifferentialEquationTerms(place, removed);
+        }
       });
     },
     addParameter(input) {
@@ -1767,14 +1771,19 @@ export function createPetrinautActions(
           );
         }
         // An interface has one entry: what it had goes, with any double a
-        // document was loaded with.
-        dropImplementations(sdcpn, (entry) =>
-          sameComponent(entry.interface, iface),
-        );
+        // document was loaded with. The list stays while an entry is added
+        // back, so the change edits it rather than replacing it.
+        const targetSdcpn = sdcpn;
+        if (targetSdcpn.implementations) {
+          removeWhere(targetSdcpn.implementations, (entry) =>
+            sameComponent(entry.interface, iface),
+          );
+        }
         if (component) {
-          const targetSdcpn = sdcpn;
           targetSdcpn.implementations ??= [];
           targetSdcpn.implementations.push({ interface: iface, component });
+        } else if (targetSdcpn.implementations?.length === 0) {
+          delete targetSdcpn.implementations;
         }
       });
     },
@@ -2102,9 +2111,9 @@ export function createPetrinautActions(
           removeWhere(net.differentialEquations, ({ id }) =>
             equationIds.has(id),
           );
-          net.places = net.places.map((place) =>
-            withoutDifferentialEquations(place, equationIds),
-          );
+          for (const place of net.places) {
+            removeDifferentialEquationTerms(place, equationIds);
+          }
         }
 
         removeWhere(net.parameters, ({ id }) => parameterIds.has(id));

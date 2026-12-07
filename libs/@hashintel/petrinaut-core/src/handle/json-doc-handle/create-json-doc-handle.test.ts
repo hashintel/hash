@@ -291,6 +291,40 @@ describe("createJsonDocHandle", () => {
   });
 });
 
+describe("createJsonDocHandle changes a mergeable document could not take", () => {
+  it("refuses a change that replaces a list or sets a value to undefined, leaving the document as it was", () => {
+    const handle = createJsonDocHandle({ initial: coloured() });
+    const before = handle.doc();
+    const listener = vi.fn();
+    handle.subscribe(listener);
+
+    expect(() =>
+      handle.change((draft) => {
+        draft.places = draft.places.map((place) => ({ ...place, x: 10 }));
+      }),
+    ).toThrow("the list at `places` was replaced");
+    expect(() =>
+      handle.change((draft) => {
+        draft.places[0]!.visualizerCode = undefined;
+      }),
+    ).toThrow("`places/0/visualizerCode` was set to `undefined`");
+
+    expect(handle.doc()).toBe(before);
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it("takes changes that edit lists in place and add new ones", () => {
+    const handle = createJsonDocHandle({ initial: coloured() });
+    handle.change((draft) => {
+      draft.places[0]!.x = 10;
+      draft.places[0]!.dynamics!.splice(0, 1);
+      draft.scenarios ??= [];
+      delete draft.places[0]!.visualizerCode;
+    });
+    expect(handle.doc()?.places[0]).toMatchObject({ x: 10, dynamics: [] });
+  });
+});
+
 describe("createPetrinaut", () => {
   it("observes its handle only while a resource has subscribers", () => {
     const sourceHandle = createJsonDocHandle({ initial: empty() });
