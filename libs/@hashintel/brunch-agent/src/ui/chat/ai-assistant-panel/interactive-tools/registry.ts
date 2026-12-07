@@ -14,6 +14,10 @@ import type { InteractiveToolCall, InteractiveToolDefinition } from "./types";
  * invoking the writable callback, and the AI surface renders the registered
  * widget. Once the user interacts with the widget, the surface calls the
  * dispatcher's `onInteractiveToolSubmit` to commit a tool output to the chat.
+ *
+ * A host tool registered under a built-in's name replaces the built-in for
+ * that host: {@link getInteractiveTool} never consults the built-in then, even
+ * for a call the host tool declines.
  */
 export const interactiveTools: Record<
   string,
@@ -40,33 +44,25 @@ export const getInteractiveTool = (
       `Interactive AI tool registered more than once: ${toolName}`,
     );
   }
-  if (builtInDescriptor && matchingHostTools.length > 0) {
-    throw new Error(
-      `Host interactive AI tool conflicts with a built-in tool: ${toolName}`,
-    );
-  }
 
   const hostDefinition = matchingHostTools[0]
     ? getPetrinautAiInteractiveToolDefinition(matchingHostTools[0])
     : undefined;
   const descriptor: InteractiveToolDefinition<unknown, unknown> | undefined =
-    builtInDescriptor
-      ? (builtInDescriptor as unknown as InteractiveToolDefinition<
-          unknown,
-          unknown
-        >)
-      : hostDefinition
-        ? {
-            toolName: hostDefinition.toolName,
-            placement: hostDefinition.placement,
-            shouldHandle: (_input, call) =>
-              hostDefinition.shouldHandle?.(call) ?? true,
-            parseInput: hostDefinition.parseInput,
-            parseOutput: hostDefinition.parseOutput,
-            fromComposerText: hostDefinition.fromComposerText,
-            Widget: hostDefinition.component,
-          }
-        : undefined;
+    hostDefinition
+      ? {
+          toolName: hostDefinition.toolName,
+          placement: hostDefinition.placement,
+          shouldHandle: (_input, call) =>
+            hostDefinition.shouldHandle?.(call) ?? true,
+          parseInput: hostDefinition.parseInput,
+          parseOutput: hostDefinition.parseOutput,
+          fromComposerText: hostDefinition.fromComposerText,
+          Widget: hostDefinition.component,
+        }
+      : (builtInDescriptor as
+          | InteractiveToolDefinition<unknown, unknown>
+          | undefined);
   if (!descriptor) {
     return undefined;
   }

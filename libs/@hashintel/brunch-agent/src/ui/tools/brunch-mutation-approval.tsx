@@ -4,10 +4,12 @@ import { brunchTools } from "@hashintel/brunch-agent";
 import { Button } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 import {
+  aiCommandActionInputSchemas,
   mutationActionInputSchemas,
   parseArcEndpointKey,
   parseArcId,
   updatePrunesReferences,
+  type AiCommandActionName,
   type ArcEndpoint,
   type SDCPN,
 } from "@hashintel/petrinaut-core";
@@ -75,6 +77,7 @@ export interface BrunchMutationApprovalCoordinator {
 }
 
 const saveToolName = brunchTools.appSaveNet;
+const layoutToolName = "applyAutoLayout" satisfies AiCommandActionName;
 
 /**
  * What the host's own Save would do with the open document now: the title and
@@ -133,8 +136,23 @@ const savePolicy: ApprovalPolicy = {
   deniedReason: "The user declined this save; nothing was saved.",
 };
 
+/**
+ * An auto layout the agent asks about first moves the person's arrangement,
+ * which they decide on each time, so Always allow never covers it.
+ */
+const layoutPolicy: ApprovalPolicy = {
+  canAlwaysAllow: false,
+  stoppedReason:
+    "The auto layout was stopped before approval; nothing changed.",
+  deniedReason: "The user declined the auto layout; nothing changed.",
+};
+
 const policyFor = (toolName: string): ApprovalPolicy =>
-  toolName === saveToolName ? savePolicy : destructiveEditPolicy;
+  toolName === saveToolName
+    ? savePolicy
+    : toolName === layoutToolName
+      ? layoutPolicy
+      : destructiveEditPolicy;
 
 const canAlwaysAllow = (toolName: string) => policyFor(toolName).canAlwaysAllow;
 
@@ -251,11 +269,15 @@ const parseIssuedInput = (toolName: string, input: unknown): unknown => {
   return tool.inputParser.parse(input);
 };
 
+/** Whether the agent asked the person before this auto layout. */
+const asksBeforeLayout = (input: unknown): boolean =>
+  aiCommandActionInputSchemas.applyAutoLayout.parse(input).askUserFirst;
+
 /**
  * Whether the user approves a call first: every call of a tool that removes
- * what the user built, and a call of an update that would take arcs or fusion
- * memberships off `definition`, the open document. With none open there is
- * nothing to take.
+ * what the user built, an auto layout the agent asks about first, and a call
+ * of an update that would take arcs or fusion memberships off `definition`,
+ * the open document. With none open there is nothing to take.
  */
 const requiresBrunchMutationApproval = (
   toolName: string,
@@ -265,6 +287,7 @@ const requiresBrunchMutationApproval = (
   const { destructive, prunes } = browserToolFacts(toolName);
   return (
     destructive ||
+    (toolName === layoutToolName && asksBeforeLayout(input)) ||
     (prunes &&
       definition !== undefined &&
       canonicalCallsOf(toolName, input).some((call) =>
@@ -670,6 +693,30 @@ export const createBrunchSaveApprovalWidget = (
 };
 
 /**
+ * The card for an auto layout the agent asks about first: Allow or Deny,
+ * never Always allow.
+ */
+export const createBrunchLayoutApprovalWidget = (
+  coordinator: BrunchMutationApprovalCoordinator,
+) => {
+  const Widget = ({ toolCallId }: WidgetProps) => (
+    <section className={containerStyle} aria-label="Approve auto layout">
+      <strong>Run auto layout?</strong>
+      <p className={css({ fontSize: "sm" })}>
+        The assistant suggests running auto layout on the net. This may
+        reposition places and transitions.
+      </p>
+      <ApprovalActions
+        coordinator={coordinator}
+        toolCallId={toolCallId}
+        toolName={layoutToolName}
+      />
+    </section>
+  );
+  return Widget;
+};
+
+/**
  * Approval widgets for the calls in `pending`, a coordinator snapshot. Build
  * them from each new snapshot: a widget shows only while its call waits.
  */
@@ -679,12 +726,13 @@ type ApprovalComponent = ComponentType<
 
 export type BrunchMutationApprovalComponents = Readonly<
   Record<string, ApprovalComponent> &
-    Partial<Record<typeof saveToolName, ApprovalComponent>>
+    Partial<Record<typeof saveToolName, ApprovalComponent>> &
+    Record<typeof layoutToolName, ApprovalComponent>
 >;
 
 /**
- * One approval widget per tool with calls to approve, and the save card when
- * the host can save. Create once per coordinator and reuse across snapshots,
+ * One approval widget per tool with calls to approve, the auto layout card,
+ * and the save card when the host can save. Create once per coordinator and reuse across snapshots,
  * so a waiting approval re-renders instead of remounting.
  */
 export const createBrunchMutationApprovalComponents = (
@@ -702,6 +750,7 @@ export const createBrunchMutationApprovalComponents = (
       return [toolName, component];
     }),
   ) as Record<string, ApprovalComponent>),
+  [layoutToolName]: createBrunchLayoutApprovalWidget(coordinator),
   ...(hostSave === undefined
     ? {}
     : {
@@ -721,6 +770,8 @@ export const createBrunchMutationApprovalInteractiveTools = (
   pending: ReadonlySet<string>,
 ): readonly PetrinautAiInteractiveTool[] => {
   const saveComponent = components[saveToolName];
+  const pendingCall = ({ toolCallId }: { readonly toolCallId: string }) =>
+    pending.has(toolCallId);
   return [
     ...approvalToolNames.flatMap((toolName) => {
       const component = components[toolName];
@@ -734,10 +785,19 @@ export const createBrunchMutationApprovalInteractiveTools = (
               },
               outputParser: passthrough,
               // Earlier rows of the same tool keep their normal presentation.
-              shouldHandle: ({ toolCallId }) => pending.has(toolCallId),
+              shouldHandle: pendingCall,
               component,
             }),
           ];
+    }),
+    definePetrinautAiInteractiveTool<unknown, unknown>({
+      toolName: layoutToolName,
+      inputParser: {
+        parse: (value) => parseIssuedInput(layoutToolName, value),
+      },
+      outputParser: passthrough,
+      shouldHandle: pendingCall,
+      component: components[layoutToolName],
     }),
     ...(saveComponent === undefined
       ? []
@@ -746,7 +806,7 @@ export const createBrunchMutationApprovalInteractiveTools = (
             toolName: saveToolName,
             inputParser: saveInputParser,
             outputParser: passthrough,
-            shouldHandle: ({ toolCallId }) => pending.has(toolCallId),
+            shouldHandle: pendingCall,
             component: saveComponent,
           }),
         ]),

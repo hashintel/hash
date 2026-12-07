@@ -39,6 +39,12 @@ import {
 } from "@hashintel/petrinaut/react";
 
 import { createInBandBrowserCalls } from "../../client/tools/in-band-browser-call";
+import {
+  createBrunchMutationAdmission,
+  createBrunchMutationApprovalComponents,
+  createBrunchMutationApprovalCoordinator,
+  createBrunchMutationApprovalInteractiveTools,
+} from "../tools/brunch-mutation-approval";
 import { hashPetrinautHostTools } from "../tools/hash-petrinaut-host-tools";
 import { createHashPetrinautSaveTool } from "../tools/hash-petrinaut-save";
 import {
@@ -4468,6 +4474,246 @@ describe("AiAssistantPanel composer submissions", () => {
     ]);
     expect(run).not.toHaveBeenCalled();
     expect(admit).not.toHaveBeenCalled();
+  });
+
+  /**
+   * Brunch with a net open: the server issues an ask-first `applyAutoLayout`
+   * as a held call, and Brunch's admission and approval tools decide it.
+   * `claim` stands in for the server's answer to the page's claim, so a test
+   * can hold it while the part is already drawn.
+   */
+  const renderHeldAutoLayout = (claim: Promise<void> = Promise.resolve()) => {
+    const binding = { conversationId: "conversation", documentId: "net" };
+    const posts: { path: string; body: unknown }[] = [];
+    let settle = (_post: { path: string; body: unknown }) => {};
+    const settled = new Promise<{ path: string; body: unknown }>((resolve) => {
+      settle = resolve;
+    });
+    let claimRequested = false;
+    // The Brunch server: it issues the held call on the first claim.
+    const brunchFetch = vi.fn<typeof fetch>(async (url, init) => {
+      const path = new URL(url instanceof Request ? url.url : url.toString())
+        .pathname;
+      const body: unknown =
+        typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
+      if (init?.method === "POST") {
+        if (!path.endsWith("/lease")) {
+          posts.push({ path, body });
+          settle({ path, body });
+        }
+        return new Response(null, { status: 200 });
+      }
+      claimRequested = true;
+      await claim;
+      return Response.json({
+        capability: "capability",
+        binding: canonicalContent(binding),
+        toolName: "applyAutoLayout",
+        input: { askUserFirst: true },
+      });
+    });
+    const coordinator = createBrunchMutationApprovalCoordinator();
+    let readDefinition = (): SDCPN | undefined => undefined;
+    const calls = createInBandBrowserCalls({
+      client: Promise.resolve({
+        url: "http://brunch.local/agents/hash/instance",
+      } as FlueClient),
+      actorKey: "owner",
+      fetch: brunchFetch,
+      binding,
+      metadataFor: () => undefined,
+      prepareInput: () => {},
+      admit: createBrunchMutationAdmission(coordinator, () => readDefinition()),
+      acceptsRevision: () => true,
+    });
+    // Only the first request streams the call, and the server holds the turn
+    // open until the page settles it; the continuation is empty.
+    let requests = 0;
+    const sendMessages = vi.fn<PetrinautAiTransport["sendMessages"]>(async () =>
+      ++requests > 1
+        ? streamChunks([])
+        : new ReadableStream<UIMessageChunk>({
+            async start(controller) {
+              controller.enqueue({ type: "start-step" });
+              controller.enqueue({
+                type: "tool-input-available",
+                dynamic: true,
+                toolCallId: "layout-1",
+                toolName: "applyAutoLayout",
+                input: { askUserFirst: true },
+              });
+              const { path, body } = await settled;
+              controller.enqueue(
+                path.endsWith("/fail")
+                  ? {
+                      type: "tool-output-error",
+                      dynamic: true,
+                      toolCallId: "layout-1",
+                      errorText: "The browser could not run applyAutoLayout.",
+                    }
+                  : {
+                      type: "tool-output-available",
+                      dynamic: true,
+                      toolCallId: "layout-1",
+                      output: (body as { output?: unknown } | undefined)
+                        ?.output,
+                    },
+              );
+              controller.enqueue({ type: "finish-step" });
+              controller.enqueue({ type: "finish", finishReason: "stop" });
+              controller.close();
+            },
+          }),
+    );
+    // Brunch passes its approval tools, rebuilt from each pending snapshot.
+    const approvalComponents =
+      createBrunchMutationApprovalComponents(coordinator);
+    const aiAssistantWith = (
+      pending: ReadonlySet<string>,
+    ): PetrinautAiAssistant => ({
+      transport: { reconnectToStream: async () => null, sendMessages },
+      inBandBrowserTools: { has: calls.has, run: calls.run },
+      interactiveTools: createBrunchMutationApprovalInteractiveTools(
+        approvalComponents,
+        pending,
+      ),
+    });
+    const captureException = vi.fn();
+    const { instance, rerenderPanel } = renderTestPanel({
+      aiAssistant: aiAssistantWith(coordinator.getPendingSnapshot()),
+      errorTracker: { captureException },
+      initialMessage: "Tidy the layout",
+      petriNetDefinition: nonEmptySDCPN,
+    });
+    readDefinition = () => instance.definition.get();
+    const unsubscribe = coordinator.subscribe(() =>
+      rerenderPanel(aiAssistantWith(coordinator.getPendingSnapshot())),
+    );
+    const layout = vi.spyOn(instance.commands, "applyAutoLayout");
+    return {
+      posts,
+      layout,
+      sendMessages,
+      captureException,
+      unsubscribe,
+      claimRequested: () => claimRequested,
+    };
+  };
+
+  const layoutResultPost = (output: unknown) => ({
+    path: "/agents/hash/instance/browser-calls/layout-1",
+    body: expect.objectContaining({
+      toolName: "applyAutoLayout",
+      output,
+    }) as unknown,
+  });
+
+  test("asks before an ask-first auto layout issued in band, and Allow applies it", async () => {
+    const { posts, layout, captureException, unsubscribe } =
+      renderHeldAutoLayout();
+
+    expect(await screen.findByRole("button", { name: "Deny" })).not.toBeNull();
+    fireEvent.click(await screen.findByRole("button", { name: "Allow" }));
+    await waitFor(() => expect(layout).toHaveBeenCalledOnce());
+    await waitFor(() =>
+      expect(posts).toEqual([
+        layoutResultPost(expect.objectContaining({ applied: true }) as unknown),
+      ]),
+    );
+    expect(captureException).not.toHaveBeenCalled();
+    unsubscribe();
+  });
+
+  test("tells the agent nothing changed when the person denies an ask-first auto layout issued in band", async () => {
+    const { posts, layout, captureException, unsubscribe } =
+      renderHeldAutoLayout();
+
+    expect(
+      await screen.findByRole("region", { name: "Approve auto layout" }),
+    ).not.toBeNull();
+    expect(screen.queryByRole("button", { name: "Always allow" })).toBeNull();
+    fireEvent.click(await screen.findByRole("button", { name: "Deny" }));
+    await waitFor(() =>
+      expect(posts).toEqual([
+        layoutResultPost({
+          applied: false,
+          reason: "The user declined the auto layout; nothing changed.",
+        }),
+      ]),
+    );
+    expect(layout).not.toHaveBeenCalled();
+    expect(captureException).not.toHaveBeenCalled();
+    unsubscribe();
+  });
+
+  test("asks only once the server issues an ask-first auto layout drawn before it", async () => {
+    let answerClaim = () => {};
+    const claim = new Promise<void>((resolve) => {
+      answerClaim = resolve;
+    });
+    const {
+      posts,
+      layout,
+      sendMessages,
+      captureException,
+      unsubscribe,
+      claimRequested,
+    } = renderHeldAutoLayout(claim);
+
+    // The part is drawn and its call claimed, but the server hasn't issued it.
+    await waitFor(() => expect(claimRequested()).toBe(true));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(screen.queryByRole("button", { name: "Allow" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Deny" })).toBeNull();
+    expect(posts).toEqual([]);
+
+    answerClaim();
+    fireEvent.click(await screen.findByRole("button", { name: "Allow" }));
+    await waitFor(() => expect(layout).toHaveBeenCalledOnce());
+    await waitFor(() =>
+      expect(posts).toEqual([
+        layoutResultPost(expect.objectContaining({ applied: true }) as unknown),
+      ]),
+    );
+    await waitFor(() => expect(sendMessages).toHaveBeenCalled());
+    expect(captureException).not.toHaveBeenCalled();
+    unsubscribe();
+  });
+
+  test("keeps the built-in auto layout prompt where the host holds no calls", async () => {
+    let requests = 0;
+    const sendMessages = vi.fn<PetrinautAiTransport["sendMessages"]>(async () =>
+      streamChunks(
+        ++requests > 1
+          ? [{ type: "finish", finishReason: "stop" }]
+          : [
+              { type: "start-step" },
+              {
+                type: "tool-input-available",
+                toolCallId: "layout-1",
+                toolName: "applyAutoLayout",
+                input: { askUserFirst: true },
+              },
+              { type: "finish-step" },
+              { type: "finish", finishReason: "tool-calls" },
+            ],
+      ),
+    );
+    const { instance } = renderTestPanel({
+      aiAssistant: {
+        transport: { reconnectToStream: async () => null, sendMessages },
+      },
+      initialMessage: "Tidy the layout",
+      petriNetDefinition: nonEmptySDCPN,
+    });
+    const layout = vi.spyOn(instance.commands, "applyAutoLayout");
+
+    expect(
+      await screen.findByText(/The assistant suggests running auto-layout/),
+    ).not.toBeNull();
+    fireEvent.click(await screen.findByRole("button", { name: "Allow" }));
+    await waitFor(() => expect(layout).toHaveBeenCalledOnce());
+    await waitFor(() => expect(sendMessages).toHaveBeenCalledTimes(2));
   });
 
   test("keeps hosts seeing a busy conversation between a tool-calls step and its follow-up", async () => {

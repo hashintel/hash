@@ -20,6 +20,7 @@ import {
 import { pruningUpdateActions } from "@hashintel/petrinaut-core/ai";
 
 import { createInBandBrowserCalls } from "../../client/tools/in-band-browser-call";
+import { getInteractiveTool } from "../chat/ai-assistant-panel/interactive-tools/registry";
 import {
   createBrunchMutationAdmission,
   createBrunchMutationApprovalComponents,
@@ -583,6 +584,120 @@ describe("Brunch save approval card", () => {
         save: vi.fn<BrunchHostSave["save"]>(),
       }),
     ).toContain(brunchTools.appSaveNet);
+  });
+});
+
+describe("Brunch auto layout approval", () => {
+  const admitLayout = (
+    coordinator: ReturnType<typeof createBrunchMutationApprovalCoordinator>,
+    askUserFirst: boolean,
+  ) =>
+    createBrunchMutationAdmission(
+      coordinator,
+      () => undefined,
+    )({
+      toolCallId: "layout-1",
+      toolName: "applyAutoLayout",
+      input: { askUserFirst },
+      signal: new AbortController().signal,
+    });
+
+  test("admits an auto layout the agent doesn't ask about without asking", async () => {
+    const coordinator = createBrunchMutationApprovalCoordinator();
+    const request = vi.spyOn(coordinator, "request");
+    await expect(admitLayout(coordinator, false)).resolves.toEqual({
+      admitted: true,
+    });
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  test("asks before an ask-first auto layout, and Allow admits it", async () => {
+    const coordinator = createBrunchMutationApprovalCoordinator();
+    const admission = admitLayout(coordinator, true);
+    expect(coordinator.hasPending("layout-1")).toBe(true);
+    coordinator.resolve("layout-1", "allow");
+    await expect(admission).resolves.toEqual({ admitted: true });
+  });
+
+  test("a denied auto layout settles as not applied, saying nothing changed", async () => {
+    const coordinator = createBrunchMutationApprovalCoordinator();
+    const admission = admitLayout(coordinator, true);
+    coordinator.resolve("layout-1", "deny");
+    await expect(admission).resolves.toEqual({
+      admitted: false,
+      output: {
+        applied: false,
+        reason: "The user declined the auto layout; nothing changed.",
+      },
+    });
+  });
+
+  test("a stopped auto layout settles as not applied, saying nothing changed", async () => {
+    const coordinator = createBrunchMutationApprovalCoordinator();
+    const admission = admitLayout(coordinator, true);
+    coordinator.close();
+    await expect(admission).resolves.toEqual({
+      admitted: false,
+      output: {
+        applied: false,
+        reason: "The auto layout was stopped before approval; nothing changed.",
+      },
+    });
+  });
+
+  test("Always allow for destructive edits doesn't cover an ask-first auto layout", async () => {
+    const coordinator = createBrunchMutationApprovalCoordinator();
+    const removal = coordinator.request({
+      toolCallId: "remove-1",
+      toolName: "removePlace",
+      signal: new AbortController().signal,
+    });
+    coordinator.resolve("remove-1", "always-allow");
+    await removal;
+    void admitLayout(coordinator, true);
+    expect(coordinator.hasPending("layout-1")).toBe(true);
+    coordinator.close();
+  });
+
+  test("shows its card only while the call waits, offering only Allow and Deny", async () => {
+    const coordinator = createBrunchMutationApprovalCoordinator();
+    const components = createBrunchMutationApprovalComponents(coordinator);
+    const call = {
+      toolName: "applyAutoLayout",
+      toolCallId: "layout-1",
+      input: { askUserFirst: true },
+    };
+    const shownFor = (pending: ReadonlySet<string>) =>
+      getInteractiveTool(
+        call,
+        createBrunchMutationApprovalInteractiveTools(components, pending),
+      ) !== undefined;
+    expect(shownFor(coordinator.getPendingSnapshot())).toBe(false);
+
+    const admission = admitLayout(coordinator, true);
+    expect(shownFor(coordinator.getPendingSnapshot())).toBe(true);
+    const LayoutCard = components.applyAutoLayout;
+    render(
+      <LayoutCard
+        input={{ askUserFirst: true }}
+        state="awaiting"
+        submit={vi.fn()}
+        toolCallId="layout-1"
+      />,
+    );
+
+    expect(
+      screen.getByRole("region", { name: "Approve auto layout" }),
+    ).not.toBeNull();
+    expect(
+      screen.getByText(/suggests running auto layout on the net/iu),
+    ).not.toBeNull();
+    expect(
+      screen.getAllByRole("button").map((button) => button.textContent),
+    ).toEqual(["Allow", "Deny"]);
+    fireEvent.click(screen.getByRole("button", { name: "Allow" }));
+    await expect(admission).resolves.toEqual({ admitted: true });
+    expect(shownFor(coordinator.getPendingSnapshot())).toBe(false);
   });
 });
 

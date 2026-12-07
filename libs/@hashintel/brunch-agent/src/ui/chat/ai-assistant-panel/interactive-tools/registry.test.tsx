@@ -1,6 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 
 import { definePetrinautAiInteractiveTool } from "../../ai-interactive-tool";
+import { applyAutoLayoutInteractiveTool } from "./apply-auto-layout-widget";
 import { getInteractiveTool, resolveDynamicInteractiveTool } from "./registry";
 
 const hostTool = definePetrinautAiInteractiveTool({
@@ -225,18 +226,52 @@ describe("interactive tool registry", () => {
     ).toBeUndefined();
   });
 
-  test("fails loudly when a host conflicts with a built-in tool", () => {
-    const conflictingTool = definePetrinautAiInteractiveTool({
+  test("lets a host tool replace a built-in of the same name", () => {
+    const ApprovalCard = () => null;
+    const replacing = definePetrinautAiInteractiveTool({
       toolName: "applyAutoLayout",
-      inputParser: { parse: vi.fn((raw: unknown) => raw) },
-      outputParser: { parse: vi.fn((raw: unknown) => raw) },
-      component: () => null,
+      inputParser: { parse: (raw: unknown) => raw },
+      outputParser: { parse: (raw: unknown) => raw },
+      shouldHandle: ({ toolCallId }) => toolCallId === "waiting",
+      component: ApprovalCard,
     });
+    const input = { askUserFirst: true };
+
+    const waiting = getInteractiveTool(
+      { toolName: "applyAutoLayout", toolCallId: "waiting", input },
+      [replacing],
+    );
+    expect(waiting?.Widget).toBe(ApprovalCard);
+    // A call the host tool declines doesn't fall back to the built-in.
+    expect(
+      getInteractiveTool(
+        { toolName: "applyAutoLayout", toolCallId: "earlier", input },
+        [replacing],
+      ),
+    ).toBeUndefined();
+    // A host that registers no tool of that name keeps the built-in.
+    expect(
+      getInteractiveTool(
+        { toolName: "applyAutoLayout", toolCallId: "waiting", input },
+        [hostTool],
+      ),
+    ).toBe(applyAutoLayoutInteractiveTool);
+  });
+
+  test("fails loudly when two host tools share a name", () => {
+    const layout = () =>
+      definePetrinautAiInteractiveTool({
+        toolName: "applyAutoLayout",
+        inputParser: { parse: (raw: unknown) => raw },
+        outputParser: { parse: (raw: unknown) => raw },
+        component: () => null,
+      });
 
     expect(() =>
       getInteractiveTool(toolCall("applyAutoLayout", { askUserFirst: true }), [
-        conflictingTool,
+        layout(),
+        layout(),
       ]),
-    ).toThrow("conflicts with a built-in tool");
+    ).toThrow("registered more than once");
   });
 });
