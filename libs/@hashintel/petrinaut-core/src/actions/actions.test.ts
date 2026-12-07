@@ -866,17 +866,17 @@ describe("Petrinaut core actions", () => {
       parameters: [],
       componentInstances: [],
     });
-    instance.mutations.addMetric({ id: "kept", code: "return 0;" });
-    instance.mutations.addMetric({ id: "deleted", code: "return 1;" });
+    instance.mutations.addMetric({ id: "Kept", code: "return 0;" });
+    instance.mutations.addMetric({ id: "Deleted", code: "return 1;" });
 
     instance.mutations.deleteItemsByIds({
-      items: [{ type: "metric", id: "deleted" }],
+      items: [{ type: "metric", id: "Deleted" }],
       targetComponentId: "ReusableComponent",
     });
 
     expect(
       instance.definition.get().metrics?.map((metric) => metric.id),
-    ).toEqual(["kept"]);
+    ).toEqual(["Kept"]);
   });
 
   test("composes further equations into a place and validates their colour", () => {

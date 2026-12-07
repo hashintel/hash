@@ -32,7 +32,7 @@ const definition = {
   differentialEquations: [{ id: "Decay" }],
   componentInstances: [{ id: "Stage1" }],
   fusions: [bufferLink],
-  metrics: [{ id: "throughput" }],
+  metrics: [{ id: "Throughput" }],
   components: [
     {
       id: "PackingLine",
@@ -60,7 +60,7 @@ describe("createItemTypeLookup", () => {
         "Decay",
         "Stage1",
         bufferLinkKey,
-        "throughput",
+        "Throughput",
         "Buffer",
         `${ARC_ID_PREFIX}anything`,
         "Missing",

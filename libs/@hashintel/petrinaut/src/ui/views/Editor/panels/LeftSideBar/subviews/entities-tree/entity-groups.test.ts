@@ -85,8 +85,8 @@ describe("entityGroups", () => {
 
   it("lists the document's metrics last, and no Metrics group where none are given", () => {
     const metrics = [
-      { id: "stock_level", code: "return 0;" },
-      { id: "throughput", code: "return 1;" },
+      { id: "StockLevel", code: "return 0;" },
+      { id: "Throughput", code: "return 1;" },
     ];
     const groups = entityGroups(net, DEFAULT_PETRINAUT_EXTENSIONS, metrics);
 
@@ -94,8 +94,8 @@ describe("entityGroups", () => {
       id: "group-metrics",
       name: "Metrics",
       children: [
-        { id: "stock_level", type: "metric", label: "stock_level" },
-        { id: "throughput", type: "metric", label: "throughput" },
+        { id: "StockLevel", type: "metric", label: "StockLevel" },
+        { id: "Throughput", type: "metric", label: "Throughput" },
       ],
     });
     expect(
