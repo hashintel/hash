@@ -4,8 +4,8 @@ import { useEffect, useState } from "react";
 import { Icon } from "@hashintel/ds-components";
 import { css, cva } from "@hashintel/ds-helpers/css";
 
+import { markdownStyle } from "../../thread";
 import { collapsibleContentStyle } from "./shared/collapsible-content-style";
-import { markdownStyle } from "./shared/markdown-style";
 import { ModelMarkdown } from "./shared/model-markdown";
 import { StreamingEllipsis } from "./shared/streaming-ellipsis";
 
