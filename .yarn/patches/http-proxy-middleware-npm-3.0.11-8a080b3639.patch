@@ -1,5 +1,5 @@
 diff --git a/dist/handlers/response-interceptor.js b/dist/handlers/response-interceptor.js
-index a0297a324e4f7146d22877418029d8ab93bdfe71..b0bf8ebfed9e402d12a2c4f3380cc40e199f1a99 100644
+index a0297a3..b0bf8eb 100644
 --- a/dist/handlers/response-interceptor.js
 +++ b/dist/handlers/response-interceptor.js
 @@ -80,11 +80,6 @@ function copyHeaders(originalResponse, response) {
@@ -15,10 +15,10 @@ index a0297a324e4f7146d22877418029d8ab93bdfe71..b0bf8ebfed9e402d12a2c4f3380cc40e
          });
      }
 diff --git a/dist/http-proxy-middleware.js b/dist/http-proxy-middleware.js
-index 5c41aad914c2bac73c338cca0f70f98b0ab6b6b5..1734a5be00144b226a876b5f17bc99dc2066a734 100644
+index f8c9b26..e58d85e 100644
 --- a/dist/http-proxy-middleware.js
 +++ b/dist/http-proxy-middleware.js
-@@ -139,7 +139,7 @@ class HttpProxyMiddleware {
+@@ -150,7 +150,7 @@ class HttpProxyMiddleware {
          this.proxyOptions = options;
          this.logger = (0, logger_1.getLogger)(options);
          (0, debug_1.Debug)(`create proxy server`);
