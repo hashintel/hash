@@ -330,6 +330,13 @@ export const createCanonicalPetrinautHostTools = (
     netIsAsModelLeftIt: (): boolean =>
       modelLeftNet !== undefined &&
       currentPositionedRevision(input.handle) === modelLeftNet,
+    /**
+     * Forgets the model's last change, so the net counts as not as the model
+     * left it until the model's next applied change to it.
+     */
+    forgetModelChange: (): void => {
+      modelLeftNet = undefined;
+    },
     mapClientToolInput: ({
       input: rawInput,
       toolCallId,

@@ -510,18 +510,22 @@ const saveNotStarted = (reason: string): HashSaveOutcome => ({
  * settle the same way without a card. `readDefinition` reads the open
  * document as the call's turn finds it, which says what an update would take
  * with it; `netIsAsModelLeftIt` says whether anything, positions included,
- * has changed the net since the agent's last change to it.
+ * has changed the net since the agent's last change to it. A refused auto
+ * layout, denied or stopped, calls `forgetModelChange`, so every later one
+ * asks until the agent changes the net again.
  */
 export const createBrunchMutationAdmission =
   ({
     approval,
     readDefinition,
     netIsAsModelLeftIt,
+    forgetModelChange,
     hostSave,
   }: {
     readonly approval: BrunchMutationApprovalCoordinator;
     readonly readDefinition: () => SDCPN | undefined;
     readonly netIsAsModelLeftIt: () => boolean;
+    readonly forgetModelChange: () => void;
     readonly hostSave?: BrunchHostSave;
   }): InBandBrowserCallAdmission =>
   async ({ toolCallId, toolName, input, signal }) => {
@@ -550,12 +554,12 @@ export const createBrunchMutationAdmission =
     // An approval row renders only for inputs its schema accepts.
     parseIssuedInput(toolName, input);
     const decision = await approval.request({ toolCallId, toolName, signal });
-    return decision.decision === "allow"
-      ? { admitted: true }
-      : {
-          admitted: false,
-          output: { applied: false, reason: decision.reason },
-        };
+    if (decision.decision === "allow") return { admitted: true };
+    if (toolName === layoutToolName) forgetModelChange();
+    return {
+      admitted: false,
+      output: { applied: false, reason: decision.reason },
+    };
   };
 
 const containerStyle = css({

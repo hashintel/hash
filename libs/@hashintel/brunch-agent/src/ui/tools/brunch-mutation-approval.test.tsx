@@ -31,6 +31,10 @@ import {
   type BrunchHostSave,
   type ReadBrunchDocumentSaveState,
 } from "./brunch-mutation-approval";
+import {
+  createCanonicalPetrinautHostTools,
+  EMPTY_CANONICAL_PETRINAUT_REPLAY,
+} from "./brunch-petrinaut-tools";
 
 import type { FlueClient } from "@flue/sdk";
 
@@ -444,6 +448,7 @@ describe("Brunch destructive edit approval", () => {
         approval: coordinator,
         readDefinition: () => undefined,
         netIsAsModelLeftIt: () => false,
+        forgetModelChange: () => {},
       })({
         toolCallId: "remove-1",
         toolName: "removePlace",
@@ -562,6 +567,7 @@ describe("Brunch save approval card", () => {
         approval: coordinator,
         readDefinition: () => undefined,
         netIsAsModelLeftIt: () => false,
+        forgetModelChange: () => {},
         hostSave: {
           read: () => ({ title: "Net", lastSavedTime: null, refusal: null }),
           save: vi.fn<BrunchHostSave["save"]>(),
@@ -603,6 +609,7 @@ describe("Brunch auto layout approval", () => {
       approval: coordinator,
       readDefinition: () => undefined,
       netIsAsModelLeftIt: () => netIsAsModelLeftIt,
+      forgetModelChange: () => {},
     })({
       toolCallId: "layout-1",
       toolName: "applyAutoLayout",
@@ -639,6 +646,113 @@ describe("Brunch auto layout approval", () => {
     expect(coordinator.hasPending("layout-1")).toBe(true);
     coordinator.resolve("layout-1", "allow");
     await expect(admission).resolves.toEqual({ admitted: true });
+  });
+
+  describe("after the person refuses an auto layout", () => {
+    const setup = () => {
+      const instance = createPetrinaut({
+        document: createJsonDocHandle({
+          initial: {
+            places: [],
+            transitions: [],
+            types: [],
+            differentialEquations: [],
+            parameters: [],
+          },
+        }),
+      });
+      const host = createCanonicalPetrinautHostTools({
+        handle: instance.handle,
+        readTitle: () => "Net",
+        replayReadiness: {
+          status: "ready",
+          replay: EMPTY_CANONICAL_PETRINAUT_REPLAY,
+        },
+      });
+      const coordinator = createBrunchMutationApprovalCoordinator();
+      const admit = createBrunchMutationAdmission({
+        approval: coordinator,
+        readDefinition: () => instance.handle.doc(),
+        netIsAsModelLeftIt: host.netIsAsModelLeftIt,
+        forgetModelChange: host.forgetModelChange,
+      });
+      /** An applied agent change, as a held call records it. */
+      const agentAddsPlace = (toolCallId: string, name: string) => {
+        host.mapClientToolInput({
+          toolName: "addPlace",
+          toolCallId,
+          input: {},
+        });
+        instance.mutations.addPlace({
+          id: name.toLowerCase(),
+          name,
+          colorId: null,
+          dynamicsEnabled: false,
+          x: 0,
+          y: 0,
+          targetComponentId: null,
+        });
+        host.clientToolResultMetadataFor(toolCallId);
+      };
+      const call = (
+        toolCallId: string,
+        toolName: string,
+        input: unknown,
+        signal = new AbortController().signal,
+      ) => admit({ toolCallId, toolName, input, signal });
+      return { host, coordinator, agentAddsPlace, call };
+    };
+
+    test("a later auto layout the agent doesn't ask about asks, until the agent changes the net again", async () => {
+      const { host, coordinator, agentAddsPlace, call } = setup();
+      agentAddsPlace("create", "Queue");
+      expect(host.netIsAsModelLeftIt()).toBe(true);
+
+      const asked = call("layout-1", "applyAutoLayout", { askUserFirst: true });
+      coordinator.resolve("layout-1", "deny");
+      await expect(asked).resolves.toMatchObject({ admitted: false });
+
+      const retried = call("layout-2", "applyAutoLayout", {
+        askUserFirst: false,
+      });
+      expect(coordinator.hasPending("layout-2")).toBe(true);
+      coordinator.resolve("layout-2", "deny");
+      await expect(retried).resolves.toMatchObject({ admitted: false });
+
+      agentAddsPlace("again", "Waiting");
+      const request = vi.spyOn(coordinator, "request");
+      await expect(
+        call("layout-3", "applyAutoLayout", { askUserFirst: false }),
+      ).resolves.toEqual({ admitted: true });
+      expect(request).not.toHaveBeenCalled();
+    });
+
+    test("a stop before approval counts as a refusal too", async () => {
+      const { coordinator, agentAddsPlace, call } = setup();
+      agentAddsPlace("create", "Queue");
+      const stop = new AbortController();
+      const asked = call(
+        "layout-1",
+        "applyAutoLayout",
+        { askUserFirst: true },
+        stop.signal,
+      );
+      stop.abort();
+      await expect(asked).resolves.toMatchObject({ admitted: false });
+
+      void call("layout-2", "applyAutoLayout", { askUserFirst: false });
+      expect(coordinator.hasPending("layout-2")).toBe(true);
+      coordinator.close();
+    });
+
+    test("a denied destructive edit leaves the agent's last change standing", async () => {
+      const { host, coordinator, agentAddsPlace, call } = setup();
+      agentAddsPlace("create", "Queue");
+      const removal = call("remove-1", "removePlace", { placeId: "queue" });
+      coordinator.resolve("remove-1", "deny");
+      await expect(removal).resolves.toMatchObject({ admitted: false });
+      expect(host.netIsAsModelLeftIt()).toBe(true);
+    });
   });
 
   test("asks before an ask-first auto layout, and Allow admits it", async () => {
@@ -776,6 +890,7 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
         approval: coordinator,
         readDefinition: () => definition,
         netIsAsModelLeftIt: () => false,
+        forgetModelChange: () => {},
         hostSave,
       }),
       acceptsRevision: () => true,

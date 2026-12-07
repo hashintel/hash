@@ -151,6 +151,7 @@ const positionsOf = (definition: SDCPN) =>
   }));
 
 const layoutCallId = "layout-call";
+const retryLayoutCallId = "retry-layout-call";
 const declinedOutput = {
   applied: false,
   reason: "The user declined the auto layout; nothing changed.",
@@ -170,12 +171,18 @@ const runAskFirstLayout = async ({
   decision,
   askUserFirst = true,
   agentChangesNetFirst = false,
+  retryDecision,
 }: {
   /** The person's answer on the card; omitted when no card should appear. */
   readonly decision?: "Allow" | "Deny";
   readonly askUserFirst?: boolean;
   /** Whether the agent adds a place before it calls for the layout. */
   readonly agentChangesNetFirst?: boolean;
+  /**
+   * The person's answer on a second card, when the agent calls for the layout
+   * again without asking after the first; omitted for no second call.
+   */
+  readonly retryDecision?: "Allow" | "Deny";
 }) => {
   process.env.BRUNCH_CHAT_MODEL = "openai/faux-model";
   process.env.BRUNCH_CHAT_THINKING = "medium";
@@ -203,6 +210,20 @@ const runAskFirstLayout = async ({
       [fauxToolCall("applyAutoLayout", { askUserFirst }, { id: layoutCallId })],
       { stopReason: "toolUse" },
     ),
+    ...(retryDecision
+      ? [
+          fauxAssistantMessage(
+            [
+              fauxToolCall(
+                "applyAutoLayout",
+                { askUserFirst: false },
+                { id: retryLayoutCallId },
+              ),
+            ],
+            { stopReason: "toolUse" },
+          ),
+        ]
+      : []),
     (context) => {
       contextAfterLayout = JSON.stringify(context.messages);
       return fauxAssistantMessage([fauxText("The layout call returned.")]);
@@ -254,6 +275,11 @@ const runAskFirstLayout = async ({
     if (!openedDefinition)
       throw new Error("The real editor opened without a document");
     const initialPositions = positionsOf(openedDefinition);
+    const seededIds = new Set(initialPositions.map(({ id }) => id));
+    const seededPositionsOf = (definition: SDCPN | undefined) =>
+      positionsOf(definition ?? openedDefinition).filter(({ id }) =>
+        seededIds.has(id),
+      );
     let changeCount = 0;
     const unsubscribe = handle.subscribe(() => {
       changeCount += 1;
@@ -276,8 +302,24 @@ const runAskFirstLayout = async ({
       expect(screen.getByRole("button", { name: "Deny" })).not.toBeNull();
       expect(screen.queryByRole("button", { name: "Always allow" })).toBeNull();
       // Nothing moves while the person decides.
-      expect(changeCount).toBe(0);
+      if (!agentChangesNetFirst) expect(changeCount).toBe(0);
+      expect(seededPositionsOf(handle.doc())).toEqual(initialPositions);
       fireEvent.click(screen.getByRole("button", { name: decision }));
+    }
+
+    let retryCardShown = false;
+    if (retryDecision) {
+      expect(
+        screen.queryByRole("region", { name: "Approve auto layout" }),
+      ).toBeNull();
+      await screen.findByRole(
+        "region",
+        { name: "Approve auto layout" },
+        { timeout: 15_000 },
+      );
+      retryCardShown = true;
+      expect(seededPositionsOf(handle.doc())).toEqual(initialPositions);
+      fireEvent.click(screen.getByRole("button", { name: retryDecision }));
     }
 
     expect(
@@ -298,18 +340,25 @@ const runAskFirstLayout = async ({
         (part) =>
           part.type === "dynamic-tool" && part.toolCallId === layoutCallId,
       );
-    const layoutResults = clientToolHistoryFrom(
-      history.messages,
-    ).results.filter(({ toolCallId }) => toolCallId === layoutCallId);
+    const { results } = clientToolHistoryFrom(history.messages);
+    const layoutResults = results.filter(
+      ({ toolCallId }) => toolCallId === layoutCallId,
+    );
+    const retryLayoutResults = results.filter(
+      ({ toolCallId }) => toolCallId === retryLayoutCallId,
+    );
     const finalDefinition = handle.doc();
     if (!finalDefinition) throw new Error("The real editor lost its document");
     unsubscribe();
     return {
       approvalCardShown,
+      retryCardShown,
       layoutParts,
       layoutResults,
+      retryLayoutResults,
       initialPositions,
       finalPositions: positionsOf(finalDefinition),
+      finalSeededPositions: seededPositionsOf(finalDefinition),
       finalPlaceIds: finalDefinition.places.map(({ id }) => id),
       changeCount,
       failurePaths: requestedPaths.filter((path) => path.endsWith("/fail")),
@@ -399,4 +448,28 @@ test("an auto layout the agent doesn't ask about runs without asking on a net ex
   expect(run.finalPositions.filter(({ id }) => seededIds.has(id))).not.toEqual(
     run.initialPositions,
   );
+}, 30_000);
+
+test("after the person denies an auto layout, the agent's next one asks again, though the agent doesn't ask", async () => {
+  // The agent changes the net, asks before laying it out, and the person
+  // denies; it then calls for the layout again without asking.
+  const run = await runAskFirstLayout({
+    agentChangesNetFirst: true,
+    decision: "Deny",
+    retryDecision: "Deny",
+  });
+  expect(run.retryCardShown).toBe(true);
+  expect(run.failurePaths).toEqual([]);
+  expect(run.layoutResults).toMatchObject([
+    { toolCallId: layoutCallId, toolName: "applyAutoLayout" },
+  ]);
+  expect(run.layoutResults[0]?.output).toEqual(declinedOutput);
+  expect(run.retryLayoutResults).toMatchObject([
+    { toolCallId: retryLayoutCallId, toolName: "applyAutoLayout" },
+  ]);
+  expect(run.retryLayoutResults[0]?.output).toEqual(declinedOutput);
+  // The agent's place is in; the person's arrangement never moved.
+  expect(run.finalPlaceIds).toContain(addedPlace.id);
+  expect(run.finalSeededPositions).toEqual(run.initialPositions);
+  expect(run.contextAfterLayout).toContain(declinedOutput.reason);
 }, 30_000);

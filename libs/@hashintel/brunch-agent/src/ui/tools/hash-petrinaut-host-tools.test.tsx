@@ -341,6 +341,7 @@ test("a HASH remove waits on the destructive-edit card, which offers Always allo
       approval: coordinator,
       readDefinition: () => undefined,
       netIsAsModelLeftIt: () => false,
+      forgetModelChange: () => {},
     }),
   });
   await vi.waitFor(() => expect(coordinator.hasPending("call")).toBe(true));

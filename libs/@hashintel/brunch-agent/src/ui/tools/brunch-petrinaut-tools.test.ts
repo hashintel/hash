@@ -413,6 +413,21 @@ describe("whether the net is as the model left it", () => {
     expect(net.adapter.netIsAsModelLeftIt()).toBe(true);
   });
 
+  test("is false once the model's last change is forgotten, until the model changes the net again", () => {
+    const net = setup();
+    addByModel(net, "create");
+    net.adapter.forgetModelChange();
+    expect(net.adapter.netIsAsModelLeftIt()).toBe(false);
+    net.adapter.mapClientToolInput({
+      toolName: "applyAutoLayout",
+      toolCallId: "layout",
+      input: { askUserFirst: false },
+    });
+    moveQueue(net, { x: 300, y: 200 });
+    net.adapter.clientToolResultMetadataFor("layout", { applied: true });
+    expect(net.adapter.netIsAsModelLeftIt()).toBe(true);
+  });
+
   test("a call the model makes that changes nothing doesn't claim the person's moves", () => {
     const net = setup();
     addByModel(net, "create");

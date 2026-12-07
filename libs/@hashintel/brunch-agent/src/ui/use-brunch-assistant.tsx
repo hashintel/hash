@@ -732,6 +732,7 @@ export const useBrunchAssistant = ({
               readDefinition: () => editor?.handle.doc(),
               netIsAsModelLeftIt: () =>
                 canonicalHostTools?.netIsAsModelLeftIt() ?? false,
+              forgetModelChange: () => canonicalHostTools?.forgetModelChange(),
               hostSave,
             }),
             acceptsRevision: (expected) =>

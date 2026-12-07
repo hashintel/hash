@@ -4532,6 +4532,7 @@ describe("AiAssistantPanel composer submissions", () => {
         approval: coordinator,
         readDefinition: () => readDefinition(),
         netIsAsModelLeftIt: () => false,
+        forgetModelChange: () => {},
       }),
       acceptsRevision: () => true,
     });
