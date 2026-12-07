@@ -307,7 +307,7 @@ describe("useRenameEntity effects", () => {
           { ...serve!, lambdaCode: "return parameters.arrival_rate > 0;" },
         ],
         metrics: [
-          { id: "throughput", code: "return parameters.arrival_rate;" },
+          { id: "Throughput", code: "return parameters.arrival_rate;" },
         ],
       },
     });
@@ -333,7 +333,7 @@ describe("useRenameEntity effects", () => {
       inComponent.effects({ kind: "place", id: "Buffer" }, "Queue"),
     ).toMatchObject({ arcs: 0 });
     expect(
-      inComponent.effects({ kind: "metric", id: "throughput" }, "output"),
+      inComponent.effects({ kind: "metric", id: "Throughput" }, "Output"),
     ).toMatchObject({ arcs: 0, code: 0 });
   });
 });

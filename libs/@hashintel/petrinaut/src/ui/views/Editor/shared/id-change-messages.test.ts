@@ -244,7 +244,7 @@ describe("unrewrittenCodeMessage", () => {
         }),
       ),
     ).toBe(
-      "2 pieces of code still read a former name and were left as written, in `Consume`, `stock`.",
+      "2 pieces of code still read a former name and were left as written, in `Consume`, `Stock`.",
     );
   });
 });

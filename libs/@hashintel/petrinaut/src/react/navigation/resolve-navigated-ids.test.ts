@@ -99,8 +99,8 @@ describe("resolveNavigatedItems", () => {
 
   it("names a scenario or a metric whose id changed in place by its new id", () => {
     const renamed = {
-      scenario: new Map([["morning", "baseline"]]),
-      metric: new Map([["morning", "throughput"]]),
+      scenario: new Map([["Morning", "Baseline"]]),
+      metric: new Map([["Morning", "Throughput"]]),
     };
     const resolveRenamed = (
       simulateResource: Parameters<
@@ -109,29 +109,29 @@ describe("resolveNavigatedItems", () => {
     ) =>
       resolveNavigatedItems(
         { simulateResource, selection: [] },
-        { ...definition, metrics: [{ id: "throughput", code: "return 1;" }] },
+        { ...definition, metrics: [{ id: "Throughput", code: "return 1;" }] },
         getItemType,
         renamed,
       ).simulateResource;
 
-    expect(resolveRenamed({ type: "scenario", id: "morning" })).toEqual({
+    expect(resolveRenamed({ type: "scenario", id: "Morning" })).toEqual({
       type: "scenario",
-      id: "baseline",
+      id: "Baseline",
     });
-    expect(resolveRenamed({ type: "metric", id: "morning" })).toEqual({
+    expect(resolveRenamed({ type: "metric", id: "Morning" })).toEqual({
       type: "metric",
-      id: "throughput",
+      id: "Throughput",
     });
     // An id the document holds is read as written, and one that changed to
     // an id the document lacks names nothing.
-    const held = { type: "scenario", id: "baseline" } as const;
+    const held = { type: "scenario", id: "Baseline" } as const;
     expect(resolveRenamed(held)).toBe(held);
     expect(
       resolveNavigatedItems(
-        { simulateResource: { type: "scenario", id: "night" }, selection: [] },
+        { simulateResource: { type: "scenario", id: "Night" }, selection: [] },
         definition,
         getItemType,
-        { scenario: new Map([["night", "evening"]]), metric: new Map() },
+        { scenario: new Map([["Night", "Evening"]]), metric: new Map() },
       ).simulateResource,
     ).toBeNull();
   });

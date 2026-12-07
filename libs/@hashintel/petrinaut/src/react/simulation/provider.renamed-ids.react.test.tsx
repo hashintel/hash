@@ -188,34 +188,34 @@ describe("SimulationProvider after a rename", () => {
   it("keeps the selected scenario selected, with the values typed for it, and names it in the location", () => {
     const { simulation, location, change } = renderEditor(
       supplyChainProfit.petriNetDefinition,
-      { scenarioId: "empty_stock" },
+      { scenarioId: "EmptyStock" },
     );
     act(() => simulation().setScenarioParameterValue("batch_size", "300"));
 
-    change(rename({ kind: "scenario", from: "empty_stock", to: "no_stock" }));
+    change(rename({ kind: "scenario", from: "EmptyStock", to: "NoStock" }));
 
-    expect(simulation().selectedScenarioId).toBe("no_stock");
+    expect(simulation().selectedScenarioId).toBe("NoStock");
     expect(simulation().scenarioParameterValues).toEqual({ batch_size: "300" });
-    expect(location().scenarioId).toBe("no_stock");
+    expect(location().scenarioId).toBe("NoStock");
   });
 
   it("keeps the value typed for a parameter of the selected scenario under its new id", () => {
     const { simulation, change } = renderEditor(
       supplyChainProfit.petriNetDefinition,
-      { scenarioId: "empty_stock" },
+      { scenarioId: "EmptyStock" },
     );
     act(() => simulation().setScenarioParameterValue("batch_size", "300"));
 
     change(
       rename({
         kind: "scenarioParameter",
-        ownerId: "empty_stock",
+        ownerId: "EmptyStock",
         from: "batch_size",
         to: "lot_size",
       }),
     );
 
-    expect(simulation().selectedScenarioId).toBe("empty_stock");
+    expect(simulation().selectedScenarioId).toBe("EmptyStock");
     expect(simulation().scenarioParameterValues).toEqual({ lot_size: "300" });
   });
 
@@ -263,26 +263,26 @@ describe("SimulationProvider after a rename", () => {
     const pending: PendingNavigation[] = [];
     const { simulation, location, change, applyPending } = renderEditor(
       supplyChainProfit.petriNetDefinition,
-      { scenarioId: "empty_stock", pending },
+      { scenarioId: "EmptyStock", pending },
     );
     act(() => simulation().setScenarioParameterValue("batch_size", "300"));
     pending.length = 0;
 
-    change(rename({ kind: "scenario", from: "empty_stock", to: "no_stock" }));
+    change(rename({ kind: "scenario", from: "EmptyStock", to: "NoStock" }));
     // An edit that leaves the scenarios as they are.
     change((definition) => ({
       ...definition,
       transitions: [...definition.transitions],
     }));
 
-    expect(location().scenarioId).toBe("empty_stock");
-    expect(simulation().selectedScenarioId).toBe("no_stock");
+    expect(location().scenarioId).toBe("EmptyStock");
+    expect(simulation().selectedScenarioId).toBe("NoStock");
     expect(simulation().scenarioParameterValues).toEqual({ batch_size: "300" });
 
     applyPending();
 
-    expect(location().scenarioId).toBe("no_stock");
-    expect(simulation().selectedScenarioId).toBe("no_stock");
+    expect(location().scenarioId).toBe("NoStock");
+    expect(simulation().selectedScenarioId).toBe("NoStock");
     expect(simulation().scenarioParameterValues).toEqual({ batch_size: "300" });
   });
 });
