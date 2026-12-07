@@ -1,6 +1,7 @@
 import { isValidElement, useEffect, useMemo, useState } from "react";
 
 import { markdownCodeTokenStyle } from "./markdown-style";
+import { ModelMarkdownDiagram } from "./model-markdown-diagram";
 
 import type { HighlightCode } from "./code-highlighter";
 
@@ -58,19 +59,14 @@ type CodeElementProps = {
 };
 
 /**
- * A fenced code block. Streamdown hands `pre` its `code` element; the code
- * draws as plain text until the highlighter has loaded, then as a span per
- * line holding a span per token, with a newline between lines, so the lines
- * break the same before and after. A block is tokenised again only when its
- * code or language changes. Token text renders as React text, never as
- * HTML; a token's colours are theme values in custom properties.
+ * A fenced code block. Streamdown hands `pre` its `code` element. A
+ * `mermaid` block draws as a diagram; any other draws as code.
  */
 export const ModelMarkdownCodeBlock = ({
   node: _node,
   children,
   ...props
 }: React.JSX.IntrinsicElements["pre"] & { node?: unknown }) => {
-  const highlighter = useCodeHighlighter();
   const codeProps: CodeElementProps | undefined = isValidElement(children)
     ? (children.props as CodeElementProps)
     : undefined;
@@ -79,17 +75,39 @@ export const ModelMarkdownCodeBlock = ({
   const language = languagePattern
     .exec(codeProps?.className ?? "")
     ?.groups?.language?.toLowerCase();
-  const lines = useMemo(
-    () =>
-      highlighter && language && code !== undefined
-        ? highlighter(code, language)
-        : null,
-    [highlighter, code, language],
-  );
 
   if (code === undefined) {
     return <pre {...props}>{children}</pre>;
   }
+
+  if (language === "mermaid") {
+    return <ModelMarkdownDiagram code={code} />;
+  }
+
+  return <HighlightedCode {...props} code={code} language={language} />;
+};
+
+/**
+ * Code that draws as plain text until the highlighter has loaded, then as a
+ * span per line holding a span per token, with a newline between lines, so
+ * the lines break the same before and after. A block is tokenised again
+ * only when its code or language changes. Token text renders as React
+ * text, never as HTML; a token's colours are theme values in custom
+ * properties.
+ */
+const HighlightedCode = ({
+  code,
+  language,
+  ...props
+}: React.JSX.IntrinsicElements["pre"] & {
+  code: string;
+  language: string | undefined;
+}) => {
+  const highlighter = useCodeHighlighter();
+  const lines = useMemo(
+    () => (highlighter && language ? highlighter(code, language) : null),
+    [highlighter, code, language],
+  );
 
   return (
     <pre {...props}>

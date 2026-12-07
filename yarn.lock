@@ -6906,6 +6906,7 @@ __metadata:
     oxc-transform-react: "npm:0.152.0"
     oxlint: "catalog:"
     oxlint-tsgolint: "catalog:"
+    pele: "npm:1.13.0"
     react: "npm:19.2.6"
     react-dom: "npm:19.2.6"
     react-icons: "npm:5.5.0"
@@ -34437,6 +34438,13 @@ __metadata:
   version: 0.9.0
   resolution: "peberminta@npm:0.9.0"
   checksum: 10c0/59c2c39269d9f7f559cf44582f1c0503524c6a9bc3478e0309adba2b41c71ab98745a239a4e6f98f46105291256e6d8f12ae9860d9f016b1c9a6f52c0b63bfe7
+  languageName: node
+  linkType: hard
+
+"pele@npm:1.13.0":
+  version: 1.13.0
+  resolution: "pele@npm:1.13.0"
+  checksum: 10c0/b58ddca28f63076e7beb344ce180f0efe80dffbf4c917860a10d612a930ca8955717fce1d62e63dbb70051bf18fb8eb0d6e522f512c9db388fc5ebe6cd09e2db
   languageName: node
   linkType: hard
 

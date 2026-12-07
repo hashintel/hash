@@ -302,16 +302,5 @@ describe("ModelMarkdown", () => {
         expect(container.textContent).not.toContain("`");
       },
     );
-
-    test("draws a mermaid block as plain code", () => {
-      const { container } = render(
-        <ModelMarkdown>{"```mermaid\ngraph TD\n  A --> B\n```"}</ModelMarkdown>,
-      );
-
-      expect(container.querySelector("pre > code")?.textContent).toBe(
-        "graph TD\n  A --> B\n",
-      );
-      expect(container.querySelector("svg")).toBeNull();
-    });
   });
 });

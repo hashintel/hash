@@ -201,3 +201,51 @@ export const markdownCodeTokenStyle = css({
     color: "[var(--hls-dark)]",
   },
 });
+
+/**
+ * A diagram's frame, drawn like a code block. The SVG scales down to the
+ * frame's width (Pele sets its `max-width`), and anything wider scrolls
+ * inside the frame, so the panel never does. Pele's colours come from
+ * design-system tokens, which carry their own dark values.
+ */
+export const markdownDiagramStyle = css({
+  marginY: "2",
+  maxWidth: "[100%]",
+  overflowX: "auto",
+  borderWidth: "thin",
+  borderStyle: "solid",
+  borderColor: "neutral.a30",
+  borderRadius: "md",
+  backgroundColor: "neutral.s00",
+  padding: "2",
+  "--pele-bg": "[{colors.neutral.s00}]",
+  "--pele-fg": "[{colors.neutral.s115}]",
+  "--pele-muted": "[{colors.neutral.s100}]",
+  "--pele-line": "[{colors.neutral.s110}]",
+  "--pele-surface": "[{colors.neutral.s20}]",
+  "--pele-surface-alt": "[{colors.neutral.s35}]",
+  "--pele-border": "[{colors.neutral.s80}]",
+  "--pele-accent": "[{colors.blue.s90}]",
+  "& > svg": {
+    display: "block",
+    marginX: "auto",
+  },
+  "&[data-diagram='stale']": {
+    opacity: "[0.6]",
+  },
+});
+
+/** Before a streaming diagram first draws. */
+export const markdownDiagramPlaceholderStyle = css({
+  fontSize: "xs",
+  color: "neutral.s90",
+});
+
+/** Pele's message under a diagram that failed once the reply settled. */
+export const markdownDiagramErrorStyle = css({
+  marginY: "1",
+  fontFamily: "mono",
+  fontSize: "xs",
+  whiteSpace: "pre-wrap",
+  color: "red.s90",
+});

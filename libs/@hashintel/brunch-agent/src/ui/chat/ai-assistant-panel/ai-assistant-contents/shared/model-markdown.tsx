@@ -6,6 +6,7 @@ import {
   markdownVisuallyHiddenStyle,
 } from "./markdown-style";
 import { ModelMarkdownCodeBlock } from "./model-markdown-code-block";
+import { ModelMarkdownStreamingContext } from "./model-markdown-diagram";
 
 const linkProtocols = new Set(["https:", "http:", "mailto:"]);
 
@@ -123,7 +124,8 @@ const components: NonNullable<StreamdownProps["components"]> = {
  * without one draws as its text; raw HTML renders as its literal text. Only
  * while `isStreaming` does unfinished syntax (a half-written table row, an
  * unclosed code fence, an unclosed `**`) draw as what it will become; a
- * settled reply renders exactly the text it ends with.
+ * settled reply renders exactly the text it ends with. A `mermaid` block
+ * draws as a diagram, which shows an error only once the reply has settled.
  */
 export const ModelMarkdown = ({
   children,
@@ -132,15 +134,17 @@ export const ModelMarkdown = ({
   children: string;
   isStreaming?: boolean;
 }) => (
-  <Streamdown
-    className={markdownRootStyle}
-    components={components}
-    disallowedElements={disallowedElements}
-    isAnimating={isStreaming}
-    parseIncompleteMarkdown={isStreaming}
-    rehypePlugins={rehypePlugins}
-    urlTransform={modelMarkdownUrlTransform}
-  >
-    {children}
-  </Streamdown>
+  <ModelMarkdownStreamingContext value={isStreaming}>
+    <Streamdown
+      className={markdownRootStyle}
+      components={components}
+      disallowedElements={disallowedElements}
+      isAnimating={isStreaming}
+      parseIncompleteMarkdown={isStreaming}
+      rehypePlugins={rehypePlugins}
+      urlTransform={modelMarkdownUrlTransform}
+    >
+      {children}
+    </Streamdown>
+  </ModelMarkdownStreamingContext>
 );

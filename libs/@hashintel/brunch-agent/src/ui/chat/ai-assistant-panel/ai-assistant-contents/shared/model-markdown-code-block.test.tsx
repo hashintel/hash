@@ -100,20 +100,18 @@ describe("highlighted code blocks", () => {
     const { container } = render(
       <ModelMarkdown>
         {
-          "```ts\nlet x;\n```\n\n```klingon\nqapla'\n```\n\n```mermaid\ngraph TD\n```\n\n```rust\nfn main() {}\n```\n\n```\nno lang\n```"
+          "```ts\nlet x;\n```\n\n```klingon\nqapla'\n```\n\n```rust\nfn main() {}\n```\n\n```\nno lang\n```"
         }
       </ModelMarkdown>,
     );
     await waitFor(() =>
       expect(tokenSpans(container).length).toBeGreaterThan(0),
     );
-    const [, klingon, mermaid, rust, none] =
-      container.querySelectorAll("pre > code");
+    const [, klingon, rust, none] = container.querySelectorAll("pre > code");
     expect(klingon?.textContent).toBe("qapla'\n");
-    expect(mermaid?.textContent).toBe("graph TD\n");
     expect(rust?.textContent).toBe("fn main() {}\n");
     expect(none?.textContent).toBe("no lang\n");
-    for (const plain of [klingon, mermaid, rust, none]) {
+    for (const plain of [klingon, rust, none]) {
       expect(plain?.querySelector("span")).toBeNull();
     }
     expect(none?.hasAttribute("class")).toBe(false);
