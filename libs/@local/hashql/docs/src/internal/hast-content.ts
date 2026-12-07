@@ -1,3 +1,4 @@
+// oxlint-disable max-lines -- every node of a page renders to hast here, so the format's writers stay one module
 import {
   Array,
   HashMap,
@@ -252,6 +253,52 @@ export const phrasing =
     );
   };
 
+const inline =
+  (output: Output.Output) =>
+  (nodes: readonly Tree.Prose.Phrasing[]): Written<ElementContent[]> =>
+    Result.map(Result.all(Array.map(nodes, phrasing(output))), Array.flatten);
+
+/** Lists as HTML: an ordered list starting past `1` carries `start`, and nested lists follow their item's text. */
+const list =
+  (output: Output.Output) =>
+  (node: Tree.Prose.List): Written<Element> =>
+    pipe(
+      node.children,
+      Array.map((item) =>
+        pipe(
+          Tree.Prose.parts(item.children),
+          Array.map((part): Written<ElementContent[]> => {
+            if (part.type === "list") {
+              return Result.map(list(output)(part), Array.of);
+            }
+
+            return inline(output)(part.children);
+          }),
+          Result.all,
+          Result.map((children): ElementContent => ({
+            type: "element",
+            tagName: "li",
+            properties: {},
+            children: Array.flatten(children),
+          })),
+        ),
+      ),
+      Result.all,
+      Result.map((children): Element => ({
+        type: "element",
+        tagName: Option.isSome(node.start) ? "ol" : "ul",
+        properties: Record.filter(
+          {
+            start: Option.getOrUndefined(
+              Option.filter(node.start, (start) => start !== 1),
+            ),
+          },
+          Predicate.isNotUndefined,
+        ),
+        children,
+      })),
+    );
+
 const block =
   (output: Output.Output) =>
   (node: Tree.Prose.Block): Written<ElementContent> => {
@@ -263,17 +310,16 @@ const block =
       );
     }
 
-    return pipe(
-      node.children,
-      Array.map(phrasing(output)),
-      Result.all,
-      Result.map((children): ElementContent => ({
-        type: "element",
-        tagName: "p",
-        properties: {},
-        children: Array.flatten(children),
-      })),
-    );
+    if (node.type === "list") {
+      return list(output)(node);
+    }
+
+    return Result.map(inline(output)(node.children), (children) => ({
+      type: "element",
+      tagName: "p",
+      properties: {},
+      children,
+    }));
   };
 
 export const blocks =

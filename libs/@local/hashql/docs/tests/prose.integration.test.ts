@@ -16,7 +16,8 @@ type Shape =
   | readonly ["text" | "inlineCode", string]
   | readonly ["code", Option.Option<string>, string]
   | readonly ["link", AST.Target.Interned | string, readonly Shape[]]
-  | readonly ["paragraph", readonly Shape[]];
+  | readonly ["paragraph", readonly Shape[]]
+  | readonly ["list", Option.Option<number>, readonly (readonly Shape[])[]];
 
 const shapeOf = (
   nodes: readonly (Tree.Prose.Block | Tree.Prose.Phrasing)[],
@@ -41,6 +42,13 @@ const shapeOf = (
       }
       case "paragraph": {
         return ["paragraph", shapeOf(node.children)];
+      }
+      case "list": {
+        return [
+          "list",
+          node.start,
+          Array.map(node.children, ({ children }) => shapeOf(children)),
+        ];
       }
     }
   });
@@ -360,6 +368,108 @@ export {};`,
   );
 
   it.effect(
+    "list_starts_and_nesting",
+    Effect.fnUntraced(function* () {
+      expect.hasAssertions();
+      const started = yield* described(
+        "/**\n * 7. seventh.\n * 8. eighth.\n */",
+      );
+      expect(shapeOf(started.blocks)).toStrictEqual([
+        [
+          "list",
+          Option.some(7),
+          [[["text", "seventh."]], [["text", "eighth."]]],
+        ],
+      ]);
+
+      const nested = yield* described(
+        "/**\n * - parent.\n *   - child.\n *     wrapped.\n * - sibling.\n */",
+      );
+      expect(shapeOf(nested.blocks)).toStrictEqual([
+        [
+          "list",
+          Option.none(),
+          [
+            [
+              ["text", "parent."],
+              [
+                "list",
+                Option.none(),
+                [
+                  [
+                    ["text", "child."],
+                    ["text", "\n"],
+                    ["text", "wrapped."],
+                  ],
+                ],
+              ],
+            ],
+            [["text", "sibling."]],
+          ],
+        ],
+      ]);
+    }),
+  );
+
+  it.effect(
+    "lists",
+    Effect.fnUntraced(function* () {
+      expect.hasAssertions();
+      const unordered = yield* described(
+        "/** Intro.\n *\n * - {@link Box} first.\n *   wrapped line.\n * - `code` second.\n *\n * - third.\n */",
+      );
+      const box = Reference.id(unordered.reference, ["Box"]);
+      expect(shapeOf(unordered.blocks)).toStrictEqual([
+        ["paragraph", [["text", "Intro."]]],
+        [
+          "list",
+          Option.none(),
+          [
+            [
+              ["link", box, [["inlineCode", "Box"]]],
+              ["text", " first."],
+              ["text", "\n"],
+              ["text", "wrapped line."],
+            ],
+            [
+              ["inlineCode", "code"],
+              ["text", " second."],
+            ],
+            [["text", "third."]],
+          ],
+        ],
+      ]);
+
+      const ordered = yield* described("/**\n * 1. first.\n * 2. second.\n */");
+      expect(shapeOf(ordered.blocks)).toStrictEqual([
+        ["list", Option.some(1), [[["text", "first."]], [["text", "second."]]]],
+      ]);
+      expect(Tree.Prose.plain(ordered.blocks)).toStrictEqual(Option.none());
+
+      const nonList = yield* described(
+        "/** \\- not a list.\n *\n * Released in\n * 2026. Still one paragraph.\n */",
+      );
+      expect(shapeOf(nonList.blocks)).toStrictEqual([
+        [
+          "paragraph",
+          [
+            ["text", "-"],
+            ["text", " not a list."],
+          ],
+        ],
+        [
+          "paragraph",
+          [
+            ["text", "Released in"],
+            ["text", "\n"],
+            ["text", "2026. Still one paragraph."],
+          ],
+        ],
+      ]);
+    }),
+  );
+
+  it.effect(
     "semantic_equivalence",
     Effect.fnUntraced(function* () {
       expect.hasAssertions();
@@ -374,11 +484,16 @@ export {};`,
               "/**\n * ```ts\n * x\n * ```\n */",
               "/**\n * ```js\n * x\n * ```\n */",
             ],
+            [
+              "/**\n * - one\n * - two\n */",
+              "/**\n * * one\n *\n * * two\n */",
+            ],
+            ["/**\n * - one\n * - two\n */", "/**\n * 1. one\n * 2. two\n */"],
           ] as const,
           ([left, right]) => equivalent(left, right),
           { concurrency: "unbounded" },
         ),
-      ).toStrictEqual([true, false, false, false, false]);
+      ).toStrictEqual([true, false, false, false, false, true, false]);
     }),
   );
 });
