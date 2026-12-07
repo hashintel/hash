@@ -1,8 +1,8 @@
 # Practical measurement properties
 
-Migration 037 adds 137 property types and 10 supporting data types. It covers product specifications, environmental monitoring, equipment operation, transport, computing, lighting, sound, and radiation measurements. The [catalogue](catalogue.md) lists every property, its accepted data type, and the added units.
+Migration 038 adds 137 property types and 10 supporting data types. It covers product specifications, environmental monitoring, equipment operation, transport, computing, lighting, sound, and radiation measurements. The [catalogue](catalogue.md) lists every property, its accepted data type, and the added units.
 
-Generic quantities such as Length, Mass, Voltage, Relative Humidity, and Storage Capacity already exist in migration 036. This migration adds application-specific meanings, such as Cable Length, Payload Mass, Nominal Supply Voltage, and Available Storage Capacity. Existing properties, including Gross Weight, Net Weight, and File Size, retain their definitions.
+Generic quantities such as Length, Mass, Voltage, Relative Humidity, and Storage Capacity already exist in migration 037. This migration adds application-specific meanings, such as Cable Length, Payload Mass, Nominal Supply Voltage, and Available Storage Capacity. Existing properties, including Gross Weight, Net Weight, and File Size, retain their definitions.
 
 ## Representation and conversion choices
 

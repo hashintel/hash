@@ -12,9 +12,9 @@ import {
 import { slugifyTypeTitle } from "@local/hash-isomorphic-utils/slugify-type-title";
 
 import { createSystemPropertyTypeIfNotExists } from "../util";
-import migrate from "./037-add-practical-property-types.migration";
-import { measurementDataTypes } from "./037-add-practical-property-types/data-types";
-import { measurementPropertyTypes } from "./037-add-practical-property-types/property-types";
+import migrate from "./038-add-practical-property-types.migration";
+import { measurementDataTypes } from "./038-add-practical-property-types/data-types";
+import { measurementPropertyTypes } from "./038-add-practical-property-types/property-types";
 import { ensureUnitDataType } from "./shared/ensure-unit-data-type";
 
 import type { MigrationFunction, MigrationState } from "../types";

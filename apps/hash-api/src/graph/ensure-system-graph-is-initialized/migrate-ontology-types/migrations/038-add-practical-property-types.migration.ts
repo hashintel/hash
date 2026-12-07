@@ -4,8 +4,8 @@ import {
 } from "@blockprotocol/type-system";
 
 import { createSystemPropertyTypeIfNotExists } from "../util";
-import { measurementDataTypes } from "./037-add-practical-property-types/data-types";
-import { measurementPropertyTypes } from "./037-add-practical-property-types/property-types";
+import { measurementDataTypes } from "./038-add-practical-property-types/data-types";
+import { measurementPropertyTypes } from "./038-add-practical-property-types/property-types";
 import { ensureUnitDataType } from "./shared/ensure-unit-data-type";
 
 import type { MigrationFunction } from "../types";
