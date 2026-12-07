@@ -38,6 +38,7 @@ const server = new WebpackDevServer(
     hot: false,
     liveReload: false,
     client: false,
+    host: "localhost",
     port,
     static: {
       directory: path.join(__dirname, "../build"),
