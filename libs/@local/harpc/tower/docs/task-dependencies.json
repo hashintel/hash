@@ -4,7 +4,8 @@
     "error-stack",
     "harpc-codec",
     "harpc-net",
-    "harpc-types"
+    "harpc-types",
+    "hash-doc-mermaid"
   ],
   "tasks": {
     "doc:dependency-diagram": {

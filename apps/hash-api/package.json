@@ -84,7 +84,7 @@
     "graphql-scalars": "2.0.1",
     "helmet": "4.6.0",
     "hot-shots": "8.5.2",
-    "http-proxy-middleware": "patch:http-proxy-middleware@npm%3A3.0.7#~/.yarn/patches/http-proxy-middleware-npm-3.0.7-89cd070ac6.patch",
+    "http-proxy-middleware": "patch:http-proxy-middleware@npm%3A3.0.11#~/.yarn/patches/http-proxy-middleware-npm-3.0.11-8a080b3639.patch",
     "http-terminator": "3.2.0",
     "immer": "10.2.0",
     "keyv": "5.6.0",

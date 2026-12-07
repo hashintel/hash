@@ -9,8 +9,10 @@ graph TD
     %% -.-> : Dev dependency
     %% ---> : Build dependency
     0[<a href="../hash_crypto/index.html">hash-crypto</a>]
-    1[durable-kernel]
-    class 1 root
-    2[<a href="../error_stack/index.html">error-stack</a>]
-    0 --> 2
-    1 --> 0
+    1[<a href="../hash_doc_mermaid/index.html">hash-doc-mermaid</a>]
+    2[durable-kernel]
+    class 2 root
+    3[<a href="../error_stack/index.html">error-stack</a>]
+    0 --> 1
+    0 --> 3
+    2 --> 0

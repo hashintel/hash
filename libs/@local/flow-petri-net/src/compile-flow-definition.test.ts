@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   canonicalizePetrinautIds,
+  checkComposition,
+  findFusionWithMember,
   getArcEndpoint,
   parseSDCPNFile,
   serializeSDCPN,
@@ -21,6 +23,8 @@ import {
   failedStepRunsPlaceKey,
   generateCopyOutputTransitionKey,
   generateCopyPlaceKey,
+  generateDonePlaceKey,
+  generateGaveUpPortKey,
   generateInputConsumerKey,
   generateInputPartConsumerKey,
   generateInputPortKey,
@@ -35,11 +39,15 @@ import {
   generateValuePlaceKey,
 } from "./flow-net-keys.js";
 import {
+  fileFlowDefinition,
+  forEachFlowDefinition,
   hardcodedFlowDefinitions,
   ifPathsFlowDefinition,
+  sharedOutputFlowDefinition,
 } from "./testing/flow-definitions.js";
 
-import type { ArcEndpoint, SDCPN } from "@hashintel/petrinaut-core";
+import type { TransitionMetadata } from "./flow-net-metadata.js";
+import type { SDCPN } from "@hashintel/petrinaut-core";
 import type {
   ActionStepDefinition,
   FlowDefinition,
@@ -215,6 +223,51 @@ describe("compileFlowDefinition", () => {
       });
     });
   }
+
+  it.each([
+    ...hardcodedFlowDefinitions,
+    ["fileFlowDefinition", fileFlowDefinition],
+    ["forEachFlowDefinition", forEachFlowDefinition],
+    ["ifPathsFlowDefinition", ifPathsFlowDefinition],
+    ["sharedOutputFlowDefinition", sharedOutputFlowDefinition],
+  ] as const)(
+    "fuses %s's ports into places that pass Petrinaut's composition checks",
+    async (_, flowDefinition) => {
+      const sdcpn = await compileFlowDefinition(flowDefinition, {
+        layout: false,
+      });
+
+      expect(sdcpn.fusions?.length).toBeGreaterThan(0);
+      expect(
+        checkComposition(sdcpn).filter(({ severity }) => severity !== "info"),
+      ).toEqual([]);
+    },
+  );
+
+  it("fuses every action step's GaveUp port with FailedStepRuns, including a forEach step's", async () => {
+    const sdcpn = await compileFlowDefinition(
+      ftseInvestorsFlow.flowDefinition,
+      { layout: false },
+    );
+
+    expect(
+      findFusionWithMember(sdcpn, placeEndpointOf(failedStepRunsPlaceKey))
+        ?.members,
+    ).toEqual([
+      ...(
+        [
+          ["1", "researchEntities"],
+          ["2", "persistEntities"],
+          ["3.1", "researchEntities"],
+          ["3.2", "persistEntities"],
+          ["4", "answerQuestion"],
+        ] as const
+      ).map(([stepId, actionDefinitionId]) =>
+        portEndpointOf(stepId, generateGaveUpPortKey(actionDefinitionId)),
+      ),
+      placeEndpointOf(failedStepRunsPlaceKey),
+    ]);
+  });
 
   it("gives every place, transition and instance a distinct id, whatever the step ids", async () => {
     /* A step id can be any string without the step run id separator, including the key of a place. */
@@ -619,7 +672,7 @@ describe("compileFlowDefinition", () => {
     });
   });
 
-  it("waits for a step on a path on that path's output, and for a step after the if on its first", async () => {
+  it("waits for a step on a path on that path's output, and for a step after the if on its Done port", async () => {
     const sdcpn = await compileFlowDefinition({
       ...ifPathsFlowDefinition,
       steps: [
@@ -639,56 +692,153 @@ describe("compileFlowDefinition", () => {
       sdcpn.transitions.find(
         byKey(generateStepTransitionKey("startStep", stepId)),
       );
-    /** What an endpoint holds: a flow input, or an output of `check`'s instance, by name. */
-    const holderOf = (endpoint: ReturnType<typeof getArcEndpoint>) => {
-      if (endpoint.kind === "place") {
-        return sdcpn.places.find(({ id }) => id === endpoint.placeId)?.name;
-      }
-
-      const instance = sdcpn.componentInstances?.find(
-        ({ id }) => id === endpoint.componentInstanceId,
-      );
-      const port = sdcpn.components
-        ?.find(({ id }) => id === instance?.component.id)
-        ?.places.find(({ id }) => id === endpoint.portPlaceId);
-
-      return `${instance?.name.split(":")[0]}.${port?.name}`;
-    };
+    /** The name of the place of the root net an endpoint points at. */
+    const holderOf = (endpoint: ReturnType<typeof getArcEndpoint>) =>
+      endpoint.kind === "place"
+        ? sdcpn.places.find(({ id }) => id === endpoint.placeId)?.name
+        : "a port";
     const readsOf = (stepId: string) =>
       startOf(stepId)
         ?.inputArcs.filter(({ type }) => type === "read")
         .map((arc) => holderOf(getArcEndpoint(arc)));
-    const metadataOf = (stepId: string) => {
-      const metadata = startOf(stepId)?.metadata as
-        | { runAfter?: ArcEndpoint[]; paths?: ArcEndpoint[] }
-        | undefined;
-
-      return {
-        runAfter: metadata?.runAfter?.map(holderOf),
-        paths: metadata?.paths?.map(holderOf),
-      };
-    };
+    const pathsOf = (stepId: string) =>
+      (
+        startOf(stepId)?.metadata as
+          | Extract<TransitionMetadata, { role: "startStep" }>
+          | undefined
+      )?.paths?.map(holderOf);
     const url = generateInputValueKey("url");
+    const checkFalse = generateOutputValueKey("check", "false");
+    const checkTrue = generateOutputValueKey("check", "true");
 
     /* No reads its path's output, and lists it as a path. */
-    expect(readsOf("no")).toEqual([url, "check.false"]);
-    expect(metadataOf("no")).toEqual({
-      runAfter: ["check.false"],
-      paths: ["check.false"],
-    });
+    expect(readsOf("no")).toEqual([url, checkFalse]);
+    expect(pathsOf("no")).toEqual([checkFalse]);
 
     /* Yes also takes its value from its path's output, through the same arc, which is still a path. */
-    expect(readsOf("yes")).toEqual(["check.true"]);
-    expect(metadataOf("yes")).toEqual({
-      runAfter: undefined,
-      paths: ["check.true"],
+    expect(readsOf("yes")).toEqual([checkTrue]);
+    expect(pathsOf("yes")).toEqual([checkTrue]);
+
+    /* A step after the if, on neither path, reads the place its Done port is fused with, whichever path it took. */
+    expect(readsOf("afterCheck")).toEqual([url, "Done: check"]);
+    expect(pathsOf("afterCheck")).toBeUndefined();
+
+    expect(
+      findFusionWithMember(
+        sdcpn,
+        placeEndpointOf(generateDonePlaceKey("check")),
+      )?.members,
+    ).toEqual([
+      expect.objectContaining({
+        componentInstanceId: toPetrinautId(generateInstanceKey("check")),
+      }),
+      placeEndpointOf(generateDonePlaceKey("check")),
+    ]);
+  });
+
+  it("waits for an action on its Done port, without copying an output another step consumes", async () => {
+    const [check] = ifPathsFlowDefinition.steps;
+
+    const sdcpn = await compileFlowDefinition({
+      ...ifPathsFlowDefinition,
+      steps: [
+        check!,
+        {
+          kind: "action",
+          stepId: "take",
+          actionDefinitionId: "getFileFromUrl",
+          description: "",
+          inputs: {
+            url: {
+              kind: "step-output",
+              stepId: "check",
+              outputName: "true",
+              access: "consume",
+              whenMissing: "skip",
+            },
+          },
+        },
+        {
+          kind: "action",
+          stepId: "follow",
+          actionDefinitionId: "getFileFromUrl",
+          description: "",
+          inputs: { url: { kind: "flow-input", inputName: "url" } },
+          runAfter: [{ stepId: "check" }],
+        },
+      ],
     });
 
-    /* A step after the if, on neither path, reads its first output, where an absent token still means it finished. */
-    expect(readsOf("afterCheck")).toEqual([url, "check.true"]);
-    expect(metadataOf("afterCheck")).toEqual({
-      runAfter: ["check.true"],
-      paths: undefined,
+    expect(
+      sdcpn.transitions.find(
+        byKey(generateStepTransitionKey("startStep", "follow")),
+      )?.inputArcs,
+    ).toContainEqual({
+      endpoint: placeEndpointOf(generateDonePlaceKey("check")),
+      weight: 1,
+      type: "read",
+    });
+    expect(
+      sdcpn.transitions.find(
+        byKey(generateCopyOutputTransitionKey("check", "true")),
+      ),
+    ).toBeUndefined();
+    expect(
+      sdcpn.transitions.find(
+        byKey(generateStepTransitionKey("startStep", "take")),
+      )?.inputArcs,
+    ).toContainEqual({
+      endpoint: placeEndpointOf(
+        generateValuePlaceKey(generateOutputValueKey("check", "true")),
+      ),
+      weight: 1,
+      type: "standard",
+    });
+  });
+
+  it("keeps a path's output where a step that runs after the path reads it, when another step consumes it", async () => {
+    const [check] = ifPathsFlowDefinition.steps;
+
+    const sdcpn = await compileFlowDefinition({
+      ...ifPathsFlowDefinition,
+      steps: [
+        check!,
+        {
+          kind: "action",
+          stepId: "take",
+          actionDefinitionId: "getFileFromUrl",
+          description: "",
+          inputs: {
+            url: {
+              kind: "step-output",
+              stepId: "check",
+              outputName: "true",
+              access: "consume",
+              whenMissing: "skip",
+            },
+          },
+        },
+        {
+          kind: "action",
+          stepId: "follow",
+          actionDefinitionId: "getFileFromUrl",
+          description: "",
+          inputs: { url: { kind: "flow-input", inputName: "url" } },
+          runAfter: [{ stepId: "check", outputName: "true" }],
+        },
+      ],
+    });
+
+    expect(
+      sdcpn.transitions.find(
+        byKey(generateStepTransitionKey("startStep", "follow")),
+      )?.inputArcs,
+    ).toContainEqual({
+      endpoint: placeEndpointOf(
+        generateValuePlaceKey(generateOutputValueKey("check", "true")),
+      ),
+      weight: 1,
+      type: "read",
     });
   });
 
@@ -826,6 +976,17 @@ describe("compileFlowDefinition", () => {
       ],
     ]);
 
+    /* It iterates over step 2's output, read from the place its port is fused with. */
+    expect(
+      sdcpn.transitions.find(
+        byKey(generateStepTransitionKey("startForEach", "3")),
+      )?.metadata?.array,
+    ).toEqual(
+      placeEndpointOf(
+        generateValuePlaceKey(generateOutputValueKey("2", "persistedEntities")),
+      ),
+    );
+
     const startItem = sdcpn.transitions.find(
       byKey(generateStepTransitionKey("startItem", "3")),
     );
@@ -930,38 +1091,50 @@ describe("compileFlowDefinition", () => {
         byKey(generateCopyOutputTransitionKey("research", "proposedEntities")),
       );
 
-    it("lets every reader read the output port, when nothing consumes it", async () => {
+    it("fuses the output port with a place every reader reads, when nothing consumes it", async () => {
       const sdcpn = await compileWithConsumers(["read", "read"]);
 
       expect(copyTransition(sdcpn)).toBeUndefined();
+      expect(findFusionWithMember(sdcpn, outputPort)?.members).toEqual([
+        outputPort,
+        sharedPlace,
+      ]);
 
       for (const stepId of ["persist0", "persist1"]) {
         expect(routeInputArc(sdcpn, stepId)).toEqual({
-          endpoint: outputPort,
+          endpoint: sharedPlace,
           weight: 1,
           type: "read",
         });
       }
     });
 
-    it("lets a single consumer take the output from the port", async () => {
+    it("fuses the output port with a place a single consumer takes it from", async () => {
       const sdcpn = await compileWithConsumers(["consume"]);
 
       expect(copyTransition(sdcpn)).toBeUndefined();
+      expect(findFusionWithMember(sdcpn, outputPort)?.members).toEqual([
+        outputPort,
+        sharedPlace,
+      ]);
 
       expect(routeInputArc(sdcpn, "persist0")).toEqual({
-        endpoint: outputPort,
+        endpoint: sharedPlace,
         weight: 1,
         type: "standard",
       });
     });
 
-    it("leaves a flow output that nothing consumes in the port", async () => {
+    it("fuses the output port with the place of a flow output that nothing consumes", async () => {
       const sdcpn = await compileWithConsumers([], { asFlowOutput: true });
 
       expect(copyTransition(sdcpn)).toBeUndefined();
+      expect(findFusionWithMember(sdcpn, outputPort)?.members).toEqual([
+        outputPort,
+        sharedPlace,
+      ]);
       expect(sdcpn.metadata?.flowOutputs).toEqual({
-        proposedEntities: outputPort,
+        proposedEntities: sharedPlace,
       });
     });
 
@@ -970,6 +1143,8 @@ describe("compileFlowDefinition", () => {
 
       const copy = copyTransition(sdcpn);
 
+      /* `copyOutput` takes the output from the port, so the port can't be fused with a place it puts it in. */
+      expect(findFusionWithMember(sdcpn, outputPort)).toBeUndefined();
       expect(copy?.metadata).toMatchObject({
         role: "copyOutput",
         stepId: "research",
@@ -1029,20 +1204,8 @@ describe("compileFlowDefinition", () => {
               "research",
             ],
             [generateStepTransitionKey("startStep", "research"), "research"],
-            [
-              generateStepTransitionKey("recordStepFailure", "research"),
-              "research",
-            ],
             [generateStepTransitionKey("startStep", "persist0"), "persist0"],
-            [
-              generateStepTransitionKey("recordStepFailure", "persist0"),
-              "persist0",
-            ],
             [generateStepTransitionKey("startStep", "persist1"), "persist1"],
-            [
-              generateStepTransitionKey("recordStepFailure", "persist1"),
-              "persist1",
-            ],
           ] satisfies [key: string, stepId: string][]
         ).map(([key, stepId]) => [toPetrinautId(key), stepId]),
       );
@@ -1076,9 +1239,6 @@ describe("compileFlowDefinition", () => {
       expect(sdcpn.transitions.map(({ id }) => id).sort()).toEqual(
         idsOfKeys([
           generateCopyOutputTransitionKey("research", "proposedEntities"),
-          generateStepTransitionKey("recordStepFailure", "persist0"),
-          generateStepTransitionKey("recordStepFailure", "persist1"),
-          generateStepTransitionKey("recordStepFailure", "research"),
           generateStepTransitionKey("startStep", "persist0"),
           generateStepTransitionKey("startStep", "persist1"),
           generateStepTransitionKey("startStep", "research"),

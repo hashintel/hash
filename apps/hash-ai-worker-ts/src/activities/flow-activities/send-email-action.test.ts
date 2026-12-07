@@ -6,14 +6,14 @@ import { StatusCode } from "@local/status";
 import { getFlowContext } from "../shared/get-flow-context.js";
 import { sendEmailAction } from "./send-email-action.js";
 import { getEmailTransporter } from "./send-email-action/get-email-transporter.js";
-import { getUserEmail } from "./send-email-action/get-user-email.js";
+import { reserveEmailSend } from "./send-email-action/reserve-email-send.js";
 
 import type { EmailSendFailureOutcome } from "@local/hash-backend-utils/email";
 import type { StepInput } from "@local/hash-isomorphic-utils/flows/types";
 
 vi.mock("../shared/get-flow-context.js", () => ({ getFlowContext: vi.fn() }));
-vi.mock("./send-email-action/get-user-email.js", () => ({
-  getUserEmail: vi.fn(),
+vi.mock("./send-email-action/reserve-email-send.js", () => ({
+  reserveEmailSend: vi.fn(),
 }));
 vi.mock("./send-email-action/get-email-transporter.js", () => ({
   getEmailTransporter: vi.fn(),
@@ -30,20 +30,19 @@ const onAttempt = (attempt: number) =>
 
 const sendMail = vi.fn();
 
-const startedBy = (run: { flowTriggerEntityId?: string }) =>
-  vi.mocked(getFlowContext).mockResolvedValue({
-    userAuthentication: { actorId: "starter" },
-    ...run,
-  } as Awaited<ReturnType<typeof getFlowContext>>);
-
 beforeEach(() => {
   vi.stubEnv("ENVIRONMENT", "staging");
 
   sendMail.mockReset().mockResolvedValue({ messageId: "ses-message-id" });
   vi.mocked(getEmailTransporter).mockReset().mockReturnValue({ sendMail });
   onAttempt(1);
-  vi.mocked(getUserEmail).mockReset().mockResolvedValue("starter@example.com");
-  startedBy({});
+  vi.mocked(reserveEmailSend).mockReset().mockResolvedValue(true);
+  vi.mocked(getFlowContext)
+    .mockReset()
+    .mockResolvedValue({
+      userAuthentication: { actorId: "starter" },
+      webId: "web",
+    } as Awaited<ReturnType<typeof getFlowContext>>);
 });
 
 afterEach(() => {
@@ -86,24 +85,22 @@ const sent = {
 };
 
 describe("sendEmailAction", () => {
-  it("sends the body as plain text, with replies going to the person who started the run", async () => {
+  it("sends the body as plain text without setting Reply-To by default", async () => {
     await expect(
       run({
         body: `Hi <b>Ada</b> & "co",\r\n\nSee <script>alert('1')</script>`,
       }),
     ).resolves.toEqual(sent);
 
-    expect(getUserEmail).toHaveBeenCalledWith("starter");
     expect(sendMail).toHaveBeenCalledExactlyOnceWith({
       to: "ada@hash.ai",
-      replyTo: "starter@example.com",
       subject: "Your order",
       text: `Hi <b>Ada</b> & "co",\r\n\nSee <script>alert('1')</script>`,
       html: "Hi &lt;b&gt;Ada&lt;/b&gt; &amp; &quot;co&quot;,<br><br>See &lt;script&gt;alert(&#39;1&#39;)&lt;/script&gt;",
     });
   });
 
-  it("sends replies to the address given instead, without looking up who started the run", async () => {
+  it("uses the explicitly supplied Reply-To", async () => {
     await expect(run({ replyTo: " grace@example.com " })).resolves.toEqual(
       sent,
     );
@@ -111,7 +108,6 @@ describe("sendEmailAction", () => {
     expect(sendMail.mock.calls[0]![0]).toMatchObject({
       replyTo: "grace@example.com",
     });
-    expect(getUserEmail).not.toHaveBeenCalled();
   });
 
   it("keeps the subject on one line, so that it can't add a header", async () => {
@@ -165,25 +161,32 @@ describe("sendEmailAction", () => {
     await expect(run({ to: "ada@example.com" })).resolves.toEqual(sent);
   });
 
-  describe("in a run a schedule started", () => {
-    beforeEach(() => {
-      startedBy({ flowTriggerEntityId: "schedule" });
-    });
+  it("omits a whitespace-only Reply-To", async () => {
+    await expect(run({ replyTo: "  " })).resolves.toEqual(sent);
+    expect(sendMail.mock.calls[0]![0]).not.toHaveProperty("replyTo");
+  });
 
-    it("fails without sending unless given a Reply-to, as nobody started the run", async () => {
-      await expect(run()).resolves.toMatchObject({
-        code: StatusCode.FailedPrecondition,
-        message: expect.stringContaining("Reply-to") as string,
-      });
-
-      expect(sendMail).not.toHaveBeenCalled();
+  it("fails without sending when the shared allowance is exhausted", async () => {
+    vi.mocked(reserveEmailSend).mockResolvedValue(false);
+    await expect(run({ replyTo: "grace@example.com" })).resolves.toMatchObject({
+      code: StatusCode.ResourceExhausted,
     });
-
-    it("sends with the Reply-to given", async () => {
-      await expect(run({ replyTo: "grace@example.com" })).resolves.toEqual(
-        sent,
-      );
+    expect(reserveEmailSend).toHaveBeenCalledExactlyOnceWith({
+      actorId: "starter",
+      webId: "web",
+      to: "ada@hash.ai",
     });
+    expect(sendMail).not.toHaveBeenCalled();
+  });
+
+  it("fails without sending when the allowance store is unavailable", async () => {
+    vi.mocked(reserveEmailSend).mockRejectedValue(
+      new Error("Redis unavailable"),
+    );
+    await expect(run()).resolves.toMatchObject({
+      code: StatusCode.Unavailable,
+    });
+    expect(sendMail).not.toHaveBeenCalled();
   });
 
   it("fails when the worker has no email transporter", async () => {
@@ -227,6 +230,7 @@ describe("sendEmailAction", () => {
       await expect(runThroughTries()).resolves.toEqual(sent);
 
       expect(sendMail).toHaveBeenCalledTimes(2);
+      expect(reserveEmailSend).toHaveBeenCalledTimes(1);
     });
 
     it("fails the step, rather than throwing for another attempt, when three tries didn't send the email", async () => {
@@ -268,24 +272,6 @@ describe("sendEmailAction", () => {
         expect(sendMail).toHaveBeenCalledTimes(1);
       },
     );
-
-    it("tries again when looking up who started the run fails, and fails the step without sending if it keeps failing", async () => {
-      vi.mocked(getUserEmail).mockRejectedValueOnce(
-        new Error("Graph unavailable"),
-      );
-
-      await expect(runThroughTries()).resolves.toEqual(sent);
-
-      vi.mocked(getUserEmail).mockRejectedValue(new Error("Graph unavailable"));
-      sendMail.mockClear();
-
-      await expect(runThroughTries()).resolves.toMatchObject({
-        code: StatusCode.Unavailable,
-        message: "The email wasn't sent: Graph unavailable",
-      });
-
-      expect(sendMail).not.toHaveBeenCalled();
-    });
   });
 
   it("doesn't send on a later attempt, as the one before may have sent the email", async () => {

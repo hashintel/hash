@@ -253,9 +253,9 @@ export const replayFlowRunEvents = (
 const countAtRootPlaces = (placedTokens: readonly FlowNetPlacedToken[]) => {
   const counts: Record<string, number> = {};
 
-  for (const { position } of placedTokens) {
-    if (position.kind === "place") {
-      counts[position.placeId] = (counts[position.placeId] ?? 0) + 1;
+  for (const { path } of placedTokens) {
+    if (path.length === 1) {
+      counts[path[0]] = (counts[path[0]] ?? 0) + 1;
     }
   }
 
@@ -265,7 +265,9 @@ const countAtRootPlaces = (placedTokens: readonly FlowNetPlacedToken[]) => {
 /**
  * A replay as an execution for Petrinaut's Actual mode, on the root net only. Actual mode keys a marking by place id
  * alone, which can't tell the places of one instance of a subnet from another's, so it leaves out the tokens inside
- * instances and the firings of subnets' transitions.
+ * instances. A subnet's transition that puts a token into a port fused with a place of the root net is kept, under
+ * its instance's id, as that place's count changes: a recording parses ids into Petrinaut ids, which would change the
+ * flattener's scoped ids.
  */
 export const toRootNetActualModeExecution = (
   replay: FlowRunReplay,
@@ -274,12 +276,25 @@ export const toRootNetActualModeExecution = (
   transitionFirings: ActualModeTransitionFiring[];
 } => ({
   initialState: countAtRootPlaces(replay.initialMarking),
-  transitionFirings: replay.firings
-    .filter(({ componentInstanceId }) => componentInstanceId === undefined)
-    .map((firing) => ({
-      transitionId: firing.transitionId,
-      input: countAtRootPlaces(firing.consumed),
-      output: countAtRootPlaces(firing.produced),
-      ts: firing.occurredAt,
-    })),
+  transitionFirings: replay.firings.flatMap((firing) => {
+    const input = countAtRootPlaces(firing.consumed);
+    const output = countAtRootPlaces(firing.produced);
+
+    return firing.transitionPath.length === 1 ||
+      Object.keys(input).length > 0 ||
+      Object.keys(output).length > 0
+      ? [
+          {
+            /*
+             * Every transition of an instance shares its id, and Actual mode only resolves the root net's
+             * `transitions`, so it can't yet name, chart or animate a subnet's firing.
+             */
+            transitionId: firing.transitionPath[0],
+            input,
+            output,
+            ts: firing.occurredAt,
+          },
+        ]
+      : [];
+  }),
 });

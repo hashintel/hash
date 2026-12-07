@@ -14,6 +14,7 @@ members         = [
     "libs/@local/codegen",
     "libs/@local/config",
     "libs/@local/crypto",
+    "libs/@local/doc-mermaid",
     "libs/@local/durable-kernel",
     "libs/@local/graph/api",
     "libs/@local/graph/atlas",
@@ -98,6 +99,7 @@ hash-codec.path                     = "libs/@local/codec/rust"
 hash-codegen.path                   = "libs/@local/codegen"
 hash-config.path                    = "libs/@local/config"
 hash-crypto.path                    = "libs/@local/crypto"
+hash-doc-mermaid.path               = "libs/@local/doc-mermaid"
 hash-graph-api.path                 = "libs/@local/graph/api"
 hash-graph-atlas.path               = "libs/@local/graph/atlas"
 hash-graph-authentication.path      = "libs/@local/graph/authentication/"
@@ -294,7 +296,7 @@ rowan                              = { version = "0.16.1", default-features = fa
 rpds                               = { version = "1.1.2", default-features = false }
 rstest                             = { version = "0.26.1", default-features = false }
 rustc_version                      = { version = "0.4.1", default-features = false }
-rustls                             = { version = "0.23.45", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+rustls                             = { version = "0.23.45", default-features = false, features = ["aws_lc_rs", "std", "tls12", "prefer-post-quantum"] }
 scalar_api_reference               = { version = "0.2.12", default-features = false }
 scc                                = { version = "3.8.4", default-features = false }
 schemars                           = { version = "1.2.2" }
@@ -308,7 +310,6 @@ serde_core                         = { version = "1.0.229", default-features = f
 serde_json                         = { version = "1.0.145" }
 serde_plain                        = { version = "1.0.2", default-features = false }
 similar-asserts                    = { version = "2.0.0", default-features = false }
-simple-mermaid                     = { version = "0.2.0", default-features = false }
 siphasher                          = { version = "1.0.3", default-features = false }
 slatedb                            = { version = "0.13.1", default-features = false, features = ["aws", "foyer"] }
 smallvec                           = { version = "2.0.0-alpha.11", default-features = false }

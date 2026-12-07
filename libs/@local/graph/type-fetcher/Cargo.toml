@@ -19,6 +19,7 @@ time       = { workspace = true, public = true, features = ["serde", "std"] }
 
 # Private workspace dependencies
 error-stack                    = { workspace = true }
+hash-doc-mermaid               = { workspace = true }
 hash-graph-authorization       = { workspace = true }
 hash-graph-temporal-versioning = { workspace = true }
 hash-graph-types               = { workspace = true }
@@ -32,7 +33,6 @@ reqwest               = { workspace = true, features = ["json", "stream"] }
 reqwest-middleware    = { workspace = true, features = ["json"] }
 reqwest-tracing       = { workspace = true }
 serde                 = { workspace = true, features = ["derive"] }
-simple-mermaid        = { workspace = true }
 tokio                 = { workspace = true, features = ["net"] }
 tracing               = { workspace = true }
 tracing-opentelemetry = { workspace = true }

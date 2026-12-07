@@ -32,7 +32,6 @@ let _temporalClient: TemporalClient | undefined;
 type AiWorkflowParams = {
   createEntitiesAsDraft: boolean;
   dataSources: FlowDataSources;
-  flowTriggerEntityId?: EntityId;
   userAuthentication: { actorId: UserId };
   webId: WebId;
 };
@@ -106,7 +105,6 @@ const getAiWorkflowParams = async (params: {
   const aiParams: AiWorkflowParams = {
     createEntitiesAsDraft,
     dataSources: runFlowWorkflowParams.dataSources,
-    flowTriggerEntityId: runFlowWorkflowParams.flowTriggerEntityId,
     userAuthentication: runFlowWorkflowParams.userAuthentication,
     webId: runFlowWorkflowParams.webId,
   };
@@ -119,8 +117,6 @@ type FlowContext = {
   createEntitiesAsDraft: boolean;
   dataSources: FlowDataSources;
   flowEntityId: EntityId;
-  /** The `Flow Trigger` entity that started the run, e.g. a `Flow Schedule`. Unset for a run a person started. */
-  flowTriggerEntityId?: EntityId;
   runId: string;
   stepId: string;
   userAuthentication: { actorId: UserId };
@@ -150,15 +146,10 @@ export const getFlowContext = async (): Promise<FlowContext> => {
     throw new Error("No runId associated with the current workflow execution");
   }
 
-  const {
-    createEntitiesAsDraft,
-    dataSources,
-    flowTriggerEntityId,
-    userAuthentication,
-    webId,
-  } = await getAiWorkflowParams({
-    workflowId,
-  });
+  const { createEntitiesAsDraft, dataSources, userAuthentication, webId } =
+    await getAiWorkflowParams({
+      workflowId,
+    });
 
   // Query for the flow entity by workflowId (stored as a property on the entity)
   // This is necessary because the entity UUID may not match the workflow ID
@@ -176,7 +167,6 @@ export const getFlowContext = async (): Promise<FlowContext> => {
     dataSources,
     userAuthentication,
     flowEntityId,
-    flowTriggerEntityId,
     runId,
     webId,
     stepId,

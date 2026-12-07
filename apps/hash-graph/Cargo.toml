@@ -14,6 +14,7 @@ harpc-codec               = { workspace = true, features = ["json"] }
 harpc-server              = { workspace = true }
 hash-codec                = { workspace = true }
 hash-crypto               = { workspace = true, features = ["clap"] }
+hash-doc-mermaid          = { workspace = true }
 hash-graph-api            = { workspace = true, features = ["clap"] }
 hash-graph-atlas          = { workspace = true }
 hash-graph-authorization  = { workspace = true }
@@ -37,7 +38,6 @@ opentelemetry  = { workspace = true, features = ["metrics"] }
 rayon          = { workspace = true }
 regex          = { workspace = true }
 reqwest        = { workspace = true, features = ["rustls"] }
-simple-mermaid = { workspace = true }
 time           = { workspace = true }
 tokio          = { workspace = true, features = ["signal", "io-std"] }
 tokio-postgres = { workspace = true }

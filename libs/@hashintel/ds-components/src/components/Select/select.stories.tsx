@@ -441,12 +441,42 @@ export const Multiple: StoryObj<MultiSelectProps> = {
   ),
 };
 
+// The multiple counterpart for the Alignment story, in the plain-text
+// `summary` mode. Kept unexported — every export of a stories file becomes a
+// story of its own.
+const AlignedMulti = (args: SingleSelectProps) => {
+  const {
+    value: _value,
+    onChange: _onChange,
+    items: _items,
+    required: _required,
+    clearable: _clearable,
+    ...rest
+  } = args;
+  const spreadArgs = rest as Omit<
+    MultiSelectProps,
+    "items" | "value" | "onChange" | "multiple" | "required" | "clearable"
+  >;
+  const [value, setValue] = useState<string[]>(["apple", "banana"]);
+  return (
+    <Select
+      {...spreadArgs}
+      multiple
+      overflow="summary"
+      items={sampleItems}
+      value={value}
+      onChange={setValue}
+    />
+  );
+};
+
 export const Alignment: Story = {
   render: (args: SingleSelectProps) => (
     <div
       style={{
         display: "grid",
-        gridTemplateColumns: "auto auto auto",
+        // The read-only column is wider than its value, so the alignment shows
+        gridTemplateColumns: "auto auto 140px auto auto",
         columnGap: 32,
         rowGap: 12,
         alignItems: "center",
@@ -456,6 +486,8 @@ export const Alignment: Story = {
       <span />
       <span style={subheadingStyle}>Editable</span>
       <span style={subheadingStyle}>Read-only</span>
+      <span style={subheadingStyle}>Kitchen sink</span>
+      <span style={subheadingStyle}>Multiple</span>
       {alignments.map((align) => (
         <Fragment key={align}>
           <span style={subheadingStyle}>{align}</span>
@@ -467,6 +499,15 @@ export const Alignment: Story = {
             width="sm"
             readonly
           />
+          <Controlled
+            {...args}
+            value="apple"
+            align={align}
+            width="sm"
+            prefix={{ iconName: "search" }}
+            loading
+          />
+          <AlignedMulti {...args} align={align} width="sm" />
         </Fragment>
       ))}
     </div>

@@ -28,6 +28,7 @@
         "hash-codec",
         "hash-codegen",
         "hash-crypto",
+        "hash-doc-mermaid",
         "hash-graph",
         "hash-graph-api",
         "hash-graph-atlas",

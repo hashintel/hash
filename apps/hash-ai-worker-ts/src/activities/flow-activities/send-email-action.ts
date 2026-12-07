@@ -9,7 +9,7 @@ import { StatusCode } from "@local/status";
 
 import { getFlowContext } from "../shared/get-flow-context.js";
 import { getEmailTransporter } from "./send-email-action/get-email-transporter.js";
-import { getUserEmail } from "./send-email-action/get-user-email.js";
+import { reserveEmailSend } from "./send-email-action/reserve-email-send.js";
 
 import type { FlowActionActivity } from "@local/hash-backend-utils/flows";
 import type { FlowActionStepOutput } from "@local/hash-isomorphic-utils/flows/action-definitions";
@@ -67,8 +67,7 @@ const plainTextToHtml = (text: string) =>
   escape(text).replace(/\r\n?|\n/g, "<br>");
 
 /**
- * Sends one plain-text email to one address and returns the ID the provider gave it. Replies go to the address given,
- * or to the person who started the run.
+ * Sends one plain-text email to one address and returns the ID the provider gave it.
  *
  * SES can't tell an email it is sent again from a new one, so the step never retries an email that may already have
  * been sent:
@@ -144,41 +143,29 @@ export const sendEmailAction: FlowActionActivity<"sendEmail"> = async ({
     );
   }
 
-  let replyTo = givenReplyTo;
-
-  if (!replyTo) {
-    try {
-      const { flowTriggerEntityId, userAuthentication } =
-        await tryWhileNotSent(getFlowContext);
-
-      if (flowTriggerEntityId) {
-        return failure(
-          StatusCode.FailedPrecondition,
-          "A scheduled run has no person who started it for replies to go to. Give the step a Reply-to address.",
-        );
-      }
-
-      replyTo = await tryWhileNotSent(() =>
-        getUserEmail(userAuthentication.actorId),
-      );
-    } catch (error) {
+  try {
+    const { userAuthentication, webId } = await tryWhileNotSent(getFlowContext);
+    const reserved = await reserveEmailSend({
+      actorId: userAuthentication.actorId,
+      webId,
+      to,
+    });
+    if (!reserved) {
       return failure(
-        StatusCode.Unavailable,
-        `The email wasn't sent: ${messageOf(error)}`,
+        StatusCode.ResourceExhausted,
+        "The hourly flow email limit has been reached. Try again later.",
       );
     }
-  }
-
-  if (!replyTo) {
+  } catch (error) {
     return failure(
-      StatusCode.FailedPrecondition,
-      "The person who started the run has no email address for replies to go to. Give the step a Reply-to address.",
+      StatusCode.Unavailable,
+      `The email wasn't sent: ${messageOf(error)}`,
     );
   }
 
   const email = {
     to,
-    replyTo,
+    ...(givenReplyTo && { replyTo: givenReplyTo }),
     subject,
     text: body,
     html: plainTextToHtml(body),

@@ -448,9 +448,9 @@ dependencies = [
 
 [[package]]
 name = "arrow-array"
-version = "60.0.0"
+version = "60.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "51dff6e4b9f158864a0aeb6a131ad53858ecbae7a2fc8989307b9b3c6b2f122e"
+checksum = "a7a75080e8066219ed2d1e3b8fd2eb0b1a4b35d03b6fa87fb1035e93bd8dac95"
 dependencies = [
  "ahash",
  "arrow-buffer",
@@ -467,9 +467,9 @@ dependencies = [
 
 [[package]]
 name = "arrow-buffer"
-version = "60.1.0"
+version = "60.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7bd46a530bc1a8e763102fc36c1dc0f51f3ffa150c78e7f5658ccb54b1458ade"
+checksum = "6c6bf2edf52662586214410c6030204215453eb86b8715037e8951326e173b19"
 dependencies = [
  "bytes",
  "half",
@@ -501,9 +501,9 @@ dependencies = [
 
 [[package]]
 name = "arrow-cmp"
-version = "60.0.0"
+version = "60.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "73a0e9adb28d95739fabcdae637261a2c14e618caf58ba1b88857120f9ee2687"
+checksum = "c7e23e1092a61d7addfe57a69bf5cde7628b7b6685adea11731c19acdfd86695"
 dependencies = [
  "arrow-array",
  "arrow-buffer",
@@ -512,9 +512,9 @@ dependencies = [
 
 [[package]]
 name = "arrow-data"
-version = "60.1.0"
+version = "60.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "415b7fbc4cf56b080bb5677a4ae74211b5c79e571ed37a1d547633ec07f3b43b"
+checksum = "d0a7becabdb9bf3fa058b55845c52e0f792bedc88fd0e28d6580c9730a902b60"
 dependencies = [
  "arrow-buffer",
  "arrow-schema",
@@ -525,9 +525,9 @@ dependencies = [
 
 [[package]]
 name = "arrow-ipc"
-version = "60.0.0"
+version = "60.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "86c523472d22e31f984df7a44fc36e6323d3c9b05ffe53d267ee4c3aa7c128d2"
+checksum = "3d6fe9198046b67abf4e3e3ef70de2d705099975bdc2a7d9f0661675a978a083"
 dependencies = [
  "arrow-array",
  "arrow-buffer",
@@ -566,18 +566,18 @@ dependencies = [
 
 [[package]]
 name = "arrow-schema"
-version = "60.1.0"
+version = "60.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "de2c8e714b466404cdc1189e89f892426efea614d938e16c15518c340cd43ba3"
+checksum = "3e7574c4175cc731e0d26a8384bc25d455c5e220250988a772c1af843592444b"
 dependencies = [
  "bitflags 2.13.0",
 ]
 
 [[package]]
 name = "arrow-select"
-version = "60.0.0"
+version = "60.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ba3482b7d03bf4a3bf0b195f08a7f2b071595ccd54897e35b975ac63d3104977"
+checksum = "8d6a571e56e54b485b9f2d1dac4c3c34edcaffaa2668a23a7204108b66ef163d"
 dependencies = [
  "ahash",
  "arrow-array",
@@ -4561,13 +4561,13 @@ dependencies = [
  "futures-core",
  "futures-util",
  "hash-crypto",
+ "hash-doc-mermaid",
  "opendata-common",
  "opendata-log",
  "proptest",
  "serde",
  "serde_core",
  "serde_json",
- "simple-mermaid",
  "slatedb",
  "tempfile",
  "time",
@@ -5351,9 +5351,9 @@ checksum = "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb"
 
 [[package]]
 name = "form_urlencoded"
-version = "1.2.2"
+version = "1.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cb4cb245038516f5f85277875cdaa4f7d2c9a0fa0468de06ed190163b1581fcf"
+checksum = "afa489199eaffb1211795df1c6236ce1ad0d41a6fa45250add73e3b02420f06e"
 dependencies = [
  "percent-encoding",
 ]
@@ -6253,10 +6253,10 @@ dependencies = [
  "harpc-system",
  "harpc-tower",
  "harpc-types",
+ "hash-doc-mermaid",
  "multiaddr",
  "serde",
  "serde-value",
- "simple-mermaid",
  "thiserror 2.0.18",
  "tokio-util",
  "tower",
@@ -6271,12 +6271,12 @@ dependencies = [
  "futures-core",
  "futures-util",
  "harpc-types",
+ "hash-doc-mermaid",
  "memchr",
  "pin-project-lite",
  "serde",
  "serde_core",
  "serde_json",
- "simple-mermaid",
  "thiserror 2.0.18",
  "tokio",
 ]
@@ -6298,6 +6298,7 @@ dependencies = [
  "harpc-types",
  "harpc-wire-protocol",
  "hash-codec",
+ "hash-doc-mermaid",
  "humansize",
  "insta",
  "libp2p",
@@ -6313,7 +6314,6 @@ dependencies = [
  "prometheus-client",
  "scc",
  "serde",
- "simple-mermaid",
  "tachyonix",
  "test-log",
  "thiserror 2.0.18",
@@ -6340,10 +6340,10 @@ dependencies = [
  "harpc-system",
  "harpc-tower",
  "harpc-types",
+ "hash-doc-mermaid",
  "multiaddr",
  "scc",
  "serde",
- "simple-mermaid",
  "thiserror 2.0.18",
  "tokio",
  "tokio-util",
@@ -6361,7 +6361,7 @@ dependencies = [
  "frunk_core",
  "harpc-tower",
  "harpc-types",
- "simple-mermaid",
+ "hash-doc-mermaid",
 ]
 
 [[package]]
@@ -6376,11 +6376,11 @@ dependencies = [
  "harpc-codec",
  "harpc-net",
  "harpc-types",
+ "hash-doc-mermaid",
  "insta",
  "pin-project",
  "pin-project-lite",
  "serde",
- "simple-mermaid",
  "thiserror 2.0.18",
  "tokio",
  "tokio-test",
@@ -6395,10 +6395,10 @@ dependencies = [
 name = "harpc-types"
 version = "0.0.0"
 dependencies = [
+ "hash-doc-mermaid",
  "proptest",
  "serde",
  "serde_core",
- "simple-mermaid",
  "test-strategy",
 ]
 
@@ -6412,12 +6412,12 @@ dependencies = [
  "error-stack",
  "expect-test",
  "harpc-types",
+ "hash-doc-mermaid",
  "proptest",
  "serde",
  "serde_core",
  "serde_json",
  "similar-asserts",
- "simple-mermaid",
  "test-strategy",
  "thiserror 2.0.18",
 ]
@@ -6435,13 +6435,13 @@ dependencies = [
  "harpc-types",
  "harpc-wire-protocol",
  "hash-codegen",
+ "hash-doc-mermaid",
  "insta",
  "postgres-types",
  "regex",
  "serde",
  "serde_core",
  "serde_json",
- "simple-mermaid",
  "specta",
  "time",
  "tokio-util",
@@ -6453,10 +6453,10 @@ dependencies = [
 name = "hash-codegen"
 version = "0.0.0"
 dependencies = [
+ "hash-doc-mermaid",
  "insta",
  "libtest-mimic",
  "oxc",
- "simple-mermaid",
  "specta",
 ]
 
@@ -6467,13 +6467,13 @@ dependencies = [
  "derive_more",
  "error-stack",
  "figment",
+ "hash-doc-mermaid",
  "insta",
  "jsonschema",
  "schemars 1.2.2",
  "serde",
  "serde_core",
  "serde_json",
- "simple-mermaid",
  "toml 1.1.2+spec-1.1.0",
 ]
 
@@ -6487,12 +6487,16 @@ dependencies = [
  "clap_builder",
  "derive_more",
  "error-stack",
+ "hash-doc-mermaid",
  "rstest",
- "simple-mermaid",
  "ui_test",
  "zerocopy",
  "zeroize",
 ]
+
+[[package]]
+name = "hash-doc-mermaid"
+version = "0.0.0"
 
 [[package]]
 name = "hash-graph"
@@ -6507,6 +6511,7 @@ dependencies = [
  "harpc-server",
  "hash-codec",
  "hash-crypto",
+ "hash-doc-mermaid",
  "hash-graph-api",
  "hash-graph-atlas",
  "hash-graph-authorization",
@@ -6524,7 +6529,6 @@ dependencies = [
  "regex",
  "reqwest 0.13.4",
  "rstest",
- "simple-mermaid",
  "time",
  "tokio",
  "tokio-postgres",
@@ -6560,6 +6564,7 @@ dependencies = [
  "harpc-types",
  "hash-codec",
  "hash-crypto",
+ "hash-doc-mermaid",
  "hash-graph-authentication",
  "hash-graph-authorization",
  "hash-graph-embeddings",
@@ -6598,7 +6603,6 @@ dependencies = [
  "sentry",
  "serde",
  "serde_json",
- "simple-mermaid",
  "stacker",
  "time",
  "tokio",
@@ -6639,6 +6643,7 @@ dependencies = [
  "futures-sink",
  "hannoy",
  "hash-crypto",
+ "hash-doc-mermaid",
  "hash-graph-authorization",
  "hash-graph-embeddings",
  "hash-graph-postgres-store",
@@ -6672,7 +6677,6 @@ dependencies = [
  "schemars 1.2.2",
  "serde",
  "serde_json",
- "simple-mermaid",
  "siphasher",
  "smallvec 2.0.0-alpha.12",
  "sprs",
@@ -6698,10 +6702,10 @@ name = "hash-graph-audit"
 version = "0.0.0"
 dependencies = [
  "erased-serde",
+ "hash-doc-mermaid",
  "serde",
  "serde_core",
  "serde_json",
- "simple-mermaid",
  "time",
  "type-system",
  "uuid",
@@ -6717,6 +6721,7 @@ dependencies = [
  "derive_more",
  "error-stack",
  "hash-crypto",
+ "hash-doc-mermaid",
  "hash-graph-authorization",
  "hash-graph-store",
  "hash-middleware",
@@ -6729,7 +6734,6 @@ dependencies = [
  "rstest",
  "serde",
  "serde_json",
- "simple-mermaid",
  "tokio",
  "tracing",
  "type-system",
@@ -6749,6 +6753,7 @@ dependencies = [
  "error-stack",
  "hash-codec",
  "hash-codegen",
+ "hash-doc-mermaid",
  "indoc",
  "insta",
  "postgres-types",
@@ -6756,7 +6761,6 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_plain",
- "simple-mermaid",
  "smol_str",
  "specta",
  "stacker",
@@ -6812,6 +6816,7 @@ dependencies = [
  "derive_more",
  "error-stack",
  "hash-crypto",
+ "hash-doc-mermaid",
  "hash-graph-types",
  "rand 0.10.1",
  "rand_xoshiro 0.8.1",
@@ -6821,7 +6826,6 @@ dependencies = [
  "reqwest-retry",
  "reqwest-tracing",
  "serde",
- "simple-mermaid",
  "tracing",
 ]
 
@@ -6863,13 +6867,13 @@ dependencies = [
  "error-stack",
  "futures",
  "hash-crypto",
+ "hash-doc-mermaid",
  "hash-graph-migrations-macros",
  "hash-graph-postgres-store",
  "hash-telemetry",
  "include_dir",
  "include_dir_macros",
  "postgres-types",
- "simple-mermaid",
  "time",
  "tokio",
  "tokio-postgres",
@@ -6884,10 +6888,10 @@ dependencies = [
  "convert_case 0.11.0",
  "derive_more",
  "hash-crypto",
+ "hash-doc-mermaid",
  "proc-macro2",
  "quote",
  "regex",
- "simple-mermaid",
  "syn 2.0.118",
  "walkdir",
 ]
@@ -6908,6 +6912,7 @@ dependencies = [
  "futures-sink",
  "hash-codec",
  "hash-crypto",
+ "hash-doc-mermaid",
  "hash-graph-authentication",
  "hash-graph-authorization",
  "hash-graph-embeddings",
@@ -6933,7 +6938,6 @@ dependencies = [
  "semver",
  "serde",
  "serde_json",
- "simple-mermaid",
  "time",
  "tokio",
  "tokio-postgres",
@@ -6958,6 +6962,7 @@ dependencies = [
  "futures-core",
  "hash-codec",
  "hash-codegen",
+ "hash-doc-mermaid",
  "hash-graph-authorization",
  "hash-graph-temporal-versioning",
  "hash-graph-types",
@@ -6967,7 +6972,6 @@ dependencies = [
  "rstest",
  "serde",
  "serde_json",
- "simple-mermaid",
  "specta",
  "thiserror 2.0.18",
  "time",
@@ -6986,10 +6990,10 @@ dependencies = [
  "bytes",
  "derive-where",
  "hash-codec",
+ "hash-doc-mermaid",
  "postgres-protocol",
  "postgres-types",
  "serde",
- "simple-mermaid",
  "time",
  "tracing",
  "utoipa",
@@ -7002,6 +7006,7 @@ dependencies = [
  "derive_more",
  "error-stack",
  "hash-codec",
+ "hash-doc-mermaid",
  "hash-graph-store",
  "indexmap 2.14.0",
  "pretty_assertions",
@@ -7012,7 +7017,6 @@ dependencies = [
  "regex",
  "serde",
  "serde_json",
- "simple-mermaid",
  "time",
  "type-system",
  "uuid",
@@ -7026,6 +7030,7 @@ dependencies = [
  "axum",
  "derive_more",
  "error-stack",
+ "hash-doc-mermaid",
  "hash-graph-authorization",
  "hash-graph-store",
  "hash-graph-temporal-versioning",
@@ -7038,7 +7043,6 @@ dependencies = [
  "reqwest-tracing",
  "serde",
  "serde_json",
- "simple-mermaid",
  "time",
  "tokio",
  "tracing",
@@ -7056,13 +7060,13 @@ dependencies = [
  "error-stack",
  "futures",
  "hash-codec",
+ "hash-doc-mermaid",
  "hash-graph-temporal-versioning",
  "hash-graph-test-data",
  "postgres-types",
  "semver",
  "serde",
  "serde_json",
- "simple-mermaid",
  "thiserror 2.0.18",
  "time",
  "tokio",
@@ -7080,6 +7084,7 @@ dependencies = [
  "derive_more",
  "error-stack",
  "futures",
+ "hash-doc-mermaid",
  "hash-graph-store",
  "hash-graph-temporal-versioning",
  "hash-graph-test-data",
@@ -7087,7 +7092,6 @@ dependencies = [
  "regex",
  "serde",
  "serde_json",
- "simple-mermaid",
  "thiserror 2.0.18",
  "tokio",
  "type-system",
@@ -7101,9 +7105,9 @@ version = "0.0.0"
 dependencies = [
  "clap",
  "clap_complete",
+ "hash-doc-mermaid",
  "hash-telemetry",
  "mimalloc",
- "simple-mermaid",
  "tokio",
 ]
 
@@ -7113,13 +7117,13 @@ version = "0.0.0"
 dependencies = [
  "derive_more",
  "error-stack",
+ "hash-doc-mermaid",
  "insta",
  "percent-encoding",
  "proptest",
  "proptest-derive",
  "serde",
  "serde-saphyr",
- "simple-mermaid",
  "type-system",
  "url",
  "uuid",
@@ -7138,6 +7142,7 @@ dependencies = [
  "error-stack",
  "hash-codec",
  "hash-crypto",
+ "hash-doc-mermaid",
  "hash-graph-store",
  "hash-graph-temporal-versioning",
  "hash-integrations-definition",
@@ -7152,7 +7157,6 @@ dependencies = [
  "rstest",
  "serde",
  "serde_json",
- "simple-mermaid",
  "tempfile",
  "testcontainers",
  "testcontainers-modules",
@@ -7199,6 +7203,7 @@ dependencies = [
  "futures",
  "governor",
  "hash-crypto",
+ "hash-doc-mermaid",
  "http 1.4.2",
  "opentelemetry",
  "opentelemetry-semantic-conventions",
@@ -7208,7 +7213,6 @@ dependencies = [
  "serde",
  "serde_core",
  "serde_json",
- "simple-mermaid",
  "tokio",
  "tower",
  "tower-layer",
@@ -7236,12 +7240,12 @@ dependencies = [
  "error-stack",
  "globset",
  "guppy",
+ "hash-doc-mermaid",
  "hash-telemetry",
  "inferno",
  "lcov",
  "serde",
  "serde_json",
- "simple-mermaid",
  "sort-package-json",
  "thiserror 2.0.18",
  "tokio",
@@ -7253,9 +7257,9 @@ dependencies = [
 name = "hash-status"
 version = "0.0.0"
 dependencies = [
+ "hash-doc-mermaid",
  "serde",
  "serde_core",
- "simple-mermaid",
 ]
 
 [[package]]
@@ -7266,6 +7270,7 @@ dependencies = [
  "clap_builder",
  "derive_more",
  "error-stack",
+ "hash-doc-mermaid",
  "opentelemetry",
  "opentelemetry-appender-tracing",
  "opentelemetry-otlp",
@@ -7273,7 +7278,6 @@ dependencies = [
  "sentry",
  "sentry-core",
  "sentry-types",
- "simple-mermaid",
  "tokio",
  "tracing",
  "tracing-appender",
@@ -7289,11 +7293,11 @@ name = "hash-temporal-client"
 version = "0.0.0"
 dependencies = [
  "error-stack",
+ "hash-doc-mermaid",
  "hostname",
  "opentelemetry",
  "serde",
  "serde_json",
- "simple-mermaid",
  "temporalio-client",
  "temporalio-common",
  "thiserror 2.0.18",
@@ -7383,10 +7387,10 @@ dependencies = [
 name = "hashql-ast"
 version = "0.0.0"
 dependencies = [
+ "hash-doc-mermaid",
  "hashql-compiletest",
  "hashql-core",
  "hashql-diagnostics",
- "simple-mermaid",
 ]
 
 [[package]]
@@ -7400,6 +7404,7 @@ dependencies = [
  "derive_more",
  "error-stack",
  "guppy",
+ "hash-doc-mermaid",
  "hashql-ast",
  "hashql-core",
  "hashql-diagnostics",
@@ -7414,7 +7419,6 @@ dependencies = [
  "rayon",
  "serde",
  "similar-asserts",
- "simple-mermaid",
  "toml 1.1.2+spec-1.1.0",
  "tracing",
  "tracing-subscriber",
@@ -7435,6 +7439,7 @@ dependencies = [
  "ena",
  "foldhash 0.2.0",
  "hash-codec",
+ "hash-doc-mermaid",
  "hashbrown 0.17.1",
  "hashql-diagnostics",
  "hashql-macros",
@@ -7448,7 +7453,6 @@ dependencies = [
  "roaring 0.11.4",
  "rstest",
  "serde",
- "simple-mermaid",
  "smallvec 2.0.0-alpha.12",
  "test-strategy",
  "text-size",
@@ -7467,11 +7471,11 @@ dependencies = [
  "anstyle",
  "anstyle-lossy",
  "anstyle-svg",
+ "hash-doc-mermaid",
  "rstest",
  "serde",
  "serde_core",
  "serde_json",
- "simple-mermaid",
  "text-size",
 ]
 
@@ -7482,6 +7486,7 @@ dependencies = [
  "bytes",
  "error-stack",
  "futures-lite",
+ "hash-doc-mermaid",
  "hash-graph-authorization",
  "hash-graph-postgres-store",
  "hash-graph-store",
@@ -7499,7 +7504,6 @@ dependencies = [
  "serde",
  "serde_json",
  "similar-asserts",
- "simple-mermaid",
  "sqruff-lib",
  "sqruff-lib-core",
  "testcontainers",
@@ -7515,12 +7519,12 @@ dependencies = [
 name = "hashql-hir"
 version = "0.0.0"
 dependencies = [
+ "hash-doc-mermaid",
  "hashql-ast",
  "hashql-compiletest",
  "hashql-core",
  "hashql-diagnostics",
  "pretty",
- "simple-mermaid",
  "tracing",
 ]
 
@@ -7539,13 +7543,13 @@ version = "0.0.0"
 dependencies = [
  "bstr",
  "codspeed-criterion-compat",
+ "hash-doc-mermaid",
  "hashql-compiletest",
  "hashql-core",
  "hashql-diagnostics",
  "hashql-hir",
  "insta",
  "rpds",
- "simple-mermaid",
 ]
 
 [[package]]
@@ -7553,6 +7557,7 @@ name = "hashql-syntax-jexpr"
 version = "0.0.0"
 dependencies = [
  "codspeed-criterion-compat",
+ "hash-doc-mermaid",
  "hashql-ast",
  "hashql-core",
  "hashql-diagnostics",
@@ -7564,7 +7569,6 @@ dependencies = [
  "rstest",
  "serde",
  "serde_json",
- "simple-mermaid",
  "stacker",
  "text-size",
  "unicode-ident",
@@ -11271,9 +11275,9 @@ dependencies = [
 
 [[package]]
 name = "parquet"
-version = "60.0.0"
+version = "60.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8af83d2940bc0510f9aef86d865f56fdc6095f87ab115ac885a80b7c5226d3ba"
+checksum = "6701f0dd63f5ee23a0f1f2865ff76825c301759d6ab649e3e5686cc32d066957"
 dependencies = [
  "ahash",
  "arrow-array",
@@ -14327,12 +14331,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "simple-mermaid"
-version = "0.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "589144a964b4b30fe3a83b4bb1a09e2475aac194ec832a046a23e75bddf9eb29"
-
-[[package]]
 name = "simple_asn1"
 version = "0.6.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -16355,6 +16353,7 @@ dependencies = [
  "error-stack",
  "hash-codec",
  "hash-codegen",
+ "hash-doc-mermaid",
  "hash-graph-temporal-versioning",
  "hash-graph-test-data",
  "insta",
@@ -16367,7 +16366,6 @@ dependencies = [
  "semver",
  "serde",
  "serde_json",
- "simple-mermaid",
  "specta",
  "thiserror 2.0.18",
  "time",
@@ -16715,9 +16713,9 @@ dependencies = [
 
 [[package]]
 name = "url"
-version = "2.5.8"
+version = "2.5.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ff67a8a4397373c3ef660812acab3268222035010ab8680ec4215f38ba3d0eed"
+checksum = "f00cd2407bb42c0ef17be88d4cf020f5cceffd121665bac9b8b9493a369b3b1a"
 dependencies = [
  "form_urlencoded",
  "idna",

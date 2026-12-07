@@ -83,7 +83,9 @@ it("opens the matching property section and preserves its saved size", () => {
     (entry) => entry.label === "Transition kernel",
   );
   expect(kernel).toBeDefined();
-  if (kernel) act(() => result.current.open(kernel.path));
+  act(() => {
+    if (kernel) result.current.open(kernel.path);
+  });
   expect(selectItem).toHaveBeenCalledWith(kernel?.selection);
   expect(updateSubViewSection).toHaveBeenCalledWith(
     "transition-properties",
@@ -98,8 +100,12 @@ it("does not navigate to unavailable functions or reveal code in a preview", () 
   });
   const entry = result.current.entries.at(0);
   expect(entry).toBeDefined();
-  if (entry) act(() => result.current.open(entry.path));
-  act(() => result.current.open("missing"));
+  const opened: boolean[] = [];
+  act(() => {
+    if (entry) opened.push(result.current.open(entry.path));
+    opened.push(result.current.open("missing"));
+  });
+  expect(opened).toEqual([false, false]);
   expect(selectItem).not.toHaveBeenCalled();
   expect(updateSubViewSection).not.toHaveBeenCalled();
 });
@@ -116,7 +122,9 @@ it("opens a maximized editor without leaving simulate mode and consumes its focu
     },
   );
   const entry = result.current.code.entries[0]!;
-  act(() => result.current.code.open(entry.path, { maximize: true }));
+  act(() => {
+    result.current.code.open(entry.path, { maximize: true });
+  });
   expect(result.current.navigation.state).toMatchObject({
     mode: "simulate",
     selection: [entry.selection],
@@ -127,4 +135,47 @@ it("opens a maximized editor without leaving simulate mode and consumes its focu
   expect(result.current.code.focusRequest?.path).toBe(entry.path);
   act(() => result.current.code.acknowledgeFocus(entry.path));
   expect(result.current.code.focusRequest).toBeNull();
+});
+
+it("asks the editor for a position, and again when the same code is asked for twice", () => {
+  const { result } = renderHook(useCodeNavigation, {
+    wrapper: ({ children }) => (
+      <PetrinautNavigationProvider>
+        <Harness>{children}</Harness>
+      </PetrinautNavigationProvider>
+    ),
+  });
+  const entry = result.current.entries[0]!;
+  const position = { line: 6, character: 2 };
+
+  let opened = false;
+  act(() => {
+    opened = result.current.open(entry.path, { maximize: true, position });
+  });
+  expect(opened).toBe(true);
+  const first = result.current.focusRequest;
+  expect(first).toEqual({ path: entry.path, position });
+
+  act(() => {
+    result.current.open(entry.path, { maximize: true, position });
+  });
+  expect(result.current.focusRequest).toEqual(first);
+  expect(result.current.focusRequest).not.toBe(first);
+});
+
+it("asks the editor for a position without maximizing its section", () => {
+  const { result } = renderHook(useCodeNavigation, { wrapper: Harness });
+  const entry = result.current.entries[0]!;
+  const position = { line: 1, character: 0 };
+
+  act(() => {
+    result.current.open(entry.path, { position });
+  });
+  expect(result.current.focusRequest).toEqual({ path: entry.path, position });
+
+  act(() => result.current.acknowledgeFocus(entry.path));
+  act(() => {
+    result.current.open(entry.path);
+  });
+  expect(result.current.focusRequest).toBeNull();
 });

@@ -2,6 +2,7 @@
   "package": "hash-integrations-definition",
   "dependencies": [
     "error-stack",
+    "hash-doc-mermaid",
     "type-system"
   ],
   "tasks": {

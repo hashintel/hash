@@ -4,6 +4,7 @@
     "error-stack",
     "hash-codec",
     "hash-codegen",
+    "hash-doc-mermaid",
     "hash-graph-authorization",
     "hash-graph-temporal-versioning",
     "hash-graph-types",

@@ -1318,7 +1318,7 @@ const aiFlowActionDefinitionsAsConst = {
         oneOfPayloadKinds: ["Text"],
         name: "replyTo",
         description:
-          "The address replies go to. By default, the email address of the person who started the run.",
+          "The address replies go to. If omitted, replies go to the configured sender.",
         required: false,
         array: false,
         size: "short",
