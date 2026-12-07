@@ -342,7 +342,7 @@ export const createClayClient = ({
         }
         const reply = await send(
           "GET",
-          `/routines/run/${encodeURIComponent(runId)}/results?${query}`,
+          `/routines/run/${encodeURIComponent(runId)}/results?${query.toString()}`,
         );
         const page = readResultsPage(reply);
         const { total, finished } = page;
