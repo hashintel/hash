@@ -93,7 +93,9 @@ export const answerStyle = css({
   padding: "[10px]",
   color: "neutral.s100",
   overflowWrap: "anywhere",
-  '&[data-streaming="true"]': {
+  // Once per bubble, as it appears while its turn runs: a later text part
+  // starting to stream must not replay it.
+  '&[data-active="true"]': {
     animation: "[petrinautComposerActionSwap 180ms ease-out]",
   },
   "@media (prefers-reduced-motion: reduce)": {

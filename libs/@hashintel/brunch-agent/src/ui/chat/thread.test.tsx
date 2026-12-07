@@ -677,6 +677,51 @@ describe("Thread", () => {
       expect(writeText).toHaveBeenCalledWith(`${answerText}\n\nAnd the exits.`);
     });
 
+    test("keeps the bubble's entrance set for the whole turn while later text streams", () => {
+      const read = {
+        type: "dynamic-tool",
+        toolName: "read_net",
+        toolCallId: "r1",
+        state: "output-available",
+        input: {},
+        output: { ok: true },
+      } as const satisfies ConversationMessage["parts"][number];
+      const { container, setView } = mount(
+        onTail([{ type: "text", text: "Looking", state: "streaming" }]),
+      );
+      const bubble = () => container.querySelector('[data-answer="brunch"]');
+      const entrance: (string | null | undefined)[] = [];
+      const observe = () => {
+        entrance.push(bubble()?.getAttribute("data-active"));
+      };
+      const first = bubble();
+      observe();
+      setView(onTail([answerPart, read]));
+      observe();
+      setView(
+        onTail([
+          answerPart,
+          read,
+          { type: "text", text: "And the exits", state: "streaming" },
+        ]),
+      );
+      observe();
+      expect(entrance).toEqual(["true", "true", "true"]);
+      expect(bubble()).toBe(first);
+      expect(bubble()?.hasAttribute("data-streaming")).toBe(true);
+      setView(
+        viewOf([
+          user("u1", "Go"),
+          assistant("a1", complete, [
+            answerPart,
+            read,
+            { type: "text", text: "And the exits.", state: "done" },
+          ]),
+        ]),
+      );
+      expect(bubble()?.hasAttribute("data-active")).toBe(false);
+    });
+
     test("an ordinary reply still streaming offers no Copy and no status", () => {
       const { container } = mount(
         onTail([{ type: "text", text: "Writ", state: "streaming" }]),
