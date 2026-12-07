@@ -20,20 +20,23 @@ export const placeUsesDifferentialEquation = (
 ): boolean => getPlaceDynamicsEquationIds(place).includes(equationId);
 
 /**
- * The place without the terms that referenced any of `equationIds`. Returns
- * the same object when nothing referenced them, and never adds a `dynamics`
- * key.
+ * Removes the terms of the place's `dynamics` that reference any of
+ * `equationIds`, from the list itself. A place without the key is left
+ * without it, and one whose last term goes keeps an empty list.
  */
-export const withoutDifferentialEquations = <P extends Place>(
-  place: P,
+export const removeDifferentialEquationTerms = (
+  place: Pick<Place, "dynamics">,
   equationIds: ReadonlySet<ID>,
-): P => {
-  const kept = place.dynamics?.filter(
-    (term) => !equationIds.has(term.differentialEquationId),
-  );
-  return kept === undefined || kept.length === place.dynamics?.length
-    ? place
-    : { ...place, dynamics: kept };
+): void => {
+  const terms = place.dynamics;
+  if (terms === undefined) {
+    return;
+  }
+  for (let index = terms.length - 1; index >= 0; index--) {
+    if (equationIds.has(terms[index]!.differentialEquationId)) {
+      terms.splice(index, 1);
+    }
+  }
 };
 
 /**
