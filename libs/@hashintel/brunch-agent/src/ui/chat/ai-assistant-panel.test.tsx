@@ -52,6 +52,7 @@ import {
   type PetrinautAiInteractiveToolWidgetProps,
 } from "./ai-interactive-tool";
 import { createTestEditorApi } from "./testing/create-test-editor-api";
+import { spyOnAttributedLayout } from "./testing/spy-on-attributed-layout";
 import { TestAssistantPanel } from "./testing/test-assistant-panel";
 
 import type { BrunchHostSave } from "../tools/brunch-mutation-approval";
@@ -504,7 +505,7 @@ describe("AiAssistantPanel composer submissions", () => {
       initialMessage: "Tidy the layout",
       readOnly: true,
     });
-    const applyLayout = vi.spyOn(instance.commands, "applyAutoLayout");
+    const applyLayout = spyOnAttributedLayout(instance);
 
     // As the built-in panel did, the refusal comes before the widget asks.
     expect(screen.queryByRole("button", { name: "Allow" })).toBeNull();
@@ -553,7 +554,7 @@ describe("AiAssistantPanel composer submissions", () => {
       initialMessage: "Tidy the layout",
       readOnlyAfterPreflight: true,
     });
-    const applyLayout = vi.spyOn(instance.commands, "applyAutoLayout");
+    const applyLayout = spyOnAttributedLayout(instance);
 
     // Eligible when the call arrived, so consent shows; the edit itself
     // refuses at Apply, as the built-in panel's submit guard did.
@@ -1425,7 +1426,7 @@ describe("AiAssistantPanel composer submissions", () => {
         ],
       },
     });
-    const applyLayout = vi.spyOn(instance.commands, "applyAutoLayout");
+    const applyLayout = spyOnAttributedLayout(instance);
     await screen.findByRole("button", { name: "Allow" });
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Allow" }));
@@ -1677,14 +1678,14 @@ describe("AiAssistantPanel composer submissions", () => {
     const applyAutoLayout = instance.commands.applyAutoLayout.bind(
       instance.commands,
     );
-    const layout = vi
-      .spyOn(instance.commands, "applyAutoLayout")
-      .mockImplementation(async () => {
+    const layout = spyOnAttributedLayout(instance).mockImplementation(
+      async () => {
         await new Promise<void>((resolve) => {
           releaseLayout = resolve;
         });
         return applyAutoLayout();
-      });
+      },
+    );
     await waitFor(() => expect(releaseLayout).toBeDefined());
     rerenderPanel({
       conversationId: "replacement",
@@ -1945,14 +1946,14 @@ describe("AiAssistantPanel composer submissions", () => {
     if (instance === undefined) {
       throw new Error("Expected the panel to create a Petrinaut instance.");
     }
-    const layout = vi
-      .spyOn(instance.commands, "applyAutoLayout")
-      .mockImplementation(async () => {
+    const layout = spyOnAttributedLayout(instance).mockImplementation(
+      async () => {
         await new Promise<void>((resolve) => {
           releaseLayout = resolve;
         });
         return { commitCount: 0 };
-      });
+      },
+    );
 
     await waitFor(() => expect(releaseLayout).toBeDefined());
     await act(
@@ -7735,8 +7736,16 @@ describe("AiAssistantPanel host interactive tools", () => {
         // The plugin's refusal-aware edits, document and experiments, and the
         // host-bound handle, replace the raw mutations, commands and viewport
         // framing.
-        edit: api.document.edit,
-        document: api.document,
+        // The edits are recorded as the assistant's.
+        edit: expect.objectContaining({
+          addPlace: expect.any(Function) as unknown,
+        }) as unknown,
+        document: {
+          ...api.document,
+          edit: expect.objectContaining({
+            addPlace: expect.any(Function) as unknown,
+          }) as unknown,
+        },
         experiments: api.experiments,
         handle,
         readDiagnosticsContext: expect.any(Function) as () => Promise<string>,

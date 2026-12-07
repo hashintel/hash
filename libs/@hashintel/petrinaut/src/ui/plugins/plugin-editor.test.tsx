@@ -136,6 +136,22 @@ describe("plugin editor", () => {
     expect(instance.definition.get().scenarios).toHaveLength(1);
   });
 
+  it("records a plugin's edits as its own, and an assistant's as the assistant's", () => {
+    const { instance } = renderPlugins([documentPlugin], <Probe />);
+    const authors: unknown[] = [];
+    instance.handle.subscribe((event) => authors.push(event.details?.author));
+
+    documentOf().edit.addPlace(place);
+    documentOf()
+      .editAs({ assistant: { toolCallId: "call-1" }, group: "turn-1" })
+      .addPlace({ ...place, id: "Server" });
+
+    expect(authors).toEqual([
+      { kind: "plugin", pluginId: "test.document" },
+      { kind: "assistant", pluginId: "test.document", toolCallId: "call-1" },
+    ]);
+  });
+
   it("refuses an edit beyond composing, in an editor that only composes", () => {
     const { instance } = renderPlugins([documentPlugin], <Probe />, {
       rules: { edit: "compose" },
@@ -205,11 +221,20 @@ describe("plugin editor", () => {
       </>,
     );
     const layout = deferred<{ commitCount: number }>();
-    vi.spyOn(instance.commands, "applyAutoLayout").mockReturnValue(
-      layout.promise,
-    );
+    const createPetrinautView = instance.attributedTo;
+    vi.spyOn(instance, "attributedTo").mockImplementation((attribution) => {
+      const writers = createPetrinautView(attribution);
+      return {
+        ...writers,
+        commands: {
+          ...writers.commands,
+          applyAutoLayout: () => layout.promise,
+        },
+      };
+    });
 
-    const result = documentOf().edit.applyAutoLayout();
+    // `editAs` builds its edits when called, after the spy is in place.
+    const result = documentOf().editAs({}).applyAutoLayout();
     await Promise.resolve();
     expect(frame).not.toHaveBeenCalled();
 

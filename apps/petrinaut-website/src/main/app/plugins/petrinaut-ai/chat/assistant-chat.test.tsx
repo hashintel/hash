@@ -28,6 +28,7 @@ import {
 } from "@hashintel/petrinaut-core";
 
 import { createTestPluginApi } from "../testing/create-test-plugin-api";
+import { spyOnAttributedLayout } from "../testing/spy-on-attributed-layout";
 import { TestAssistantPanel } from "../testing/test-assistant-panel";
 import { AssistantChat, type AssistantChatProps } from "./assistant-chat";
 
@@ -658,14 +659,14 @@ describe("AssistantChat composer submissions", () => {
     if (instance === undefined) {
       throw new Error("Expected the panel to create a Petrinaut instance.");
     }
-    const layout = vi
-      .spyOn(instance.commands, "applyAutoLayout")
-      .mockImplementation(async () => {
+    const layout = spyOnAttributedLayout(instance).mockImplementation(
+      async () => {
         await new Promise<void>((resolve) => {
           releaseLayout = resolve;
         });
         return { commitCount: 0 };
-      });
+      },
+    );
 
     await waitFor(() => expect(releaseLayout).toBeDefined());
     await act(

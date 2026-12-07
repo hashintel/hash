@@ -8,6 +8,8 @@ export {
   type CreateJsonDocHandleOptions,
 } from "./json-doc-handle/create-json-doc-handle";
 export type {
+  ChangeAuthor,
+  ChangeDetails,
   DocChangeEvent,
   DocHandleState,
   DocumentId,
