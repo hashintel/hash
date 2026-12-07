@@ -314,7 +314,7 @@ export const PluginRow = ({ manifest, status }: PluginRowProps) => {
                 }
                 value={status !== "off"}
                 onChange={(enabled) => setPluginEnabled(manifest.id, enabled)}
-                size="sm"
+                size="md"
               />
             </span>
           )}

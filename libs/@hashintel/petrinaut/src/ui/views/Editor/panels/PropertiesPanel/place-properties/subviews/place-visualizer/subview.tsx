@@ -93,7 +93,7 @@ export const VisualizerHeaderAction: React.FC = () => {
       >
         <Toggle
           aria-label="Visualizer"
-          size="sm"
+          size="md"
           tone="success"
           value={hasVisualizer}
           disabled={isReadOnly}

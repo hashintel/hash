@@ -194,7 +194,7 @@ const AssistantSwitcher = () => {
         }))}
         trigger={
           <Button
-            size="xs"
+            size="sm"
             variant="ghost"
             className={buttonStyle}
             aria-label="Switch AI assistant"
@@ -349,7 +349,7 @@ export const PluginAssistantPanel = ({
               <AssistantSwitcher />
               <div ref={setTitleElement} className={titleStyle} />
               <Button
-                size="xs"
+                size="sm"
                 variant="ghost"
                 className={buttonStyle}
                 aria-label={placementLabel}
@@ -359,19 +359,19 @@ export const PluginAssistantPanel = ({
                 prefix={
                   <HashIcon
                     name={isFloating ? "sidebar" : "externalLink"}
-                    size={14}
+                    size={16}
                   />
                 }
                 tooltip={placementLabel}
               />
               <div ref={setActionsElement} className={actionsStyle} />
               <Button
-                size="xs"
+                size="sm"
                 variant="ghost"
                 className={buttonStyle}
                 aria-label="Close AI assistant"
                 onClick={close}
-                prefix={<HashIcon name="close" size={14} />}
+                prefix={<HashIcon name="close" size={16} />}
                 tooltip="Close AI assistant"
               />
             </div>

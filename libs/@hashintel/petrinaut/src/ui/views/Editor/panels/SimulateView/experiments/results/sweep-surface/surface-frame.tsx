@@ -26,7 +26,7 @@ const controlsStyle = css({
 });
 
 const controlLabelStyle = css({
-  textStyle: "xs",
+  textStyle: "sm",
   fontWeight: "medium",
   color: "neutral.s120",
   flexShrink: 0,
@@ -64,7 +64,7 @@ export const SurfaceAxisControls = ({
     <div className={controlsStyle}>
       <SurfaceControlLabel>X</SurfaceControlLabel>
       <Select
-        size="xs"
+        size="sm"
         aria-label="Surface X parameter"
         items={options.filter((option) => option.value !== yAxisId)}
         value={xAxisId}
@@ -73,7 +73,7 @@ export const SurfaceAxisControls = ({
       />
       <SurfaceControlLabel>Y</SurfaceControlLabel>
       <Select
-        size="xs"
+        size="sm"
         aria-label="Surface Y parameter"
         items={options.filter((option) => option.value !== xAxisId)}
         value={yAxisId}

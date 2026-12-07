@@ -35,21 +35,21 @@ export const MetricFormBody = ({
       <Section title="General" collapsible defaultOpen>
         <Form.Field
           label="Metric name"
-          size="sm"
+          size="md"
           errors={nameIsBlank ? ["Metric name is required."] : undefined}
         >
           <TextInput
-            size="sm"
+            size="md"
             value={name}
             onChange={(value) => form.setFieldValue("name", value)}
             invalid={nameIsBlank}
           />
         </Form.Field>
 
-        <Form.Field label="Description" size="sm">
+        <Form.Field label="Description" size="md">
           <TextArea
             className={css({ minHeight: "[80px]" })}
-            size="sm"
+            size="md"
             value={description}
             onChange={(value) => form.setFieldValue("description", value)}
           />
@@ -60,7 +60,7 @@ export const MetricFormBody = ({
         <Form.Field
           label="Code"
           hideLabel
-          size="sm"
+          size="md"
           className={codeFieldDescriptionStyle}
           description={
             <>

@@ -52,7 +52,7 @@ export const ViewportControls: React.FC = () => {
       })}
     >
       <Button
-        size="xs"
+        size="sm"
         variant="subtle"
         aria-label="Zoom in"
         tooltip="Zoom in"
@@ -62,7 +62,7 @@ export const ViewportControls: React.FC = () => {
         onClick={zoomIn}
       />
       <Button
-        size="xs"
+        size="sm"
         variant="subtle"
         aria-label="Zoom out"
         tooltip="Zoom out"
@@ -72,7 +72,7 @@ export const ViewportControls: React.FC = () => {
         onClick={zoomOut}
       />
       <Button
-        size="xs"
+        size="sm"
         variant="subtle"
         aria-label="Fit view"
         tooltip="Fit view"
@@ -86,7 +86,7 @@ export const ViewportControls: React.FC = () => {
       {presentation.showViewportSettings && (
         <>
           <Button
-            size="xs"
+            size="sm"
             variant="subtle"
             aria-label="Fullscreen"
             tooltip="Fullscreen"
@@ -96,7 +96,7 @@ export const ViewportControls: React.FC = () => {
             onClick={collapseAllPanels}
           />
           <Button
-            size="xs"
+            size="sm"
             variant="subtle"
             aria-label="Lock view"
             tooltip="Lock view"
@@ -108,13 +108,13 @@ export const ViewportControls: React.FC = () => {
             }}
           />
           <Button
-            size="xs"
+            size="sm"
             variant="subtle"
             aria-label="Viewport settings"
             tooltip="Viewport settings"
             tooltipOptions={{ position: "left" }}
             prefix={
-              <SettingsIcon size={12} open={isSettingsOpen} duration={240} />
+              <SettingsIcon size={16} open={isSettingsOpen} duration={240} />
             }
             className={chromeBackground}
             onClick={() =>

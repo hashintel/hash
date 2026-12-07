@@ -83,7 +83,7 @@ export const MetricObjectiveControl = ({
     aria-label={`Optimization for ${metricLabel}`}
   >
     <Radio
-      size="xs"
+      size="sm"
       name={groupName}
       htmlValue={metricId}
       label="Use as objective"
@@ -97,7 +97,7 @@ export const MetricObjectiveControl = ({
     />
     {direction !== null ? (
       <SegmentedControl
-        size="xs"
+        size="sm"
         aria-label="Direction"
         items={directionItems}
         value={direction}
@@ -123,7 +123,7 @@ export const OptimizationBudget = ({
     <div className={stepsStyle}>
       <span className={labelStyle}>Optimization steps</span>
       <NumberInput
-        size="sm"
+        size="md"
         aria-label="Optimization steps"
         min={1}
         max={PETRINAUT_OPTIMIZATION_MAX_TRIALS}

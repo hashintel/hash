@@ -23,7 +23,7 @@ const useCounterPlugin: PluginHook<typeof CounterPlugin> = () => {
   return {
     topBarItems: {
       counter: (
-        <Button size="sm" variant="ghost" onClick={() => setCount(count + 1)}>
+        <Button size="md" variant="ghost" onClick={() => setCount(count + 1)}>
           {`Clicked ${count}`}
         </Button>
       ),

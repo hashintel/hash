@@ -54,7 +54,7 @@ export const DraftFieldInput: React.FC<DraftFieldInputProps> = ({
   return (
     <Form.Field
       label={label}
-      size="sm"
+      size="md"
       // A read-only field is not a disabled one: its label describes a value
       // the reader can read, so it keeps full contrast.
       disabled={disabled && !isReadOnly}
@@ -66,7 +66,7 @@ export const DraftFieldInput: React.FC<DraftFieldInputProps> = ({
         <Tooltip content={tooltip ?? ""} disableTooltip={!tooltip}>
           <TextInput
             value={field.value}
-            size="sm"
+            size="md"
             className={monospace ? monospaceInputStyle : undefined}
             onChange={(value) => {
               field.setValue(value);

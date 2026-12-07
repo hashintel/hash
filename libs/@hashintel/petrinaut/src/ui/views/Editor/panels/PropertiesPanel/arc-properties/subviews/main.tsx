@@ -27,7 +27,7 @@ const arcTypeLabels: Record<InputArc["type"], string> = {
 };
 
 const readOnlyFieldStyle = css({
-  textStyle: "sm",
+  textStyle: "base",
   color: "neutral.s110",
 });
 
@@ -46,14 +46,14 @@ export const ArcMainContent: React.FC = () => {
 
   return (
     <Form.Section className={fieldsSectionStyle}>
-      <Form.Field label="Source" size="sm">
+      <Form.Field label="Source" size="md">
         <div className={readOnlyFieldStyle}>{sourceName}</div>
       </Form.Field>
-      <Form.Field label="Target" size="sm">
+      <Form.Field label="Target" size="md">
         <div className={readOnlyFieldStyle}>{targetName}</div>
       </Form.Field>
       {arcDirection === "input" && (
-        <Form.Field label="Type" size="sm">
+        <Form.Field label="Type" size="md">
           <PropertyValue text={arcTypeLabels[type]}>
             <Tooltip
               content={UI_MESSAGES.READ_ONLY_MODE}
@@ -62,7 +62,7 @@ export const ArcMainContent: React.FC = () => {
               <Select
                 required
                 value={type}
-                size="sm"
+                size="md"
                 onChange={(nextType: InputArc["type"]) => {
                   updateArcType({
                     transitionId,
@@ -79,10 +79,10 @@ export const ArcMainContent: React.FC = () => {
           </PropertyValue>
         </Form.Field>
       )}
-      <Form.Field label="Weight" size="sm">
+      <Form.Field label="Weight" size="md">
         <PropertyValue text={String(weight)}>
           <NumberInput
-            size="sm"
+            size="md"
             min={1}
             value={weight}
             onChange={(nextWeight) => {

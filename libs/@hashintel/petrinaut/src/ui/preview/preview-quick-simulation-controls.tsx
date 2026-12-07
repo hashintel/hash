@@ -111,7 +111,7 @@ export const PreviewSimulationConfiguration = ({
     <>
       <Button
         ref={triggerRef}
-        size="xs"
+        size="sm"
         variant="ghost"
         prefix={<Icon name="play" size="xs" />}
         aria-label="Configure Quick Simulation"
