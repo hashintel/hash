@@ -178,6 +178,7 @@ export const classifyAction: FlowActionActivity<"classify"> = async ({
         description,
       })),
     },
+    cachePartition: webId,
   });
 
   if (answer.status === "refusal") {

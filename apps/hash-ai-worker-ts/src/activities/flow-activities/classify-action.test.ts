@@ -175,6 +175,7 @@ describe("classifyAction", () => {
           { value: "Other", description: undefined },
         ],
       },
+      cachePartition: webId,
     });
     expect(queryEntitySubgraph).not.toHaveBeenCalled();
   });

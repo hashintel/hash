@@ -13,6 +13,7 @@ test("picks the clearly fitting option", { timeout: 60_000 }, async () => {
         { value: "Shipping", description: "Delivery and tracking" },
       ],
     },
+    cachePartition: "00000000-0000-4000-8000-000000000001",
   });
 
   expect(answer).toMatchObject({ status: "ok", choice: "Billing" });
