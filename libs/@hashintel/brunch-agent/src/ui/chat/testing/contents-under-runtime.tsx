@@ -83,7 +83,10 @@ export const AiAssistantContentsUnderRuntime = ({
   // The source takes its view while this renders, as the panel's bridge does.
   "use no memo";
   const propsRef = useRef({ ...props, onSubmit, onStop });
-  propsRef.current = { ...props, onSubmit, onStop };
+  // The handlers read the latest props when they run, in an event.
+  useLayoutEffect(() => {
+    propsRef.current = { ...props, onSubmit, onStop };
+  });
   const inputs = inputsOf({ ...props, noReply });
   const [store] = useState(() =>
     createConversationSourceStore(
