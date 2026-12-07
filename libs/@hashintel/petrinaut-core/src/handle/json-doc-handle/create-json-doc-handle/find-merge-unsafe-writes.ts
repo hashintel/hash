@@ -1,3 +1,5 @@
+import { getOwn } from "../../../validation/record-keys";
+
 import type { Patch as ImmerPatch } from "immer";
 
 const formatPath = (path: readonly (string | number)[]): string =>
@@ -20,9 +22,7 @@ const findUndefinedValues = (
   }
 };
 
-const isContainer = (
-  value: unknown,
-): value is Record<string | number, unknown> =>
+const isContainer = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
 
 const valueAt = (
@@ -34,7 +34,7 @@ const valueAt = (
     if (!isContainer(value)) {
       return undefined;
     }
-    value = value[key];
+    value = getOwn(value, String(key));
   }
   return value;
 };
