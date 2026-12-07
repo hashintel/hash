@@ -2,10 +2,8 @@ import { Form, Select } from "@hashintel/ds-components";
 import { allPayloadKinds } from "@local/hash-isomorphic-utils/flows/types";
 
 import { getStepName } from "../shared/find-step";
-import {
-  getStepOutputLabel,
-  useFlowPropertyTitles,
-} from "../shared/picked-property";
+import { getOutputLabel } from "../shared/name-label";
+import { useFlowPropertyTitles } from "../shared/picked-property";
 import { getActionDefinition } from "../shared/step-display";
 import { SourceMenu } from "./input-field";
 import {
@@ -143,7 +141,7 @@ export const CollectField = ({
             label: getStepName(inner),
             items: outputs.map(({ name }) => ({
               value: getCollectKey({ stepId: inner.stepId, outputName: name }),
-              text: getStepOutputLabel(inner, name),
+              text: getOutputLabel(inner.actionDefinitionId, name),
             })),
           },
         ]
