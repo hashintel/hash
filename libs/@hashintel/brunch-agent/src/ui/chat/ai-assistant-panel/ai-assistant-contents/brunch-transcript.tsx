@@ -91,8 +91,12 @@ const createTranscriptHost = () => {
   let inputs = emptyInputs;
   let published = inputs;
   let messagesById = new Map<string, PetrinautAiMessage>();
+  const handlers = { current: {} as TranscriptHandlers };
   return {
-    handlers: { current: {} as TranscriptHandlers },
+    handlers,
+    setHandlers: (next: TranscriptHandlers) => {
+      handlers.current = next;
+    },
     update: (next: TranscriptHostInputs) => {
       if (next.messages !== inputs.messages) {
         messagesById = new Map(
@@ -186,7 +190,7 @@ export const BrunchTranscriptHost = ({
   const [host] = useState(createTranscriptHost);
   host.update(inputs);
   useLayoutEffect(() => {
-    host.handlers.current = handlers;
+    host.setHandlers(handlers);
     host.publish();
   });
   return <TranscriptHostContext value={host}>{children}</TranscriptHostContext>;
