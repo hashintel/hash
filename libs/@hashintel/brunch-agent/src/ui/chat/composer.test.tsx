@@ -1,0 +1,197 @@
+/** @vitest-environment jsdom */
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
+import { createRef } from "react";
+import { afterEach, describe, expect, test, vi } from "vitest";
+
+import { ConversationRuntimeProvider } from "../conversation-runtime";
+import { Composer, type ComposerProps } from "./composer";
+
+import type {
+  ConversationSource,
+  ConversationView,
+} from "../../client/conversation/conversation-view";
+
+afterEach(cleanup);
+
+const viewOf = (view: Partial<ConversationView> = {}): ConversationView => ({
+  messages: [],
+  isRunning: false,
+  stopPending: false,
+  mayStop: view.isRunning ?? false,
+  calls: {},
+  outOfDate: false,
+  notice: undefined,
+  ...view,
+});
+
+const settableSource = (initial: ConversationView) => {
+  let current = initial;
+  const listeners = new Set<() => void>();
+  const source: ConversationSource = {
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    getView: () => current,
+    actions: {
+      send: vi.fn(),
+      stop: vi.fn(),
+      respondToApproval: vi.fn(),
+      retrySend: vi.fn(),
+      dismissNotice: vi.fn(),
+    },
+  };
+  return {
+    source,
+    set: (next: ConversationView) => {
+      act(() => {
+        current = next;
+        for (const listener of listeners) listener();
+      });
+    },
+  };
+};
+
+const renderComposer = (
+  view: ConversationView = viewOf(),
+  props: Partial<ComposerProps> = {},
+) => {
+  const fixed = settableSource(view);
+  const result = render(
+    <ConversationRuntimeProvider source={fixed.source}>
+      <Composer inputRef={createRef()} isOpen textEntry {...props} />
+    </ConversationRuntimeProvider>,
+  );
+  return { ...fixed, ...result };
+};
+
+const textField = () =>
+  screen.getByRole<HTMLTextAreaElement>("textbox", {
+    name: "Message AI assistant",
+  });
+const sendButton = () =>
+  screen.getByRole<HTMLButtonElement>("button", { name: "Send message" });
+const stopButton = () =>
+  screen.queryByRole<HTMLButtonElement>("button", {
+    name: "Stop AI response",
+  });
+const type = (value: string) =>
+  fireEvent.change(textField(), { target: { value } });
+const pressEnter = (shiftKey = false) =>
+  fireEvent.keyDown(textField(), { key: "Enter", shiftKey });
+
+describe("Composer", () => {
+  test("Send is disabled while the text is empty or whitespace", () => {
+    renderComposer();
+    expect(sendButton().disabled).toBe(true);
+    type("   \n ");
+    expect(sendButton().disabled).toBe(true);
+    type(" Model arrivals ");
+    expect(sendButton().disabled).toBe(false);
+  });
+
+  test("Send sends the text through the runtime once, and clears it", () => {
+    const { source } = renderComposer();
+    type("Model arrivals");
+    fireEvent.click(sendButton());
+    expect(source.actions.send).toHaveBeenCalledExactlyOnceWith({
+      text: "Model arrivals",
+    });
+    expect(textField().value).toBe("");
+  });
+
+  test("Enter sends, and Shift+Enter doesn't", () => {
+    const { source } = renderComposer();
+    type("First line");
+    pressEnter(true);
+    expect(source.actions.send).not.toHaveBeenCalled();
+    pressEnter();
+    expect(source.actions.send).toHaveBeenCalledExactlyOnceWith({
+      text: "First line",
+    });
+  });
+
+  test("Enter with no text sends nothing", () => {
+    const { source } = renderComposer();
+    pressEnter();
+    type("   ");
+    pressEnter();
+    expect(source.actions.send).not.toHaveBeenCalled();
+  });
+
+  test("nothing is sent while a reply runs, and Stop takes Send's place", () => {
+    const { source } = renderComposer(viewOf({ isRunning: true }));
+    type("Next question");
+    pressEnter();
+    expect(source.actions.send).not.toHaveBeenCalled();
+    expect(textField().value).toBe("Next question");
+    expect(screen.queryByRole("button", { name: "Send message" })).toBeNull();
+    expect(stopButton()).not.toBeNull();
+  });
+
+  test("Stop is drawn only while the view allows it", () => {
+    const { set } = renderComposer(viewOf({ isRunning: true, mayStop: false }));
+    expect(stopButton()).toBeNull();
+    expect(screen.queryByRole("button", { name: "Send message" })).toBeNull();
+    set(viewOf({ isRunning: true, mayStop: true }));
+    expect(stopButton()).not.toBeNull();
+  });
+
+  test("Stop calls the runtime's cancel", () => {
+    const { source } = renderComposer(viewOf({ isRunning: true }));
+    const stop = stopButton();
+    if (stop === null) throw new Error("Stop isn't drawn.");
+    fireEvent.click(stop);
+    expect(source.actions.stop).toHaveBeenCalledOnce();
+  });
+
+  test("Stop shows a pending state until the reply stops, and stays clickable", () => {
+    const { source, set } = renderComposer(viewOf({ isRunning: true }));
+    expect(stopButton()?.getAttribute("data-pending")).toBeNull();
+
+    set(viewOf({ isRunning: true, stopPending: true }));
+    const pending = stopButton();
+    if (pending === null) throw new Error("Stop isn't drawn while pending.");
+    expect(pending.getAttribute("data-pending")).toBe("true");
+    expect(pending.getAttribute("aria-busy")).toBe("true");
+    expect(pending.disabled).toBe(false);
+    fireEvent.click(pending);
+    expect(
+      source.actions.stop,
+      "A second Stop still reaches the source.",
+    ).toHaveBeenCalledOnce();
+
+    set(viewOf());
+    expect(stopButton()).toBeNull();
+    expect(sendButton()).not.toBeNull();
+  });
+
+  test("a host control's submit doesn't send the text", () => {
+    const { source } = renderComposer(viewOf(), {
+      // oxlint-disable-next-line react/button-has-type -- The missing type is the case under test.
+      control: <button aria-label="Host control">Host</button>,
+    });
+    type("Unsent draft");
+    fireEvent.click(screen.getByRole("button", { name: "Host control" }));
+    expect(source.actions.send).not.toHaveBeenCalled();
+    expect(textField().value).toBe("Unsent draft");
+  });
+
+  test("a takeover's Send acts instead of sending the text", () => {
+    const onSubmit = vi.fn();
+    const { source } = renderComposer(viewOf(), {
+      takeover: { onSubmit, sendable: true, submitLabel: "Send answers" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send answers" }));
+    type("An answer");
+    pressEnter();
+    expect(onSubmit).toHaveBeenCalledTimes(2);
+    expect(source.actions.send).not.toHaveBeenCalled();
+  });
+});

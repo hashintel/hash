@@ -765,6 +765,14 @@ describe("usePanelConversation's retry", () => {
     const { result } = renderConversation({
       transport: { reconnectToStream: async () => null, sendMessages },
     });
+    // Stands in for the composer, which holds the draft under the provider.
+    let draft = "";
+    result.current.composerHandleRef.current = {
+      getText: () => draft,
+      setText: (text) => {
+        draft = text;
+      },
+    };
 
     act(() => {
       result.current.source.actions.send({ text: "Keep me" });
@@ -781,9 +789,7 @@ describe("usePanelConversation's retry", () => {
       .messages.find((message) => message.role === "user");
     if (kept === undefined) throw new Error("The failed send kept no message.");
 
-    act(() => {
-      result.current.panel.onInputChange("A new draft");
-    });
+    draft = "A new draft";
     sendMessages.mockImplementation(async () => replyStream("Got it."));
     act(() => {
       result.current.source.actions.retrySend(kept.id);
@@ -805,7 +811,7 @@ describe("usePanelConversation's retry", () => {
         status: { type: "complete" },
       }),
     );
-    expect(result.current.panel.input).toBe("A new draft");
+    expect(draft).toBe("A new draft");
   });
 
   test("retrySend sends nothing for a message that is not unconfirmed", async () => {

@@ -1,9 +1,18 @@
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { useAui, useAuiState } from "@assistant-ui/react";
+import {
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 
 import { Button, Icon } from "@hashintel/ds-components";
 import { css, cva } from "@hashintel/ds-helpers/css";
 import { AssistantPanelTitle } from "@hashintel/petrinaut/ui/plugin";
 
+import { Composer } from "../composer";
 import { Thread } from "../thread";
 import { useAnswerDock } from "./ai-assistant-contents/answer-dock";
 import { BrunchResponseStatus } from "./ai-assistant-contents/brunch-response-status";
@@ -12,7 +21,6 @@ import {
   BrunchTranscriptPiece,
 } from "./ai-assistant-contents/brunch-transcript";
 import { ChatTabMark } from "./ai-assistant-contents/chat-tab-mark";
-import { AiAssistantComposer } from "./ai-assistant-contents/composer";
 import { ComposerSelection } from "./ai-assistant-contents/composer-selection";
 import { aiFooterMinHeight } from "./ai-assistant-contents/footer-height";
 import { HorizontalTabsHeader } from "./ai-assistant-contents/horizontal-tabs-container";
@@ -60,20 +68,16 @@ export type AiAssistantContentsProps = {
   experimentStates?: Record<string, AiExperimentState>;
   hostExperimentRunning?: boolean;
   onCancelExperiment?: (toolCallId: string) => void;
-  input: string;
   interactiveTools?: readonly PetrinautAiInteractiveTool[];
   isOpen?: boolean;
   messages: PetrinautAiMessage[];
   onClearMessages?: () => void;
-  onInputChange: (value: string) => void;
   onInteractiveToolSubmit?: OnInteractiveToolSubmit;
   onSelectToolTarget?: (target: AiToolTarget) => void;
   onSendPrompt?: (prompt: string) => void;
   /** Sends the answers to Brunch's questions as the next message. */
   onSendAnswer?: (answer: string) => void;
   onRetryPrompt?: (prompt: string) => void;
-  onStop: () => void;
-  onSubmit: () => void;
   promptChips?: PromptChip[];
   status: AiAssistantStatus;
   stopped?: boolean;
@@ -151,6 +155,60 @@ const reviewFooterStyle = css({
   "&:has(> form > div:empty)": { display: "none" },
 });
 
+/**
+ * The answer dock and the composer. The only part of the contents that reads
+ * the composer's text, so a keystroke renders this and not the transcript.
+ */
+const DockedComposer = ({
+  messages,
+  dockEnabled,
+  onSendAnswer,
+  control,
+  hint,
+  inputRef,
+  isOpen,
+  textEntry,
+}: {
+  messages: PetrinautAiMessage[];
+  dockEnabled: boolean;
+  onSendAnswer: (answer: string) => void;
+  control?: ReactNode;
+  hint?: string;
+  inputRef: RefObject<HTMLTextAreaElement | null>;
+  isOpen: boolean;
+  textEntry: boolean;
+}) => {
+  const aui = useAui();
+  const text = useAuiState((state) => state.composer.text);
+  const answerDock = useAnswerDock({
+    messages,
+    enabled: dockEnabled,
+    input: text,
+    inputRef,
+    onInputChange: (value) => aui.composer().setText(value),
+    onSend: onSendAnswer,
+  });
+  return (
+    <>
+      {answerDock?.dock}
+      <Composer
+        control={control}
+        hint={hint}
+        inputRef={inputRef}
+        isOpen={isOpen}
+        textEntry={textEntry}
+        takeover={
+          answerDock && {
+            onSubmit: answerDock.onSubmit,
+            sendable: answerDock.sendable,
+            submitLabel: answerDock.submitLabel,
+          }
+        }
+      />
+    </>
+  );
+};
+
 export const getTranscriptLabel = (
   primaryLabel: string | undefined,
   inputMode: PetrinautAiInputMode,
@@ -169,7 +227,6 @@ export const AiAssistantContents = ({
   composerStatus,
   composerFocusRequest = 0,
   error,
-  input,
   interactiveTools = EMPTY_INTERACTIVE_TOOLS,
   isOpen = true,
   hostAttentionCount = 0,
@@ -177,15 +234,12 @@ export const AiAssistantContents = ({
   hiddenToolNames,
   messages,
   onClearMessages,
-  onInputChange,
   onHostTabSelectedChange,
   onInteractiveToolSubmit,
   onSelectToolTarget,
   onSendPrompt,
   onSendAnswer,
   onRetryPrompt,
-  onStop,
-  onSubmit,
   promptChips,
   primaryLabel,
   primaryAttention = false,
@@ -258,15 +312,6 @@ export const AiAssistantContents = ({
     promptChips.length > 0;
   const suppressChips = isBusy || experimentRunning || awaitingDecision;
 
-  const answerDock = useAnswerDock({
-    messages,
-    enabled:
-      onSendAnswer !== undefined && !isBusy && !stopped && !reviewingHostTab,
-    input,
-    inputRef,
-    onInputChange,
-    onSend: (text) => onSendAnswer?.(text),
-  });
   const showHostActions =
     actionsInputMode === undefined || actionsInputMode === "text";
   useEffect(() => {
@@ -419,19 +464,19 @@ export const AiAssistantContents = ({
             </div>
           )}
           {!reviewingHostTab && <ComposerSelection />}
-          {answerDock?.dock}
-          <AiAssistantComposer
-            busy={isBusy}
+          <DockedComposer
+            messages={messages}
+            dockEnabled={
+              onSendAnswer !== undefined &&
+              !isBusy &&
+              !stopped &&
+              !reviewingHostTab
+            }
+            onSendAnswer={(text) => onSendAnswer?.(text)}
             control={composerControl}
             hint={composerHint}
-            input={input}
             inputRef={inputRef}
             isOpen={isOpen}
-            onInputChange={onInputChange}
-            onStop={onStop}
-            onSubmit={answerDock?.onSubmit ?? onSubmit}
-            sendable={answerDock?.sendable}
-            submitLabel={answerDock?.submitLabel}
             textEntry={!reviewingHostTab}
           />
         </div>

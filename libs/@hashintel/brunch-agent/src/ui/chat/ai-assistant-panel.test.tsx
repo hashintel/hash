@@ -6904,3 +6904,99 @@ describe("AI experiment requests", () => {
     await waitFor(() => expect(sendMessages).toHaveBeenCalledOnce());
   });
 });
+
+describe("the composer's draft", () => {
+  const composer = () =>
+    screen.getByRole<HTMLTextAreaElement>("textbox", {
+      name: "Message AI assistant",
+    });
+  const type = (value: string) =>
+    fireEvent.change(composer(), { target: { value } });
+  const send = () =>
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+
+  test("a typed send clears the text at once, and text typed after it stays once the reply lands", async () => {
+    const response = Promise.withResolvers<ReadableStream<UIMessageChunk>>();
+    const sendMessages = vi.fn<PetrinautAiTransport["sendMessages"]>(
+      () => response.promise,
+    );
+    renderTestPanel({
+      aiAssistant: {
+        transport: { reconnectToStream: async () => null, sendMessages },
+      },
+    });
+
+    type("Model the arrivals");
+    send();
+    expect(composer().value, "The composer clears as it sends.").toBe("");
+    expect(sendMessages).toHaveBeenCalledOnce();
+
+    type("And the departures");
+    await act(async () => {
+      response.resolve(streamChunks(textChunks("reply", "Arrivals modelled")));
+      await response.promise;
+    });
+    await screen.findByText("Arrivals modelled");
+    expect(composer().value).toBe("And the departures");
+  });
+
+  test("a typed send that fails gets its text back", async () => {
+    renderTestPanel({
+      aiAssistant: {
+        transport: {
+          reconnectToStream: async () => null,
+          sendMessages: () => Promise.reject(new Error("Send rejected.")),
+        },
+      },
+    });
+
+    type("Model the arrivals");
+    send();
+    expect(await screen.findByText("Send rejected.")).not.toBeNull();
+    expect(composer().value).toBe("Model the arrivals");
+  });
+
+  test("a typed send that fails keeps text typed meanwhile instead", async () => {
+    const response = Promise.withResolvers<ReadableStream<UIMessageChunk>>();
+    renderTestPanel({
+      aiAssistant: {
+        transport: {
+          reconnectToStream: async () => null,
+          sendMessages: () => response.promise,
+        },
+      },
+    });
+
+    type("Model the arrivals");
+    send();
+    type("Something else");
+    await act(async () => {
+      response.reject(new Error("Send rejected."));
+      await response.promise.catch(() => {});
+    });
+    expect(await screen.findByText("Send rejected.")).not.toBeNull();
+    expect(composer().value).toBe("Something else");
+  });
+
+  test("a new conversation clears the text", () => {
+    renderTestPanel({
+      aiAssistant: {
+        messages: [
+          {
+            id: "assistant-earlier",
+            role: "assistant",
+            parts: [{ type: "text", text: "Earlier answer" }],
+          },
+        ],
+        transport: {
+          reconnectToStream: async () => null,
+          sendMessages: async () => streamChunks([]),
+        },
+      },
+    });
+
+    type("Unsent draft");
+    fireEvent.click(screen.getByRole("button", { name: "New conversation" }));
+    expect(composer().value).toBe("");
+  });
+});
