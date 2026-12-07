@@ -21,7 +21,7 @@ export type ConversationStoreOptions<Context> = {
   readonly execute: ExecuteBrowserCall;
   /** Puts a refused send's text back where the person writes. */
   readonly restoreDraft: (text: string) => void;
-  /** A failure to pass on to the host: a refused or unconfirmed send, a call that failed. */
+  /** A failure to pass on to the host: a refused or unconfirmed send, a call that failed, a Stop that did not reach the server. */
   readonly report: (error: unknown) => void;
   /** Sees each event and the commands its transition emitted. */
   readonly onStep?: (
@@ -37,8 +37,9 @@ export type ConversationStore<Context = unknown> = {
   readonly dispatch: (event: ConversationEvent<Context>) => void;
   /**
    * Stops observing and dispatching. Browser calls already running are not
-   * aborted here: ending this page's calls and its submission when the page
-   * is left is a separate step.
+   * aborted here, and the reply is not stopped: dispatch `pageLeft` for that
+   * first. A leave Stop still waiting for an admission when the store closes
+   * never goes out, since the admission is no longer dispatched.
    */
   readonly close: () => void;
 };
@@ -94,8 +95,25 @@ export const createConversationStore = <Context>({
         runner.start(command.call);
         return;
       case "abortCall":
-        runner.abort(command.toolCallId);
+        runner.abort(command.toolCallId, {
+          reportsError: command.reportsError === true,
+        });
         return;
+      case "stop": {
+        // Still wanted while the state holds this same Stop: a send of this
+        // page after a leave withdraws it, and a settlement clears it.
+        const pending = state.stop;
+        const { submissionId } = command;
+        backend
+          .stop(submissionId, { stillWanted: () => state.stop === pending })
+          .then(
+            (result) =>
+              dispatch({ type: "stopAnswered", submissionId, result }),
+            (error: unknown) =>
+              dispatch({ type: "stopFailed", submissionId, error }),
+          );
+        return;
+      }
       case "restoreDraft":
         restoreDraft(command.text);
         return;

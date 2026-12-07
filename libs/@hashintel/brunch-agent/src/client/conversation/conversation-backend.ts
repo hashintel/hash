@@ -11,6 +11,16 @@ export type RunnableBrowserCall = {
 };
 
 /**
+ * How a server answered a Stop: `stop-requested` when it had work to stop,
+ * `already-settled` when it had none, `withdrawn` when the Stop's reason was
+ * gone before it went out and nothing was asked.
+ */
+export type ConversationStopResult =
+  | "stop-requested"
+  | "already-settled"
+  | "withdrawn";
+
+/**
  * The seam between a conversation store and a server. `Context` is the host
  * context a send carries, which only the backend reads.
  */
@@ -28,6 +38,16 @@ export type ConversationBackend<Context = unknown> = {
   readonly submit: (
     send: ConversationSend<Context>,
   ) => Promise<{ readonly submissionId: string }>;
+  /**
+   * Asks the server to stop `submissionId`. Waits for any of this page's sends
+   * still being admitted, then withdraws the Stop if `stillWanted` says its
+   * reason is gone. A server whose stop reaches the whole conversation may
+   * end later work too: a window remains between the check and the request.
+   */
+  readonly stop: (
+    submissionId: string,
+    options: { readonly stillWanted: () => boolean },
+  ) => Promise<ConversationStopResult>;
   readonly browserCalls: {
     /** Claims one issued call, runs it through `execute`, and posts what happened. */
     readonly run: (

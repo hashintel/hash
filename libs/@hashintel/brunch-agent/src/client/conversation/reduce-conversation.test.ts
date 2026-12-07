@@ -4,6 +4,7 @@ import {
   initialConversationState,
   reduceConversation,
   sendNotices,
+  stopNotices,
 } from "./reduce-conversation";
 import { selectConversationStateView } from "./select-conversation-state-view";
 
@@ -334,7 +335,10 @@ test("a running call the server ends with an error ends failed and is aborted", 
     ]),
     tools,
   );
-  expect(step.commands).toEqual([{ type: "abortCall", toolCallId: "call-1" }]);
+  // The call's own error, if `run` throws one, is still reported.
+  expect(step.commands).toEqual([
+    { type: "abortCall", toolCallId: "call-1", reportsError: true },
+  ]);
   expect(step.state.calls.get("call-1")?.status).toBe("failed");
 });
 
@@ -655,4 +659,442 @@ test("a dismissed notice is cleared", () => {
   const step = reduceConversation(noticed, { type: "noticeDismissed" }, tools);
   expect(step.state.notice).toBeUndefined();
   expect(selectConversationStateView(step.state).notice).toBeUndefined();
+});
+
+test("the may-not-have-been-sent notice clears when the retried send is admitted", () => {
+  const { state } = run(
+    [
+      { type: "sendRefused", messageId: "page-1", reason: "unconfirmed" },
+      { type: "sendRefused", messageId: "page-1", reason: "not-admitted" },
+      { type: "sendRetried", messageId: "page-1" },
+    ],
+    sending,
+  );
+  expect(state.notice).toEqual(sendNotices.mayNotBeSent);
+  const admitted = reduceConversation(
+    state,
+    { type: "sendAdmitted", messageId: "page-1", submissionId: "submission-1" },
+    tools,
+  );
+  expect(admitted.state.notice).toBeUndefined();
+  expect(selectConversationStateView(admitted.state).notice).toBeUndefined();
+});
+
+test("another notice stays when a send is admitted", () => {
+  const noticed = { ...sending, notice: sendNotices.replyRunning };
+  const admitted = reduceConversation(
+    noticed,
+    { type: "sendAdmitted", messageId: "page-1", submissionId: "submission-1" },
+    tools,
+  );
+  expect(admitted.state.notice).toEqual(sendNotices.replyRunning);
+});
+
+// Stop and leave.
+
+const otherPageRunning = reduceConversation(
+  initialConversationState,
+  observed([
+    userMessage("recorded-9", "submission-9"),
+    assistantMessage("submission-9", [toolPart("call-9", "input-available")]),
+  ]),
+  tools,
+).state;
+
+test("a page may stop another page's running reply, and Stop shows pending until the record settles it", () => {
+  const before = selectConversationStateView(otherPageRunning);
+  expect(before).toMatchObject({
+    isRunning: true,
+    mayStop: true,
+    stopPending: false,
+  });
+
+  const step = reduceConversation(
+    otherPageRunning,
+    { type: "stopRequested" },
+    tools,
+  );
+  expect(step.state.stop).toEqual({
+    submissionId: "submission-9",
+    reason: "user",
+    state: "requested",
+  });
+  expect(step.commands).toEqual([
+    { type: "stop", submissionId: "submission-9", reason: "user" },
+  ]);
+  const pending = selectConversationStateView(step.state);
+  expect(pending).toMatchObject({ mayStop: false, stopPending: true });
+  // Not stopped until the record says so.
+  expect(pending.messages.at(-1)).toMatchObject({
+    status: { type: "running" },
+  });
+
+  const again = reduceConversation(
+    step.state,
+    { type: "stopRequested" },
+    tools,
+  );
+  expect(again.state).toBe(step.state);
+  expect(again.commands).toEqual([]);
+
+  const settled = reduceConversation(
+    step.state,
+    observed(
+      [
+        userMessage("recorded-9", "submission-9"),
+        assistantMessage("submission-9", [toolPart("call-9", "output-error")]),
+      ],
+      [{ submissionId: "submission-9", outcome: "aborted" }],
+    ),
+    tools,
+  );
+  expect(settled.state.stop).toBeUndefined();
+  const view = selectConversationStateView(settled.state);
+  expect(view).toMatchObject({
+    isRunning: false,
+    mayStop: false,
+    stopPending: false,
+  });
+  expect(view.messages.at(-1)).toMatchObject({
+    status: { type: "incomplete", reason: "cancelled" },
+  });
+});
+
+test("a pending Stop clears however its submission settles", () => {
+  const stopped = reduceConversation(
+    otherPageRunning,
+    { type: "stopRequested" },
+    tools,
+  ).state;
+  const completed = reduceConversation(
+    stopped,
+    observed(
+      [userMessage("recorded-9", "submission-9")],
+      [{ submissionId: "submission-9", outcome: "completed" }],
+    ),
+    tools,
+  );
+  expect(completed.state.stop).toBeUndefined();
+  const view = selectConversationStateView(completed.state);
+  expect(view.stopPending).toBe(false);
+});
+
+test("a Stop with nothing running does nothing", () => {
+  const step = reduceConversation(
+    initialConversationState,
+    { type: "stopRequested" },
+    tools,
+  );
+  expect(step.state).toBe(initialConversationState);
+  expect(step.commands).toEqual([]);
+  expect(selectConversationStateView(step.state).mayStop).toBe(false);
+});
+
+test("a Stop of this page's reply ends its calls that are not done, and no more of them start", () => {
+  const step = reduceConversation(
+    runningCall,
+    { type: "stopRequested" },
+    tools,
+  );
+  expect(step.commands).toEqual([
+    { type: "abortCall", toolCallId: "call-1" },
+    { type: "stop", submissionId: "submission-1", reason: "user" },
+  ]);
+  expect(step.state.calls.get("call-1")?.status).toBe("ended");
+
+  const later = reduceConversation(
+    step.state,
+    observed([
+      userMessage("recorded-1", "submission-1"),
+      assistantMessage("submission-1", [
+        toolPart("call-1", "input-available"),
+        toolPart("call-2", "input-available"),
+      ]),
+    ]),
+    tools,
+  );
+  expect(later.commands).toEqual([]);
+});
+
+test("a Stop while this page's send is being admitted waits for the admission, then stops its submission", () => {
+  const step = reduceConversation(sending, { type: "stopRequested" }, tools);
+  expect(step.commands).toEqual([]);
+  expect(step.state.stop).toEqual({
+    submissionId: undefined,
+    messageId: "page-1",
+    reason: "user",
+    state: "requested",
+  });
+  expect(selectConversationStateView(step.state)).toMatchObject({
+    isRunning: true,
+    mayStop: false,
+    stopPending: true,
+  });
+
+  // The record shows the submission and a call before the admission arrives.
+  const { state, commands } = run(
+    [
+      observed([
+        userMessage("recorded-1", "submission-1"),
+        assistantMessage("submission-1", [
+          toolPart("call-1", "input-available"),
+        ]),
+      ]),
+      {
+        type: "sendAdmitted",
+        messageId: "page-1",
+        submissionId: "submission-1",
+      },
+    ],
+    step.state,
+  );
+  expect(commands).toEqual([
+    { type: "stop", submissionId: "submission-1", reason: "user" },
+  ]);
+  expect(state.stop).toMatchObject({
+    submissionId: "submission-1",
+    state: "requested",
+  });
+  expect(state.calls.size).toBe(0);
+});
+
+test("a Stop that waited for a send the server did not admit ends with it", () => {
+  const waiting = reduceConversation(
+    sending,
+    { type: "stopRequested" },
+    tools,
+  ).state;
+  const step = reduceConversation(
+    waiting,
+    { type: "sendRefused", messageId: "page-1", reason: "not-admitted" },
+    tools,
+  );
+  expect(step.state.stop).toBeUndefined();
+  expect(step.commands.map(({ type }) => type)).toEqual([
+    "restoreDraft",
+    "report",
+  ]);
+
+  const unconfirmedAfterStop = run(
+    [
+      { type: "stopRequested" },
+      { type: "sendRefused", messageId: "page-1", reason: "unconfirmed" },
+      { type: "sendRefused", messageId: "page-1", reason: "unconfirmed" },
+    ],
+    sending,
+  );
+  expect(unconfirmedAfterStop.state.stop).toBeUndefined();
+  expect(unconfirmedAfterStop.commands.map(({ type }) => type)).not.toContain(
+    "stop",
+  );
+});
+
+test("a Stop that waited for an admission whose submission has already settled does not go out", () => {
+  const { state, commands } = run(
+    [
+      { type: "stopRequested" },
+      observed(
+        [userMessage("recorded-1", "submission-1")],
+        [{ submissionId: "submission-1", outcome: "completed" }],
+      ),
+      {
+        type: "sendAdmitted",
+        messageId: "page-1",
+        submissionId: "submission-1",
+      },
+    ],
+    sending,
+  );
+  expect(commands).toEqual([]);
+  expect(state.stop).toBeUndefined();
+});
+
+test("a Stop the server answers already-settled leaves nothing pending", () => {
+  const stopped = reduceConversation(
+    otherPageRunning,
+    { type: "stopRequested" },
+    tools,
+  ).state;
+  const requested = reduceConversation(
+    stopped,
+    {
+      type: "stopAnswered",
+      submissionId: "submission-9",
+      result: "stop-requested",
+    },
+    tools,
+  );
+  expect(requested.state).toBe(stopped);
+
+  const step = reduceConversation(
+    stopped,
+    {
+      type: "stopAnswered",
+      submissionId: "submission-9",
+      result: "already-settled",
+    },
+    tools,
+  );
+  expect(step.state.stop).toBeUndefined();
+  expect(step.commands).toEqual([]);
+  expect(selectConversationStateView(step.state).stopPending).toBe(false);
+});
+
+test("a Stop that fails is marked failed, sets a notice and is reported, and the reply's calls run again", () => {
+  const stopped = reduceConversation(
+    runningCall,
+    { type: "stopRequested" },
+    tools,
+  ).state;
+  const failure = new TypeError("The network connection was lost.");
+  const step = reduceConversation(
+    stopped,
+    { type: "stopFailed", submissionId: "submission-1", error: failure },
+    tools,
+  );
+  expect(step.state.stop).toEqual({
+    submissionId: "submission-1",
+    reason: "user",
+    state: "failed",
+  });
+  expect(step.state.notice).toEqual(stopNotices.failed);
+  expect(step.commands).toEqual([{ type: "report", error: failure }]);
+  const view = selectConversationStateView(step.state);
+  expect(view).toMatchObject({
+    mayStop: true,
+    stopPending: false,
+    notice: stopNotices.failed,
+  });
+
+  const observedAgain = reduceConversation(
+    step.state,
+    observed([
+      userMessage("recorded-1", "submission-1"),
+      assistantMessage("submission-1", [
+        toolPart("call-1", "input-available"),
+        toolPart("call-2", "input-available"),
+      ]),
+    ]),
+    tools,
+  );
+  expect(observedAgain.commands.map(({ type }) => type)).toEqual(["startCall"]);
+
+  const retried = reduceConversation(
+    step.state,
+    { type: "stopRequested" },
+    tools,
+  );
+  expect(retried.commands).toEqual([
+    { type: "stop", submissionId: "submission-1", reason: "user" },
+  ]);
+});
+
+test("leaving ends this page's calls and stops the running reply this page started", () => {
+  const step = reduceConversation(runningCall, { type: "pageLeft" }, tools);
+  expect(step.commands).toEqual([
+    { type: "abortCall", toolCallId: "call-1" },
+    { type: "stop", submissionId: "submission-1", reason: "leave" },
+  ]);
+  expect(step.state.calls.get("call-1")?.status).toBe("ended");
+  expect(step.state.stop).toEqual({
+    submissionId: "submission-1",
+    reason: "leave",
+    state: "requested",
+  });
+});
+
+test("leaving with nothing of this page's running stops nothing", () => {
+  const otherPage = reduceConversation(
+    otherPageRunning,
+    { type: "pageLeft" },
+    tools,
+  );
+  expect(otherPage.state).toBe(otherPageRunning);
+  expect(otherPage.commands).toEqual([]);
+
+  const settledHere = reduceConversation(
+    startedCall,
+    observed(
+      [userMessage("recorded-1", "submission-1")],
+      [{ submissionId: "submission-1", outcome: "completed" }],
+    ),
+    tools,
+  ).state;
+  const step = reduceConversation(settledHere, { type: "pageLeft" }, tools);
+  expect(step.commands).toEqual([]);
+  expect(step.state.stop).toBeUndefined();
+});
+
+test("leaving while this page's send is being admitted stops its submission once admitted", () => {
+  const { state, commands } = run(
+    [
+      { type: "pageLeft" },
+      {
+        type: "sendAdmitted",
+        messageId: "page-1",
+        submissionId: "submission-1",
+      },
+    ],
+    sending,
+  );
+  expect(commands).toEqual([
+    { type: "stop", submissionId: "submission-1", reason: "leave" },
+  ]);
+  expect(state.stop).toMatchObject({
+    submissionId: "submission-1",
+    reason: "leave",
+  });
+});
+
+test("a send from this page after leaving withdraws the leave's Stop", () => {
+  // One send unconfirmed, a second being admitted when the page is left.
+  const left = run([another, { type: "pageLeft" }], unconfirmed);
+  expect(left.state.stop).toMatchObject({
+    messageId: "page-2",
+    reason: "leave",
+  });
+  const { state, commands } = run(
+    [
+      { type: "sendRetried", messageId: "page-1" },
+      {
+        type: "sendAdmitted",
+        messageId: "page-2",
+        submissionId: "submission-2",
+      },
+    ],
+    left.state,
+  );
+  expect(state.stop).toBeUndefined();
+  expect(commands.map(({ type }) => type)).toEqual(["submit"]);
+
+  // A leave Stop already sent is withdrawn too, so it never goes out.
+  const sentStop = reduceConversation(
+    { ...runningCall, sends: unconfirmed.sends },
+    { type: "pageLeft" },
+    tools,
+  );
+  expect(sentStop.commands).toEqual([
+    { type: "abortCall", toolCallId: "call-1" },
+    { type: "stop", submissionId: "submission-1", reason: "leave" },
+  ]);
+  const withdrawn = reduceConversation(
+    sentStop.state,
+    { type: "sendRetried", messageId: "page-1" },
+    tools,
+  );
+  expect(withdrawn.state.stop).toBeUndefined();
+});
+
+test("a send does not withdraw a Stop the person pressed", () => {
+  const stopped = reduceConversation(
+    { ...runningCall, sends: unconfirmed.sends },
+    { type: "stopRequested" },
+    tools,
+  ).state;
+  const step = reduceConversation(
+    stopped,
+    { type: "sendRetried", messageId: "page-1" },
+    tools,
+  );
+  expect(step.state.stop).toBe(stopped.stop);
 });

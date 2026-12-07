@@ -33,12 +33,14 @@ const fakeClient = (
     close: () => {},
   } as unknown as Observation;
   const sendMock = vi.fn(send);
+  const abort = vi.fn<FlueClient["abort"]>(async () => ({ aborted: true }));
   const client = {
     url: "http://brunch.test/agents/petrinaut/instance",
     observe: () => observation,
     send: sendMock,
+    abort,
   } as unknown as FlueClient;
-  return { client, refresh, send: sendMock };
+  return { client, refresh, send: sendMock, abort };
 };
 
 const backendFor = (client: FlueClient) =>
@@ -169,4 +171,79 @@ test("a refused send does not refresh the observation", async () => {
   });
   await refusalOf(backendFor(client).submit(send));
   expect(refresh).not.toHaveBeenCalled();
+});
+
+const wanted = { stillWanted: () => true };
+
+test.each([
+  [true, "stop-requested"],
+  [false, "already-settled"],
+] as const)(
+  "a Stop is Flue's abort, answered %s as %s",
+  async (aborted, result) => {
+    const { client, abort } = fakeClient("live", admitted);
+    abort.mockResolvedValueOnce({ aborted });
+    await expect(backendFor(client).stop("submission-1", wanted)).resolves.toBe(
+      result,
+    );
+    expect(abort).toHaveBeenCalledOnce();
+  },
+);
+
+test("a Stop no longer wanted when it would go out is withdrawn without an abort", async () => {
+  const { client, abort } = fakeClient("live", admitted);
+  await expect(
+    backendFor(client).stop("submission-1", { stillWanted: () => false }),
+  ).resolves.toBe("withdrawn");
+  expect(abort).not.toHaveBeenCalled();
+});
+
+test("a Stop waits for this page's send still being admitted, then checks it is still wanted", async () => {
+  const admission =
+    Promise.withResolvers<Awaited<ReturnType<FlueClient["send"]>>>();
+  const { client, abort } = fakeClient("live", () => admission.promise);
+  const backend = backendFor(client);
+  const submitted = backend.submit(send);
+  let answered = false;
+  const checks: boolean[] = [];
+  const stopped = backend.stop("submission-1", {
+    stillWanted: () => {
+      checks.push(answered);
+      return true;
+    },
+  });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(checks).toEqual([]);
+  expect(abort).not.toHaveBeenCalled();
+
+  answered = true;
+  admission.resolve(
+    await admitted({ message: { kind: "user", body: "Read the net." } }),
+  );
+  await expect(stopped).resolves.toBe("stop-requested");
+  await expect(submitted).resolves.toEqual({ submissionId: "submission-1" });
+  expect(checks).toEqual([true]);
+  expect(abort).toHaveBeenCalledOnce();
+});
+
+test("a Stop goes out after a refused send too", async () => {
+  const admission =
+    Promise.withResolvers<Awaited<ReturnType<FlueClient["send"]>>>();
+  const { client, abort } = fakeClient("live", () => admission.promise);
+  const backend = backendFor(client);
+  const submitted = refusalOf(backend.submit(send));
+  const stopped = backend.stop("submission-1", wanted);
+  admission.reject(new FlueApiError(400, "Rejected"));
+  await submitted;
+  await expect(stopped).resolves.toBe("stop-requested");
+  expect(abort).toHaveBeenCalledOnce();
+});
+
+test("a Stop whose abort fails rejects", async () => {
+  const { client, abort } = fakeClient("live", admitted);
+  const failure = new FlueApiError(500, "Unavailable");
+  abort.mockRejectedValueOnce(failure);
+  await expect(backendFor(client).stop("submission-1", wanted)).rejects.toBe(
+    failure,
+  );
 });

@@ -11,13 +11,22 @@ export type ExecuteBrowserCall = (
 
 export type BrowserCallRunner = {
   readonly start: (call: IssuedBrowserCall) => void;
-  readonly abort: (toolCallId: string) => void;
+  /**
+   * Aborts a call. With `reportsError`, set when the record ended the call
+   * with an error, the call's own error is still reported if `run` throws
+   * one; the abort itself never is.
+   */
+  readonly abort: (
+    toolCallId: string,
+    options?: { readonly reportsError?: boolean },
+  ) => void;
 };
 
 /**
  * Runs started calls one at a time, in the order they were started, through
  * the backend's `run`, and reports each call's status as it changes. A call
- * aborted before its turn never runs; nothing is reported after an abort.
+ * aborted before its turn never runs; after an abort only an error the
+ * record ended the call with is reported.
  */
 export const createBrowserCallRunner = ({
   run,
@@ -31,6 +40,7 @@ export const createBrowserCallRunner = ({
   readonly onError: (error: unknown) => void;
 }): BrowserCallRunner => {
   const controllers = new Map<string, AbortController>();
+  const reportingErrors = new Set<string>();
   let lane: Promise<void> = Promise.resolve();
 
   return {
@@ -43,6 +53,7 @@ export const createBrowserCallRunner = ({
       lane = lane.then(async () => {
         if (aborted()) {
           controllers.delete(call.toolCallId);
+          reportingErrors.delete(call.toolCallId);
           return;
         }
         onStatus(call.toolCallId, "running");
@@ -58,18 +69,31 @@ export const createBrowserCallRunner = ({
           );
           if (!aborted()) onStatus(call.toolCallId, "done");
         } catch (error) {
-          if (aborted()) return;
+          if (aborted()) {
+            // The record can show the call failed, and so abort it, while
+            // `run` is still posting that failure: its error is the call's
+            // own, not the abort's.
+            if (
+              reportingErrors.has(call.toolCallId) &&
+              error !== signal.reason
+            ) {
+              onError(error);
+            }
+            return;
+          }
           onStatus(call.toolCallId, "failed");
           onError(error);
         } finally {
           controllers.delete(call.toolCallId);
+          reportingErrors.delete(call.toolCallId);
         }
       });
     },
-    abort: (toolCallId) => {
-      controllers
-        .get(toolCallId)
-        ?.abort(new Error("The page stopped this browser call."));
+    abort: (toolCallId, options) => {
+      const controller = controllers.get(toolCallId);
+      if (controller === undefined || controller.signal.aborted) return;
+      if (options?.reportsError === true) reportingErrors.add(toolCallId);
+      controller.abort(new Error("The page stopped this browser call."));
     },
   };
 };
