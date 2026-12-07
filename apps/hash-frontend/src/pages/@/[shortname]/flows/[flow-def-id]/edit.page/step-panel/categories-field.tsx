@@ -12,8 +12,8 @@ import type { ComponentProps } from "react";
 const label = "Categories";
 
 /**
- * Classify's categories, by name. They are typed here rather than taken from an earlier step; categories saved from
- * elsewhere show as they are.
+ * Classify's categories, by name. They are typed here rather than taken from an earlier step. Categories this field
+ * can't show in full, such as ones saved elsewhere with descriptions, which the model reads, show as they were saved.
  */
 export const CategoriesField = (props: ComponentProps<typeof InputField>) => {
   const { editor, stepId, input, source, problems } = props;
@@ -32,12 +32,14 @@ export const CategoriesField = (props: ComponentProps<typeof InputField>) => {
       : null
     : [];
 
-  if (!saved) {
+  const described = saved?.some(({ description }) => description !== undefined);
+
+  if (!saved || described) {
     return (
       <UnreadableCondition
         label={label}
         value={source?.payload.value}
-        note="These categories weren't made here, so they can't be changed here. The step uses them as they are."
+        note={`These categories ${described ? "have descriptions" : "weren't made here"}, so they can't be changed here. The step uses them as they are.`}
         resetLabel="Choose new categories"
         errors={errors}
         onReset={() => editor.setInputSource(stepId, input.name, null)}
@@ -46,7 +48,7 @@ export const CategoriesField = (props: ComponentProps<typeof InputField>) => {
   }
 
   const save = (names: string[]) => {
-    const categories = toCategories(names, saved);
+    const categories = toCategories(names);
 
     editor.setInputSource(
       stepId,

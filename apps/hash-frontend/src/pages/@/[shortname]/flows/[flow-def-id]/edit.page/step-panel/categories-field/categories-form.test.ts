@@ -7,7 +7,7 @@ import { readCategories, toCategories } from "./categories-form";
 
 describe("toCategories", () => {
   it("saves categories the step accepts, which read back as they were saved", () => {
-    const categories = toCategories(["Organisation", "Other"], []);
+    const categories = toCategories(["Organisation", "Other"]);
 
     expect(categories).toEqual([{ name: "Organisation" }, { name: "Other" }]);
     expect(validateCategories(categories)).toBeUndefined();
@@ -23,30 +23,15 @@ describe("toCategories", () => {
   });
 
   it("saves each name once and without surrounding spaces, as the step reads it", () => {
-    expect(toCategories([" Other ", "Other", "  ", "other"], [])).toEqual([
+    expect(toCategories([" Other ", "Other", "  ", "other"])).toEqual([
       { name: "Other" },
       { name: "other" },
     ]);
   });
-
-  it("keeps a description while its category's name stays, in the order of the names", () => {
-    const saved = [
-      { name: "Organisation", description: "A company's domain" },
-      { name: "Personal ", description: "A personal provider" },
-    ];
-
-    expect(toCategories(["Other", "Personal ", "organisation"], saved)).toEqual(
-      [
-        { name: "Other" },
-        { name: "Personal", description: "A personal provider" },
-        { name: "organisation" },
-      ],
-    );
-  });
 });
 
 describe("readCategories", () => {
-  it("can't show categories the field would change on saving", () => {
+  it("reads back only categories", () => {
     expect(readCategories({ name: "Other" })).toBeNull();
     expect(readCategories(["Other"])).toBeNull();
     expect(readCategories([{ description: "No name" }])).toBeNull();
