@@ -1,0 +1,346 @@
+/**
+ * @vitest-environment jsdom
+ */
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { afterEach, beforeAll, expect, test, vi } from "vitest";
+import { z } from "zod";
+
+import { ledgerCommentsMessage } from "@hashintel/brunch-agent";
+import {
+  createJsonDocHandle,
+  createPetrinaut,
+  type SDCPN,
+} from "@hashintel/petrinaut-core";
+import { NotificationsProvider } from "@hashintel/petrinaut/react";
+
+import { VoiceMediationHistory } from "../../client/voice/history/voice-mediation-history";
+import { showLedgerComments } from "../ledger/brunch-ledger-comment-messages";
+import { AiAssistantPanel } from "./ai-assistant-panel";
+import { definePetrinautAiAutomaticTool } from "./ai-automatic-tool";
+import { createTestEditorApi } from "./testing/create-test-editor-api";
+import { TestAssistantPanel } from "./testing/test-assistant-panel";
+
+import type { PetrinautAiMessage } from "./ai-assistant-panel/types";
+import type { PetrinautAiAssistant } from "./petrinaut";
+import type { UIMessageChunk } from "ai";
+
+// Installed before `react-dom` loads, so React reports each commit to it.
+const renders = await vi.hoisted(async () =>
+  (await import("./testing/render-counter")).installRenderCounter(),
+);
+
+vi.mock("@hashintel/petrinaut/ui/plugin", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@hashintel/petrinaut/ui/plugin")>()),
+  ...(await import("./testing/test-assistant-panel")).assistantPanelMocks,
+}));
+
+vi.mock("../temporary-editor-compat", () => ({
+  useTemporaryEditRefusal: () => () => null,
+}));
+
+beforeAll(() => {
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      public disconnect() {}
+      public observe() {}
+      public unobserve() {}
+    },
+  );
+});
+
+const panelInstances: ReturnType<typeof createPetrinaut>[] = [];
+
+afterEach(() => {
+  cleanup();
+  for (const instance of panelInstances.splice(0)) instance.dispose();
+});
+
+const emptyNet: SDCPN = {
+  places: [],
+  transitions: [],
+  types: [],
+  parameters: [],
+  differentialEquations: [],
+  components: [],
+  componentInstances: [],
+};
+
+/** The components that draw a message, by what draws them. */
+const threadRows = ["UserMessage", "AssistantMessage", "SystemMessage"];
+const hostPieces = [
+  "UserPiece",
+  "BeforeAnswerPiece",
+  "AfterAnswerPiece",
+  "SystemNotePiece",
+];
+const markdown = ["ModelMarkdown"];
+const shell = "AiAssistantContents";
+
+const readCall = (toolCallId: string) => ({
+  type: "dynamic-tool" as const,
+  toolName: "readNet",
+  toolCallId,
+  state: "output-available" as const,
+  input: {},
+  output: { title: "Read the net", places: 0 },
+});
+
+const hiddenCall = (toolCallId: string) => ({
+  type: "dynamic-tool" as const,
+  toolName: "recordQuietly",
+  toolCallId,
+  state: "output-available" as const,
+  input: { value: 1 },
+  output: { recorded: true },
+});
+
+const hiddenTool = definePetrinautAiAutomaticTool({
+  toolName: "recordQuietly",
+  visibility: "hidden",
+  inputParser: z.object({ value: z.number() }),
+  outputParser: z.object({ recorded: z.boolean() }),
+  execute: () => ({ recorded: true }),
+});
+
+/**
+ * A finished conversation of 23 messages: a turn spoken in Voice and its
+ * spoken reply, nine typed turns (four answers with tool calls, one with a
+ * tool the transcript hides), and a turn of Ledger comments.
+ */
+const finishedMessages = (): PetrinautAiMessage[] => {
+  const typed = Array.from({ length: 9 }, (_, index) => [
+    {
+      id: `user-${index}`,
+      role: "user" as const,
+      parts: [{ type: "text" as const, text: `Question ${index}` }],
+    },
+    {
+      id: `answer-${index}`,
+      role: "assistant" as const,
+      parts: [
+        ...(index % 2 === 1 ? [readCall(`read-${index}`)] : []),
+        ...(index === 5 ? [hiddenCall(`hidden-${index}`)] : []),
+        {
+          type: "text" as const,
+          state: "done" as const,
+          text: `Answer ${index}`,
+        },
+      ],
+    },
+  ]).flat();
+  return [
+    {
+      id: "voice-turn",
+      role: "user",
+      parts: [{ type: "text", text: "Spoken question" }],
+    },
+    ...typed,
+    {
+      id: "ledger-comments",
+      role: "user",
+      metadata: { ledgerComments: true },
+      parts: [
+        {
+          type: "text",
+          text: ledgerCommentsMessage([
+            { id: "n1", records: ["e1"], text: "There are two crews." },
+          ]).body,
+        },
+      ],
+    },
+    {
+      id: "answer-ledger",
+      role: "assistant",
+      parts: [{ type: "text", state: "done", text: "Noted the crews." }],
+    },
+  ];
+};
+
+/** The ids the thread shows for the finished conversation, the spoken reply included. */
+const finishedIds = [
+  ...finishedMessages().map(({ id }) => id),
+  "voice-reply:voice-turn",
+];
+
+/** A Voice history holding one admitted spoken turn and its spoken reply. */
+const voiceHistoryWithOneTurn = () => {
+  const voice = new VoiceMediationHistory("finished-messages");
+  voice.begin({ id: "voice-turn", text: "Spoken question" });
+  voice.admitted("voice-turn", "submission-voice");
+  voice.caption("voice-turn", "reply", { text: "Spoken reply", state: "done" });
+  return voice;
+};
+
+/** A transport whose one reply streams the chunks the test pushes. */
+const controlledTransport = () => {
+  let push: ((chunk: UIMessageChunk) => void) | undefined;
+  const transport: PetrinautAiAssistant["transport"] = {
+    reconnectToStream: async () => null,
+    sendMessages: async () =>
+      new ReadableStream<UIMessageChunk>({
+        start(controller) {
+          push = (chunk) => controller.enqueue(chunk);
+        },
+      }),
+  };
+  return {
+    transport,
+    push: (chunk: UIMessageChunk) => {
+      if (push === undefined) throw new Error("No reply is streaming yet");
+      push(chunk);
+    },
+  };
+};
+
+const mountPanel = (aiAssistant: PetrinautAiAssistant) => {
+  const handle = createJsonDocHandle({
+    id: "finished-messages",
+    initial: emptyNet,
+  });
+  const instance = createPetrinaut({ document: handle });
+  panelInstances.push(instance);
+  const api = createTestEditorApi(instance);
+  const panelFor = (assistant: PetrinautAiAssistant) => (
+    <NotificationsProvider>
+      <TestAssistantPanel>
+        <AiAssistantPanel
+          aiAssistant={{ documentHandle: handle, ...assistant }}
+          api={api}
+        />
+      </TestAssistantPanel>
+    </NotificationsProvider>
+  );
+  const rendered = render(panelFor(aiAssistant));
+  return {
+    rerenderPanel: (assistant: PetrinautAiAssistant) =>
+      rendered.rerender(panelFor(assistant)),
+  };
+};
+
+/** Every non-zero count of a finished message's components, by message. */
+const finishedRenders = () => {
+  const counts: Record<string, Record<string, number>> = {};
+  for (const id of finishedIds) {
+    for (const component of [...threadRows, ...hostPieces, ...markdown]) {
+      const count = renders.rendersOf(component, id);
+      if (count > 0) (counts[id] ??= {})[component] = count;
+    }
+  }
+  return counts;
+};
+
+const textbox = () =>
+  screen.getByRole<HTMLTextAreaElement>("textbox", {
+    name: "Message AI assistant",
+  });
+
+test("typing and a streamed reply leave finished messages untouched", async () => {
+  renders.watch(
+    [...threadRows, ...hostPieces, ...markdown, shell],
+    finishedIds,
+  );
+  const voice = voiceHistoryWithOneTurn();
+  const reply = controlledTransport();
+  mountPanel({
+    conversationId: "finished-messages",
+    messages: finishedMessages(),
+    automaticTools: [hiddenTool],
+    mapMessagesForDisplay: (messages) =>
+      voice.getSnapshot()(showLedgerComments(messages)),
+    transport: reply.transport,
+  });
+
+  // The counter sees the transcript: every kind of finished message drew.
+  expect(screen.getByText("Spoken reply")).not.toBeNull();
+  expect(screen.getByText(/Comments on the Ledger/u)).not.toBeNull();
+  expect(renders.rendersOf("AssistantMessage", "answer-5")).toBeGreaterThan(0);
+  expect(renders.rendersOf("BeforeAnswerPiece", "answer-5")).toBeGreaterThan(0);
+  expect(renders.rendersOf("ModelMarkdown", "answer-5")).toBeGreaterThan(0);
+  expect(renders.rendersOf("UserMessage", "ledger-comments")).toBeGreaterThan(
+    0,
+  );
+  expect(renders.rendersOf("UserPiece", "voice-turn")).toBeGreaterThan(0);
+  expect(renders.rendersOf(shell)).toBeGreaterThan(0);
+
+  renders.reset();
+  for (const value of ["F", "Fo", "Fol", "Foll", "Follo"]) {
+    fireEvent.change(textbox(), { target: { value } });
+  }
+  expect(textbox().value, "The five keystrokes reached the composer.").toBe(
+    "Follo",
+  );
+  expect
+    .soft(finishedRenders(), "Typing rendered finished messages.")
+    .toEqual({});
+  expect.soft(renders.rendersOf(shell), "Typing rendered the shell.").toBe(0);
+
+  fireEvent.change(textbox(), { target: { value: "Go on" } });
+  fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+  await waitFor(() => expect(screen.getByText("Go on")).not.toBeNull());
+  const pushText = async (delta: string, shown: string) => {
+    act(() => {
+      reply.push({ type: "text-delta", id: "late-text", delta });
+    });
+    await waitFor(() =>
+      expect(screen.getByText(new RegExp(shown, "u"))).not.toBeNull(),
+    );
+  };
+  act(() => {
+    reply.push({ type: "start" });
+    reply.push({ type: "start-step" });
+    reply.push({ type: "text-start", id: "late-text" });
+  });
+  await pushText("Streaming", "^Streaming$");
+
+  renders.reset();
+  await pushText(" one", "^Streaming one$");
+  await pushText(" two", "^Streaming one two$");
+  await pushText(" three", "^Streaming one two three$");
+  expect
+    .soft(finishedRenders(), "Streaming rendered finished messages.")
+    .toEqual({});
+});
+
+test("a change of the tools the transcript hides draws finished messages again", async () => {
+  renders.watch(hostPieces, finishedIds);
+  const assistant: PetrinautAiAssistant = {
+    conversationId: "finished-messages",
+    messages: finishedMessages(),
+    automaticTools: [hiddenTool],
+    transport: controlledTransport().transport,
+  };
+  const panel = mountPanel(assistant);
+  const activityOfAnswer5 = async () => {
+    const answer = screen
+      .getByText("Answer 5")
+      .closest<HTMLElement>('[data-role="assistant"]');
+    if (answer === null)
+      throw new Error("Answer 5 should be in an assistant turn");
+    const fold = within(answer).getByRole("button", { name: /^Activity/u });
+    if (fold.getAttribute("aria-expanded") === "false") fireEvent.click(fold);
+    await waitFor(() =>
+      expect(fold.getAttribute("aria-expanded")).toBe("true"),
+    );
+    return within(answer);
+  };
+  expect((await activityOfAnswer5()).getByText("Used 1 tool")).not.toBeNull();
+
+  // The same configuration in a new assistant draws nothing again.
+  renders.reset();
+  panel.rerenderPanel({ ...assistant });
+  expect(finishedRenders()).toEqual({});
+
+  panel.rerenderPanel({ ...assistant, automaticTools: [] });
+  expect(renders.rendersOf("BeforeAnswerPiece", "answer-5")).toBeGreaterThan(0);
+  expect((await activityOfAnswer5()).getByText("Used 2 tools")).not.toBeNull();
+});
