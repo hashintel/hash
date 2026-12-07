@@ -117,16 +117,19 @@ impl Broker {
         self
     }
 
-    /// Publishes `payload` as a job on its queue and waits until the broker has stored it.
-    /// Returns the ID the job is published under.
+    /// Publishes `payload` as a job with ID `id` on its queue and waits until the broker has stored
+    /// it.
+    ///
+    /// Handlers receive `id` as [`Job::id`]. A producer that can publish the same job twice, for
+    /// example after a crash, should derive `id` from what makes the job unique, so a handler can
+    /// tell the copies apart. Otherwise [`Uuid::now_v7`] gives every job its own ID.
     ///
     /// # Errors
     ///
     /// - [`QueueError::Publish`] if the payload cannot be serialized or the broker does not store
     ///   it within 30 seconds. A job that timed out may still be stored later, and then runs even
     ///   though its publish failed.
-    pub async fn publish<Q: Queue>(&self, payload: &Q) -> Result<Uuid, Report<QueueError>> {
-        let id = Uuid::now_v7();
+    pub async fn publish<Q: Queue>(&self, id: Uuid, payload: &Q) -> Result<(), Report<QueueError>> {
         let body = serde_json::to_vec(payload).change_context(QueueError::Publish)?;
         // Delivery mode 2 marks the job persistent. Quorum queues keep every job on disk anyway,
         // but a classic queue bound to the same routing key, for example to `failed.<queue>`,
@@ -136,8 +139,7 @@ impl Broker {
             .with_content_type("application/json".into())
             .with_delivery_mode(2);
 
-        self.send(EXCHANGE, Q::name(), &body, properties).await?;
-        Ok(id)
+        self.send(EXCHANGE, Q::name(), &body, properties).await
     }
 
     /// Runs `handler` on batches of jobs from queue `Q`, as [`Queue::batch`] describes.

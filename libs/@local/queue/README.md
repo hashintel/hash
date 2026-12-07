@@ -116,7 +116,7 @@ use hash_queue::{Broker, Job, queues::webhook_delivery::WebhookDelivery};
 
 let broker = Broker::connect("amqp://localhost:5672").await?;
 
-broker.publish(&WebhookDelivery { entity_id }).await?;
+broker.publish(job_id, &WebhookDelivery { entity_id }).await?;
 
 broker
     .consume(|jobs: Vec<Job<WebhookDelivery>>| deliver(jobs))
@@ -127,7 +127,7 @@ The job type selects the queue: `publish` sends a `WebhookDelivery` to `webhook.
 
 - `publish` returns after a queue has stored the job.
 - `consume` hands its handler one batch at a time, as the queue's `batch` describes. A queue that does not implement `batch` hands over one job at a time. Run more consumers to process more jobs in parallel.
-- Delivery is at least once. `job.id` stays the same across retries, so a handler can use it to skip work it has already done.
+- Delivery is at least once. `job.id` is the ID the job was published with and stays the same across retries, so a handler can use it to skip work it has already done. A producer that may publish the same job twice derives the ID from what makes the job unique, so both copies share it.
 - `consume` returns an error when the connection drops. The process should exit and be restarted by its supervisor. The broker delivers unacknowledged jobs again.
 
 ## Batches

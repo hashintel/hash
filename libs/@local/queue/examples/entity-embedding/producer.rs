@@ -44,7 +44,7 @@ async fn main() -> Result<(), Report<QueueError>> {
             actor_id,
         };
         let started = Instant::now();
-        broker.publish(&job).await?;
+        broker.publish(Uuid::now_v7(), &job).await?;
         let elapsed = started.elapsed();
         publishing += elapsed;
         slowest = slowest.max(elapsed);
