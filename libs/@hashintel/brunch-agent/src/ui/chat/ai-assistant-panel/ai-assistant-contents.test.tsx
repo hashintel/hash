@@ -59,6 +59,28 @@ vi.mock("react-markdown", async (importOriginal) => {
   };
 });
 
+/** Renders of the host's pieces in the transcript, by message id. */
+const pieceRenders = vi.hoisted(() => new Map<string, number>());
+
+vi.mock("./ai-assistant-contents/brunch-transcript", async (importOriginal) => {
+  const actual =
+    await importOriginal<
+      typeof import("./ai-assistant-contents/brunch-transcript")
+    >();
+  return {
+    ...actual,
+    BrunchTranscriptPiece: (
+      props: Parameters<typeof actual.BrunchTranscriptPiece>[0],
+    ) => {
+      pieceRenders.set(
+        props.messageId,
+        (pieceRenders.get(props.messageId) ?? 0) + 1,
+      );
+      return createElement(actual.BrunchTranscriptPiece, props);
+    },
+  };
+});
+
 const noop = () => {};
 const expandWork = async () => {
   for (const fold of screen.queryAllByRole("button", {
@@ -131,7 +153,6 @@ const DockingHarness = ({
   onStop: () => void;
 }) => {
   const [isOpen, setOpen] = useState(true);
-  const [input, setInput] = useState("");
   return (
     <>
       <button type="button" onClick={() => setOpen(true)}>
@@ -146,7 +167,6 @@ const DockingHarness = ({
           composerControl={
             <HostControl onMount={onMount} onUnmount={onUnmount} />
           }
-          input={input}
           isOpen={isOpen}
           messages={[
             {
@@ -161,7 +181,6 @@ const DockingHarness = ({
               ],
             },
           ]}
-          onInputChange={setInput}
           onStop={onStop}
           onSubmit={noop}
           status="streaming"
@@ -180,8 +199,6 @@ describe("AiAssistantContents", () => {
       parts: [{ type: "text", text: "relay desk", state: "done" }],
     };
     const props = {
-      input: "",
-      onInputChange: noop,
       onStop: noop,
       onSubmit: noop,
       status: "ready" as const,
@@ -204,8 +221,6 @@ describe("AiAssistantContents", () => {
   test("hides voice-only host actions in Chat", () => {
     render(
       <AiAssistantContents
-        input=""
-        onInputChange={noop}
         onStop={noop}
         onSubmit={noop}
         status="ready"
@@ -237,9 +252,7 @@ describe("AiAssistantContents", () => {
     });
     const { container, rerender } = render(
       <AiAssistantContents
-        input=""
         interactiveTools={[card]}
-        onInputChange={noop}
         onStop={noop}
         onSubmit={noop}
         status="ready"
@@ -292,8 +305,6 @@ describe("AiAssistantContents", () => {
     expect(screen.getByText("Arrival rate")).not.toBeNull();
     rerender(
       <AiAssistantContents
-        input=""
-        onInputChange={noop}
         onStop={noop}
         onSubmit={noop}
         status="ready"
@@ -315,8 +326,6 @@ describe("AiAssistantContents", () => {
   test("stopped work counts tools and exposes status dots, arguments and results", async () => {
     render(
       <AiAssistantContents
-        input=""
-        onInputChange={noop}
         onStop={noop}
         onSubmit={noop}
         status="ready"
@@ -383,8 +392,6 @@ describe("AiAssistantContents", () => {
     const toolNames = ["one", "two", "three", "four", "five"];
     const { container } = render(
       <AiAssistantContents
-        input=""
-        onInputChange={noop}
         onStop={noop}
         onSubmit={noop}
         status="ready"
@@ -424,8 +431,6 @@ describe("AiAssistantContents", () => {
   test("marks unfinished tools cancelled after a stop", async () => {
     render(
       <AiAssistantContents
-        input=""
-        onInputChange={noop}
         onStop={noop}
         onSubmit={noop}
         status="ready"
@@ -458,8 +463,6 @@ describe("AiAssistantContents", () => {
   test("keeps the stopped note out of a user turn stopped before any reply", () => {
     render(
       <AiAssistantContents
-        input=""
-        onInputChange={noop}
         onStop={noop}
         onSubmit={noop}
         status="ready"
@@ -482,8 +485,6 @@ describe("AiAssistantContents", () => {
   test("ends the transcript with a no-reply note distinct from Stop", () => {
     render(
       <AiAssistantContents
-        input=""
-        onInputChange={noop}
         onStop={noop}
         onSubmit={noop}
         status="ready"
@@ -521,9 +522,7 @@ describe("AiAssistantContents", () => {
   test("sets the compact Stop marker while streaming", () => {
     render(
       <AiAssistantContents
-        input=""
         messages={[]}
-        onInputChange={noop}
         onStop={noop}
         onSubmit={noop}
         status="streaming"
@@ -557,8 +556,6 @@ describe("AiAssistantContents", () => {
       ) => (
         <AiAssistantContents
           primaryLabel="Chat"
-          input=""
-          onInputChange={noop}
           onStop={noop}
           onSubmit={noop}
           status={status}
@@ -622,8 +619,6 @@ describe("AiAssistantContents", () => {
   test("reveals a new approval after Brunch activity was manually collapsed", async () => {
     const props = {
       primaryLabel: "Chat",
-      input: "",
-      onInputChange: noop,
       onStop: noop,
       onSubmit: noop,
       status: "streaming" as const,
@@ -682,8 +677,6 @@ describe("AiAssistantContents", () => {
 
   test("keeps running tools open while the answer streams", async () => {
     const props = {
-      input: "",
-      onInputChange: noop,
       onStop: noop,
       onSubmit: noop,
       status: "streaming" as const,
@@ -756,8 +749,6 @@ describe("AiAssistantContents", () => {
   test("keeps the prepared brief below, not inside, the user bubble", () => {
     render(
       <AiAssistantContents
-        input=""
-        onInputChange={noop}
         onStop={noop}
         onSubmit={noop}
         status="ready"
@@ -793,7 +784,6 @@ describe("AiAssistantContents", () => {
     render(
       <AiAssistantContents
         input="Unsent draft"
-        onInputChange={noop}
         onStop={noop}
         onSubmit={noop}
         onRetryPrompt={onRetryPrompt}
@@ -843,8 +833,6 @@ describe("AiAssistantContents", () => {
   test("withholds Retry while another answer is streaming", () => {
     render(
       <AiAssistantContents
-        input=""
-        onInputChange={noop}
         onStop={noop}
         onSubmit={noop}
         onRetryPrompt={vi.fn()}
@@ -897,7 +885,6 @@ describe("AiAssistantContents", () => {
             parts: [{ type: "text", text: "Ongoing conversation" }],
           },
         ]}
-        onInputChange={noop}
         onStop={onStop}
         onSubmit={noop}
       />,
@@ -928,9 +915,7 @@ describe("AiAssistantContents", () => {
       <AiAssistantContents
         additionalTab={{ label: "Workpiece", content: <p>Saved account</p> }}
         hostTabSelected
-        input=""
         messages={[]}
-        onInputChange={noop}
         onSendPrompt={noop}
         onStop={noop}
         onSubmit={noop}
@@ -959,9 +944,7 @@ describe("AiAssistantContents", () => {
         </button>
       ),
       composerStatus: <span>Budget pill</span>,
-      input: "",
       messages: [] as PetrinautAiMessage[],
-      onInputChange: noop,
       onSendPrompt,
       onStop,
       onSubmit,
@@ -1031,9 +1014,7 @@ describe("AiAssistantContents", () => {
     const props = {
       additionalTab: { label: "Ledger", content: <p>Saved account</p> },
       hostAttentionCount: 2,
-      input: "",
       messages: [],
-      onInputChange: noop,
       onStop: noop,
       onSubmit: noop,
       primaryAttention: true,
@@ -1071,10 +1052,8 @@ describe("AiAssistantContents", () => {
 
   test("returns to chat when the host withdraws its additional tab", () => {
     const props = {
-      input: "",
       status: "ready" as const,
       messages: [],
-      onInputChange: noop,
       onStop: noop,
       onSubmit: noop,
     };
@@ -1095,9 +1074,7 @@ describe("AiAssistantContents", () => {
     async (state) => {
       render(
         <AiAssistantContents
-          input=""
           status="ready"
-          onInputChange={noop}
           onStop={noop}
           onSubmit={noop}
           messages={[
@@ -1146,7 +1123,6 @@ describe("AiAssistantContents", () => {
     const props = {
       input: "Keep this draft",
       messages: [],
-      onInputChange: noop,
       onStop: noop,
       onSubmit: noop,
       status: "ready" as const,
@@ -1221,10 +1197,8 @@ describe("AiAssistantContents", () => {
     render(
       <>
         <AiAssistantContents
-          input=""
           status="ready"
           stopped={false}
-          onInputChange={noop}
           onStop={noop}
           onSubmit={noop}
           messages={[
@@ -1258,9 +1232,7 @@ describe("AiAssistantContents", () => {
       >
         <AiAssistantContents
           error={new Error(message)}
-          input=""
           messages={[]}
-          onInputChange={noop}
           onStop={noop}
           onSubmit={noop}
           status="error"
@@ -1282,7 +1254,6 @@ describe("AiAssistantContents", () => {
   test("keeps system notes visible outside assistant activity", () => {
     render(
       <AiAssistantContents
-        input=""
         messages={[
           {
             id: "host-note",
@@ -1290,7 +1261,6 @@ describe("AiAssistantContents", () => {
             parts: [{ type: "text", text: "Host note" }],
           },
         ]}
-        onInputChange={noop}
         onStop={noop}
         onSubmit={noop}
         status="ready"
@@ -1306,7 +1276,6 @@ describe("AiAssistantContents", () => {
   test("keeps the streaming reply active beneath a trailing system note", () => {
     const { container } = render(
       <AiAssistantContents
-        input=""
         messages={[
           {
             id: "user",
@@ -1324,7 +1293,6 @@ describe("AiAssistantContents", () => {
             parts: [{ type: "text", text: "Short interview" }],
           },
         ]}
-        onInputChange={noop}
         onStop={noop}
         onSubmit={noop}
         status="streaming"
@@ -1340,7 +1308,6 @@ describe("AiAssistantContents", () => {
     const renderSystemMessage = vi.fn(() => <span>Custom host note</span>);
     render(
       <AiAssistantContents
-        input=""
         messages={[
           {
             id: "note",
@@ -1354,7 +1321,6 @@ describe("AiAssistantContents", () => {
           },
         ]}
         renderSystemMessage={renderSystemMessage}
-        onInputChange={noop}
         onStop={noop}
         onSubmit={noop}
         status="ready"
@@ -1385,7 +1351,6 @@ describe("AiAssistantContents", () => {
           },
         ]}
         onClearMessages={vi.fn()}
-        onInputChange={noop}
         onStop={noop}
         onSubmit={noop}
         status="streaming"
@@ -1407,7 +1372,6 @@ describe("AiAssistantContents", () => {
   test("marks only spoken user messages", () => {
     render(
       <AiAssistantContents
-        input=""
         messages={[
           {
             id: "voice-user",
@@ -1427,7 +1391,6 @@ describe("AiAssistantContents", () => {
             parts: [{ type: "text", text: "Assistant reply" }],
           },
         ]}
-        onInputChange={noop}
         onStop={noop}
         onSubmit={noop}
         status="ready"
@@ -1450,8 +1413,6 @@ describe("AiAssistantContents", () => {
 
   test("animates new spoken words without replacing earlier words or losing spacing", () => {
     const props = {
-      input: "",
-      onInputChange: noop,
       onStop: noop,
       onSubmit: noop,
       status: "ready" as const,
@@ -1534,10 +1495,8 @@ describe("AiAssistantContents", () => {
 
     const { container } = render(
       <AiAssistantContents
-        input=""
         interactiveTools={[hostTool]}
         messages={messages}
-        onInputChange={noop}
         onStop={noop}
         onSubmit={noop}
         status="ready"
@@ -1558,19 +1517,60 @@ describe("AiAssistantContents", () => {
     ];
     const props = {
       messages,
-      onInputChange: noop,
       onStop: noop,
       onSubmit: noop,
       status: "ready" as const,
     };
 
-    const { rerender } = render(<AiAssistantContents {...props} input="" />);
+    render(<AiAssistantContents {...props} />);
 
     expect(renderMarkdown).toHaveBeenCalledOnce();
 
-    rerender(<AiAssistantContents {...props} input="Next message" />);
+    fireEvent.change(
+      screen.getByRole("textbox", { name: "Message AI assistant" }),
+      { target: { value: "Next message" } },
+    );
 
     expect(renderMarkdown).toHaveBeenCalledOnce();
+  });
+
+  test("typing renders no finished message", () => {
+    render(
+      <AiAssistantContents
+        messages={[
+          {
+            id: "question",
+            role: "user",
+            parts: [{ type: "text", text: "How do arrivals queue?" }],
+          },
+          {
+            id: "finished-answer",
+            role: "assistant",
+            parts: [
+              { type: "text", state: "done", text: "They wait in line." },
+            ],
+          },
+        ]}
+        status="ready"
+      />,
+    );
+    expect(pieceRenders.get("finished-answer")).toBeGreaterThan(0);
+    pieceRenders.clear();
+    const markdownRenders = renderMarkdown.mock.calls.length;
+
+    const textarea = screen.getByRole("textbox", {
+      name: "Message AI assistant",
+    });
+    for (const value of ["F", "Fo", "Fol", "Foll", "Follo"]) {
+      fireEvent.change(textarea, { target: { value } });
+    }
+
+    expect(
+      (textarea as HTMLTextAreaElement).value,
+      "The five keystrokes reached the composer.",
+    ).toBe("Follo");
+    expect(pieceRenders.get("finished-answer") ?? 0).toBe(0);
+    expect(renderMarkdown.mock.calls.length).toBe(markdownRenders);
   });
 
   test("renders a host composer control before the textarea and send button", () => {
@@ -1581,9 +1581,7 @@ describe("AiAssistantContents", () => {
             Alternate
           </button>
         }
-        input=""
         messages={[]}
-        onInputChange={noop}
         onStop={noop}
         onSubmit={noop}
         status="ready"
@@ -1611,7 +1609,6 @@ describe("AiAssistantContents", () => {
           composerControl={<button type="button">Host setting</button>}
           input={input}
           messages={[]}
-          onInputChange={noop}
           onStop={noop}
           onSubmit={noop}
           status={status}
@@ -1633,9 +1630,7 @@ describe("AiAssistantContents", () => {
   test("keeps one trailing Brunch composer action", () => {
     render(
       <AiAssistantContents
-        input=""
         messages={[]}
-        onInputChange={noop}
         onStop={noop}
         onSubmit={noop}
         primaryLabel="Chat"
@@ -1655,9 +1650,7 @@ describe("AiAssistantContents", () => {
 
   test("shows Brunch work hints and hides prompt chips while work is active", () => {
     const props = {
-      input: "",
       messages: [] as PetrinautAiMessage[],
-      onInputChange: noop,
       onSendPrompt: noop,
       onStop: noop,
       onSubmit: noop,
@@ -1744,25 +1737,27 @@ describe("AiAssistantContents", () => {
       const onSubmit = vi.fn();
       const props = {
         messages: [] as PetrinautAiMessage[],
-        onInputChange: noop,
         onStop: noop,
         onSubmit,
         primaryLabel,
         status: "ready" as const,
       };
-      const rendered = render(<AiAssistantContents {...props} input="" />);
+      render(<AiAssistantContents {...props} />);
       const send = () =>
         screen.getByRole<HTMLButtonElement>("button", {
           name: "Send message",
         });
+      const type = (value: string) =>
+        fireEvent.change(
+          screen.getByRole("textbox", { name: "Message AI assistant" }),
+          { target: { value } },
+        );
       expect(send().disabled).toBe(true);
 
-      rendered.rerender(<AiAssistantContents {...props} input="   " />);
+      type("   ");
       expect(send().disabled).toBe(true);
 
-      rendered.rerender(
-        <AiAssistantContents {...props} input="  Create a queue  " />,
-      );
+      type("  Create a queue  ");
       fireEvent.click(screen.getByRole("button", { name: "Send message" }));
 
       expect(onSubmit).toHaveBeenCalledOnce();
@@ -1776,7 +1771,6 @@ describe("AiAssistantContents", () => {
       const props = {
         input: "Draft",
         messages: [] as PetrinautAiMessage[],
-        onInputChange: noop,
         onStop,
         onSubmit: vi.fn(),
         primaryLabel,
@@ -1788,9 +1782,11 @@ describe("AiAssistantContents", () => {
       fireEvent.click(screen.getByRole("button", { name: "Stop AI response" }));
       expect(onStop).toHaveBeenCalledOnce();
 
-      rendered.rerender(
-        <AiAssistantContents {...props} input="" status="ready" />,
+      fireEvent.change(
+        screen.getByRole("textbox", { name: "Message AI assistant" }),
+        { target: { value: "" } },
       );
+      rendered.rerender(<AiAssistantContents {...props} status="ready" />);
 
       expect(
         screen.getByRole<HTMLButtonElement>("button", {
@@ -1812,7 +1808,6 @@ describe("AiAssistantContents", () => {
         )}
         input="Unsaved draft"
         messages={[]}
-        onInputChange={noop}
         onStop={noop}
         onSubmit={onSubmit}
         status="ready"
@@ -1891,10 +1886,8 @@ describe("AiAssistantContents", () => {
 
     const { rerender } = render(
       <AiAssistantContents
-        input=""
         interactiveTools={[hostTool]}
         messages={awaitingMessages}
-        onInputChange={noop}
         onInteractiveToolSubmit={onInteractiveToolSubmit}
         onStop={noop}
         onSubmit={noop}
@@ -1933,10 +1926,8 @@ describe("AiAssistantContents", () => {
 
     rerender(
       <AiAssistantContents
-        input=""
         interactiveTools={[hostTool]}
         messages={submittedMessages}
-        onInputChange={noop}
         onInteractiveToolSubmit={onInteractiveToolSubmit}
         onStop={noop}
         onSubmit={noop}
@@ -1990,10 +1981,8 @@ describe("AiAssistantContents", () => {
 
     const { rerender } = render(
       <AiAssistantContents
-        input=""
         interactiveTools={[hostTool]}
         messages={createMessages("input-streaming", {})}
-        onInputChange={noop}
         onStop={noop}
         onSubmit={noop}
         status="streaming"
@@ -2005,12 +1994,10 @@ describe("AiAssistantContents", () => {
 
     rerender(
       <AiAssistantContents
-        input=""
         interactiveTools={[hostTool]}
         messages={createMessages("input-available", {
           question: "Ship this change?",
         })}
-        onInputChange={noop}
         onStop={noop}
         onSubmit={noop}
         status="ready"
@@ -2055,10 +2042,8 @@ describe("AiAssistantContents", () => {
 
     render(
       <AiAssistantContents
-        input=""
         interactiveTools={[hostTool]}
         messages={messages}
-        onInputChange={noop}
         onInteractiveToolSubmit={onInteractiveToolSubmit}
         onStop={noop}
         onSubmit={noop}
@@ -2079,9 +2064,7 @@ describe("AiAssistantContents", () => {
   test("renders the empty assistant state", () => {
     render(
       <AiAssistantContents
-        input=""
         messages={[]}
-        onInputChange={noop}
         onStop={noop}
         onSubmit={noop}
         status="ready"
@@ -2093,7 +2076,6 @@ describe("AiAssistantContents", () => {
 
   test("holds the Activity row's place while waiting for Brunch", () => {
     const props = {
-      input: "",
       messages: [
         {
           id: "request",
@@ -2101,7 +2083,6 @@ describe("AiAssistantContents", () => {
           parts: [{ type: "text", text: "Review this model" }],
         },
       ] as PetrinautAiMessage[],
-      onInputChange: noop,
       onStop: noop,
       onSubmit: noop,
       primaryLabel: "Chat",
@@ -2173,8 +2154,6 @@ describe("AiAssistantContents", () => {
       ],
     };
     const props = {
-      input: "",
-      onInputChange: noop,
       onStop: noop,
       onSubmit: noop,
       primaryLabel: "Chat",
@@ -2233,9 +2212,7 @@ describe("AiAssistantContents", () => {
 
   test("keeps Brunch prompt chips mounted but inaccessible while waiting", () => {
     const props = {
-      input: "",
       messages: [] as PetrinautAiMessage[],
-      onInputChange: noop,
       onSendPrompt: noop,
       onStop: noop,
       onSubmit: noop,
@@ -2266,9 +2243,7 @@ describe("AiAssistantContents", () => {
     const props = {
       additionalTab: { label: "Ledger", content: <p>Saved account</p> },
       hostTabSelected: true,
-      input: "",
       messages: [],
-      onInputChange: noop,
       onStop: noop,
       onSubmit: noop,
       workingLabel: "Brunch is working",
@@ -2294,7 +2269,6 @@ describe("AiAssistantContents", () => {
       <AiAssistantContents
         additionalTab={{ label: "Ledger", content: <p>Saved account</p> }}
         hostTabSelected
-        input=""
         messages={[
           {
             id: "request",
@@ -2302,7 +2276,6 @@ describe("AiAssistantContents", () => {
             parts: [{ type: "text", text: "Review this model" }],
           },
         ]}
-        onInputChange={noop}
         onStop={noop}
         onSubmit={noop}
         status="submitted"
@@ -2324,9 +2297,7 @@ describe("AiAssistantContents", () => {
       <AiAssistantContents
         additionalTab={{ label: "Ledger", content: <p>Saved account</p> }}
         hostTabSelected
-        input=""
         messages={[]}
-        onInputChange={noop}
         onStop={noop}
         onSubmit={noop}
         status="streaming"
@@ -2342,9 +2313,7 @@ describe("AiAssistantContents", () => {
 
   test("keeps working status in the transcript regardless of the host label", () => {
     const props = {
-      input: "",
       messages: [],
-      onInputChange: noop,
       onStop: noop,
       onSubmit: noop,
       status: "streaming" as const,
@@ -2361,7 +2330,6 @@ describe("AiAssistantContents", () => {
 
   test("renders Brunch answer cards and wrapping by default", () => {
     const props = {
-      input: "",
       messages: [
         {
           id: "assistant-1",
@@ -2369,7 +2337,6 @@ describe("AiAssistantContents", () => {
           parts: [{ type: "text" as const, text: "A stock answer" }],
         },
       ],
-      onInputChange: noop,
       onSendPrompt: noop,
       onStop: noop,
       onSubmit: noop,
@@ -2387,9 +2354,7 @@ describe("AiAssistantContents", () => {
   test("uses pill tabs with an additional tab", () => {
     const props = {
       additionalTab: { label: "Ledger", content: <p>Ledger body</p> },
-      input: "",
       messages: [],
-      onInputChange: noop,
       onStop: noop,
       onSubmit: noop,
       status: "ready" as const,
@@ -2405,7 +2370,6 @@ describe("AiAssistantContents", () => {
 
   test("renders Brunch transcript chrome by default", () => {
     const props = {
-      input: "",
       messages: [
         {
           id: "user-1",
@@ -2418,7 +2382,6 @@ describe("AiAssistantContents", () => {
           parts: [{ type: "text" as const, text: "A stock answer" }],
         },
       ],
-      onInputChange: noop,
       onStop: noop,
       onSubmit: noop,
       status: "ready" as const,
@@ -2436,9 +2399,7 @@ describe("AiAssistantContents", () => {
 
   test("uses the default text label", () => {
     const props = {
-      input: "",
       messages: [],
-      onInputChange: noop,
       onStop: noop,
       onSubmit: noop,
       status: "ready" as const,
@@ -2450,9 +2411,7 @@ describe("AiAssistantContents", () => {
   test("shows the host transcript label", () => {
     const props = {
       additionalTab: { label: "Ledger", content: <p>Ledger body</p> },
-      input: "",
       messages: [],
-      onInputChange: noop,
       onStop: noop,
       onSubmit: noop,
       status: "ready" as const,
@@ -2488,9 +2447,7 @@ describe("AiAssistantContents", () => {
 
     render(
       <AiAssistantContents
-        input=""
         messages={messages}
-        onInputChange={noop}
         onStop={noop}
         onSubmit={noop}
         status="ready"
@@ -2526,7 +2483,6 @@ describe("AiAssistantContents", () => {
     const startedAt = Date.parse("2026-05-14T12:00:00Z");
     const { container } = render(
       <AiAssistantContents
-        input=""
         messages={[
           {
             id: "assistant-1",
@@ -2548,7 +2504,6 @@ describe("AiAssistantContents", () => {
             ],
           },
         ]}
-        onInputChange={noop}
         onStop={noop}
         onSubmit={noop}
         status="ready"
@@ -2573,7 +2528,6 @@ describe("AiAssistantContents", () => {
 
     render(
       <AiAssistantContents
-        input=""
         messages={[
           {
             id: "user-1",
@@ -2582,7 +2536,6 @@ describe("AiAssistantContents", () => {
           },
         ]}
         onClearMessages={onClearMessages}
-        onInputChange={noop}
         onStop={noop}
         onSubmit={noop}
         status="ready"
@@ -2614,7 +2567,6 @@ describe("AiAssistantContents", () => {
 
     render(
       <AiAssistantContents
-        input=""
         messages={[
           {
             id: "assistant-1",
@@ -2622,7 +2574,6 @@ describe("AiAssistantContents", () => {
             parts: [{ type: "text", state: "streaming", text: "Still going" }],
           },
         ]}
-        onInputChange={noop}
         onStop={noop}
         onSubmit={noop}
         status="streaming"
@@ -2662,8 +2613,6 @@ describe("AiAssistantContents", () => {
       ],
     });
     const props = {
-      input: "",
-      onInputChange: noop,
       onStop: noop,
       onSubmit: noop,
       status: "streaming" as const,
@@ -2727,8 +2676,6 @@ describe("AiAssistantContents", () => {
       },
     ];
     const props = {
-      input: "",
-      onInputChange: noop,
       onStop: noop,
       onSubmit: noop,
       status: "streaming" as const,
@@ -2771,7 +2718,6 @@ describe("AiAssistantContents", () => {
   test("does not show an empty Activity fold above a plain Chat answer", () => {
     render(
       <AiAssistantContents
-        input=""
         messages={[
           {
             id: "assistant-1",
@@ -2779,7 +2725,6 @@ describe("AiAssistantContents", () => {
             parts: [{ type: "text", state: "done", text: "Plain answer" }],
           },
         ]}
-        onInputChange={noop}
         onStop={noop}
         onSubmit={noop}
         status="ready"
@@ -2802,7 +2747,6 @@ describe("AiAssistantContents", () => {
       return 1;
     };
     const props = {
-      input: "",
       messages: [
         {
           id: "assistant-1",
@@ -2816,7 +2760,6 @@ describe("AiAssistantContents", () => {
           ],
         },
       ],
-      onInputChange: noop,
       onStop: noop,
       onSubmit: noop,
       status: "streaming" as const,
@@ -2865,7 +2808,6 @@ describe("AiAssistantContents", () => {
       return 1;
     };
     const props = {
-      input: "",
       messages: [
         {
           id: "assistant-1",
@@ -2875,7 +2817,6 @@ describe("AiAssistantContents", () => {
           ],
         },
       ],
-      onInputChange: noop,
       onStop: noop,
       onSubmit: noop,
       status: "streaming" as const,
@@ -2936,9 +2877,7 @@ describe("AiAssistantContents", () => {
     render(
       <AiAssistantContents
         primaryLabel="Chat"
-        input=""
         messages={messages}
-        onInputChange={noop}
         onStop={noop}
         onSubmit={noop}
         status="streaming"
@@ -2979,9 +2918,7 @@ describe("AiAssistantContents", () => {
 
     render(
       <AiAssistantContents
-        input=""
         messages={messages}
-        onInputChange={noop}
         onStop={noop}
         onSubmit={noop}
         status="ready"
@@ -3013,9 +2950,7 @@ describe("AiAssistantContents", () => {
 
     const { container } = render(
       <AiAssistantContents
-        input=""
         messages={messages}
-        onInputChange={noop}
         onStop={noop}
         onSubmit={noop}
         status="ready"
@@ -3056,9 +2991,7 @@ describe("AiAssistantContents", () => {
 
     render(
       <AiAssistantContents
-        input=""
         messages={messages}
-        onInputChange={noop}
         onStop={noop}
         onSubmit={noop}
         status="streaming"
@@ -3115,9 +3048,7 @@ describe("AiAssistantContents", () => {
 
     render(
       <AiAssistantContents
-        input=""
         messages={messages}
-        onInputChange={noop}
         onSelectToolTarget={onSelectToolTarget}
         onStop={noop}
         onSubmit={noop}
@@ -3180,9 +3111,7 @@ describe("AiAssistantContents", () => {
 
     render(
       <AiAssistantContents
-        input=""
         messages={messages}
-        onInputChange={noop}
         onStop={noop}
         onSubmit={noop}
         status="streaming"
@@ -3237,9 +3166,7 @@ describe("AiAssistantContents", () => {
     render(
       <AiAssistantContents
         hiddenToolNames={new Set(["layout_petrinaut_net"])}
-        input=""
         messages={messages}
-        onInputChange={noop}
         onStop={noop}
         onSubmit={noop}
         resolveToolPresentation={({ toolName }) => ({
@@ -3297,9 +3224,7 @@ describe("AiAssistantContents", () => {
 
     render(
       <AiAssistantContents
-        input=""
         messages={messages}
-        onInputChange={noop}
         onStop={noop}
         onSubmit={noop}
         status="ready"
@@ -3341,9 +3266,7 @@ describe("AiAssistantContents", () => {
 
     render(
       <AiAssistantContents
-        input=""
         messages={messages}
-        onInputChange={noop}
         onStop={noop}
         onSubmit={noop}
         status="ready"
@@ -3423,9 +3346,7 @@ describe("AiAssistantContents", () => {
 
     render(
       <AiAssistantContents
-        input=""
         messages={messages}
-        onInputChange={noop}
         onStop={noop}
         onSubmit={noop}
         status="ready"
@@ -3471,9 +3392,7 @@ describe("AiAssistantContents", () => {
 
     render(
       <AiAssistantContents
-        input=""
         messages={messages}
-        onInputChange={noop}
         onStop={noop}
         onSubmit={noop}
         status="error"
@@ -3521,9 +3440,7 @@ describe("AiAssistantContents", () => {
 
     render(
       <AiAssistantContents
-        input=""
         messages={messages}
-        onInputChange={noop}
         onStop={noop}
         onSubmit={noop}
         status="ready"
@@ -3589,9 +3506,7 @@ describe("AiAssistantContents tool rows", () => {
     async ({ output }) => {
       render(
         <AiAssistantContents
-          input=""
           status="ready"
-          onInputChange={noop}
           onStop={noop}
           onSubmit={noop}
           messages={[
@@ -3661,8 +3576,6 @@ describe("AiAssistantContents tool rows", () => {
         },
       ] as PetrinautAiMessage[];
     const props = {
-      input: "",
-      onInputChange: noop,
       onStop: noop,
       onSubmit: noop,
       status: "streaming" as const,
@@ -3769,9 +3682,7 @@ describe("AiAssistantContents tool rows", () => {
     ] as PetrinautAiMessage[];
     render(
       <AiAssistantContents
-        input=""
         messages={messages}
-        onInputChange={noop}
         onStop={noop}
         onSubmit={noop}
         status="streaming"
@@ -3892,9 +3803,7 @@ describe("AiAssistantContents tool rows", () => {
     const renderTools = (messages: PetrinautAiMessage[]) =>
       render(
         <AiAssistantContents
-          input=""
           messages={messages}
-          onInputChange={noop}
           onStop={noop}
           onSubmit={noop}
           resolveToolPresentation={resolveToolPresentation}
@@ -4028,7 +3937,6 @@ describe("AiAssistantContents Markdown and actions", () => {
     async ({ status, live }) => {
       render(
         <AiAssistantContents
-          input=""
           messages={[
             {
               id: "assistant-1",
@@ -4043,7 +3951,6 @@ describe("AiAssistantContents Markdown and actions", () => {
             },
           ]}
           error={status === "error" ? new Error("Network failed") : undefined}
-          onInputChange={noop}
           onStop={noop}
           onSubmit={noop}
           status={status}
@@ -4086,9 +3993,7 @@ describe("AiAssistantContents Markdown and actions", () => {
 
     render(
       <AiAssistantContents
-        input=""
         messages={messages}
-        onInputChange={noop}
         onStop={noop}
         onSubmit={noop}
         status="ready"
@@ -4108,7 +4013,6 @@ describe("AiAssistantContents Markdown and actions", () => {
   test("renders no model-written image in a reply or reasoning", async () => {
     const { container } = render(
       <AiAssistantContents
-        input=""
         messages={[
           {
             id: "assistant-1",
@@ -4127,7 +4031,6 @@ describe("AiAssistantContents Markdown and actions", () => {
             ],
           },
         ]}
-        onInputChange={noop}
         onStop={noop}
         onSubmit={noop}
         status="ready"
@@ -4152,7 +4055,6 @@ describe("AiAssistantContents Markdown and actions", () => {
     const props = {
       input: "Draft",
       messages: [] as PetrinautAiMessage[],
-      onInputChange: noop,
       onStop,
       onSubmit: vi.fn(),
       status: "streaming" as const,
@@ -4163,9 +4065,11 @@ describe("AiAssistantContents Markdown and actions", () => {
     fireEvent.click(screen.getByRole("button", { name: "Stop AI response" }));
     expect(onStop).toHaveBeenCalledOnce();
 
-    rendered.rerender(
-      <AiAssistantContents {...props} input="" status="ready" />,
+    fireEvent.change(
+      screen.getByRole("textbox", { name: "Message AI assistant" }),
+      { target: { value: "" } },
     );
+    rendered.rerender(<AiAssistantContents {...props} status="ready" />);
 
     expect(
       screen.getByRole<HTMLButtonElement>("button", {
@@ -4178,22 +4082,24 @@ describe("AiAssistantContents Markdown and actions", () => {
     const onSubmit = vi.fn();
     const props = {
       messages: [] as PetrinautAiMessage[],
-      onInputChange: noop,
       onStop: noop,
       onSubmit,
       status: "ready" as const,
     };
-    const rendered = render(<AiAssistantContents {...props} input="" />);
+    render(<AiAssistantContents {...props} />);
     const send = () =>
       screen.getByRole<HTMLButtonElement>("button", { name: "Send message" });
+    const type = (value: string) =>
+      fireEvent.change(
+        screen.getByRole("textbox", { name: "Message AI assistant" }),
+        { target: { value } },
+      );
     expect(send().disabled).toBe(true);
 
-    rendered.rerender(<AiAssistantContents {...props} input="   " />);
+    type("   ");
     expect(send().disabled).toBe(true);
 
-    rendered.rerender(
-      <AiAssistantContents {...props} input="  Create a queue  " />,
-    );
+    type("  Create a queue  ");
     fireEvent.click(screen.getByRole("button", { name: "Send message" }));
 
     expect(onSubmit).toHaveBeenCalledOnce();
@@ -4265,9 +4171,7 @@ describe("interactive ending", () => {
   }) =>
     render(
       <AiAssistantContents
-        input=""
         interactiveTools={[decisionTool(placement)]}
-        onInputChange={noop}
         onInteractiveToolSubmit={onInteractiveToolSubmit}
         onStop={noop}
         onSubmit={noop}
@@ -4397,8 +4301,6 @@ describe("interactive ending", () => {
   test("interactive ending: a call left unanswered by a failed response reads as no result, not pending", async () => {
     render(
       <AiAssistantContents
-        input=""
-        onInputChange={noop}
         onStop={noop}
         onSubmit={noop}
         status="ready"
@@ -4445,8 +4347,6 @@ describe("interactive ending", () => {
   test("interactive ending: a call still awaiting its result names the requested action", async () => {
     render(
       <AiAssistantContents
-        input=""
-        onInputChange={noop}
         onStop={noop}
         onSubmit={noop}
         status="streaming"
@@ -4470,8 +4370,6 @@ describe("interactive ending", () => {
   test("interactive ending: a call the failed response completed keeps its result", async () => {
     render(
       <AiAssistantContents
-        input=""
-        onInputChange={noop}
         onStop={noop}
         onSubmit={noop}
         status="ready"
@@ -4521,8 +4419,6 @@ describe("interactive ending", () => {
           };
     render(
       <AiAssistantContents
-        input=""
-        onInputChange={noop}
         onStop={noop}
         onSubmit={noop}
         status="ready"
@@ -4556,9 +4452,7 @@ describe("interactive ending", () => {
   test("interactive ending: a Brunch-titled call left unanswered by a failed response names its request", async () => {
     render(
       <AiAssistantContents
-        input=""
         resolveToolPresentation={resolveBrunchToolPresentation}
-        onInputChange={noop}
         onStop={noop}
         onSubmit={noop}
         status="ready"
@@ -4715,24 +4609,16 @@ describe("questions docked on the composer", () => {
     parts: [{ type: "text", text: "We quarantine Flowbind on arrival." }],
   };
   type ContentsProps = Parameters<typeof AiAssistantContents>[0];
-  /** The contents, with the composer's text held as the panel holds it. */
-  const Docked = ({
-    input: initialInput = "",
-    ...props
-  }: Partial<ContentsProps>) => {
-    const [input, setInput] = useState(initialInput);
-    return (
-      <AiAssistantContents
-        messages={[opening, asking([quarantine])]}
-        onStop={noop}
-        onSubmit={noop}
-        status="ready"
-        {...props}
-        input={input}
-        onInputChange={setInput}
-      />
-    );
-  };
+  /** The contents over Brunch's questions; the composer holds its text. */
+  const Docked = (props: Partial<ContentsProps>) => (
+    <AiAssistantContents
+      messages={[opening, asking([quarantine])]}
+      onStop={noop}
+      onSubmit={noop}
+      status="ready"
+      {...props}
+    />
+  );
   const renderDock = (props: Partial<ContentsProps> = {}) => {
     const onSendAnswer = vi.fn<(answer: string) => void>();
     const onSubmit = vi.fn<() => void>();
