@@ -336,8 +336,7 @@ export const useAnswerDock = ({
     },
     /**
      * Whether Send acts though the composer is empty: it moves on from any
-     * question but the last, and sends once something is answered. Voice then
-     * sits beside Send; the dock keeps its answers while Voice hides it.
+     * question but the last, and sends once something is answered.
      */
     sendable: !last || message !== undefined,
     submitLabel: last

@@ -6,7 +6,6 @@ import {
   render,
   screen,
   waitFor,
-  within,
 } from "@testing-library/react";
 import { useEffect, useState } from "react";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
@@ -367,17 +366,4 @@ test("projects typed, in-band tool, and stopped fixture history after remount", 
   expect(screen.getByText("voice-tool-1: The supervisor")).not.toBeNull();
   expect(screen.getByText("Durably interrupted response")).not.toBeNull();
   expect(screen.getByText("Response stopped")).not.toBeNull();
-
-  await act(async () =>
-    fireEvent.click(screen.getByRole("button", { name: "Start voice mode" })),
-  );
-  const voiceDock = await screen.findByRole("region", {
-    name: "Voice session",
-  });
-  fireEvent.click(
-    within(voiceDock).getByRole("button", { name: "End voice mode" }),
-  );
-
-  await waitFor(() => expect(endVoice).toHaveBeenCalledOnce());
-  expect(requestStop).toHaveBeenCalledOnce();
 });

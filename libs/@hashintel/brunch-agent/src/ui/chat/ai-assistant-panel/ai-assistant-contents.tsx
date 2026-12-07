@@ -1,23 +1,9 @@
-import {
-  type ReactNode,
-  useEffect,
-  useEffectEvent,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 
 import { Button, Icon } from "@hashintel/ds-components";
 import { css, cva } from "@hashintel/ds-helpers/css";
 import { AssistantPanelTitle } from "@hashintel/petrinaut/ui/plugin";
 
-import { AiVoiceModeIcon } from "../ai-voice-mode-button";
-import {
-  useVoiceSessionErrorMessage,
-  useVoiceSessionPhase,
-  useVoiceSessionWarningMessage,
-} from "../voice-session/use-voice-session";
 import { AiAssistantIcon } from "./ai-assistant-contents/ai-assistant-icon";
 import { useAnswerDock } from "./ai-assistant-contents/answer-dock";
 import { BrunchResponseStatus } from "./ai-assistant-contents/brunch-response-status";
@@ -32,9 +18,6 @@ import {
   type PromptChip,
 } from "./ai-assistant-contents/prompt-chips";
 import { errorNotification } from "./ai-assistant-contents/shared/error-notification";
-import { VoiceAlerts } from "./ai-assistant-contents/voice-alerts";
-import { LiveVoiceDock } from "./ai-assistant-contents/voice-dock";
-import { VoiceQuestions } from "./ai-assistant-contents/voice-questions";
 import { useAiAssistantEditorApi } from "./editor-api";
 import { getInteractiveTool } from "./interactive-tools/registry";
 
@@ -75,14 +58,12 @@ export type AiAssistantContentsProps = {
   hostExperimentRunning?: boolean;
   onCancelExperiment?: (toolCallId: string) => void;
   input: string;
-  inputMode?: PetrinautAiInputMode;
   interactiveTools?: readonly PetrinautAiInteractiveTool[];
   isOpen?: boolean;
   messages: PetrinautAiMessage[];
   /** The turn ended because a tool follow-up came back with nothing. */
   noReply?: boolean;
   onClearMessages?: () => void;
-  onInputModeChange?: (mode: PetrinautAiInputMode) => void;
   onInputChange: (value: string) => void;
   onInteractiveToolSubmit?: OnInteractiveToolSubmit;
   onSelectToolTarget?: (target: AiToolTarget) => void;
@@ -95,9 +76,6 @@ export type AiAssistantContentsProps = {
   promptChips?: PromptChip[];
   status: AiAssistantStatus;
   stopped?: boolean;
-  voiceHandoffPending?: boolean;
-  voiceMode?: ReactNode;
-  voiceModeAvailable?: boolean;
 };
 
 // Everything below the panel's title bar: the shell around it, with its
@@ -115,14 +93,6 @@ const panelContentStyle = cva({
       false: { display: "none" },
     },
   },
-});
-
-const voiceModeStyle = css({
-  position: "relative",
-  zIndex: "[2]",
-  flexShrink: "0",
-  overflow: "visible",
-  pointerEvents: "auto",
 });
 
 const headerButtonStyle = css({
@@ -243,10 +213,6 @@ export const getTranscriptLabel = (
   inputMode: PetrinautAiInputMode,
 ) => (inputMode === "voice" ? "Voice" : (primaryLabel ?? "AI"));
 
-/** `alerts` with `message` appended, unless it is already there. */
-const withVoiceAlert = (alerts: string[], message: string): string[] =>
-  alerts.includes(message) ? alerts : [...alerts, message];
-
 export const AiAssistantContents = ({
   additionalTab,
   headerActions,
@@ -261,7 +227,6 @@ export const AiAssistantContents = ({
   composerFocusRequest = 0,
   error,
   input,
-  inputMode = "text",
   interactiveTools = EMPTY_INTERACTIVE_TOOLS,
   isOpen = true,
   hostAttentionCount = 0,
@@ -270,7 +235,6 @@ export const AiAssistantContents = ({
   messages,
   noReply = false,
   onClearMessages,
-  onInputModeChange,
   onInputChange,
   onHostTabSelectedChange,
   onInteractiveToolSubmit,
@@ -285,9 +249,6 @@ export const AiAssistantContents = ({
   primaryAttention = false,
   status,
   stopped = false,
-  voiceHandoffPending = false,
-  voiceMode,
-  voiceModeAvailable = false,
   resolveToolPresentation,
   renderSystemMessage,
   workingLabel,
@@ -299,14 +260,10 @@ export const AiAssistantContents = ({
   const hostTabSelected = controlledHostTabSelected ?? internalHostTabSelected;
   const showingHostTab = additionalTab !== undefined && hostTabSelected;
   const { notifications } = useAiAssistantEditorApi();
-  const voiceSessionPhase = useVoiceSessionPhase();
-  const voiceSessionErrorMessage = useVoiceSessionErrorMessage();
-  const voiceSessionWarningMessage = useVoiceSessionWarningMessage();
-  const isVoiceSessionLive = voiceSessionPhase !== null;
   const isBusy = status === "submitted" || status === "streaming";
   // Brunch's host tab (the Ledger) is for review: composing stays in Chat.
   const reviewingHostTab = showingHostTab;
-  const transcriptLabel = getTranscriptLabel(primaryLabel, inputMode);
+  const transcriptLabel = getTranscriptLabel(primaryLabel, "text");
   const awaitingDecision =
     !stopped &&
     messages.some(
@@ -331,16 +288,11 @@ export const AiAssistantContents = ({
       ? "Experiment running"
       : undefined;
 
-  const voiceDockRef = useRef<HTMLDivElement>(null);
   // The plugin panel owns placement, width and resizing.
   const contentRef = useRef<HTMLDivElement>(null);
 
   const [chipsDismissed, setChipsDismissed] = useState(false);
 
-  const [voiceAlerts, setVoiceAlerts] = useState<string[]>([]);
-  const recordVoiceAlert = useEffectEvent((message: string) => {
-    setVoiceAlerts((previous) => withVoiceAlert(previous, message));
-  });
   const notifiedErrorRef = useRef<Error | undefined>(undefined);
   useEffect(() => {
     if (!error) {
@@ -353,50 +305,6 @@ export const AiAssistantContents = ({
     notifiedErrorRef.current = error;
     notifications.add(errorNotification("AI assistant error", error.message));
   }, [notifications, error]);
-
-  // Keep host-reported Voice failures and recovery notices on the session
-  // controls; unrelated Petrinaut notifications are untouched.
-  const notifiedVoiceErrorRef = useRef<string | null>(null);
-  useEffect(() => {
-    if (voiceSessionPhase !== "error") {
-      notifiedVoiceErrorRef.current = null;
-      return;
-    }
-    if (
-      voiceSessionErrorMessage === null ||
-      notifiedVoiceErrorRef.current === voiceSessionErrorMessage
-    ) {
-      return;
-    }
-
-    notifiedVoiceErrorRef.current = voiceSessionErrorMessage;
-    recordVoiceAlert(voiceSessionErrorMessage);
-  }, [voiceSessionErrorMessage, voiceSessionPhase]);
-
-  // Host-designated recoverable issues need the same on-demand details even
-  // while Voice remains connected or listening. Each new warning is recorded
-  // during render, the way state adjusts to a changed value.
-  const [lastWarningMessage, setLastWarningMessage] = useState<string | null>(
-    null,
-  );
-  if (voiceSessionWarningMessage !== lastWarningMessage) {
-    setLastWarningMessage(voiceSessionWarningMessage);
-    if (voiceSessionWarningMessage) {
-      setVoiceAlerts((previous) =>
-        withVoiceAlert(previous, voiceSessionWarningMessage),
-      );
-    }
-  }
-
-  const voiceAlertIndicator =
-    isOpen && voiceAlerts.length > 0 ? (
-      <VoiceAlerts
-        alerts={voiceAlerts}
-        onDismiss={() => setVoiceAlerts([])}
-        docked={isVoiceSessionLive}
-        dockRef={voiceDockRef}
-      />
-    ) : null;
 
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const messagesRef = useRef<HTMLDivElement | null>(null);
@@ -423,15 +331,6 @@ export const AiAssistantContents = ({
     lastScrollTopRef.current = node.scrollTop;
   };
 
-  useLayoutEffect(() => {
-    const node = messagesRef.current;
-    if (node === null) {
-      return;
-    }
-    node.scrollTop =
-      node.scrollHeight - node.clientHeight - distanceFromEndRef.current;
-  }, [isVoiceSessionLive]);
-
   const showChips =
     !chipsDismissed &&
     !reviewingHostTab &&
@@ -441,7 +340,7 @@ export const AiAssistantContents = ({
   const suppressChips = isBusy || experimentRunning || awaitingDecision;
 
   const onRetryMessage = (messageId: string) => {
-    if (isBusy || voiceHandoffPending) return;
+    if (isBusy) return;
     const index = messages.findIndex((message) => message.id === messageId);
     const userMessage = messages
       .slice(0, index)
@@ -454,12 +353,7 @@ export const AiAssistantContents = ({
   const answerDock = useAnswerDock({
     messages,
     enabled:
-      onSendAnswer !== undefined &&
-      inputMode !== "voice" &&
-      !isBusy &&
-      !stopped &&
-      !voiceHandoffPending &&
-      !reviewingHostTab,
+      onSendAnswer !== undefined && !isBusy && !stopped && !reviewingHostTab,
     input,
     inputRef,
     onInputChange,
@@ -484,7 +378,7 @@ export const AiAssistantContents = ({
     };
   });
   const showHostActions =
-    actionsInputMode === undefined || actionsInputMode === inputMode;
+    actionsInputMode === undefined || actionsInputMode === "text";
   const transcriptProps = {
     experimentStates,
     handlersRef,
@@ -551,7 +445,6 @@ export const AiAssistantContents = ({
                 {headerActions}
               </div>
             )}
-            {!isVoiceSessionLive && voiceAlertIndicator}
             {messages.length > 0 && (
               <Button
                 size="xs"
@@ -560,10 +453,7 @@ export const AiAssistantContents = ({
                 className={headerButtonStyle}
                 aria-label="New conversation"
                 disabled={clearMessagesDisabled}
-                onClick={() => {
-                  setVoiceAlerts([]);
-                  onClearMessages?.();
-                }}
+                onClick={() => onClearMessages?.()}
                 prefix={<Icon name="plus" size="xs" />}
                 tooltip="New conversation"
               />
@@ -578,12 +468,7 @@ export const AiAssistantContents = ({
               {
                 id: aiTabId,
                 title: transcriptLabel,
-                mark:
-                  inputMode === "voice" ? (
-                    <AiVoiceModeIcon size={12} />
-                  ) : (
-                    <ChatTabMark />
-                  ),
+                mark: <ChatTabMark />,
                 attention: { marker: primaryAttention },
               },
               {
@@ -604,11 +489,7 @@ export const AiAssistantContents = ({
           />
         )}
       </AssistantPanelTitle>
-      <div
-        ref={contentRef}
-        className={contentStyle}
-        data-input-mode={inputMode}
-      >
+      <div ref={contentRef} className={contentStyle}>
         <div
           id={additionalTab ? `tabpanel-${aiTabId}` : undefined}
           role={additionalTab ? "tabpanel" : undefined}
@@ -632,11 +513,8 @@ export const AiAssistantContents = ({
             stopped={stopped}
             noReply={noReply}
             busy={isBusy}
-            canRetry={
-              onRetryPrompt !== undefined && !isBusy && !voiceHandoffPending
-            }
+            canRetry={onRetryPrompt !== undefined && !isBusy}
             renderSystemMessage={renderSystemMessage}
-            voice={inputMode === "voice"}
           />
         </div>
 
@@ -658,78 +536,47 @@ export const AiAssistantContents = ({
           <BrunchResponseStatus busy={isBusy} workingLabel={workingLabel} />
         )}
 
-        {inputMode === "voice" &&
-          !isBusy &&
-          !stopped &&
-          !voiceHandoffPending &&
-          !reviewingHostTab && <VoiceQuestions messages={messages} />}
-
-        {voiceMode && (
-          <div className={voiceModeStyle} data-testid="ai-voice-mode">
-            {voiceMode}
-          </div>
-        )}
-
         {composerStatus}
-        {isVoiceSessionLive ? (
-          <div ref={voiceDockRef}>
-            <ComposerSelection />
-            <LiveVoiceDock
-              assistantBusy={isBusy}
-              composerControl={composerControl}
-              errorIndicator={voiceAlertIndicator}
-              onStop={onStop}
-            />
-          </div>
-        ) : (
-          <>
+        <div
+          className={reviewingHostTab ? reviewFooterStyle : composerWrapStyle}
+          data-review={reviewingHostTab || undefined}
+        >
+          {showChips && (
             <div
-              className={
-                reviewingHostTab ? reviewFooterStyle : composerWrapStyle
-              }
-              data-review={reviewingHostTab || undefined}
+              className={css({
+                display: "block",
+                '&[data-suppressed="true"]': { visibility: "hidden" },
+              })}
+              data-brunch
+              data-suppressed={suppressChips || undefined}
+              aria-hidden={suppressChips || undefined}
+              inert={suppressChips}
             >
-              {showChips && (
-                <div
-                  className={css({
-                    display: "block",
-                    '&[data-suppressed="true"]': { visibility: "hidden" },
-                  })}
-                  data-brunch
-                  data-suppressed={suppressChips || undefined}
-                  aria-hidden={suppressChips || undefined}
-                  inert={suppressChips}
-                >
-                  <PromptChips
-                    chips={promptChips}
-                    disabled={isBusy}
-                    onDismiss={() => setChipsDismissed(true)}
-                    onSelect={(prompt) => onSendPrompt(prompt)}
-                  />
-                </div>
-              )}
-              {!reviewingHostTab && <ComposerSelection />}
-              {answerDock?.dock}
-              <AiAssistantComposer
-                busy={isBusy}
-                control={composerControl}
-                disabled={voiceHandoffPending}
-                hint={composerHint}
-                input={input}
-                inputRef={inputRef}
-                isOpen={isOpen}
-                onInputChange={onInputChange}
-                onInputModeChange={onInputModeChange}
-                onStop={onStop}
-                onSubmit={answerDock?.onSubmit ?? onSubmit}
-                sendable={answerDock?.sendable}
-                submitLabel={answerDock?.submitLabel}
-                textEntry={!reviewingHostTab}
-                voiceModeAvailable={voiceModeAvailable}
+              <PromptChips
+                chips={promptChips}
+                disabled={isBusy}
+                onDismiss={() => setChipsDismissed(true)}
+                onSelect={(prompt) => onSendPrompt(prompt)}
               />
             </div>
-          </>
-        )}
+          )}
+          {!reviewingHostTab && <ComposerSelection />}
+          {answerDock?.dock}
+          <AiAssistantComposer
+            busy={isBusy}
+            control={composerControl}
+            hint={composerHint}
+            input={input}
+            inputRef={inputRef}
+            isOpen={isOpen}
+            onInputChange={onInputChange}
+            onStop={onStop}
+            onSubmit={answerDock?.onSubmit ?? onSubmit}
+            sendable={answerDock?.sendable}
+            submitLabel={answerDock?.submitLabel}
+            textEntry={!reviewingHostTab}
+          />
+        </div>
       </div>
     </>
   );
