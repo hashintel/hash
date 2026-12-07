@@ -18,7 +18,7 @@ import githubLight from "@pierre/highlights/themes/github-light";
 // write (`ts`, `tsx`, `js`, `jsx`, `sh`, `bash`, `zsh`, `shell`, `console`,
 // `jsonc`, `py`, `yml`, `md` and the full names), so no alias map is needed.
 
-export type HighlightedToken = {
+type HighlightedToken = {
   content: string;
   /** `--hls-light` and `--hls-dark`: the token's colour in each theme. */
   style: Record<string, string> | undefined;
