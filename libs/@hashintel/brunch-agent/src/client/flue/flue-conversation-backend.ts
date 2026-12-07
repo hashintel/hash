@@ -1,10 +1,17 @@
+import { admissionError, admissionOutcome } from "@local/flue-aisdk-transport";
+
 import { brunchSubmittedUserMessage } from "../brunch-panel-transport/submitted-user-message";
+import { ConversationSendRefusal } from "../conversation/send-refusal";
 import { createInBandBrowserCalls } from "../tools/in-band-browser-call";
 import { observeConversation } from "./observe-conversation";
 
 import type { ConversationBackend } from "../conversation/conversation-backend";
+import type { ConversationSend } from "../conversation/reduce-conversation";
 import type { ObserveConversationOptions } from "./observe-conversation";
-import type { BrowserContext } from "@hashintel/brunch-agent";
+import type {
+  BrowserContext,
+  PetrinautSubmissionContext,
+} from "@hashintel/brunch-agent";
 
 type InBandBrowserCallOptions = Parameters<typeof createInBandBrowserCalls>[0];
 
@@ -20,16 +27,55 @@ export type FlueConversationBackendOptions = ObserveConversationOptions &
   };
 
 /** A conversation backend that also lets go of its observation. */
-export type FlueConversationBackend = ConversationBackend & {
-  readonly close: () => void;
+export type FlueConversationBackend =
+  ConversationBackend<PetrinautSubmissionContext> & {
+    readonly close: () => void;
+  };
+
+/**
+ * A send's delivery key, in the chat transport's format so a send from either
+ * path names the same message, and within the server's 256-character limit.
+ */
+const deliveryKeyOf = (kind: string, messageId: string): string => {
+  const key = `ai-sdk:${kind}:${messageId}`;
+  if (Array.from(key).length > 256) {
+    throw new Error("The submitted message identity is too long.");
+  }
+  return key;
+};
+
+/** The framed message and its delivery key; a send that cannot be framed is never sent. */
+const deliveryOf = (send: ConversationSend<PetrinautSubmissionContext>) => {
+  try {
+    const { message } = brunchSubmittedUserMessage(
+      [
+        {
+          id: send.messageId,
+          role: "user",
+          parts: [{ type: "text", text: send.text }],
+        },
+      ],
+      send.context,
+    );
+    return {
+      idempotencyKey: deliveryKeyOf(message.kind, send.messageId),
+      message,
+    };
+  } catch (error) {
+    throw new ConversationSendRefusal("not-admitted", { cause: error });
+  }
 };
 
 /**
  * Brunch's conversation backend on Flue: the observed record, a send that
  * resolves on admission without following the turn, and the in-band browser
- * calls. After a send into a conversation the observation shows as absent,
- * it asks the server once more, since the observation would not see the
- * conversation appear.
+ * calls. A failed send is classified by the chat transport's admission rules:
+ * refused as `not-admitted` only when the failure proves the message never
+ * arrived, resolved with the earlier submission when its delivery key already
+ * names one, and refused as `unconfirmed` otherwise. After an admission while
+ * the observation holds no record yet (absent, or its first read still in
+ * flight), it asks the server once more, since the observation would not see
+ * the conversation appear.
  */
 export const createFlueConversationBackend = (
   options: FlueConversationBackendOptions,
@@ -54,25 +100,29 @@ export const createFlueConversationBackend = (
       return unsubscribe;
     },
     submit: async (send) => {
-      const { message } = brunchSubmittedUserMessage(
-        [
-          {
-            id: send.messageId,
-            role: "user",
-            parts: [{ type: "text", text: send.text }],
-          },
-        ],
-        send.context,
-      );
-      const admission = await client.send({
-        idempotencyKey: `ai-sdk:${message.kind}:${send.messageId}`,
-        message,
-        initialData: { binding },
-      });
-      if (observation.getSnapshot().phase === "absent") {
+      const delivery = deliveryOf(send);
+      let submissionId: string;
+      try {
+        ({ submissionId } = await client.send({
+          ...delivery,
+          initialData: { binding },
+        }));
+      } catch (error) {
+        const refusal = admissionError(error, undefined);
+        const { failure } = refusal;
+        const outcome = admissionOutcome(failure);
+        if (outcome !== "admitted" || failure.kind !== "submission-conflict") {
+          throw new ConversationSendRefusal(
+            outcome === "not-admitted" ? "not-admitted" : "unconfirmed",
+            { cause: refusal },
+          );
+        }
+        ({ submissionId } = failure);
+      }
+      if (observation.getSnapshot().record === undefined) {
         observation.refresh();
       }
-      return { submissionId: admission.submissionId };
+      return { submissionId };
     },
     browserCalls: { run: calls.run },
     close: () => observation.close(),

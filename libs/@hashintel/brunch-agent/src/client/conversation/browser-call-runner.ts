@@ -41,7 +41,10 @@ export const createBrowserCallRunner = ({
       // Read again after each await: an abort can land while the call runs.
       const aborted = () => signal.aborted;
       lane = lane.then(async () => {
-        if (aborted()) return;
+        if (aborted()) {
+          controllers.delete(call.toolCallId);
+          return;
+        }
         onStatus(call.toolCallId, "running");
         try {
           await run(
