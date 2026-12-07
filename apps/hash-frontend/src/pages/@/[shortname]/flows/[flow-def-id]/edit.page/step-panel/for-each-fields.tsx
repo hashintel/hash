@@ -2,7 +2,10 @@ import { Form, Select } from "@hashintel/ds-components";
 import { allPayloadKinds } from "@local/hash-isomorphic-utils/flows/types";
 
 import { getStepName } from "../shared/find-step";
-import { getOutputLabel } from "../shared/name-label";
+import {
+  getStepOutputLabel,
+  useFlowPropertyTitles,
+} from "../shared/picked-property";
 import { getActionDefinition } from "../shared/step-display";
 import { SourceMenu } from "./input-field";
 import {
@@ -56,12 +59,14 @@ export const ListField = ({
   step: ForEachStepDefinition<string>;
   problems: Problem[];
 }) => {
+  const propertyTitles = useFlowPropertyTitles(flowDefinition);
   const { flowInputs, earlierSteps } = getSourceOptions({
     flowDefinition,
     stepId: step.stepId,
     target: listTarget,
     /* A for-each step is never inside another, so has no item to offer. */
     getItemName: () => "item",
+    propertyTitles,
   });
   const brokenProblem = problems.find(({ code }) =>
     brokenSourceCodes.has(code),
@@ -70,7 +75,8 @@ export const ListField = ({
     problems.filter((problem) => problem !== brokenProblem),
   );
   const pickedLabel =
-    step.over && getSourceLabel(flowDefinition, step.over, undefined);
+    step.over &&
+    getSourceLabel(flowDefinition, step.over, undefined, propertyTitles);
 
   return (
     <Form.Field
@@ -137,7 +143,7 @@ export const CollectField = ({
             label: getStepName(inner),
             items: outputs.map(({ name }) => ({
               value: getCollectKey({ stepId: inner.stepId, outputName: name }),
-              text: getOutputLabel(inner.actionDefinitionId, name),
+              text: getStepOutputLabel(inner, name),
             })),
           },
         ]

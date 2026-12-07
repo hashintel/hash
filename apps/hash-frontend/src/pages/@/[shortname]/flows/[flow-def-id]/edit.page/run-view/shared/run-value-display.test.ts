@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { getListPeek, getValueDisplay, isLongText } from "./run-value-display";
 
-import type { EntityId } from "@blockprotocol/type-system";
+import type { BaseUrl, EntityId } from "@blockprotocol/type-system";
 
 const entityId = (uuid: string) => `web~${uuid}` as EntityId;
 
@@ -85,6 +85,23 @@ describe("getValueDisplay", () => {
         value: [{ filter: { all: [] } }, { filter: { any: [] } }],
       }),
     ).toEqual({ kind: "described", text: "2 items" });
+  });
+
+  it("shows an EntityProperty by its property title when known, else describes it", () => {
+    const emailUrl =
+      "https://example.com/@acme/types/property-type/contact-email/" as BaseUrl;
+    const payload = {
+      kind: "EntityProperty",
+      value: { kind: "entityProperty", propertyTypeBaseUrl: emailUrl },
+    } as const;
+
+    expect(
+      getValueDisplay(payload, new Map([[emailUrl, "Contact Email"]])),
+    ).toEqual({ kind: "inline", values: ["Contact Email"] });
+    expect(getValueDisplay(payload)).toEqual({
+      kind: "described",
+      text: "An entity property",
+    });
   });
 
   it("describes a value read from storage, whose content the run doesn't have", () => {

@@ -2,4 +2,4 @@
 "@hashintel/ds-components": patch
 ---
 
-Add a `book` icon, drawn from the `book` icon of `@hashintel/ds-icons`.
+Add a `bookOpen` icon, drawn from the `bookOpen` icon of `@hashintel/ds-icons`.

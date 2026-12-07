@@ -3,9 +3,10 @@ import { upperFirst } from "lodash";
 
 import { isStoredPayloadRef } from "@local/hash-isomorphic-utils/flows/types";
 
+import { getEntityPropertyBaseUrl } from "../../shared/picked-property";
 import { getKindLabel, withArticle } from "../../shared/value-display";
 
-import type { EntityId } from "@blockprotocol/type-system";
+import type { BaseUrl, EntityId } from "@blockprotocol/type-system";
 import type {
   Payload,
   PayloadKind,
@@ -80,9 +81,25 @@ const kindDisplays: {
 
 /**
  * How a value shows. One read from storage, as a step's inputs can be, holds only a reference, so it's described: a
- * list by its length.
+ * list by its length. Given `propertyTitles`, an `EntityProperty` shows its property's title when known.
  */
-export const getValueDisplay = ({ kind, value }: Payload): ValueDisplay => {
+export const getValueDisplay = (
+  payload: Payload,
+  propertyTitles?: ReadonlyMap<BaseUrl, string>,
+): ValueDisplay => {
+  const { kind, value } = payload;
+
+  if (propertyTitles) {
+    const propertyBaseUrl = getEntityPropertyBaseUrl(payload);
+    const propertyTitle = propertyBaseUrl
+      ? propertyTitles.get(propertyBaseUrl)
+      : undefined;
+
+    if (propertyTitle) {
+      return { kind: "inline", values: [propertyTitle] };
+    }
+  }
+
   /* The kind and the value's type go together, which the lookup can't tell. */
   const display = kindDisplays[kind] as
     | { text: (value: unknown) => string }

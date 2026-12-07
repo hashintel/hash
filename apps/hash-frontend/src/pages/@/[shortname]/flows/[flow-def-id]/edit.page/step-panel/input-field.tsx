@@ -17,6 +17,7 @@ import { getInputSize } from "@local/hash-isomorphic-utils/flows/input-size";
 
 import { getForEachScope, useItemNames } from "../shared/item-name";
 import { getNameLabel } from "../shared/name-label";
+import { useFlowPropertyTitles } from "../shared/picked-property";
 import {
   getKindIcon,
   getKindLabel,
@@ -294,6 +295,7 @@ export const InputField = ({
   const textArea = useRef<HTMLTextAreaElement>(null);
   const expandButton = useRef<HTMLButtonElement>(null);
   const getItemName = useItemNames(flowDefinition);
+  const propertyTitles = useFlowPropertyTitles(flowDefinition);
 
   const label = getNameLabel(input.name);
   const target = getInputTarget({
@@ -424,6 +426,7 @@ export const InputField = ({
     stepId,
     target,
     getItemName,
+    propertyTitles,
   });
   const forEachStepId = getForEachScope(flowDefinition.steps, stepId)?.at(-1);
   const pickedLabel =
@@ -434,6 +437,7 @@ export const InputField = ({
       forEachStepId
         ? { stepId: forEachStepId, itemName: getItemName(forEachStepId) }
         : undefined,
+      propertyTitles,
     );
   const newFlowInput = getNewFlowInput({
     flowDefinition,

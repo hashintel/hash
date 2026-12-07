@@ -13,6 +13,7 @@ import {
   getSourceOptions,
 } from "./input-sources";
 
+import type { BaseUrl } from "@blockprotocol/type-system";
 import type { FlowDefinition } from "@local/hash-isomorphic-utils/flows/types";
 
 const explanationOf = (stepId: string) => ({
@@ -354,6 +355,57 @@ describe("getSourceLabel", () => {
     );
     expect(getSourceLabel(forEach(""), item, scope)).toBe(
       "For each › Supplier",
+    );
+  });
+
+  it("names a Read entity output after its picked property when its title is known", () => {
+    const emailUrl =
+      "https://example.com/@acme/types/property-type/contact-email/" as BaseUrl;
+    const flow = flowWith([
+      {
+        kind: "action",
+        stepId: "read",
+        actionDefinitionId: "readEntity",
+        description: "Read the contact's email",
+        position: { x: 0, y: 0 },
+        typeArguments: { T: "Text" },
+        inputs: {
+          property: {
+            kind: "constant",
+            payload: {
+              kind: "EntityProperty",
+              value: {
+                kind: "entityProperty",
+                propertyTypeBaseUrl: emailUrl,
+              },
+            },
+          },
+        },
+      },
+      answer("use", { runAfter: [{ stepId: "read" }] }),
+    ]);
+    const source = {
+      kind: "step-output" as const,
+      stepId: "read",
+      outputName: "value",
+      whenMissing: "skip" as const,
+    };
+    const titles = new Map([[emailUrl, "Contact Email"]]);
+
+    expect(
+      getSourceOptions({
+        flowDefinition: flow,
+        stepId: "use",
+        target: { oneOfPayloadKinds: ["Text"], array: false, required: true },
+        getItemName: () => "item",
+        propertyTitles: titles,
+      }).earlierSteps.map(({ from, label }) => `${from} › ${label}`),
+    ).toEqual(["Read the contact's email › Contact Email"]);
+    expect(getSourceLabel(flow, source, undefined, titles)).toBe(
+      "Read the contact's email › Contact Email",
+    );
+    expect(getSourceLabel(flow, source, undefined)).toBe(
+      "Read the contact's email › Value",
     );
   });
 });

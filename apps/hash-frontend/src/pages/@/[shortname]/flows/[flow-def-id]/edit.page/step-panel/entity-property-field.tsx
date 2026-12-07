@@ -16,10 +16,10 @@ import { isTypeArchived } from "../../../../../../../shared/is-archived";
 import { findStep } from "../shared/find-step";
 import { getSourceEntityTypes } from "../shared/item-name";
 import { getNameLabel } from "../shared/name-label";
+import { getPickedProperty, usePropertyTitle } from "../shared/picked-property";
 import { getKindIcon } from "../shared/value-display";
 import { InputField } from "./input-field";
 import { getReadableEntityProperties } from "./shared/condition-properties";
-import { getPickedProperty, usePropertyTitle } from "./shared/picked-property";
 import { useConditionOntology } from "./shared/use-condition-ontology";
 
 import type { EntityProperty } from "./shared/condition-properties";

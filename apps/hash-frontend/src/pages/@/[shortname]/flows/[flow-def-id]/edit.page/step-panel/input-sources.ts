@@ -3,12 +3,14 @@ import { canConnect } from "@local/hash-isomorphic-utils/flows/can-connect";
 import { createStepShapeResolver } from "@local/hash-isomorphic-utils/flows/step-shapes";
 
 import { findStep, getStepName } from "../shared/find-step";
-import { getNameLabel, getOutputLabel } from "../shared/name-label";
+import { getNameLabel } from "../shared/name-label";
+import { getStepOutputLabel } from "../shared/picked-property";
 import { getActionDefinition } from "../shared/step-display";
 import { getStepsBefore } from "../shared/step-order";
 import { getFlowInputLabel } from "../shared/value-display";
 import { indexValueUses } from "../shared/value-uses";
 
+import type { BaseUrl } from "@blockprotocol/type-system";
 import type {
   ConnectionSource,
   ConnectionTarget,
@@ -152,12 +154,15 @@ export const getSourceOptions = ({
   stepId,
   target,
   getItemName,
+  propertyTitles,
 }: {
   flowDefinition: FlowDefinition<string>;
   stepId: string;
   target: ConnectionTarget;
   /** What one item of a for-each step's list is called. */
   getItemName: (forEachStepId: string) => string;
+  /** Titles of properties read by steps in the flow, used to name type-parameter outputs such as Read entity's. */
+  propertyTitles?: ReadonlyMap<BaseUrl, string>;
 }): {
   item: SourceOption | null;
   flowInputs: SourceOption[];
@@ -235,10 +240,7 @@ export const getSourceOptions = ({
                 { kind: "step-output", stepId: step.stepId, outputName },
                 shape,
               ),
-              label: getOutputLabel(
-                step.kind === "action" ? step.actionDefinitionId : undefined,
-                outputName,
-              ),
+              label: getStepOutputLabel(step, outputName, propertyTitles),
               from: getStepName(step),
               shape,
             },
@@ -258,6 +260,7 @@ export const getSourceLabel = (
   flowDefinition: FlowDefinition<string>,
   source: StepInputSource,
   forEach: { stepId: string; itemName: string } | undefined,
+  propertyTitles?: ReadonlyMap<BaseUrl, string>,
 ) => {
   switch (source.kind) {
     case "flow-input": {
@@ -271,12 +274,9 @@ export const getSourceLabel = (
     case "step-output": {
       const found = findStep(flowDefinition.steps, source.stepId);
 
-      const outputLabel = getOutputLabel(
-        found?.step.kind === "action"
-          ? found.step.actionDefinitionId
-          : undefined,
-        source.outputName,
-      );
+      const outputLabel = found
+        ? getStepOutputLabel(found.step, source.outputName, propertyTitles)
+        : getNameLabel(source.outputName);
 
       return `${found ? getStepName(found.step) : source.stepId} › ${outputLabel}`;
     }

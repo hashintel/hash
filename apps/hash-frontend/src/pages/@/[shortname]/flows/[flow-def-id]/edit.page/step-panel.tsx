@@ -8,7 +8,11 @@ import { getOutputsAvailableToFlow } from "@local/hash-isomorphic-utils/flows/va
 
 import { findStep } from "./shared/find-step";
 import { useItemNames } from "./shared/item-name";
-import { getOutputLabel } from "./shared/name-label";
+import {
+  getPickedProperty,
+  getStepOutputLabel,
+  usePropertyTitle,
+} from "./shared/picked-property";
 import { PanelSection, PanelTitle, SidePanel } from "./shared/side-panel";
 import {
   getActionDefinition,
@@ -35,10 +39,6 @@ import { OutputField } from "./step-panel/output-field";
 import { PathsField } from "./step-panel/paths-field";
 import { PropertyRowsField } from "./step-panel/property-rows-field";
 import { QueryField } from "./step-panel/query-field";
-import {
-  getPickedProperty,
-  usePropertyTitle,
-} from "./step-panel/shared/picked-property";
 import { SortKeyField } from "./step-panel/sort-key-field";
 import { TriggersPanelBody } from "./step-panel/triggers-panel";
 
@@ -333,10 +333,17 @@ const SelectedStepPanel = ({
   const propertyInput = actionDefinition?.inputs.find((input) =>
     takesOnly(input, "EntityProperty"),
   );
-  const propertyTitle = usePropertyTitle(
+  const pickedProperty =
     step.kind === "action" && propertyInput
       ? getPickedProperty(step.inputs[propertyInput.name])
-      : null,
+      : null;
+  const propertyTitle = usePropertyTitle(pickedProperty);
+  const propertyTitles = useMemo(
+    () =>
+      pickedProperty && propertyTitle
+        ? new Map([[pickedProperty, propertyTitle]])
+        : undefined,
+    [pickedProperty, propertyTitle],
   );
 
   const problems = problemsByStepId.get(step.stepId) ?? [];
@@ -465,13 +472,7 @@ const SelectedStepPanel = ({
               return (
                 <OutputField
                   key={outputName}
-                  name={
-                    (kindGiven ? propertyTitle : undefined) ??
-                    getOutputLabel(
-                      actionDefinition?.actionDefinitionId,
-                      outputName,
-                    )
-                  }
+                  name={getStepOutputLabel(step, outputName, propertyTitles)}
                   showsKind={kindGiven}
                   shape={shapes.getStepOutputShape(step.stepId, outputName)}
                   valueUses={usesOf({
