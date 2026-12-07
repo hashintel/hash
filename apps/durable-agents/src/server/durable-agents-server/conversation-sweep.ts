@@ -16,12 +16,13 @@
  *   registry the conversations whose recorded wake is active or due and that
  *   no live process has open, which recovers each and resumes its work.
  *
- * A process keeps a heartbeat while it runs. The sweep passes over a
- * conversation owned by another process whose heartbeat is fresh, so during a
- * rolling deploy the new process does not take a running conversation from
- * the old one, which would cut its work and replay it; it picks the
- * conversation up once the old process has stopped. Requests still take
- * ownership wherever they arrive.
+ * A process that opens conversations in its own name keeps a heartbeat
+ * (`startProcessHeartbeat`) until they are closed, whether or not it sweeps.
+ * The sweep passes over a conversation owned by another process whose
+ * heartbeat is fresh, so during a rolling deploy the new process does not
+ * take a running conversation from the old one, which would cut its work and
+ * replay it; it picks the conversation up once the old process has stopped.
+ * Requests still take ownership wherever they arrive.
  */
 import type { WakeRecord } from "../../storage/postgres/postgres-storage";
 import type { Wake } from "@earendil-works/pi-durable";
@@ -141,12 +142,16 @@ export const createWakeKeeper = (options: {
   };
 };
 
-/** Where the sweep finds conversations to resume (`postgresWakes`). */
-export type ConversationWakes = {
+/** A process's heartbeat (`postgresProcessHeartbeat`). */
+export type ProcessHeartbeat = {
   /** Record that this process is alive. */
   heartbeat(): Promise<void>;
   /** Forget this process's heartbeat, once its conversations are closed. */
   release(): Promise<void>;
+};
+
+/** Where the sweep finds conversations to resume (`postgresWakes`). */
+export type ConversationWakes = {
   /** Conversations that need a process now, other than `openHere` and those another live process owns. */
   due(query: SweepQuery): Promise<string[]>;
   /** The earliest wake after `now` among the same conversations. */
@@ -174,13 +179,48 @@ export const defaultSweepIntervals: SweepIntervals = {
   sweepMs: 30_000,
 };
 
+/**
+ * Record this process's first heartbeat, before any conversation is opened in
+ * its name, then one every `heartbeatMs` until `close()`, which forgets it so
+ * another process may take its conversations over without waiting for it to
+ * go stale. Close it only once those conversations are closed.
+ */
+export const startProcessHeartbeat = async (options: {
+  readonly heartbeat: ProcessHeartbeat;
+  readonly heartbeatMs: number;
+  /** A failed heartbeat or release. */
+  readonly onError: (error: unknown) => void;
+}) => {
+  const { heartbeat, onError } = options;
+  await heartbeat.heartbeat();
+  let closed = false;
+  // The heartbeat in flight, so `close()` releases only after it has landed.
+  let beating = Promise.resolve();
+  const beats = setInterval(() => {
+    beating = heartbeat.heartbeat().catch((error: unknown) => {
+      if (!closed) onError(error);
+    });
+  }, options.heartbeatMs);
+  beats.unref();
+  return {
+    close: async () => {
+      if (closed) return;
+      closed = true;
+      clearInterval(beats);
+      await beating;
+      await heartbeat.release().catch(onError);
+    },
+  };
+};
+
 /** Conversations a pass opens at once, so a restart with many to resume leaves the pool to requests too. */
 const sweepConcurrency = 4;
 
 /**
- * Start sweeping: record the first heartbeat (before any conversation is
- * opened in this process's name), then run a pass now, at each recorded wake
- * that comes due, and at least every `sweepMs`.
+ * Start sweeping: run a pass now, at each recorded wake that comes due, and at
+ * least every `sweepMs`. The process's heartbeat is not the sweep's: start it
+ * first (`startProcessHeartbeat`), since a pass opens conversations in this
+ * process's name.
  */
 export const startConversationSweep = async (options: {
   readonly wakes: ConversationWakes;
@@ -193,22 +233,14 @@ export const startConversationSweep = async (options: {
   /** The Harness clock, which recorded wakes are on. */
   readonly now: () => number;
   readonly intervals?: Partial<SweepIntervals>;
-  /** A failed heartbeat or pass, or a conversation the sweep failed to open. */
+  /** A failed pass, or a conversation the sweep failed to open. */
   readonly onError: (error: unknown, conversationId?: string) => void;
 }) => {
   const { wakes, conversations, now, onError } = options;
   const intervals = { ...defaultSweepIntervals, ...options.intervals };
-  await wakes.heartbeat();
   let closed = false;
   let timer: NodeJS.Timeout | undefined;
   let passes = Promise.resolve();
-
-  const heartbeats = setInterval(() => {
-    wakes.heartbeat().catch((error: unknown) => {
-      if (!closed) onError(error);
-    });
-  }, intervals.heartbeatMs);
-  heartbeats.unref();
 
   const query = (): SweepQuery => ({
     now: now(),
@@ -269,10 +301,9 @@ export const startConversationSweep = async (options: {
   return {
     /** Run a pass now, after any in progress. */
     sweep,
-    /** Stop sweeping and heartbeating, once the pass in progress has opened what it is opening. */
+    /** Stop sweeping, once the pass in progress has opened what it is opening. */
     close: async () => {
       closed = true;
-      clearInterval(heartbeats);
       clearTimeout(timer);
       await passes;
     },

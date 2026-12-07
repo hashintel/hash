@@ -3,7 +3,8 @@
  * conversation's recorded wake follows its Harness's `wake()`; a sweep resumes
  * a conversation whose sleep came due while nothing had it open, passes over
  * one whose owner's heartbeat is fresh until it goes stale, and, on the real
- * wiring, finishes a turn whose server process was killed, with no client
+ * wiring, leaves a conversation to a live process that runs no sweep until it
+ * closes, and finishes a turn whose server process was killed, with no client
  * connected.
  *
  * Every test sweeps only its own conversations (a key prefix of its own), so
@@ -319,7 +320,8 @@ test("the recorded wake follows the Harness's, and a sweep resumes a sleep that 
 test("a sweep passes over a conversation whose owner's heartbeat is fresh, and resumes it once the heartbeat is stale", async () => {
   const keyPrefix = prefix();
   const chatId = `${keyPrefix}chat`;
-  const staleMs = 1_000;
+  // Long enough that the owner's one heartbeat stays fresh however slowly the first passes run.
+  const staleMs = 60_000;
   const held = heldAnswer(fauxAssistantMessage("The old owner answered."));
   const owner = startInstance({ responses: [held.step], now: Date.now });
   const ownerWakes = postgresConversationWakes(owner.pool, {
@@ -381,6 +383,133 @@ test("a sweep passes over a conversation whose owner's heartbeat is fresh, and r
     held.release();
     await Promise.allSettled([owner.close(), successor.close()]);
     await deleteProcesses([owner.processId, successor.processId]);
+    await deleteStorage(admin, chatId);
+  }
+});
+
+/** The process a storage's row names as its owner. */
+const ownerProcess = async (chatId: string) =>
+  (
+    await admin.query<{ owner_process: string | null }>(
+      `SELECT owner_process FROM ${schema}.durable_storages WHERE storage_key = $1`,
+      [chatId],
+    )
+  ).rows[0]?.owner_process;
+
+test("a live process that runs no sweep keeps its conversations from another process's sweep, until it closes", async () => {
+  const keyPrefix = prefix();
+  const chatId = `${keyPrefix}chat`;
+  // The owner's model is asked and never answers; closing the owner aborts the request.
+  let asked: () => void = () => {};
+  const wasAsked = new Promise<void>((resolve) => {
+    asked = resolve;
+  });
+  const ownerModel = scriptedModel([
+    (_context, options) => {
+      asked();
+      return new Promise<never>((_resolve, reject) => {
+        options?.signal?.addEventListener("abort", () =>
+          reject(new Error("The owner closed.")),
+        );
+      });
+    },
+  ]);
+  const ownerPool = new Pool(poolConfig);
+  const owner = await startDurableAgentsServer({
+    port: 0,
+    hostname: "127.0.0.1",
+    hashEntry: null,
+    sweep: null,
+    pool: ownerPool,
+    models: ownerModel.models,
+    model: ownerModel.model,
+  });
+  const successorModel = scriptedModel([
+    fauxAssistantMessage("The successor answered."),
+  ]);
+  const successorPool = new Pool(poolConfig);
+  let successor:
+    | Awaited<ReturnType<typeof startDurableAgentsServer>>
+    | undefined;
+  const sweepErrors: unknown[] = [];
+  const browser = new AbortController();
+  try {
+    const transport = new DefaultChatTransport<UIMessage>({
+      api: `http://127.0.0.1:${owner.port}/chat`,
+      body: {
+        binding: { conversationId: chatId, documentId: `net-${randomUUID()}` },
+      },
+    });
+    // Followed in the background, as a browser would: with a model that sends nothing, the response's first byte is
+    // its first SSE heartbeat.
+    void transport
+      .sendMessages({
+        trigger: "submit-message",
+        chatId,
+        messageId: undefined,
+        messages: [
+          {
+            id: randomUUID(),
+            role: "user",
+            parts: [{ type: "text", text: "Hello." }],
+          },
+        ],
+        abortSignal: browser.signal,
+      })
+      .then(async (stream) => {
+        const reader = stream.getReader();
+        for (;;) {
+          // Each read depends on the one before.
+          // eslint-disable-next-line no-await-in-loop
+          const { done } = await reader.read();
+          if (done) return;
+        }
+      })
+      .catch(() => {});
+    await wasAsked;
+    await eventually("the running turn is recorded", async () =>
+      (await recordedWake(chatId))?.active === true ? true : undefined,
+    );
+
+    // A sweeping process whose staleness bound no live heartbeat can miss, starting with a pass of its own.
+    successor = await startDurableAgentsServer({
+      port: 0,
+      hostname: "127.0.0.1",
+      hashEntry: null,
+      sweep: { keyPrefix, intervals: { staleMs: 60_000, sweepMs: 60_000 } },
+      pool: successorPool,
+      models: successorModel.models,
+      model: successorModel.model,
+      onSweepError: (error) => sweepErrors.push(error),
+    });
+    await successor.sweep();
+    // The conversation needs running, but its owner is alive: the sweep leaves it.
+    expect(await ownerProcess(chatId)).toBe(owner.processId);
+    expect(successorModel.state.callCount).toBe(0);
+
+    browser.abort();
+    await owner.close();
+    // Closing forgot the owner's heartbeat, so the next pass takes the conversation over and finishes its turn.
+    await successor.sweep();
+    expect(await ownerProcess(chatId)).toBe(successor.processId);
+    await eventually("the resumed turn ends", async () => {
+      const recorded = await recordedWake(chatId);
+      return successorModel.state.callCount === 1 &&
+        recorded?.active === false &&
+        (await runnableTasks(chatId)) === 0
+        ? true
+        : undefined;
+    });
+    expect(sweepErrors).toEqual([]);
+  } finally {
+    browser.abort();
+    await Promise.allSettled([owner.close(), successor?.close()]);
+    await Promise.allSettled([ownerPool.end(), successorPool.end()]);
+    await deleteProcesses(
+      successor === undefined
+        ? [owner.processId]
+        : [owner.processId, successor.processId],
+    );
     await deleteStorage(admin, chatId);
   }
 });

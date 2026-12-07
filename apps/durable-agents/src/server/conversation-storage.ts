@@ -8,7 +8,10 @@ import {
   type WakeRecord,
 } from "../storage/postgres/postgres-storage";
 import { createPostgresTables } from "../storage/postgres/postgres-storage/migrations";
-import { postgresWakes } from "../storage/postgres/postgres-wakes";
+import {
+  postgresProcessHeartbeat,
+  postgresWakes,
+} from "../storage/postgres/postgres-wakes";
 
 import type { Storage, Wake } from "@earendil-works/pi-durable";
 import type { Pool } from "pg";
@@ -74,6 +77,13 @@ export const postgresConversationWakes = (
   options: { readonly processId: string; readonly keyPrefix: string },
   schema: string = conversationsSchema,
 ) => postgresWakes({ pool, schema, ...options });
+
+/** The heartbeat of `processId`, which keeps other processes' sweeps off the conversations it owns in `schema`. */
+export const postgresConversationHeartbeat = (
+  pool: Pool,
+  processId: string,
+  schema: string = conversationsSchema,
+) => postgresProcessHeartbeat({ pool, schema, processId });
 
 /** Whether a conversation's storage row exists: one read, creating no storage. */
 export const postgresConversationExists = (
