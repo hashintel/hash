@@ -2,9 +2,18 @@ import { expect, test, vi } from "vitest";
 
 import { createConversationStore } from "./conversation-store";
 import { sendNotices, stopNotices } from "./reduce-conversation";
+import { selectConversationStateView } from "./select-conversation-state-view";
 import { ConversationSendRefusal } from "./send-refusal";
 
-import type { ConversationBackend } from "./conversation-backend";
+import type {
+  ConversationApprovalChoice,
+  ConversationApprovals,
+} from "./conversation-approvals";
+import type {
+  ConversationBackend,
+  RunnableBrowserCall,
+} from "./conversation-backend";
+import type { ObservedConversation } from "./conversation-record";
 import type {
   ConversationEvent,
   ConversationSend,
@@ -254,4 +263,244 @@ test("closing with no Stop pending sends nothing once an admission lands", async
   expect(stop).not.toHaveBeenCalled();
   expect(report).not.toHaveBeenCalled();
   expect(store.getState().sends.map(({ state }) => state)).toEqual(["sending"]);
+});
+
+test("a failed leave Stop after the store closes still reaches report, and nothing else changes", async () => {
+  const admission = Promise.withResolvers<{ submissionId: string }>();
+  const failure = new TypeError("The network connection was lost.");
+  const { store, stop, report } = storeWith(
+    () => admission.promise,
+    async () => {
+      throw failure;
+    },
+  );
+  const listener = vi.fn();
+  store.subscribe(listener);
+  store.dispatch(requested);
+  store.dispatch({ type: "pageLeft" });
+  store.close();
+  listener.mockClear();
+
+  admission.resolve({ submissionId: "submission-1" });
+  await settle();
+  expect(stop).toHaveBeenCalledOnce();
+  expect(report).toHaveBeenCalledExactlyOnceWith(failure);
+  // The failure is not taken in: the Stop is not marked failed, and no notice is set.
+  expect(listener).not.toHaveBeenCalled();
+  expect(store.getState().stop).toMatchObject({
+    submissionId: "submission-1",
+    state: "requested",
+  });
+  expect(store.getState().notice).toBeUndefined();
+});
+
+test("a send refused as not admitted after the store closes, while a Stop waits for it, is still reported", async () => {
+  const admission = Promise.withResolvers<{ submissionId: string }>();
+  const refusal = new ConversationSendRefusal("not-admitted");
+  const { store, report, restoreDraft } = storeWith(() => admission.promise);
+  store.dispatch(requested);
+  store.dispatch({ type: "pageLeft" });
+  store.close();
+
+  admission.reject(refusal);
+  await settle();
+  expect(report).toHaveBeenCalledExactlyOnceWith(refusal);
+  expect(restoreDraft).not.toHaveBeenCalled();
+});
+
+/** An approval gate that holds a call its admission asks about until answered or its signal aborts. */
+const approvalGate = () => {
+  const pending = new Map<string, (allowed: boolean) => void>();
+  const refused = new Set<string>();
+  const listeners = new Set<() => void>();
+  let snapshot: ReadonlySet<string> = new Set();
+  const settleCall = (toolCallId: string, allowed: boolean) => {
+    const resolveCall = pending.get(toolCallId);
+    if (resolveCall === undefined) return false;
+    pending.delete(toolCallId);
+    if (!allowed) refused.add(toolCallId);
+    snapshot = new Set(pending.keys());
+    for (const listener of listeners) listener();
+    resolveCall(allowed);
+    return true;
+  };
+  const approvals: ConversationApprovals = {
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    getPendingSnapshot: () => snapshot,
+    approvalState: (toolCallId) =>
+      pending.has(toolCallId)
+        ? "awaiting"
+        : refused.has(toolCallId)
+          ? "refused"
+          : null,
+    optionsFor: () => ["allow-once", "allow-always", "reject-once"],
+    resolve: vi.fn((toolCallId: string, choice: ConversationApprovalChoice) =>
+      settleCall(toolCallId, choice !== "deny"),
+    ),
+  };
+  const request = ({ toolCallId, signal }: RunnableBrowserCall) =>
+    new Promise<boolean>((resolveCall) => {
+      if (signal.aborted) {
+        refused.add(toolCallId);
+        resolveCall(false);
+        return;
+      }
+      pending.set(toolCallId, resolveCall);
+      signal.addEventListener("abort", () => settleCall(toolCallId, false), {
+        once: true,
+      });
+      snapshot = new Set(pending.keys());
+      for (const listener of listeners) listener();
+    });
+  return { approvals, request };
+};
+
+/**
+ * A store whose backend admits `page-1` as `submission-1`, whose observation
+ * the test sets, and whose browser calls ask `approvals` before they run.
+ */
+const storeWithApprovals = () => {
+  const { approvals, request } = approvalGate();
+  let emit: (observation: ObservedConversation) => void = () => {};
+  const execute = vi.fn(async () => ({ removed: true }));
+  const backend: ConversationBackend = {
+    observe: (listener) => {
+      emit = listener;
+      return () => {
+        emit = () => {};
+      };
+    },
+    submit: async () => ({ submissionId: "submission-1" }),
+    stop: vi.fn(async () => "stop-requested" as const),
+    browserCalls: {
+      run: async (call, runCall) => {
+        if (!(await request(call))) return;
+        await runCall(call.input);
+      },
+    },
+  };
+  const store = createConversationStore({
+    backend,
+    tools: { runsInBrowser: () => true },
+    execute,
+    restoreDraft: () => {},
+    report: vi.fn(),
+    approvals,
+  });
+  const observeCall = () =>
+    emit({
+      phase: "live",
+      record: {
+        conversationId: "conversation-1",
+        messages: [
+          {
+            id: "assistant-1",
+            role: "assistant",
+            purpose: "assistant",
+            display: "visible",
+            submissionId: "submission-1",
+            parts: [
+              {
+                type: "dynamic-tool",
+                toolName: "removePlace",
+                toolCallId: "call-1",
+                state: "input-available",
+                input: { placeId: "place-1" },
+              },
+            ],
+          },
+        ],
+        settlements: [],
+      },
+      error: undefined,
+    });
+  const view = () => selectConversationStateView(store.getState(), approvals);
+  return { store, approvals, execute, observeCall, view };
+};
+
+test("a call awaiting consent shows in the view as the gate changes, and an answer passes back to the gate", async () => {
+  const { store, approvals, execute, observeCall, view } = storeWithApprovals();
+  const listener = vi.fn();
+  store.subscribe(listener);
+  store.dispatch(requested);
+  await settle();
+  observeCall();
+  await settle();
+  expect(view().calls).toEqual({
+    "call-1": {
+      status: "awaiting-consent",
+      approval: { options: ["allow-once", "allow-always", "reject-once"] },
+    },
+  });
+  expect(execute).not.toHaveBeenCalled();
+
+  listener.mockClear();
+  store.respondToApproval({ toolCallId: "call-1", kind: "allow-always" });
+  expect(approvals.resolve).toHaveBeenCalledExactlyOnceWith(
+    "call-1",
+    "always-allow",
+  );
+  // The gate's change alone tells the store's listeners.
+  expect(listener).toHaveBeenCalled();
+  await settle();
+  expect(execute).toHaveBeenCalledOnce();
+  expect(view().calls).toEqual({ "call-1": { status: "done" } });
+  store.close();
+});
+
+test("each answer the person picks reaches the gate as its choice", () => {
+  const { store, approvals } = storeWithApprovals();
+  store.respondToApproval({ toolCallId: "call-1", kind: "allow-once" });
+  store.respondToApproval({ toolCallId: "call-1", kind: "reject-once" });
+  expect(vi.mocked(approvals.resolve).mock.calls).toEqual([
+    ["call-1", "allow"],
+    ["call-1", "deny"],
+  ]);
+  store.close();
+});
+
+test("a refused call ends, and its action never runs", async () => {
+  const { store, execute, observeCall, view } = storeWithApprovals();
+  store.dispatch(requested);
+  await settle();
+  observeCall();
+  await settle();
+  store.respondToApproval({ toolCallId: "call-1", kind: "reject-once" });
+  await settle();
+  expect(view().calls).toEqual({ "call-1": { status: "ended" } });
+  expect(execute).not.toHaveBeenCalled();
+  store.close();
+});
+
+test("a Stop while a call awaits consent ends it, and a later answer changes nothing and runs nothing", async () => {
+  const { store, approvals, execute, observeCall, view } = storeWithApprovals();
+  store.dispatch(requested);
+  await settle();
+  observeCall();
+  await settle();
+  expect(view().calls["call-1"]?.status).toBe("awaiting-consent");
+
+  store.dispatch({ type: "stopRequested" });
+  await settle();
+  expect(view().calls).toEqual({ "call-1": { status: "ended" } });
+  expect(approvals.getPendingSnapshot().size).toBe(0);
+
+  store.respondToApproval({ toolCallId: "call-1", kind: "allow-once" });
+  expect(vi.mocked(approvals.resolve).mock.results.at(-1)?.value).toBe(false);
+  await settle();
+  expect(execute).not.toHaveBeenCalled();
+  expect(view().calls).toEqual({ "call-1": { status: "ended" } });
+  store.close();
+});
+
+test("a closed store no longer follows the gate or passes answers to it", () => {
+  const { store, approvals } = storeWithApprovals();
+  const listener = vi.fn();
+  store.subscribe(listener);
+  store.close();
+  store.respondToApproval({ toolCallId: "call-1", kind: "allow-once" });
+  expect(approvals.resolve).not.toHaveBeenCalled();
 });

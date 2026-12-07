@@ -3,11 +3,15 @@ import { expect, test } from "vitest";
 import { initialConversationState } from "./reduce-conversation";
 import { selectConversationStateView } from "./select-conversation-state-view";
 
+import type { ConversationApprovalsView } from "./conversation-approvals";
 import type {
   ConversationRecordMessage,
   ConversationRecordSettlement,
 } from "./conversation-record";
-import type { ConversationState } from "./reduce-conversation";
+import type {
+  ConversationState,
+  StartedCallStatus,
+} from "./reduce-conversation";
 
 const message = (
   role: "user" | "assistant",
@@ -99,4 +103,82 @@ test("nothing running offers no Stop", () => {
     mayStop: false,
     stopPending: false,
   });
+});
+
+/** An approval gate that holds `pending` and has refused `refused`. */
+const approvalsWith = ({
+  pending = [],
+  refused = [],
+}: {
+  readonly pending?: readonly string[];
+  readonly refused?: readonly string[];
+}): ConversationApprovalsView => ({
+  getPendingSnapshot: () => new Set(pending),
+  approvalState: (toolCallId) =>
+    pending.includes(toolCallId)
+      ? "awaiting"
+      : refused.includes(toolCallId)
+        ? "refused"
+        : null,
+  optionsFor: (toolName) =>
+    toolName === "removePlace"
+      ? ["allow-once", "allow-always", "reject-once"]
+      : ["allow-once", "reject-once"],
+});
+
+const withCalls = (
+  ...calls: readonly (readonly [string, string, StartedCallStatus])[]
+): ConversationState => ({
+  ...withRecord([]),
+  calls: new Map(
+    calls.map(([toolCallId, toolName, status]) => [
+      toolCallId,
+      { toolCallId, toolName, submissionId: "submission-9", status },
+    ]),
+  ),
+});
+
+test("a call the approval gate holds awaits consent, with the options its policy offers for the tool", () => {
+  const view = selectConversationStateView(
+    withCalls(
+      ["call-remove", "removePlace", "running"],
+      ["call-save", "appSaveNet", "running"],
+      ["call-read", "readNetOutline", "running"],
+    ),
+    approvalsWith({ pending: ["call-remove", "call-save"] }),
+  );
+  expect(view.calls).toEqual({
+    "call-remove": {
+      status: "awaiting-consent",
+      approval: { options: ["allow-once", "allow-always", "reject-once"] },
+    },
+    "call-save": {
+      status: "awaiting-consent",
+      approval: { options: ["allow-once", "reject-once"] },
+    },
+    "call-read": { status: "running" },
+  });
+});
+
+test("a call whose approval was refused or stopped is ended, whatever its runner reported", () => {
+  const view = selectConversationStateView(
+    withCalls(
+      ["call-denied", "removePlace", "done"],
+      ["call-stopped", "removePlace", "ended"],
+      ["call-allowed", "removePlace", "done"],
+    ),
+    approvalsWith({ refused: ["call-denied", "call-stopped"] }),
+  );
+  expect(view.calls).toEqual({
+    "call-denied": { status: "ended" },
+    "call-stopped": { status: "ended" },
+    "call-allowed": { status: "done" },
+  });
+});
+
+test("without an approval gate, calls show their runner's status", () => {
+  const view = selectConversationStateView(
+    withCalls(["call-remove", "removePlace", "running"]),
+  );
+  expect(view.calls).toEqual({ "call-remove": { status: "running" } });
 });
