@@ -76,6 +76,12 @@ const deliveryOf = (send: ConversationSend<PetrinautSubmissionContext>) => {
  * the observation holds no record yet (absent, or its first read still in
  * flight), it asks the server once more, since the observation would not see
  * the conversation appear.
+ *
+ * Flue's abort takes no submission: it ends all of the conversation's work.
+ * So a Stop first lets any send of this page still being admitted land (an
+ * abort before it would find nothing running and the admitted reply would run
+ * on), then goes out only if still wanted. A window remains between that
+ * check and the abort, in which a later submission can start and be stopped.
  */
 export const createFlueConversationBackend = (
   options: FlueConversationBackendOptions,
@@ -91,6 +97,32 @@ export const createFlueConversationBackend = (
     binding,
   });
 
+  // This page's sends whose admission has not answered yet.
+  const admissions = new Set<Promise<unknown>>();
+
+  const admit = async (
+    delivery: ReturnType<typeof deliveryOf>,
+  ): Promise<string> => {
+    try {
+      const { submissionId } = await client.send({
+        ...delivery,
+        initialData: { binding },
+      });
+      return submissionId;
+    } catch (error) {
+      const refusal = admissionError(error, undefined);
+      const { failure } = refusal;
+      const outcome = admissionOutcome(failure);
+      if (outcome !== "admitted" || failure.kind !== "submission-conflict") {
+        throw new ConversationSendRefusal(
+          outcome === "not-admitted" ? "not-admitted" : "unconfirmed",
+          { cause: refusal },
+        );
+      }
+      return failure.submissionId;
+    }
+  };
+
   return {
     observe: (listener) => {
       const unsubscribe = observation.subscribe(() =>
@@ -100,29 +132,21 @@ export const createFlueConversationBackend = (
       return unsubscribe;
     },
     submit: async (send) => {
-      const delivery = deliveryOf(send);
-      let submissionId: string;
-      try {
-        ({ submissionId } = await client.send({
-          ...delivery,
-          initialData: { binding },
-        }));
-      } catch (error) {
-        const refusal = admissionError(error, undefined);
-        const { failure } = refusal;
-        const outcome = admissionOutcome(failure);
-        if (outcome !== "admitted" || failure.kind !== "submission-conflict") {
-          throw new ConversationSendRefusal(
-            outcome === "not-admitted" ? "not-admitted" : "unconfirmed",
-            { cause: refusal },
-          );
-        }
-        ({ submissionId } = failure);
-      }
+      const admission = admit(deliveryOf(send));
+      admissions.add(admission);
+      const forget = () => admissions.delete(admission);
+      admission.then(forget, forget);
+      const submissionId = await admission;
       if (observation.getSnapshot().record === undefined) {
         observation.refresh();
       }
       return { submissionId };
+    },
+    stop: async (_submissionId, { stillWanted }) => {
+      await Promise.allSettled(admissions);
+      if (!stillWanted()) return "withdrawn";
+      const { aborted } = await client.abort();
+      return aborted ? "stop-requested" : "already-settled";
     },
     browserCalls: { run: calls.run },
     close: () => observation.close(),
