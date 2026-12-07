@@ -1,4 +1,4 @@
-import { isEntityId } from "@blockprotocol/type-system";
+import { isEntityId, splitEntityId } from "@blockprotocol/type-system";
 import {
   getStorageProvider,
   resolvePayloadValue,
@@ -34,7 +34,7 @@ const invalidArgument = (message: string) => ({
  *
  * Without a value, the step has no output, so steps that read it with `whenMissing: "skip"` are skipped. An entity
  * that is missing or that the user can't read, a property with a list of values, and a value that isn't of kind `T` are
- * errors.
+ * errors, as is an entity outside the web the flow runs in.
  */
 export const readEntityAction: FlowActionActivity<"readEntity"> = async ({
   inputs,
@@ -55,7 +55,7 @@ export const readEntityAction: FlowActionActivity<"readEntity"> = async ({
 
   const subject = { ...property, payloadKind };
 
-  const { userAuthentication, workflowId } = await getFlowContext();
+  const { userAuthentication, webId, workflowId } = await getFlowContext();
 
   /* An item of a stored list of entity IDs, e.g. in a for-each step, is a reference to it. */
   const resolvedEntityId = await resolvePayloadValue(
@@ -68,6 +68,13 @@ export const readEntityAction: FlowActionActivity<"readEntity"> = async ({
   if (!isEntityId(resolvedEntityId)) {
     return invalidArgument(
       `${String(resolvedEntityId)} is not a valid EntityId.`,
+    );
+  }
+
+  /* The value ends up in the run's history, so only the run's own web is read, as Draft email does. */
+  if (splitEntityId(resolvedEntityId)[0] !== webId) {
+    return invalidArgument(
+      `Entity ${resolvedEntityId} isn't in the web the flow runs in.`,
     );
   }
 

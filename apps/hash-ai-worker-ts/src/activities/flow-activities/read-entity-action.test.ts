@@ -17,6 +17,7 @@ import type {
 } from "@local/hash-isomorphic-utils/flows/types";
 
 const workflowId = "workflow";
+const webId = "00000000-0000-4000-8000-000000000001" as WebId;
 const objects = new Map<string, string>();
 const storageProvider = {
   uploadDirect: ({ key, body }: { key: string; body: string }) => {
@@ -35,6 +36,7 @@ vi.mock("../shared/get-flow-context.js", () => ({
       runId: "run",
       stepId: "read",
       userAuthentication: { actorId: "user" },
+      webId,
     }),
 }));
 vi.mock(
@@ -46,9 +48,8 @@ vi.mock(
 );
 vi.mock("@local/hash-graph-sdk/entity", () => ({ queryEntities: vi.fn() }));
 
-const webId = "00000000-0000-4000-8000-000000000001" as WebId;
-const entityIdOf = (index: number) =>
-  `${webId}~00000000-0000-4000-8000-${String(index).padStart(12, "0")}` as EntityId;
+const entityIdOf = (index: number, ofWeb: WebId = webId) =>
+  `${ofWeb}~00000000-0000-4000-8000-${String(index).padStart(12, "0")}` as EntityId;
 
 const fieldUrl = "https://example.com/types/property-type/field/" as BaseUrl;
 
@@ -179,6 +180,23 @@ describe("readEntityAction", () => {
       expect(queryEntities).not.toHaveBeenCalled();
     },
   );
+
+  it("fails for an entity in another web, without reading it", async () => {
+    const otherWebEntityId = entityIdOf(
+      1,
+      "00000000-0000-4000-8000-000000000002" as WebId,
+    );
+    mockEntities([{ entityId: otherWebEntityId, value: "ada@example.com" }]);
+
+    expect(
+      await run({ entityId: otherWebEntityId, payloadKind: "Text" }),
+    ).toEqual({
+      code: StatusCode.InvalidArgument,
+      message: `Entity ${otherWebEntityId} isn't in the web the flow runs in.`,
+      contents: [],
+    });
+    expect(queryEntities).not.toHaveBeenCalled();
+  });
 
   it("fails for an entity ID that is empty, rather than treating it as having no properties", async () => {
     expect(
