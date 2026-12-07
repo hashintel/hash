@@ -1,7 +1,7 @@
 //! # HaRPC Net
 //!
 //! ## Workspace dependencies
-#![doc = simple_mermaid::mermaid!("../docs/dependency-diagram.mmd")]
+#![doc = hash_doc_mermaid::mermaid!("../docs/dependency-diagram.mmd")]
 #![feature(
     // Language Features
     stmt_expr_attributes,

@@ -4,6 +4,7 @@
     "darwin-kperf-criterion",
     "error-stack",
     "hash-crypto",
+    "hash-doc-mermaid",
     "hash-graph-types"
   ],
   "tasks": {

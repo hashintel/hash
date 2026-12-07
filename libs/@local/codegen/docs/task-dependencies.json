@@ -1,6 +1,8 @@
 {
   "package": "hash-codegen",
-  "dependencies": [],
+  "dependencies": [
+    "hash-doc-mermaid"
+  ],
   "tasks": {
     "doc:dependency-diagram": {
       "dependsOn": [

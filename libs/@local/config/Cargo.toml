@@ -15,13 +15,13 @@ schemars   = { workspace = true, public = true }
 serde_core = { workspace = true, public = true }
 
 # Private workspace dependencies
+hash-doc-mermaid = { workspace = true }
 
 # Private third-party dependencies
-derive_more    = { workspace = true, features = ["display"] }
-figment        = { workspace = true }
-serde_json     = { workspace = true }
-simple-mermaid = { workspace = true }
-toml           = { workspace = true, features = ["parse", "serde", "std"] }
+derive_more = { workspace = true, features = ["display"] }
+figment     = { workspace = true }
+serde_json  = { workspace = true }
+toml        = { workspace = true, features = ["parse", "serde", "std"] }
 
 [dev-dependencies]
 figment    = { workspace = true, features = ["test"] }

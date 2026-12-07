@@ -17,13 +17,13 @@ url  = { workspace = true, public = true, features = ["serde"] }
 uuid = { workspace = true, public = true, features = ["serde"] }
 
 # Private workspace dependencies
+hash-doc-mermaid = { workspace = true }
 
 # Private third-party dependencies
 derive_more      = { workspace = true, features = ["as_ref", "debug", "display", "error"] }
 percent-encoding = { workspace = true }
 serde            = { workspace = true, features = ["alloc", "derive"] }
 serde-saphyr     = { workspace = true }
-simple-mermaid   = { workspace = true }
 
 [dev-dependencies]
 insta           = { workspace = true, features = ["glob"] }

@@ -16,7 +16,8 @@ postgres-types = { workspace = true, public = true, features = ["derive", "with-
 specta         = { workspace = true, public = true, optional = true, features = ["derive"] }
 
 # Private workspace dependencies
-hash-codec = { workspace = true, features = ["bytes"] }
+hash-codec       = { workspace = true, features = ["bytes"] }
+hash-doc-mermaid = { workspace = true }
 
 # Private third-party dependencies
 bytes             = { workspace = true, optional = true }
@@ -27,7 +28,6 @@ enum-iterator     = { workspace = true }
 serde             = { workspace = true, features = ["derive", "unstable"] }
 serde_json        = { workspace = true }
 serde_plain       = { workspace = true }
-simple-mermaid    = { workspace = true }
 smol_str          = { workspace = true }
 stacker           = { workspace = true }
 tokio             = { workspace = true }
