@@ -18,15 +18,18 @@ import {
   userTextStyle,
 } from "./styles";
 import {
+  answerFinished,
   followsUserMessage,
   isActive,
   isPlaceholder,
   isStopped,
   latestAnswerIdOf,
   retryPromptFor,
+  tailStatusOf,
   textOf,
 } from "./thread-rules";
 import { ThreadSettingsContext } from "./thread-settings";
+import { ThreadWorkingRow } from "./work-status";
 
 /**
  * A system note: the thread's own plain note with its text, or the host's
@@ -107,11 +110,30 @@ const AnswerText = () => {
   const text = useAuiState((state) =>
     state.part.type === "text" ? state.part.text : "",
   );
+  // This part's own state: a finished text part stops streaming while its turn runs on.
+  const streaming = useAuiState(
+    (state) => state.part.status.type === "running",
+  );
   return (
-    <div className={markdownStyle}>
+    <div className={markdownStyle} data-streaming={streaming || undefined}>
       <ModelMarkdown>{text}</ModelMarkdown>
     </div>
   );
+};
+
+/** Under an answer whose text is finished while its turn runs on: what still runs. */
+const AnswerTailStatus = () => {
+  const { workingLabel, callbacks } = use(ThreadSettingsContext);
+  const label = useAuiState((state) => {
+    const tail = tailStatusOf(state.message.content, state.message.status);
+    if (tail === undefined) return undefined;
+    return (
+      (tail === "working"
+        ? undefined
+        : callbacks.current.toolStatusLabel?.(tail.toolName)) ?? workingLabel
+    );
+  });
+  return label === undefined ? null : <ThreadWorkingRow label={label} tail />;
 };
 
 const answerTextComponents = { Text: AnswerText };
@@ -192,6 +214,9 @@ const AssistantMessage = () => {
   const textIndices = content.flatMap((part, index) =>
     part.type === "text" ? [index] : [],
   );
+  const textStreaming = content.some(
+    (part) => part.type === "text" && part.status?.type === "running",
+  );
   const hostPiece = (place: "before-answer" | "after-answer") =>
     HostPiece && (
       <HostPiece
@@ -215,7 +240,7 @@ const AssistantMessage = () => {
           <div
             className={answerStyle}
             data-answer="brunch"
-            data-streaming={active || undefined}
+            data-streaming={textStreaming || undefined}
           >
             {textIndices.map((index) => (
               <MessagePrimitive.PartByIndex
@@ -228,7 +253,8 @@ const AssistantMessage = () => {
         )}
         {hostPiece("after-answer")}
         {stopped && <div className={endingNoteStyle}>Response stopped</div>}
-        {textIndices.length > 0 && !active && (
+        <AnswerTailStatus />
+        {answerFinished(content) && (
           <AnswerActions messageId={messageId} answer={textOf(content)} />
         )}
       </div>

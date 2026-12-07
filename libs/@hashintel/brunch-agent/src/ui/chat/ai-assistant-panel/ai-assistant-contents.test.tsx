@@ -4480,6 +4480,54 @@ describe("interactive ending", () => {
     expect(row.getAttribute("data-tone")).toBe("neutral");
   });
 
+  test("names the closing Ledger commit under a finished answer, but not a tool the transcript hides", () => {
+    const tailOf = (toolName: string): PetrinautAiMessage[] => [
+      { id: "ask", role: "user", parts: [{ type: "text", text: "Go" }] },
+      {
+        id: "reply",
+        role: "assistant",
+        parts: [
+          { type: "text", text: "Recorded the arrivals.", state: "done" },
+          {
+            type: "dynamic-tool",
+            toolName,
+            toolCallId: `${toolName}-call`,
+            state: "input-streaming",
+            input: {},
+          },
+        ],
+      },
+    ];
+    const contents = (toolName: string) => (
+      <AiAssistantContents
+        // Titles every tool, so only the transcript's hiding keeps one unnamed.
+        resolveToolPresentation={(context) =>
+          resolveBrunchToolPresentation(context) ?? {
+            title: `Run ${context.toolName}`,
+          }
+        }
+        hiddenToolNames={new Set(["layout_petrinaut_net"])}
+        onStop={noop}
+        onSubmit={noop}
+        status="streaming"
+        messages={tailOf(toolName)}
+      />
+    );
+    const tailStatus = () =>
+      screen
+        .getByTestId("ai-transcript")
+        .querySelector("[data-answer-tail] [role=status]")?.textContent;
+    const view = render(contents("ledger_commit"));
+    expect(tailStatus()).toBe("Record in the Ledger");
+    expect(screen.getByRole("button", { name: "Copy answer" })).not.toBeNull();
+    view.rerender(contents("read_net"));
+    expect(tailStatus()).toBe("Run read_net");
+    for (const hidden of ["offer_answers", "layout_petrinaut_net"]) {
+      view.rerender(contents(hidden));
+      expect(tailStatus()).toBe("Working…");
+    }
+  });
+
   test.each(["work", "card"] as const)(
     "interactive ending: an unanswered %s decision whose response failed reads as no result and cannot be answered",
     async (placement) => {

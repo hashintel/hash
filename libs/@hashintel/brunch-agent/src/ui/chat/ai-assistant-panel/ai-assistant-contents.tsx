@@ -8,6 +8,7 @@ import {
   useState,
 } from "react";
 
+import { brunchTools } from "@hashintel/brunch-agent";
 import { Button, Icon } from "@hashintel/ds-components";
 import { css, cva } from "@hashintel/ds-helpers/css";
 import { AssistantPanelTitle } from "@hashintel/petrinaut/ui/plugin";
@@ -208,6 +209,27 @@ const DockedComposer = ({
     </>
   );
 };
+
+/**
+ * The pending title of a tool the transcript shows, for the status under a
+ * finished answer; nothing for a tool it hides, so the thread says it is
+ * working instead.
+ */
+const toolStatusLabelOf =
+  (
+    resolveToolPresentation: AiAssistantContentsProps["resolveToolPresentation"],
+    hiddenToolNames: AiAssistantContentsProps["hiddenToolNames"],
+  ) =>
+  (toolName: string) =>
+    toolName === brunchTools.offerAnswers || hiddenToolNames?.has(toolName)
+      ? undefined
+      : resolveToolPresentation?.({
+          toolName,
+          state: "pending",
+          input: undefined,
+          output: undefined,
+          error: undefined,
+        })?.title;
 
 export const getTranscriptLabel = (
   primaryLabel: string | undefined,
@@ -415,6 +437,11 @@ export const AiAssistantContents = ({
             className={panelContentStyle({ visible: !showingHostTab })}
             HostPiece={BrunchTranscriptPiece}
             onRetry={onRetryPrompt}
+            toolStatusLabel={toolStatusLabelOf(
+              resolveToolPresentation,
+              hiddenToolNames,
+            )}
+            workingLabel={workingLabel}
             onCopyError={() =>
               notifications.add(errorNotification("Could not copy the answer"))
             }
