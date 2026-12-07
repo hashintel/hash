@@ -17,6 +17,7 @@ import {
 } from "../../extensions/extensions";
 import { normalizeSDCPN } from "../../file-format/sdcpn-input";
 import { createReadableStore } from "../../store";
+import { findMergeUnsafeWrites } from "./create-json-doc-handle/find-merge-unsafe-writes";
 
 import type { SDCPNInput } from "../../file-format/sdcpn-input";
 import type { SDCPN } from "../../types/sdcpn";
@@ -259,6 +260,12 @@ export function createJsonDocHandle(
       );
       if (patches.length === 0) {
         return;
+      }
+      // A change a mergeable document could not take is refused here, so
+      // the document stays ready to move to one.
+      const unsafeWrites = findMergeUnsafeWrites(patches, current);
+      if (unsafeWrites.length > 0) {
+        throw new Error(`Change cannot be merged: ${unsafeWrites.join("; ")}`);
       }
       current = next as SDCPN;
       recordChange(patches, inversePatches);

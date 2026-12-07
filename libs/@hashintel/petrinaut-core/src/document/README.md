@@ -24,7 +24,7 @@ one of these.
 | `rewriteCodeReferences`                                 | `rewrite-code-references.ts` | One piece of code with the names it reads the net by written as their new names   |
 | `getArcEndpoint`                                        | `arc-endpoints.ts`           | Which place or component port an arc touches                                      |
 | `generateArcId`                                         | `arc-id.ts`                  | The id the editor gives an arc, made from the ids of its two ends                 |
-| `getRunningEquationIds`, `withoutDifferentialEquations` | `place-dynamics.ts`          | The differential equations a place runs, and a place without some of them         |
+| `getRunningEquationIds`, `removeDifferentialEquationTerms` | `place-dynamics.ts`       | The differential equations a place runs, and removing some of them from a place   |
 | `isSupportedArity`                                      | `equation-arity.ts`          | Whether one differential equation may couple that many tokens                     |
 | `resolveNetParameterValues`                             | `parameter-values.ts`        | The value of each parameter for a run, from its default and the inputs of the run |
 | `canonicalizeSelection`                                 | `selection.ts`               | The one order of a selection, without duplicates                                  |
