@@ -9246,6 +9246,7 @@ __metadata:
     wait-on: "npm:9.0.1"
     winston: "npm:3.18.3"
     winston-transport: "npm:4.9.0"
+    zod: "npm:4.6.7"
   languageName: unknown
   linkType: soft
 
