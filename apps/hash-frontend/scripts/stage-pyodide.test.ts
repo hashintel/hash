@@ -1,11 +1,22 @@
 import { createHash } from "node:crypto";
-import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { planPyodideStaging, stageWheel } from "./stage-pyodide";
+import {
+  planPyodideStaging,
+  removeOtherVersions,
+  stageWheel,
+} from "./stage-pyodide";
 
 const npmLock = {
   info: { python: "3.14.2" },
@@ -225,5 +236,39 @@ describe("stageWheel", () => {
     await stageWheel(wheel, directory);
 
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("removeOtherVersions", () => {
+  let pyodideRoot: string;
+
+  beforeEach(async () => {
+    pyodideRoot = await mkdtemp(path.join(tmpdir(), "stage-pyodide-"));
+  });
+
+  afterEach(async () => {
+    await rm(pyodideRoot, { recursive: true, force: true });
+  });
+
+  it("removes directories staged for other versions and keeps the rest", async () => {
+    for (const version of ["v314.0.5", "v314.0.6", "v0.29.3"]) {
+      await mkdir(path.join(pyodideRoot, version));
+      await writeFile(path.join(pyodideRoot, version, "pyodide.mjs"), "");
+    }
+    await mkdir(path.join(pyodideRoot, "vendor"));
+    await mkdir(path.join(pyodideRoot, "v2-notes"));
+    await writeFile(path.join(pyodideRoot, "v314.0.4.txt"), "");
+
+    await removeOtherVersions(pyodideRoot, "v314.0.6");
+
+    expect((await readdir(pyodideRoot)).sort()).toEqual([
+      "v2-notes",
+      "v314.0.4.txt",
+      "v314.0.6",
+      "vendor",
+    ]);
+    expect(await readdir(path.join(pyodideRoot, "v314.0.6"))).toEqual([
+      "pyodide.mjs",
+    ]);
   });
 });

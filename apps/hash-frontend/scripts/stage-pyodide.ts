@@ -17,10 +17,17 @@
  *
  * Any mismatch fails the step, so an optimizer upgrade breaks the build rather
  * than drifting. Wheels already staged with the right `sha256` are not fetched
- * again.
+ * again, and directories staged for other Pyodide versions are removed.
  */
 import { createHash } from "node:crypto";
-import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
+import {
+  copyFile,
+  mkdir,
+  readdir,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -214,6 +221,33 @@ export const stageWheel = async (wheel: StagedWheel, directory: string) => {
   await writeFile(target, bytes);
 };
 
+/**
+ * Removes every directory in `pyodideRoot` staged for a Pyodide version other
+ * than `directory`, so a staging run never stores an old runtime in the task's
+ * cache output. Anything not named `v<version>` stays.
+ */
+export const removeOtherVersions = async (
+  pyodideRoot: string,
+  directory: string,
+) => {
+  const entries = await readdir(pyodideRoot, { withFileTypes: true });
+  await Promise.all(
+    entries
+      .filter(
+        (entry) =>
+          entry.isDirectory() &&
+          /^v\d+(?:\.\d+)*$/.test(entry.name) &&
+          entry.name !== directory,
+      )
+      .map((entry) =>
+        rm(path.join(pyodideRoot, entry.name), {
+          recursive: true,
+          force: true,
+        }),
+      ),
+  );
+};
+
 const main = async () => {
   const packageRoot = path.resolve(
     path.dirname(fileURLToPath(import.meta.url)),
@@ -241,8 +275,10 @@ const main = async () => {
     pinnedWheels: pinnedWheels as Record<string, PinnedWheel>,
   });
 
-  const directory = path.join(packageRoot, "public/pyodide", plan.directory);
+  const pyodideRoot = path.join(packageRoot, "public/pyodide");
+  const directory = path.join(pyodideRoot, plan.directory);
   await mkdir(directory, { recursive: true });
+  await removeOtherVersions(pyodideRoot, plan.directory);
   await Promise.all([
     ...coreFiles.map((file) =>
       copyFile(path.join(npmPyodideRoot, file), path.join(directory, file)),
