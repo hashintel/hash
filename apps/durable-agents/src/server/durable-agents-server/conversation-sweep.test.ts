@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { createWakeKeeper } from "./conversation-sweep";
 
+import type { WakeRecord } from "../../storage/postgres/postgres-storage";
 import type { Wake } from "@earendil-works/pi-durable";
 
 beforeEach(() => {
@@ -14,12 +15,16 @@ afterEach(() => {
 
 /** A record call held until the test settles it. */
 const heldRecords = () => {
-  const calls: { wake: Wake; settle: (error?: unknown) => void }[] = [];
+  const calls: {
+    wake: Wake;
+    settle: (outcome: WakeRecord | Error) => void;
+  }[] = [];
   const record = (wake: Wake) =>
-    new Promise<void>((resolve, reject) => {
+    new Promise<WakeRecord>((resolve, reject) => {
       calls.push({
         wake,
-        settle: (error) => (error === undefined ? resolve() : reject(error)),
+        settle: (outcome) =>
+          outcome instanceof Error ? reject(outcome) : resolve(outcome),
       });
     });
   return { calls, record };
@@ -74,29 +79,57 @@ test("a timer that fires before its wake, on a clock behind, waits for it", asyn
   expect(resume).toHaveBeenCalledTimes(1);
 });
 
-test("wakes are recorded one at a time, the newest replacing any still waiting, and a failed record is reported", async () => {
+test("each change records the Harness's wake as it is when sent, one record at a time, again when superseded, and a failure is reported", async () => {
   const { calls, record } = heldRecords();
   const onError = vi.fn<(error: unknown) => void>();
   const keeper = createWakeKeeper({ now: Date.now, record, onError });
+  const sent = () => calls.map(({ wake }) => wake);
+  let harnessWake: Wake = { active: true };
 
+  // Nothing is recorded before the Harness is bound; then its wake is.
   keeper.onWake({ active: true });
-  keeper.onWake({ active: false, at: 1 });
-  keeper.onWake({ active: false, at: 2 });
-  expect(calls.map(({ wake }) => wake)).toEqual([{ active: true }]);
-
-  const failure = new Error("The write failed.");
-  calls[0]!.settle(failure);
   await vi.advanceTimersByTimeAsync(0);
-  expect(onError).toHaveBeenCalledWith(failure);
-  // Only the newest of the waiting wakes is sent.
-  expect(calls.map(({ wake }) => wake)).toEqual([
+  expect(sent()).toEqual([]);
+  keeper.bind(() => harnessWake);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(sent()).toEqual([{ active: true }]);
+
+  // Changes while a record is in flight make one more, of the wake once it lands.
+  harnessWake = { active: false, at: 1 };
+  keeper.onWake(harnessWake);
+  harnessWake = { active: false, at: 2 };
+  keeper.onWake(harnessWake);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(sent()).toHaveLength(1);
+  calls[0]!.settle("recorded");
+  await vi.advanceTimersByTimeAsync(0);
+  expect(sent()).toEqual([{ active: true }, { active: false, at: 2 }]);
+
+  // A commit superseded it: recorded again, with no change from the Harness.
+  harnessWake = { active: false, at: 3 };
+  calls[1]!.settle("superseded");
+  await vi.advanceTimersByTimeAsync(100);
+  expect(sent()).toEqual([
     { active: true },
     { active: false, at: 2 },
+    { active: false, at: 3 },
   ]);
-  calls[1]!.settle();
-  await vi.advanceTimersByTimeAsync(0);
 
+  // A failure is reported and not retried until the next change.
+  const failure = new Error("The write failed.");
+  calls[2]!.settle(failure);
+  await vi.advanceTimersByTimeAsync(100);
+  expect(onError).toHaveBeenCalledWith(failure);
+  expect(sent()).toHaveLength(3);
   keeper.onWake({ active: false });
-  expect(calls.map(({ wake }) => wake).at(-1)).toEqual({ active: false });
-  expect(calls).toHaveLength(3);
+  harnessWake = { active: false };
+  await vi.advanceTimersByTimeAsync(0);
+  expect(sent()).toHaveLength(4);
+
+  // Nothing after stop.
+  calls[3]!.settle("recorded");
+  keeper.stop();
+  keeper.onWake({ active: true });
+  await vi.advanceTimersByTimeAsync(100);
+  expect(sent()).toHaveLength(4);
 });

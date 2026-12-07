@@ -5,6 +5,7 @@
 import {
   migratePostgresSchema,
   openPostgresStorage,
+  type WakeRecord,
 } from "../storage/postgres/postgres-storage";
 import { createPostgresTables } from "../storage/postgres/postgres-storage/migrations";
 import { postgresWakes } from "../storage/postgres/postgres-wakes";
@@ -18,10 +19,11 @@ export type OwnedStorage = Storage & {
   /**
    * Record when the conversation next needs a running process
    * (`HarnessOptions.onWake`), for a process that does not have it open to
-   * find; a storage that lost ownership records nothing. Absent where nothing
+   * find; a storage that lost ownership records nothing. `wake` must be read
+   * after every commit the storage returned was adopted. Absent where nothing
    * looks for it.
    */
-  recordWake?(wake: Wake): Promise<void>;
+  recordWake?(wake: Wake): Promise<WakeRecord>;
 };
 
 /**
