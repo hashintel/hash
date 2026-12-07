@@ -38,6 +38,8 @@ export type BuiltInToolCall = {
 /** What the built-in tools reach: the document, and the chat's experiment runs. */
 type BuiltInToolContext = {
   document: AssistantChatApi["document"];
+  /** The reply the tool call belongs to: its edits make one undo entry. */
+  turnId: string | undefined;
   runExperiment: (
     toolCallId: string,
     request: PetrinautExperimentRequest,
@@ -48,6 +50,17 @@ const isMutationToolName = (
   toolName: string,
 ): toolName is PetrinautAiMutationToolName =>
   toolName in mutationActionInputSchemas;
+
+/** The edits of a tool call, recorded as the assistant's and grouped by its turn. */
+export const assistantEdits = (
+  document: AssistantChatApi["document"],
+  toolCallId: string,
+  turnId: string | undefined,
+): AssistantChatApi["document"]["edit"] =>
+  document.editAs({
+    assistant: { toolCallId },
+    ...(turnId !== undefined && { group: turnId }),
+  });
 
 /** Lays the net out, as the `applyAutoLayout` tool and its prompt do. */
 export const applyAutoLayout = async (
@@ -81,8 +94,9 @@ const renameNet = (
 /** Runs one of Petrinaut AI's built-in tools and returns its output for the model. */
 export const runBuiltInTool = async (
   { toolName, toolCallId, input }: BuiltInToolCall,
-  { document, runExperiment }: BuiltInToolContext,
+  { document, turnId, runExperiment }: BuiltInToolContext,
 ): Promise<unknown> => {
+  const edit = assistantEdits(document, toolCallId, turnId);
   if (isMutationToolName(toolName)) {
     return executePetrinautAiMutation({
       aiToolCall: {
@@ -90,7 +104,7 @@ export const runBuiltInTool = async (
         input: mutationActionInputSchemas[toolName].parse(input),
       } as Extract<AiToolCall, { toolName: PetrinautAiMutationToolName }>,
       getDefinition: () => document.net.get(),
-      edit: document.edit,
+      edit,
     });
   }
 
@@ -119,7 +133,7 @@ export const runBuiltInTool = async (
     case setNetTitleToolName:
       return renameNet(document, setNetTitleToolInputSchema.parse(input).title);
     case "applyAutoLayout":
-      return applyAutoLayout(document.edit);
+      return applyAutoLayout(edit);
     default: {
       const unknownToolName: never = toolName;
       throw new Error(`Unknown AI tool: ${String(unknownToolName)}`);
