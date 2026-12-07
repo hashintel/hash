@@ -205,3 +205,53 @@ test("a Stop the backend fails is reported and marked failed", async () => {
   expect(store.getState().notice).toEqual(stopNotices.failed);
   store.close();
 });
+
+test("a leave Stop waiting for an admission still goes out after the store closes", async () => {
+  const admission = Promise.withResolvers<{ submissionId: string }>();
+  const { store, stop } = storeWith(() => admission.promise);
+  const listener = vi.fn();
+  store.subscribe(listener);
+  store.dispatch(requested);
+  store.dispatch({ type: "pageLeft" });
+  store.close();
+  listener.mockClear();
+
+  admission.resolve({ submissionId: "submission-1" });
+  await settle();
+  expect(stop).toHaveBeenCalledOnce();
+  const [submissionId, { stillWanted }] = stopCallOf(stop);
+  expect(submissionId).toBe("submission-1");
+  expect(stillWanted()).toBe(true);
+  expect(listener).not.toHaveBeenCalled();
+
+  // Released once the Stop has gone out: nothing more is taken in.
+  const before = store.getState();
+  store.dispatch({ type: "stopRequested" });
+  expect(store.getState()).toBe(before);
+});
+
+test("a Stop the person pressed while a send is admitted still goes out after the store closes", async () => {
+  const admission = Promise.withResolvers<{ submissionId: string }>();
+  const { store, stop } = storeWith(() => admission.promise);
+  store.dispatch(requested);
+  store.dispatch({ type: "stopRequested" });
+  store.close();
+
+  admission.resolve({ submissionId: "submission-1" });
+  await settle();
+  expect(stop).toHaveBeenCalledOnce();
+  expect(stopCallOf(stop)[0]).toBe("submission-1");
+});
+
+test("closing with no Stop pending sends nothing once an admission lands", async () => {
+  const admission = Promise.withResolvers<{ submissionId: string }>();
+  const { store, stop, report } = storeWith(() => admission.promise);
+  store.dispatch(requested);
+  store.close();
+
+  admission.resolve({ submissionId: "submission-1" });
+  await settle();
+  expect(stop).not.toHaveBeenCalled();
+  expect(report).not.toHaveBeenCalled();
+  expect(store.getState().sends.map(({ state }) => state)).toEqual(["sending"]);
+});

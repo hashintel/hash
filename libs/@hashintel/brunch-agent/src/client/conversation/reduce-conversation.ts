@@ -377,6 +377,15 @@ type StopTarget =
   | { readonly submissionId: string }
   | { readonly messageId: string };
 
+/** The first submission the record shows that has not settled, whichever page started it. */
+const firstRunningSubmissionOf = (state: ConversationState<unknown>) => {
+  const settled = settledSubmissionsOf(state);
+  return (state.observation.record?.messages ?? []).find(
+    ({ submissionId }) =>
+      submissionId !== undefined && !settled.has(submissionId),
+  )?.submissionId;
+};
+
 /** This page's send still being admitted, which a Stop waits for. */
 const sendBeingAdmitted = (state: ConversationState<unknown>) =>
   state.sends.find(
@@ -386,16 +395,16 @@ const sendBeingAdmitted = (state: ConversationState<unknown>) =>
 /**
  * What a pressed Stop ends: the first submission the record shows running,
  * whichever page started it, or else this page's admitted one the record does
- * not show yet, or else this page's send still being admitted.
+ * not show yet, or else this page's send still being admitted. Keying it to
+ * the first relies on Flue's abort, which ends the whole conversation's work,
+ * so any later queued submission ends too; a backend that stops one
+ * submission at a time needs this revisited.
  */
 const stopTargetOf = (
   state: ConversationState<unknown>,
 ): StopTarget | undefined => {
   const settled = settledSubmissionsOf(state);
-  const running = (state.observation.record?.messages ?? []).find(
-    ({ submissionId }) =>
-      submissionId !== undefined && !settled.has(submissionId),
-  )?.submissionId;
+  const running = firstRunningSubmissionOf(state);
   const admitted = state.sends.find(
     (send) =>
       send.state === "admitted" &&
@@ -496,6 +505,29 @@ const withoutStopWaitingOn = (
     : stop;
 
 /**
+ * Ends a Stop that waited for the send `messageId`, now unconfirmed. Flue's
+ * record keeps neither the page's message id nor its delivery key, so the
+ * Stop cannot follow that message into the record. A pressed Stop may stop
+ * any running submission, so it moves to the first the record shows, if any,
+ * and goes out; a leave Stop stops only this page's own reply, which the page
+ * cannot tell apart, so it clears.
+ */
+const stopAfterUnconfirmedSend = <Context>(
+  state: ConversationState<Context>,
+  messageId: string,
+): ConversationStep<Context> => {
+  const { stop } = state;
+  if (stop === undefined || withoutStopWaitingOn(stop, messageId) === stop) {
+    return { state, commands: [] };
+  }
+  const cleared = { ...state, stop: undefined };
+  const running = firstRunningSubmissionOf(state);
+  return stop.reason === "user" && running !== undefined
+    ? requestStop(cleared, { submissionId: running }, "user")
+    : { state: cleared, commands: [] };
+};
+
+/**
  * What this page does next: the state after `event` and the commands it
  * emits. Pure: every send and every browser call starts from a command here.
  */
@@ -510,13 +542,28 @@ export const reduceConversation = <Context>(
         ...state,
         observation: event.observation,
       });
+      // The record shows the send the may-not-be-sent notice was about.
+      const notice =
+        next.notice === sendNotices.mayNotBeSent &&
+        state.sends.some(
+          (send) =>
+            (send.state === "unconfirmed" || send.retried === true) &&
+            !next.sends.includes(send),
+        ) &&
+        !next.sends.some((send) => send.state === "unconfirmed")
+          ? undefined
+          : next.notice;
       // However the submission settled, the record now says how it ended.
       const { stop } = next;
       const stopSettled =
         stop?.submissionId !== undefined &&
         settledSubmissionsOf(next).has(stop.submissionId);
       return reconcileCalls(
-        stopSettled ? { ...next, stop: undefined } : next,
+        {
+          ...next,
+          notice,
+          stop: stopSettled ? undefined : stop,
+        },
         tools,
       );
     }
@@ -637,22 +684,24 @@ export const reduceConversation = <Context>(
       }
       // After a lost answer, a refusal proves only that this attempt was not
       // admitted; an earlier one may have been, so the send is never
-      // reported as not sent. A Stop that waited for it ends: if the send
-      // did arrive, the record shows its submission running, to be stopped
-      // again from there.
+      // reported as not sent. A Stop that waited for it moves on or ends
+      // (`stopAfterUnconfirmedSend`).
+      const stopped = stopAfterUnconfirmedSend(
+        withSend(state, send.messageId, (entry) => ({
+          ...entry,
+          state: "unconfirmed",
+        })),
+        send.messageId,
+      );
       return {
         state: {
-          ...withSend(state, send.messageId, (entry) => ({
-            ...entry,
-            state: "unconfirmed",
-          })),
-          stop: withoutStopWaitingOn(state.stop, send.messageId),
+          ...stopped.state,
           notice:
             event.reason === "not-admitted"
               ? sendNotices.mayNotBeSent
               : state.notice,
         },
-        commands: [{ type: "report", error: event.error }],
+        commands: [...stopped.commands, { type: "report", error: event.error }],
       };
     }
     case "sendRetried": {
@@ -710,7 +759,11 @@ export const reduceConversation = <Context>(
     }
     case "pageLeft": {
       const ended = endCalls(state, () => true);
-      // A Stop already on its way ends the conversation's work anyway.
+      // A Stop already on its way ends the conversation's work anyway. This
+      // relies on Flue's abort, which ends the whole conversation's work: a
+      // backend that stops one submission at a time needs this revisited, as
+      // a pending Stop of another page's submission would leave this page's
+      // own reply running.
       if (state.stop?.state === "requested") return ended;
       const target = leaveTargetOf(state);
       if (target === undefined) return ended;

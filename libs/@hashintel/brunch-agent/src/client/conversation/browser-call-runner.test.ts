@@ -69,6 +69,16 @@ test("the abort itself is never reported", async () => {
   expect(onError).not.toHaveBeenCalled();
 });
 
+test("an AbortError thrown while the call is aborted counts as the abort itself", async () => {
+  const { runner, started, settled, onError } = runnerThrowing(
+    () => new DOMException("The operation was aborted.", "AbortError"),
+  );
+  await started;
+  runner.abort("call-1", { reportsError: true });
+  await settled;
+  expect(onError).not.toHaveBeenCalled();
+});
+
 test("nothing is reported after a call is aborted by a Stop or leave", async () => {
   const { runner, started, settled, onStatus, onError } = runnerThrowing(
     () => new Error("The editor gave up when the call was stopped."),
