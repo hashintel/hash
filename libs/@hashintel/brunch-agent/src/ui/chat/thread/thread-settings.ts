@@ -28,16 +28,21 @@ export type ThreadPieceProps = {
 export type ThreadCallbacks = {
   readonly onRetry?: (prompt: string) => void;
   readonly onCopyError?: (error: unknown) => void;
+  /** Names a running tool call; read while the status under an answer renders. */
+  readonly toolStatusLabel?: (toolName: string) => string | undefined;
 };
 
 export type ThreadSettings = {
   readonly HostPiece: ComponentType<ThreadPieceProps> | undefined;
   readonly offersRetry: boolean;
+  /** What the thread says while it works and names nothing more specific. */
+  readonly workingLabel: string;
   readonly callbacks: RefObject<ThreadCallbacks>;
 };
 
 export const ThreadSettingsContext = createContext<ThreadSettings>({
   HostPiece: undefined,
   offersRetry: false,
+  workingLabel: "Working…",
   callbacks: { current: {} },
 });

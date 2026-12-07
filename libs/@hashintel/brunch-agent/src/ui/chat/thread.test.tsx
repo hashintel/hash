@@ -533,4 +533,179 @@ describe("Thread", () => {
       expect(screen.queryByRole("button", { name: "Retry answer" })).toBeNull();
     });
   });
+  describe("a finished answer while its turn runs on", () => {
+    const answerText = "Recorded the arrivals.";
+    const answerPart = {
+      type: "text",
+      text: answerText,
+      state: "done",
+    } as const satisfies ConversationMessage["parts"][number];
+    const commit = {
+      type: "dynamic-tool",
+      toolName: "ledger_commit",
+      toolCallId: "c1",
+      state: "input-streaming",
+      input: { entries: [] },
+    } as const satisfies ConversationMessage["parts"][number];
+    const toolStatusLabel = (toolName: string) =>
+      toolName === "ledger_commit" ? "Record in the Ledger" : undefined;
+    const tailStatus = () =>
+      screen
+        .getByTestId("ai-transcript")
+        .querySelector("[data-answer-tail] [role=status]");
+    const onTail = (parts: ConversationMessage["parts"]) =>
+      viewOf([user("u1", "Go"), assistant("a1", running, parts)], true);
+
+    const tails = [
+      [
+        "the commit in a step of its own",
+        [{ type: "step-start" }, answerPart, { type: "step-start" }, commit],
+        "Record in the Ledger",
+      ],
+      [
+        "the moment before the commit's step sends its first part",
+        [{ type: "step-start" }, answerPart, { type: "step-start" }],
+        "Working…",
+      ],
+      [
+        "the commit in the same step",
+        [{ type: "step-start" }, answerPart, commit],
+        "Record in the Ledger",
+      ],
+    ] as const satisfies readonly (readonly [
+      string,
+      ConversationMessage["parts"],
+      string,
+    ])[];
+
+    test.each(tails)(
+      "%s: offers Copy, says what runs, and stops streaming",
+      async (_name, parts, label) => {
+        const writeText = vi.fn(async () => {});
+        Object.defineProperty(navigator, "clipboard", {
+          configurable: true,
+          value: { writeText },
+        });
+        const { container, setView } = mount(onTail(parts), {
+          onRetry: vi.fn(),
+          toolStatusLabel,
+        });
+        expect(tailStatus()?.textContent).toBe(label);
+        expect(container.querySelector("[data-streaming]")).toBeNull();
+        expect(
+          screen.queryByRole("button", { name: "Retry answer" }),
+        ).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "Copy answer" }));
+        await act(async () => {});
+        expect(writeText).toHaveBeenCalledWith(answerText);
+
+        setView(
+          viewOf([
+            user("u1", "Go"),
+            assistant("a1", complete, [
+              ...parts.filter((part) => part.type !== "dynamic-tool"),
+              { ...commit, state: "output-available", output: { ok: true } },
+            ]),
+          ]),
+        );
+        expect(tailStatus()).toBeNull();
+        expect(
+          screen.getByRole("button", { name: "Retry answer" }),
+        ).not.toBeNull();
+      },
+    );
+
+    test("says it is working when the host names no running tool", () => {
+      mount(onTail([answerPart, commit]));
+      expect(tailStatus()?.textContent).toBe("Working…");
+    });
+
+    test("names the host's working label in both of its places", () => {
+      const { setView } = mount(viewOf([user("u1", "Go")], true), {
+        workingLabel: "Brunch is working",
+      });
+      expect(
+        within(screen.getByTestId("ai-transcript")).getByRole("status")
+          .textContent,
+      ).toBe("Brunch is working");
+      setView(onTail([answerPart, { type: "step-start" }]));
+      expect(tailStatus()?.textContent).toBe("Brunch is working");
+    });
+
+    test("hides Copy again while a later text part streams, then copies all of it", async () => {
+      const writeText = vi.fn(async () => {});
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: { writeText },
+      });
+      const settledRead = {
+        type: "dynamic-tool",
+        toolName: "read_net",
+        toolCallId: "r1",
+        state: "output-available",
+        input: {},
+        output: { ok: true },
+      } as const satisfies ConversationMessage["parts"][number];
+      const { container, setView } = mount(onTail([answerPart, settledRead]));
+      expect(
+        screen.getByRole("button", { name: "Copy answer" }),
+      ).not.toBeNull();
+      setView(
+        onTail([
+          answerPart,
+          settledRead,
+          { type: "text", text: "And the exits", state: "streaming" },
+        ]),
+      );
+      expect(screen.queryByRole("button", { name: "Copy answer" })).toBeNull();
+      expect(tailStatus()).toBeNull();
+      expect(
+        container
+          .querySelector('[data-answer="brunch"]')
+          ?.hasAttribute("data-streaming"),
+      ).toBe(true);
+      setView(
+        onTail([
+          answerPart,
+          settledRead,
+          { type: "text", text: "And the exits.", state: "done" },
+          { type: "step-start" },
+        ]),
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Copy answer" }));
+      await act(async () => {});
+      expect(writeText).toHaveBeenCalledWith(`${answerText}\n\nAnd the exits.`);
+    });
+
+    test("an ordinary reply still streaming offers no Copy and no status", () => {
+      const { container } = mount(
+        onTail([{ type: "text", text: "Writ", state: "streaming" }]),
+        { toolStatusLabel },
+      );
+      expect(screen.queryByRole("button", { name: "Copy answer" })).toBeNull();
+      expect(tailStatus()).toBeNull();
+      expect(
+        container
+          .querySelector('[data-answer="brunch"]')
+          ?.hasAttribute("data-streaming"),
+      ).toBe(true);
+    });
+
+    test.each([
+      ["stopped", stopped],
+      ["failed", { type: "incomplete", reason: "error" }],
+    ] as const)(
+      "a %s reply shows no status, even while the thread still runs",
+      (_name, status) => {
+        mount(
+          viewOf(
+            [user("u1", "Go"), assistant("a1", status, [answerPart, commit])],
+            true,
+          ),
+          { toolStatusLabel },
+        );
+        expect(tailStatus()).toBeNull();
+      },
+    );
+  });
 });

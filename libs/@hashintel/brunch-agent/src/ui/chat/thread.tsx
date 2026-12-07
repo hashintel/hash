@@ -64,6 +64,13 @@ export type ThreadProps = Omit<
   readonly onRetry?: (prompt: string) => void;
   /** "Copy answer" failed. */
   readonly onCopyError?: (error: unknown) => void;
+  /**
+   * Names a tool call still running after an answer's text is finished, for
+   * the status under the answer. Undefined falls back to `workingLabel`.
+   */
+  readonly toolStatusLabel?: (toolName: string) => string | undefined;
+  /** What the thread says while it works and names nothing more specific. Defaults to "Working…". */
+  readonly workingLabel?: string;
 };
 
 const EmptyThread = () => (
@@ -95,7 +102,8 @@ const ScrollToLatest = () => {
 
 /**
  * The transcript: the thread's messages in the runtime's order, the working
- * row while a reply hasn't started, and a way back to the end. Its viewport
+ * row while a reply hasn't started, a status under an answer whose text is
+ * finished while its turn still runs, and a way back to the end. Its viewport
  * follows new content unless the reader scrolls up, and opens a conversation
  * at its end.
  */
@@ -103,17 +111,24 @@ export const Thread = ({
   HostPiece,
   onRetry,
   onCopyError,
+  toolStatusLabel,
+  workingLabel = "Working…",
   className,
   ...viewportProps
 }: ThreadProps) => {
-  const callbacks = useRef<ThreadCallbacks>({});
+  // Seeded on the first render, which reads `toolStatusLabel` before any effect.
+  const callbacks = useRef<ThreadCallbacks>({
+    onRetry,
+    onCopyError,
+    toolStatusLabel,
+  });
   useLayoutEffect(() => {
-    callbacks.current = { onRetry, onCopyError };
+    callbacks.current = { onRetry, onCopyError, toolStatusLabel };
   });
   const offersRetry = onRetry !== undefined;
   const settings = useMemo(
-    () => ({ HostPiece, offersRetry, callbacks }),
-    [HostPiece, offersRetry],
+    () => ({ HostPiece, offersRetry, workingLabel, callbacks }),
+    [HostPiece, offersRetry, workingLabel],
   );
   const empty = useAuiState((state) => isEmptyThread(state.thread.messages));
   const working = useAuiState((state) =>
@@ -136,7 +151,7 @@ export const Thread = ({
             className={messageStyle({ role: "assistant" })}
             data-role="assistant"
           >
-            <ThreadWorkingRow label="Working…" />
+            <ThreadWorkingRow label={workingLabel} />
           </div>
         )}
         <ScrollToLatest />
