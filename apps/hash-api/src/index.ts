@@ -42,6 +42,7 @@ import { createTemporalClient } from "@local/hash-backend-utils/temporal";
 import { createVaultClient } from "@local/hash-backend-utils/vault";
 import { EchoSubsystem } from "@local/hash-graph-sdk/harpc";
 import { isUserHashInstanceAdmin } from "@local/hash-graph-sdk/principal/hash-instance-admins";
+import { clayConnectionPath } from "@local/hash-isomorphic-utils/clay-integration";
 import {
   getHashClientTypeFromRequest,
   getUserAgentFromRequest,
@@ -72,6 +73,7 @@ import { ensureSystemGraphIsInitialized } from "./graph/ensure-system-graph-is-i
 import { ensureHashSystemAccountExists } from "./graph/system-account";
 import { createApolloServer } from "./graphql/create-apollo-server";
 import { otelSetup } from "./instrument.mjs";
+import { connectClay, disconnectClay } from "./integrations/clay/connection";
 import { checkGoogleAccessToken } from "./integrations/google/check-access-token";
 import { getGoogleAccessToken } from "./integrations/google/get-access-token";
 import { googleOAuthCallback } from "./integrations/google/oauth-callback";
@@ -879,6 +881,9 @@ const main = async () => {
     authRouteRateLimiter,
     checkGoogleAccessToken,
   );
+
+  app.post(clayConnectionPath, authRouteRateLimiter, connectClay);
+  app.delete(clayConnectionPath, authRouteRateLimiter, disconnectClay);
 
   // Fallback error handler for errors that haven't been caught and sent as a response already
   const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {

@@ -1,4 +1,3 @@
-import { useMutation } from "@apollo/client";
 import {
   Box,
   Dialog,
@@ -13,11 +12,9 @@ import { NextSeo } from "next-seo";
 import { useRef, useState } from "react";
 
 import { TextField } from "@hashintel/design-system";
+import { clayConnectionPath } from "@local/hash-isomorphic-utils/clay-integration";
+import { apiOrigin } from "@local/hash-isomorphic-utils/environment";
 
-import {
-  connectClayIntegrationMutation,
-  disconnectClayIntegrationMutation,
-} from "../../../graphql/queries/integrations/clay.queries";
 import { Button } from "../../../shared/ui";
 import { getSettingsLayout } from "../../shared/settings-layout";
 import { useEnabledFeatureFlags } from "../../shared/use-enabled-feature-flags";
@@ -25,12 +22,40 @@ import { IntegrationIconTile } from "../integrations.page/integration-icon-tile"
 import { SettingsPageContainer } from "../shared/settings-page-container";
 import { useClayIntegration } from "./shared/use-clay-integration";
 
-import type {
-  ConnectClayIntegrationMutation,
-  ConnectClayIntegrationMutationVariables,
-  DisconnectClayIntegrationMutation,
-} from "../../../graphql/api-types.gen";
 import type { NextPageWithLayout } from "../../../shared/layout";
+import type {
+  ConnectClayRequest,
+  ConnectClayResponse,
+  DisconnectClayResponse,
+} from "@local/hash-isomorphic-utils/clay-integration";
+
+/**
+ * Connects Clay with `connection`'s API key, or removes the connection if there is none.
+ *
+ * @returns `null` if it worked, or else the failure, with the API's account of it if the API gave one
+ */
+const changeClayConnection = async (
+  connection: ConnectClayRequest | null,
+): Promise<{ reason?: string } | null> => {
+  const response = await fetch(`${apiOrigin}${clayConnectionPath}`, {
+    method: connection ? "POST" : "DELETE",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: connection ? JSON.stringify(connection) : undefined,
+  }).catch(() => null);
+
+  if (response?.ok) {
+    return null;
+  }
+
+  const reply = (await response?.json().catch(() => null)) as
+    | ConnectClayResponse
+    | DisconnectClayResponse
+    | null
+    | undefined;
+
+  return { reason: reply && "error" in reply ? reply.error : undefined };
+};
 
 const ClayIntegrationPage: NextPageWithLayout = () => {
   const { flowIntegrations: enabled } = useEnabledFeatureFlags();
@@ -44,15 +69,8 @@ const ClayIntegrationPage: NextPageWithLayout = () => {
   const [keyReplaced, setKeyReplaced] = useState(false);
   const [confirmingRemoval, setConfirmingRemoval] = useState(false);
 
-  const [connectClayIntegration, { loading: connecting }] = useMutation<
-    ConnectClayIntegrationMutation,
-    ConnectClayIntegrationMutationVariables
-  >(connectClayIntegrationMutation);
-
-  const [disconnectClayIntegration, { loading: disconnecting }] =
-    useMutation<DisconnectClayIntegrationMutation>(
-      disconnectClayIntegrationMutation,
-    );
+  const [connecting, setConnecting] = useState(false);
+  const [disconnecting, setDisconnecting] = useState(false);
 
   // `connecting` is React state and lags a same-tick second submit
   const submittingRef = useRef(false);
@@ -72,39 +90,48 @@ const ClayIntegrationPage: NextPageWithLayout = () => {
     setErrorMessage(null);
     setKeyReplaced(false);
     submittingRef.current = true;
+    setConnecting(true);
 
     try {
-      await connectClayIntegration({ variables: { apiKey: trimmedApiKey } });
+      const failure = await changeClayConnection({ apiKey: trimmedApiKey });
+
+      if (failure) {
+        setErrorMessage(
+          failure.reason ??
+            "Something went wrong saving the key. Please try again.",
+        );
+        return;
+      }
 
       setApiKey("");
       setKeyReplaced(connected);
 
       await refetch();
-    } catch (error) {
-      setErrorMessage(
-        error instanceof Error
-          ? error.message
-          : "Something went wrong saving the key. Please try again.",
-      );
     } finally {
       submittingRef.current = false;
+      setConnecting(false);
     }
   };
 
   const removeConnection = async () => {
     setErrorMessage(null);
     setKeyReplaced(false);
+    setDisconnecting(true);
 
     try {
-      await disconnectClayIntegration();
+      const failure = await changeClayConnection(null);
+
+      if (failure) {
+        setErrorMessage(
+          failure.reason ??
+            "Something went wrong removing the connection. Please try again.",
+        );
+        return;
+      }
+
       await refetch();
-    } catch (error) {
-      setErrorMessage(
-        error instanceof Error
-          ? error.message
-          : "Something went wrong removing the connection. Please try again.",
-      );
     } finally {
+      setDisconnecting(false);
       setConfirmingRemoval(false);
     }
   };

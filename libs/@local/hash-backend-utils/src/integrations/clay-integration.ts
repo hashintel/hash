@@ -19,7 +19,7 @@ export type ClayUserSecretData = {
 };
 
 /** Where a user's Clay secret is in Vault, after the segments for the user and the service. */
-export const clayUserSecretRestOfPath = "api-key";
+export const clayVaultRestOfPath = "api-key";
 
 /**
  * The user's Clay integrations, from their own web. A user has at most one, unless two requests connected Clay at

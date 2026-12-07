@@ -1,9 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import {
-  connectClayIntegrationResolver,
-  disconnectClayIntegrationResolver,
-} from "./clay";
+import { connectClay, disconnectClay } from "./connection";
 
 const mocks = vi.hoisted(() => ({
   createEntity: vi.fn(),
@@ -13,7 +10,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@local/hash-backend-utils/integrations/clay-integration", () => ({
-  clayUserSecretRestOfPath: "api-key",
+  clayVaultRestOfPath: "api-key",
   getClayIntegrations: mocks.getClayIntegrations,
 }));
 
@@ -25,21 +22,17 @@ vi.mock("@local/hash-backend-utils/user-secret", () => ({
   getSecretEntitiesForIntegration: mocks.getSecretEntitiesForIntegration,
 }));
 
-vi.mock("../../../graph/knowledge/primitive/entity", () => ({
+vi.mock("../../graph/knowledge/primitive/entity", () => ({
   createEntity: mocks.createEntity,
 }));
 
-vi.mock("../../../graph/knowledge/system-types/user-secret", () => ({
+vi.mock("../../graph/knowledge/system-types/user-secret", () => ({
   createUserSecret: mocks.createUserSecret,
-}));
-
-vi.mock("../util", () => ({
-  graphQLContextToImpureGraphContext: () => ({ graphApi: {} }),
 }));
 
 const accountId = "00000000-0000-0000-0000-000000000001";
 
-/** What the resolvers did to the stores, in order. */
+/** What the handlers did to the stores, in order. */
 let events: string[];
 
 const vault = {
@@ -58,22 +51,57 @@ const entity = (name: string, properties = {}) => ({
   }),
 });
 
-const contextFor = ({
-  enabledFeatureFlags = ["flowIntegrations"],
-  withVault = true,
-} = {}) =>
-  ({
-    authentication: { actorId: accountId },
-    provenance: {},
-    user: { accountId, enabledFeatureFlags },
-    vault: withVault ? vault : undefined,
-  }) as never;
+type Reply = { status: number; body: unknown };
 
-const connect = (apiKey: string, context = contextFor()) =>
-  connectClayIntegrationResolver({}, { apiKey }, context, {} as never);
+/** Calls a handler as the user, or as nobody if `signedIn` is false, and returns what it replied. */
+const call = async (
+  handler: typeof connectClay | typeof disconnectClay,
+  {
+    body,
+    enabledFeatureFlags = ["flowIntegrations"],
+    signedIn = true,
+    withVault = true,
+  }: {
+    body?: unknown;
+    enabledFeatureFlags?: string[];
+    signedIn?: boolean;
+    withVault?: boolean;
+  } = {},
+): Promise<Reply> => {
+  const reply: Reply = { status: 200, body: undefined };
 
-const disconnect = (context = contextFor()) =>
-  disconnectClayIntegrationResolver({}, {}, context, {} as never);
+  const res = {
+    status: (status: number) => {
+      reply.status = status;
+      return res;
+    },
+    send: (sent: unknown) => {
+      reply.body = sent;
+    },
+    json: (sent: unknown) => {
+      reply.body = sent;
+    },
+  };
+
+  const req = {
+    body,
+    context: {
+      graphApi: {},
+      provenance: {},
+      vaultClient: withVault ? vault : undefined,
+    },
+    user: signedIn ? { accountId, enabledFeatureFlags } : undefined,
+  };
+
+  await handler(req as never, res as never, () => {});
+
+  return reply;
+};
+
+const connect = (
+  apiKey: unknown,
+  options: Omit<Parameters<typeof call>[1], "body"> = {},
+) => call(connectClay, { ...options, body: { apiKey } });
 
 beforeEach(() => {
   events = [];
@@ -82,32 +110,39 @@ beforeEach(() => {
   mocks.createEntity.mockResolvedValue(entity("new-integration"));
 });
 
-describe("connectClayIntegration", () => {
-  it("refuses a user without the feature flag, before reading or storing anything", async () => {
-    await expect(
-      connect("key", contextFor({ enabledFeatureFlags: ["workers"] })),
-    ).rejects.toThrow("not enabled for this user");
+describe("connectClay", () => {
+  it.each([
+    ["nobody is signed in", { signedIn: false }, 401],
+    ["the user lacks the feature flag", { enabledFeatureFlags: ["ai"] }, 403],
+    ["the instance has no Vault", { withVault: false }, 501],
+  ])(
+    "refuses when %s, before reading or storing anything",
+    async (_, options, status) => {
+      await expect(connect("key", options)).resolves.toMatchObject({ status });
 
-    expect(mocks.getClayIntegrations).not.toHaveBeenCalled();
-    expect(mocks.createUserSecret).not.toHaveBeenCalled();
-  });
+      expect(mocks.getClayIntegrations).not.toHaveBeenCalled();
+      expect(mocks.createEntity).not.toHaveBeenCalled();
+      expect(mocks.createUserSecret).not.toHaveBeenCalled();
+    },
+  );
 
-  it("fails on an instance without Vault, where the key couldn't be stored", async () => {
-    await expect(
-      connect("key", contextFor({ withVault: false })),
-    ).rejects.toThrow("no Vault");
+  it.each(["", "  ", undefined, 7])(
+    "refuses the key %j, which isn't one",
+    async (apiKey) => {
+      await expect(connect(apiKey)).resolves.toEqual({
+        status: 400,
+        body: { error: "The API key is empty." },
+      });
 
-    expect(mocks.createEntity).not.toHaveBeenCalled();
-  });
-
-  it.each(["", "  "])("refuses the empty key %j", async (apiKey) => {
-    await expect(connect(apiKey)).rejects.toThrow("The API key is empty");
-
-    expect(mocks.createUserSecret).not.toHaveBeenCalled();
-  });
+      expect(mocks.createUserSecret).not.toHaveBeenCalled();
+    },
+  );
 
   it("creates the user's integration in their web and stores the trimmed key as its secret", async () => {
-    await expect(connect(" key-1 ")).resolves.toBe(true);
+    await expect(connect(" key-1 ")).resolves.toEqual({
+      status: 200,
+      body: { connected: true },
+    });
 
     expect(mocks.createEntity).toHaveBeenCalledWith(
       expect.anything(),
@@ -142,7 +177,7 @@ describe("connectClayIntegration", () => {
   });
 });
 
-describe("disconnectClayIntegration", () => {
+describe("disconnectClay", () => {
   const vaultPath = `users/${accountId}/clay/api-key`;
 
   const connected = () => {
@@ -159,20 +194,22 @@ describe("disconnectClayIntegration", () => {
     ]);
   };
 
-  it("refuses a user without the feature flag, before reading or erasing anything", async () => {
+  it("refuses when nobody is signed in, before reading or erasing anything", async () => {
     connected();
 
     await expect(
-      disconnect(contextFor({ enabledFeatureFlags: [] })),
-    ).rejects.toThrow("not enabled for this user");
+      call(disconnectClay, { signedIn: false }),
+    ).resolves.toMatchObject({ status: 401 });
 
     expect(events).toEqual([]);
   });
 
-  it("erases the key, then archives the link, then the secret and the integration", async () => {
+  it("erases the key, then archives the link, then the secret and the integration, even for a user who has lost the feature flag", async () => {
     connected();
 
-    await expect(disconnect()).resolves.toBe(true);
+    await expect(
+      call(disconnectClay, { enabledFeatureFlags: [] }),
+    ).resolves.toEqual({ status: 200, body: { connected: false } });
 
     expect(vault.delete).toHaveBeenCalledWith({
       path: vaultPath,
@@ -190,13 +227,16 @@ describe("disconnectClayIntegration", () => {
     connected();
     vault.delete.mockRejectedValueOnce(new Error("permission denied"));
 
-    await expect(disconnect()).rejects.toThrow("permission denied");
+    await expect(call(disconnectClay)).rejects.toThrow("permission denied");
 
     expect(events).toEqual([]);
   });
 
   it("succeeds for a user with nothing connected", async () => {
-    await expect(disconnect()).resolves.toBe(true);
+    await expect(call(disconnectClay)).resolves.toEqual({
+      status: 200,
+      body: { connected: false },
+    });
 
     expect(events).toEqual([]);
   });

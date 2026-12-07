@@ -4,7 +4,6 @@ import { apiTokenTypedef } from "./api-token.typedef.js";
 import { blockprotocolTypedef } from "./blockprotocol.typedef.js";
 import { embedTypeDef } from "./embed.typedef.js";
 import { generationTypedef } from "./generation.typedef.js";
-import { clayTypedef } from "./integration/clay.typedef.js";
 import { blockCollectionTypedef } from "./knowledge/block-collection.typedef.js";
 import { blockTypedef } from "./knowledge/block.typedef.js";
 import { commentTypedef } from "./knowledge/comment.typedef.js";
@@ -63,7 +62,6 @@ export const schema = [
   blockprotocolTypedef,
   embedTypeDef,
   generationTypedef,
-  clayTypedef,
   ...ontology,
   ...knowledge,
   subgraphTypedef,
