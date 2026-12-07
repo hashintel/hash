@@ -11,6 +11,7 @@ import type {
   FlowInputDefinition,
   FlowOutputDefinition,
   ForEachStepDefinition,
+  PayloadKind,
   StepDefinition,
   StepInputSource,
   ValueSource,
@@ -881,6 +882,32 @@ export const createFlowEditor = (flowDefinition: FlowDefinition<string>) => {
                   ([name]) => name !== inputName,
                 ),
               ),
+        }),
+      );
+    },
+
+    /**
+     * Gives one of an action step's type parameters a kind (see `ActionDefinition.typeParameters`), which the step's
+     * outputs of that kind then have. Inputs connected to them keep their source, and one that can't take the new kind
+     * lists that as a problem.
+     */
+    setTypeArgument: (
+      stepId: string,
+      typeParameter: string,
+      kind: PayloadKind,
+    ) => {
+      const step = getStep(stepId);
+
+      if (step.kind !== "action") {
+        throw new Error(
+          `Step "${stepId}" is a for-each step, with no type parameters`,
+        );
+      }
+
+      setSteps(
+        replaceStep(state.flowDefinition.steps, {
+          ...step,
+          typeArguments: { ...step.typeArguments, [typeParameter]: kind },
         }),
       );
     },
