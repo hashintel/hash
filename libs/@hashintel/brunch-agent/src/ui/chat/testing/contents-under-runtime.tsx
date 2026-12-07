@@ -4,6 +4,7 @@
  * from its controller, so a suite can keep mounting the contents from props.
  */
 
+import { useAui } from "@assistant-ui/react";
 import { useLayoutEffect, useRef, useState } from "react";
 
 import { ConversationRuntimeProvider } from "../../conversation-runtime";
@@ -20,8 +21,24 @@ import {
 } from "../ai-assistant-panel/use-panel-conversation/conversation-source";
 
 export type ContentsUnderRuntimeProps = AiAssistantContentsProps & {
+  /** The composer's text at mount; the composer holds it from then on. */
+  input?: string;
+  /** A typed send reached the source. */
+  onSubmit?: () => void;
+  /** Stop reached the source. */
+  onStop?: () => void;
   /** The turn ended because a tool follow-up came back with nothing. */
   noReply?: boolean;
+};
+
+/** Writes the initial draft into the composer once, and never reads it back. */
+const SeedDraft = ({ text }: { text: string | undefined }) => {
+  const aui = useAui();
+  const [initial] = useState(text);
+  useLayoutEffect(() => {
+    if (initial) aui.composer().setText(initial);
+  }, [aui, initial]);
+  return null;
 };
 
 const noBrowserCalls: BridgeViewInputs["calls"] = {
@@ -58,12 +75,15 @@ const inputsOf = (props: ContentsUnderRuntimeProps): BridgeViewInputs => {
 
 export const AiAssistantContentsUnderRuntime = ({
   noReply,
+  input,
+  onSubmit,
+  onStop,
   ...props
 }: ContentsUnderRuntimeProps) => {
   // The source takes its view while this renders, as the panel's bridge does.
   "use no memo";
-  const propsRef = useRef(props);
-  propsRef.current = props;
+  const propsRef = useRef({ ...props, onSubmit, onStop });
+  propsRef.current = { ...props, onSubmit, onStop };
   const inputs = inputsOf({ ...props, noReply });
   const [store] = useState(() =>
     createConversationSourceStore(
@@ -72,8 +92,8 @@ export const AiAssistantContentsUnderRuntime = ({
           propsRef.current.status === "submitted" ||
           propsRef.current.status === "streaming",
         refuseBusySend: () => {},
-        submitTypedText: () => propsRef.current.onSubmit(),
-        stop: () => propsRef.current.onStop(),
+        submitTypedText: () => propsRef.current.onSubmit?.(),
+        stop: () => propsRef.current.onStop?.(),
         resolveApproval: () => {},
         retrySend: () => {},
         dismissNotice: () => {},
@@ -85,6 +105,7 @@ export const AiAssistantContentsUnderRuntime = ({
   useLayoutEffect(() => store.publish());
   return (
     <ConversationRuntimeProvider source={store.source}>
+      <SeedDraft text={input} />
       <AiAssistantContents {...props} />
     </ConversationRuntimeProvider>
   );
