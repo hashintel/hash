@@ -240,6 +240,7 @@ const AssistantMessage = () => {
           <div
             className={answerStyle}
             data-answer="brunch"
+            data-active={active || undefined}
             data-streaming={textStreaming || undefined}
           >
             {textIndices.map((index) => (

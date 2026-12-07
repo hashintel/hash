@@ -46,6 +46,15 @@ export type MessageRenderItems = {
 
 const emptyHiddenToolNames: ReadonlySet<string> = new Set();
 
+/**
+ * Whether the transcript leaves a tool out: the offered answers, which show on
+ * the composer, and any tool the host hides.
+ */
+export const isHiddenTranscriptTool = (
+  toolName: string,
+  hiddenToolNames: ReadonlySet<string> = emptyHiddenToolNames,
+) => toolName === brunchTools.offerAnswers || hiddenToolNames.has(toolName);
+
 /** The Brunch presentation's reading of a message, grouped by role in the turn. */
 export const getMessageRenderItems = (
   message: PetrinautAiMessage,
@@ -74,13 +83,8 @@ export const getMessageRenderItems = (
       turn.work.reasoning.push({ key, part });
     } else if (part.type === "tool-createExperiment") {
       turn.cards.push({ type: "experiment", key: part.toolCallId, part });
-    } else if (
-      isToolPart(part) &&
-      getToolName(part) === brunchTools.offerAnswers
-    ) {
-      // The questions show on the composer, not in the transcript.
     } else if (isToolPart(part)) {
-      if (hiddenToolNames.has(getToolName(part))) return;
+      if (isHiddenTranscriptTool(getToolName(part), hiddenToolNames)) return;
       const tool = toToolRenderItem(
         message,
         part,
