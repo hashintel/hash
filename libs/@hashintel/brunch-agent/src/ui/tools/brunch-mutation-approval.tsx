@@ -732,8 +732,9 @@ export type BrunchMutationApprovalComponents = Readonly<
 
 /**
  * One approval widget per tool with calls to approve, the auto layout card,
- * and the save card when the host can save. Create once per coordinator and reuse across snapshots,
- * so a waiting approval re-renders instead of remounting.
+ * and the save card when the host can save. Create once per coordinator and
+ * reuse across snapshots, so a waiting approval re-renders instead of
+ * remounting.
  */
 export const createBrunchMutationApprovalComponents = (
   coordinator: BrunchMutationApprovalCoordinator,

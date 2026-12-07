@@ -4480,9 +4480,14 @@ describe("AiAssistantPanel composer submissions", () => {
    * Brunch with a net open: the server issues an ask-first `applyAutoLayout`
    * as a held call, and Brunch's admission and approval tools decide it.
    * `claim` stands in for the server's answer to the page's claim, so a test
-   * can hold it while the part is already drawn.
+   * can hold it while the part is already drawn. `stalePending` keeps the
+   * approval tools built from a snapshot in which the call still waits, so
+   * they handle it on every render.
    */
-  const renderHeldAutoLayout = (claim: Promise<void> = Promise.resolve()) => {
+  const renderHeldAutoLayout = ({
+    claim = Promise.resolve(),
+    stalePending = false,
+  }: { claim?: Promise<void>; stalePending?: boolean } = {}) => {
     const binding = { conversationId: "conversation", documentId: "net" };
     const posts: { path: string; body: unknown }[] = [];
     let settle = (_post: { path: string; body: unknown }) => {};
@@ -4575,7 +4580,7 @@ describe("AiAssistantPanel composer submissions", () => {
       inBandBrowserTools: { has: calls.has, run: calls.run },
       interactiveTools: createBrunchMutationApprovalInteractiveTools(
         approvalComponents,
-        pending,
+        stalePending ? new Set(["layout-1"]) : pending,
       ),
     });
     const captureException = vi.fn();
@@ -4651,14 +4656,8 @@ describe("AiAssistantPanel composer submissions", () => {
     const claim = new Promise<void>((resolve) => {
       answerClaim = resolve;
     });
-    const {
-      posts,
-      layout,
-      sendMessages,
-      captureException,
-      unsubscribe,
-      claimRequested,
-    } = renderHeldAutoLayout(claim);
+    const { posts, layout, captureException, unsubscribe, claimRequested } =
+      renderHeldAutoLayout({ claim });
 
     // The part is drawn and its call claimed, but the server hasn't issued it.
     await waitFor(() => expect(claimRequested()).toBe(true));
@@ -4675,7 +4674,23 @@ describe("AiAssistantPanel composer submissions", () => {
         layoutResultPost(expect.objectContaining({ applied: true }) as unknown),
       ]),
     );
-    await waitFor(() => expect(sendMessages).toHaveBeenCalled());
+    expect(captureException).not.toHaveBeenCalled();
+    unsubscribe();
+  });
+
+  test("runs an admitted held auto layout even while an approval tool still handles its call", async () => {
+    // A render from before the approval settled: Brunch's layout tool still
+    // claims the call, but the held call, not the tool, now runs it.
+    const { posts, layout, captureException, unsubscribe } =
+      renderHeldAutoLayout({ stalePending: true });
+
+    fireEvent.click(await screen.findByRole("button", { name: "Allow" }));
+    await waitFor(() => expect(layout).toHaveBeenCalledOnce());
+    await waitFor(() =>
+      expect(posts).toEqual([
+        layoutResultPost(expect.objectContaining({ applied: true }) as unknown),
+      ]),
+    );
     expect(captureException).not.toHaveBeenCalled();
     unsubscribe();
   });

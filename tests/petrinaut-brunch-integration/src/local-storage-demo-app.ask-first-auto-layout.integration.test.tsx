@@ -1,0 +1,331 @@
+// @vitest-environment jsdom
+import {
+  fauxAssistantMessage,
+  fauxProvider,
+  fauxText,
+  fauxToolCall,
+} from "@earendil-works/pi-ai";
+import { setProvider } from "@flue/runtime";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
+
+import { loadBuiltBrunchApplication } from "@apps/brunch-agent/testing/load-built-application";
+import { assistantSelectionStorageKey } from "@apps/petrinaut-website/src/main/app/local-storage-demo/assistant-selection";
+import { LocalStorageDemoApp } from "@apps/petrinaut-website/src/main/app/local-storage-demo/local-storage-demo-app";
+import { clientToolHistoryFrom } from "@hashintel/brunch-agent";
+import {
+  InProcessLspWorker,
+  NoopResizeObserver,
+  preloadMonaco,
+} from "@hashintel/brunch-agent/testing/petrinaut-jsdom";
+import { toPetrinautId } from "@hashintel/petrinaut-core";
+
+import type { FlueClient } from "@flue/sdk";
+import type { PetrinautDocHandle, SDCPN } from "@hashintel/petrinaut-core";
+import type { ComponentProps } from "react";
+
+await vi.hoisted(async () => {
+  const { installPetrinautDomShims } =
+    await import("@hashintel/brunch-agent/testing/petrinaut-jsdom");
+  installPetrinautDomShims();
+});
+
+const fixture = vi.hoisted(() => ({
+  fetch: null as typeof fetch | null,
+  client: null as FlueClient | null,
+  handle: null as PetrinautDocHandle | null,
+}));
+vi.mock("@flue/sdk", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@flue/sdk")>();
+  return {
+    ...actual,
+    createFlueClient: (
+      options: Parameters<typeof actual.createFlueClient>[0],
+    ) => {
+      const client = actual.createFlueClient(options);
+      // The server's own in-process history client passes its own fetch.
+      if (options.fetch === undefined) fixture.client = client;
+      return client;
+    },
+  };
+});
+vi.mock("@hashintel/petrinaut/ui", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@hashintel/petrinaut/ui")>();
+  return {
+    ...actual,
+    Petrinaut: (props: ComponentProps<typeof actual.Petrinaut>) => {
+      fixture.handle = props.handle;
+      return <actual.Petrinaut {...props} />;
+    },
+  };
+});
+vi.mock(
+  "@apps/petrinaut-website/src/main/app/local-storage-demo/brunch-preview-config",
+  () => ({
+    resolveBrunchPreviewConfig: () => ({
+      chatEndpoint: "/agents/petrinaut",
+      isBrunchConfigured: true,
+    }),
+  }),
+);
+vi.mock(
+  "@apps/petrinaut-website/src/main/app/local-storage-demo/brunch-actor-key",
+  () => ({
+    getOrCreateBrunchActorKey: () => "test-owner",
+  }),
+);
+
+const originalFetch = globalThis.fetch;
+beforeAll(async () => {
+  await preloadMonaco();
+  // The panel reaches Brunch through its Flue client and its browser-call
+  // requests alike; all of them go to the built app in process.
+  globalThis.fetch = (resource, options) => {
+    const request =
+      resource instanceof Request ? resource : new Request(resource, options);
+    if (
+      fixture.fetch &&
+      new URL(request.url).pathname.startsWith("/agents/petrinaut/")
+    )
+      return fixture.fetch(request);
+    return Promise.reject(new Error("External fetch forbidden"));
+  };
+  vi.stubGlobal("ResizeObserver", NoopResizeObserver);
+  vi.stubGlobal("Worker", InProcessLspWorker);
+}, 30_000);
+afterEach(() => {
+  cleanup();
+  fixture.handle = null;
+  localStorage.clear();
+});
+afterAll(() => {
+  globalThis.fetch = originalFetch;
+});
+
+/** A net the person already arranged: every node stacked on one spot. */
+const arrangedDefinition: SDCPN = {
+  places: [
+    {
+      id: toPetrinautId("queue"),
+      name: "Queue",
+      colorId: null,
+      dynamicsEnabled: false,
+      x: 0,
+      y: 0,
+    },
+    {
+      id: toPetrinautId("served"),
+      name: "Served",
+      colorId: null,
+      dynamicsEnabled: false,
+      x: 0,
+      y: 0,
+    },
+  ],
+  transitions: [
+    {
+      id: toPetrinautId("serve"),
+      name: "Serve",
+      inputArcs: [
+        { placeId: toPetrinautId("queue"), weight: 1, type: "standard" },
+      ],
+      outputArcs: [{ placeId: toPetrinautId("served"), weight: 1 }],
+      lambdaType: "predicate",
+      lambdaCode: "export default Lambda(() => true);",
+      transitionKernelCode: "",
+      x: 0,
+      y: 0,
+    },
+  ],
+  types: [],
+  differentialEquations: [],
+  parameters: [],
+};
+
+const positionsOf = (definition: SDCPN) =>
+  [...definition.places, ...definition.transitions].map(({ id, x, y }) => ({
+    id,
+    x,
+    y,
+  }));
+
+const layoutCallId = "layout-call";
+const declinedOutput = {
+  applied: false,
+  reason: "The user declined the auto layout; nothing changed.",
+};
+
+const runAskFirstLayout = async (decision: "Allow" | "Deny") => {
+  process.env.BRUNCH_CHAT_MODEL = "openai/faux-model";
+  process.env.BRUNCH_CHAT_THINKING = "medium";
+  process.env.BRUNCH_DEV_DB_PATH = ":memory:";
+  process.env.OTEL_SDK_DISABLED = "true";
+  const faux = fauxProvider({
+    provider: "openai",
+    models: [{ id: "faux-model", reasoning: true }],
+  });
+  let contextAfterLayout = "";
+  faux.setResponses([
+    fauxAssistantMessage(
+      [fauxToolCall("readNetOutline", {}, { id: "outline-call" })],
+      { stopReason: "toolUse" },
+    ),
+    fauxAssistantMessage(
+      [
+        fauxToolCall(
+          "applyAutoLayout",
+          { askUserFirst: true },
+          { id: layoutCallId },
+        ),
+      ],
+      { stopReason: "toolUse" },
+    ),
+    (context) => {
+      contextAfterLayout = JSON.stringify(context.messages);
+      return fauxAssistantMessage([fauxText("The layout call returned.")]);
+    },
+  ]);
+  const server = await loadBuiltBrunchApplication();
+  setProvider(faux.provider);
+  const requestedPaths: string[] = [];
+  fixture.fetch = async (input, init) => {
+    const request = input instanceof Request ? input : new Request(input, init);
+    requestedPaths.push(new URL(request.url).pathname);
+    return server.fetch(request);
+  };
+  const documentId = toPetrinautId("net-1");
+  let unmount = () => {};
+  try {
+    localStorage.setItem(assistantSelectionStorageKey, "brunch");
+    localStorage.setItem(
+      "petrinaut:plugin:website.walkthrough",
+      JSON.stringify({ showOnInit: false }),
+    );
+    localStorage.setItem(
+      "petrinaut-sdcpn",
+      JSON.stringify({
+        [documentId]: {
+          id: documentId,
+          revisionId: "initial-revision",
+          title: "Queue",
+          sdcpn: arrangedDefinition,
+          lastUpdated: new Date(0).toISOString(),
+        },
+      }),
+    );
+    ({ unmount } = render(
+      <LocalStorageDemoApp
+        netId={documentId}
+        onOpenNet={() => {}}
+        search={{}}
+        onSearchChange={() => {}}
+      />,
+    ));
+    const showPanel = await screen.findByRole("button", {
+      name: "Show AI assistant",
+    });
+    const handle = fixture.handle;
+    if (!handle)
+      throw new Error("The real editor did not receive a document handle");
+    const openedDefinition = handle.doc();
+    if (!openedDefinition)
+      throw new Error("The real editor opened without a document");
+    const initialPositions = positionsOf(openedDefinition);
+    let changeCount = 0;
+    const unsubscribe = handle.subscribe(() => {
+      changeCount += 1;
+    });
+    fireEvent.click(showPanel);
+    const composer = await screen.findByRole<HTMLTextAreaElement>("textbox", {
+      name: "Message AI assistant",
+    });
+    fireEvent.change(composer, { target: { value: "Tidy up this net." } });
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+
+    const card = await screen.findByRole(
+      "region",
+      { name: "Approve auto layout" },
+      { timeout: 15_000 },
+    );
+    expect(card.textContent).toContain("Run auto layout?");
+    expect(screen.getByRole("button", { name: "Allow" })).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Deny" })).not.toBeNull();
+    expect(screen.queryByRole("button", { name: "Always allow" })).toBeNull();
+    // Nothing moves while the person decides.
+    expect(changeCount).toBe(0);
+    fireEvent.click(screen.getByRole("button", { name: decision }));
+
+    expect(
+      await screen.findByText(
+        "The layout call returned.",
+        {},
+        { timeout: 15_000 },
+      ),
+    ).not.toBeNull();
+    const history = await fixture.client?.history();
+    if (!history)
+      throw new Error("The real Brunch conversation was not created");
+    const layoutParts = history.messages
+      .flatMap(({ parts }) => parts)
+      .filter(
+        (part) =>
+          part.type === "dynamic-tool" && part.toolCallId === layoutCallId,
+      );
+    const layoutResults = clientToolHistoryFrom(
+      history.messages,
+    ).results.filter(({ toolCallId }) => toolCallId === layoutCallId);
+    const finalDefinition = handle.doc();
+    if (!finalDefinition) throw new Error("The real editor lost its document");
+    unsubscribe();
+    return {
+      layoutParts,
+      layoutResults,
+      initialPositions,
+      finalPositions: positionsOf(finalDefinition),
+      changeCount,
+      failurePaths: requestedPaths.filter((path) => path.endsWith("/fail")),
+      layoutCallPaths: requestedPaths.filter((path) =>
+        path.includes(`/${layoutCallId}`),
+      ),
+      contextAfterLayout,
+    };
+  } finally {
+    unmount();
+    fixture.fetch = null;
+    fixture.client = null;
+    await server.stop();
+  }
+};
+
+test("an ask-first auto layout the person allows runs through Brunch's held call", async () => {
+  const run = await runAskFirstLayout("Allow");
+  // The page claimed the held call and settled it; nothing reported a failure.
+  expect(run.layoutCallPaths.length).toBeGreaterThan(0);
+  expect(run.failurePaths).toEqual([]);
+  expect(run.layoutParts).toMatchObject([{ state: "output-available" }]);
+  expect(run.layoutResults).toMatchObject([
+    {
+      toolCallId: layoutCallId,
+      toolName: "applyAutoLayout",
+      output: { applied: true },
+    },
+  ]);
+  expect(run.changeCount).toBeGreaterThan(0);
+  expect(run.finalPositions).not.toEqual(run.initialPositions);
+}, 30_000);
+
+test("an ask-first auto layout the person denies tells the agent nothing changed", async () => {
+  const run = await runAskFirstLayout("Deny");
+  expect(run.layoutCallPaths.length).toBeGreaterThan(0);
+  expect(run.failurePaths).toEqual([]);
+  expect(run.layoutParts).toMatchObject([{ state: "output-available" }]);
+  expect(run.layoutResults).toMatchObject([
+    { toolCallId: layoutCallId, toolName: "applyAutoLayout" },
+  ]);
+  expect(run.layoutResults[0]?.output).toEqual(declinedOutput);
+  expect(run.changeCount).toBe(0);
+  expect(run.finalPositions).toEqual(run.initialPositions);
+  // The model's next step sees the decline.
+  expect(run.contextAfterLayout).toContain(declinedOutput.reason);
+}, 30_000);
