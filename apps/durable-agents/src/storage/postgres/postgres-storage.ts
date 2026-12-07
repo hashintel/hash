@@ -64,7 +64,6 @@ import {
   createPostgresTables,
   durableMigrations,
   hostMigrations,
-  type PostgresMigration,
   type PostgresTables,
 } from "./postgres-storage/migrations";
 
@@ -355,6 +354,9 @@ const prepareDocumentActions = (writes: readonly StorageWrite[]) => {
 /**
  * Create the Pi Durable and host tables in the Postgres schema `tables.schema` if needed, and apply both tracks' pending
  * migrations, under an advisory lock so concurrent processes migrate one at a time. DDL is transactional in Postgres.
+ * Each track is versioned in its own table, as Pi Durable's `applySqliteMigrations` versions SQLite. The SQL text is
+ * built only from the fixed migrations and the table names `createPostgresTables` qualifies with a validated schema
+ * name; values go in as parameters.
  */
 const migrate = async (pool: Pool, tables: PostgresTables) => {
   await inTransaction(pool, "BEGIN", async (client) => {
@@ -362,66 +364,52 @@ const migrate = async (pool: Pool, tables: PostgresTables) => {
       `pi-durable-migrations:${tables.schema}`,
     ]);
     await client.query(`CREATE SCHEMA IF NOT EXISTS "${tables.schema}"`);
-    await applyMigrations(client, {
-      versionTable: tables.durableSchema,
-      migrations: durableMigrations(tables),
-    });
-    await applyMigrations(client, {
-      versionTable: tables.durableHostSchema,
-      migrations: hostMigrations(tables),
-    });
+    for (const track of [
+      {
+        versionTable: tables.durableSchema,
+        migrations: durableMigrations(tables),
+      },
+      {
+        versionTable: tables.durableHostSchema,
+        migrations: hostMigrations(tables),
+      },
+    ]) {
+      await client.query(
+        `CREATE TABLE IF NOT EXISTS ${track.versionTable} (
+          singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+          version INTEGER NOT NULL CHECK (version >= 0)
+        )`,
+      );
+      await client.query(
+        `INSERT INTO ${track.versionTable} (singleton, version) VALUES (1, 0) ON CONFLICT (singleton) DO NOTHING`,
+      );
+      const current =
+        (
+          await get<{ version: number }>(
+            client,
+            `SELECT version FROM ${track.versionTable} WHERE singleton = 1`,
+          )
+        )?.version ?? 0;
+      const latest = track.migrations.at(-1)?.version ?? 0;
+      if (current > latest) {
+        throw new Error(
+          `Schema version ${current} in ${track.versionTable} is newer than supported version ${latest}`,
+        );
+      }
+      for (const migration of track.migrations) {
+        if (migration.version <= current) {
+          continue;
+        }
+        for (const statement of migration.statements) {
+          await client.query(statement);
+        }
+        await client.query(
+          `UPDATE ${track.versionTable} SET version = $1 WHERE singleton = 1`,
+          [migration.version],
+        );
+      }
+    }
   });
-};
-
-/**
- * One migration track, versioned in `versionTable` as Pi Durable's `applySqliteMigrations` versions SQLite. The SQL
- * text is built only from the fixed migrations and the table names `createPostgresTables` qualifies with a validated
- * schema name; values go in as parameters.
- */
-const applyMigrations = async (
-  client: PoolClient,
-  {
-    versionTable,
-    migrations,
-  }: {
-    readonly versionTable: string;
-    readonly migrations: readonly PostgresMigration[];
-  },
-) => {
-  await client.query(
-    `CREATE TABLE IF NOT EXISTS ${versionTable} (
-      singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
-      version INTEGER NOT NULL CHECK (version >= 0)
-    )`,
-  );
-  await client.query(
-    `INSERT INTO ${versionTable} (singleton, version) VALUES (1, 0) ON CONFLICT (singleton) DO NOTHING`,
-  );
-  const current =
-    (
-      await get<{ version: number }>(
-        client,
-        `SELECT version FROM ${versionTable} WHERE singleton = 1`,
-      )
-    )?.version ?? 0;
-  const latest = migrations.at(-1)?.version ?? 0;
-  if (current > latest) {
-    throw new Error(
-      `Schema version ${current} in ${versionTable} is newer than supported version ${latest}`,
-    );
-  }
-  for (const migration of migrations) {
-    if (migration.version <= current) {
-      continue;
-    }
-    for (const statement of migration.statements) {
-      await client.query(statement);
-    }
-    await client.query(
-      `UPDATE ${versionTable} SET version = $1 WHERE singleton = 1`,
-      [migration.version],
-    );
-  }
 };
 
 /** Schemas each pool has migrated, so a process migrates a schema once rather than on every open. */
