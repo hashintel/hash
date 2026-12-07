@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { validateCategories } from "@local/hash-isomorphic-utils/flows/category";
+import {
+  maxCategories,
+  validateCategories,
+} from "@local/hash-isomorphic-utils/flows/category";
 import { validatePayloadValue } from "@local/hash-isomorphic-utils/flows/payload-schemas";
 
 import { readCategories, toCategories } from "./categories-form";
@@ -10,7 +13,7 @@ describe("toCategories", () => {
     const categories = toCategories(["Organisation", "Other"]);
 
     expect(categories).toEqual([{ name: "Organisation" }, { name: "Other" }]);
-    expect(validateCategories(categories)).toBeUndefined();
+    expect(validateCategories(categories ?? [])).toBeUndefined();
     expect(
       validatePayloadValue({
         kind: "Category",
@@ -27,6 +30,16 @@ describe("toCategories", () => {
       { name: "Other" },
       { name: "other" },
     ]);
+  });
+
+  it("saves as many categories as the step takes, counting a repeated name once, and not one more", () => {
+    const names = Array.from(
+      { length: maxCategories },
+      (_, index) => `Category ${index}`,
+    );
+
+    expect(toCategories([...names, "Category 0 "])).toHaveLength(maxCategories);
+    expect(toCategories([...names, "One more"])).toBeNull();
   });
 });
 

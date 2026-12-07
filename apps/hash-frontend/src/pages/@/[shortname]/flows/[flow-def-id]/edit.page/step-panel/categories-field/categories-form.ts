@@ -1,3 +1,5 @@
+import { maxCategories } from "@local/hash-isomorphic-utils/flows/category";
+
 import { hasOnlyKeys, isRecord } from "../shared/condition-targets";
 
 import type { Category } from "@local/hash-isomorphic-utils/flows/category";
@@ -18,9 +20,13 @@ export const readCategories = (categories: unknown): Category[] | null =>
 
 /**
  * The categories to save for the names the field holds: each without surrounding spaces, as the step reads it, and
- * only once.
+ * only once. `null` for more than the step takes: the field shows those as they were saved, so one more than that
+ * couldn't be removed again once it was added.
  */
-export const toCategories = (names: string[]): Category[] =>
-  [...new Set(names.map((name) => name.trim()))]
+export const toCategories = (names: string[]): Category[] | null => {
+  const categories = [...new Set(names.map((name) => name.trim()))]
     .filter((name) => name !== "")
     .map((name) => ({ name }));
+
+  return categories.length > maxCategories ? null : categories;
+};

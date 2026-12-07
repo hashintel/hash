@@ -1,4 +1,5 @@
 import { Form, TagsInput } from "@hashintel/ds-components";
+import { maxCategories } from "@local/hash-isomorphic-utils/flows/category";
 
 import {
   readCategories,
@@ -14,6 +15,8 @@ const label = "Categories";
 /**
  * Classify's categories, by name. They are typed here rather than taken from an earlier step. Categories this field
  * can't show in full, such as ones saved elsewhere with descriptions, which the model reads, show as they were saved.
+ * So do more than the step takes, which only a definition saved elsewhere can have: a tag for each of a long list
+ * would stall the panel.
  */
 export const CategoriesField = (props: ComponentProps<typeof InputField>) => {
   const { editor, stepId, input, source, problems } = props;
@@ -32,14 +35,19 @@ export const CategoriesField = (props: ComponentProps<typeof InputField>) => {
       : null
     : [];
 
+  const tooMany = saved !== null && saved.length > maxCategories;
   const described = saved?.some(({ description }) => description !== undefined);
 
-  if (!saved || described) {
+  if (!saved || tooMany || described) {
     return (
       <UnreadableCondition
         label={label}
         value={source?.payload.value}
-        note={`These categories ${described ? "have descriptions" : "weren't made here"}, so they can't be changed here. The step uses them as they are.`}
+        note={
+          tooMany
+            ? `There are more than ${maxCategories} categories, so they can't be changed here.`
+            : `These categories ${described ? "have descriptions" : "weren't made here"}, so they can't be changed here. The step uses them as they are.`
+        }
         resetLabel="Choose new categories"
         errors={errors}
         onReset={() => editor.setInputSource(stepId, input.name, null)}
@@ -49,6 +57,10 @@ export const CategoriesField = (props: ComponentProps<typeof InputField>) => {
 
   const save = (names: string[]) => {
     const categories = toCategories(names);
+
+    if (!categories) {
+      return;
+    }
 
     editor.setInputSource(
       stepId,

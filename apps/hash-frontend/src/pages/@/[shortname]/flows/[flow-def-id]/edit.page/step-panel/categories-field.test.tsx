@@ -3,6 +3,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { actionDefinitions } from "@local/hash-isomorphic-utils/flows/action-definitions";
+import { maxCategories } from "@local/hash-isomorphic-utils/flows/category";
 import { createFlowEditor } from "@local/hash-isomorphic-utils/flows/flow-editor";
 
 import { CategoriesField } from "./categories-field";
@@ -70,5 +71,20 @@ describe("CategoriesField", () => {
     expect(screen.getByText(JSON.stringify(categories))).toBeTruthy();
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(screen.getByText("Choose new categories")).toBeTruthy();
+  });
+
+  it("shows more categories than the step takes as they were saved, and as many as it takes to be changed", () => {
+    const tooMany = Array.from({ length: maxCategories + 1 }, (_, index) => ({
+      name: `Category ${index}`,
+    }));
+    renderField(tooMany);
+
+    expect(screen.getByText(JSON.stringify(tooMany))).toBeTruthy();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    cleanup();
+
+    renderField(tooMany.slice(1));
+
+    expect(screen.getByRole("textbox")).toBeTruthy();
   });
 });
