@@ -1,0 +1,212 @@
+# HASH Integration Sources
+
+Describes each pull-based source of an integration in files, and collects it with [dlt](https://dlthub.com).
+
+A source such as Linear is described by a source file: its tables, their columns, keys and relations, and how each table is fetched. dlt runs the fetch, rejects rows that differ from the declared schema, and keeps a cursor per table. This folder holds the source files, the code that turns a source file into a dlt source, and the scripts that generate and check the files.
+
+The folder covers GraphQL sources, and Linear is the first vendor. REST sources get a `rest` folder beside `graphql`.
+
+## Layout
+
+```text
+graphql/
+  source.py          builds a dlt source from a source file
+  scripts/           generate and check the files of a vendor
+  linear/            one folder per vendor
+    vendor.yaml
+    schema.graphql
+    inventory.json
+    source.v1.yaml
+```
+
+## The files of a vendor
+
+| File             | Holds                                                               | Written by       |
+| ---------------- | ------------------------------------------------------------------- | ---------------- |
+| `vendor.yaml`    | Settings the schema does not state, such as the API address         | a person         |
+| `schema.graphql` | The vendor's schema, as its live endpoint returns it                | `pin_schema.py`  |
+| `inventory.json` | Every entity type of the schema and how it is reached               | `inventory.py`   |
+| `source.v1.yaml` | The tables that are collected: columns, relations, fetch settings   | `generate.py`    |
+
+Each file is made from the ones above it. Only the source file is read when data is collected.
+
+The folder keeps every version of the source file: `source.v1.yaml`, `source.v2.yaml` and so on. A version is never changed after it is written, so an integration that still collects with an older version keeps a file that describes its tables.
+
+## The source file
+
+This is the `issues` table of `linear/source.v1.yaml`, shortened:
+
+```yaml
+name: linear
+x-version: 1
+client:
+  url: https://api.linear.app/graphql
+  changed_since: 'filter: { {cursor}: { gte: "{value}" } }'
+  page_size: 250
+resources:
+  - name: issues
+    x-origin: Issue
+    primary_key: id
+    graphql:
+      field: issues
+      cursor: updatedAt
+      page_size: 250
+      arguments:
+        includeArchived: true
+    columns:
+      id:
+        data_type: text
+        nullable: false
+        x-origin: Issue.id
+      assignee_id:
+        data_type: text
+        x-origin: Issue.assignee.id
+      updated_at:
+        data_type: timestamp
+        nullable: false
+        x-origin: Issue.updatedAt
+    x-references:
+      - label: assignee
+        columns:
+          - assignee_id
+        referenced_table: users
+        referenced_columns:
+          - id
+```
+
+The file has three kinds of keys:
+
+- `columns` and `primary_key` are dlt's own schema vocabulary. Every column is declared with its type and whether it can be null, so dlt does not infer the schema from the data.
+- Keys that start with `x-` are annotations. dlt copies them into its schema and does not read them.
+  - `x-origin` names the type or field of the vendor's schema that a table or column comes from. `Issue.assignee.id` is the `id` of the `assignee` of an `Issue`.
+  - `x-references` lists the relations of a table: which column holds the key of which other table. dlt has a `references` field of its own, which keeps one relation per referenced table. An issue refers to users as assignee and as creator, so relations are an annotation.
+- `graphql` says how the table is fetched: the list to page through, the field that holds the time of the last change, the page size and the arguments of the list. `client` holds what all tables share.
+
+`x-version` is the version of the file, the same number as in its name.
+
+`source.py` builds one dlt resource per table. It builds the query from the columns' origins, so `Issue.assignee.id` becomes `assignee { id }`, follows the pages of the list, and reads each column's value at its origin.
+
+## The inventory
+
+`inventory.json` has one entry per entity type of the vendor's schema. An entity type is a type that implements the `Node` interface.
+
+```json
+{
+  "Issue": {
+    "access": "list",
+    "via": "issues",
+    "changes": "filter"
+  }
+}
+```
+
+- `access` says how the type is reached:
+  - `list`: its own top-level list.
+  - `shared`: a top-level list it shares with other types.
+  - `single`: one top-level object.
+  - `parent`: a field of another entity type.
+  - `none`: the script found no way.
+- `via` names the field to read it from.
+- `changes` says whether the list can be asked for changed rows only: `filter` when it takes a filter on the time of the last change, `sort` when it can be sorted by that time, and `none` otherwise.
+- `skip` holds the reason a type is not collected. A person writes it, and `inventory.py` keeps it.
+
+An entity type is collected when the newest source file has a table for it, skipped when its entry has a `skip` reason, and available otherwise. A type the vendor adds appears as available the next time the inventory is written.
+
+## Adding or updating a vendor
+
+Run the scripts from `graphql/scripts`. Each script declares its dependencies in its header, so `uv run` needs no project.
+
+1. Write `vendor.yaml` in a new folder named after the vendor.
+2. Download the schema:
+
+   ```sh
+   uv run pin_schema.py linear
+   ```
+
+3. Write the inventory:
+
+   ```sh
+   uv run inventory.py linear
+   ```
+
+4. Add a `skip` reason to each entity type that is not to be collected.
+5. Generate the source file:
+
+   ```sh
+   uv run generate.py linear
+   ```
+
+6. Check the source file against the schema. This step calls no API:
+
+   ```sh
+   uv run check_source.py linear
+   ```
+
+7. Collect from the live API into a local DuckDB file and check the data. The key is read from the variable that `vendor.yaml` names:
+
+   ```sh
+   LINEAR_API_KEY=... uv run run.py linear
+   ```
+
+## How a table is generated
+
+`generate.py` writes a table for every entity type with `access` `list` and `changes` `filter` that has no `skip` reason. For each field of the type:
+
+- A reference to another entity type becomes an id column. When the referenced type has a table, the reference also becomes a relation.
+- A plain field becomes a column. A scalar gets the dlt type that `vendor.yaml` gives it, an enum is text, and a list is JSON.
+- A list of children is left out, because the table of the child type holds the reference back to its parent.
+- A deprecated field, a field that needs an argument and an object without an id are left out.
+- A plain field such as `issueId` beside a reference `issue` is left out, because both give the same column.
+
+The script prints how many fields it left out for each reason.
+
+## When the vendor's schema changes
+
+To see whether the vendor has changed anything that the source file depends on, check the file against the vendor's live schema:
+
+```sh
+uv run check_source.py linear --live
+```
+
+The script downloads the schema, says whether the schema in the folder is older, and reports every column that the live schema no longer supports. It changes no file.
+
+To take a change over, run the steps again, starting with `pin_schema.py`. Each script reports its part of the change:
+
+- `check_source.py` reports every column of the current source file that the new schema no longer supports: a field that is gone, deprecated, of another type, or of another nullability.
+- `inventory.py` prints the entity types that are new and the ones that are gone since the last inventory.
+- `generate.py` compares the file it generates with the newest version. When they differ, it writes the next version beside it and prints each difference as breaking or additive. When they are the same, it writes nothing.
+
+A change is additive when rows collected under the previous file still fit the new one: a new table, a new column that can be null, a new relation, or other fetch settings. A removed table or column, a changed type, a changed nullability, a changed key and a removed relation are breaking.
+
+For example, a schema in which `Issue.estimate` is gone, `Issue.title` can be null and `Issue.simulatedField` is new gives:
+
+```text
+wrote source.v2.yaml: 2 breaking and 1 additive changes
+  breaking  issues.estimate removed
+  breaking  issues.title can now be null
+  additive  issues.simulated_field added
+```
+
+`check_source.py` and `run.py` use the newest version. `--version` selects another one. Checking an older version against the live schema shows whether the integrations that still collect with it are affected by a change:
+
+```sh
+uv run check_source.py linear --live --version 1
+```
+
+## What is checked
+
+- `check_source.py` checks each column against the schema: the field exists, is not deprecated, and has the declared type and nullability. It checks that each relation names a table and a column of the file.
+- dlt checks each row during a collection. A null in a column that is declared not null, or a value of another type, fails the collection.
+- `run.py` checks the collected tables. No id may repeat in a table. For each relation it counts the ids that have no row in the referenced table. A second collection shows that the cursor leaves only changed rows to fetch.
+
+## Scope
+
+This folder collects into a local DuckDB file to try a source. It does not yet write the Delta tables that the ledger captures from.
+
+Open:
+
+- The folder is not a member of the repository's uv workspace, and its code is not covered by the lint tasks.
+- Entity types without their own list that can be filtered by change time have no table.
+- A relation that the schema does not state, such as Linear's `labelIds`, has no place to be declared by hand.
+- A table without rows is not created at the destination, so its relations are not counted.
+- Three Linear tables depend on the key and the workspace: `audit_entries` and `usage_alerts` need permissions, and `jira_projects` needs a feature to be enabled.

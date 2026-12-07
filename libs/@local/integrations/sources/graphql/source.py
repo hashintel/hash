@@ -1,0 +1,155 @@
+"""A dlt source built from a source file whose tables are fetched over GraphQL."""
+
+from collections.abc import Callable, Iterator, Mapping
+from pathlib import Path
+
+import dlt
+import yaml
+from dlt.extract import DltResource, DltSource
+from dlt.sources.helpers import requests
+
+type Json = dict[str, Json] | list[Json] | str | float | bool | None
+
+Post = Callable[[str, Mapping[str, Json]], Mapping[str, Json]]
+"""Sends a query with its variables and returns the `data` of the response."""
+
+START = "1970-01-01T00:00:00.000Z"
+
+
+class QueryRefusedError(Exception):
+    """The API answered a query with errors."""
+
+
+def origin_path(column: Mapping[str, Json]) -> list[str]:
+    """Return the fields from a row to the column's value: `Issue.team.id` is team, id."""
+    return str(column["x-origin"]).split(".")[1:]
+
+
+def selection(paths: list[list[str]]) -> str:
+    """Return the GraphQL selection that reads every path."""
+    tree: dict[str, dict] = {}
+    for path in paths:
+        node = tree
+        for field in path:
+            node = node.setdefault(field, {})
+
+    def render(node: dict[str, dict]) -> str:
+        return " ".join(
+            name if not children else f"{name} {{ {render(children)} }}"
+            for name, children in node.items()
+        )
+
+    return render(tree)
+
+
+def value_at(node: Json, path: list[str]) -> Json:
+    for field in path:
+        if not isinstance(node, dict):
+            return None
+        node = node[field]
+    return node
+
+
+def argument(value: Json) -> str:
+    return str(value).lower() if isinstance(value, bool) else str(value)
+
+
+def query_for(client: Mapping[str, Json], table: Mapping[str, Json], since: str) -> str:
+    """Return the query for one page of `table`, of the rows changed since `since`."""
+    fetch = table["graphql"]
+    columns = table["columns"]
+    if not isinstance(fetch, dict) or not isinstance(columns, dict):
+        raise TypeError("a table needs a `graphql` mapping and a `columns` mapping")
+    changed = (
+        str(client["changed_since"])
+        .replace("{cursor}", str(fetch["cursor"]))
+        .replace("{value}", since)
+    )
+    given = fetch.get("arguments") or {}
+    arguments = ", ".join([
+        f"first: {fetch.get('page_size', client['page_size'])}",
+        "after: $after",
+        changed,
+        *(f"{name}: {argument(value)}" for name, value in dict(given).items()),
+    ])
+    fields = selection([origin_path(column) for column in columns.values()])
+    return (
+        f"query($after: String) {{ {fetch['field']}({arguments}) "
+        f"{{ nodes {{ {fields} }} pageInfo {{ hasNextPage endCursor }} }} }}"
+    )
+
+
+def table_resource(
+    client: Mapping[str, Json], table: Mapping[str, Json], post: Post
+) -> DltResource:
+    """Return the dlt resource that fetches `table` and declares its schema."""
+    fetch = table["graphql"]
+    columns = table["columns"]
+    if not isinstance(fetch, dict) or not isinstance(columns, dict):
+        raise TypeError("a table needs a `graphql` mapping and a `columns` mapping")
+    paths = {name: origin_path(column) for name, column in columns.items()}
+    cursor_column = next(name for name, path in paths.items() if path == [fetch["cursor"]])
+    list_field = str(fetch["field"])
+
+    @dlt.resource(
+        name=str(table["name"]),
+        primary_key=table["primary_key"],
+        columns=columns,
+        # A row with a column the file does not declare, or of another type, fails the run.
+        schema_contract={"columns": "freeze", "data_type": "freeze"},
+    )
+    def rows(
+        cursor: dlt.sources.incremental[str] = dlt.sources.incremental(
+            cursor_column, initial_value=START
+        ),
+    ) -> Iterator[dict[str, Json]]:
+        query = query_for(client, table, cursor.start_value or START)
+        after: Json = None
+        while True:
+            page = post(query, {"after": after})[list_field]
+            if not isinstance(page, dict):
+                raise TypeError(f"`{list_field}` did not return a page")
+            nodes, page_info = page["nodes"], page["pageInfo"]
+            if not isinstance(nodes, list) or not isinstance(page_info, dict):
+                raise TypeError(f"`{list_field}` did not return `nodes` and `pageInfo`")
+            for node in nodes:
+                yield {name: value_at(node, path) for name, path in paths.items()}
+            if not page_info["hasNextPage"]:
+                return
+            after = page_info["endCursor"]
+
+    # dlt keeps one `references` entry per referenced table, so relations travel as an annotation.
+    annotations = {key: value for key, value in table.items() if key.startswith("x-")}
+    rows.apply_hints(additional_table_hints=annotations)
+    return rows
+
+
+def http_post(url: str, authorization: str | None) -> Post:
+    """Return a `Post` that sends queries to `url`."""
+    headers = {"Authorization": authorization} if authorization else {}
+
+    def post(query: str, variables: Mapping[str, Json]) -> Mapping[str, Json]:
+        try:
+            response = requests.post(
+                url, json={"query": query, "variables": dict(variables)}, headers=headers
+            )
+        except requests.HTTPError as error:
+            raise QueryRefusedError(error.response.text) from None
+        body = response.json()
+        if body.get("errors"):
+            raise QueryRefusedError(body["errors"])
+        return body["data"]
+
+    return post
+
+
+def graphql_source(path: Path, post: Post) -> DltSource:
+    """Return the dlt source the source file at `path` describes."""
+    spec = yaml.safe_load(path.read_text())
+    client = spec["client"]
+
+    @dlt.source(name=spec["name"])
+    def source() -> list[DltResource]:
+        return [table_resource(client, table, post) for table in spec["resources"]]
+
+    return source()

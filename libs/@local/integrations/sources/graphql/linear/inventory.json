@@ -1,0 +1,602 @@
+{
+  "AccessKey": {
+    "access": "none",
+    "via": "",
+    "changes": "none"
+  },
+  "AgentActivity": {
+    "access": "list",
+    "via": "agentActivities",
+    "changes": "filter"
+  },
+  "AgentSession": {
+    "access": "list",
+    "via": "agentSessions",
+    "changes": "sort"
+  },
+  "AgentSessionNotification": {
+    "access": "shared",
+    "via": "notifications",
+    "changes": "filter"
+  },
+  "AgentSkill": {
+    "access": "list",
+    "via": "agentSkills",
+    "changes": "filter"
+  },
+  "AiPromptRules": {
+    "access": "parent",
+    "via": "DocumentContent.aiPromptRules",
+    "changes": "none"
+  },
+  "Attachment": {
+    "access": "list",
+    "via": "attachments",
+    "changes": "filter"
+  },
+  "AuditEntry": {
+    "access": "list",
+    "via": "auditEntries",
+    "changes": "filter"
+  },
+  "CodeRepository": {
+    "access": "none",
+    "via": "",
+    "changes": "none"
+  },
+  "Comment": {
+    "access": "list",
+    "via": "comments",
+    "changes": "filter"
+  },
+  "CustomView": {
+    "access": "list",
+    "via": "customViews",
+    "changes": "filter"
+  },
+  "CustomViewNotificationSubscription": {
+    "access": "shared",
+    "via": "notificationSubscriptions",
+    "changes": "sort"
+  },
+  "Customer": {
+    "access": "list",
+    "via": "customers",
+    "changes": "filter"
+  },
+  "CustomerNeed": {
+    "access": "list",
+    "via": "customerNeeds",
+    "changes": "filter"
+  },
+  "CustomerNeedNotification": {
+    "access": "shared",
+    "via": "notifications",
+    "changes": "filter"
+  },
+  "CustomerNotification": {
+    "access": "shared",
+    "via": "notifications",
+    "changes": "filter"
+  },
+  "CustomerNotificationSubscription": {
+    "access": "shared",
+    "via": "notificationSubscriptions",
+    "changes": "sort"
+  },
+  "CustomerStatus": {
+    "access": "list",
+    "via": "customerStatuses",
+    "changes": "sort"
+  },
+  "CustomerTier": {
+    "access": "list",
+    "via": "customerTiers",
+    "changes": "sort"
+  },
+  "Cycle": {
+    "access": "list",
+    "via": "cycles",
+    "changes": "filter"
+  },
+  "CycleNotificationSubscription": {
+    "access": "shared",
+    "via": "notificationSubscriptions",
+    "changes": "sort"
+  },
+  "Document": {
+    "access": "list",
+    "via": "documents",
+    "changes": "filter"
+  },
+  "DocumentContent": {
+    "access": "parent",
+    "via": "Comment.documentContent",
+    "changes": "none"
+  },
+  "DocumentContentHistory": {
+    "access": "none",
+    "via": "",
+    "changes": "none"
+  },
+  "DocumentContentRevision": {
+    "access": "none",
+    "via": "",
+    "changes": "none"
+  },
+  "DocumentNotification": {
+    "access": "shared",
+    "via": "notifications",
+    "changes": "filter"
+  },
+  "DocumentSearchResult": {
+    "access": "none",
+    "via": "",
+    "changes": "none"
+  },
+  "Draft": {
+    "access": "parent",
+    "via": "User.drafts",
+    "changes": "none"
+  },
+  "EmailIntakeAddress": {
+    "access": "list",
+    "via": "emailIntakeAddresses",
+    "changes": "sort"
+  },
+  "Emoji": {
+    "access": "list",
+    "via": "emojis",
+    "changes": "filter"
+  },
+  "EntityExternalLink": {
+    "access": "parent",
+    "via": "Initiative.links",
+    "changes": "none"
+  },
+  "ExternalUser": {
+    "access": "list",
+    "via": "externalUsers",
+    "changes": "sort"
+  },
+  "Facet": {
+    "access": "none",
+    "via": "",
+    "changes": "none"
+  },
+  "Favorite": {
+    "access": "list",
+    "via": "favorites",
+    "changes": "sort"
+  },
+  "GitAutomationState": {
+    "access": "parent",
+    "via": "GitAutomationTargetBranch.automationStates",
+    "changes": "none"
+  },
+  "GitAutomationTargetBranch": {
+    "access": "parent",
+    "via": "GitAutomationState.targetBranch",
+    "changes": "none"
+  },
+  "GithubTeam": {
+    "access": "none",
+    "via": "",
+    "changes": "none"
+  },
+  "IdentityProvider": {
+    "access": "parent",
+    "via": "OrganizationDomain.identityProvider",
+    "changes": "none"
+  },
+  "Initiative": {
+    "access": "list",
+    "via": "initiatives",
+    "changes": "filter"
+  },
+  "InitiativeHistory": {
+    "access": "parent",
+    "via": "Initiative.history",
+    "changes": "none"
+  },
+  "InitiativeLabel": {
+    "access": "list",
+    "via": "initiativeLabels",
+    "changes": "filter"
+  },
+  "InitiativeNotification": {
+    "access": "shared",
+    "via": "notifications",
+    "changes": "filter"
+  },
+  "InitiativeNotificationSubscription": {
+    "access": "shared",
+    "via": "notificationSubscriptions",
+    "changes": "sort"
+  },
+  "InitiativeRelation": {
+    "access": "list",
+    "via": "initiativeRelations",
+    "changes": "sort"
+  },
+  "InitiativeToProject": {
+    "access": "list",
+    "via": "initiativeToProjects",
+    "changes": "sort"
+  },
+  "InitiativeUpdate": {
+    "access": "list",
+    "via": "initiativeUpdates",
+    "changes": "filter"
+  },
+  "Integration": {
+    "access": "list",
+    "via": "integrations",
+    "changes": "sort"
+  },
+  "IntegrationTemplate": {
+    "access": "list",
+    "via": "integrationTemplates",
+    "changes": "sort"
+  },
+  "IntegrationsSettings": {
+    "access": "parent",
+    "via": "Initiative.integrationsSettings",
+    "changes": "none"
+  },
+  "Issue": {
+    "access": "list",
+    "via": "issues",
+    "changes": "filter"
+  },
+  "IssueHistory": {
+    "access": "parent",
+    "via": "Issue.history",
+    "changes": "none"
+  },
+  "IssueImport": {
+    "access": "parent",
+    "via": "IssueHistory.issueImport",
+    "changes": "none"
+  },
+  "IssueLabel": {
+    "access": "list",
+    "via": "issueLabels",
+    "changes": "filter"
+  },
+  "IssueNotification": {
+    "access": "shared",
+    "via": "notifications",
+    "changes": "filter"
+  },
+  "IssueRelation": {
+    "access": "list",
+    "via": "issueRelations",
+    "changes": "sort"
+  },
+  "IssueSearchResult": {
+    "access": "none",
+    "via": "",
+    "changes": "none"
+  },
+  "IssueToRelease": {
+    "access": "list",
+    "via": "issueToReleases",
+    "changes": "sort"
+  },
+  "JiraProject": {
+    "access": "list",
+    "via": "jiraProjects",
+    "changes": "filter"
+  },
+  "LabelNotificationSubscription": {
+    "access": "shared",
+    "via": "notificationSubscriptions",
+    "changes": "sort"
+  },
+  "OauthClientApproval": {
+    "access": "parent",
+    "via": "OauthClientApprovalNotification.oauthClientApproval",
+    "changes": "none"
+  },
+  "OauthClientApprovalNotification": {
+    "access": "shared",
+    "via": "notifications",
+    "changes": "filter"
+  },
+  "Organization": {
+    "access": "single",
+    "via": "organization",
+    "changes": "none"
+  },
+  "OrganizationDomain": {
+    "access": "none",
+    "via": "",
+    "changes": "none"
+  },
+  "OrganizationInvite": {
+    "access": "list",
+    "via": "organizationInvites",
+    "changes": "sort"
+  },
+  "OrganizationQuota": {
+    "access": "list",
+    "via": "quotas",
+    "changes": "none"
+  },
+  "PaidSubscription": {
+    "access": "parent",
+    "via": "Organization.subscription",
+    "changes": "none"
+  },
+  "PostNotification": {
+    "access": "shared",
+    "via": "notifications",
+    "changes": "filter"
+  },
+  "ProductAnnouncement": {
+    "access": "parent",
+    "via": "ProductAnnouncementNotification.productAnnouncement",
+    "changes": "none"
+  },
+  "ProductAnnouncementNotification": {
+    "access": "shared",
+    "via": "notifications",
+    "changes": "filter"
+  },
+  "Project": {
+    "access": "list",
+    "via": "projects",
+    "changes": "filter"
+  },
+  "ProjectAttachment": {
+    "access": "parent",
+    "via": "CustomerNeed.projectAttachment",
+    "changes": "none"
+  },
+  "ProjectHistory": {
+    "access": "parent",
+    "via": "Project.history",
+    "changes": "none"
+  },
+  "ProjectLabel": {
+    "access": "list",
+    "via": "projectLabels",
+    "changes": "filter"
+  },
+  "ProjectMilestone": {
+    "access": "list",
+    "via": "projectMilestones",
+    "changes": "filter"
+  },
+  "ProjectNotification": {
+    "access": "shared",
+    "via": "notifications",
+    "changes": "filter"
+  },
+  "ProjectNotificationSubscription": {
+    "access": "shared",
+    "via": "notificationSubscriptions",
+    "changes": "sort"
+  },
+  "ProjectRelation": {
+    "access": "list",
+    "via": "projectRelations",
+    "changes": "sort"
+  },
+  "ProjectSearchResult": {
+    "access": "none",
+    "via": "",
+    "changes": "none"
+  },
+  "ProjectStatus": {
+    "access": "list",
+    "via": "projectStatuses",
+    "changes": "sort"
+  },
+  "ProjectUpdate": {
+    "access": "list",
+    "via": "projectUpdates",
+    "changes": "filter"
+  },
+  "PullRequestComment": {
+    "access": "none",
+    "via": "",
+    "changes": "none"
+  },
+  "PullRequestNotification": {
+    "access": "shared",
+    "via": "notifications",
+    "changes": "filter"
+  },
+  "PullRequestPendingReview": {
+    "access": "none",
+    "via": "",
+    "changes": "none"
+  },
+  "PullRequestUserState": {
+    "access": "none",
+    "via": "",
+    "changes": "none"
+  },
+  "PushSubscription": {
+    "access": "none",
+    "via": "",
+    "changes": "none"
+  },
+  "Reaction": {
+    "access": "parent",
+    "via": "Comment.reactions",
+    "changes": "none"
+  },
+  "Release": {
+    "access": "list",
+    "via": "releases",
+    "changes": "filter"
+  },
+  "ReleaseHistory": {
+    "access": "parent",
+    "via": "Release.history",
+    "changes": "none"
+  },
+  "ReleaseNote": {
+    "access": "list",
+    "via": "releaseNotes",
+    "changes": "filter"
+  },
+  "ReleasePipeline": {
+    "access": "list",
+    "via": "releasePipelines",
+    "changes": "filter"
+  },
+  "ReleaseStage": {
+    "access": "list",
+    "via": "releaseStages",
+    "changes": "filter"
+  },
+  "Roadmap": {
+    "access": "parent",
+    "via": "RoadmapToProject.roadmap",
+    "changes": "none"
+  },
+  "RoadmapToProject": {
+    "access": "none",
+    "via": "",
+    "changes": "none"
+  },
+  "SemanticSearchResult": {
+    "access": "none",
+    "via": "",
+    "changes": "none"
+  },
+  "SesDomainIdentity": {
+    "access": "parent",
+    "via": "EmailIntakeAddress.sesDomainIdentity",
+    "changes": "none"
+  },
+  "Summary": {
+    "access": "none",
+    "via": "",
+    "changes": "none"
+  },
+  "Team": {
+    "access": "list",
+    "via": "teams",
+    "changes": "filter"
+  },
+  "TeamMembership": {
+    "access": "list",
+    "via": "teamMemberships",
+    "changes": "sort"
+  },
+  "TeamNotificationSubscription": {
+    "access": "shared",
+    "via": "notificationSubscriptions",
+    "changes": "sort"
+  },
+  "TeamPinnedResource": {
+    "access": "parent",
+    "via": "Document.teamPinnedResources",
+    "changes": "none"
+  },
+  "TeamResourceSection": {
+    "access": "parent",
+    "via": "Team.resourceSections",
+    "changes": "none"
+  },
+  "Template": {
+    "access": "list",
+    "via": "templates",
+    "changes": "none"
+  },
+  "TimeSchedule": {
+    "access": "list",
+    "via": "timeSchedules",
+    "changes": "sort"
+  },
+  "TriageResponsibility": {
+    "access": "list",
+    "via": "triageResponsibilities",
+    "changes": "sort"
+  },
+  "UsageAlert": {
+    "access": "list",
+    "via": "usageAlerts",
+    "changes": "filter"
+  },
+  "UsageAlertNotification": {
+    "access": "shared",
+    "via": "notifications",
+    "changes": "filter"
+  },
+  "User": {
+    "access": "list",
+    "via": "users",
+    "changes": "filter"
+  },
+  "UserNotificationSubscription": {
+    "access": "shared",
+    "via": "notificationSubscriptions",
+    "changes": "sort"
+  },
+  "UserSettings": {
+    "access": "single",
+    "via": "userSettings",
+    "changes": "none"
+  },
+  "ViewPreferences": {
+    "access": "parent",
+    "via": "CustomView.userViewPreferences",
+    "changes": "none"
+  },
+  "Webhook": {
+    "access": "list",
+    "via": "webhooks",
+    "changes": "sort"
+  },
+  "WelcomeMessage": {
+    "access": "parent",
+    "via": "DocumentContent.welcomeMessage",
+    "changes": "none"
+  },
+  "WelcomeMessageNotification": {
+    "access": "shared",
+    "via": "notifications",
+    "changes": "filter"
+  },
+  "WorkflowCronJobDefinition": {
+    "access": "none",
+    "via": "",
+    "changes": "none"
+  },
+  "WorkflowDefinition": {
+    "access": "parent",
+    "via": "Favorite.workflowDefinition",
+    "changes": "none"
+  },
+  "WorkflowDefinitionNotification": {
+    "access": "shared",
+    "via": "notifications",
+    "changes": "filter"
+  },
+  "WorkflowState": {
+    "access": "list",
+    "via": "workflowStates",
+    "changes": "filter"
+  },
+  "WorkspaceAnnouncementNotification": {
+    "access": "shared",
+    "via": "notifications",
+    "changes": "filter"
+  },
+  "WorkspacePinnedResource": {
+    "access": "list",
+    "via": "workspacePinnedResources",
+    "changes": "none"
+  },
+  "WorkspaceResourceSection": {
+    "access": "list",
+    "via": "workspaceResourceSections",
+    "changes": "none"
+  }
+}
