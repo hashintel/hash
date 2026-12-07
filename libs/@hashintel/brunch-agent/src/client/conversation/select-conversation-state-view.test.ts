@@ -182,3 +182,101 @@ test("without an approval gate, calls show their runner's status", () => {
   );
   expect(view.calls).toEqual({ "call-remove": { status: "running" } });
 });
+
+const browserTools = {
+  runsInBrowser: (toolName: string) => toolName !== "serverLookup",
+};
+
+/** Submission `submission-9`, its reply holding these tool parts, settled by `settlements`. */
+const withToolParts = (
+  parts: readonly (readonly [
+    string,
+    string,
+    "input-available" | "output-available",
+  ])[],
+  settlements: readonly ConversationRecordSettlement[] = [],
+): ConversationState => ({
+  ...initialConversationState,
+  observation: {
+    phase: "live",
+    record: {
+      conversationId: "conversation-1",
+      messages: [
+        message("user", "submission-9"),
+        {
+          ...message("assistant", "submission-9"),
+          parts: parts.map(([toolCallId, toolName, state]) =>
+            state === "input-available"
+              ? { type: "dynamic-tool", toolCallId, toolName, state, input: {} }
+              : {
+                  type: "dynamic-tool",
+                  toolCallId,
+                  toolName,
+                  state,
+                  input: {},
+                  output: {},
+                },
+          ),
+        },
+      ],
+      settlements,
+    },
+    error: undefined,
+  },
+});
+
+test("an issued browser call of a submission another page started is held elsewhere", () => {
+  const view = selectConversationStateView(
+    withToolParts([
+      ["call-waiting", "removePlace", "input-available"],
+      ["call-answered", "readNetOutline", "output-available"],
+      ["call-server", "serverLookup", "input-available"],
+    ]),
+    undefined,
+    browserTools,
+  );
+  expect(view.calls).toEqual({ "call-waiting": { status: "held-elsewhere" } });
+});
+
+test("no call is held elsewhere once its submission settled, nor in a submission this page started", () => {
+  const settled = withToolParts(
+    [["call-waiting", "removePlace", "input-available"]],
+    [{ submissionId: "submission-9", outcome: "aborted" }],
+  );
+  expect(
+    selectConversationStateView(settled, undefined, browserTools).calls,
+  ).toEqual({});
+
+  const startedHere = {
+    ...withToolParts([["call-waiting", "removePlace", "input-available"]]),
+    submissionsStartedHere: new Set(["submission-9"]),
+  };
+  expect(
+    selectConversationStateView(startedHere, undefined, browserTools).calls,
+  ).toEqual({});
+});
+
+test("no call is held elsewhere while this page's send is being admitted, as it may be that send's", () => {
+  const state: ConversationState = {
+    ...withToolParts([["call-waiting", "removePlace", "input-available"]]),
+    sends: [
+      {
+        messageId: "page-1",
+        text: "Hello.",
+        context: undefined,
+        state: "sending",
+      },
+    ],
+  };
+  expect(
+    selectConversationStateView(state, undefined, browserTools).calls,
+  ).toEqual({});
+});
+
+test("without tools, no call is held elsewhere", () => {
+  expect(
+    selectConversationStateView(
+      withToolParts([["call-waiting", "removePlace", "input-available"]]),
+    ).calls,
+  ).toEqual({});
+});
