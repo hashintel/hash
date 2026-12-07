@@ -35,25 +35,6 @@ const formatDate = (value: string, pattern: string) => {
   return isValid(date) ? format(date, pattern) : value;
 };
 
-/* In English, as dates are, and as a condition's number is written. `-0` reads as 0, as it did before rounding. */
-const decimalsFormat = new Intl.NumberFormat("en-US", {
-  maximumFractionDigits: 3,
-  signDisplay: "negative",
-});
-/* Cut rather than rounded, so a value just below 1, such as a confidence of 0.9996, doesn't read as 1. */
-const significantFormat = new Intl.NumberFormat("en-US", {
-  maximumSignificantDigits: 3,
-  roundingMode: "trunc",
-  signDisplay: "negative",
-});
-
-/**
- * Up to 3 decimals, so a computed value such as 0.32500000000000007 reads as 0.325, but 3 significant digits below 1,
- * so a small number doesn't read as 0.
- */
-const formatNumber = (value: number) =>
-  (Math.abs(value) < 1 ? significantFormat : decimalsFormat).format(value);
-
 /**
  * How each kind's value shows: as text, as the entity it names, or, for `null`, only described. Every kind needs a
  * decision, so a new one can't show as something it isn't.
@@ -84,7 +65,7 @@ const kindDisplays: {
     text: (sheet) =>
       "spreadsheetId" in sheet ? sheet.spreadsheetId : sheet.newSheetName,
   },
-  Number: { text: formatNumber },
+  Number: { text: String },
   PersistedEntityMetadata: { entityId: ({ entityId }) => entityId },
   PropertyObjectWithMetadata: null,
   PropertyPatch: null,
