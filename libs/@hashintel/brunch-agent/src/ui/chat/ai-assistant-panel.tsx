@@ -12,6 +12,7 @@ import { useAui } from "@assistant-ui/react";
 import {
   useEffect,
   useImperativeHandle,
+  useMemo,
   useRef,
   useState,
   type Ref,
@@ -219,10 +220,17 @@ const ConversationAiAssistantPanel = ({
     starterChips: aiAssistant.starterChips,
   });
 
-  const hiddenAutomaticToolNames = new Set(
-    aiAssistant.automaticTools
-      ?.filter(({ visibility }) => visibility === "hidden")
-      .map(({ toolName }) => toolName),
+  // The transcript draws a finished message again when this set changes, so
+  // it changes only with the tools: not on a keystroke or a streamed chunk.
+  const { automaticTools } = aiAssistant;
+  const hiddenAutomaticToolNames = useMemo(
+    () =>
+      new Set(
+        automaticTools
+          ?.filter(({ visibility }) => visibility === "hidden")
+          .map(({ toolName }) => toolName),
+      ),
+    [automaticTools],
   );
 
   // Only the composer's Send and Stop go through the conversation runtime;
