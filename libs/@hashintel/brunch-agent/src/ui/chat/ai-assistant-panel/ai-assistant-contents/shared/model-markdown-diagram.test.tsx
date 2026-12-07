@@ -109,6 +109,20 @@ describe("mermaid diagrams", () => {
     expect(container.textContent).toContain("Parse error on line 2");
   });
 
+  test("a settled failure shows Pele's message as text, never as markup", async () => {
+    const source = "flowchart TD\n  A --> <img src=x onerror=alert(1)>";
+    const { container } = render(
+      <ModelMarkdown>{fence(source)}</ModelMarkdown>,
+    );
+
+    await waitFor(() => expect(diagramState(container)).toBe("failed"));
+    const failed = container.querySelector("[data-diagram='failed']")!;
+    const message = failed.lastElementChild!;
+    expect(message.textContent).toContain("<img");
+    expect(message.children).toHaveLength(0);
+    expect(failed.querySelector("img, [onerror]")).toBeNull();
+  });
+
   test("a settled diagram is not drawn again on re-render", async () => {
     const markdown = fence(validSource);
     const { container, rerender } = render(
