@@ -41,6 +41,7 @@ import {
   visibleNetView,
 } from "../../platform/fold-boundaries/support";
 import { allEntries, kindsOf } from "../../platform/support";
+import { dropSchema } from "../../postgres-storages";
 import { runChildToKillPoint } from "./process-kill/child-process";
 import {
   compactionPolicy,
@@ -64,7 +65,7 @@ const location = async (
     return {
       spec: { kind, schema },
       drop: async () => {
-        await admin.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
+        await dropSchema(admin, schema);
       },
     };
   }

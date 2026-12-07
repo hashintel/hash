@@ -7,8 +7,8 @@
  * It measures itself, without changing the server: the model step counts
  * the calls in flight; the pool says how many clients wait for a
  * connection; and `PostgresStorage`'s prototype is wrapped to count fence
- * failures (a commit refused because a later opener owns the schema),
- * ownership checks that find the schema moved (each makes the registry
+ * failures (a commit refused because a later opener owns the storage),
+ * ownership checks that find the storage moved (each makes the registry
  * reopen the conversation), and when each generation's request phase is
  * committed. The time from that commit to the model call is the request's
  * wait, the request slot's queue included.
@@ -20,7 +20,6 @@ import { performance } from "node:perf_hooks";
 
 import { Pool } from "pg";
 
-import { conversationSchema } from "../../../src/server/conversation-storage";
 import { startDurableAgentsServer } from "../../../src/server/start-durable-agents-server";
 import {
   poolLimitsFromEnvironment,
@@ -51,7 +50,7 @@ export type ServerStats = {
   readonly peakPoolTotal: number;
   readonly peakPoolWaiting: number;
   readonly fenceFailures: number;
-  /** Ownership checks that found the schema owned elsewhere. */
+  /** Ownership checks that found the storage owned elsewhere. */
   readonly ownershipLost: number;
   /** Conversations this process committed to: the ones it served, taken over ones included. */
   readonly conversationsWritten: number;
@@ -59,13 +58,9 @@ export type ServerStats = {
   readonly commitErrors: Readonly<Record<string, number>>;
 };
 
-/** The schema a storage writes, from its private table names. */
-const schemaOf = (storage: PostgresStorage) => {
-  const { tables } = storage as unknown as {
-    readonly tables: { readonly durableMetadata: string };
-  };
-  return /^"([^"]+)"/u.exec(tables.durableMetadata)?.[1] ?? "?";
-};
+/** The key of a storage, its conversation's ID, from its private field. */
+const keyOf = (storage: PostgresStorage) =>
+  (storage as unknown as { readonly storageKey: string }).storageKey;
 
 const fenceMessage = "is owned by a storage opened later";
 
@@ -93,21 +88,20 @@ const createStats = () => {
   let ownershipLost = 0;
   const written = new Set<string>();
   const commitErrors: Record<string, number> = {};
-  /** Per schema, the newest request-phase commit not yet followed by its model call: one generation at a time. */
+  /** Per conversation, the newest request-phase commit not yet followed by its model call: one generation at a time. */
   const requested = new Map<string, number>();
   const seenRequests = new Set<string>();
 
-  const requestCommitted = (schema: string, key: string) => {
-    if (seenRequests.has(`${schema}/${key}`)) return;
-    seenRequests.add(`${schema}/${key}`);
-    requested.set(schema, performance.now());
+  const requestCommitted = (conversationId: string, key: string) => {
+    if (seenRequests.has(`${conversationId}/${key}`)) return;
+    seenRequests.add(`${conversationId}/${key}`);
+    requested.set(conversationId, performance.now());
     peakRequestsWaiting = Math.max(peakRequestsWaiting, requested.size);
   };
 
   const modelCall = (conversationId: string) => {
-    const schema = conversationSchema(conversationId);
-    const since = requested.get(schema);
-    requested.delete(schema);
+    const since = requested.get(conversationId);
+    requested.delete(conversationId);
     if (since === undefined) unmatchedModelCalls += 1;
     else newRequestWaitsMs.push(performance.now() - since);
     modelCalls += 1;
@@ -133,11 +127,11 @@ const createStats = () => {
     ) {
       try {
         const result = await commit.apply(this, args);
-        written.add(schemaOf(this));
+        written.add(keyOf(this));
         for (const batch of args[0])
           for (const write of batch) {
             const key = requestPhaseOf(write);
-            if (key !== undefined) requestCommitted(schemaOf(this), key);
+            if (key !== undefined) requestCommitted(keyOf(this), key);
           }
         return result;
       } catch (error) {
@@ -145,8 +139,8 @@ const createStats = () => {
         if (message.includes(fenceMessage)) fenceFailures += 1;
         else {
           const kind = message.replaceAll(
-            /durable_chat_[0-9a-f]+/gu,
-            "<schema>",
+            /Postgres storage "(?:[^"\\]|\\.)*"/gu,
+            "Postgres storage <key>",
           );
           commitErrors[kind] = (commitErrors[kind] ?? 0) + 1;
         }

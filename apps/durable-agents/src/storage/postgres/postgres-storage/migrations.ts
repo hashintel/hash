@@ -1,14 +1,28 @@
 /**
- * Postgres rendering of Pi Durable's SQLite tables (`dist/storage/sqlite/migrations.js` in 1.4.0), one Postgres schema
- * per storage. Columns and indexes match SQLite's; SQLite's two migrations collapse into one because a new Postgres
- * schema has no history. Records stay JSON text rather than `jsonb`: `jsonb` rejects the `\u0000` and lone-surrogate
+ * Postgres rendering of Pi Durable's SQLite schema (`dist/storage/sqlite/migrations.js` in 1.6.1), version for version,
+ * in one Postgres schema shared by many storages.
+ *
+ * - **Pi Durable's track** (`durableMigrations`, versioned in `durable_schema` as SQLite versions it): the same nine
+ *   tables, columns, `CHECK`s and indexes, plus one partition column, `storage_id`, which leads every primary key and
+ *   index. `durable_metadata` is keyed by `storage_id` in place of SQLite's `singleton`, so one storage's rows across the
+ *   tables are exactly one Pi Durable SQLite database's rows. The partition column is part of how each upstream version
+ *   is rendered rather than a later migration, since every index an upstream version creates must lead with it.
+ * - **The host's track** (`hostMigrations`, versioned in `durable_host_schema`): what SQLite has no counterpart for,
+ *   starting with `durable_storages`, which maps each storage key to its `storage_id` and holds the owner fence.
+ *
+ * Where the rendering differs from SQLite: `BOOLEAN` for SQLite's 0/1 integers, `BIGINT` for its integers (`next_id`
+ * included, which SQLite keeps as text only because `node:sqlite` cannot read unsafe integers), no `STRICT`, and no
+ * `json_valid` checks. Records stay JSON text rather than `jsonb`: `jsonb` rejects the `\u0000` and lone-surrogate
  * escapes that `JSON.stringify` writes, and the conformance suite stores lone surrogates.
  *
  * Ported from MIT-licensed Pi Durable; see `NOTICE.md` at the app root for its copyright and permission notice.
  */
 
 export type PostgresTables = {
+  readonly schema: string;
   readonly durableSchema: string;
+  readonly durableHostSchema: string;
+  readonly durableStorages: string;
   readonly durableMetadata: string;
   readonly recordIds: string;
   readonly conversations: string;
@@ -17,6 +31,11 @@ export type PostgresTables = {
   readonly submissions: string;
   readonly documents: string;
   readonly documentRevisions: string;
+};
+
+export type PostgresMigration = {
+  readonly version: number;
+  readonly statements: readonly string[];
 };
 
 /** Schema names are interpolated into SQL, so only plain lowercase identifiers are accepted. */
@@ -30,7 +49,10 @@ export const createPostgresTables = (schema: string): PostgresTables => {
   }
   const table = (name: string) => `"${schema}".${name}`;
   return {
+    schema,
     durableSchema: table("durable_schema"),
+    durableHostSchema: table("durable_host_schema"),
+    durableStorages: table("durable_storages"),
     durableMetadata: table("durable_metadata"),
     recordIds: table("record_ids"),
     conversations: table("conversations"),
@@ -42,68 +64,77 @@ export const createPostgresTables = (schema: string): PostgresTables => {
   };
 };
 
-export const createPostgresMigrations = (
+/** Pi Durable's SQLite migrations, one Postgres migration per upstream version, partitioned by `storage_id`. */
+export const durableMigrations = (
   tables: PostgresTables,
-): readonly {
-  readonly version: number;
-  readonly statements: readonly string[];
-}[] => [
+): readonly PostgresMigration[] => [
   {
     version: 1,
     statements: [
       `CREATE TABLE ${tables.durableMetadata} (
-        singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+        storage_id BIGINT PRIMARY KEY,
         next_id BIGINT NOT NULL,
         next_seq BIGINT NOT NULL
       )`,
-      `INSERT INTO ${tables.durableMetadata} (singleton, next_id, next_seq) VALUES (1, 2, 1)`,
       `CREATE TABLE ${tables.recordIds} (
-        id BIGINT PRIMARY KEY,
-        record_type TEXT NOT NULL CHECK (record_type IN ('conversation', 'entry', 'task', 'submission', 'document'))
+        storage_id BIGINT NOT NULL,
+        id BIGINT NOT NULL,
+        record_type TEXT NOT NULL CHECK (record_type IN ('conversation', 'entry', 'task', 'submission', 'document')),
+        PRIMARY KEY (storage_id, id)
       )`,
       `CREATE TABLE ${tables.conversations} (
-        id BIGINT PRIMARY KEY,
+        storage_id BIGINT NOT NULL,
+        id BIGINT NOT NULL,
         owner_conversation_id BIGINT,
         owner_task_id BIGINT,
-        record TEXT NOT NULL
+        record TEXT NOT NULL,
+        PRIMARY KEY (storage_id, id)
       )`,
-      `CREATE INDEX conversations_by_owner_conversation ON ${tables.conversations} (owner_conversation_id, id)`,
-      `CREATE INDEX conversations_by_owner_task ON ${tables.conversations} (owner_task_id, id)`,
+      `CREATE INDEX conversations_by_owner_conversation ON ${tables.conversations} (storage_id, owner_conversation_id, id)`,
+      `CREATE INDEX conversations_by_owner_task ON ${tables.conversations} (storage_id, owner_task_id, id)`,
       `CREATE TABLE ${tables.entries} (
-        id BIGINT PRIMARY KEY,
+        storage_id BIGINT NOT NULL,
+        id BIGINT NOT NULL,
         conversation_id BIGINT NOT NULL,
         head BIGINT,
         commit_seq BIGINT NOT NULL,
-        record TEXT NOT NULL
+        record TEXT NOT NULL,
+        PRIMARY KEY (storage_id, id)
       )`,
-      `CREATE INDEX entries_by_conversation ON ${tables.entries} (conversation_id, id DESC)`,
-      `CREATE INDEX entry_heads_by_conversation ON ${tables.entries} (conversation_id, id DESC) WHERE head IS NOT NULL`,
+      `CREATE INDEX entries_by_conversation ON ${tables.entries} (storage_id, conversation_id, id DESC)`,
+      `CREATE INDEX entry_heads_by_conversation ON ${tables.entries} (storage_id, conversation_id, id DESC) WHERE head IS NOT NULL`,
       `CREATE TABLE ${tables.tasks} (
-        id BIGINT PRIMARY KEY,
+        storage_id BIGINT NOT NULL,
+        id BIGINT NOT NULL,
         conversation_id BIGINT NOT NULL,
         kind TEXT NOT NULL,
-        status TEXT NOT NULL CHECK (status IN ('pending', 'running', 'waiting', 'sleeping', 'completing', 'terminal')),
+        status TEXT NOT NULL CONSTRAINT tasks_status_check
+          CHECK (status IN ('pending', 'running', 'waiting', 'completing', 'terminal')),
         abort_requested BOOLEAN NOT NULL,
         background BOOLEAN NOT NULL,
-        record TEXT NOT NULL
+        record TEXT NOT NULL,
+        PRIMARY KEY (storage_id, id)
       )`,
-      `CREATE INDEX tasks_by_status ON ${tables.tasks} (status, id)`,
-      `CREATE INDEX tasks_by_conversation ON ${tables.tasks} (conversation_id, id)`,
-      `CREATE INDEX tasks_by_kind ON ${tables.tasks} (kind, id)`,
-      `CREATE INDEX tasks_by_abort_requested ON ${tables.tasks} (abort_requested, id)`,
-      `CREATE INDEX tasks_by_background ON ${tables.tasks} (background, id)`,
+      `CREATE INDEX tasks_by_status ON ${tables.tasks} (storage_id, status, id)`,
+      `CREATE INDEX tasks_by_conversation ON ${tables.tasks} (storage_id, conversation_id, id)`,
+      `CREATE INDEX tasks_by_kind ON ${tables.tasks} (storage_id, kind, id)`,
+      `CREATE INDEX tasks_by_abort_requested ON ${tables.tasks} (storage_id, abort_requested, id)`,
+      `CREATE INDEX tasks_by_background ON ${tables.tasks} (storage_id, background, id)`,
       `CREATE TABLE ${tables.submissions} (
-        id BIGINT PRIMARY KEY,
+        storage_id BIGINT NOT NULL,
+        id BIGINT NOT NULL,
         conversation_id BIGINT NOT NULL,
         request_id TEXT,
         status TEXT NOT NULL CHECK (status IN ('queued', 'placed', 'done', 'unanswered')),
-        record TEXT NOT NULL
+        record TEXT NOT NULL,
+        PRIMARY KEY (storage_id, id)
       )`,
-      `CREATE INDEX submissions_by_request ON ${tables.submissions} (conversation_id, request_id)`,
-      `CREATE INDEX submissions_by_conversation ON ${tables.submissions} (conversation_id, id)`,
-      `CREATE INDEX submissions_by_status ON ${tables.submissions} (status, id)`,
+      `CREATE INDEX submissions_by_request ON ${tables.submissions} (storage_id, conversation_id, request_id)`,
+      `CREATE INDEX submissions_by_conversation ON ${tables.submissions} (storage_id, conversation_id, id)`,
+      `CREATE INDEX submissions_by_status ON ${tables.submissions} (storage_id, status, id)`,
       `CREATE TABLE ${tables.documents} (
-        id BIGINT PRIMARY KEY,
+        storage_id BIGINT NOT NULL,
+        id BIGINT NOT NULL,
         kind TEXT NOT NULL,
         family BOOLEAN NOT NULL,
         key_value TEXT NOT NULL,
@@ -111,28 +142,50 @@ export const createPostgresMigrations = (
         owner_id BIGINT NOT NULL,
         created_at BIGINT NOT NULL,
         retired_at BIGINT,
-        record TEXT NOT NULL
+        record TEXT NOT NULL,
+        PRIMARY KEY (storage_id, id)
       )`,
       `CREATE INDEX documents_by_address
-        ON ${tables.documents} (kind, scope_kind, owner_id, family, key_value, created_at DESC, retired_at)`,
-      `CREATE INDEX documents_by_scope ON ${tables.documents} (scope_kind, owner_id, id)`,
-      `CREATE INDEX documents_by_scope_kind ON ${tables.documents} (scope_kind, owner_id, kind, id)`,
+        ON ${tables.documents} (storage_id, kind, scope_kind, owner_id, family, key_value, created_at DESC, retired_at)`,
+      `CREATE INDEX documents_by_scope ON ${tables.documents} (storage_id, scope_kind, owner_id, id)`,
+      `CREATE INDEX documents_by_scope_kind ON ${tables.documents} (storage_id, scope_kind, owner_id, kind, id)`,
       `CREATE TABLE ${tables.documentRevisions} (
+        storage_id BIGINT NOT NULL,
         document_id BIGINT NOT NULL,
         seq BIGINT NOT NULL,
         kind TEXT NOT NULL CHECK (kind IN ('base', 'delta')),
         version INTEGER NOT NULL,
         content TEXT NOT NULL,
-        PRIMARY KEY (document_id, seq)
+        PRIMARY KEY (storage_id, document_id, seq)
       )`,
-      `CREATE INDEX document_revisions_by_kind ON ${tables.documentRevisions} (document_id, kind, seq DESC)`,
+      `CREATE INDEX document_revisions_by_kind ON ${tables.documentRevisions} (storage_id, document_id, kind, seq DESC)`,
     ],
   },
   {
-    // Not in SQLite, whose storage has one process by construction: the token of the storage that owns the schema.
+    // SQLite rebuilds the table to change its CHECK; Postgres changes the constraint in place.
     version: 2,
     statements: [
-      `ALTER TABLE ${tables.durableMetadata} ADD COLUMN owner_token TEXT`,
+      `ALTER TABLE ${tables.tasks} DROP CONSTRAINT tasks_status_check`,
+      `ALTER TABLE ${tables.tasks} ADD CONSTRAINT tasks_status_check
+        CHECK (status IN ('pending', 'running', 'waiting', 'sleeping', 'completing', 'terminal'))`,
+    ],
+  },
+];
+
+/** The host's own tables, which Pi Durable's SQLite schema has no counterpart for. */
+export const hostMigrations = (
+  tables: PostgresTables,
+): readonly PostgresMigration[] => [
+  {
+    // One row per storage: its key, the `storage_id` that partitions Pi Durable's tables, and the token of the
+    // storage that owns it. Opening a storage takes ownership; a commit locks this row and checks the token.
+    version: 1,
+    statements: [
+      `CREATE TABLE ${tables.durableStorages} (
+        storage_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+        storage_key TEXT NOT NULL UNIQUE,
+        owner_token TEXT
+      )`,
     ],
   },
 ];

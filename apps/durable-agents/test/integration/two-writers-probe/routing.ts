@@ -1,7 +1,7 @@
 /**
  * Routing scenarios for the two-writers probe: one conversation whose
  * requests a load balancer spreads over two server instances, each a
- * Harness over the same Postgres schema with the newest-opener-wins fence.
+ * Harness over the same Postgres storage with the newest-opener-wins fence.
  *
  * An instance is the host around a Harness: it opens on its first request,
  * and when its Session has failed it reopens, taking ownership back, before
@@ -10,7 +10,7 @@
  * scenario picks the instance for each one.
  *
  * The driver plays the user and the browser. It learns of an issued call and
- * of an answer by reading the schema through a read-only storage, as a panel
+ * of an answer by reading the storage through a read-only storage, as a panel
  * would through whichever instance streams to it, so its waiting takes no
  * ownership. Every commit an instance's storage stores or the fence refuses
  * is counted per instance.
@@ -42,6 +42,7 @@ import {
   type PostgresStorage,
 } from "../../../src/storage/postgres/postgres-storage";
 import { print } from "../../browser-call/proof/server-process";
+import { dropSchema } from "../../postgres-storages";
 import {
   fauxAssistantMessage,
   fauxToolCall,
@@ -188,7 +189,7 @@ const createInstance = (
     const registry = createRegistry();
     registry.install(browserCallExtension);
     const storage = countCommits(
-      await openPostgresStorage({ pool: poolConfig, schema }),
+      await openPostgresStorage({ pool: poolConfig, schema, key: "storage" }),
       (seqs) => {
         stats.commitsStored++;
         for (const seq of seqs) {
@@ -258,7 +259,7 @@ const createInstance = (
     open,
     serve,
     sessionState,
-    /** Open and not failed, but another storage opened since: it no longer owns the schema and does not know it. */
+    /** Open and not failed, but another storage opened since: it no longer owns the storage and does not know it. */
     stale: () => harness !== undefined && !failed && ownOpen < opens.latest(),
     modelRequests: () => state.callCount,
     close: async () => {
@@ -291,10 +292,11 @@ const runScenario = async (scenario: Scenario) => {
     A: createInstance("A", schema, opens),
     B: createInstance("B", schema, opens),
   };
-  // Read-only: takes no ownership. Created first, so it also creates the schema.
+  // Read-only: takes no ownership. Created first, so it also creates the schema and the storage.
   const observer = await openPostgresStorage({
     pool: poolConfig,
     schema,
+    key: "storage",
     readOnly: true,
   });
   const log: string[] = [];
@@ -623,7 +625,7 @@ const runScenario = async (scenario: Scenario) => {
       instances.B.close(),
       observer.close(context),
     ]);
-    await admin.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
+    await dropSchema(admin, schema);
     await admin.end();
   }
 };

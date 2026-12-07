@@ -44,7 +44,7 @@ import { Pool, type PoolClient } from "pg";
 import { afterAll, expect, test } from "vitest";
 
 import {
-  conversationSchema,
+  conversationsSchema,
   postgresConversationExists,
 } from "../../src/server/conversation-storage";
 import { createDurableAgentsServer } from "../../src/server/durable-agents-server";
@@ -57,6 +57,7 @@ import {
   postgresConfigFromEnvironment,
 } from "../../src/storage/postgres/postgres-config";
 import { openPostgresStorage } from "../../src/storage/postgres/postgres-storage";
+import { deleteStorage } from "../postgres-storages";
 import { scriptedModel } from "../scripted-model";
 
 const context = BACKGROUND_CONTEXT;
@@ -76,8 +77,7 @@ const shortRetryMs = 1500;
  */
 const longHoldMs = waitMs + shortRetryMs + 2 * waitMs + 500;
 
-const dropSchema = (chatId: string) =>
-  admin.query(`DROP SCHEMA IF EXISTS "${conversationSchema(chatId)}" CASCADE`);
+const dropStorage = (chatId: string) => deleteStorage(admin, chatId);
 
 const drain = async (stream: ReadableStream<UIMessageChunk>) => {
   const chunks: UIMessageChunk[] = [];
@@ -147,7 +147,7 @@ test("a request that gets no pool connection in time is answered 503 with Retry-
     held?.release();
     await server.close();
     await pool.end();
-    await Promise.all([dropSchema(chatId), dropSchema(unknownId)]);
+    await Promise.all([dropStorage(chatId), dropStorage(unknownId)]);
   }
 });
 
@@ -211,7 +211,7 @@ test("the production server reports a Harness failed by a commit without a conne
     held?.release();
     await server.close();
     await pool.end();
-    await dropSchema(chatId);
+    await dropStorage(chatId);
   }
 });
 
@@ -239,7 +239,8 @@ const startInstance = (
     openStorage: (conversationId) =>
       openPostgresStorage({
         pool,
-        schema: conversationSchema(conversationId),
+        schema: conversationsSchema,
+        key: conversationId,
         transientRetryMs,
       }),
     storageExists: postgresConversationExists(pool),
@@ -387,7 +388,7 @@ test("a model step's commit that waits out a brief pool exhaustion is stored on 
   } finally {
     await instance.released();
     await instance.close();
-    await dropSchema(chatId);
+    await dropStorage(chatId);
   }
 });
 
@@ -431,7 +432,7 @@ test("a tool result's commit that waits out a brief pool exhaustion is stored on
   } finally {
     await instance.released();
     await instance.close();
-    await dropSchema(chatId);
+    await dropStorage(chatId);
   }
 });
 
@@ -473,7 +474,7 @@ test("a model step's commit that gets no connection within the retry window fail
     expect(entries.filter((entry) => AssistantEntry.is(entry))).toHaveLength(1);
   } finally {
     await instance.close();
-    await dropSchema(chatId);
+    await dropStorage(chatId);
   }
 });
 
@@ -533,7 +534,7 @@ test("a tool result's commit that gets no connection within the retry window fai
     expect(instance.modelRequests()).toBe(2);
   } finally {
     await instance.close();
-    await dropSchema(chatId);
+    await dropStorage(chatId);
   }
 });
 
@@ -611,6 +612,6 @@ test("a request right after a commit fails the Harness, while its close still wa
     expect(workRuns).toBe(1);
   } finally {
     await instance.close();
-    await dropSchema(chatId);
+    await dropStorage(chatId);
   }
 });

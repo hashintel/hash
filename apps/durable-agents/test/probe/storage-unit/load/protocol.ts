@@ -9,10 +9,10 @@ export type ServeConfig = {
   readonly mode: Mode;
   readonly runId: string;
   /**
-   * The run's schemas, each created by the driver for this run: one in `web`
-   * mode, one per name, in order, in `conversation` mode.
+   * The run's one schema, created by the driver for this run: every storage
+   * is keyed in it, `web` in `web` mode, one per name in `conversation` mode.
    */
-  readonly schemas: readonly string[];
+  readonly schema: string;
   readonly names: readonly string[];
   readonly latencyMs: readonly [number, number];
   readonly requestSlots: number;

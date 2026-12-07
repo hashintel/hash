@@ -54,6 +54,7 @@ import {
   scriptedModel,
   withNetViewMark,
 } from "../../platform/fold-boundaries/support";
+import { dropSchema } from "../../postgres-storages";
 
 import type { NetViewMark } from "../../../src/net-state/visible-net-view";
 import type { Message } from "@earendil-works/pi-ai";
@@ -251,7 +252,11 @@ describe("context reads on Postgres", () => {
         // Build with one Harness, measure with another: the reads are the host's, from a fresh process state.
         const builder = scriptedModel();
         const built = await openFoldHarness(
-          await openPostgresStorage({ pool: poolConfig, schema }),
+          await openPostgresStorage({
+            pool: poolConfig,
+            schema,
+            key: "storage",
+          }),
           builder,
         );
         const buildStart = performance.now();
@@ -264,7 +269,11 @@ describe("context reads on Postgres", () => {
 
         const faux = scriptedModel();
         const probe = await openFoldHarness(
-          await openPostgresStorage({ pool: poolConfig, schema }),
+          await openPostgresStorage({
+            pool: poolConfig,
+            schema,
+            key: "storage",
+          }),
           faux,
         );
         try {
@@ -323,7 +332,7 @@ describe("context reads on Postgres", () => {
           await probe.harness.close(context);
         }
       } finally {
-        await admin.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
+        await dropSchema(admin, schema);
       }
     },
     600_000,

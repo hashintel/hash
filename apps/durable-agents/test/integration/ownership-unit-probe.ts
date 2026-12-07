@@ -1,24 +1,25 @@
 /**
- * Probe: the ownership unit for durable Brunch conversations on Postgres (OD4, A3). Many conversations in one schema
- * behind one Harness, or one schema, storage and Harness per conversation, or a middle point.
+ * Probe: the ownership unit for durable Brunch conversations on Postgres (OD4, A3). Many conversations in one storage
+ * behind one Harness, or one storage and Harness per conversation, or a middle point. Each unit is a storage, keyed
+ * by its name, in one Postgres schema of this run's, whose tables every storage shares.
  *
  * Layouts, each holding `conversationCount` existing conversations:
- * - A: one schema of all of them, one Harness.
- * - B: a schema each, each with its own Harness and storage; measured twice, with a `pg` pool per storage (as
+ * - A: one unit of all of them, one Harness.
+ * - B: a unit each, each with its own Harness and storage; measured twice, with a `pg` pool per storage (as
  *   `openPostgresStorage` builds by default) and with one pool shared by every storage.
- * - C: `groupCount` schemas of `conversationCount / groupCount` conversations each.
+ * - C: `groupCount` units of `conversationCount / groupCount` conversations each.
  *
- * For each: the time to create the schemas and conversations, the time to cold-open a Harness on an existing schema,
- * and `turnCount` concurrent scripted turns on as many conversations (input, one `ledger_commit` call, an answer):
- * wall time, turn and storage-commit latency, peak connections, and errors. A last check opens every B schema at
- * once, to see whether a pool per storage fits the server's `max_connections`; it stops short of exhausting it,
- * because other work shares the database.
+ * For each: the time to create the units and conversations, the time to cold-open a Harness on an existing unit, and
+ * `turnCount` concurrent scripted turns on as many conversations (input, one `ledger_commit` call, an answer): wall
+ * time, turn and storage-commit latency, peak connections, and errors. A last check opens every B unit at once, to see
+ * whether a pool per storage fits the server's `max_connections`; it stops short of exhausting it, because other work
+ * shares the database.
  *
  * Usage: `turbo run test:manual:ownership-unit --filter @apps/durable-agents`, with the compose Postgres up. No model is
- * called; it takes a minute or two. Every schema it creates starts with `pi_durable_own_<run>_` and is dropped at the
- * end; the counts of such schemas before and after are printed.
+ * called; it takes a minute or two. Its schema is `pi_durable_own_<run>`, dropped at the end; the counts of such
+ * schemas before and after are printed.
  */
-/* oxlint-disable eslint/no-await-in-loop -- Setup and the capacity check open schemas in bounded batches on purpose. */
+/* oxlint-disable eslint/no-await-in-loop -- Setup and the capacity check open units in bounded batches on purpose. */
 import { randomUUID } from "node:crypto";
 import { performance } from "node:perf_hooks";
 
@@ -40,6 +41,7 @@ import {
   type PostgresStorage,
 } from "../../src/storage/postgres/postgres-storage";
 import { print } from "../browser-call/proof/server-process";
+import { dropSchema } from "../postgres-storages";
 import { scriptedModel } from "../scripted-model";
 
 const context = BACKGROUND_CONTEXT;
@@ -52,7 +54,9 @@ const turnTimeoutMs = 60_000;
 const connectionHeadroom = 15;
 
 const runId = randomUUID().replaceAll("-", "").slice(0, 8);
-const schemaPrefix = `pi_durable_own_${runId}_`;
+const runSchema = `pi_durable_own_${runId}`;
+/** Unit names: each is a storage key in `runSchema`. */
+const schemaPrefix = `${runSchema}_`;
 const applicationName = `ownership-probe-${runId}`;
 const baseConfig = postgresConfigFromEnvironment();
 const poolConfig: PoolConfig = {
@@ -65,8 +69,8 @@ type PoolMode = "private" | "shared";
 type Layout = {
   readonly key: string;
   readonly label: string;
-  readonly schemas: readonly string[];
-  readonly perSchema: number;
+  readonly units: readonly string[];
+  readonly perUnit: number;
 };
 
 type Samples = { values: number[] | undefined };
@@ -121,14 +125,18 @@ const respond: FauxResponseFactory = (transcript) =>
 const modelsFor = (turns: number) =>
   scriptedModel(Array.from({ length: turns * 2 }, () => respond));
 
-/** A Harness on `schema` whose storage commits' latencies land in `samples` while it collects. */
+/** A Harness on `unit` whose storage commits' latencies land in `samples` while it collects. */
 const open = async (
-  schema: string,
+  unit: string,
   pool: Pool | PoolConfig,
   turns: number,
   samples: Samples = { values: undefined },
 ) => {
-  const storage = await openPostgresStorage({ pool, schema });
+  const storage = await openPostgresStorage({
+    pool,
+    schema: runSchema,
+    key: unit,
+  });
   const commit = storage.commit.bind(storage);
   storage.commit = async (...args: Parameters<PostgresStorage["commit"]>) => {
     const start = performance.now();
@@ -206,46 +214,42 @@ const inBatches = async <T, R>(
   return results;
 };
 
-/** Create every schema of `layout` with its conversations; returns each schema's conversation IDs. */
+/** Create every unit of `layout` with its conversations; returns each unit's conversation IDs. */
 const setUp = async (layout: Layout, monitor: Pool) => {
   const stop = sampleConnections(monitor);
   const start = performance.now();
   const { model } = modelsFor(0);
-  const ids = await inBatches(
-    layout.schemas,
-    setupConcurrency,
-    async (schema) => {
-      const harness = await open(schema, poolConfig, 0);
-      try {
-        return await Promise.all(
-          Array.from({ length: layout.perSchema }, async () => {
-            const conversation = await harness.createConversation(
-              { ownership: { kind: "ownerless" }, agent: { model } },
-              context,
-            );
-            return conversation.id;
-          }),
-        );
-      } finally {
-        await harness.close(context);
-      }
-    },
-  );
+  const ids = await inBatches(layout.units, setupConcurrency, async (unit) => {
+    const harness = await open(unit, poolConfig, 0);
+    try {
+      return await Promise.all(
+        Array.from({ length: layout.perUnit }, async () => {
+          const conversation = await harness.createConversation(
+            { ownership: { kind: "ownerless" }, agent: { model } },
+            context,
+          );
+          return conversation.id;
+        }),
+      );
+    } finally {
+      await harness.close(context);
+    }
+  });
   const wall = elapsed(start);
   return { ids, wall, peak: await stop() };
 };
 
-/** Median time to open a Harness on an existing schema and get one conversation handle, over `schemas`. */
+/** Median time to open a Harness on an existing unit and get one conversation handle, over `units`. */
 const coldOpen = async (
-  schemas: readonly string[],
+  units: readonly string[],
   firstIds: readonly ConversationId[],
   pool: Pool | PoolConfig,
 ) => {
   const opens: number[] = [];
   const firstReads: number[] = [];
-  for (const [index, schema] of schemas.entries()) {
+  for (const [index, unit] of units.entries()) {
     const start = performance.now();
-    const harness = await open(schema, pool, 0);
+    const harness = await open(unit, pool, 0);
     opens.push(elapsed(start));
     const readStart = performance.now();
     await harness.conversation(firstIds[index]!, context);
@@ -258,10 +262,10 @@ const coldOpen = async (
   };
 };
 
-/** `turnCount` concurrent turns, spread over `targets`' schemas. */
+/** `turnCount` concurrent turns, spread over `targets`' units. */
 const runTurns = async (
   targets: readonly {
-    readonly schema: string;
+    readonly unit: string;
     readonly conversations: readonly ConversationId[];
   }[],
   pool: Pool | PoolConfig,
@@ -270,8 +274,8 @@ const runTurns = async (
   const commits: Samples = { values: undefined };
   const openStart = performance.now();
   const harnesses = await Promise.all(
-    targets.map(async ({ schema, conversations }) => ({
-      harness: await open(schema, pool, conversations.length, commits),
+    targets.map(async ({ unit, conversations }) => ({
+      harness: await open(unit, pool, conversations.length, commits),
       conversations,
     })),
   );
@@ -378,9 +382,9 @@ const report = (
   ]);
 };
 
-/** Open every schema at once and keep it open, stopping before the database runs out of connections. */
+/** Open every unit at once and keep it open, stopping before the database runs out of connections. */
 const capacity = async (
-  schemas: readonly string[],
+  units: readonly string[],
   pool: Pool | PoolConfig,
   monitor: Pool,
   maxConnections: number,
@@ -390,7 +394,7 @@ const capacity = async (
   const start = performance.now();
   let stoppedAt: string | undefined;
   try {
-    for (let index = 0; index < schemas.length; index += setupConcurrency) {
+    for (let index = 0; index < units.length; index += setupConcurrency) {
       const total = Number(
         (
           await monitor.query<{ total: string }>(
@@ -404,9 +408,9 @@ const capacity = async (
       }
       harnesses.push(
         ...(await Promise.all(
-          schemas
+          units
             .slice(index, index + setupConcurrency)
-            .map((schema) => open(schema, pool, 0)),
+            .map((unit) => open(unit, pool, 0)),
         )),
       );
     }
@@ -430,11 +434,11 @@ const capacity = async (
 const countProbeSchemas = async (admin: Pool) => {
   const row = (
     await admin.query<{ mine: string; probes: string; total: string }>(
-      `SELECT count(*) FILTER (WHERE nspname LIKE $1) AS mine,
+      `SELECT count(*) FILTER (WHERE nspname = $1) AS mine,
               count(*) FILTER (WHERE nspname LIKE 'pi\\_durable\\_%') AS probes,
               count(*) AS total
          FROM pg_namespace`,
-      [`${schemaPrefix.replaceAll("_", "\\_")}%`],
+      [runSchema],
     )
   ).rows[0];
   return `${row?.mine} of this run, ${row?.probes} pi_durable_*, ${row?.total} in all`;
@@ -457,27 +461,27 @@ const main = async () => {
   const layouts = {
     a: {
       key: "a",
-      label: `A: one schema of ${conversationCount} conversations, one Harness`,
-      schemas: [`${schemaPrefix}a`],
-      perSchema: conversationCount,
+      label: `A: one unit of ${conversationCount} conversations, one Harness`,
+      units: [`${schemaPrefix}a`],
+      perUnit: conversationCount,
     },
     b: {
       key: "b",
-      label: `B: ${conversationCount} schemas of one conversation, a Harness each`,
-      schemas: Array.from(
+      label: `B: ${conversationCount} units of one conversation, a Harness each`,
+      units: Array.from(
         { length: conversationCount },
         (_value, index) => `${schemaPrefix}b_${index}`,
       ),
-      perSchema: 1,
+      perUnit: 1,
     },
     c: {
       key: "c",
-      label: `C: ${groupCount} schemas of ${perGroup} conversations, a Harness each`,
-      schemas: Array.from(
+      label: `C: ${groupCount} units of ${perGroup} conversations, a Harness each`,
+      units: Array.from(
         { length: groupCount },
         (_value, index) => `${schemaPrefix}c_${index}`,
       ),
-      perSchema: perGroup,
+      perUnit: perGroup,
     },
   } satisfies Record<string, Layout>;
   try {
@@ -488,21 +492,21 @@ const main = async () => {
     print(`Run ${runId}. max_connections = ${maxConnections}`);
     print(`Probe schemas before: ${await countProbeSchemas(admin)}`);
     print(
-      `Default pg pool size 10 per storage; shared pool size 10. Setup opens ${setupConcurrency} schemas at a time.`,
+      `Default pg pool size 10 per storage; shared pool size 10. Setup opens ${setupConcurrency} units at a time.`,
     );
 
-    // A: one schema, one Harness; turns on its first `turnCount` conversations.
+    // A: one unit, one Harness; turns on its first `turnCount` conversations.
     const setupA = await setUp(layouts.a, monitor);
     const idsA = setupA.ids[0]!;
     const coldA = await coldOpen(
-      [layouts.a.schemas[0]!, layouts.a.schemas[0]!, layouts.a.schemas[0]!],
+      [layouts.a.units[0]!, layouts.a.units[0]!, layouts.a.units[0]!],
       [idsA[0]!, idsA[1]!, idsA[2]!],
       poolConfig,
     );
     const turnsA = await runTurns(
       [
         {
-          schema: layouts.a.schemas[0]!,
+          unit: layouts.a.units[0]!,
           conversations: idsA.slice(0, turnCount),
         },
       ],
@@ -511,17 +515,15 @@ const main = async () => {
     );
     report(layouts.a.label, setupA, coldA, turnsA, 1);
 
-    // B: a schema each; pool per storage on schemas 0–29, one shared pool on 30–59.
+    // B: a unit each; pool per storage on units 0–29, one shared pool on 30–59.
     const setupB = await setUp(layouts.b, monitor);
     const firstIdsB = setupB.ids.map((ids) => ids[0]!);
     const targetsB = (offset: number) =>
-      layouts.b.schemas
-        .slice(offset, offset + turnCount)
-        .map((schema, index) => ({
-          schema,
-          conversations: [firstIdsB[offset + index]!],
-        }));
-    const coldSchemas = layouts.b.schemas.slice(-3);
+      layouts.b.units.slice(offset, offset + turnCount).map((unit, index) => ({
+        unit,
+        conversations: [firstIdsB[offset + index]!],
+      }));
+    const coldSchemas = layouts.b.units.slice(-3);
     const coldIds = firstIdsB.slice(-3);
     for (const mode of ["private", "shared"] as const satisfies PoolMode[]) {
       const pool = mode === "private" ? poolConfig : shared;
@@ -543,13 +545,13 @@ const main = async () => {
     // C: groups; `turnCount / groupCount` turns in each group.
     const setupC = await setUp(layouts.c, monitor);
     const coldC = await coldOpen(
-      layouts.c.schemas.slice(0, 3),
+      layouts.c.units.slice(0, 3),
       setupC.ids.slice(0, 3).map((ids) => ids[0]!),
       poolConfig,
     );
     const turnsC = await runTurns(
-      layouts.c.schemas.map((schema, index) => ({
-        schema,
+      layouts.c.units.map((unit, index) => ({
+        unit,
         conversations: setupC.ids[index]!.slice(0, turnCount / groupCount),
       })),
       poolConfig,
@@ -557,11 +559,11 @@ const main = async () => {
     );
     report(layouts.c.label, setupC, coldC, turnsC, groupCount);
 
-    // B at full width: every schema open at once.
-    print(`\nB: all ${conversationCount} schemas open at once`);
+    // B at full width: every unit open at once.
+    print(`\nB: all ${conversationCount} units open at once`);
     for (const mode of ["private", "shared"] as const satisfies PoolMode[]) {
       const result = await capacity(
-        layouts.b.schemas,
+        layouts.b.units,
         mode === "private" ? poolConfig : shared,
         monitor,
         maxConnections,
@@ -577,18 +579,8 @@ const main = async () => {
     }
   } finally {
     await shared.end();
-    const leftovers = (
-      await admin.query<{ nspname: string }>(
-        "SELECT nspname FROM pg_namespace WHERE nspname LIKE $1",
-        [`${schemaPrefix.replaceAll("_", "\\_")}%`],
-      )
-    ).rows.map(({ nspname }) => nspname);
-    await inBatches(leftovers, 4, (schema) =>
-      admin.query(
-        `DROP SCHEMA IF EXISTS "${schema.replaceAll('"', '""')}" CASCADE`,
-      ),
-    );
-    print(`\nDropped ${leftovers.length} schemas.`);
+    await dropSchema(admin, runSchema);
+    print(`\nDropped schema ${runSchema}.`);
     print(`Probe schemas after: ${await countProbeSchemas(admin)}`);
     await Promise.all([admin.end(), monitor.end()]);
   }
