@@ -1338,7 +1338,7 @@ const aiFlowActionDefinitionsAsConst = {
         payloadKind: "Number",
         name: "confidence",
         description:
-          "How sure the model is of the category, from 0 (no more likely than any other) to 1 (certain).",
+          "How sure the model is of the category: how much more likely it is than the next most likely one, from 0 (no more likely) to 1 (certain).",
         array: false,
         required: true,
       },

@@ -111,7 +111,7 @@ describe("getDecision", () => {
     });
   });
 
-  it("returns the choice, each option's probability in the question's order, and a confidence above an even split", async () => {
+  it("returns the choice, each option's probability in the question's order, and how far the choice is ahead of the next option as its confidence", async () => {
     respondWith(
       200,
       decision(
@@ -133,40 +133,45 @@ describe("getDecision", () => {
         { value: "Organisation", probability: 0.7 },
         { value: "Other", probability: 0.1 },
       ],
-      /* (0.7 − 1/3) / (1 − 1/3) */
-      confidence: expect.closeTo(0.55, 10) as number,
+      /* 0.7 − 0.2, which is 0.49999999999999994 before it's rounded. */
+      confidence: 0.5,
     });
   });
 
   it.each([
-    { name: "is certain", probability: 1, confidence: 1 },
+    { name: "is certain", probabilities: [1, 0, 0], confidence: 1 },
     {
-      name: "is no more likely than an even split",
-      probability: 1 / 3,
+      name: "is just ahead of another, however unlikely the rest",
+      probabilities: [0.51, 0.49, 0],
+      confidence: 0.02,
+    },
+    {
+      name: "is as likely as another",
+      probabilities: [0.4, 0.4, 0.2],
       confidence: 0,
     },
     {
-      name: "is less likely than an even split",
-      probability: 0.3,
+      name: "is less likely than another",
+      probabilities: [0.4, 0.5, 0.1],
       confidence: 0,
     },
   ])(
     "gives a confidence of $confidence for a choice that $name",
-    async ({ probability, confidence }) => {
+    async ({ probabilities: [person, organisation, other], confidence }) => {
       respondWith(
         200,
         decision(
           choiceAnswer("Person", [
-            ["Person", probability],
-            ["Organisation", (1 - probability) / 2],
-            ["Other", (1 - probability) / 2],
+            ["Person", person!],
+            ["Organisation", organisation!],
+            ["Other", other!],
           ]),
         ),
       );
 
       expect(await getDecision({ input, question })).toMatchObject({
         status: "ok",
-        confidence: expect.closeTo(confidence, 10) as number,
+        confidence,
       });
     },
   );

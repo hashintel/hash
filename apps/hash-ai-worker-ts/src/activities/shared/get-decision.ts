@@ -7,13 +7,19 @@ import {
 import type { ChoiceAnswer, ChoiceQuestion } from "./get-decision/types.js";
 
 /**
- * How far a probability is above an even split between `optionCount` options: 0 at or below it, 1 at certainty.
+ * How far the chosen option's probability is ahead of the most probable other option: 0 for a tie, 1 at certainty. A
+ * near tie is when the model is unsure, however many options there are and however unlikely the rest of them.
+ *
+ * Kept within 0 to 1 when a vendor's choice isn't its most probable option, and rounded to two decimals so that a
+ * subtraction such as 0.56 − 0.22 gives 0.34, not 0.3400000000000001.
  */
-const confidenceOf = (probability: number, optionCount: number) => {
-  const evenSplit = 1 / optionCount;
+const confidenceOf = (
+  chosenProbability: number,
+  otherProbabilities: number[],
+) => {
+  const gap = chosenProbability - Math.max(0, ...otherProbabilities);
 
-  /* Kept within 0 to 1 even if a vendor's probabilities are slightly off. */
-  return Math.min(1, Math.max(0, (probability - evenSplit) / (1 - evenSplit)));
+  return Math.min(1, Math.max(0, Math.round(gap * 100) / 100));
 };
 
 /**
@@ -95,6 +101,11 @@ export const getDecision = async ({
     status: "ok",
     choice,
     probabilities,
-    confidence: confidenceOf(chosenProbability, question.options.length),
+    confidence: confidenceOf(
+      chosenProbability,
+      probabilities
+        .filter(({ value }) => value !== choice)
+        .map(({ probability }) => probability),
+    ),
   };
 };

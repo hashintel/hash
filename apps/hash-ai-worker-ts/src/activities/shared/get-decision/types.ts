@@ -17,8 +17,9 @@ export type ChoiceAnswer =
       /** For each option, in the order the question gave them. */
       probabilities: OptionProbability[];
       /**
-       * How far the picked option's probability is above an even split, from 0 (no more likely than an even split, or
-       * less) to 1 (certain), so that it means the same whatever the number of options or the vendor.
+       * How far the picked option's probability is ahead of the most probable other option, from 0 (no more likely
+       * than another) to 1 (certain). Worked out from the probabilities, not taken from the vendor, so that it means
+       * the same whatever the vendor.
        */
       confidence: number;
     }
