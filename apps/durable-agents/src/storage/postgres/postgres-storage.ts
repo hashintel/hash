@@ -375,18 +375,24 @@ const migrate = async (pool: Pool, tables: PostgresTables) => {
   });
 };
 
-/** One migration track, versioned in `versionTable` as Pi Durable's `applySqliteMigrations` versions SQLite. */
+/**
+ * One migration track, versioned in `versionTable` as Pi Durable's `applySqliteMigrations` versions SQLite. The SQL
+ * text is built only from the fixed migrations and the table names `createPostgresTables` qualifies with a validated
+ * schema name; values go in as parameters.
+ */
 const applyMigrations = async (
   client: PoolClient,
   versionTable: string,
   migrations: readonly PostgresMigration[],
 ) => {
+  // nosemgrep: javascript.express.db.pg-express.pg-express
   await client.query(
     `CREATE TABLE IF NOT EXISTS ${versionTable} (
       singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
       version INTEGER NOT NULL CHECK (version >= 0)
     )`,
   );
+  // nosemgrep: javascript.express.db.pg-express.pg-express
   await client.query(
     `INSERT INTO ${versionTable} (singleton, version) VALUES (1, 0) ON CONFLICT (singleton) DO NOTHING`,
   );
@@ -408,8 +414,10 @@ const applyMigrations = async (
       continue;
     }
     for (const statement of migration.statements) {
+      // nosemgrep: javascript.express.db.pg-express.pg-express
       await client.query(statement);
     }
+    // nosemgrep: javascript.express.db.pg-express.pg-express
     await client.query(
       `UPDATE ${versionTable} SET version = $1 WHERE singleton = 1`,
       [migration.version],
