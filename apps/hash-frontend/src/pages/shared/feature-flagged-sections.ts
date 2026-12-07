@@ -7,7 +7,8 @@ export type FeatureFlaggedSection =
   | "notes"
   | "dashboards"
   | "favorites"
-  | "supplyChain";
+  | "supplyChain"
+  | "clayIntegration";
 
 type FeatureFlaggedSectionDefinition = {
   /** The user must have every one of these flags enabled. */
@@ -69,6 +70,10 @@ export const featureFlaggedSections: Record<
       "/supply-chain/site/[site-id]/opportunity/[opportunity-type]/[product-id]/[step-id]",
       "/supply-chain/product/[product-id]",
     ],
+  },
+  clayIntegration: {
+    requiredFlags: ["flowIntegrations"],
+    pathnames: ["/settings/integrations/clay"],
   },
 };
 
