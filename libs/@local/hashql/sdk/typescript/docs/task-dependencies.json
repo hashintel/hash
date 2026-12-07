@@ -11,18 +11,35 @@
     },
     "build": {
       "dependsOn": [
-        "@local/oxlint#build"
+        "@local/oxlint#build",
+        "codegen"
+      ],
+      "affectedBy": [
+        "hash-graph-api"
+      ]
+    },
+    "codegen": {
+      "dependsOn": [],
+      "affectedBy": [
+        "hash-graph-api"
       ]
     },
     "lint:oxlint": {
       "dependsOn": [
         "@local/oxlint#build",
-        "build"
+        "build",
+        "codegen"
+      ],
+      "affectedBy": [
+        "hash-graph-api"
       ]
     },
     "lint:tsc": {
       "dependsOn": [
         "build"
+      ],
+      "affectedBy": [
+        "hash-graph-api"
       ]
     },
     "test:integration": {
@@ -47,6 +64,7 @@
         "hash-codec",
         "hash-codegen",
         "hash-doc-mermaid",
+        "hash-graph-api",
         "hashql-ast",
         "hashql-core",
         "hashql-diagnostics",
@@ -63,6 +81,9 @@
       ],
       "env": [
         "TEST_COVERAGE"
+      ],
+      "affectedBy": [
+        "hash-graph-api"
       ]
     }
   }
