@@ -1,9 +1,7 @@
+import { recordedCallsOf } from "./recorded-calls";
+
 import type { ConversationStopResult } from "./conversation-backend";
-import type {
-  ConversationRecord,
-  ConversationRecordPart,
-  ObservedConversation,
-} from "./conversation-record";
+import type { ObservedConversation } from "./conversation-record";
 import type { CallStatus } from "./conversation-view";
 import type { SendRefusalReason } from "./send-refusal";
 
@@ -201,33 +199,6 @@ const finished: ReadonlySet<StartedCallStatus> = new Set([
   "failed",
   "ended",
 ]);
-
-type ToolPart = {
-  readonly toolCallId: string;
-  readonly toolName: string;
-  readonly state: string;
-  readonly input?: unknown;
-};
-
-/** A tool part's call, in either of the AI SDK's tool part shapes. */
-const toolPartOf = (part: ConversationRecordPart): ToolPart | undefined => {
-  if (part.type === "dynamic-tool") return part;
-  if (part.type.startsWith("tool-") && "toolCallId" in part) {
-    return { ...part, toolName: part.type.slice("tool-".length) };
-  }
-  return undefined;
-};
-
-/** Every tool call the record holds, in the order it holds them, with its submission. */
-const recordedCallsOf = (record: ConversationRecord | undefined) =>
-  (record?.messages ?? []).flatMap((message) =>
-    message.parts.flatMap((part) => {
-      const call = toolPartOf(part);
-      return call === undefined
-        ? []
-        : [{ ...call, submissionId: message.submissionId }];
-    }),
-  );
 
 /**
  * Starts each call the record shows waiting on a browser, of a submission
