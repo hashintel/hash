@@ -13,7 +13,7 @@ import { styleRef } from "../../../shared/readings";
 const selectorStyle = css({
   display: "flex",
   position: "absolute",
-  width: "[var(--edit-view-selector-width)]",
+  width: "[fit-content]",
   zIndex: "[calc(var(--z-index-sticky) + 1)]",
   borderRadius: "[6px]",
   backgroundColor: "white.a95",
@@ -21,7 +21,6 @@ const selectorStyle = css({
 
 const controlStyle = cva({
   base: {
-    "&&": { width: "full", height: "[24px]", boxSizing: "border-box" },
     // Fade the controls so the blur layer stays fully opaque.
     opacity: "[0.8]",
     _hover: { opacity: "[1]" },
@@ -81,7 +80,7 @@ export const EditViewSelector = () => {
         left: () =>
           `min(${12 + (isCanvas ? shown.leftSidebar.get() * leftSidebarWidth.get() : 0)}px, max(12px, calc(100% - var(--edit-view-selector-width) - 12px)))`,
       })}
-      style={{ top: isCanvas ? 12 : 10 }}
+      style={{ top: isCanvas ? 12 : 11 }}
     >
       <SegmentedControl
         className={controlStyle({

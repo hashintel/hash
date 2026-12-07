@@ -162,7 +162,7 @@ const groupStyle = css({
 });
 const groupTitleStyle = css({
   paddingX: "3",
-  paddingY: "1.5",
+  paddingY: "2",
   background: "neutral.s10",
   borderBottom: "[1px solid {colors.neutral.s40}]",
   textStyle: "xs",
@@ -306,13 +306,13 @@ const SettingToggle = ({
   onChange: (value: boolean) => void;
 }) => (
   <SettingRow label={label} description={description}>
-    {(aria) => <Toggle {...aria} value={value} onChange={onChange} size="sm" />}
+    {(aria) => <Toggle {...aria} value={value} onChange={onChange} size="md" />}
   </SettingRow>
 );
 
 const pluginRowComponents = { Group: SettingsGroup, Row: SettingRow };
 
-const selectStyle = css({ width: "[156px]", maxWidth: "[100%]" });
+const selectStyle = css({ width: "[176px]", maxWidth: "[100%]" });
 
 /** Which plugin's assistant the editor shows, once several provide one. */
 const AssistantGroup = () => {
@@ -328,7 +328,7 @@ const AssistantGroup = () => {
         {(aria) => (
           <Select
             {...aria}
-            size="sm"
+            size="md"
             className={selectStyle}
             required
             value={shownId}

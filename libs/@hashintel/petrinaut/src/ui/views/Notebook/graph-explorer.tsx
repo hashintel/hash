@@ -66,7 +66,7 @@ const listsPaneStyle = css({
 });
 
 const titleStyle = css({
-  textStyle: "xs",
+  textStyle: "sm",
   fontWeight: "semibold",
   textTransform: "uppercase",
   letterSpacing: "uppercase",
@@ -298,7 +298,7 @@ export const GraphExplorer: React.FC<GraphExplorerProps> = ({
         <span className={titleStyle}>Graph explorer</span>
         <div className={headerActionsStyle}>
           <Button
-            size="xs"
+            size="sm"
             variant={isFocusMode ? "solid" : "ghost"}
             tone="neutral"
             iconName="bullseye"

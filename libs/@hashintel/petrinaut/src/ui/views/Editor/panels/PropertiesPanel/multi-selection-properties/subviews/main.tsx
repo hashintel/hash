@@ -52,7 +52,7 @@ export const DeleteSelectionAction: React.FC = () => {
   return (
     <DeleteItemButton
       label="Delete selected"
-      size="xs"
+      size="sm"
       onDelete={() => {
         deleteItemsByIds({ items });
         clearSelection();

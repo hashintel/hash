@@ -257,7 +257,7 @@ export const VisualizerWindow = ({
         />
         <div className={controlsStyle} data-visualizer-control>
           <Button
-            size="xxs"
+            size="xs"
             variant="ghost"
             prefix={<PinIcon size={12} />}
             aria-label="Fix position on screen"
@@ -273,7 +273,7 @@ export const VisualizerWindow = ({
           />
           {onEdit && (
             <Button
-              size="xxs"
+              size="xs"
               variant="ghost"
               iconName="bracketsCurly"
               aria-label="Edit visualizer code"
@@ -282,7 +282,7 @@ export const VisualizerWindow = ({
             />
           )}
           <Button
-            size="xxs"
+            size="xs"
             variant="ghost"
             iconName="close"
             aria-label="Close state visualizer"

@@ -49,7 +49,7 @@ export const ExperimentSection = ({
             htmlForId="experiment-name"
             inputRef={nameInputRef}
             aria-label="Experiment name"
-            size="sm"
+            size="md"
             value={name}
             onChange={onNameChange}
           />
@@ -67,7 +67,7 @@ export const ExperimentSection = ({
             </label>
             <NumberInput
               htmlForId="experiment-runs"
-              size="sm"
+              size="md"
               min={1}
               value={runCount}
               onChange={onRunCountChange}
@@ -90,7 +90,7 @@ export const ExperimentSection = ({
               aria-label={
                 inSteps ? "Step the runs end at" : "Max time (seconds)"
               }
-              size="sm"
+              size="md"
               min={inSteps ? 1 : 0}
               step={inSteps ? 1 : "any"}
               value={maxTime}

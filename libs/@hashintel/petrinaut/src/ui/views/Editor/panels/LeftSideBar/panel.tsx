@@ -121,6 +121,7 @@ export const LeftSideBar: React.FC = () => {
               <VerticalSubViewsContainer
                 name="left-sidebar"
                 subViews={sidebarSubViews}
+                compact
               />
             </div>
             <div

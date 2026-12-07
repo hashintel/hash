@@ -138,7 +138,7 @@ const MemberRow = ({ member }: { member: FusionMember }) => {
       </Tooltip>
       <Button
         aria-label={`Remove ${label} from the fusion`}
-        size="xxs"
+        size="xs"
         variant="ghost"
         iconName="close"
         disabled={isReadOnly}

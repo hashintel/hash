@@ -245,6 +245,7 @@ export const StudySteps = ({
         data-steps-table
       >
         <Table
+          compact
           columns={stepColumns(input, bestTrial)}
           emptyLabel="No steps completed yet"
           getRowId={(step) => String(step.trial)}

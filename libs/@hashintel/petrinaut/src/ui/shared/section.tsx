@@ -224,7 +224,7 @@ export const Section = ({
       <Collapsible.Trigger className={triggerButtonStyle} asChild>
         <Button
           ref={header.attach}
-          size="xs"
+          size="sm"
           variant="ghost"
           aria-label={`Toggle ${title} section`}
           iconName="chevronUp"

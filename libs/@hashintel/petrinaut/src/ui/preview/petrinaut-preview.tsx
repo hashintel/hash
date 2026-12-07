@@ -306,7 +306,7 @@ export const PetrinautPreview: FunctionComponent<PetrinautPreviewProps> = ({
             <Button
               href={fullViewUrl}
               target="_blank"
-              size="xs"
+              size="sm"
               variant="ghost"
               suffix={<Icon name="externalLink" size="xs" />}
               tooltip="Open this model at full size in a new tab"

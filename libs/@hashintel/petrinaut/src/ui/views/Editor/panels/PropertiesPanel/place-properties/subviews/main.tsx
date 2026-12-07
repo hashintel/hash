@@ -125,7 +125,7 @@ export const PlaceMainContent: React.FC = () => {
               <Select
                 aria-label="Accepted token type"
                 required
-                size="sm"
+                size="md"
                 value={place.colorId ?? ""}
                 onChange={(colorId) => {
                   const update = placeTypeChange(
@@ -166,7 +166,7 @@ export const PlaceMainContent: React.FC = () => {
               <Button
                 variant="ghost"
                 tone="neutral"
-                size="xs"
+                size="sm"
                 onClick={() => {
                   if (place.colorId) {
                     selectItem({ type: "type", id: place.colorId });
@@ -183,28 +183,31 @@ export const PlaceMainContent: React.FC = () => {
       )}
 
       <Section title="Options">
-        <div className={optionRowStyle}>
-          <Checkbox
-            size="sm"
-            label="Component port"
-            value={!!place.isPort}
-            disabled={isReadOnly}
-            onChange={(checked) =>
-              updatePlace({ placeId: place.id, update: { isPort: checked } })
-            }
-          />
-          <HelpTooltip content="Expose this place as a port on the instances of its component: fuse it with a place of the net that holds the instance, or connect it to a transition there." />
+        {/* One block, so the field keeps to its checkbox like the capacity field. */}
+        <div>
+          <div className={optionRowStyle}>
+            <Checkbox
+              size="sm"
+              label="Component port"
+              value={!!place.isPort}
+              disabled={isReadOnly}
+              onChange={(checked) =>
+                updatePlace({ placeId: place.id, update: { isPort: checked } })
+              }
+            />
+            <HelpTooltip content="Expose this place as a port on the instances of its component: fuse it with a place of the net that holds the instance, or connect it to a transition there." />
+          </div>
+          {place.isPort && (
+            <PortDirectionField
+              place={place}
+              disabled={isReadOnly}
+              className={indentedFieldStyle}
+              onChange={(portDirection) =>
+                updatePlace({ placeId: place.id, update: { portDirection } })
+              }
+            />
+          )}
         </div>
-        {place.isPort && (
-          <PortDirectionField
-            place={place}
-            disabled={isReadOnly}
-            className={indentedFieldStyle}
-            onChange={(portDirection) =>
-              updatePlace({ placeId: place.id, update: { portDirection } })
-            }
-          />
-        )}
         <Collapsible.Root open={capacityEnabled} lazyMount unmountOnExit>
           <div className={optionRowStyle}>
             <Checkbox
@@ -228,14 +231,14 @@ export const PlaceMainContent: React.FC = () => {
           >
             <Form.Field
               label="Maximum tokens"
-              size="xs"
+              size="sm"
               layout="inline"
               inputAlign="end"
               className={indentedFieldStyle}
               disabled={isReadOnly}
             >
               <NumberInput
-                size="xs"
+                size="sm"
                 width="maxNumber"
                 min={0}
                 max={4294967294}

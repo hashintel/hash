@@ -219,7 +219,7 @@ export const VisualizerSvg = ({
         <div className={controlsStyle} data-visualizer-control>
           <Button
             ref={panRef}
-            size="xxs"
+            size="xs"
             variant="ghost"
             iconName="hand"
             aria-label="Pan and zoom"
@@ -238,7 +238,7 @@ export const VisualizerSvg = ({
           />
           {changed && (
             <Button
-              size="xxs"
+              size="xs"
               variant="ghost"
               iconName="collapse"
               aria-label="Reset view"

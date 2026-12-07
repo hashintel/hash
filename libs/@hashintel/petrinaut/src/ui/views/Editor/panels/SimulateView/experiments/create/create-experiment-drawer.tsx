@@ -437,7 +437,7 @@ export const CreateExperimentDrawer = ({
                 <Button
                   variant="subtle"
                   tone="neutral"
-                  size="sm"
+                  size="md"
                   disabled={isSubmitting}
                   onClick={handleClose}
                 >
@@ -446,7 +446,7 @@ export const CreateExperimentDrawer = ({
                 <Button
                   variant="solid"
                   tone="neutral"
-                  size="sm"
+                  size="md"
                   disabled={!canRun}
                   tooltip={formError ?? undefined}
                   prefix={

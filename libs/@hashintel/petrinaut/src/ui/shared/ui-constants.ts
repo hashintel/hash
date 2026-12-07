@@ -23,9 +23,9 @@ export const MIN_AI_ASSISTANT_WIDTH = 320;
 export const MAX_AI_ASSISTANT_WIDTH = 720;
 
 // Viewport controls — the button column at the bottom right of the canvas.
-// The width is one `xs` icon button.
+// The width is one `sm` icon button.
 export const VIEWPORT_CONTROLS_OFFSET = 12;
-const VIEWPORT_CONTROLS_WIDTH = 24;
+const VIEWPORT_CONTROLS_WIDTH = 26;
 
 /** What a control sharing the column's row has to leave free of it. */
 export const VIEWPORT_CONTROLS_CLEARANCE =

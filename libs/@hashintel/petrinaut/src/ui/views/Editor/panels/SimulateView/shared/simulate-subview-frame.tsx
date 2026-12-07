@@ -26,7 +26,7 @@ const headerStyle = css({
 });
 
 const headerTitleStyle = css({
-  textStyle: "sm",
+  textStyle: "base",
   fontWeight: "medium",
   color: "neutral.s120",
 });

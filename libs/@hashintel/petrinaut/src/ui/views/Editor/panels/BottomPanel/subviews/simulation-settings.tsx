@@ -45,7 +45,7 @@ import type { AdHocScenarioState } from "@hashintel/petrinaut-core";
 // form's columns can scroll through the panel's full height.
 const rootStyle = css({
   "--form-heading-case": "uppercase",
-  "--form-heading-size": "10px",
+  "--form-heading-size": "12px",
   "--form-heading-spacing": "{letterSpacings.uppercase}",
   display: "flex",
   flexDirection: "column",
@@ -81,7 +81,7 @@ const scenarioPickerGroupStyle = css({
 });
 
 const scenarioLabelStyle = css({
-  textStyle: "xxs",
+  textStyle: "xs",
   fontWeight: "semibold",
   textTransform: "uppercase",
   color: "neutral.a100",
@@ -399,7 +399,7 @@ export const SimulationSettingsContent: React.FC = () => {
                       )
                     }
                     items={scenarioOptions}
-                    size="xs"
+                    size="sm"
                     disabled={isRunUnderWay}
                     renderItem={(value) => {
                       const option = scenarioOptions.find(

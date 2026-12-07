@@ -22,7 +22,7 @@ const tableHeaderStyle = css({
   justifyContent: "space-between",
   alignItems: "center",
   paddingX: "3",
-  paddingY: "1.5",
+  paddingY: "2",
   background: "neutral.s10",
   borderBottom: "[1px solid {colors.neutral.s40}]",
   textStyle: "xs",

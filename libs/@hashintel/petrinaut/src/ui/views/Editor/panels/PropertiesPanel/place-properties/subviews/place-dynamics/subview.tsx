@@ -92,7 +92,7 @@ export const PlaceDynamicsHeaderActions: React.FC = () => {
     <Tooltip content={toggleTooltip} disableTooltip={!toggleTooltip}>
       <Toggle
         aria-label="Dynamics enabled"
-        size="sm"
+        size="md"
         tone="success"
         value={!untyped && place.dynamicsEnabled}
         disabled={isReadOnly || untyped}

@@ -61,7 +61,7 @@ export const ScenariosView = () => {
         <Button
           variant="solid"
           tone="neutral"
-          size="sm"
+          size="md"
           prefix={<Icon name="plus" size="sm" />}
           onClick={() => setDrawer({ type: "create-scenario" })}
         >

@@ -32,6 +32,7 @@ const fieldsStyle = css({
   display: "flex",
   flexDirection: "column",
   gap: "4",
+  paddingTop: "4",
   marginBottom: "5",
 });
 
@@ -72,7 +73,7 @@ export const AdHocScenarioAuthoringBody: React.FC<{
         <div className={fieldsStyle}>
           <Form.Field
             label="Scenario name"
-            size="sm"
+            size="md"
             errors={
               authoring.nameError && authoring.name !== ""
                 ? [authoring.nameError]
@@ -80,7 +81,7 @@ export const AdHocScenarioAuthoringBody: React.FC<{
             }
           >
             <TextInput
-              size="sm"
+              size="md"
               value={authoring.name}
               onChange={authoring.setName}
               invalid={
@@ -88,10 +89,10 @@ export const AdHocScenarioAuthoringBody: React.FC<{
               }
             />
           </Form.Field>
-          <Form.Field label="Description" size="sm">
+          <Form.Field label="Description" size="md">
             <TextArea
               className={css({ minHeight: "[80px]" })}
-              size="sm"
+              size="md"
               value={authoring.description}
               onChange={authoring.setDescription}
             />
@@ -156,13 +157,13 @@ export const AdHocScenarioAuthoringFooter = ({
     }
     actions={
       <>
-        <Button variant="subtle" tone="neutral" size="sm" onClick={onClose}>
+        <Button variant="subtle" tone="neutral" size="md" onClick={onClose}>
           {closeLabel}
         </Button>
         <Button
           variant="solid"
           tone="neutral"
-          size="sm"
+          size="md"
           disabled={!authoring.canSave}
           tooltip={authoring.firstError}
           onClick={onSave}

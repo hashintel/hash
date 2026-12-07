@@ -60,7 +60,7 @@ const titleRowStyle = css({
 // The title keeps its own width; whatever shares the line with it takes the
 // rest and yields inside that, so nothing there moves the title's ellipsis.
 const titleStyle = css({
-  textStyle: "sm",
+  textStyle: "base",
   fontWeight: "semibold",
   color: "neutral.s120",
   overflow: "hidden",

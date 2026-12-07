@@ -94,7 +94,7 @@ const ImplementationField: React.FC = () => {
   return (
     <Form.Field
       label="Implementation"
-      size="sm"
+      size="md"
       descriptionBottom={
         description === undefined ? undefined : (
           <span className={hintTextStyle}>{description}</span>
@@ -107,7 +107,7 @@ const ImplementationField: React.FC = () => {
       >
         <Select
           required
-          size="sm"
+          size="md"
           value={
             instance.implementation
               ? componentKey(instance.implementation)
@@ -148,7 +148,7 @@ const ComponentField: React.FC = () => {
 
   if (from === undefined) {
     return (
-      <Form.Field label="Component" size="sm">
+      <Form.Field label="Component" size="md">
         <div className={hintTextStyle}>
           {component?.name ?? "The referenced component no longer exists."}
         </div>
@@ -167,7 +167,7 @@ const ComponentField: React.FC = () => {
     text = `${text} ${state.message}`;
   }
   return (
-    <Form.Field label="Component" size="sm">
+    <Form.Field label="Component" size="md">
       <div className={hintTextStyle}>{text}</div>
     </Form.Field>
   );
@@ -220,7 +220,7 @@ export const ComponentInstanceMainContent: React.FC = () => {
                 key={param.id}
                 label={param.name}
                 labelTooltip={`Variable: ${param.variableName} (${param.type})`}
-                size="sm"
+                size="md"
                 disabled={isDisabled}
                 className={paramFieldLabelStyle}
                 descriptionBottom={
@@ -237,7 +237,7 @@ export const ComponentInstanceMainContent: React.FC = () => {
                     value={
                       instance.parameterValues[param.id] ?? param.defaultValue
                     }
-                    size="sm"
+                    size="md"
                     onChange={(value) =>
                       updateComponentInstance({
                         instanceId: instance.id,

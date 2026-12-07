@@ -55,9 +55,9 @@ const anchorStyle = css({
   pointerEvents: "none",
 });
 const sectionSpacingStyle = css({ marginTop: "3" });
+// No `font` here: it would override the text style the caller passes.
 const titleButtonStyle = css({
   color: "[inherit]",
-  font: "inherit",
   textAlign: "left",
   border: "none",
   padding: "[0]",

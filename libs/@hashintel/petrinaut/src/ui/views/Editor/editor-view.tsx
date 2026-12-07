@@ -65,7 +65,8 @@ const canvasContainerStyle = css({
 
 const workspaceStyle = css({
   position: "relative",
-  "--edit-view-selector-width": "[160px]",
+  // The room the selector takes: what the Definitions toolbar keeps free for it.
+  "--edit-view-selector-width": "[146px]",
   display: "flex",
   flexDirection: "column",
   flex: "[1]",

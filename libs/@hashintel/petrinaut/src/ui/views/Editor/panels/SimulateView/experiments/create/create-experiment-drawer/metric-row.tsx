@@ -58,7 +58,7 @@ const metricRowHeaderStyle = css({
 
 const metricHeaderMainStyle = css({
   display: "grid",
-  gridTemplateColumns: "[20px minmax(0, 1fr) minmax(160px, 220px)]",
+  gridTemplateColumns: "[20px minmax(0, 1fr) minmax(176px, 240px)]",
   alignItems: "center",
   gap: "2",
   minWidth: "[0]",
@@ -102,7 +102,7 @@ const metricTitleInputStyle = css({
 });
 
 const metricTitleStyle = css({
-  textStyle: "sm",
+  textStyle: "base",
   fontWeight: "semibold",
   overflow: "hidden",
   textOverflow: "ellipsis",
@@ -115,7 +115,7 @@ const metricKindTriggerLabelStyle = css({
   textOverflow: "ellipsis",
   whiteSpace: "nowrap",
   color: "neutral.s100",
-  textStyle: "xs",
+  textStyle: "sm",
   fontWeight: "medium",
 });
 
@@ -306,7 +306,7 @@ export const ExperimentMetricRow = ({
               <TextInput
                 inputRef={labelInputRef}
                 className={metricTitleInputStyle}
-                size="sm"
+                size="md"
                 variant="subtle"
                 value={metric.label}
                 placeholder="Untitled metric"
@@ -333,7 +333,7 @@ export const ExperimentMetricRow = ({
             }
             onChange={handleKindChange}
             items={kindGroups}
-            size="sm"
+            size="md"
             renderSelectedItem={() => (
               <span className={metricKindTriggerLabelStyle}>
                 {getMetricSummaryLabel(metric, sdcpn)}
@@ -357,7 +357,7 @@ export const ExperimentMetricRow = ({
         <Button
           aria-label="Remove metric"
           iconName="trash"
-          size="xs"
+          size="sm"
           tone="error"
           tooltip="Remove metric"
           variant="ghost"
@@ -383,7 +383,7 @@ export const ExperimentMetricRow = ({
                     value={metric.placeId}
                     onChange={(placeId) => updateMetric({ placeId })}
                     items={placeOptions}
-                    size="sm"
+                    size="md"
                   />
                 </div>
               ) : null}
@@ -399,7 +399,7 @@ export const ExperimentMetricRow = ({
                         updateMetric({ transitionId })
                       }
                       items={transitionOptions}
-                      size="sm"
+                      size="md"
                     />
                   </div>
                   <div className={fieldStyle}>
@@ -412,7 +412,7 @@ export const ExperimentMetricRow = ({
                         updateMetric({ transitionMode })
                       }
                       items={transitionModeOptions}
-                      size="sm"
+                      size="md"
                     />
                   </div>
                 </>

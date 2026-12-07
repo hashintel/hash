@@ -53,7 +53,7 @@ const readOnlyStyle = css({
 });
 
 const weightInputStyle = css({
-  width: "[54px]",
+  width: "[62px]",
 });
 
 const deleteContainerStyle = css({
@@ -119,7 +119,7 @@ export const ArcItem = ({
     <div className={cx(rowStyle)}>
       <Select
         required
-        size="sm"
+        size="md"
         connectToRightInput
         className={cx(!hasSelect && readOnlyStyle)}
         readonly={!hasSelect}
@@ -150,7 +150,7 @@ export const ArcItem = ({
         value={weight}
         min={1}
         disabled={disabled}
-        size="sm"
+        size="md"
         hideStepper
         connectToLeftInput={hasSelect}
         className={weightInputStyle}
@@ -165,7 +165,7 @@ export const ArcItem = ({
           <Button
             variant="ghost"
             tone="error"
-            size="xs"
+            size="sm"
             onClick={onDelete}
             aria-label="Delete arc"
             tooltip="Delete arc"
