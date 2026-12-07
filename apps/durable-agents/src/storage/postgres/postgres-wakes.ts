@@ -20,6 +20,33 @@ export type PostgresWakesOptions = {
   readonly keyPrefix: string;
 };
 
+/** A process's heartbeat row in `durable_processes`, which vouches for the storages it owns while it is fresh. */
+export const postgresProcessHeartbeat = (
+  options: Pick<PostgresWakesOptions, "pool" | "schema" | "processId">,
+) => {
+  const { pool, schema, processId } = options;
+  const tables = createPostgresTables(schema);
+  return {
+    /** Record that this process is alive, now by the database's clock. */
+    heartbeat: async () => {
+      await migratePostgresSchema({ pool, schema });
+      await pool.query(
+        `INSERT INTO ${tables.durableProcesses} (process_id, heartbeat_at) VALUES ($1, now())
+          ON CONFLICT (process_id) DO UPDATE SET heartbeat_at = excluded.heartbeat_at`,
+        [processId],
+      );
+    },
+
+    /** Forget this process's heartbeat, once it has closed its storages, so others need not wait for it to go stale. */
+    release: async () => {
+      await pool.query(
+        `DELETE FROM ${tables.durableProcesses} WHERE process_id = $1`,
+        [processId],
+      );
+    },
+  };
+};
+
 export const postgresWakes = (options: PostgresWakesOptions) => {
   const { pool, schema, processId, keyPrefix } = options;
   const tables = createPostgresTables(schema);
@@ -41,23 +68,7 @@ export const postgresWakes = (options: PostgresWakesOptions) => {
     )`;
 
   return {
-    /** Record that this process is alive, now by the database's clock. */
-    heartbeat: async () => {
-      await migratePostgresSchema({ pool, schema });
-      await pool.query(
-        `INSERT INTO ${tables.durableProcesses} (process_id, heartbeat_at) VALUES ($1, now())
-          ON CONFLICT (process_id) DO UPDATE SET heartbeat_at = excluded.heartbeat_at`,
-        [processId],
-      );
-    },
-
-    /** Forget this process's heartbeat, once it has closed its storages, so others need not wait for it to go stale. */
-    release: async () => {
-      await pool.query(
-        `DELETE FROM ${tables.durableProcesses} WHERE process_id = $1`,
-        [processId],
-      );
-    },
+    ...postgresProcessHeartbeat({ pool, schema, processId }),
 
     /**
      * Keys of the storages that need a process now (active, or a wake at or before `now` on the Harness clock), leaving

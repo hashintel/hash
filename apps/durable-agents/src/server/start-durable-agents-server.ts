@@ -31,10 +31,13 @@
  * records its actor and web in its creating commit, and every route that
  * opens a conversation, the browser-call routes included, refuses another.
  *
- * With `sweep`, the process resumes conversations no request opens
- * (`startConversationSweep`): at start, periodically and as their recorded
- * wakes come due, it opens those that need running and that no live process
- * owns, so a restart finishes an interrupted turn with no browser connected.
+ * The process keeps a heartbeat (`startProcessHeartbeat`) from start until
+ * its conversations are closed, so no other process's sweep takes over a
+ * conversation it has open. With `sweep`, the process also resumes
+ * conversations no request opens (`startConversationSweep`): at start,
+ * periodically and as their recorded wakes come due, it opens those that need
+ * running and that no live process owns, so a restart finishes an
+ * interrupted turn with no browser connected.
  *
  * Limits come from the environment (`limitsFromEnvironment`) unless given.
  * A request that cannot get a pool connection within the pool's
@@ -69,8 +72,9 @@ import {
 import { createBrowserCallRouter } from "../browser-call/browser-call-router";
 import { isPoolConnectTimeout } from "../storage/postgres/postgres-config";
 import {
-  postgresConversationStorage,
   postgresConversationExists,
+  postgresConversationHeartbeat,
+  postgresConversationStorage,
   postgresConversationWakes,
 } from "./conversation-storage";
 import {
@@ -83,8 +87,10 @@ import {
 } from "./durable-agents-server";
 import {
   type ConversationSweep,
+  defaultSweepIntervals,
   type SweepIntervals,
   startConversationSweep,
+  startProcessHeartbeat,
 } from "./durable-agents-server/conversation-sweep";
 import {
   createHashEntry,
@@ -131,14 +137,16 @@ export type StartDurableAgentsServerOptions = {
   /**
    * The sweep that resumes conversations no request opens: over the
    * conversations whose IDs start with `keyPrefix` (`""` for all), with any of
-   * its intervals over `defaultSweepIntervals`. `null` runs none, as a test
-   * whose conversations share the tables with other tests' does.
+   * its intervals over `defaultSweepIntervals`. `null` sweeps nothing, as a
+   * test whose conversations share the tables with other tests' does; the
+   * process still heartbeats (every `defaultSweepIntervals.heartbeatMs`), so
+   * other processes' sweeps leave its open conversations to it.
    */
   readonly sweep: {
     readonly keyPrefix: string;
     readonly intervals?: Partial<SweepIntervals>;
   } | null;
-  /** Told when the sweep fails: a heartbeat, a pass, or a conversation it could not open. */
+  /** Told when the heartbeat or the sweep fails: a heartbeat or its release, a pass, or a conversation it could not open. */
   readonly onSweepError?: (error: unknown, conversationId?: string) => void;
 };
 
@@ -311,13 +319,6 @@ export const startDurableAgentsServer = async (
   );
   entry?.mount(app);
   app.route("/", server.app);
-  const wakes =
-    options.sweep === null
-      ? undefined
-      : postgresConversationWakes(options.pool, {
-          processId,
-          keyPrefix: options.sweep.keyPrefix,
-        });
   const reportSweepError =
     options.onSweepError ??
     ((error: unknown, conversationId?: string) => {
@@ -325,10 +326,20 @@ export const startDurableAgentsServer = async (
       console.error("Sweep failed (conversation %s):", conversationId, error);
     });
   // Its first heartbeat lands before any conversation is opened in this process's name.
+  const heartbeat = await startProcessHeartbeat({
+    heartbeat: postgresConversationHeartbeat(options.pool, processId),
+    heartbeatMs:
+      options.sweep?.intervals?.heartbeatMs ??
+      defaultSweepIntervals.heartbeatMs,
+    onError: reportSweepError,
+  });
   let sweep: ConversationSweep | undefined;
-  if (wakes !== undefined && options.sweep !== null) {
+  if (options.sweep !== null) {
     sweep = await startConversationSweep({
-      wakes,
+      wakes: postgresConversationWakes(options.pool, {
+        processId,
+        keyPrefix: options.sweep.keyPrefix,
+      }),
       conversations: server.conversations,
       now: server.now,
       intervals: options.sweep.intervals,
@@ -344,6 +355,7 @@ export const startDurableAgentsServer = async (
   }).catch(async (error: unknown) => {
     await sweep?.close();
     await server.close();
+    await heartbeat.close();
     throw error;
   });
   return {
@@ -353,16 +365,16 @@ export const startDurableAgentsServer = async (
     /** Run a sweep pass now, after any in progress; nothing without a sweep. */
     sweep: () => sweep?.sweep() ?? Promise.resolve(),
     /**
-     * Stop serving and sweeping, then close every conversation's Harness and
-     * forget this process's heartbeat, so another process may take its
-     * conversations over without waiting for it to go stale. The pool stays
-     * the caller's.
+     * Stop serving and sweeping, then close every conversation's Harness,
+     * heartbeating until they are closed, and forget this process's
+     * heartbeat, so another process may take its conversations over without
+     * waiting for it to go stale. The pool stays the caller's.
      */
     close: async () => {
       await listener.close();
       await sweep?.close();
       await server.close();
-      await wakes?.release().catch((error: unknown) => reportSweepError(error));
+      await heartbeat.close();
     },
   };
 };
